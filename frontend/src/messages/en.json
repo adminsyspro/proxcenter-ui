@@ -5254,6 +5254,9 @@
       "checks": {
         "target_vmids": "Target VMID availability",
         "target_qemu": "Target qemu-server version",
+        "target_pve_container": "Target pve-container version",
+        "container_idmap": "Container ID mapping",
+        "unreplicable_container": "Replicable containers",
         "source_health": "Source storage health",
         "target_health": "Target storage health",
         "target_space": "Target pool capacity",
@@ -5348,7 +5351,7 @@
       "connected": "Connected",
       "degraded": "Degraded",
       "noConnection": "No connection",
-      "protectedVms": "Protected VMs",
+      "protectedVms": "Protected guests",
       "unprotectedVms": "Unprotected VMs",
       "avgRpo": "Avg RPO",
       "lastSync": "Last Sync",
@@ -5388,8 +5391,9 @@
       "nextSync": "Next sync",
       "retryBadge": "retry {count}/{max} in {in}",
       "retryTooltip": "Auto-retry attempt {count}/{max} scheduled at {at}",
-      "perVmTitle": "Per-VM status",
+      "perVmTitle": "Per-guest status",
       "perVmEmpty": "No per-VM status yet. Status is recorded starting at the next sync.",
+      "unnamedJob": "Replication job",
       "bandwidthHistory": "Bandwidth history",
       "bandwidthHistoryEmpty": "No samples yet. The chart fills as the job syncs.",
       "deleteConfirmTitle": "Delete replication job",
@@ -5466,11 +5470,15 @@
       "namePlaceholder": "e.g. Production DB Replication",
       "nameHelp": "Optional. Displayed as a header above the VM list",
       "sourceCluster": "Source Cluster",
-      "selectVMs": "Select VMs",
-      "searchVMs": "Search VMs...",
-      "noVMs": "No VMs available",
+      "selectVMs": "Select guests",
+      "guestsToggle": "Guests",
+      "tagsToggle": "Tags",
+      "searchVMs": "Search guests...",
+      "noVMs": "No guests available",
       "noTags": "No tags found on source VMs",
-      "selectedCount": "{count} VM(s) selected",
+      "tagGuestCount": "{count} guests",
+      "tagsSelectedSummary": "{tags} tag(s) selected, {count} guests currently matching",
+      "selectedCount": "{count} guest(s) selected",
       "targetCluster": "Target Cluster",
       "targetPool": "Target Pool",
       "selectCluster": "Select a cluster",
@@ -5526,7 +5534,8 @@
       "vmMixedStorage": "This VM has disks outside ZFS and cannot be replicated with ZFS.",
       "vmMixedStorageWarn": "Only Ceph RBD disks will be replicated; other disks are skipped.",
       "vmAlreadyReplicated": "Already replicated by {job}",
-      "vmUnsupportedDisk": "This VM has an unsupported disk reference, such as a passthrough disk.",
+      "vmUnsupportedDisk": "This guest has a disk that cannot be replicated, such as a passthrough disk or a container volume outside the replicated storage.",
+      "ctUnsupportedMount": "This container has a bind or device mount point and cannot be replicated.",
       "sshChecks": "SSH connections between nodes"
     },
     "schedule": {
@@ -5596,7 +5605,8 @@
       "blocked": {
         "noDisk": "no {engine} disk",
         "unsupported": "unsupported disk",
-        "mixed": "disks outside {engine}"
+        "mixed": "disks outside {engine}",
+        "mount": "bind or device mount"
       }
     },
     "createPlan": {
@@ -5612,9 +5622,9 @@
     },
     "failover": {
       "testTitle": "Test Failover",
-      "testDescription": "This will perform a non-destructive test failover. VMs will be started on the DR site without affecting the primary site.",
+      "testDescription": "This will perform a non-destructive test failover. Guests will be started on the DR site without affecting the primary site.",
       "failoverTitle": "Execute Failover",
-      "failoverDescription": "WARNING: This will failover all VMs in this plan to the DR site. The primary site VMs will be stopped.",
+      "failoverDescription": "WARNING: This will failover all guests in this plan to the DR site. The primary site guests will be stopped.",
       "failbackTitle": "Execute Failback",
       "failbackDescription": "WARNING: This will failback all VMs to the primary site. DR site VMs will be stopped and data will be synchronized.",
       "typeToConfirm": "Type \"{name}\" to confirm this operation:",

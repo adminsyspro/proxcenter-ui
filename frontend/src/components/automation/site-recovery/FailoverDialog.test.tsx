@@ -814,3 +814,34 @@ it('shows an explicit cleanup-first banner for a 409', () => {
   expect(screen.getByText('A test failover is active. Run cleanup before starting this operation.')).toBeInTheDocument()
   expect(screen.queryByText('raw backend error')).not.toBeInTheDocument()
 })
+
+// roadmap#9: a test replica of a container is a container on the DR site, so
+// its console opens with type=lxc. The kind comes from the execution result,
+// then from the DR cluster's inventory for an older execution that does not
+// carry it, and only then defaults to a VM.
+describe('FailoverDialog console of a test replica', () => {
+  const result = (extra: Record<string, unknown> = {}) => execution({
+    vm_results: [{ vm_id: 100, vm_name: 'web-01', status: 'completed', progress_percent: 100, target_node: 'pve1-dr', target_vmid: 9100, ...extra }],
+  })
+
+  async function openConsole(overrides: Partial<Props>) {
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    renderDialog({ targetConnId: 'dst', onCleanup: vi.fn(), ...overrides })
+    await userEvent.click(screen.getAllByRole('button', { name: 'Open Console' })[0])
+
+    return String(open.mock.calls[0][0])
+  }
+
+  it('opens a container console for a result the orchestrator marks lxc', async () => {
+    expect(await openConsole({ execution: result({ guest_type: 'lxc' }) })).toContain('type=lxc&node=pve1-dr&vmid=9100')
+  })
+
+  it('falls back on the DR inventory when the result does not carry the kind', async () => {
+    expect(await openConsole({ execution: result(), vmTypesByConn: { dst: { 9100: 'lxc' } } })).toContain('type=lxc')
+  })
+
+  it('keeps a VM console when nothing says the guest is a container', async () => {
+    expect(await openConsole({ execution: result() })).toContain('type=qemu&node=pve1-dr&vmid=9100')
+  })
+})

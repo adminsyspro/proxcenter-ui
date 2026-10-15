@@ -27,7 +27,8 @@ import TaskLogButton from '@/components/tasks/TaskLogButton'
 import { DonutStatCard, DonutTotalCard } from '@/components/charts/DonutStatCards'
 import { formatDate, formatTime } from '@/lib/i18n/date'
 
-import { GuestGlyph, NodeGlyph } from './glyphs'
+import { GuestGlyph } from '@/components/common/GuestGlyph'
+import { NodeGlyph } from './glyphs'
 import {
   filterMigrations,
   formatDurationMs,

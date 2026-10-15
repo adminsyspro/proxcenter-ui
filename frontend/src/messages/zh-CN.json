@@ -5258,6 +5258,9 @@
       "checks": {
         "target_vmids": "目标 VMID 可用性",
         "target_qemu": "目标 qemu-server 版本",
+        "target_pve_container": "目标 pve-container 版本",
+        "container_idmap": "容器 ID 映射",
+        "unreplicable_container": "可复制的容器",
         "source_health": "源存储健康状态",
         "target_health": "目标存储健康状态",
         "target_space": "目标池容量",
@@ -5352,7 +5355,7 @@
       "connected": "已连接",
       "degraded": "降级",
       "noConnection": "无连接",
-      "protectedVms": "受保护的 VM",
+      "protectedVms": "受保护的客户机",
       "unprotectedVms": "未保护的 VM",
       "avgRpo": "平均 RPO",
       "lastSync": "最近同步",
@@ -5392,8 +5395,9 @@
       "nextSync": "下次同步",
       "retryBadge": "重试 {count}/{max}，{in} 后",
       "retryTooltip": "已计划自动重试 {count}/{max}，时间 {at}",
-      "perVmTitle": "单机状态",
+      "perVmTitle": "各客户机状态",
       "perVmEmpty": "暂无单机状态。将在下次同步时开始记录。",
+      "unnamedJob": "复制任务",
       "bandwidthHistory": "带宽历史",
       "bandwidthHistoryEmpty": "暂无样本。图表将随每次同步逐步填充。",
       "deleteConfirmTitle": "删除复制任务",
@@ -5470,11 +5474,15 @@
       "namePlaceholder": "例如：生产数据库复制",
       "nameHelp": "可选。显示在虚拟机列表上方的标题",
       "sourceCluster": "源集群",
-      "selectVMs": "选择 VM",
-      "searchVMs": "搜索 VM...",
-      "noVMs": "无可用 VM",
+      "selectVMs": "选择客户机",
+      "guestsToggle": "客户机",
+      "tagsToggle": "标签",
+      "searchVMs": "搜索客户机...",
+      "noVMs": "无可用客户机",
       "noTags": "在源 VM 上未找到标签",
-      "selectedCount": "已选择 {count} 个 VM",
+      "tagGuestCount": "{count} 个客户机",
+      "tagsSelectedSummary": "已选择 {tags} 个标签，当前匹配 {count} 个客户机",
+      "selectedCount": "已选择 {count} 个客户机",
       "targetCluster": "目标集群",
       "targetPool": "目标资源池",
       "selectCluster": "选择集群",
@@ -5530,7 +5538,8 @@
       "vmMixedStorage": "此虚拟机具有 ZFS 以外的磁盘，无法使用 ZFS 复制。",
       "vmMixedStorageWarn": "仅复制 Ceph RBD 磁盘，其他磁盘将被跳过。",
       "vmAlreadyReplicated": "已由 {job} 复制",
-      "vmUnsupportedDisk": "此虚拟机具有不受支持的磁盘引用，例如直通磁盘。",
+      "vmUnsupportedDisk": "此客户机有无法复制的磁盘，例如直通磁盘或位于复制存储之外的容器卷。",
+      "ctUnsupportedMount": "此容器有绑定挂载点或设备挂载点，无法复制。",
       "sshChecks": "节点间 SSH 连接"
     },
     "schedule": {
@@ -5600,7 +5609,8 @@
       "blocked": {
         "noDisk": "没有 {engine} 磁盘",
         "unsupported": "不支持的磁盘",
-        "mixed": "存在 {engine} 之外的磁盘"
+        "mixed": "存在 {engine} 之外的磁盘",
+        "mount": "绑定或设备挂载"
       }
     },
     "createPlan": {
@@ -5616,9 +5626,9 @@
     },
     "failover": {
       "testTitle": "测试故障转移",
-      "testDescription": "这将执行一次非破坏性的测试故障转移。VM 将在灾备站点启动，不影响主站点。",
+      "testDescription": "这将执行一次非破坏性的测试故障转移。客户机将在灾备站点启动，不影响主站点。",
       "failoverTitle": "执行故障转移",
-      "failoverDescription": "警告：这将把此计划中的所有 VM 故障转移到灾备站点。主站点的 VM 将被停止。",
+      "failoverDescription": "警告：这将把此计划中的所有客户机故障转移到灾备站点。主站点的客户机将被停止。",
       "failbackTitle": "执行故障回切",
       "failbackDescription": "警告：这将把所有 VM 回切到主站点。灾备站点的 VM 将被停止并同步数据。",
       "typeToConfirm": "输入 \"{name}\" 以确认此操作：",

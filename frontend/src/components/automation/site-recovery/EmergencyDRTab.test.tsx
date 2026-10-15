@@ -47,7 +47,11 @@ function job(overrides: Partial<ReplicationJob> = {}): ReplicationJob {
   }
 }
 
-function renderTab(jobs: ReplicationJob[], vmStatesByConn: Record<string, Record<number, string>> = {}) {
+function renderTab(
+  jobs: ReplicationJob[],
+  vmStatesByConn: Record<string, Record<number, string>> = {},
+  vmTypesByConn?: Record<string, Record<number, 'qemu' | 'lxc'>>,
+) {
   renderWithProviders(
     <EmergencyDRTab
       jobs={jobs}
@@ -56,6 +60,7 @@ function renderTab(jobs: ReplicationJob[], vmStatesByConn: Record<string, Record
       connections={[]}
       vmNamesByConn={{}}
       vmStatesByConn={vmStatesByConn}
+      vmTypesByConn={vmTypesByConn}
       onStartVM={vi.fn()}
       onStopVM={vi.fn()}
       loadRestorePoints={vi.fn().mockResolvedValue({ restore_points: [] })}
@@ -133,6 +138,25 @@ describe('EmergencyDRTab: DR replica state column (issue #944)', () => {
     renderTab([job({ vmid_prefix: 5 })], { src: { 100: 'running' }, dst: { 5100: 'stopped' } })
 
     expect(replicaCell()).toBe('Stopped')
+  })
+})
+
+// roadmap#9: a replicated container reads as a container on the DR rows.
+describe('EmergencyDRTab: guest glyph', () => {
+  const glyph = (rowIndex: number) => (screen.getAllByRole('row')[rowIndex] as HTMLTableRowElement).cells[0]
+
+  it('shows the container glyph for a container and the VM glyph for a VM', () => {
+    renderTab([job({ vm_ids: [100, 200], vm_names: ['web-01', 'app-ct'] })], {}, { src: { 100: 'qemu', 200: 'lxc' } })
+
+    expect(glyph(1).querySelector('.ri-computer-line')).toBeInTheDocument()
+    expect(glyph(2).querySelector('.ri-instance-line')).toBeInTheDocument()
+  })
+
+  it('reads the kind of the replica on the DR site when the source inventory is gone', () => {
+    renderTab([job({ vm_ids: [200], vm_names: [''], vmid_prefix: 9 })], {}, { dst: { 9200: 'lxc' } })
+
+    expect(glyph(1).querySelector('.ri-instance-line')).toBeInTheDocument()
+    expect(screen.getByText('CT 200')).toBeInTheDocument()
   })
 })
 

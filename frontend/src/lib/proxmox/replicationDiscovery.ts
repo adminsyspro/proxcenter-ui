@@ -4,7 +4,7 @@ import { getConnectionById, type PveConn } from '@/lib/connections/getConnection
 import { pveFetch } from '@/lib/proxmox/client'
 import { GIB, pveDriveSize } from '@/lib/proxmox/diskSize'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
-import type { ReplicableVM, ReplicationStorages, StorageEngine } from '@/lib/orchestrator/site-recovery.types'
+import type { ReplicableVM, ReplicationStorages, StorageEngine, UnsupportedReason } from '@/lib/orchestrator/site-recovery.types'
 import { formatBytes } from '@/utils/format'
 
 export interface ReplicationStorageConfig {
@@ -120,17 +120,72 @@ export function classifyReplicationVM(config: Record<string, unknown>, storages:
   return engineDisks ? { diskGb: Math.round(diskGb * 10) / 10, mixed, unsupported } : null
 }
 
+const CONTAINER_MOUNT_KEY = /^mp\d+$/
+const CONTAINER_DEVICE_KEY = /^dev\d+$/
+
+type ContainerVolume = 'engine' | 'skip' | UnsupportedReason
+
+// Same rules as the orchestrator (internal/replication/guest_kind.go): a
+// mount point whose volume is a host path is a bind or device mount, refused
+// whatever its options; rootfs is always replicated; a mount point with
+// backup=0 or replicate=0 is left out; any other volume must sit on the
+// engine storage, or the container is refused at run time.
+function classifyContainerVolume(device: string, line: string, storages: Set<string>): ContainerVolume {
+  const [rawVolume, ...options] = line.split(',')
+  const volume = rawVolume.replace(/^volume=/, '')
+
+  if (volume.startsWith('/dev/')) return 'deviceMount'
+  if (volume.startsWith('/')) return 'bindMount'
+  if (device !== 'rootfs' && (options.includes('backup=0') || options.includes('replicate=0'))) return 'skip'
+
+  return storages.has(volume.split(':')[0]) ? 'engine' : 'disk'
+}
+
+export function classifyReplicationContainer(config: Record<string, unknown>, storages: Set<string>) {
+  let engineDisks = 0
+  let diskGb = 0
+  let mountReason: UnsupportedReason | undefined
+  let offEngine = false
+
+  for (const [device, value] of Object.entries(config)) {
+    const line = String(value)
+
+    if (CONTAINER_DEVICE_KEY.test(device)) {
+      mountReason ??= 'devicePassthrough'
+      continue
+    }
+    if (device !== 'rootfs' && !CONTAINER_MOUNT_KEY.test(device)) continue
+    const kind = classifyContainerVolume(device, line, storages)
+
+    if (kind === 'engine') {
+      engineDisks++
+      diskGb += pveDriveSize(line) / GIB
+    } else if (kind === 'disk') {
+      offEngine = true
+    } else if (kind !== 'skip') {
+      mountReason ??= kind
+    }
+  }
+  if (!engineDisks) return null
+  const reason = mountReason ?? (offEngine ? 'disk' : undefined)
+  const disks = { diskGb: Math.round(diskGb * 10) / 10, mixed: false, unsupported: !!reason }
+
+  return reason ? { ...disks, unsupportedReason: reason } : disks
+}
+
 export async function discoverReplicableVMs({ conn, configs, resources }: DiscoveryContext, engine: StorageEngine): Promise<ReplicableVM[]> {
   const storages = new Set(configs.filter(config => config.type === (engine === 'zfs' ? 'zfspool' : 'rbd')).map(config => config.storage))
 
   if (!storages.size) return []
-  const guests = resources.filter(vm => vm.type === 'qemu' && vm.template !== 1 && vm.vmid !== undefined)
+  const guests = resources.filter(vm => (vm.type === 'qemu' || vm.type === 'lxc') && vm.template !== 1 && vm.vmid !== undefined)
   const results = await Promise.all(guests.map(async vm => {
-    try {
-      const config = await pveFetch<Record<string, unknown>>(conn, `/nodes/${encodeURIComponent(vm.node)}/qemu/${vm.vmid}/config`)
-      const disks = classifyReplicationVM(config, storages)
+    const type = vm.type === 'lxc' ? 'lxc' : 'qemu'
 
-      return disks ? { vmid: vm.vmid!, node: vm.node, ...disks } : null
+    try {
+      const config = await pveFetch<Record<string, unknown>>(conn, `/nodes/${encodeURIComponent(vm.node)}/${type}/${vm.vmid}/config`)
+      const disks = type === 'lxc' ? classifyReplicationContainer(config, storages) : classifyReplicationVM(config, storages)
+
+      return disks ? { vmid: vm.vmid!, node: vm.node, type, ...disks } : null
     } catch {
       // One unreadable guest (node offline, transient PVE error) must not hide the whole list.
       return null

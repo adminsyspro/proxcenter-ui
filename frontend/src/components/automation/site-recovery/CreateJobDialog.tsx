@@ -7,9 +7,10 @@ import useSWR from 'swr'
 import {
   Alert, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
   FormControlLabel, InputAdornment, LinearProgress, MenuItem, Select, Stack, TablePagination, Tooltip,
-  TextField, ToggleButton, ToggleButtonGroup, Typography
+  TextField, ToggleButton, ToggleButtonGroup, Typography, useTheme
 } from '@mui/material'
 
+import { GuestGlyph } from '@/components/common/GuestGlyph'
 import { useTagColors } from '@/contexts/TagColorContext'
 import type { BandwidthWindow, CreateReplicationJobRequest, ReplicableVM, ReplicationJob, ReplicationStorages, SSHConnectivityResult, StorageEngine } from '@/lib/orchestrator/site-recovery.types'
 import ScheduleBuilder from './schedule/ScheduleBuilder'
@@ -44,12 +45,31 @@ interface VM {
 interface CreateJobDialogProps {
   open: boolean
   onClose: () => void
-  onSubmit: (data: CreateReplicationJobRequest) => void
+  // Rejects with the orchestrator's message when it refuses the job (a
+  // container it cannot replicate, for one): the dialog then stays open on it.
+  onSubmit: (data: CreateReplicationJobRequest) => Promise<void> | void
   connections: Connection[]
   allVMs: VM[]
   engines?: StorageEngine[]
   // Existing jobs, to keep a guest from landing in a second one.
   jobs?: ReplicationJob[]
+}
+
+// The guest kinds Site Recovery replicates.
+const REPLICABLE_TYPES = new Set(['qemu', 'lxc'])
+
+// The tooltip a guest row carries when its disks keep it out of the job, or
+// limit what gets replicated. Null when the guest replicates as a whole.
+function eligibilityWarningKey(vm: ReplicableVM | undefined, engine: StorageEngine): string | null {
+  if (!vm) return null
+  if (vm.unsupported) {
+    return vm.unsupportedReason && vm.unsupportedReason !== 'disk'
+      ? 'siteRecovery.createJob.ctUnsupportedMount'
+      : 'siteRecovery.createJob.vmUnsupportedDisk'
+  }
+  if (!vm.mixed) return null
+
+  return engine === 'zfs' ? 'siteRecovery.createJob.vmMixedStorage' : 'siteRecovery.createJob.vmMixedStorageWarn'
 }
 
 // ── Fetcher ─────────────────────────────────────────────────────────────
@@ -61,8 +81,9 @@ const fetcher = (url: string) => fetch(url).then(res => {
 
 // ── Main Component ─────────────────────────────────────────────────────
 
-export default function CreateJobDialog({ open, onClose, onSubmit, connections, allVMs, engines, jobs }: CreateJobDialogProps) {
+export default function CreateJobDialog({ open, onClose, onSubmit, connections, allVMs, engines, jobs }: Readonly<CreateJobDialogProps>) {
   const t = useTranslations()
+  const theme = useTheme()
   const [name, setName] = useState('')
   const [engine, setEngine] = useState<StorageEngine>('rbd')
   const [targetNode, setTargetNode] = useState('')
@@ -89,6 +110,8 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
   const [bandwidthWindows, setBandwidthWindows] = useState<BandwidthWindow[]>([])
   const [keepSource, setKeepSource] = useState(3)
   const [keepTarget, setKeepTarget] = useState(3)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
 
   // Spell out the cadence the schedule will really produce and how far back the
   // kept points reach. Without this the user has no way to know that an RPO of
@@ -131,7 +154,13 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
   }
 
   // Results carry their request key so a previous selection can never enable creation.
-  type PreflightCheck = { id: 'target_vmids' | 'target_qemu' | 'source_health' | 'target_health' | 'target_space' | 'target_storage' | 'reverse_ssh'; status: 'ok' | 'warn' | 'error'; label?: string; detail?: string; message?: string }
+  type PreflightCheck = {
+    id: 'target_vmids' | 'target_qemu' | 'target_pve_container' | 'container_idmap' | 'unreplicable_container' | 'source_health' | 'target_health' | 'target_space' | 'target_storage' | 'reverse_ssh'
+    status: 'ok' | 'warn' | 'error'
+    label?: string
+    detail?: string
+    message?: string
+  }
   const [checkResult, setCheckResult] = useState<{
     key: string
     ssh?: SSHConnectivityResult
@@ -146,23 +175,23 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
     cephConnections.filter(c => c.id !== sourceCluster)
   , [cephConnections, sourceCluster])
 
-  // Replication also supports stopped QEMU guests.
+  // VMs and containers, stopped ones included.
   const sourceVMs = useMemo(() =>
     allVMs.filter(vm =>
       vm.connId === sourceCluster &&
-      vm.type === 'qemu' &&
+      REPLICABLE_TYPES.has(vm.type) &&
       cephVMMap.has(vm.vmid)
     )
   , [allVMs, sourceCluster, cephVMMap])
 
-  // Collect all unique tags from source VMs
+  // Collect all unique tags from source guests
   const allTags = useMemo(() => {
     const tags = new Set<string>()
     sourceVMs.forEach(vm => vm.tags?.forEach(t => { if (t.trim()) tags.add(t.trim()) }))
     return Array.from(tags).sort((a, b) => a.localeCompare(b))
   }, [sourceVMs])
 
-  // Count VMs per tag
+  // Count guests per tag
   const tagVMCounts = useMemo(() => {
     const counts: Record<string, number> = {}
     allTags.forEach(tag => {
@@ -171,7 +200,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
     return counts
   }, [allTags, sourceVMs])
 
-  // Total unique VMs matching selected tags
+  // Total unique guests matching selected tags
   const matchingTagVMCount = useMemo(() => {
     if (selectedTags.length === 0) return 0
     const ids = new Set<number>()
@@ -313,8 +342,8 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
     setSelectedVMs(prev => prev.includes(vmid) ? prev.filter(id => id !== vmid) : [...prev, vmid])
   }
 
-  const handleSubmit = () => {
-    if (!canSubmit) return
+  const handleSubmit = async () => {
+    if (!canSubmit || submitting) return
     const base = {
       name: name.trim() || undefined,
       vm_ids: selectionMode === 'vms' ? selectedVMs : [],
@@ -334,16 +363,20 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
       snapshot_keep_source: keepSource,
       snapshot_keep_target: keepTarget,
     }
-    if (scheduleValue.mode === 'rpo') {
-      onSubmit({ ...base, rpo_target: scheduleValue.rpoTargetSeconds })
-    } else {
-      onSubmit({
-        ...base,
-        schedule_spec: scheduleValue.scheduleSpec,
-        timezone: scheduleValue.timezone,
-      })
+    const request: CreateReplicationJobRequest = scheduleValue.mode === 'rpo'
+      ? { ...base, rpo_target: scheduleValue.rpoTargetSeconds }
+      : { ...base, schedule_spec: scheduleValue.scheduleSpec, timezone: scheduleValue.timezone }
+
+    setSubmitting(true)
+    setSubmitError('')
+    try {
+      await onSubmit(request)
+      handleClose()
+    } catch (error) {
+      setSubmitError(error instanceof Error && error.message ? error.message : t('common.error'))
+    } finally {
+      setSubmitting(false)
     }
-    handleClose()
   }
 
   const handleClose = () => {
@@ -373,6 +406,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
     setVmSearch('')
     setCheckResult(null)
     setTargetNode('')
+    setSubmitError('')
     onClose()
   }
 
@@ -467,10 +501,10 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
                   size='small'
                 >
                   <ToggleButton value='vms' sx={{ px: 1.5, py: 0.25, textTransform: 'none', gap: 0.5 }}>
-                    <i className='ri-computer-line' style={{ fontSize: 16 }} /> VMs
+                    <i className='ri-computer-line' style={{ fontSize: 16 }} /> {t('siteRecovery.createJob.guestsToggle')}
                   </ToggleButton>
                   <ToggleButton value='tags' sx={{ px: 1.5, py: 0.25, textTransform: 'none', gap: 0.5 }}>
-                    <i className='ri-price-tag-3-line' style={{ fontSize: 16 }} /> Tags
+                    <i className='ri-price-tag-3-line' style={{ fontSize: 16 }} /> {t('siteRecovery.createJob.tagsToggle')}
                   </ToggleButton>
                 </ToggleButtonGroup>
               </Box>
@@ -494,7 +528,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
                     ) : (
                       filteredVMs.slice(vmPage * 10, vmPage * 10 + 10).map(vm => {
                         const diskGb = cephVMMap.get(vm.vmid)
-                        const dotColor = vm.status === 'running' ? '#4caf50' : vm.status === 'paused' ? '#ed6c02' : '#f44336'
+                        const warningKey = eligibilityWarningKey(eligibility.get(vm.vmid), engine)
                         return (
                           <FormControlLabel
                             key={vm.vmid}
@@ -502,25 +536,16 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
                             control={<Checkbox size='small' checked={selectedVMs.includes(vm.vmid)} onChange={() => toggleVM(vm.vmid)} />}
                             label={
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, whiteSpace: 'nowrap' }}>
-                                <Box sx={{ position: 'relative', display: 'inline-flex', flexShrink: 0, mr: 0.25 }}>
-                                  <i className='ri-computer-fill' style={{ fontSize: 16, opacity: 0.7 }} />
-                                  <Box sx={{
-                                    position: 'absolute', bottom: -1, right: -2,
-                                    width: 7, height: 7, borderRadius: '50%',
-                                    bgcolor: dotColor,
-                                    border: '1.5px solid', borderColor: 'background.paper',
-                                    boxShadow: vm.status === 'running' ? `0 0 4px ${dotColor}` : 'none',
-                                  }} />
-                                </Box>
+                                <GuestGlyph type={vm.type} status={vm.status} dotBorder={theme.palette.background.paper} />
                                 <Typography variant='body2' noWrap>{vm.name}</Typography>
                                 {alreadyReplicated.has(vm.vmid) && (
                                   <Typography variant='caption' sx={{ color: 'warning.main', flexShrink: 0 }}>
                                     {t('siteRecovery.createJob.vmAlreadyReplicated', { job: alreadyReplicated.get(vm.vmid) })}
                                   </Typography>
                                 )}
-                                {(eligibility.get(vm.vmid)?.unsupported || eligibility.get(vm.vmid)?.mixed) && (
-                                  <Tooltip title={t(eligibility.get(vm.vmid)?.unsupported ? 'siteRecovery.createJob.vmUnsupportedDisk' : engine === 'zfs' ? 'siteRecovery.createJob.vmMixedStorage' : 'siteRecovery.createJob.vmMixedStorageWarn')}>
-                                    <i className='ri-error-warning-line' aria-label={t(eligibility.get(vm.vmid)?.unsupported ? 'siteRecovery.createJob.vmUnsupportedDisk' : engine === 'zfs' ? 'siteRecovery.createJob.vmMixedStorage' : 'siteRecovery.createJob.vmMixedStorageWarn')} />
+                                {warningKey && (
+                                  <Tooltip title={t(warningKey)}>
+                                    <i className='ri-error-warning-line' aria-label={t(warningKey)} />
                                   </Tooltip>
                                 )}
                                 <Typography variant='caption' sx={{ color: 'text.secondary' }}>({vm.vmid})</Typography>
@@ -588,7 +613,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
                                 sx={{ bgcolor: getTagColor(tag).bg, color: '#fff', fontWeight: 500, fontSize: '0.7rem', height: 22 }}
                               />
                               <Typography variant='caption' sx={{ color: 'text.secondary' }}>
-                                ({tagVMCounts[tag]} VMs)
+                                ({t('siteRecovery.createJob.tagGuestCount', { count: tagVMCounts[tag] })})
                               </Typography>
                             </Box>
                           }
@@ -599,7 +624,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
                   </Box>
                   {selectedTags.length > 0 && (
                     <Typography variant='caption' sx={{ color: 'primary.main', mt: 0.5 }}>
-                      {selectedTags.length} {selectedTags.length === 1 ? 'tag' : 'tags'} selected — {matchingTagVMCount} VMs currently matching
+                      {t('siteRecovery.createJob.tagsSelectedSummary', { tags: selectedTags.length, count: matchingTagVMCount })}
                     </Typography>
                   )}
                 </>
@@ -969,6 +994,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
             </Alert>
           )}
 
+          {submitError && <Alert severity='error'>{submitError}</Alert>}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -976,7 +1002,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
         <Button
           variant='contained'
           onClick={handleSubmit}
-          disabled={!canSubmit}
+          disabled={!canSubmit || submitting}
         >
           {t('siteRecovery.createJob.create')}
         </Button>

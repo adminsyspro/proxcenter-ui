@@ -33,16 +33,17 @@ import {
   Typography,
 } from '@mui/material'
 
-import type { ReplicationJob, RecoveryPlan, VMRestorePoints } from '@/lib/orchestrator/site-recovery.types'
+import { guestFallbackName, guestIconClass } from '@/components/common/GuestGlyph'
+import type { GuestType, ReplicationJob, RecoveryPlan, VMRestorePoints } from '@/lib/orchestrator/site-recovery.types'
 
 /**
  * Guest glyph, without the status dot the rest of the product carries: this
  * screen is about the DR site, where every replica sits stopped by design,
  * and the one power state that matters here already has its own column.
  */
-const GuestGlyph = () => (
+const GuestGlyph = ({ type }: Readonly<{ type?: GuestType }>) => (
   <Box sx={{ width: 16, height: 16, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-    <i className="ri-computer-line" style={{ fontSize: '0.9286rem', opacity: 0.8 }} />
+    <i className={guestIconClass(type)} style={{ fontSize: '0.9286rem', opacity: 0.8 }} />
   </Box>
 )
 
@@ -77,6 +78,7 @@ function destinationVMID(prefix: number, vmid: number): number {
 interface DRReadyVM {
   vmId: number
   vmName: string
+  guestType?: GuestType
   targetVmId: number
   sourceCluster: string
   targetCluster: string
@@ -98,6 +100,8 @@ interface EmergencyDRTabProps {
   vmNamesByConn: Record<string, Record<number, string>>
   /** connection id -> vmid -> PVE power state, for the DR replicas listed here. */
   vmStatesByConn: Record<string, Record<number, string>>
+  /** connection id -> vmid -> guest kind, so a replicated container reads as one. */
+  vmTypesByConn?: Record<string, Record<number, GuestType>>
   onStartVM: (vmId: number, targetCluster: string, jobId: string, restorePoint?: string) => Promise<void>
   onStopVM: (vmId: number, targetCluster: string, jobId: string, resumeReplication: boolean) => Promise<void>
   /** Restore points of one replicated guest, loaded when its start dialog opens. */
@@ -108,9 +112,9 @@ interface EmergencyDRTabProps {
 }
 
 export default function EmergencyDRTab({
-  jobs, plans, loading, connections, vmNamesByConn, vmStatesByConn, onStartVM, onStopVM, loadRestorePoints,
+  jobs, plans, loading, connections, vmNamesByConn, vmStatesByConn, vmTypesByConn, onStartVM, onStopVM, loadRestorePoints,
   onExecuteFailover, onExecuteFailback, onDeletePlan
-}: EmergencyDRTabProps) {
+}: Readonly<EmergencyDRTabProps>) {
   const t = useTranslations('siteRecovery')
   const tc = useTranslations('common')
   const [loadingVMs, setLoadingVMs] = useState<Record<string, 'starting' | 'stopping'>>({})
@@ -143,10 +147,15 @@ export default function EmergencyDRTab({
 
     for (const job of jobs) {
       for (const vmId of (job.vm_ids || [])) {
+        const targetVmId = destinationVMID(job.vmid_prefix, vmId)
+        // The source may be the site that is down: the replica knows too.
+        const guestType = vmTypesByConn?.[job.source_cluster]?.[vmId] ?? vmTypesByConn?.[job.target_cluster]?.[targetVmId]
+
         allDRVMs.push({
           vmId,
-          vmName: vmNamesByConn[job.source_cluster]?.[vmId] || `VM ${vmId}`,
-          targetVmId: destinationVMID(job.vmid_prefix, vmId),
+          vmName: vmNamesByConn[job.source_cluster]?.[vmId] || guestFallbackName(guestType, vmId),
+          guestType,
+          targetVmId,
           sourceCluster: job.source_cluster,
           targetCluster: job.target_cluster,
           jobId: job.id,
@@ -192,7 +201,7 @@ export default function EmergencyDRTab({
     }
 
     return { planVMs: pVMs, standaloneVMs: sVMs, planGroups: groups }
-  }, [jobs, plans, vmNamesByConn])
+  }, [jobs, plans, vmNamesByConn, vmTypesByConn])
 
   const totalDR = planVMs.length + standaloneVMs.length
   const healthyJobs = jobs.filter(j => j.status === 'synced' || j.status === 'syncing').length
@@ -393,7 +402,7 @@ export default function EmergencyDRTab({
               <TableRow key={key} hover>
                 <TableCell>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <GuestGlyph />
+                    <GuestGlyph type={vm.guestType} />
                     <Typography variant="body2" fontWeight={500}>{vm.vmName}</Typography>
                   </Box>
                 </TableCell>

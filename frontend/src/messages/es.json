@@ -5254,6 +5254,9 @@
       "checks": {
         "target_vmids": "Disponibilidad de los VMID de destino",
         "target_qemu": "Versión de qemu-server en el destino",
+        "target_pve_container": "Versión de pve-container en el destino",
+        "container_idmap": "Asignación de ID del contenedor",
+        "unreplicable_container": "Contenedores replicables",
         "source_health": "Estado del almacenamiento de origen",
         "target_health": "Estado del almacenamiento de destino",
         "target_space": "Capacidad del pool destino",
@@ -5348,7 +5351,7 @@
       "connected": "Conectado",
       "degraded": "Degradado",
       "noConnection": "Sin conexión",
-      "protectedVms": "VMs protegidas",
+      "protectedVms": "Invitados protegidos",
       "unprotectedVms": "VMs sin protección",
       "avgRpo": "RPO medio",
       "lastSync": "Última sincronización",
@@ -5388,8 +5391,9 @@
       "nextSync": "Próxima sincronización",
       "retryBadge": "reintento {count}/{max} en {in}",
       "retryTooltip": "Intento de reintento automático {count}/{max} programado a las {at}",
-      "perVmTitle": "Estado por VM",
+      "perVmTitle": "Estado por invitado",
       "perVmEmpty": "Aún no hay estado por VM. El estado se registra a partir de la próxima sincronización.",
+      "unnamedJob": "Trabajo de replicación",
       "bandwidthHistory": "Historial de ancho de banda",
       "bandwidthHistoryEmpty": "Aún no hay muestras. El gráfico se rellena a medida que el trabajo sincroniza.",
       "deleteConfirmTitle": "Eliminar trabajo de replicación",
@@ -5466,11 +5470,15 @@
       "namePlaceholder": "p. ej., Replicación de BD de producción",
       "nameHelp": "Opcional. Se muestra como encabezado sobre la lista de VMs",
       "sourceCluster": "Clúster origen",
-      "selectVMs": "Seleccionar VMs",
-      "searchVMs": "Buscar VMs...",
-      "noVMs": "No hay VMs disponibles",
+      "selectVMs": "Seleccionar invitados",
+      "guestsToggle": "Invitados",
+      "tagsToggle": "Etiquetas",
+      "searchVMs": "Buscar invitados...",
+      "noVMs": "No hay invitados disponibles",
       "noTags": "No se han encontrado etiquetas en las VMs origen",
-      "selectedCount": "{count} VM(s) seleccionada(s)",
+      "tagGuestCount": "{count} invitados",
+      "tagsSelectedSummary": "{tags} etiqueta(s) seleccionada(s), {count} invitados coinciden actualmente",
+      "selectedCount": "{count} invitado(s) seleccionado(s)",
       "targetCluster": "Clúster destino",
       "targetPool": "Pool destino",
       "selectCluster": "Selecciona un clúster",
@@ -5526,7 +5534,8 @@
       "vmMixedStorage": "Esta VM tiene discos fuera de ZFS y no se puede replicar con ZFS.",
       "vmMixedStorageWarn": "Solo se replicarán los discos Ceph RBD; se omitirán los demás discos.",
       "vmAlreadyReplicated": "Ya replicada por {job}",
-      "vmUnsupportedDisk": "Esta VM tiene una referencia de disco no compatible, como un disco passthrough.",
+      "vmUnsupportedDisk": "Este invitado tiene un disco que no se puede replicar, como un disco passthrough o un volumen de contenedor fuera del almacenamiento replicado.",
+      "ctUnsupportedMount": "Este contenedor tiene un punto de montaje bind o de dispositivo y no se puede replicar.",
       "sshChecks": "Conexiones SSH entre nodos"
     },
     "schedule": {
@@ -5596,7 +5605,8 @@
       "blocked": {
         "noDisk": "sin disco {engine}",
         "unsupported": "disco no compatible",
-        "mixed": "discos fuera de {engine}"
+        "mixed": "discos fuera de {engine}",
+        "mount": "montaje bind o de dispositivo"
       }
     },
     "createPlan": {
@@ -5612,9 +5622,9 @@
     },
     "failover": {
       "testTitle": "Probar failover",
-      "testDescription": "Esto realizará una prueba de failover no destructiva. Las VMs se iniciarán en el sitio DR sin afectar al sitio primario.",
+      "testDescription": "Esto realizará una prueba de failover no destructiva. Los invitados se iniciarán en el sitio DR sin afectar al sitio primario.",
       "failoverTitle": "Ejecutar failover",
-      "failoverDescription": "ADVERTENCIA: Esto hará failover de todas las VMs de este plan al sitio DR. Las VMs del sitio primario se detendrán.",
+      "failoverDescription": "ADVERTENCIA: Esto hará failover de todos los invitados de este plan al sitio DR. Los invitados del sitio primario se detendrán.",
       "failbackTitle": "Ejecutar failback",
       "failbackDescription": "ADVERTENCIA: Esto hará failback de todas las VMs al sitio primario. Las VMs del sitio DR se detendrán y los datos se sincronizarán.",
       "typeToConfirm": "Escribe \"{name}\" para confirmar esta operación:",

@@ -8,7 +8,9 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: vi.fn() }))
 import { checkPermission } from '@/lib/rbac'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { pveFetch } from '@/lib/proxmox/client'
-import { classifyReplicationDisk, classifyReplicationVM, discoverReplicationStorages, replicationDiscovery } from './replicationDiscovery'
+import {
+  classifyReplicationContainer, classifyReplicationDisk, classifyReplicationVM, discoverReplicableVMs, discoverReplicationStorages, replicationDiscovery,
+} from './replicationDiscovery'
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -78,4 +80,82 @@ it('does not advertise a configured ZFS pool without eligible node resources', (
   expect(discoverReplicationStorages([{ storage: 'local-zfs', type: 'zfspool', content: 'images', nodes: 'pve2' }], [
     { storage: 'local-zfs', type: 'storage', plugintype: 'zfspool', node: 'pve1' },
   ])).toEqual({ engines: [], rbd: [], zfs: [] })
+})
+
+// Containers follow the orchestrator's rules (roadmap#9): rootfs is always
+// replicated, a mount point with backup=0 or replicate=0 is left out, and a
+// bind mount, a device mount or a device passthrough makes the container
+// unreplicable whatever its options say.
+describe('container classification', () => {
+  const storages = new Set(['pool'])
+
+  it('sums rootfs and the mount points on the engine storage, skipping opted-out ones', () => {
+    expect(classifyReplicationContainer({
+      rootfs: 'pool:subvol-200-disk-0,size=8G',
+      mp0: 'pool:subvol-200-disk-1,mp=/data,size=2G',
+      mp1: 'other:vm-200-disk-2,mp=/scratch,backup=0,size=100G',
+      mp2: 'other:vm-200-disk-3,mp=/cache,replicate=0,size=50G',
+      hostname: 'ct-200', memory: 512,
+    }, storages)).toEqual({ diskGb: 10, mixed: false, unsupported: false })
+  })
+
+  it('always replicates rootfs, even when it carries backup=0 or replicate=0', () => {
+    expect(classifyReplicationContainer({ rootfs: 'pool:subvol-1-disk-0,backup=0,replicate=0,size=4G' }, storages))
+      .toEqual({ diskGb: 4, mixed: false, unsupported: false })
+  })
+
+  it.each([
+    ['a bind mount', { mp0: '/srv/data,mp=/data' }, 'bindMount'],
+    ['a bind mount spelled with volume=', { mp0: 'volume=/srv/data,mp=/data' }, 'bindMount'],
+    ['a bind mount left out with backup=0', { mp0: '/srv/data,mp=/data,backup=0' }, 'bindMount'],
+    ['a device mount', { mp0: '/dev/sdb1,mp=/mnt/disk' }, 'deviceMount'],
+    ['a device passthrough', { dev0: '/dev/ttyUSB0,mode=0660' }, 'devicePassthrough'],
+    ['a mount point on another storage', { mp0: 'other:vm-1-disk-1,mp=/data,size=1G' }, 'disk'],
+  ])('refuses a container with %s', (_label, extra, reason) => {
+    expect(classifyReplicationContainer({ rootfs: 'pool:subvol-1-disk-0,size=4G', ...extra }, storages))
+      .toEqual({ diskGb: 4, mixed: false, unsupported: true, unsupportedReason: reason })
+  })
+
+  it('refuses a container whose rootfs sits outside the engine storage', () => {
+    expect(classifyReplicationContainer({ rootfs: 'other:subvol-1-disk-0,size=4G', mp0: 'pool:subvol-1-disk-1,mp=/data,size=1G' }, storages))
+      .toEqual({ diskGb: 1, mixed: false, unsupported: true, unsupportedReason: 'disk' })
+  })
+
+  it('names a mount problem before a volume on another storage', () => {
+    expect(classifyReplicationContainer({ rootfs: 'other:subvol-1-disk-0,size=4G', mp0: 'pool:subvol-1-disk-1,size=1G', mp1: '/srv,mp=/srv' }, storages))
+      .toMatchObject({ unsupported: true, unsupportedReason: 'bindMount' })
+  })
+
+  it('leaves out a container with nothing on the engine storage', () => {
+    expect(classifyReplicationContainer({ rootfs: 'other:subvol-1-disk-0,size=4G' }, storages)).toBeNull()
+  })
+})
+
+describe('replicable guest discovery', () => {
+  it('reads a container config under /lxc/ and returns it typed, next to the VMs', async () => {
+    vi.mocked(pveFetch).mockImplementation(async (_conn, path) => {
+      if (path === '/nodes/n1/qemu/100/config') return { scsi0: 'pool:vm-100-disk-0,size=2G' }
+      if (path === '/nodes/n1/lxc/200/config') return { rootfs: 'pool:subvol-200-disk-0,size=8G', mp0: 'pool:subvol-200-disk-1,mp=/data,size=2G', mp1: 'other:x,mp=/x,backup=0' }
+      if (path === '/nodes/n2/lxc/201/config') return { rootfs: 'pool:subvol-201-disk-0,size=1G', mp0: '/srv/r9bind,mp=/bind' }
+      throw new Error(`unexpected ${path}`)
+    })
+    const result = await discoverReplicableVMs({
+      conn: {} as never,
+      configs: [{ storage: 'pool', type: 'rbd' }],
+      resources: [
+        { type: 'qemu', node: 'n1', vmid: 100 },
+        { type: 'lxc', node: 'n1', vmid: 200 },
+        { type: 'lxc', node: 'n2', vmid: 201 },
+        { type: 'lxc', node: 'n1', vmid: 202, template: 1 },
+        { type: 'storage', node: 'n1' },
+      ],
+    }, 'rbd')
+
+    expect(result).toEqual([
+      { vmid: 100, node: 'n1', type: 'qemu', diskGb: 2, mixed: false, unsupported: false },
+      { vmid: 200, node: 'n1', type: 'lxc', diskGb: 10, mixed: false, unsupported: false },
+      { vmid: 201, node: 'n2', type: 'lxc', diskGb: 1, mixed: false, unsupported: true, unsupportedReason: 'bindMount' },
+    ])
+    expect(vi.mocked(pveFetch).mock.calls.map(call => call[1])).not.toContain('/nodes/n1/lxc/202/config')
+  })
 })

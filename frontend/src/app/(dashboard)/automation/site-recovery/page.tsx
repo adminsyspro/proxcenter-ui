@@ -38,7 +38,7 @@ import {
 } from '@/components/automation/site-recovery'
 
 import type {
-  RecoveryPlan, RecoveryExecution, StorageEngine, UpdateReplicationJobRequest, TestFailoverOptions
+  CreateReplicationJobRequest, GuestType, RecoveryPlan, RecoveryExecution, StorageEngine, UpdateReplicationJobRequest, TestFailoverOptions
 } from '@/lib/orchestrator/site-recovery.types'
 
 import {
@@ -182,6 +182,17 @@ export default function SiteRecoveryPage() {
   // Replica power state scoped per connection, for the Emergency DR rows.
   const vmStatesByConn = useMemo(() => buildVmStatesByConn(allVMs), [allVMs])
 
+  // Guest kind scoped per connection (connId → vmid → qemu|lxc), so every tab
+  // draws a container as a container and opens its console as one.
+  const vmTypesByConn = useMemo(() => {
+    const m: Record<string, Record<number, GuestType>> = {}
+    for (const vm of allVMs) {
+      if (!vm.vmid || !vm.connId || (vm.type !== 'qemu' && vm.type !== 'lxc')) continue
+      ;(m[vm.connId] ??= {})[vm.vmid] = vm.type
+    }
+    return m
+  }, [allVMs])
+
   // Selected plan for failover dialog
   const failoverPlan = useMemo(() =>
     (plans || []).find((p: RecoveryPlan) => p.id === failoverDialog.planId) || null
@@ -192,17 +203,22 @@ export default function SiteRecoveryPage() {
 
   // ── Handlers ──────────────────────────────────────────────────────
 
-  const handleCreateJob = useCallback(async (data: any) => {
-    try {
-      await fetch('/api/v1/orchestrator/replication/jobs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-      })
-      void mutateJobs()
-    } catch (e) {
-      console.error('Failed to create job:', e)
+  // The orchestrator refuses a guest only it can judge (a container with a
+  // bind mount, a config it cannot read): the rejection carries its message
+  // and status to the dialog, which stays open on it.
+  const handleCreateJob = useCallback(async (data: CreateReplicationJobRequest) => {
+    const res = await fetch('/api/v1/orchestrator/replication/jobs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    })
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({ error: res.statusText }))
+      const err = new Error(errBody.error || res.statusText) as Error & { status?: number }
+      err.status = res.status
+      throw err
     }
+    void mutateJobs()
   }, [mutateJobs])
 
   const handleUpdateJob = async (id: string, req: UpdateReplicationJobRequest) => {
@@ -690,6 +706,7 @@ export default function SiteRecoveryPage() {
             logsLoading={logsLoading}
             connections={connections}
             vmNamesByConn={vmNamesByConn}
+            vmTypesByConn={vmTypesByConn}
             onSyncJob={handleSyncJob}
             onPauseJob={handlePauseJob}
             onResumeJob={handleResumeJob}
@@ -732,6 +749,7 @@ export default function SiteRecoveryPage() {
             connections={connections}
             vmNamesByConn={vmNamesByConn}
             vmStatesByConn={vmStatesByConn}
+            vmTypesByConn={vmTypesByConn}
             onStartVM={handleStartDRVM}
             onStopVM={handleStopDRVM}
             loadRestorePoints={loadVMRestorePoints}
@@ -799,6 +817,7 @@ export default function SiteRecoveryPage() {
           targetConnId={failoverPlan?.target_cluster}
           connections={connections}
           vmNameMap={failoverPlan ? vmNamesByConn[failoverPlan.source_cluster] : undefined}
+          vmTypesByConn={vmTypesByConn}
           restorePoints={restorePoints}
           restorePointsLoading={restorePointsLoading}
           restorePointsError={!!restorePointsError}

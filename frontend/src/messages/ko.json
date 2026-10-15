@@ -5254,6 +5254,9 @@
       "checks": {
         "target_vmids": "대상 VMID 사용 가능 여부",
         "target_qemu": "대상 qemu-server 버전",
+        "target_pve_container": "대상 pve-container 버전",
+        "container_idmap": "컨테이너 ID 매핑",
+        "unreplicable_container": "복제 가능한 컨테이너",
         "source_health": "소스 스토리지 상태",
         "target_health": "대상 스토리지 상태",
         "target_space": "대상 풀 용량",
@@ -5348,7 +5351,7 @@
       "connected": "연결됨",
       "degraded": "성능 저하",
       "noConnection": "연결 없음",
-      "protectedVms": "보호된 VM",
+      "protectedVms": "보호된 게스트",
       "unprotectedVms": "보호되지 않은 VM",
       "avgRpo": "평균 RPO",
       "lastSync": "마지막 동기화",
@@ -5388,8 +5391,9 @@
       "nextSync": "다음 동기화",
       "retryBadge": "재시도 {count}/{max}, {in} 후",
       "retryTooltip": "자동 재시도 {count}/{max}회가 {at}에 예약되었습니다",
-      "perVmTitle": "VM별 상태",
+      "perVmTitle": "게스트별 상태",
       "perVmEmpty": "아직 VM별 상태가 없습니다. 다음 동기화부터 상태가 기록됩니다.",
+      "unnamedJob": "복제 작업",
       "bandwidthHistory": "대역폭 기록",
       "bandwidthHistoryEmpty": "아직 샘플이 없습니다. 작업이 동기화되면서 차트가 채워집니다.",
       "deleteConfirmTitle": "복제 작업 삭제",
@@ -5466,11 +5470,15 @@
       "namePlaceholder": "예: 프로덕션 DB 복제",
       "nameHelp": "선택 사항입니다. VM 목록 위에 헤더로 표시됩니다",
       "sourceCluster": "소스 클러스터",
-      "selectVMs": "VM 선택",
-      "searchVMs": "VM 검색...",
-      "noVMs": "사용 가능한 VM 없음",
+      "selectVMs": "게스트 선택",
+      "guestsToggle": "게스트",
+      "tagsToggle": "태그",
+      "searchVMs": "게스트 검색...",
+      "noVMs": "사용 가능한 게스트 없음",
       "noTags": "소스 VM에서 태그를 찾을 수 없습니다",
-      "selectedCount": "VM {count}개 선택됨",
+      "tagGuestCount": "게스트 {count}개",
+      "tagsSelectedSummary": "태그 {tags}개 선택됨, 현재 일치하는 게스트 {count}개",
+      "selectedCount": "게스트 {count}개 선택됨",
       "targetCluster": "대상 클러스터",
       "targetPool": "대상 풀",
       "selectCluster": "클러스터 선택",
@@ -5526,7 +5534,8 @@
       "vmMixedStorage": "이 VM에는 ZFS 외부의 디스크가 있어 ZFS로 복제할 수 없습니다.",
       "vmMixedStorageWarn": "Ceph RBD 디스크만 복제되며 다른 디스크는 건너뜁니다.",
       "vmAlreadyReplicated": "{job}에서 이미 복제됨",
-      "vmUnsupportedDisk": "이 VM에는 패스스루 디스크와 같이 지원되지 않는 디스크 참조가 있습니다.",
+      "vmUnsupportedDisk": "이 게스트에는 패스스루 디스크나 복제 대상 스토리지 밖의 컨테이너 볼륨처럼 복제할 수 없는 디스크가 있습니다.",
+      "ctUnsupportedMount": "이 컨테이너에는 바인드 또는 장치 마운트 포인트가 있어 복제할 수 없습니다.",
       "sshChecks": "노드 간 SSH 연결"
     },
     "schedule": {
@@ -5596,7 +5605,8 @@
       "blocked": {
         "noDisk": "{engine} 디스크 없음",
         "unsupported": "지원되지 않는 디스크",
-        "mixed": "{engine} 외부 디스크"
+        "mixed": "{engine} 외부 디스크",
+        "mount": "바인드 또는 장치 마운트"
       }
     },
     "createPlan": {
@@ -5612,9 +5622,9 @@
     },
     "failover": {
       "testTitle": "테스트 페일오버",
-      "testDescription": "비파괴적인 테스트 페일오버를 수행합니다. 주 사이트에 영향을 주지 않고 DR 사이트에서 VM이 시작됩니다.",
+      "testDescription": "비파괴적인 테스트 페일오버를 수행합니다. 주 사이트에 영향을 주지 않고 DR 사이트에서 게스트가 시작됩니다.",
       "failoverTitle": "페일오버 실행",
-      "failoverDescription": "경고: 이 계획의 모든 VM이 DR 사이트로 페일오버됩니다. 주 사이트의 VM은 중지됩니다.",
+      "failoverDescription": "경고: 이 계획의 모든 게스트가 DR 사이트로 페일오버됩니다. 주 사이트의 게스트는 중지됩니다.",
       "failbackTitle": "페일백 실행",
       "failbackDescription": "경고: 모든 VM이 주 사이트로 페일백됩니다. DR 사이트의 VM이 중지되고 데이터가 동기화됩니다.",
       "typeToConfirm": "이 작업을 확인하려면 \"{name}\"을(를) 입력하세요:",

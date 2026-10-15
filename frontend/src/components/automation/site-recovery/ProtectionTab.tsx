@@ -17,7 +17,8 @@ import EngineGlyph from './EngineGlyph'
 import AppDialogTitle from '@/components/ui/AppDialogTitle'
 import EmptyState from '@/components/EmptyState'
 
-import type { ReplicationJob, ReplicationJobStatus, ReplicationJobLog, StorageEngine } from '@/lib/orchestrator/site-recovery.types'
+import type { GuestType, ReplicationJob, ReplicationJobStatus, ReplicationJobLog, StorageEngine } from '@/lib/orchestrator/site-recovery.types'
+import { guestFallbackName, guestIconClass } from '@/components/common/GuestGlyph'
 import { scheduleToLabel } from './schedule/scheduleToLabel'
 import { copyToClipboard } from '@/lib/clipboard'
 
@@ -60,25 +61,28 @@ function vmStatusIcon(status: string): string {
   }
 }
 
-function jobLabel(job: ReplicationJob, vmNameMap?: Record<number, string>): string {
+type Translate = (key: string, values?: Record<string, string | number>) => string
+
+function jobLabel(job: ReplicationJob, t: Translate, vmNameMap?: Record<number, string>, vmTypeMap?: Record<number, GuestType>): string {
   const tags = job.tags || []
   const ids = job.vm_ids || []
+  const guestCount = t('siteRecovery.createJob.tagGuestCount', { count: ids.length })
 
-  // Tag-based jobs: show tags + VM count
+  // Tag-based jobs: show tags + guest count
   if (tags.length > 0) {
-    const tagStr = tags.map(t => `#${t}`).join(', ')
-    return `${tagStr} (${ids.length} VM${ids.length !== 1 ? 's' : ''})`
+    const tagStr = tags.map(tag => `#${tag}`).join(', ')
+    return `${tagStr} (${guestCount})`
   }
 
-  if (ids.length === 0) return 'Replication Job'
+  if (ids.length === 0) return t('siteRecovery.protection.unnamedJob')
 
-  const labels = ids.map(id => {
-    const name = vmNameMap?.[id] || (job.vm_names || [])[ids.indexOf(id)]
-    return name ? `${id} - ${name}` : `VM ${id}`
+  const labels = ids.map((id, index) => {
+    const name = vmNameMap?.[id] || (job.vm_names || [])[index]
+    return name ? `${id} - ${name}` : guestFallbackName(vmTypeMap?.[id], id)
   })
 
   if (labels.length <= 3) return labels.join(', ')
-  return `${ids.length} VMs (${labels.slice(0, 2).join(', ')}…)`
+  return `${guestCount} (${labels.slice(0, 2).join(', ')}…)`
 }
 
 // ── Sub-components ─────────────────────────────────────────────────────
@@ -176,7 +180,7 @@ const BandwidthSparkline = ({ data, size = 'small' }: { data: ThroughputPoint[];
   )
 }
 
-const JobCard = ({ job, onClick, onEdit, vmNameMap, throughputHistory, t }: { job: ReplicationJob; onClick: () => void; onEdit: () => void; vmNameMap?: Record<number, string>; throughputHistory?: ThroughputPoint[]; t: any }) => {
+const JobCard = ({ job, onClick, onEdit, vmNameMap, vmTypeMap, throughputHistory, t }: Readonly<{ job: ReplicationJob; onClick: () => void; onEdit: () => void; vmNameMap?: Record<number, string>; vmTypeMap?: Record<number, GuestType>; throughputHistory?: ThroughputPoint[]; t: any }>) => {
   const theme = useTheme()
   const progress = job.progress_percent || 0
   const isError = job.status === 'error'
@@ -266,7 +270,7 @@ const JobCard = ({ job, onClick, onEdit, vmNameMap, throughputHistory, t }: { jo
                 display: 'block', lineHeight: 1.3,
                 overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
               }}>
-                {jobLabel(job, vmNameMap)}
+                {jobLabel(job, t, vmNameMap, vmTypeMap)}
               </Typography>
             )}
           </Box>
@@ -382,6 +386,8 @@ interface ProtectionTabProps {
   logsLoading: boolean
   connections: Connection[]
   vmNamesByConn?: Record<string, Record<number, string>>
+  /** connection id -> vmid -> guest kind, to draw a container as a container. */
+  vmTypesByConn?: Record<string, Record<number, GuestType>>
   onSyncJob: (id: string) => void
   onPauseJob: (id: string) => void
   onResumeJob: (id: string) => void
@@ -392,10 +398,10 @@ interface ProtectionTabProps {
 }
 
 export default function ProtectionTab({
-  jobs, loading, logs, logsLoading, connections, vmNamesByConn,
+  jobs, loading, logs, logsLoading, connections, vmNamesByConn, vmTypesByConn,
   onSyncJob, onPauseJob, onResumeJob, onDeleteJob, onEditJob,
   selectedJobId, onSelectJob
-}: ProtectionTabProps) {
+}: Readonly<ProtectionTabProps>) {
   const t = useTranslations()
   const [q, setQ] = useState('')
   const [page, setPage] = useState(0)
@@ -533,14 +539,14 @@ export default function ProtectionTab({
     const qq = q.trim().toLowerCase()
 
     return (jobs || []).filter(j => {
-      const label = jobLabel(j, vmNamesByConn?.[j.source_cluster])
+      const label = jobLabel(j, t, vmNamesByConn?.[j.source_cluster], vmTypesByConn?.[j.source_cluster])
       const matchQ = !qq || label.toLowerCase().includes(qq) ||
         (j.name || '').toLowerCase().includes(qq) ||
         connName(j.source_cluster).toLowerCase().includes(qq) || connName(j.target_cluster).toLowerCase().includes(qq)
 
       return matchQ && (statusFilter === 'all' || j.status === statusFilter)
     })
-  }, [jobs, q, statusFilter, connName, vmNamesByConn])
+  }, [jobs, q, statusFilter, connName, vmNamesByConn, vmTypesByConn, t])
 
   const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / 25) - 1))
   const grouped = useMemo(() => {
@@ -729,7 +735,7 @@ export default function ProtectionTab({
                       )}
                       <Stack spacing={1}>
                         {list.map(j => (
-                          <JobCard key={j.id} job={j} onClick={() => openJob(j.id)} onEdit={() => onEditJob(j.id)} vmNameMap={vmNamesByConn?.[j.source_cluster]} throughputHistory={throughputHistoryRef.current.get(j.id)} t={t} />
+                          <JobCard key={j.id} job={j} onClick={() => openJob(j.id)} onEdit={() => onEditJob(j.id)} vmNameMap={vmNamesByConn?.[j.source_cluster]} vmTypeMap={vmTypesByConn?.[j.source_cluster]} throughputHistory={throughputHistoryRef.current.get(j.id)} t={t} />
                         ))}
                       </Stack>
                     </Box>
@@ -780,7 +786,7 @@ export default function ProtectionTab({
             >
               <Box component='span' sx={{ display: 'inline-flex', alignItems: 'baseline', gap: 0.75, minWidth: 0, maxWidth: '100%' }}>
                 <Box component='span' sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {selected.name || jobLabel(selected, vmNamesByConn?.[selected.source_cluster])}
+                  {selected.name || jobLabel(selected, t, vmNamesByConn?.[selected.source_cluster], vmTypesByConn?.[selected.source_cluster])}
                 </Box>
                 {/* The engine reads off the existing siteRecovery.engine catalogue,
                     the same wording the create dialog uses, rather than a second
@@ -992,6 +998,8 @@ export default function ProtectionTab({
                           // being protected right now either, so it reads as a
                           // warning rather than a neutral state.
                           const color = row.status === 'synced' ? 'success' : row.status === 'syncing' ? 'primary' : row.status === 'error' ? 'error' : ['suspended', 'skipped', 'reseed_required', 'source_missing'].includes(row.status) ? 'warning' : 'default'
+                          const guestType = vmTypesByConn?.[selected.source_cluster]?.[row.vmid]
+                          const guestName = row.vm_name ? `${row.vmid} · ${row.vm_name}` : guestFallbackName(guestType, row.vmid)
                           return (
                             /* One line per guest, built like every other list row
                                in the app: type glyph carrying a state dot, then
@@ -1007,7 +1015,7 @@ export default function ProtectionTab({
                                   aria-label={t(`siteRecovery.status.${row.status}`)}
                                   sx={{ position: 'relative', display: 'inline-flex', flexShrink: 0, lineHeight: 0, fontSize: '1.05rem', color: 'text.secondary' }}
                                 >
-                                  <i className='ri-computer-line' />
+                                  <i className={guestIconClass(guestType)} />
                                   <Box
                                     component='span'
                                     sx={{
@@ -1024,7 +1032,7 @@ export default function ProtectionTab({
                                 </Box>
                               </Tooltip>
                               <Typography variant='body2' sx={{ fontWeight: 600, flexShrink: 0 }}>
-                                {row.vm_name ? `${row.vmid} · ${row.vm_name}` : `VM ${row.vmid}`}
+                                {guestName}
                               </Typography>
                               <Typography
                                 variant='caption'
@@ -1041,7 +1049,7 @@ export default function ProtectionTab({
                               {row.status === 'reseed_required' && (
                                 <Button size='small' color='warning' disabled={selected.status === 'syncing' || selected.status === 'failed_over' || reseedQueuedVmids.has(row.vmid)} onClick={() => {
                                   setReseedError('')
-                                  setReseedGuest({ jobId: selected.id, vmid: row.vmid, name: row.vm_name ? `${row.vmid} · ${row.vm_name}` : `VM ${row.vmid}` })
+                                  setReseedGuest({ jobId: selected.id, vmid: row.vmid, name: guestName })
                                 }} sx={{ flexShrink: 0 }}>
                                   {t('siteRecovery.protection.reseed')}
                                 </Button>

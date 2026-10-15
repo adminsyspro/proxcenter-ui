@@ -5233,6 +5233,9 @@
       "checks": {
         "target_vmids": "Verfügbarkeit der Ziel-VMIDs",
         "target_qemu": "qemu-server-Version am Ziel",
+        "target_pve_container": "pve-container-Version am Ziel",
+        "container_idmap": "ID-Zuordnung des Containers",
+        "unreplicable_container": "Replizierbare Container",
         "source_health": "Zustand des Quellspeichers",
         "target_health": "Zustand des Zielspeichers",
         "target_space": "Kapazität Zielpool",
@@ -5327,7 +5330,7 @@
       "connected": "Verbunden",
       "degraded": "Beeinträchtigt",
       "noConnection": "Keine Verbindung",
-      "protectedVms": "Geschützte VMs",
+      "protectedVms": "Geschützte Gäste",
       "unprotectedVms": "Ungeschützte VMs",
       "avgRpo": "Durchschn. RPO",
       "lastSync": "Letzte Synchronisation",
@@ -5367,8 +5370,9 @@
       "nextSync": "Nächste Synchronisierung",
       "retryBadge": "Retry {count}/{max} in {in}",
       "retryTooltip": "Automatischer Wiederholungsversuch {count}/{max} geplant um {at}",
-      "perVmTitle": "Status pro VM",
+      "perVmTitle": "Status pro Gast",
       "perVmEmpty": "Noch kein Status pro VM. Die Erfassung beginnt bei der nächsten Synchronisierung.",
+      "unnamedJob": "Replikationsjob",
       "bandwidthHistory": "Bandbreitenverlauf",
       "bandwidthHistoryEmpty": "Noch keine Daten. Das Diagramm füllt sich mit jeder Synchronisierung.",
       "deleteConfirmTitle": "Replikationsauftrag löschen",
@@ -5445,11 +5449,15 @@
       "namePlaceholder": "z. B. Replikation Produktionsdatenbank",
       "nameHelp": "Optional. Als Kopfzeile über der VM-Liste angezeigt",
       "sourceCluster": "Quell-Cluster",
-      "selectVMs": "auswählen VMs",
-      "searchVMs": "suchen VMs...",
-      "noVMs": "No VMs verfügbar",
+      "selectVMs": "Gäste auswählen",
+      "guestsToggle": "Gäste",
+      "tagsToggle": "Tags",
+      "searchVMs": "Gäste suchen...",
+      "noVMs": "Keine Gäste verfügbar",
       "noTags": "Keine Tags auf Quell-VMs gefunden",
-      "selectedCount": "{count} VM(s) ausgewählt",
+      "tagGuestCount": "{count} Gäste",
+      "tagsSelectedSummary": "{tags} Tag(s) ausgewählt, derzeit {count} passende Gäste",
+      "selectedCount": "{count, plural, one {# Gast ausgewählt} other {# Gäste ausgewählt}}",
       "targetCluster": "Ziel-Cluster",
       "targetPool": "Ziel-Pool",
       "selectCluster": "auswählen a cluster",
@@ -5505,7 +5513,8 @@
       "vmMixedStorage": "Diese VM hat Datenträger außerhalb von ZFS und kann nicht mit ZFS repliziert werden.",
       "vmMixedStorageWarn": "Nur Ceph-RBD-Datenträger werden repliziert; andere Datenträger werden übersprungen.",
       "vmAlreadyReplicated": "Bereits repliziert von {job}",
-      "vmUnsupportedDisk": "Diese VM hat einen nicht unterstützten Datenträgerverweis, etwa einen Passthrough-Datenträger.",
+      "vmUnsupportedDisk": "Dieser Gast hat einen Datenträger, der nicht repliziert werden kann, etwa einen Passthrough-Datenträger oder ein Container-Volume außerhalb des replizierten Speichers.",
+      "ctUnsupportedMount": "Dieser Container hat einen Bind- oder Geräte-Mountpoint und kann nicht repliziert werden.",
       "sshChecks": "SSH-Verbindungen zwischen Knoten"
     },
     "schedule": {
@@ -5575,7 +5584,8 @@
       "blocked": {
         "noDisk": "keine {engine}-Festplatte",
         "unsupported": "nicht unterstützte Festplatte",
-        "mixed": "Festplatten außerhalb von {engine}"
+        "mixed": "Festplatten außerhalb von {engine}",
+        "mount": "Bind- oder Geräte-Mount"
       }
     },
     "createPlan": {
@@ -5591,9 +5601,9 @@
     },
     "failover": {
       "testTitle": "Failover testen",
-      "testDescription": "Dies führt einen zerstörungsfreien Test-Failover durch. VMs werden auf dem DR-Standort gestartet, ohne den Primärstandort zu beeinträchtigen.",
+      "testDescription": "Dies führt einen zerstörungsfreien Test-Failover durch. Gäste werden auf dem DR-Standort gestartet, ohne den Primärstandort zu beeinträchtigen.",
       "failoverTitle": "Failover ausführen",
-      "failoverDescription": "WARNUNG: Dies führt ein Failover aller VMs in diesem Plan auf den DR-Standort durch. Die VMs am primären Standort werden gestoppt.",
+      "failoverDescription": "WARNUNG: Dies führt ein Failover aller Gäste in diesem Plan auf den DR-Standort durch. Die Gäste am primären Standort werden gestoppt.",
       "failbackTitle": "Failback ausführen",
       "failbackDescription": "WARNUNG: Dies führt ein Failback aller VMs zum primären Standort durch. VMs am DR-Standort werden gestoppt und die Daten werden synchronisiert.",
       "typeToConfirm": "Geben Sie \"{name}\" ein, um diesen Vorgang zu bestätigen:",

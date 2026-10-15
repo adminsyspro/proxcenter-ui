@@ -1001,7 +1001,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
         <Button onClick={handleClose}>{t('common.cancel')}</Button>
         <Button
           variant='contained'
-          onClick={handleSubmit}
+          onClick={() => { void handleSubmit() }}
           disabled={!canSubmit || submitting}
         >
           {t('siteRecovery.createJob.create')}

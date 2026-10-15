@@ -5433,6 +5433,7 @@
     "plans": {
       "planName": "계획",
       "sourceDestination": "소스 / 대상",
+      "guests": "게스트",
       "lastTest": "마지막 테스트",
       "neverTested": "테스트한 적 없음",
       "testOverdue": "테스트 기한 초과 (>30일)",
@@ -5627,7 +5628,7 @@
       "failoverTitle": "페일오버 실행",
       "failoverDescription": "경고: 이 계획의 모든 게스트가 DR 사이트로 페일오버됩니다. 주 사이트의 게스트는 중지됩니다.",
       "failbackTitle": "페일백 실행",
-      "failbackDescription": "경고: 모든 VM이 주 사이트로 페일백됩니다. DR 사이트의 VM이 중지되고 데이터가 동기화됩니다.",
+      "failbackDescription": "경고: 모든 게스트가 주 사이트로 페일백됩니다. DR 사이트의 게스트가 중지되고 데이터가 동기화됩니다.",
       "typeToConfirm": "이 작업을 확인하려면 \"{name}\"을(를) 입력하세요:",
       "inProgress": "작업 진행 중...",
       "networkIsolated": "네트워크 격리됨",

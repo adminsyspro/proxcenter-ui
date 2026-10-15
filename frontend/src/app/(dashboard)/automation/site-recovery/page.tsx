@@ -699,7 +699,7 @@ export default function SiteRecoveryPage() {
 
         {/* Tab Content */}
         {tab === 0 && canAccessRecovery && (
-          <DashboardTab health={health} loading={healthLoading} jobs={jobs || []} connections={connections} vmNamesByConn={vmNamesByConn} onSyncJob={handleSyncJob} />
+          <DashboardTab health={health} loading={healthLoading} jobs={jobs || []} connections={connections} vmNamesByConn={vmNamesByConn} vmTypesByConn={vmTypesByConn} onSyncJob={handleSyncJob} />
         )}
 
         {tab === 1 && canAccessRecovery && (
@@ -742,6 +742,7 @@ export default function SiteRecoveryPage() {
             onHistoryCleared={() => mutateHistory()}
             connections={connections}
             jobs={jobs || []}
+            vmTypesByConn={vmTypesByConn}
           />
         )}
 
@@ -799,6 +800,7 @@ export default function SiteRecoveryPage() {
           jobs={jobs || []}
           plan={editPlanId ? (plans || []).find((p: RecoveryPlan) => p.id === editPlanId) || null : null}
           plans={plans || []}
+          vmTypesByConn={vmTypesByConn}
         />
 
         <FailoverDialog

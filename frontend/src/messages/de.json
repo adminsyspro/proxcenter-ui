@@ -5412,6 +5412,7 @@
     "plans": {
       "planName": "Plan",
       "sourceDestination": "Quelle / Ziel",
+      "guests": "Gäste",
       "lastTest": "Letzter Test",
       "neverTested": "Nie getestet",
       "testOverdue": "Test überfällig (>30T)",
@@ -5606,7 +5607,7 @@
       "failoverTitle": "Failover ausführen",
       "failoverDescription": "WARNUNG: Dies führt ein Failover aller Gäste in diesem Plan auf den DR-Standort durch. Die Gäste am primären Standort werden gestoppt.",
       "failbackTitle": "Failback ausführen",
-      "failbackDescription": "WARNUNG: Dies führt ein Failback aller VMs zum primären Standort durch. VMs am DR-Standort werden gestoppt und die Daten werden synchronisiert.",
+      "failbackDescription": "WARNUNG: Dies führt ein Failback aller Gäste zum primären Standort durch. Gäste am DR-Standort werden gestoppt und die Daten werden synchronisiert.",
       "typeToConfirm": "Geben Sie \"{name}\" ein, um diesen Vorgang zu bestätigen:",
       "inProgress": "Vorgang läuft...",
       "networkIsolated": "Netzwerkisoliert",

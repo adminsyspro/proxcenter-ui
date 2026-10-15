@@ -15,6 +15,8 @@ import AppDialogTitle from '@/components/ui/AppDialogTitle'
 import ExecutionScreenshots from './ExecutionScreenshots'
 
 import EngineGlyph from './EngineGlyph'
+import { guestFallbackName } from '@/components/common/GuestGlyph'
+import { guestDisplayName, planGuestTypes, type GuestTypesByConn } from './guestKind'
 import type { RecoveryPlan, RecoveryExecution, RecoveryPlanStatus, ReplicationJob, StorageEngine } from '@/lib/orchestrator/site-recovery.types'
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -193,13 +195,15 @@ interface RecoveryPlansTabProps {
   onHistoryCleared?: () => void
   connections?: Array<{ id: string; name: string }>
   jobs?: ReplicationJob[]
+  /** connection id -> vmid -> guest kind, so a container reads as CT. */
+  vmTypesByConn?: GuestTypesByConn
 }
 
 export default function RecoveryPlansTab({
   plans, loading, history, historyLoading,
   selectedPlanId, onSelectPlan,
   onTestFailover, onFailover, onFailback, onEditPlan, onDeletePlan, onCleanupTest, onHistoryCleared,
-  connections, jobs = []
+  connections, jobs = [], vmTypesByConn
 }: RecoveryPlansTabProps) {
   const t = useTranslations()
   const theme = useTheme()
@@ -223,6 +227,8 @@ export default function RecoveryPlansTab({
       .map(p => ({ name: p.name, vmIds: (p.vms || []).filter(v => ids.has(v.vm_id)).map(v => v.vm_id) }))
       .filter(p => p.vmIds.length > 0)
   }, [plans, selected])
+
+  const selectedGuestTypes = useMemo(() => (selected ? planGuestTypes(vmTypesByConn, selected, jobs) : {}), [selected, vmTypesByConn, jobs])
 
   const otherPlansByGuest = useMemo(() => {
     const m = new Map<number, string[]>()
@@ -301,7 +307,7 @@ export default function RecoveryPlansTab({
               {t('siteRecovery.plans.sourceDestination')}
             </Typography>
             <Typography variant='caption' sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', fontSize: '0.65rem' }}>
-              VMs
+              {t('siteRecovery.plans.guests')}
             </Typography>
             <Typography variant='caption' sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', fontSize: '0.65rem', textAlign: 'right' }}>
               {t('siteRecovery.plans.lastTest')}
@@ -439,7 +445,7 @@ export default function RecoveryPlansTab({
                                     #{vm.boot_order}
                                   </Typography>
                                   <Typography variant='body2' sx={{ fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                    {vm.vm_name}
+                                    {guestDisplayName(vm.vm_name, selectedGuestTypes[vm.vm_id], vm.vm_id)}
                                   </Typography>
                                   {otherPlansByGuest.has(vm.vm_id) && (
                                     <Chip
@@ -451,7 +457,7 @@ export default function RecoveryPlansTab({
                                   )}
                                 </Box>
                                 <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>
-                                  VM {vm.vm_id}
+                                  {guestFallbackName(selectedGuestTypes[vm.vm_id], vm.vm_id)}
                                 </Typography>
                               </Box>
                             ))}
@@ -509,6 +515,7 @@ export default function RecoveryPlansTab({
                             <ExecutionScreenshots
                               executionId={exec.id}
                               vmNameMap={Object.fromEntries((selected.vms || []).map(v => [v.vm_id, v.vm_name]))}
+                              guestTypes={selectedGuestTypes}
                             />
                           )}
                         </Box>

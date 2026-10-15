@@ -5433,6 +5433,7 @@
     "plans": {
       "planName": "Plan",
       "sourceDestination": "Origen / Destino",
+      "guests": "Invitados",
       "lastTest": "Última prueba",
       "neverTested": "Nunca probado",
       "testOverdue": "Prueba vencida (>30 d)",
@@ -5627,7 +5628,7 @@
       "failoverTitle": "Ejecutar failover",
       "failoverDescription": "ADVERTENCIA: Esto hará failover de todos los invitados de este plan al sitio DR. Los invitados del sitio primario se detendrán.",
       "failbackTitle": "Ejecutar failback",
-      "failbackDescription": "ADVERTENCIA: Esto hará failback de todas las VMs al sitio primario. Las VMs del sitio DR se detendrán y los datos se sincronizarán.",
+      "failbackDescription": "ADVERTENCIA: Esto hará failback de todos los invitados al sitio primario. Los invitados del sitio DR se detendrán y los datos se sincronizarán.",
       "typeToConfirm": "Escribe \"{name}\" para confirmar esta operación:",
       "inProgress": "Operación en curso...",
       "networkIsolated": "Red aislada",

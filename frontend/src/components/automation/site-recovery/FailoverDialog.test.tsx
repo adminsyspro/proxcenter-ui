@@ -539,6 +539,39 @@ describe('FailoverDialog camera button on rehydrated results (issue #664 follow-
   })
 })
 
+describe('FailoverDialog boot screenshot of a container', () => {
+  it('names a nameless container by its kind in the screenshot preview', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify([
+        { vm_id: 9920, target_vmid: 89920, captured_at: '2026-10-15T07:47:35Z' },
+      ]), { status: 200, headers: { 'content-type': 'application/json' } })
+    ))
+
+    renderWithProviders(
+      <SWRConfig value={{ revalidateOnMount: true }}>
+        <FailoverDialog
+          open
+          onClose={vi.fn()}
+          plan={plan({ vms: [{ vm_id: 9920, vm_name: '', replication_job_id: 'job-1', tier: 1, boot_order: 1 }] })}
+          type='test'
+          onConfirm={vi.fn()}
+          execution={execution({
+            id: 'exec-ct',
+            status: 'completed',
+            vm_results: [
+              { vm_id: 9920, vm_name: '', guest_type: 'lxc', status: 'completed', progress_percent: 100, target_node: 'pve1-dr', target_vmid: 89920 },
+            ],
+          })}
+        />
+      </SWRConfig>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'View boot screenshot' }))
+
+    expect(await screen.findByRole('img')).toHaveAttribute('alt', 'CT 9920')
+  })
+})
+
 describe('FailoverDialog test-failover options (issues #744, #747)', () => {
   const networkConnectedWarning = 'The DR VMs will boot with their production addresses on the mapped target bridges. Only run this where the DR site is not bridged to production, otherwise addresses will collide.'
 

@@ -337,6 +337,20 @@ describe('ProtectionTab job details', () => {
     expect(screen.getByText('CT 201')).toBeInTheDocument()
   })
 
+  // The source may be the site that is down: the replica on the DR site
+  // tells a container apart then, as in Emergency DR.
+  it('reads the kind of a guest on its DR replica when the source inventory does not know it', async () => {
+    stubDrawerFetch([{ vmid: 9920, status: 'synced', last_sync: null, bytes_sent: 0, duration_ms: 0 }])
+    renderTab([job({ vm_ids: [9920], vm_names: [''], vmid_prefix: 8 })], { dst: { 89920: 'lxc' } })
+
+    await openDrawer('CT 9920')
+
+    const glyphs = await screen.findAllByRole('img', { name: 'Synced' })
+    const rowGlyph = glyphs.find(glyph => glyph.querySelector('i'))!
+    expect(rowGlyph.querySelector('i')).toHaveClass('ri-instance-line')
+    expect(rowGlyph.parentElement).toHaveTextContent('CT 9920')
+  })
+
   it('counts the guests of a tag-based job in the job label, in the singular for one', () => {
     renderTab([job({ tags: ['prod'], vm_ids: [100, 200] }), job({ id: 'job-2', tags: ['db'], vm_ids: [300] })])
 

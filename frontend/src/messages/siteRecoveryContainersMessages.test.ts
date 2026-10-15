@@ -31,6 +31,8 @@ const requiredKeys = [
   'emergencyDR.startingInBackground',
   'failover.testDescription',
   'failover.failoverDescription',
+  'failover.failbackDescription',
+  'plans.guests',
   'preflight.checks.target_pve_container',
   'preflight.checks.container_idmap',
   'preflight.checks.container_raw_mount',
@@ -58,6 +60,10 @@ describe('Site Recovery container message parity', () => {
     expect(get(en.siteRecovery, 'protection.perVmTitle')).toBe('Per-guest status')
     expect(get(en.siteRecovery, 'dashboard.protectedVms')).toBe('Protected guests')
     expect(get(en.siteRecovery, 'dashboard.unprotectedVms')).toBe('Unprotected guests')
+    expect(get(en.siteRecovery, 'plans.guests')).toBe('Guests')
+    for (const messages of Object.values(locales)) {
+      expect(String(get(messages.siteRecovery, 'failover.failbackDescription'))).not.toMatch(/VM/)
+    }
     expect(get(en.siteRecovery, 'createJob.ctUnsupportedMount')).toBe('This container has a bind or device mount point and cannot be replicated.')
   })
 

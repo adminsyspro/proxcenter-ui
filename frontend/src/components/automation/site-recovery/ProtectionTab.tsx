@@ -20,6 +20,7 @@ import EmptyState from '@/components/EmptyState'
 import type { GuestType, ReplicationJob, ReplicationJobStatus, ReplicationJobLog, StorageEngine } from '@/lib/orchestrator/site-recovery.types'
 import { guestFallbackName, guestIconClass } from '@/components/common/GuestGlyph'
 import { scheduleToLabel } from './schedule/scheduleToLabel'
+import { jobGuestTypes, replicatedGuestType } from './guestKind'
 import { copyToClipboard } from '@/lib/clipboard'
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -539,7 +540,7 @@ export default function ProtectionTab({
     const qq = q.trim().toLowerCase()
 
     return (jobs || []).filter(j => {
-      const label = jobLabel(j, t, vmNamesByConn?.[j.source_cluster], vmTypesByConn?.[j.source_cluster])
+      const label = jobLabel(j, t, vmNamesByConn?.[j.source_cluster], jobGuestTypes(vmTypesByConn, j))
       const matchQ = !qq || label.toLowerCase().includes(qq) ||
         (j.name || '').toLowerCase().includes(qq) ||
         connName(j.source_cluster).toLowerCase().includes(qq) || connName(j.target_cluster).toLowerCase().includes(qq)
@@ -735,7 +736,7 @@ export default function ProtectionTab({
                       )}
                       <Stack spacing={1}>
                         {list.map(j => (
-                          <JobCard key={j.id} job={j} onClick={() => openJob(j.id)} onEdit={() => onEditJob(j.id)} vmNameMap={vmNamesByConn?.[j.source_cluster]} vmTypeMap={vmTypesByConn?.[j.source_cluster]} throughputHistory={throughputHistoryRef.current.get(j.id)} t={t} />
+                          <JobCard key={j.id} job={j} onClick={() => openJob(j.id)} onEdit={() => onEditJob(j.id)} vmNameMap={vmNamesByConn?.[j.source_cluster]} vmTypeMap={jobGuestTypes(vmTypesByConn, j)} throughputHistory={throughputHistoryRef.current.get(j.id)} t={t} />
                         ))}
                       </Stack>
                     </Box>
@@ -786,7 +787,7 @@ export default function ProtectionTab({
             >
               <Box component='span' sx={{ display: 'inline-flex', alignItems: 'baseline', gap: 0.75, minWidth: 0, maxWidth: '100%' }}>
                 <Box component='span' sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {selected.name || jobLabel(selected, t, vmNamesByConn?.[selected.source_cluster], vmTypesByConn?.[selected.source_cluster])}
+                  {selected.name || jobLabel(selected, t, vmNamesByConn?.[selected.source_cluster], jobGuestTypes(vmTypesByConn, selected))}
                 </Box>
                 {/* The engine reads off the existing siteRecovery.engine catalogue,
                     the same wording the create dialog uses, rather than a second
@@ -998,7 +999,7 @@ export default function ProtectionTab({
                           // being protected right now either, so it reads as a
                           // warning rather than a neutral state.
                           const color = row.status === 'synced' ? 'success' : row.status === 'syncing' ? 'primary' : row.status === 'error' ? 'error' : ['suspended', 'skipped', 'reseed_required', 'source_missing'].includes(row.status) ? 'warning' : 'default'
-                          const guestType = vmTypesByConn?.[selected.source_cluster]?.[row.vmid]
+                          const guestType = replicatedGuestType(vmTypesByConn, selected, row.vmid)
                           const guestName = row.vm_name ? `${row.vmid} · ${row.vm_name}` : guestFallbackName(guestType, row.vmid)
                           return (
                             /* One line per guest, built like every other list row

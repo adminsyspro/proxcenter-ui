@@ -5437,6 +5437,7 @@
     "plans": {
       "planName": "计划",
       "sourceDestination": "源 / 目标",
+      "guests": "客户机",
       "lastTest": "最近测试",
       "neverTested": "从未测试",
       "testOverdue": "测试过期（>30天）",
@@ -5631,7 +5632,7 @@
       "failoverTitle": "执行故障转移",
       "failoverDescription": "警告：这将把此计划中的所有客户机故障转移到灾备站点。主站点的客户机将被停止。",
       "failbackTitle": "执行故障回切",
-      "failbackDescription": "警告：这将把所有 VM 回切到主站点。灾备站点的 VM 将被停止并同步数据。",
+      "failbackDescription": "警告：这将把所有客户机回切到主站点。灾备站点的客户机将被停止并同步数据。",
       "typeToConfirm": "输入 \"{name}\" 以确认此操作：",
       "inProgress": "操作进行中...",
       "networkIsolated": "网络已隔离",

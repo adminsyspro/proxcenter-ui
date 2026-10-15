@@ -844,7 +844,7 @@ export default function FailoverDialog({ open, onClose, plan, type, onConfirm, o
         <ScreenshotPreviewDialog
           executionId={execution.id}
           shot={screenshotPreview}
-          label={screenshotPreview ? (vmNameMap?.[screenshotPreview.vm_id] || `VM ${screenshotPreview.vm_id}`) : ''}
+          label={screenshotPreview ? (vmNameMap?.[screenshotPreview.vm_id] || guestFallbackName(guestType(screenshotPreview.vm_id, execution.vm_results?.find(r => r.vm_id === screenshotPreview.vm_id)), screenshotPreview.vm_id)) : ''}
           onClose={() => setScreenshotPreview(null)}
         />
       )}

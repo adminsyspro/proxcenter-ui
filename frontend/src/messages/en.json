@@ -5433,6 +5433,7 @@
     "plans": {
       "planName": "Plan",
       "sourceDestination": "Source / Destination",
+      "guests": "Guests",
       "lastTest": "Last test",
       "neverTested": "Never tested",
       "testOverdue": "Test overdue (>30d)",
@@ -5627,7 +5628,7 @@
       "failoverTitle": "Execute Failover",
       "failoverDescription": "WARNING: This will failover all guests in this plan to the DR site. The primary site guests will be stopped.",
       "failbackTitle": "Execute Failback",
-      "failbackDescription": "WARNING: This will failback all VMs to the primary site. DR site VMs will be stopped and data will be synchronized.",
+      "failbackDescription": "WARNING: This will failback all guests to the primary site. DR site guests will be stopped and data will be synchronized.",
       "typeToConfirm": "Type \"{name}\" to confirm this operation:",
       "inProgress": "Operation in progress...",
       "networkIsolated": "Network Isolated",

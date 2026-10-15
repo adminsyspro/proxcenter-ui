@@ -37,6 +37,8 @@ import { guestFallbackName, guestIconClass } from '@/components/common/GuestGlyp
 import type { GuestType, ReplicationJob, RecoveryPlan, VMRestorePoints } from '@/lib/orchestrator/site-recovery.types'
 import type { EmergencyStartStatus } from '@/lib/site-recovery/emergencyActions'
 
+import { destinationVMID, replicatedGuestType } from './guestKind'
+
 /**
  * Guest glyph, without the status dot the rest of the product carries: this
  * screen is about the DR site, where every replica sits stopped by design,
@@ -65,15 +67,6 @@ const JOB_STATUS_ICONS: Record<string, { icon: string; color: string; label: str
   // would tell the operator the opposite of what happens to that guest.
   replica_started: { icon: 'ri-skip-forward-line', color: 'warning.main', label: 'status.replicaStarted' },
   failed_over: { icon: 'ri-alarm-warning-line', color: 'error.main', label: 'status.failedOver' },
-}
-
-// Mirror the Go destinationVMID logic
-function destinationVMID(prefix: number, vmid: number): number {
-  if (!prefix) return vmid
-  const digits = String(vmid).length
-  let multiplier = 1
-  for (let i = 0; i < digits; i++) multiplier *= 10
-  return prefix * multiplier + vmid
 }
 
 interface DRReadyVM {
@@ -151,7 +144,7 @@ export default function EmergencyDRTab({
       for (const vmId of (job.vm_ids || [])) {
         const targetVmId = destinationVMID(job.vmid_prefix, vmId)
         // The source may be the site that is down: the replica knows too.
-        const guestType = vmTypesByConn?.[job.source_cluster]?.[vmId] ?? vmTypesByConn?.[job.target_cluster]?.[targetVmId]
+        const guestType = replicatedGuestType(vmTypesByConn, job, vmId)
 
         allDRVMs.push({
           vmId,

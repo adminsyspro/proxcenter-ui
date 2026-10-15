@@ -5235,6 +5235,7 @@
         "target_qemu": "qemu-server-Version am Ziel",
         "target_pve_container": "pve-container-Version am Ziel",
         "container_idmap": "ID-Zuordnung des Containers",
+        "container_raw_mount": "Rohe LXC-Mount-Einträge des Containers",
         "unreplicable_container": "Replizierbare Container",
         "source_health": "Zustand des Quellspeichers",
         "target_health": "Zustand des Zielspeichers",

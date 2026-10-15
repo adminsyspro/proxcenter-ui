@@ -32,6 +32,7 @@ const requiredKeys = [
   'failover.failoverDescription',
   'preflight.checks.target_pve_container',
   'preflight.checks.container_idmap',
+  'preflight.checks.container_raw_mount',
   'preflight.checks.unreplicable_container',
 ]
 

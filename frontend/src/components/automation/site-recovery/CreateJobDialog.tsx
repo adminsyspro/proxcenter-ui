@@ -155,7 +155,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
 
   // Results carry their request key so a previous selection can never enable creation.
   type PreflightCheck = {
-    id: 'target_vmids' | 'target_qemu' | 'target_pve_container' | 'container_idmap' | 'unreplicable_container' | 'source_health' | 'target_health' | 'target_space' | 'target_storage' | 'reverse_ssh'
+    id: 'target_vmids' | 'target_qemu' | 'target_pve_container' | 'container_idmap' | 'container_raw_mount' | 'unreplicable_container' | 'source_health' | 'target_health' | 'target_space' | 'target_storage' | 'reverse_ssh'
     status: 'ok' | 'warn' | 'error'
     label?: string
     detail?: string

@@ -5260,6 +5260,7 @@
         "target_qemu": "目标 qemu-server 版本",
         "target_pve_container": "目标 pve-container 版本",
         "container_idmap": "容器 ID 映射",
+        "container_raw_mount": "容器原始 LXC 挂载条目",
         "unreplicable_container": "可复制的容器",
         "source_health": "源存储健康状态",
         "target_health": "目标存储健康状态",

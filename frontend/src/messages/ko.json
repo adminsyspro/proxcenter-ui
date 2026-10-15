@@ -5256,6 +5256,7 @@
         "target_qemu": "대상 qemu-server 버전",
         "target_pve_container": "대상 pve-container 버전",
         "container_idmap": "컨테이너 ID 매핑",
+        "container_raw_mount": "컨테이너 원시 LXC 마운트 항목",
         "unreplicable_container": "복제 가능한 컨테이너",
         "source_health": "소스 스토리지 상태",
         "target_health": "대상 스토리지 상태",

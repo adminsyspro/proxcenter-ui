@@ -5256,6 +5256,7 @@
         "target_qemu": "Target qemu-server version",
         "target_pve_container": "Target pve-container version",
         "container_idmap": "Container ID mapping",
+        "container_raw_mount": "Container raw mount entries",
         "unreplicable_container": "Replicable containers",
         "source_health": "Source storage health",
         "target_health": "Target storage health",

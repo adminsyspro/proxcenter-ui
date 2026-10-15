@@ -497,7 +497,7 @@ export default function EmergencyDRTab({
                   plan.status === 'failed_over' ? 'error' :
                   plan.status === 'executing' ? 'info' : 'warning'
                 } />
-                <Chip size="small" label={`${vms.length} VMs`} variant="outlined" />
+                <Chip size="small" label={t('emergencyDR.guestCount', { count: vms.length })} variant="outlined" />
               </Box>
             }
             action={
@@ -556,7 +556,7 @@ export default function EmergencyDRTab({
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                 <i className="ri-server-line" style={{ fontSize: 20 }} />
                 <Typography variant="subtitle1" fontWeight={600}>{t('emergencyDR.standaloneTitle')}</Typography>
-                <Chip size="small" label={`${standaloneVMs.length} VMs`} variant="outlined" />
+                <Chip size="small" label={t('emergencyDR.guestCount', { count: standaloneVMs.length })} variant="outlined" />
               </Box>
             }
             sx={{ pb: 0 }}

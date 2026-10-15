@@ -152,6 +152,14 @@ describe('EmergencyDRTab: guest glyph', () => {
     expect(glyph(2).querySelector('.ri-instance-line')).toBeInTheDocument()
   })
 
+  it('counts the standalone guests, in the singular for one', () => {
+    renderTab([job({ vm_ids: [100, 200], vm_names: ['web-01', 'app-ct'] })])
+    expect(screen.getByText('2 guests')).toBeInTheDocument()
+    cleanup()
+    renderTab([job()])
+    expect(screen.getByText('1 guest')).toBeInTheDocument()
+  })
+
   it('reads the kind of the replica on the DR site when the source inventory is gone', () => {
     renderTab([job({ vm_ids: [200], vm_names: [''], vmid_prefix: 9 })], {}, { dst: { 9200: 'lxc' } })
 

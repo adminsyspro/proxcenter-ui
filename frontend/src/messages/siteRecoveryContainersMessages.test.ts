@@ -26,6 +26,8 @@ const requiredKeys = [
   'protection.perVmTitle',
   'protection.unnamedJob',
   'dashboard.protectedVms',
+  'dashboard.unprotectedVms',
+  'emergencyDR.guestCount',
   'failover.testDescription',
   'failover.failoverDescription',
   'preflight.checks.target_pve_container',
@@ -53,6 +55,14 @@ describe('Site Recovery container message parity', () => {
     expect(get(en.siteRecovery, 'createJob.selectVMs')).toBe('Select guests')
     expect(get(en.siteRecovery, 'protection.perVmTitle')).toBe('Per-guest status')
     expect(get(en.siteRecovery, 'dashboard.protectedVms')).toBe('Protected guests')
+    expect(get(en.siteRecovery, 'dashboard.unprotectedVms')).toBe('Unprotected guests')
     expect(get(en.siteRecovery, 'createJob.ctUnsupportedMount')).toBe('This container has a bind or device mount point and cannot be replicated.')
+  })
+
+  // A guest count reads "1 guest", never "1 guests", wherever it is shown.
+  it.each(['createJob.tagGuestCount', 'emergencyDR.guestCount'])('pluralises %s', key => {
+    for (const messages of [en, fr, de, es]) {
+      expect(String(get(messages.siteRecovery, key))).toMatch(/^\{count, plural, one \{# [^}]+\} other \{# [^}]+\}\}$/)
+    }
   })
 })

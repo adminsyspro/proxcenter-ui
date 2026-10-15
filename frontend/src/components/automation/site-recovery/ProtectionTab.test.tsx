@@ -337,10 +337,11 @@ describe('ProtectionTab job details', () => {
     expect(screen.getByText('CT 201')).toBeInTheDocument()
   })
 
-  it('counts the guests of a tag-based job in the job label', () => {
-    renderTab([job({ tags: ['prod'], vm_ids: [100, 200] })])
+  it('counts the guests of a tag-based job in the job label, in the singular for one', () => {
+    renderTab([job({ tags: ['prod'], vm_ids: [100, 200] }), job({ id: 'job-2', tags: ['db'], vm_ids: [300] })])
 
     expect(screen.getByText('#prod (2 guests)')).toBeInTheDocument()
+    expect(screen.getByText('#db (1 guest)')).toBeInTheDocument()
   })
 
   it('fetches and displays per-VM status for a single guest', async () => {

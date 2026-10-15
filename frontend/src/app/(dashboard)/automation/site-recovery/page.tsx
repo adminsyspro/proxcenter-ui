@@ -561,11 +561,15 @@ export default function SiteRecoveryPage() {
   useEffect(() => () => actionRefreshTimers.current.forEach(clearTimeout), [])
 
   const handleStartDRVM = useCallback(async (vmId: number, targetCluster: string, jobId: string, restorePoint?: string) => {
-    await startDRVM({
+    const status = await startDRVM({
       vmId, targetCluster, jobId, restorePoint,
       conflictMessage: t('siteRecovery.failover.testActiveConflict'),
     })
+
+    // A start still going on in the background lands within the refresh burst.
     refreshAfterEmergencyAction()
+
+    return status
   }, [refreshAfterEmergencyAction, t])
 
   const handleStopDRVM = useCallback(async (vmId: number, targetCluster: string, jobId: string, resumeReplication: boolean) => {

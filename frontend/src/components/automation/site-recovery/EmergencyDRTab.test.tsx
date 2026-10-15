@@ -390,6 +390,17 @@ describe('EmergencyDRTab: starting one replica on the DR site', () => {
     expect(props.onStartVM).not.toHaveBeenCalled()
   })
 
+  it('says the guest keeps starting in the background when the DR site answers before it is up', async () => {
+    harness({ onStartVM: vi.fn().mockResolvedValue('starting') })
+    const dialog = await openStartDialog()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start VM on DR site' }))
+
+    const message = await screen.findByText('The guest is starting in the background. Its state will update in a moment.')
+    expect(message.closest('.MuiAlert-root')).toHaveClass('MuiAlert-filledInfo')
+    expect(screen.queryByText('web-01 (VMID 100) started on DR site')).not.toBeInTheDocument()
+  })
+
   it('reports the reason when the DR site refuses to start the replica', async () => {
     harness({ onStartVM: vi.fn().mockRejectedValue(new Error('target storage is offline')) })
     const dialog = await openStartDialog()

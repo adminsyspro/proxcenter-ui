@@ -5707,6 +5707,7 @@
       "noVMsDesc": "配置复制任务以启用紧急灾难恢复。",
       "drReadyVMs": "灾备就绪的 VM",
       "guestCount": "{count} 个客户机",
+      "startingInBackground": "客户机正在后台启动，其状态稍后会更新。",
       "inPlans": "在计划中",
       "standalone": "独立",
       "replicationHealth": "复制健康状况",

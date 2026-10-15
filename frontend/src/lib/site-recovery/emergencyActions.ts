@@ -66,8 +66,15 @@ export interface EmergencyStartInput {
   conflictMessage: string
 }
 
+/**
+ * "starting" when the replica was still booting as the orchestrator answered:
+ * a container on shared storage takes about 90 s, past what the call may
+ * wait, and its start goes on in the background.
+ */
+export type EmergencyStartStatus = 'started' | 'starting'
+
 /** Boots one replica on the DR site, optionally from an older restore point. */
-export async function startDRVM(input: EmergencyStartInput): Promise<void> {
+export async function startDRVM(input: EmergencyStartInput): Promise<EmergencyStartStatus> {
   const res = await fetch('/api/v1/orchestrator/replication/emergency/start-vm', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -80,6 +87,9 @@ export async function startDRVM(input: EmergencyStartInput): Promise<void> {
   })
 
   if (!res.ok) throw new Error(await failureMessage(res, input.conflictMessage, 'Failed to start VM'))
+  const body = await res.json().catch(() => ({}))
+
+  return body?.status === 'starting' ? 'starting' : 'started'
 }
 
 export interface EmergencyStopInput {

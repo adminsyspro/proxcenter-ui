@@ -35,6 +35,7 @@ import {
 
 import { guestFallbackName, guestIconClass } from '@/components/common/GuestGlyph'
 import type { GuestType, ReplicationJob, RecoveryPlan, VMRestorePoints } from '@/lib/orchestrator/site-recovery.types'
+import type { EmergencyStartStatus } from '@/lib/site-recovery/emergencyActions'
 
 /**
  * Guest glyph, without the status dot the rest of the product carries: this
@@ -102,7 +103,8 @@ interface EmergencyDRTabProps {
   vmStatesByConn: Record<string, Record<number, string>>
   /** connection id -> vmid -> guest kind, so a replicated container reads as one. */
   vmTypesByConn?: Record<string, Record<number, GuestType>>
-  onStartVM: (vmId: number, targetCluster: string, jobId: string, restorePoint?: string) => Promise<void>
+  /** Resolves "starting" when the replica keeps booting in the background. */
+  onStartVM: (vmId: number, targetCluster: string, jobId: string, restorePoint?: string) => Promise<EmergencyStartStatus | void>
   onStopVM: (vmId: number, targetCluster: string, jobId: string, resumeReplication: boolean) => Promise<void>
   /** Restore points of one replicated guest, loaded when its start dialog opens. */
   loadRestorePoints: (jobId: string, vmId: number) => Promise<VMRestorePoints>
@@ -131,7 +133,7 @@ export default function EmergencyDRTab({
   const [restorePoints, setRestorePoints] = useState<{ loading: boolean; data: VMRestorePoints | null; failed: boolean }>({
     loading: false, data: null, failed: false
   })
-  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
+  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'info' | 'error' }>({
     open: false, message: '', severity: 'success'
   })
 
@@ -211,8 +213,11 @@ export default function EmergencyDRTab({
     const key = `${vm.vmId}`
     setLoadingVMs(prev => ({ ...prev, [key]: 'starting' }))
     try {
-      await onStartVM(vm.vmId, vm.targetCluster, vm.jobId, snapshot || undefined)
-      setSnackbar({ open: true, message: t('emergencyDR.vmStarted', { name: vm.vmName, vmid: vm.targetVmId }), severity: 'success' })
+      const status = await onStartVM(vm.vmId, vm.targetCluster, vm.jobId, snapshot || undefined)
+
+      setSnackbar(status === 'starting'
+        ? { open: true, message: t('emergencyDR.startingInBackground'), severity: 'info' }
+        : { open: true, message: t('emergencyDR.vmStarted', { name: vm.vmName, vmid: vm.targetVmId }), severity: 'success' })
     } catch (e: any) {
       setSnackbar({ open: true, message: e?.message || 'Failed to start VM', severity: 'error' })
     } finally {

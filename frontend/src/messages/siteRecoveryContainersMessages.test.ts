@@ -28,6 +28,7 @@ const requiredKeys = [
   'dashboard.protectedVms',
   'dashboard.unprotectedVms',
   'emergencyDR.guestCount',
+  'emergencyDR.startingInBackground',
   'failover.testDescription',
   'failover.failoverDescription',
   'preflight.checks.target_pve_container',

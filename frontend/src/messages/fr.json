@@ -5703,6 +5703,7 @@
       "noVMsDesc": "Configurez des jobs de réplication pour activer la reprise d'activité d'urgence.",
       "drReadyVMs": "VMs prêtes DR",
       "guestCount": "{count, plural, one {# invité} other {# invités}}",
+      "startingInBackground": "L'invité démarre en arrière-plan. Son état se mettra à jour dans un instant.",
       "inPlans": "dans des plans",
       "standalone": "autonomes",
       "replicationHealth": "Santé réplication",

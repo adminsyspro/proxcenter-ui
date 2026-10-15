@@ -10,7 +10,7 @@ const state = vi.hoisted(() => ({
   discovery: {} as Record<string, { data?: ReplicationStorages; error?: Error; isLoading?: boolean }>,
   jobs: [] as Array<{ id: string }>, plans: [] as Array<{ id: string; name?: string }>, jobsLoading: false,
   vms: [] as Array<Record<string, unknown>>,
-  startError: vi.fn(), stopError: vi.fn(), createDone: vi.fn(), createError: vi.fn(), restorePoints: vi.fn(), restorePointsError: vi.fn(),
+  startDone: vi.fn(), startError: vi.fn(), stopError: vi.fn(), createDone: vi.fn(), createError: vi.fn(), restorePoints: vi.fn(), restorePointsError: vi.fn(),
   health: { engines: ['rbd', 'zfs'] }, mutate: vi.fn(), mutateVMs: vi.fn(), pageTitle: vi.fn(), swr: vi.fn(),
 }))
 
@@ -63,7 +63,7 @@ vi.mock('@/hooks/useSiteRecovery', () => ({
 type EmergencyTabProps = {
   vmStatesByConn: Record<string, Record<number, string>>
   vmTypesByConn: Record<string, Record<number, 'qemu' | 'lxc'>>
-  onStartVM: (vmId: number, targetCluster: string, jobId: string, restorePoint?: string) => Promise<void>
+  onStartVM: (vmId: number, targetCluster: string, jobId: string, restorePoint?: string) => Promise<'started' | 'starting'>
   onStopVM: (vmId: number, targetCluster: string, jobId: string, resumeReplication: boolean) => Promise<void>
   loadRestorePoints: (jobId: string, vmId: number) => Promise<unknown>
 }
@@ -94,7 +94,7 @@ vi.mock('@/components/automation/site-recovery', () => ({
     <div>Emergency content
       <span data-testid='vm-states'>{JSON.stringify(vmStatesByConn)}</span>
       <span data-testid='vm-types'>{JSON.stringify(vmTypesByConn)}</span>
-      <button onClick={() => onStartVM(100, 'dst', 'job').catch(state.startError)}>Start DR VM</button>
+      <button onClick={() => onStartVM(100, 'dst', 'job').then(state.startDone, state.startError)}>Start DR VM</button>
       <button onClick={() => onStartVM(9101, 'dst', 'job-1', 'mirror-0915').catch(state.startError)}>Start replica from restore point</button>
       <button onClick={() => onStopVM(9101, 'dst', 'job-1', true).catch(state.stopError)}>Stop replica and resume</button>
       <button onClick={() => onStopVM(9101, 'dst', 'job-1', false).catch(state.stopError)}>Stop replica and keep paused</button>
@@ -264,6 +264,16 @@ it('starts a replica with its guest, its cluster, its job and the chosen restore
   }))
   await waitFor(() => expect(state.mutateVMs).toHaveBeenCalled())
   expect(state.mutate).toHaveBeenCalled()
+  expect(state.startError).not.toHaveBeenCalled()
+})
+
+it('hands a start still going on in the background to the tab, and keeps refreshing the lists', async () => {
+  emergency.startDRVM.mockResolvedValueOnce('starting')
+  await openEmergencyTab()
+  await userEvent.click(screen.getByRole('button', { name: 'Start DR VM' }))
+
+  await waitFor(() => expect(state.startDone).toHaveBeenCalledWith('starting'))
+  expect(state.mutateVMs).toHaveBeenCalled()
   expect(state.startError).not.toHaveBeenCalled()
 })
 

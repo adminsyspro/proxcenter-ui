@@ -5703,6 +5703,7 @@
       "noVMsDesc": "Configure replication jobs to enable emergency disaster recovery.",
       "drReadyVMs": "DR-ready VMs",
       "guestCount": "{count, plural, one {# guest} other {# guests}}",
+      "startingInBackground": "The guest is starting in the background. Its state will update in a moment.",
       "inPlans": "in plans",
       "standalone": "standalone",
       "replicationHealth": "Replication Health",

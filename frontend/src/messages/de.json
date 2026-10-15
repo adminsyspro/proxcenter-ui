@@ -5682,6 +5682,7 @@
       "noVMsDesc": "Konfigurieren Sie Replikationsjobs, um Notfall-Disaster-Recovery zu ermöglichen.",
       "drReadyVMs": "DR-bereite VMs",
       "guestCount": "{count, plural, one {# Gast} other {# Gäste}}",
+      "startingInBackground": "Der Gast wird im Hintergrund gestartet. Sein Status wird gleich aktualisiert.",
       "inPlans": "in Plänen",
       "standalone": "eigenständig",
       "replicationHealth": "Replikation Health",

@@ -5703,6 +5703,7 @@
       "noVMsDesc": "Configura trabajos de replicación para activar la recuperación ante desastres de emergencia.",
       "drReadyVMs": "VMs listas para DR",
       "guestCount": "{count, plural, one {# invitado} other {# invitados}}",
+      "startingInBackground": "El invitado se está iniciando en segundo plano. Su estado se actualizará en un momento.",
       "inPlans": "en planes",
       "standalone": "independientes",
       "replicationHealth": "Salud de replicación",

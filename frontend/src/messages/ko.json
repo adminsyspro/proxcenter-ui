@@ -5703,6 +5703,7 @@
       "noVMsDesc": "긴급 재해 복구를 활성화하려면 복제 작업을 구성하세요.",
       "drReadyVMs": "DR 준비 VM",
       "guestCount": "게스트 {count}개",
+      "startingInBackground": "게스트가 백그라운드에서 시작되고 있습니다. 상태가 곧 업데이트됩니다.",
       "inPlans": "계획에 포함됨",
       "standalone": "독립",
       "replicationHealth": "복제 상태",

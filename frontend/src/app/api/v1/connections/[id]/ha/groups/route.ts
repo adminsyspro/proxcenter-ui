@@ -3,12 +3,14 @@ import { NextResponse } from "next/server"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
 // GET /api/v1/connections/{id}/ha/groups
 // Récupère tous les groupes HA
-export async function GET(
+async function getHandler(
   req: Request,
   ctx: { params: Promise<{ id: string }> }
 ) {
@@ -34,7 +36,7 @@ return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
 
 // POST /api/v1/connections/{id}/ha/groups
 // Crée un nouveau groupe HA
-export async function POST(
+async function postHandler(
   req: Request,
   ctx: { params: Promise<{ id: string }> }
 ) {
@@ -51,11 +53,11 @@ export async function POST(
 
     // Valider les paramètres requis
     if (!body.group) {
-      return NextResponse.json({ error: 'Le nom du groupe est requis' }, { status: 400 })
+      return NextResponse.json({ error: 'Group name is required' }, { status: 400 })
     }
 
     if (!body.nodes) {
-      return NextResponse.json({ error: 'Les nœuds sont requis' }, { status: 400 })
+      return NextResponse.json({ error: 'Nodes are required' }, { status: 400 })
     }
 
     // Construire les paramètres
@@ -84,7 +86,7 @@ export async function POST(
 
     return NextResponse.json({ 
       data: result,
-      message: 'Groupe HA créé avec succès'
+      message: 'HA group created'
     })
   } catch (e: any) {
     console.error('Error creating HA group:', e)
@@ -92,3 +94,6 @@ export async function POST(
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const GET = withPublicApiGuard("ha-groups-list", getHandler)
+export const POST = withAudit({ category: "ha", resourceType: "ha_group", resourceParam: "id" }, withPublicApiGuard("ha-group-create", postHandler))

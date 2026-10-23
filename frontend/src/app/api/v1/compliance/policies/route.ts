@@ -5,9 +5,15 @@ import { getServerSession } from 'next-auth'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { authOptions } from '@/lib/auth/config'
 import { demoResponse } from '@/lib/demo/demo-api'
-import { getSecurityPolicies, updateSecurityPolicies } from '@/lib/compliance/policies'
+import {
+  AUDIT_RETENTION_MIN_DAYS,
+  E_AUDIT_RETENTION_TOO_SHORT,
+  getSecurityPolicies,
+  updateSecurityPolicies,
+} from '@/lib/compliance/policies'
 import { audit } from '@/lib/audit'
 import { getCurrentTenantId } from '@/lib/tenant'
+import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
 
@@ -28,7 +34,7 @@ export async function GET(req: Request) {
   }
 }
 
-export async function PUT(req: Request) {
+async function handlePut(req: Request) {
   const demo = demoResponse(req)
   if (demo) return demo
 
@@ -56,6 +62,15 @@ export async function PUT(req: Request) {
 
     return NextResponse.json({ data: updated })
   } catch (e: any) {
+    if (e?.message === E_AUDIT_RETENTION_TOO_SHORT) {
+      return NextResponse.json(
+        {
+          error: `Audit retention must be a whole number of days, at least ${AUDIT_RETENTION_MIN_DAYS}.`,
+          code: E_AUDIT_RETENTION_TOO_SHORT,
+        },
+        { status: 400 },
+      )
+    }
     if (e?.message === 'E_NEED_OWN_2FA') {
       return NextResponse.json(
         {
@@ -69,3 +84,5 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: e?.message || 'Internal server error' }, { status: 500 })
   }
 }
+
+export const PUT = withAudit({ category: 'security', resourceType: 'policy' }, handlePut)

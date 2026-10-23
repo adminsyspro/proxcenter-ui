@@ -13,6 +13,7 @@ import { isUserSuperAdmin, PROTECTED_ROLE_IDS } from "@/lib/rbac"
 import { validateRoleDefaultScopes } from "@/lib/rbac/scope-validation"
 import { getCurrentTenantId } from "@/lib/tenant"
 import { demoResponse } from "@/lib/demo/demo-api"
+import { withAudit } from "@/lib/audit/withAudit"
 
 /** See POST /api/v1/rbac/roles — same shape, same dedup rules. */
 function normalizeWidgetOverrides(raw: unknown): { hidden: string[] } | null | undefined {
@@ -44,7 +45,7 @@ async function denyIfProtectedRoleAndCallerIsNot(
 ): Promise<NextResponse | null> {
   if (!(PROTECTED_ROLE_IDS as readonly string[]).includes(roleId)) return null
   if (callerUserId && (await isUserSuperAdmin(callerUserId))) return null
-  return NextResponse.json({ error: "Rôle non trouvé" }, { status: 404 })
+  return NextResponse.json({ error: "Role not found" }, { status: 404 })
 }
 
 /** A role is reachable from the current tenant if it is global (system role,
@@ -63,7 +64,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
     const session = await getServerSession(authOptions)
 
     if (!session?.user) {
-      return NextResponse.json({ error: "Non autorisé" }, { status: 401 })
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
     const { id } = await context.params
@@ -91,7 +92,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
     })
 
     if (!role || !isRoleReachableFromTenant(role, tenantId)) {
-      return NextResponse.json({ error: "Rôle non trouvé" }, { status: 404 })
+      return NextResponse.json({ error: "Role not found" }, { status: 404 })
     }
 
     return NextResponse.json({
@@ -131,14 +132,14 @@ export async function GET(req: NextRequest, context: RouteContext) {
     console.error("GET /api/v1/rbac/roles/[id] error:", error)
 
 return NextResponse.json(
-      { error: error.message || "Erreur serveur" },
+      { error: error.message || "Server error" },
       { status: 500 }
     )
   }
 }
 
 // PATCH /api/v1/rbac/roles/[id] - Modifier un rôle
-export async function PATCH(req: NextRequest, context: RouteContext) {
+async function handlePatch(req: NextRequest, context: RouteContext) {
   const demo = demoResponse(req)
   if (demo) return demo
 
@@ -146,14 +147,14 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const session = await getServerSession(authOptions)
 
     if (!session?.user) {
-      return NextResponse.json({ error: "Non autorisé" }, { status: 401 })
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
     // Modifying or deleting a role (including its permission set) is reserved
     // to super admins — otherwise a tenant admin with admin.rbac could swap
     // their role's perms for wildcard and self-escalate.
     if (!(await isUserSuperAdmin(session.user.id))) {
-      return NextResponse.json({ error: "Droits administrateur requis" }, { status: 403 })
+      return NextResponse.json({ error: "Admin rights required" }, { status: 403 })
     }
 
     const { id } = await context.params
@@ -164,7 +165,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const callerTenantId = await getCurrentTenantId()
 
     if (!role || !isRoleReachableFromTenant(role, callerTenantId)) {
-      return NextResponse.json({ error: "Rôle non trouvé" }, { status: 404 })
+      return NextResponse.json({ error: "Role not found" }, { status: 404 })
     }
 
     const body = await req.json()
@@ -186,7 +187,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
         Array.isArray(permissions)
 
       if (touchedSystemImmutable) {
-        return NextResponse.json({ error: "Impossible de modifier un rôle système" }, { status: 400 })
+        return NextResponse.json({ error: "Cannot modify a system role" }, { status: 400 })
       }
     }
 
@@ -214,7 +215,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       })
 
       if (existing) {
-        return NextResponse.json({ error: "Un rôle avec ce nom existe déjà" }, { status: 400 })
+        return NextResponse.json({ error: "A role with this name already exists" }, { status: 400 })
       }
     }
 
@@ -279,7 +280,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     })
 
     if (!updated) {
-      return NextResponse.json({ error: "Rôle non trouvé" }, { status: 404 })
+      return NextResponse.json({ error: "Role not found" }, { status: 404 })
     }
 
     return NextResponse.json({
@@ -308,14 +309,14 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     console.error("PATCH /api/v1/rbac/roles/[id] error:", error)
 
 return NextResponse.json(
-      { error: error.message || "Erreur serveur" },
+      { error: error.message || "Server error" },
       { status: 500 }
     )
   }
 }
 
 // DELETE /api/v1/rbac/roles/[id] - Supprimer un rôle
-export async function DELETE(req: NextRequest, context: RouteContext) {
+async function handleDelete(req: NextRequest, context: RouteContext) {
   const demo = demoResponse(req)
   if (demo) return demo
 
@@ -323,14 +324,14 @@ export async function DELETE(req: NextRequest, context: RouteContext) {
     const session = await getServerSession(authOptions)
 
     if (!session?.user) {
-      return NextResponse.json({ error: "Non autorisé" }, { status: 401 })
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
     // Modifying or deleting a role (including its permission set) is reserved
     // to super admins — otherwise a tenant admin with admin.rbac could swap
     // their role's perms for wildcard and self-escalate.
     if (!(await isUserSuperAdmin(session.user.id))) {
-      return NextResponse.json({ error: "Droits administrateur requis" }, { status: 403 })
+      return NextResponse.json({ error: "Admin rights required" }, { status: 403 })
     }
 
     const { id } = await context.params
@@ -341,11 +342,11 @@ export async function DELETE(req: NextRequest, context: RouteContext) {
     const callerTenantIdForDelete = await getCurrentTenantId()
 
     if (!role || !isRoleReachableFromTenant(role, callerTenantIdForDelete)) {
-      return NextResponse.json({ error: "Rôle non trouvé" }, { status: 404 })
+      return NextResponse.json({ error: "Role not found" }, { status: 404 })
     }
 
     if (role.isSystem) {
-      return NextResponse.json({ error: "Impossible de supprimer un rôle système" }, { status: 400 })
+      return NextResponse.json({ error: "Cannot delete a system role" }, { status: 400 })
     }
 
     // Vérifier si des utilisateurs utilisent ce rôle (tous tenants confondus,
@@ -354,7 +355,7 @@ export async function DELETE(req: NextRequest, context: RouteContext) {
 
     if (userCount > 0) {
       return NextResponse.json({
-        error: `Ce rôle est assigné à ${userCount} utilisateur(s). Retirez les assignations d'abord.`
+        error: `This role is assigned to ${userCount} user(s). Remove the assignments first.`
       }, { status: 400 })
     }
 
@@ -379,8 +380,11 @@ export async function DELETE(req: NextRequest, context: RouteContext) {
     console.error("DELETE /api/v1/rbac/roles/[id] error:", error)
 
 return NextResponse.json(
-      { error: error.message || "Erreur serveur" },
+      { error: error.message || "Server error" },
       { status: 500 }
     )
   }
 }
+
+export const PATCH = withAudit({ category: "security", resourceType: "role", resourceParam: "id" }, handlePatch)
+export const DELETE = withAudit({ category: "security", resourceType: "role", resourceParam: "id" }, handleDelete)

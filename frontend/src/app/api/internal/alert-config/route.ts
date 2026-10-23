@@ -24,6 +24,10 @@ const DEFAULT_THRESHOLDS = {
   // All three are float64 on the Go side, so they must NOT be truncated below.
   osd_latency_warning: 0,
   osd_latency_critical: 250,
+  // Per-host Ceph noout (ui#1164), see the settings route. Whole hours and
+  // minutes on the Go side, hence their place in INT_THRESHOLD_KEYS.
+  ceph_noout_max_hours: 8,
+  ceph_noout_orphan_minutes: 30,
   replication_rpo_grace_percent: 25,
   replication_failure_alerts: 1,
   // Guest disk latency (#881), see the settings route. The window is a whole
@@ -38,11 +42,18 @@ const DEFAULT_THRESHOLDS = {
   disk_latency_collection: 1,
   // Metrics collection cadence in seconds (#881), an int on the Go side too.
   metrics_interval_seconds: 60,
+  // Days of metrics collections kept (#1129), an int on the Go side.
+  metrics_retention_days: 14,
   // Backup coverage (roadmap#48), see the settings route. Hours are an int.
   backup_coverage_grace_hours: 24,
   backup_coverage_exclude_tag: 'no-backup',
   // 0/1 switch, float64 on the Go side like replication_failure_alerts.
   backup_coverage_alerts: 0,
+  // sFlow telemetry (roadmap#52), see the settings route. The two delays are
+  // ints on the Go side, hence their place in INT_THRESHOLD_KEYS.
+  sflow_telemetry_alerts: 1,
+  sflow_telemetry_timeout_seconds: 0,
+  sflow_telemetry_grace_seconds: 300,
 }
 
 type Thresholds = typeof DEFAULT_THRESHOLDS
@@ -56,7 +67,12 @@ const INT_THRESHOLD_KEYS: ReadonlySet<keyof Thresholds> = new Set([
   'disk_latency_window_minutes',
   'disk_latency_retention_days',
   'metrics_interval_seconds',
+  'metrics_retention_days',
   'backup_coverage_grace_hours',
+  'sflow_telemetry_timeout_seconds',
+  'sflow_telemetry_grace_seconds',
+  'ceph_noout_max_hours',
+  'ceph_noout_orphan_minutes',
 ])
 
 function coerceThresholds(raw: unknown): Thresholds {

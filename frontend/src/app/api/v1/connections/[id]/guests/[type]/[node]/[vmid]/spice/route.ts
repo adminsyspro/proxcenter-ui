@@ -2,14 +2,17 @@
 import { NextResponse } from "next/server"
 
 import { pveFetch } from "@/lib/proxmox/client"
+import { licenseExcludedResponse } from "@/lib/api/response"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { putMultiUse, readMultiUse } from "@/lib/console/session"
 import { parseSpiceConfig } from "@/lib/console/spiceConfig"
+import { guardSessionGuest } from "@/lib/vdc/guestGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
-export async function POST(
+async function handlePost(
   _req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
@@ -31,6 +34,10 @@ export async function POST(
   if (!conn) {
     return NextResponse.json({ error: "Connection not found" }, { status: 404 })
   }
+
+  // A vDC session must not open a console on a guest outside its pools.
+  const scopeDenied = await guardSessionGuest({ connectionId: id, conn, type, node, vmid })
+  if (scopeDenied) return scopeDenied
 
   try {
     // Proxmox: POST .../spiceproxy -> remote-viewer config. We omit the
@@ -66,7 +73,7 @@ export async function POST(
     })
   } catch (e: any) {
     console.error("[spice] Error:", e?.message)
-    return NextResponse.json(
+    return licenseExcludedResponse(e) ?? NextResponse.json(
       { error: e?.message || "Failed to create SPICE session" },
       { status: 500 }
     )
@@ -79,3 +86,5 @@ export async function POST(
 export function consumeSpiceSession(sessionId: string) {
   return readMultiUse(sessionId)
 }
+
+export const POST = withAudit({ category: "vms", resourceType: "guest", resourceTypeParam: "type", resourceParam: "vmid", action: "console.open" }, handlePost)

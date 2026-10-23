@@ -3,12 +3,15 @@ import { NextResponse } from "next/server"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { haSidGuest, sessionGuestVisibility } from "@/lib/vdc/guestGuard"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
 // GET /api/v1/connections/{id}/ha/affinity-rules
 // Récupère toutes les règles d'affinité HA (PVE 9+)
-export async function GET(
+async function getHandler(
   req: Request,
   ctx: { params: Promise<{ id: string }> }
 ) {
@@ -22,9 +25,19 @@ export async function GET(
 
     const conn = await getConnectionById(id)
 
-    const rules = await pveFetch<any[]>(conn, '/cluster/ha/rules')
+    // A vDC session only sees the rules whose guests (`resources`, a sid list) are all in its pools.
+    const scoped = await sessionGuestVisibility({ connectionId: id, conn })
+    if (!scoped.ok) return scoped.response
+    const visible = scoped.visibility
 
-    return NextResponse.json({ data: rules || [] })
+    const rules = await pveFetch<any[]>(conn, '/cluster/ha/rules')
+    const data = (rules || []).filter((rule: any) => visible.all ||
+      String(rule?.resources ?? "").split(",").map(s => s.trim()).filter(Boolean).every(sid => {
+        const guest = haSidGuest(sid)
+        return guest !== null && visible.has(guest.type, guest.vmid)
+      }))
+
+    return NextResponse.json({ data })
   } catch (e: any) {
     // Si l'endpoint n'existe pas (PVE < 9), retourner un tableau vide
     if (e?.message?.includes('404') || e?.message?.includes('not found')) {
@@ -39,7 +52,7 @@ return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
 
 // POST /api/v1/connections/{id}/ha/affinity-rules
 // Crée une nouvelle règle d'affinité HA
-export async function POST(
+async function postHandler(
   req: Request,
   ctx: { params: Promise<{ id: string }> }
 ) {
@@ -56,11 +69,11 @@ export async function POST(
 
     // Valider les paramètres requis
     if (!body.type) {
-      return NextResponse.json({ error: 'Le type de règle est requis (node-affinity ou resource-affinity)' }, { status: 400 })
+      return NextResponse.json({ error: 'Rule type is required (node-affinity or resource-affinity)' }, { status: 400 })
     }
 
     if (!body.rule) {
-      return NextResponse.json({ error: 'Le nom de la règle est requis' }, { status: 400 })
+      return NextResponse.json({ error: 'Rule name is required' }, { status: 400 })
     }
 
     // Construire les paramètres
@@ -107,7 +120,7 @@ export async function POST(
 
     return NextResponse.json({ 
       data: result,
-      message: 'Règle d\'affinité HA créée avec succès'
+      message: 'HA affinity rule created'
     })
   } catch (e: any) {
     console.error('Error creating HA affinity rule:', e)
@@ -115,3 +128,6 @@ export async function POST(
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const GET = withPublicApiGuard("ha-affinity-list", getHandler)
+export const POST = withAudit({ category: "ha", resourceType: "ha_affinity_rule", resourceParam: "id" }, withPublicApiGuard("ha-affinity-create", postHandler))

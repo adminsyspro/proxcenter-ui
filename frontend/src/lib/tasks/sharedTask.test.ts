@@ -54,7 +54,15 @@ describe("sharedTaskWindowWhere / jobInSharedTaskWindow", () => {
         { status: { notIn: TERMINAL_STATUSES } },
         { updatedAt: { gte: cutoff } },
       ],
+      AND: [{ OR: [{ batchId: null }, { startedAt: { not: null } }] }],
     })
+  })
+
+  it("a job of a bulk migration counts only once started (roadmap#53)", () => {
+    const now = new Date("2026-06-16T10:30:00Z")
+    expect(jobInSharedTaskWindow({ status: "queued", updatedAt: now, batchId: "b1", startedAt: null }, cutoff)).toBe(false)
+    expect(jobInSharedTaskWindow({ status: "cancelled", updatedAt: now, batchId: "b1", startedAt: null }, cutoff)).toBe(false)
+    expect(jobInSharedTaskWindow({ status: "full_copy", updatedAt: now, batchId: "b1", startedAt: now }, cutoff)).toBe(true)
   })
 
   it("active job is always in window regardless of updatedAt", () => {
@@ -96,14 +104,17 @@ describe("toSharedTask", () => {
 
   it("carries what the cutover control needs", () => {
     const held = toSharedTask(
-      { ...baseJob, status: "delta_sync", projectedDowntimeSec: 60, config: { ...(baseJob as any).config, cutoverMode: "manual" } } as any,
+      { ...baseJob, status: "delta_sync", projectedDowntimeSec: 60, config: { ...(baseJob as any).config, cutoverMode: "manual", convertGuest: false } } as any,
       { isMine: false, createdByName: "Alice" },
     )
     expect(held.projectedDowntimeSec).toBe(60)
     expect(held.cutoverMode).toBe("manual")
+    // the guest conversion default of a VMware warm job (#1000)
+    expect(held.convertGuest).toBe(false)
 
     const st = toSharedTask(baseJob as any, { isMine: true, createdByName: "Alice" })
     expect(st.projectedDowntimeSec).toBeNull()
     expect(st.cutoverMode).toBeNull()
+    expect(st.convertGuest).toBeNull()
   })
 })

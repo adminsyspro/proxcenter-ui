@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server"
 import { pveFetch } from "@/lib/proxmox/client"
+import { licenseExcludedResponse } from "@/lib/api/response"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { putSingleUse, takeSingleUse } from "@/lib/console/session"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
@@ -42,7 +44,7 @@ type TerminalSession = {
  * open ws://.../api/internal/ws/shell/{sessionId} without ever
  * receiving the underlying PVE API token.
  */
-export async function POST(
+async function handlePost(
   _req: Request,
   ctx: { params: Promise<{ id: string; node: string }> }
 ) {
@@ -119,7 +121,7 @@ export async function POST(
     })
   } catch (e: any) {
     console.error("[terminal/node] Error:", e?.message)
-    return NextResponse.json({ error: e?.message || "Failed to create terminal session" }, { status: 500 })
+    return licenseExcludedResponse(e) ?? NextResponse.json({ error: e?.message || "Failed to create terminal session" }, { status: 500 })
   }
 }
 
@@ -130,3 +132,5 @@ export async function POST(
 export function consumeTerminalSession(sessionId: string): TerminalSession | null {
   return takeSingleUse(sessionId) as TerminalSession | null
 }
+
+export const POST = withAudit({ category: "nodes", resourceType: "node", resourceParam: "node", action: "console.open" }, handlePost)

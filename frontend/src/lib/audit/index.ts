@@ -10,6 +10,8 @@ import { getPrincipal, getTokenPrincipalContext } from "@/lib/auth/principal"
 import { forwardAuditEvent } from "@/lib/syslog/forwarder"
 import { clientIpFromHeaders } from "@/lib/net/clientIp"
 
+import { markAuditExplicit } from "./scope"
+
 export type AuditCategory =
   | "auth"           // Connexion, déconnexion, changement de mot de passe
   | "users"          // Gestion des utilisateurs
@@ -27,6 +29,14 @@ export type AuditCategory =
   | "admin"          // Admin actions (tenants, etc.)
   | "sdn"            // SDN (zones, vnets, apply)
   | "api_tokens"    // Tokens API (creation, revocation, refus)
+  // Route-wrapper categories (issue #1105): every mutating route lands in one
+  // of these when it has no explicit audit call of its own.
+  | "firewall"       // Datacenter, node and guest firewall
+  | "ha"             // HA resources and groups
+  | "cluster"        // Cluster-level operations (join, options, ceph)
+  | "automation"     // DRS, rolling updates, host drains
+  | "replication"    // Replication jobs and site recovery
+  | "alerts"         // Alerts, notifications, reports
 
 export type AuditAction =
 
@@ -88,6 +98,12 @@ export type AuditAction =
   // SDN
   | "sdn.apply"
 
+  // Site Recovery, one guest of a plan (ui#943)
+  | "dr.guest_failover"
+  | "dr.guest_failback"
+  | "dr.guest_failback_cutover"
+  | "dr.guest_failback_cancel"
+
   // Proxmox resource pools
   | "pool.create"
   | "pool.update"
@@ -101,6 +117,7 @@ export type AuditAction =
   | "apitoken.delete"
   | "apitoken.revoke"
   | "apitoken.denied"
+  | "apitoken.write"
 
   // 2FA
   | "2fa_enrolled"
@@ -111,6 +128,41 @@ export type AuditAction =
   | "2fa_recovery_regenerated"
   | "2fa_required_for_user"
   | "2fa_requirement_cleared"
+
+  // Route-wrapper verbs (issue #1105), chosen by the route path
+  | "upgrade"
+  | "reboot"
+  | "shutdown"
+  | "maintenance"
+  // Per-host Ceph noout set or removed around a maintenance (ui#1164)
+  | "ceph_noout"
+  // Ceph daemon started, stopped or restarted, and OSD / monitor / manager created from the node Ceph tab (ui#1164)
+  | "ceph_service"
+  | "ceph_create"
+  | "execute"
+  | "apply"
+  | "sync"
+  | "run"
+  | "acknowledge"
+  | "resolve"
+  | "failover"
+  | "failback"
+  | "cancel"
+
+  // Rows past the retention policy deleted by lib/audit/retentionSweeper.ts
+  | "audit_purge"
+
+  // Orchestrator rows (issue #1105), written by the Go backend and relayed to syslog
+  | "drs.migrate"
+  | "rolling.start"
+  | "rolling.step"
+  | "rolling.finish"
+  | "drain.start"
+  | "drain.step"
+  | "drain.finish"
+  | "replication.sync"
+  | "replication.fix"
+  | "drill.run"
 
 export type AuditStatus = "success" | "failure" | "warning"
 
@@ -130,6 +182,9 @@ export interface AuditLogEntry {
   ipAddress?: string
   userAgent?: string
   apiTokenId?: string
+  /** Tenant of the row when the caller knows it better than the ambient
+   * request (a token refused before its principal resolves). */
+  tenantId?: string
 }
 
 /**
@@ -148,6 +203,11 @@ export interface AuditLogEntry {
  * the default `prisma` client — behavior is unchanged when omitted.
  */
 export async function audit(entry: AuditLogEntry, tx?: Prisma.TransactionClient): Promise<string> {
+  // Flagged at call time, before any await: a route that fires audit() without
+  // awaiting it still counts as explicitly audited when withAudit() checks the
+  // scope after the handler returns (issue #1105).
+  markAuditExplicit()
+
   const id = nanoid()
   const timestamp = new Date()
 
@@ -192,11 +252,13 @@ export async function audit(entry: AuditLogEntry, tx?: Prisma.TransactionClient)
   }
 
   // Get tenant ID for scoping
-  let tenantId = "default"
-  try {
-    tenantId = await getCurrentTenantId()
-  } catch {
-    // Fallback to default (e.g. during login before session exists)
+  let tenantId = entry.tenantId || "default"
+  if (!entry.tenantId) {
+    try {
+      tenantId = await getCurrentTenantId()
+    } catch {
+      // Fallback to default (e.g. during login before session exists)
+    }
   }
 
   const client = tx ?? prisma
@@ -218,6 +280,10 @@ export async function audit(entry: AuditLogEntry, tx?: Prisma.TransactionClient)
       status: entry.status || "success",
       errorMessage: entry.errorMessage || null,
       apiTokenId: apiTokenId || null,
+      // Rows written by the Go orchestrator carry 'orchestrator' (#1105) and
+      // reach syslog through lib/syslog/orchestratorRelay.ts; everything
+      // written here is forwarded below and must never be relayed twice.
+      source: "app",
     },
   })
 
@@ -360,6 +426,22 @@ export async function getAuditLogs(options: {
     }),
   ])
 
+  // Token-attributed rows show the token's name and prefix as their actor.
+  // One lookup for the whole page; no foreign key on purpose, so a deleted
+  // token simply resolves to nulls.
+  // Not tenant-filtered: rows are already confined to options.tenantId, and
+  // the denial rows of a rejected token (expired, wrong tenant) land in the
+  // default tenant, whose provider viewers see every token; a tenant filter
+  // would mislabel those as deleted.
+  const tokenIds = [...new Set(rows.map(row => row.apiTokenId).filter((id): id is string => !!id))]
+  const tokens = tokenIds.length
+    ? await prisma.apiToken.findMany({
+        where: { id: { in: tokenIds } },
+        select: { id: true, name: true, tokenPrefix: true },
+      })
+    : []
+  const tokensById = new Map(tokens.map(token => [token.id, token]))
+
   // Re-map Prisma camelCase + JSONB → legacy SQLite snake_case + JSON-string
   // shape so the public response wire contract is unchanged.
   const data = rows.map(row => ({
@@ -378,6 +460,9 @@ export async function getAuditLogs(options: {
     status: row.status,
     error_message: row.errorMessage,
     tenant_id: row.tenantId,
+    api_token_id: row.apiTokenId,
+    api_token_name: (row.apiTokenId && tokensById.get(row.apiTokenId)?.name) || null,
+    api_token_prefix: (row.apiTokenId && tokensById.get(row.apiTokenId)?.tokenPrefix) || null,
   }))
 
   return { data, meta: { total, limit, offset } }

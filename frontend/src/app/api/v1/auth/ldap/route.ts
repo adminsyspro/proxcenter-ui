@@ -1,17 +1,21 @@
 // src/app/api/v1/auth/ldap/route.ts
 import { NextResponse } from "next/server"
 
-import { normalizeGroupRoleEntries } from "@/lib/auth/groupMapping"
+import { normalizeGroupRoleEntries, protectedRoleTargets } from "@/lib/auth/groupMapping"
 import { prisma } from "@/lib/db/prisma"
 import { encryptSecret } from "@/lib/crypto/secret"
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { getRBACContext, PERMISSIONS } from "@/lib/rbac"
+import { requireProviderAdmin } from "@/lib/tenant/providerGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
 // GET /api/v1/auth/ldap — fetch the singleton LDAP config
 export async function GET() {
   try {
-    const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS)
+    // Platform-wide row (id "default"): provider tenant only, not just
+    // admin.settings, which every tenant admin holds.
+    const denied = await requireProviderAdmin(PERMISSIONS.ADMIN_SETTINGS)
     if (denied) return denied
 
     const config = await prisma.ldapConfig.findUnique({ where: { id: "default" } })
@@ -72,15 +76,15 @@ export async function GET() {
       },
     })
   } catch (error: any) {
-    console.error("Erreur GET LDAP config:", error)
-    return NextResponse.json({ error: error?.message || "Erreur serveur" }, { status: 500 })
+    console.error("GET LDAP config error:", error)
+    return NextResponse.json({ error: error?.message || "Server error" }, { status: 500 })
   }
 }
 
 // PUT /api/v1/auth/ldap — save the singleton LDAP config (insert or update)
-export async function PUT(req: Request) {
+async function handlePut(req: Request) {
   try {
-    const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS)
+    const denied = await requireProviderAdmin(PERMISSIONS.ADMIN_SETTINGS)
     if (denied) return denied
 
     const body = await req.json()
@@ -105,10 +109,10 @@ export async function PUT(req: Request) {
 
     if (enabled) {
       if (!url) {
-        return NextResponse.json({ error: "URL LDAP requise" }, { status: 400 })
+        return NextResponse.json({ error: "LDAP URL is required" }, { status: 400 })
       }
       if (!base_dn) {
-        return NextResponse.json({ error: "Base DN requise" }, { status: 400 })
+        return NextResponse.json({ error: "Base DN is required" }, { status: 400 })
       }
     }
 
@@ -117,12 +121,27 @@ export async function PUT(req: Request) {
     const caCert = typeof ca_cert === "string" ? ca_cert.trim() : ""
     if (caCert && !/-----BEGIN CERTIFICATE-----/.test(caCert)) {
       return NextResponse.json(
-        { error: "Le certificat CA doit être au format PEM (-----BEGIN CERTIFICATE-----)" },
+        { error: "The CA certificate must be in PEM format (-----BEGIN CERTIFICATE-----)" },
         { status: 400 },
       )
     }
 
     const mappingEntries = normalizeGroupRoleEntries(group_role_mapping)
+
+    // Same rule as POST /rbac/assignments: only a super admin hands out the
+    // wildcard roles. Through LDAP the grant lands on whoever the directory
+    // sends next, so a provider admin saving such a mapping would mint super
+    // admins.
+    const protectedRoles = protectedRoleTargets([default_role, ...mappingEntries.map(e => e.role)])
+    if (protectedRoles.length > 0) {
+      const ctx = await getRBACContext()
+      if (!ctx?.isAdmin) {
+        return NextResponse.json(
+          { error: `Only a super admin can set ${protectedRoles.join(", ")} as the LDAP default role or a group mapping target` },
+          { status: 403 },
+        )
+      }
+    }
 
     const allowedGroupsArr: string[] = Array.isArray(allowed_groups)
       ? allowed_groups.map((g: unknown) => String(g).trim()).filter(Boolean)
@@ -175,7 +194,7 @@ export async function PUT(req: Request) {
       category: "settings",
       resourceType: "ldap_config",
       resourceId: "default",
-      resourceName: "Configuration LDAP",
+      resourceName: "LDAP configuration",
       details: {
         enabled,
         url: url || null,
@@ -188,7 +207,9 @@ export async function PUT(req: Request) {
 
     return NextResponse.json({ success: true })
   } catch (error: any) {
-    console.error("Erreur PUT LDAP config:", error)
-    return NextResponse.json({ error: error?.message || "Erreur serveur" }, { status: 500 })
+    console.error("PUT LDAP config error:", error)
+    return NextResponse.json({ error: error?.message || "Server error" }, { status: 500 })
   }
 }
+
+export const PUT = withAudit({ category: "settings", resourceType: "ldap" }, handlePut)

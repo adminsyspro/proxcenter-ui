@@ -4,22 +4,31 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { requireProviderTenant } from "@/lib/tenant"
+import { guardSessionGuest, haSidGuest } from "@/lib/vdc/guestGuard"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
 // GET /api/v1/connections/{id}/ha/{sid}
 // Récupère la configuration HA d'une ressource (sid = "vm:100" ou "ct:101")
-export async function GET(
+async function getHandler(
   req: Request,
   ctx: { params: Promise<{ id: string; sid: string }> }
 ) {
   try {
     const { id, sid } = await ctx.params
+    const guest = haSidGuest(sid)
+    if (!guest) return NextResponse.json({ error: "Invalid HA service id" }, { status: 400 })
 
     const denied = await checkPermission(PERMISSIONS.NODE_VIEW, "connection", id)
     if (denied) return denied
 
     const conn = await getConnectionById(id)
+
+    // node.view is connection-wide: the guest the sid names must be inside the vDC.
+    const scopeDenied = await guardSessionGuest({ connectionId: id, conn, type: guest.type, node: null, vmid: guest.vmid })
+    if (scopeDenied) return scopeDenied
 
     const resource = await pveFetch<any>(conn, `/cluster/ha/resources/${encodeURIComponent(sid)}`)
 
@@ -44,7 +53,7 @@ return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
 
 // POST /api/v1/connections/{id}/ha/{sid}
 // Crée ou met à jour la configuration HA d'une ressource
-export async function POST(
+async function postHandler(
   req: Request,
   ctx: { params: Promise<{ id: string; sid: string }> }
 ) {
@@ -122,7 +131,7 @@ return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
 
 // DELETE /api/v1/connections/{id}/ha/{sid}
 // Supprime la configuration HA d'une ressource
-export async function DELETE(
+async function deleteHandler(
   req: Request,
   ctx: { params: Promise<{ id: string; sid: string }> }
 ) {
@@ -153,3 +162,7 @@ export async function DELETE(
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const GET = withPublicApiGuard("ha-resource-get", getHandler)
+export const POST = withAudit({ category: "ha", resourceType: "ha", resourceParam: "sid" }, withPublicApiGuard("ha-resource-upsert", postHandler))
+export const DELETE = withAudit({ category: "ha", resourceType: "ha", resourceParam: "sid" }, withPublicApiGuard("ha-resource-delete", deleteHandler))

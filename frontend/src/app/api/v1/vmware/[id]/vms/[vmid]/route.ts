@@ -3,7 +3,8 @@ import { NextResponse } from "next/server"
 import { getSessionPrisma } from "@/lib/tenant"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
-import { soapLogin, soapLogout, soapRequest, extractProp, soapResolveHostInventoryPaths } from "@/lib/vmware/soap"
+import { soapLogin, soapLogout, soapRequest, extractProp, soapResolveHostInventoryPaths, parseNicDevices, hasVirtualTpm, soapGetGuestIdentities } from "@/lib/vmware/soap"
+import { isEl10Guest } from "@/lib/migration/cpu-level"
 
 export const runtime = "nodejs"
 
@@ -55,6 +56,7 @@ export async function GET(
           <urn:type>VirtualMachine</urn:type>
           <urn:pathSet>name</urn:pathSet>
           <urn:pathSet>config.guestFullName</urn:pathSet>
+          <urn:pathSet>config.guestId</urn:pathSet>
           <urn:pathSet>config.hardware.numCPU</urn:pathSet>
           <urn:pathSet>config.hardware.numCoresPerSocket</urn:pathSet>
           <urn:pathSet>config.hardware.memoryMB</urn:pathSet>
@@ -159,6 +161,14 @@ export async function GET(
         networks.push({ label, macAddress: mac, network, connected })
       }
 
+      // Source NICs as the migration pipelines index them (#317): the same
+      // parser as parseVmConfig, in device order, so row N of the review step
+      // is the mapper's netN. `networks` above stays for the inventory views.
+      const nics = parseNicDevices(devicesXml)
+      // A vTPM on the source: the review step warns that its state is never
+      // copied and that the target gets an empty TPM 2.0 (roadmap#1).
+      const hasVtpm = hasVirtualTpm(devicesXml)
+
       // Snapshots count
       const snapshotXml = extractProp(xml, 'snapshot')
       const snapshotCount = (snapshotXml.match(/<snapshot type="VirtualMachineSnapshot"/g) || []).length
@@ -196,11 +206,19 @@ export async function GET(
         console.warn(`[vmware/vms/${vmid}] vCenter session but no runtime.host extracted from VM properties; the migration will fail with "vcenterDatacenter required"`)
       }
 
+      // EL10 guests need an x86-64-v3 CPU type (#1000): the dialog preselects
+      // it. What the guest reported through Tools decides, the configured
+      // guest type rarely carries the version (best effort, never fails the route).
+      const reported = (await soapGetGuestIdentities(session, [vmid]).catch(() => new Map())).get(vmid)
+      const el10 = isEl10Guest({ guestId: extractProp(xml, 'config.guestId'), guestOS, detailedData: reported?.detailedData })
+        || (!!reported && isEl10Guest({ guestId: reported.guestId, guestOS: reported.guestOS }))
+
       return NextResponse.json({
         data: {
           vmid,
           name: name || vmid,
           guestOS,
+          el10,
           numCPU,
           numCoresPerSocket,
           sockets,
@@ -222,6 +240,8 @@ export async function GET(
           provisioned: committed + uncommitted,
           disks,
           networks,
+          nics,
+          hasVtpm,
           snapshotCount,
           connectionId: conn.id,
           connectionName: conn.name,

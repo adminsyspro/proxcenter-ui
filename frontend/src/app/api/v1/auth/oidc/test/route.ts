@@ -1,17 +1,62 @@
 // src/app/api/v1/auth/oidc/test/route.ts
 import { NextResponse } from "next/server"
 
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { getOidcConfig } from "@/lib/auth/oidc"
+import { checkProxyUrl, describeOidcFetchError, oidcFetchDispatcher, proxyFor, type OidcProxySettings } from "@/lib/auth/oidcProxy"
+import { PERMISSIONS } from "@/lib/rbac"
+import { requireProviderAdmin } from "@/lib/tenant/providerGuard"
 
 export const runtime = "nodejs"
+
+/**
+ * The proxy the form currently shows, saved or not, so the admin can test a
+ * proxy before saving it. A blank password keeps the saved one, like the
+ * password field itself.
+ */
+async function formProxy(body: any): Promise<{ settings: OidcProxySettings; error?: string }> {
+  const rawUrl = typeof body?.proxy_url === "string" ? body.proxy_url.trim() : ""
+  const settings: OidcProxySettings = {
+    proxyUrl: null,
+    proxyUsername: null,
+    proxyPassword: null,
+    proxyBypass: typeof body?.proxy_bypass === "string" ? body.proxy_bypass : null,
+  }
+  if (!rawUrl) return { settings }
+
+  const checked = checkProxyUrl(rawUrl)
+  if (checked.error) return { settings, error: checked.error }
+  settings.proxyUrl = checked.url
+
+  const username = typeof body?.proxy_username === "string" ? body.proxy_username.trim() : ""
+  if (username) {
+    settings.proxyUsername = username
+    settings.proxyPassword = body?.proxy_password ? String(body.proxy_password) : null
+    if (!settings.proxyPassword) {
+      const saved = await getOidcConfig()
+      if (saved?.proxyUsername === username) settings.proxyPassword = saved.proxyPassword
+    }
+  }
+  return { settings }
+}
+
+/**
+ * How the call went out, shown under the result: "direct" on a site with a
+ * proxy usually means the bypass list caught the IdP.
+ */
+function routeInfo(route: ReturnType<typeof proxyFor>) {
+  return route ? { via: "proxy", proxy: route.display, proxy_source: route.source } : { via: "direct" }
+}
 
 /**
  * POST /api/v1/auth/oidc/test
  * Tests OIDC discovery by fetching the .well-known/openid-configuration endpoint
  */
 export async function POST(req: Request) {
+  let discoveryUrl: string | null = null
+  let route: ReturnType<typeof proxyFor> = null
   try {
-    const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS)
+    // Companion of the platform-wide OIDC config: provider tenant only.
+    const denied = await requireProviderAdmin(PERMISSIONS.ADMIN_SETTINGS)
 
     if (denied) return denied
 
@@ -37,17 +82,27 @@ export async function POST(req: Request) {
         error: "Only http and https protocols are allowed",
       }, { status: 400 })
     }
-    const discoveryUrl = `${parsedUrl.origin}${parsedUrl.pathname}`
+    discoveryUrl = `${parsedUrl.origin}${parsedUrl.pathname}`
+
+    const proxy = await formProxy(body)
+    if (proxy.error) {
+      return NextResponse.json({ success: false, error: proxy.error }, { status: 400 })
+    }
+    route = proxyFor(proxy.settings, discoveryUrl)
+    const dispatcher = oidcFetchDispatcher(proxy.settings, discoveryUrl)
+    const via = routeInfo(route)
 
     const res = await fetch(discoveryUrl, {
       signal: AbortSignal.timeout(10000),
       headers: { 'Accept': 'application/json' },
-    })
+      ...(dispatcher ? { dispatcher } : {}),
+    } as RequestInit)
 
     if (!res.ok) {
       return NextResponse.json({
         success: false,
         error: `Discovery endpoint returned HTTP ${res.status}`,
+        ...via,
       })
     }
 
@@ -67,6 +122,7 @@ export async function POST(req: Request) {
           token_endpoint: data.token_endpoint || null,
           userinfo_endpoint: data.userinfo_endpoint || null,
         },
+        ...via,
       })
     }
 
@@ -78,10 +134,12 @@ export async function POST(req: Request) {
       category: "settings",
       resourceType: "oidc_config",
       resourceId: "default",
-      resourceName: "Configuration OIDC/SSO",
+      resourceName: "OIDC/SSO configuration",
       details: {
         issuer_url,
         discoveredIssuer: data.issuer,
+        via: via.via,
+        proxy: route?.display ?? null,
         success: true,
       },
       status: "success",
@@ -97,9 +155,14 @@ export async function POST(req: Request) {
         userinfo_endpoint: data.userinfo_endpoint || null,
         jwks_uri: data.jwks_uri || null,
       },
+      ...via,
     })
   } catch (error: any) {
     console.error("Error OIDC discovery test:", error)
+
+    // undici only says "fetch failed": dig out the reason (DNS, proxy 407,
+    // untrusted certificate, timeout) so the admin knows what to fix.
+    const failure = discoveryUrl ? describeOidcFetchError(error, discoveryUrl, route) : null
 
     // Audit failure
     try {
@@ -110,10 +173,10 @@ export async function POST(req: Request) {
         category: "settings",
         resourceType: "oidc_config",
         resourceId: "default",
-        resourceName: "Configuration OIDC/SSO",
-        details: { error: error?.message },
+        resourceName: "OIDC/SSO configuration",
+        details: { error: failure?.message ?? error?.message, proxy: route?.display ?? null },
         status: "failure",
-        errorMessage: error?.message,
+        errorMessage: failure?.message ?? error?.message,
       })
     } catch {
       // Audit failure is non-critical
@@ -121,7 +184,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: false,
-      error: error?.message || "Error during OIDC discovery test",
+      error: failure?.message || error?.message || "Error during OIDC discovery test",
+      ...(failure ? { error_code: failure.code, error_host: failure.host, error_status: failure.status ?? null } : {}),
+      ...(discoveryUrl ? routeInfo(route) : {}),
     }, { status: 500 })
   }
 }

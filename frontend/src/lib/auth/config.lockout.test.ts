@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
+const { isSessionTenantDisabledMock } = vi.hoisted(() => ({
+  isSessionTenantDisabledMock: vi.fn(),
+}))
+
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     user: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
@@ -22,13 +26,25 @@ vi.mock("./ldap", () => ({
   syncLdapRoleAssignment: vi.fn(),
 }))
 vi.mock("./loginLockout", () => ({ beginLoginAttempt: vi.fn() }))
+// The always-on second factor floor is proven in totpThrottle.db.test.ts;
+// here it passes the verifier's answer through.
+vi.mock("./totpThrottle", () => ({
+  withTotpThrottle: vi.fn(async (_userId: string, _context: string, verify: () => Promise<boolean>) =>
+    (await verify()) ? "ok" : "invalid"),
+}))
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }))
+vi.mock("./jwtContext", () => ({
+  loadJwtContext: vi.fn(),
+  isSessionTenantDisabled: isSessionTenantDisabledMock,
+}))
 
 import { prisma } from "@/lib/db/prisma"
+import { audit } from "@/lib/audit"
 import { verifyPassword } from "@/lib/auth/password"
 import { verifyTotpOrRecovery } from "@/lib/auth/verify-second-factor"
-import { authenticateLdapDetailed } from "./ldap"
+import { authenticateLdapDetailed, getLdapConfig } from "./ldap"
 import { beginLoginAttempt } from "./loginLockout"
+import { withTotpThrottle } from "./totpThrottle"
 import { authOptions } from "./config"
 
 function authorizeOf(id: string) {
@@ -53,6 +69,7 @@ const LOCAL_USER = {
 beforeEach(() => {
   vi.clearAllMocks()
   lockoutReturns(false)
+  isSessionTenantDisabledMock.mockResolvedValue(false)
   ;(prisma.userTenant.findFirst as any).mockResolvedValue({ userId: "u1" })
 })
 
@@ -63,7 +80,7 @@ describe("credentials authorize with the lockout policy", () => {
     ;(verifyPassword as any).mockResolvedValue(true)
 
     await expect(authorizeOf("credentials")({ email: "A@b.com", password: "right" }, REQ)).rejects.toThrow(
-      /^Identifiants invalides$/,
+      /^Invalid credentials$/,
     )
     expect(beginLoginAttempt).toHaveBeenCalledWith("a@b.com", REQ, "credentials")
     expect(verifyPassword).not.toHaveBeenCalled()
@@ -74,7 +91,7 @@ describe("credentials authorize with the lockout policy", () => {
     ;(verifyPassword as any).mockResolvedValue(false)
 
     await expect(authorizeOf("credentials")({ email: "a@b.com", password: "bad" }, REQ)).rejects.toThrow(
-      /^Identifiants invalides$/,
+      /^Invalid credentials$/,
     )
     expect(fail).toHaveBeenCalledExactlyOnceWith(true)
     expect(succeed).not.toHaveBeenCalled()
@@ -84,7 +101,7 @@ describe("credentials authorize with the lockout policy", () => {
     ;(prisma.user.findUnique as any).mockResolvedValue(null)
 
     await expect(authorizeOf("credentials")({ email: "nobody@b.com", password: "x" }, REQ)).rejects.toThrow(
-      /^Identifiants invalides$/,
+      /^Invalid credentials$/,
     )
     expect(fail).toHaveBeenCalledExactlyOnceWith(false)
   })
@@ -103,7 +120,7 @@ describe("credentials authorize with the lockout policy", () => {
 
     await expect(
       authorizeOf("credentials")({ email: "a@b.com", password: "right", totpCode: "000000" }, REQ),
-    ).rejects.toThrow(/Identifiants invalides/)
+    ).rejects.toThrow(/Invalid credentials/)
     expect(fail).toHaveBeenCalledExactlyOnceWith(true)
   })
 
@@ -116,6 +133,24 @@ describe("credentials authorize with the lockout policy", () => {
     )
     expect(fail).not.toHaveBeenCalled()
     expect(succeed).not.toHaveBeenCalled()
+  })
+
+  it("refuses a disabled tenant only after the password has been verified", async () => {
+    ;(prisma.user.findUnique as any).mockResolvedValue(LOCAL_USER)
+    ;(verifyPassword as any).mockResolvedValue(true)
+    isSessionTenantDisabledMock.mockResolvedValue(true)
+
+    await expect(
+      authorizeOf("credentials")({ email: "a@b.com", password: "right" }, REQ),
+    ).rejects.toThrow(/^Tenant disabled$/)
+
+    expect(verifyPassword).toHaveBeenCalledExactlyOnceWith("right", "h")
+    expect(isSessionTenantDisabledMock).toHaveBeenCalledExactlyOnceWith("u1")
+    expect(fail).not.toHaveBeenCalled()
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+      action: "login_failed",
+      details: { reason: "Tenant disabled", provider: "credentials" },
+    }))
   })
 
   it("does not count a refusal that happens after a correct password (no tenant)", async () => {
@@ -144,7 +179,7 @@ describe("LDAP authorize with the lockout policy", () => {
     lockoutReturns(true)
 
     await expect(authorizeOf("ldap")({ username: "jdoe", password: "right" }, REQ)).rejects.toThrow(
-      /^Identifiants LDAP invalides$/,
+      /^Invalid LDAP credentials$/,
     )
     expect(beginLoginAttempt).toHaveBeenCalledWith("jdoe", REQ, "ldap")
     expect(authenticateLdapDetailed).not.toHaveBeenCalled()
@@ -154,7 +189,7 @@ describe("LDAP authorize with the lockout policy", () => {
     ;(authenticateLdapDetailed as any).mockResolvedValue({ user: null, failure: "invalid_password" })
 
     await expect(authorizeOf("ldap")({ username: "jdoe", password: "bad" }, REQ)).rejects.toThrow(
-      /^Identifiants LDAP invalides$/,
+      /^Invalid LDAP credentials$/,
     )
     expect(fail).toHaveBeenCalledExactlyOnceWith(true)
   })
@@ -163,7 +198,7 @@ describe("LDAP authorize with the lockout policy", () => {
     ;(authenticateLdapDetailed as any).mockResolvedValue({ user: null, failure: "user_not_found" })
 
     await expect(authorizeOf("ldap")({ username: "ghost", password: "x" }, REQ)).rejects.toThrow(
-      /^Identifiants LDAP invalides$/,
+      /^Invalid LDAP credentials$/,
     )
     expect(fail).toHaveBeenCalledExactlyOnceWith(false)
   })
@@ -187,9 +222,27 @@ describe("LDAP authorize with the lockout policy", () => {
 
     await expect(
       authorizeOf("ldap")({ username: "jdoe", password: "right", totpCode: "000000" }, REQ),
-    ).rejects.toThrow(/Identifiants LDAP invalides/)
+    ).rejects.toThrow(/Invalid LDAP credentials/)
     expect(fail).toHaveBeenCalledTimes(1)
     expect(succeed).not.toHaveBeenCalled()
+  })
+
+  it("a throttled second factor counts against the policy too, with the same message", async () => {
+    ;(authenticateLdapDetailed as any).mockResolvedValue({
+      user: { email: "j@d.io", name: "J", avatar: null, dn: "cn=j", groups: [] },
+      failure: null,
+    })
+    ;(prisma.user.findUnique as any)
+      .mockResolvedValueOnce({ id: "u2", email: "j@d.io", name: "J", role: "viewer", enabled: true })
+      .mockResolvedValueOnce({ totpEnabled: true })
+    ;(withTotpThrottle as any).mockResolvedValueOnce("throttled")
+
+    await expect(
+      authorizeOf("ldap")({ username: "jdoe", password: "right", totpCode: "123456" }, REQ),
+    ).rejects.toThrow(/^Invalid LDAP credentials$/)
+    expect(withTotpThrottle).toHaveBeenCalledWith("u2", "login", expect.any(Function))
+    expect(verifyTotpOrRecovery).not.toHaveBeenCalled()
+    expect(fail).toHaveBeenCalledExactlyOnceWith(true)
   })
 
   it("resets the account counter on success", async () => {
@@ -205,5 +258,65 @@ describe("LDAP authorize with the lockout policy", () => {
     expect(user.id).toBe("u2")
     expect(succeed).toHaveBeenCalledTimes(1)
     expect(fail).not.toHaveBeenCalled()
+  })
+})
+
+// roadmap#38: the cause of a refusal reaches the server log and the audit
+// trail, while the person signing in keeps the generic message.
+describe("LDAP authorize records why a sign-in was refused", () => {
+  it("audits the orchestrator reason, never the password", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    ;(authenticateLdapDetailed as any).mockResolvedValue({
+      user: null, failure: "user_not_found", reason: "user_not_found", detail: "Invalid credentials",
+    })
+
+    await expect(authorizeOf("ldap")({ username: "bob", password: "pa55" }, REQ)).rejects.toThrow(
+      /^Invalid LDAP credentials$/,
+    )
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+      action: "login_failed",
+      userEmail: "bob",
+      details: { reason: "user_not_found", provider: "ldap", detail: "Invalid credentials" },
+    }))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("user_not_found"))
+    expect(JSON.stringify((audit as any).mock.calls) + JSON.stringify(warn.mock.calls)).not.toContain("pa55")
+    warn.mockRestore()
+  })
+
+  it("audits an ambiguous match without counting it", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    ;(authenticateLdapDetailed as any).mockResolvedValue({ user: null, failure: "error", reason: "ambiguous_match" })
+
+    await expect(authorizeOf("ldap")({ username: "dup", password: "x" }, REQ)).rejects.toThrow(/^Invalid LDAP credentials$/)
+    expect(fail).not.toHaveBeenCalled()
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ details: { reason: "ambiguous_match", provider: "ldap" } }))
+    warn.mockRestore()
+  })
+
+  it("audits a refusal by the allowed-group restriction", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    ;(authenticateLdapDetailed as any).mockResolvedValue({
+      user: { email: "c@r38.lab", name: "C", avatar: null, dn: "uid=carol", groups: ["cn=vc-ops-nested,dc=x"] },
+      failure: null,
+    })
+    ;(getLdapConfig as any).mockResolvedValueOnce({ requireGroup: true, allowedGroups: ["dcvCenter Admins"] })
+
+    await expect(authorizeOf("ldap")({ username: "carol", password: "x" }, REQ)).rejects.toThrow(/not in an authorized group/)
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+      details: expect.objectContaining({ reason: "not_in_allowed_group", provider: "ldap" }),
+    }))
+    warn.mockRestore()
+  })
+
+  it("a failing audit does not change the refusal", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    ;(audit as any).mockRejectedValueOnce(new Error("db down"))
+    ;(authenticateLdapDetailed as any).mockResolvedValue({ user: null, failure: "invalid_password", reason: "invalid_password" })
+
+    await expect(authorizeOf("ldap")({ username: "jdoe", password: "x" }, REQ)).rejects.toThrow(/^Invalid LDAP credentials$/)
+    expect(error).toHaveBeenCalled()
+    warn.mockRestore()
+    error.mockRestore()
   })
 })

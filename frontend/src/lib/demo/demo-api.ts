@@ -1589,7 +1589,7 @@ function generateHealthHistory(): { date: string, score: number }[] {
 
 function demoLocked(): Response {
   return new Response(
-    JSON.stringify({ error: "Action désactivée en mode démo" }),
+    JSON.stringify({ error: "Action disabled in demo mode" }),
     { status: 403, headers: { "Content-Type": "application/json" } }
   )
 }
@@ -2096,6 +2096,8 @@ export const EXTRA_MOCKS: MockDataMap = {
     recovery_confirmations: 3,
     osd_latency_warning: 100,
     osd_latency_critical: 250,
+    ceph_noout_max_hours: 8,
+    ceph_noout_orphan_minutes: 30,
     // Same story for the guest disk latency check (#881): the demo has a
     // "Disk I/O latency" alert above, so its card shows the check enabled.
     disk_latency_warning: 30,
@@ -2106,6 +2108,7 @@ export const EXTRA_MOCKS: MockDataMap = {
     disk_latency_retention_days: 7,
     disk_latency_collection: 1,
     metrics_interval_seconds: 60,
+    metrics_retention_days: 14,
     replication_rpo_grace_percent: 25,
     replication_failure_alerts: 1,
   },
@@ -2253,6 +2256,8 @@ export const EXTRA_MOCKS: MockDataMap = {
   // No rolling update in flight. The route returns a bare array, so the
   // `{ data: [] }` fallback was the wrong TYPE, not just an empty answer.
   'GET:/api/v1/orchestrator/rolling-updates': [],
+  // No host drain in flight either (#248), same bare-array contract.
+  'GET:/api/v1/orchestrator/host-drains': [],
 
   get 'GET:/api/v1/changes/recent'() {
     return { data: generateChangeEntries().slice(0, 10) }
@@ -3708,11 +3713,16 @@ function buildInventoryEventsSSE(): Response {
       timer = setInterval(() => {
         tick += 1
 
+        // Like the real route, one `batch` message per cycle holding the
+        // deltas, each tagged by its `event` field.
+        const batch: Array<Record<string, unknown>> = []
+
         // Three guests per tick, rotating through the running set.
         for (let k = 0; k < 3 && running.length > 0; k++) {
           const g = running[(tick * 3 + k) % running.length]
           const drift = 1 + Math.sin((tick + k) / 3) * 0.18
-          send('vm:update', {
+          batch.push({
+            event: 'vm:update',
             connId: 'demo-pve-cluster-001',
             vmid: g.vmid,
             node: g.node,
@@ -3731,7 +3741,8 @@ function buildInventoryEventsSSE(): Response {
         if (nodes.length > 0) {
           const n = nodes[tick % nodes.length]
           const drift = 1 + Math.cos(tick / 4) * 0.12
-          send('node:update', {
+          batch.push({
+            event: 'node:update',
             connId: 'demo-pve-cluster-001',
             node: n.node,
             status: n.status || 'online',
@@ -3740,6 +3751,8 @@ function buildInventoryEventsSSE(): Response {
             maxmem: n.maxmem,
           })
         }
+
+        if (batch.length > 0) send('batch', batch)
 
         if (tick % 5 === 0) send('heartbeat', {})
 

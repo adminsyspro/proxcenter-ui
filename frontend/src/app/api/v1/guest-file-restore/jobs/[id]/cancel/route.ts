@@ -14,11 +14,13 @@ import { GUEST_FILE_RESTORE_TERMINAL_STATUSES } from '@/lib/guestFileRestore/typ
 import type { GuestFileRestoreJobStatus, GuestFileRestoreLogLine } from '@/lib/guestFileRestore/types'
 import { PERMISSIONS, buildVmResourceId, checkPermission } from '@/lib/rbac'
 import { getSessionPrisma } from '@/lib/tenant'
+import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
+import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-export async function POST(_request: Request, ctx: { params: Promise<{ id: string }> | { id: string } }) {
+async function handler(_request: Request, ctx: { params: Promise<{ id: string }> | { id: string } }) {
   const guard = await requireGuestFileRestoreUser()
   if (guard.denied) return guard.denied
 
@@ -59,7 +61,9 @@ export async function POST(_request: Request, ctx: { params: Promise<{ id: strin
     })
     return NextResponse.json({ data: toJobDto(updated) })
   } catch (error: any) {
-    console.error('Erreur POST guest-file-restore/jobs/[id]/cancel:', error)
-    return NextResponse.json({ error: error?.message || 'Erreur serveur' }, { status: 500 })
+    console.error('POST guest-file-restore/jobs/[id]/cancel error:', error)
+    return NextResponse.json({ error: error?.message || 'Server error' }, { status: 500 })
   }
 }
+
+export const POST = withAudit({ category: 'backups', resourceType: 'job', resourceParam: 'id', action: 'cancel' }, withPublicApiGuard("gfr-job-cancel", handler))

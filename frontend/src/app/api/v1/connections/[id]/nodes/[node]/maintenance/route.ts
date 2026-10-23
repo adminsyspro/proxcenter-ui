@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { licenseExcludedResponse } from "@/lib/api/response"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById, isConnectionNotFoundError } from "@/lib/connections/getConnection"
 import { checkPermission, buildNodeResourceId, PERMISSIONS } from "@/lib/rbac"
@@ -6,14 +7,18 @@ import { executeSSH } from "@/lib/ssh/exec"
 import { assertNodeName } from "@/lib/ssh/validate"
 import { safeLog } from "@/lib/log/sanitize"
 import { formatSshEndpoint, resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
-// Map a thrown error to the right HTTP response: a genuine not-found becomes a
-// 404, everything else (DB/crypto/infra) surfaces as a 500 with the original
-// message. Shared by all three handlers so the not-found vs real-error
-// distinction lives in one place.
+// Map a thrown error to the right HTTP response: a cluster outside the license
+// (executeSSH refused the command itself, roadmap#58) answers 403 with its
+// code, a genuine not-found becomes a 404, everything else (DB/crypto/infra)
+// surfaces as a 500 with the original message. Shared by all three handlers so
+// the distinction lives in one place.
 function maintenanceError(label: string, e: any, fallback: string): NextResponse {
+  const excluded = licenseExcludedResponse(e)
+  if (excluded) return excluded
   console.error(`[maintenance] ${label} Error:`, e?.message)
   if (isConnectionNotFoundError(e)) {
     return NextResponse.json({ error: "Connection not found" }, { status: 404 })
@@ -99,7 +104,7 @@ export async function GET(
  *
  * Enter maintenance mode via SSH: ha-manager crm-command node-maintenance enable <node>
  */
-export function POST(
+function handlePost(
   _req: Request,
   ctx: { params: Promise<{ id: string; node: string }> }
 ) {
@@ -111,9 +116,12 @@ export function POST(
  *
  * Exit maintenance mode via SSH: ha-manager crm-command node-maintenance disable <node>
  */
-export function DELETE(
+function handleDelete(
   _req: Request,
   ctx: { params: Promise<{ id: string; node: string }> }
 ) {
   return toggleMaintenance(ctx, false)
 }
+
+export const POST = withAudit({ category: "nodes", resourceType: "node", resourceParam: "node", action: "maintenance" }, handlePost)
+export const DELETE = withAudit({ category: "nodes", resourceType: "node", resourceParam: "node", action: "maintenance" }, handleDelete)

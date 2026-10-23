@@ -34,6 +34,10 @@ const DEFAULTS = {
   recovery_confirmations: 3,
   osd_latency_warning: 0,
   osd_latency_critical: 250,
+  // Per-host Ceph noout left set (ui#1164): hours before an alert, and
+  // minutes a flag may exist while no node is in maintenance. 0 = disabled.
+  ceph_noout_max_hours: 8,
+  ceph_noout_orphan_minutes: 30,
   disk_latency_warning: 0,
   disk_latency_critical: 100,
   disk_latency_window_minutes: 5,
@@ -42,6 +46,7 @@ const DEFAULTS = {
   disk_latency_retention_days: 7,
   disk_latency_collection: 1,
   metrics_interval_seconds: 60,
+  metrics_retention_days: 14,
   replication_rpo_grace_percent: 25,
   replication_failure_alerts: 1,
   // Edited from the backup coverage card of the Backups page (roadmap#48),
@@ -49,6 +54,11 @@ const DEFAULTS = {
   backup_coverage_grace_hours: 24,
   backup_coverage_exclude_tag: 'no-backup',
   backup_coverage_alerts: 0,
+  // sFlow telemetry (roadmap#52): 0 s timeout = derived from the agent's
+  // polling interval by the orchestrator.
+  sflow_telemetry_alerts: 1,
+  sflow_telemetry_timeout_seconds: 0,
+  sflow_telemetry_grace_seconds: 300,
 }
 
 // The tab grew to eleven cards: one row per family stopped reading as a
@@ -59,6 +69,7 @@ const SECTIONS = [
   { id: 'performance', label: 'alerts.performanceReplication', icon: 'ri-timer-flash-line' },
   { id: 'snapshots', label: 'alerts.snapshots', icon: 'ri-camera-line' },
   { id: 'collection', label: 'alerts.collectionRecovery', icon: 'ri-timer-line' },
+  { id: 'network', label: 'alerts.networkFlows', icon: 'ri-radar-line' },
 ]
 
 export default function AlertThresholdsTab() {
@@ -105,6 +116,11 @@ export default function AlertThresholdsTab() {
       fetch('/api/v1/orchestrator/alerts/backup-coverage/check', { method: 'POST' })
         .then(res => { if (!res.ok) console.warn('[backup coverage] immediate check not started:', res.status) })
         .catch(err => console.warn('[backup coverage] immediate check not started:', err))
+      // Same for the sFlow telemetry pass (roadmap#52): a timeout or grace
+      // change takes effect now, not at the next 30 s tick.
+      fetch('/api/v1/orchestrator/sflow/health/check', { method: 'POST' })
+        .then(res => { if (!res.ok) console.warn('[sflow telemetry] immediate check not run:', res.status) })
+        .catch(err => console.warn('[sflow telemetry] immediate check not run:', err))
       setSnackbar({ open: true, severity: 'success', message: t('settings.alertThresholds.saved') })
     } catch (e) {
       setSnackbar({ open: true, severity: 'error', message: e.message || t('settings.alertThresholds.saveError') })
@@ -211,6 +227,42 @@ export default function AlertThresholdsTab() {
             ? { ...th, osd_latency_warning: 100, osd_latency_critical: Math.max(100, th.osd_latency_critical) }
             : { ...th, osd_latency_warning: 0 }
           ))}
+          tDisabled={t('alerts.snapshotDisabled')}
+        />
+
+        {/* Per-host Ceph noout (ui#1164): a flag set for a maintenance and
+            forgotten keeps Ceph from healing after a real failure. Two
+            checks, each with its own switch: how long a flag may stay, and
+            how long one may exist while no node is in maintenance. */}
+        <SingleThresholdCard
+          icon='ri-flag-line'
+          label={t('alerts.cephNooutMaxHours')}
+          description={t('alerts.cephNooutMaxHoursDesc')}
+          value={thresholds.ceph_noout_max_hours || 8}
+          onChange={(hours) => setThresholds(th => ({ ...th, ceph_noout_max_hours: hours }))}
+          min={1}
+          max={Math.max(72, thresholds.ceph_noout_max_hours || 0)}
+          step={1}
+          formatValue={(v) => `${v} ${t('alerts.cephNooutHoursUnit')}`}
+          markFormat={(v) => `${v}`}
+          enabled={thresholds.ceph_noout_max_hours > 0}
+          onToggle={(checked) => setThresholds(th => ({ ...th, ceph_noout_max_hours: checked ? 8 : 0 }))}
+          tDisabled={t('alerts.snapshotDisabled')}
+        />
+
+        <SingleThresholdCard
+          icon='ri-flag-2-line'
+          label={t('alerts.cephNooutOrphan')}
+          description={t('alerts.cephNooutOrphanDesc')}
+          value={thresholds.ceph_noout_orphan_minutes || 30}
+          onChange={(minutes) => setThresholds(th => ({ ...th, ceph_noout_orphan_minutes: minutes }))}
+          min={5}
+          max={Math.max(240, thresholds.ceph_noout_orphan_minutes || 0)}
+          step={5}
+          formatValue={(v) => `${v} ${t('alerts.cephNooutMinutesUnit')}`}
+          markFormat={(v) => `${v}`}
+          enabled={thresholds.ceph_noout_orphan_minutes > 0}
+          onToggle={(checked) => setThresholds(th => ({ ...th, ceph_noout_orphan_minutes: checked ? 30 : 0 }))}
           tDisabled={t('alerts.snapshotDisabled')}
         />
 
@@ -390,12 +442,24 @@ export default function AlertThresholdsTab() {
       </Box>
       )}
 
+      {section === 'network' && (
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
+        <SFlowTelemetryCard
+          thresholds={thresholds}
+          onChange={(patch) => setThresholds(th => ({ ...th, ...patch }))}
+          t={t}
+        />
+      </Box>
+      )}
+
       {section === 'collection' && (
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
         <MetricsIntervalCard
           seconds={thresholds.metrics_interval_seconds}
           confirmations={thresholds.recovery_confirmations}
+          retentionDays={thresholds.metrics_retention_days}
           onChange={(seconds) => setThresholds(th => ({ ...th, metrics_interval_seconds: seconds }))}
+          onRetentionChange={(days) => setThresholds(th => ({ ...th, metrics_retention_days: Math.min(365, Math.max(1, Math.trunc(days))) }))}
           t={t}
         />
 
@@ -484,9 +548,11 @@ export function formatCalm(seconds, confirmations) {
 /**
  * The collection cadence of the orchestrator. The caption below the slider
  * translates it into what the operator feels, the calm required before an
- * alert resolves, since the recovery confirmations count collections.
+ * alert resolves, since the recovery confirmations count collections. The
+ * same card holds how long those collections are kept (#1129): the history
+ * the dashboard top consumers and charts can look back on.
  */
-function MetricsIntervalCard({ seconds, confirmations, onChange, t }) {
+function MetricsIntervalCard({ seconds, confirmations, retentionDays, onChange, onRetentionChange, t }) {
   return (
     <SingleThresholdCard
       icon='ri-timer-line'
@@ -504,6 +570,22 @@ function MetricsIntervalCard({ seconds, confirmations, onChange, t }) {
     >
       <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 1 }}>
         {t('alerts.metricsIntervalHelp', { count: confirmations, duration: formatCalm(seconds, confirmations) })}
+      </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 1.5 }}>
+        <NumericTextField
+          type='number'
+          size='small'
+          value={retentionDays}
+          onChange={onRetentionChange}
+          fallback={14}
+          min={1}
+          slotProps={{ htmlInput: { min: 1, max: 365, 'aria-label': t('alerts.metricsRetention') } }}
+          sx={{ width: 80 }}
+        />
+        <Typography variant='body2' color='text.secondary'>{t('alerts.metricsRetention')}</Typography>
+      </Box>
+      <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 0.5 }}>
+        {t('alerts.metricsRetentionDesc')}
       </Typography>
     </SingleThresholdCard>
   )
@@ -643,6 +725,73 @@ function SingleThresholdCard({
         </>
       ) : (
         <DisabledCaption text={tDisabled} />
+      )}
+    </CardShell>
+  )
+}
+
+/**
+ * sFlow telemetry (roadmap#52): one alert per configured node the collector
+ * stops hearing from. Two delays, both in seconds: how long a reporting agent
+ * may stay silent (0 = the orchestrator derives it from the agent's counter
+ * polling interval: four polls, at least two minutes, which absorbs WAN
+ * jitter), and the grace after a configuration or a collector restart.
+ */
+function SFlowTelemetryCard({ thresholds, onChange, t }) {
+  const enabled = thresholds.sflow_telemetry_alerts > 0
+  const timeout = thresholds.sflow_telemetry_timeout_seconds || 0
+  const grace = thresholds.sflow_telemetry_grace_seconds || 300
+
+  return (
+    <CardShell
+      icon='ri-radar-line'
+      label={t('alerts.sflowTelemetry')}
+      enabled={enabled}
+      onToggle={(checked) => onChange({ sflow_telemetry_alerts: checked ? 1 : 0 })}
+    >
+      <CardDescription text={t('alerts.sflowTelemetryDesc')} enabled={enabled} />
+      {enabled ? (
+        <>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 2 }}>
+            <NumericTextField
+              type='number'
+              size='small'
+              value={timeout}
+              onChange={(seconds) => onChange({ sflow_telemetry_timeout_seconds: Math.min(86400, Math.trunc(seconds)) })}
+              fallback={0}
+              min={0}
+              slotProps={{ htmlInput: { min: 0, max: 86400, step: 30, 'aria-label': t('alerts.sflowTelemetryTimeout') } }}
+              sx={{ width: 90 }}
+            />
+            <Typography variant='body2' color='text.secondary'>{t('alerts.sflowTelemetryTimeout')}</Typography>
+          </Box>
+          <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 0.5 }}>
+            {timeout > 0
+              ? t('alerts.sflowTelemetryTimeoutFixed', { duration: formatSeconds(Math.max(30, timeout)) })
+              : t('alerts.sflowTelemetryTimeoutAuto')}
+          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 2 }}>
+            <NumericTextField
+              type='number'
+              size='small'
+              value={grace}
+              onChange={(seconds) => onChange({ sflow_telemetry_grace_seconds: Math.min(86400, Math.trunc(seconds)) })}
+              fallback={300}
+              min={30}
+              slotProps={{ htmlInput: { min: 30, max: 86400, step: 30, 'aria-label': t('alerts.sflowTelemetryGrace') } }}
+              sx={{ width: 90 }}
+            />
+            <Typography variant='body2' color='text.secondary'>{t('alerts.sflowTelemetryGrace')}</Typography>
+          </Box>
+          <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 0.5 }}>
+            {t('alerts.sflowTelemetryGraceHelp', { duration: formatSeconds(grace) })}
+          </Typography>
+          <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 1.5 }}>
+            {t('alerts.sflowTelemetryNote')}
+          </Typography>
+        </>
+      ) : (
+        <DisabledCaption text={t('alerts.snapshotDisabled')} />
       )}
     </CardShell>
   )

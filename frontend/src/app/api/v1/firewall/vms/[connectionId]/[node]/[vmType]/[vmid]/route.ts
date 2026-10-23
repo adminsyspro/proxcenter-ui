@@ -5,9 +5,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
 import { verifyConnectionOwnership } from '@/lib/tenant'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
+import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { orchestratorOrPve } from '@/lib/firewall/withPveFallback'
 import * as pveDirect from '@/lib/firewall/pveDirect'
+import { guardSessionGuest } from '@/lib/vdc/guestGuard'
+import { withAudit } from '@/lib/audit/withAudit'
 
 type RouteContext = {
   params: Promise<{ connectionId: string; node: string; vmType: string; vmid: string }>
@@ -15,7 +18,7 @@ type RouteContext = {
 
 // GET - Récupère options ou règles firewall d'une VM/CT
 // ?type=options ou ?type=rules
-export async function GET(req: NextRequest, ctx: RouteContext) {
+async function getHandler(req: NextRequest, ctx: RouteContext) {
   try {
     const { connectionId, node, vmType, vmid } = await ctx.params
     const ownershipDenied = await verifyConnectionOwnership(connectionId)
@@ -23,6 +26,10 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
 
     const denied = await checkPermission(PERMISSIONS.NODE_VIEW, "connection", connectionId)
     if (denied) return denied
+
+    // node.view is connection-wide: the guest itself must be inside the vDC.
+    const scopeDenied = await guardSessionGuest({ connectionId, conn: () => getConnectionById(connectionId), type: vmType, node, vmid })
+    if (scopeDenied) return scopeDenied
 
     const url = new URL(req.url)
     const type = url.searchParams.get('type') || 'options'
@@ -54,7 +61,7 @@ return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
 }
 
 // POST - Ajoute une règle firewall
-export async function POST(req: NextRequest, ctx: RouteContext) {
+async function postHandler(req: NextRequest, ctx: RouteContext) {
   try {
     const { connectionId, node, vmType, vmid } = await ctx.params
     const ownershipDenied = await verifyConnectionOwnership(connectionId)
@@ -62,6 +69,9 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     const denied = await checkPermission(PERMISSIONS.NODE_MANAGE, "connection", connectionId)
     if (denied) return denied
+
+    const scopeDenied = await guardSessionGuest({ connectionId, conn: () => getConnectionById(connectionId), type: vmType, node, vmid })
+    if (scopeDenied) return scopeDenied
 
     const body = await req.json()
 
@@ -82,7 +92,7 @@ return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
 }
 
 // PUT - Met à jour les options firewall
-export async function PUT(req: NextRequest, ctx: RouteContext) {
+async function putHandler(req: NextRequest, ctx: RouteContext) {
   try {
     const { connectionId, node, vmType, vmid } = await ctx.params
     const ownershipDenied = await verifyConnectionOwnership(connectionId)
@@ -90,6 +100,9 @@ export async function PUT(req: NextRequest, ctx: RouteContext) {
 
     const denied = await checkPermission(PERMISSIONS.NODE_MANAGE, "connection", connectionId)
     if (denied) return denied
+
+    const scopeDenied = await guardSessionGuest({ connectionId, conn: () => getConnectionById(connectionId), type: vmType, node, vmid })
+    if (scopeDenied) return scopeDenied
 
     const body = await req.json()
 
@@ -108,3 +121,7 @@ export async function PUT(req: NextRequest, ctx: RouteContext) {
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const GET = withPublicApiGuard("fw-vm-get", getHandler)
+export const POST = withAudit({ category: 'firewall', resourceType: 'guest', resourceParam: 'vmid', resourceTypeParam: 'vmType' }, withPublicApiGuard("fw-vm-rule-create", postHandler))
+export const PUT = withAudit({ category: 'firewall', resourceType: 'guest', resourceParam: 'vmid', resourceTypeParam: 'vmType' }, withPublicApiGuard("fw-vm-options-update", putHandler))

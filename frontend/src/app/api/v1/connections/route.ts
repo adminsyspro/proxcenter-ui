@@ -8,6 +8,7 @@ import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { encryptSecret, decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS, getRBACContext, getRbacInfraScope, filterVisibleConnections, getGuestVisibleConnectionIds } from "@/lib/rbac"
 import { createConnectionSchema } from "@/lib/schemas"
+import { tenantBaseUrlRefusal } from "@/lib/net/base-url-guard"
 import { pbsFetch } from "@/lib/proxmox/pbs-client"
 import { pveFetch } from "@/lib/proxmox/client"
 import { orchestratorFetch } from "@/lib/orchestrator/client"
@@ -15,6 +16,12 @@ import { discoverNodeIps } from "@/lib/proxmox/discoverNodeIps"
 import { captureFingerprint } from "@/lib/proxmox/pbsFingerprint"
 import { testXcpngConnection, xcpngDefaultUser, xcpngSubTypeOf, type XcpngSubType } from "@/lib/xcpng/source"
 import { normalizeXapiBaseUrl } from "@/lib/xcpng/xapi-client"
+import { hasServerFeature } from "@/lib/auth/requireEnterprise"
+import { Features } from "@/lib/license/features"
+import { withAudit } from "@/lib/audit/withAudit"
+
+/** Warm migration settings are Enterprise (migration feature). */
+const migrationFeatureLicensed = () => hasServerFeature(Features.VMWARE_MIGRATION)
 
 export const runtime = "nodejs"
 
@@ -91,6 +98,10 @@ export async function GET(req: Request) {
       sshAuthMethod: string | null
       sshUseSudo: boolean
       replicationNetwork: string | null
+      warmZeroRateLimitMBps: number | null
+      integrityCheckEnabled: boolean | null
+      integrityRegionCount: number | null
+      integrityRegionSizeMiB: number | null
       apiTokenEnc: string | null
       sshKeyEnc: string | null
       sshPassEnc: string | null
@@ -129,6 +140,10 @@ export async function GET(req: Request) {
         sshAuthMethod: true,
         sshUseSudo: true,
         replicationNetwork: true,
+        warmZeroRateLimitMBps: true,
+        integrityCheckEnabled: true,
+        integrityRegionCount: true,
+        integrityRegionSizeMiB: true,
         apiTokenEnc: true,
         sshKeyEnc: true,
         sshPassEnc: true,
@@ -197,7 +212,7 @@ export async function GET(req: Request) {
 }
 
 // Création d'une connexion
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   try {
     // RBAC: Check connection.manage permission
     const denied = await checkPermission(PERMISSIONS.CONNECTION_MANAGE)
@@ -223,6 +238,8 @@ export async function POST(req: Request) {
       latitude, longitude, locationLabel, country,
       sshEnabled, sshPort, sshUser, sshAuthMethod,
       sshKey, sshPassphrase, sshPassword, sshUseSudo, replicationNetwork,
+      warmZeroRateLimitMBps,
+      integrityCheckEnabled, integrityRegionCount, integrityRegionSizeMiB,
       ownerTenantId,
     } = parseResult.data
 
@@ -271,6 +288,14 @@ export async function POST(req: Request) {
       ownerTenant = ownerTenantId
     }
 
+    // The server itself opens this URL: a customer tenant may not point it at
+    // this host, the metadata range or the unspecified address. The provider
+    // keeps today's freedom (its admins point at internal hosts on purpose).
+    if (sessionTenantId !== DEFAULT_TENANT_ID) {
+      const refusal = await tenantBaseUrlRefusal(baseUrl)
+      if (refusal) return NextResponse.json({ error: refusal }, { status: 400 })
+    }
+
     // Préparer les données
     const data: any = {
       name,
@@ -310,6 +335,18 @@ export async function POST(req: Request) {
       }
     } else {
       data.apiTokenEnc = encryptSecret(apiToken || '')
+    }
+
+    // Warm migration zeroing cap (roadmap#45): a PVE target setting, kept only
+    // with the migration feature (Enterprise); Community never stores one.
+    if (type === 'pve' && typeof warmZeroRateLimitMBps === 'number' && await migrationFeatureLicensed()) {
+      data.warmZeroRateLimitMBps = warmZeroRateLimitMBps
+    }
+    // Post-copy integrity check (roadmap#1): same gate, null keeps the default.
+    if (type === 'pve' && await migrationFeatureLicensed()) {
+      if (typeof integrityCheckEnabled === 'boolean') data.integrityCheckEnabled = integrityCheckEnabled
+      if (typeof integrityRegionCount === 'number') data.integrityRegionCount = integrityRegionCount
+      if (typeof integrityRegionSizeMiB === 'number') data.integrityRegionSizeMiB = integrityRegionSizeMiB
     }
 
     // SSH config (PVE + VMware)
@@ -463,6 +500,8 @@ export async function POST(req: Request) {
           insecureTLS: true, hasCeph: true, latitude: true, longitude: true,
           locationLabel: true, country: true, sshEnabled: true, sshPort: true,
           sshUser: true, sshAuthMethod: true, sshUseSudo: true, replicationNetwork: true,
+          warmZeroRateLimitMBps: true,
+          integrityCheckEnabled: true, integrityRegionCount: true, integrityRegionSizeMiB: true,
           createdAt: true, updatedAt: true,
         },
       })
@@ -517,3 +556,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const POST = withAudit({ category: "connections", resourceType: "connection" }, handlePost)

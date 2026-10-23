@@ -3,10 +3,11 @@ import { NextResponse } from 'next/server'
 
 import { getSetting, setSetting } from '@/lib/db/settings'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
-import { getCurrentTenantId } from '@/lib/tenant'
+import { DEFAULT_TENANT_ID, getCurrentTenantId } from '@/lib/tenant'
 import { alertsApi, parseOrchestratorError } from '@/lib/orchestrator/client'
 import { demoResponse } from '@/lib/demo/demo-api'
 import { DEFAULT_COVERAGE_SETTINGS, normalizeExcludeTag, normalizeGraceHours } from '@/lib/backups/coverage'
+import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
 
@@ -32,6 +33,12 @@ const DEFAULT_THRESHOLDS = {
   // OSD latency check, mirroring the snapshot_max_age_days convention.
   osd_latency_warning: 0,
   osd_latency_critical: 250,
+  // Per-host Ceph noout left behind (ui#1164). Hours a flag set on a CRUSH
+  // host may stay before it is reported, and minutes a flag may exist while
+  // no node of the cluster is in maintenance (set by hand, or a maintenance
+  // left without removing it). 0 disables each check on its own.
+  ceph_noout_max_hours: 8,
+  ceph_noout_orphan_minutes: 30,
   // Guest disk latency in milliseconds, derived from QEMU block statistics
   // (#881). 0 disables the check like the OSD one; the window is how long a
   // disk or storage must stay above a threshold before it alerts.
@@ -47,6 +54,9 @@ const DEFAULT_THRESHOLDS = {
   // switch itself (1 = on): one PVE call per running VM per collection.
   disk_latency_retention_days: 7,
   disk_latency_collection: 1,
+  // Days of metrics collections kept (#1129): what the dashboard top consumers
+  // and charts can look back on. The orchestrator prunes older rows.
+  metrics_retention_days: 14,
   // Seconds between two metrics collections of the orchestrator (#881), the
   // cadence every resource alert and recovery confirmation counts in. The
   // config.yaml value is only the starting point; 30 s to 10 min.
@@ -68,6 +78,16 @@ const DEFAULT_THRESHOLDS = {
   // 1 = the orchestrator raises one alert per uncovered guest and resolves it
   // once covered. Off by default: a fleet without jobs would alert on every guest.
   backup_coverage_alerts: 0,
+  // sFlow telemetry (roadmap#52): 1 = one alert per configured node the
+  // collector stops hearing from, resolved when its datagrams return. On by
+  // default: it only concerns nodes the operator configured sFlow on.
+  sflow_telemetry_alerts: 1,
+  // Seconds a reporting agent may stay silent before it is missing; 0 derives
+  // it from the agent's counter polling interval (4 polls, at least 2 min).
+  sflow_telemetry_timeout_seconds: 0,
+  // Seconds a freshly configured agent, or every agent after a collector
+  // restart, may stay silent before it is missing.
+  sflow_telemetry_grace_seconds: 300,
 }
 
 type Thresholds = typeof DEFAULT_THRESHOLDS
@@ -87,6 +107,15 @@ function coerceThresholds(raw: any): Thresholds {
   // would refuse as a tag falls back to a usable setting instead.
   t.backup_coverage_grace_hours = normalizeGraceHours(t.backup_coverage_grace_hours)
   t.backup_coverage_exclude_tag = normalizeExcludeTag(t.backup_coverage_exclude_tag) ?? DEFAULT_COVERAGE_SETTINGS.excludeTag
+  // Whole seconds for the Go side (int fields), never negative.
+  t.sflow_telemetry_timeout_seconds = Math.max(0, Math.trunc(t.sflow_telemetry_timeout_seconds as number))
+  t.sflow_telemetry_grace_seconds = Math.max(0, Math.trunc(t.sflow_telemetry_grace_seconds as number))
+  // Whole hours and minutes for the Go side too, never negative (ui#1164).
+  t.ceph_noout_max_hours = Math.max(0, Math.trunc(t.ceph_noout_max_hours as number))
+  t.ceph_noout_orphan_minutes = Math.max(0, Math.trunc(t.ceph_noout_orphan_minutes as number))
+  // Days of metrics history the orchestrator keeps (#1129), the bounds of the
+  // settings field: a request outside them would purge the whole history.
+  t.metrics_retention_days = Math.min(365, Math.max(1, Math.trunc(t.metrics_retention_days as number)))
   return t as Thresholds
 }
 
@@ -120,7 +149,7 @@ export async function GET(req: Request) {
  * when ORCHESTRATOR_URL is configured (Enterprise), so orchestrator-driven
  * real-time monitoring stays in sync.
  */
-export async function PUT(req: Request) {
+async function handlePut(req: Request) {
   const demo = demoResponse(req)
   if (demo) return demo
 
@@ -130,8 +159,12 @@ export async function PUT(req: Request) {
 
     const body = await req.json()
     const thresholds = coerceThresholds(body)
+    const tenantId = await getCurrentTenantId()
 
-    if (process.env.ORCHESTRATOR_URL) {
+    // The orchestrator is shared by every tenant and its config sync reads the
+    // provider's thresholds: only the provider tenant may push them, or a
+    // tenant admin could reset the cadence or purge everyone's metrics history.
+    if (process.env.ORCHESTRATOR_URL && tenantId === DEFAULT_TENANT_ID) {
       try {
         await alertsApi.updateThresholds(thresholds)
       } catch (e) {
@@ -146,7 +179,6 @@ export async function PUT(req: Request) {
       }
     }
 
-    const tenantId = await getCurrentTenantId()
     await setSetting('alert_thresholds', tenantId, thresholds)
 
     return NextResponse.json(thresholds)
@@ -158,3 +190,5 @@ export async function PUT(req: Request) {
     )
   }
 }
+
+export const PUT = withAudit({ category: 'settings', resourceType: 'threshold' }, handlePut)

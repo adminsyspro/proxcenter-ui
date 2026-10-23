@@ -609,6 +609,36 @@ export async function soapWaitForConsolidation(
 }
 
 /**
+ * Consolidate the disks of a VM whose runtime.consolidationNeeded is set
+ * (ConsolidateVMDisks_Task). A snapshot removed while its disks were still
+ * held open (a copy killed by a server restart) can leave the delta merge
+ * pending: until it runs, the next warm run of the VM waits on it.
+ */
+export async function soapConsolidateVmDisks(session: SoapSession, vmid: string, opts: SoapTaskWaitOptions = {}): Promise<void> {
+  const body = `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:urn="urn:vim25">
+  <soapenv:Body>
+    <urn:ConsolidateVMDisks_Task>
+      <urn:_this type="VirtualMachine">${vmid}</urn:_this>
+    </urn:ConsolidateVMDisks_Task>
+  </soapenv:Body>
+</soapenv:Envelope>`
+
+  const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
+  if (result.text.includes("faultstring")) {
+    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || ""
+    throw new Error(`Failed to consolidate the disks of ${vmid}: ${fault}`)
+  }
+  const taskMor = result.text.match(/<returnval type="Task">([^<]+)<\/returnval>/)?.[1]
+  if (!taskMor) return
+  await waitForSoapTask(session, taskMor, {
+    ...opts,
+    timeoutMs: opts.timeoutMs ?? SNAPSHOT_REMOVE_TIMEOUT_MS,
+    label: `Disk consolidation of ${vmid}`,
+  })
+}
+
+/**
  * Flatten a VirtualMachine `snapshot` property payload into {name, mor} pairs.
  *
  * The payload nests VirtualMachineSnapshotTree entries: each carries its own
@@ -873,6 +903,8 @@ export interface EsxiNicInfo {
   type: string // Vmxnet3, E1000, etc.
   macAddress: string
   network: string
+  /** `pciSlotNumber` of the adapter: a Linux guest names it `ens<slot>` (ens160, ens192, ...). */
+  pciSlot?: number
 }
 
 export interface EsxiVmConfig {
@@ -912,6 +944,16 @@ export interface EsxiVmConfig {
    * (Veeam & co) relies on CBT the customer enabled.
    */
   changeTrackingEnabled?: boolean
+  /**
+   * The source carries a virtual TPM (a `VirtualTPM` device). Its state is
+   * never copied; the pipelines warn and create an empty tpmstate0 (roadmap#1).
+   */
+  hasVtpm?: boolean
+}
+
+/** Is there a `VirtualTPM` device in a `config.hardware.device` property? */
+export function hasVirtualTpm(devicesXml: string): boolean {
+  return /xsi:type="VirtualTPM"/.test(devicesXml || "")
 }
 
 /**
@@ -928,6 +970,32 @@ export function vmwareToolsState(c: Pick<EsxiVmConfig, "toolsStatus" | "toolsRun
 }
 
 /** Parse full VM config from SOAP XML */
+/**
+ * Network adapters of a `config.hardware.device` property, in device order.
+ *
+ * Device order is what vSphere shows as "Network adapter 1, 2, ...", and it is
+ * the order the migration dialog and the mappers index NICs by (#317): the
+ * review step's row N is the mapper's `netN`. The former per-type passes
+ * (every Vmxnet3 first, then every E1000) reordered mixed-model guests.
+ */
+export function parseNicDevices(devicesXml: string): EsxiNicInfo[] {
+  const nics: EsxiNicInfo[] = []
+  const nicRegex = /xsi:type="Virtual(Vmxnet3|E1000e|E1000|Vmxnet2|Vmxnet)">([\s\S]*?)(?=<VirtualDevice|$)/g
+  let nicMatch
+  while ((nicMatch = nicRegex.exec(devicesXml)) !== null) {
+    const n = nicMatch[2]
+    const slot = Number(n.match(/<pciSlotNumber>(\d+)<\/pciSlotNumber>/)?.[1])
+    nics.push({
+      label: n.match(/<label>([^<]*)<\/label>/)?.[1] || "",
+      type: nicMatch[1],
+      macAddress: n.match(/<macAddress>([^<]*)<\/macAddress>/)?.[1] || "",
+      network: n.match(/<summary>([^<]*)<\/summary>/)?.[1] || "",
+      ...(Number.isInteger(slot) && slot > 0 && { pciSlot: slot }),
+    })
+  }
+  return nics
+}
+
 export function parseVmConfig(xml: string): EsxiVmConfig {
   const name = extractProp(xml, "name")
   const guestOS = extractProp(xml, "config.guestFullName")
@@ -995,21 +1063,7 @@ export function parseVmConfig(xml: string): EsxiVmConfig {
   }
 
   // NICs
-  const nics: EsxiNicInfo[] = []
-  const nicTypes = ["Vmxnet3", "E1000e", "E1000", "Vmxnet2", "Vmxnet"]
-  for (const nicType of nicTypes) {
-    const nicRegex = new RegExp(`xsi:type="Virtual${nicType}">([\\s\\S]*?)(?=<VirtualDevice|$)`, "g")
-    let nicMatch
-    while ((nicMatch = nicRegex.exec(devicesXml)) !== null) {
-      const n = nicMatch[1]
-      nics.push({
-        label: n.match(/<label>([^<]*)<\/label>/)?.[1] || "",
-        type: nicType,
-        macAddress: n.match(/<macAddress>([^<]*)<\/macAddress>/)?.[1] || "",
-        network: n.match(/<summary>([^<]*)<\/summary>/)?.[1] || "",
-      })
-    }
-  }
+  const nics = parseNicDevices(devicesXml)
 
   // Snapshots
   const snapshotXml = extractProp(xml, "snapshot")
@@ -1037,6 +1091,7 @@ export function parseVmConfig(xml: string): EsxiVmConfig {
     firmware, uuid, vmxVersion, vmPathName, powerState, committed, disks, nics, snapshotCount,
     toolsStatus, toolsRunningStatus,
     changeTrackingEnabled: cbt === "true" ? true : cbt === "false" ? false : undefined,
+    hasVtpm: hasVirtualTpm(devicesXml),
   }
 }
 
@@ -1114,6 +1169,135 @@ export interface VmwareHostInventoryPath {
   connectionState?: string
   /** Raw powerState from vCenter (poweredOn, poweredOff, standby). */
   powerState?: string
+}
+
+/**
+ * What the guest itself told vSphere (#1000, EL10 detection), per VM: the
+ * Tools-reported guest id and name, and the detailed data carrying the
+ * distribution and its version ("distroName='AlmaLinux' distroVersion='10.1'").
+ * The live `guest.guestDetailedData` is cleared when the guest shuts itself
+ * down (seen on the lab), while ESXi keeps the same string in the VMX as
+ * `guestInfo.detailed.data`, so `config.extraConfig` is read too and wins when
+ * the live one is empty. `guest.guestDetailedData` only exists from vSphere
+ * 8.0 U2: an older server refuses the whole request with InvalidProperty, so
+ * the read is retried without it, and any failure returns what is known so
+ * far. Never throws, it only refines a default.
+ */
+export async function soapGetGuestIdentities(
+  session: SoapSession,
+  moIds: string[],
+): Promise<Map<string, { guestId: string; guestOS: string; detailedData: string }>> {
+  const out = new Map<string, { guestId: string; guestOS: string; detailedData: string }>()
+  const ids = [...new Set(moIds.filter(id => /^[A-Za-z0-9_-]+$/.test(id)))]
+  if (ids.length === 0) return out
+  const body = (paths: string[]) => `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:urn="urn:vim25">
+  <soapenv:Body>
+    <urn:RetrievePropertiesEx>
+      <urn:_this type="PropertyCollector">${session.propertyCollector}</urn:_this>
+      <urn:specSet>
+        <urn:propSet>
+          <urn:type>VirtualMachine</urn:type>
+${paths.map(p => `          <urn:pathSet>${p}</urn:pathSet>`).join("\n")}
+        </urn:propSet>
+${ids.map(id => `        <urn:objectSet><urn:obj type="VirtualMachine">${id}</urn:obj><urn:skip>false</urn:skip></urn:objectSet>`).join("\n")}
+      </urn:specSet>
+      <urn:options/>
+    </urn:RetrievePropertiesEx>
+  </soapenv:Body>
+</soapenv:Envelope>`
+  const sendReq = (b: string) => soapRequest(session.baseUrl, b, session.cookie, session.insecureTLS)
+  let text = ""
+  for (const paths of [["guest.guestId", "guest.guestFullName", "config.extraConfig", "guest.guestDetailedData"], ["guest.guestId", "guest.guestFullName", "config.extraConfig"]]) {
+    try {
+      text = await retrieveAllPropertiesEx(sendReq, body(paths), session.propertyCollector)
+      break
+    } catch { /* InvalidProperty on vSphere < 8.0 U2: retry without the detailed data */ }
+  }
+  const unescape = (v: string) => v.replaceAll("&apos;", "'").replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&")
+  for (const m of text.matchAll(/<objects>([\s\S]*?)<\/objects>/g)) {
+    const block = m[1]
+    const moId = /<obj type="VirtualMachine">([^<]+)<\/obj>/.exec(block)?.[1]
+    if (!moId) continue
+    const prop = (name: string) => unescape(new RegExp(`<name>${name.replaceAll(".", "\\.")}</name>\\s*<val[^>]*>([\\s\\S]*?)</val>`).exec(block)?.[1] ?? "")
+    const fromVmx = /<key>guestInfo\.detailed\.data<\/key>\s*<value[^>]*>([^<]*)<\/value>/.exec(block)?.[1] ?? ""
+    out.set(moId, { guestId: prop("guest.guestId"), guestOS: prop("guest.guestFullName"), detailedData: prop("guest.guestDetailedData") || unescape(fromVmx) })
+  }
+  return out
+}
+
+/** The static IPv4 configuration a running guest reports for one NIC (VMware Tools). */
+export interface GuestStaticIpv4 { mac: string; address: string; prefixLength: number; gateway?: string; dns: string[]; extraAddresses: number }
+
+const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/
+const isIpv4 = (v: string) => IPV4_RE.test(v) && v.split(".").every(o => Number(o) <= 255)
+const tagValues = (xml: string, tag: string) => [...xml.matchAll(new RegExp(`<${tag}>([^<]*)</${tag}>`, "g"))].map(m => m[1])
+/** Top-level `<tag>...</tag>` blocks of an array property, in order. */
+const blocks = (xml: string, tag: string) => [...xml.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "g"))].map(m => m[1])
+
+/**
+ * The NICs a guest configured by hand, from `guest.net` and `guest.ipStack`:
+ * DHCP off for IPv4 and a manual IPv4 address. The default gateway is the
+ * 0.0.0.0/0 route whose `device` is the NIC's index in `guest.net`; DNS comes
+ * from the NIC, else from the stack. A NIC on DHCP, without a MAC or without a
+ * manual IPv4 is left out: there is nothing to restore for it.
+ */
+export function parseGuestStaticIpv4(xml: string): GuestStaticIpv4[] {
+  const prop = (name: string) => new RegExp(`<name>${name.replaceAll(".", "\\.")}</name>\\s*<val[^>]*>([\\s\\S]*?)</val>`).exec(xml || "")?.[1] ?? ""
+  const stacks = blocks(prop("guest.ipStack"), "GuestStackInfo")
+  const routes = stacks.flatMap(st => blocks(st, "ipRoute"))
+  const stackDns = stacks.flatMap(st => tagValues(blocks(st, "dnsConfig")[0] ?? "", "ipAddress")).filter(isIpv4)
+  const out: GuestStaticIpv4[] = []
+  for (const [index, nic] of blocks(prop("guest.net"), "GuestNicInfo").entries()) {
+    const mac = tagValues(nic, "macAddress")[0]?.toLowerCase() ?? ""
+    const ipConfig = blocks(nic, "ipConfig")[0] ?? ""
+    const dhcp4 = /<ipv4>\s*<enable>([^<]*)<\/enable>/.exec(ipConfig)?.[1]
+    if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac) || dhcp4 !== "false") continue
+    // NetIpConfigInfoIpAddress nests a same-named <ipAddress> inside each <ipAddress>.
+    const manual = [...ipConfig.matchAll(/<ipAddress>\s*<ipAddress>([^<]*)<\/ipAddress>\s*<prefixLength>(\d+)<\/prefixLength>\s*(?:<origin>([^<]*)<\/origin>)?/g)]
+      .map(m => ({ address: m[1], prefixLength: Number(m[2]), origin: m[3] ?? "" }))
+      .filter(a => isIpv4(a.address) && a.origin === "manual" && a.prefixLength > 0 && a.prefixLength <= 32)
+    if (manual.length === 0) continue
+    const gateway = routes
+      .filter(r => tagValues(r, "network")[0] === "0.0.0.0" && tagValues(r, "prefixLength")[0] === "0" && tagValues(r, "device")[0] === String(index))
+      .map(r => tagValues(r, "ipAddress")[0] ?? "").find(isIpv4)
+    const nicDns = tagValues(blocks(nic, "dnsConfig")[0] ?? "", "ipAddress").filter(isIpv4)
+    out.push({ mac, address: manual[0].address, prefixLength: manual[0].prefixLength, ...(gateway && { gateway }), dns: nicDns.length > 0 ? nicDns : stackDns, extraAddresses: manual.length - 1 })
+  }
+  return out
+}
+
+/**
+ * The static IPv4 configuration of a running guest, read through VMware
+ * Tools before the cutover shuts it down: a Windows guest loses it on
+ * Proxmox, where it sees a new network adapter. Empty when Tools do not
+ * report the network (not running, too old) or on any error.
+ */
+export async function soapGetGuestStaticIpv4(session: SoapSession, moId: string): Promise<GuestStaticIpv4[]> {
+  if (!/^[A-Za-z0-9_-]+$/.test(moId)) return []
+  const body = `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:urn="urn:vim25">
+  <soapenv:Body>
+    <urn:RetrievePropertiesEx>
+      <urn:_this type="PropertyCollector">${session.propertyCollector}</urn:_this>
+      <urn:specSet>
+        <urn:propSet>
+          <urn:type>VirtualMachine</urn:type>
+          <urn:pathSet>guest.net</urn:pathSet>
+          <urn:pathSet>guest.ipStack</urn:pathSet>
+        </urn:propSet>
+        <urn:objectSet><urn:obj type="VirtualMachine">${moId}</urn:obj><urn:skip>false</urn:skip></urn:objectSet>
+      </urn:specSet>
+      <urn:options/>
+    </urn:RetrievePropertiesEx>
+  </soapenv:Body>
+</soapenv:Envelope>`
+  try {
+    const text = await retrieveAllPropertiesEx(b => soapRequest(session.baseUrl, b, session.cookie, session.insecureTLS), body, session.propertyCollector)
+    return parseGuestStaticIpv4(text)
+  } catch {
+    return []
+  }
 }
 
 /**

@@ -8,6 +8,9 @@ import { authOptions } from "@/lib/auth/config"
 import { createCustomImageSchema } from "@/lib/schemas"
 import { prisma as basePrisma } from "@/lib/db/prisma"
 import { authorizeImageLocations, authorizeImageVolume, SourceVolumeError } from '@/lib/templates/sourceVolume'
+import { loadGrantSummaries, replaceTenantGrants } from '@/lib/templates/catalogGrants'
+import { isNodeUrlFetchRefused, URL_IMAGE_REFUSED } from '@/lib/vdc/nodeUrlFetch'
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
@@ -29,13 +32,17 @@ export async function GET(req: Request) {
       orderBy: { createdAt: 'desc' },
     })
 
-    return NextResponse.json({ data: images })
+    // Provider list: each row carries its per-tenant / per-vDC grants (#903).
+    const tenantId = await getCurrentTenantId()
+    if (tenantId !== DEFAULT_TENANT_ID) return NextResponse.json({ data: images })
+    const grants = await loadGrantSummaries('image', images.map(i => i.id))
+    return NextResponse.json({ data: images.map(i => ({ ...i, grants: grants.get(i.id) ?? { tenantIds: [], vdcIds: [] } })) })
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   try {
     const prisma = await getSessionPrisma()
     const denied = await checkPermission(PERMISSIONS.VM_CREATE)
@@ -56,6 +63,10 @@ export async function POST(req: Request) {
     const body = parseResult.data
 
     const tenantId = await getCurrentTenantId()
+
+    if (body.sourceType === 'url' && await isNodeUrlFetchRefused(tenantId)) {
+      return NextResponse.json({ error: URL_IMAGE_REFUSED }, { status: 403 })
+    }
 
     if (body.sourceType === 'volume') {
       await authorizeImageVolume({ tenantId, source: body })
@@ -116,6 +127,11 @@ export async function POST(req: Request) {
       },
     })
 
+    // Per-tenant grants (#903): provider only, like isShared.
+    if (tenantId === DEFAULT_TENANT_ID && body.grantTenantIds) {
+      await replaceTenantGrants('image', image.id, body.grantTenantIds, session?.user?.id || null)
+    }
+
     // Audit
     const { audit } = await import("@/lib/audit")
     await audit({
@@ -134,3 +150,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const POST = withAudit({ category: "templates", resourceType: "custom_image" }, handlePost)

@@ -1,4 +1,6 @@
-import type { CleanupStarted, ReplicationJob, ReplicationCheckRequest, ReplicationHealthStatus, SnapshotIdentity, SSHConnectivityResult } from './site-recovery.types'
+import type { Drill, DrillEvent, DrillRequest, DrillSettings, Preflight, Schedule, ScheduleInput, ScheduleRun } from '@/lib/backups/restoreDrills/types'
+import type { CleanupStarted, RecoveryExecutionEvent, ReplicationJob, ReplicationCheckRequest, ReplicationHealthStatus, SnapshotIdentity, SSHConnectivityResult } from './site-recovery.types'
+import { actorHeaders } from './actor'
 
 // src/lib/orchestrator/client.ts
 // Client pour communiquer avec le backend Go d'orchestration
@@ -58,9 +60,16 @@ export async function orchestratorFetch<T>(
     if (tid && tid !== DEFAULT_TENANT_ID) {
       headers['X-Tenant-ID'] = tid
     }
-  } catch {
+  } catch (e) {
+    // A session refused its tenant must not reach the orchestrator in
+    // provider mode (roadmap#79).
+    if ((e as Error)?.name === 'TenantAccessError') throw e
     // No session / not in a request: send without tenant header (provider mode)
   }
+
+  // Who is behind the call, for the orchestrator's own audit rows (#1105).
+  // Left out outside a request, where the orchestrator names itself.
+  Object.assign(headers, await actorHeaders())
 
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), timeout)
@@ -81,6 +90,9 @@ export async function orchestratorFetch<T>(
 
       throw new Error(`Orchestrator ${res.status}: ${text}`)
     }
+
+    // No content (a DELETE answered 204): nothing to parse.
+    if (res.status === 204) return undefined as T
 
     return (await res.json()) as T
   } catch (error: any) {
@@ -158,6 +170,8 @@ export interface DRSRecommendation {
   source_node: string
   target_node: string
   reason: string
+  reason_code?: string
+  reason_params?: Record<string, string>
   priority: 'low' | 'medium' | 'high' | 'critical'
   score: number
   created_at: string
@@ -260,6 +274,37 @@ export interface StorageLatency {
   measured?: boolean
   disks: number
   vms: number
+}
+
+/** Metric a top guests ranking is built on (#1129): percentages for cpu/ram, byte rates for the four IO counters. */
+export type TopGuestsMetric = 'cpu' | 'ram' | 'diskread' | 'diskwrite' | 'netin' | 'netout'
+export type TopGuestsAgg = 'avg' | 'max'
+
+export interface TopGuestItem {
+  vmid: number
+  name: string
+  node: string
+  /** `type`, `pool` and `tags` come from the latest sample of the window; absent on rows written before #1129. */
+  type?: string
+  status: string
+  pool?: string
+  tags?: string
+  value: number
+  samples: number
+}
+
+/** One connection's guests ranked over a window, from the stored collections (#1129). */
+export interface TopGuests {
+  metric: TopGuestsMetric
+  agg: TopGuestsAgg
+  unit: 'percent' | 'bytes_per_second'
+  from: string
+  to: string
+  /** Oldest row of this connection in the whole table, null when none. */
+  first_sample_at: string | null
+  samples: number
+  stride: number
+  items: TopGuestItem[]
 }
 
 export interface NodeMetrics {
@@ -497,6 +542,23 @@ return this.get<DRSRecommendation[]>(`/drs/recommendations${query}`)
     return this.get<DiskLatencySeries>(`/metrics/${connectionId}/vms/${vmid}/disk-latency${query ? `?${query}` : ''}`)
   }
 
+  /**
+   * Guests of a connection ranked by a metric over a window, for the dashboard top consumers (#1129). `limit` 0 = every guest.
+   * `pools` keeps only the samples taken while the guest sat in one of them (a vDC's perimeter); omitted = no filter.
+   */
+  getTopGuests(connectionId: string, opts: { metric: TopGuestsMetric; agg?: TopGuestsAgg; from?: string; to?: string; limit?: number; pools?: string[] }) {
+    const params = new URLSearchParams()
+
+    params.set('metric', opts.metric)
+    if (opts.agg) params.set('agg', opts.agg)
+    if (opts.from) params.set('from', opts.from)
+    if (opts.to) params.set('to', opts.to)
+    if (opts.limit !== undefined) params.set('limit', String(opts.limit))
+    if (opts.pools) params.set('pools', opts.pools.join(','))
+
+    return this.get<TopGuests>(`/metrics/${connectionId}/top?${params.toString()}`)
+  }
+
   getMetricsHistory(connectionId: string, from?: string, to?: string) {
     const params = new URLSearchParams()
 
@@ -698,6 +760,25 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
     return this.post<any>(`/replication/plans/${planId}/failback-cancel`)
   }
 
+  // Per-guest failover and failback (ui#943): one guest of the plan, its
+  // siblings keep replicating. Each call only claims the guest and starts
+  // the work in the background, so the default budget is ample.
+  guestFailover(planId: string, vmid: number, body?: { restore_point?: string }) {
+    return this.post<any>(`/replication/plans/${planId}/guests/${vmid}/failover`, body)
+  }
+
+  guestFailback(planId: string, vmid: number) {
+    return this.post<any>(`/replication/plans/${planId}/guests/${vmid}/failback`)
+  }
+
+  guestFailbackCutover(planId: string, vmid: number) {
+    return this.post<any>(`/replication/plans/${planId}/guests/${vmid}/failback-cutover`)
+  }
+
+  guestFailbackCancel(planId: string, vmid: number) {
+    return this.post<any>(`/replication/plans/${planId}/guests/${vmid}/failback-cancel`)
+  }
+
   cleanupTestFailover(planId: string) {
     // The cleanup itself runs in the background on the orchestrator and this
     // call only starts it, so the default budget is ample. It used to run
@@ -736,8 +817,74 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
     return this.get<any>(`/replication/executions/${id}`)
   }
 
+  // The step log of a failover or failback (ui#943), the lines after `after` when given.
+  getExecutionEvents(id: string, after = 0) {
+    return this.get<RecoveryExecutionEvent[]>(`/replication/executions/${id}/events${after > 0 ? `?after=${after}` : ''}`)
+  }
+
   getExecutionScreenshots(id: string) {
     return this.get<{ vm_id: number; target_vmid: number; captured_at: string }[]>(`/replication/executions/${id}/screenshots`)
+  }
+
+  // ============================================
+  // Restore drills (roadmap#35)
+  // ============================================
+
+  listRestoreDrills(limit = 20, offset = 0, scheduleId = '') {
+    const filter = scheduleId ? `&schedule_id=${encodeURIComponent(scheduleId)}` : ''
+    return this.get<{ data: Drill[]; total: number }>(`/restore-drills?limit=${limit}&offset=${offset}${filter}`)
+  }
+
+  preflightRestoreDrill(body: DrillRequest) {
+    return this.post<Preflight>('/restore-drills/preflight', body)
+  }
+
+  createRestoreDrill(body: DrillRequest) {
+    return this.post<{ drill: Drill }>('/restore-drills', body)
+  }
+
+  getRestoreDrill(id: string) {
+    return this.get<{ drill: Drill; events: DrillEvent[] }>(`/restore-drills/${encodeURIComponent(id)}`)
+  }
+
+  cancelRestoreDrill(id: string) {
+    return this.post<{ drill: Drill }>(`/restore-drills/${encodeURIComponent(id)}/cancel`)
+  }
+
+  cleanupRestoreDrill(id: string) {
+    return this.post<{ drill: Drill }>(`/restore-drills/${encodeURIComponent(id)}/cleanup`)
+  }
+
+  getRestoreDrillSettings() {
+    return this.get<DrillSettings>('/restore-drills/settings')
+  }
+
+  updateRestoreDrillSettings(body: DrillSettings) {
+    return this.put<DrillSettings>('/restore-drills/settings', body)
+  }
+
+  listRestoreDrillSchedules(limit = 20, offset = 0) {
+    return this.get<{ data: Schedule[]; total: number }>(`/restore-drills/schedules?limit=${limit}&offset=${offset}`)
+  }
+
+  createRestoreDrillSchedule(body: ScheduleInput) {
+    return this.post<{ schedule: Schedule }>('/restore-drills/schedules', body)
+  }
+
+  getRestoreDrillSchedule(id: string) {
+    return this.get<{ schedule: Schedule; runs: ScheduleRun[]; events: DrillEvent[] }>(`/restore-drills/schedules/${encodeURIComponent(id)}`)
+  }
+
+  updateRestoreDrillSchedule(id: string, body: ScheduleInput) {
+    return this.put<{ schedule: Schedule }>(`/restore-drills/schedules/${encodeURIComponent(id)}`, body)
+  }
+
+  deleteRestoreDrillSchedule(id: string) {
+    return this.delete<void>(`/restore-drills/schedules/${encodeURIComponent(id)}`)
+  }
+
+  runRestoreDrillSchedule(id: string) {
+    return this.post<{ run: ScheduleRun }>(`/restore-drills/schedules/${encodeURIComponent(id)}/run`)
   }
 }
 
@@ -807,6 +954,7 @@ export interface Alert {
     | 'event'
     | 'snapshot_stale'
     | 'osd_latency'
+    | 'ceph_noout'
     | 'disk_latency'
     | 'disk_latency_peak'
     | 'replication_rpo'
@@ -864,6 +1012,10 @@ export interface AlertThresholds {
   osd_latency_warning: number
   /** Ceph OSD latency in ms that raises a critical alert (#721). */
   osd_latency_critical: number
+  /** Hours a per-host Ceph noout flag may stay set before it is reported (ui#1164). 0 disables the check. */
+  ceph_noout_max_hours: number
+  /** Minutes a per-host Ceph noout flag may exist while no node of the cluster is in maintenance (ui#1164). 0 disables the check. */
+  ceph_noout_orphan_minutes: number
   /** Guest disk latency in ms that raises a warning (#881). 0 disables the check. */
   disk_latency_warning: number
   /** Guest disk latency in ms that raises a critical alert (#881). */
@@ -876,6 +1028,8 @@ export interface AlertThresholds {
   disk_latency_peak_critical: number
   /** Days of per-disk latency history kept for the Disk I/O charts (#881). */
   disk_latency_retention_days: number
+  /** Days of metrics collections kept, the history the dashboard top consumers and charts can look back on (#1129), 1 to 365. */
+  metrics_retention_days: number
   /** 1 = the orchestrator reads QEMU block statistics of every running VM (#881); 0 stops the collection, charts and alert included. */
   disk_latency_collection: number
   /** Seconds between two metrics collections of the orchestrator (#881), 30 to 600; applied to the scheduler on save. */

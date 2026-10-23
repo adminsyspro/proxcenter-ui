@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import MappingOrderButtons from './MappingOrderButtons'
+import { LdapTestChecks, LdapUserLookupDiagnostic } from './LdapDiagnostics'
 import { moveMappingRow } from '@/lib/settings/mappingOrder'
 
 import {
@@ -185,10 +186,13 @@ export default function LdapConfigTab() {
 
       const data = await res.json()
 
+      // With `checks` (orchestrator >= roadmap#38) the list says what was and
+      // was not verified; the summary line then stays short and localized.
+      const checks = Array.isArray(data.checks) ? data.checks : []
       if (res.ok && data.success) {
-        setTestResult({ success: true, message: data.message || t('ldap.testSuccess') })
+        setTestResult({ success: true, message: checks.length ? t('ldap.checks.successSummary') : (data.message || t('ldap.testSuccess')), checks })
       } else {
-        setTestResult({ success: false, message: data.error || data.message || t('ldap.testFailed') })
+        setTestResult({ success: false, message: data.error || data.message || t('ldap.testFailed'), checks })
       }
     } catch (e) {
       setTestResult({ success: false, message: t('ldap.connectionError') })
@@ -225,8 +229,10 @@ export default function LdapConfigTab() {
           severity={testResult.success ? 'success' : 'error'} 
           onClose={() => setTestResult(null)}
           icon={testResult.success ? <i className='ri-check-line' /> : <i className='ri-error-warning-line' />}
+          data-testid='ldap-test-result'
         >
           {testResult.message}
+          <LdapTestChecks checks={testResult.checks} />
         </Alert>
       )}
 
@@ -386,7 +392,7 @@ export default function LdapConfigTab() {
               label={t('ldap.nameAttribute')}
               value={config.name_attribute}
               onChange={e => setConfig({ ...config, name_attribute: e.target.value })}
-              placeholder='cn ou displayName'
+              placeholder={`cn ${t('common.or')} displayName`}
               disabled={!config.enabled}
               helperText={t('ldap.nameAttributeHelper')}
             />
@@ -569,6 +575,18 @@ export default function LdapConfigTab() {
         </CardContent>
       </Card>
 
+      {/* Diagnostic de recherche d'utilisateur (roadmap#38), en lecture seule */}
+      <LdapUserLookupDiagnostic
+        config={config}
+        groupMappings={groupMappings}
+        disabled={!config.enabled}
+        roleLabel={roleId => {
+          const role = availableRoles.find(r => r.id === roleId)
+          if (!role) return roleId
+          return role.is_system ? t(`rbac.roles.${role.id}`) : role.name
+        }}
+      />
+
       {/* Aide Active Directory */}
       <Card variant='outlined' sx={{ bgcolor: 'action.hover' }}>
         <CardContent>
@@ -584,37 +602,47 @@ export default function LdapConfigTab() {
           <Box component='ul' sx={{ pl: 2, '& li': { mb: 0.5 } }}>
             <li>
               <Typography variant='body2'>
-                <strong>URL :</strong> <code>ldaps://dc.votredomaine.com:636</code>
+                <strong>{t('ldap.serverUrl')}:</strong> <code>ldaps://dc.example.com:636</code>
               </Typography>
             </li>
             <li>
               <Typography variant='body2'>
-                <strong>Bind DN :</strong> <code>CN=Service ProxCenter,OU=Services,DC=votredomaine,DC=com</code>
+                <strong>{t('ldap.bindDn')}:</strong> <code>CN=Service ProxCenter,OU=Services,DC=example,DC=com</code>
               </Typography>
             </li>
             <li>
               <Typography variant='body2'>
-                <strong>Base DN :</strong> <code>OU=Users,DC=votredomaine,DC=com</code>
+                <strong>{t('ldap.baseDn')}:</strong> <code>OU=Users,DC=example,DC=com</code>
               </Typography>
             </li>
             <li>
               <Typography variant='body2'>
-                <strong>Filtre :</strong> <code>(sAMAccountName={'{{username}}'})</code> ou <code>(userPrincipalName={'{{username}}'}@votredomaine.com)</code>
+                <strong>{t('ldap.userFilter')}:</strong> <code>(sAMAccountName={'{{username}}'})</code> {t('common.or')} <code>(userPrincipalName={'{{username}}'}@example.com)</code>
               </Typography>
             </li>
             <li>
               <Typography variant='body2'>
-                <strong>Attribut email :</strong> <code>mail</code> ou <code>userPrincipalName</code>
+                <strong>{t('ldap.emailAttribute')}:</strong> <code>mail</code> {t('common.or')} <code>userPrincipalName</code>
               </Typography>
             </li>
             <li>
               <Typography variant='body2'>
-                <strong>Attribut nom :</strong> <code>displayName</code>
+                <strong>{t('ldap.nameAttribute')}:</strong> <code>displayName</code>
               </Typography>
             </li>
             <li>
               <Typography variant='body2'>
-                <strong>Group Attribute :</strong> <code>memberOf</code>
+                <strong>{t('ldap.groupAttribute')}:</strong> <code>memberOf</code>
+              </Typography>
+            </li>
+            <li>
+              <Typography variant='body2'>
+                {t('ldap.adUsernameHelp')}
+              </Typography>
+            </li>
+            <li>
+              <Typography variant='body2'>
+                {t('ldap.adNestedHelp')} <code>(memberOf:1.2.840.113556.1.4.1941:=CN=ProxCenter-Users,OU=Groups,DC=example,DC=com)</code>
               </Typography>
             </li>
           </Box>

@@ -86,6 +86,12 @@ import PlacementConstraintsCard, {
   type ExcludedGuest
 } from '@/components/automation/drs/PlacementConstraintsCard'
 import MigrationHistoryTab from '@/components/automation/drs/MigrationHistoryTab'
+import { GuestGlyph } from '@/components/common/GuestGlyph'
+import { NodeGlyph } from '@/components/automation/drs/glyphs'
+import { migrationProgressMessage } from '@/components/automation/drs/migrationProgress'
+import { drsReasonText } from '@/components/automation/drs/drsReason'
+import { excessRecommendations, keptRecommendations, staleRecommendations } from '@/components/automation/drs/recommendationPruning'
+import DrsActionNoticeDialog from '@/components/automation/drs/DrsActionNoticeDialog'
 import AffinityRulesManager, {
   type AffinityRule, 
   type VMInfo as AffinityVMInfo 
@@ -143,6 +149,8 @@ interface DRSRecommendation {
   source_node: string
   target_node: string
   reason: string
+  reason_code?: string
+  reason_params?: Record<string, string>
   priority: number | 'low' | 'medium' | 'high' | 'critical'
   score: number
   created_at: string
@@ -150,6 +158,7 @@ interface DRSRecommendation {
   confirmation_count?: number
   last_seen_at?: string
   maintenance_evacuation?: boolean
+  rule_violation?: boolean
 }
 
 interface DRSMigration {
@@ -172,6 +181,14 @@ interface DRSMigration {
   maintenance_evacuation?: boolean
 }
 
+// Current status of the guest and of both ends of a migration, for the dots
+// of their glyphs.
+interface GlyphStatuses {
+  guest?: string
+  source?: string
+  target?: string
+}
+
 // Type pour la progression d'une migration
 interface MigrationProgress {
   migration_id: string
@@ -183,6 +200,8 @@ interface MigrationProgress {
   status: string
   progress: number
   message: string
+  step?: string
+  step_detail?: string
   started_at: string
 }
 
@@ -874,15 +893,19 @@ return 'neutral'
 // Active Migration Row - Affiche une migration en cours avec barre de progression
 const ActiveMigrationRow = ({
   migration,
-  progress
+  progress,
+  statuses = {}
 }: {
   migration: DRSMigration
   progress: MigrationProgress | null
+  statuses?: GlyphStatuses
 }) => {
   const theme = useTheme()
   const t = useTranslations()
+  const dark = theme.palette.mode === 'dark'
+  const dotBorder = theme.palette.background.paper
   const pct = progress?.progress ?? 0
-  const message = progress?.message ?? t('drsPage.loading')
+  const message = progress ? migrationProgressMessage(progress, t) : t('drsPage.loading')
   const isComplete = migration.status === 'completed'
   const isFailed = migration.status === 'failed'
   
@@ -920,21 +943,20 @@ const ActiveMigrationRow = ({
         </Box>
 
         {/* VM Name + Type */}
-        <Box sx={{ minWidth: 140 }}>
+        <Box sx={{ minWidth: 140, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <GuestGlyph type={migration.guest_type} status={statuses.guest} dotBorder={dotBorder} />
           <Typography sx={{ fontWeight: 600, fontSize: '0.875rem' }} noWrap>
             {migration.vm_name || `VM ${migration.vmid}`}
           </Typography>
-          {migration.guest_type === 'lxc' && (
-            <Chip label="CT" size="small" sx={{ height: 16, fontSize: '0.6rem' }} />
-          )}
         </Box>
 
         {/* Migration path */}
         <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Chip 
-            size="small" 
-            label={migration.source_node} 
-            sx={{ 
+          <Chip
+            size="small"
+            icon={<NodeGlyph status={statuses.source} dark={dark} dotBorder={dotBorder} />}
+            label={migration.source_node}
+            sx={{
               bgcolor: alpha(theme.palette.error.main, 0.1),
               color: 'error.main',
               fontWeight: 500,
@@ -942,8 +964,9 @@ const ActiveMigrationRow = ({
             }} 
           />
           <Typography sx={{ opacity: 0.4 }}>→</Typography>
-          <Chip 
-            size="small" 
+          <Chip
+            size="small"
+            icon={<NodeGlyph status={statuses.target} dark={dark} dotBorder={dotBorder} />}
             label={migration.target_node}
             sx={{ 
               bgcolor: alpha(theme.palette.success.main, 0.1),
@@ -989,14 +1012,18 @@ const ActiveMigrationRow = ({
 const RecommendationRow = React.memo(({
   rec,
   onClick,
-  haConflict = false
+  haConflict = false,
+  statuses = {}
 }: {
   rec: DRSRecommendation
   onClick: () => void
   haConflict?: boolean
+  statuses?: GlyphStatuses
 }) => {
   const theme = useTheme()
   const t = useTranslations()
+  const dark = theme.palette.mode === 'dark'
+  const dotBorder = theme.palette.background.paper
   const priorityLabel = getPriorityLabel(rec.priority)
   const priorityColor = getPriorityColor(rec.priority)
 
@@ -1020,20 +1047,17 @@ const RecommendationRow = React.memo(({
         }
       }}
     >
-      {/* Icône migration */}
-      <SwapHorizIcon sx={{ opacity: 0.5, fontSize: 20 }} />
+      {/* Guest glyph: type icon with its status dot */}
+      <GuestGlyph type={rec.guest_type} status={statuses.guest} dotBorder={dotBorder} />
 
-      {/* VM Name + Type + Reason */}
+      {/* VM Name + Reason */}
       <Box sx={{ minWidth: 160 }}>
         <Typography sx={{ fontWeight: 600, fontSize: '0.875rem' }} noWrap>
           {rec.vm_name || `VM ${rec.vmid}`}
         </Typography>
         <Typography variant="caption" sx={{ opacity: 0.6, display: 'block', lineHeight: 1.2 }} noWrap>
-          {rec.reason}
+          {drsReasonText(rec, t)}
         </Typography>
-        {rec.guest_type === 'lxc' && (
-          <Chip label="CT" size="small" sx={{ height: 16, fontSize: '0.6rem' }} />
-        )}
         {rec.maintenance_evacuation && (
           <Chip label={t('drsPage.evacuation')} size="small" color="warning" sx={{ height: 16, fontSize: '0.6rem', ml: 0.5 }} />
         )}
@@ -1041,9 +1065,10 @@ const RecommendationRow = React.memo(({
 
       {/* Migration path */}
       <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Chip 
-          size="small" 
-          label={rec.source_node} 
+        <Chip
+          size="small"
+          icon={<NodeGlyph status={statuses.source} dark={dark} dotBorder={dotBorder} />}
+          label={rec.source_node}
           sx={{ 
             bgcolor: alpha(theme.palette.error.main, 0.1),
             color: 'error.main',
@@ -1052,8 +1077,9 @@ const RecommendationRow = React.memo(({
           }} 
         />
         <Typography sx={{ opacity: 0.4 }}>→</Typography>
-        <Chip 
-          size="small" 
+        <Chip
+          size="small"
+          icon={<NodeGlyph status={statuses.target} dark={dark} dotBorder={dotBorder} />}
           label={rec.target_node}
           sx={{ 
             bgcolor: alpha(theme.palette.success.main, 0.1),
@@ -1355,7 +1381,11 @@ const StorageWarningPanel = ({
       {/* Message si pas d'info stockage cible (backend pas encore mis à jour) */}
       {!targetStorage && hasLocalDisks && (
         <Alert severity="info" icon={<StorageIcon />}>
-          <Typography variant="caption" dangerouslySetInnerHTML={{ __html: t('drsPage.checkStorageManually', { node: targetNode }) }} />
+          {/* t.rich renders the catalogue's <strong> tag as an element and the
+              node name as text, so a hostile node name is never parsed as HTML. */}
+          <Typography variant="caption">
+            {t.rich('drsPage.checkStorageManually', { node: targetNode, strong: (chunks) => <strong>{chunks}</strong> })}
+          </Typography>
         </Alert>
       )}
     </Stack>
@@ -1424,6 +1454,8 @@ export default function DRSPage() {
   const [tab, setTab] = useState(0)
   const [expandedClusters, setExpandedClusters] = useState<Set<string>>(new Set())
   const [drawerOpen, setDrawerOpen] = useState(false)
+  // Why the last recommendation action did not go through, shown in a dialog.
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [selectedRec, setSelectedRec] = useState<DRSRecommendation | null>(null)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'warning' | 'error' }>({ open: false, message: '', severity: 'success' })
@@ -1542,8 +1574,9 @@ return allVMsData.data.vms.map(vm => ({
     }))
   }, [allVMsData])
 
-  // Current guest and node statuses, for the status dots of the History rows.
-  // Keyed with the connection: two clusters may both have a "pve1".
+  // Current guest and node statuses, for the status dots of every guest and
+  // node glyph of the page (recommendations, active migrations, drawer,
+  // History). Keyed with the connection: two clusters may both have a "pve1".
   const historyVmStatus = useMemo(() => {
     const map: Record<string, string> = {}
 
@@ -1565,6 +1598,12 @@ return allVMsData.data.vms.map(vm => ({
 
     return map
   }, [metricsData])
+
+  const glyphStatuses = useCallback((m: { connection_id: string; vmid: number; source_node: string; target_node: string }): GlyphStatuses => ({
+    guest: historyVmStatus[`${m.connection_id}:${m.vmid}`],
+    source: historyNodeStatus[`${m.connection_id}:${m.source_node}`],
+    target: historyNodeStatus[`${m.connection_id}:${m.target_node}`]
+  }), [historyVmStatus, historyNodeStatus])
 
   // Computed
   // Set of node names currently in maintenance — used to filter out bad targets
@@ -1601,22 +1640,10 @@ return allVMsData.data.vms.map(vm => ({
     [recommendations, maintenanceNodeNames]
   )
 
-  // Auto-reject excess recommendations per cluster (oldest/lowest score first)
+  // Auto-reject excess recommendations per cluster (lowest score first),
+  // never an evacuation or a rule violation
   useEffect(() => {
-    // Group pending recs by cluster
-    const byCluster = new Map()
-    for (const rec of allPendingRecs) {
-      const cid = rec.connection_id
-      if (!byCluster.has(cid)) byCluster.set(cid, [])
-      byCluster.get(cid).push(rec)
-    }
-    // For each cluster, reject recs beyond maxPending
-    const toReject = []
-    for (const [, clusterRecs] of byCluster) {
-      if (clusterRecs.length > maxPending) {
-        toReject.push(...clusterRecs.slice(maxPending))
-      }
-    }
+    const toReject = excessRecommendations(allPendingRecs, maxPending)
     if (toReject.length === 0) return
     toReject.forEach(rec => {
       fetch(`/api/v1/orchestrator/drs/recommendations/${rec.id}/reject`, { method: 'POST' }).catch(() => {})
@@ -1626,23 +1653,11 @@ return allVMsData.data.vms.map(vm => ({
     return () => clearTimeout(timer)
   }, [allPendingRecs.length, maxPending])
 
-  // Auto-reject stale recommendations where the source node is no longer above cluster average
-  // This ensures recommendations stay in sync with live cluster state
+  // Auto-reject load-balancing recommendations whose source node is no longer above cluster average,
+  // so they stay in sync with live cluster state. An evacuation or a rule violation was not raised by load.
   useEffect(() => {
     if (!metricsData || allPendingRecs.length === 0) return
-    const staleRecs: DRSRecommendation[] = []
-    for (const rec of allPendingRecs) {
-      const clusterMetrics = (metricsData as any)[rec.connection_id]
-      if (!clusterMetrics?.nodes || clusterMetrics.nodes.length < 2) continue
-      const nodes = clusterMetrics.nodes as { node: string; memory_usage: number }[]
-      const avgMem = nodes.reduce((sum, n) => sum + n.memory_usage, 0) / nodes.length
-      const sourceNode = nodes.find(n => n.node === rec.source_node)
-      if (!sourceNode) continue
-      // If source node is now at or below average (+2% tolerance), the recommendation is stale
-      if (sourceNode.memory_usage <= avgMem + 2) {
-        staleRecs.push(rec)
-      }
-    }
+    const staleRecs = staleRecommendations(allPendingRecs, metricsData as any)
     if (staleRecs.length === 0) return
     console.log(`[DRS] Auto-rejecting ${staleRecs.length} stale recommendation(s) — source node(s) no longer above cluster average`)
     staleRecs.forEach(rec => {
@@ -1652,17 +1667,8 @@ return allVMsData.data.vms.map(vm => ({
     return () => clearTimeout(timer)
   }, [allPendingRecs, metricsData])
 
-  const pendingRecs = useMemo(() => {
-    // Limit per cluster
-    const byCluster = new Map()
-    for (const rec of allPendingRecs) {
-      const cid = rec.connection_id
-      if (!byCluster.has(cid)) byCluster.set(cid, [])
-      const arr = byCluster.get(cid)
-      if (arr.length < maxPending) arr.push(rec)
-    }
-    return Array.from(byCluster.values()).flat()
-  }, [allPendingRecs, maxPending])
+  // Limit per cluster, every evacuation and rule violation shown
+  const pendingRecs = useMemo(() => keptRecommendations(allPendingRecs, maxPending), [allPendingRecs, maxPending])
 
   // Group recommendations by cluster for display
   const pendingRecsByCluster = useMemo(() => {
@@ -1965,8 +1971,9 @@ return next
         setDrawerOpen(false)
       }
     } catch (e: any) {
-      console.error('Error executing recommendation action:', e)
-      
+      // Expected outcomes (moved guest, refusal): shown in the notice dialog
+      console.warn('Recommendation action not applied:', e)
+
       // Gérer les différents cas d'erreur
       const errorMsg = e.message || ''
       
@@ -1980,13 +1987,13 @@ return next
         const validated = await res.json()
 
         void mutateRecs(validated, false)
-        alert(t('drsPage.vmMovedAlert'))
+        setActionNotice(t('drsPage.vmMovedAlert'))
       } else if (errorMsg.includes('404') || errorMsg.includes('not found') || errorMsg.includes('Recommendation not found')) {
         // Recommandation n'existe plus
         setDrawerOpen(false)
         setSelectedRec(null)
         await mutateRecs()
-        alert(t('drsPage.recommendationExpiredAlert'))
+        setActionNotice(t('drsPage.recommendationExpiredAlert'))
       } else if (errorMsg.includes('already on target')) {
         // VM déjà sur la cible
         setDrawerOpen(false)
@@ -1995,7 +2002,14 @@ return next
         const validated = await res.json()
 
         void mutateRecs(validated, false)
-        alert(t('drsPage.vmAlreadyOnTargetAlert'))
+        setActionNotice(t('drsPage.vmAlreadyOnTargetAlert'))
+      } else {
+        // Any other refusal (rolling update in progress, node being drained,
+        // placement, too many migrations): say why rather than nothing.
+        setDrawerOpen(false)
+        setSelectedRec(null)
+        await mutateRecs()
+        setActionNotice(errorMsg)
       }
     } finally {
       setActionLoading(null)
@@ -2405,6 +2419,7 @@ return next
                       key={m.id}
                       migration={m}
                       progress={migrationsProgress[m.id] || null}
+                      statuses={glyphStatuses(m)}
                     />
                   ))}
                 </Stack>
@@ -2467,6 +2482,7 @@ return next
                               rec={rec}
                               onClick={() => openRecommendation(rec)}
                               haConflict={getHAConflictStatus(rec.vmid, rec.target_node, rec.connection_id, haDataMap) === 'conflict'}
+                              statuses={glyphStatuses(rec)}
                             />
                           ))}
                         </Stack>
@@ -2599,9 +2615,12 @@ return next
               <Typography variant="overline" sx={{ opacity: 0.5 }}>
                 {selectedRec.guest_type === 'lxc' ? t('drsPage.container') : t('drsPage.vm')}
               </Typography>
-              <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                {selectedRec.vm_name || `VM ${selectedRec.vmid}`}
-              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <GuestGlyph type={selectedRec.guest_type} status={glyphStatuses(selectedRec).guest} dotBorder={theme.palette.background.paper} />
+                <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                  {selectedRec.vm_name || `VM ${selectedRec.vmid}`}
+                </Typography>
+              </Box>
               <Typography variant="body2" sx={{ opacity: 0.6 }}>
                 {selectedRec.guest_type === 'lxc' ? t('drsPage.ctidLabel') : t('drsPage.vmidLabel')}: {selectedRec.vmid}
               </Typography>
@@ -2624,16 +2643,22 @@ return next
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
                 <Box sx={{ textAlign: 'center' }}>
                   <Typography variant="caption" sx={{ opacity: 0.5 }}>{t('drsPage.source')}</Typography>
-                  <Typography sx={{ fontWeight: 600, color: 'error.main' }}>
-                    {selectedRec.source_node}
-                  </Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.75 }}>
+                    <NodeGlyph status={glyphStatuses(selectedRec).source} dark={theme.palette.mode === 'dark'} dotBorder={theme.palette.background.paper} />
+                    <Typography sx={{ fontWeight: 600, color: 'error.main' }}>
+                      {selectedRec.source_node}
+                    </Typography>
+                  </Box>
                 </Box>
                 <SwapHorizIcon sx={{ fontSize: 32, opacity: 0.3 }} />
                 <Box sx={{ textAlign: 'center' }}>
                   <Typography variant="caption" sx={{ opacity: 0.5 }}>{t('drsPage.target')}</Typography>
-                  <Typography sx={{ fontWeight: 600, color: 'success.main' }}>
-                    {selectedRec.target_node}
-                  </Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.75 }}>
+                    <NodeGlyph status={glyphStatuses(selectedRec).target} dark={theme.palette.mode === 'dark'} dotBorder={theme.palette.background.paper} />
+                    <Typography sx={{ fontWeight: 600, color: 'success.main' }}>
+                      {selectedRec.target_node}
+                    </Typography>
+                  </Box>
                 </Box>
               </Box>
             </Paper>
@@ -2725,7 +2750,7 @@ return next
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                 <Typography variant="body2" sx={{ opacity: 0.6 }}>{t('drsPage.reason')}</Typography>
                 <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                  {selectedRec.reason}
+                  {drsReasonText(selectedRec, t)}
                 </Typography>
               </Box>
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -2821,6 +2846,7 @@ return next
           </Stack>
         )}
       </Drawer>
+      <DrsActionNoticeDialog message={actionNotice} onClose={() => setActionNotice(null)} />
       <Snackbar
         open={snackbar.open}
         autoHideDuration={6000}

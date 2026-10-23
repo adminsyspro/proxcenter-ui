@@ -10,10 +10,12 @@ import { verifyPassword, hashPassword } from "./password"
 import { readGroupsClaim, isLdapGroupAllowed } from "./groupMapping"
 import { authenticateLdapDetailed, isLdapEnabled, getLdapConfig, resolveLdapRole, syncLdapRoleAssignment } from "./ldap"
 import { getOidcConfig, oidcSeedRoleId, syncOidcRoleAssignment } from "./oidc"
-import { loadJwtContext } from "./jwtContext"
-import { createSession, evaluateSession, touchSession } from "./sessions"
+import { oidcOpenidAgent } from "./oidcProxy"
+import { isSessionTenantDisabled, loadJwtContext } from "./jwtContext"
+import { createSession, evaluateSession, revokeSession, touchSession } from "./sessions"
 import { sessionDurations } from "./durations"
 import { beginLoginAttempt } from "./loginLockout"
+import { withTotpThrottle } from "./totpThrottle"
 
 export type UserRole = "super_admin" | "admin" | "operator" | "viewer"
 
@@ -68,6 +70,29 @@ import {
 } from './cookies'
 
 /**
+ * Record why an LDAP sign-in was refused, for the administrator only (server
+ * log + `login_failed` audit row). Before roadmap#38 every refusal collapsed
+ * into the generic message with no trace of its cause, so a filter excluding
+ * a user looked exactly like a wrong password. Never carries the password.
+ */
+async function logLdapRefusal(username: string, reason: string, detail?: string): Promise<void> {
+  console.warn(`[ldap] sign-in refused for "${username}": ${reason}${detail ? ` (${detail})` : ""}`)
+  try {
+    const { audit } = await import("@/lib/audit")
+    await audit({
+      action: "login_failed",
+      category: "auth",
+      userEmail: username,
+      details: { reason, provider: "ldap", ...(detail ? { detail } : {}) },
+      status: "failure",
+      errorMessage: reason,
+    })
+  } catch (e) {
+    console.error("[ldap] cannot audit the refused sign-in:", e)
+  }
+}
+
+/**
  * Best-effort request origin for a new session row.
  *
  * The jwt callback receives no request object, so this reads the ambient
@@ -89,10 +114,11 @@ async function requestOrigin(): Promise<{ ipAddress: string | null; userAgent: s
  * Exact messages the `jwt` callback's READ PATH throws below (never the
  * sign-in path, which never throws). Every one is a deliberate, expected
  * refusal — a legacy cookie with no `sid`, one of `evaluateSession`'s
- * `DeadReason`s (missing/revoked/idle/absolute — see ./sessions.ts), or a
- * disabled account — not evidence of a corrupted token or a rotated
- * NEXTAUTH_SECRET. This is an exact-match Set, not a substring test, so an
- * unrelated error that merely mentions "session" cannot be swept in here.
+ * `DeadReason`s (missing/revoked/idle/absolute — see ./sessions.ts), a
+ * disabled account, or a user whose every tenant is disabled — not evidence
+ * of a corrupted token or a rotated NEXTAUTH_SECRET. This is an exact-match
+ * Set, not a substring test, so an unrelated error that merely mentions
+ * "session" cannot be swept in here.
  */
 const OUR_SESSION_REFUSAL_MESSAGES = new Set<string>([
   'Session not valid: no sid on token',
@@ -101,6 +127,7 @@ const OUR_SESSION_REFUSAL_MESSAGES = new Set<string>([
   'Session not valid: idle',
   'Session not valid: absolute',
   'Account disabled',
+  'Tenant disabled',
 ])
 
 function isOurSessionRefusal(code: string, metadata: unknown): metadata is Error {
@@ -148,7 +175,7 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) {
-          throw new Error("Email et mot de passe requis")
+          throw new Error("Email and password are required")
         }
 
         const email = credentials.email.toLowerCase().trim()
@@ -158,7 +185,7 @@ export const authOptions: NextAuthOptions = {
         // reveals nothing either.
         const attempt = await beginLoginAttempt(email, req, "credentials")
         if (attempt.locked) {
-          throw new Error("Identifiants invalides")
+          throw new Error("Invalid credentials")
         }
 
         // Chercher l'utilisateur
@@ -197,25 +224,31 @@ export const authOptions: NextAuthOptions = {
 
         if (!user) {
           await logFailure("User not found", "ip")
-          throw new Error("Identifiants invalides")
+          throw new Error("Invalid credentials")
         }
 
         if (!user.enabled) {
           await logFailure("Account disabled", user.password ? "account" : "ip")
-          throw new Error("Compte désactivé")
+          throw new Error("Account disabled")
         }
 
         // Vérifier le mot de passe
         if (!user.password) {
           await logFailure("No local password", "ip")
-          throw new Error("Ce compte utilise une autre méthode d'authentification")
+          throw new Error("This account uses another authentication method")
         }
 
         const isValid = await verifyPassword(credentials.password, user.password)
 
         if (!isValid) {
           await logFailure("Incorrect password")
-          throw new Error("Identifiants invalides")
+          throw new Error("Invalid credentials")
+        }
+
+        // Before the second factor, so a 2FA user is not told "invalid code".
+        if (await isSessionTenantDisabled(user.id)) {
+          await logFailure("Tenant disabled", "none")
+          throw new Error("Tenant disabled")
         }
 
         if (user.totpEnabled) {
@@ -223,10 +256,15 @@ export const authOptions: NextAuthOptions = {
             throw new Error("TOTP_REQUIRED")
           }
           const { verifyTotpOrRecovery } = await import("@/lib/auth/verify-second-factor")
-          const ok = await verifyTotpOrRecovery(user.id, credentials.totpCode, null)
-          if (!ok) {
-            await logFailure("Invalid TOTP")
-            throw new Error("Identifiants invalides")
+          // The floor in totpThrottle refuses the code outright after too many
+          // wrong ones, whatever the (default off) lockout policy says. Both
+          // outcomes get the wrong-code answer and count against the policy.
+          const outcome = await withTotpThrottle(user.id, "login", () =>
+            verifyTotpOrRecovery(user.id, credentials.totpCode, null),
+          )
+          if (outcome !== "ok") {
+            await logFailure(outcome === "throttled" ? "2FA throttled" : "Invalid TOTP")
+            throw new Error("Invalid credentials")
           }
         }
 
@@ -260,7 +298,7 @@ export const authOptions: NextAuthOptions = {
           })
           if (!isSuperAdmin) {
             await logFailure("No tenant membership", "none")
-            throw new Error("Compte sans tenant — contactez votre administrateur")
+            throw new Error("Account has no tenant, contact your administrator")
           }
           await prisma.userTenant.upsert({
             where: { userId_tenantId: { userId: user.id, tenantId: "default" } },
@@ -292,37 +330,43 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials, req) {
         if (!credentials?.username || !credentials?.password) {
-          throw new Error("Username et mot de passe requis")
+          throw new Error("Username and password are required")
         }
 
         // Vérifier si LDAP est activé
         if (!(await isLdapEnabled())) {
-          throw new Error("Authentification LDAP non configurée")
+          throw new Error("LDAP authentication is not configured")
         }
 
         // Lockout policy, checked before the LDAP bind (see credentials above).
         const attempt = await beginLoginAttempt(credentials.username, req, "ldap")
         if (attempt.locked) {
-          throw new Error("Identifiants LDAP invalides")
+          throw new Error("Invalid LDAP credentials")
         }
 
         // Authentifier via LDAP
-        const { user: ldapUser, failure } = await authenticateLdapDetailed(
+        const outcome = await authenticateLdapDetailed(
           credentials.username,
           credentials.password
         )
+        const ldapUser = outcome.user
 
         if (!ldapUser) {
           // Lockout: a refused bind counts against the account, a user the
           // directory does not know against the IP only, an LDAP error not at all.
+          const { failure, reason, detail } = outcome as Extract<typeof outcome, { user: null }>
           if (failure !== "error") await attempt.fail(failure === "invalid_password")
-          throw new Error("Identifiants LDAP invalides")
+          // The cause stays server-side (log + audit trail, roadmap#38): the
+          // person signing in sees the same message whatever the reason.
+          await logLdapRefusal(credentials.username, reason, detail)
+          throw new Error("Invalid LDAP credentials")
         }
 
         // Check group restriction BEFORE creating/updating user
         const ldapConfigForRestriction = await getLdapConfig()
         if (ldapConfigForRestriction?.requireGroup && ldapConfigForRestriction.allowedGroups.length > 0) {
           if (!isLdapGroupAllowed(ldapUser.groups, ldapConfigForRestriction.allowedGroups)) {
+            await logLdapRefusal(credentials.username, "not_in_allowed_group", `${ldapUser.dn} holds ${ldapUser.groups.length} group(s), none of them allowed`)
             throw new Error("Access denied: your LDAP account is not in an authorized group")
           }
         }
@@ -366,7 +410,7 @@ export const authOptions: NextAuthOptions = {
           user = { id, email, name: ldapUser.name, role: "viewer", enabled: true }
         } else {
           if (!user.enabled) {
-            throw new Error("Compte désactivé")
+            throw new Error("Account disabled")
           }
 
           // Mettre à jour les infos LDAP, avatar et last_login_at
@@ -397,7 +441,7 @@ export const authOptions: NextAuthOptions = {
               select: { id: true },
             })
             if (!isSuperAdmin) {
-              throw new Error("Compte sans tenant — contactez votre administrateur")
+              throw new Error("Account has no tenant, contact your administrator")
             }
             await prisma.userTenant.upsert({
               where: { userId_tenantId: { userId: user.id, tenantId: "default" } },
@@ -423,6 +467,12 @@ export const authOptions: NextAuthOptions = {
           })
         }
 
+        // After the group sync (it can move the user between tenants), before
+        // the second factor (see credentials above).
+        if (await isSessionTenantDisabled(user.id)) {
+          throw new Error("Tenant disabled")
+        }
+
         const localUser = await prisma.user.findUnique({
           where: { id: user.id },
           select: { totpEnabled: true },
@@ -432,10 +482,13 @@ export const authOptions: NextAuthOptions = {
             throw new Error("TOTP_REQUIRED")
           }
           const { verifyTotpOrRecovery } = await import("@/lib/auth/verify-second-factor")
-          const ok = await verifyTotpOrRecovery(user.id, credentials.totpCode, null)
-          if (!ok) {
+          // Same always-on floor as the credentials provider above.
+          const outcome = await withTotpThrottle(user.id, "login", () =>
+            verifyTotpOrRecovery(user.id, credentials.totpCode, null),
+          )
+          if (outcome !== "ok") {
             await attempt.fail(true)
-            throw new Error("Identifiants LDAP invalides")
+            throw new Error("Invalid LDAP credentials")
           }
         }
 
@@ -522,7 +575,7 @@ export const authOptions: NextAuthOptions = {
               select: { id: true },
             })
             if (!isSuperAdmin) {
-              throw new Error("Compte sans tenant — contactez votre administrateur")
+              throw new Error("Account has no tenant, contact your administrator")
             }
             await prisma.userTenant.upsert({
               where: { userId_tenantId: { userId: existing.id, tenantId: "default" } },
@@ -618,6 +671,10 @@ export const authOptions: NextAuthOptions = {
             }
           }
         }
+
+        // Same refusal as a disabled account above (the local providers throw
+        // "Tenant disabled" from authorize instead).
+        if (await isSessionTenantDisabled(user.id)) return false
       }
 
       return true
@@ -704,6 +761,13 @@ export const authOptions: NextAuthOptions = {
         throw new Error('Account disabled')
       }
 
+      // Every tenant of the user is disabled (roadmap#79). With one left, the
+      // session moves to it (loadJwtContext). Disabling a tenant also revokes
+      // the sessions running in it (updateTenant); this covers the rest.
+      if (!ctx.tenantEnabled) {
+        throw new Error('Tenant disabled')
+      }
+
       const verdict = evaluateSession(ctx.session)
       if (!verdict.alive) {
         // Cast: tsconfig has strict:false, which disables discriminated-union
@@ -778,6 +842,18 @@ export const authOptions: NextAuthOptions = {
       })
     },
     async signOut({ token }) {
+      // Without this the row stays alive until its idle or absolute timeout,
+      // so a cookie captured before sign-out keeps working (roadmap#80).
+      // Local, LDAP and OIDC sign-outs (federatedSignOut included) all land
+      // here. A failure must not block the sign-out itself.
+      if (token?.sid && token?.id) {
+        try {
+          await revokeSession(token.sid as string, token.id as string)
+        } catch (e: any) {
+          console.error('[auth-session] could not revoke the session at sign-out:', e?.message ?? e)
+        }
+      }
+
       // Audit logout
       const { audit } = await import("@/lib/audit")
 
@@ -905,6 +981,11 @@ export async function getAuthOptions(req?: Request): Promise<NextAuthOptions> {
     clientSecret: oidcConfig.clientSecret || '',
     idToken: true,
     checks: ['state'],
+    // Discovery, token exchange, JWKS and userinfo are made by this server:
+    // they go through the outbound proxy when one is set (roadmap#78). Always
+    // passed, see oidcOpenidAgent. 10 s instead of openid-client's 3.5 s, a
+    // tunnel through a corporate proxy adds round trips.
+    httpOptions: { agent: oidcOpenidAgent(oidcConfig, issuerBase), timeout: 10000 } as any,
     allowDangerousEmailAccountLinking: true,
     profile(profile) {
       return {

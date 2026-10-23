@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server"
 
+import { licenseExcludedResponse } from "@/lib/api/response"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { executeSSH } from "@/lib/ssh/exec"
 import { assertVmid } from "@/lib/ssh/validate"
 import { resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
+import { guardSessionGuest } from "@/lib/vdc/guestGuard"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
@@ -14,7 +18,7 @@ export const runtime = "nodejs"
  *
  * Unlock a VM via SSH (qm unlock / pct unlock)
  */
-export async function POST(
+async function postHandler(
   req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
@@ -46,6 +50,10 @@ export async function POST(
     if (!conn) {
       return NextResponse.json({ error: "Connection not found" }, { status: 404 })
     }
+
+    // A vDC session may only unlock a guest of its own pools.
+    const scopeDenied = await guardSessionGuest({ connectionId: id, conn, type, node, vmid })
+    if (scopeDenied) return scopeDenied
 
     // Check if the VM is locked
     const configEndpoint = `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`
@@ -84,6 +92,10 @@ export async function POST(
     }
 
   } catch (e: any) {
+    // The cluster is outside the license: executeSSH refused the unlock
+    // itself (roadmap#58), with the code the UI recognises.
+    const excluded = licenseExcludedResponse(e)
+    if (excluded) return excluded
     console.error(`[unlock] Error:`, e)
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
@@ -94,7 +106,7 @@ export async function POST(
  *
  * Check if a VM is locked
  */
-export async function GET(
+async function getHandler(
   req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
@@ -114,7 +126,10 @@ export async function GET(
       return NextResponse.json({ error: "Connection not found" }, { status: 404 })
     }
 
-    const configEndpoint = `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`
+    const scopeDenied = await guardSessionGuest({ connectionId: id, conn, type, node, vmid })
+    if (scopeDenied) return scopeDenied
+
+    const configEndpoint = `/nodes/${encodeURIComponent(node)}/${encodeURIComponent(type)}/${encodeURIComponent(vmid)}/config`
     const config = await pveFetch<any>(conn, configEndpoint)
 
     return NextResponse.json({
@@ -129,3 +144,6 @@ export async function GET(
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const POST = withAudit({ category: "vms", resourceType: "guest", resourceTypeParam: "type", resourceParam: "vmid", action: "update" }, withPublicApiGuard("vm-unlock", postHandler))
+export const GET = withPublicApiGuard("vm-unlock-get", getHandler)

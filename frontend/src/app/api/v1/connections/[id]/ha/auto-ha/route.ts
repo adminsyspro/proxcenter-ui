@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server"
 
 import { getSetting, setSetting } from "@/lib/db/settings"
+import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
@@ -21,11 +24,21 @@ async function loadSettings(connId: string): Promise<AutoHaSettings> {
   return { ...DEFAULTS, ...(stored ?? {}) }
 }
 
-export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+async function getHandler(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await ctx.params
-    const denied = await checkPermission(PERMISSIONS.NODE_VIEW)
+    // Scoped to the connection like the PUT below, then resolved through the
+    // tenant-checked lookup so another tenant's connection reads as absent.
+    const denied = await checkPermission(PERMISSIONS.NODE_VIEW, "connection", id)
     if (denied) return denied
+    try {
+      await getConnectionById(id)
+    } catch (e: any) {
+      if (/connection not found/i.test(e?.message || "")) {
+        return NextResponse.json({ error: "Connection not found" }, { status: 404 })
+      }
+      throw e
+    }
 
     return NextResponse.json({ data: await loadSettings(id) })
   } catch (e: any) {
@@ -33,10 +46,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   }
 }
 
-export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }) {
+async function putHandler(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await ctx.params
-    const denied = await checkPermission(PERMISSIONS.NODE_MANAGE)
+    // The settings cover the whole connection: node.manage on it, for a
+    // token and a session alike (a node-scoped holder does not qualify).
+    const denied = await checkPermission(PERMISSIONS.NODE_MANAGE, "connection", id)
     if (denied) return denied
 
     const body = await req.json()
@@ -57,3 +72,6 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const GET = withPublicApiGuard("ha-auto-get", getHandler)
+export const PUT = withAudit({ category: "ha", resourceType: "ha_auto_ha", resourceParam: "id" }, withPublicApiGuard("ha-auto-update", putHandler))

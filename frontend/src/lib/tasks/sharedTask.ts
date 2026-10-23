@@ -46,6 +46,8 @@ export interface SharedTask {
    */
   projectedDowntimeSec: number | null
   cutoverMode: "auto" | "manual" | null
+  /** Guest conversion default of a VMware warm job (#1000); null when the job has no such choice. */
+  convertGuest: boolean | null
   isMine: boolean
   createdByName: string
   createdAt: string
@@ -69,18 +71,25 @@ export async function resolveSharedTaskScope(): Promise<SharedTaskScope> {
   return { tenantId, isDefault, client, reachableConnectionIds }
 }
 
-/** Prisma `where` fragment: active (any pipeline) OR recently-finished. */
+/**
+ * Prisma `where` fragment: active (any pipeline) OR recently-finished. A job of
+ * a bulk migration (roadmap#53) only counts once the scheduler started it: the
+ * queued ones of a big batch would otherwise fill the task bar, and those
+ * cancelled before they started never ran at all.
+ */
 export function sharedTaskWindowWhere(cutoff: Date) {
   return {
     OR: [
       { status: { notIn: TERMINAL_STATUSES as unknown as string[] } },
       { updatedAt: { gte: cutoff } },
     ],
+    AND: [{ OR: [{ batchId: null }, { startedAt: { not: null } }] }],
   }
 }
 
 /** Same predicate as sharedTaskWindowWhere, evaluated in memory (detail route). */
-export function jobInSharedTaskWindow(job: { status: string; updatedAt: Date }, cutoff: Date): boolean {
+export function jobInSharedTaskWindow(job: { status: string; updatedAt: Date; batchId?: string | null; startedAt?: Date | null }, cutoff: Date): boolean {
+  if (job.batchId && !job.startedAt) return false
   return !(TERMINAL_STATUSES as readonly string[]).includes(job.status) || job.updatedAt >= cutoff
 }
 
@@ -117,6 +126,7 @@ export function toSharedTask(
     error: job.error ?? null,
     projectedDowntimeSec: job.projectedDowntimeSec ?? null,
     cutoverMode: (job.config as any)?.cutoverMode ?? null,
+    convertGuest: typeof (job.config as any)?.convertGuest === "boolean" ? (job.config as any).convertGuest : null,
     isMine: opts.isMine,
     createdByName: opts.createdByName,
     createdAt: job.createdAt.toISOString(),

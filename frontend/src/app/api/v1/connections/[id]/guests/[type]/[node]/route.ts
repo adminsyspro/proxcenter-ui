@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { licenseExcludedResponse } from "@/lib/api/response"
 
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
@@ -13,6 +14,8 @@ import { allocateIp, releaseIp, IpamExhaustedError } from "@/lib/vdc/ipam"
 import { parseCidr } from "@/lib/vdc/network"
 import { checkVmidAgainstTenantRange } from "@/lib/tenant/vmidRange"
 import { enforceTenantDrives, meterImportRefs, DriveScopeError } from "@/lib/vdc/driveGuard"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
@@ -43,7 +46,7 @@ function sumNewDiskStorageMb(body: Record<string, any>): number {
 
 // POST /api/v1/connections/{id}/guests/{type}/{node}
 // Create a new VM (qemu) or LXC container
-export async function POST(
+async function handler(
   req: Request, 
   ctx: { params: Promise<{ id: string; type: string; node: string }> | { id: string; type: string; node: string } }
 ) {
@@ -115,6 +118,18 @@ export async function POST(
     // below, because the stamp must precede the PVE POST regardless of
     // whether a vDC quota is even configured, and the metered total feeds
     // the same checkVdcQuota call.
+    // `cdrom` is PVE's alias of ide2, and the drive guard only reads disk
+    // keys: folded here, a tenant's ISO goes through the library scope and
+    // the ownership check like any CD/DVD line (#1171).
+    if (type === 'qemu' && body.cdrom !== undefined) {
+      if (body.ide2 !== undefined) {
+        return NextResponse.json({ error: "cdrom and ide2 cannot both be set" }, { status: 400 })
+      }
+      const cdrom = String(body.cdrom)
+      body.ide2 = /(^|,)media=/.test(cdrom) ? cdrom : `${cdrom},media=cdrom`
+      delete body.cdrom
+    }
+
     let drives: Awaited<ReturnType<typeof enforceTenantDrives>> = null
     try {
       drives = await enforceTenantDrives({ tenantId, connectionId: id, type, body })
@@ -127,6 +142,12 @@ export async function POST(
       const vdcInfo = await resolveVdcForTenant(tenantId, id, node)
 
       if (vdcInfo) {
+        // Blank VMs (#1171): a vDC that does not allow them deploys from the
+        // template catalogue only, whatever client sends the request.
+        if (type === 'qemu' && !vdcInfo.allowBlankVms) {
+          return NextResponse.json({ error: 'This vDC does not allow blank VMs: deploy from the template catalogue.' }, { status: 403 })
+        }
+
         // vDC compute policy (#893): the model must sit inside the allowed
         // set and the advanced CPU options are refused when the switch is off.
         // A body without `cpu` would let PVE pick kvm64 behind the policy's
@@ -321,8 +342,12 @@ export async function POST(
     })
   } catch (e: any) {
     if (e instanceof NicConfigError) return NextResponse.json({ error: e.message }, { status: 400 })
+    const excluded = licenseExcludedResponse(e)
+    if (excluded) return excluded
     console.error('Error creating guest:', e)
 
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const POST = withAudit({ category: "vms", action: "create", resourceType: "guest", resourceTypeParam: "type", resourceBodyField: "vmid", resourceNameBodyField: "name" }, withPublicApiGuard("vm-create", handler))

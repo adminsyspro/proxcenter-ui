@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useState, useCallback } from 'react'
 import { useTranslations } from 'next-intl'
+
+import { drsReasonText } from '@/components/automation/drs/drsReason'
 import { useRouter } from 'next/navigation'
 import DOMPurify from 'dompurify'
 
@@ -28,7 +30,6 @@ import {
   MenuItem,
   Select,
   Stack,
-  Switch,
   Tab,
   Table,
   TableBody,
@@ -58,6 +59,7 @@ import BackupJobsPanel from '../BackupJobsPanel'
 import CveTab from '@/components/CveTab'
 import ChangeTrackingTab from './ChangeTrackingTab'
 import CorosyncLinksCell from './CorosyncLinksCell'
+import AutoHaCard from './AutoHaCard'
 import ComplianceTab from '@/components/ComplianceTab'
 import DatacenterSettingsTab from '@/components/datacenter-settings'
 import MetricServerTab from '@/components/MetricServerTab'
@@ -88,6 +90,10 @@ import MetricsRangeSelector, { type MetricsRangeValue } from '@/components/metri
 import useChartDragRange from '@/components/metrics/useChartDragRange'
 import { timeframeForWindow, type RrdRangeMeta, type RrdWindow } from '@/lib/metrics/rrdRange'
 import { osdGridStates, type OsdGridState } from '@/lib/ceph/osdGrid'
+import { normalizeScopedFlags, scopedFlagEntries, withScopedFlag, type ScopedFlagMap } from '@/lib/ceph/osdFlagsView'
+import { CephScopedFlagChips } from '@/components/ceph/CephFlagChips'
+import CephHealthCheckDetail from '@/components/ceph/CephHealthCheckDetail'
+import { isNodeReachable, nodeStatusMeta } from '../nodeStatusMeta'
 
 const INVENTORY_OSD_STYLE: Record<OsdGridState, { color: string; label: string; opacity: number }> = {
   down: { color: '#ef4444', label: 'Down', opacity: 1 },
@@ -215,6 +221,17 @@ function HaResourceStateCell({ sid, state, group, connId, t }: {
   )
 }
 
+/** One status line of the Guests card: its icon, label and count. */
+function GuestStatusRow({ icon, color, label, count }: Readonly<{ icon: string; color: string; label: string; count: number }>) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      <Box component="i" className={icon} sx={{ fontSize: 14, color, flexShrink: 0 }} />
+      <Typography variant="body2">{label}</Typography>
+      <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }}>{count}</Typography>
+    </Box>
+  )
+}
+
 export default function ClusterTabs(props: any) {
   const t = useTranslations()
   const router = useRouter()
@@ -236,7 +253,9 @@ export default function ClusterTabs(props: any) {
   const [recSeries, setRecSeries] = useState<SeriesPoint[]>([])
   const [recRrdLoading, setRecRrdLoading] = useState(false)
   const [cephOsdFlags, setCephOsdFlags] = useState<string[]>([])
-  const [cephOsdFlagsLoading, setCephOsdFlagsLoading] = useState(false)
+  // Flags set on one CRUSH host or one OSD (`ceph osd set-group`, ui#1164): target -> flags.
+  const [cephHostFlags, setCephHostFlags] = useState<ScopedFlagMap>({})
+  const [cephOsdScopedFlags, setCephOsdScopedFlags] = useState<ScopedFlagMap>({})
   const [cephFlagToggling, setCephFlagToggling] = useState<string | null>(null)
   const [refreshingUpdates, setRefreshingUpdates] = useState(false)
   const [addHaDialogOpen, setAddHaDialogOpen] = useState(false)
@@ -491,60 +510,7 @@ export default function ClusterTabs(props: any) {
     setExecutingAll(false)
   }, [clusterRecs, mutateRecs, toast, t])
 
-  // Auto-HA state
   const connId = selection?.type === 'cluster' ? selection.id : ''
-  const [autoHaSettings, setAutoHaSettings] = useState<any>(null)
-  const [autoHaLoading, setAutoHaLoading] = useState(false)
-  const [autoHaSaving, setAutoHaSaving] = useState(false)
-  const [autoHaSyncing, setAutoHaSyncing] = useState(false)
-  const [autoHaSyncResult, setAutoHaSyncResult] = useState<any>(null)
-
-  const loadAutoHaSettings = useCallback(async () => {
-    if (!connId) return
-    setAutoHaLoading(true)
-    try {
-      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/ha/auto-ha`)
-      const json = await res.json()
-      setAutoHaSettings(json.data)
-    } catch { /* ignore */ }
-    setAutoHaLoading(false)
-  }, [connId])
-
-  const saveAutoHaSettings = useCallback(async (data: any) => {
-    if (!connId) return
-    setAutoHaSaving(true)
-    try {
-      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/ha/auto-ha`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      })
-      const json = await res.json()
-      setAutoHaSettings(json.data)
-    } catch { /* ignore */ }
-    setAutoHaSaving(false)
-  }, [connId])
-
-  const syncAutoHa = useCallback(async () => {
-    if (!connId) return
-    setAutoHaSyncing(true)
-    setAutoHaSyncResult(null)
-    try {
-      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/ha/auto-ha/sync`, { method: 'POST' })
-      const json = await res.json()
-      setAutoHaSyncResult(json.data || json.error)
-    } catch (e: any) {
-      setAutoHaSyncResult({ error: e?.message })
-    }
-    setAutoHaSyncing(false)
-  }, [connId])
-
-  // Load Auto-HA settings when HA tab is activated
-  useEffect(() => {
-    if (clusterTab === 3 && connId && !autoHaSettings && !autoHaLoading) {
-      void loadAutoHaSettings()
-    }
-  }, [clusterTab, connId])
 
   // Fetch RRD data for all nodes when in Summary tab
   const [clusterNodeRrd, setClusterNodeRrd] = useState<Record<string, any[]>>({})
@@ -684,16 +650,46 @@ export default function ClusterTabs(props: any) {
   useEffect(() => {
     if (clusterTab !== 0 || !['HEALTH_OK', 'HEALTH_WARN', 'HEALTH_ERR'].includes(data.cephHealth) || !connId) return
     let cancelled = false
-    setCephOsdFlagsLoading(true)
     fetch(`/api/v1/connections/${connId}/ceph/flags`)
       .then(res => res.json())
       .then(json => {
-        if (!cancelled) setCephOsdFlags(json.data?.flags || [])
+        if (cancelled) return
+        setCephOsdFlags(json.data?.flags || [])
+        setCephHostFlags(normalizeScopedFlags(json.data?.hostFlags))
+        setCephOsdScopedFlags(normalizeScopedFlags(json.data?.osdFlags))
       })
       .catch(() => {})
-      .finally(() => { if (!cancelled) setCephOsdFlagsLoading(false) })
     return () => { cancelled = true }
   }, [clusterTab, data.cephHealth, connId])
+
+  // The per-host and per-OSD chips live next to the cluster-wide ones.
+  const cephScopedFlagCount = useMemo(
+    () => scopedFlagEntries(cephHostFlags, cephOsdScopedFlags).length,
+    [cephHostFlags, cephOsdScopedFlags],
+  )
+
+  const handleRemoveCephHostFlag = useCallback(async (host: string, flag: string) => {
+    if (!connId) return
+    const key = `${host}:${flag}`
+    setCephFlagToggling(key)
+    try {
+      const res = await fetch(`/api/v1/connections/${connId}/ceph/flags`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ flag, host }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (res.ok) {
+        setCephHostFlags(prev => withScopedFlag(prev, host, flag, false))
+        toast.success(t('cephNoout.hostFlagUnset', { flag, host }))
+      } else {
+        toast.error(json?.error || `HTTP ${res.status}`)
+      }
+    } catch (e: any) {
+      toast.error(e?.message || t('common.error'))
+    }
+    setCephFlagToggling(null)
+  }, [connId, toast, t])
 
   const handleRemoveCephFlag = useCallback(async (flag: string) => {
     if (!connId) return
@@ -947,9 +943,19 @@ export default function ClusterTabs(props: any) {
                                     <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'error.main' }} />
                                     <Typography variant="body2">{t('inventory.offline')}</Typography>
                                     <Typography variant="body2" fontWeight={700}>
-                                      {(data.nodesData as any[])?.filter((n: any) => n.status !== 'online').length || 0}
+                                      {(data.nodesData as any[])?.filter((n: any) => n.status === 'offline').length || 0}
                                     </Typography>
                                   </Box>
+                                  {/* A node in HA maintenance is up: counted apart, never as offline */}
+                                  {(data.nodesData as any[])?.some((n: any) => n.status === 'maintenance') && (
+                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+                                      <Box sx={{ width: 8, height: 8, flexShrink: 0, borderRadius: '50%', bgcolor: 'warning.main' }} />
+                                      <Typography variant="body2">{t('ha.node.maintenanceChip')}</Typography>
+                                      <Typography variant="body2" fontWeight={700}>
+                                        {(data.nodesData as any[]).filter((n: any) => n.status === 'maintenance').length}
+                                      </Typography>
+                                    </Box>
+                                  )}
                                 </Box>
                               </Grid>
                               {/* Ceph */}
@@ -960,7 +966,7 @@ export default function ClusterTabs(props: any) {
                                   height: 48,
                                   borderRadius: '50%',
                                   bgcolor: data.cephHealth === 'HEALTH_OK' ? 'success.main' :
-                                           data.cephHealth === 'HEALTH_WARN' ? 'warning.dark' :
+                                           data.cephHealth === 'HEALTH_WARN' ? 'warning.main' :
                                            data.cephHealth ? 'error.main' : 'action.disabledBackground',
                                   display: 'flex',
                                   alignItems: 'center',
@@ -982,6 +988,22 @@ export default function ClusterTabs(props: any) {
                                 </Typography>
                               </Grid>
                             </Grid>
+                          {/* Ceph OSD flags set on the cluster, a host or an OSD (ui#1164), as the
+                              footer of the health card rather than a card of their own */}
+                          {['HEALTH_OK', 'HEALTH_WARN', 'HEALTH_ERR'].includes(data.cephHealth) && (cephOsdFlags.length > 0 || cephScopedFlagCount > 0) && (
+                            <Box sx={{ mt: 2, pt: 1.5, borderTop: 1, borderColor: 'divider', display: 'flex', flexDirection: 'column', gap: 0.5 }} data-testid="cluster-health-osd-flags">
+                              <Typography variant="caption" color="text.secondary">{t('ceph.osdFlags')}</Typography>
+                              <CephScopedFlagChips
+                                globalFlags={cephOsdFlags}
+                                hostFlags={cephHostFlags}
+                                osdFlags={cephOsdScopedFlags}
+                                toggling={cephFlagToggling}
+                                onRemoveGlobal={canSetCephFlags ? handleRemoveCephFlag : undefined}
+                                onRemoveHost={canSetCephFlags ? handleRemoveCephHostFlag : undefined}
+                                stacked
+                              />
+                            </Box>
+                          )}
                           </CardContent>
                         </Card>
 
@@ -999,25 +1021,15 @@ export default function ClusterTabs(props: any) {
                                   const allVms = (data as any).allVms || []
                                   const qemuVms = allVms.filter((v: any) => v.type === 'qemu')
                                   const running = qemuVms.filter((v: any) => v.status === 'running').length
+                                  const paused = qemuVms.filter((v: any) => v.status === 'paused').length
                                   const stopped = qemuVms.filter((v: any) => v.status === 'stopped').length
                                   const templates = qemuVms.filter((v: any) => v.template).length
                                   return (
                                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'success.main' }} />
-                                        <Typography variant="body2">{t('inventory.running')}</Typography>
-                                        <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }}>{running}</Typography>
-                                      </Box>
-                                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'text.disabled' }} />
-                                        <Typography variant="body2">{t('inventory.stopped')}</Typography>
-                                        <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }}>{stopped}</Typography>
-                                      </Box>
-                                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'transparent', border: '1px solid', borderColor: 'text.disabled' }} />
-                                        <Typography variant="body2">{t('inventory.templates')}</Typography>
-                                        <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }}>{templates}</Typography>
-                                      </Box>
+                                      <GuestStatusRow icon="ri-play-fill" color="success.main" label={t('inventory.running')} count={running} />
+                                      <GuestStatusRow icon="ri-pause-fill" color="warning.main" label={t('inventory.paused')} count={paused} />
+                                      <GuestStatusRow icon="ri-stop-fill" color="text.disabled" label={t('inventory.stopped')} count={stopped} />
+                                      <GuestStatusRow icon="ri-file-copy-line" color="text.disabled" label={t('inventory.templates')} count={templates} />
                                     </Box>
                                   )
                                 })()}
@@ -1032,16 +1044,8 @@ export default function ClusterTabs(props: any) {
                                   const stopped = lxcVms.filter((v: any) => v.status === 'stopped').length
                                   return (
                                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'success.main' }} />
-                                        <Typography variant="body2">{t('inventory.running')}</Typography>
-                                        <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }}>{running}</Typography>
-                                      </Box>
-                                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'text.disabled' }} />
-                                        <Typography variant="body2">{t('inventory.stopped')}</Typography>
-                                        <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }}>{stopped}</Typography>
-                                      </Box>
+                                      <GuestStatusRow icon="ri-play-fill" color="success.main" label={t('inventory.running')} count={running} />
+                                      <GuestStatusRow icon="ri-stop-fill" color="text.disabled" label={t('inventory.stopped')} count={stopped} />
                                     </Box>
                                   )
                                 })()}
@@ -1137,42 +1141,6 @@ export default function ClusterTabs(props: any) {
                           </CardContent>
                         </Card>
                     </Box>
-
-                    {/* Ceph OSD Flags */}
-                    {['HEALTH_OK', 'HEALTH_WARN', 'HEALTH_ERR'].includes(data.cephHealth) && cephOsdFlags.length > 0 && (
-                      <Card variant="outlined" sx={{ mb: 2 }}>
-                        <CardContent sx={{ py: 1.5, px: 2 }}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                              <img src="/images/ceph-logo.svg" alt="Ceph" width={18} height={18} />
-                              <Typography variant="subtitle2" fontWeight={700}>{t('ceph.osdFlags')}</Typography>
-                            </Box>
-                            {cephOsdFlagsLoading && <CircularProgress size={16} />}
-                          </Box>
-                          {!cephOsdFlagsLoading && cephOsdFlags.length === 0 && (
-                            <Typography variant="body2" color="text.secondary" sx={{ opacity: 0.6 }}>
-                              {t('ceph.noOsdFlagsActive')}
-                            </Typography>
-                          )}
-                          {cephOsdFlags.length > 0 && (
-                            <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                              {cephOsdFlags.map(flag => (
-                                <Chip
-                                  key={flag}
-                                  label={flag}
-                                  size="small"
-                                  color="warning"
-                                  onDelete={canSetCephFlags ? () => handleRemoveCephFlag(flag) : undefined}
-                                  disabled={cephFlagToggling === flag}
-                                  deleteIcon={cephFlagToggling === flag ? <CircularProgress size={14} /> : undefined}
-                                  sx={{ fontFamily: 'monospace', fontSize: 11, height: 24 }}
-                                />
-                              ))}
-                            </Box>
-                          )}
-                        </CardContent>
-                      </Card>
-                    )}
 
                     {/* DRS Status */}
                     {drsHealth !== null && (
@@ -1329,7 +1297,7 @@ export default function ClusterTabs(props: any) {
                                           <Typography variant="body2" fontWeight={600} noWrap sx={{ flex: 1, minWidth: 0, fontSize: '0.8rem' }}>
                                             {rec.vm_name || `VM ${rec.vmid}`}{' '}
                                             <Typography component="span" variant="caption" color="text.secondary" sx={{ fontWeight: 400 }}>
-                                              ({rec.reason})
+                                              ({drsReasonText(rec, t)})
                                             </Typography>
                                           </Typography>
                                           <Chip
@@ -1665,7 +1633,7 @@ export default function ClusterTabs(props: any) {
                                   />
                                   <Box sx={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                                     <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" style={{ width: 16, height: 16, opacity: 0.8 }} />
-                                    <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: node.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
+                                    <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: nodeStatusMeta(node.status).dot, border: '1.5px solid', borderColor: 'background.paper' }} />
                                   </Box>
                                   <Typography fontWeight={600}>{node.name}</Typography>
                                   <Chip 
@@ -1756,111 +1724,7 @@ export default function ClusterTabs(props: any) {
                       </Box>
                     ) : (
                       <Stack spacing={3}>
-                        {/* Auto-HA */}
-                        {autoHaSettings && (
-                          <Card variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
-                            <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: autoHaSettings.enabled ? 2 : 0 }}>
-                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                                  <i className="ri-shield-star-line" style={{ fontSize: 20, opacity: 0.7 }} />
-                                  <Typography variant="subtitle2" fontWeight={700}>Auto-HA</Typography>
-                                  <Typography variant="caption" sx={{ opacity: 0.5 }}>
-                                    {autoHaSettings.enabled ? t('cluster.autoHaEnabled') : t('cluster.autoHaDisabled')}
-                                  </Typography>
-                                </Box>
-                                <Switch
-                                  checked={autoHaSettings.enabled}
-                                  onChange={(e) => saveAutoHaSettings({ ...autoHaSettings, enabled: e.target.checked })}
-                                  disabled={autoHaSaving}
-                                />
-                              </Box>
-
-                              {autoHaSettings.enabled && (
-                                <Stack spacing={2}>
-                                  <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-                                    <FormControl size="small" sx={{ flex: 1 }}>
-                                      <InputLabel>{t('cluster.autoHaDefaultState')}</InputLabel>
-                                      <Select
-                                        value={autoHaSettings.state || 'started'}
-                                        label={t('cluster.autoHaDefaultState')}
-                                        onChange={(e) => setAutoHaSettings((prev: any) => ({ ...prev, state: e.target.value }))}
-                                      >
-                                        <MenuItem value="started">Started</MenuItem>
-                                        <MenuItem value="stopped">Stopped</MenuItem>
-                                        <MenuItem value="enabled">Enabled</MenuItem>
-                                        <MenuItem value="disabled">Disabled</MenuItem>
-                                      </Select>
-                                    </FormControl>
-
-                                    {clusterPveMajorVersion < 9 && clusterHaGroups.length > 0 && (
-                                      <FormControl size="small" sx={{ flex: 1 }}>
-                                        <InputLabel>{t('common.group')}</InputLabel>
-                                        <Select
-                                          value={autoHaSettings.group || ''}
-                                          label={t('common.group')}
-                                          onChange={(e) => setAutoHaSettings((prev: any) => ({ ...prev, group: e.target.value }))}
-                                        >
-                                          <MenuItem value=""><em>{t('common.none')}</em></MenuItem>
-                                          {clusterHaGroups.map((g: any) => (
-                                            <MenuItem key={g.group} value={g.group}>{g.group}</MenuItem>
-                                          ))}
-                                        </Select>
-                                      </FormControl>
-                                    )}
-
-                                    <NumericTextField
-                                      size="small"
-                                      type="number"
-                                      label="Max Restart"
-                                      value={autoHaSettings.max_restart ?? 1}
-                                      onChange={(n) => setAutoHaSettings((prev: any) => ({ ...prev, max_restart: n }))}
-                                      fallback={0}
-                                      inputProps={{ min: 0, max: 10 }}
-                                      sx={{ flex: 1 }}
-                                    />
-                                    <NumericTextField
-                                      size="small"
-                                      type="number"
-                                      label="Max Relocate"
-                                      value={autoHaSettings.max_relocate ?? 1}
-                                      onChange={(n) => setAutoHaSettings((prev: any) => ({ ...prev, max_relocate: n }))}
-                                      fallback={0}
-                                      inputProps={{ min: 0, max: 10 }}
-                                      sx={{ flex: 1 }}
-                                    />
-                                    <Button
-                                      size="small"
-                                      variant="outlined"
-                                      onClick={() => saveAutoHaSettings(autoHaSettings)}
-                                      disabled={autoHaSaving}
-                                      startIcon={autoHaSaving ? <CircularProgress size={14} /> : <i className="ri-save-line" />}
-                                    >
-                                      {t('common.save')}
-                                    </Button>
-                                    <Button
-                                      size="small"
-                                      variant="contained"
-                                      onClick={syncAutoHa}
-                                      disabled={autoHaSyncing}
-                                      startIcon={autoHaSyncing ? <CircularProgress size={14} /> : <i className="ri-refresh-line" />}
-                                    >
-                                      {t('cluster.autoHaSyncNow')}
-                                    </Button>
-                                  </Box>
-                                  {autoHaSyncResult && !autoHaSyncResult.error && (
-                                    <Alert severity="success" sx={{ py: 0.5 }}>
-                                      {t('cluster.autoHaSyncSuccess', { added: autoHaSyncResult.added, skipped: autoHaSyncResult.skipped })}
-                                      {autoHaSyncResult.errors?.length > 0 && ` (${autoHaSyncResult.errors.length} errors)`}
-                                    </Alert>
-                                  )}
-                                  {autoHaSyncResult?.error && (
-                                    <Alert severity="error" sx={{ py: 0.5 }}>{autoHaSyncResult.error}</Alert>
-                                  )}
-                                </Stack>
-                              )}
-                            </CardContent>
-                          </Card>
-                        )}
+                        <AutoHaCard key={clusterConnId} connId={clusterConnId} pveMajorVersion={clusterPveMajorVersion} haGroups={clusterHaGroups} />
 
                         {/* HA Status (quorum, master, lrm) */}
                         {clusterHaStatus && clusterHaStatus.filter((s: any) => s.type === 'quorum' || s.type === 'master' || s.type === 'lrm').length > 0 && (
@@ -2461,7 +2325,7 @@ export default function ClusterTabs(props: any) {
                                     height: 56, 
                                     borderRadius: '50%', 
                                     bgcolor: clusterCephData.health?.status === 'HEALTH_OK' ? 'success.main' :
-                                             clusterCephData.health?.status === 'HEALTH_WARN' ? 'warning.dark' : 'error.main',
+                                             clusterCephData.health?.status === 'HEALTH_WARN' ? 'warning.main' : 'error.main',
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
@@ -2489,9 +2353,13 @@ export default function ClusterTabs(props: any) {
                                               marginTop: 2
                                             }} 
                                           />
-                                          <Typography variant="caption" sx={{ lineHeight: 1.3 }}>
-                                            {check.summary}
-                                          </Typography>
+                                          <Box sx={{ minWidth: 0 }}>
+                                            <Typography variant="caption" sx={{ lineHeight: 1.3 }}>
+                                              {check.summary}
+                                            </Typography>
+                                            {/* `host pve3 has flags noout` under OSD_FLAGS (ui#1164) */}
+                                            <CephHealthCheckDetail detail={check.detail} />
+                                          </Box>
                                         </Box>
                                       ))}
                                     </Box>
@@ -2618,14 +2486,14 @@ export default function ClusterTabs(props: any) {
                           </Card>
                         </Box>
 
-                        {/* Services */}
+                        {/* Services: title and the three daemon groups on one line, wrapping when narrow */}
                         <Card variant="outlined">
                           <CardContent>
-                            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>{t('cluster.services')}</Typography>
-                            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' }, gap: 2 }}>
-                              <Box>
-                                <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('cluster.monitors')}</Typography>
-                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 3, rowGap: 1.5 }}>
+                            <Typography variant="subtitle2" fontWeight={700}>{t('cluster.services')}</Typography>
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 0, }}>
+                                <Typography variant="caption" sx={{ opacity: 0.7, whiteSpace: 'nowrap' }}>{t('cluster.monitors')}</Typography>
+                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                                   {clusterCephData.monmap?.mons?.map((mon: any) => (
                                     <MuiTooltip 
                                       key={mon.name} 
@@ -2644,9 +2512,9 @@ export default function ClusterTabs(props: any) {
                                   )) || <Typography variant="body2">—</Typography>}
                                 </Box>
                               </Box>
-                              <Box>
-                                <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('cluster.managers')}</Typography>
-                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 3, borderLeft: 1, borderColor: 'divider', }}>
+                                <Typography variant="caption" sx={{ opacity: 0.7, whiteSpace: 'nowrap' }}>{t('cluster.managers')}</Typography>
+                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                                   {clusterCephData.mgrmap?.active_name && (
                                     <MuiTooltip 
                                       title={
@@ -2678,9 +2546,9 @@ export default function ClusterTabs(props: any) {
                                   ))}
                                 </Box>
                               </Box>
-                              <Box>
-                                <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('cluster.metadataServers')}</Typography>
-                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 3, borderLeft: 1, borderColor: 'divider', }}>
+                                <Typography variant="caption" sx={{ opacity: 0.7, whiteSpace: 'nowrap' }}>{t('cluster.metadataServers')}</Typography>
+                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                                   {(clusterCephData._normalized?.mds?.length > 0 
                                     ? clusterCephData._normalized.mds 
                                     : clusterCephData.fsmap?.by_rank
@@ -3402,6 +3270,7 @@ export default function ClusterTabs(props: any) {
                               <TableBody>
                                 {data.nodesData.map((node: any) => {
                                   const nodeUpdate = nodeUpdates[node.node]
+                                  const reachable = isNodeReachable(node.status)
                                   // Calcul du temps estimé (réaliste pour rolling update)
                                   const hasKernel = nodeUpdate?.updates?.some((u: any) => 
                                     (u.Package || u.package || '').toLowerCase().includes('kernel') ||
@@ -3440,7 +3309,7 @@ export default function ClusterTabs(props: any) {
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                           <Box sx={{ position: 'relative', display: 'inline-flex', alignItems: 'center', width: 16, height: 16, flexShrink: 0 }}>
                                             <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={16} height={16} style={{ opacity: 0.8 }} />
-                                            <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: node.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
+                                            <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: nodeStatusMeta(node.status).dot, border: '1.5px solid', borderColor: 'background.paper' }} />
                                           </Box>
                                           <Typography variant="body2" fontWeight={600}>{node.node}</Typography>
                                         </Box>
@@ -3541,7 +3410,7 @@ export default function ClusterTabs(props: any) {
                                       <TableCell align="center">
                                         {nodeUpdate?.loading ? (
                                           <CircularProgress size={14} />
-                                        ) : node.status !== 'online' ? (
+                                        ) : !reachable ? (
                                           <Typography variant="caption" sx={{ opacity: 0.5 }}>—</Typography>
                                         ) : (
                                           <Chip 
@@ -3568,7 +3437,7 @@ export default function ClusterTabs(props: any) {
                                       <TableCell align="center">
                                         {nodeUpdate?.loading ? (
                                           <CircularProgress size={14} />
-                                        ) : node.status !== 'online' || pkgCount === 0 ? (
+                                        ) : !reachable || pkgCount === 0 ? (
                                           <Typography variant="caption" sx={{ opacity: 0.5 }}>—</Typography>
                                         ) : (
                                           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
@@ -3584,23 +3453,19 @@ export default function ClusterTabs(props: any) {
                                         )}
                                       </TableCell>
                                       <TableCell align="center">
-                                        {node.status === 'online' ? (
-                                          <Chip 
-                                            size="small" 
-                                            label={t('updates.online')} 
-                                            color="success" 
-                                            icon={<i className="ri-checkbox-circle-fill" style={{ fontSize: 14 }} />}
-                                            sx={{ height: 24 }}
-                                          />
-                                        ) : (
-                                          <Chip 
-                                            size="small" 
-                                            label={t('updates.offline')} 
-                                            color="error"
-                                            icon={<i className="ri-close-circle-fill" style={{ fontSize: 14 }} />}
-                                            sx={{ height: 24 }}
-                                          />
-                                        )}
+                                        {(() => {
+                                          const meta = nodeStatusMeta(node.status)
+
+                                          return (
+                                            <Chip
+                                              size="small"
+                                              label={t(meta.label)}
+                                              color={meta.chipColor}
+                                              icon={<i className={meta.icon} style={{ fontSize: 14 }} />}
+                                              sx={{ height: 24 }}
+                                            />
+                                          )
+                                        })()}
                                       </TableCell>
                                     </TableRow>
                                   )

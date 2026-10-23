@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server"
+import { licenseExcludedResponse } from "@/lib/api/response"
 
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { releaseAllocationsForVm } from "@/lib/vdc/ipam"
 import { deleteGuestIpEntry, guestKey } from "@/lib/cache/guestIpCache"
+import { guardSessionGuest } from "@/lib/vdc/guestGuard"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
@@ -12,7 +16,7 @@ const ALLOWED_TYPES = new Set(["qemu", "lxc"])
 
 // DELETE /api/v1/connections/{id}/guests/{type}/{node}/{vmid}
 // Supprime une VM ou un conteneur LXC
-export async function DELETE(
+async function handler(
   req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
@@ -31,6 +35,10 @@ export async function DELETE(
     if (denied) return denied
 
     const conn = await getConnectionById(id)
+
+    // A vDC session may only destroy a guest of its own pools.
+    const scopeDenied = await guardSessionGuest({ connectionId: id, conn, type, node, vmid })
+    if (scopeDenied) return scopeDenied
 
     // Vérifier que la VM est arrêtée et non verrouillée
     const status = await pveFetch<any>(
@@ -129,18 +137,24 @@ export async function DELETE(
       category: type === 'lxc' ? 'containers' : 'vms',
       resourceType: type,
       resourceId: vmid,
-      details: { node, connectionId: id, ipamReleaseError: ipamWarning },
+      // The destroy task: a vDC tenant follows it by this line once the
+      // guest, and with it its vDC scope, is gone (task status route).
+      details: { node, connectionId: id, upid: result, ipamReleaseError: ipamWarning },
     })
 
     return NextResponse.json({
       success: true,
       data: result,
-      message: `VM ${vmid} supprimée avec succès`,
+      message: `VM ${vmid} deleted`,
       ...(ipamWarning ? { warning: ipamWarning } : {}),
     })
   } catch (e: any) {
+    const excluded = licenseExcludedResponse(e)
+    if (excluded) return excluded
     console.error("[DELETE VM] Error:", e)
 
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const DELETE = withAudit({ category: "vms", resourceType: "guest", resourceTypeParam: "type", resourceParam: "vmid" }, withPublicApiGuard("vm-delete", handler))

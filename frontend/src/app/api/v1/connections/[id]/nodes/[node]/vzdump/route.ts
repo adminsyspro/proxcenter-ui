@@ -2,16 +2,18 @@ import { NextResponse } from "next/server"
 
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
-import { checkPermission, buildNodeResourceId, PERMISSIONS } from "@/lib/rbac"
+import { checkPermission, buildNodeResourceId, buildStorageResourceId, PERMISSIONS } from "@/lib/rbac"
 import { getCurrentTenantId, DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { writableStoragesFor, readOnlyLibraryError } from "@/lib/vdc/scope"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
 // POST /api/v1/connections/{id}/nodes/{node}/vzdump
 // Lance une sauvegarde de VM/CT
-export async function POST(
+async function handler(
   req: Request,
   ctx: { params: Promise<{ id: string; node: string }> }
 ) {
@@ -34,6 +36,13 @@ export async function POST(
     if (!storage) {
       return NextResponse.json({ error: "Storage is required" }, { status: 400 })
     }
+
+    // The destination is judged on its own (issue #921): a connection grant of
+    // vm.backup covers every storage of the cluster, a `storage` scope covers
+    // the one it names, a node or vm grant covers the guest but no storage.
+    const storageDenied = await checkPermission(PERMISSIONS.VM_BACKUP, "storage", buildStorageResourceId(id, String(storage)))
+
+    if (storageDenied) return storageDenied
 
     const tenantId = await getCurrentTenantId()
     if (tenantId && tenantId !== DEFAULT_TENANT_ID) {
@@ -100,7 +109,7 @@ export async function POST(
     return NextResponse.json({
       success: true,
       data: result,
-      message: `Sauvegarde de VM ${vmid} lancée`
+      message: `Backup of VM ${vmid} started`
     })
   } catch (e: any) {
     console.error('Error creating backup:', e)
@@ -108,3 +117,5 @@ export async function POST(
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const POST = withAudit({ category: "backups", resourceType: "node", resourceParam: "node", action: "backup" }, withPublicApiGuard("vm-backup-now", handler))

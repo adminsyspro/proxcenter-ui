@@ -189,6 +189,8 @@ export default function JobDetailDialog({ open, onClose, job, onAction, actionEr
   if (!job) return null
 
   const nodeStatuses = job.metadata?.nodeStatuses || []
+  // Host drain (#248): one entry per guest, with where it went or why it stayed.
+  const drainGuests = job.type === 'host_drain' && Array.isArray(job.metadata?.guests) ? job.metadata.guests : []
   const actions = jobActions(job)
 
   // A warm migration holding for its operator. The row this dialog was opened
@@ -198,7 +200,7 @@ export default function JobDetailDialog({ open, onClose, job, onAction, actionEr
   // as it was closed or the page reloaded.
   const migDetail = job.type === 'migration' && forThisJob ? logState.detail : null
   const cutoverJob = migDetail
-    ? { id: job.id, status: migDetail.status, projectedDowntimeSec: migDetail.projectedDowntimeSec, config: { cutoverMode: migDetail.cutoverMode } }
+    ? { id: job.id, status: migDetail.status, projectedDowntimeSec: migDetail.projectedDowntimeSec, config: { cutoverMode: migDetail.cutoverMode, convertGuest: migDetail.convertGuest } }
     : null
   const showCutover = canRequestCutover(cutoverJob)
   const isRollingUpdate = job.type === 'rolling_update'
@@ -371,6 +373,48 @@ export default function JobDetailDialog({ open, onClose, job, onAction, actionEr
             </Box>
           )}
 
+          {/* Host drain guests */}
+          {drainGuests.length > 0 && (
+            <Card variant="outlined">
+              <CardContent>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography variant="subtitle2" fontWeight={700}>
+                    {t('jobsPage.drainGuests')}
+                  </Typography>
+                  {job.metadata?.maintenanceEnabled && (
+                    <Chip size="small" color="warning" variant="outlined" label={t('jobsPage.drainMaintenanceEnabled')} />
+                  )}
+                  {Array.isArray(job.metadata?.remaining) && job.metadata.remaining.length > 0 && job.status !== 'running' && (
+                    <Chip size="small" color="error" label={t('jobsPage.drainRemaining', { count: job.metadata.remaining.length, node: job.metadata.node })} />
+                  )}
+                </Box>
+                <List dense>
+                  {drainGuests.map((g) => {
+                    const left = g.status === 'completed'
+                    const stayed = g.status === 'failed' || g.status === 'skipped'
+                    const where = left || g.target_node ? `${job.metadata.node} → ${g.target_node || (g.mode === 'ha' ? 'HA' : '?')}` : job.metadata.node
+                    const why = g.failure_reason || g.error || (g.status === 'skipped' ? g.reason : '')
+                    return (
+                      <ListItem key={g.vmid} data-testid={`drain-guest-${g.vmid}`}>
+                        <ListItemIcon sx={{ minWidth: 40 }}>
+                          {left ? <CheckCircleIcon color="success" fontSize="small" />
+                            : stayed ? <ErrorIcon color="error" fontSize="small" />
+                            : g.status === 'migrating' ? <CircularProgress size={18} />
+                            : <InfoIcon color="disabled" fontSize="small" />}
+                        </ListItemIcon>
+                        <ListItemText
+                          primary={`${g.type === 'lxc' ? 'CT' : 'VM'} ${g.vmid}${g.name ? ` (${g.name})` : ''}`}
+                          secondary={`${where}${g.mode ? ` • ${g.mode}` : ''}${why ? ` • ${why}` : ''}`}
+                        />
+                        {g.ha && <Chip size="small" label="HA" sx={{ ml: 1 }} />}
+                      </ListItem>
+                    )
+                  })}
+                </List>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Node statuses */}
           {nodeStatuses.length > 0 && (
             <Card variant="outlined">
@@ -453,7 +497,10 @@ export default function JobDetailDialog({ open, onClose, job, onAction, actionEr
                         color: log.level === 'error' ? 'error.main' :
                                (log.level === 'warning' || log.level === 'warn') ? 'warning.main' :
                                log.level === 'success' ? 'success.main' :
+                               log.level === 'step' ? 'primary.main' :
                                'text.primary',
+                        // A phase of a warm migration (#1000): a header line.
+                        ...(log.level === 'step' && { fontWeight: 700, mt: i === 0 ? 0 : 1 }),
                         lineHeight: 1.4,
                       }}
                     >

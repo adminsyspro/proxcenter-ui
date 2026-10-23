@@ -3,13 +3,15 @@ import { NextResponse } from "next/server"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildNodeResourceId, PERMISSIONS } from "@/lib/rbac"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
 type Ctx = { params: Promise<{ id: string; node: string; iface: string }> }
 
 // GET /api/v1/connections/{id}/nodes/{node}/network/{iface}
-export async function GET(req: Request, ctx: Ctx) {
+async function getHandler(req: Request, ctx: Ctx) {
   try {
     const { id, node, iface } = await ctx.params
     const resourceId = buildNodeResourceId(id, node)
@@ -27,7 +29,7 @@ export async function GET(req: Request, ctx: Ctx) {
 }
 
 // PUT /api/v1/connections/{id}/nodes/{node}/network/{iface}
-export async function PUT(req: Request, ctx: Ctx) {
+async function putHandler(req: Request, ctx: Ctx) {
   try {
     const { id, node, iface } = await ctx.params
     const resourceId = buildNodeResourceId(id, node)
@@ -114,7 +116,7 @@ export async function PUT(req: Request, ctx: Ctx) {
 }
 
 // DELETE /api/v1/connections/{id}/nodes/{node}/network/{iface}
-export async function DELETE(req: Request, ctx: Ctx) {
+async function deleteHandler(req: Request, ctx: Ctx) {
   try {
     const { id, node, iface } = await ctx.params
     const resourceId = buildNodeResourceId(id, node)
@@ -133,3 +135,7 @@ export async function DELETE(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const GET = withPublicApiGuard("node-iface-get", getHandler)
+export const PUT = withAudit({ category: "nodes", resourceType: "network", resourceParam: "iface" }, withPublicApiGuard("node-iface-update", putHandler))
+export const DELETE = withAudit({ category: "nodes", resourceType: "network", resourceParam: "iface" }, withPublicApiGuard("node-iface-delete", deleteHandler))

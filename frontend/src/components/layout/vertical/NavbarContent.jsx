@@ -25,6 +25,7 @@ import {
 
 // i18n
 import { useTranslations } from 'next-intl'
+import { drsReasonText } from '@/components/automation/drs/drsReason'
 
 import { useLocale } from '@/contexts/LocaleContext'
 import { localeCountryCodes } from '@/i18n/config'
@@ -255,7 +256,9 @@ const NavbarContent = ({ targetLayout } = {}) => {
   // hourly round-trip for tenants instead of fetching and then hiding.
   const { data: updateInfoData } = useVersionCheck(3600000, isProviderTenant)
   const { data: healthData } = useOrchestratorHealth(isEnterprise)
-  const { data: haConfigData } = useHaConfig(isEnterprise)
+  // The ProxCenter HA cluster is provider infrastructure (/api/v1/ha/* is
+  // provider-only): tenants never get its maintenance notices.
+  const { data: haConfigData } = useHaConfig(isEnterprise && isProviderTenant)
   const haDeployed = haConfigData?.deploymentState === 'deployed'
   const { data: haClusterData } = useHaClusterHealth(isEnterprise && haDeployed)
 
@@ -1156,7 +1159,7 @@ return () => window.removeEventListener('keydown', onKeyDown)
                         </Typography>
                       </Box>
                       <Typography variant='caption' sx={{ opacity: 0.5, fontSize: '0.6rem', display: 'block', mt: 0.25 }}>
-                        {rec.reason}
+                        {drsReasonText(rec, t)}
                       </Typography>
                     </Box>
                     <Box sx={{ display: 'flex', ml: 1 }}>

@@ -3,12 +3,14 @@ import { NextResponse } from "next/server"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
 // GET /api/v1/connections/{id}/ha/groups/{groupId}
 // Récupère un groupe HA spécifique
-export async function GET(
+async function getHandler(
   req: Request,
   ctx: { params: Promise<{ id: string; groupId: string }> }
 ) {
@@ -27,7 +29,7 @@ export async function GET(
     return NextResponse.json({ data: group })
   } catch (e: any) {
     if (e?.message?.includes('404') || e?.message?.includes('does not exist')) {
-      return NextResponse.json({ error: 'Groupe HA non trouvé' }, { status: 404 })
+      return NextResponse.json({ error: 'HA group not found' }, { status: 404 })
     }
 
     console.error('Error fetching HA group:', e)
@@ -38,7 +40,7 @@ return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
 
 // PUT /api/v1/connections/{id}/ha/groups/{groupId}
 // Met à jour un groupe HA
-export async function PUT(
+async function putHandler(
   req: Request,
   ctx: { params: Promise<{ id: string; groupId: string }> }
 ) {
@@ -86,7 +88,7 @@ export async function PUT(
 
     return NextResponse.json({ 
       data: result,
-      message: 'Groupe HA mis à jour avec succès'
+      message: 'HA group updated'
     })
   } catch (e: any) {
     console.error('Error updating HA group:', e)
@@ -97,7 +99,7 @@ return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
 
 // DELETE /api/v1/connections/{id}/ha/groups/{groupId}
 // Supprime un groupe HA
-export async function DELETE(
+async function deleteHandler(
   req: Request,
   ctx: { params: Promise<{ id: string; groupId: string }> }
 ) {
@@ -117,7 +119,7 @@ export async function DELETE(
 
     return NextResponse.json({ 
       data: null,
-      message: 'Groupe HA supprimé avec succès'
+      message: 'HA group deleted'
     })
   } catch (e: any) {
     console.error('Error deleting HA group:', e)
@@ -125,3 +127,7 @@ export async function DELETE(
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const GET = withPublicApiGuard("ha-group-get", getHandler)
+export const PUT = withAudit({ category: "ha", resourceType: "group", resourceParam: "groupId" }, withPublicApiGuard("ha-group-update", putHandler))
+export const DELETE = withAudit({ category: "ha", resourceType: "group", resourceParam: "groupId" }, withPublicApiGuard("ha-group-delete", deleteHandler))

@@ -2,6 +2,8 @@
 import { NextResponse } from "next/server"
 
 import { getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
+import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
+import { tenantBaseUrlRefusal } from "@/lib/net/base-url-guard"
 import { prisma as globalPrisma } from "@/lib/db/prisma"
 import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
 import { encryptSecret, decryptSecret } from "@/lib/crypto/secret"
@@ -15,6 +17,12 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { discoverNodeIps } from "@/lib/proxmox/discoverNodeIps"
 import { xcpngSubTypeOf } from "@/lib/xcpng/source"
 import { normalizeXapiBaseUrl } from "@/lib/xcpng/xapi-client"
+import { hasServerFeature } from "@/lib/auth/requireEnterprise"
+import { Features } from "@/lib/license/features"
+import { withAudit } from "@/lib/audit/withAudit"
+
+/** Warm migration settings are Enterprise (migration feature). */
+const migrationFeatureLicensed = () => hasServerFeature(Features.VMWARE_MIGRATION)
 
 export const runtime = "nodejs"
 
@@ -70,7 +78,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   }
 }
 
-export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> | { id: string } }) {
+async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> | { id: string } }) {
   try {
     const prisma = await getSessionPrisma()
     const params = await Promise.resolve(ctx.params)
@@ -98,6 +106,14 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
     const body = parseResult.data
     const data: any = {}
+
+    // The server itself opens this URL: a customer tenant may not point it at
+    // this host, the metadata range or the unspecified address. The provider
+    // keeps today's freedom (its admins point at internal hosts on purpose).
+    if (body.baseUrl !== undefined && (await getCurrentTenantId()) !== DEFAULT_TENANT_ID) {
+      const refusal = await tenantBaseUrlRefusal(body.baseUrl)
+      if (refusal) return NextResponse.json({ error: refusal }, { status: 400 })
+    }
 
     // v1.5: Connection.type is immutable post-create (changing pve<->pbs would
     // invalidate the provider-pool invariant). The DB trigger is the backstop;
@@ -188,6 +204,17 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     // disabling SSH in the same request wins over any value sent along.
     if (body.replicationNetwork !== undefined && body.sshEnabled !== false) {
       data.replicationNetwork = body.replicationNetwork || null
+    }
+    // Warm migration zeroing cap (roadmap#45): PVE only, Enterprise only; null
+    // clears it. A Community server ignores it rather than failing the save.
+    // The post-copy integrity settings (roadmap#1) follow the same gate; null
+    // puts a value back to its default.
+    const migrationFields = ['warmZeroRateLimitMBps', 'integrityCheckEnabled', 'integrityRegionCount', 'integrityRegionSizeMiB'] as const
+    if (migrationFields.some(f => body[f] !== undefined) && await migrationFeatureLicensed()) {
+      const current = await prisma.connection.findUnique({ where: { id }, select: { type: true } })
+      if (current?.type === 'pve') {
+        for (const f of migrationFields) if (body[f] !== undefined) data[f] = body[f]
+      }
     }
     if (body.sshAuthMethod !== undefined) {
       data.sshAuthMethod = body.sshAuthMethod || null
@@ -318,7 +345,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   }
 }
 
-export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> | { id: string } }) {
+async function handleDelete(_req: Request, ctx: { params: Promise<{ id: string }> | { id: string } }) {
   try {
     const prisma = await getSessionPrisma()
     const params = await Promise.resolve(ctx.params)
@@ -391,3 +418,6 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const PATCH = withAudit({ category: "connections", resourceType: "connection", resourceParam: "id" }, handlePatch)
+export const DELETE = withAudit({ category: "connections", resourceType: "connection", resourceParam: "id" }, handleDelete)

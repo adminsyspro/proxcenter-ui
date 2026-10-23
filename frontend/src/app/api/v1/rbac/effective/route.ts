@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     const session = await getServerSession(authOptions)
 
     if (!session?.user) {
-      return NextResponse.json({ error: "Non autorisé" }, { status: 401 })
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
     const url = new URL(req.url)
@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
       !(await hasPermission({ userId: session.user.id, permission: "admin.rbac", tenantId }))
     ) {
       return NextResponse.json(
-        { error: "Non autorisé à voir les permissions d'autres utilisateurs" },
+        { error: "Not allowed to view other users' permissions" },
         { status: 403 },
       )
     }
@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
     })
 
     if (!user) {
-      return NextResponse.json({ error: "Utilisateur non trouvé" }, { status: 404 })
+      return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
     const now = new Date()
@@ -173,10 +173,14 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Ajouter les permissions directes
+    // Ajouter les permissions directes. Deduped on (permission, scope) like
+    // the role rows: a direct grant of a right a role already carries on
+    // another scope is a distinct perimeter the client must still see (#921).
     for (const dp of directPermissions) {
       const matches = checkScopeMatch(dp.scopeType, dp.scopeTarget, resourceType, resourceId)
-      if (matches && !effectivePermissions.has(dp.permission.name)) {
+      const key = `${dp.permission.name}|${dp.scopeType}|${dp.scopeTarget ?? ""}`
+      if (matches && !detailSeen.has(key)) {
+        detailSeen.add(key)
         effectivePermissions.add(dp.permission.name)
         permissionDetails.push({
           id: dp.permission.id,
@@ -244,7 +248,7 @@ export async function GET(req: NextRequest) {
     console.error("GET /api/v1/rbac/effective error:", error)
 
 return NextResponse.json(
-      { error: error.message || "Erreur serveur" },
+      { error: error.message || "Server error" },
       { status: 500 }
     )
   }
@@ -270,8 +274,9 @@ function checkScopeMatch(
   // Vérifier selon le type de scope
   switch (scopeType) {
     case "connection":
-      // Le scope connection correspond si resourceId commence par le connection_id
-      return resourceId.startsWith(scopeTarget || "")
+      // The connection itself, or a resource under it ("connId:..."): a bare
+      // prefix would let connection "abc" open connection "abcd".
+      return !!scopeTarget && (resourceId === scopeTarget || resourceId.startsWith(scopeTarget + ":"))
 
     case "node":
       // Node scope matches when the resource sits on this node. Both
@@ -299,6 +304,11 @@ function checkScopeMatch(
       // Tag/pool permissions are always listed in effective perms
       // Actual scope resolution happens at access time via resourceMeta
       return true
+
+    case "storage":
+      // One storage of one connection, `connectionId:storageId` (issue #921),
+      // mirroring `scopeMatches`.
+      return resourceType === "storage" && !!scopeTarget && resourceId === scopeTarget
 
     default:
       return false

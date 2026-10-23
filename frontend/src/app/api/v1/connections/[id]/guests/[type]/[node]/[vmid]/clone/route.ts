@@ -1,4 +1,5 @@
 import { NextResponse, after } from "next/server"
+import { licenseExcludedResponse } from "@/lib/api/response"
 
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
@@ -19,13 +20,16 @@ import {
   DATA_DISK_KEY_RE, LXC_DISK_KEY_RE, parseDriveString, parsePveSizeToMb,
 } from "@/lib/vdc/drives"
 import { restampGuestDrives } from "@/lib/vdc/driveGuard"
+import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { safeLog } from "@/lib/log/sanitize"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
 // POST /api/v1/connections/{id}/guests/{type}/{node}/{vmid}/clone
 // Clone a VM or template
-export async function POST(
+async function handler(
   req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> | { id: string; type: string; node: string; vmid: string } }
 ) {
@@ -48,6 +52,12 @@ export async function POST(
     if (denied) return denied
 
     const conn = await getConnectionById(id)
+
+    // The clone SOURCE must be a guest of the tenant's pools: cloning a
+    // provider template this way is what the catalog grants are for.
+    const scopeDenied = await guardSessionGuest({ connectionId: id, conn, type, node, vmid })
+    if (scopeDenied) return scopeDenied
+
     const rawBody = await req.json()
 
     const parseResult = cloneVmSchema.safeParse(rawBody)
@@ -345,8 +355,12 @@ export async function POST(
       message: `Clone operation started`
     })
   } catch (e: any) {
+    const excluded = licenseExcludedResponse(e)
+    if (excluded) return excluded
     console.error('Error cloning VM:', e)
 
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const POST = withAudit({ category: "vms", resourceType: "guest", resourceTypeParam: "type", resourceParam: "vmid", action: "clone" }, withPublicApiGuard("vm-clone", handler))

@@ -6,6 +6,8 @@ import { listVdcs, createVdc } from "@/lib/vdc"
 import { mapCreateVdcError } from "@/lib/vdc/httpErrors"
 import { audit } from "@/lib/audit"
 import { requireProviderTenant } from "@/lib/tenant"
+import { normalizeIdList } from "@/lib/templates/catalogGrants"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
@@ -27,7 +29,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST /api/v1/admin/vdcs — create a vDC
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   try {
     const providerGate = await requireProviderTenant()
     if (providerGate) return providerGate
@@ -82,8 +84,13 @@ export async function POST(req: NextRequest) {
         vlanPools: body.vlanPools,
         storagePolicies: body.storagePolicies,
         computePolicy: body.computePolicy,
+        allowBlankVms: typeof body.allowBlankVms === 'boolean' ? body.allowBlankVms : undefined,
         isoLibraries: Array.isArray(body.isoLibraries) ? body.isoLibraries : undefined,
+        catalogGrants: body.catalogGrants && typeof body.catalogGrants === 'object'
+          ? { imageIds: normalizeIdList(body.catalogGrants.imageIds), blueprintIds: normalizeIdList(body.catalogGrants.blueprintIds) }
+          : undefined,
         transport: body.transport && typeof body.transport === 'object' ? body.transport : undefined,
+        edgeModel: typeof body.edgeModel === 'string' ? body.edgeModel : undefined,
         quota: body.quota,
       },
       session?.user?.id ?? null
@@ -111,3 +118,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status })
   }
 }
+
+export const POST = withAudit({ category: "admin", resourceType: "vdc" }, handlePost)

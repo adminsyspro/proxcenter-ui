@@ -137,6 +137,8 @@ let readerFailsFor: string | null
 let rbdMapped: boolean
 /** UEFI shell: `qm create` already owns vm-<vmid>-disk-0 as efidisk0, data disks must number after it. */
 let shellEfidisk: boolean
+/** The node can convert the guest (#1000): virt-v2v-in-place succeeds and the interface pinning reports this. */
+let conversion: { netpin: string } | null
 let snapCounter: number
 let readerCounter: number
 let destroyed: string[]
@@ -169,6 +171,19 @@ async function sshRouter(_connId: string, _host: string, command: string, _timeo
     opts?.onData?.("1073741824 bytes (1.1 GB, 1.0 GiB) copied, 5 s, 214 MB/s\r")
     opts?.onData?.("2147483648 bytes (2.1 GB, 2.0 GiB) copied, 10 s, 214 MB/s\r")
     return ok("")
+  }
+  if (conversion) {
+    if (command.startsWith("test -x /usr/bin/virt-v2v-in-place")) return ok("v2v-in-place\n")
+    if (command.startsWith("nohup bash")) return ok("4242\n")
+    if (command.startsWith("cat ") && command.includes("/commit-exit")) return ok("ok\n")
+    if (command.startsWith("cat ") && command.includes("/exit")) return ok("0\n")
+    if (command.startsWith("cat ") && command.includes("v2v.log")) {
+      return ok([
+        JSON.stringify({ type: "message", message: "Converting Debian GNU/Linux 13 (trixie) (debian13) to run on KVM" }),
+        JSON.stringify({ type: "info", message: "This guest has virtio drivers installed." }),
+      ].join("\n"))
+    }
+    if (command.startsWith("cat ") && command.includes("netpin.txt")) return ok(conversion.netpin)
   }
   // blkdiscard, pvesm free, rbd unmap: plain success
   return ok("")
@@ -261,6 +276,7 @@ beforeEach(() => {
   readerFailsFor = null
   rbdMapped = false
   shellEfidisk = false
+  conversion = null
   snapCounter = 0
   readerCounter = 0
   destroyed = []
@@ -369,6 +385,10 @@ describe("runXcpngWarmMigration CBT path", () => {
     expect(prisma.row.completedAt).toBeInstanceOf(Date)
     expect(prisma.row.sourceVmName).toBe("Debian13")
     expect(prisma.row.targetVmid).toBe(900)
+    // The finished row carries what the whole run moved, not the last (empty)
+    // pass: the full copy plus delta 1. totalBytes is the disk, as on a cold run.
+    expect(prisma.row.totalBytes).toBe(BigInt(DISK_BYTES))
+    expect(prisma.row.bytesTransferred).toBe(BigInt(DISK_BYTES + SMALL_DELTA.reduce((s, e) => s + e.length, 0)))
 
     // Every target-node command and reader ran on the node's own SSH address and port.
     const node = { host: "10.0.0.5", port: 2202, source: "override" }
@@ -386,7 +406,7 @@ describe("runXcpngWarmMigration CBT path", () => {
     // thin storage: a cheap discard, never the thick zero script
     expect(sshCommands.some(c => c.startsWith("blkdiscard '/dev/zvol/DatastoreVM/vm-900-disk-0'"))).toBe(true)
     expect(sshCommands.some(c => c.includes("blockdev --getsize64"))).toBe(false)
-    expect(hasLog("Disk 0: target DatastoreVM:vm-900-disk-0")).toBe(true)
+    expect(hasLog("Disk 1: target DatastoreVM:vm-900-disk-0")).toBe(true)
 
     // four snapshots (full, delta-1, delta-2, cutover): each pass drops the previous one, the cutover drops its own
     expect(createdSnapshots()).toBe(4)
@@ -406,14 +426,15 @@ describe("runXcpngWarmMigration CBT path", () => {
     expect(stopXapiReader).toHaveBeenCalledTimes(3)
     expect(readAllocatedExtents).toHaveBeenCalledTimes(1)
     // the apply streamed dd progress into the job (live write + throttled log line)
-    expect(messages().some(m => /^Disk 0: copying [\d.]+ GB at \d+ MB\/s$/.test(m))).toBe(true)
+    expect(messages().some(m => /^Disk 1: copying [\d.]+ GB at \d+ MB\/s$/.test(m))).toBe(true)
     expect(prisma.migrationJob.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ status: "full_copy", bytesTransferred: expect.any(BigInt) }),
     }))
     expect(hasLog("Full copy done: 15.00 GB")).toBe(true)
     expect(hasLog("Delta pass 1: 0.1 MB")).toBe(true)
     expect(hasLog("Delta pass 2: 0.0 MB")).toBe(true)
-    expect(prisma.row.projectedDowntimeSec).toBe(50)
+    // 50 s of shutdown, boot and transfer, plus the guest conversion (#1000), on by default
+    expect(prisma.row.projectedDowntimeSec).toBe(110)
 
     // cutover: confirmed power off, final delta, CBT switched back off
     expect(xapiCleanShutdown).toHaveBeenCalledTimes(1)
@@ -423,7 +444,7 @@ describe("runXcpngWarmMigration CBT path", () => {
     expect(xapiDisableCbt).toHaveBeenCalledWith(expect.anything(), "OpaqueRef:vdi0")
 
     // verify then attach + boot
-    expect(hasLog("Verify: disk 0 sampled block matches")).toBe(true)
+    expect(hasLog("Verify: disk 1 sampled block matches")).toBe(true)
     expect(pveSetVmConfig).toHaveBeenCalledTimes(1)
     const attach = vi.mocked(pveSetVmConfig).mock.calls[0]
     expect(attach[1]).toBe("pve1")
@@ -440,6 +461,54 @@ describe("runXcpngWarmMigration CBT path", () => {
     expect(sshCommands.some(c => c.startsWith("pvesm free"))).toBe(false)
     expect(hasLog("Kept target volume")).toBe(false)
     expect(xapiLogout).toHaveBeenCalledTimes(1)
+  })
+
+  it("converts the guest at cutover, pins its netfront NIC and attaches it on VirtIO (#1000)", { timeout: 20000 }, async () => {
+    const jobId = "xcp-it-convert"
+    vmConfig = {
+      ...makeVmConfig(), firmware: "uefi",
+      networks: [{ device: "1", mac: "aa:bb:cc:dd:ee:02", network: "n2" }, { device: "0", mac: "aa:bb:cc:dd:ee:01", network: "n1" }],
+    }
+    shellEfidisk = true
+    conversion = { netpin: "pinned eth0 aa:bb:cc:dd:ee:01\npinned eth1 aa:bb:cc:dd:ee:02\n" }
+
+    const err = await runToEnd(jobId, makeConfig())
+
+    expect(err).toBeNull()
+    // every VIF keeps its MAC, in device order
+    const create = pveCalls.find(c => c.path === "/nodes/pve1/qemu" && c.method === "POST")
+    expect(create?.body).toEqual(expect.objectContaining({
+      net0: "virtio,bridge=vmbr0,macaddr=aa:bb:cc:dd:ee:01", net1: "virtio,bridge=vmbr0,macaddr=aa:bb:cc:dd:ee:02",
+    }))
+    // netfront names the VIFs eth<device>: that is what the guest gets pinned to
+    const launch = sshCommands.find(c => c.startsWith("nohup bash"))!
+    const netpin = Buffer.from(/([A-Za-z0-9+/=]{20,})\W+\| base64 -d > "\$D\/netpin\.sh"/.exec(launch)![1], "base64").toString()
+    expect(netpin).toContain("NICS='aa:bb:cc:dd:ee:01 eth0 enX0\naa:bb:cc:dd:ee:02 eth1 enX1'")
+    const commit = sshCommands.find(c => c.startsWith("nohup bash") && c.includes("qemu-img commit"))!
+    expect(commit).toContain(`/tmp/proxcenter-convert-${jobId}`)
+    expect(commit).toContain('qemu-img commit -q "$D/disk0.qcow2"')
+    expect(hasLog("Guest converted in")).toBe(true)
+    expect(hasLog("Guest network: eth0 (aa:bb:cc:dd:ee:01), eth1 (aa:bb:cc:dd:ee:02) keep the name they had on the source")).toBe(true)
+    // said after the conversion it belongs to
+    expect(messages().findIndex(m => m.startsWith("Guest network"))).toBeGreaterThan(messages().findIndex(m => m.startsWith("Guest converted")))
+    // converted: a UEFI guest boots from SCSI, where it would stay on SATA otherwise
+    const attach = vi.mocked(pveSetVmConfig).mock.calls[0]
+    expect(attach[3].get("scsi0")).toBe("DatastoreVM:vm-900-disk-1")
+    expect(attach[3].get("boot")).toBe("order=scsi0")
+    expect(attach[3].get("net0")).toBe("virtio,bridge=vmbr0,macaddr=aa:bb:cc:dd:ee:01")
+    // the phases of the log, as on the VMware engine
+    expect(prisma.row.logs.filter((l: any) => l.level === "step").map((l: any) => l.step)).toEqual(
+      ["planning", "prepare", "full_copy", "delta", "cutover", "verify", "conversion", "finish"])
+  })
+
+  it("leaves the guest as copied when the operator turned the conversion off", { timeout: 20000 }, async () => {
+    conversion = { netpin: "" }
+    const err = await runToEnd("xcp-it-noconvert", makeConfig({ convertGuest: false }))
+
+    expect(err).toBeNull()
+    expect(sshCommands.some(c => c.startsWith("nohup bash"))).toBe(false)
+    expect(hasLog("Guest conversion not requested for this cutover")).toBe(true)
+    expect(prisma.row.projectedDowntimeSec).toBe(50)
   })
 
   it("holds in manual mode until the operator requests the cutover", { timeout: 20000 }, async () => {
@@ -468,7 +537,7 @@ describe("runXcpngWarmMigration CBT path", () => {
     // a manual hold pins the bar at 88-90 while it waits
     expect(prisma.updates.some(u => u.status === "delta_sync" && u.progress === 90)).toBe(true)
     // the verify reader refused to start: warning, not failure
-    expect(hasLog("Verify (sampled) skipped on disk 0: nbd-client failed to attach")).toBe(true)
+    expect(hasLog("Verify (sampled) skipped on disk 1: nbd-client failed to attach")).toBe(true)
     expect(createdSnapshots()).toBe(4) // full, delta-1, delta-2, cutover
     expect(destroyed).toHaveLength(4)
     expect(xapiLogout).toHaveBeenCalledTimes(1)
@@ -489,7 +558,7 @@ describe("runXcpngWarmMigration CBT path", () => {
     expect(err).toBeNull()
     expect(prisma.row.status).toBe("completed")
     expect(prisma.statusHistory).toEqual(["planning", "enabling_cbt", "preparing_disks", "full_copy", "delta_sync", "awaiting_cutover", "cutover", "verify", "completed"])
-    expect(hasLog("Reached 1 delta passes; projected cutover downtime ~450s")).toBe(true)
+    expect(hasLog("Reached 1 delta passes; projected cutover downtime ~510s")).toBe(true)
     expect(hasLog("The source is changing faster than it converges.")).toBe(true)
     expect(hasLog("Operator requested cutover")).toBe(true)
     expect(createdSnapshots()).toBe(3) // full, delta-1, cutover
@@ -584,14 +653,14 @@ describe("runXcpngWarmMigration checksum fallback", () => {
     expect(vi.mocked(xapiSnapshotVm).mock.calls.map(c => c[2])).toEqual([`${XCPNG_SNAPSHOT_PREFIX}-checksum`])
     expect(readerTags(jobId)).toEqual(["checksum-0", "vrfy-0"])
     expect(detectChangedExtentsByChecksum).toHaveBeenCalledWith("conn-pve", { host: "10.0.0.5", port: 2202, source: "override" }, "/dev/nbd1", "/dev/zvol/DatastoreVM/vm-777-disk-1", 256 * 1024 * KiB, DISK_BYTES, expect.anything())
-    expect(hasLog("Disk 0: scanning source and target block checksums (15.0 GB)")).toBe(true)
+    expect(hasLog("Disk 1: scanning source and target block checksums (15.0 GB)")).toBe(true)
     // the scan progress callback drove a live write on the full_copy scale
     expect(prisma.migrationJob.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ status: "full_copy", transferSpeed: null }),
     }))
     expect(sshCommands.filter(c => c.includes("dd if=")).length).toBe(1)
     expect(destroyed).toEqual(["OpaqueRef:snap1"])
-    expect(hasLog("Verify: disk 0 first-block checksum differs")).toBe(true)
+    expect(hasLog("Verify: disk 1 first-block checksum differs")).toBe(true)
     expect(prisma.row.status).toBe("completed")
     // UEFI boot disk goes to sata0 (no boot-start VirtIO driver in an untouched guest)
     const attach = vi.mocked(pveSetVmConfig).mock.calls[0]
@@ -612,17 +681,20 @@ describe("runXcpngWarmMigration failure cleanup", () => {
     const err = await runToEnd(jobId, makeConfig())
 
     expect(err).toBeInstanceOf(Error)
-    expect(err?.message.startsWith("block apply failed on disk 0: dd: error writing")).toBe(true)
+    expect(err?.message.startsWith("block apply failed on disk 1: dd: error writing")).toBe(true)
     expect(prisma.row.status).toBe("failed")
     expect(prisma.row.error.startsWith("block apply failed")).toBe(true)
     expect(prisma.statusHistory).toEqual(["planning", "enabling_cbt", "preparing_disks", "full_copy", "failed"])
-    expect(hasLog("Warm migration failed: block apply failed on disk 0")).toBe(true)
+    expect(hasLog("Warm migration failed: block apply failed on disk 1")).toBe(true)
 
-    // thick path: announced, refusal of the offload surfaced, progress streamed, completion logged
-    expect(hasLog("Disk 0: zeroing thick target /dev/zvol/DatastoreVM/vm-900-disk-0 (15.0 GB)")).toBe(true)
-    expect(hasLog("Disk 0: array refused the blkdiscard write-zeroes offload (Operation not supported)")).toBe(true)
-    expect(messages().some(m => /^Disk 0: zeroed [\d.]+ of 15\.0 GB$/.test(m))).toBe(true)
-    expect(hasLog("Disk 0: zeroed thick target /dev/zvol/DatastoreVM/vm-900-disk-0")).toBe(true)
+    // thick path: announced with its cap, refusal of the offload surfaced and the
+    // streamed mode named, progress streamed with the average rate, completion
+    // logged with mode and rate (roadmap#45 wording)
+    expect(hasLog("Disk 1: zeroing thick target /dev/zvol/DatastoreVM/vm-900-disk-0 (15.0 GB)")).toBe(true)
+    expect(messages().some(m => m.includes("Rate limit unlimited"))).toBe(true)
+    expect(hasLog("Disk 1: the array refused the write-zeroes offload (Operation not supported); streaming zeros")).toBe(true)
+    expect(messages().some(m => /^Disk 1: zeroed [\d.]+ of 15\.0 GB \(\d+ MB\/s average\)$/.test(m))).toBe(true)
+    expect(messages().some(m => /^Disk 1: zeroed thick target \/dev\/zvol\/DatastoreVM\/vm-900-disk-0 in .* \(streamed zeros, \d+ MB\/s average, limit unlimited\)$/.test(m))).toBe(true)
     expect(prisma.migrationJob.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ status: "preparing_disks", transferSpeed: expect.stringMatching(/^Zeroing: \d+ MB\/s$/) }),
     }))

@@ -1,4 +1,5 @@
 import { NextResponse, after } from "next/server"
+import { licenseExcludedResponse } from "@/lib/api/response"
 
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
@@ -10,12 +11,15 @@ import { writableStoragesFor, readOnlyLibraryError } from "@/lib/vdc/scope"
 import { resolveVdcForTenant, checkVdcQuota } from "@/lib/vdc/quota"
 import { parseDriveString, parsePveSizeToMb, stampDriveQos, type DriveQosCaps } from "@/lib/vdc/drives"
 import { waitForTask } from "@/lib/proxmox/tasks"
+import { guardSessionGuest } from "@/lib/vdc/guestGuard"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
 // POST /api/v1/connections/{id}/guests/{type}/{node}/{vmid}/disk/move
 // Déplace un disque vers un autre stockage
-export async function POST(
+async function handler(
   req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
@@ -40,6 +44,12 @@ export async function POST(
     const { disk, storage, deleteSource, format } = parseResult.data
 
     const conn = await getConnectionById(id)
+
+    // The guest itself must be inside the tenant's pools before its storage
+    // and quota are judged.
+    const scopeDenied = await guardSessionGuest({ connectionId: id, conn, type, node, vmid })
+    if (scopeDenied) return scopeDenied
+
     const resourceTypePve = type === 'lxc' ? 'lxc' : 'qemu'
 
     // vDC guard (spec §5.3 / §6): target storage must be in scope, the node
@@ -160,11 +170,15 @@ export async function POST(
     return NextResponse.json({
       success: true,
       data: result,
-      message: `Déplacement du disque ${disk} vers ${storage} lancé`
+      message: `Move of disk ${disk} to ${storage} started`
     })
   } catch (e: any) {
+    const excluded = licenseExcludedResponse(e)
+    if (excluded) return excluded
     console.error('Error moving disk:', e)
 
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const POST = withAudit({ category: "vms", resourceType: "guest", resourceTypeParam: "type", resourceParam: "vmid" }, withPublicApiGuard("vm-disk-move", handler))

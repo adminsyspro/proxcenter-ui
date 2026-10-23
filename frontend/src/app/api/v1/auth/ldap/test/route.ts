@@ -1,9 +1,9 @@
 // src/app/api/v1/auth/ldap/test/route.ts
 import { NextResponse } from "next/server"
 
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
-import { prisma } from "@/lib/db/prisma"
-import { decryptSecret } from "@/lib/crypto/secret"
+import { PERMISSIONS } from "@/lib/rbac"
+import { requireProviderAdmin } from "@/lib/tenant/providerGuard"
+import { bindPasswordOrSaved } from "@/lib/auth/ldap"
 
 export const runtime = "nodejs"
 
@@ -19,7 +19,9 @@ const ORCHESTRATOR_API_KEY = process.env.ORCHESTRATOR_API_KEY || ''
  */
 export async function POST(req: Request) {
   try {
-    const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS)
+    // Companion of the platform-wide LDAP config, and it can replay the saved
+    // bind password against any URL: provider tenant only.
+    const denied = await requireProviderAdmin(PERMISSIONS.ADMIN_SETTINGS)
 
     if (denied) return denied
 
@@ -39,24 +41,14 @@ export async function POST(req: Request) {
     if (!url) {
       return NextResponse.json({
         success: false,
-        error: "URL LDAP requise"
+        error: "LDAP URL is required"
       }, { status: 400 })
     }
 
     // If bind_password is empty but a saved password exists in DB, use it
     // (the form only exposes a "hasBindPassword" hint via GET, never the
     // ciphertext, so the user can re-test without re-entering the secret).
-    if (bind_dn && !bind_password) {
-      try {
-        const config = await prisma.ldapConfig.findUnique({
-          where: { id: "default" },
-          select: { bindPasswordEnc: true },
-        })
-        if (config?.bindPasswordEnc) {
-          bind_password = decryptSecret(config.bindPasswordEnc)
-        }
-      } catch {}
-    }
+    bind_password = await bindPasswordOrSaved(bind_dn, bind_password)
 
     // Toujours utiliser l'orchestrator pour le test LDAP
     const result = await testLdapViaOrchestrator({
@@ -77,7 +69,7 @@ export async function POST(req: Request) {
       category: "settings",
       resourceType: "ldap_config",
       resourceId: "default",
-      resourceName: "Configuration LDAP",
+      resourceName: "LDAP configuration",
       details: { 
         url,
         base_dn,
@@ -88,25 +80,36 @@ export async function POST(req: Request) {
       errorMessage: result.success ? undefined : result.message,
     })
 
+    // `checks` says what the test verified and what it did not (roadmap#38):
+    // a green test never meant that a user can find their way in.
     if (result.success) {
-      return NextResponse.json({ 
-        success: true, 
-        message: result.message 
+      return NextResponse.json({
+        success: true,
+        message: result.message,
+        checks: result.checks,
       })
     } else {
-      return NextResponse.json({ 
-        success: false, 
-        error: result.message 
+      return NextResponse.json({
+        success: false,
+        error: result.message,
+        checks: result.checks,
       })
     }
   } catch (error: any) {
-    console.error("Erreur test LDAP:", error)
+    console.error("LDAP test error:", error)
     
     return NextResponse.json({ 
       success: false,
-      error: error?.message || "Erreur lors du test LDAP" 
+      error: error?.message || "LDAP test failed" 
     }, { status: 500 })
   }
+}
+
+/** One line of the connection test verdict, as the orchestrator reports it. */
+interface LdapTestCheck {
+  id: string
+  status: "passed" | "failed" | "warning" | "skipped" | "not_checked"
+  detail?: string
 }
 
 /**
@@ -120,7 +123,7 @@ async function testLdapViaOrchestrator(config: {
   user_filter?: string
   tls_insecure?: boolean
   ca_cert?: string
-}): Promise<{ success: boolean; message: string }> {
+}): Promise<{ success: boolean; message: string; checks?: LdapTestCheck[] }> {
   try {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -150,11 +153,13 @@ async function testLdapViaOrchestrator(config: {
     return {
       success: data.success || false,
       message: data.message || data.error || 'Unknown error',
+      // Absent on an orchestrator older than roadmap#38: the UI then shows the message alone.
+      checks: Array.isArray(data.checks) ? data.checks : undefined,
     }
   } catch (error: any) {
     return {
       success: false,
-      message: `Erreur de communication avec l'orchestrator: ${error?.message || error}`,
+      message: `Communication error with the orchestrator: ${error?.message || error}`,
     }
   }
 }

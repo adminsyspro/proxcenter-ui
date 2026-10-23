@@ -7,7 +7,10 @@
  */
 
 // Scope types an assignment may carry. "inherit" follows the role's default
-// scope; "global" is unscoped. Both carry no target.
+// scope; "global" is unscoped. Both carry no target. "storage" names one PVE
+// storage as `connectionId:storageId` (issue #921): it only ever satisfies a
+// check on that storage, so a role scoped to a storage carries no right on
+// the cluster, its nodes or its guests.
 export const ASSIGNMENT_SCOPE_TYPES = [
   "global",
   "connection",
@@ -15,12 +18,13 @@ export const ASSIGNMENT_SCOPE_TYPES = [
   "vm",
   "tag",
   "pool",
+  "storage",
   "inherit",
 ] as const
 
 // Scope types valid as a role's default scope. Excludes "global" (expressed as
 // an empty list) and "inherit" (a role cannot inherit from itself).
-export const ROLE_DEFAULT_SCOPE_TYPES = ["connection", "node", "vm", "tag", "pool"] as const
+export const ROLE_DEFAULT_SCOPE_TYPES = ["connection", "node", "vm", "tag", "pool", "storage"] as const
 
 const NO_TARGET = new Set<string>(["global", "inherit"])
 
@@ -29,6 +33,7 @@ const NO_TARGET = new Set<string>(["global", "inherit"])
 // is at most connection-wide, so it ranks with connection.
 const SCOPE_BREADTH: Record<string, number> = {
   vm: 0,
+  storage: 0,
   tag: 1,
   pool: 1,
   node: 2,
@@ -53,13 +58,13 @@ export function validateAssignmentScope(
   scopeTarget: string | null | undefined,
 ): { ok: boolean; error?: string; scopeType?: string; scopeTarget?: string | null } {
   if (!ASSIGNMENT_SCOPE_TYPES.includes(scopeType as (typeof ASSIGNMENT_SCOPE_TYPES)[number])) {
-    return { ok: false, error: "scope_type invalide" }
+    return { ok: false, error: "Invalid scope_type" }
   }
   if (NO_TARGET.has(scopeType)) {
     return { ok: true, scopeType, scopeTarget: null }
   }
   if (!scopeTarget) {
-    return { ok: false, error: "scope_target requis pour ce type de scope" }
+    return { ok: false, error: "scope_target is required for this scope type" }
   }
   return { ok: true, scopeType, scopeTarget }
 }
@@ -73,21 +78,21 @@ export function validateRoleDefaultScopes(
   input: unknown,
 ): { ok: boolean; error?: string; scopes?: ScopeEntry[] } {
   if (!Array.isArray(input)) {
-    return { ok: false, error: "default_scopes doit être un tableau" }
+    return { ok: false, error: "default_scopes must be an array" }
   }
   const scopes: ScopeEntry[] = []
   for (const raw of input) {
     if (!raw || typeof raw !== "object") {
-      return { ok: false, error: "entrée default_scopes invalide" }
+      return { ok: false, error: "Invalid default_scopes entry" }
     }
     const r = raw as Record<string, unknown>
     const scopeType = (r.scopeType ?? r.scope_type) as string
     const scopeTarget = (r.scopeTarget ?? r.scope_target) as string
     if (!ROLE_DEFAULT_SCOPE_TYPES.includes(scopeType as (typeof ROLE_DEFAULT_SCOPE_TYPES)[number])) {
-      return { ok: false, error: `scopeType de default_scope invalide: ${String(scopeType)}` }
+      return { ok: false, error: `Invalid default_scope scopeType: ${String(scopeType)}` }
     }
     if (!scopeTarget || typeof scopeTarget !== "string") {
-      return { ok: false, error: "scopeTarget requis pour chaque default_scope" }
+      return { ok: false, error: "scopeTarget is required for each default_scope" }
     }
     scopes.push({ scopeType, scopeTarget })
   }

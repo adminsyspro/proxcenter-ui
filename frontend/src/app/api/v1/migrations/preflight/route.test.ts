@@ -3,12 +3,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 // RBAC allows; the route gates on VM_MIGRATE.
 vi.mock("@/lib/rbac", () => ({
   checkPermission: vi.fn(async () => null),
-  PERMISSIONS: { VM_MIGRATE: "vm.migrate" },
+  PERMISSIONS: { VM_MIGRATE: "vm.migrate", CONNECTION_VIEW: "connection.view" },
 }))
 // v2v-preflight is the default action; stub all its exports the route imports.
 vi.mock("@/lib/migration/v2v-preflight", () => ({
   runV2vPreflight: vi.fn(async () => ({ ssh: true, errors: [] })),
   installV2vPackages: vi.fn(async () => ({ success: true })),
+  installVirtV2vBackport: vi.fn(async () => ({ success: true, output: "virt-v2v 2.6.0-1+deb13u1~proxcenter1 installed (Windows Server 2025 support)" })),
   startVirtioWinDownload: vi.fn(async () => ({ success: true })),
   checkVirtioWinProgress: vi.fn(async () => ({ done: true })),
 }))
@@ -16,12 +17,29 @@ vi.mock("@/lib/migration/v2v-preflight", () => ({
 vi.mock("@/lib/migration/warm/vddk-preflight", () => ({
   runWarmNodePreflight: vi.fn(async () => ({ ok: true, missing: [] })),
 }))
+// #1000: the guest conversion readiness rides along with the VMware warm check.
+vi.mock("@/lib/migration/warm/guest-conversion-node", () => ({
+  checkGuestConversionNode: vi.fn(async () => ({ linux: [], windows: ["the VirtIO drivers for Windows (/usr/share/virtio-win/virtio-win.iso)"] })),
+}))
 vi.mock("@/lib/migration/warm/xcpng-node-preflight", () => ({
   runXcpngWarmNodePreflight: vi.fn(async () => ({ ok: true, missing: [] })),
 }))
 vi.mock("@/lib/migration/warm/target-space", () => ({
   checkTargetStorageSpace: vi.fn(),
 }))
+// roadmap#53: the copy-address probe from the node; the address grammar check stays real.
+const readIfaces = vi.hoisted(() => vi.fn())
+const scope = vi.hoisted(() => ({ tenant: "default", infra: { kind: "provider" } as any }))
+vi.mock("@/lib/tenant", () => ({ getCurrentTenantId: vi.fn(async () => scope.tenant), getSessionPrisma: vi.fn(async () => ({ session: true })) }))
+vi.mock("@/lib/tenant/infraScope", async (orig) => ({
+  ...(await orig<typeof import("@/lib/tenant/infraScope")>()),
+  getTenantInfrastructureScope: vi.fn(async () => scope.infra),
+}))
+vi.mock("@/lib/vmware/copy-interfaces-server", () => ({ readVmCopyInterfaces: (...a: any[]) => readIfaces(...a) }))
+vi.mock("@/lib/migration/warm/nfc-reachability", async (io) => {
+  const actual = await io<typeof import("@/lib/migration/warm/nfc-reachability")>()
+  return { ...actual, runWarmCopyReachability: vi.fn() }
+})
 vi.mock("@/lib/db/prisma", () => ({
   prisma: { connection: { findUnique: vi.fn(async () => ({ type: "vmware" })) } },
 }))
@@ -35,9 +53,11 @@ import { POST } from "./route"
 import { callRoute, readJson } from "@/__tests__/setup/route-test"
 import { runWarmNodePreflight } from "@/lib/migration/warm/vddk-preflight"
 import { isVddkPackageTokenConfigured } from "@/lib/migration/warm/vddk-provision"
-import { runV2vPreflight } from "@/lib/migration/v2v-preflight"
+import { installVirtV2vBackport, runV2vPreflight } from "@/lib/migration/v2v-preflight"
 import { runXcpngWarmNodePreflight } from "@/lib/migration/warm/xcpng-node-preflight"
 import { checkTargetStorageSpace, type TargetSpaceResult } from "@/lib/migration/warm/target-space"
+import { runWarmCopyReachability } from "@/lib/migration/warm/nfc-reachability"
+const mockReach = runWarmCopyReachability as unknown as ReturnType<typeof vi.fn>
 import { prisma } from "@/lib/db/prisma"
 
 const mockWarm = runWarmNodePreflight as unknown as ReturnType<typeof vi.fn>
@@ -54,6 +74,7 @@ const warmBody = {
 }
 
 beforeEach(() => {
+  readIfaces.mockReset()
   vi.clearAllMocks()
   mockSource.mockResolvedValue({ type: "vmware" })
   mockSpace.mockResolvedValue(spaceVerdict)
@@ -68,7 +89,7 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
     expect(res.status).toBe(200)
     expect(mockSource).toHaveBeenCalledWith({ where: { id: "src" }, select: { type: true } })
     expect(mockSpace).toHaveBeenCalledExactlyOnceWith("c1", "pve1", "ZFS-Pool", spaceVerdict.requiredBytes)
-    expect(await res.json()).toEqual({ ok: true, missing: [], kind: "vddk", vddkTokenConfigured: false, space: spaceVerdict })
+    expect(await res.json()).toEqual({ ok: true, missing: [], kind: "vddk", vddkTokenConfigured: false, space: spaceVerdict, guestConversion: { linux: [], windows: ["the VirtIO drivers for Windows (/usr/share/virtio-win/virtio-win.iso)"] } })
     expect(runXcpngWarmNodePreflight).not.toHaveBeenCalled()
   })
 
@@ -101,7 +122,11 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
     expect(mockSpace).toHaveBeenCalledExactlyOnceWith("c1", "pve1", "ZFS-Pool", spaceVerdict.requiredBytes)
     expect(runXcpngWarmNodePreflight).toHaveBeenCalledExactlyOnceWith("c1", "pve1")
     expect(mockWarm).not.toHaveBeenCalled()
-    expect(await res.json()).toEqual({ ok: true, missing: [], kind: "nbd", vddkTokenConfigured: false, space: spaceVerdict })
+    expect(await res.json()).toEqual({
+      ok: true, missing: [], kind: "nbd", vddkTokenConfigured: false, space: spaceVerdict,
+      // #1000: the guest conversion is offered on XCP-ng warm too
+      guestConversion: { linux: [], windows: ["the VirtIO drivers for Windows (/usr/share/virtio-win/virtio-win.iso)"] },
+    })
   })
 
   it("dispatches warm-check to runWarmNodePreflight and returns its go/no-go verbatim", async () => {
@@ -112,6 +137,8 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
     const json = await readJson<{ ok: boolean; missing: string[] }>(res)
     expect(json?.ok).toBe(false)
     expect(json?.missing).toContain("vddk-plugin")
+    // the guest conversion readiness is reported, and advisory only
+    expect((json as any)?.guestConversion).toEqual({ linux: [], windows: ["the VirtIO drivers for Windows (/usr/share/virtio-win/virtio-win.iso)"] })
     // Must NOT fall through to the v2v preflight.
     expect(mockV2v).not.toHaveBeenCalled()
   })
@@ -125,6 +152,92 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
     expect(mockWarm).toHaveBeenCalledWith("c1", "pve1", "/opt/vddk")
     const json = await readJson<{ ok: boolean }>(res)
     expect(json?.ok).toBe(true)
+  })
+
+  // roadmap#53: reachability of the VMkernel adapter the copy will use.
+  // roadmap#53: reachability of the VMkernel adapter the copy will use. The
+  // address comes from vSphere for the adapter named, never from the request.
+  const ifaces = (source: "esxi" | "vcenter") => ({
+    hostName: "esxi1", source, defaultDevice: "vmk0",
+    vnics: [{ device: "vmk0", address: "10.42.0.21", services: ["management"] }, { device: "vmk2", address: "10.42.53.21", services: [] }],
+  })
+  const copyBody = { ...warmBody, sourceConnectionId: "src", sourceVmId: "vm-14" }
+
+  it("probes the address vSphere reports for the chosen adapter, with 443 only for a direct ESXi source", async () => {
+    readIfaces.mockResolvedValueOnce(ifaces("esxi"))
+    const verdict = { address: "10.42.53.21", ports: { 902: true, 443: true }, ok: true }
+    mockReach.mockResolvedValueOnce(verdict)
+    const res = await callRoute(POST, { body: { ...copyBody, copyVmk: "vmk2", copyAddress: "192.168.0.66" } })
+    expect(res.status).toBe(200)
+    expect(readIfaces).toHaveBeenCalledWith(expect.anything(), "src", "vm-14")
+    // a copyAddress sent by the browser is ignored: the node probes the host's own adapter
+    expect(mockReach).toHaveBeenCalledExactlyOnceWith("c1", "pve1", "10.42.53.21", true)
+    expect((await readJson<{ copy: unknown }>(res))?.copy).toEqual(verdict)
+
+    readIfaces.mockResolvedValueOnce(ifaces("vcenter"))
+    mockReach.mockResolvedValueOnce({ address: "10.42.0.21", ports: { 902: false }, ok: false })
+    const res2 = await callRoute(POST, { body: { ...copyBody, copyVmk: "vmk0" } })
+    expect(mockReach).toHaveBeenLastCalledWith("c1", "pve1", "10.42.0.21", false)
+    expect((await readJson<{ copy: { ok: boolean } }>(res2))?.copy.ok).toBe(false)
+  })
+
+  it("omits the copy verdict without an adapter, rejects a malformed one, and never probes an unknown adapter", async () => {
+    const res = await callRoute(POST, { body: warmBody })
+    expect(mockReach).not.toHaveBeenCalled()
+    expect("copy" in ((await res.json()) as object)).toBe(false)
+
+    for (const bad of [{ ...copyBody, copyVmk: "vmk0; reboot" }, { ...copyBody, copyVmk: "vmk0", sourceVmId: undefined }]) {
+      expect((await callRoute(POST, { body: bad })).status).toBe(400)
+    }
+
+    readIfaces.mockResolvedValueOnce(ifaces("esxi"))
+    const unknown = await callRoute(POST, { body: { ...copyBody, copyVmk: "vmk9" } })
+    expect((await readJson<{ copy: { ok: boolean } }>(unknown))?.copy.ok).toBe(false)
+    expect(mockReach).not.toHaveBeenCalled()
+
+    readIfaces.mockRejectedValueOnce(new Error("vCenter unreachable"))
+    const failed = await callRoute(POST, { body: { ...copyBody, copyVmk: "vmk2" } })
+    expect(failed.status).toBe(200)
+    expect((await readJson<{ copy: { ok: boolean; error: string } }>(failed))?.copy).toMatchObject({ ok: false, error: "vCenter unreachable" })
+  })
+
+  it("runs nothing for a vDC tenant, nor for an MSP outside its own clusters (404)", async () => {
+    try {
+      scope.tenant = "t1"
+      for (const infra of [{ kind: "iaas", vdcScope: {} }, { kind: "msp", connectionIds: new Set(["c1"]) }]) {
+        scope.infra = infra
+        const res = await callRoute(POST, { body: { ...warmBody, sourceConnectionId: "src", sourceVmId: "vm-14", copyVmk: "vmk2" } })
+        expect(res.status).toBe(404)
+      }
+      expect(mockWarm).not.toHaveBeenCalled()
+      expect(readIfaces).not.toHaveBeenCalled()
+    } finally {
+      scope.tenant = "default"
+      scope.infra = { kind: "provider" }
+    }
+  })
+
+  it("probes an adapter only for a caller who may view the source connection", async () => {
+    const { checkPermission } = await import("@/lib/rbac")
+    vi.mocked(checkPermission).mockImplementation(async (perm: string) => (perm === "connection.view" ? Response.json({ error: "denied" }, { status: 403 }) as any : null))
+    try {
+      const res = await callRoute(POST, { body: { ...copyBody, copyVmk: "vmk2" } })
+      expect(res.status).toBe(403)
+      expect(checkPermission).toHaveBeenCalledWith("connection.view", "connection", "src")
+      expect(readIfaces).not.toHaveBeenCalled()
+      expect(mockReach).not.toHaveBeenCalled()
+      // without an adapter the preflight does not need it
+      expect((await callRoute(POST, { body: warmBody })).status).toBe(200)
+    } finally {
+      vi.mocked(checkPermission).mockImplementation(async () => null)
+    }
+  })
+
+  it("reads the source adapters through the tenant-scoped client", async () => {
+    readIfaces.mockResolvedValueOnce(ifaces("esxi"))
+    mockReach.mockResolvedValueOnce({ address: "10.42.53.21", ports: { 902: true, 443: true }, ok: true })
+    await callRoute(POST, { body: { ...copyBody, copyVmk: "vmk2" } })
+    expect(readIfaces).toHaveBeenCalledWith({ session: true }, "src", "vm-14")
   })
 
   it("400s when targetConnectionId/targetNode are missing", async () => {
@@ -155,5 +268,72 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
     expect(res.status).toBe(200)
     expect(mockV2v).toHaveBeenCalled()
     expect(mockWarm).not.toHaveBeenCalled()
+  })
+})
+
+// #317 lot 2: the review step sends the disks of one VM to several storages,
+// and asks the free space of each against what the disks bound for it need.
+describe("POST /api/v1/migrations/preflight: storage-space action", () => {
+  const body = { action: "storage-space", targetConnectionId: "c1", targetNode: "pve1" }
+  const need = (storage: string, requiredBytes: number) => ({ storage, requiredBytes })
+
+  it("checks every storage against its own need and answers one verdict per entry, in order", async () => {
+    mockSpace.mockImplementation(async (_conn, _node, storage, requiredBytes) => ({ storage, type: "zfspool", availableBytes: 50, requiredBytes, sufficient: requiredBytes <= 40 }))
+    const res = await callRoute(POST, { body: { ...body, needs: [need("ZFS-Pool", 10), need("san-lvm", 0), need("slow", 45)] } })
+    expect(res.status).toBe(200)
+    expect(mockSpace).toHaveBeenCalledTimes(3)
+    expect(mockSpace).toHaveBeenCalledWith("c1", "pve1", "ZFS-Pool", 10)
+    expect(mockSpace).toHaveBeenCalledWith("c1", "pve1", "san-lvm", 0)
+    expect(await res.json()).toEqual({ spaces: [
+      { storage: "ZFS-Pool", type: "zfspool", availableBytes: 50, requiredBytes: 10, sufficient: true },
+      { storage: "san-lvm", type: "zfspool", availableBytes: 50, requiredBytes: 0, sufficient: true },
+      { storage: "slow", type: "zfspool", availableBytes: 50, requiredBytes: 45, sufficient: false },
+    ] })
+    // its own action: neither node preflight runs
+    expect(mockWarm).not.toHaveBeenCalled()
+    expect(mockV2v).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["no needs", {}],
+    ["an empty list", { needs: [] }],
+    ["more than 64 entries", { needs: Array.from({ length: 65 }, (_, i) => need(`s${i}`, 1)) }],
+    ["a storage name outside the PVE grammar", { needs: [need("pool; rm -rf /", 1)] }],
+    ["a negative size", { needs: [need("ZFS-Pool", -1)] }],
+    ["a size that is not a number", { needs: [{ storage: "ZFS-Pool", requiredBytes: "10" }] }],
+    ["a missing size", { needs: [{ storage: "ZFS-Pool" }] }],
+    ["an entry that is not an object", { needs: ["ZFS-Pool"] }],
+  ])("400s on %s and checks nothing", async (_label, extra) => {
+    const res = await callRoute(POST, { body: { ...body, ...extra } })
+    expect(res.status).toBe(400)
+    expect(mockSpace).not.toHaveBeenCalled()
+  })
+
+  it("applies the migrate right and the tenant scope of warm-check, before reading anything", async () => {
+    const { checkPermission } = await import("@/lib/rbac")
+    vi.mocked(checkPermission).mockImplementationOnce(async () => Response.json({ error: "denied" }, { status: 403 }) as any)
+    expect((await callRoute(POST, { body: { ...body, needs: [need("ZFS-Pool", 1)] } })).status).toBe(403)
+    expect(checkPermission).toHaveBeenCalledWith("vm.migrate")
+    try {
+      scope.tenant = "t1"
+      for (const infra of [{ kind: "iaas", vdcScope: {} }, { kind: "msp", connectionIds: new Set(["other"]) }]) {
+        scope.infra = infra
+        expect((await callRoute(POST, { body: { ...body, needs: [need("ZFS-Pool", 1)] } })).status).toBe(404)
+      }
+    } finally {
+      scope.tenant = "default"
+      scope.infra = { kind: "provider" }
+    }
+    expect(mockSpace).not.toHaveBeenCalled()
+  })
+})
+
+describe("POST /api/v1/migrations/preflight: install-virt-v2v-backport action (#1173)", () => {
+  it("installs the Windows Server 2025 backport on the node and answers its result, without running a preflight", async () => {
+    const res = await callRoute(POST, { body: { action: "install-virt-v2v-backport", targetConnectionId: "c1", targetNode: "pve3" } })
+    expect(res.status).toBe(200)
+    expect(vi.mocked(installVirtV2vBackport)).toHaveBeenCalledWith("c1", "pve3")
+    expect(await res.json()).toEqual({ success: true, output: "virt-v2v 2.6.0-1+deb13u1~proxcenter1 installed (Windows Server 2025 support)" })
+    expect(mockV2v).not.toHaveBeenCalled()
   })
 })

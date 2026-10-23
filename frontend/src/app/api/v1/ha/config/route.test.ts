@@ -2,13 +2,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 import { callRoute, readJson } from '@/__tests__/setup/route-test'
 
-const checkPermissionMock = vi.fn<(...args: any[]) => Promise<Response | null>>()
+const requireProviderAdminMock = vi.fn<(...args: any[]) => Promise<Response | null>>()
 const requireFeatureMock = vi.fn<(...args: any[]) => Promise<Response | null>>()
 
 vi.mock('@/lib/rbac', () => ({
-  checkPermission: checkPermissionMock,
   PERMISSIONS: { ADMIN_SETTINGS: 'admin.settings' },
 }))
+
+// Provider-only route: requireProviderAdmin stands for the tenant gate AND
+// admin.settings, so one mock covers both.
+vi.mock('@/lib/tenant/providerGuard', () => ({ requireProviderAdmin: requireProviderAdminMock }))
 
 vi.mock('@/lib/auth/requireEnterprise', () => ({
   requireFeature: requireFeatureMock,
@@ -18,13 +21,19 @@ vi.mock('@/lib/orchestrator/headers', () => ({
   orchestratorHeaders: (extra: Record<string, string> = {}) => ({ 'X-API-Key': 'test', ...extra }),
 }))
 
+// PUT is wrapped by withAudit() (#1105); the real audit() would reach Prisma
+// and the syslog forwarder.
+const auditMock = vi.fn()
+vi.mock('@/lib/audit', () => ({ audit: auditMock }))
+
 const fetchMock = vi.fn()
 vi.stubGlobal('fetch', fetchMock)
 
 beforeEach(() => {
   vi.clearAllMocks()
-  checkPermissionMock.mockResolvedValue(null)
+  requireProviderAdminMock.mockResolvedValue(null)
   requireFeatureMock.mockResolvedValue(null)
+  auditMock.mockResolvedValue('audit-id')
 })
 
 describe('GET /api/v1/ha/config', () => {
@@ -52,9 +61,9 @@ describe('GET /api/v1/ha/config', () => {
     expect(body).toEqual(mockConfig)
   })
 
-  it('returns 403 when permission denied', async () => {
+  it('returns 403 when the provider guard refuses (customer tenant admin)', async () => {
     const { NextResponse } = await import('next/server')
-    checkPermissionMock.mockResolvedValue(
+    requireProviderAdminMock.mockResolvedValue(
       NextResponse.json({ error: 'Permission denied' }, { status: 403 })
     )
 
@@ -84,7 +93,7 @@ describe('GET /api/v1/ha/config', () => {
     await callRoute(GET as any)
 
     expect(requireFeatureMock).not.toHaveBeenCalled()
-    expect(checkPermissionMock).toHaveBeenCalled()
+    expect(requireProviderAdminMock).toHaveBeenCalledWith('admin.settings')
   })
 })
 
@@ -120,6 +129,12 @@ describe('PUT /api/v1/ha/config', () => {
       expect.stringContaining('/api/v1/ha/config'),
       expect.objectContaining({ method: 'PUT' })
     )
+    // The safety-net row: the route itself never audits.
+    expect(auditMock).toHaveBeenCalledTimes(1)
+    expect(auditMock.mock.calls[0][0]).toMatchObject({
+      category: 'system', action: 'update', resourceType: 'config', status: 'success',
+      details: expect.objectContaining({ method: 'PUT', httpStatus: 200 }),
+    })
   })
 
   it('rejects an unreadable body with 400 instead of blaming the orchestrator', async () => {
@@ -141,5 +156,7 @@ describe('PUT /api/v1/ha/config', () => {
     const res = await callRoute(PUT as any, { body: {}, method: 'PUT' })
 
     expect(res.status).toBe(400)
+    expect(auditMock).toHaveBeenCalledTimes(1)
+    expect(auditMock.mock.calls[0][0]).toMatchObject({ category: 'system', action: 'update', status: 'failure', details: expect.objectContaining({ httpStatus: 400 }) })
   })
 })

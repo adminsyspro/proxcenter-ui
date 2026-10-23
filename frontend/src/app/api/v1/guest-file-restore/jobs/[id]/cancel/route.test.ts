@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// The API token guard is covered by routeGuard.test.ts and writeContract.test.ts:
+// pass-through so this file keeps testing the handler, as for a session caller.
+vi.mock('@/lib/api-tokens/routeGuard', () => ({
+  withPublicApiGuard: (_entryId: string, handler: any) => handler,
+}))
+
 import { callRoute, readJson } from '@/__tests__/setup/route-test'
 
 const { userGuardMock, findUniqueMock, updateMock, cancelMock, checkPermissionMock } = vi.hoisted(() => ({
@@ -75,5 +81,15 @@ describe('POST /api/v1/guest-file-restore/jobs/[id]/cancel', () => {
     checkPermissionMock.mockResolvedValue(new Response(null, { status: 403 }))
     expect((await callRoute(POST, { params: { id: 'job1' }, method: 'POST' })).status).toBe(403)
     expect(cancelMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/v1/guest-file-restore/jobs/[id]/cancel server error', () => {
+  it('answers "Server error" when the lookup throws without a message', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    findUniqueMock.mockRejectedValue({})
+    const res = await callRoute(POST, { params: { id: 'job1' }, method: 'POST' })
+    expect(res.status).toBe(500)
+    expect(((await readJson(res)) as any).error).toBe('Server error')
   })
 })

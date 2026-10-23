@@ -6,8 +6,10 @@ import { getVdcById, updateVdc, deleteVdc } from "@/lib/vdc"
 import { mapCreateVdcError } from "@/lib/vdc/httpErrors"
 import { audit } from "@/lib/audit"
 import { requireProviderTenant } from "@/lib/tenant"
+import { normalizeIdList } from "@/lib/templates/catalogGrants"
 import { listBindingsForVdc } from "@/lib/db/vdcPbsBindings"
 import { unbindFromVdc } from "@/lib/vdc/pbsOrchestrator"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
@@ -38,7 +40,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
 }
 
 // PUT /api/v1/admin/vdcs/[id] — update vDC
-export async function PUT(req: Request, ctx: RouteContext) {
+async function handlePut(req: Request, ctx: RouteContext) {
   try {
     const params = await Promise.resolve(ctx.params)
     const id = (params as any)?.id
@@ -68,8 +70,13 @@ export async function PUT(req: Request, ctx: RouteContext) {
       vlanPools: body.vlanPools,
       storagePolicies: body.storagePolicies,
       computePolicy: body.computePolicy,
+      allowBlankVms: typeof body.allowBlankVms === 'boolean' ? body.allowBlankVms : undefined,
       isoLibraries: Array.isArray(body.isoLibraries) ? body.isoLibraries : undefined,
+      catalogGrants: body.catalogGrants && typeof body.catalogGrants === 'object'
+        ? { imageIds: normalizeIdList(body.catalogGrants.imageIds), blueprintIds: normalizeIdList(body.catalogGrants.blueprintIds) }
+        : undefined,
       transport: body.transport && typeof body.transport === 'object' ? body.transport : undefined,
+      edgeModel: typeof body.edgeModel === 'string' ? body.edgeModel : undefined,
       quota: body.quota,
     })
 
@@ -101,7 +108,7 @@ export async function PUT(req: Request, ctx: RouteContext) {
 }
 
 // DELETE /api/v1/admin/vdcs/[id] — delete vDC
-export async function DELETE(_req: Request, ctx: RouteContext) {
+async function handleDelete(_req: Request, ctx: RouteContext) {
   try {
     const params = await Promise.resolve(ctx.params)
     const id = (params as any)?.id
@@ -160,3 +167,6 @@ export async function DELETE(_req: Request, ctx: RouteContext) {
     return NextResponse.json({ error: msg }, { status: 500 })
   }
 }
+
+export const PUT = withAudit({ category: "admin", resourceType: "vdc", resourceParam: "id" }, handlePut)
+export const DELETE = withAudit({ category: "admin", resourceType: "vdc", resourceParam: "id" }, handleDelete)

@@ -5,6 +5,8 @@
 import type { EsxiVmConfig, EsxiDiskInfo } from "@/lib/vmware/soap"
 import { vmwareToolsState } from "@/lib/vmware/soap"
 import { MIGRATION_CPU_TYPE_DEFAULT } from "./cpu-type"
+import { applyHardwareOverrides, buildNetValue, resolveNicTarget, type MigrationDiskBus, type MigrationTargetOverrides } from "./target-overrides"
+import { tpmstate0Param } from "./vtpm"
 
 export interface PveVmCreateParams {
   vmid: number
@@ -23,10 +25,28 @@ export interface PveVmCreateParams {
   /** Target slot of every source disk, in source listing order (`ide2`, `sata0`, `scsi1`…), see planDiskSlots. */
   diskSlots: string[]
   agent: string
-  // Network
-  net0: string
+  /**
+   * One entry per target NIC, `net0` to `netN`, in source NIC order (#317).
+   * Every source NIC is emitted: a guest with two adapters gets two.
+   */
+  nets: Record<string, string>
   // EFI disk (only if firmware=efi)
   efidisk0?: string
+  /** Empty TPM 2.0 state, only when the source has a vTPM (roadmap#1). */
+  tpmstate0?: string
+}
+
+/** What the warm engine decides at cutover rather than at creation (#1000). */
+export interface MapperOptions {
+  /** The guest went through virt-v2v-in-place: it boots from VirtIO SCSI and drives VirtIO NICs. */
+  guestConverted?: boolean
+  /** Forced bus per disk, in the order of `esxiConfig.disks` (the review step's Bus column). */
+  buses?: (MigrationDiskBus | undefined)[]
+}
+
+/** `efidisk0` value: the Proxmox default enrols the Microsoft Secure Boot keys, false leaves the store empty. */
+export function efiDiskValue(storage: string, preEnrolledKeys?: boolean): string {
+  return `${storage}:1,efitype=4m,pre-enrolled-keys=${preEnrolledKeys === false ? 0 : 1}`
 }
 
 /** Map ESXi guest ID / guest full name to Proxmox ostype */
@@ -74,8 +94,9 @@ function idePosition(d: Pick<EsxiDiskInfo, "controllerKey" | "unitNumber">): num
   return controller * 2 + d.unitNumber
 }
 
-function busOf(d: Pick<EsxiDiskInfo, "controllerType">): "ide" | "sata" | "scsi" {
+function busOf(d: Pick<EsxiDiskInfo, "controllerType">, sataAsScsi = false): "ide" | "sata" | "scsi" {
   const t = (d.controllerType || "").toLowerCase()
+  if (t === "sata" && sataAsScsi) return "scsi"
   return t === "ide" || t === "sata" ? t : "scsi"
 }
 
@@ -91,15 +112,26 @@ function busOf(d: Pick<EsxiDiskInfo, "controllerType">): "ide" | "sata" | "scsi"
  * - a disk on a SATA controller stays on SATA (six slots on Proxmox, the
  *   overflow goes to SCSI);
  * - a disk on a SCSI controller follows the #653 rule: the boot disk of a
- *   Windows or UEFI guest goes to `sata0`, everything else to `scsiN`.
+ *   Windows or UEFI guest goes to `sata0`, everything else to `scsiN`;
+ *   `dataOnSata` (a Windows without the VirtIO drivers, #1173) sends the data
+ *   disks to SATA as well, AHCI being inbox: on VirtIO SCSI Windows sees none
+ *   of them until the drivers are installed. Past the sixth SATA slot they go
+ *   to SCSI.
  * A slot is never handed out twice, and the boot disk claims first: a Windows
  * SCSI boot disk on `sata0` pushes a SATA data disk to `sata1`. A disk whose
  * exact position is unknown, or already taken, gets the next free slot of its
  * bus, in listing order.
+ *
+ * `buses` carries the operator's choice per disk (#1000, review step): a disk
+ * forced to SCSI or SATA goes there whatever its source bus, the boot disk
+ * claiming slot 0 of that bus; "auto" or absent keeps the rule above.
+ * `sataAsScsi` (a guest converted at cutover, #1000) moves the SATA source
+ * disks to SCSI too: the guest now carries the VirtIO SCSI driver. IDE disks
+ * keep their bus, the closed appliances they belong to are not converted.
  */
 export function planDiskSlots(
   disks: Pick<EsxiDiskInfo, "controllerType" | "controllerKey" | "unitNumber">[],
-  opts: { bootOnSata: boolean },
+  opts: { bootOnSata: boolean; buses?: (MigrationDiskBus | undefined)[]; sataAsScsi?: boolean; dataOnSata?: boolean },
 ): string[] {
   const taken = new Set<string>()
   const claim = (bus: "ide" | "sata" | "scsi", preferred?: number): string | undefined => {
@@ -120,10 +152,21 @@ export function planDiskSlots(
   }
 
   const slots: (string | undefined)[] = disks.map(() => undefined)
+  const forced = (i: number): "scsi" | "sata" | undefined => {
+    const b = opts.buses?.[i]
+    return b === "scsi" || b === "sata" ? b : undefined
+  }
+  // Pass 0, the operator's forced buses: the boot disk takes slot 0 of its
+  // bus, so it claims before anything else does.
+  disks.forEach((_, i) => {
+    const bus = forced(i)
+    if (bus && i === 0) slots[i] = exact(bus, 0)
+  })
   // Pass 1, exact positions: the boot disk of a Windows/UEFI SCSI guest takes
   // sata0, IDE and SATA disks take their source position when it is free.
   disks.forEach((d, i) => {
-    const bus = busOf(d)
+    if (slots[i] || forced(i)) return
+    const bus = busOf(d, opts.sataAsScsi)
     if (bus === "ide") {
       const pos = idePosition(d)
       if (pos !== undefined) slots[i] = exact("ide", pos)
@@ -138,7 +181,7 @@ export function planDiskSlots(
   // data disks therefore keep their historical `scsiN`).
   disks.forEach((d, i) => {
     if (slots[i]) return
-    const bus = busOf(d)
+    const bus = forced(i) ?? (opts.dataOnSata && busOf(d) === "scsi" ? "sata" : busOf(d, opts.sataAsScsi))
     slots[i] = (bus === "scsi" ? undefined : claim(bus)) ?? claim("scsi", i) ?? `scsi${i}`
   })
   return slots as string[]
@@ -155,7 +198,12 @@ function bootSlotOf(slots: string[], fallback: string): string {
 }
 
 /**
- * Generate Proxmox VM creation parameters from ESXi VM config
+ * Generate Proxmox VM creation parameters from ESXi VM config.
+ *
+ * `overrides` (#317) carries what the operator changed in the review step:
+ * hardware (cores, sockets, memory) applied on top of the source values, and
+ * a target bridge, VLAN tag and model per source NIC. A NIC without a mapping
+ * lands on `networkBridge` with `vlanTag`, as every NIC did before.
  */
 export function mapEsxiToPveConfig(
   esxiConfig: EsxiVmConfig,
@@ -164,9 +212,15 @@ export function mapEsxiToPveConfig(
   networkBridge: string = "vmbr0",
   vlanTag?: number,
   cpuType: string = MIGRATION_CPU_TYPE_DEFAULT,
+  overrides?: MigrationTargetOverrides,
+  opts: MapperOptions = {},
 ): PveVmCreateParams {
   const isEfi = esxiConfig.firmware === "efi"
   const isWin = isWindowsVm(esxiConfig)
+  // A guest converted at cutover (#1000) carries the VirtIO drivers in its
+  // initramfs or its driver store: nothing forces its boot disk onto SATA or
+  // its Windows NICs onto e1000 any more.
+  const needsInboxDrivers = !opts.guestConverted
 
   // virtio-scsi for every guest: data disks appear as soon as VirtIO drivers are
   // installed. The boot disk cannot rely on that (a raw byte copy never has a
@@ -175,12 +229,13 @@ export function mapEsxiToPveConfig(
   // every modern Windows with INACCESSIBLE_BOOT_DEVICE: no inbox LSI driver
   // since the XP era (#653).
   const scsihw = "virtio-scsi-single"
-  const nicModel = isWin ? "e1000" : mapNicModel(esxiConfig.nics[0]?.type || "Vmxnet3")
   // Boot disk bus: SATA when the firmware is OVMF (existing rule — OVMF cannot
-  // enumerate an LSI controller) or the guest is Windows (#653). Data disks
-  // stay on SCSI. IDE and SATA source disks keep their bus, see planDiskSlots.
-  const diskSlots = planDiskSlots(esxiConfig.disks, { bootOnSata: isEfi || isWin })
-  const bootDiskSlot = bootSlotOf(diskSlots, isEfi || isWin ? "sata0" : "scsi0")
+  // enumerate an LSI controller) or the guest is Windows (#653). A Windows
+  // keeps its data disks on SATA too (#1173), other guests on SCSI. IDE and
+  // SATA source disks keep their bus, see planDiskSlots.
+  const bootOnSata = needsInboxDrivers && (isEfi || isWin)
+  const diskSlots = planDiskSlots(esxiConfig.disks, { bootOnSata, buses: opts.buses, sataAsScsi: opts.guestConverted, dataOnSata: needsInboxDrivers && isWin })
+  const bootDiskSlot = bootSlotOf(diskSlots, bootOnSata ? "sata0" : "scsi0")
   // q35 has no legacy IDE controller: Proxmox hangs its `ideN` off the ICH9 AHCI,
   // where only one unit per port exists (ide1 and ide3 cannot even be created)
   // and a guest built for PIIX IDE finds no disk. Any IDE slot means i440fx.
@@ -190,24 +245,35 @@ export function mapEsxiToPveConfig(
   // shutdown wait for an agent that will never answer.
   const agent = vmwareToolsState(esxiConfig) === "not-installed" ? "0" : "1"
 
-  const tagSuffix =
-    typeof vlanTag === "number" && Number.isInteger(vlanTag) && vlanTag >= 1 && vlanTag <= 4094
-      ? `,tag=${vlanTag}`
-      : ""
+  // One target NIC per source NIC, in source order (#317): `configMapper` used
+  // to emit `net0` from `nics[0]` only and silently dropped every other
+  // adapter. The source MAC is preserved so the guest keeps its network
+  // identity: without it Proxmox assigns a fresh MAC, the guest (notably
+  // Windows) sees a brand new adapter and its IP is stranded on the old
+  // "ghost" NIC. Only a well-formed unicast MAC is set; the target boots after
+  // the source is powered off (warm cutover / direct-ESXi power-off), so there
+  // is no MAC collision. A Windows guest gets e1000 (inbox driver) unless the
+  // operator picked a model; a source without any adapter still gets one
+  // default NIC on the default bridge, as before.
+  const defaultNicModel = (sourceType: string | undefined): string => {
+    if (opts.guestConverted) return "virtio"
+    return isWin ? "e1000" : mapNicModel(sourceType || "Vmxnet3")
+  }
+  const nets: Record<string, string> = {}
+  esxiConfig.nics.forEach((nic, i) => {
+    const target = resolveNicTarget(i, overrides?.nics, { bridge: networkBridge, vlanTag })
+    // A converted guest has the VirtIO network driver (netkvm on Windows), so
+    // every NIC the operator left on "auto" becomes VirtIO, an E1000 source
+    // adapter included.
+    const model = target.model ?? defaultNicModel(nic.type)
+    nets[`net${i}`] = buildNetValue(model, target.bridge, nic.macAddress, target.vlanTag)
+  })
+  if (esxiConfig.nics.length === 0) {
+    const target = resolveNicTarget(0, overrides?.nics, { bridge: networkBridge, vlanTag })
+    nets.net0 = buildNetValue(target.model ?? (isWin && needsInboxDrivers ? "e1000" : "virtio"), target.bridge, undefined, target.vlanTag)
+  }
 
-  // Preserve the source NIC's MAC so the guest keeps its network identity.
-  // Without this Proxmox assigns a fresh MAC, the guest (notably Windows) sees
-  // a brand new adapter and its IP is stranded on the old "ghost" NIC. The
-  // cold/virt-v2v path already does this (see v2vConfigMapper). Only set a
-  // well-formed unicast MAC; the target boots after the source is powered off
-  // (warm cutover / direct-ESXi power-off), so there is no MAC collision.
-  const sourceMac = esxiConfig.nics[0]?.macAddress
-  const macSuffix =
-    sourceMac && /^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/.test(sourceMac)
-      ? `,macaddr=${sourceMac}`
-      : ""
-
-  const params: PveVmCreateParams = {
+  const params: PveVmCreateParams = applyHardwareOverrides({
     vmid: targetVmid,
     name: esxiConfig.name.replace(/[^a-zA-Z0-9-]/g, "-").replace(/^-+|(?<!-)-+$/g, '').substring(0, 63) || 'vm',
     ostype: mapOsType(esxiConfig.guestId, esxiConfig.guestOS),
@@ -222,17 +288,56 @@ export function mapEsxiToPveConfig(
     bootDiskSlot,
     diskSlots,
     agent,
-    net0: `${nicModel},bridge=${networkBridge}${macSuffix}${tagSuffix}`,
-  }
+    nets,
+  }, overrides?.hardware)
 
   if (isEfi) {
     // pre-enrolled-keys=1 mirrors the Proxmox GUI default for UEFI VMs:
     // OVMF ships with the standard Microsoft Secure Boot keys (PK, KEK,
     // db, dbx) so Windows (and signed Linux shim bootloaders) pass
     // Secure Boot verification after migration. Using =0 caused silent
-    // boot failures when the source VM had Secure Boot enabled.
-    params.efidisk0 = `${targetStorage}:1,efitype=4m,pre-enrolled-keys=1`
+    // boot failures when the source VM had Secure Boot enabled. The operator
+    // can still turn the keys off (#1000): a guest whose shim the current
+    // revocation list rejects (CentOS 8) only boots with Secure Boot off.
+    params.efidisk0 = efiDiskValue(targetStorage, overrides?.hardware?.efiPreEnrolledKeys)
+  }
+  // A source with a virtual TPM keeps a TPM device on the target: an empty
+  // TPM 2.0 state (the vSphere one is encrypted and never copied, roadmap#1).
+  // Windows 11 / Server 2022 refuse to boot without one once installed with it.
+  if (esxiConfig.hasVtpm) {
+    params.tpmstate0 = tpmstate0Param(targetStorage)
   }
 
   return params
+}
+
+/** The devices a guest without the VirtIO drivers cannot use (#1173): its VirtIO SCSI disk slots and VirtIO NICs. */
+export function virtioDevices(p: Pick<PveVmCreateParams, "diskSlots" | "nets">): string[] {
+  const nics = Object.entries(p.nets).filter(([, v]) => v.startsWith("virtio,")).map(([k]) => k)
+  return [...p.diskSlots.filter(s => s.startsWith("scsi")), ...nics]
+}
+
+/**
+ * The review step's choices without those that need the VirtIO drivers
+ * (#1173): a disk forced to SCSI and a NIC forced to VirtIO fall back to the
+ * mapper's rule. They were picked for a guest the cutover converts; a Windows
+ * the conversion left without the drivers sees neither.
+ */
+export function withoutVirtioChoices(
+  overrides: MigrationTargetOverrides,
+  buses: (MigrationDiskBus | undefined)[],
+): { overrides: MigrationTargetOverrides; buses: (MigrationDiskBus | undefined)[] } {
+  return {
+    overrides: { ...overrides, ...(overrides.nics && { nics: overrides.nics.map(n => n.model === "virtio" ? { ...n, model: undefined } : n) }) },
+    buses: buses.map(b => b === "scsi" ? undefined : b),
+  }
+}
+
+/** "Disk 2 scsi1 → sata1, net0 virtio → e1000": the disks that changed bus and the NICs that changed model between two plans of the same guest. */
+export function describeHardwareChanges(from: Pick<PveVmCreateParams, "diskSlots" | "nets">, to: Pick<PveVmCreateParams, "diskSlots" | "nets">): string[] {
+  const bus = (slot: string | undefined) => (slot || "").replace(/\d+$/, "")
+  const disks = from.diskSlots.flatMap((s, i) => to.diskSlots[i] && bus(to.diskSlots[i]) !== bus(s) ? [`Disk ${i + 1} ${s} → ${to.diskSlots[i]}`] : [])
+  const model = (v: string | undefined) => (v || "").split(",")[0]
+  const nics = Object.keys(from.nets).flatMap(k => model(to.nets[k]) && model(to.nets[k]) !== model(from.nets[k]) ? [`${k} ${model(from.nets[k])} → ${model(to.nets[k])}`] : [])
+  return [...disks, ...nics]
 }

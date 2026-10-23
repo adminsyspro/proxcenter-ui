@@ -1,5 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+// The API token guard is covered by routeGuard.test.ts and writeContract.test.ts:
+// pass-through so this file keeps testing the handler, as for a session caller.
+// The vDC guest guard (lib/vdc/guestGuard.ts) has its own tests: pass-through
+// here, as for a provider session.
+vi.mock('@/lib/vdc/guestGuard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/vdc/guestGuard')>()),
+  guardSessionGuest: async () => null,
+}))
+vi.mock('@/lib/api-tokens/routeGuard', () => ({
+  withPublicApiGuard: (_entryId: string, handler: any) => handler,
+}))
+
 import { callRoute, readJson } from '@/__tests__/setup/route-test'
 
 vi.mock('@/lib/connections/getConnection', () => ({
@@ -128,8 +140,10 @@ describe('DELETE /api/v1/connections/[id]/guests/[type]/[node]/[vmid]', () => {
     )
 
     expect(releaseAllocationsForVmMock).toHaveBeenCalledWith(CONN_ID, 101)
+    // The destroy task is journaled: a vDC tenant session follows it by this
+    // line once the guest, and its vDC scope, are gone (task status route).
     expect(auditMock).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'delete', resourceId: VMID })
+      expect.objectContaining({ action: 'delete', resourceId: VMID, details: expect.objectContaining({ upid: 'UPID:delete:task' }) })
     )
   })
 

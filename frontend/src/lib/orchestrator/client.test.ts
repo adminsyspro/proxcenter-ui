@@ -8,6 +8,10 @@ vi.mock('@/lib/tenant', () => ({
   DEFAULT_TENANT_ID,
 }))
 
+const getPrincipalMock = vi.fn<() => Promise<any>>()
+
+vi.mock('@/lib/auth/principal', () => ({ getPrincipal: getPrincipalMock }))
+
 function jsonResponse(body: unknown, init: Partial<{ ok: boolean; status: number }> = {}) {
   return {
     ok: init.ok ?? true,
@@ -33,6 +37,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
   getCurrentTenantIdMock.mockReset()
   getCurrentTenantIdMock.mockResolvedValue(null)
+  getPrincipalMock.mockReset()
+  getPrincipalMock.mockResolvedValue({ ok: true })
 })
 
 afterEach(() => {
@@ -68,6 +74,26 @@ describe('orchestratorFetch', () => {
     expect(init.body).toBe(JSON.stringify({ name: 'pin-db' }))
   })
 
+  it('names the caller in the actor headers, and omits them outside a request (#1105)', async () => {
+    getPrincipalMock.mockResolvedValueOnce({
+      ok: true,
+      principal: { kind: 'session', userId: 'u1', userEmail: 'alice@example.org', tenantId: 'default', connectionIds: null },
+    })
+    fetchMock.mockResolvedValue(jsonResponse({}))
+
+    const { orchestratorFetch } = await import('./client')
+    await orchestratorFetch('/drs/recommendations/r1/execute', { method: 'POST' })
+
+    expect(fetchMock.mock.calls[0][1].headers['X-ProxCenter-Actor-Id']).toBe('u1')
+    expect(fetchMock.mock.calls[0][1].headers['X-ProxCenter-Actor-Email']).toBe('alice@example.org')
+
+    getPrincipalMock.mockRejectedValueOnce(new Error('headers() was called outside a request scope'))
+    await orchestratorFetch('/drs/status')
+
+    expect(fetchMock.mock.calls[1][1].headers).not.toHaveProperty('X-ProxCenter-Actor-Id')
+    expect(fetchMock.mock.calls[1][1].headers).not.toHaveProperty('X-ProxCenter-Actor-Email')
+  })
+
   it('forwards the tenant header when the current tenant is not the default', async () => {
     getCurrentTenantIdMock.mockResolvedValueOnce('tenant-42')
     fetchMock.mockResolvedValueOnce(jsonResponse({}))
@@ -100,6 +126,17 @@ describe('orchestratorFetch', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [, init] = fetchMock.mock.calls[0]
     expect(init.headers['X-Tenant-ID']).toBeUndefined()
+  })
+
+  it('propagates TenantAccessError without issuing a provider-mode request', async () => {
+    const denied = new Error('Tenant not available for this session')
+    denied.name = 'TenantAccessError'
+    getCurrentTenantIdMock.mockRejectedValueOnce(denied)
+
+    const { orchestratorFetch } = await import('./client')
+
+    await expect(orchestratorFetch('/health')).rejects.toBe(denied)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('raises Error with status and body when the response is not ok', async () => {
@@ -516,5 +553,65 @@ describe('Emergency DR calls of the orchestrator client', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('http://localhost:8080/api/v1/replication/emergency/stop-vm')
     expect(JSON.parse(init.body).resume_replication).toBe(false)
+  })
+})
+
+describe('per-guest Site Recovery calls (ui#943)', () => {
+  it('posts each guest action to its own route and reads the execution log after a cursor', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}))
+    const { getOrchestratorClient } = await import('./client')
+    const client = getOrchestratorClient()
+
+    await client.guestFailover('plan-1', 9943, { restore_point: 'mirror-1' })
+    await client.guestFailback('plan-1', 9943)
+    await client.guestFailbackCutover('plan-1', 9943)
+    await client.guestFailbackCancel('plan-1', 9943)
+    await client.getExecutionEvents('exec-1')
+    await client.getExecutionEvents('exec-1', 12)
+
+    const urls = fetchMock.mock.calls.map(c => String(c[0]))
+    expect(urls[0]).toContain('/replication/plans/plan-1/guests/9943/failover')
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ restore_point: 'mirror-1' })
+    expect(urls[1]).toContain('/replication/plans/plan-1/guests/9943/failback')
+    expect(urls[2]).toContain('/replication/plans/plan-1/guests/9943/failback-cutover')
+    expect(urls[3]).toContain('/replication/plans/plan-1/guests/9943/failback-cancel')
+    expect(urls[4]).toMatch(/\/replication\/executions\/exec-1\/events$/)
+    expect(urls[5]).toMatch(/\/replication\/executions\/exec-1\/events\?after=12$/)
+  })
+})
+
+describe('restore drill schedules (roadmap#35)', () => {
+  it('reads a 204 as no content instead of failing on an empty body', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 204, json: async () => { throw new SyntaxError('Unexpected end of JSON input') }, text: async () => '' })
+    const { getOrchestratorClient } = await import('./client')
+    const res = await getOrchestratorClient().deleteRestoreDrillSchedule('s/1')
+    expect(res.data).toBeUndefined()
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('http://localhost:8080/api/v1/restore-drills/schedules/s%2F1')
+    expect(init.method).toBe('DELETE')
+  })
+
+  it('maps every schedule call to its orchestrator route', async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({}))
+    const { getOrchestratorClient } = await import('./client')
+    const c = getOrchestratorClient()
+    const input = { name: 'n' } as any
+    await c.listRestoreDrills(50, 100, 'sched-1')
+    await c.listRestoreDrills()
+    await c.listRestoreDrillSchedules(20, 40)
+    await c.createRestoreDrillSchedule(input)
+    await c.getRestoreDrillSchedule('s1')
+    await c.updateRestoreDrillSchedule('s1', input)
+    await c.runRestoreDrillSchedule('s1')
+    const seen = fetchMock.mock.calls.map(([url, init]: any) => `${init.method} ${String(url).replace('http://localhost:8080/api/v1', '')}`)
+    expect(seen).toEqual([
+      'GET /restore-drills?limit=50&offset=100&schedule_id=sched-1',
+      'GET /restore-drills?limit=20&offset=0',
+      'GET /restore-drills/schedules?limit=20&offset=40',
+      'POST /restore-drills/schedules',
+      'GET /restore-drills/schedules/s1',
+      'PUT /restore-drills/schedules/s1',
+      'POST /restore-drills/schedules/s1/run',
+    ])
   })
 })

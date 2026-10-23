@@ -4,11 +4,15 @@ import { NextResponse } from "next/server"
 import {
   normalizeGroupGrantMapping,
   normalizeMappingStrategy,
+  protectedRoleTargets,
   type GroupGrant,
 } from "@/lib/auth/groupMapping"
+import { checkProxyUrl, environmentProxyDisplay } from "@/lib/auth/oidcProxy"
 import { prisma } from "@/lib/db/prisma"
 import { encryptSecret } from "@/lib/crypto/secret"
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { getRBACContext, PERMISSIONS } from "@/lib/rbac"
+import { requireProviderAdmin } from "@/lib/tenant/providerGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
@@ -36,7 +40,9 @@ function appOrigin(req: Request): string {
 // GET /api/v1/auth/oidc — fetch the singleton OIDC config
 export async function GET(req: Request) {
   try {
-    const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS)
+    // The row is platform-wide (id "default") and the answer lists every
+    // tenant and vDC: provider tenant only, not just admin.settings.
+    const denied = await requireProviderAdmin(PERMISSIONS.ADMIN_SETTINGS)
     if (denied) return denied
 
     const config = await prisma.oidcConfig.findUnique({ where: { id: "default" } })
@@ -63,6 +69,11 @@ export async function GET(req: Request) {
           group_role_mapping: "[]",
           group_mapping_strategy: "first_match",
           hasClientSecret: false,
+          proxy_url: "",
+          proxy_username: "",
+          proxy_bypass: "",
+          hasProxyPassword: false,
+          env_proxy: environmentProxyDisplay(),
           tenants: await listMappingTenants(),
           vdcs: await listMappingVdcs(),
           app_origin: appOrigin(req),
@@ -97,6 +108,13 @@ export async function GET(req: Request) {
         group_role_mapping: groupRoleMappingStr,
         group_mapping_strategy: normalizeMappingStrategy(config.groupMappingStrategy),
         hasClientSecret: !!config.clientSecretEnc,
+        proxy_url: config.proxyUrl || "",
+        proxy_username: config.proxyUsername || "",
+        proxy_bypass: config.proxyBypass || "",
+        hasProxyPassword: !!config.proxyPasswordEnc,
+        // Shown as the fallback when the proxy field is left empty, without
+        // the credentials HTTPS_PROXY may carry.
+        env_proxy: environmentProxyDisplay(),
         tenants: await listMappingTenants(),
         vdcs: await listMappingVdcs(),
         app_origin: appOrigin(req),
@@ -187,9 +205,9 @@ async function validateGrantTargets(grants: readonly GroupGrant[]): Promise<stri
 }
 
 // PUT /api/v1/auth/oidc — save the singleton OIDC config (insert or update)
-export async function PUT(req: Request) {
+async function handlePut(req: Request) {
   try {
-    const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS)
+    const denied = await requireProviderAdmin(PERMISSIONS.ADMIN_SETTINGS)
     if (denied) return denied
 
     const body = await req.json()
@@ -213,6 +231,10 @@ export async function PUT(req: Request) {
       force_sso_redirect,
       group_role_mapping,
       group_mapping_strategy,
+      proxy_url,
+      proxy_username,
+      proxy_password,
+      proxy_bypass,
     } = body
 
     if (enabled) {
@@ -232,10 +254,37 @@ export async function PUT(req: Request) {
     const persistForceSsoRedirect = enabled ? !!force_sso_redirect : false
 
     const grants = normalizeGroupGrantMapping(group_role_mapping)
+
+    // Same rule as POST /rbac/assignments: only a super admin hands out the
+    // wildcard roles. Through SSO the grant lands on whoever the IdP sends
+    // next, so a provider admin saving such a mapping would mint super admins.
+    // Checked before the target lookup: who may save comes before what is saved.
+    const protectedRoles = protectedRoleTargets([default_role, ...grants.map(g => g.role)])
+    if (protectedRoles.length > 0) {
+      const ctx = await getRBACContext()
+      if (!ctx?.isAdmin) {
+        return NextResponse.json(
+          { error: `Only a super admin can set ${protectedRoles.join(", ")} as the SSO default role or a group mapping target` },
+          { status: 403 },
+        )
+      }
+    }
+
     const targetError = await validateGrantTargets(grants)
     if (targetError) {
       return NextResponse.json({ error: targetError }, { status: 400 })
     }
+
+    const rawProxyUrl = typeof proxy_url === "string" ? proxy_url.trim() : ""
+    let proxyUrl: string | null = null
+    if (rawProxyUrl) {
+      const checked = checkProxyUrl(rawProxyUrl)
+      if (checked.error) return NextResponse.json({ error: checked.error }, { status: 400 })
+      proxyUrl = checked.url
+    }
+    // Credentials only mean something with a proxy: clearing the URL clears them.
+    const proxyUsername = proxyUrl && typeof proxy_username === "string" && proxy_username.trim() ? proxy_username.trim() : null
+    const proxyBypass = typeof proxy_bypass === "string" && proxy_bypass.trim() ? proxy_bypass.trim() : null
 
     const now = new Date()
     const baseData = {
@@ -256,6 +305,9 @@ export async function PUT(req: Request) {
       forceSsoRedirect: persistForceSsoRedirect,
       groupRoleMapping: grants,
       groupMappingStrategy: normalizeMappingStrategy(group_mapping_strategy),
+      proxyUrl,
+      proxyUsername,
+      proxyBypass,
       updatedAt: now,
     }
 
@@ -274,6 +326,15 @@ export async function PUT(req: Request) {
       update.clientSecretEnc = enc
       create.clientSecretEnc = enc
     }
+    // Same keep-unless-retyped rule for the proxy password, dropped with the
+    // username it belongs to.
+    if (!proxyUsername) {
+      update.proxyPasswordEnc = null
+    } else if (proxy_password) {
+      const enc = encryptSecret(String(proxy_password))
+      update.proxyPasswordEnc = enc
+      create.proxyPasswordEnc = enc
+    }
 
     await prisma.oidcConfig.upsert({
       where: { id: "default" },
@@ -287,12 +348,14 @@ export async function PUT(req: Request) {
       category: "settings",
       resourceType: "oidc_config",
       resourceId: "default",
-      resourceName: "Configuration OIDC/SSO",
+      resourceName: "OIDC/SSO configuration",
       details: {
         enabled,
         issuer_url: issuer_url || null,
         client_id: client_id || null,
         clientSecretChanged: !!client_secret,
+        proxy_url: proxyUrl,
+        proxyPasswordChanged: !!(proxyUsername && proxy_password),
       },
       status: "success",
     })
@@ -303,3 +366,5 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: error?.message || "Server error" }, { status: 500 })
   }
 }
+
+export const PUT = withAudit({ category: "settings", resourceType: "oidc" }, handlePut)

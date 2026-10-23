@@ -1,6 +1,8 @@
+import { sumMigrationStats } from '@/lib/migration/migration-stats'
 import { QEMU_NIC_MODELS } from '@/lib/rbac/nicPermissions'
 import { parseMemoryProperty } from '@/lib/proxmox/memoryProperty'
 import type { RrdRangeMeta, RrdWindow } from '@/lib/metrics/rrdRange'
+import { RRD_BATCH_MAX_PATHS } from '@/lib/metrics/rrdBatchLimit'
 
 import type { InventorySelection, DetailsPayload, SeriesPoint, RrdTimeframe, Status } from './types'
 
@@ -445,6 +447,28 @@ export function machineTypeRow(raw: string | undefined | null): {
     editValue: family === 'other' ? current : buildMachineType(current, family),
     options,
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* USB tablet (issue #1157)                                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Whether QEMU really gets the USB tablet device. An explicit `tablet` key
+ * wins; without it PVE defaults to on, except for a SPICE display (qxl,
+ * qxl2-4) or a serial terminal, where it drops the device on purpose
+ * (qemu-server QemuServer.pm config_to_command). Reading only `tablet`
+ * showed "Enabled" on qxl guests whose noVNC console then drew two cursors.
+ */
+export function isTabletEnabled(tablet: unknown, vga: string | undefined | null): boolean {
+  if (tablet !== undefined && tablet !== null && tablet !== '') {
+    return !(tablet === 0 || tablet === false || tablet === '0')
+  }
+
+  const parts = String(vga ?? '').split(',').map(p => p.trim())
+  const type = (parts.find(p => !p.includes('=') || p.startsWith('type=')) ?? '').replace(/^type=/, '')
+
+  return !/^(qxl[234]?|serial\d+)$/.test(type)
 }
 
 /* ------------------------------------------------------------------ */
@@ -903,8 +927,10 @@ export async function fetchRrd(connectionId: string, path: string, timeframe: Rr
 }
 
 /**
- * Batch RRD fetch: fetches RRD data for multiple paths on the same connection
- * in a single HTTP request. Returns a Map of path -> data[].
+ * Batch RRD fetch: fetches RRD data for multiple paths on the same connection.
+ * The batch route takes at most RRD_BATCH_MAX_PATHS paths per request, so a
+ * longer list (every node of a large cluster) goes out as parallel requests
+ * of that size, merged here. Returns a Map of path -> data[].
  */
 export async function fetchRrdBatch(
   connectionId: string,
@@ -922,6 +948,27 @@ export async function fetchRrdBatch(
     return new Map([[paths[0], rows]])
   }
 
+  const chunks: string[][] = []
+  for (let i = 0; i < paths.length; i += RRD_BATCH_MAX_PATHS) {
+    chunks.push(paths.slice(i, i + RRD_BATCH_MAX_PATHS))
+  }
+
+  const dataMap = new Map<string, any[]>()
+  const chunkMaps = await Promise.all(chunks.map(chunk => postRrdBatch(connectionId, chunk, timeframe, signal, window)))
+  for (const chunkMap of chunkMaps) {
+    for (const [path, data] of chunkMap) dataMap.set(path, data)
+  }
+  return dataMap
+}
+
+/** One request to the batch route, for a list the route accepts whole. */
+async function postRrdBatch(
+  connectionId: string,
+  paths: string[],
+  timeframe: RrdTimeframe,
+  signal?: AbortSignal,
+  window?: RrdWindow | null
+): Promise<Map<string, any[]>> {
   const url = `/api/v1/connections/${encodeURIComponent(connectionId)}/rrd/batch`
   const res = await fetch(url, {
     method: 'POST',
@@ -1690,7 +1737,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
           startupOrder: config.startup || 'order=any',
           ostype: config.ostype || 'other',
           bootOrder: config.boot || '',
-          useTablet: config.tablet !== 0 && config.tablet !== false,
+          useTablet: isTabletEnabled(config.tablet, config.vga),
           hotplug: config.hotplug === 1 || config.hotplug === '1' ? 'disk,network,usb,memory,cpu' : (typeof config.hotplug === 'string' ? config.hotplug.toLowerCase() : 'disk,network,usb'),
           acpi: config.acpi !== 0 && config.acpi !== false,
           kvmEnabled: config.kvm !== 0 && config.kvm !== false,
@@ -2007,6 +2054,10 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     const migsR = await fetch('/api/v1/migrations', { cache: 'no-store' }).catch(() => null)
     const migsData = migsR?.ok ? await migsR.json().catch(() => ({})) : {}
     const migrations = ((migsData?.data || []) as any[]).filter((j: any) => connIds.has(j.sourceConnectionId))
+    // Counters over the whole history: the list above is the last 50 jobs only.
+    const statsR = await fetch('/api/v1/migrations/stats', { cache: 'no-store' }).catch(() => null)
+    const statsData = statsR?.ok ? await statsR.json().catch(() => ({})) : {}
+    const migrationStats = sumMigrationStats(statsData?.data?.bySource, connIds as Set<string>)
 
     return {
       kindLabel: label.toUpperCase(),
@@ -2028,6 +2079,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
         label,
         hosts: hostsWithVms,
         migrations,
+        migrationStats,
       },
     }
   }

@@ -4,16 +4,17 @@ import { getServerSession } from 'next-auth'
 import { prisma } from '@/lib/db/prisma'
 import { isUserSuperAdmin } from '@/lib/rbac'
 import { authOptions } from '@/lib/auth/config'
-import { insertPveStorage, listPveStoragesForBinding } from '@/lib/db/vdcPbsBindings'
+import { insertPveStorage, listPveStoragesForBinding, revealPbsTokenSecret } from '@/lib/db/vdcPbsBindings'
 import { createPbsStorage, sanitizeStorageName } from '@/lib/proxmox/pvePbsStorage'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { resolvePbsMeta } from '@/lib/proxmox/pbsConnMeta'
 import { readVdcAndTenant, readVdcNodeNames, appendVdcStorage } from '@/lib/vdc/pbsOrchestrator'
 import { clearVdcScopeCache } from '@/lib/vdc/scope'
+import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
 
-export async function POST(_req: Request, ctx: { params: Promise<{ id: string; bindingId: string }> }) {
+async function handlePost(_req: Request, ctx: { params: Promise<{ id: string; bindingId: string }> }) {
   const s = await getServerSession(authOptions)
   if (!s?.user?.id || !(await isUserSuperAdmin(s.user.id))) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -46,7 +47,9 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string; b
       datastore: binding.datastore,
       namespace: binding.namespace,
       username: binding.pbsTokenId,
-      password: binding.pbsTokenSecret,
+      // The row is read straight from Prisma here, so the stored secret
+      // (encrypted, or plaintext on a legacy row) is revealed explicitly.
+      password: revealPbsTokenSecret(binding.pbsTokenSecret),
       fingerprint: pbs.fingerprint,
       nodes,
     })
@@ -63,3 +66,5 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string; b
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const POST = withAudit({ category: 'admin', resourceType: 'pbs_binding', resourceParam: 'bindingId', action: 'sync' }, handlePost)

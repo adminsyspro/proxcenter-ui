@@ -8,9 +8,10 @@
 
 import type { Prisma } from "@prisma/client"
 
-import { getPrincipal } from "@/lib/auth/principal"
+import { getPrincipal, rejectionToResponse } from "@/lib/auth/principal"
 import { prisma } from "@/lib/db/prisma"
 
+import { backgroundTenantId } from "./background"
 import { DEFAULT_TENANT_ID } from "./constants"
 export { DEFAULT_TENANT_ID }
 
@@ -63,11 +64,29 @@ function rowToTenant(row: {
 }
 
 /**
+ * Thrown by getCurrentTenantId() when a session names a tenant it may not
+ * operate in. Callers that swallow tenant errors to fall back to the provider
+ * view (outside a request) must let this one through.
+ */
+export class TenantAccessError extends Error {
+  constructor() {
+    super("Tenant not available for this session")
+    this.name = "TenantAccessError"
+  }
+}
+
+/**
  * Get current tenant ID from the resolved principal (session cookie or API
- * token). Session path falls back to 'default' if not set (backwards-
- * compatible); the token path NEVER falls back.
+ * token). No principal (outside a request, public route) means 'default'.
+ * A session whose tenant is missing, disabled, or not one of the user's
+ * fails closed: answering 'default' would hand it the provider fleet view
+ * while its grants are still checked against the original tenant
+ * (roadmap#79). The token path NEVER falls back either.
  */
 export async function getCurrentTenantId(): Promise<string> {
+  // A job the batch scheduler started outside any request (roadmap#53).
+  const background = backgroundTenantId()
+  if (background) return background
   const result = await getPrincipal()
   if (!result.ok) {
     // Fail-closed token branch: falling back to DEFAULT_TENANT_ID would
@@ -80,23 +99,19 @@ export async function getCurrentTenantId(): Promise<string> {
     return result.principal.tenantId
   }
 
-  const tenantId = result.principal?.tenantId || DEFAULT_TENANT_ID
+  if (!result.principal) return DEFAULT_TENANT_ID
+  const tenantId = result.principal.tenantId || DEFAULT_TENANT_ID
 
-  // Verify tenant exists and is enabled (session behavior, unchanged)
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
     select: { id: true, enabled: true },
   })
+  if (!tenant?.enabled) throw new TenantAccessError()
 
-  if (!tenant) return DEFAULT_TENANT_ID
-  if (!tenant.enabled) return DEFAULT_TENANT_ID
-
-  // Verify the user actually belongs to this tenant (guards against stale JWTs)
-  const userId = result.principal?.userId
-  if (userId && tenantId !== DEFAULT_TENANT_ID) {
-    const allowed = await userHasAccessToTenant(userId, tenantId)
-    if (!allowed) return DEFAULT_TENANT_ID
-  }
+  // The user must still belong to it (stale JWT), the provider tenant
+  // included: a user with no membership left is no provider.
+  const userId = result.principal.userId
+  if (userId && !(await userHasAccessToTenant(userId, tenantId))) throw new TenantAccessError()
 
   return tenantId
 }
@@ -376,18 +391,40 @@ export async function verifyConnectionOwnership(connectionId: string): Promise<R
 }
 
 /**
- * Enforce that the current session is operating in the provider tenant.
- * Used to scope provider-level operations (tenant CRUD, vDC admin, provider-bridges).
- * Returns a 403 NextResponse if not in the provider tenant, or null if OK.
+ * Enforce that the current caller is operating in the provider tenant.
+ * Used to scope provider-level operations (tenant CRUD, vDC admin, provider-bridges,
+ * platform-wide settings). Returns a 401/403 NextResponse when refused, or null if OK.
+ *
+ * The verdict is taken from the tenant the principal itself carries, never
+ * from getCurrentTenantId(): that helper answers `default` when the session
+ * tenant is missing, disabled or no longer lists the user as a member, and
+ * role_tenant_admin holds admin.settings, so the fallback used to promote a
+ * customer admin with a stale JWT straight into the provider view. A session
+ * passes only when its tenant is exactly `default` AND the user still belongs
+ * to `default` (or is a super admin, member of every tenant by design). A
+ * token passes on its own tenant alone: it has no user to check, and
+ * getPrincipal already refused a dead or disabled tenant.
  */
 export async function requireProviderTenant(): Promise<Response | null> {
-  const tenantId = await getCurrentTenantId()
-  if (tenantId !== DEFAULT_TENANT_ID) {
-    const { NextResponse } = await import('next/server')
-    return NextResponse.json(
+  const { NextResponse } = await import('next/server')
+  const forbidden = () =>
+    NextResponse.json(
       { error: 'This operation is only available from the provider tenant' },
-      { status: 403 }
+      { status: 403 },
     )
+
+  const result = await getPrincipal()
+  if (!result.ok) return rejectionToResponse(result.rejection)
+  const principal = result.principal
+  if (!principal) {
+    return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
+  }
+  if (principal.tenantId !== DEFAULT_TENANT_ID) return forbidden()
+  if (principal.kind === "token") return null
+
+  const userId = principal.userId
+  if (!userId || !(await userHasAccessToTenant(userId, DEFAULT_TENANT_ID))) {
+    return forbidden()
   }
   return null
 }
@@ -490,7 +527,25 @@ export async function updateTenant(
       updatedAt: new Date(),
     },
   })
+  if (existing.enabled && !row.enabled) await revokeTenantSessions(id)
   return rowToTenant(row)
+}
+
+/**
+ * Sign out the users working in a tenant that is being disabled or deleted
+ * (roadmap#79): those whose default membership it is, which is the tenant
+ * their session runs in. Re-enabling the tenant must not revive them.
+ */
+async function revokeTenantSessions(tenantId: string): Promise<void> {
+  const members = await prisma.userTenant.findMany({
+    where: { tenantId, isDefault: true },
+    select: { userId: true },
+  })
+  if (members.length === 0) return
+  await prisma.session.updateMany({
+    where: { userId: { in: members.map(m => m.userId) }, revokedAt: null },
+    data: { revokedAt: new Date() },
+  })
 }
 
 /**
@@ -505,6 +560,9 @@ export async function updateTenant(
  */
 export async function deleteTenant(id: string): Promise<boolean> {
   if (id === DEFAULT_TENANT_ID) return false
+
+  // Before the delete: its memberships cascade away with it.
+  await revokeTenantSessions(id)
 
   const deleted = await prisma.$transaction(async tx => {
     await tx.rbacUserRole.deleteMany({ where: { tenantId: id } })
@@ -670,6 +728,10 @@ export async function getTenantUsers(tenantId: string): Promise<
     enabled: boolean
     is_default: boolean
     is_super_admin: boolean
+    /** Active RBAC roles held in THIS tenant: what the member can do here.
+     *  `role` above is the legacy users.role column, kept for API callers
+     *  but never the effective RBAC role (roadmap#65). */
+    rbac_roles: Array<{ id: string; name: string; is_system: boolean }>
     joined_at: string
   }>
 > {
@@ -693,6 +755,23 @@ export async function getTenantUsers(tenantId: string): Promise<
     : []
   const superAdminIds = new Set(superAdminRows.map(r => r.userId))
 
+  const tenantGrantRows = userIds.length > 0
+    ? await prisma.rbacUserRole.findMany({
+        where: {
+          userId: { in: userIds },
+          tenantId,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
+        select: { userId: true, role: { select: { id: true, name: true, isSystem: true } } },
+      })
+    : []
+  const rolesByUser = new Map<string, Map<string, { id: string; name: string; is_system: boolean }>>()
+  for (const row of tenantGrantRows) {
+    let roles = rolesByUser.get(row.userId)
+    if (!roles) { roles = new Map(); rolesByUser.set(row.userId, roles) }
+    roles.set(row.role.id, { id: row.role.id, name: row.role.name, is_system: row.role.isSystem })
+  }
+
   return memberships.map(m => ({
     id: m.user.id,
     email: m.user.email,
@@ -701,6 +780,7 @@ export async function getTenantUsers(tenantId: string): Promise<
     enabled: m.user.enabled,
     is_default: m.isDefault,
     is_super_admin: superAdminIds.has(m.user.id),
+    rbac_roles: [...(rolesByUser.get(m.user.id)?.values() ?? [])],
     joined_at: m.joinedAt.toISOString(),
   }))
 }

@@ -5,6 +5,9 @@ import { getSessionPrisma, getCurrentTenantId, DEFAULT_TENANT_ID } from "@/lib/t
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { updateCustomImageSchema } from "@/lib/schemas"
 import { authorizeImageLocations, authorizeImageVolume, extraImageLocations, SourceVolumeError } from '@/lib/templates/sourceVolume'
+import { loadGrantSummary, replaceTenantGrants } from '@/lib/templates/catalogGrants'
+import { isNodeUrlFetchRefused, URL_IMAGE_REFUSED } from '@/lib/vdc/nodeUrlFetch'
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
@@ -20,13 +23,15 @@ export async function GET(req: Request, ctx: Ctx) {
     const image = await prisma.customImage.findUnique({ where: { id } })
     if (!image) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
-    return NextResponse.json({ data: image })
+    const tenantId = await getCurrentTenantId()
+    if (tenantId !== DEFAULT_TENANT_ID) return NextResponse.json({ data: image })
+    return NextResponse.json({ data: { ...image, grants: await loadGrantSummary('image', image.id) } })
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
 
-export async function PUT(req: Request, ctx: Ctx) {
+async function handlePut(req: Request, ctx: Ctx) {
   try {
     const prisma = await getSessionPrisma()
     const denied = await checkPermission(PERMISSIONS.VM_CREATE)
@@ -65,6 +70,12 @@ export async function PUT(req: Request, ctx: Ctx) {
         await authorizeImageLocations({ tenantId, source, locations: extraImageLocations(source) })
       }
     } else {
+      // Setting or changing the URL a node will fetch: refused to a vDC tenant
+      // like at creation. A metadata edit of an existing URL image goes through.
+      const urlTouched = ['sourceType', 'downloadUrl'].some(key => (body as Record<string, unknown>)[key] !== undefined)
+      if (urlTouched && await isNodeUrlFetchRefused(tenantId)) {
+        return NextResponse.json({ error: URL_IMAGE_REFUSED }, { status: 403 })
+      }
       data.sourceConnectionId = null
       data.sourceNode = null
       data.volumeId = null
@@ -73,10 +84,17 @@ export async function PUT(req: Request, ctx: Ctx) {
     if (data.isShared !== undefined && tenantId !== DEFAULT_TENANT_ID) {
       delete data.isShared
     }
+    // Per-tenant grants (#903) are provider-only too; the field never reaches
+    // the row, it is a separate table.
+    const grantTenantIds: string[] | undefined = data.grantTenantIds
+    delete data.grantTenantIds
     const image = await prisma.customImage.update({
       where: { id },
       data,
     })
+    if (grantTenantIds && tenantId === DEFAULT_TENANT_ID) {
+      await replaceTenantGrants('image', image.id, grantTenantIds, null)
+    }
 
     const { audit } = await import("@/lib/audit")
     await audit({
@@ -96,7 +114,7 @@ export async function PUT(req: Request, ctx: Ctx) {
   }
 }
 
-export async function DELETE(req: Request, ctx: Ctx) {
+async function handleDelete(req: Request, ctx: Ctx) {
   try {
     const prisma = await getSessionPrisma()
     const denied = await checkPermission(PERMISSIONS.VM_CREATE)
@@ -124,3 +142,6 @@ export async function DELETE(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const PUT = withAudit({ category: "templates", resourceType: "custom_image", resourceParam: "id" }, handlePut)
+export const DELETE = withAudit({ category: "templates", resourceType: "custom_image", resourceParam: "id" }, handleDelete)

@@ -319,3 +319,95 @@ describe("GET /api/v1/users — active_session_count", () => {
     expect(sessionGroupByMock).not.toHaveBeenCalled()
   })
 })
+
+describe("/api/v1/users English error messages", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    checkPermissionMock.mockResolvedValue(null)
+    getCurrentTenantIdMock.mockResolvedValue("default")
+    userFindUniqueMock.mockResolvedValue(null)
+    getServerLicenseMock.mockResolvedValue({ enterprise: true, edition: "enterprise", licensed: true, features: [], resolved: true })
+  })
+
+  async function expectError(res: Response, status: number, message: string) {
+    expect(res.status).toBe(status)
+    expect((await readJson<any>(res))?.error).toBe(message)
+  }
+
+  it("GET 500 'Server error' when the permission check throws without a message", async () => {
+    checkPermissionMock.mockRejectedValue({})
+    const GET = await importGET()
+    await expectError(await GET(), 500, "Server error")
+  })
+
+  it("POST 400 'Email and password are required'", async () => {
+    await expectError(await createUser({ password: undefined }), 400, "Email and password are required")
+  })
+
+  it("POST 400 'Invalid email format'", async () => {
+    await expectError(await createUser({ email: "not-an-email" }), 400, "Invalid email format")
+  })
+
+  it("POST 400 'Password must be at least 8 characters'", async () => {
+    await expectError(await createUser({ password: "short" }), 400, "Password must be at least 8 characters")
+  })
+
+  it("POST 400 'This email is already in use'", async () => {
+    userFindUniqueMock.mockResolvedValue({ id: "existing" })
+    await expectError(await createUser(), 400, "This email is already in use")
+  })
+
+  it("POST 400 'At least one tenant must be selected'", async () => {
+    await expectError(await createUser({ tenantIds: [] }), 400, "At least one tenant must be selected")
+  })
+
+  it("POST 400 'One or more tenants were not found'", async () => {
+    tenantFindManyMock.mockResolvedValue([{ id: "t1" }])
+    await expectError(await createUser({ tenantIds: ["t1", "t2"] }), 400, "One or more tenants were not found")
+  })
+
+  it("POST 500 'Server error' when the transaction throws without a message", async () => {
+    transactionMock.mockRejectedValueOnce({})
+    await expectError(await createUser(), 500, "Server error")
+  })
+})
+
+describe("GET /api/v1/users, the tenants field", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    checkPermissionMock.mockResolvedValue(null)
+    isUserSuperAdminMock.mockResolvedValue(true)
+    rbacUserRoleFindManyMock.mockResolvedValue([])
+    sessionGroupByMock.mockResolvedValue([])
+  })
+
+  it("lists every membership of a user in the provider view", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("default")
+    userFindManyMock.mockResolvedValue([userRow("u1")])
+    userTenantFindManyMock.mockResolvedValue([
+      { userId: "u1", tenantId: "default", isDefault: true, tenant: { id: "default", name: "Provider" } },
+      { userId: "u1", tenantId: "t2", isDefault: false, tenant: { id: "t2", name: "Globex" } },
+    ])
+
+    const GET = await importGET()
+    const body = await readJson<any>(await callRoute(GET as any, { method: "GET" }))
+    expect(body.data[0].tenants.map((t: any) => t.id)).toEqual(["default", "t2"])
+    expect(userTenantFindManyMock.mock.calls[0][0].where).toEqual({ userId: { in: ["u1"] } })
+  })
+
+  it("names only the caller's own tenant outside the provider view, never the other customers", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("t1")
+    // First call lists the tenant's members, second one their memberships.
+    userTenantFindManyMock
+      .mockResolvedValueOnce([{ userId: "u1", user: userRow("u1") }])
+      .mockResolvedValueOnce([{ userId: "u1", tenantId: "t1", isDefault: false, tenant: { id: "t1", name: "Acme" } }])
+
+    const GET = await importGET()
+    const res = await callRoute(GET as any, { method: "GET" })
+    expect(res.status).toBe(200)
+    const body = await readJson<any>(res)
+    expect(body.data[0].tenants).toEqual([{ id: "t1", name: "Acme", isDefault: false }])
+    expect(userTenantFindManyMock.mock.calls[1][0].where).toEqual({ userId: { in: ["u1"] }, tenantId: "t1" })
+  })
+})

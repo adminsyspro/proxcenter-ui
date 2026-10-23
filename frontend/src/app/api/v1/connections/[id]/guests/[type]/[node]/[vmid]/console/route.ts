@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server"
 
 import { pveFetch } from "@/lib/proxmox/client"
+import { licenseExcludedResponse } from "@/lib/api/response"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { putSingleUse, takeSingleUse } from "@/lib/console/session"
+import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { audit } from "@/lib/audit"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
-export async function POST(
+async function handlePost(
   _req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
@@ -42,6 +45,14 @@ export async function POST(
     return NextResponse.json({ error: "Connection not found" }, { status: 404 })
   }
 
+  // A vDC session must not open a console on a guest outside its pools.
+  const scopeDenied = await guardSessionGuest({ connectionId: id, conn, type, node, vmid })
+  if (scopeDenied) {
+    await auditConsole("failure", { connectionName: conn.name }, "Guest outside your vDC scope")
+
+    return scopeDenied
+  }
+
   // Proxmox: POST .../vncproxy (option websocket=1)
   let responseBaseUrl = conn.baseUrl
   let data: any
@@ -60,7 +71,7 @@ export async function POST(
     const message = e?.message || String(e)
     await auditConsole("failure", { connectionName: conn.name }, message)
 
-    return NextResponse.json({ error: message }, { status: 500 })
+    return licenseExcludedResponse(e) ?? NextResponse.json({ error: message }, { status: 500 })
   }
 
   // Only the UPID is kept: the ticket, port and certificate are session
@@ -101,3 +112,5 @@ export async function POST(
 export function consumeConsoleSession(sessionId: string) {
   return takeSingleUse(sessionId)
 }
+
+export const POST = withAudit({ category: "vms", resourceType: "guest", resourceTypeParam: "type", resourceParam: "vmid", action: "console.open" }, handlePost)

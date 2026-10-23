@@ -5,12 +5,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
 import { verifyConnectionOwnership } from '@/lib/tenant'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
+import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { orchestratorOrPve } from '@/lib/firewall/withPveFallback'
 import * as pveDirect from '@/lib/firewall/pveDirect'
+import { withAudit } from '@/lib/audit/withAudit'
 
 // GET /api/v1/firewall/ipsets/[connectionId] - Get all IP sets
-export async function GET(
+async function getHandler(
   request: NextRequest,
   { params }: { params: Promise<{ connectionId: string }> }
 ) {
@@ -41,7 +43,7 @@ return NextResponse.json(
 }
 
 // POST /api/v1/firewall/ipsets/[connectionId] - Create IP set
-export async function POST(
+async function postHandler(
   request: NextRequest,
   { params }: { params: Promise<{ connectionId: string }> }
 ) {
@@ -72,3 +74,6 @@ return NextResponse.json(
     )
   }
 }
+
+export const GET = withPublicApiGuard("fw-ipsets-list", getHandler)
+export const POST = withAudit({ category: 'firewall', resourceType: 'ipset', resourceParam: 'connectionId' }, withPublicApiGuard("fw-ipset-create", postHandler))

@@ -26,6 +26,9 @@ import ChartContainer from '@/components/ChartContainer'
 
 import { getDateLocale } from '@/lib/i18n/date'
 import { usePageTitle } from '@/contexts/PageTitleContext'
+import AuditActorCell, { auditActorText, auditActorValueGetter } from '@/components/security/AuditActorCell'
+
+import { toCsv } from './csv'
 
 /* --------------------------------
    Constants
@@ -42,6 +45,12 @@ const CATEGORIES = {
   backups: { labelKey: 'audit.categories.backups', icon: 'ri-shield-check-line', color: 'success' },
   settings: { labelKey: 'audit.categories.settings', icon: 'ri-settings-3-line', color: 'default' },
   system: { labelKey: 'audit.categories.system', icon: 'ri-terminal-box-line', color: 'error' },
+  firewall: { labelKey: 'audit.categories.firewall', icon: 'ri-shield-flash-line', color: 'warning' },
+  ha: { labelKey: 'audit.categories.ha', icon: 'ri-heart-pulse-line', color: 'info' },
+  cluster: { labelKey: 'audit.categories.cluster', icon: 'ri-stack-line', color: 'primary' },
+  automation: { labelKey: 'audit.categories.automation', icon: 'ri-robot-line', color: 'secondary' },
+  replication: { labelKey: 'audit.categories.replication', icon: 'ri-file-copy-2-line', color: 'info' },
+  alerts: { labelKey: 'audit.categories.alerts', icon: 'ri-alarm-warning-line', color: 'warning' },
 }
 
 const ACTION_KEYS = {
@@ -78,6 +87,34 @@ const ACTION_KEYS = {
   test: 'audit.actions.test',
   enable: 'audit.actions.enable',
   disable: 'audit.actions.disable',
+  audit_purge: 'audit.actions.auditPurge',
+
+  // Route wrapper verbs (#1105)
+  upgrade: 'audit.actions.upgrade',
+  reboot: 'audit.actions.reboot',
+  shutdown: 'audit.actions.shutdown',
+  maintenance: 'audit.actions.maintenance',
+  execute: 'audit.actions.execute',
+  apply: 'audit.actions.apply',
+  sync: 'audit.actions.sync',
+  run: 'audit.actions.run',
+  acknowledge: 'audit.actions.acknowledge',
+  resolve: 'audit.actions.resolve',
+  failover: 'audit.actions.failover',
+  failback: 'audit.actions.failback',
+  cancel: 'audit.actions.cancel',
+
+  // Orchestrator rows (#1105)
+  'drs.migrate': 'audit.actions.drsMigrate',
+  'rolling.start': 'audit.actions.rollingStart',
+  'rolling.step': 'audit.actions.rollingStep',
+  'rolling.finish': 'audit.actions.rollingFinish',
+  'drain.start': 'audit.actions.drainStart',
+  'drain.step': 'audit.actions.drainStep',
+  'drain.finish': 'audit.actions.drainFinish',
+  'replication.sync': 'audit.actions.replicationSync',
+  'replication.fix': 'audit.actions.replicationFix',
+  'drill.run': 'audit.actions.drillRun',
 }
 
 /* --------------------------------
@@ -286,6 +323,7 @@ export default function AuditPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [total, setTotal] = useState(0)
+  const [retention, setRetention] = useState(null)
 
   const { setPageInfo } = usePageTitle()
 
@@ -294,6 +332,22 @@ export default function AuditPage() {
 
 return () => setPageInfo('', '', '')
   }, [setPageInfo, t])
+
+  // Whether the retention sweeper trims this journal, read from a route the
+  // audit permission can see (the policy itself needs the compliance one).
+  // Best-effort: without an answer the page simply shows no notice.
+  useEffect(() => {
+    let cancelled = false
+
+    void fetch('/api/v1/audit/retention')
+      .then(res => (res.ok ? res.json() : null))
+      .then(json => {
+        if (!cancelled && json?.data?.autoCleanup) setRetention(json.data)
+      })
+      .catch(() => {})
+
+    return () => { cancelled = true }
+  }, [])
 
   // Filters
   const [search, setSearch] = useState('')
@@ -363,7 +417,7 @@ return () => clearTimeout(timer)
 
     const rows = logs.map(l => [
       formatDate(l.timestamp, dateLocale),
-      l.user_email || '—',
+      auditActorText(l, { deletedToken: t('settings.apiTokens.deletedToken'), system: '—' }),
       ACTION_KEYS[l.action] ? t(ACTION_KEYS[l.action]) : l.action,
       CATEGORIES[l.category]?.labelKey ? t(CATEGORIES[l.category].labelKey) : l.category,
       l.resource_name || l.resource_id || '—',
@@ -371,7 +425,9 @@ return () => clearTimeout(timer)
       l.ip_address || '—',
     ])
     
-    const csv = [headers, ...rows].map(r => r.map(c => `"${c}"`).join(',')).join('\n')
+    // Every cell quoted and formula-safe: the actor column carries what a
+    // failed login typed, which may start with "=" (see ./csv.ts).
+    const csv = toCsv([headers, ...rows])
     const blob = new Blob([csv], { type: 'text/csv' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -400,11 +456,13 @@ return () => clearTimeout(timer)
         field: 'user_email',
         headerName: t('navigation.users'),
         width: 250,
-        renderCell: params => (
-          <Typography variant='body2' sx={{ opacity: params.row.user_email ? 1 : 0.5 }}>
-            {params.row.user_email || t('audit.categories.system')}
-          </Typography>
-        ),
+        // A token-written row names the token (key icon, name and prefix);
+        // sorting and filtering read that same text.
+        valueGetter: auditActorValueGetter({
+          deletedToken: t('settings.apiTokens.deletedToken'),
+          system: t('audit.categories.system'),
+        }),
+        renderCell: params => <AuditActorCell row={params.row} />,
       },
       {
         field: 'action',
@@ -481,7 +539,13 @@ return () => clearTimeout(timer)
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minHeight: 0 }}>
       {/* Header Actions */}
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, flexShrink: 0 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+        {retention && (
+          <Typography variant='caption' sx={{ mr: 'auto', opacity: 0.6, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <i className='ri-time-line' />
+            {t('audit.retentionNotice', { days: retention.retentionDays })}
+          </Typography>
+        )}
         <Button
           variant='outlined'
           size='small'

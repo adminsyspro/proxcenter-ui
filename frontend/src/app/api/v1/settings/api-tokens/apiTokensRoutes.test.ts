@@ -2,19 +2,21 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 const {
   checkPermissionMock, getRBACContextMock, getCurrentTenantIdMock,
-  userHasAccessToTenantMock, requireFeatureMock, auditMock,
+  userHasAccessToTenantMock, requireFeatureMock, auditMock, holdsMock,
 } = vi.hoisted(() => ({
   checkPermissionMock: vi.fn<() => Promise<Response | null>>(),
   getRBACContextMock: vi.fn<() => Promise<any>>(),
   getCurrentTenantIdMock: vi.fn<() => Promise<string>>(),
   userHasAccessToTenantMock: vi.fn<() => Promise<boolean>>(),
   requireFeatureMock: vi.fn<() => Promise<Response | null>>(),
-  auditMock: vi.fn<() => Promise<string>>(),
+  auditMock: vi.fn<(...a: any[]) => Promise<string>>(),
+  holdsMock: vi.fn<(...a: any[]) => Promise<boolean>>(),
 }))
 
 vi.mock('@/lib/rbac', () => ({
   checkPermission: checkPermissionMock,
   getRBACContext: getRBACContextMock,
+  holdsBroadPermission: holdsMock,
   PERMISSIONS: { ADMIN_APITOKENS: 'admin.apitokens' },
 }))
 
@@ -24,7 +26,12 @@ vi.mock('@/lib/tenant', () => ({
 }))
 
 vi.mock('@/lib/auth/requireEnterprise', () => ({ requireFeature: requireFeatureMock }))
-vi.mock('@/lib/audit', () => ({ audit: auditMock }))
+vi.mock('@/lib/audit', async () => {
+  // audit() flips the request's audit scope so withAudit() adds no row of its
+  // own (#1105); the stand-in must do the same or every explicit row doubles.
+  const { markAuditExplicit } = await vi.importActual<typeof import('@/lib/audit/scope')>('@/lib/audit/scope')
+  return { audit: (...a: any[]) => { markAuditExplicit(); return auditMock(...a) } }
+})
 
 import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
 import { seedApiToken, seedDefaultTenant } from '@/__tests__/setup/apiTokens'
@@ -38,6 +45,7 @@ beforeEach(async () => {
   userHasAccessToTenantMock.mockResolvedValue(true)
   getRBACContextMock.mockResolvedValue({ userId: 'admin-1', isAdmin: true, tenantId: 'default' })
   auditMock.mockResolvedValue('audit-id')
+  holdsMock.mockResolvedValue(true)
   await truncate(['api_tokens', 'tenants', 'users', 'provider_connections', 'Connection'])
   await seedDefaultTenant()
   // api_tokens.created_by_user_id has a real FK to users; the default RBAC
@@ -168,6 +176,86 @@ describe('POST /api/v1/settings/api-tokens', () => {
     expect(res.status).toBe(201)
     const body = await readJson<any>(res)
     expect(body.data.token.rateLimitPerMin).toBe(600)
+  })
+
+  it('defaults writeRateLimitPerMin to 60 and honours an explicit value', async () => {
+    const { POST } = await import('./route')
+    const dflt = await readJson<any>(await callRoute(POST, { body: validBody }))
+    expect(dflt.data.token.writeRateLimitPerMin).toBe(60)
+    const set = await readJson<any>(await callRoute(POST, { body: { ...validBody, name: 'w', writeRateLimitPerMin: 12.7 } }))
+    expect(set.data.token.writeRateLimitPerMin).toBe(12)
+    const bad = await readJson<any>(await callRoute(POST, { body: { ...validBody, name: 'w2', writeRateLimitPerMin: -1 } }))
+    expect(bad.data.token.writeRateLimitPerMin).toBe(60)
+  })
+
+  describe('anti-escalation', () => {
+    const asUser = () => getRBACContextMock.mockResolvedValue({ userId: 'admin-1', isAdmin: false, tenantId: 'default' })
+
+    it('refuses a write scope the creator does not hold, naming it', async () => {
+      asUser()
+      holdsMock.mockImplementation(async (_u, _t, key) => key === 'vm.view')
+      const { POST } = await import('./route')
+      const res = await callRoute(POST, { body: { name: 'x', scopes: ['vms:read', 'vms:power'] } })
+      expect(res.status).toBe(403)
+      expect(await readJson<any>(res)).toEqual({ error: 'You cannot grant a scope you do not hold', scope: 'vms:power' })
+      expect(await prismaTest.apiToken.findFirst({ where: { name: 'x' } })).toBeNull()
+    })
+
+    it('a held-rights lookup that fails is a 503 with a generic message, and mints nothing', async () => {
+      asUser()
+      holdsMock.mockRejectedValue(new Error('db down: secret details'))
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { POST } = await import('./route')
+      const res = await callRoute(POST, { body: { name: 'x', scopes: ['vms:power'] } })
+      expect(res.status).toBe(503)
+      expect(await readJson<any>(res)).toEqual({ error: 'Unable to verify the scopes you can grant' })
+      expect(await prismaTest.apiToken.findFirst({ where: { name: 'x' } })).toBeNull()
+      errSpy.mockRestore()
+    })
+
+    it('accepts read-only scopes without consulting holdsBroadPermission', async () => {
+      asUser()
+      holdsMock.mockResolvedValue(false)
+      const { POST } = await import('./route')
+      const res = await callRoute(POST, { body: { name: 'x', scopes: ['vms:read'] } })
+      expect(res.status).toBe(201)
+      expect(holdsMock).not.toHaveBeenCalled()
+    })
+
+    it('checks held rights against the final tenant and connections, not the ambient ones', async () => {
+      asUser()
+      const now = new Date()
+      await prismaTest.tenant.create({ data: { id: 't2', slug: 't2', name: 'T2', operatingModel: 'msp', createdAt: now, updatedAt: now } })
+      await prismaTest.connection.create({
+        data: { id: 'c1', tenantId: 't2', name: 'c1', baseUrl: 'https://pve-c1:8006', apiTokenEnc: 'enc' },
+      })
+      const { POST } = await import('./route')
+      const body = { name: 'x', tenantId: 't2', connectionIds: ['c1'], scopes: ['vms:snapshot'] }
+      const ok = await callRoute(POST, { body })
+      expect(ok.status).toBe(201)
+      expect(holdsMock).toHaveBeenCalledWith('admin-1', 't2', 'vm.snapshot', ['c1'])
+
+      holdsMock.mockImplementation(async (_u, tenant) => tenant !== 't2')
+      const denied = await callRoute(POST, { body: { ...body, name: 'y' } })
+      expect(denied.status).toBe(403)
+      expect((await readJson<any>(denied)).scope).toBe('vms:snapshot')
+    })
+
+    it('lets a super admin mint any scope without checks', async () => {
+      holdsMock.mockResolvedValue(false)
+      const { POST } = await import('./route')
+      const res = await callRoute(POST, { body: { name: 'x', scopes: ['vms:delete'] } })
+      expect(res.status).toBe(201)
+      expect(holdsMock).not.toHaveBeenCalled()
+    })
+
+    it('fails closed for a non-admin without a user id', async () => {
+      getRBACContextMock.mockResolvedValue({ isAdmin: false, tenantId: 'default' })
+      const { POST } = await import('./route')
+      const res = await callRoute(POST, { body: { name: 'x', scopes: ['vms:power'] } })
+      expect(res.status).toBe(403)
+      expect((await readJson<any>(res)).scope).toBe('vms:power')
+    })
   })
 
   it('stores a provided description, and treats an empty string as absent (null)', async () => {
@@ -335,7 +423,7 @@ describe('DELETE /api/v1/settings/api-tokens/{id}', () => {
   // it replaces (which answered 200 forever). Once the row is gone 404 is the
   // honest answer, and the only caller reloads the list rather than reading
   // this response.
-  it('answers 404 on a second DELETE of the same id, and journals nothing the second time', async () => {
+  it('answers 404 on a second DELETE of the same id, and only withAudit() journals the second time', async () => {
     const { id } = await seedApiToken()
     const { DELETE } = await import('./[id]/route')
 
@@ -346,8 +434,15 @@ describe('DELETE /api/v1/settings/api-tokens/{id}', () => {
     const second = await callRoute(DELETE, { method: 'DELETE', params: { id } })
     expect(second.status).toBe(404)
     expect(await readJson<any>(second)).toEqual({ error: 'API token not found' })
-    // The lookup fails before the transaction, so no second journal entry.
-    expect(auditMock).toHaveBeenCalledTimes(1)
+    // The lookup fails before the transaction, so the route writes no second
+    // apitoken.delete entry; the 404 itself is journalled by withAudit()'s
+    // safety-net row (#1105), outside any transaction.
+    expect(auditMock).toHaveBeenCalledTimes(2)
+    expect(auditMock.mock.calls[1]).toHaveLength(1)
+    expect(auditMock.mock.calls[1][0]).toMatchObject({
+      category: 'api_tokens', action: 'delete', resourceType: 'api_token', resourceId: id, status: 'failure',
+      errorMessage: 'API token not found', details: expect.objectContaining({ method: 'DELETE', httpStatus: 404 }),
+    })
   })
 
   // A legacy row still carrying revoked_at from the soft-revocation era is

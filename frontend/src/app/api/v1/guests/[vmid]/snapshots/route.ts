@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { licenseExcludedResponse } from "@/lib/api/response"
 
 import { pveFetch } from "@/lib/proxmox/client"
 import { waitForTask } from "@/lib/proxmox/tasks"
@@ -6,6 +7,9 @@ import { getConnectionByIdOrNull } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { getCurrentTenantId } from "@/lib/tenant"
 import { resolveVdcForTenant, checkVdcQuota } from "@/lib/vdc/quota"
+import { guardSessionGuest, parseGuestKey, type GuestTarget } from "@/lib/vdc/guestGuard"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
 
@@ -13,20 +17,10 @@ type Params = {
   vmid: string // Format: connId:type:node:vmid
 }
 
-function parseVmKey(vmKey: string) {
-  const parts = vmKey.split(':')
-
-  if (parts.length !== 4) {
-    throw new Error('Invalid vmKey format. Expected connId:type:node:vmid')
-  }
-
-  
-return {
-    connId: parts[0],
-    type: parts[1],
-    node: parts[2],
-    vmid: parts[3],
-  }
+/** Every segment of the PVE snapshot path is encoded: validated or not, nothing reshapes the URL. */
+function snapshotPath({ type, node, vmid }: GuestTarget, snapname?: string) {
+  const base = `/nodes/${encodeURIComponent(node)}/${encodeURIComponent(type)}/${encodeURIComponent(vmid)}/snapshot`
+  return snapname === undefined ? base : `${base}/${encodeURIComponent(snapname)}`
 }
 
 /**
@@ -34,13 +28,15 @@ return {
  * Liste les snapshots d'une VM
  * vmid format: connId:type:node:vmid
  */
-export async function GET(
+async function getHandler(
   req: Request,
   ctx: { params: Promise<Params> }
 ) {
   try {
     const params = await ctx.params
-    const { connId, type, node, vmid } = parseVmKey(params.vmid)
+    const key = parseGuestKey(params.vmid)
+    if (!key.ok) return key.response
+    const { connId, type, node, vmid } = key
 
     // RBAC: Check vm.view permission
     const resourceId = buildVmResourceId(connId, node, type, vmid)
@@ -54,8 +50,10 @@ export async function GET(
       return NextResponse.json({ error: "Connection not found" }, { status: 404 })
     }
 
-    const apiPath = `/nodes/${encodeURIComponent(node)}/${type}/${vmid}/snapshot`
-    const snapshots = await pveFetch<any[]>(conn, apiPath)
+    const scopeDenied = await guardSessionGuest({ connectionId: connId, conn, type, node, vmid })
+    if (scopeDenied) return scopeDenied
+
+    const snapshots = await pveFetch<any[]>(conn, snapshotPath(key))
 
     // Filtrer "current" et formater
     const formatted = (snapshots || [])
@@ -90,13 +88,15 @@ return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
  * Créer un nouveau snapshot
  * Body: { name: string, description?: string, vmstate?: boolean }
  */
-export async function POST(
+async function postHandler(
   req: Request,
   ctx: { params: Promise<Params> }
 ) {
   try {
     const params = await ctx.params
-    const { connId, type, node, vmid } = parseVmKey(params.vmid)
+    const key = parseGuestKey(params.vmid)
+    if (!key.ok) return key.response
+    const { connId, type, node, vmid } = key
 
     // RBAC: Check vm.snapshot permission
     const resourceId = buildVmResourceId(connId, node, type, vmid)
@@ -124,6 +124,9 @@ export async function POST(
       return NextResponse.json({ error: "Connection not found" }, { status: 404 })
     }
 
+    const scopeDenied = await guardSessionGuest({ connectionId: connId, conn, type, node, vmid })
+    if (scopeDenied) return scopeDenied
+
     // ── vDC quota: enforce maxSnapshots across the tenant's pool ──
     const tenantId = await getCurrentTenantId()
     try {
@@ -147,15 +150,13 @@ export async function POST(
       throw e
     }
 
-    const apiPath = `/nodes/${encodeURIComponent(node)}/${type}/${vmid}/snapshot`
-    
     const formData = new URLSearchParams()
 
     formData.append('snapname', name)
     if (description) formData.append('description', description)
     if (vmstate !== undefined && type !== 'lxc') formData.append('vmstate', vmstate ? '1' : '0')
 
-    const result = await pveFetch<string>(conn, apiPath, {
+    const result = await pveFetch<string>(conn, snapshotPath(key), {
       method: 'POST',
       body: formData.toString(),
       headers: {
@@ -182,6 +183,8 @@ export async function POST(
       }
     })
   } catch (e: any) {
+    const excluded = licenseExcludedResponse(e)
+    if (excluded) return excluded
     console.error("Snapshot create error:", e)
 
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
@@ -193,13 +196,15 @@ return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
  * Supprimer un snapshot
  * Query: ?name=snapshot_name
  */
-export async function DELETE(
+async function deleteHandler(
   req: Request,
   ctx: { params: Promise<Params> }
 ) {
   try {
     const params = await ctx.params
-    const { connId, type, node, vmid } = parseVmKey(params.vmid)
+    const key = parseGuestKey(params.vmid)
+    if (!key.ok) return key.response
+    const { connId, type, node, vmid } = key
 
     // RBAC: Check vm.snapshot permission
     const resourceId = buildVmResourceId(connId, node, type, vmid)
@@ -220,9 +225,10 @@ export async function DELETE(
       return NextResponse.json({ error: "Connection not found" }, { status: 404 })
     }
 
-    const apiPath = `/nodes/${encodeURIComponent(node)}/${type}/${vmid}/snapshot/${encodeURIComponent(snapname)}`
+    const scopeDenied = await guardSessionGuest({ connectionId: connId, conn, type, node, vmid })
+    if (scopeDenied) return scopeDenied
 
-    const result = await pveFetch<string>(conn, apiPath, {
+    const result = await pveFetch<string>(conn, snapshotPath(key, snapname), {
       method: 'DELETE',
     })
 
@@ -254,8 +260,14 @@ export async function DELETE(
       }
     })
   } catch (e: any) {
+    const excluded = licenseExcludedResponse(e)
+    if (excluded) return excluded
     console.error("Snapshot delete error:", String(e?.message || e).replace(/[\r\n]/g, ''))
 
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }
+
+export const GET = withPublicApiGuard("vm-snapshots-list", getHandler)
+export const POST = withAudit({ category: "vms", resourceType: "guest", resourceParam: "vmid", action: "snapshot" }, withPublicApiGuard("vm-snapshot-create", postHandler))
+export const DELETE = withAudit({ category: "vms", resourceType: "guest", resourceParam: "vmid" }, withPublicApiGuard("vm-snapshot-delete", deleteHandler))

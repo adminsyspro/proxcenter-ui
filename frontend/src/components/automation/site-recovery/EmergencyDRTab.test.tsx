@@ -79,7 +79,7 @@ describe('EmergencyDRTab: job status glyph', () => {
   it('renders a translated glyph for a no_match job instead of the raw value', () => {
     renderTab([job({ status: 'no_match' })])
 
-    expect(statusGlyph()).toHaveAttribute('aria-label', 'No matching VMs')
+    expect(statusGlyph()).toHaveAttribute('aria-label', 'No matching guests')
     expect(statusGlyph()).toHaveClass('ri-filter-off-line')
     expect(screen.queryByText('no_match')).not.toBeInTheDocument()
   })
@@ -290,7 +290,7 @@ describe('EmergencyDRTab: starting one replica on the DR site', () => {
     expect(await within(dialog).findByText(/newer restore points are kept/)).toBeInTheDocument()
     expect(within(dialog).getByRole('combobox')).toHaveTextContent('mirror-0913')
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Start VM on DR site' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start guest on DR site' }))
 
     await waitFor(() => expect(props.onStartVM).toHaveBeenCalledWith(100, 'dst', 'job-1', 'mirror-0913'))
     expect(await screen.findByText('web-01 (VMID 100) started on DR site')).toBeInTheDocument()
@@ -305,7 +305,7 @@ describe('EmergencyDRTab: starting one replica on the DR site', () => {
     await within(dialog).findByRole('combobox')
     expect(within(dialog).queryByText(/newer restore points are kept/)).not.toBeInTheDocument()
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Start VM on DR site' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start guest on DR site' }))
 
     await waitFor(() => expect(props.onStartVM).toHaveBeenCalledWith(100, 'dst', 'job-1', undefined))
   })
@@ -317,7 +317,7 @@ describe('EmergencyDRTab: starting one replica on the DR site', () => {
     expect(await within(dialog).findByText(/Restore points could not be loaded/)).toBeInTheDocument()
     expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument()
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Start VM on DR site' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start guest on DR site' }))
 
     await waitFor(() => expect(props.onStartVM).toHaveBeenCalledWith(100, 'dst', 'job-1', undefined))
   })
@@ -355,18 +355,18 @@ describe('EmergencyDRTab: starting one replica on the DR site', () => {
     const dialog = await openStartDialog()
 
     expect(within(dialog).getByText(/replication job is syncing right now/)).toBeInTheDocument()
-    expect(within(dialog).getByRole('button', { name: 'Start VM on DR site' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Start guest on DR site' })).toBeDisabled()
   })
 
   it('unlocks the start on its own once the running sync ends', async () => {
     const { rerenderWith } = harness({ jobs: [job({ status: 'syncing' })] })
     const dialog = await openStartDialog()
 
-    expect(within(dialog).getByRole('button', { name: 'Start VM on DR site' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Start guest on DR site' })).toBeDisabled()
 
     rerenderWith({ jobs: [job({ status: 'synced' })] })
 
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Start VM on DR site' })).toBeEnabled())
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Start guest on DR site' })).toBeEnabled())
     expect(within(dialog).queryByText(/replication job is syncing right now/)).not.toBeInTheDocument()
   })
 
@@ -394,7 +394,7 @@ describe('EmergencyDRTab: starting one replica on the DR site', () => {
     harness({ onStartVM: vi.fn().mockResolvedValue('starting') })
     const dialog = await openStartDialog()
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Start VM on DR site' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start guest on DR site' }))
 
     const message = await screen.findByText('The guest is starting in the background. Its state will update in a moment.')
     expect(message.closest('.MuiAlert-root')).toHaveClass('MuiAlert-filledInfo')
@@ -405,7 +405,7 @@ describe('EmergencyDRTab: starting one replica on the DR site', () => {
     harness({ onStartVM: vi.fn().mockRejectedValue(new Error('target storage is offline')) })
     const dialog = await openStartDialog()
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Start VM on DR site' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start guest on DR site' }))
 
     expect(await screen.findByText('target storage is offline')).toBeInTheDocument()
   })
@@ -417,7 +417,7 @@ describe('EmergencyDRTab: starting one replica on the DR site', () => {
     harness({ onStartVM })
     const dialog = await openStartDialog()
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Start VM on DR site' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start guest on DR site' }))
 
     await waitFor(() => expect(within(bodyRow()).getByRole('progressbar', { hidden: true })).toBeInTheDocument())
     expect(startAction()).toBeDisabled()
@@ -443,7 +443,7 @@ describe('EmergencyDRTab: stopping a replica that runs on the DR site', () => {
     await userEvent.click(resume)
     expect(resume).not.toBeChecked()
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop VM on DR site' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop guest on DR site' }))
 
     await waitFor(() => expect(props.onStopVM).toHaveBeenCalledWith(100, 'dst', 'job-1', false))
     expect(await screen.findByText('web-01 (VMID 100) stopped on DR site')).toBeInTheDocument()
@@ -453,7 +453,7 @@ describe('EmergencyDRTab: stopping a replica that runs on the DR site', () => {
     const { props } = harness({ jobs: [job({ status: 'paused' })] })
     const dialog = await openStopDialog()
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop VM on DR site' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop guest on DR site' }))
 
     await waitFor(() => expect(props.onStopVM).toHaveBeenCalledWith(100, 'dst', 'job-1', true))
   })
@@ -465,7 +465,7 @@ describe('EmergencyDRTab: stopping a replica that runs on the DR site', () => {
     expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument()
     expect(within(dialog).getByText('This guest rejoins its replication job as soon as the replica is stopped.')).toBeInTheDocument()
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop VM on DR site' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop guest on DR site' }))
 
     await waitFor(() => expect(props.onStopVM).toHaveBeenCalledWith(100, 'dst', 'job-1', true))
   })
@@ -494,7 +494,7 @@ describe('EmergencyDRTab: stopping a replica that runs on the DR site', () => {
     harness({ onStopVM: vi.fn().mockRejectedValue({ status: 500 }) })
     const dialog = await openStopDialog()
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop VM on DR site' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop guest on DR site' }))
 
     expect(await screen.findByText('Failed to stop VM')).toBeInTheDocument()
   })
@@ -613,7 +613,7 @@ describe('EmergencyDRTab: per-guest failover and failback', () => {
     expect(labelOf(startAction())).toBe('Start the replica on the DR site (test, not a failover)')
     const failover = within(bodyRow()).getByTestId('guest-failover-100')
 
-    expect(labelOf(failover)).toBe('Failover this VM')
+    expect(labelOf(failover)).toBe('Failover this guest')
     expect(failover).toBeEnabled()
     await userEvent.click(failover)
     expect(onGuestFailover).toHaveBeenCalledWith(expect.objectContaining({ vmId: 100, planId: 'plan-1', siblingCount: 1 }))
@@ -636,11 +636,11 @@ describe('EmergencyDRTab: per-guest failover and failback', () => {
 
     expect(startAction()).toBeDisabled()
     expect(stopAction()).toBeDisabled()
-    expect(labelOf(startAction())).toBe('This VM is failed over: the replica is production. Use its failback.')
+    expect(labelOf(startAction())).toBe('This guest is failed over: the replica is production. Use its failback.')
     expect(bodyRow().cells[4].querySelector('i')).toHaveAttribute('aria-label', 'Failed over')
     const failback = within(bodyRow()).getByTestId('guest-failback-100')
 
-    expect(labelOf(failback)).toBe('Failback this VM')
+    expect(labelOf(failback)).toBe('Failback this guest')
     await userEvent.click(failback)
     expect(onGuestFailback).toHaveBeenCalledWith(expect.objectContaining({ vmId: 100, guestState: 'failed_over' }))
 
@@ -662,7 +662,7 @@ describe('EmergencyDRTab: per-guest failover and failback', () => {
     expect(within(bodyRow()).getByTestId('guest-failover-100')).toBeDisabled()
     expect(labelOf(within(bodyRow()).getByTestId('guest-failover-100'))).toBe('Failover in progress')
     expect(bodyRow().cells[4].querySelector('i')).toHaveAttribute('aria-label', 'Failing over')
-    expect(labelOf(within(bodyRow(2)).getByTestId('guest-failback-101'))).toBe('Open the failback of this VM')
+    expect(labelOf(within(bodyRow(2)).getByTestId('guest-failback-101'))).toBe('Open the failback of this guest')
     expect(bodyRow(2).cells[4].querySelector('i')).toHaveAttribute('aria-label', 'Failing back')
   })
 

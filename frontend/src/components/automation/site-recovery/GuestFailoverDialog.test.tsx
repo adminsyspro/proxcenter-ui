@@ -92,7 +92,7 @@ describe('GuestFailoverDialog: failover of one guest', () => {
     const h = render({ execution: execution(), guestState: 'failing_over' })
 
     expect(screen.getByText('Failover in progress')).toBeInTheDocument()
-    expect(screen.getByText('Stopping the source VM')).toBeInTheDocument()
+    expect(screen.getByText('Stopping the source guest')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Failover this guest' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
     expect(h.onClose).not.toHaveBeenCalled()

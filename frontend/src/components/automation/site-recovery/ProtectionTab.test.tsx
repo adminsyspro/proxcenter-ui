@@ -144,11 +144,11 @@ describe('ProtectionTab — failed-over job lockdown', () => {
   })
 })
 
-describe('ProtectionTab: no matching VMs status (issue #687)', () => {
-  it('shows the "No matching VMs" chip for a no_match job', () => {
+describe('ProtectionTab: no matching guests status (issue #687)', () => {
+  it('shows the "No matching guests" chip for a no_match job', () => {
     renderTab([job({ status: 'no_match' })])
 
-    const chipLabel = screen.getByText('No matching VMs')
+    const chipLabel = screen.getByText('No matching guests')
     const chip = chipLabel.closest('.MuiChip-root')
     expect(chip).toBeInTheDocument()
     expect(chip).toHaveClass('MuiChip-colorWarning')
@@ -162,7 +162,7 @@ describe('ProtectionTab: no matching VMs status (issue #687)', () => {
     ])
 
     fireEvent.mouseDown(screen.getByRole('combobox'))
-    const noMatchOption = await screen.findByRole('option', { name: 'No matching VMs' })
+    const noMatchOption = await screen.findByRole('option', { name: 'No matching guests' })
     expect(noMatchOption).toBeInTheDocument()
     await userEvent.click(noMatchOption)
 

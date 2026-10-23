@@ -87,8 +87,8 @@ describe('DashboardTab job status distribution', () => {
       },
     }))
 
-    const label = screen.getByText(/No matching VMs/)
-    expect(label).toHaveTextContent('No matching VMs: 2')
+    const label = screen.getByText(/No matching guests/)
+    expect(label).toHaveTextContent('No matching guests: 2')
   })
 
   it('renders the partially synced segment and count', () => {
@@ -135,7 +135,7 @@ describe('DashboardTab job status distribution', () => {
     }))
 
     expect(screen.getByText(/Synced/)).toHaveTextContent('Synced: 1')
-    expect(screen.queryByText(/No matching VMs/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/No matching guests/)).not.toBeInTheDocument()
   })
 
   it('renders the empty state when health is unavailable', () => {

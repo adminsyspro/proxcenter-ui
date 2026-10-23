@@ -255,7 +255,7 @@ describe('FailoverDialog real-failover per-VM steps and completion summary (issu
       }),
     })
 
-    expect(screen.getByText('Stopping the source VM')).toBeInTheDocument()
+    expect(screen.getByText('Stopping the source guest')).toBeInTheDocument()
   })
 
   it('shows a completion summary alert and hides the confirm input once a failover execution has completed', () => {
@@ -314,7 +314,7 @@ describe('FailoverDialog failback reverse-sync monitor (issue #664 failback)', (
 
     expect(screen.getByText('Reverse replication in progress')).toBeInTheDocument()
     expect(screen.queryByText('Operation in progress...')).not.toBeInTheDocument()
-    expect(screen.getByText('VM')).toBeInTheDocument()
+    expect(screen.getByText('Guest')).toBeInTheDocument()
     expect(screen.getByText('Last reverse sync')).toBeInTheDocument()
     expect(screen.getByText('Transferred')).toBeInTheDocument()
   })
@@ -441,7 +441,7 @@ describe('FailoverDialog failback reverse-sync monitor (issue #664 failback)', (
 
     await userEvent.click(screen.getByRole('button', { name: 'Cutover' }))
     expect(onFailbackCutover).not.toHaveBeenCalled()
-    expect(screen.getByText('Stop the DR VMs, apply the final delta and start the source VMs?')).toBeInTheDocument()
+    expect(screen.getByText('Stop the DR guests, apply the final delta and start the source guests?')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     expect(onFailbackCutover).toHaveBeenCalledWith('plan-1')
@@ -457,7 +457,7 @@ describe('FailoverDialog failback reverse-sync monitor (issue #664 failback)', (
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel failback' }))
     expect(onFailbackCancel).not.toHaveBeenCalled()
-    expect(screen.getByText('Stop reverse replication and return the plan to failed over? Nothing is changed on the VMs.')).toBeInTheDocument()
+    expect(screen.getByText('Stop reverse replication and return the plan to failed over? Nothing is changed on the guests.')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     expect(onFailbackCancel).toHaveBeenCalledWith('plan-1')
@@ -496,7 +496,7 @@ describe('FailoverDialog failback completion summary (issue #664 failback)', () 
     })
 
     expect(screen.getByText('Failback complete')).toBeInTheDocument()
-    expect(screen.getByText('Source VMs are running and replication protects them again in the original direction.')).toBeInTheDocument()
+    expect(screen.getByText('Source guests are running and replication protects them again in the original direction.')).toBeInTheDocument()
   })
 })
 
@@ -573,7 +573,7 @@ describe('FailoverDialog boot screenshot of a container', () => {
 })
 
 describe('FailoverDialog test-failover options (issues #744, #747)', () => {
-  const networkConnectedWarning = 'The DR VMs will boot with their production addresses on the mapped target bridges. Only run this where the DR site is not bridged to production, otherwise addresses will collide.'
+  const networkConnectedWarning = 'The DR guests will boot with their production addresses on the mapped target bridges. Only run this where the DR site is not bridged to production, otherwise addresses will collide.'
 
   it('shows the network isolation switch and screenshot delay field only for a test failover with no execution yet', () => {
     renderDialog({ type: 'test', execution: null })

@@ -100,6 +100,7 @@ const CASES: Case[] = [
   { name: "ceph/flags GET", file: "connections/[id]/ceph/flags/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/flags/route"), method: "GET", params: C },
   { name: "ceph/flags PUT", file: "connections/[id]/ceph/flags/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/flags/route"), method: "PUT", params: C, body: { flag: "noout" } },
   { name: "ceph/flags DELETE (host)", file: "connections/[id]/ceph/flags/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/flags/route"), method: "DELETE", params: C, body: { flag: "noout", host: "pve1" } },
+  { name: "ceph/log GET", file: "connections/[id]/ceph/log/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/log/route"), method: "GET", params: C },
   { name: "ceph/live GET", file: "connections/[id]/ceph/live/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/live/route"), method: "GET", params: C },
   { name: "ceph/status GET", file: "connections/[id]/ceph/status/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/status/route"), method: "GET", params: C },
   { name: "detect-ceph POST", file: "connections/[id]/detect-ceph/route.ts", load: () => import("@/app/api/v1/connections/[id]/detect-ceph/route"), method: "POST", params: C },

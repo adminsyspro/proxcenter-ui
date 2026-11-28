@@ -17,7 +17,7 @@ import { applyRrdWindow, presetRangeMeta, resolveRrdRequest } from '@/lib/metric
 import { buildClusterCapacity, buildNodeCapacities, buildStoragePools, computeStoppedAllocation, storageEntryKey, type ConnectionSnapshot } from '@/lib/resources/capacity'
 
 import { demoAvailabilityResponse, demoSettings } from './availabilityDemo'
-import { demoCephCrush, demoCephExporterFailures, demoCephExporterNodes, demoCephExporterOsd, demoCephHistory, demoCephLive, demoCephOkToStop, demoCephStatus, demoCrushRules, demoCrushTree, parseDemoHistoryOsds } from './cephCockpitDemo'
+import { demoCephCrush, demoCephExporterFailures, demoCephLog, demoCephExporterNodes, demoCephExporterOsd, demoCephHistory, demoCephLive, demoCephOkToStop, demoCephStatus, demoCrushRules, demoCrushTree, parseDemoHistoryOsds } from './cephCockpitDemo'
 import { demoDrainPlan } from './hostDrainDemo'
 import mockDataJson from './mock-data.json'
 import { domainMock, resolveDomainMock } from './mocks'
@@ -196,6 +196,16 @@ function applyDemoLoadSpread(): void {
 }
 
 /** Node list for a connection, load spread applied. */
+/** The bridges of a demo node, as the preflight route reads them: its own network and the Ceph network. */
+function demoNodeNetworks(ip: string | undefined): { network: string; iface: string; type: string; address: string }[] {
+  if (!ip) return []
+  const host = ip.split('.')[3]
+  return [
+    { network: '10.10.20.0/24', iface: 'vmbr1', type: 'bridge', address: `10.10.20.${host}` },
+    { network: `${ip.split('.').slice(0, 3).join('.')}.0/24`, iface: 'vmbr0', type: 'bridge', address: ip },
+  ].sort((a, b) => a.network.localeCompare(b.network, undefined, { numeric: true }))
+}
+
 function demoNodes(connId: string): any[] {
   applyDemoLoadSpread()
   return demoDataset(`/api/v1/connections/${connId}/nodes`)
@@ -3509,8 +3519,31 @@ function lookupMock(method: string, urlPath: string, url?: URL): any | Response 
   if (cephPreflightMatch) {
     const nodes = (demoNodes(cephPreflightMatch[1]) || []).map((n: any) => ({
       node: n.node, online: n.status !== 'offline', address: n.ip ?? null, ceph: 'absent', pveVersion: '9.2.26', repository: 'no-subscription', ssh: 'ok',
+      networks: n.status === 'offline' ? [] : demoNodeNetworks(n.ip),
     }))
     return { data: { nodes, releases: ['tentacle', 'squid'] } }
+  }
+
+  // Logs tab of the Ceph cockpit (ui#1450): as the route, the online nodes come with a read that names none.
+  const cephLogMatch = method === 'GET' ? /^\/api\/v1\/connections\/([^/]+)\/ceph\/log$/.exec(cleanPath) : null
+  if (cephLogMatch) {
+    const inventory = cephLogMatch[1] === 'demo-pve-dr-001' ? DEMO_CEPH_DR : DEMO_CEPH_PROD
+    const nodes = (demoNodes(cephLogMatch[1]) || [])
+      .filter((n: any) => n.status !== 'offline')
+      .map((n: any) => n.node as string)
+      .sort((a: string, b: string) => a.localeCompare(b, undefined, { numeric: true }))
+    const asked = (url?.searchParams ?? new URL(`http://demo${urlPath}`).searchParams).get('node')
+    if (asked !== null && !nodes.includes(asked)) return NextResponse.json({ error: 'Invalid node name' }, { status: 400 })
+    const node = asked ?? nodes[0]
+    if (!node) return NextResponse.json({ error: 'No online node' }, { status: 503 })
+    return { data: { node, ...(asked === null ? { nodes } : {}), ...demoCephLog(inventory, node, Date.now()) } }
+  }
+
+  // Create OSD dialog: one free NVMe disk per node; the creation itself gets the demo refusal.
+  const cephDisksMatch = method === 'GET' ? /^\/api\/v1\/connections\/([^/]+)\/nodes\/([^/]+)\/ceph\/disks$/.exec(cleanPath) : null
+  if (cephDisksMatch) {
+    const free = { devpath: '/dev/nvme4n1', sizeBytes: 3_840_755_982_336, model: 'SAMSUNG MZQL23T8HCLS-00A07', serial: `S64HNE0T${cephDisksMatch[2].replace(/\D/g, '').padStart(3, '0')}`, type: 'nvme', wearout: '100' }
+    return { data: { disks: [free], journalDisks: [], ssh: 'ok' } }
   }
 
   const cephHistoryMatch = method === 'GET' ? /^\/api\/v1\/orchestrator\/ceph\/([^/]+)\/history$/.exec(cleanPath) : null

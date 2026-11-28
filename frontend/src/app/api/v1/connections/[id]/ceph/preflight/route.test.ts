@@ -36,6 +36,8 @@ beforeEach(() => {
     if (path === '/nodes/pve1/ceph/status') throw Object.assign(new Error('binary not installed: /usr/bin/ceph-mon'), { statusCode: 500 })
     if (path === '/nodes/pve2/ceph/status') throw new Error("pveceph configuration not initialized - missing '/etc/pve/ceph.conf'")
     if (path.endsWith('/version')) return { version: '9.2.26' }
+    if (path === '/nodes/pve1/network') return [{ iface: 'vmbr0', type: 'bridge', cidr: '10.42.0.101/24', address: '10.42.0.101' }, { iface: 'ens18', type: 'eth' }]
+    if (path.endsWith('/network')) return []
     if (path === '/nodes/pve1/subscription') return { status: 'active' }
     if (path.endsWith('/subscription')) return { status: 'notfound' }
     if (path === '/nodes/pve1/ceph/releases') return [{ release: 'tentacle', available: 1 }, { release: 'squid', available: 1 }]
@@ -50,9 +52,9 @@ describe('GET /api/v1/connections/[id]/ceph/preflight', () => {
     expect(await readJson(res)).toEqual({
       data: {
         nodes: [
-          { node: 'pve1', online: true, address: '10.42.0.101', ceph: 'absent', pveVersion: '9.2.26', repository: 'enterprise', ssh: 'ok' },
-          { node: 'pve2', online: true, address: '10.42.0.102', ceph: 'installed', pveVersion: '9.2.26', repository: 'no-subscription', ssh: 'ok' },
-          { node: 'pve3', online: false, address: '10.42.0.103', ceph: 'unknown', pveVersion: null, repository: 'no-subscription', ssh: null },
+          { node: 'pve1', online: true, address: '10.42.0.101', ceph: 'absent', pveVersion: '9.2.26', repository: 'enterprise', ssh: 'ok', networks: [{ network: '10.42.0.0/24', iface: 'vmbr0', type: 'bridge', address: '10.42.0.101' }] },
+          { node: 'pve2', online: true, address: '10.42.0.102', ceph: 'installed', pveVersion: '9.2.26', repository: 'no-subscription', ssh: 'ok', networks: [] },
+          { node: 'pve3', online: false, address: '10.42.0.103', ceph: 'unknown', pveVersion: null, repository: 'no-subscription', ssh: null, networks: [] },
         ],
         releases: ['tentacle', 'squid'],
       },

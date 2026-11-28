@@ -40,6 +40,50 @@ export function publicNetworkOf(address: string | null | undefined): string {
   return m ? `${m[1]}.${m[2]}.${m[3]}.0/24` : ''
 }
 
+/** An IPv4 network a node is on, read from its interfaces (`GET /nodes/{n}/network`). */
+export interface NodeNetwork {
+  /** "10.42.0.0/24" */
+  network: string
+  iface: string
+  type: string
+  /** The node's own address on it. */
+  address: string
+}
+
+const toInt = (ip: string) => {
+  const m = IPV4.exec(ip)
+  if (!m) return null
+  const parts = m.slice(1, 5).map(Number)
+  if (parts.some(p => p > 255)) return null
+  return parts.reduce((acc, p) => acc * 256 + p, 0)
+}
+const toIp = (n: number) => [24, 16, 8, 0].map(shift => Math.floor(n / 2 ** shift) % 256).join('.')
+
+/**
+ * The IPv4 networks of a node, as Proxmox VE offers them for Ceph's public and
+ * cluster networks: one per network (the first interface wins), sorted. An
+ * interface without an IPv4 `cidr` (a NIC under a bridge, IPv6 only) is left out.
+ */
+export function nodeNetworks(ifaces: unknown): NodeNetwork[] {
+  if (!Array.isArray(ifaces)) return []
+  const out = new Map<string, NodeNetwork>()
+  for (const i of ifaces) {
+    const [ip, bits] = String(i?.cidr ?? '').split('/')
+    const n = toInt(ip ?? '')
+    const prefix = Number(bits)
+    if (n === null || !Number.isInteger(prefix) || prefix < 0 || prefix > 32) continue
+    const size = 2 ** (32 - prefix)
+    const network = `${toIp(Math.floor(n / size) * size)}/${prefix}`
+    if (!out.has(network)) out.set(network, { network, iface: String(i.iface ?? ''), type: String(i.type ?? ''), address: ip })
+  }
+  return [...out.values()].sort((a, b) => (toInt(a.network.split('/')[0]) ?? 0) - (toInt(b.network.split('/')[0]) ?? 0))
+}
+
+/** The network holding the node's address, else its first network, else the /24 around the address. */
+export function defaultNetwork(networks: NodeNetwork[], address: string | null | undefined): string {
+  return networks.find(n => n.address === address)?.network ?? networks[0]?.network ?? publicNetworkOf(address)
+}
+
 /** The enterprise repository needs an active subscription on the node; no-subscription otherwise. */
 export function defaultRepository(subscription: { status?: unknown } | null | undefined): CephRepository {
   return String(subscription?.status ?? '').toLowerCase() === 'active' ? 'enterprise' : 'no-subscription'

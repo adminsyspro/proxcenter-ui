@@ -36,6 +36,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(search),
 }))
 vi.mock('./hooks/useCockpitLicense', () => ({ useCockpitLicense: () => license }))
+let permissions: string[] = []
+vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: (p: string) => permissions.includes(p) }) }))
 const refreshDots = vi.fn()
 const refreshHistory = vi.fn()
 
@@ -78,9 +80,13 @@ beforeEach(() => {
   refreshHistory.mockReset()
   liveState = { live: liveOf(), buffer: [], error: null, lastOkAt: Date.now(), absent: false, stale: false, refresh: vi.fn() }
   inventoryState = { inventory: null, error: null, lastOkAt: null, absent: false, stale: false, reload: vi.fn() }
+  permissions = []
 })
 
 afterEach(cleanup)
+
+/** Wide, the health rail comes folded: open it to read its checks. */
+const unfoldRail = () => fireEvent.click(screen.getByRole('button', { name: en.cephCockpit.rail.unfold }))
 
 describe('CephCockpit', () => {
   it('below lg: no fill style anywhere in the chain, natural flow', () => {
@@ -107,6 +113,28 @@ describe('CephCockpit', () => {
     expect(screen.getByTestId('health-rail')).toHaveStyle({ height: '100%' })
   })
 
+  it('wide: the health rail comes folded to a strip, opens to its column with a summary of the daemons, and folds back', () => {
+    inventoryState = {
+      ...inventoryState,
+      inventory: {
+        osds: { total: 3, up: 3, in: 3, down: 0, out: 0, list: [] }, monitors: { total: 3, inQuorum: 3, quorumNames: [], list: [] },
+        managers: { active: { name: 'pve1', host: 'pve1' }, standbys: [{ name: 'pve2', host: 'pve2' }] }, mds: { total: 0, list: [] },
+        pgs: { total: 64, states: [{ state_name: 'active+clean', count: 64 }] }, pools: { total: 1, list: [{ id: 1, name: 'vm-pool', size: 3, minSize: 2 }] },
+        health: { status: 'HEALTH_OK', checks: [], numChecks: 0 },
+      } as never,
+    }
+    renderCockpit()
+
+    expect(screen.getByTestId('cockpit-body')).toHaveStyle({ gridTemplateColumns: '56px minmax(0, 1fr)' })
+    expect(screen.getByTestId('rail-folded')).toBeInTheDocument()
+    unfoldRail()
+    expect(screen.getByTestId('cockpit-body')).toHaveStyle({ gridTemplateColumns: '300px minmax(0, 1fr)' })
+    expect(screen.getByTestId('rail-facts')).toHaveTextContent('Monitors3/3 in quorum')
+    expect(screen.getByTestId('rail-facts')).toHaveTextContent('Placement groups100% active+clean')
+    fireEvent.click(screen.getByRole('button', { name: en.cephCockpit.rail.fold }))
+    expect(screen.getByTestId('rail-folded')).toBeInTheDocument()
+  })
+
   it('renders empty state when hasCeph false', () => {
     health = { c1: { status: null, error: false, absent: true }, c2: { status: null, error: false, absent: true } }
     renderCockpit()
@@ -130,6 +158,7 @@ describe('CephCockpit', () => {
     inventoryState = { ...inventoryState, inventory: { monDisk: [disk('pve1-dr', 3.4), disk('pve2-dr', 14.2), disk('pve3-dr', 17.9)], osds: { list: [], down: 0 }, pools: { total: 0 }, monitors: { total: 3 }, managers: { active: null, standbys: [] }, mds: { total: 0 }, health: { status: 'HEALTH_OK', checks: [], numChecks: 0 } } as never }
     renderCockpit()
 
+    unfoldRail()
     expect(screen.getAllByTestId('rail-check').map(c => c.getAttribute('data-code'))).toEqual(['MON_DISK_CRIT', 'MON_DISK_LOW'])
     expect(screen.getByTestId('rail-state')).toHaveTextContent(en.cephCockpit.health.HEALTH_ERR)
   })
@@ -149,6 +178,7 @@ describe('CephCockpit', () => {
     }
     renderCockpit()
 
+    unfoldRail()
     const checks = screen.getAllByTestId('rail-check')
 
     expect(checks.map(c => c.getAttribute('data-code'))).toEqual(['OSD_SCRUB_ERRORS', 'OSD_DOWN'])
@@ -189,6 +219,7 @@ describe('CephCockpit', () => {
 
     expect(screen.getByTestId('cockpit-stale')).toHaveTextContent(en.cephCockpit.stale.title)
     expect(screen.getByTestId('cockpit-stale')).toHaveTextContent('42 s')
+    unfoldRail()
     expect(screen.getByTestId('rail-check')).toHaveAttribute('data-code', 'MON_DOWN')
     expect(screen.getByTestId('cockpit-body')).toHaveAttribute('data-stale', 'true')
   })
@@ -227,7 +258,7 @@ describe('CephCockpit', () => {
     const bar = screen.getByTestId('cockpit-tabbar')
     const picker = within(bar).getByRole('combobox', { name: en.cephCockpit.header.cluster })
 
-    expect(within(bar).getAllByRole('tab')).toHaveLength(6)
+    expect(within(bar).getAllByRole('tab')).toHaveLength(7)
     expect(within(bar).getByTestId('cockpit-header')).toContainElement(picker)
     expect(picker.compareDocumentPosition(within(bar).getByRole('button', { name: en.cephCockpit.header.refresh })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
   })
@@ -306,16 +337,16 @@ describe('CephCockpit', () => {
     expect(within(options[1]).getByTestId('cluster-glyph-dot')).toHaveAttribute('data-status', 'offline')
   })
 
-  it('plugs a view into each of the six tabs', () => {
-    expect(Object.keys(TAB_PANELS).sort()).toEqual(['crush', 'osd', 'overview', 'perf', 'pools', 'services'])
-    const order = ['overview', 'osd', 'pools', 'crush', 'services', 'perf']
+  it('plugs a view into each of the seven tabs', () => {
+    expect(Object.keys(TAB_PANELS).sort()).toEqual(['crush', 'logs', 'osd', 'overview', 'perf', 'pools', 'services'])
+    const order = ['overview', 'osd', 'pools', 'crush', 'services', 'perf', 'logs']
 
     for (const tab of order) {
       search = `conn=c1&tab=${tab}`
       const view = renderCockpit()
       const tabs = screen.getAllByRole('tab')
 
-      expect(tabs, tab).toHaveLength(6)
+      expect(tabs, tab).toHaveLength(7)
       expect(tabs.findIndex(t => t.getAttribute('aria-selected') === 'true'), tab).toBe(order.indexOf(tab))
       view.unmount()
     }
@@ -404,6 +435,7 @@ describe('CephCockpit', () => {
     }
     renderCockpit()
 
+    unfoldRail()
     fireEvent.click(within(screen.getByTestId('rail-check')).getByTestId('rail-link'))
     expect(push).toHaveBeenCalledWith('/storage/ceph?conn=c1&tab=overview')
     fireEvent.click(screen.getByRole('button', { name: en.cephCockpit.rail.editFlags }))
@@ -417,6 +449,7 @@ describe('CephCockpit', () => {
     }
     renderCockpit()
 
+    unfoldRail()
     fireEvent.click(within(screen.getByTestId('rail-check')).getByTestId('rail-link'))
     expect(push).toHaveBeenCalledWith('/storage/ceph?conn=c1&tab=perf')
   })
@@ -431,6 +464,7 @@ describe('CephCockpit', () => {
     }
     const view = renderCockpit()
 
+    unfoldRail()
     fireEvent.click(within(screen.getByTestId('rail-check')).getByTestId('rail-link'))
     expect(scroll).toHaveBeenCalledTimes(1)
 
@@ -516,10 +550,31 @@ describe('Ceph deploy entry points (ui#1450)', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('Deploy Ceph on LAB-NEW')
   })
 
-  it('offers the wizard from the header when Ceph clusters exist', () => {
+  it('lists the clusters without Ceph in the cluster picker, marked as such', async () => {
     render(tree(CONNS))
-    fireEvent.click(screen.getByRole('button', { name: 'Deploy Ceph on another cluster' }))
+    expect(screen.queryByRole('button', { name: 'Deploy Ceph on another cluster' })).toBeNull()
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Ceph cluster' }))
+    const options = await screen.findAllByRole('option')
+    expect(options.map(o => o.textContent)).toEqual(['PVE-PROD', 'PVE-DR', 'LAB-NEWCeph not deployed'])
+  })
+
+  it('shows a cluster without Ceph as not deployed, without reading Ceph there, and deploys it from there', async () => {
+    search = 'conn=c9'
+    render(tree(CONNS))
+    const panel = screen.getByTestId('cockpit-not-deployed')
+    expect(panel).toHaveTextContent('Ceph is not deployed on LAB-NEW')
+    // Nothing of the cockpit for a cluster without Ceph: no tabs, no period, no refresh.
+    expect(screen.queryByRole('tab')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Deploy Ceph' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('Deploy Ceph on LAB-NEW')
+  })
+
+  it('goes to the cockpit of a cluster without Ceph when picked', async () => {
+    render(tree(CONNS))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Ceph cluster' }))
+    fireEvent.click(await screen.findByRole('option', { name: /LAB-NEW/ }))
+    expect(push.mock.calls.concat(replace.mock.calls).some(([u]) => String(u).includes('conn=c9'))).toBe(true)
   })
 
   it('keeps the wizard open, and its progress, when the cluster it initialized joins the cockpit', () => {
@@ -534,8 +589,65 @@ describe('Ceph deploy entry points (ui#1450)', () => {
     expect(fetchMock.mock.calls.length).toBe(calls)
   })
 
-  it('shows no deploy entry without a candidate', () => {
+  it('lists no cluster as not deployed when every cluster runs Ceph', async () => {
     render(tree(CONNS, []))
-    expect(screen.queryByRole('button', { name: 'Deploy Ceph on another cluster' })).toBeNull()
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Ceph cluster' }))
+    expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual(['PVE-PROD', 'PVE-DR'])
   })
 })
+
+describe('Finish the setup of a Ceph cluster without OSD or pool (ui#1450)', () => {
+  const osd = (id: number, host: string) => ({ id, name: `osd.${id}`, host, status: 'up', up: true, in: true, deviceClass: 'hdd', totalBytes: 1, usedBytes: 0, availBytes: 0, usedPct: 0, commitLatencyMs: 0, applyLatencyMs: 0, version: '20' })
+  const withSetup = (osds: ReturnType<typeof osd>[], pools: string[], pveNodes = ['pve1', 'pve2', 'pve3']) => {
+    inventoryState = {
+      ...inventoryState,
+      lastOkAt: 1,
+      inventory: {
+        hasCeph: true, health: { status: 'HEALTH_WARN', checks: [], numChecks: 0 },
+        osds: { total: osds.length, up: osds.length, in: osds.length, down: 0, out: 0, list: osds },
+        monitors: { total: 3, inQuorum: 3, quorumNames: [], list: [] }, managers: { active: null, standbys: [] }, mds: { total: 0, list: [] },
+        pools: { total: pools.length, list: pools.map((name, id) => ({ id, name, size: 3, minSize: 2 })) },
+        crushTree: [], crushRules: [], pveNodes, capacity: {}, performance: {}, pgs: { total: 0, states: [] },
+      },
+    }
+  }
+
+  beforeEach(() => {
+    permissions = ['storage.admin']
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: { disks: [], journalDisks: [], ssh: 'ok' } }) })))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('says a cluster without OSD stores nothing and opens the wizard on the OSD step', async () => {
+    // Proxmox lists its nodes in no order: the wizard lists them by name.
+    withSetup([], [], ['pve10', 'pve2', 'pve1'])
+    renderCockpit()
+    expect(screen.getByTestId('setup-banner')).toHaveTextContent('Ceph is initialized on this cluster but has no OSD yet')
+    fireEvent.click(within(screen.getByTestId('setup-banner')).getByRole('button', { name: 'Finish setup' }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('Finish the Ceph setup on PVE-PROD')
+    expect(await within(dialog).findByTestId('osd-node-pve10')).toBeInTheDocument()
+    expect(within(dialog).getAllByTestId(/^osd-node-/).map(e => e.dataset.testid)).toEqual(['osd-node-pve1', 'osd-node-pve2', 'osd-node-pve10'])
+  })
+
+  it('opens it on the pool step when only the pools Ceph makes for itself exist', () => {
+    withSetup([osd(0, 'pve1'), osd(1, 'pve2'), osd(2, 'pve3')], ['.mgr'])
+    renderCockpit()
+    expect(screen.getByTestId('setup-banner')).toHaveTextContent('Ceph has OSDs but no pool yet')
+    fireEvent.click(within(screen.getByTestId('setup-banner')).getByRole('button', { name: 'Finish setup' }))
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create pool' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('will not become healthy')
+  })
+
+  it('stays quiet on a cluster in use, and for someone who may not manage storage', () => {
+    withSetup([osd(0, 'pve1')], ['.mgr', 'vm-pool'])
+    const view = renderCockpit()
+    expect(screen.queryByTestId('setup-banner')).toBeNull()
+    view.unmount()
+    permissions = []
+    withSetup([], [])
+    renderCockpit()
+    expect(screen.queryByTestId('setup-banner')).toBeNull()
+  })
+})
+

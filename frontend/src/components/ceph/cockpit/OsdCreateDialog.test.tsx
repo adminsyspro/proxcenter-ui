@@ -52,6 +52,7 @@ describe('OsdCreateDialog', () => {
     const onDone = vi.fn()
     const d = open(onDone)
     await d.findByText(/\/dev\/sdg/)
+    expect(d.getByTestId('node-glyph')).toBeInTheDocument()
     fireEvent.click(d.getByRole('button', { name: 'Create OSD' }))
 
     await waitFor(() => expect(onDone).toHaveBeenCalled())

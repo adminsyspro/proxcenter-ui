@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 
-import { cephNodeState, defaultRepository, readReleases } from '@/lib/ceph/deployPreflight'
+import { cephNodeState, defaultRepository, nodeNetworks, readReleases } from '@/lib/ceph/deployPreflight'
 import { sudoAllows } from '@/lib/ceph/detachedPveceph'
 import { cephConnection, checkCephWrite, provisionError } from '@/lib/ceph/provisionRoute'
 import { installArgv } from '@/lib/ceph/pvecephCommands'
@@ -15,7 +15,9 @@ export const runtime = 'nodejs'
    never polled: for each online node, the state of Ceph (/ceph/status, whose
    errors PVE words itself), the PVE version, the subscription (the enterprise
    repository needs one) and whether the SSH account may run pveceph install
-   (one `sudo -n -l`, nothing runs). Four PVE reads and one SSH probe per node.
+   (one `sudo -n -l`, nothing runs), and its IPv4 networks, offered for Ceph's
+   public and cluster networks as Proxmox does. Five PVE reads and one SSH
+   probe per node.
    An offline node is listed and left alone.
 */
 
@@ -23,10 +25,11 @@ type Ctx = { params: Promise<{ id: string }> }
 
 async function readNode(id: string, conn: any, node: string) {
   const base = `/nodes/${encodeURIComponent(node)}`
-  const [status, version, subscription] = await Promise.all([
+  const [status, version, subscription, ifaces] = await Promise.all([
     pveFetch<any>(conn, `${base}/ceph/status`).then(() => ({ ok: true as const }), (error: unknown) => ({ error })),
     pveFetch<any>(conn, `${base}/version`).catch(() => null),
     pveFetch<any>(conn, `${base}/subscription`).catch(() => null),
+    pveFetch<any[]>(conn, `${base}/network`).catch(() => null),
   ])
   const endpoint = await resolveNodeSshEndpoint(conn, node)
   const ssh = await sudoAllows(id, endpoint, installArgv('tentacle', 'no-subscription'))
@@ -35,6 +38,7 @@ async function readNode(id: string, conn: any, node: string) {
     pveVersion: typeof version?.version === 'string' ? version.version : null,
     repository: defaultRepository(subscription),
     ssh,
+    networks: nodeNetworks(ifaces),
   }
 }
 
@@ -57,7 +61,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     const nodes = await Promise.all(rows.map(async (r: any) => {
       const online = r.online === 1 || r.online === true
       const head = { node: r.name as string, online, address: typeof r.ip === 'string' ? r.ip : null }
-      if (!online) return { ...head, ceph: 'unknown', pveVersion: null, repository: 'no-subscription', ssh: null }
+      if (!online) return { ...head, ceph: 'unknown', pveVersion: null, repository: 'no-subscription', ssh: null, networks: [] }
       return { ...head, ...(await readNode(id, gate.conn, r.name)) }
     }))
 

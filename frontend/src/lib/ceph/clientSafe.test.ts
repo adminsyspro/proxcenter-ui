@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 
 const SRC = resolve(__dirname, '..', '..')
 const SERVER = [/^@\/lib\/ssh\/exec$/, /^@\/lib\/proxmox\/client$/, /^@\/lib\/db\//, /^@\/lib\/tenant/, /^next\/headers$/, /^node:/]
-const CLIENT_LIBS = ['deployPreflight', 'poolForm', 'provisionClient', 'freeDisks', 'pvecephCommands', 'initForm', 'cockpitConnections', 'service', 'serviceClient']
+const CLIENT_LIBS = ['deployPreflight', 'poolForm', 'provisionClient', 'freeDisks', 'pvecephCommands', 'initForm', 'cockpitConnections', 'service', 'serviceClient', 'setupProgress', 'cephLog']
 
 function valueImports(file: string): string[] {
   const source = readFileSync(file, 'utf8')

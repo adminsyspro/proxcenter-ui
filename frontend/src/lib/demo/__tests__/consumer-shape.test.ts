@@ -537,10 +537,51 @@ describe('demo mock: Ceph cockpit per-OSD history, precheck, exporter failure, C
     expect(pre.body.data.releases).toEqual(['tentacle', 'squid'])
     expect(pre.body.data.nodes.length).toBeGreaterThan(0)
     expect(pre.body.data.nodes[0]).toMatchObject({ ceph: 'absent', ssh: 'ok', repository: 'no-subscription' })
+    // The networks of the Configure step's lists, as the route reads them from Proxmox.
+    const first = pre.body.data.nodes.find((n: any) => n.online)
+    expect(first.networks.map((n: any) => `${n.iface}:${n.type}`).sort()).toEqual(['vmbr0:bridge', 'vmbr1:bridge'])
+    expect(first.networks.some((n: any) => n.address === first.address)).toBe(true)
+    expect(first.networks.some((n: any) => n.network === '10.10.20.0/24')).toBe(true)
 
     const init = await raw(`/api/v1/connections/${PROD}/ceph/init`, 'POST')
 
     expect(init.body.message).toBe('Action disabled in demo mode')
+  })
+
+  it('the Logs tab reads a cluster log per node: the node list without ?node=, warnings on DR (ui#1450)', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+    const prod = (await raw(`/api/v1/connections/${PROD}/ceph/log`)).body.data
+
+    expect(prod.nodes.length).toBeGreaterThan(1)
+    expect(prod.node).toBe(prod.nodes[0])
+    expect(prod.entries.length).toBe(500)
+    expect(prod.total).toBeGreaterThan(500)
+    expect(prod.entries.every((e: any) => e.time && e.daemon && e.level && e.message)).toBe(true)
+    expect(new Set(prod.entries.map((e: any) => e.level))).toEqual(new Set(['DBG', 'INF']))
+    // Oldest first, numbered as the file lines, up to now.
+    expect(prod.entries.at(-1).n).toBe(prod.total)
+    expect(prod.entries.at(-1).time.startsWith('2026-11-02T')).toBe(true)
+
+    const other = prod.nodes[1]
+    const named = (await raw(`/api/v1/connections/${PROD}/ceph/log?node=${other}`)).body.data
+    expect(named.node).toBe(other)
+    expect(named.nodes).toBeUndefined()
+
+    const dr = (await raw(`/api/v1/connections/${DR}/ceph/log`)).body.data
+    expect(dr.entries.some((e: any) => e.level === 'WRN' && e.message.includes('OSD_DOWN'))).toBe(true)
+    expect(dr.entries.some((e: any) => e.level === 'ERR' || e.level === 'WRN')).toBe(true)
+  })
+
+  it('the Create OSD dialog finds a free disk on a demo node, its creation stays disabled (ui#1450)', async () => {
+    const host = inventory(PROD).osds.list[0].host
+    const node = resolvePveNode(host, inventory(PROD).pveNodes)
+    const disks = (await raw(`/api/v1/connections/${PROD}/nodes/${node}/ceph/disks`)).body.data
+
+    expect(disks.ssh).toBe('ok')
+    expect(disks.disks.length).toBeGreaterThan(0)
+    expect(disks.disks[0]).toMatchObject({ devpath: expect.stringMatching(/^\/dev\//), sizeBytes: expect.any(Number) })
+    expect((await raw(`/api/v1/connections/${PROD}/nodes/${node}/ceph/osd`, 'POST')).body.message).toBe('Action disabled in demo mode')
   })
 
   it('the exporter of the last DR host is refused: grouped route, per-OSD route and history agree, PROD stays fully ok', async () => {

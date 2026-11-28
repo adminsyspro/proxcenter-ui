@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { cephNodeState, defaultRepository, installStatus, publicNetworkOf, readReleases } from './deployPreflight'
+import { cephNodeState, defaultNetwork, defaultRepository, installStatus, nodeNetworks, publicNetworkOf, readReleases } from './deployPreflight'
 
 /*
    ui#1450: what the deploy wizard reads of each node. The messages are PVE's
@@ -51,3 +51,36 @@ describe('wizard defaults', () => {
     expect(readReleases(null)).toEqual(['tentacle', 'squid'])
   })
 })
+
+describe('nodeNetworks', () => {
+  // GET /nodes/pxc1450-1/network on the lab (PVE 9.3.1): the bridge holds the address, the NIC under it none.
+  const LAB = [
+    { iface: 'vmbr0', type: 'bridge', cidr: '10.42.0.151/24', address: '10.42.0.151', active: 1 },
+    { iface: 'ens18', type: 'eth', active: 1 },
+  ]
+
+  it('lists the IPv4 networks of the node, as Proxmox offers them for Ceph', () => {
+    expect(nodeNetworks(LAB)).toEqual([{ network: '10.42.0.0/24', iface: 'vmbr0', type: 'bridge', address: '10.42.0.151' }])
+  })
+
+  it('keeps one entry per network, sorted, and skips what is not an IPv4 network', () => {
+    const more = [
+      ...LAB,
+      { iface: 'vmbr1', type: 'bridge', cidr: '10.10.10.5/24', address: '10.10.10.5' },
+      { iface: 'bond0', type: 'bond', cidr: '10.10.10.6/24', address: '10.10.10.6' },
+      { iface: 'vmbr2', type: 'bridge', cidr: '172.16.8.1/22', address: '172.16.8.1' },
+      { iface: 'vmbr3', type: 'bridge', cidr6: 'fd00::5/64' },
+      { iface: 'bad', type: 'bridge', cidr: '300.1.1.1/24' },
+    ]
+    expect(nodeNetworks(more).map(n => `${n.network} ${n.iface}`)).toEqual(['10.10.10.0/24 vmbr1', '10.42.0.0/24 vmbr0', '172.16.8.0/22 vmbr2'])
+    expect(nodeNetworks(null)).toEqual([])
+  })
+
+  it('proposes the network holding the node address, else the first one, else a /24 of the address', () => {
+    const nets = nodeNetworks([{ iface: 'vmbr1', cidr: '10.10.10.5/24' }, ...LAB])
+    expect(defaultNetwork(nets, '10.42.0.151')).toBe('10.42.0.0/24')
+    expect(defaultNetwork(nets, '192.168.1.4')).toBe('10.10.10.0/24')
+    expect(defaultNetwork([], '192.168.1.4')).toBe('192.168.1.0/24')
+  })
+})
+

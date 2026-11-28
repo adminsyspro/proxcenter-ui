@@ -13364,7 +13364,8 @@
       "pools": "Pools",
       "crush": "CRUSH",
       "services": "Services",
-      "perf": "Performance"
+      "perf": "Performance",
+      "logs": "Logs"
     },
     "header": {
       "cluster": "Ceph cluster",
@@ -13404,7 +13405,19 @@
       "flagsNone": "OSD flags: none",
       "editFlags": "Edit",
       "showChecks": "Show checks",
-      "hideChecks": "Hide checks"
+      "hideChecks": "Hide checks",
+      "fold": "Fold the health panel",
+      "unfold": "Open the health panel",
+      "facts": {
+        "monitors": "Monitors",
+        "monitorsValue": "{inQuorum}/{total} in quorum",
+        "managers": "Managers",
+        "managersValue": "{active} active · {standbys} standby",
+        "osds": "OSDs",
+        "osdsValue": "{up} up · {in} in · {total} total",
+        "pgs": "Placement groups",
+        "pgsValue": "{pct}% active+clean"
+      }
     },
     "target": {
       "flags": "Flags"
@@ -13986,7 +13999,6 @@
       "deploy": {
         "title": "Deploy Ceph",
         "titleOn": "Deploy Ceph on {cluster}",
-        "deployOther": "Deploy Ceph on another cluster",
         "candidates": "These Proxmox VE clusters run no Ceph yet:",
         "cluster": "Cluster",
         "steps": {
@@ -13994,7 +14006,9 @@
           "install": "Install",
           "config": "Configure",
           "monitors": "Monitors",
-          "done": "Done"
+          "done": "Done",
+          "osd": "OSDs",
+          "pool": "Pool"
         },
         "preflight": {
           "loading": "Reading the nodes…",
@@ -14020,10 +14034,12 @@
           "unknownState": "The state of Ceph could not be read on a node: check it in the Proxmox VE interface first.",
           "noNode": "No node of the cluster is online.",
           "fewNodes": "{count, plural, one {# node} other {# nodes}}: Ceph keeps 3 copies on 3 different hosts by default, so a pool will not become healthy with fewer than 3 nodes.",
-          "unreadable": "The nodes of this cluster could not be read."
+          "unreadable": "The nodes of this cluster could not be read.",
+          "title": "Check the nodes",
+          "help": "For each node: its Proxmox VE version, whether Ceph is installed, and whether the SSH account may run pveceph."
         },
         "install": {
-          "help": "{count, plural, one {# node lacks} other {# nodes lack}} the Ceph packages: pveceph installs them over SSH.",
+          "help": "pveceph installs Ceph over SSH on {count, plural, one {the node below} other {the # nodes below}}, all at once. Each node must reach the chosen repository.",
           "version": "Ceph version",
           "repository": "Repository",
           "repositories": {
@@ -14039,10 +14055,13 @@
             "RUNNING": "Installing…",
             "UNKNOWN": "Installing…",
             "COMPLETED": "Installed",
-            "FAILED": "Failed"
+            "FAILED": "Failed",
+            "STARTING": "Starting…"
           },
           "reposHint": "apt could not install the packages. Check the node’s repositories (an enterprise repository without a subscription answers 401), or pick Manual with a mirror, then retry.",
-          "noLog": "The installation left no log on the node: it did not start. Retry, or check the SSH account on this node."
+          "noLog": "The installation left no log on the node: it did not start. Retry, or check the SSH account on this node.",
+          "column": "Installation",
+          "title": "Install the Ceph packages"
         },
         "config": {
           "help": "Writes /etc/pve/ceph.conf for the whole cluster, then creates the first monitor and manager on the chosen node.",
@@ -14053,7 +14072,9 @@
           "size": "Default size",
           "minSize": "Default min. size",
           "init": "Initialize",
-          "fewNodes": "Fewer than 3 nodes: a size 3 pool will not become healthy."
+          "fewNodes": "Fewer than 3 nodes: a size 3 pool will not become healthy.",
+          "title": "Configure the cluster",
+          "clusterNetworkSame": "Same as public"
         },
         "monitors": {
           "help": "Two more monitors keep the quorum when a node goes down.",
@@ -14061,16 +14082,62 @@
           "create": "Create monitors",
           "skip": "Skip",
           "done": "created",
-          "created": "Monitor and manager created on {node}"
+          "created": "Monitor and manager created on {node}",
+          "title": "Add monitors"
         },
         "done": {
           "title": "Ceph is running on {cluster}.",
           "next": "Next: create an OSD on each node, then a pool.",
-          "addOsd": "Add OSDs",
-          "createPool": "Create a pool",
-          "open": "Open in the cockpit"
+          "open": "Open in the cockpit",
+          "osdsLabel": "OSDs",
+          "osdsValue": "{count, plural, one {# OSD} other {# OSDs}} on {nodes, plural, one {# node} other {# nodes}}",
+          "poolLabel": "Pool",
+          "storageLabel": "Proxmox VE storage"
         },
-        "deploy": "Deploy Ceph"
+        "deploy": "Deploy Ceph",
+        "finishOn": "Finish the Ceph setup on {cluster}",
+        "osd": {
+          "help": "Ceph stores data on OSDs, one per disk. Every free disk is ticked; a disk shown here holds no partition, LVM or file system.",
+          "create": "Create {count, plural, one {# OSD} other {# OSDs}}",
+          "creating": "Creating…",
+          "created": "Created",
+          "failed": "Failed",
+          "title": "Create the OSDs",
+          "dbToggle": "Separate DB device",
+          "dbHelp": "A faster disk (SSD, NVMe) that holds the metadata (RocksDB) of this node's OSDs, which speeds up OSDs on hard disks. It stores no data itself, and losing it loses every OSD that uses it."
+        },
+        "pool": {
+          "help": "A replicated RBD pool for the disks of virtual machines and containers.",
+          "create": "Create pool",
+          "fewHosts": "{count, plural, one {OSDs on # host} other {OSDs on # hosts}}: a pool of size {size} will not become healthy until {size} hosts hold OSDs.",
+          "title": "Create the first pool"
+        },
+        "finish": {
+          "osd": "Ceph is initialized on this cluster but has no OSD yet: it cannot store anything.",
+          "pool": "Ceph has OSDs but no pool yet: guests cannot use it.",
+          "action": "Finish setup"
+        },
+        "notDeployed": "Ceph not deployed",
+        "notDeployedTitle": "Ceph is not deployed on {cluster}",
+        "notDeployedHelp": "The wizard installs the packages, initializes Ceph, then creates the monitors, an OSD on each free disk and a first pool."
+      }
+    },
+    "logs": {
+      "node": "Node",
+      "search": "Search the log",
+      "levels": {
+        "warn": "Warnings",
+        "all": "All",
+        "debug": "Debug"
+      },
+      "count": "{shown} of the last {read} lines ({total} in the file)",
+      "error": "The Ceph log could not be read.",
+      "empty": "No line matches.",
+      "columns": {
+        "time": "Time",
+        "level": "Level",
+        "daemon": "Daemon",
+        "message": "Message"
       }
     }
   },

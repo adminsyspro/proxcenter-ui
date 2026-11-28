@@ -2,16 +2,15 @@
 
 import { useEffect, useId, useState } from 'react'
 import { Box, Button, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, FormControlLabel, MenuItem, Switch, TextField, Typography } from '@mui/material'
-import { useFormatter, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
 
 import AppDialogTitle from '@/components/ui/AppDialogTitle'
 import { useToast } from '@/contexts/ToastContext'
-import type { FreeDisk } from '@/lib/ceph/freeDisks'
-import { binaryUnit } from '@/lib/ceph/overview'
-import { cephDisksUrl, cephOsdCreateUrl } from '@/lib/ceph/provisionClient'
+import { cephOsdCreateUrl } from '@/lib/ceph/provisionClient'
 import { useCephTask } from './hooks/useCephTask'
-import { FormRow, NumberRow, SMALL_SELECT_SX } from './provisionUi'
-import { ProvisionFailureAlert, SshVerdictAlert, TaskFollowing, type SshVerdict } from './provisionTask'
+import { readNodeDisks, sideDisksOf, type DiskRead } from './hooks/useNodesDisks'
+import { FormRow, NumberRow, PveGlyph, SMALL_SELECT_SX, useDiskText } from './provisionUi'
+import { ProvisionFailureAlert, SshVerdictAlert, TaskFollowing } from './provisionTask'
 
 /*
    Creation of an OSD on a free disk (ui#1450). The node picked, the dialog
@@ -30,22 +29,13 @@ export interface OsdCreateDialogProps {
   onDone: () => void
 }
 
-type DiskRead = { state: 'loading' } | { state: 'ready'; disks: FreeDisk[]; journal: FreeDisk[]; ssh: SshVerdict } | { state: 'error'; error: string }
-
 function useNodeDisks(connId: string, node: string): DiskRead {
   // Keyed by node: a read of the previous node is no answer for this one (no reset inside the effect).
   const [read, setRead] = useState<{ node: string; read: DiskRead } | null>(null)
   useEffect(() => {
     if (!node) return
     let live = true
-    fetch(cephDisksUrl(connId, node))
-      .then(async res => {
-        const json = await res.json().catch(() => ({}))
-        if (!live) return
-        if (res.ok) setRead({ node, read: { state: 'ready', disks: json?.data?.disks ?? [], journal: json?.data?.journalDisks ?? [], ssh: json?.data?.ssh ?? 'unreachable' } })
-        else setRead({ node, read: { state: 'error', error: json?.error || `HTTP ${res.status}` } })
-      })
-      .catch((e: Error) => { if (live) setRead({ node, read: { state: 'error', error: e.message } }) })
+    void readNodeDisks(connId, node).then(r => { if (live) setRead({ node, read: r }) })
     return () => { live = false }
   }, [connId, node])
   return read && read.node === node ? read.read : { state: 'loading' }
@@ -54,7 +44,6 @@ function useNodeDisks(connId: string, node: string): DiskRead {
 export default function OsdCreateDialog({ open, connId, nodes, onClose, onDone }: Readonly<OsdCreateDialogProps>) {
   const t = useTranslations('cephCockpit.provision.osd')
   const tc = useTranslations('common')
-  const format = useFormatter()
   const toast = useToast()
   const task = useCephTask(connId)
   const nodeLabel = useId()
@@ -74,8 +63,7 @@ export default function OsdCreateDialog({ open, connId, nodes, onClose, onDone }
   const [deviceClass, setDeviceClass] = useState('')
   const read = useNodeDisks(connId, node)
   const disks = read.state === 'ready' ? read.disks : []
-  // DB and WAL: a free disk, or one already holding the DB or WAL of other OSDs.
-  const sideDisks = read.state === 'ready' ? [...read.disks, ...read.journal.filter(j => !read.disks.some(d => d.devpath === j.devpath))] : []
+  const sideDisks = sideDisksOf(read)
 
   // A disk of the previous node is no choice on this one: a pick counts only while the node offers it.
   const offered = (path: string) => disks.some(d => d.devpath === path)
@@ -84,11 +72,7 @@ export default function OsdCreateDialog({ open, connId, nodes, onClose, onDone }
   const dbDev = offeredSide(dbPick) && dbPick !== dev ? dbPick : ''
   const walDev = offeredSide(walPick) && walPick !== dev && walPick !== dbDev ? walPick : ''
 
-  const size = (n: number) => {
-    const unit = binaryUnit(n)
-    return `${format.number(n / unit.divisor, { maximumFractionDigits: 1 })} ${unit.unit}`
-  }
-  const diskText = (d: FreeDisk) => `${d.devpath} · ${size(d.sizeBytes)}${d.model ? ` · ${d.model}` : ''}`
+  const diskText = useDiskText()
 
   const sizeOk = (s: string, devPicked: string) => s === '' || (devPicked !== '' && Number.isInteger(Number(s)) && Number(s) >= 1)
   const classOk = deviceClass === '' || /^[a-z0-9_-]{1,32}$/.test(deviceClass)
@@ -139,7 +123,7 @@ export default function OsdCreateDialog({ open, connId, nodes, onClose, onDone }
             {nodes.map(n => (
               <MenuItem key={n} value={n}>
                 <Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
-                  <i className='ri-server-line' style={{ fontSize: 15, opacity: 0.7 }} aria-hidden />{n}
+                  <PveGlyph status='online' />{n}
                 </Box>
               </MenuItem>
             ))}

@@ -21,6 +21,29 @@ export const runtime = 'nodejs'
 
 type Ctx = { params: Promise<{ id: string }> }
 
+/*
+   Right after init, PVE still decides "first monitor or not" from the services
+   pvestatd last shared across the cluster (every 10 s). On a cluster whose
+   Ceph was purged, that list may still hold the old monitors: PVE then answers
+   "Could not connect to ceph cluster despite configured monitors" (measured on
+   PVE 9.3.1). Up to 15 s of retries let the list catch up; any other error
+   stops at once.
+*/
+const STALE_MONITORS = /despite configured monitors/
+const MON_TRIES = 4
+const MON_RETRY_MS = 5000
+
+async function createFirstMonitor(conn: unknown, base: string, node: string): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await pveFetch<string>(conn as any, `${base}/mon/${encodeURIComponent(node)}`, { method: 'POST', body: new URLSearchParams() })
+    } catch (e: any) {
+      if (attempt >= MON_TRIES || !STALE_MONITORS.test(String(e?.message))) throw e
+      await new Promise(resolve => setTimeout(resolve, MON_RETRY_MS))
+    }
+  }
+}
+
 /** POST /api/v1/connections/[id]/ceph/init, body { node, network, clusterNetwork?, size, minSize } */
 async function handlePost(req: Request, ctx: Ctx) {
   try {
@@ -43,7 +66,7 @@ async function handlePost(req: Request, ctx: Ctx) {
     const prisma = await getSessionPrisma()
     await prisma.connection.update({ where: { id }, data: { hasCeph: true } })
 
-    const upid = await pveFetch<string>(gate.conn, `${base}/mon/${encodeURIComponent(node)}`, { method: 'POST', body: new URLSearchParams() })
+    const upid = await createFirstMonitor(gate.conn, base, node)
     return NextResponse.json({ data: { upid, node, hasCeph: true } })
   } catch (e: any) {
     return provisionError('init', e, 'Failed to initialize Ceph')

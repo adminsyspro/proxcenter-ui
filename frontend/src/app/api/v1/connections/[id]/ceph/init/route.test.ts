@@ -65,4 +65,51 @@ describe('POST /api/v1/connections/[id]/ceph/init', () => {
     res = await callRoute(POST, { params: { id: 'c1' }, method: 'POST', body: { ...body, node: 'pve9' } })
     expect(res.status).toBe(404)
   })
+
+  it('waits for PVE to forget the monitors of a Ceph purged earlier, then creates the first one', async () => {
+    // Right after init, PVE still lists the services pvestatd last shared (every 10 s): the old monitors of a purged cluster.
+    vi.useFakeTimers()
+    let monTries = 0
+    pveMock.mockImplementation(async (_c: any, path: string) => {
+      if (path === '/nodes') return [{ node: 'pve1' }]
+      if (path === '/nodes/pve1/ceph/init') return null
+      monTries += 1
+      if (monTries < 3) throw new Error('PVE 500 /nodes/pve1/ceph/mon/pve1: {"data":null,"message":"Could not connect to ceph cluster despite configured monitors\\n"}')
+      return UPID
+    })
+    const pending = callRoute(POST, { params: { id: 'c1' }, method: 'POST', body })
+    await vi.advanceTimersByTimeAsync(12_000)
+    const res = await pending
+    vi.useRealTimers()
+    expect(res.status).toBe(200)
+    expect(monTries).toBe(3)
+    expect(await readJson(res)).toEqual({ data: { upid: UPID, node: 'pve1', hasCeph: true } })
+  })
+
+  it('gives up after 15 s and says so, the cluster flagged since init went through', async () => {
+    vi.useFakeTimers()
+    pveMock.mockImplementation(async (_c: any, path: string) => {
+      if (path === '/nodes') return [{ node: 'pve1' }]
+      if (path === '/nodes/pve1/ceph/init') return null
+      throw new Error('Could not connect to ceph cluster despite configured monitors')
+    })
+    const pending = callRoute(POST, { params: { id: 'c1' }, method: 'POST', body })
+    await vi.advanceTimersByTimeAsync(20_000)
+    const res = await pending
+    vi.useRealTimers()
+    expect(res.status).toBe(500)
+    expect(pveMock.mock.calls.filter((c: any[]) => c[1] === '/nodes/pve1/ceph/mon/pve1')).toHaveLength(4)
+    expect(update).toHaveBeenCalled()
+  })
+
+  it('does not retry another monitor error', async () => {
+    pveMock.mockImplementation(async (_c: any, path: string) => {
+      if (path === '/nodes') return [{ node: 'pve1' }]
+      if (path === '/nodes/pve1/ceph/init') return null
+      throw new Error('monitor address 10.42.0.151 already in use')
+    })
+    const res = await callRoute(POST, { params: { id: 'c1' }, method: 'POST', body })
+    expect(res.status).toBe(500)
+    expect(pveMock.mock.calls.filter((c: any[]) => c[1] === '/nodes/pve1/ceph/mon/pve1')).toHaveLength(1)
+  })
 })

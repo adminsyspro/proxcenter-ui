@@ -13351,7 +13351,8 @@
       "pools": "풀",
       "crush": "CRUSH",
       "services": "서비스",
-      "perf": "성능"
+      "perf": "성능",
+      "logs": "로그"
     },
     "header": {
       "cluster": "Ceph 클러스터",
@@ -13391,7 +13392,19 @@
       "flagsNone": "OSD 플래그: 없음",
       "editFlags": "편집",
       "showChecks": "알림 표시",
-      "hideChecks": "알림 숨기기"
+      "hideChecks": "알림 숨기기",
+      "fold": "상태 패널 접기",
+      "unfold": "상태 패널 열기",
+      "facts": {
+        "monitors": "모니터",
+        "monitorsValue": "쿼럼 {inQuorum}/{total}",
+        "managers": "매니저",
+        "managersValue": "활성 {active} · 대기 {standbys}",
+        "osds": "OSD",
+        "osdsValue": "up {up} · in {in} · 전체 {total}",
+        "pgs": "배치 그룹",
+        "pgsValue": "{pct}% active+clean"
+      }
     },
     "target": {
       "flags": "플래그"
@@ -13973,7 +13986,6 @@
       "deploy": {
         "title": "Ceph 배포",
         "titleOn": "{cluster}에 Ceph 배포",
-        "deployOther": "다른 클러스터에 Ceph 배포",
         "candidates": "다음 Proxmox VE 클러스터에는 아직 Ceph가 없습니다:",
         "cluster": "클러스터",
         "steps": {
@@ -13981,7 +13993,9 @@
           "install": "설치",
           "config": "구성",
           "monitors": "모니터",
-          "done": "완료"
+          "done": "완료",
+          "osd": "OSD",
+          "pool": "풀"
         },
         "preflight": {
           "loading": "노드를 읽는 중…",
@@ -14007,10 +14021,12 @@
           "unknownState": "한 노드에서 Ceph 상태를 읽을 수 없습니다. 먼저 Proxmox VE 인터페이스에서 확인하세요.",
           "noNode": "온라인인 클러스터 노드가 없습니다.",
           "fewNodes": "노드 {count}개: Ceph는 기본적으로 서로 다른 호스트 3대에 복사본 3개를 두므로, 노드가 3개 미만이면 풀이 정상 상태가 되지 않습니다.",
-          "unreadable": "이 클러스터의 노드를 읽을 수 없습니다."
+          "unreadable": "이 클러스터의 노드를 읽을 수 없습니다.",
+          "title": "노드 확인",
+          "help": "각 노드의 Proxmox VE 버전, Ceph 설치 여부, SSH 계정의 pveceph 실행 가능 여부를 확인합니다."
         },
         "install": {
-          "help": "노드 {count}개에 Ceph 패키지가 없습니다. pveceph가 SSH로 설치합니다.",
+          "help": "pveceph가 SSH로 아래 {count}개 노드에 Ceph를 동시에 설치합니다. 각 노드는 선택한 저장소에 연결할 수 있어야 합니다.",
           "version": "Ceph 버전",
           "repository": "저장소",
           "repositories": {
@@ -14026,10 +14042,13 @@
             "RUNNING": "설치 중…",
             "UNKNOWN": "설치 중…",
             "COMPLETED": "설치됨",
-            "FAILED": "실패"
+            "FAILED": "실패",
+            "STARTING": "시작 중…"
           },
           "reposHint": "apt가 패키지를 설치하지 못했습니다. 노드의 저장소를 확인하거나(구독 없는 enterprise 저장소는 401을 반환합니다) 미러와 함께 수동을 선택한 뒤 다시 시도하세요.",
-          "noLog": "설치가 노드에 로그를 남기지 않았습니다. 시작되지 않았습니다. 다시 시도하거나 이 노드의 SSH 계정을 확인하세요."
+          "noLog": "설치가 노드에 로그를 남기지 않았습니다. 시작되지 않았습니다. 다시 시도하거나 이 노드의 SSH 계정을 확인하세요.",
+          "column": "설치",
+          "title": "Ceph 패키지 설치"
         },
         "config": {
           "help": "클러스터 전체의 /etc/pve/ceph.conf를 작성한 뒤 선택한 노드에 첫 모니터와 매니저를 만듭니다.",
@@ -14040,7 +14059,9 @@
           "size": "기본 크기",
           "minSize": "기본 최소 크기",
           "init": "초기화",
-          "fewNodes": "노드가 3개 미만: 크기 3인 풀은 정상 상태가 되지 않습니다."
+          "fewNodes": "노드가 3개 미만: 크기 3인 풀은 정상 상태가 되지 않습니다.",
+          "title": "클러스터 구성",
+          "clusterNetworkSame": "공용과 동일"
         },
         "monitors": {
           "help": "모니터 2개를 더 두면 노드가 다운되어도 쿼럼이 유지됩니다.",
@@ -14048,16 +14069,62 @@
           "create": "모니터 만들기",
           "skip": "건너뛰기",
           "done": "생성됨",
-          "created": "{node}에 모니터와 매니저 생성됨"
+          "created": "{node}에 모니터와 매니저 생성됨",
+          "title": "모니터 추가"
         },
         "done": {
           "title": "{cluster}에서 Ceph가 실행 중입니다.",
           "next": "다음: 각 노드에 OSD를 만든 다음 풀을 만드세요.",
-          "addOsd": "OSD 추가",
-          "createPool": "풀 만들기",
-          "open": "콕핏에서 열기"
+          "open": "콕핏에서 열기",
+          "osdsLabel": "OSD",
+          "osdsValue": "{nodes}개 노드에 OSD {count}개",
+          "poolLabel": "풀",
+          "storageLabel": "Proxmox VE 스토리지"
         },
-        "deploy": "Ceph 배포"
+        "deploy": "Ceph 배포",
+        "finishOn": "{cluster}의 Ceph 설정 완료",
+        "osd": {
+          "help": "Ceph는 디스크당 하나씩 OSD에 데이터를 저장합니다. 모든 빈 디스크가 선택되어 있으며, 여기 표시된 디스크에는 파티션, LVM, 파일 시스템이 없습니다.",
+          "create": "OSD {count}개 생성",
+          "creating": "생성 중…",
+          "created": "생성됨",
+          "failed": "실패",
+          "title": "OSD 생성",
+          "dbToggle": "별도 DB 장치",
+          "dbHelp": "이 노드 OSD의 메타데이터(RocksDB)를 보관하는 더 빠른 디스크(SSD, NVMe)로, 하드 디스크 OSD를 빠르게 합니다. 자체적으로 데이터를 저장하지 않으며, 이 디스크를 잃으면 이를 사용하는 모든 OSD를 잃습니다."
+        },
+        "pool": {
+          "help": "가상 머신과 컨테이너 디스크용 복제 RBD 풀입니다.",
+          "create": "풀 생성",
+          "fewHosts": "OSD가 있는 호스트 {count}개: 크기 {size}의 풀은 {size}개 호스트에 OSD가 있어야 정상 상태가 됩니다.",
+          "title": "첫 번째 풀 생성"
+        },
+        "finish": {
+          "osd": "이 클러스터에서 Ceph가 초기화되었지만 아직 OSD가 없어 아무것도 저장할 수 없습니다.",
+          "pool": "Ceph에 OSD는 있지만 풀이 없어 게스트가 사용할 수 없습니다.",
+          "action": "설정 완료"
+        },
+        "notDeployed": "Ceph 미배포",
+        "notDeployedTitle": "{cluster}에 Ceph가 배포되지 않았습니다",
+        "notDeployedHelp": "마법사가 패키지를 설치하고 Ceph를 초기화한 뒤 모니터, 빈 디스크마다 OSD, 첫 번째 풀을 생성합니다."
+      }
+    },
+    "logs": {
+      "node": "노드",
+      "search": "로그 검색",
+      "levels": {
+        "warn": "경고",
+        "all": "전체",
+        "debug": "디버그"
+      },
+      "count": "최근 {read}줄 중 {shown}줄 (파일에 {total}줄)",
+      "error": "Ceph 로그를 읽을 수 없습니다.",
+      "empty": "일치하는 줄이 없습니다.",
+      "columns": {
+        "time": "시간",
+        "level": "수준",
+        "daemon": "데몬",
+        "message": "메시지"
       }
     }
   },

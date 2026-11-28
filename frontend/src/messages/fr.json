@@ -13365,7 +13365,8 @@
       "pools": "Pools",
       "crush": "CRUSH",
       "services": "Services",
-      "perf": "Performance"
+      "perf": "Performance",
+      "logs": "Journaux"
     },
     "header": {
       "cluster": "Cluster Ceph",
@@ -13405,7 +13406,19 @@
       "flagsNone": "Flags OSD : aucun",
       "editFlags": "Modifier",
       "showChecks": "Afficher les alertes",
-      "hideChecks": "Masquer les alertes"
+      "hideChecks": "Masquer les alertes",
+      "fold": "Replier le panneau de santé",
+      "unfold": "Ouvrir le panneau de santé",
+      "facts": {
+        "monitors": "Moniteurs",
+        "monitorsValue": "{inQuorum}/{total} en quorum",
+        "managers": "Managers",
+        "managersValue": "{active} actif · {standbys} en attente",
+        "osds": "OSD",
+        "osdsValue": "{up} up · {in} in · {total} au total",
+        "pgs": "Placement groups",
+        "pgsValue": "{pct} % active+clean"
+      }
     },
     "target": {
       "flags": "Flags"
@@ -13987,7 +14000,6 @@
       "deploy": {
         "title": "Déployer Ceph",
         "titleOn": "Déployer Ceph sur {cluster}",
-        "deployOther": "Déployer Ceph sur un autre cluster",
         "candidates": "Ces clusters Proxmox VE n’ont pas encore Ceph :",
         "cluster": "Cluster",
         "steps": {
@@ -13995,7 +14007,9 @@
           "install": "Installation",
           "config": "Configuration",
           "monitors": "Moniteurs",
-          "done": "Terminé"
+          "done": "Terminé",
+          "osd": "OSD",
+          "pool": "Pool"
         },
         "preflight": {
           "loading": "Lecture des nœuds…",
@@ -14021,10 +14035,12 @@
           "unknownState": "L’état de Ceph n’a pas pu être lu sur un nœud : vérifiez-le d’abord dans l’interface Proxmox VE.",
           "noNode": "Aucun nœud du cluster n’est en ligne.",
           "fewNodes": "{count, plural, one {# nœud} other {# nœuds}} : Ceph garde par défaut 3 copies sur 3 hôtes différents, un pool ne deviendra donc pas sain avec moins de 3 nœuds.",
-          "unreadable": "Les nœuds de ce cluster n’ont pas pu être lus."
+          "unreadable": "Les nœuds de ce cluster n’ont pas pu être lus.",
+          "title": "Vérifier les nœuds",
+          "help": "Pour chaque nœud : sa version de Proxmox VE, si Ceph est installé, et si le compte SSH peut lancer pveceph."
         },
         "install": {
-          "help": "{count, plural, one {# nœud n’a pas} other {# nœuds n’ont pas}} les paquets Ceph : pveceph les installe en SSH.",
+          "help": "pveceph installe Ceph par SSH sur {count, plural, one {le nœud ci-dessous} other {les # nœuds ci-dessous}}, tous à la fois. Chaque nœud doit joindre le dépôt choisi.",
           "version": "Version de Ceph",
           "repository": "Dépôt",
           "repositories": {
@@ -14040,10 +14056,13 @@
             "RUNNING": "Installation…",
             "UNKNOWN": "Installation…",
             "COMPLETED": "Installé",
-            "FAILED": "Échec"
+            "FAILED": "Échec",
+            "STARTING": "Démarrage…"
           },
           "reposHint": "apt n’a pas pu installer les paquets. Vérifiez les dépôts du nœud (un dépôt enterprise sans abonnement répond 401), ou choisissez Manuel avec un miroir, puis réessayez.",
-          "noLog": "L’installation n’a laissé aucun journal sur le nœud : elle n’a pas démarré. Réessayez, ou vérifiez le compte SSH sur ce nœud."
+          "noLog": "L’installation n’a laissé aucun journal sur le nœud : elle n’a pas démarré. Réessayez, ou vérifiez le compte SSH sur ce nœud.",
+          "column": "Installation",
+          "title": "Installer les paquets Ceph"
         },
         "config": {
           "help": "Écrit /etc/pve/ceph.conf pour tout le cluster, puis crée le premier moniteur et le premier manager sur le nœud choisi.",
@@ -14054,7 +14073,9 @@
           "size": "Taille par défaut",
           "minSize": "Taille min. par défaut",
           "init": "Initialiser",
-          "fewNodes": "Moins de 3 nœuds : un pool de taille 3 ne deviendra pas sain."
+          "fewNodes": "Moins de 3 nœuds : un pool de taille 3 ne deviendra pas sain.",
+          "title": "Configurer le cluster",
+          "clusterNetworkSame": "Identique au public"
         },
         "monitors": {
           "help": "Deux moniteurs de plus gardent le quorum quand un nœud tombe.",
@@ -14062,16 +14083,62 @@
           "create": "Créer les moniteurs",
           "skip": "Passer",
           "done": "créé",
-          "created": "Moniteur et manager créés sur {node}"
+          "created": "Moniteur et manager créés sur {node}",
+          "title": "Ajouter des moniteurs"
         },
         "done": {
           "title": "Ceph tourne sur {cluster}.",
           "next": "Ensuite : créez un OSD sur chaque nœud, puis un pool.",
-          "addOsd": "Ajouter des OSD",
-          "createPool": "Créer un pool",
-          "open": "Ouvrir dans le cockpit"
+          "open": "Ouvrir dans le cockpit",
+          "osdsLabel": "OSD",
+          "osdsValue": "{count, plural, one {# OSD} other {# OSD}} sur {nodes, plural, one {# nœud} other {# nœuds}}",
+          "poolLabel": "Pool",
+          "storageLabel": "Stockage Proxmox VE"
         },
-        "deploy": "Déployer Ceph"
+        "deploy": "Déployer Ceph",
+        "finishOn": "Terminer la configuration de Ceph sur {cluster}",
+        "osd": {
+          "help": "Ceph stocke les données sur des OSD, un par disque. Tous les disques libres sont cochés ; un disque listé ici ne porte ni partition, ni LVM, ni système de fichiers.",
+          "create": "Créer {count, plural, one {# OSD} other {# OSD}}",
+          "creating": "Création…",
+          "created": "Créé",
+          "failed": "Échec",
+          "title": "Créer les OSD",
+          "dbToggle": "Disque DB séparé",
+          "dbHelp": "Un disque plus rapide (SSD, NVMe) qui garde les métadonnées (RocksDB) des OSD de ce nœud, ce qui accélère les OSD sur disques durs. Il ne stocke pas de données lui-même, et sa perte fait perdre tous les OSD qui l'utilisent."
+        },
+        "pool": {
+          "help": "Un pool RBD répliqué pour les disques des machines virtuelles et des conteneurs.",
+          "create": "Créer le pool",
+          "fewHosts": "{count, plural, one {OSD sur # hôte} other {OSD sur # hôtes}} : un pool de taille {size} ne sera pas sain tant que {size} hôtes ne portent pas d’OSD.",
+          "title": "Créer le premier pool"
+        },
+        "finish": {
+          "osd": "Ceph est initialisé sur ce cluster mais n’a encore aucun OSD : il ne peut rien stocker.",
+          "pool": "Ceph a des OSD mais aucun pool : les invités ne peuvent pas l’utiliser.",
+          "action": "Terminer la configuration"
+        },
+        "notDeployed": "Ceph non déployé",
+        "notDeployedTitle": "Ceph n’est pas déployé sur {cluster}",
+        "notDeployedHelp": "L’assistant installe les paquets, initialise Ceph, puis crée les moniteurs, un OSD sur chaque disque libre et un premier pool."
+      }
+    },
+    "logs": {
+      "node": "Nœud",
+      "search": "Rechercher dans le journal",
+      "levels": {
+        "warn": "Avertissements",
+        "all": "Tout",
+        "debug": "Débogage"
+      },
+      "count": "{shown} des {read} dernières lignes ({total} dans le fichier)",
+      "error": "Le journal Ceph n'a pas pu être lu.",
+      "empty": "Aucune ligne ne correspond.",
+      "columns": {
+        "time": "Heure",
+        "level": "Niveau",
+        "daemon": "Démon",
+        "message": "Message"
       }
     }
   },

@@ -12935,7 +12935,8 @@
       "pools": "Pools",
       "crush": "CRUSH",
       "services": "Dienste",
-      "perf": "Leistung"
+      "perf": "Leistung",
+      "logs": "Protokolle"
     },
     "header": {
       "cluster": "Ceph-Cluster",
@@ -12975,7 +12976,19 @@
       "flagsNone": "OSD-Flags: keine",
       "editFlags": "Bearbeiten",
       "showChecks": "Meldungen anzeigen",
-      "hideChecks": "Meldungen ausblenden"
+      "hideChecks": "Meldungen ausblenden",
+      "fold": "Integritätsbereich einklappen",
+      "unfold": "Integritätsbereich öffnen",
+      "facts": {
+        "monitors": "Monitore",
+        "monitorsValue": "{inQuorum}/{total} im Quorum",
+        "managers": "Manager",
+        "managersValue": "{active} aktiv · {standbys} Standby",
+        "osds": "OSDs",
+        "osdsValue": "{up} up · {in} in · {total} gesamt",
+        "pgs": "Placement Groups",
+        "pgsValue": "{pct} % active+clean"
+      }
     },
     "target": {
       "flags": "Flags"
@@ -13557,7 +13570,6 @@
       "deploy": {
         "title": "Ceph bereitstellen",
         "titleOn": "Ceph auf {cluster} bereitstellen",
-        "deployOther": "Ceph auf einem anderen Cluster bereitstellen",
         "candidates": "Diese Proxmox-VE-Cluster haben noch kein Ceph:",
         "cluster": "Cluster",
         "steps": {
@@ -13565,7 +13577,9 @@
           "install": "Installation",
           "config": "Konfiguration",
           "monitors": "Monitore",
-          "done": "Fertig"
+          "done": "Fertig",
+          "osd": "OSDs",
+          "pool": "Pool"
         },
         "preflight": {
           "loading": "Knoten werden gelesen…",
@@ -13591,10 +13605,12 @@
           "unknownState": "Der Ceph-Zustand konnte auf einem Knoten nicht gelesen werden: Prüfen Sie ihn zuerst in der Proxmox-VE-Oberfläche.",
           "noNode": "Kein Knoten des Clusters ist online.",
           "fewNodes": "{count, plural, one {# Knoten} other {# Knoten}}: Ceph hält standardmäßig 3 Kopien auf 3 verschiedenen Hosts, ein Pool wird mit weniger als 3 Knoten also nicht gesund.",
-          "unreadable": "Die Knoten dieses Clusters konnten nicht gelesen werden."
+          "unreadable": "Die Knoten dieses Clusters konnten nicht gelesen werden.",
+          "title": "Knoten prüfen",
+          "help": "Für jeden Knoten: seine Proxmox-VE-Version, ob Ceph installiert ist und ob das SSH-Konto pveceph ausführen darf."
         },
         "install": {
-          "help": "{count, plural, one {# Knoten fehlen} other {# Knoten fehlen}} die Ceph-Pakete: pveceph installiert sie per SSH.",
+          "help": "pveceph installiert Ceph per SSH auf {count, plural, one {dem Knoten unten} other {den # Knoten unten}}, alle gleichzeitig. Jeder Knoten muss das gewählte Repository erreichen.",
           "version": "Ceph-Version",
           "repository": "Repository",
           "repositories": {
@@ -13610,10 +13626,13 @@
             "RUNNING": "Wird installiert…",
             "UNKNOWN": "Wird installiert…",
             "COMPLETED": "Installiert",
-            "FAILED": "Fehlgeschlagen"
+            "FAILED": "Fehlgeschlagen",
+            "STARTING": "Wird gestartet…"
           },
           "reposHint": "apt konnte die Pakete nicht installieren. Prüfen Sie die Repositories des Knotens (ein Enterprise-Repository ohne Subskription antwortet mit 401) oder wählen Sie Manuell mit einem Spiegel und versuchen Sie es erneut.",
-          "noLog": "Die Installation hat kein Protokoll auf dem Knoten hinterlassen: Sie wurde nicht gestartet. Versuchen Sie es erneut oder prüfen Sie das SSH-Konto auf diesem Knoten."
+          "noLog": "Die Installation hat kein Protokoll auf dem Knoten hinterlassen: Sie wurde nicht gestartet. Versuchen Sie es erneut oder prüfen Sie das SSH-Konto auf diesem Knoten.",
+          "column": "Installation",
+          "title": "Ceph-Pakete installieren"
         },
         "config": {
           "help": "Schreibt /etc/pve/ceph.conf für den ganzen Cluster und erstellt dann den ersten Monitor und Manager auf dem gewählten Knoten.",
@@ -13624,7 +13643,9 @@
           "size": "Standardgröße",
           "minSize": "Standard-Min.-Größe",
           "init": "Initialisieren",
-          "fewNodes": "Weniger als 3 Knoten: Ein Pool der Größe 3 wird nicht gesund."
+          "fewNodes": "Weniger als 3 Knoten: Ein Pool der Größe 3 wird nicht gesund.",
+          "title": "Cluster konfigurieren",
+          "clusterNetworkSame": "Wie öffentliches Netz"
         },
         "monitors": {
           "help": "Zwei weitere Monitore halten das Quorum, wenn ein Knoten ausfällt.",
@@ -13632,16 +13653,62 @@
           "create": "Monitore erstellen",
           "skip": "Überspringen",
           "done": "erstellt",
-          "created": "Monitor und Manager auf {node} erstellt"
+          "created": "Monitor und Manager auf {node} erstellt",
+          "title": "Monitore hinzufügen"
         },
         "done": {
           "title": "Ceph läuft auf {cluster}.",
           "next": "Als Nächstes: Erstellen Sie auf jedem Knoten ein OSD, dann einen Pool.",
-          "addOsd": "OSDs hinzufügen",
-          "createPool": "Pool erstellen",
-          "open": "Im Cockpit öffnen"
+          "open": "Im Cockpit öffnen",
+          "osdsLabel": "OSDs",
+          "osdsValue": "{count, plural, one {# OSD} other {# OSDs}} auf {nodes, plural, one {# Knoten} other {# Knoten}}",
+          "poolLabel": "Pool",
+          "storageLabel": "Proxmox-VE-Speicher"
         },
-        "deploy": "Ceph bereitstellen"
+        "deploy": "Ceph bereitstellen",
+        "finishOn": "Ceph-Einrichtung auf {cluster} abschließen",
+        "osd": {
+          "help": "Ceph speichert Daten auf OSDs, eines pro Festplatte. Jede freie Festplatte ist ausgewählt; eine hier gezeigte Festplatte enthält weder Partition noch LVM noch Dateisystem.",
+          "create": "{count, plural, one {# OSD} other {# OSDs}} erstellen",
+          "creating": "Wird erstellt…",
+          "created": "Erstellt",
+          "failed": "Fehlgeschlagen",
+          "title": "OSDs erstellen",
+          "dbToggle": "Separates DB-Gerät",
+          "dbHelp": "Eine schnellere Festplatte (SSD, NVMe), die die Metadaten (RocksDB) der OSDs dieses Knotens hält und so OSDs auf Festplatten beschleunigt. Sie speichert selbst keine Daten; fällt sie aus, gehen alle OSDs verloren, die sie nutzen."
+        },
+        "pool": {
+          "help": "Ein replizierter RBD-Pool für die Festplatten von VMs und Containern.",
+          "create": "Pool erstellen",
+          "fewHosts": "{count, plural, one {OSDs auf # Host} other {OSDs auf # Hosts}}: Ein Pool der Größe {size} wird erst gesund, wenn {size} Hosts OSDs haben.",
+          "title": "Ersten Pool erstellen"
+        },
+        "finish": {
+          "osd": "Ceph ist auf diesem Cluster initialisiert, hat aber noch kein OSD: Es kann nichts speichern.",
+          "pool": "Ceph hat OSDs, aber noch keinen Pool: Gäste können es nicht nutzen.",
+          "action": "Einrichtung abschließen"
+        },
+        "notDeployed": "Ceph nicht bereitgestellt",
+        "notDeployedTitle": "Ceph ist auf {cluster} nicht bereitgestellt",
+        "notDeployedHelp": "Der Assistent installiert die Pakete, initialisiert Ceph und erstellt dann die Monitore, ein OSD auf jeder freien Festplatte und einen ersten Pool."
+      }
+    },
+    "logs": {
+      "node": "Knoten",
+      "search": "Protokoll durchsuchen",
+      "levels": {
+        "warn": "Warnungen",
+        "all": "Alle",
+        "debug": "Debug"
+      },
+      "count": "{shown} der letzten {read} Zeilen ({total} in der Datei)",
+      "error": "Das Ceph-Protokoll konnte nicht gelesen werden.",
+      "empty": "Keine passende Zeile.",
+      "columns": {
+        "time": "Zeit",
+        "level": "Stufe",
+        "daemon": "Daemon",
+        "message": "Meldung"
       }
     }
   },

@@ -13,6 +13,14 @@ export const PVECEPH = '/usr/bin/pveceph'
 
 export const CEPH_RELEASES = ['tentacle', 'squid'] as const
 export type CephRelease = (typeof CEPH_RELEASES)[number]
+
+/** The version each release carries on Proxmox VE 9 (pveceph install): Tentacle 20.2, Squid 19.2. */
+export const CEPH_RELEASE_VERSIONS: Record<CephRelease, string> = { tentacle: '20.2', squid: '19.2' }
+
+/** "Tentacle (20.2)": the release as Proxmox VE names it, with its version. */
+export function cephReleaseLabel(r: CephRelease): string {
+  return `${r.charAt(0).toUpperCase()}${r.slice(1)} (${CEPH_RELEASE_VERSIONS[r]})`
+}
 export const CEPH_REPOSITORIES = ['enterprise', 'no-subscription', 'manual'] as const
 export type CephRepository = (typeof CEPH_REPOSITORIES)[number]
 

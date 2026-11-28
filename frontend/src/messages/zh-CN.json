@@ -13351,7 +13351,8 @@
       "pools": "存储池",
       "crush": "CRUSH",
       "services": "服务",
-      "perf": "性能"
+      "perf": "性能",
+      "logs": "日志"
     },
     "header": {
       "cluster": "Ceph 集群",
@@ -13391,7 +13392,19 @@
       "flagsNone": "OSD 标志：无",
       "editFlags": "编辑",
       "showChecks": "显示告警",
-      "hideChecks": "隐藏告警"
+      "hideChecks": "隐藏告警",
+      "fold": "折叠健康面板",
+      "unfold": "打开健康面板",
+      "facts": {
+        "monitors": "监视器",
+        "monitorsValue": "{inQuorum}/{total} 在仲裁中",
+        "managers": "管理器",
+        "managersValue": "{active} 个活动 · {standbys} 个备用",
+        "osds": "OSD",
+        "osdsValue": "{up} up · {in} in · 共 {total}",
+        "pgs": "归置组",
+        "pgsValue": "{pct}% active+clean"
+      }
     },
     "target": {
       "flags": "标志"
@@ -13973,7 +13986,6 @@
       "deploy": {
         "title": "部署 Ceph",
         "titleOn": "在 {cluster} 上部署 Ceph",
-        "deployOther": "在其他集群上部署 Ceph",
         "candidates": "以下 Proxmox VE 集群尚未运行 Ceph：",
         "cluster": "集群",
         "steps": {
@@ -13981,7 +13993,9 @@
           "install": "安装",
           "config": "配置",
           "monitors": "监视器",
-          "done": "完成"
+          "done": "完成",
+          "osd": "OSD",
+          "pool": "存储池"
         },
         "preflight": {
           "loading": "正在读取节点…",
@@ -14007,10 +14021,12 @@
           "unknownState": "无法读取某个节点上的 Ceph 状态：请先在 Proxmox VE 界面中检查。",
           "noNode": "集群中没有在线节点。",
           "fewNodes": "{count} 个节点：Ceph 默认在 3 台不同主机上保留 3 份副本，因此节点少于 3 个时存储池不会达到健康状态。",
-          "unreadable": "无法读取此集群的节点。"
+          "unreadable": "无法读取此集群的节点。",
+          "title": "检查节点",
+          "help": "对每个节点：Proxmox VE 版本、是否已安装 Ceph，以及 SSH 账户能否运行 pveceph。"
         },
         "install": {
-          "help": "{count} 个节点缺少 Ceph 软件包：pveceph 将通过 SSH 安装。",
+          "help": "pveceph 将通过 SSH 在下方 {count} 个节点上同时安装 Ceph。每个节点都必须能访问所选的软件源。",
           "version": "Ceph 版本",
           "repository": "软件源",
           "repositories": {
@@ -14026,10 +14042,13 @@
             "RUNNING": "正在安装…",
             "UNKNOWN": "正在安装…",
             "COMPLETED": "已安装",
-            "FAILED": "失败"
+            "FAILED": "失败",
+            "STARTING": "正在启动…"
           },
           "reposHint": "apt 无法安装软件包。请检查节点的软件源（没有订阅的 enterprise 软件源会返回 401），或选择“手动”并使用镜像，然后重试。",
-          "noLog": "安装未在节点上留下任何日志：它没有启动。请重试，或检查此节点上的 SSH 账户。"
+          "noLog": "安装未在节点上留下任何日志：它没有启动。请重试，或检查此节点上的 SSH 账户。",
+          "column": "安装",
+          "title": "安装 Ceph 软件包"
         },
         "config": {
           "help": "为整个集群写入 /etc/pve/ceph.conf，然后在所选节点上创建第一个监视器和管理器。",
@@ -14040,7 +14059,9 @@
           "size": "默认副本数",
           "minSize": "默认最小副本数",
           "init": "初始化",
-          "fewNodes": "少于 3 个节点：副本数为 3 的存储池不会达到健康状态。"
+          "fewNodes": "少于 3 个节点：副本数为 3 的存储池不会达到健康状态。",
+          "title": "配置集群",
+          "clusterNetworkSame": "与公共网络相同"
         },
         "monitors": {
           "help": "再增加两个监视器，可在某个节点宕机时保持法定人数。",
@@ -14048,16 +14069,62 @@
           "create": "创建监视器",
           "skip": "跳过",
           "done": "已创建",
-          "created": "已在 {node} 上创建监视器和管理器"
+          "created": "已在 {node} 上创建监视器和管理器",
+          "title": "添加监视器"
         },
         "done": {
           "title": "Ceph 已在 {cluster} 上运行。",
           "next": "下一步：在每个节点上创建一个 OSD，然后创建存储池。",
-          "addOsd": "添加 OSD",
-          "createPool": "创建存储池",
-          "open": "在驾驶舱中打开"
+          "open": "在驾驶舱中打开",
+          "osdsLabel": "OSD",
+          "osdsValue": "{nodes} 个节点上的 {count} 个 OSD",
+          "poolLabel": "存储池",
+          "storageLabel": "Proxmox VE 存储"
         },
-        "deploy": "部署 Ceph"
+        "deploy": "部署 Ceph",
+        "finishOn": "完成 {cluster} 上的 Ceph 配置",
+        "osd": {
+          "help": "Ceph 将数据存储在 OSD 上，每块磁盘一个。所有空闲磁盘均已勾选；此处列出的磁盘没有分区、LVM 或文件系统。",
+          "create": "创建 {count} 个 OSD",
+          "creating": "正在创建…",
+          "created": "已创建",
+          "failed": "失败",
+          "title": "创建 OSD",
+          "dbToggle": "独立 DB 设备",
+          "dbHelp": "一块更快的磁盘（SSD、NVMe），用于保存此节点 OSD 的元数据（RocksDB），可加快机械硬盘上的 OSD。它本身不存储数据，一旦损坏，使用它的所有 OSD 都会丢失。"
+        },
+        "pool": {
+          "help": "用于虚拟机和容器磁盘的副本 RBD 存储池。",
+          "create": "创建存储池",
+          "fewHosts": "{count} 台主机上有 OSD：大小为 {size} 的存储池需要 {size} 台主机都有 OSD 才能恢复健康。",
+          "title": "创建第一个存储池"
+        },
+        "finish": {
+          "osd": "此集群已初始化 Ceph，但还没有 OSD：无法存储任何数据。",
+          "pool": "Ceph 已有 OSD 但没有存储池：虚拟机无法使用。",
+          "action": "完成配置"
+        },
+        "notDeployed": "未部署 Ceph",
+        "notDeployedTitle": "{cluster} 上未部署 Ceph",
+        "notDeployedHelp": "向导会安装软件包、初始化 Ceph，然后创建监视器、在每块空闲磁盘上创建 OSD 以及第一个存储池。"
+      }
+    },
+    "logs": {
+      "node": "节点",
+      "search": "搜索日志",
+      "levels": {
+        "warn": "警告",
+        "all": "全部",
+        "debug": "调试"
+      },
+      "count": "最近 {read} 行中的 {shown} 行（文件共 {total} 行）",
+      "error": "无法读取 Ceph 日志。",
+      "empty": "没有匹配的行。",
+      "columns": {
+        "time": "时间",
+        "level": "级别",
+        "daemon": "守护进程",
+        "message": "消息"
       }
     }
   },

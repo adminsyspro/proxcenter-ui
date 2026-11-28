@@ -1146,6 +1146,8 @@
     "deleteVmConfirmHint": "Zum Bestätigen geben Sie die ID oder den Namen der VM ein:",
     "deleteVmLockedError": "Die VM ist im Zustand „{lock}“ gesperrt. Klicken Sie mit der rechten Maustaste auf die VM in der Baumansicht und wählen Sie Entsperren, um die Sperre aufzuheben (benötigt SSH auf der Verbindung).",
     "deleteVmRunningError": "Die VM muss vor dem Löschen gestoppt werden. Stoppen Sie die VM zuerst.",
+    "deleteVmKeptSharedVolumes": "{volumes} behalten: Ein anderer Cluster hat einen Gast mit dieser VMID auf demselben Speicher und nutzt ihn möglicherweise.",
+    "deleteVmUnreferencedKept": "Nicht referenzierte Datenträger wurden auf dem gemeinsamen Speicher behalten: Sie können zu einem Gast eines anderen Clusters mit derselben VMID gehören.",
     "vmRunningWarning": "Stoppen Sie die VM vor dem Löschen",
     "health": {
       "label": "Zustand",
@@ -3227,7 +3229,8 @@
         "sparse": "Thin Provisioning",
         "nowritecache": "Schreibcache deaktivieren",
         "path": "Verzeichnis",
-        "is_mountpoint": "Das Verzeichnis ist ein Mountpoint"
+        "is_mountpoint": "Das Verzeichnis ist ein Mountpoint",
+        "managed-multipath": "Multipath von Proxmox verwaltet"
       },
       "contentTypes": {
         "images": "Disk-Image",
@@ -3245,7 +3248,15 @@
         "restore": "Wiederherstellung",
         "clone": "Klonen",
         "move": "Disk verschieben"
-      }
+      },
+      "multipathManual": "Dieses Ziel antwortet auf {count} Portalen. Ohne Multipath auf jedem Knoten bleibt ein LVM auf seinen LUNs inaktiv: LVM ignoriert die doppelten Pfade. Richten Sie zuerst multipath-tools auf den Knoten ein (Proxmox VE 9.3 kann es selbst verwalten).",
+      "iscsiZeroHint": "Ein iSCSI-Speicher zeigt immer 0 B: Proxmox rechnet ihm keine Kapazität zu. Seine LUNs dienen direkt als VM-Disks (Inhalt Disk-Image) oder bleiben (Inhalt Keiner) für ein LVM auf einer von ihnen, das dann die Kapazität zeigt.",
+      "lvmMultipathHint": "Eine über mehrere Pfade erreichte LUN braucht Multipath auf jedem Knoten (unter Proxmox VE 9.3 die Option „Multipath von Proxmox verwaltet“ des iSCSI-Speichers), sonst bleibt das LVM inaktiv.",
+      "lunPaths": "{active}/{total} Pfade",
+      "lunInUse": "belegt ({usage})",
+      "inactiveAfterAdd": "Der Speicher wurde hinzugefügt, aber Proxmox meldet ihn als inaktiv auf: {nodes}.",
+      "inactiveLvmMultipath": "Ein LVM auf einer über mehrere Pfade erreichten LUN bleibt inaktiv, bis Multipath auf den Knoten läuft.",
+      "unverifiedAfterAdd": "Der Speicher wurde hinzugefügt; sein Zustand konnte nicht gelesen werden auf: {nodes}."
     }
   },
   "backups": {
@@ -8590,6 +8601,7 @@
           "notPortable": "an seinen Knoten gebunden: {keys}",
           "isoDetached": "{isos} wird ausgeworfen",
           "poolNotCarried": "verlässt Pool {pool}, keiner auf dem Ziel",
+          "vmidReusable": "{vmid} wird auf dem Quellcluster wieder frei, der neue IDs von {lower} bis {last} vergibt",
           "storageFormat": "{sourceType}-Datenträger können nicht offline nach {targetType} kopiert werden ({storage})"
         }
       },

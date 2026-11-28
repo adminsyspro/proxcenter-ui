@@ -1157,6 +1157,8 @@
     "deleteVmConfirmHint": "Para confirmar, escribe el ID o el nombre de la VM:",
     "deleteVmLockedError": "La VM está bloqueada en estado \"{lock}\". Haz clic derecho en la VM en el árbol y selecciona Desbloquear para liberar el bloqueo (requiere SSH en la conexión).",
     "deleteVmRunningError": "La VM debe estar detenida antes de eliminarla. Detén primero la VM.",
+    "deleteVmKeptSharedVolumes": "{volumes} conservado: otro clúster tiene un invitado con este VMID en el mismo almacenamiento y puede usarlo.",
+    "deleteVmUnreferencedKept": "Se conservaron los discos no referenciados en el almacenamiento compartido: pueden pertenecer a un invitado de otro clúster con el mismo VMID.",
     "vmRunningWarning": "Detén la VM antes de eliminarla",
     "health": {
       "label": "Salud",
@@ -3225,7 +3227,8 @@
         "sparse": "Aprovisionamiento fino",
         "nowritecache": "Desactivar la caché de escritura",
         "path": "Directorio",
-        "is_mountpoint": "El directorio es un punto de montaje"
+        "is_mountpoint": "El directorio es un punto de montaje",
+        "managed-multipath": "Multipath gestionado por Proxmox"
       },
       "contentTypes": {
         "images": "Imagen de disco",
@@ -3243,7 +3246,15 @@
         "restore": "Restauración",
         "clone": "Clonación",
         "move": "Mover disco"
-      }
+      },
+      "multipathManual": "Este destino responde en {count} portales. Sin multipath configurado en cada nodo, un LVM creado sobre sus LUN queda inactivo: LVM ignora las rutas duplicadas. Configure primero multipath-tools en los nodos (Proxmox VE 9.3 puede gestionarlo por sí mismo).",
+      "iscsiZeroHint": "Un almacenamiento iSCSI siempre muestra 0 B: Proxmox no le cuenta capacidad. Sus LUN se usan directamente como discos de VM (contenido Imagen de disco) o se reservan (contenido Ninguno) para un LVM creado sobre uno de ellos, que entonces muestra la capacidad.",
+      "lvmMultipathHint": "Un LUN alcanzado por varias rutas necesita multipath en cada nodo (en Proxmox VE 9.3, la opción «Multipath gestionado por Proxmox» del almacenamiento iSCSI); si no, el LVM queda inactivo.",
+      "lunPaths": "{active}/{total} rutas",
+      "lunInUse": "en uso ({usage})",
+      "inactiveAfterAdd": "El almacenamiento se añadió, pero Proxmox lo indica inactivo en: {nodes}.",
+      "inactiveLvmMultipath": "Un LVM sobre un LUN alcanzado por varias rutas queda inactivo mientras multipath no funcione en los nodos.",
+      "unverifiedAfterAdd": "El almacenamiento se añadió; no se pudo leer su estado en: {nodes}."
     }
   },
   "backups": {
@@ -8596,6 +8607,7 @@
           "notPortable": "ligado a su nodo: {keys}",
           "isoDetached": "{isos} será expulsado",
           "poolNotCarried": "sale del pool {pool}, ninguno en el destino",
+          "vmidReusable": "{vmid} vuelve a quedar libre en el clúster de origen, que asigna los nuevos ID de {lower} a {last}",
           "storageFormat": "los discos {sourceType} no se pueden copiar en frío a {targetType} ({storage})"
         }
       },

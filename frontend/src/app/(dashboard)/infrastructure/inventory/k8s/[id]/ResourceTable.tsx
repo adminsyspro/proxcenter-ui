@@ -8,6 +8,7 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TablePagination,
   TableRow,
   TableSortLabel,
   TextField,
@@ -24,6 +25,9 @@ import { NODE_OP_ICONS, type DrainRowState } from '@/lib/k8s/nodeOpsClient'
 import { podListPreview } from '@/lib/k8s/nodeDrain'
 import { useTooltipSlotProps } from '@/lib/ui/tooltipSlotProps'
 import { actionsFor, WORKLOAD_ACTION_ICONS, type WorkloadAction } from '@/lib/k8s/workloadActions'
+
+/** Rows per page of a resource table; the pager shows past the first size. */
+const PAGE_SIZES = [25, 50, 100]
 
 /** Renders a 0-100 percentage summary value as a compact usage bar. */
 function ProgressCell({ value }: { value: string }) {
@@ -203,6 +207,9 @@ function NodeActionsCell({
 
 export function ResourceTable({ kind, items, onRowClick, canManage, drainStates, onCordonToggle, onDrain, removableNodes, onRemoveNode, onWorkloadAction }: ResourceTableProps) {
   const t = useTranslations('kubernetes.explorer')
+  const tCommon = useTranslations('common')
+  const [page, setPage] = useState(0)
+  const [rowsPerPage, setRowsPerPage] = useState(PAGE_SIZES[0])
   const [sortCol, setSortCol] = useState<ColumnDef>(
     () => kind.columns.find(c => c.key === kind.defaultSort?.key) ?? kind.columns[0],
   )
@@ -221,6 +228,10 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
       : items
     return sortItems(filtered, sortCol, dir)
   }, [items, q, sortCol, dir])
+  // A list that shrank (refresh, filter) keeps the last page that still exists.
+  const lastPage = Math.max(0, Math.ceil(rows.length / rowsPerPage) - 1)
+  const currentPage = Math.min(page, lastPage)
+  const pageRows = rows.slice(currentPage * rowsPerPage, (currentPage + 1) * rowsPerPage)
 
   const onSort = (col: ColumnDef) => {
     if (col.key === sortCol.key) {
@@ -256,7 +267,7 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
         size="small"
         placeholder={t('search')}
         value={q}
-        onChange={e => setQ(e.target.value)}
+        onChange={e => { setQ(e.target.value); setPage(0) }}
         sx={{ mb: 1 }}
       />
       {/* One line per row: a long name scrolls the table sideways instead of
@@ -282,7 +293,7 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
           </TableRow>
         </TableHead>
         <TableBody>
-          {rows.map(item => (
+          {pageRows.map(item => (
             <TableRow
               key={item.uid}
               hover
@@ -306,6 +317,19 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
         </TableBody>
       </Table>
       </Box>
+      {rows.length > PAGE_SIZES[0] && (
+        <TablePagination
+          component="div"
+          count={rows.length}
+          page={currentPage}
+          onPageChange={(_e, p) => setPage(p)}
+          rowsPerPage={rowsPerPage}
+          onRowsPerPageChange={e => { setRowsPerPage(Number(e.target.value)); setPage(0) }}
+          rowsPerPageOptions={PAGE_SIZES}
+          labelRowsPerPage={tCommon('rowsPerPage')}
+          sx={{ borderTop: '1px solid', borderColor: 'divider' }}
+        />
+      )}
     </Box>
   )
 }

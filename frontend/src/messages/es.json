@@ -17172,7 +17172,7 @@
     },
     "upgrade": {
       "button": "Actualizar",
-      "unsupported": "Aún no disponible para Talos",
+      "unsupported": "No disponible para esta distribución",
       "title": "Actualizar {cluster}",
       "current": "Versión actual",
       "target": "Versión de destino",
@@ -17184,6 +17184,8 @@
         "skips_minor": "Se salta una versión menor: actualice primero a {next}."
       },
       "how": "Primero se actualizan los nodos del plano de control, uno a uno y acordonados, y luego los workers, uno a uno y vaciados (sus pods pasan a los demás nodos). Cada nodo vuelve con la nueva versión antes de que empiece el siguiente. Proxmox no interviene.",
+      "howTalos": "Talos actualiza primero los componentes del plano de control, un nodo a la vez, luego kube-proxy y después el kubelet de cada nodo por turnos (talosctl upgrade-k8s). Los pods siguen en sus nodos. La versión de Talos de cada nodo y las imágenes del destino se verifican antes de cualquier cambio. Proxmox no interviene.",
+      "talosLimit": "Kubernetes {next} y posteriores requieren un Talos más reciente (este clúster ejecuta {talos}).",
       "singleControlPlane": "Con un solo nodo de plano de control, la API de Kubernetes no está disponible mientras se reinicia (normalmente menos de dos minutos).",
       "cancel": "Cancelar",
       "start": "Actualizar",

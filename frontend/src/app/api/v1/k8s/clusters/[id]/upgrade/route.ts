@@ -8,7 +8,7 @@ import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { deployedCluster } from '@/lib/k8s/deployedCluster'
 import { getProvisionRun, upgradeCluster } from '@/lib/k8s/provisionOrchestrator'
 import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestratorStatus'
-import { minorOf, upgradeCandidates, upgradePath, upgradeRefusal } from '@/lib/k8s/upgrade'
+import { minorOf, talosMaxMinor, upgradeCandidates, upgradePath, upgradeRefusal } from '@/lib/k8s/upgrade'
 import { flavourOf, releasesOf } from '@/lib/k8s/server/releaseTags'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
@@ -17,9 +17,11 @@ type Ctx = { params: Promise<{ id: string }> }
 
 /**
  * The versions the cluster can be upgraded to in one step, from the
- * distribution's release tags, and the path to the newest release when it is
- * further: { current, candidates, path }. candidates is null when the tags
- * cannot be read (the version is then typed by hand).
+ * distribution's releases, and the path to the newest release when it is
+ * further: { current, candidates, path, talosLimit }. candidates is null when
+ * the releases cannot be read (the version is then typed by hand). A Talos
+ * cluster is offered only the Kubernetes versions its Talos release runs;
+ * talosLimit names that bound when newer releases exist.
  */
 export async function GET(_req: Request, ctx: Ctx) {
   const denied = await requireK8sPermission(PERMISSIONS.K8S_VIEW); if (denied) return denied
@@ -33,11 +35,15 @@ export async function GET(_req: Request, ctx: Ctx) {
     const failure = orchestratorFailure(r.error)
     return NextResponse.json(failureBody(failure), { status: failure.status })
   }
-  const current = r.value!.run.layout?.version ?? null
+  const layout = r.value!.run.layout
+  const current = layout?.version ?? null
   const flavour = current ? flavourOf(current) : null
   const releases = current && flavour ? await releasesOf(flavour, minorOf(current) ?? undefined) : null
-  if (!releases || !current) return NextResponse.json({ current, candidates: null, path: [] })
-  return NextResponse.json({ current, candidates: upgradeCandidates(current, releases), path: upgradePath(current, releases) })
+  if (!releases || !current) return NextResponse.json({ current, candidates: null, path: [], talosLimit: null })
+  const maxMinor = layout?.talosVersion ? talosMaxMinor(layout.talosVersion) : null
+  const runnable = maxMinor === null ? releases : releases.filter(v => (minorOf(v) ?? 0) <= maxMinor)
+  const talosLimit = maxMinor !== null && runnable.length < releases.length ? { talos: layout!.talosVersion, maxMinor } : null
+  return NextResponse.json({ current, candidates: upgradeCandidates(current, runnable), path: upgradePath(current, runnable), talosLimit })
 }
 
 /**

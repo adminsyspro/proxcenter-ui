@@ -48,6 +48,16 @@ export function minorOf(version: string): number | null {
   return parse(version)?.minor ?? null
 }
 
+/**
+ * The newest Kubernetes minor version a Talos release runs: Talos 1.N supports
+ * Kubernetes up to 1.(N+23) (Talos's compatibility tables: 1.13 up to 1.36,
+ * 1.14 up to 1.37). talosctl checks it again before upgrading.
+ */
+export function talosMaxMinor(talosVersion: string): number | null {
+  const m = /^v?1\.(\d{1,3})\.\d{1,3}$/.exec(talosVersion)
+  return m ? Number(m[1]) + 23 : null
+}
+
 function byNewest(a: string, b: string): number {
   return newerThan(parse(a)!, parse(b)!) ? -1 : 1
 }

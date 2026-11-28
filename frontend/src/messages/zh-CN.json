@@ -17172,7 +17172,7 @@
     },
     "upgrade": {
       "button": "升级",
-      "unsupported": "Talos 暂不支持",
+      "unsupported": "此发行版不支持",
       "title": "升级 {cluster}",
       "current": "当前版本",
       "target": "目标版本",
@@ -17184,6 +17184,8 @@
         "skips_minor": "跳过了一个次版本：请先升级到 {next}。"
       },
       "how": "先逐个升级控制平面节点（升级时禁止调度），再逐个升级 worker（升级前排空，其 Pod 迁移到其他节点）。每个节点恢复为新版本后才开始下一个。不涉及 Proxmox。",
+      "howTalos": "Talos 先逐个节点更新控制平面组件，然后更新 kube-proxy，再依次更新每个节点的 kubelet（talosctl upgrade-k8s）。Pod 继续在原节点上运行。任何更改之前都会检查每个节点的 Talos 版本和目标镜像。不涉及 Proxmox。",
+      "talosLimit": "Kubernetes {next} 及更高版本需要更新的 Talos（此集群运行 {talos}）。",
       "singleControlPlane": "只有一个控制平面节点时，其重启期间 Kubernetes API 不可用（通常不到两分钟）。",
       "cancel": "取消",
       "start": "升级",

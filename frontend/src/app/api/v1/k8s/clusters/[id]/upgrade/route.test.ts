@@ -113,18 +113,30 @@ describe('GET /api/v1/k8s/clusters/[id]/upgrade', () => {
   it('lists the releases reachable in one step and the path to the newest', async () => {
     const res = await get()
     expect(res.status).toBe(200)
-    expect(await readJson(res)).toEqual({ current: 'v1.36.6+k3s1', candidates: ['v1.37.2+k3s1', 'v1.36.7+k3s1'], path: ['v1.37.2+k3s1', 'v1.38.1+k3s1'] })
+    expect(await readJson(res)).toEqual({ current: 'v1.36.6+k3s1', candidates: ['v1.37.2+k3s1', 'v1.36.7+k3s1'], path: ['v1.37.2+k3s1', 'v1.38.1+k3s1'], talosLimit: null })
     expect(releasesMock).toHaveBeenCalledWith('k3s', 36)
   })
   it('reads the kubeadm releases from the running minor', async () => {
     getRunMock.mockResolvedValue(run({ layout: { ...layout, version: '1.36.5' } }))
     releasesMock.mockResolvedValue(['1.36.5', '1.36.7', '1.37.3'])
-    expect(await readJson(await get())).toEqual({ current: '1.36.5', candidates: ['1.37.3', '1.36.7'], path: [] })
+    expect(await readJson(await get())).toEqual({ current: '1.36.5', candidates: ['1.37.3', '1.36.7'], path: [], talosLimit: null })
     expect(releasesMock).toHaveBeenCalledWith('kubeadm', 36)
+  })
+  it('offers a Talos cluster only the Kubernetes versions its Talos runs', async () => {
+    getRunMock.mockResolvedValue(run({ layout: { ...layout, version: '1.35.4', talosVersion: 'v1.13.5' } }))
+    releasesMock.mockResolvedValue(['1.35.4', '1.35.6', '1.36.2', '1.36.7', '1.37.3'])
+    expect(await readJson(await get())).toEqual({
+      current: '1.35.4', candidates: ['1.36.7', '1.36.2', '1.35.6'], path: [], talosLimit: { talos: 'v1.13.5', maxMinor: 36 },
+    })
+  })
+  it('names no Talos limit when the newest release runs on its Talos', async () => {
+    getRunMock.mockResolvedValue(run({ layout: { ...layout, version: '1.36.6', talosVersion: 'v1.14.7' } }))
+    releasesMock.mockResolvedValue(['1.36.6', '1.37.3'])
+    expect(await readJson(await get())).toMatchObject({ candidates: ['1.37.3'], talosLimit: null })
   })
   it('answers no candidates when the releases cannot be read', async () => {
     releasesMock.mockResolvedValue(null)
-    expect(await readJson(await get())).toEqual({ current: 'v1.36.6+k3s1', candidates: null, path: [] })
+    expect(await readJson(await get())).toEqual({ current: 'v1.36.6+k3s1', candidates: null, path: [], talosLimit: null })
   })
   it('needs the view permission', async () => {
     requireK8sPermissionMock.mockResolvedValue(new Response(null, { status: 403 }))

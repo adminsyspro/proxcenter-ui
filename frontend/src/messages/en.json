@@ -17185,7 +17185,7 @@
     },
     "upgrade": {
       "button": "Upgrade",
-      "unsupported": "Not available for Talos yet",
+      "unsupported": "Not available for this distribution",
       "title": "Upgrade {cluster}",
       "current": "Running version",
       "target": "Target version",
@@ -17197,6 +17197,8 @@
         "skips_minor": "Skips a minor version: upgrade to {next} first."
       },
       "how": "The control plane nodes are upgraded first, one at a time and cordoned, then the workers, one at a time and drained (their pods move to the other nodes). Each node comes back on the new version before the next one starts. Proxmox is not involved.",
+      "howTalos": "Talos upgrades the control plane components first, one node at a time, then kube-proxy, then the kubelet of each node in turn (talosctl upgrade-k8s). Pods keep running on their nodes. Every node's Talos version and the target's images are checked before anything changes. Proxmox is not involved.",
+      "talosLimit": "Kubernetes {next} and later need a newer Talos (this cluster runs {talos}).",
       "singleControlPlane": "With a single control plane node, the Kubernetes API is unavailable while it restarts (usually under two minutes).",
       "cancel": "Cancel",
       "start": "Upgrade",

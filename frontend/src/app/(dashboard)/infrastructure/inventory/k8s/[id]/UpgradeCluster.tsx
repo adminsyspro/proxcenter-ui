@@ -11,8 +11,16 @@ import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 /** Label column of the dialog: every line starts its value there. */
 const LABEL_WIDTH = 160
 
-/** What GET /upgrade answers: candidates null when the releases cannot be read. */
-interface UpgradeOptions { current: string | null; candidates: string[] | null; path: string[] }
+/**
+ * What GET /upgrade answers: candidates null when the releases cannot be read;
+ * talosLimit when newer Kubernetes releases need a newer Talos.
+ */
+interface UpgradeOptions {
+  current: string | null
+  candidates: string[] | null
+  path: string[]
+  talosLimit?: { talos: string; maxMinor: number } | null
+}
 
 function errorText(t: ReturnType<typeof useTranslations>, code: string | undefined, message?: string): string {
   if (code === 'invalid_request' && message) return t('error.invalid', { message })
@@ -56,7 +64,8 @@ function TargetField({ t, current, options, target, onChange }: {
  * Raises the cluster's Kubernetes version. The target is one of the releases
  * reachable in one step (one minor version at most); when the newest release
  * is further, the path to it is shown. The orchestrator upgrades the control
- * plane first, then the workers, one node at a time.
+ * plane first, then the workers, one node at a time: over SSH, or with
+ * talosctl upgrade-k8s for Talos.
  */
 export function UpgradeDialog({
   clusterId, clusterName, layout, onClose, onStarted,
@@ -74,6 +83,7 @@ export function UpgradeDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const singleControlPlane = layout.controlPlane.length === 1
+  const talos = !!layout.talosVersion
 
   useEffect(() => {
     let cancelled = false
@@ -129,7 +139,12 @@ export function UpgradeDialog({
             </Box>
           )}
         </Box>
-        {!upToDate && <Typography variant="body2" sx={{ mt: 2 }}>{t('how')}</Typography>}
+        {options?.talosLimit && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+            {t('talosLimit', { next: `1.${options.talosLimit.maxMinor + 1}`, talos: options.talosLimit.talos })}
+          </Typography>
+        )}
+        {!upToDate && <Typography variant="body2" sx={{ mt: 2 }}>{t(talos ? 'howTalos' : 'how')}</Typography>}
         {!upToDate && singleControlPlane && <Alert severity="warning" sx={{ mt: 1.5 }}>{t('singleControlPlane')}</Alert>}
         {error && <Alert severity="error" sx={{ mt: 1.5 }}>{error}</Alert>}
       </DialogContent>

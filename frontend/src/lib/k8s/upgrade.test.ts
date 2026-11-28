@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nextMinor, upgradeRefusal } from './upgrade'
+import { nextMinor, talosMaxMinor, upgradeRefusal } from './upgrade'
 
 describe('upgradeRefusal', () => {
   it.each([
@@ -24,6 +24,15 @@ describe('upgradeRefusal', () => {
     ['v1.36.6+k3s1', '1.37.3', 'format'],
   ])('%s -> %s', (current, target, want) => {
     expect(upgradeRefusal(current, target)).toBe(want)
+  })
+})
+
+describe('talosMaxMinor', () => {
+  it('follows the Talos compatibility tables', () => {
+    expect(talosMaxMinor('v1.13.5')).toBe(36)
+    expect(talosMaxMinor('v1.14.7')).toBe(37)
+    expect(talosMaxMinor('1.12.0')).toBe(35)
+    expect(talosMaxMinor('latest')).toBeNull()
   })
 })
 

@@ -17186,7 +17186,7 @@
     },
     "upgrade": {
       "button": "Mettre à jour",
-      "unsupported": "Pas encore disponible pour Talos",
+      "unsupported": "Pas disponible pour cette distribution",
       "title": "Mettre à jour {cluster}",
       "current": "Version en cours",
       "target": "Version cible",
@@ -17198,6 +17198,8 @@
         "skips_minor": "Saute une version mineure : passez d'abord en {next}."
       },
       "how": "Les nœuds du plan de contrôle sont mis à jour en premier, un par un et cordonnés, puis les workers, un par un et vidés (leurs pods passent sur les autres nœuds). Chaque nœud revient sur la nouvelle version avant que le suivant commence. Proxmox n'est pas sollicité.",
+      "howTalos": "Talos met d'abord à jour les composants du plan de contrôle, un nœud à la fois, puis kube-proxy, puis le kubelet de chaque nœud tour à tour (talosctl upgrade-k8s). Les pods restent sur leurs nœuds. La version de Talos de chaque nœud et les images de la cible sont vérifiées avant toute modification. Proxmox n'est pas sollicité.",
+      "talosLimit": "Kubernetes {next} et au-delà demandent une version plus récente de Talos (ce cluster tourne en {talos}).",
       "singleControlPlane": "Avec un seul nœud de plan de contrôle, l'API Kubernetes est indisponible pendant son redémarrage (en général moins de deux minutes).",
       "cancel": "Annuler",
       "start": "Mettre à jour",

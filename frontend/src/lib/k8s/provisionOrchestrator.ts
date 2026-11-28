@@ -95,6 +95,8 @@ export interface WorkerLayout {
   /** The release the nodes run, and whether ProxCenter can raise it (k3s, RKE2). */
   version?: string
   upgradable?: boolean
+  /** The Talos release of a Talos cluster, which bounds its Kubernetes versions. */
+  talosVersion?: string
 }
 
 export interface ProvisionRunNode {

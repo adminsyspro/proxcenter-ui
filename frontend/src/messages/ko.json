@@ -4132,6 +4132,28 @@
     "viewRecommendations": "권장 사항 보기"
   },
   "settings": {
+    "kubernetes": {
+      "tabLabel": "Kubernetes",
+      "title": "Kubernetes",
+      "description": "Proxmox에 클러스터를 배포할 때 Proxmox 클러스터를 사용하는 방식입니다.",
+      "deployment": "클러스터 배포",
+      "parallelism": "동시에 생성 또는 삭제하는 VM 수",
+      "parallelismHint": "기본값 {default}. 각 VM은 같은 스토리지로의 디스크 가져오기입니다. 값이 클수록 빠르지만 Proxmox 클러스터에 더 큰 부하를 줍니다. 연결당 한 번에 하나의 배포만 실행됩니다.",
+      "applyTimeoutMinutes": "배포 제한 시간",
+      "destroyTimeoutMinutes": "삭제 제한 시간",
+      "timeoutHint": "{min}~{max}분, 기본값 {default}. 그때까지 진행 중인 배포, 워커 변경 또는 삭제는 중지됩니다.",
+      "minutes": "분",
+      "appliesNext": "저장 후 시작하는 배포와 워커 변경에 이 값이 적용되며, 이미 실행 중인 작업은 기존 값을 유지합니다.",
+      "save": "저장",
+      "saving": "저장 중…",
+      "saved": "설정을 저장했습니다.",
+      "errors": {
+        "load": "설정을 읽을 수 없습니다.",
+        "invalid_settings": "값이 허용 범위를 벗어났습니다.",
+        "unavailable": "오케스트레이터에 연결할 수 없습니다.",
+        "generic": "설정을 저장할 수 없습니다."
+      }
+    },
     "licenseTab": {
       "summary": {
         "enterprise": "ProxCenter Enterprise",

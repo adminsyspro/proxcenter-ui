@@ -4132,6 +4132,28 @@
     "viewRecommendations": "Ver recomendaciones"
   },
   "settings": {
+    "kubernetes": {
+      "tabLabel": "Kubernetes",
+      "title": "Kubernetes",
+      "description": "Cómo el despliegue de un clúster en Proxmox solicita al clúster Proxmox.",
+      "deployment": "Despliegue de clústeres",
+      "parallelism": "VM creadas o destruidas a la vez",
+      "parallelismHint": "Por defecto {default}. Cada una es una importación de disco en el mismo almacenamiento: un valor más alto es más rápido pero pesa más sobre el clúster Proxmox. Un solo despliegue a la vez por conexión.",
+      "applyTimeoutMinutes": "Tiempo límite de despliegue",
+      "destroyTimeoutMinutes": "Tiempo límite de destrucción",
+      "timeoutHint": "De {min} a {max} minutos, {default} por defecto. Un despliegue, un cambio de workers o una destrucción que siga en curso se detiene.",
+      "minutes": "min",
+      "appliesNext": "Los despliegues y cambios de workers iniciados después de guardar usan estos valores; el que ya está en curso conserva los suyos.",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "saved": "Ajustes guardados.",
+      "errors": {
+        "load": "No se pudieron leer los ajustes.",
+        "invalid_settings": "Un valor está fuera de sus límites.",
+        "unavailable": "El orquestador no está disponible.",
+        "generic": "No se pudieron guardar los ajustes."
+      }
+    },
     "licenseTab": {
       "summary": {
         "enterprise": "ProxCenter Enterprise",

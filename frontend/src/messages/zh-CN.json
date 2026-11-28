@@ -4132,6 +4132,28 @@
     "viewRecommendations": "查看建议"
   },
   "settings": {
+    "kubernetes": {
+      "tabLabel": "Kubernetes",
+      "title": "Kubernetes",
+      "description": "在 Proxmox 上部署集群时对 Proxmox 集群的使用方式。",
+      "deployment": "集群部署",
+      "parallelism": "同时创建或销毁的虚拟机数",
+      "parallelismHint": "默认 {default}。每台都是在同一存储上的磁盘导入：数值越大越快，但对 Proxmox 集群的压力越大。每个连接同一时间只运行一个部署。",
+      "applyTimeoutMinutes": "部署超时",
+      "destroyTimeoutMinutes": "销毁超时",
+      "timeoutHint": "{min} 至 {max} 分钟，默认 {default}。届时仍在进行的部署、工作节点变更或销毁将被停止。",
+      "minutes": "分钟",
+      "appliesNext": "保存后启动的部署和工作节点变更使用这些值；已在运行的保留其原值。",
+      "save": "保存",
+      "saving": "正在保存…",
+      "saved": "设置已保存。",
+      "errors": {
+        "load": "无法读取设置。",
+        "invalid_settings": "某个值超出了范围。",
+        "unavailable": "无法连接编排器。",
+        "generic": "无法保存设置。"
+      }
+    },
     "licenseTab": {
       "summary": {
         "enterprise": "ProxCenter Enterprise",

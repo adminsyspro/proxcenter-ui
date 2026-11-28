@@ -211,3 +211,38 @@ export async function changeWorkers(
     return { ok: false, error: e?.message ?? 'provisioning request failed' }
   }
 }
+
+/**
+ * How hard a cluster deployment may push Proxmox and how long it may take:
+ * resources OpenTofu creates or destroys at once, and the deadlines of a
+ * deployment and of a destruction.
+ */
+export interface ProvisionTuning {
+  parallelism: number
+  applyTimeoutMinutes: number
+  destroyTimeoutMinutes: number
+}
+
+/** The tuning in force, the orchestrator configuration's defaults and the bounds. */
+export interface ProvisionSettings {
+  settings: ProvisionTuning
+  defaults: ProvisionTuning
+  min: ProvisionTuning
+  max: ProvisionTuning
+}
+
+export async function getProvisionSettings(): Promise<{ ok: boolean; error?: string; value?: ProvisionSettings }> {
+  try {
+    return { ok: true, value: await orchestratorFetch<ProvisionSettings>('/k8s/provision/settings') }
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? 'provisioning request failed' }
+  }
+}
+
+export async function saveProvisionSettings(tuning: ProvisionTuning): Promise<{ ok: boolean; error?: string; value?: ProvisionSettings }> {
+  try {
+    return { ok: true, value: await orchestratorFetch<ProvisionSettings>('/k8s/provision/settings', { method: 'PUT', body: tuning }) }
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? 'provisioning request failed' }
+  }
+}

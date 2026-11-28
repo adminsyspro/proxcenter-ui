@@ -4134,6 +4134,28 @@
     "viewRecommendations": "View Empfehlungen"
   },
   "settings": {
+    "kubernetes": {
+      "tabLabel": "Kubernetes",
+      "title": "Kubernetes",
+      "description": "Wie die Bereitstellung eines Clusters auf Proxmox den Proxmox-Cluster beansprucht.",
+      "deployment": "Cluster-Bereitstellung",
+      "parallelism": "Gleichzeitig erstellte oder gelöschte VMs",
+      "parallelismHint": "Standard {default}. Jede ist ein Disk-Import auf denselben Speicher: ein höherer Wert ist schneller, belastet den Proxmox-Cluster aber stärker. Pro Verbindung läuft jeweils nur eine Bereitstellung.",
+      "applyTimeoutMinutes": "Zeitlimit der Bereitstellung",
+      "destroyTimeoutMinutes": "Zeitlimit des Löschens",
+      "timeoutHint": "{min} bis {max} Minuten, Standard {default}. Eine Bereitstellung, Worker-Änderung oder Löschung, die dann noch läuft, wird abgebrochen.",
+      "minutes": "Min.",
+      "appliesNext": "Nach dem Speichern gestartete Bereitstellungen und Worker-Änderungen verwenden diese Werte; eine bereits laufende behält ihre eigenen.",
+      "save": "Speichern",
+      "saving": "Wird gespeichert…",
+      "saved": "Einstellungen gespeichert.",
+      "errors": {
+        "load": "Die Einstellungen konnten nicht gelesen werden.",
+        "invalid_settings": "Ein Wert liegt außerhalb seiner Grenzen.",
+        "unavailable": "Der Orchestrator ist nicht erreichbar.",
+        "generic": "Die Einstellungen konnten nicht gespeichert werden."
+      }
+    },
     "licenseTab": {
       "summary": {
         "enterprise": "ProxCenter Enterprise",

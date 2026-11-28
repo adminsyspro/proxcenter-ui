@@ -4145,6 +4145,28 @@
     "viewRecommendations": "View recommendations"
   },
   "settings": {
+    "kubernetes": {
+      "tabLabel": "Kubernetes",
+      "title": "Kubernetes",
+      "description": "How deploying a cluster onto Proxmox uses the Proxmox cluster.",
+      "deployment": "Cluster deployment",
+      "parallelism": "VMs created or destroyed at once",
+      "parallelismHint": "Default {default}. Each one is a disk import on the same storage: a higher value is faster but weighs more on the Proxmox cluster. One deployment runs at a time per connection.",
+      "applyTimeoutMinutes": "Deployment timeout",
+      "destroyTimeoutMinutes": "Destruction timeout",
+      "timeoutHint": "{min} to {max} minutes, default {default}. A deployment, a worker change or a destruction still running then is stopped.",
+      "minutes": "min",
+      "appliesNext": "Deployments and worker changes started after saving use these values; one already running keeps its own.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Settings saved.",
+      "errors": {
+        "load": "The settings could not be read.",
+        "invalid_settings": "A value is outside its bounds.",
+        "unavailable": "The orchestrator is unreachable.",
+        "generic": "The settings could not be saved."
+      }
+    },
     "licenseTab": {
       "summary": {
         "enterprise": "ProxCenter Enterprise",

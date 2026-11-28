@@ -4145,6 +4145,28 @@
     "viewRecommendations": "Voir les recommandations"
   },
   "settings": {
+    "kubernetes": {
+      "tabLabel": "Kubernetes",
+      "title": "Kubernetes",
+      "description": "Comment le déploiement d'un cluster sur Proxmox sollicite le cluster Proxmox.",
+      "deployment": "Déploiement de clusters",
+      "parallelism": "VM créées ou détruites en même temps",
+      "parallelismHint": "Par défaut {default}. Chacune est un import de disque sur le même stockage : une valeur plus haute va plus vite mais pèse davantage sur le cluster Proxmox. Un seul déploiement à la fois par connexion.",
+      "applyTimeoutMinutes": "Délai de déploiement",
+      "destroyTimeoutMinutes": "Délai de destruction",
+      "timeoutHint": "De {min} à {max} minutes, {default} par défaut. Un déploiement, un changement de workers ou une destruction encore en cours est alors arrêté.",
+      "minutes": "min",
+      "appliesNext": "Les déploiements et changements de workers lancés après l'enregistrement utilisent ces valeurs ; celui déjà en cours garde les siennes.",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "saved": "Réglages enregistrés.",
+      "errors": {
+        "load": "Les réglages n'ont pas pu être lus.",
+        "invalid_settings": "Une valeur est hors de ses bornes.",
+        "unavailable": "L'orchestrateur est injoignable.",
+        "generic": "Les réglages n'ont pas pu être enregistrés."
+      }
+    },
     "licenseTab": {
       "summary": {
         "enterprise": "ProxCenter Enterprise",

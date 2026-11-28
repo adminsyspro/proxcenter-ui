@@ -18,6 +18,8 @@ export interface HeaderCluster {
   id: string
   name: string
   state: DotState
+  /** A PVE cluster without Ceph yet (ui#1450): listed after the others, Ceph can be deployed there. */
+  notDeployed?: boolean
 }
 
 export interface CephHeaderProps {
@@ -72,6 +74,8 @@ export const TOGGLE_SX = {
 export default function CephHeader({ clusters, conn, onConn, lastOkAt, range, ranges, onRange, liveState, inventoryStaleSince = null, onRefresh }: CephHeaderProps) {
   const t = useTranslations('cephCockpit')
   const byId = new Map(clusters.map(c => [c.id, c]))
+  // A cluster without Ceph has no reads to date, period or refresh: only the picker shows.
+  const reads = !(conn && byId.get(conn)?.notDeployed)
 
   return (
     <Box
@@ -89,40 +93,44 @@ export default function CephHeader({ clusters, conn, onConn, lastOkAt, range, ra
         minWidth: 0,
       }}
     >
-      {inventoryStaleSince !== null && <InventoryStaleLabel since={inventoryStaleSince} />}
+      {reads && inventoryStaleSince !== null && <InventoryStaleLabel since={inventoryStaleSince} />}
 
-      {lastOkAt !== null && (
+      {reads && lastOkAt !== null && (
         <Typography variant='body2' color='text.secondary' data-testid='updated-label' sx={{ lineHeight: `${CONTROL_HEIGHT}px`, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flex: '0 100 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
           <UpdatedLabel since={lastOkAt} />
         </Typography>
       )}
 
-      <ToggleButtonGroup
-        size='small'
-        exclusive
-        value={range}
-        onChange={(_e, next: CephRange | null) => { if (next) onRange(next) }}
-        aria-label={t('header.range')}
-        sx={{ flex: 'none', bgcolor: 'background.paper', height: CONTROL_HEIGHT, borderRadius: CONTROL_BORDER_RADIUS, '& .MuiToggleButtonGroup-grouped': { borderColor: 'divider' } }}
-      >
-        {ranges.map(r => (
-          <ToggleButton key={r} value={r} sx={TOGGLE_SX}>
-            {r === 'live' && <StateDot state={liveState} size={6} />}
-            {t(`range.${r}`)}
-          </ToggleButton>
-        ))}
-      </ToggleButtonGroup>
-
-      <Tooltip title={<>{t('header.refresh')}{lastOkAt !== null && <><br /><UpdatedLabel since={lastOkAt} /></>}</>}>
-        <IconButton
+      {reads && (
+        <ToggleButtonGroup
           size='small'
-          aria-label={t('header.refresh')}
-          onClick={onRefresh}
-          sx={{ border: '1px solid', borderColor: 'divider', borderRadius: CONTROL_BORDER_RADIUS, bgcolor: 'background.paper', width: CONTROL_HEIGHT, height: CONTROL_HEIGHT, boxSizing: 'border-box', p: 0, flex: 'none' }}
+          exclusive
+          value={range}
+          onChange={(_e, next: CephRange | null) => { if (next) onRange(next) }}
+          aria-label={t('header.range')}
+          sx={{ flex: 'none', bgcolor: 'background.paper', height: CONTROL_HEIGHT, borderRadius: CONTROL_BORDER_RADIUS, '& .MuiToggleButtonGroup-grouped': { borderColor: 'divider' } }}
         >
-          <i className='ri-refresh-line' style={{ fontSize: 16 }} />
-        </IconButton>
-      </Tooltip>
+          {ranges.map(r => (
+            <ToggleButton key={r} value={r} sx={TOGGLE_SX}>
+              {r === 'live' && <StateDot state={liveState} size={6} />}
+              {t(`range.${r}`)}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      )}
+
+      {reads && (
+        <Tooltip title={<>{t('header.refresh')}{lastOkAt !== null && <><br /><UpdatedLabel since={lastOkAt} /></>}</>}>
+          <IconButton
+            size='small'
+            aria-label={t('header.refresh')}
+            onClick={onRefresh}
+            sx={{ border: '1px solid', borderColor: 'divider', borderRadius: CONTROL_BORDER_RADIUS, bgcolor: 'background.paper', width: CONTROL_HEIGHT, height: CONTROL_HEIGHT, boxSizing: 'border-box', p: 0, flex: 'none' }}
+          >
+            <i className='ri-refresh-line' style={{ fontSize: 16 }} />
+          </IconButton>
+        </Tooltip>
+      )}
 
       <FormControl size='small' sx={{ minWidth: 150, maxWidth: 220, flex: '0 1 auto', height: CONTROL_HEIGHT }}>
         <Select
@@ -151,9 +159,14 @@ export default function CephHeader({ clusters, conn, onConn, lastOkAt, range, ra
         >
           {clusters.map(c => (
             <MenuItem key={c.id} value={c.id}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
                 <ClusterGlyph state={c.state} />
                 {c.name}
+                {c.notDeployed && (
+                  <Typography component='span' variant='caption' color='text.secondary' sx={{ ml: 'auto', pl: 2 }}>
+                    {t('provision.deploy.notDeployed')}
+                  </Typography>
+                )}
               </Box>
             </MenuItem>
           ))}

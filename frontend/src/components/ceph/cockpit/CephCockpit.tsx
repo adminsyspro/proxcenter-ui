@@ -11,17 +11,22 @@ import { CephOsdFlagsDialog, useCephOsdFlags, type CephOsdFlagsState } from '@/c
 import type { HealthTarget } from '@/lib/ceph/cephHealthLinks'
 import { liveFingerprint } from '@/lib/ceph/live'
 import { withMonDisk, withoutMonDisk } from '@/lib/ceph/monDisk'
+import { cephSetupStep, osdHostCount } from '@/lib/ceph/setupProgress'
 import { cephRatios } from '@/lib/ceph/thresholds'
+import { useRBAC } from '@/contexts/RBACContext'
 import type { CephInventory, CephRange, CockpitTab } from '@/lib/ceph/types'
 
+import CephDeployWizard, { type CephSetupResume } from './CephDeployWizard'
 import CephHeader, { type HeaderCluster } from './CephHeader'
-import HealthRail from './HealthRail'
+import HealthRail, { type RailFacts } from './HealthRail'
+import { PveGlyph } from './provisionUi'
 import OsdTab from './OsdTab'
 import PoolsTab from './PoolsTab'
 import OverviewTab from './OverviewTab'
 import PerformanceTab from './PerformanceTab'
 import CrushTab from './CrushTab'
 import ServicesTab from './ServicesTab'
+import LogsTab from './LogsTab'
 import { useCephInventory } from './hooks/useCephInventory'
 import { useCephLive } from './hooks/useCephLive'
 import { useRefreshCephHistory } from './hooks/useCephHistory'
@@ -35,7 +40,7 @@ import { fillColumnLg, formatAge, healthDot, softColor, useNow } from './ui'
 
 /*
    Shell of the Ceph cockpit: header, health rail on the left (300 px, folded
-   above the content under 1200 px), six tabs and the active tab's panel. Every
+   above the content under 1200 px), seven tabs and the active tab's panel. Every
    tab panel receives the same props (CockpitTabProps); a view is plugged in by
    its entry of TAB_PANELS.
 */
@@ -75,6 +80,7 @@ export const TAB_PANELS: Record<CockpitTab, ComponentType<CockpitTabProps>> = {
   crush: CrushTab,
   services: ServicesTab,
   perf: PerformanceTab,
+  logs: LogsTab,
 }
 
 const TABS: { id: CockpitTab; icon: string }[] = [
@@ -84,19 +90,21 @@ const TABS: { id: CockpitTab; icon: string }[] = [
   { id: 'crush', icon: 'ri-node-tree' },
   { id: 'services', icon: 'ri-settings-4-line' },
   { id: 'perf', icon: 'ri-line-chart-line' },
+  { id: 'logs', icon: 'ri-file-list-3-line' },
 ]
 
 const ALL_RANGES: CephRange[] = ['live', '1h', '24h', '7d', '30d']
 const RAIL_WIDTH = 300
+/** Wide, folded: a strip with the state and the number of checks. */
+const RAIL_FOLDED_WIDTH = 56
 /** Wide: the rail never gets shorter than its state, about three checks and its foot, even beside a short tab on a low window. */
 const RAIL_MIN_HEIGHT = 360
 
 /** Grey out figures that are no longer fresh, without hiding them. */
 const STALE_SX = { opacity: 0.55, filter: 'grayscale(0.6)', transition: 'opacity 200ms, filter 200ms' } as const
 
-function EmptyState({ cluster = false }: { cluster?: boolean }) {
-  const t = useTranslations('cephCockpit')
-
+/** The stack with a disk and a gauge around it: the picture of the empty cockpit. */
+function EmptyIllustration() {
   const ring = (icon: string, pos: Record<string, number>) => (
     <Box
       sx={{
@@ -109,19 +117,27 @@ function EmptyState({ cluster = false }: { cluster?: boolean }) {
   )
 
   return (
-    <Box data-testid='cockpit-empty' sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: cluster ? 360 : '60vh', textAlign: 'center', px: 2 }}>
-      <Box sx={{ position: 'relative', width: 112, height: 112, mb: 3 }}>
-        <Box
-          sx={{
-            position: 'absolute', inset: 16, borderRadius: '50%', bgcolor: 'action.hover',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'text.disabled',
-          }}
-        >
-          <i className='ri-stack-line' style={{ fontSize: 34 }} aria-hidden />
-        </Box>
-        {ring('ri-hard-drive-2-line', { top: 0, right: 4 })}
-        {ring('ri-speed-line', { bottom: 2, left: 2 })}
+    <Box sx={{ position: 'relative', width: 112, height: 112, mb: 3 }}>
+      <Box
+        sx={{
+          position: 'absolute', inset: 16, borderRadius: '50%', bgcolor: 'action.hover',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'text.disabled',
+        }}
+      >
+        <i className='ri-stack-line' style={{ fontSize: 34 }} aria-hidden />
       </Box>
+      {ring('ri-hard-drive-2-line', { top: 0, right: 4 })}
+      {ring('ri-speed-line', { bottom: 2, left: 2 })}
+    </Box>
+  )
+}
+
+function EmptyState({ cluster = false, candidates = [], onDeploy }: { cluster?: boolean; candidates?: CockpitConnection[]; onDeploy?: (id: string) => void }) {
+  const t = useTranslations('cephCockpit')
+
+  return (
+    <Box data-testid='cockpit-empty' sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: cluster ? 360 : '60vh', textAlign: 'center', px: 2 }}>
+      <EmptyIllustration />
       <Typography variant='h6' fontWeight={700} sx={{ mb: 0.5 }}>
         {cluster ? t('empty.clusterTitle') : t('empty.title')}
       </Typography>
@@ -142,11 +158,41 @@ function EmptyState({ cluster = false }: { cluster?: boolean }) {
               </Box>
             ))}
           </Box>
+          {candidates.length > 0 && onDeploy && (
+            <Box data-testid='deploy-candidates' sx={{ width: '100%', maxWidth: 440, mb: 3, textAlign: 'left' }}>
+              <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }}>{t('provision.deploy.candidates')}</Typography>
+              {candidates.map(c => (
+                <Box key={c.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, px: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper', mb: 0.75 }}>
+                  <PveGlyph status='unknown' />
+                  <Typography variant='body2' fontWeight={600} sx={{ flex: 1, minWidth: 0 }} noWrap>{c.name}</Typography>
+                  <Button size='small' variant='outlined' startIcon={<img src='/images/ceph-logo.svg' alt='' width={14} height={14} />} onClick={() => onDeploy(c.id)}>
+                    {t('provision.deploy.deploy')}
+                  </Button>
+                </Box>
+              ))}
+            </Box>
+          )}
           <Button variant='outlined' size='small' component={Link} href='/storage/overview'>
             {t('empty.storages')}
           </Button>
         </>
       )}
+    </Box>
+  )
+}
+
+/** A PVE cluster without Ceph, picked in the cluster list (ui#1450): what deploying does, and the button to start. */
+function NotDeployed({ cluster, onDeploy }: { cluster: CockpitConnection; onDeploy: () => void }) {
+  const t = useTranslations('cephCockpit.provision.deploy')
+
+  return (
+    <Box data-testid='cockpit-not-deployed' sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', textAlign: 'center', px: 2 }}>
+      <EmptyIllustration />
+      <Typography variant='h6' fontWeight={700} sx={{ mb: 0.5 }}>{t('notDeployedTitle', { cluster: cluster.name })}</Typography>
+      <Typography variant='body2' color='text.secondary' sx={{ maxWidth: 480, mb: 3 }}>{t('notDeployedHelp')}</Typography>
+      <Button variant='contained' startIcon={<img src='/images/ceph-logo.svg' alt='' width={16} height={16} />} onClick={onDeploy}>
+        {t('deploy')}
+      </Button>
     </Box>
   )
 }
@@ -161,6 +207,17 @@ function StaleBanner({ since }: { since: number | null }) {
       {since !== null && t('stale.body', { age: formatAge(t, now - since) })}
     </Alert>
   )
+}
+
+/** The summary of the opened rail, from the inventory; none before its first read. */
+function railFactsOf(inv: CephInventory | null | undefined): RailFacts | null {
+  if (!inv?.osds || !inv.monitors || !inv.managers || !inv.pgs) return null
+  return {
+    monitors: { inQuorum: inv.monitors.inQuorum ?? 0, total: inv.monitors.total ?? 0 },
+    managers: { active: !!inv.managers.active, standbys: inv.managers.standbys?.length ?? 0 },
+    osds: { up: inv.osds.up ?? 0, in: inv.osds.in ?? 0, total: inv.osds.total ?? 0 },
+    pgs: { clean: (inv.pgs.states ?? []).filter(st => st.state_name === 'active+clean').reduce((n, st) => n + st.count, 0), total: inv.pgs.total ?? 0 },
+  }
 }
 
 function BodySkeleton({ narrow }: { narrow: boolean }) {
@@ -192,14 +249,20 @@ function tabCount(tab: CockpitTab, inventory: CephInventory | null, osdDown: num
 
 /** Container of the tab bar: the icon rule below measures the bar itself, so an open side menu counts. */
 export const TABBAR_CONTAINER = 'ceph-tabbar'
-/** Below this bar width (tabs + controls on one line), the six tabs only fit without their icons (measured: 544 px of tabs with icons, ~510 px of controls; longer labels in other languages). */
-export const TAB_ICONS_MIN_BAR_PX = 1180
-/** On one line (lg up), the tab icons go when the bar is too narrow for them: no scrolling of the six tabs. */
+/** Below this bar width (tabs + controls on one line), the seven tabs only fit without their icons (measured: 609 px of tabs with icons, ~510 px of controls; longer labels in other languages). */
+export const TAB_ICONS_MIN_BAR_PX = 1245
+/** On one line (lg up), the tab icons go when the bar is too narrow for them: no scrolling of the seven tabs. */
 export const TAB_ICONS_WHEN_NARROW = {
   [`@container ${TABBAR_CONTAINER} (max-width: ${TAB_ICONS_MIN_BAR_PX - 0.02}px)`]: { '& .MuiTab-iconWrapper': { display: 'none' } },
 } as const
 
-export default function CephCockpit({ connections }: { connections: CockpitConnection[] }) {
+export default function CephCockpit({ connections, candidates = [], onConnectionsChanged }: {
+  connections: CockpitConnection[]
+  /** The PVE connections without Ceph, where the deploy wizard can install it (ui#1450). */
+  candidates?: CockpitConnection[]
+  /** A cluster got Ceph: the page rereads its connection lists. */
+  onConnectionsChanged?: () => void
+}) {
   const t = useTranslations('cephCockpit')
   const theme = useTheme()
   const narrow = useMediaQuery(theme.breakpoints.down('lg'))
@@ -212,22 +275,31 @@ export default function CephCockpit({ connections }: { connections: CockpitConne
   const refreshHistory = useRefreshCephHistory()
   const visible = useMemo(() => connections.filter(c => !healthList[c.id]?.absent), [connections, healthList])
   const conn = visible.some(c => c.id === url.conn) ? url.conn : (visible[0]?.id ?? null)
+  // A cluster without Ceph picked in the list (ui#1450): nothing of Ceph is read there.
+  const notDeployed = visible.length > 0 ? (candidates.find(c => c.id === url.conn) ?? null) : null
+  const dataConn = notDeployed ? null : conn
 
-  const liveRead = useCephLive(conn, true)
+  const liveRead = useCephLive(dataConn, true)
   // The inventory reloads on the structure of the Live read, without the MON_DISK_* checks: Ceph cites one monitor at a time there,
   // so they change on every poll. The cockpit shows them rebuilt from the free space of every monitor (inventory.monDisk).
-  const inventory = useCephInventory(conn, liveRead.live ? liveFingerprint(withoutMonDisk(liveRead.live)) : null)
+  const inventory = useCephInventory(dataConn, liveRead.live ? liveFingerprint(withoutMonDisk(liveRead.live)) : null)
   const monDisk = inventory.inventory?.monDisk
   const live = useMemo(
     () => ({ ...liveRead, live: liveRead.live ? withMonDisk(liveRead.live, monDisk) : null }),
     [liveRead, monDisk],
   )
   const ioStore = useOsdIoStore()
-  const latencyBuffer = useOsdLatencySessionBuffer(conn, inventory.inventory, inventory.lastOkAt, licenseResolved && !enterprise)
+  const latencyBuffer = useOsdLatencySessionBuffer(dataConn, inventory.inventory, inventory.lastOkAt, licenseResolved && !enterprise)
   const hasData = live.live !== null || inventory.inventory !== null
-  const osdFlags = useCephOsdFlags(conn, hasData)
+  const osdFlags = useCephOsdFlags(dataConn, hasData)
   const [flagsOpen, setFlagsOpen] = useState(false)
   const [focus, setFocus] = useState<CockpitFocus | null>(null)
+  // Folded by default: the tabs take the width, the strip keeps the state in sight.
+  const [railFolded, setRailFolded] = useState(true)
+  const [deploying, setDeploying] = useState<{ initialId?: string; resume?: CephSetupResume } | null>(null)
+  const { hasPermission } = useRBAC()
+  // Initialized but without OSD or pool, Ceph stores nothing guests can use: whoever manages storage is offered to finish (ui#1450).
+  const setupStep = hasPermission('storage.admin') ? cephSetupStep(inventory.inventory) : null
 
   const { set } = url
   const navigate = useCallback((target: HealthTarget) => {
@@ -239,15 +311,45 @@ export default function CephCockpit({ connections }: { connections: CockpitConne
     }
   }, [set])
 
-  if (visible.length === 0) return <EmptyState />
+  const wizard = deploying && (
+    <CephDeployWizard
+      open
+      candidates={candidates}
+      initialId={deploying.initialId}
+      resume={deploying.resume}
+      onClose={() => {
+        setDeploying(null)
+        if (deploying.resume) inventory.reload()
+      }}
+      onInitialized={() => onConnectionsChanged?.()}
+      onOpenCluster={id => {
+        onConnectionsChanged?.()
+        set({ conn: id })
+      }}
+    />
+  )
+  if (visible.length === 0) {
+    return (
+      <>
+        <EmptyState candidates={candidates} onDeploy={id => setDeploying({ initialId: id })} />
+        {wizard}
+      </>
+    )
+  }
 
   const health = live.live?.health ?? inventory.inventory?.health ?? null
-  const clusters: HeaderCluster[] = visible.map(c => ({
-    id: c.id,
-    name: c.name,
-    // The selected cluster follows the Live read, the others keep their reading from the opening.
-    state: healthDot(c.id === conn && live.live ? live.live.health.status : healthList[c.id]?.status),
-  }))
+  const railFacts = railFactsOf(inventory.inventory)
+  const railColumn = `${railFolded ? RAIL_FOLDED_WIDTH : RAIL_WIDTH}px`
+  const clusters: HeaderCluster[] = [
+    ...visible.map(c => ({
+      id: c.id,
+      name: c.name,
+      // The selected cluster follows the Live read, the others keep their reading from the opening.
+      state: healthDot(c.id === conn && live.live ? live.live.health.status : healthList[c.id]?.status),
+    })),
+    // After them, the PVE clusters Ceph can be deployed on.
+    ...candidates.map(c => ({ id: c.id, name: c.name, state: 'muted' as const, notDeployed: true })),
+  ]
   // Only a failing Live read means the cluster is unreachable: banner and greyed figures.
   // An inventory that alone fails to refresh is a quiet note in the header.
   const stale = live.error !== null && hasData
@@ -269,7 +371,7 @@ export default function CephCockpit({ connections }: { connections: CockpitConne
   const header = (
     <CephHeader
       clusters={clusters}
-      conn={conn}
+      conn={notDeployed?.id ?? conn}
       onConn={id => set({ conn: id })}
       lastOkAt={lastOkAt}
       range={enterprise ? url.range : 'live'}
@@ -282,9 +384,11 @@ export default function CephCockpit({ connections }: { connections: CockpitConne
   )
 
   let body
-  const showsTabs = !absent && !failed && hasData && !!conn
+  const showsTabs = !notDeployed && !absent && !failed && hasData && !!conn
 
-  if (absent) {
+  if (notDeployed) {
+    body = <NotDeployed cluster={notDeployed} onDeploy={() => setDeploying({ initialId: notDeployed.id })} />
+  } else if (absent) {
     body = <EmptyState cluster />
   } else if (failed) {
     body = (
@@ -302,10 +406,39 @@ export default function CephCockpit({ connections }: { connections: CockpitConne
     body = (
       <>
         {stale && <StaleBanner since={lastOkAt} />}
+        {setupStep && (
+          <Alert
+            severity='info'
+            data-testid='setup-banner'
+            sx={{ mb: 2, flex: 'none' }}
+            action={(
+              <Button
+                color='inherit'
+                size='small'
+                onClick={() => setDeploying({
+                  resume: {
+                    connId: conn,
+                    name: visible.find(c => c.id === conn)?.name ?? conn,
+                    step: setupStep,
+                    // An offline node has no disk to read: it is left out, like in the deploy check. Listed by name, as Proxmox lists them in no order.
+                    nodes: (inventory.inventory?.pveNodes ?? [])
+                      .filter(n => (inventory.inventory?.pveNodeStatus?.[n] ?? 'online') === 'online')
+                      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+                    osdHosts: osdHostCount(inventory.inventory),
+                  },
+                })}
+              >
+                {t('provision.deploy.finish.action')}
+              </Button>
+            )}
+          >
+            {t(`provision.deploy.finish.${setupStep}`)}
+          </Alert>
+        )}
         <Box
           data-testid='cockpit-body'
           data-stale={stale ? 'true' : 'false'}
-          sx={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : `${RAIL_WIDTH}px minmax(0, 1fr)`, gap: 2, alignItems: narrow ? 'start' : 'stretch', ...(!narrow && { flex: '1 1 auto', minHeight: 0 }) }}
+          sx={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : `${railColumn} minmax(0, 1fr)`, gap: 2, alignItems: narrow ? 'start' : 'stretch', ...(!narrow && { flex: '1 1 auto', minHeight: 0 }) }}
         >
           {/* Wide: the rail adds no height of its own (absolute), it takes the row's height and scrolls inside when its checks overflow. */}
           <Box data-testid='rail-slot' sx={{ ...(narrow ? {} : { position: 'relative', minHeight: RAIL_MIN_HEIGHT }), ...(stale && STALE_SX) }}>
@@ -317,6 +450,9 @@ export default function CephCockpit({ connections }: { connections: CockpitConne
               onNavigate={navigate}
               onEditFlags={() => setFlagsOpen(true)}
               collapsible={narrow}
+              folded={railFolded}
+              onFold={setRailFolded}
+              facts={railFacts}
               flagsPulse={focus?.kind === 'flags' ? focus.nonce : undefined}
             />
             </Box>
@@ -396,7 +532,9 @@ export default function CephCockpit({ connections }: { connections: CockpitConne
     )
   }
 
+  // The wizard keeps the same place as on the empty page: a cluster it initialized joins the cockpit without remounting it.
   return (
+    <>
     <Box data-testid='cockpit-root' sx={[{ minWidth: 0 }, fillColumnLg, { [theme.breakpoints.up('lg')]: { flexGrow: 1, flexShrink: 0 } }]}>
       {!showsTabs && <Box sx={{ mb: 1 }}>{header}</Box>}
       {body}
@@ -412,5 +550,7 @@ export default function CephCockpit({ connections }: { connections: CockpitConne
         onToggleHost={osdFlags.toggleHost}
       />
     </Box>
+    {wizard}
+    </>
   )
 }

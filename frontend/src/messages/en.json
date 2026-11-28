@@ -5361,6 +5361,10 @@
         "logForwarder": {
           "label": "Firewall log forwarder",
           "features": "micro-segmentation in forwarder mode: installs and removes the log forwarder on the nodes (equivalent to root)"
+        },
+        "cephProvisioning": {
+          "label": "Ceph provisioning",
+          "features": "Ceph cockpit: installs the Ceph packages on a node, creates an OSD on a free disk and destroys an OSD (pveceph, which Proxmox refuses to an API token)"
         }
       }
     },
@@ -13372,7 +13376,8 @@
       "pools": "Pools",
       "crush": "CRUSH",
       "services": "Services",
-      "perf": "Performance"
+      "perf": "Performance",
+      "logs": "Logs"
     },
     "header": {
       "cluster": "Ceph cluster",
@@ -13412,7 +13417,19 @@
       "flagsNone": "OSD flags: none",
       "editFlags": "Edit",
       "showChecks": "Show checks",
-      "hideChecks": "Hide checks"
+      "hideChecks": "Hide checks",
+      "fold": "Fold the health panel",
+      "unfold": "Open the health panel",
+      "facts": {
+        "monitors": "Monitors",
+        "monitorsValue": "{inQuorum}/{total} in quorum",
+        "managers": "Managers",
+        "managersValue": "{active} active · {standbys} standby",
+        "osds": "OSDs",
+        "osdsValue": "{up} up · {in} in · {total} total",
+        "pgs": "Placement groups",
+        "pgsValue": "{pct}% active+clean"
+      }
     },
     "target": {
       "flags": "Flags"
@@ -13899,6 +13916,240 @@
         "threshold": "Slow from {ms} ms",
         "openSlow": "Open OSD {id}, slow",
         "slow": "Slow"
+      }
+    },
+    "provision": {
+      "task": {
+        "following": "Waiting for the Proxmox task…",
+        "failed": "The Proxmox task failed: {reason}",
+        "failedBare": "The Proxmox task failed.",
+        "timeout": "The Proxmox task is still running. Follow it in the Task Center; the cockpit updates once it ends."
+      },
+      "pool": {
+        "create": "Create pool",
+        "edit": "Edit",
+        "delete": "Delete",
+        "createTitle": "Create a Ceph pool",
+        "editTitle": "Edit pool {name}",
+        "name": "Name",
+        "size": "Size",
+        "minSize": "Min. size",
+        "singleCopy": "Accept writes on a single copy",
+        "rule": "CRUSH rule",
+        "ruleDefault": "Default rule",
+        "autoscale": "PG autoscale",
+        "autoscaleModes": {
+          "on": "On",
+          "warn": "Warn only",
+          "off": "Off"
+        },
+        "target": "Autoscale target",
+        "targetKinds": {
+          "none": "None",
+          "ratio": "Share of the cluster",
+          "size": "Expected size"
+        },
+        "targetRatio": "Target ratio (0 to 1)",
+        "targetSize": "Target size",
+        "application": "Application",
+        "addStorage": "Add as a Proxmox VE storage",
+        "pgNote": "The pool starts with 32 placement groups; the autoscaler adjusts them to the data.",
+        "created": "Pool {name} created",
+        "updated": "Pool {name} updated",
+        "deleted": "Pool {name} deleted",
+        "deleteTitle": "Delete pool {name}",
+        "deleteData": "Data",
+        "deleteDataValue": "{used} used, {objects} objects",
+        "deleteStorages": "Proxmox VE storages",
+        "deleteNoStorage": "None",
+        "deleteRemoveStorages": "Also remove the PVE storages of this pool",
+        "deleteConfirm": "Type {name} to confirm",
+        "deleteExternal": "Other clusters that use this pool as an external RBD storage are not checked.",
+        "hasGuests": "These guest disks are still on the pool: move or delete them first.",
+        "guestsUnknown": "The content of these storages could not be read, so the pool is not deleted:"
+      },
+      "osd": {
+        "create": "Create OSD",
+        "createTitle": "Create an OSD",
+        "node": "Node",
+        "disk": "Disk",
+        "noFreeDisk": "No free disk on this node.",
+        "advanced": "Advanced options",
+        "none": "None",
+        "dbDevice": "DB device",
+        "dbSize": "DB size",
+        "dbSizeAuto": "Without a size, Ceph sizes the DB itself (10 % of the OSD disk by default).",
+        "walDevice": "WAL device",
+        "walSize": "WAL size",
+        "deviceClass": "Device class",
+        "deviceClassAuto": "automatic",
+        "encrypted": "Encrypt the OSD",
+        "wipeNote": "The disk is wiped: everything on it is lost.",
+        "created": "OSD created on {node} ({dev})",
+        "pending": "OSD creation started on {node}: the cockpit updates once Proxmox shows it.",
+        "destroy": "Destroy",
+        "destroyAction": "Destroy OSD",
+        "destroyHint": "To destroy this OSD: mark it out, wait until the cluster is healthy, then stop it.",
+        "destroyTitle": "Destroy {name} on {node}",
+        "destroyHelp": "The OSD leaves the cluster for good. Its data has already moved if it is out and the cluster is healthy.",
+        "cleanup": "Wipe the disk (cleanup)",
+        "destroyConfirm": "Type {name} to confirm",
+        "destroyed": "{name} destroyed",
+        "destroyPending": "Destruction of {name} started: the cockpit updates once Proxmox shows it.",
+        "notSafe": "Ceph refuses: {count, plural, one {# placement group still needs} other {# placement groups still need}} {name}. Wait until the cluster is healthy.",
+        "notSafeBare": "Ceph does not say destroying {name} is safe yet. Wait until the cluster is healthy.",
+        "cancel": "Cancel"
+      },
+      "ssh": {
+        "missingRule": "The SSH account may not run pveceph on this node. Grant it the Ceph provisioning profile in",
+        "missingRuleLink": "Settings > SSH commands",
+        "disabled": "SSH is not enabled for this connection: enable it in",
+        "disabledLink": "Settings > Connections",
+        "unreachable": "The node cannot be reached over SSH.",
+        "pvecephFailed": "pveceph failed:"
+      },
+      "deploy": {
+        "title": "Deploy Ceph",
+        "titleOn": "Deploy Ceph on {cluster}",
+        "candidates": "These Proxmox VE clusters run no Ceph yet:",
+        "cluster": "Cluster",
+        "steps": {
+          "preflight": "Check",
+          "install": "Install",
+          "config": "Configure",
+          "monitors": "Monitors",
+          "done": "Done",
+          "osd": "OSDs",
+          "pool": "Pool"
+        },
+        "preflight": {
+          "loading": "Reading the nodes…",
+          "node": "Node",
+          "version": "Proxmox VE",
+          "ceph": "Ceph",
+          "ssh": "SSH (pveceph)",
+          "states": {
+            "absent": "Not installed",
+            "installed": "Installed",
+            "initialized": "Initialized",
+            "unknown": "Unknown"
+          },
+          "sshStates": {
+            "ok": "Allowed",
+            "missing-rule": "Sudo rule missing",
+            "ssh-disabled": "SSH off",
+            "unreachable": "Unreachable"
+          },
+          "offline": "Offline",
+          "offlineLeftOut": "Offline nodes are left out: install Ceph on them later from the Proxmox VE interface.",
+          "alreadyInitialized": "Ceph is already initialized on this cluster: run Re-detect Ceph in Settings > Connections instead.",
+          "unknownState": "The state of Ceph could not be read on a node: check it in the Proxmox VE interface first.",
+          "noNode": "No node of the cluster is online.",
+          "fewNodes": "{count, plural, one {# node} other {# nodes}}: Ceph keeps 3 copies on 3 different hosts by default, so a pool will not become healthy with fewer than 3 nodes.",
+          "unreadable": "The nodes of this cluster could not be read.",
+          "title": "Check the nodes",
+          "help": "For each node: its Proxmox VE version, whether Ceph is installed, and whether the SSH account may run pveceph."
+        },
+        "install": {
+          "help": "pveceph installs Ceph over SSH on {count, plural, one {the node below} other {the # nodes below}}, all at once. Each node must reach the chosen repository.",
+          "version": "Ceph version",
+          "repository": "Repository",
+          "repositories": {
+            "enterprise": "Enterprise (subscription)",
+            "no-subscription": "No-subscription",
+            "manual": "Manual (already configured)"
+          },
+          "start": "Install",
+          "retry": "Retry",
+          "log": "Log",
+          "status": {
+            "waiting": "Waiting",
+            "RUNNING": "Installing…",
+            "UNKNOWN": "Installing…",
+            "COMPLETED": "Installed",
+            "FAILED": "Failed",
+            "STARTING": "Starting…"
+          },
+          "reposHint": "apt could not install the packages. Check the node’s repositories (an enterprise repository without a subscription answers 401), or pick Manual with a mirror, then retry.",
+          "noLog": "The installation left no log on the node: it did not start. Retry, or check the SSH account on this node.",
+          "column": "Installation",
+          "title": "Install the Ceph packages"
+        },
+        "config": {
+          "help": "Writes /etc/pve/ceph.conf for the whole cluster, then creates the first monitor and manager on the chosen node.",
+          "monNode": "First monitor",
+          "network": "Public network",
+          "clusterNetwork": "Cluster network",
+          "clusterNetworkNone": "same as public",
+          "size": "Default size",
+          "minSize": "Default min. size",
+          "init": "Initialize",
+          "fewNodes": "Fewer than 3 nodes: a size 3 pool will not become healthy.",
+          "title": "Configure the cluster",
+          "clusterNetworkSame": "Same as public"
+        },
+        "monitors": {
+          "help": "Two more monitors keep the quorum when a node goes down.",
+          "none": "No other online node: add monitors later from the Services tab.",
+          "create": "Create monitors",
+          "skip": "Skip",
+          "done": "created",
+          "created": "Monitor and manager created on {node}",
+          "title": "Add monitors"
+        },
+        "done": {
+          "title": "Ceph is running on {cluster}.",
+          "next": "Next: create an OSD on each node, then a pool.",
+          "open": "Open in the cockpit",
+          "osdsLabel": "OSDs",
+          "osdsValue": "{count, plural, one {# OSD} other {# OSDs}} on {nodes, plural, one {# node} other {# nodes}}",
+          "poolLabel": "Pool",
+          "storageLabel": "Proxmox VE storage"
+        },
+        "deploy": "Deploy Ceph",
+        "finishOn": "Finish the Ceph setup on {cluster}",
+        "osd": {
+          "help": "Ceph stores data on OSDs, one per disk. Every free disk is ticked; a disk shown here holds no partition, LVM or file system.",
+          "create": "Create {count, plural, one {# OSD} other {# OSDs}}",
+          "creating": "Creating…",
+          "created": "Created",
+          "failed": "Failed",
+          "title": "Create the OSDs",
+          "dbToggle": "Separate DB device",
+          "dbHelp": "A faster disk (SSD, NVMe) that holds the metadata (RocksDB) of this node's OSDs, which speeds up OSDs on hard disks. It stores no data itself, and losing it loses every OSD that uses it."
+        },
+        "pool": {
+          "help": "A replicated RBD pool for the disks of virtual machines and containers.",
+          "create": "Create pool",
+          "fewHosts": "{count, plural, one {OSDs on # host} other {OSDs on # hosts}}: a pool of size {size} will not become healthy until {size} hosts hold OSDs.",
+          "title": "Create the first pool"
+        },
+        "finish": {
+          "osd": "Ceph is initialized on this cluster but has no OSD yet: it cannot store anything.",
+          "pool": "Ceph has OSDs but no pool yet: guests cannot use it.",
+          "action": "Finish setup"
+        },
+        "notDeployed": "Ceph not deployed",
+        "notDeployedTitle": "Ceph is not deployed on {cluster}",
+        "notDeployedHelp": "The wizard installs the packages, initializes Ceph, then creates the monitors, an OSD on each free disk and a first pool."
+      }
+    },
+    "logs": {
+      "node": "Node",
+      "search": "Search the log",
+      "levels": {
+        "warn": "Warnings",
+        "all": "All",
+        "debug": "Debug"
+      },
+      "count": "{shown} of the last {read} lines ({total} in the file)",
+      "error": "The Ceph log could not be read.",
+      "empty": "No line matches.",
+      "columns": {
+        "time": "Time",
+        "level": "Level",
+        "daemon": "Daemon",
+        "message": "Message"
       }
     }
   },

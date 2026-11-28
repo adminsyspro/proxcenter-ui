@@ -91,6 +91,7 @@ type Case = {
 const C = { id: "conn-1" }
 const N = { id: "conn-1", node: "pve1" }
 const O = { id: "conn-1", node: "pve1", osdid: "3" }
+const P = { id: "conn-1", pool: "vm-pool" }
 
 const CASES: Case[] = [
   { name: "ceph GET", file: "connections/[id]/ceph/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/route"), method: "GET", params: C },
@@ -99,6 +100,7 @@ const CASES: Case[] = [
   { name: "ceph/flags GET", file: "connections/[id]/ceph/flags/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/flags/route"), method: "GET", params: C },
   { name: "ceph/flags PUT", file: "connections/[id]/ceph/flags/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/flags/route"), method: "PUT", params: C, body: { flag: "noout" } },
   { name: "ceph/flags DELETE (host)", file: "connections/[id]/ceph/flags/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/flags/route"), method: "DELETE", params: C, body: { flag: "noout", host: "pve1" } },
+  { name: "ceph/log GET", file: "connections/[id]/ceph/log/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/log/route"), method: "GET", params: C },
   { name: "ceph/live GET", file: "connections/[id]/ceph/live/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/live/route"), method: "GET", params: C },
   { name: "ceph/status GET", file: "connections/[id]/ceph/status/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/status/route"), method: "GET", params: C },
   { name: "detect-ceph POST", file: "connections/[id]/detect-ceph/route.ts", load: () => import("@/app/api/v1/connections/[id]/detect-ceph/route"), method: "POST", params: C },
@@ -111,6 +113,16 @@ const CASES: Case[] = [
   { name: "nodes/ceph/service POST", file: "connections/[id]/nodes/[node]/ceph/service/route.ts", load: () => import("@/app/api/v1/connections/[id]/nodes/[node]/ceph/service/route"), method: "POST", params: N, body: { action: "restart", service: "osd.3" } },
   { name: "nodes/ceph/osd POST", file: "connections/[id]/nodes/[node]/ceph/osd/[osdid]/route.ts", load: () => import("@/app/api/v1/connections/[id]/nodes/[node]/ceph/osd/[osdid]/route"), method: "POST", params: O, body: { action: "out" } },
   { name: "nodes/ceph/osd/ok-to-stop POST", file: "connections/[id]/nodes/[node]/ceph/osd/[osdid]/ok-to-stop/route.ts", load: () => import("@/app/api/v1/connections/[id]/nodes/[node]/ceph/osd/[osdid]/ok-to-stop/route"), method: "POST", params: O },
+  { name: "ceph/pools POST", file: "connections/[id]/ceph/pools/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/pools/route"), method: "POST", params: C, body: { name: "p1", size: 3, minSize: 2 } },
+  { name: "ceph/pools/[pool] PUT", file: "connections/[id]/ceph/pools/[pool]/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/pools/[pool]/route"), method: "PUT", params: P, body: { size: 3, minSize: 2 } },
+  { name: "ceph/pools/[pool] DELETE", file: "connections/[id]/ceph/pools/[pool]/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/pools/[pool]/route"), method: "DELETE", params: P },
+  { name: "nodes/ceph/osd create POST", file: "connections/[id]/nodes/[node]/ceph/osd/route.ts", load: () => import("@/app/api/v1/connections/[id]/nodes/[node]/ceph/osd/route"), method: "POST", params: N, body: { dev: "/dev/sdb" } },
+  { name: "nodes/ceph/osd DELETE", file: "connections/[id]/nodes/[node]/ceph/osd/[osdid]/route.ts", load: () => import("@/app/api/v1/connections/[id]/nodes/[node]/ceph/osd/[osdid]/route"), method: "DELETE", params: O, searchParams: { cleanup: "1" } },
+  { name: "nodes/ceph/disks GET", file: "connections/[id]/nodes/[node]/ceph/disks/route.ts", load: () => import("@/app/api/v1/connections/[id]/nodes/[node]/ceph/disks/route"), method: "GET", params: N },
+  { name: "ceph/preflight GET", file: "connections/[id]/ceph/preflight/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/preflight/route"), method: "GET", params: C },
+  { name: "ceph/init POST", file: "connections/[id]/ceph/init/route.ts", load: () => import("@/app/api/v1/connections/[id]/ceph/init/route"), method: "POST", params: C, body: { node: "pve1", network: "10.0.0.0/24", size: 3, minSize: 2 } },
+  { name: "nodes/ceph/install POST", file: "connections/[id]/nodes/[node]/ceph/install/route.ts", load: () => import("@/app/api/v1/connections/[id]/nodes/[node]/ceph/install/route"), method: "POST", params: N, body: { version: "tentacle", repository: "no-subscription" } },
+  { name: "nodes/ceph/install GET", file: "connections/[id]/nodes/[node]/ceph/install/route.ts", load: () => import("@/app/api/v1/connections/[id]/nodes/[node]/ceph/install/route"), method: "GET", params: N },
   { name: "orchestrator ceph history GET", file: "orchestrator/ceph/[connectionId]/history/route.ts", load: () => import("@/app/api/v1/orchestrator/ceph/[connectionId]/history/route"), method: "GET", params: { connectionId: "conn-1" }, searchParams: { range: "1h" } },
 ]
 

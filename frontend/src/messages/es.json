@@ -5348,6 +5348,10 @@
         "logForwarder": {
           "label": "Reenvío de registros del cortafuegos",
           "features": "microsegmentación en modo reenvío: instala y retira el agente de reenvío de registros en los nodos (equivalente a root)"
+        },
+        "cephProvisioning": {
+          "label": "Aprovisionamiento de Ceph",
+          "features": "panel de Ceph: instala los paquetes de Ceph en un nodo, crea un OSD en un disco libre y destruye un OSD (pveceph, que Proxmox niega a un token de API)"
         }
       }
     },
@@ -13359,7 +13363,8 @@
       "pools": "Pools",
       "crush": "CRUSH",
       "services": "Servicios",
-      "perf": "Rendimiento"
+      "perf": "Rendimiento",
+      "logs": "Registros"
     },
     "header": {
       "cluster": "Clúster Ceph",
@@ -13399,7 +13404,19 @@
       "flagsNone": "Flags OSD: ninguno",
       "editFlags": "Editar",
       "showChecks": "Mostrar alertas",
-      "hideChecks": "Ocultar alertas"
+      "hideChecks": "Ocultar alertas",
+      "fold": "Plegar el panel de salud",
+      "unfold": "Abrir el panel de salud",
+      "facts": {
+        "monitors": "Monitores",
+        "monitorsValue": "{inQuorum}/{total} en quórum",
+        "managers": "Managers",
+        "managersValue": "{active} activo · {standbys} en espera",
+        "osds": "OSD",
+        "osdsValue": "{up} up · {in} in · {total} en total",
+        "pgs": "Placement groups",
+        "pgsValue": "{pct} % active+clean"
+      }
     },
     "target": {
       "flags": "Flags"
@@ -13886,6 +13903,240 @@
         "threshold": "Lento a partir de {ms} ms",
         "openSlow": "Abrir OSD {id}, lento",
         "slow": "Lento"
+      }
+    },
+    "provision": {
+      "task": {
+        "following": "Esperando la tarea de Proxmox…",
+        "failed": "La tarea de Proxmox ha fallado: {reason}",
+        "failedBare": "La tarea de Proxmox ha fallado.",
+        "timeout": "La tarea de Proxmox sigue en curso. Sígala en el centro de tareas; el panel se actualizará cuando termine."
+      },
+      "pool": {
+        "create": "Crear pool",
+        "edit": "Editar",
+        "delete": "Eliminar",
+        "createTitle": "Crear un pool de Ceph",
+        "editTitle": "Editar el pool {name}",
+        "name": "Nombre",
+        "size": "Tamaño",
+        "minSize": "Tamaño mín.",
+        "singleCopy": "Aceptar escrituras en una sola copia",
+        "rule": "Regla CRUSH",
+        "ruleDefault": "Regla predeterminada",
+        "autoscale": "Autoescalado de PG",
+        "autoscaleModes": {
+          "on": "Activado",
+          "warn": "Solo avisar",
+          "off": "Desactivado"
+        },
+        "target": "Objetivo del autoescalado",
+        "targetKinds": {
+          "none": "Ninguno",
+          "ratio": "Proporción del clúster",
+          "size": "Tamaño previsto"
+        },
+        "targetRatio": "Proporción objetivo (0 a 1)",
+        "targetSize": "Tamaño objetivo",
+        "application": "Aplicación",
+        "addStorage": "Añadir como almacenamiento de Proxmox VE",
+        "pgNote": "El pool empieza con 32 placement groups; el autoescalado los ajusta a los datos.",
+        "created": "Pool {name} creado",
+        "updated": "Pool {name} actualizado",
+        "deleted": "Pool {name} eliminado",
+        "deleteTitle": "Eliminar el pool {name}",
+        "deleteData": "Datos",
+        "deleteDataValue": "{used} usados, {objects} objetos",
+        "deleteStorages": "Almacenamientos de Proxmox VE",
+        "deleteNoStorage": "Ninguno",
+        "deleteRemoveStorages": "Quitar también los almacenamientos PVE de este pool",
+        "deleteConfirm": "Escriba {name} para confirmar",
+        "deleteExternal": "No se comprueban otros clústeres que usen este pool como almacenamiento RBD externo.",
+        "hasGuests": "Estos discos de invitados siguen en el pool: muévalos o elimínelos primero.",
+        "guestsUnknown": "No se pudo leer el contenido de estos almacenamientos, así que el pool no se elimina:"
+      },
+      "osd": {
+        "create": "Crear OSD",
+        "createTitle": "Crear un OSD",
+        "node": "Nodo",
+        "disk": "Disco",
+        "noFreeDisk": "No hay ningún disco libre en este nodo.",
+        "advanced": "Opciones avanzadas",
+        "none": "Ninguno",
+        "dbDevice": "Dispositivo DB",
+        "dbSize": "Tamaño DB",
+        "dbSizeAuto": "Sin tamaño, Ceph dimensiona la DB por sí mismo (10 % del disco del OSD por defecto).",
+        "walDevice": "Dispositivo WAL",
+        "walSize": "Tamaño WAL",
+        "deviceClass": "Clase de dispositivo",
+        "deviceClassAuto": "automática",
+        "encrypted": "Cifrar el OSD",
+        "wipeNote": "El disco se borra: se pierde todo su contenido.",
+        "created": "OSD creado en {node} ({dev})",
+        "pending": "Creación del OSD iniciada en {node}: el panel se actualizará cuando Proxmox lo muestre.",
+        "destroy": "Destruir",
+        "destroyAction": "Destruir OSD",
+        "destroyHint": "Para destruir este OSD: márquelo como out, espere a que el clúster esté sano y deténgalo.",
+        "destroyTitle": "Destruir {name} en {node}",
+        "destroyHelp": "El OSD sale del clúster de forma definitiva. Sus datos ya se han movido si está out y el clúster está sano.",
+        "cleanup": "Borrar el disco (cleanup)",
+        "destroyConfirm": "Escriba {name} para confirmar",
+        "destroyed": "{name} destruido",
+        "destroyPending": "Destrucción de {name} iniciada: el panel se actualizará cuando Proxmox lo muestre.",
+        "notSafe": "Ceph lo rechaza: {count, plural, one {# placement group aún necesita} other {# placement groups aún necesitan}} {name}. Espere a que el clúster esté sano.",
+        "notSafeBare": "Ceph aún no indica que destruir {name} sea seguro. Espere a que el clúster esté sano.",
+        "cancel": "Cancelar"
+      },
+      "ssh": {
+        "missingRule": "La cuenta SSH no puede ejecutar pveceph en este nodo. Concédale el perfil Aprovisionamiento de Ceph en",
+        "missingRuleLink": "Ajustes > Comandos SSH",
+        "disabled": "SSH no está activado para esta conexión: actívelo en",
+        "disabledLink": "Ajustes > Conexiones",
+        "unreachable": "No se puede acceder al nodo por SSH.",
+        "pvecephFailed": "pveceph ha fallado:"
+      },
+      "deploy": {
+        "title": "Desplegar Ceph",
+        "titleOn": "Desplegar Ceph en {cluster}",
+        "candidates": "Estos clústeres de Proxmox VE aún no tienen Ceph:",
+        "cluster": "Clúster",
+        "steps": {
+          "preflight": "Comprobación",
+          "install": "Instalación",
+          "config": "Configuración",
+          "monitors": "Monitores",
+          "done": "Listo",
+          "osd": "OSD",
+          "pool": "Pool"
+        },
+        "preflight": {
+          "loading": "Leyendo los nodos…",
+          "node": "Nodo",
+          "version": "Proxmox VE",
+          "ceph": "Ceph",
+          "ssh": "SSH (pveceph)",
+          "states": {
+            "absent": "No instalado",
+            "installed": "Instalado",
+            "initialized": "Inicializado",
+            "unknown": "Desconocido"
+          },
+          "sshStates": {
+            "ok": "Permitido",
+            "missing-rule": "Falta la regla sudo",
+            "ssh-disabled": "SSH desactivado",
+            "unreachable": "Inaccesible"
+          },
+          "offline": "Sin conexión",
+          "offlineLeftOut": "Los nodos sin conexión se omiten: instale Ceph en ellos más tarde desde la interfaz de Proxmox VE.",
+          "alreadyInitialized": "Ceph ya está inicializado en este clúster: use Volver a detectar Ceph en Ajustes > Conexiones.",
+          "unknownState": "No se pudo leer el estado de Ceph en un nodo: compruébelo primero en la interfaz de Proxmox VE.",
+          "noNode": "Ningún nodo del clúster está en línea.",
+          "fewNodes": "{count, plural, one {# nodo} other {# nodos}}: Ceph guarda por defecto 3 copias en 3 hosts distintos, así que un pool no estará sano con menos de 3 nodos.",
+          "unreadable": "No se pudieron leer los nodos de este clúster.",
+          "title": "Comprobar los nodos",
+          "help": "Para cada nodo: su versión de Proxmox VE, si Ceph está instalado y si la cuenta SSH puede ejecutar pveceph."
+        },
+        "install": {
+          "help": "pveceph instala Ceph por SSH en {count, plural, one {el nodo de abajo} other {los # nodos de abajo}}, todos a la vez. Cada nodo debe alcanzar el repositorio elegido.",
+          "version": "Versión de Ceph",
+          "repository": "Repositorio",
+          "repositories": {
+            "enterprise": "Enterprise (suscripción)",
+            "no-subscription": "No-subscription",
+            "manual": "Manual (ya configurado)"
+          },
+          "start": "Instalar",
+          "retry": "Reintentar",
+          "log": "Registro",
+          "status": {
+            "waiting": "En espera",
+            "RUNNING": "Instalando…",
+            "UNKNOWN": "Instalando…",
+            "COMPLETED": "Instalado",
+            "FAILED": "Error",
+            "STARTING": "Iniciando…"
+          },
+          "reposHint": "apt no pudo instalar los paquetes. Revise los repositorios del nodo (un repositorio enterprise sin suscripción responde 401) o elija Manual con un espejo y reintente.",
+          "noLog": "La instalación no dejó ningún registro en el nodo: no se inició. Reintente o revise la cuenta SSH de este nodo.",
+          "column": "Instalación",
+          "title": "Instalar los paquetes de Ceph"
+        },
+        "config": {
+          "help": "Escribe /etc/pve/ceph.conf para todo el clúster y luego crea el primer monitor y el primer manager en el nodo elegido.",
+          "monNode": "Primer monitor",
+          "network": "Red pública",
+          "clusterNetwork": "Red de clúster",
+          "clusterNetworkNone": "igual que la pública",
+          "size": "Tamaño predeterminado",
+          "minSize": "Tamaño mín. predeterminado",
+          "init": "Inicializar",
+          "fewNodes": "Menos de 3 nodos: un pool de tamaño 3 no estará sano.",
+          "title": "Configurar el clúster",
+          "clusterNetworkSame": "Igual que la pública"
+        },
+        "monitors": {
+          "help": "Dos monitores más mantienen el quórum cuando cae un nodo.",
+          "none": "No hay otro nodo en línea: añada monitores más tarde desde la pestaña Servicios.",
+          "create": "Crear monitores",
+          "skip": "Omitir",
+          "done": "creado",
+          "created": "Monitor y manager creados en {node}",
+          "title": "Añadir monitores"
+        },
+        "done": {
+          "title": "Ceph está en marcha en {cluster}.",
+          "next": "Siguiente: cree un OSD en cada nodo y luego un pool.",
+          "open": "Abrir en el panel",
+          "osdsLabel": "OSD",
+          "osdsValue": "{count, plural, one {# OSD} other {# OSD}} en {nodes, plural, one {# nodo} other {# nodos}}",
+          "poolLabel": "Pool",
+          "storageLabel": "Almacenamiento de Proxmox VE"
+        },
+        "deploy": "Desplegar Ceph",
+        "finishOn": "Terminar la configuración de Ceph en {cluster}",
+        "osd": {
+          "help": "Ceph guarda los datos en OSD, uno por disco. Todos los discos libres están marcados; un disco mostrado aquí no tiene partición, LVM ni sistema de archivos.",
+          "create": "Crear {count, plural, one {# OSD} other {# OSD}}",
+          "creating": "Creando…",
+          "created": "Creado",
+          "failed": "Error",
+          "title": "Crear los OSD",
+          "dbToggle": "Dispositivo DB separado",
+          "dbHelp": "Un disco más rápido (SSD, NVMe) que guarda los metadatos (RocksDB) de los OSD de este nodo, lo que acelera los OSD en discos duros. No almacena datos por sí mismo, y perderlo hace perder todos los OSD que lo usan."
+        },
+        "pool": {
+          "help": "Un pool RBD replicado para los discos de máquinas virtuales y contenedores.",
+          "create": "Crear pool",
+          "fewHosts": "{count, plural, one {OSD en # host} other {OSD en # hosts}}: un pool de tamaño {size} no estará sano hasta que {size} hosts tengan OSD.",
+          "title": "Crear el primer pool"
+        },
+        "finish": {
+          "osd": "Ceph está inicializado en este clúster pero aún no tiene OSD: no puede guardar nada.",
+          "pool": "Ceph tiene OSD pero ningún pool: los invitados no pueden usarlo.",
+          "action": "Terminar la configuración"
+        },
+        "notDeployed": "Ceph no desplegado",
+        "notDeployedTitle": "Ceph no está desplegado en {cluster}",
+        "notDeployedHelp": "El asistente instala los paquetes, inicializa Ceph y luego crea los monitores, un OSD en cada disco libre y un primer pool."
+      }
+    },
+    "logs": {
+      "node": "Nodo",
+      "search": "Buscar en el registro",
+      "levels": {
+        "warn": "Advertencias",
+        "all": "Todo",
+        "debug": "Depuración"
+      },
+      "count": "{shown} de las últimas {read} líneas ({total} en el archivo)",
+      "error": "No se pudo leer el registro de Ceph.",
+      "empty": "Ninguna línea coincide.",
+      "columns": {
+        "time": "Hora",
+        "level": "Nivel",
+        "daemon": "Demonio",
+        "message": "Mensaje"
       }
     }
   },

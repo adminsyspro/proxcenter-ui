@@ -7,7 +7,7 @@ export interface CephHealthIssue {
   detail: { message: string }[]
 }
 
-export type CockpitTab = 'overview' | 'osd' | 'pools' | 'crush' | 'services' | 'perf'
+export type CockpitTab = 'overview' | 'osd' | 'pools' | 'crush' | 'services' | 'perf' | 'logs'
 
 export type CockpitItem =
   | { kind: 'osd'; id: number }

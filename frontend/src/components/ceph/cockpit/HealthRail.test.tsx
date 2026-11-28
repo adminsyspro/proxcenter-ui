@@ -176,6 +176,45 @@ describe('HealthRail', () => {
     expect(await screen.findByTestId('rail-check')).toHaveAttribute('data-code', 'MON_DOWN')
   })
 
+  it('folds into a narrow strip that keeps the state and the number of checks, and opens again', () => {
+    const onFold = vi.fn()
+    renderRail({
+      fill: true,
+      folded: true,
+      onFold,
+      health: { status: 'HEALTH_ERR', checks: [check('PG_DAMAGED', 'HEALTH_ERR', 'x'), check('OSD_DOWN', 'HEALTH_WARN', 'y'), check('MON_DOWN', 'HEALTH_WARN', 'z')] },
+    })
+
+    const strip = screen.getByTestId('rail-folded')
+    expect(within(strip).getByTestId('rail-logo')).toBeInTheDocument()
+    expect(within(strip).getByLabelText(en.cephCockpit.health.HEALTH_ERR)).toBeInTheDocument()
+    expect(within(strip).getByTestId('rail-count-err')).toHaveTextContent('1')
+    expect(within(strip).getByTestId('rail-count-warn')).toHaveTextContent('2')
+    expect(screen.queryByTestId('rail-check')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.cephCockpit.rail.unfold }))
+    expect(onFold).toHaveBeenCalledWith(false)
+  })
+
+  it('opened, sums up the daemons and the placement groups under the state, and folds back', () => {
+    const onFold = vi.fn()
+    renderRail({
+      fill: true,
+      folded: false,
+      onFold,
+      facts: { monitors: { inQuorum: 2, total: 3 }, managers: { active: true, standbys: 2 }, osds: { up: 5, in: 6, total: 6 }, pgs: { clean: 96, total: 128 } },
+    })
+
+    const facts = screen.getByTestId('rail-facts')
+    expect(facts).toHaveTextContent('Monitors2/3 in quorum')
+    expect(facts).toHaveTextContent('Managers1 active · 2 standby')
+    expect(facts).toHaveTextContent('OSDs5 up · 6 in · 6 total')
+    expect(facts).toHaveTextContent('Placement groups75% active+clean')
+    // A monitor out of quorum, an OSD down and PGs not clean are not OK.
+    expect(within(facts).getAllByTestId('rail-fact').map(r => r.dataset.state)).toEqual(['warn', 'ok', 'warn', 'warn'])
+    fireEvent.click(screen.getByRole('button', { name: en.cephCockpit.rail.fold }))
+    expect(onFold).toHaveBeenCalledWith(true)
+  })
+
   it('lists checks of the same severity in a stable order whatever Ceph sent first', () => {
     const a = check('AUTH_INSECURE_SERVICE_TICKETS', 'HEALTH_ERR', 'tickets')
     const b = check('AUTH_INSECURE_SERVICE_KEY_TYPE', 'HEALTH_ERR', 'keys')

@@ -7,7 +7,7 @@ import type { CephRange, CockpitItem, CockpitTab, OsdFilter } from '@/lib/ceph/t
 
 import { useCockpitLicense } from './useCockpitLicense'
 
-const TABS: CockpitTab[] = ['overview', 'osd', 'pools', 'crush', 'services', 'perf']
+const TABS: CockpitTab[] = ['overview', 'osd', 'pools', 'crush', 'services', 'perf', 'logs']
 const FILTERS: OsdFilter[] = ['all', 'problem', 'down', 'out']
 export type HostsView = 'all' | 'problem'
 const HOSTS_VIEWS: HostsView[] = ['all', 'problem']

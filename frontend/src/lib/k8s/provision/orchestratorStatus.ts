@@ -5,7 +5,7 @@
 // the code, never the raw text: a code is what the UI translates, and the
 // text of a server fault is not for the caller.
 
-const PASSED_THROUGH = new Set([400, 403, 404, 409, 422])
+const PASSED_THROUGH = new Set([400, 403, 404, 409, 422, 424])
 
 /** Codes the orchestrator's provisioning routes answer with (internal/api/provisioning.go). */
 export type ProvisionErrorCode =
@@ -18,13 +18,14 @@ export type ProvisionErrorCode =
   | 'workers_not_changeable'
   | 'upgrade_unsupported'
   | 'invalid_settings'
+  | 'secrets_unavailable'
   | 'not_found'
   | 'conflict'
   | 'unavailable'
 
 const KNOWN_CODES = new Set<string>([
   'invalid_request', 'connection_busy', 'cluster_name_active', 'ssh_access_required', 'CONNECTION_LICENSE_EXCLUDED',
-  'run_not_changeable', 'workers_not_changeable', 'upgrade_unsupported', 'invalid_settings',
+  'run_not_changeable', 'workers_not_changeable', 'upgrade_unsupported', 'invalid_settings', 'secrets_unavailable',
 ])
 
 export interface OrchestratorFailure {

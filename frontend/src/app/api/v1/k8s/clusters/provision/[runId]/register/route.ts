@@ -5,7 +5,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth/config'
 import { requireK8sProvision } from '@/lib/k8s/requireK8sProvision'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
-import { getProvisionRun } from '@/lib/k8s/provisionOrchestrator'
+import { getProvisionRun, recoverProvisionRun } from '@/lib/k8s/provisionOrchestrator'
 import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestratorStatus'
 import { listKubeconfigContexts, sanitizeKubeconfig } from '@/lib/k8s/kubeconfig'
 import { listClusters, createCluster, recordNodeMapping } from '@/lib/k8s/repository'
@@ -80,7 +80,19 @@ async function handlePost(_req: Request, ctx: Ctx) {
     return NextResponse.json({ error: 'unsupported or missing distro on the provisioning run' }, { status: 422 })
   }
 
-  const { kubeconfig, nodes } = r.value!.outputs
+  // The orchestrator holds a deployment's kubeconfig in memory only: after a
+  // restart it reads it again from the cluster.
+  let outputs = r.value!.outputs
+  if (!outputs.kubeconfig) {
+    const again = await recoverProvisionRun(runId)
+    if (!again.ok || !again.value?.outputs?.kubeconfig) {
+      const failure = again.ok ? { status: 424, code: 'secrets_unavailable' as const } : orchestratorFailure(again.error)
+      await audit({ action: 'create', category: 'k8s', resourceType: 'kubernetesCluster', resourceName: clusterName, status: 'failure', details: { error: failure.code } })
+      return NextResponse.json(failureBody(failure), { status: failure.status })
+    }
+    outputs = again.value.outputs
+  }
+  const { kubeconfig, nodes } = outputs
 
   const ctxs = listKubeconfigContexts(kubeconfig)
   if (!ctxs.ok || !ctxs.value?.length) {

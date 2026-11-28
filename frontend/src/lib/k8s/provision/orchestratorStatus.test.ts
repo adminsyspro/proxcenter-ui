@@ -20,6 +20,8 @@ describe('orchestratorFailure', () => {
       .toEqual({ status: 409, code: 'connection_busy', message: undefined })
     expect(orchestratorFailure('Orchestrator 422: {"error":"ssh access ...","code":"ssh_access_required"}').code).toBe('ssh_access_required')
     expect(orchestratorFailure('Orchestrator 403: {"error":"excluded","code":"CONNECTION_LICENSE_EXCLUDED"}').code).toBe('CONNECTION_LICENSE_EXCLUDED')
+    expect(orchestratorFailure('Orchestrator 424: {"error":"cannot be read again","code":"secrets_unavailable"}'))
+      .toEqual({ status: 424, code: 'secrets_unavailable', message: undefined })
   })
   it('keeps the sentence of a validation refusal, which the caller can correct', () => {
     expect(orchestratorFailure('Orchestrator 400: {"error":"invalid provision request: pod cidr 10.42.0.0/16 overlaps the node network","code":"invalid_request"}'))

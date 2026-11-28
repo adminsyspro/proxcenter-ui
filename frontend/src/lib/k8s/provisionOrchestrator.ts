@@ -146,6 +146,23 @@ export async function getProvisionRun(
   }
 }
 
+/**
+ * getProvisionRun for a completed run whose kubeconfig the orchestrator no
+ * longer holds (it restarted before the cluster was registered): it reads the
+ * kubeconfig again from the cluster (SSH to a server node, or Talos's
+ * OpenTofu outputs).
+ */
+export async function recoverProvisionRun(
+  runId: string
+): Promise<{ ok: boolean; error?: string; value?: { run: RunStatus; outputs?: RunOutputs } }> {
+  try {
+    const value = await orchestratorFetch<{ run: RunStatus; outputs?: RunOutputs }>(orchestratorPath`/k8s/provision/${runId}/recover`, { method: 'POST' })
+    return { ok: true, value }
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? 'provisioning request failed' }
+  }
+}
+
 export async function getProvisionLogs(
   runId: string,
   limit: number

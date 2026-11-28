@@ -4,6 +4,7 @@ import { callRoute, readJson } from '@/__tests__/setup/route-test'
 const requireK8sProvisionMock = vi.fn()
 const resolveStrictTenantMock = vi.fn()
 const getProvisionRunMock = vi.fn()
+const recoverProvisionRunMock = vi.fn()
 const listClustersMock = vi.fn()
 const createClusterMock = vi.fn()
 const recordNodeMappingMock = vi.fn()
@@ -14,7 +15,10 @@ const getServerSessionMock = vi.fn()
 
 vi.mock('@/lib/k8s/requireK8sProvision', () => ({ requireK8sProvision: (...a: any[]) => requireK8sProvisionMock(...a) }))
 vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: (...a: any[]) => resolveStrictTenantMock(...a) }))
-vi.mock('@/lib/k8s/provisionOrchestrator', () => ({ getProvisionRun: (...a: any[]) => getProvisionRunMock(...a) }))
+vi.mock('@/lib/k8s/provisionOrchestrator', () => ({
+  getProvisionRun: (...a: any[]) => getProvisionRunMock(...a),
+  recoverProvisionRun: (...a: any[]) => recoverProvisionRunMock(...a),
+}))
 vi.mock('@/lib/k8s/repository', () => ({
   listClusters: (...a: any[]) => listClustersMock(...a),
   createCluster: (...a: any[]) => createClusterMock(...a),
@@ -52,6 +56,7 @@ beforeEach(() => {
   requireK8sProvisionMock.mockReset().mockResolvedValue(null)
   resolveStrictTenantMock.mockReset().mockResolvedValue({ ok: true, tenantId: 't1' })
   getProvisionRunMock.mockReset().mockResolvedValue({ ok: true, value: completedRun })
+  recoverProvisionRunMock.mockReset()
   listClustersMock.mockReset().mockResolvedValue([])
   createClusterMock.mockReset().mockResolvedValue('new-cluster-id')
   recordNodeMappingMock.mockReset().mockResolvedValue(undefined)
@@ -134,6 +139,36 @@ describe('POST /api/v1/k8s/clusters/provision/[runId]/register', () => {
     const POST = (await import('./route')).POST
     const res = await callRoute(POST, { params: { runId: 'missing' }, body })
     expect(res.status).toBe(404)
+  })
+
+  it('reads the kubeconfig again when the orchestrator no longer holds it (restarted)', async () => {
+    getProvisionRunMock.mockResolvedValue({ ok: true, value: { ...completedRun, outputs: { ...completedRun.outputs, kubeconfig: '' } } })
+    recoverProvisionRunMock.mockResolvedValue({ ok: true, value: completedRun })
+    const POST = (await import('./route')).POST
+    const res = await callRoute(POST, { params: { runId: 'run-1' }, body })
+    expect(res.status).toBe(201)
+    expect(recoverProvisionRunMock).toHaveBeenCalledWith('run-1')
+    expect(listKubeconfigContextsMock).toHaveBeenCalledWith(completedRun.outputs.kubeconfig)
+  })
+
+  it('424 secrets_unavailable when the kubeconfig cannot be read again, and audits it', async () => {
+    getProvisionRunMock.mockResolvedValue({ ok: true, value: { ...completedRun, outputs: { ...completedRun.outputs, kubeconfig: '' } } })
+    recoverProvisionRunMock.mockResolvedValue({ ok: false, error: 'Orchestrator 424: {"error":"x","code":"secrets_unavailable"}' })
+    const POST = (await import('./route')).POST
+    const res = await callRoute(POST, { params: { runId: 'run-1' }, body })
+    expect(res.status).toBe(424)
+    expect(await readJson(res)).toEqual({ error: 'secrets_unavailable' })
+    expect(createClusterMock).not.toHaveBeenCalled()
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'failure', details: { error: 'secrets_unavailable' } }))
+
+    recoverProvisionRunMock.mockResolvedValue({ ok: true, value: { ...completedRun, outputs: { ...completedRun.outputs, kubeconfig: '' } } })
+    expect((await callRoute(POST, { params: { runId: 'run-1' }, body })).status).toBe(424)
+  })
+
+  it('does not read the kubeconfig again when the orchestrator holds it', async () => {
+    const POST = (await import('./route')).POST
+    await callRoute(POST, { params: { runId: 'run-1' }, body })
+    expect(recoverProvisionRunMock).not.toHaveBeenCalled()
   })
 
   it('400 when the kubeconfig has no contexts', async () => {

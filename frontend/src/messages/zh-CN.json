@@ -17172,14 +17172,14 @@
     },
     "upgrade": {
       "button": "升级",
-      "unsupported": "此发行版暂不支持（仅支持 k3s 和 RKE2）",
+      "unsupported": "Talos 暂不支持",
       "title": "升级 {cluster}",
       "current": "当前版本",
       "target": "目标版本",
       "targetHelp": "同一发行版的更新版本，最多高一个次版本（最高 {next}）。",
       "refusal": {
         "unknown_current": "无法比较当前版本。",
-        "format": "不是此发行版的版本名称（例如 v1.37.2+k3s1）。",
+        "format": "不是此发行版的版本名称（应与当前版本格式相同）。",
         "not_newer": "不比当前版本新。",
         "skips_minor": "跳过了一个次版本：请先升级到 {next}。"
       },

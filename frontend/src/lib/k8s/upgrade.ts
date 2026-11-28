@@ -5,12 +5,16 @@
 
 /** k3s "v1.37.2+k3s1" and RKE2 "v1.37.2+rke2r1": minor, patch, revision. */
 const RELEASE = /^v1\.(\d{1,3})\.(\d{1,3})\+(k3s|rke2r)(\d{1,3})$/
+/** kubeadm "1.37.3": minor, patch (the apt packages' version, no leading v). */
+const KUBEADM_RELEASE = /^1\.(\d{1,3})\.(\d{1,3})$/
 
 interface Release { minor: number; patch: number; flavour: string; rev: number }
 
 function parse(v: string): Release | null {
   const m = RELEASE.exec(v)
-  return m ? { minor: Number(m[1]), patch: Number(m[2]), flavour: m[3], rev: Number(m[4]) } : null
+  if (m) return { minor: Number(m[1]), patch: Number(m[2]), flavour: m[3], rev: Number(m[4]) }
+  const k = KUBEADM_RELEASE.exec(v)
+  return k ? { minor: Number(k[1]), patch: Number(k[2]), flavour: 'kubeadm', rev: 0 } : null
 }
 
 function newerThan(a: Release, b: Release): boolean {
@@ -32,10 +36,16 @@ export function upgradeRefusal(current: string, target: string): UpgradeRefusal 
   return null
 }
 
-/** The next minor version's line ("v1.38"), for the dialog's hint. */
+/** The next minor version's line ("v1.38", "1.38" for kubeadm), for the dialog's hint. */
 export function nextMinor(current: string): string | null {
   const cur = parse(current)
-  return cur ? `v1.${cur.minor + 1}` : null
+  if (!cur) return null
+  return cur.flavour === 'kubeadm' ? `1.${cur.minor + 1}` : `v1.${cur.minor + 1}`
+}
+
+/** The minor version of a release (37 for v1.37.2+k3s1 or 1.37.3). */
+export function minorOf(version: string): number | null {
+  return parse(version)?.minor ?? null
 }
 
 function byNewest(a: string, b: string): number {

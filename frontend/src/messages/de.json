@@ -16756,14 +16756,14 @@
     },
     "upgrade": {
       "button": "Aktualisieren",
-      "unsupported": "Für diese Distribution noch nicht verfügbar (nur k3s und RKE2)",
+      "unsupported": "Für Talos noch nicht verfügbar",
       "title": "{cluster} aktualisieren",
       "current": "Laufende Version",
       "target": "Zielversion",
       "targetHelp": "Eine neuere Version derselben Distribution, höchstens eine Minor-Version höher (bis {next}).",
       "refusal": {
         "unknown_current": "Die laufende Version kann nicht verglichen werden.",
-        "format": "Kein Versionsname dieser Distribution (zum Beispiel v1.37.2+k3s1).",
+        "format": "Kein Versionsname dieser Distribution (gleiche Form wie die laufende Version).",
         "not_newer": "Nicht neuer als die laufende Version.",
         "skips_minor": "Überspringt eine Minor-Version: zuerst auf {next} aktualisieren."
       },

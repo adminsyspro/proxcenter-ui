@@ -8,7 +8,7 @@ import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { deployedCluster } from '@/lib/k8s/deployedCluster'
 import { getProvisionRun, upgradeCluster } from '@/lib/k8s/provisionOrchestrator'
 import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestratorStatus'
-import { upgradeCandidates, upgradePath, upgradeRefusal } from '@/lib/k8s/upgrade'
+import { minorOf, upgradeCandidates, upgradePath, upgradeRefusal } from '@/lib/k8s/upgrade'
 import { flavourOf, releasesOf } from '@/lib/k8s/server/releaseTags'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
@@ -35,7 +35,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   }
   const current = r.value!.run.layout?.version ?? null
   const flavour = current ? flavourOf(current) : null
-  const releases = flavour ? await releasesOf(flavour) : null
+  const releases = current && flavour ? await releasesOf(flavour, minorOf(current) ?? undefined) : null
   if (!releases || !current) return NextResponse.json({ current, candidates: null, path: [] })
   return NextResponse.json({ current, candidates: upgradeCandidates(current, releases), path: upgradePath(current, releases) })
 }

@@ -114,7 +114,13 @@ describe('GET /api/v1/k8s/clusters/[id]/upgrade', () => {
     const res = await get()
     expect(res.status).toBe(200)
     expect(await readJson(res)).toEqual({ current: 'v1.36.6+k3s1', candidates: ['v1.37.2+k3s1', 'v1.36.7+k3s1'], path: ['v1.37.2+k3s1', 'v1.38.1+k3s1'] })
-    expect(releasesMock).toHaveBeenCalledWith('k3s')
+    expect(releasesMock).toHaveBeenCalledWith('k3s', 36)
+  })
+  it('reads the kubeadm releases from the running minor', async () => {
+    getRunMock.mockResolvedValue(run({ layout: { ...layout, version: '1.36.5' } }))
+    releasesMock.mockResolvedValue(['1.36.5', '1.36.7', '1.37.3'])
+    expect(await readJson(await get())).toEqual({ current: '1.36.5', candidates: ['1.37.3', '1.36.7'], path: [] })
+    expect(releasesMock).toHaveBeenCalledWith('kubeadm', 36)
   })
   it('answers no candidates when the releases cannot be read', async () => {
     releasesMock.mockResolvedValue(null)

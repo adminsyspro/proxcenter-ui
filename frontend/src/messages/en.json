@@ -17185,14 +17185,14 @@
     },
     "upgrade": {
       "button": "Upgrade",
-      "unsupported": "Not available for this distribution yet (k3s and RKE2 only)",
+      "unsupported": "Not available for Talos yet",
       "title": "Upgrade {cluster}",
       "current": "Running version",
       "target": "Target version",
       "targetHelp": "A newer release of the same distribution, at most one minor version ahead (up to {next}).",
       "refusal": {
         "unknown_current": "The running version cannot be compared.",
-        "format": "Not a release name of this distribution (for example v1.37.2+k3s1).",
+        "format": "Not a release name of this distribution (same form as the running version).",
         "not_newer": "Not newer than the running version.",
         "skips_minor": "Skips a minor version: upgrade to {next} first."
       },

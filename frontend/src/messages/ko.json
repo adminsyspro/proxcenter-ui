@@ -17172,14 +17172,14 @@
     },
     "upgrade": {
       "button": "업그레이드",
-      "unsupported": "이 배포판은 아직 지원되지 않습니다 (k3s와 RKE2만 지원)",
+      "unsupported": "Talos는 아직 지원되지 않습니다",
       "title": "{cluster} 업그레이드",
       "current": "현재 버전",
       "target": "대상 버전",
       "targetHelp": "같은 배포판의 더 새로운 릴리스로, 최대 한 마이너 버전 위까지 가능합니다 ({next}까지).",
       "refusal": {
         "unknown_current": "현재 버전을 비교할 수 없습니다.",
-        "format": "이 배포판의 릴리스 이름이 아닙니다 (예: v1.37.2+k3s1).",
+        "format": "이 배포판의 릴리스 이름이 아닙니다 (현재 버전과 같은 형식이어야 합니다).",
         "not_newer": "현재 버전보다 새롭지 않습니다.",
         "skips_minor": "마이너 버전을 건너뜁니다: 먼저 {next}(으)로 업그레이드하세요."
       },

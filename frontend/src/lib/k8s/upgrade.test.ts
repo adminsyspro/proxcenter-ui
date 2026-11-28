@@ -14,7 +14,14 @@ describe('upgradeRefusal', () => {
     ['v1.36.6+k3s1', 'v1.37.2+rke2r1', 'format'],
     ['v1.36.6+k3s1', '1.37.2', 'format'],
     ['v1.36.6+k3s1', 'v1.37.2+k3s1 ', 'format'],
-    ['1.34.9', 'v1.35.0+k3s1', 'unknown_current'],
+    ['latest', 'v1.35.0+k3s1', 'unknown_current'],
+    ['1.36.5', '1.37.3', null],
+    ['1.36.5', '1.36.7', null],
+    ['1.36.5', '1.36.5', 'not_newer'],
+    ['1.36.5', '1.38.0', 'skips_minor'],
+    ['1.36.5', 'v1.37.3', 'format'],
+    ['1.36.5', 'v1.37.2+k3s1', 'format'],
+    ['v1.36.6+k3s1', '1.37.3', 'format'],
   ])('%s -> %s', (current, target, want) => {
     expect(upgradeRefusal(current, target)).toBe(want)
   })
@@ -23,6 +30,7 @@ describe('upgradeRefusal', () => {
 describe('nextMinor', () => {
   it('names the next minor line', () => {
     expect(nextMinor('v1.36.6+k3s1')).toBe('v1.37')
+    expect(nextMinor('1.36.5')).toBe('1.37')
     expect(nextMinor('latest')).toBeNull()
   })
 })
@@ -43,5 +51,14 @@ describe('upgradePath', () => {
     expect(upgradePath('v1.36.6+k3s1', k3sReleases)).toEqual(['v1.37.2+k3s1', 'v1.38.1+k3s1'])
     expect(upgradePath('v1.37.0+k3s1', k3sReleases)).toEqual([])
     expect(upgradePath('latest', k3sReleases)).toEqual([])
+  })
+  it('works on kubeadm releases', async () => {
+    const { upgradeCandidates, upgradePath, minorOf } = await import('./upgrade')
+    const kubeadm = ['1.36.5', '1.36.7', '1.36.6', '1.37.0', '1.37.3', '1.38.1', 'v1.37.2+k3s1']
+    expect(upgradeCandidates('1.36.5', kubeadm)).toEqual(['1.37.3', '1.37.0', '1.36.7', '1.36.6'])
+    expect(upgradePath('1.36.5', kubeadm)).toEqual(['1.37.3', '1.38.1'])
+    expect(minorOf('1.36.5')).toBe(36)
+    expect(minorOf('v1.37.2+k3s1')).toBe(37)
+    expect(minorOf('latest')).toBeNull()
   })
 })

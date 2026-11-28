@@ -4766,7 +4766,8 @@
           "ipam": "IPAM",
           "rbac": "Rollen und Zuweisungen",
           "users": "Benutzer",
-          "identity": "Dienstkonten und Identität"
+          "identity": "Dienstkonten und Identität",
+          "kubernetes": "Kubernetes"
         },
         "readOnlyDomain": "Bereich nur lesbar",
         "domainNotGrantable": "Ihre eigenen Berechtigungen erlauben es nicht, einen Schreib-Scope dieses Bereichs für den gewählten Mandanten und die gewählten Verbindungen zu vergeben.",

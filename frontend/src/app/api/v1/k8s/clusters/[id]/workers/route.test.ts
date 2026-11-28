@@ -14,6 +14,8 @@ const removeNodeObjectMock = vi.fn()
 const checkNodeVmsMock = vi.fn()
 const auditMock = vi.fn()
 
+// The API token guard is covered by routeGuard.test.ts and writeContract.test.ts.
+vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_VIEW: 'k8s.view' } }))
 vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => requireK8sPermissionMock(...a) }))
 vi.mock('@/lib/k8s/requireK8sProvision', () => ({ requireK8sProvision: (...a: any[]) => requireK8sProvisionMock(...a) }))

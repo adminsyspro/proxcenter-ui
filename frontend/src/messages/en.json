@@ -4777,7 +4777,8 @@
           "ipam": "IPAM",
           "rbac": "Roles and assignments",
           "users": "Users",
-          "identity": "Service accounts and identity"
+          "identity": "Service accounts and identity",
+          "kubernetes": "Kubernetes"
         },
         "readOnlyDomain": "Read only domain",
         "domainNotGrantable": "Your own permissions do not allow granting any write scope of this domain for the selected tenant and connections.",

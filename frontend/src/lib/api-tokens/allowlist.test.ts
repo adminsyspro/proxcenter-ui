@@ -35,7 +35,7 @@ describe('PUBLIC_API_ALLOWLIST data', () => {
       expect(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).toContain(entry.method)
       expect([
         'Monitoring', 'VMs', 'Snapshots', 'Backups', 'Storage', 'HA', 'Pools', 'Network', 'Firewall', 'Tasks',
-        'Tenants', 'vDCs', 'RBAC', 'Users', 'Identity', 'Templates',
+        'Tenants', 'vDCs', 'RBAC', 'Users', 'Identity', 'Templates', 'Kubernetes',
       ]).toContain(entry.tag)
       expect(entry.routeFile).toMatch(/^src\/app\/api\/v1\/.+\/route\.ts$/)
       expect(entry.summary.length).toBeGreaterThan(0)
@@ -118,6 +118,22 @@ describe('shared canonical matcher', () => {
       'templates-blueprint-get': '/api/v1/templates/blueprints/bp1',
       'template-deploy': '/api/v1/templates/deploy',
       'template-deployment-get': '/api/v1/templates/deployments/dep1',
+      'k8s-clusters-list': '/api/v1/k8s/clusters',
+      'k8s-cluster-get': '/api/v1/k8s/clusters/c1',
+      'k8s-cluster-delete': '/api/v1/k8s/clusters/c1',
+      'k8s-cluster-resources': '/api/v1/k8s/clusters/c1/resources',
+      'k8s-cluster-events': '/api/v1/k8s/clusters/c1/events',
+      'k8s-cluster-workers-get': '/api/v1/k8s/clusters/c1/workers',
+      'k8s-cluster-workers': '/api/v1/k8s/clusters/c1/workers',
+      'k8s-cluster-upgrade-get': '/api/v1/k8s/clusters/c1/upgrade',
+      'k8s-cluster-upgrade': '/api/v1/k8s/clusters/c1/upgrade',
+      'k8s-cluster-action': '/api/v1/k8s/clusters/c1/actions',
+      'k8s-node-cordon': '/api/v1/k8s/clusters/c1/nodes/n1/cordon',
+      'k8s-node-drain': '/api/v1/k8s/clusters/c1/nodes/n1/drain',
+      'k8s-provision-create': '/api/v1/k8s/clusters/provision',
+      'k8s-provision-get': '/api/v1/k8s/clusters/provision/r1',
+      'k8s-provision-logs': '/api/v1/k8s/clusters/provision/r1/logs',
+      'k8s-provision-register': '/api/v1/k8s/clusters/provision/r1/register',
       'vm-template': `${guest}/template`,
       'vm-disk-resize': `${guest}/disk/resize`,
       'vm-disk-move': `${guest}/disk/move`,

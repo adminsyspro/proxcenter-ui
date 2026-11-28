@@ -9,6 +9,7 @@ import { startProvision, type ProvisionRequest } from '@/lib/k8s/provisionOrches
 import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestratorStatus'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
+import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
 async function handlePost(req: Request) {
   const denied = await requireK8sProvision()
@@ -66,4 +67,4 @@ async function handlePost(req: Request) {
   return NextResponse.json({ runId: r.value!.runId, status: r.value!.status }, { status: 202 })
 }
 
-export const POST = withAudit({ category: 'k8s', action: 'provision', resourceType: 'kubernetesCluster', resourceNameBodyField: 'clusterName' }, handlePost)
+export const POST = withAudit({ category: 'k8s', action: 'provision', resourceType: 'kubernetesCluster', resourceNameBodyField: 'clusterName' }, withPublicApiGuard("k8s-provision-create", handlePost))

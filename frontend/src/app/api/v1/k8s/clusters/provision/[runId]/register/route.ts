@@ -1,8 +1,7 @@
 export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth/config'
+import { getPrincipal } from '@/lib/auth/principal'
 import { requireK8sProvision } from '@/lib/k8s/requireK8sProvision'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getProvisionRun, recoverProvisionRun } from '@/lib/k8s/provisionOrchestrator'
@@ -11,6 +10,7 @@ import { listKubeconfigContexts, sanitizeKubeconfig } from '@/lib/k8s/kubeconfig
 import { listClusters, createCluster, recordNodeMapping } from '@/lib/k8s/repository'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
+import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
 type Ctx = { params: Promise<{ runId: string }> }
 
@@ -23,6 +23,22 @@ function registryDistro(runDistro: unknown): 'k3s' | 'talos' | 'rke2' | 'kubeadm
     case 'kubeadm': return 'kubeadm'
     default: return null
   }
+}
+
+type RunOutputs = NonNullable<NonNullable<Awaited<ReturnType<typeof getProvisionRun>>['value']>['outputs']>
+
+/**
+ * The run's outputs with its kubeconfig. The orchestrator holds a
+ * deployment's kubeconfig in memory only: after a restart it reads it again
+ * from the cluster. A failure is answered (and audited) as a Response.
+ */
+async function outputsWithKubeconfig(runId: string, outputs: RunOutputs, clusterName: string): Promise<RunOutputs | Response> {
+  if (outputs.kubeconfig) return outputs
+  const again = await recoverProvisionRun(runId)
+  if (again.ok && again.value?.outputs?.kubeconfig) return again.value.outputs
+  const failure = again.ok ? { status: 424, code: 'secrets_unavailable' as const } : orchestratorFailure(again.error)
+  await audit({ action: 'create', category: 'k8s', resourceType: 'kubernetesCluster', resourceName: clusterName, status: 'failure', details: { error: failure.code } })
+  return NextResponse.json(failureBody(failure), { status: failure.status })
 }
 
 /**
@@ -80,18 +96,8 @@ async function handlePost(_req: Request, ctx: Ctx) {
     return NextResponse.json({ error: 'unsupported or missing distro on the provisioning run' }, { status: 422 })
   }
 
-  // The orchestrator holds a deployment's kubeconfig in memory only: after a
-  // restart it reads it again from the cluster.
-  let outputs = r.value!.outputs
-  if (!outputs.kubeconfig) {
-    const again = await recoverProvisionRun(runId)
-    if (!again.ok || !again.value?.outputs?.kubeconfig) {
-      const failure = again.ok ? { status: 424, code: 'secrets_unavailable' as const } : orchestratorFailure(again.error)
-      await audit({ action: 'create', category: 'k8s', resourceType: 'kubernetesCluster', resourceName: clusterName, status: 'failure', details: { error: failure.code } })
-      return NextResponse.json(failureBody(failure), { status: failure.status })
-    }
-    outputs = again.value.outputs
-  }
+  const outputs = await outputsWithKubeconfig(runId, r.value!.outputs, clusterName)
+  if (outputs instanceof Response) return outputs
   const { kubeconfig, nodes } = outputs
 
   const ctxs = listKubeconfigContexts(kubeconfig)
@@ -107,8 +113,10 @@ async function handlePost(_req: Request, ctx: Ctx) {
     return NextResponse.json({ error: san.error, rejections: san.rejections }, { status: 400 })
   }
 
-  const session: any = await getServerSession(authOptions)
-  const createdBy: string | null = session?.user?.id ?? null
+  // The user a session acts as; for an API token, the account whose rights
+  // bound it (its service account or its creator).
+  const who = await getPrincipal()
+  const createdBy: string | null = who.principal?.userId ?? who.principal?.creatorUserId ?? null
 
   const clusterId = await createCluster(tenant.tenantId, {
     name: clusterName,
@@ -134,4 +142,4 @@ async function handlePost(_req: Request, ctx: Ctx) {
   return NextResponse.json({ clusterId }, { status: 201 })
 }
 
-export const POST = withAudit({ category: 'k8s', resourceType: 'kubernetesCluster' }, handlePost)
+export const POST = withAudit({ category: 'k8s', resourceType: 'kubernetesCluster' }, withPublicApiGuard("k8s-provision-register", handlePost))

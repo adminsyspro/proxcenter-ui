@@ -5,6 +5,8 @@ const requireK8sProvisionMock = vi.fn()
 const resolveStrictTenantMock = vi.fn()
 const getProvisionLogsMock = vi.fn()
 
+// The API token guard is covered by routeGuard.test.ts and writeContract.test.ts.
+vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/k8s/requireK8sProvision', () => ({ requireK8sProvision: (...a: any[]) => requireK8sProvisionMock(...a) }))
 vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: (...a: any[]) => resolveStrictTenantMock(...a) }))
 vi.mock('@/lib/k8s/provisionOrchestrator', () => ({ getProvisionLogs: (...a: any[]) => getProvisionLogsMock(...a) }))

@@ -79,6 +79,11 @@ const EXPECTED_WRITE_IDS: Record<string, string[]> = {
     'fw-node-options-update', 'fw-node-rule-add', 'fw-node-rule-create', 'fw-node-rule-update', 'fw-node-rule-delete',
     'fw-vm-rule-create', 'fw-vm-options-update', 'fw-vm-rule-update', 'fw-vm-rule-delete', 'fw-vm-nic-firewall-update',
   ],
+  // Kubernetes clusters: k8s:write (day 2) and k8s:provision (VMs), fleet perimeter.
+  kubernetes: [
+    'k8s-cluster-action', 'k8s-node-cordon', 'k8s-node-drain', 'k8s-cluster-delete',
+    'k8s-cluster-workers', 'k8s-cluster-upgrade', 'k8s-provision-create', 'k8s-provision-register',
+  ],
 }
 
 /** The only entries allowed to resolve their connection inside the handler. */
@@ -328,8 +333,8 @@ describe('write contract: a read-only token is refused every write (getPrincipal
     await seedDefaultTenant()
   })
 
-  it('(e) a token with the 13 read scopes gets 403 on each write entry', async () => {
-    expect(READ_SCOPE_IDS).toHaveLength(13)
+  it('(e) a token with the 14 read scopes gets 403 on each write entry', async () => {
+    expect(READ_SCOPE_IDS).toHaveLength(14)
     const { secret } = await seedApiToken({ scopes: [...READ_SCOPE_IDS] })
     for (const entry of writeEntries) {
       const sample = samplePath(entry)

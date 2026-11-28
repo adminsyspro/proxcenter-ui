@@ -11,8 +11,10 @@ const recordNodeMappingMock = vi.fn()
 const listKubeconfigContextsMock = vi.fn()
 const sanitizeKubeconfigMock = vi.fn()
 const auditMock = vi.fn()
-const getServerSessionMock = vi.fn()
+const getPrincipalMock = vi.fn()
 
+// The API token guard is covered by routeGuard.test.ts and writeContract.test.ts.
+vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/k8s/requireK8sProvision', () => ({ requireK8sProvision: (...a: any[]) => requireK8sProvisionMock(...a) }))
 vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: (...a: any[]) => resolveStrictTenantMock(...a) }))
 vi.mock('@/lib/k8s/provisionOrchestrator', () => ({
@@ -29,8 +31,7 @@ vi.mock('@/lib/k8s/kubeconfig', () => ({
   sanitizeKubeconfig: (...a: any[]) => sanitizeKubeconfigMock(...a),
 }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
-vi.mock('next-auth', () => ({ getServerSession: (...a: any[]) => getServerSessionMock(...a) }))
-vi.mock('@/lib/auth/config', () => ({ authOptions: {} }))
+vi.mock('@/lib/auth/principal', () => ({ getPrincipal: (...a: any[]) => getPrincipalMock(...a) }))
 
 const completedRun = {
   run: { id: 'run-1', status: 'completed', phase: 'done', progress: 100, distro: 'talos', clusterName: 'demo', connectionId: 'conn-1' },
@@ -63,7 +64,7 @@ beforeEach(() => {
   listKubeconfigContextsMock.mockReset().mockReturnValue({ ok: true, value: ['admin@demo'] })
   sanitizeKubeconfigMock.mockReset().mockReturnValue({ ok: true, value: sanitizedCred })
   auditMock.mockReset().mockResolvedValue('a1')
-  getServerSessionMock.mockReset().mockResolvedValue({ user: { id: 'u1' } })
+  getPrincipalMock.mockReset().mockResolvedValue({ ok: true, principal: { kind: 'session', userId: 'u1', tenantId: 't1', connectionIds: null } })
 })
 
 const body = { clusterName: 'demo', connectionId: 'conn-1' }
@@ -215,11 +216,19 @@ describe('POST /api/v1/k8s/clusters/provision/[runId]/register', () => {
   })
 
   it('success with no session: createdBy is null (does not block registration)', async () => {
-    getServerSessionMock.mockResolvedValue(null)
+    getPrincipalMock.mockResolvedValue({ ok: true })
     const POST = (await import('./route')).POST
     const res = await callRoute(POST, { params: { runId: 'run-1' }, body })
     expect(res.status).toBe(201)
     expect(createClusterMock).toHaveBeenCalledWith('t1', expect.objectContaining({ createdBy: null }))
+  })
+
+  it('an API token registers the cluster in the name of the account whose rights bound it', async () => {
+    getPrincipalMock.mockResolvedValue({ ok: true, principal: { kind: 'token', tenantId: 't1', tokenId: 'tok', creatorUserId: 'sa-user', connectionIds: null } })
+    const POST = (await import('./route')).POST
+    const res = await callRoute(POST, { params: { runId: 'run-1' }, body })
+    expect(res.status).toBe(201)
+    expect(createClusterMock).toHaveBeenCalledWith('t1', expect.objectContaining({ createdBy: 'sa-user' }))
   })
 
   it('k3s run: registers the cluster with distro k3s (no talosconfig in outputs)', async () => {

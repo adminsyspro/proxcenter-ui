@@ -4764,7 +4764,8 @@
           "ipam": "IPAM",
           "rbac": "Roles y asignaciones",
           "users": "Usuarios",
-          "identity": "Cuentas de servicio e identidad"
+          "identity": "Cuentas de servicio e identidad",
+          "kubernetes": "Kubernetes"
         },
         "readOnlyDomain": "Dominio de solo lectura",
         "domainNotGrantable": "Sus propios permisos no permiten conceder ningún scope de escritura de este dominio para el tenant y las conexiones seleccionados.",

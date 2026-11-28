@@ -4764,7 +4764,8 @@
           "ipam": "IPAM",
           "rbac": "角色和分配",
           "users": "用户",
-          "identity": "服务帐户和身份"
+          "identity": "服务帐户和身份",
+          "kubernetes": "Kubernetes"
         },
         "readOnlyDomain": "此领域仅支持读取",
         "domainNotGrantable": "您自身的权限不允许为所选租户和连接授予此领域的任何写入范围。",

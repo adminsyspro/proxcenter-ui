@@ -6,8 +6,9 @@ import { sanitizeKubeconfig } from '@/lib/k8s/kubeconfig'
 import { listClusters, createCluster } from '@/lib/k8s/repository'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
+import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
-export async function GET() {
+async function handleGet() {
   const denied = await requireK8sPermission(PERMISSIONS.K8S_VIEW)
   if (denied) return denied
   const tenant = await resolveStrictTenant()
@@ -49,3 +50,5 @@ async function handlePost(req: Request) {
 }
 
 export const POST = withAudit({ category: 'k8s', resourceType: 'kubernetesCluster', resourceNameBodyField: 'name' }, handlePost)
+
+export const GET = withPublicApiGuard("k8s-clusters-list", handleGet)

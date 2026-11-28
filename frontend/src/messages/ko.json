@@ -4764,7 +4764,8 @@
           "ipam": "IPAM",
           "rbac": "역할 및 할당",
           "users": "사용자",
-          "identity": "서비스 계정 및 ID"
+          "identity": "서비스 계정 및 ID",
+          "kubernetes": "Kubernetes"
         },
         "readOnlyDomain": "읽기 전용 영역",
         "domainNotGrantable": "본인의 권한으로는 선택한 테넌트와 연결에 대해 이 영역의 쓰기 스코프를 부여할 수 없습니다.",

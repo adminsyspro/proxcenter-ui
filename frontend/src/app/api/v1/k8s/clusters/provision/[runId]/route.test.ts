@@ -5,6 +5,8 @@ const requireK8sProvisionMock = vi.fn()
 const resolveStrictTenantMock = vi.fn()
 const getProvisionRunMock = vi.fn()
 
+// The API token guard is covered by routeGuard.test.ts and writeContract.test.ts.
+vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/k8s/requireK8sProvision', () => ({ requireK8sProvision: (...a: any[]) => requireK8sProvisionMock(...a) }))
 vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: (...a: any[]) => resolveStrictTenantMock(...a) }))
 vi.mock('@/lib/k8s/provisionOrchestrator', () => ({ getProvisionRun: (...a: any[]) => getProvisionRunMock(...a) }))
@@ -53,6 +55,19 @@ describe('GET /api/v1/k8s/clusters/provision/[runId]', () => {
     expect(await readJson(res)).toEqual(value)
     // Outputs carry the kubeconfig/talosconfig: must not be cached.
     expect(res.headers.get('Cache-Control')).toBe('no-store')
+  })
+
+  it('never hands an API token the kubeconfig nor the talosconfig', async () => {
+    const value = {
+      run: { id: 'run-1', status: 'completed', phase: 'done', progress: 100 },
+      outputs: { kubeconfig: 'kc', talosconfig: 'tc', nodes: [{ name: 'cp-1', role: 'controlplane', vmid: 100, ip: '10.0.0.10' }] },
+    }
+    getProvisionRunMock.mockResolvedValue({ ok: true, value })
+    const GET = (await import('./route')).GET as any
+    const principal = { kind: 'token', tenantId: 't1', tokenId: 'tok', connectionIds: null }
+    const res: Response = await GET(new Request('https://test.local/_'), { params: Promise.resolve({ runId: 'run-1' }), principal })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ run: value.run, outputs: { nodes: value.outputs.nodes } })
   })
 
   it('maps "Orchestrator 404" to 404', async () => {

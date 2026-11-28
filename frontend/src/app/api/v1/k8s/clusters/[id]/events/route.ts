@@ -3,10 +3,11 @@ export const runtime = 'nodejs'
 import { NextResponse } from 'next/server'
 import { requireK8sViewCluster } from '@/lib/k8s/requireK8sViewCluster'
 import { listEvents } from '@/lib/k8s/orchestrator'
+import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
 type Ctx = { params: Promise<{ id: string }> }
 
-export async function GET(req: Request, ctx: Ctx) {
+async function handleGet(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
   const gate = await requireK8sViewCluster(id)
   if (!gate.ok) return gate.response
@@ -23,3 +24,5 @@ export async function GET(req: Request, ctx: Ctx) {
   if (!r.ok) return NextResponse.json({ error: 'orchestrator unreachable' }, { status: 502 })
   return NextResponse.json(r.value, { status: 200 })
 }
+
+export const GET = withPublicApiGuard("k8s-cluster-events", handleGet)

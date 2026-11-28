@@ -3,6 +3,8 @@ import { callRoute, readJson } from '@/__tests__/setup/route-test'
 
 const gateMock = vi.fn()
 const eventsMock = vi.fn()
+// The API token guard is covered by routeGuard.test.ts and writeContract.test.ts.
+vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/k8s/requireK8sViewCluster', () => ({ requireK8sViewCluster: (...a: any[]) => gateMock(...a) }))
 vi.mock('@/lib/k8s/orchestrator', () => ({ listEvents: (...a: any[]) => eventsMock(...a) }))
 

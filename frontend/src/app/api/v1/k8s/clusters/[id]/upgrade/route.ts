@@ -12,6 +12,7 @@ import { minorOf, talosMaxMinor, upgradeCandidates, upgradePath, upgradeRefusal 
 import { flavourOf, releasesOf } from '@/lib/k8s/server/releaseTags'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
+import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -23,7 +24,7 @@ type Ctx = { params: Promise<{ id: string }> }
  * cluster is offered only the Kubernetes versions its Talos release runs;
  * talosLimit names that bound when newer releases exist.
  */
-export async function GET(_req: Request, ctx: Ctx) {
+async function handleGet(_req: Request, ctx: Ctx) {
   const denied = await requireK8sPermission(PERMISSIONS.K8S_VIEW); if (denied) return denied
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
   const { id } = await ctx.params
@@ -81,4 +82,6 @@ async function handlePost(req: Request, ctx: Ctx) {
   return NextResponse.json({ status: started.value!.status }, { status: 202 })
 }
 
-export const POST = withAudit({ category: 'k8s', action: 'upgrade', resourceType: 'kubernetesCluster', resourceParam: 'id' }, handlePost)
+export const POST = withAudit({ category: 'k8s', action: 'upgrade', resourceType: 'kubernetesCluster', resourceParam: 'id' }, withPublicApiGuard("k8s-cluster-upgrade", handlePost))
+
+export const GET = withPublicApiGuard("k8s-cluster-upgrade-get", handleGet)

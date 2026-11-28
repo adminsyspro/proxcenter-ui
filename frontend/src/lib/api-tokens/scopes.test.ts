@@ -32,13 +32,14 @@ describe('scope to permission resolver (spec section 7)', () => {
     expect(SCOPE_DEFINITIONS['rbac:read']).toEqual(['admin.rbac.view'])
     expect(SCOPE_DEFINITIONS['users:read']).toEqual(['admin.users.view'])
     expect(SCOPE_DEFINITIONS['identity:read']).toEqual(['admin.apitokens.view', 'admin.settings.view'])
-    expect(READ_SCOPE_IDS).toHaveLength(13)
+    expect(SCOPE_DEFINITIONS['k8s:read']).toEqual(['k8s.view'])
+    expect(READ_SCOPE_IDS).toHaveLength(14)
     expect(Object.keys(READ_SCOPE_DEFINITIONS)).toEqual(READ_SCOPE_IDS)
   })
 
-  it('offers 32 scopes: 13 read and 19 write', () => {
-    expect(ALL_SCOPE_IDS).toHaveLength(32)
-    expect(WRITE_SCOPE_IDS).toHaveLength(19)
+  it('offers 35 scopes: 14 read and 21 write', () => {
+    expect(ALL_SCOPE_IDS).toHaveLength(35)
+    expect(WRITE_SCOPE_IDS).toHaveLength(21)
     expect(ALL_SCOPE_IDS).toEqual([...READ_SCOPE_IDS, ...WRITE_SCOPE_IDS])
     expect(Object.keys(SCOPE_DEFINITIONS)).toEqual(ALL_SCOPE_IDS)
   })
@@ -46,7 +47,7 @@ describe('scope to permission resolver (spec section 7)', () => {
   // Issue #1360: the admin reads are creator-checked like a write scope, and
   // map only the read-only children of the admin rights.
   it('checks the creator of exactly the admin read scopes, and of every write scope', () => {
-    expect(CREATOR_CHECKED_READ_SCOPE_IDS).toEqual(['tenants:read', 'vdcs:read', 'ipam:read', 'rbac:read', 'users:read', 'identity:read'])
+    expect(CREATOR_CHECKED_READ_SCOPE_IDS).toEqual(['tenants:read', 'vdcs:read', 'ipam:read', 'rbac:read', 'users:read', 'identity:read', 'k8s:read'])
     for (const id of CREATOR_CHECKED_READ_SCOPE_IDS) expect(isCreatorCheckedScope(id), id).toBe(true)
     for (const id of WRITE_SCOPE_IDS) expect(isCreatorCheckedScope(id), id).toBe(true)
     for (const id of ['vms:read', 'nodes:read', 'reports:read']) expect(isCreatorCheckedScope(id), id).toBe(false)
@@ -141,6 +142,8 @@ describe('scope to permission resolver (spec section 7)', () => {
       'users:write': ['admin.users.view', 'admin.users'],
       'rbac:write': ['admin.rbac.view', 'admin.rbac'],
       'identity:write': ['admin.apitokens.view', 'admin.apitokens', 'admin.settings.view', 'admin.settings.identity'],
+      'k8s:write': ['k8s.view', 'k8s.manage'],
+      'k8s:provision': ['k8s.view', 'k8s.provision'],
     })
   })
 
@@ -192,7 +195,7 @@ describe('scope to permission resolver (spec section 7)', () => {
   })
 
   it('flags the destructive scopes', () => {
-    expect([...DESTRUCTIVE_SCOPE_IDS]).toEqual(['vms:delete', 'backups:delete'])
+    expect([...DESTRUCTIVE_SCOPE_IDS]).toEqual(['vms:delete', 'backups:delete', 'k8s:provision'])
     for (const id of DESTRUCTIVE_SCOPE_IDS) expect(isWriteScope(id)).toBe(true)
   })
 
@@ -200,9 +203,10 @@ describe('scope to permission resolver (spec section 7)', () => {
     expect(expandScopes(['vms:snapshot'])).toEqual(new Set(['vm.view', 'connection.view', 'vm.snapshot']))
   })
 
-  it('the admin write scopes are the fleet scopes, and readsAdminData covers them with the admin read scopes', () => {
+  it('the fleet scopes are the admin write scopes and the Kubernetes ones, and readsAdminData covers the admin ones with the admin read scopes', () => {
     expect([...ADMIN_WRITE_SCOPE_IDS]).toEqual(['vdcs:write', 'tenants:write', 'users:write', 'rbac:write', 'identity:write'])
-    expect([...FLEET_SCOPE_IDS]).toEqual([...ADMIN_WRITE_SCOPE_IDS])
+    // A Kubernetes cluster belongs to a tenant, not to a connection.
+    expect([...FLEET_SCOPE_IDS]).toEqual([...ADMIN_WRITE_SCOPE_IDS, 'k8s:read', 'k8s:write', 'k8s:provision'])
     for (const id of ADMIN_WRITE_SCOPE_IDS) {
       expect(isWriteScope(id), id).toBe(true)
       expect(readsAdminData(id), id).toBe(true)

@@ -68,6 +68,9 @@
     },
     {
       "name": "Templates"
+    },
+    {
+      "name": "Kubernetes"
     }
   ],
   "components": {
@@ -4034,6 +4037,287 @@
             "description": "Provider only: deploy into this tenant vDC"
           }
         }
+      },
+      "K8sClusterActionRequest": {
+        "type": "object",
+        "required": [
+          "action",
+          "kind",
+          "namespace",
+          "name"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "restart",
+              "scale",
+              "rollback",
+              "delete"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "deployment",
+              "statefulset",
+              "daemonset",
+              "pod"
+            ],
+            "description": "restart: deployment, statefulset, daemonset; scale: deployment, statefulset; rollback: deployment; delete: pod"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "replicas": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "scale only"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "rollback only: the deployment revision to return to"
+          }
+        }
+      },
+      "K8sNodeCordonRequest": {
+        "type": "object",
+        "required": [
+          "unschedulable"
+        ],
+        "properties": {
+          "unschedulable": {
+            "type": "boolean",
+            "description": "true cordons, false uncordons"
+          }
+        }
+      },
+      "K8sNodeDrainRequest": {
+        "type": "object",
+        "properties": {
+          "force": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also evict pods no controller manages and pods with emptyDir data"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "default": false,
+            "description": "Only list what would be evicted"
+          }
+        }
+      },
+      "K8sClusterWorkersRequest": {
+        "type": "object",
+        "description": "Either `add` or `remove`",
+        "properties": {
+          "add": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "ip",
+                "vmid"
+              ],
+              "properties": {
+                "ip": {
+                  "type": "string"
+                },
+                "vmid": {
+                  "type": "integer"
+                },
+                "cores": {
+                  "type": "integer"
+                },
+                "memory": {
+                  "type": "integer",
+                  "description": "MiB"
+                },
+                "disk": {
+                  "type": "integer",
+                  "description": "GiB"
+                }
+              }
+            }
+          },
+          "remove": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the workers to remove"
+          }
+        }
+      },
+      "K8sClusterUpgradeRequest": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "One of the candidates of GET .../upgrade (v1.37.2+k3s1, v1.37.2+rke2r1, 1.37.3)"
+          }
+        }
+      },
+      "K8sProvisionCreateRequest": {
+        "type": "object",
+        "required": [
+          "clusterName",
+          "connectionId",
+          "distro",
+          "pveNode",
+          "controlPlane"
+        ],
+        "description": "The fields of the deployment wizard. Distribution fields: talos (talosVersion, kubernetesVersion, schematicId), k3s (k3sVersion), rke2 (rke2Version), kubeadm (kubeadmVersion, cni, controlPlaneVIP); the last three also need osImageUrl, osImageChecksum and snippetDatastore.",
+        "properties": {
+          "clusterName": {
+            "type": "string"
+          },
+          "connectionId": {
+            "type": "string"
+          },
+          "distro": {
+            "type": "string",
+            "enum": [
+              "talos",
+              "k3s",
+              "rke2",
+              "kubeadm"
+            ]
+          },
+          "pveNode": {
+            "type": "string"
+          },
+          "imageDatastore": {
+            "type": "string"
+          },
+          "vmDatastore": {
+            "type": "string"
+          },
+          "snippetDatastore": {
+            "type": "string"
+          },
+          "bridge": {
+            "type": "string"
+          },
+          "vlan": {
+            "type": "integer"
+          },
+          "gateway": {
+            "type": "string"
+          },
+          "subnetPrefix": {
+            "type": "integer"
+          },
+          "dns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "podCIDR": {
+            "type": "string"
+          },
+          "serviceCIDR": {
+            "type": "string"
+          },
+          "controlPlane": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "ip",
+                "vmid"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "ip": {
+                  "type": "string",
+                  "description": "IPv4 address of the VM"
+                },
+                "vmid": {
+                  "type": "integer"
+                },
+                "cores": {
+                  "type": "integer",
+                  "description": "Workers only: a size of their own"
+                },
+                "memory": {
+                  "type": "integer",
+                  "description": "MiB"
+                },
+                "disk": {
+                  "type": "integer",
+                  "description": "GiB"
+                }
+              }
+            },
+            "description": "1 or an odd number of nodes"
+          },
+          "workers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "ip",
+                "vmid"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "ip": {
+                  "type": "string",
+                  "description": "IPv4 address of the VM"
+                },
+                "vmid": {
+                  "type": "integer"
+                },
+                "cores": {
+                  "type": "integer",
+                  "description": "Workers only: a size of their own"
+                },
+                "memory": {
+                  "type": "integer",
+                  "description": "MiB"
+                },
+                "disk": {
+                  "type": "integer",
+                  "description": "GiB"
+                }
+              }
+            }
+          },
+          "cpCores": {
+            "type": "integer"
+          },
+          "cpMemory": {
+            "type": "integer"
+          },
+          "cpDisk": {
+            "type": "integer"
+          },
+          "workerCores": {
+            "type": "integer"
+          },
+          "workerMemory": {
+            "type": "integer"
+          },
+          "workerDisk": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": true
       },
       "VmsResponse": {
         "type": "object",
@@ -10581,6 +10865,699 @@
             }
           }
         }
+      },
+      "K8sClusterListResponse": {
+        "type": "object",
+        "properties": {
+          "clusters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A cluster as registered, never with its credential",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "distro": {
+                  "type": "string",
+                  "description": "talos, k3s, rke2, kubeadm, or the distribution of an imported cluster"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "imported",
+                    "deployed"
+                  ]
+                },
+                "apiServerUrl": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "healthState": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "proxmoxConnectionId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Deployed clusters: the connection their VMs live on"
+                },
+                "provisioningRunId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Deployed clusters: their deployment"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "additionalProperties": true
+            }
+          }
+        }
+      },
+      "K8sClusterResponse": {
+        "type": "object",
+        "properties": {
+          "cluster": {
+            "type": "object",
+            "description": "A cluster as registered, never with its credential",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "distro": {
+                "type": "string",
+                "description": "talos, k3s, rke2, kubeadm, or the distribution of an imported cluster"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "imported",
+                  "deployed"
+                ]
+              },
+              "apiServerUrl": {
+                "type": "string"
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "healthState": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "proxmoxConnectionId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Deployed clusters: the connection their VMs live on"
+              },
+              "provisioningRunId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Deployed clusters: their deployment"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "additionalProperties": true
+          },
+          "health": {
+            "type": "object",
+            "description": "With refresh=1 only",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "healthy",
+                  "degraded",
+                  "unreachable",
+                  "unknown"
+                ]
+              },
+              "version": {
+                "type": "string"
+              },
+              "nodesReady": {
+                "type": "integer"
+              },
+              "nodesTotal": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "K8sResourcesResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "namespace": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "uid": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "summary": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "The columns of the kind (status, ready, restarts...)"
+                }
+              }
+            },
+            "description": "Without name"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "With name: the resource in full"
+          }
+        }
+      },
+      "K8sEventsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "namespace": {
+                  "type": "string"
+                },
+                "involvedKind": {
+                  "type": "string"
+                },
+                "involvedName": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer"
+                },
+                "lastSeen": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "additionalProperties": true
+            }
+          }
+        }
+      },
+      "K8sWorkersResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "completed, or scaling while a worker change or an upgrade runs"
+          },
+          "phase": {
+            "type": "string",
+            "description": "workers or upgrade while one runs"
+          },
+          "progress": {
+            "type": "integer"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last change or upgrade stopped"
+          },
+          "layout": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "controlPlane": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "ip",
+                    "vmid"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "ip": {
+                      "type": "string",
+                      "description": "IPv4 address of the VM"
+                    },
+                    "vmid": {
+                      "type": "integer"
+                    },
+                    "cores": {
+                      "type": "integer",
+                      "description": "Workers only: a size of their own"
+                    },
+                    "memory": {
+                      "type": "integer",
+                      "description": "MiB"
+                    },
+                    "disk": {
+                      "type": "integer",
+                      "description": "GiB"
+                    }
+                  }
+                }
+              },
+              "workers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "ip",
+                    "vmid"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "ip": {
+                      "type": "string",
+                      "description": "IPv4 address of the VM"
+                    },
+                    "vmid": {
+                      "type": "integer"
+                    },
+                    "cores": {
+                      "type": "integer",
+                      "description": "Workers only: a size of their own"
+                    },
+                    "memory": {
+                      "type": "integer",
+                      "description": "MiB"
+                    },
+                    "disk": {
+                      "type": "integer",
+                      "description": "GiB"
+                    }
+                  }
+                }
+              },
+              "gateway": {
+                "type": "string"
+              },
+              "subnetPrefix": {
+                "type": "integer"
+              },
+              "controlPlaneVip": {
+                "type": "string",
+                "description": "kubeadm only"
+              },
+              "workerCores": {
+                "type": "integer"
+              },
+              "workerMemory": {
+                "type": "integer"
+              },
+              "workerDisk": {
+                "type": "integer"
+              },
+              "changeable": {
+                "type": "boolean",
+                "description": "Whether its workers can change"
+              },
+              "version": {
+                "type": "string",
+                "description": "The Kubernetes release the nodes run"
+              },
+              "upgradable": {
+                "type": "boolean"
+              },
+              "talosVersion": {
+                "type": "string",
+                "description": "Talos only: its release, which bounds the Kubernetes versions it runs"
+              }
+            }
+          }
+        }
+      },
+      "K8sUpgradeOptionsResponse": {
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "candidates": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Newest first; null when the releases cannot be read"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The newest release of each minor version up to the newest, when it is further than one upgrade"
+          },
+          "talosLimit": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "talos": {
+                "type": "string"
+              },
+              "maxMinor": {
+                "type": "integer"
+              }
+            },
+            "description": "Talos: newer Kubernetes releases need a newer Talos"
+          }
+        }
+      },
+      "K8sOkResponse": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "K8sDrainResponse": {
+        "type": "object",
+        "properties": {
+          "cordoned": {
+            "type": "boolean"
+          },
+          "evicted": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "remaining": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "blockedByPdb": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "evictionFailures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": true
+      },
+      "K8sAcceptedResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "The deployment's new status (scaling)"
+          }
+        },
+        "additionalProperties": true
+      },
+      "K8sProvisionStartedResponse": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "K8sProvisionRunResponse": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "running",
+                  "completed",
+                  "failed",
+                  "scaling",
+                  "destroying",
+                  "destroyed"
+                ]
+              },
+              "phase": {
+                "type": "string"
+              },
+              "progress": {
+                "type": "integer"
+              },
+              "error": {
+                "type": "string"
+              },
+              "distro": {
+                "type": "string"
+              },
+              "clusterName": {
+                "type": "string"
+              },
+              "connectionId": {
+                "type": "string"
+              },
+              "layout": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "controlPlane": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "ip",
+                        "vmid"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "ip": {
+                          "type": "string",
+                          "description": "IPv4 address of the VM"
+                        },
+                        "vmid": {
+                          "type": "integer"
+                        },
+                        "cores": {
+                          "type": "integer",
+                          "description": "Workers only: a size of their own"
+                        },
+                        "memory": {
+                          "type": "integer",
+                          "description": "MiB"
+                        },
+                        "disk": {
+                          "type": "integer",
+                          "description": "GiB"
+                        }
+                      }
+                    }
+                  },
+                  "workers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "ip",
+                        "vmid"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "ip": {
+                          "type": "string",
+                          "description": "IPv4 address of the VM"
+                        },
+                        "vmid": {
+                          "type": "integer"
+                        },
+                        "cores": {
+                          "type": "integer",
+                          "description": "Workers only: a size of their own"
+                        },
+                        "memory": {
+                          "type": "integer",
+                          "description": "MiB"
+                        },
+                        "disk": {
+                          "type": "integer",
+                          "description": "GiB"
+                        }
+                      }
+                    }
+                  },
+                  "gateway": {
+                    "type": "string"
+                  },
+                  "subnetPrefix": {
+                    "type": "integer"
+                  },
+                  "controlPlaneVip": {
+                    "type": "string",
+                    "description": "kubeadm only"
+                  },
+                  "workerCores": {
+                    "type": "integer"
+                  },
+                  "workerMemory": {
+                    "type": "integer"
+                  },
+                  "workerDisk": {
+                    "type": "integer"
+                  },
+                  "changeable": {
+                    "type": "boolean",
+                    "description": "Whether its workers can change"
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "The Kubernetes release the nodes run"
+                  },
+                  "upgradable": {
+                    "type": "boolean"
+                  },
+                  "talosVersion": {
+                    "type": "string",
+                    "description": "Talos only: its release, which bounds the Kubernetes versions it runs"
+                  }
+                }
+              }
+            }
+          },
+          "outputs": {
+            "type": "object",
+            "description": "Once completed: the nodes. Never a kubeconfig nor a talosconfig for a token.",
+            "properties": {
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "vmid": {
+                      "type": "integer"
+                    },
+                    "ip": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "K8sProvisionLogsResponse": {
+        "type": "object",
+        "properties": {
+          "logs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "K8sRegisterResponse": {
+        "type": "object",
+        "properties": {
+          "clusterId": {
+            "type": "string"
+          },
+          "alreadyRegistered": {
+            "type": "boolean"
+          }
+        }
       }
     },
     "x-scopes": {
@@ -10629,6 +11606,9 @@
       "identity:read": [
         "admin.apitokens.view",
         "admin.settings.view"
+      ],
+      "k8s:read": [
+        "k8s.view"
       ],
       "vms:power": [
         "vm.view",
@@ -10744,6 +11724,14 @@
         "admin.apitokens",
         "admin.settings.view",
         "admin.settings.identity"
+      ],
+      "k8s:write": [
+        "k8s.view",
+        "k8s.manage"
+      ],
+      "k8s:provision": [
+        "k8s.view",
+        "k8s.provision"
       ]
     }
   },
@@ -17598,7 +18586,7 @@
       "get": {
         "operationId": "task-status",
         "summary": "Status of a Proxmox task",
-        "description": "Status, progress and log of the task {upid} started on {node}, as returned by every write that answers with a UPID. Poll it until `status` is `stopped`, then read `exitstatus` (`OK` on success) and `failureReason`. Any write scope opens it. A vDC tenant token only reads the tasks of its own guests.\n\nRequired scope: `vms:power` or `vms:write` or `vms:snapshot` or `vms:migrate` or `vms:delete` or `vms:nic` or `backups:write` or `backups:restore` or `backups:delete` or `storage:write` or `ha:write` or `pools:write` or `network:write` or `firewall:write` or `vdcs:write` or `tenants:write` or `users:write` or `rbac:write` or `identity:write`",
+        "description": "Status, progress and log of the task {upid} started on {node}, as returned by every write that answers with a UPID. Poll it until `status` is `stopped`, then read `exitstatus` (`OK` on success) and `failureReason`. Any write scope opens it. A vDC tenant token only reads the tasks of its own guests.\n\nRequired scope: `vms:power` or `vms:write` or `vms:snapshot` or `vms:migrate` or `vms:delete` or `vms:nic` or `backups:write` or `backups:restore` or `backups:delete` or `storage:write` or `ha:write` or `pools:write` or `network:write` or `firewall:write` or `vdcs:write` or `tenants:write` or `users:write` or `rbac:write` or `identity:write` or `k8s:write` or `k8s:provision`",
         "tags": [
           "Tasks"
         ],
@@ -17621,7 +18609,9 @@
           "tenants:write",
           "users:write",
           "rbac:write",
-          "identity:write"
+          "identity:write",
+          "k8s:write",
+          "k8s:provision"
         ],
         "parameters": [
           {
@@ -50343,6 +51333,2883 @@
                 "example": {
                   "error": "Method not allowed for this API token route",
                   "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters": {
+      "get": {
+        "operationId": "k8s-clusters-list",
+        "summary": "Kubernetes clusters",
+        "description": "The tenant's Kubernetes clusters, imported or deployed onto Proxmox (`source`), without any credential.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "clusters": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "A cluster as registered, never with its credential",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "distro": {
+                            "type": "string",
+                            "description": "talos, k3s, rke2, kubeadm, or the distribution of an imported cluster"
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "imported",
+                              "deployed"
+                            ]
+                          },
+                          "apiServerUrl": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "healthState": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "proxmoxConnectionId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Deployed clusters: the connection their VMs live on"
+                          },
+                          "provisioningRunId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Deployed clusters: their deployment"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}": {
+      "get": {
+        "operationId": "k8s-cluster-get",
+        "summary": "One Kubernetes cluster and its health",
+        "description": "The cluster without its credential, and its health read from the cluster: `state` (healthy, degraded, unreachable), version, nodes ready and total. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "1 reads the health again instead of the cached one"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cluster": {
+                      "type": "object",
+                      "description": "A cluster as registered, never with its credential",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "distro": {
+                          "type": "string",
+                          "description": "talos, k3s, rke2, kubeadm, or the distribution of an imported cluster"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "imported",
+                            "deployed"
+                          ]
+                        },
+                        "apiServerUrl": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "healthState": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "proxmoxConnectionId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Deployed clusters: the connection their VMs live on"
+                        },
+                        "provisioningRunId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Deployed clusters: their deployment"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "additionalProperties": true
+                    },
+                    "health": {
+                      "type": "object",
+                      "description": "With refresh=1 only",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "healthy",
+                            "degraded",
+                            "unreachable",
+                            "unknown"
+                          ]
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "nodesReady": {
+                          "type": "integer"
+                        },
+                        "nodesTotal": {
+                          "type": "integer"
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "k8s-cluster-delete",
+        "summary": "Remove a cluster",
+        "description": "Removes the cluster from ProxCenter (k8s:write). With `destroyNodes=true`, a cluster ProxCenter deployed also has its Proxmox VMs destroyed, which needs k8s:provision and vms:delete as well. A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "destroyNodes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "true destroys the VMs of a deployed cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/resources": {
+      "get": {
+        "operationId": "k8s-cluster-resources",
+        "summary": "Resources of a cluster",
+        "description": "The resources of one kind (node, namespace, pod, deployment, statefulset, daemonset, job, cronjob, service, ingress, configmap, pvc, pv, event), as summaries; with `name`, the one resource in full. Secrets are never served. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kind of the resources"
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this namespace (namespaced kinds)"
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The one resource of this name, in full"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "namespace": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "uid": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "summary": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "The columns of the kind (status, ready, restarts...)"
+                          }
+                        }
+                      },
+                      "description": "Without name"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "detail": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": true,
+                      "description": "With name: the resource in full"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/resources"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/events": {
+      "get": {
+        "operationId": "k8s-cluster-events",
+        "summary": "Events of a cluster",
+        "description": "The cluster's Kubernetes events, newest first. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this namespace"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "namespace": {
+                            "type": "string"
+                          },
+                          "involvedKind": {
+                            "type": "string"
+                          },
+                          "involvedName": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          },
+                          "lastSeen": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/events"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/workers": {
+      "get": {
+        "operationId": "k8s-cluster-workers-get",
+        "summary": "Layout of a deployed cluster",
+        "description": "A cluster ProxCenter deployed: its control-plane nodes and workers (name, IP, VMID, size), the addressing they live in, the running Kubernetes version and whether it can be upgraded, and the operation in progress if any. A cluster of another tenant is 404. An imported cluster is 409.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "description": "completed, or scaling while a worker change or an upgrade runs"
+                    },
+                    "phase": {
+                      "type": "string",
+                      "description": "workers or upgrade while one runs"
+                    },
+                    "progress": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why the last change or upgrade stopped"
+                    },
+                    "layout": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "controlPlane": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "ip",
+                              "vmid"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "ip": {
+                                "type": "string",
+                                "description": "IPv4 address of the VM"
+                              },
+                              "vmid": {
+                                "type": "integer"
+                              },
+                              "cores": {
+                                "type": "integer",
+                                "description": "Workers only: a size of their own"
+                              },
+                              "memory": {
+                                "type": "integer",
+                                "description": "MiB"
+                              },
+                              "disk": {
+                                "type": "integer",
+                                "description": "GiB"
+                              }
+                            }
+                          }
+                        },
+                        "workers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "ip",
+                              "vmid"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "ip": {
+                                "type": "string",
+                                "description": "IPv4 address of the VM"
+                              },
+                              "vmid": {
+                                "type": "integer"
+                              },
+                              "cores": {
+                                "type": "integer",
+                                "description": "Workers only: a size of their own"
+                              },
+                              "memory": {
+                                "type": "integer",
+                                "description": "MiB"
+                              },
+                              "disk": {
+                                "type": "integer",
+                                "description": "GiB"
+                              }
+                            }
+                          }
+                        },
+                        "gateway": {
+                          "type": "string"
+                        },
+                        "subnetPrefix": {
+                          "type": "integer"
+                        },
+                        "controlPlaneVip": {
+                          "type": "string",
+                          "description": "kubeadm only"
+                        },
+                        "workerCores": {
+                          "type": "integer"
+                        },
+                        "workerMemory": {
+                          "type": "integer"
+                        },
+                        "workerDisk": {
+                          "type": "integer"
+                        },
+                        "changeable": {
+                          "type": "boolean",
+                          "description": "Whether its workers can change"
+                        },
+                        "version": {
+                          "type": "string",
+                          "description": "The Kubernetes release the nodes run"
+                        },
+                        "upgradable": {
+                          "type": "boolean"
+                        },
+                        "talosVersion": {
+                          "type": "string",
+                          "description": "Talos only: its release, which bounds the Kubernetes versions it runs"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/workers"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "k8s-cluster-workers",
+        "summary": "Add or remove workers of a deployed cluster",
+        "description": "Adds workers (`add`: IP, VMID, optional size) or removes them (`remove`: names) through OpenTofu, in the background: follow it with GET .../workers. A worker added after an upgrade runs the cluster's current version. A cluster of another tenant is 404.\n\nRequired scope: `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Either `add` or `remove`",
+                "properties": {
+                  "add": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "ip",
+                        "vmid"
+                      ],
+                      "properties": {
+                        "ip": {
+                          "type": "string"
+                        },
+                        "vmid": {
+                          "type": "integer"
+                        },
+                        "cores": {
+                          "type": "integer"
+                        },
+                        "memory": {
+                          "type": "integer",
+                          "description": "MiB"
+                        },
+                        "disk": {
+                          "type": "integer",
+                          "description": "GiB"
+                        }
+                      }
+                    }
+                  },
+                  "remove": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Names of the workers to remove"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "description": "The deployment's new status (scaling)"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/workers"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/upgrade": {
+      "get": {
+        "operationId": "k8s-cluster-upgrade-get",
+        "summary": "Versions a deployed cluster can be upgraded to",
+        "description": "The releases reachable in one upgrade (one minor version at most), newest first, and the path to the newest release when it is further. `candidates` is null when the releases cannot be read. A Talos cluster is offered only the Kubernetes versions its Talos release runs. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "current": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "candidates": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Newest first; null when the releases cannot be read"
+                    },
+                    "path": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The newest release of each minor version up to the newest, when it is further than one upgrade"
+                    },
+                    "talosLimit": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "talos": {
+                          "type": "string"
+                        },
+                        "maxMinor": {
+                          "type": "integer"
+                        }
+                      },
+                      "description": "Talos: newer Kubernetes releases need a newer Talos"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/upgrade"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "k8s-cluster-upgrade",
+        "summary": "Upgrade a deployed cluster",
+        "description": "Raises the cluster's Kubernetes version to `version`, one of the candidates of GET .../upgrade, in the background: the control plane first, then the workers, one node at a time. Follow it with GET .../workers (`status` scaling, phase upgrade). A cluster of another tenant is 404.\n\nRequired scope: `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "description": "One of the candidates of GET .../upgrade (v1.37.2+k3s1, v1.37.2+rke2r1, 1.37.3)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "description": "The deployment's new status (scaling)"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/upgrade"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/actions": {
+      "post": {
+        "operationId": "k8s-cluster-action",
+        "summary": "Act on a workload",
+        "description": "Restart a deployment, statefulset or daemonset, scale a deployment or statefulset, roll a deployment back to a revision, or delete a pod. A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action",
+                  "kind",
+                  "namespace",
+                  "name"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "restart",
+                      "scale",
+                      "rollback",
+                      "delete"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "deployment",
+                      "statefulset",
+                      "daemonset",
+                      "pod"
+                    ],
+                    "description": "restart: deployment, statefulset, daemonset; scale: deployment, statefulset; rollback: deployment; delete: pod"
+                  },
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "replicas": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "scale only"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "rollback only: the deployment revision to return to"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/actions"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/nodes/{node}/cordon": {
+      "post": {
+        "operationId": "k8s-node-cordon",
+        "summary": "Cordon or uncordon a node",
+        "description": "`unschedulable: true` keeps new pods off the node, `false` lets them back. A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "unschedulable"
+                ],
+                "properties": {
+                  "unschedulable": {
+                    "type": "boolean",
+                    "description": "true cordons, false uncordons"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/nodes/{node}/cordon"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/nodes/{node}/drain": {
+      "post": {
+        "operationId": "k8s-node-drain",
+        "summary": "Drain a node",
+        "description": "Cordons the node and evicts its pods, honouring their disruption budgets; `dryRun` only lists what would be evicted. Pods of a DaemonSet stay. A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "force": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Also evict pods no controller manages and pods with emptyDir data"
+                  },
+                  "dryRun": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only list what would be evicted"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cordoned": {
+                      "type": "boolean"
+                    },
+                    "evicted": {
+                      "type": "integer"
+                    },
+                    "skipped": {
+                      "type": "integer"
+                    },
+                    "remaining": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "blockedByPdb": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "evictionFailures": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/nodes/{node}/drain"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/provision": {
+      "post": {
+        "operationId": "k8s-provision-create",
+        "summary": "Deploy a Kubernetes cluster onto Proxmox",
+        "description": "Creates the VMs of a Talos, k3s, RKE2 or kubeadm cluster on a Proxmox connection with OpenTofu, in the background. Answers at once with a `runId`: follow it with GET .../provision/{runId} until `status` is `completed` or `failed`, then register the cluster with POST .../provision/{runId}/register. One deployment runs at a time per connection.\n\nRequired scope: `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:provision"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "clusterName",
+                  "connectionId",
+                  "distro",
+                  "pveNode",
+                  "controlPlane"
+                ],
+                "description": "The fields of the deployment wizard. Distribution fields: talos (talosVersion, kubernetesVersion, schematicId), k3s (k3sVersion), rke2 (rke2Version), kubeadm (kubeadmVersion, cni, controlPlaneVIP); the last three also need osImageUrl, osImageChecksum and snippetDatastore.",
+                "properties": {
+                  "clusterName": {
+                    "type": "string"
+                  },
+                  "connectionId": {
+                    "type": "string"
+                  },
+                  "distro": {
+                    "type": "string",
+                    "enum": [
+                      "talos",
+                      "k3s",
+                      "rke2",
+                      "kubeadm"
+                    ]
+                  },
+                  "pveNode": {
+                    "type": "string"
+                  },
+                  "imageDatastore": {
+                    "type": "string"
+                  },
+                  "vmDatastore": {
+                    "type": "string"
+                  },
+                  "snippetDatastore": {
+                    "type": "string"
+                  },
+                  "bridge": {
+                    "type": "string"
+                  },
+                  "vlan": {
+                    "type": "integer"
+                  },
+                  "gateway": {
+                    "type": "string"
+                  },
+                  "subnetPrefix": {
+                    "type": "integer"
+                  },
+                  "dns": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "podCIDR": {
+                    "type": "string"
+                  },
+                  "serviceCIDR": {
+                    "type": "string"
+                  },
+                  "controlPlane": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "ip",
+                        "vmid"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "ip": {
+                          "type": "string",
+                          "description": "IPv4 address of the VM"
+                        },
+                        "vmid": {
+                          "type": "integer"
+                        },
+                        "cores": {
+                          "type": "integer",
+                          "description": "Workers only: a size of their own"
+                        },
+                        "memory": {
+                          "type": "integer",
+                          "description": "MiB"
+                        },
+                        "disk": {
+                          "type": "integer",
+                          "description": "GiB"
+                        }
+                      }
+                    },
+                    "description": "1 or an odd number of nodes"
+                  },
+                  "workers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "ip",
+                        "vmid"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "ip": {
+                          "type": "string",
+                          "description": "IPv4 address of the VM"
+                        },
+                        "vmid": {
+                          "type": "integer"
+                        },
+                        "cores": {
+                          "type": "integer",
+                          "description": "Workers only: a size of their own"
+                        },
+                        "memory": {
+                          "type": "integer",
+                          "description": "MiB"
+                        },
+                        "disk": {
+                          "type": "integer",
+                          "description": "GiB"
+                        }
+                      }
+                    }
+                  },
+                  "cpCores": {
+                    "type": "integer"
+                  },
+                  "cpMemory": {
+                    "type": "integer"
+                  },
+                  "cpDisk": {
+                    "type": "integer"
+                  },
+                  "workerCores": {
+                    "type": "integer"
+                  },
+                  "workerMemory": {
+                    "type": "integer"
+                  },
+                  "workerDisk": {
+                    "type": "integer"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/provision"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/provision/{runId}": {
+      "get": {
+        "operationId": "k8s-provision-get",
+        "summary": "Progress of a deployment",
+        "description": "The deployment's `status` (pending, running, completed, failed, scaling, destroying, destroyed), phase and progress, and its nodes once completed. Never a kubeconfig. A deployment of another tenant is 404.\n\nRequired scope: `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "run": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "running",
+                            "completed",
+                            "failed",
+                            "scaling",
+                            "destroying",
+                            "destroyed"
+                          ]
+                        },
+                        "phase": {
+                          "type": "string"
+                        },
+                        "progress": {
+                          "type": "integer"
+                        },
+                        "error": {
+                          "type": "string"
+                        },
+                        "distro": {
+                          "type": "string"
+                        },
+                        "clusterName": {
+                          "type": "string"
+                        },
+                        "connectionId": {
+                          "type": "string"
+                        },
+                        "layout": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "controlPlane": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "ip",
+                                  "vmid"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "ip": {
+                                    "type": "string",
+                                    "description": "IPv4 address of the VM"
+                                  },
+                                  "vmid": {
+                                    "type": "integer"
+                                  },
+                                  "cores": {
+                                    "type": "integer",
+                                    "description": "Workers only: a size of their own"
+                                  },
+                                  "memory": {
+                                    "type": "integer",
+                                    "description": "MiB"
+                                  },
+                                  "disk": {
+                                    "type": "integer",
+                                    "description": "GiB"
+                                  }
+                                }
+                              }
+                            },
+                            "workers": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "ip",
+                                  "vmid"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "ip": {
+                                    "type": "string",
+                                    "description": "IPv4 address of the VM"
+                                  },
+                                  "vmid": {
+                                    "type": "integer"
+                                  },
+                                  "cores": {
+                                    "type": "integer",
+                                    "description": "Workers only: a size of their own"
+                                  },
+                                  "memory": {
+                                    "type": "integer",
+                                    "description": "MiB"
+                                  },
+                                  "disk": {
+                                    "type": "integer",
+                                    "description": "GiB"
+                                  }
+                                }
+                              }
+                            },
+                            "gateway": {
+                              "type": "string"
+                            },
+                            "subnetPrefix": {
+                              "type": "integer"
+                            },
+                            "controlPlaneVip": {
+                              "type": "string",
+                              "description": "kubeadm only"
+                            },
+                            "workerCores": {
+                              "type": "integer"
+                            },
+                            "workerMemory": {
+                              "type": "integer"
+                            },
+                            "workerDisk": {
+                              "type": "integer"
+                            },
+                            "changeable": {
+                              "type": "boolean",
+                              "description": "Whether its workers can change"
+                            },
+                            "version": {
+                              "type": "string",
+                              "description": "The Kubernetes release the nodes run"
+                            },
+                            "upgradable": {
+                              "type": "boolean"
+                            },
+                            "talosVersion": {
+                              "type": "string",
+                              "description": "Talos only: its release, which bounds the Kubernetes versions it runs"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "outputs": {
+                      "type": "object",
+                      "description": "Once completed: the nodes. Never a kubeconfig nor a talosconfig for a token.",
+                      "properties": {
+                        "nodes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "role": {
+                                "type": "string"
+                              },
+                              "vmid": {
+                                "type": "integer"
+                              },
+                              "ip": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/provision/{runId}"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/provision/{runId}/logs": {
+      "get": {
+        "operationId": "k8s-provision-logs",
+        "summary": "Log of a deployment",
+        "description": "The deployment's log lines, newest first, with every secret redacted.\n\nRequired scope: `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "How many lines (default 200)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "logs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "level": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/provision/{runId}/logs"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/provision/{runId}/register": {
+      "post": {
+        "operationId": "k8s-provision-register",
+        "summary": "Register a deployed cluster",
+        "description": "Adds the cluster of a completed deployment to ProxCenter, under the deployment's name and connection; idempotent (200 with the same `clusterId` when already registered). Nothing in the body is read.\n\nRequired scope: `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "clusterId": {
+                      "type": "string"
+                    },
+                    "alreadyRegistered": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/provision/{runId}/register"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
                 }
               }
             }

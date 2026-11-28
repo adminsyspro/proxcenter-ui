@@ -16,11 +16,12 @@ import { planWorkers, type NewWorker } from '@/lib/k8s/workers'
 import { MIN_CORES, MIN_MEMORY, MIN_DISK } from '@/lib/k8s/provision/types'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
+import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
 type Ctx = { params: Promise<{ id: string }> }
 
 /** The run of a deployed cluster: where a worker change stands, and the layout. */
-export async function GET(_req: Request, ctx: Ctx) {
+async function handleGet(_req: Request, ctx: Ctx) {
   const denied = await requireK8sPermission(PERMISSIONS.K8S_VIEW); if (denied) return denied
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
   const { id } = await ctx.params
@@ -169,4 +170,6 @@ async function handlePost(req: Request, ctx: Ctx) {
   return NextResponse.json({ status: changed.value!.status, added: plan.added }, { status: 202 })
 }
 
-export const POST = withAudit({ category: 'k8s', action: 'workers', resourceType: 'kubernetesCluster', resourceParam: 'id' }, handlePost)
+export const POST = withAudit({ category: 'k8s', action: 'workers', resourceType: 'kubernetesCluster', resourceParam: 'id' }, withPublicApiGuard("k8s-cluster-workers", handlePost))
+
+export const GET = withPublicApiGuard("k8s-cluster-workers-get", handleGet)

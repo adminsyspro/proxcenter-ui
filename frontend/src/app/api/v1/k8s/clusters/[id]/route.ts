@@ -15,10 +15,11 @@ import { requireProvisionTarget } from '@/lib/k8s/provisionAccess'
 import { destroyProvisionRun } from '@/lib/k8s/provisionOrchestrator'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
+import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
 type Ctx = { params: Promise<{ id: string }> }
 
-export async function GET(req: Request, ctx: Ctx) {
+async function handleGet(req: Request, ctx: Ctx) {
   const denied = await requireK8sPermission(PERMISSIONS.K8S_VIEW); if (denied) return denied
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
   const { id } = await ctx.params
@@ -109,4 +110,6 @@ async function handleDelete(req: Request, ctx: Ctx) {
 
 export const PATCH = withAudit({ category: 'k8s', resourceType: 'kubernetesCluster', resourceParam: 'id' }, handlePatch)
 
-export const DELETE = withAudit({ category: 'k8s', resourceType: 'kubernetesCluster', resourceParam: 'id' }, handleDelete)
+export const DELETE = withAudit({ category: 'k8s', resourceType: 'kubernetesCluster', resourceParam: 'id' }, withPublicApiGuard("k8s-cluster-delete", handleDelete))
+
+export const GET = withPublicApiGuard("k8s-cluster-get", handleGet)

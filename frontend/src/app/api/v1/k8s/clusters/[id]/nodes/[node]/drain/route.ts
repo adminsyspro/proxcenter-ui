@@ -9,6 +9,7 @@ import { drainNode } from '@/lib/k8s/orchestrator'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { markAuditExplicit } from '@/lib/audit/scope'
+import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
 type Ctx = { params: Promise<{ id: string; node: string }> }
 const DNS1123 = /^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/
@@ -41,4 +42,4 @@ async function handlePost(req: Request, ctx: Ctx) {
   return NextResponse.json(r.value, { status: 200 })
 }
 
-export const POST = withAudit({ category: 'k8s', action: 'drain', resourceType: 'kubernetesNode', resourceParam: 'node' }, handlePost)
+export const POST = withAudit({ category: 'k8s', action: 'drain', resourceType: 'kubernetesNode', resourceParam: 'node' }, withPublicApiGuard("k8s-node-drain", handlePost))

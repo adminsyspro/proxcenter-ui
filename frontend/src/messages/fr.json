@@ -4777,7 +4777,8 @@
           "ipam": "IPAM",
           "rbac": "Rôles et attributions",
           "users": "Utilisateurs",
-          "identity": "Comptes de service et identité"
+          "identity": "Comptes de service et identité",
+          "kubernetes": "Kubernetes"
         },
         "readOnlyDomain": "Domaine en lecture seule",
         "domainNotGrantable": "Vos propres permissions ne permettent d'accorder aucun scope d'écriture de ce domaine pour le tenant et les connexions sélectionnés.",

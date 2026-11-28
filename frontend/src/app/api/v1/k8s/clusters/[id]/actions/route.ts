@@ -9,6 +9,7 @@ import { parseWorkloadAction, type WorkloadActionRequest } from '@/lib/k8s/workl
 import { restartWorkload, scaleWorkload, rollbackDeployment, deletePod } from '@/lib/k8s/orchestrator'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
+import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -65,4 +66,4 @@ async function handlePost(req: Request, ctx: Ctx) {
   return NextResponse.json(r.value, { status: 200 })
 }
 
-export const POST = withAudit({ category: 'k8s', resourceType: 'kubernetesWorkload', resourceNameBodyField: 'name' }, handlePost)
+export const POST = withAudit({ category: 'k8s', resourceType: 'kubernetesWorkload', resourceNameBodyField: 'name' }, withPublicApiGuard("k8s-cluster-action", handlePost))

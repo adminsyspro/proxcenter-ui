@@ -1,5 +1,39 @@
 [
   {
+    "version": "1.5.1",
+    "date": "2026-11-28",
+    "title": "Micro-segmentation improvements and fixes",
+    "summary": [
+      "Micro-segmentation shares one policy between several clusters, shows sFlow traffic volumes on the map, matrix, Sankey and dashboard, sets the IP filter of zone members, collects firewall logs through a forwarder on each Proxmox node and draws the map as a constellation, with many fixes from field use.",
+      "Ceph can now be deployed on a cluster that has none, then its pools and OSDs managed from the Ceph cockpit. iSCSI storages use the managed multipath of Proxmox VE 9.3, a stopped guest moves to another cluster without a disk copy when both reach the same storage, a Proxmox Backup Server is updated from its Updates tab, and service accounts give a tenant API identities that outlive the person who created their tokens.",
+      "Alert rule and report writes now need a write permission, 2FA enforcement reaches sessions already open, SSO can require a mapped group, and a failed compliance check can be accepted as a risk."
+    ],
+    "items": [
+      { "type": "new", "text": "One micro-segmentation policy shared between several clusters" },
+      { "type": "new", "text": "sFlow traffic volumes on the micro-segmentation map, matrix, Sankey and dashboard" },
+      { "type": "new", "text": "IP filter of micro-segmentation zone members" },
+      { "type": "new", "text": "Firewall logs collected by a forwarder on each Proxmox node" },
+      { "type": "new", "text": "Constellation view of the micro-segmentation map" },
+      { "type": "new", "text": "Deploy Ceph on a cluster that has none, then manage its pools and OSDs" },
+      { "type": "new", "text": "Proxmox VE 9.3 managed multipath for iSCSI, with LUN paths and their health" },
+      { "type": "new", "text": "Cross-cluster migration without a disk copy when both clusters reach the same storage" },
+      { "type": "new", "text": "Update a Proxmox Backup Server from its Updates tab" },
+      { "type": "new", "text": "Service accounts and per-tenant API self-service" },
+      { "type": "new", "text": "SSO can require a mapped group; a failed compliance check can be accepted as a risk" },
+      { "type": "new", "text": "Live progress of a failback reverse sync pass" },
+      { "type": "new", "text": "Platform status tab and notification history retention" },
+      { "type": "improved", "text": "Proxmox VE 9.3: restore over another guest, migration tunnel, negative node affinity" },
+      { "type": "improved", "text": "Migrations check that the Proxmox node reaches the VMware source before the run" },
+      { "type": "improved", "text": "Warm migration copies disks with more than 2 TiB of data" },
+      { "type": "improved", "text": "Compliance scans read Proxmox VE more gently; NIST SP 800-171 Revision 3" },
+      { "type": "improved", "text": "Rolling update of the HA images from the HA tab" },
+      { "type": "improved", "text": "Alert rule and report writes need a write permission, 2FA reaches open sessions" },
+      { "type": "fix", "text": "Destroying a guest keeps the disks another cluster may own on a shared storage" },
+      { "type": "fix", "text": "A failback after a point-in-time failover no longer stalls" },
+      { "type": "fix", "text": "HA clusters deployed by the wizard render PDF reports" }
+    ]
+  },
+  {
     "version": "1.5.0",
     "date": "2026-11-16",
     "title": "Managed micro-segmentation",

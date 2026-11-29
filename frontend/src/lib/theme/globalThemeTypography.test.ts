@@ -38,7 +38,7 @@ describe('theme signatures', () => {
   it('never loads fonts from an external service', () => {
     const css = readFileSync(join(__dirname, '../../app/globals.css'), 'utf8')
 
-    expect(css).not.toMatch(/fonts\.googleapis\.com/)
+    expect(css).not.toContain('fonts.googleapis.com')
   })
 })
 

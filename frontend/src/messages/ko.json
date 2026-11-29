@@ -17617,6 +17617,133 @@
         "confirm": "제거"
       }
     },
+    "gitops": {
+      "title": "GitOps",
+      "search": "이름 또는 저장소 검색",
+      "allKinds": "모든 종류",
+      "truncated": "종류별로 처음 500개 객체만 읽었습니다. 일부가 누락될 수 있습니다.",
+      "partial": "설치되어 있지만 클러스터 자격 증명으로 읽을 수 없음: {kinds}.",
+      "notInstalled": "이 클러스터에는 Argo CD와 Flux가 설치되어 있지 않습니다(커스텀 리소스가 제공되지 않음).",
+      "empty": "Argo CD 또는 Flux가 설치되어 있지만 아직 관리하는 항목이 없습니다.",
+      "open": "열기",
+      "close": "닫기",
+      "none": "표시할 항목이 없습니다.",
+      "state": "상태",
+      "chart": "차트",
+      "path": "경로",
+      "targetRevision": "대상 리비전",
+      "destination": "대상",
+      "applications": "애플리케이션",
+      "autoSync": {
+        "label": "자동 동기화",
+        "on": "켜짐",
+        "off": "꺼짐",
+        "suspended": "ProxCenter에서 일시 중지됨"
+      },
+      "col": {
+        "name": "이름",
+        "kind": "종류",
+        "namespace": "네임스페이스",
+        "source": "소스",
+        "revision": "리비전",
+        "sync": "동기화",
+        "health": "상태",
+        "updated": "업데이트"
+      },
+      "kind": {
+        "Application": "Application",
+        "ApplicationSet": "ApplicationSet",
+        "AppProject": "AppProject",
+        "Kustomization": "Kustomization",
+        "HelmRelease": "HelmRelease",
+        "GitRepository": "GitRepository"
+      },
+      "sync": {
+        "synced": "동기화됨",
+        "out_of_sync": "동기화 안 됨",
+        "failed": "실패",
+        "unknown": "알 수 없음"
+      },
+      "health": {
+        "healthy": "정상",
+        "progressing": "진행 중",
+        "degraded": "저하됨",
+        "suspended": "일시 중지됨",
+        "missing": "없음",
+        "unknown": "알 수 없음"
+      },
+      "error": {
+        "forbidden": "클러스터 자격 증명으로 이 리소스를 읽을 수 없습니다.",
+        "not_found": "객체를 찾을 수 없습니다.",
+        "auth_failed": "클러스터가 자격 증명을 거부했습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "config": "클러스터 구성이 잘못되었습니다."
+      },
+      "actionError": {
+        "forbidden": "클러스터 자격 증명으로 이 객체를 변경할 수 없습니다.",
+        "not_found": "객체를 찾을 수 없습니다.",
+        "auth_failed": "클러스터가 자격 증명을 거부했습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "config": "클러스터 구성이 잘못되었습니다.",
+        "not_allowed": "현재 상태에서는 이 객체에 이 작업을 할 수 없습니다. 새로 고친 후 다시 시도하세요.",
+        "busy": "이 애플리케이션의 동기화가 이미 실행 중입니다.",
+        "conflict": "그 사이에 객체가 변경되었습니다. 새로 고친 후 다시 시도하세요."
+      },
+      "tab": {
+        "resources": "리소스",
+        "conditions": "조건",
+        "history": "기록",
+        "repos": "소스 저장소",
+        "destinations": "대상"
+      },
+      "condition": {
+        "type": "조건",
+        "status": "상태",
+        "reason": "이유",
+        "message": "메시지"
+      },
+      "history": {
+        "at": "날짜",
+        "by": "시작한 주체",
+        "automated": "자동 동기화"
+      },
+      "action": {
+        "timedOut": "2분이 지나도 컨트롤러가 끝나지 않았습니다. 표시된 상태는 마지막으로 읽은 상태입니다.",
+        "sync": {
+          "button": "동기화",
+          "title": "{name} 동기화",
+          "confirm": "동기화",
+          "running": "컨트롤러를 기다리는 중…",
+          "done": "동기화가 완료되었습니다.",
+          "explain": {
+            "argocd": "Argo CD가 저장소의 대상 리비전을 지금 클러스터에 적용합니다. Argo CD의 Sync 버튼과 같습니다(훅 포함, 삭제 없음).",
+            "flux": "Flux가 소스를 다시 읽은 뒤 간격을 기다리지 않고 바로 조정합니다. flux reconcile --with-source와 같습니다."
+          }
+        },
+        "suspend": {
+          "button": "일시 중지",
+          "title": "{name} 일시 중지",
+          "confirm": "일시 중지",
+          "running": "일시 중지하는 중…",
+          "done": "일시 중지되었습니다.",
+          "explain": {
+            "argocd": "자동 동기화가 꺼집니다. Argo CD가 새 커밋을 적용하지 않고 드리프트도 바로잡지 않습니다. 정리 및 자동 복구 설정은 재개를 위해 보관됩니다.",
+            "flux": "Flux가 이 객체의 조정을 멈춥니다(spec.suspend). flux suspend와 같습니다. 배포된 것은 그대로 유지됩니다."
+          }
+        },
+        "resume": {
+          "button": "재개",
+          "title": "{name} 재개",
+          "confirm": "재개",
+          "running": "컨트롤러를 기다리는 중…",
+          "done": "재개되었습니다.",
+          "explain": {
+            "argocd": "이전 설정으로 자동 동기화가 다시 켜집니다. 클러스터가 다르면 Argo CD가 최신 커밋을 적용합니다.",
+            "flux": "Flux가 이 객체를 다시 조정합니다. 바로 한 번, 이후 간격마다 실행합니다. flux resume과 같습니다."
+          }
+        }
+      }
+    },
     "podAccess": {
       "close": "닫기",
       "cancel": "취소",

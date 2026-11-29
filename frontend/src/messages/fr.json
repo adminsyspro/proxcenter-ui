@@ -17631,6 +17631,133 @@
         "confirm": "Désinstaller"
       }
     },
+    "gitops": {
+      "title": "GitOps",
+      "search": "Rechercher un nom ou un dépôt",
+      "allKinds": "Tous les types",
+      "truncated": "Seuls les 500 premiers objets d'un type ont été lus : certains peuvent manquer.",
+      "partial": "Installés mais illisibles avec l'identifiant du cluster : {kinds}.",
+      "notInstalled": "Ni Argo CD ni Flux n'est installé dans ce cluster (leurs ressources personnalisées ne sont pas servies).",
+      "empty": "Argo CD ou Flux est installé, mais ne gère encore rien.",
+      "open": "Ouvrir",
+      "close": "Fermer",
+      "none": "Rien à afficher.",
+      "state": "État",
+      "chart": "Chart",
+      "path": "Chemin",
+      "targetRevision": "Révision cible",
+      "destination": "Destination",
+      "applications": "Applications",
+      "autoSync": {
+        "label": "Synchronisation automatique",
+        "on": "Activée",
+        "off": "Désactivée",
+        "suspended": "Suspendue depuis ProxCenter"
+      },
+      "col": {
+        "name": "Nom",
+        "kind": "Type",
+        "namespace": "Namespace",
+        "source": "Source",
+        "revision": "Révision",
+        "sync": "Synchro",
+        "health": "Santé",
+        "updated": "Mis à jour"
+      },
+      "kind": {
+        "Application": "Application",
+        "ApplicationSet": "ApplicationSet",
+        "AppProject": "AppProject",
+        "Kustomization": "Kustomization",
+        "HelmRelease": "HelmRelease",
+        "GitRepository": "GitRepository"
+      },
+      "sync": {
+        "synced": "Synchronisé",
+        "out_of_sync": "Désynchronisé",
+        "failed": "En échec",
+        "unknown": "Inconnu"
+      },
+      "health": {
+        "healthy": "Sain",
+        "progressing": "En cours",
+        "degraded": "Dégradé",
+        "suspended": "Suspendu",
+        "missing": "Absent",
+        "unknown": "Inconnu"
+      },
+      "error": {
+        "forbidden": "L'identifiant du cluster ne peut pas lire ces ressources.",
+        "not_found": "Objet introuvable.",
+        "auth_failed": "Le cluster a refusé l'identifiant.",
+        "unreachable": "Le cluster est injoignable.",
+        "config": "La configuration du cluster est invalide."
+      },
+      "actionError": {
+        "forbidden": "L'identifiant du cluster ne peut pas modifier cet objet.",
+        "not_found": "Objet introuvable.",
+        "auth_failed": "Le cluster a refusé l'identifiant.",
+        "unreachable": "Le cluster est injoignable.",
+        "config": "La configuration du cluster est invalide.",
+        "not_allowed": "Cet objet n'accepte pas cette action dans son état actuel. Actualisez puis réessayez.",
+        "busy": "Une synchronisation de cette application est déjà en cours.",
+        "conflict": "L'objet a changé entre-temps. Actualisez puis réessayez."
+      },
+      "tab": {
+        "resources": "Ressources",
+        "conditions": "Conditions",
+        "history": "Historique",
+        "repos": "Dépôts sources",
+        "destinations": "Destinations"
+      },
+      "condition": {
+        "type": "Condition",
+        "status": "Statut",
+        "reason": "Raison",
+        "message": "Message"
+      },
+      "history": {
+        "at": "Date",
+        "by": "Lancée par",
+        "automated": "Synchronisation automatique"
+      },
+      "action": {
+        "timedOut": "Le contrôleur n'a pas terminé au bout de 2 minutes. L'état affiché est la dernière lecture.",
+        "sync": {
+          "button": "Synchroniser",
+          "title": "Synchroniser {name}",
+          "confirm": "Synchroniser",
+          "running": "En attente du contrôleur…",
+          "done": "Synchronisation terminée.",
+          "explain": {
+            "argocd": "Argo CD applique maintenant au cluster la révision cible du dépôt, comme le bouton Sync d'Argo CD (hooks compris, sans suppression).",
+            "flux": "Flux relit sa source puis réconcilie tout de suite au lieu d'attendre son intervalle, comme flux reconcile --with-source."
+          }
+        },
+        "suspend": {
+          "button": "Suspendre",
+          "title": "Suspendre {name}",
+          "confirm": "Suspendre",
+          "running": "Suspension…",
+          "done": "Suspendu.",
+          "explain": {
+            "argocd": "La synchronisation automatique est désactivée : Argo CD n'applique plus les nouveaux commits et ne corrige plus les écarts. Ses réglages de suppression et d'autocorrection sont gardés pour la reprise.",
+            "flux": "Flux cesse de réconcilier cet objet (spec.suspend), comme flux suspend. Ce qui est déployé reste en l'état."
+          }
+        },
+        "resume": {
+          "button": "Reprendre",
+          "title": "Reprendre {name}",
+          "confirm": "Reprendre",
+          "running": "En attente du contrôleur…",
+          "done": "Repris.",
+          "explain": {
+            "argocd": "La synchronisation automatique est réactivée avec ses réglages d'avant : Argo CD applique le dernier commit si le cluster en diffère.",
+            "flux": "Flux réconcilie de nouveau cet objet, tout de suite puis à son intervalle, comme flux resume."
+          }
+        }
+      }
+    },
     "podAccess": {
       "close": "Fermer",
       "cancel": "Annuler",

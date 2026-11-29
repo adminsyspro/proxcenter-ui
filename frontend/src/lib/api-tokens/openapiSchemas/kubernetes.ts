@@ -100,6 +100,31 @@ const HELM_REVISION = {
   },
 }
 
+const GITOPS_ROW = {
+  type: "object",
+  properties: {
+    tool: { type: "string", enum: ["argocd", "flux"] },
+    kind: { type: "string", enum: ["Application", "ApplicationSet", "AppProject", "Kustomization", "HelmRelease", "GitRepository"] },
+    namespace: { type: "string" },
+    name: { type: "string" },
+    sync: { type: "string", enum: ["synced", "out_of_sync", "failed", "unknown", "none"] },
+    health: { type: "string", enum: ["healthy", "progressing", "degraded", "suspended", "missing", "unknown", "none"] },
+    suspended: { type: "boolean" },
+    autoSync: { type: "boolean", description: "Application: automated sync is on" },
+    operating: { type: "boolean", description: "Application: a sync is running" },
+    source: { type: "string", description: "Repository URL, or the Flux source reference" },
+    path: { type: "string", description: "Path or chart" },
+    targetRevision: { type: "string" },
+    revision: { type: "string", description: "Revision applied, shortened" },
+    destination: { type: "string" },
+    targetNamespace: { type: "string", description: "The namespace it deploys into" },
+    message: { type: "string", description: "The controller's reason when not synced or healthy" },
+    updatedAt: { type: "string", format: "date-time" },
+    count: { type: "integer", description: "ApplicationSet: applications generated; AppProject: applications attached" },
+    actions: { type: "array", items: { type: "string", enum: ["sync", "suspend", "resume"] } },
+  },
+}
+
 export const K8S_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
   K8sRegistryRequest: {
     type: "object",
@@ -137,6 +162,11 @@ export const K8S_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
   K8sHelmUninstallRequest: {
     type: "object",
     properties: { keepHistory: { type: "boolean", default: false, description: "Keep the release history, marked uninstalled" } },
+  },
+  K8sGitOpsActionRequest: {
+    type: "object",
+    required: ["action"],
+    properties: { action: { type: "string", enum: ["sync", "suspend", "resume"] } },
   },
   K8sClusterActionRequest: {
     type: "object",
@@ -395,6 +425,41 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
       releases: { type: "array", items: { ...HELM_REVISION, properties: { ...HELM_REVISION.properties, namespace: { type: "string" }, name: { type: "string" }, revisions: { type: "integer" }, pending: { type: "boolean" } } } },
       truncated: { type: "boolean" },
     },
+  },
+  K8sGitOpsListResponse: {
+    type: "object",
+    properties: {
+      argocd: { type: "boolean", description: "Argo CD custom resources are served" },
+      flux: { type: "boolean", description: "Flux custom resources are served" },
+      rows: { type: "array", items: GITOPS_ROW },
+      truncated: { type: "boolean" },
+      failed: { type: "array", items: { type: "object", properties: { kind: { type: "string" }, errorCode: { type: "string" } } } },
+    },
+  },
+  K8sGitOpsObjectResponse: {
+    type: "object",
+    properties: {
+      row: GITOPS_ROW,
+      conditions: {
+        type: "array",
+        items: { type: "object", properties: { type: { type: "string" }, status: { type: "string" }, reason: { type: "string" }, message: { type: "string" }, at: { type: "string", format: "date-time" } } },
+      },
+      resources: {
+        type: "array",
+        items: { type: "object", properties: { kind: { type: "string" }, namespace: { type: "string" }, name: { type: "string" }, sync: { type: "string" }, health: { type: "string" } } },
+      },
+      history: {
+        type: "array",
+        items: { type: "object", properties: { revision: { type: "string" }, at: { type: "string", format: "date-time" }, by: { type: "string" }, status: { type: "string" } } },
+      },
+      lastHandledReconcileAt: { type: "string", description: "Flux: the last reconcile request handled" },
+      sourceRepos: { type: "array", items: { type: "string" }, description: "AppProject only" },
+      destinations: { type: "array", items: { type: "string" }, description: "AppProject only" },
+    },
+  },
+  K8sGitOpsActionResponse: {
+    type: "object",
+    properties: { requestedAt: { type: "string", format: "date-time", description: "Flux: the reconcile request, to compare with lastHandledReconcileAt" } },
   },
   K8sHelmHistoryResponse: { type: "object", properties: { revisions: { type: "array", items: HELM_REVISION } } },
   K8sHelmRevisionResponse: {

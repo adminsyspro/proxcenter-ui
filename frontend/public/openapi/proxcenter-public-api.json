@@ -4143,6 +4143,22 @@
           }
         }
       },
+      "K8sGitOpsActionRequest": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "sync",
+              "suspend",
+              "resume"
+            ]
+          }
+        }
+      },
       "K8sClusterActionRequest": {
         "type": "object",
         "required": [
@@ -12025,6 +12041,354 @@
           },
           "truncated": {
             "type": "boolean"
+          }
+        }
+      },
+      "K8sGitOpsListResponse": {
+        "type": "object",
+        "properties": {
+          "argocd": {
+            "type": "boolean",
+            "description": "Argo CD custom resources are served"
+          },
+          "flux": {
+            "type": "boolean",
+            "description": "Flux custom resources are served"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string",
+                  "enum": [
+                    "argocd",
+                    "flux"
+                  ]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "Application",
+                    "ApplicationSet",
+                    "AppProject",
+                    "Kustomization",
+                    "HelmRelease",
+                    "GitRepository"
+                  ]
+                },
+                "namespace": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "sync": {
+                  "type": "string",
+                  "enum": [
+                    "synced",
+                    "out_of_sync",
+                    "failed",
+                    "unknown",
+                    "none"
+                  ]
+                },
+                "health": {
+                  "type": "string",
+                  "enum": [
+                    "healthy",
+                    "progressing",
+                    "degraded",
+                    "suspended",
+                    "missing",
+                    "unknown",
+                    "none"
+                  ]
+                },
+                "suspended": {
+                  "type": "boolean"
+                },
+                "autoSync": {
+                  "type": "boolean",
+                  "description": "Application: automated sync is on"
+                },
+                "operating": {
+                  "type": "boolean",
+                  "description": "Application: a sync is running"
+                },
+                "source": {
+                  "type": "string",
+                  "description": "Repository URL, or the Flux source reference"
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Path or chart"
+                },
+                "targetRevision": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "string",
+                  "description": "Revision applied, shortened"
+                },
+                "destination": {
+                  "type": "string"
+                },
+                "targetNamespace": {
+                  "type": "string",
+                  "description": "The namespace it deploys into"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The controller's reason when not synced or healthy"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "ApplicationSet: applications generated; AppProject: applications attached"
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "sync",
+                      "suspend",
+                      "resume"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "errorCode": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "K8sGitOpsObjectResponse": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "object",
+            "properties": {
+              "tool": {
+                "type": "string",
+                "enum": [
+                  "argocd",
+                  "flux"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "Application",
+                  "ApplicationSet",
+                  "AppProject",
+                  "Kustomization",
+                  "HelmRelease",
+                  "GitRepository"
+                ]
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "sync": {
+                "type": "string",
+                "enum": [
+                  "synced",
+                  "out_of_sync",
+                  "failed",
+                  "unknown",
+                  "none"
+                ]
+              },
+              "health": {
+                "type": "string",
+                "enum": [
+                  "healthy",
+                  "progressing",
+                  "degraded",
+                  "suspended",
+                  "missing",
+                  "unknown",
+                  "none"
+                ]
+              },
+              "suspended": {
+                "type": "boolean"
+              },
+              "autoSync": {
+                "type": "boolean",
+                "description": "Application: automated sync is on"
+              },
+              "operating": {
+                "type": "boolean",
+                "description": "Application: a sync is running"
+              },
+              "source": {
+                "type": "string",
+                "description": "Repository URL, or the Flux source reference"
+              },
+              "path": {
+                "type": "string",
+                "description": "Path or chart"
+              },
+              "targetRevision": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "string",
+                "description": "Revision applied, shortened"
+              },
+              "destination": {
+                "type": "string"
+              },
+              "targetNamespace": {
+                "type": "string",
+                "description": "The namespace it deploys into"
+              },
+              "message": {
+                "type": "string",
+                "description": "The controller's reason when not synced or healthy"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "count": {
+                "type": "integer",
+                "description": "ApplicationSet: applications generated; AppProject: applications attached"
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "sync",
+                    "suspend",
+                    "resume"
+                  ]
+                }
+              }
+            }
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "namespace": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "sync": {
+                  "type": "string"
+                },
+                "health": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "by": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "lastHandledReconcileAt": {
+            "type": "string",
+            "description": "Flux: the last reconcile request handled"
+          },
+          "sourceRepos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "AppProject only"
+          },
+          "destinations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "AppProject only"
+          }
+        }
+      },
+      "K8sGitOpsActionResponse": {
+        "type": "object",
+        "properties": {
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Flux: the reconcile request, to compare with lastHandledReconcileAt"
           }
         }
       },
@@ -55323,6 +55687,766 @@
                 "example": {
                   "error": "Method not allowed for this API token route",
                   "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/gitops": {
+      "get": {
+        "operationId": "k8s-gitops",
+        "summary": "Argo CD and Flux objects of a cluster",
+        "description": "Read from their custom resources when installed: Argo CD Applications, ApplicationSets and AppProjects, Flux Kustomizations, HelmReleases and GitRepositories (500 at most per kind, `truncated` beyond), each with its source, revision, sync and health states and the actions it accepts. `failed` lists the kinds installed but unreadable (RBAC). A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "argocd": {
+                      "type": "boolean",
+                      "description": "Argo CD custom resources are served"
+                    },
+                    "flux": {
+                      "type": "boolean",
+                      "description": "Flux custom resources are served"
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tool": {
+                            "type": "string",
+                            "enum": [
+                              "argocd",
+                              "flux"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "Application",
+                              "ApplicationSet",
+                              "AppProject",
+                              "Kustomization",
+                              "HelmRelease",
+                              "GitRepository"
+                            ]
+                          },
+                          "namespace": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "sync": {
+                            "type": "string",
+                            "enum": [
+                              "synced",
+                              "out_of_sync",
+                              "failed",
+                              "unknown",
+                              "none"
+                            ]
+                          },
+                          "health": {
+                            "type": "string",
+                            "enum": [
+                              "healthy",
+                              "progressing",
+                              "degraded",
+                              "suspended",
+                              "missing",
+                              "unknown",
+                              "none"
+                            ]
+                          },
+                          "suspended": {
+                            "type": "boolean"
+                          },
+                          "autoSync": {
+                            "type": "boolean",
+                            "description": "Application: automated sync is on"
+                          },
+                          "operating": {
+                            "type": "boolean",
+                            "description": "Application: a sync is running"
+                          },
+                          "source": {
+                            "type": "string",
+                            "description": "Repository URL, or the Flux source reference"
+                          },
+                          "path": {
+                            "type": "string",
+                            "description": "Path or chart"
+                          },
+                          "targetRevision": {
+                            "type": "string"
+                          },
+                          "revision": {
+                            "type": "string",
+                            "description": "Revision applied, shortened"
+                          },
+                          "destination": {
+                            "type": "string"
+                          },
+                          "targetNamespace": {
+                            "type": "string",
+                            "description": "The namespace it deploys into"
+                          },
+                          "message": {
+                            "type": "string",
+                            "description": "The controller's reason when not synced or healthy"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "description": "ApplicationSet: applications generated; AppProject: applications attached"
+                          },
+                          "actions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "sync",
+                                "suspend",
+                                "resume"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "errorCode": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/gitops"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/gitops/{kind}/{namespace}/{name}": {
+      "get": {
+        "operationId": "k8s-gitops-object",
+        "summary": "One Argo CD or Flux object",
+        "description": "Its row, conditions, managed resources (Argo CD resources, Flux inventory) and history. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          },
+          {
+            "name": "namespace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "row": {
+                      "type": "object",
+                      "properties": {
+                        "tool": {
+                          "type": "string",
+                          "enum": [
+                            "argocd",
+                            "flux"
+                          ]
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "Application",
+                            "ApplicationSet",
+                            "AppProject",
+                            "Kustomization",
+                            "HelmRelease",
+                            "GitRepository"
+                          ]
+                        },
+                        "namespace": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "sync": {
+                          "type": "string",
+                          "enum": [
+                            "synced",
+                            "out_of_sync",
+                            "failed",
+                            "unknown",
+                            "none"
+                          ]
+                        },
+                        "health": {
+                          "type": "string",
+                          "enum": [
+                            "healthy",
+                            "progressing",
+                            "degraded",
+                            "suspended",
+                            "missing",
+                            "unknown",
+                            "none"
+                          ]
+                        },
+                        "suspended": {
+                          "type": "boolean"
+                        },
+                        "autoSync": {
+                          "type": "boolean",
+                          "description": "Application: automated sync is on"
+                        },
+                        "operating": {
+                          "type": "boolean",
+                          "description": "Application: a sync is running"
+                        },
+                        "source": {
+                          "type": "string",
+                          "description": "Repository URL, or the Flux source reference"
+                        },
+                        "path": {
+                          "type": "string",
+                          "description": "Path or chart"
+                        },
+                        "targetRevision": {
+                          "type": "string"
+                        },
+                        "revision": {
+                          "type": "string",
+                          "description": "Revision applied, shortened"
+                        },
+                        "destination": {
+                          "type": "string"
+                        },
+                        "targetNamespace": {
+                          "type": "string",
+                          "description": "The namespace it deploys into"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "The controller's reason when not synced or healthy"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "count": {
+                          "type": "integer",
+                          "description": "ApplicationSet: applications generated; AppProject: applications attached"
+                        },
+                        "actions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "sync",
+                              "suspend",
+                              "resume"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "conditions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "resources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "namespace": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "sync": {
+                            "type": "string"
+                          },
+                          "health": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "revision": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "by": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "lastHandledReconcileAt": {
+                      "type": "string",
+                      "description": "Flux: the last reconcile request handled"
+                    },
+                    "sourceRepos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "AppProject only"
+                    },
+                    "destinations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "AppProject only"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/gitops/{kind}/{namespace}/{name}"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "k8s-gitops-action",
+        "summary": "Sync, suspend or resume an Argo CD or Flux object",
+        "description": "Asks the controller, which does the work. Argo CD Application: `sync` starts a sync operation, `suspend` turns automated sync off (its prune and self-heal settings kept for `resume`). Flux Kustomization, HelmRelease, GitRepository: `sync` requests a reconcile (the source first, like `flux reconcile --with-source`), `suspend` and `resume` set `spec.suspend`; `requestedAt` lets a caller follow the reconcile in `lastHandledReconcileAt`. 409 when the object does not accept the action now (a sync already running, already suspended) or changed meanwhile. A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          },
+          {
+            "name": "namespace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "sync",
+                      "suspend",
+                      "resume"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "requestedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Flux: the reconcile request, to compare with lastHandledReconcileAt"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/gitops/{kind}/{namespace}/{name}"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
                 }
               }
             }

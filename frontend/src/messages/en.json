@@ -17630,6 +17630,133 @@
         "confirm": "Uninstall"
       }
     },
+    "gitops": {
+      "title": "GitOps",
+      "search": "Search a name or repository",
+      "allKinds": "All kinds",
+      "truncated": "Only the first 500 objects of a kind were read: some may be missing.",
+      "partial": "Installed but not readable with the cluster credential: {kinds}.",
+      "notInstalled": "Neither Argo CD nor Flux is installed in this cluster (their custom resources are not served).",
+      "empty": "Argo CD or Flux is installed, but manages nothing yet.",
+      "open": "Open",
+      "close": "Close",
+      "none": "Nothing to show.",
+      "state": "State",
+      "chart": "Chart",
+      "path": "Path",
+      "targetRevision": "Target revision",
+      "destination": "Destination",
+      "applications": "Applications",
+      "autoSync": {
+        "label": "Automated sync",
+        "on": "On",
+        "off": "Off",
+        "suspended": "Suspended from ProxCenter"
+      },
+      "col": {
+        "name": "Name",
+        "kind": "Kind",
+        "namespace": "Namespace",
+        "source": "Source",
+        "revision": "Revision",
+        "sync": "Sync",
+        "health": "Health",
+        "updated": "Updated"
+      },
+      "kind": {
+        "Application": "Application",
+        "ApplicationSet": "ApplicationSet",
+        "AppProject": "AppProject",
+        "Kustomization": "Kustomization",
+        "HelmRelease": "HelmRelease",
+        "GitRepository": "GitRepository"
+      },
+      "sync": {
+        "synced": "Synced",
+        "out_of_sync": "Out of sync",
+        "failed": "Failed",
+        "unknown": "Unknown"
+      },
+      "health": {
+        "healthy": "Healthy",
+        "progressing": "Progressing",
+        "degraded": "Degraded",
+        "suspended": "Suspended",
+        "missing": "Missing",
+        "unknown": "Unknown"
+      },
+      "error": {
+        "forbidden": "The cluster credential may not read these resources.",
+        "not_found": "Object not found.",
+        "auth_failed": "The cluster refused the credential.",
+        "unreachable": "The cluster could not be reached.",
+        "config": "The cluster configuration is invalid."
+      },
+      "actionError": {
+        "forbidden": "The cluster credential may not change this object.",
+        "not_found": "Object not found.",
+        "auth_failed": "The cluster refused the credential.",
+        "unreachable": "The cluster could not be reached.",
+        "config": "The cluster configuration is invalid.",
+        "not_allowed": "This object does not accept this action in its current state. Refresh and try again.",
+        "busy": "A sync is already running for this application.",
+        "conflict": "The object changed meanwhile. Refresh and try again."
+      },
+      "tab": {
+        "resources": "Resources",
+        "conditions": "Conditions",
+        "history": "History",
+        "repos": "Source repositories",
+        "destinations": "Destinations"
+      },
+      "condition": {
+        "type": "Condition",
+        "status": "Status",
+        "reason": "Reason",
+        "message": "Message"
+      },
+      "history": {
+        "at": "Date",
+        "by": "Started by",
+        "automated": "Automated sync"
+      },
+      "action": {
+        "timedOut": "The controller has not finished after 2 minutes. The state shown is the latest read.",
+        "sync": {
+          "button": "Sync",
+          "title": "Sync {name}",
+          "confirm": "Sync",
+          "running": "Waiting for the controller…",
+          "done": "Sync done.",
+          "explain": {
+            "argocd": "Argo CD applies the target revision of the repository to the cluster now, as the Sync button of Argo CD does (hooks included, no pruning).",
+            "flux": "Flux fetches its source again, then reconciles now instead of waiting for its interval, as flux reconcile --with-source does."
+          }
+        },
+        "suspend": {
+          "button": "Suspend",
+          "title": "Suspend {name}",
+          "confirm": "Suspend",
+          "running": "Suspending…",
+          "done": "Suspended.",
+          "explain": {
+            "argocd": "Automated sync is turned off: Argo CD stops applying new commits and stops correcting drift. Its prune and self-heal settings are kept for Resume.",
+            "flux": "Flux stops reconciling this object (spec.suspend), as flux suspend does. What is deployed stays as it is."
+          }
+        },
+        "resume": {
+          "button": "Resume",
+          "title": "Resume {name}",
+          "confirm": "Resume",
+          "running": "Waiting for the controller…",
+          "done": "Resumed.",
+          "explain": {
+            "argocd": "Automated sync is turned back on with its previous settings: Argo CD applies the latest commit if the cluster differs.",
+            "flux": "Flux reconciles this object again, at once then at its interval, as flux resume does."
+          }
+        }
+      }
+    },
     "podAccess": {
       "close": "Close",
       "cancel": "Cancel",

@@ -23,6 +23,8 @@ import { KindIcon } from './KindIcon'
 import { ResourceDrawer } from './ResourceDrawer'
 import { ClusterOverview } from './ClusterOverview'
 import { HelmView } from './helm/HelmView'
+import { GitOpsView } from './gitops/GitOpsView'
+import { GITOPS_ICON } from './gitops/gitopsUi'
 import { useLicense, Features } from '@/contexts/LicenseContext'
 import { PodTerminalDialog } from './podAccess/PodTerminalDialog'
 import { PodFilesDialog } from './podAccess/PodFilesDialog'
@@ -67,6 +69,7 @@ export function ClusterExplorer({
   const tNodeOps = useTranslations('kubernetes.node.ops')
   const tHistory = useTranslations('kubernetes.history')
   const tHelm = useTranslations('kubernetes.helm')
+  const tGitOps = useTranslations('kubernetes.gitops')
   const tWorkers = useTranslations('kubernetes.workers')
   const tUpgrade = useTranslations('kubernetes.upgrade')
   const { hasPermission } = useRBAC()
@@ -465,7 +468,7 @@ export function ClusterExplorer({
         {/* Push namespace + refresh to the right */}
         <Box sx={{ flex: 1 }} />
 
-        {(kind?.scope === 'namespaced' || view === 'topology' || view === 'helm') && (
+        {(kind?.scope === 'namespaced' || view === 'topology' || view === 'helm' || view === 'gitops') && (
           <Select
             size="small"
             value={namespace}
@@ -554,6 +557,16 @@ export function ClusterExplorer({
               <ListItemText primary={tHelm('title')} />
             </ListItemButton>
 
+            <ListItemButton
+              selected={view === 'gitops'}
+              onClick={() => { setView('gitops'); setSelected(null) }}
+            >
+              <ListItemIcon sx={{ minWidth: 30 }}>
+                <i className={GITOPS_ICON} style={{ fontSize: 17 }} />
+              </ListItemIcon>
+              <ListItemText primary={tGitOps('title')} />
+            </ListItemButton>
+
             {canAudit && (
               <ListItemButton component="a" href={`/security/compliance?cluster=${encodeURIComponent(clusterId)}`}>
                 <ListItemIcon sx={{ minWidth: 30 }}>
@@ -622,6 +635,10 @@ export function ClusterExplorer({
 
           {view === 'helm' && (
             <HelmView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} canManage={canManage} />
+          )}
+
+          {view === 'gitops' && (
+            <GitOpsView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} canManage={canManage} />
           )}
 
           {/* Topology - full height canvas */}

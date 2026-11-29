@@ -292,7 +292,8 @@ describe('FrameworksTab for a Kubernetes cluster', () => {
   it('opens on the linked cluster, reads its frameworks and asks its report by cluster', async () => {
     render(<FrameworksTab />)
     await waitFor(() => expect(useFrameworkAssessmentsModule.useFrameworkAssessments).toHaveBeenLastCalledWith('k8s-1', 'k8s'), { timeout: 5000 })
-    expect(screen.getByDisplayValue('lab-k3s')).toBeInTheDocument()
+    // The Autocomplete fills its input in an effect, one render after the hook sees the cluster.
+    expect(await screen.findByDisplayValue('lab-k3s', {}, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.queryByText('perNodeTitle')).toBeNull()
     fireEvent.click(screen.getAllByRole('button', { name: /downloadReport/ })[0])
     await waitFor(() => expect(addTaskMock).toHaveBeenCalledTimes(1), { timeout: 5000 })

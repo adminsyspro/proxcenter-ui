@@ -17617,6 +17617,133 @@
         "confirm": "卸载"
       }
     },
+    "gitops": {
+      "title": "GitOps",
+      "search": "搜索名称或仓库",
+      "allKinds": "所有类型",
+      "truncated": "每种类型只读取了前 500 个对象：可能缺少部分对象。",
+      "partial": "已安装但无法用集群凭据读取：{kinds}。",
+      "notInstalled": "此集群未安装 Argo CD 或 Flux（未提供其自定义资源）。",
+      "empty": "已安装 Argo CD 或 Flux，但尚未管理任何内容。",
+      "open": "打开",
+      "close": "关闭",
+      "none": "没有可显示的内容。",
+      "state": "状态",
+      "chart": "Chart",
+      "path": "路径",
+      "targetRevision": "目标修订",
+      "destination": "目标",
+      "applications": "应用",
+      "autoSync": {
+        "label": "自动同步",
+        "on": "开启",
+        "off": "关闭",
+        "suspended": "已从 ProxCenter 暂停"
+      },
+      "col": {
+        "name": "名称",
+        "kind": "类型",
+        "namespace": "命名空间",
+        "source": "来源",
+        "revision": "修订",
+        "sync": "同步",
+        "health": "健康",
+        "updated": "更新时间"
+      },
+      "kind": {
+        "Application": "Application",
+        "ApplicationSet": "ApplicationSet",
+        "AppProject": "AppProject",
+        "Kustomization": "Kustomization",
+        "HelmRelease": "HelmRelease",
+        "GitRepository": "GitRepository"
+      },
+      "sync": {
+        "synced": "已同步",
+        "out_of_sync": "未同步",
+        "failed": "失败",
+        "unknown": "未知"
+      },
+      "health": {
+        "healthy": "健康",
+        "progressing": "进行中",
+        "degraded": "降级",
+        "suspended": "已暂停",
+        "missing": "缺失",
+        "unknown": "未知"
+      },
+      "error": {
+        "forbidden": "集群凭据无权读取这些资源。",
+        "not_found": "未找到对象。",
+        "auth_failed": "集群拒绝了凭据。",
+        "unreachable": "无法连接集群。",
+        "config": "集群配置无效。"
+      },
+      "actionError": {
+        "forbidden": "集群凭据无权修改此对象。",
+        "not_found": "未找到对象。",
+        "auth_failed": "集群拒绝了凭据。",
+        "unreachable": "无法连接集群。",
+        "config": "集群配置无效。",
+        "not_allowed": "该对象在当前状态下不接受此操作。请刷新后重试。",
+        "busy": "此应用已有同步正在运行。",
+        "conflict": "对象在此期间已更改。请刷新后重试。"
+      },
+      "tab": {
+        "resources": "资源",
+        "conditions": "条件",
+        "history": "历史",
+        "repos": "源仓库",
+        "destinations": "目标"
+      },
+      "condition": {
+        "type": "条件",
+        "status": "状态",
+        "reason": "原因",
+        "message": "消息"
+      },
+      "history": {
+        "at": "日期",
+        "by": "发起者",
+        "automated": "自动同步"
+      },
+      "action": {
+        "timedOut": "控制器 2 分钟后仍未完成。显示的是最近一次读取的状态。",
+        "sync": {
+          "button": "同步",
+          "title": "同步 {name}",
+          "confirm": "同步",
+          "running": "正在等待控制器…",
+          "done": "同步完成。",
+          "explain": {
+            "argocd": "Argo CD 立即将仓库的目标修订应用到集群，与 Argo CD 的 Sync 按钮相同（包括钩子，不删除资源）。",
+            "flux": "Flux 重新读取其来源，然后立即协调而不等待其间隔，与 flux reconcile --with-source 相同。"
+          }
+        },
+        "suspend": {
+          "button": "暂停",
+          "title": "暂停 {name}",
+          "confirm": "暂停",
+          "running": "正在暂停…",
+          "done": "已暂停。",
+          "explain": {
+            "argocd": "关闭自动同步：Argo CD 不再应用新提交，也不再纠正偏差。其清理和自愈设置会保留以便恢复。",
+            "flux": "Flux 停止协调此对象（spec.suspend），与 flux suspend 相同。已部署的内容保持不变。"
+          }
+        },
+        "resume": {
+          "button": "恢复",
+          "title": "恢复 {name}",
+          "confirm": "恢复",
+          "running": "正在等待控制器…",
+          "done": "已恢复。",
+          "explain": {
+            "argocd": "以之前的设置重新开启自动同步：如果集群与仓库不同，Argo CD 会应用最新提交。",
+            "flux": "Flux 重新协调此对象，立即执行一次，之后按其间隔执行，与 flux resume 相同。"
+          }
+        }
+      }
+    },
     "podAccess": {
       "close": "关闭",
       "cancel": "取消",

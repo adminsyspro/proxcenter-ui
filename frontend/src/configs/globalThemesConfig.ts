@@ -193,10 +193,10 @@ const globalThemesConfig: GlobalTheme[] = [
     },
     cssOverrides: {
       dark: {
-        '--neu-shadow-dark': 'rgba(0,0,0,0.4)',
-        '--neu-shadow-light': 'rgba(255,255,255,0.03)',
-        '--neu-inset-dark': 'rgba(0,0,0,0.2)',
-        '--neu-inset-light': 'rgba(255,255,255,0.02)',
+        '--neu-shadow-dark': 'rgba(0,0,0,0.45)',
+        '--neu-shadow-light': 'rgba(255,255,255,0.05)',
+        '--neu-inset-dark': 'rgba(0,0,0,0.25)',
+        '--neu-inset-light': 'rgba(255,255,255,0.03)',
         '--neu-bg': '#1e1e2d',
         '--neu-surface': '#1e1e2d',
         '--neu-surface-alt': '#1a1a28',
@@ -206,11 +206,11 @@ const globalThemesConfig: GlobalTheme[] = [
         '--neu-accent': '#8B5CF6',
         '--neu-accent-hover': '#7c3aed',
         '--neu-hover': '#252538',
-        '--neu-card-shadow': '6px 6px 12px rgba(0,0,0,0.4), -6px -6px 12px rgba(255,255,255,0.03)',
-        '--neu-input-shadow': 'inset 3px 3px 6px rgba(0,0,0,0.3), inset -3px -3px 6px rgba(255,255,255,0.02)',
-        '--neu-button-shadow': '4px 4px 8px rgba(0,0,0,0.4), -4px -4px 8px rgba(255,255,255,0.03)',
-        '--neu-dialog-shadow': '8px 8px 16px rgba(0,0,0,0.4), -8px -8px 16px rgba(255,255,255,0.03)',
-        '--neu-chip-shadow': '2px 2px 4px rgba(0,0,0,0.3), -2px -2px 4px rgba(255,255,255,0.02)'
+        '--neu-card-shadow': '6px 6px 14px rgba(0,0,0,0.45), -6px -6px 14px rgba(255,255,255,0.05)',
+        '--neu-input-shadow': 'inset 3px 3px 6px rgba(0,0,0,0.35), inset -3px -3px 6px rgba(255,255,255,0.04)',
+        '--neu-button-shadow': '4px 4px 8px rgba(0,0,0,0.45), -4px -4px 8px rgba(255,255,255,0.05)',
+        '--neu-dialog-shadow': '8px 8px 18px rgba(0,0,0,0.5), -8px -8px 18px rgba(255,255,255,0.05)',
+        '--neu-chip-shadow': '2px 2px 4px rgba(0,0,0,0.35), -2px -2px 4px rgba(255,255,255,0.04)'
       },
       light: {
         '--neu-shadow-dark': 'rgba(0,0,0,0.15)',

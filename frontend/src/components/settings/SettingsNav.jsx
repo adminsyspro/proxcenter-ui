@@ -40,7 +40,7 @@ export function groupSettingsTabs(tabs) {
  * historical scrollable tab row below it where a side column would eat the
  * content. The sub-tabs inside each panel stay horizontal either way.
  */
-export default function SettingsNav({ tabs, value, onChange }) {
+export default function SettingsNav({ tabs, value, onChange, bordered = true }) {
   const t = useTranslations()
   const theme = useTheme()
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'))
@@ -77,7 +77,7 @@ export default function SettingsNav({ tabs, value, onChange }) {
     <Box
       component='nav'
       aria-label={t('settings.navAriaLabel')}
-      sx={{ width: 248, flexShrink: 0, borderRight: 1, borderColor: 'divider', overflowY: 'auto', py: 2 }}
+      sx={{ width: 248, flexShrink: 0, borderRight: bordered ? 1 : 0, borderColor: 'divider', overflowY: 'auto', py: 2 }}
     >
       <List dense disablePadding>
         {groupSettingsTabs(tabs).map((group, i) => (

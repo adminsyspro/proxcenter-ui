@@ -17511,7 +17511,8 @@
         "forbidden": "La credencial del clúster no puede ejecutar comandos en este pod.",
         "unreachable": "No se pudo contactar con el clúster.",
         "timeout": "El contenedor no respondió a tiempo.",
-        "failed": "La operación falló."
+        "failed": "La operación falló.",
+        "shell_not_found": "Este contenedor no tiene {shell} (imagen mínima). Elija otro shell; si ninguno funciona, el contenedor no se puede abrir."
       }
     }
   }

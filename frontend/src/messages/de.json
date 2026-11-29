@@ -17095,7 +17095,8 @@
         "forbidden": "Die Cluster-Anmeldedaten dürfen in diesem Pod keine Befehle ausführen.",
         "unreachable": "Der Cluster ist nicht erreichbar.",
         "timeout": "Der Container hat nicht rechtzeitig geantwortet.",
-        "failed": "Der Vorgang ist fehlgeschlagen."
+        "failed": "Der Vorgang ist fehlgeschlagen.",
+        "shell_not_found": "Dieser Container hat kein {shell} (minimales Image). Wählen Sie eine andere Shell; funktioniert keine, lässt sich der Container nicht öffnen."
       }
     }
   }

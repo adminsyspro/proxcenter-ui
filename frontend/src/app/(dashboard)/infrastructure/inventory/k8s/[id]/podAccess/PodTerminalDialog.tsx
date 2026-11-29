@@ -89,7 +89,7 @@ export function PodTerminalDialog({ clusterId, pod, onClose }: { clusterId: stri
               </Select>
             </Line>
             <Alert severity="info" sx={{ mt: 1 }}>{t('terminal.explain')}</Alert>
-            {error && <Alert severity="error">{t(`error.${error}`)}</Alert>}
+            {error && <Alert severity="error">{t(`error.${error}`, { shell })}</Alert>}
             <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, pt: 1 }}>
               <Button onClick={onClose}>{t('cancel')}</Button>
               <Button variant="contained" disabled={!container || opening} onClick={() => { void open() }} startIcon={<i className="ri-terminal-box-line" />}>

@@ -17525,7 +17525,8 @@
         "forbidden": "L'identifiant du cluster ne peut pas lancer de commande dans ce pod.",
         "unreachable": "Le cluster est injoignable.",
         "timeout": "Le conteneur n'a pas répondu à temps.",
-        "failed": "L'opération a échoué."
+        "failed": "L'opération a échoué.",
+        "shell_not_found": "Ce conteneur n'a pas {shell} (image minimale). Choisissez un autre shell ; si aucun ne marche, le conteneur ne peut pas être ouvert."
       }
     }
   }

@@ -8,6 +8,7 @@ import { requirePodAccess } from '@/lib/k8s/podAccess/gate'
 import { parsePodTarget, parseShell } from '@/lib/k8s/podAccess/target'
 import { pinApiServer, execPath } from '@/lib/k8s/podAccess/endpoint'
 import { putExecConnection, registerSession } from '@/lib/k8s/podAccess/sessions'
+import { runInPod } from '@/lib/k8s/podAccess/podExec'
 import { buildKubeClient, splitCertKeyPem } from '@/lib/k8s/server/client'
 import { classifyK8sError } from '@/lib/k8s/server/errors'
 import { audit } from '@/lib/audit'
@@ -52,6 +53,12 @@ async function handlePost(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: refused }, { status: refused === 'container_not_found' ? 404 : status })
   }
   const cred = access.credential
+  // A distroless image has no shell: say so here rather than after the terminal opens on an exec error.
+  const probe = await runInPod(cred, target, [shell, '-c', 'exit 0'], { maxBytes: 1, timeoutMs: 10_000 })
+  if (probe.exitCode !== 0) {
+    const missing = /executable file not found|no such file or directory/i.test(probe.failure ?? '')
+    return NextResponse.json({ error: missing ? 'shell_not_found' : 'unreachable', shell }, { status: missing ? 409 : 502 })
+  }
   const pinned = await pinApiServer(cred.apiServerUrl, cred.tlsServerName)
   if (!pinned.ok) return NextResponse.json({ error: pinned.error }, { status: pinned.error === 'blocked' ? 403 : 502 })
 

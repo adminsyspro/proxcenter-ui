@@ -17,7 +17,7 @@ export function podIsRunning(item: ResourceListItem): boolean {
 }
 
 const KNOWN_ERRORS = new Set([
-  'pod_access_disabled', 'container_not_found', 'container_not_running', 'blocked', 'unresolved',
+  'pod_access_disabled', 'shell_not_found', 'container_not_found', 'container_not_running', 'blocked', 'unresolved',
   'not_found', 'not_a_directory', 'not_a_file', 'no_shell', 'too_large', 'forbidden', 'unreachable', 'timeout',
 ])
 

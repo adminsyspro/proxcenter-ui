@@ -17524,7 +17524,8 @@
         "forbidden": "The cluster credential may not run commands in this pod.",
         "unreachable": "The cluster could not be reached.",
         "timeout": "The container did not answer in time.",
-        "failed": "The operation failed."
+        "failed": "The operation failed.",
+        "shell_not_found": "This container has no {shell} (minimal image). Choose another shell; if none works, the container cannot be opened."
       }
     }
   }

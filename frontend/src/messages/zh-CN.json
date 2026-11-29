@@ -17511,7 +17511,8 @@
         "forbidden": "集群凭据无权在此 Pod 中运行命令。",
         "unreachable": "无法连接集群。",
         "timeout": "容器未及时响应。",
-        "failed": "操作失败。"
+        "failed": "操作失败。",
+        "shell_not_found": "此容器没有 {shell}（精简镜像）。请选择其他 Shell；如果都不可用，则无法打开该容器。"
       }
     }
   }

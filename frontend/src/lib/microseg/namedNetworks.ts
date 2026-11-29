@@ -4,6 +4,8 @@
 // that talks to a zone from outside every zone is that network. The orchestrator records such a flow with the CIDR
 // of the network as its source key; the interface names it and draws its addresses as one box.
 
+import { beforeFirst, withoutPrefixLength } from '@/utils/string'
+
 export type NamedNetwork = { name: string; cidr: string }
 
 /** The bounds the orchestrator applies (internal/microseg/named_networks.go). */
@@ -38,7 +40,7 @@ function ipv6Words(text: string): Words | null {
 
 /** The words of an address ("10.0.0.5", "2001:db8::1"), a mask and a zone index left out; null for anything else. */
 function addressWords(ip: string): Words | null {
-  const text = ip.trim().replace(/\/\d+$/, '').replace(/%.*$/, '')
+  const text = beforeFirst(withoutPrefixLength(ip.trim()), '%')
   return text.includes(':') ? ipv6Words(text) : ipv4Words(text)
 }
 

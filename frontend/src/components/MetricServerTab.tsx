@@ -65,13 +65,13 @@ const OTEL_JSON_FIELDS = ['otel-headers', 'otel-resource-attributes']
 
 const encodeBase64 = (text: string) => {
   let binary = ''
-  new TextEncoder().encode(text).forEach(byte => { binary += String.fromCharCode(byte) })
+  new TextEncoder().encode(text).forEach(byte => { binary += String.fromCodePoint(byte) })
   return btoa(binary)
 }
 
 const decodeBase64 = (value: string) => {
   try {
-    return new TextDecoder().decode(Uint8Array.from(atob(value), c => c.charCodeAt(0)))
+    return new TextDecoder().decode(Uint8Array.from(atob(value), c => c.codePointAt(0) ?? 0))
   } catch {
     return value
   }

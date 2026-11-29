@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto"
 
 import { prisma } from "@/lib/db/prisma"
 import { safeLog } from "@/lib/log/sanitize"
+import { stripTrailing } from "@/utils/string"
 
 // SSH host keys of every endpoint ProxCenter connects to, in ssh_host_keys,
 // the table the orchestrator checks too (same database). Keyed by "host:port",
@@ -67,7 +68,7 @@ export function readKeyType(key: Uint8Array): string {
 
 /** OpenSSH-style SHA256 fingerprint of a wire-format public key. */
 export function hostKeyFingerprint(key: Uint8Array): string {
-  return `SHA256:${createHash("sha256").update(key).digest("base64").replace(/=+$/, "")}`
+  return `SHA256:${stripTrailing(createHash("sha256").update(key).digest("base64"), "=")}`
 }
 
 function sameKey(a: Uint8Array, b: Uint8Array): boolean {

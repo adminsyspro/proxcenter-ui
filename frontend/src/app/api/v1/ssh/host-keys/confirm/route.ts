@@ -34,7 +34,7 @@ async function handlePost(req: Request) {
     const rawHost = typeof body?.host === "string" ? body.host.trim().toLowerCase() : ""
     const fingerprint = typeof body?.fingerprint === "string" ? body.fingerprint.trim() : ""
     const i = rawHost.lastIndexOf(":")
-    const port = i > 0 ? Number(rawHost.slice(i + 1)) : NaN
+    const port = i > 0 ? Number(rawHost.slice(i + 1)) : Number.NaN
 
     if (!rawHost || /[/\s]/.test(rawHost) || !Number.isInteger(port) || port < 1 || port > 65535 || !FINGERPRINT.test(fingerprint)) {
       return NextResponse.json({ error: "Expected host as host:port and a SHA256 fingerprint" }, { status: 400 })

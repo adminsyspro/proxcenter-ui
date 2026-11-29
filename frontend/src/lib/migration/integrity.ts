@@ -118,7 +118,7 @@ export interface RegionHash {
 export function parseRegionHashes(output: string): Map<number, RegionHash> {
   const out = new Map<number, RegionHash>()
   for (const line of (output || "").split("\n")) {
-    const m = /^R(\d+)\s+(\S+)(?:\s+(.*))?$/.exec(line.trim())
+    const m = /^R(\d+)\s+(\S+)(?:\s(.*))?$/.exec(line.trim())
     if (!m) continue
     const index = Number(m[1])
     if (m[2] === "ERR") out.set(index, { error: (m[3] || "unknown error").trim() })
@@ -175,7 +175,11 @@ export function parseQemuImgCheck(output: string): QemuImgCheckReport {
     try { json = JSON.parse(text.slice(start, end + 1)) } catch { json = {} }
   }
   const num = (k: string) => (typeof json[k] === "number" ? (json[k] as number) : 0)
-  const message = text.replace(/QEMU_IMG_CHECK_RC=\d+/, "").replace(/\{[\s\S]*\}/, "").trim().slice(0, 300)
+  // Everything but the JSON report: its first "{" to its last "}" are cut.
+  const rest = text.replace(/QEMU_IMG_CHECK_RC=\d+/, "")
+  const open = rest.indexOf("{")
+  const close = rest.lastIndexOf("}")
+  const message = (open >= 0 && close > open ? rest.slice(0, open) + rest.slice(close + 1) : rest).trim().slice(0, 300)
   return { rc, corruptions: num("corruptions"), leaks: num("leaks"), checkErrors: num("check-errors"), message }
 }
 

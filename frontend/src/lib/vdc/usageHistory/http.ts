@@ -18,6 +18,7 @@ import {
   type UsageSampleRow,
 } from './aggregate'
 import { loadVdcUsageHistorySettings } from './settings'
+import { stripLeading, stripTrailing } from '@/utils/string'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -112,7 +113,7 @@ export interface UsageHistoryPayload {
 }
 
 function csvFileName(name: string, q: UsageHistoryQuery): string {
-  const safe = name.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'vdc'
+  const safe = stripLeading(stripTrailing(name.replace(/[^A-Za-z0-9._-]+/g, '_'), '_'), '_') || 'vdc'
   const day = (d: Date) => d.toISOString().slice(0, 10)
 
   return `${safe}-usage-${q.bucket}-${day(q.from)}-${day(q.to)}.csv`

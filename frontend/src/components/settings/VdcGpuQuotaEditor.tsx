@@ -101,7 +101,7 @@ const noCuda = (l: { kind: Kind; profileName: string }) =>
   l.kind === 'vgpu' && parseProfile(l.profileName) !== null && !isComputeProfile(l.profileName)
 
 // "GA102GL [RTX A5000]" -> "RTX A5000": the marketing name when the PCI name carries one.
-const shortModel = (name: string) => /\[([^\]]+)\]/.exec(name)?.[1] ?? name
+const shortModel = (name: string) => /\[([^[\]]+)\]/.exec(name)?.[1] ?? name
 
 type Props = {
   /** Null while the vDC is being created: there is nothing to read yet. */

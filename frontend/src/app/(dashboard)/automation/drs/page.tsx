@@ -2316,7 +2316,7 @@ return next
                     ) : ''} arrow placement="right">
                       <Stack alignItems="center" spacing={0.5} sx={{ cursor: 'help' }}>
                         <Box sx={{ position: 'relative', width: 80, height: 80, flexShrink: 0 }}>
-                          <svg viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
+                          <svg aria-hidden="true" viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
                             <circle cx="18" cy="18" r="14" fill="none" stroke={theme.palette.divider} strokeWidth="2.5" opacity={0.3} />
                             <circle cx="18" cy="18" r="14" fill="none" stroke={scoreColor} strokeWidth="2.5"
                               strokeDasharray={`${dashLen} ${circumference}`} strokeLinecap="round"

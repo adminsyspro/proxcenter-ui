@@ -249,7 +249,7 @@ export interface SudoCheck {
 }
 
 function versionTooOld(version: string): boolean {
-  const m = /(\d+)\.(\d+)\.(\d+)/.exec(version)
+  const m = /(?<!\d)(\d+)\.(\d+)\.(\d+)/.exec(version)
 
   if (!m) return false
   const v = [Number(m[1]), Number(m[2]), Number(m[3])]
@@ -323,7 +323,9 @@ function tokenize(s: string): Token[] {
     quoted = false
   }
 
-  for (let i = 0; i < s.length; i++) {
+  let i = 0
+
+  while (i < s.length) {
     const c = s[i]
 
     if (c === "'") {
@@ -336,9 +338,10 @@ function tokenize(s: string): Token[] {
       i = end
     } else if (c === '"') {
       i++
-      for (; i < s.length && s[i] !== '"'; i++) {
+      while (i < s.length && s[i] !== '"') {
         if (s[i] === '\\' && i + 1 < s.length && '"\\$`'.includes(s[i + 1])) i++
         cur += s[i]
+        i++
       }
       inWord = true
       quoted = true
@@ -378,6 +381,7 @@ function tokenize(s: string): Token[] {
       cur += c
       inWord = true
     }
+    i++
   }
 
   flush()
@@ -390,22 +394,26 @@ export function sudoSegments(cmd: string): string[][] {
   const out: string[][] = []
   const tokens = tokenize(cmd)
 
-  for (let i = 0; i < tokens.length; i++) {
+  let i = 0
+
+  while (i < tokens.length) {
     const t = tokens[i]
 
+    i++
     if (t.op) continue
     if (t.quoted && t.text.includes('sudo -n ')) {
       out.push(...sudoSegments(t.text))
       continue
     }
-    if (t.text !== 'sudo' || tokens[i + 1]?.op !== false || tokens[i + 1]?.text !== '-n') continue
+    // i is already past `sudo`: tokens[i] is its first argument.
+    if (t.text !== 'sudo' || tokens[i]?.op !== false || tokens[i]?.text !== '-n') continue
 
     const argv: string[] = []
-    let j = i + 2
+    let j = i + 1
 
     for (; j < tokens.length && !tokens[j].op; j++) argv.push(tokens[j].text)
     out.push(argv)
-    i = j - 1
+    i = j
   }
 
   return out

@@ -23,6 +23,7 @@ import { prisma } from '@/lib/db/prisma'
 import { pveFetch } from '@/lib/proxmox/client'
 
 import type { GuestRestoreTarget } from './types'
+import { beforeFirst } from '@/utils/string'
 
 export const SSH_HOST_NOT_GUEST_MESSAGE = "SSH host must be one of the guest's addresses"
 
@@ -108,7 +109,7 @@ function expandIpv6(ip: string): string {
 
 /** Comparable form of an address: trimmed, no brackets or zone, IPv6 expanded. Null when it is not an IP. */
 export function canonicalIp(value: string): string | null {
-  const v = value.trim().replace(/^\[|\]$/g, '').replace(/%.*$/, '').toLowerCase()
+  const v = beforeFirst(value.trim().replace(/^\[|\]$/g, ''), '%').toLowerCase()
   const kind = isIP(v)
   if (kind === 4) return v
   if (kind === 6) {

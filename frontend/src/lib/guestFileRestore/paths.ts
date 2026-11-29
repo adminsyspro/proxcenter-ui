@@ -4,20 +4,14 @@
 // lands inside the guest, for both OS families, and the names tried when the
 // target already exists. No I/O here, everything is unit-tested.
 
+import { stripTrailing } from '@/utils/string'
+
 import type { GuestOs, GuestRestoreDestination } from './types'
 
 export const PXAR_SUFFIX = '.pxar.didx'
 export const IMG_SUFFIX = '.img.fidx'
 
-/**
- * Drop every trailing character found in `chars` (a loop rather than a
- * `/x+$/` regex, which backtracks quadratically on long runs).
- */
-export function stripTrailing(s: string, chars: string): string {
-  let end = s.length
-  while (end > 0 && chars.includes(s[end - 1])) end--
-  return s.slice(0, end)
-}
+export { stripTrailing }
 
 /** `~` or `~/...`: a folder under the home of the account that writes (linux). */
 export function isHomePath(p: string): boolean {

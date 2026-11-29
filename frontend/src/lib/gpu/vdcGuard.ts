@@ -207,13 +207,19 @@ export async function cloneContingentCheck(
   }
 }
 
+/** A line break (`.` in a non-dotAll regex stops at one). */
+const LINE_BREAK = /[\n\r\u2028\u2029]/
+
 /** The main section of a backed-up VM config (PVE answers it as text), up to its first snapshot or pending section. */
 export function parseArchiveConfig(text: string): Record<string, string> {
   const out: Record<string, string> = {}
   for (const line of text.split('\n')) {
     if (line.startsWith('[')) break
-    const m = /^([a-z][a-z0-9_-]*):\s*(.*)$/i.exec(line.trim())
-    if (m) out[m[1]] = m[2]
+    // Same as `^key:\s*(.*)$`: blanks (line breaks included) after the colon
+    // are skipped, and a value that still holds a line break is not one.
+    const m = /^([a-z][a-z0-9_-]*):([\s\S]*)$/i.exec(line.trim())
+    const value = m?.[2].trimStart()
+    if (m && value !== undefined && !LINE_BREAK.test(value)) out[m[1]] = value
   }
   return out
 }

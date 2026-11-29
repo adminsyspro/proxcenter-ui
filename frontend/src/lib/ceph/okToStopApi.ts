@@ -16,7 +16,7 @@ import type { OkToStopResult } from "./okToStop"
    without a boolean `safe` is "no verdict", never a safe one. Never throws.
 */
 
-const PG_COUNT = /(\d+)\s+PGs?\b/i
+const PG_COUNT = /(?<!\d)(\d+)\s+PGs?\b/i
 
 /**
  * Ask PVE, through `viaNode` (an online node of the cluster), whether stopping

@@ -47,7 +47,7 @@ const UNIT: Record<string, number> = { B: 1, KB: 1024, MB, GB: 1024 * MB }
  */
 export function parseTransferSpeed(speed: string | null | undefined): number | null {
   if (!speed || /zero/i.test(speed)) return null
-  const m = /([\d.]+)\s*(B|KB|MB|GB)\/s/i.exec(speed)
+  const m = /(?<![\d.])([\d.]+)\s*(B|KB|MB|GB)\/s/i.exec(speed)
   if (!m) return null
   const n = Number(m[1]) * UNIT[m[2].toUpperCase()]
   return Number.isFinite(n) && n >= 0 ? n : null

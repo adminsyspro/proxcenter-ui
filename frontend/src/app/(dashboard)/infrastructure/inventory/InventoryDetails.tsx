@@ -3280,7 +3280,7 @@ return vm?.isCluster ?? false
                 }}
               >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                  <svg 
+                  <svg aria-hidden="true"
                     width={48} 
                     height={37} 
                     viewBox="0 0 220 170" 

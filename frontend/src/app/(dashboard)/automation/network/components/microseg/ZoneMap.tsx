@@ -349,7 +349,7 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
   const unzonedIps = useMemo(() => new Set((input.unzoned ?? []).flatMap(m => m.ips.map(bareIp))), [input.unzoned])
   const externals = useMemo(() => externalSources(filteredEdges, input.suggestions, unzonedIps), [filteredEdges, input.suggestions, unzonedIps])
   // Where the volume read starts: a flow last refused before it shows none of that volume.
-  const volumeSince = useMemo(() => { const at = volume ? Date.parse(volume.from) : NaN; return Number.isFinite(at) ? at : undefined }, [volume])
+  const volumeSince = useMemo(() => { const at = volume ? Date.parse(volume.from) : Number.NaN; return Number.isFinite(at) ? at : undefined }, [volume])
   const sankeyVolume = useMemo(() => (volume?.covered ? { rows: volume.buckets, zoneName, since: volumeSince } : null), [volume, zoneName, volumeSince])
   // The sFlow volume of the edges between zones over the period of the map: the totals already read, no request per edge.
   // The guest a node of the map stands for: its VMID in its cluster (the last part of its id is the guest's key).

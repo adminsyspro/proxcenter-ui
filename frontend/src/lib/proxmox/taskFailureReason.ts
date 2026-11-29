@@ -10,8 +10,8 @@
 export const TASK_FAILURE_REASON_MAX = 300
 
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}\s+/
-const TASK_ERROR = /^TASK ERROR:\s*(.+)$/
-const ERROR_PREFIX = /(?:^|\s)ERROR:\s*(.+)$/
+const TASK_ERROR = /^TASK ERROR:\s*(\S.*)$/
+const ERROR_PREFIX = /(?:^|\s)ERROR:\s*(\S.*)$/
 const LOOSE_ERROR = /\b(?:error|failed|failure)\b/i
 // "migration aborted (duration 00:00:02): <reason>" carries the reason after the colon.
 const ABORTED_WITH_DURATION = /^migration aborted \(duration [^)]*\):\s*/i
@@ -30,7 +30,7 @@ const NOISE = [
   /^TASK (?:OK|WARNINGS)/,
   /^aborting phase \d/i,
   /\b0 errors?\b/i,
-  /\d+(?:\.\d+)?\s*%/,
+  /(?<!\d)\d+(?:\.\d+)?\s*%/,
   /\btransferred\b/i,
   /^WARN(?:ING)?:/i,
 ]

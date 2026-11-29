@@ -265,6 +265,11 @@ describe('archiveGpuConfig', () => {
     expect(m.pveFetch).toHaveBeenCalledWith({ id: 'c1' }, '/nodes/n%201/vzdump/extractconfig?volume=pbs%3Abackup%2Fvm%2F111%2F2026-11-02T08%3A00%3A00Z')
   })
 
+  it('skips the blanks and line breaks after the colon, and drops a value broken by one', async () => {
+    m.pveFetch.mockResolvedValue('hostpci0:\r0000:01:00.0\nhostpci1:  0000:02:00.0\nhostpci2: 0000:03\r:00.0\n')
+    expect(await archiveGpuConfig({ id: 'c1' }, 'n1', 'a')).toEqual({ hostpci0: '0000:01:00.0', hostpci1: '0000:02:00.0' })
+  })
+
   it('null when the config cannot be read', async () => {
     m.pveFetch.mockRejectedValue(new Error('PVE 500'))
     expect(await archiveGpuConfig({}, 'n1', 'a')).toBeNull()

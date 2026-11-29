@@ -47,6 +47,9 @@ export function TagChip({ tag, connId }: { tag: string; connId?: string }) {
 const CPU_WARNING_THRESHOLD = 95
 const RAM_WARNING_THRESHOLD = 95
 
+// Colour of the state icon in the tooltip header, from the theme palette
+const TOOLTIP_STATE_COLOR: Record<string, string> = { running: 'success.main', paused: 'warning.main' }
+
 // Calcule le pourcentage de RAM utilisée
 function getMemPct(mem?: number, maxmem?: number): number {
   if (!mem || !maxmem || maxmem === 0) return 0
@@ -192,13 +195,14 @@ export const VmItem = React.memo(function VmItem(props: VmItemProps) {
     const cpuPct = getCpuPct(cpu)
     const memPct = getMemPct(mem, maxmem)
     const statusColor = status === 'running' ? '#4caf50' : status === 'paused' ? '#ff9800' : '#9e9e9e'
-    const headerColor = status === 'running' ? '#3b82f6' : status === 'paused' ? '#f59e0b' : '#6b7280'
+    // Header in the colours of the theme; the icon carries the state
+    const headerColor = TOOLTIP_STATE_COLOR[status ?? ''] ?? 'text.disabled'
 
     const tooltipContent = (
       <Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.75, bgcolor: headerColor }}>
-          <i className={vmType === 'lxc' ? 'ri-instance-fill' : 'ri-computer-fill'} style={{ fontSize: 14, color: '#fff' }} />
-          <Typography variant="caption" sx={{ fontWeight: 600, fontSize: 12, color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.75, bgcolor: 'action.hover', borderBottom: 1, borderColor: 'divider' }}>
+          <Box component='i' className={vmType === 'lxc' ? 'ri-instance-fill' : 'ri-computer-fill'} sx={{ fontSize: 14, color: headerColor }} />
+          <Typography variant="caption" sx={{ fontWeight: 600, fontSize: 12, color: 'text.primary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {vmType === 'lxc' ? 'CT' : 'VM'} {vmid} - {name}
           </Typography>
         </Box>

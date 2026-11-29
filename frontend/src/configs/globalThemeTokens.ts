@@ -43,18 +43,18 @@ const globalThemeTokens: Record<string, ThemeTokens> = {
   glassmorphism: {
     panelGap: 16,
     dark: {
-      bg: '#0b0e1c',
-      paper: 'rgba(28, 32, 56, 0.55)',
-      paperSolid: '#171b31',
+      bg: '#0e0f15',
+      paper: 'rgba(30, 32, 42, 0.55)',
+      paperSolid: '#1a1b23',
       paperAlt: 'rgba(255, 255, 255, 0.04)',
-      raised: '#262b48',
-      textChannel: '232 236 248',
+      raised: '#2a2c37',
+      textChannel: '234 235 242',
       divider: 'rgba(255, 255, 255, 0.1)'
     },
     light: {
-      bg: '#e9eef7',
+      bg: '#eef0f4',
       paper: 'rgba(255, 255, 255, 0.55)',
-      paperSolid: '#f3f6fb',
+      paperSolid: '#f6f7f9',
       paperAlt: 'rgba(255, 255, 255, 0.45)',
       raised: '#ffffff',
       textChannel: '26 32 54',
@@ -190,22 +190,23 @@ const globalThemeTokens: Record<string, ThemeTokens> = {
       info: '#2563eb'
     }
   },
+  // Proxmox VE: the Crisp theme in light, the Proxmox Dark theme in dark
   proxmoxClassic: {
     dark: {
-      bg: '#1e2a38',
-      paper: '#2a3a4a',
-      paperAlt: '#2f4050',
-      raised: '#3d5166',
-      textChannel: '224 230 236',
-      divider: '#4a6785'
+      bg: '#1b1b1b',
+      paper: '#262626',
+      paperAlt: '#2f2f2f',
+      raised: '#3a3a3a',
+      textChannel: '242 242 242',
+      divider: '#454545'
     },
     light: {
-      bg: '#f5f5f5',
+      bg: '#f0f0f0',
       paper: '#ffffff',
-      paperAlt: '#f0f0f0',
+      paperAlt: '#f5f5f5',
       raised: '#ffffff',
-      textChannel: '51 51 51',
-      divider: '#d0d0d0'
+      textChannel: '64 64 64',
+      divider: '#cfcfcf'
     }
   },
   highContrast: {

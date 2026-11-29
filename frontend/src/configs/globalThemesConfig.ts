@@ -348,7 +348,7 @@ const globalThemesConfig: GlobalTheme[] = [
     },
     styles: {
       card: {
-        borderRadius: 6,
+        borderRadius: 4,
         boxShadow: '0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.24)',
         backdropFilter: 'none',
         background: 'var(--mui-palette-background-paper)',
@@ -526,46 +526,28 @@ const globalThemesConfig: GlobalTheme[] = [
     category: 'standard',
     tagKeys: ['themes.tags.official', 'themes.tags.familiar'],
     preview: {
-      cardBg: 'linear-gradient(135deg, #354759 0%, #2c3e50 100%)',
+      cardBg: 'linear-gradient(135deg, #2f2f2f 0%, #1b1b1b 100%)',
       accent: '#e57000'
     },
     styles: {
       card: {
-        borderRadius: 3,
+        borderRadius: 2,
         boxShadow: 'none',
         backdropFilter: 'none',
         background: 'var(--mui-palette-background-paper)',
         border: '1px solid var(--mui-palette-divider)'
       },
       button: {
-        borderRadius: 3,
+        borderRadius: 2,
         textTransform: 'none',
         fontWeight: 500,
         boxShadow: 'none'
       },
       input: {
-        borderRadius: 3
+        borderRadius: 2
       },
       density: 'compact',
       transitions: 'subtle'
-    },
-    cssOverrides: {
-      dark: {
-        '--proxmox-header-bg': '#1a252f',
-        '--proxmox-sidebar-bg': '#2c3e50',
-        '--proxmox-card-bg': '#354759',
-        '--proxmox-border': '#4a6785',
-        '--proxmox-accent': '#e57000',
-        '--proxmox-tab-active': '#e57000'
-      },
-      light: {
-        '--proxmox-header-bg': '#4a6785',
-        '--proxmox-sidebar-bg': '#f5f5f5',
-        '--proxmox-card-bg': '#ffffff',
-        '--proxmox-border': '#d0d0d0',
-        '--proxmox-accent': '#e57000',
-        '--proxmox-tab-active': '#e57000'
-      }
     }
   },
 

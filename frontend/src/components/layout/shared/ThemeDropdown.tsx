@@ -17,6 +17,8 @@ import Divider from '@mui/material/Divider'
 
 // Config Imports
 import primaryColorConfig from '@configs/primaryColorConfig'
+import { getGlobalTheme } from '@configs/globalThemesConfig'
+import { readableOn } from '@/lib/theme/globalThemePalette'
 
 // Hook Imports
 import { useSettings } from '@core/hooks/useSettings'
@@ -132,6 +134,15 @@ const ThemeDropdown = () => {
   // Trouver le thème actuel
   const currentTheme = primaryColorConfig.find(c => c.main === settings.primaryColor) || primaryColorConfig[0]
 
+  // The accent of the active global theme, offered as a colour the user may pick
+  const globalTheme = getGlobalTheme(settings.globalTheme)
+  const themeAccent = globalTheme.preview.accent
+
+  const offerThemeColor =
+    globalTheme.id !== 'default' && !primaryColorConfig.some(c => c.main.toLowerCase() === themeAccent.toLowerCase())
+
+  const themeColorSelected = settings.primaryColor?.toLowerCase() === themeAccent.toLowerCase()
+
   return (
     <>
       <Tooltip
@@ -219,6 +230,48 @@ const ThemeDropdown = () => {
                         Couleur
                       </Typography>
                       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 1 }}>
+                        {offerThemeColor && (
+                          <Box
+                            onClick={() => handleColorSwitch(themeAccent)}
+                            sx={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 1.5,
+                              p: 1,
+                              borderRadius: 1,
+                              cursor: 'pointer',
+                              border: '2px solid',
+                              borderColor: themeColorSelected ? themeAccent : 'transparent',
+                              bgcolor: themeColorSelected ? `${themeAccent}18` : 'transparent',
+                              '&:hover': { bgcolor: `${themeAccent}12` },
+                              transition: 'all 0.2s ease'
+                            }}
+                          >
+                            <Box
+                              sx={{
+                                width: 28,
+                                height: 28,
+                                borderRadius: '50%',
+                                bgcolor: themeAccent,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                boxShadow: themeColorSelected ? `0 0 0 3px ${themeAccent}40` : 'none'
+                              }}
+                            >
+                              <i className='ri-palette-line' style={{ fontSize: 14, color: readableOn(themeAccent) }} />
+                            </Box>
+                            <Typography
+                              variant='body2'
+                              sx={{ fontWeight: themeColorSelected ? 700 : 500, color: themeColorSelected ? themeAccent : 'text.primary' }}
+                            >
+                              {t('themeColor')} · {globalTheme.name}
+                            </Typography>
+                            {themeColorSelected && (
+                              <i className='ri-check-line' style={{ marginLeft: 'auto', color: themeAccent }} />
+                            )}
+                          </Box>
+                        )}
                         {primaryColorConfig.map((color) => {
                           const isSelected = settings.primaryColor === color.main
                           const themeInfo = themeNames[color.name] || { name: color.name, icon: 'ri-palette-fill' }

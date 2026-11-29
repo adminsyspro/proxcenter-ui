@@ -96,15 +96,24 @@ const SHIPPED_DARK = { paper: '#1e1e2d', bg: '#151521', textChannel: '231 227 25
 /**
  * Colours of a surface that stays dark in both modes (the taskbar): the dark
  * variant of the active theme, or the shipped dark palette for ProxCenter.
+ * On a theme with translucent surfaces (glass) the bar is a dark glass: the
+ * outer surface is translucent and blurred, the panels inside it transparent,
+ * so the layers do not stack into an opaque band.
  */
 export const alwaysDarkSurface = (tokens: ThemeTokens | undefined) => {
   const dark = tokens?.dark
-  const paper = dark?.paperSolid ?? dark?.paper ?? SHIPPED_DARK.paper
+  const solid = dark?.paperSolid ?? dark?.paper ?? SHIPPED_DARK.paper
   const textChannel = dark?.textChannel ?? SHIPPED_DARK.textChannel
+  const translucent = Boolean(dark?.paperSolid)
 
   return {
-    paper,
-    bg: dark?.bg ?? SHIPPED_DARK.bg,
+    /** Opaque colours, for the palette of the components inside the bar. */
+    solid,
+    solidBg: dark?.bg ?? SHIPPED_DARK.bg,
+    paper: translucent ? `rgb(${colorChannel(solid)} / 0.62)` : solid,
+    panel: translucent ? 'transparent' : solid,
+    bg: translucent ? 'rgb(0 0 0 / 0.16)' : (dark?.bg ?? SHIPPED_DARK.bg),
+    backdrop: translucent ? 'blur(16px) saturate(160%)' : undefined,
     line: dark ? rgba(textChannel, 0.1) : '#2a2a3c',
     ink: (opacity: number) => rgba(textChannel, opacity)
   }

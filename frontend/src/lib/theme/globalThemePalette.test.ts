@@ -101,13 +101,21 @@ describe('alwaysDarkSurface', () => {
     expect(bar.bg).toBe('#151521')
     expect(bar.line).toBe('#2a2a3c')
     expect(bar.ink(0.9)).toBe('rgba(231, 227, 252, 0.9)')
+    expect(bar.solid).toBe('#1e1e2d')
+    expect(bar.solidBg).toBe('#151521')
+    expect(bar.panel).toBe('#1e1e2d')
+    expect(bar.backdrop).toBeUndefined()
   })
 
   it('follows the dark variant of a theme, opaque even for glass', () => {
     const glass = alwaysDarkSurface(globalThemeTokens.glassmorphism)
     const nord = alwaysDarkSurface(globalThemeTokens.nord)
 
-    expect(glass.paper).toBe(globalThemeTokens.glassmorphism.dark.paperSolid)
+    expect(glass.solid).toBe(globalThemeTokens.glassmorphism.dark.paperSolid)
+    expect(glass.paper).toBe('rgb(26 27 35 / 0.62)')
+    expect(glass.panel).toBe('transparent')
+    expect(glass.backdrop).toMatch(/^blur\(/)
+    expect(nord.panel).toBe('#3b4252')
     expect(nord.paper).toBe('#3b4252')
     expect(nord.bg).toBe('#2e3440')
     expect(nord.line).toBe('rgba(236, 239, 244, 0.1)')

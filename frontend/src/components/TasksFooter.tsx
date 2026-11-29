@@ -24,6 +24,7 @@ import {
   ThemeProvider,
   useTheme
 } from '@mui/material'
+import type { ThemeOptions } from '@mui/material/styles'
 import { DataGrid, GridColDef } from '@mui/x-data-grid'
 
 import { useTaskEvents } from '@/hooks/useTaskEvents'
@@ -704,10 +705,12 @@ export default function TasksFooter({
   const darkTaskbarTheme = useMemo(() => createTheme({
     palette: {
       mode: 'dark',
-      background: { paper: bar.paper, default: bar.bg },
+      background: { paper: bar.solid, default: bar.solidBg },
       text: { primary: bar.ink(0.9), secondary: bar.ink(0.7) },
       divider: bar.ink(0.12),
-    },
+      // The data grid paints its rows from this colour: transparent on a glass bar
+      ...(bar.backdrop && { DataGrid: { bg: 'transparent' } }),
+    } as ThemeOptions['palette'],
     typography: theme.typography,
   }), [theme.typography, bar])
 
@@ -954,6 +957,7 @@ export default function TasksFooter({
           borderRadius: 0,
           borderTop: `1px solid ${bar.line}`,
           bgcolor: bar.paper,
+          backdropFilter: bar.backdrop,
           backgroundImage: 'none',
           color: bar.ink(0.9),
           colorScheme: 'dark',
@@ -1201,7 +1205,7 @@ export default function TasksFooter({
         <Collapse in={expanded}>
           {/* ProxCenter tasks tab */}
           {activeTab === 'proxcenter' && (
-            <Box sx={{ height: panelHeight, overflow: 'auto', bgcolor: bar.paper }}>
+            <Box sx={{ height: panelHeight, overflow: 'auto', bgcolor: bar.panel }}>
               {mergedPcTasks.length === 0 ? (
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', opacity: 0.4 }}>
                   <Typography variant="body2">No ProxCenter tasks</Typography>
@@ -1313,7 +1317,7 @@ export default function TasksFooter({
             </Box>
           )}
           {/* Proxmox tasks tab */}
-          <Box sx={{ height: panelHeight, display: activeTab === 'proxmox' ? 'block' : 'none', bgcolor: bar.paper }}>
+          <Box sx={{ height: panelHeight, display: activeTab === 'proxmox' ? 'block' : 'none', bgcolor: bar.panel }}>
             {loading ? (
               <Box sx={{ p: 2 }}>
                 {[...new Array(5)].map((_, i) => (
@@ -1338,7 +1342,7 @@ return ''
                 sx={{
                   border: 'none',
                   '--DataGrid-rowBorderColor': bar.ink(0.08),
-                  '--DataGrid-containerBackground': bar.paper,
+                  '--DataGrid-containerBackground': bar.panel,
                   '& .MuiDataGrid-columnHeaders': {
                     bgcolor: bar.bg,
                     borderBottom: `1px solid ${bar.ink(0.08)}`,

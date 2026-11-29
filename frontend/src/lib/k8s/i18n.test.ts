@@ -91,3 +91,16 @@ describe('kubernetes registries i18n parity', () => {
     })
   }
 })
+
+describe('kubernetes helm i18n parity', () => {
+  const keys = leaves((en as any).kubernetes.helm, 'kubernetes.helm')
+  it('has the helm messages', () => {
+    expect(keys.length).toBeGreaterThan(60)
+  })
+  for (const [name, messages] of [['fr', fr], ['de', de], ['zh-CN', zh], ['es', es], ['ko', ko]] as const) {
+    it(`${name} has every helm message, without em-dash`, () => {
+      expect(leaves((messages as any).kubernetes.helm, 'kubernetes.helm').sort()).toEqual([...keys].sort())
+      for (const key of keys) expect(get(messages, key)).not.toContain(String.fromCharCode(0x2014))
+    })
+  }
+})

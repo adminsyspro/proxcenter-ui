@@ -7,7 +7,8 @@ import {
 import { useTranslations } from 'next-intl'
 import type { KindDef } from '@/lib/k8s/resourceKinds'
 import type { ResourceListItem } from '@/lib/k8s/types'
-import { diffLines, normalizeForCompare, type DiffRow } from '@/lib/k8s/yamlDiff'
+import { diffLines, normalizeForCompare } from '@/lib/k8s/yamlDiff'
+import { DiffGrid } from './DiffGrid'
 
 const itemKey = (i: ResourceListItem) => `${i.namespace ?? ''}/${i.name}`
 
@@ -18,13 +19,6 @@ async function fetchYaml(clusterId: string, kind: string, item: ResourceListItem
   if (!res.ok) return null
   const body = await res.json().catch(() => null)
   return typeof body?.detail?.yaml === 'string' ? body.detail.yaml : null
-}
-
-const ROW_BG: Record<DiffRow['type'], { left?: string; right?: string }> = {
-  same: {},
-  changed: { left: 'rgba(33, 150, 243, 0.14)', right: 'rgba(33, 150, 243, 0.14)' },
-  removed: { left: 'rgba(244, 67, 54, 0.14)' },
-  added: { right: 'rgba(76, 175, 80, 0.16)' },
 }
 
 /** Side-by-side YAML of two resources of the same kind, without the fields Kubernetes manages. */
@@ -64,12 +58,6 @@ export function CompareDialog({
   if (diff && onlyChanges) rows = diff.rows.filter(r => r.type !== 'same')
   const label = (i: ResourceListItem) => (i.namespace ? `${i.namespace} / ${i.name}` : i.name)
 
-  const cell = (text: string | undefined, bg: string | undefined) => (
-    <Box sx={{ px: 1, bgcolor: bg, whiteSpace: 'pre', minHeight: '1.4em', overflow: 'hidden', textOverflow: 'ellipsis' }} title={text}>
-      {text ?? ''}
-    </Box>
-  )
-
   return (
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth>
       <DialogTitle>{t('title', { name: base.name })}</DialogTitle>
@@ -96,22 +84,7 @@ export function CompareDialog({
               {diff.changes === 0 ? t('identical') : t('changes', { count: diff.changes })}
               {diff.truncated ? ` ${t('truncated')}` : ''}
             </Typography>
-            <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, maxHeight: '60vh', overflow: 'auto' }}>
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', position: 'sticky', top: 0, bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'divider', zIndex: 1 }}>
-                <Typography variant="caption" sx={{ px: 1, py: 0.5, fontWeight: 600 }} noWrap>{label(base)}</Typography>
-                <Typography variant="caption" sx={{ px: 1, py: 0.5, fontWeight: 600, borderLeft: '1px solid', borderColor: 'divider' }} noWrap>
-                  {label(others.find(o => itemKey(o) === otherKey) ?? base)}
-                </Typography>
-              </Box>
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', fontFamily: 'monospace', fontSize: '0.78rem', lineHeight: 1.4 }}>
-                {rows.map((r, idx) => (
-                  <Box key={idx} sx={{ display: 'contents' }}>
-                    {cell(r.left, ROW_BG[r.type].left)}
-                    <Box sx={{ borderLeft: '1px solid', borderColor: 'divider' }}>{cell(r.right, ROW_BG[r.type].right)}</Box>
-                  </Box>
-                ))}
-              </Box>
-            </Box>
+            <DiffGrid rows={rows} leftLabel={label(base)} rightLabel={label(others.find(o => itemKey(o) === otherKey) ?? base)} />
           </>
         )}
       </DialogContent>

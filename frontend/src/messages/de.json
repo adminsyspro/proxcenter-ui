@@ -16954,6 +16954,97 @@
         "cancel": "Abbrechen",
         "write": "Secret schreiben"
       }
+    },
+    "helm": {
+      "title": "Helm",
+      "search": "Release oder Chart suchen",
+      "truncated": "Nur die ersten 500 Release-Secrets wurden gelesen: einige Releases können fehlen.",
+      "empty": "Keine Helm-Release in diesem Cluster.",
+      "pending": "Wird gelesen…",
+      "open": "Öffnen",
+      "close": "Schließen",
+      "appVersion": "App {version}",
+      "revision": "Revision",
+      "revisionOption": "Revision {revision} ({status})",
+      "revisionShort": "Revision {revision}",
+      "masked": "Werte, die Geheimnisse sein können, sind als [redacted:…] maskiert; derselbe Wert zeigt immer dieselbe Maske.",
+      "manifestHidden": "Das Manifest konnte nicht gelesen werden und wird daher nicht angezeigt.",
+      "hooks": "Hooks: {list}",
+      "col": {
+        "name": "Release",
+        "namespace": "Namespace",
+        "chart": "Chart",
+        "appVersion": "App-Version",
+        "revision": "Revision",
+        "status": "Status",
+        "updated": "Aktualisiert",
+        "chartVersion": "Chart-Version",
+        "description": "Beschreibung"
+      },
+      "status": {
+        "deployed": "Bereitgestellt",
+        "failed": "Fehlgeschlagen",
+        "superseded": "Ersetzt",
+        "uninstalled": "Deinstalliert",
+        "uninstalling": "Wird deinstalliert",
+        "pending-install": "Wird installiert",
+        "pending-upgrade": "Wird aktualisiert",
+        "pending-rollback": "Wird zurückgesetzt",
+        "unknown": "Unbekannt"
+      },
+      "error": {
+        "forbidden": "Die Cluster-Anmeldedaten dürfen keine Secrets lesen.",
+        "not_found": "Release nicht gefunden.",
+        "auth_failed": "Der Cluster hat die Anmeldedaten abgelehnt.",
+        "unreachable": "Der Cluster ist nicht erreichbar.",
+        "config": "Die Cluster-Konfiguration ist ungültig."
+      },
+      "tab": {
+        "history": "Verlauf",
+        "values": "Werte",
+        "manifest": "Manifest",
+        "notes": "Hinweise",
+        "compare": "Vergleichen"
+      },
+      "values": {
+        "user": "Vom Benutzer",
+        "computed": "Berechnet"
+      },
+      "emptyAspect": {
+        "values": "Keine vom Benutzer gesetzten Werte.",
+        "manifest": "Leeres Manifest.",
+        "notes": "Keine Hinweise."
+      },
+      "compare": {
+        "from": "Von",
+        "to": "Nach",
+        "what": "Anzeigen",
+        "identical": "Identisch.",
+        "changes": "{count, plural, one {# Zeile unterscheidet sich.} other {# Zeilen unterscheiden sich.}}",
+        "truncated": "Nur die ersten Zeilen werden verglichen."
+      },
+      "rollback": {
+        "action": "Auf Revision {revision} zurücksetzen",
+        "title": "{name} auf Revision {revision} zurücksetzen",
+        "revisions": "Revisionen",
+        "fromTo": "{from} nach {to}",
+        "explain": "Helm wendet das Manifest dieser Revision als neue Revision erneut an und führt die Rollback-Hooks des Charts aus.",
+        "running": "Wird zurückgesetzt…",
+        "done": "Zurücksetzen abgeschlossen.",
+        "failed": "Zurücksetzen fehlgeschlagen",
+        "confirm": "Zurücksetzen"
+      },
+      "uninstall": {
+        "button": "Deinstallieren",
+        "title": "{name} deinstallieren",
+        "keepHistory": "Verlauf behalten",
+        "explain": "Helm löscht alle Ressourcen der Release und ihren Verlauf und führt die Lösch-Hooks des Charts aus.",
+        "explainKeep": "Helm löscht alle Ressourcen der Release und behält ihren Verlauf, als deinstalliert markiert.",
+        "running": "Wird deinstalliert…",
+        "done": "Release deinstalliert.",
+        "failed": "Deinstallation fehlgeschlagen",
+        "confirm": "Deinstallieren"
+      }
     }
   }
 }

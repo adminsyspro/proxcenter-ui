@@ -87,6 +87,19 @@ const REGISTRY = {
   },
 }
 
+const HELM_REVISION = {
+  type: "object",
+  properties: {
+    revision: { type: "integer" },
+    status: { type: "string", enum: ["deployed", "failed", "superseded", "uninstalled", "uninstalling", "pending-install", "pending-upgrade", "pending-rollback", "unknown"] },
+    chart: { type: "string" },
+    chartVersion: { type: "string" },
+    appVersion: { type: "string" },
+    description: { type: "string" },
+    updatedAt: { type: "string", format: "date-time" },
+  },
+}
+
 export const K8S_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
   K8sRegistryRequest: {
     type: "object",
@@ -115,6 +128,15 @@ export const K8S_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
       name: { type: "string", description: "Name of the secret" },
       serviceAccount: { type: "string", description: "Service account of the namespace to add the secret to (default for example)" },
     },
+  },
+  K8sHelmRollbackRequest: {
+    type: "object",
+    required: ["revision"],
+    properties: { revision: { type: "integer", minimum: 1, description: "The revision to roll back to" } },
+  },
+  K8sHelmUninstallRequest: {
+    type: "object",
+    properties: { keepHistory: { type: "boolean", default: false, description: "Keep the release history, marked uninstalled" } },
   },
   K8sClusterActionRequest: {
     type: "object",
@@ -366,6 +388,46 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
   K8sPullSecretResponse: {
     type: "object",
     properties: { created: { type: "boolean" }, serviceAccountUpdated: { type: "boolean" } },
+  },
+  K8sHelmReleasesResponse: {
+    type: "object",
+    properties: {
+      releases: { type: "array", items: { ...HELM_REVISION, properties: { ...HELM_REVISION.properties, namespace: { type: "string" }, name: { type: "string" }, revisions: { type: "integer" }, pending: { type: "boolean" } } } },
+      truncated: { type: "boolean" },
+    },
+  },
+  K8sHelmHistoryResponse: { type: "object", properties: { revisions: { type: "array", items: HELM_REVISION } } },
+  K8sHelmRevisionResponse: {
+    type: "object",
+    properties: {
+      ...HELM_REVISION.properties,
+      namespace: { type: "string" },
+      name: { type: "string" },
+      notes: { type: "string" },
+      values: { type: "string", description: "User-supplied values, YAML" },
+      computedValues: { type: "string", description: "Chart defaults merged with the user-supplied values, YAML" },
+      manifest: { type: "string", nullable: true, description: "Rendered manifest, YAML" },
+      hooks: {
+        type: "array",
+        items: { type: "object", properties: { name: { type: "string" }, kind: { type: "string" }, events: { type: "array", items: { type: "string" } } } },
+      },
+    },
+  },
+  K8sHelmOperationResponse: {
+    type: "object",
+    properties: {
+      id: { type: "string" },
+      kind: { type: "string", enum: ["rollback", "uninstall"] },
+      clusterId: { type: "string" },
+      namespace: { type: "string" },
+      release: { type: "string" },
+      revision: { type: "integer" },
+      keepHistory: { type: "boolean" },
+      status: { type: "string", enum: ["running", "succeeded", "failed"] },
+      error: { type: "string" },
+      startedAt: { type: "string", format: "date-time" },
+      finishedAt: { type: "string", format: "date-time" },
+    },
   },
   K8sRegisterResponse: {
     type: "object",

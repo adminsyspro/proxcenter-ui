@@ -17370,6 +17370,97 @@
         "cancel": "取消",
         "write": "写入密钥"
       }
+    },
+    "helm": {
+      "title": "Helm",
+      "search": "搜索 release 或 chart",
+      "truncated": "只读取了前 500 个 release 密钥：可能缺少部分 release。",
+      "empty": "此集群中没有 Helm release。",
+      "pending": "读取中…",
+      "open": "打开",
+      "close": "关闭",
+      "appVersion": "应用 {version}",
+      "revision": "修订版本",
+      "revisionOption": "修订版本 {revision}（{status}）",
+      "revisionShort": "修订版本 {revision}",
+      "masked": "可能是机密的值显示为 [redacted:…]；相同的值始终显示相同的掩码。",
+      "manifestHidden": "无法读取清单，因此不显示。",
+      "hooks": "钩子：{list}",
+      "col": {
+        "name": "Release",
+        "namespace": "命名空间",
+        "chart": "Chart",
+        "appVersion": "应用版本",
+        "revision": "修订版本",
+        "status": "状态",
+        "updated": "更新时间",
+        "chartVersion": "Chart 版本",
+        "description": "描述"
+      },
+      "status": {
+        "deployed": "已部署",
+        "failed": "失败",
+        "superseded": "已替代",
+        "uninstalled": "已卸载",
+        "uninstalling": "卸载中",
+        "pending-install": "安装中",
+        "pending-upgrade": "升级中",
+        "pending-rollback": "回滚中",
+        "unknown": "未知"
+      },
+      "error": {
+        "forbidden": "集群凭据无权读取密钥。",
+        "not_found": "未找到 release。",
+        "auth_failed": "集群拒绝了凭据。",
+        "unreachable": "无法连接集群。",
+        "config": "集群配置无效。"
+      },
+      "tab": {
+        "history": "历史",
+        "values": "值",
+        "manifest": "清单",
+        "notes": "说明",
+        "compare": "比较"
+      },
+      "values": {
+        "user": "用户提供",
+        "computed": "计算后"
+      },
+      "emptyAspect": {
+        "values": "没有用户提供的值。",
+        "manifest": "清单为空。",
+        "notes": "没有说明。"
+      },
+      "compare": {
+        "from": "从",
+        "to": "到",
+        "what": "显示",
+        "identical": "完全相同。",
+        "changes": "{count, plural, other {# 行不同。}}",
+        "truncated": "只比较前面的行。"
+      },
+      "rollback": {
+        "action": "回滚到修订版本 {revision}",
+        "title": "将 {name} 回滚到修订版本 {revision}",
+        "revisions": "修订版本",
+        "fromTo": "{from} 到 {to}",
+        "explain": "Helm 会将该修订版本的清单作为新修订版本重新应用，并运行 chart 的回滚钩子。",
+        "running": "正在回滚…",
+        "done": "回滚完成。",
+        "failed": "回滚失败",
+        "confirm": "回滚"
+      },
+      "uninstall": {
+        "button": "卸载",
+        "title": "卸载 {name}",
+        "keepHistory": "保留历史",
+        "explain": "Helm 会删除该 release 的所有资源及其历史，并运行 chart 的删除钩子。",
+        "explainKeep": "Helm 会删除该 release 的所有资源，并保留其历史，标记为已卸载。",
+        "running": "正在卸载…",
+        "done": "release 已卸载。",
+        "failed": "卸载失败",
+        "confirm": "卸载"
+      }
     }
   }
 }

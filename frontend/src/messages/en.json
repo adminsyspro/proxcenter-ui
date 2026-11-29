@@ -17383,6 +17383,97 @@
         "cancel": "Cancel",
         "write": "Write the secret"
       }
+    },
+    "helm": {
+      "title": "Helm",
+      "search": "Search a release or chart",
+      "truncated": "Only the first 500 release secrets were read: some releases may be missing.",
+      "empty": "No Helm release in this cluster.",
+      "pending": "Reading…",
+      "open": "Open",
+      "close": "Close",
+      "appVersion": "app {version}",
+      "revision": "Revision",
+      "revisionOption": "Revision {revision} ({status})",
+      "revisionShort": "Revision {revision}",
+      "masked": "Values that may be secrets are masked as [redacted:…]; the same value always shows the same mask.",
+      "manifestHidden": "The manifest could not be read, so it is not shown.",
+      "hooks": "Hooks: {list}",
+      "col": {
+        "name": "Release",
+        "namespace": "Namespace",
+        "chart": "Chart",
+        "appVersion": "App version",
+        "revision": "Revision",
+        "status": "Status",
+        "updated": "Updated",
+        "chartVersion": "Chart version",
+        "description": "Description"
+      },
+      "status": {
+        "deployed": "Deployed",
+        "failed": "Failed",
+        "superseded": "Superseded",
+        "uninstalled": "Uninstalled",
+        "uninstalling": "Uninstalling",
+        "pending-install": "Installing",
+        "pending-upgrade": "Upgrading",
+        "pending-rollback": "Rolling back",
+        "unknown": "Unknown"
+      },
+      "error": {
+        "forbidden": "The cluster credential may not read secrets.",
+        "not_found": "Release not found.",
+        "auth_failed": "The cluster refused the credential.",
+        "unreachable": "The cluster could not be reached.",
+        "config": "The cluster configuration is invalid."
+      },
+      "tab": {
+        "history": "History",
+        "values": "Values",
+        "manifest": "Manifest",
+        "notes": "Notes",
+        "compare": "Compare"
+      },
+      "values": {
+        "user": "User-supplied",
+        "computed": "Computed"
+      },
+      "emptyAspect": {
+        "values": "No user-supplied values.",
+        "manifest": "Empty manifest.",
+        "notes": "No notes."
+      },
+      "compare": {
+        "from": "From",
+        "to": "To",
+        "what": "Show",
+        "identical": "Identical.",
+        "changes": "{count, plural, one {# line differs.} other {# lines differ.}}",
+        "truncated": "Only the first lines are compared."
+      },
+      "rollback": {
+        "action": "Roll back to revision {revision}",
+        "title": "Roll {name} back to revision {revision}",
+        "revisions": "Revisions",
+        "fromTo": "{from} to {to}",
+        "explain": "Helm applies the manifest of that revision again as a new revision, and runs the chart's rollback hooks.",
+        "running": "Rolling back…",
+        "done": "Rollback done.",
+        "failed": "Rollback failed",
+        "confirm": "Roll back"
+      },
+      "uninstall": {
+        "button": "Uninstall",
+        "title": "Uninstall {name}",
+        "keepHistory": "Keep the history",
+        "explain": "Helm deletes every resource of the release and its history, and runs the chart's delete hooks.",
+        "explainKeep": "Helm deletes every resource of the release and keeps its history, marked uninstalled.",
+        "running": "Uninstalling…",
+        "done": "Release uninstalled.",
+        "failed": "Uninstall failed",
+        "confirm": "Uninstall"
+      }
     }
   }
 }

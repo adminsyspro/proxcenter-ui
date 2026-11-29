@@ -17370,6 +17370,97 @@
         "cancel": "Cancelar",
         "write": "Escribir el secreto"
       }
+    },
+    "helm": {
+      "title": "Helm",
+      "search": "Buscar una release o un chart",
+      "truncated": "Solo se leyeron los 500 primeros secretos de release: pueden faltar releases.",
+      "empty": "Ninguna release de Helm en este clúster.",
+      "pending": "Leyendo…",
+      "open": "Abrir",
+      "close": "Cerrar",
+      "appVersion": "app {version}",
+      "revision": "Revisión",
+      "revisionOption": "Revisión {revision} ({status})",
+      "revisionShort": "Revisión {revision}",
+      "masked": "Los valores que pueden ser secretos se ocultan como [redacted:…]; un mismo valor muestra siempre la misma máscara.",
+      "manifestHidden": "No se pudo leer el manifiesto, por eso no se muestra.",
+      "hooks": "Hooks: {list}",
+      "col": {
+        "name": "Release",
+        "namespace": "Namespace",
+        "chart": "Chart",
+        "appVersion": "Versión de la aplicación",
+        "revision": "Revisión",
+        "status": "Estado",
+        "updated": "Actualizada",
+        "chartVersion": "Versión del chart",
+        "description": "Descripción"
+      },
+      "status": {
+        "deployed": "Desplegada",
+        "failed": "Fallida",
+        "superseded": "Reemplazada",
+        "uninstalled": "Desinstalada",
+        "uninstalling": "Desinstalando",
+        "pending-install": "Instalando",
+        "pending-upgrade": "Actualizando",
+        "pending-rollback": "Revirtiendo",
+        "unknown": "Desconocido"
+      },
+      "error": {
+        "forbidden": "La credencial del clúster no puede leer secretos.",
+        "not_found": "Release no encontrada.",
+        "auth_failed": "El clúster rechazó la credencial.",
+        "unreachable": "No se pudo contactar con el clúster.",
+        "config": "La configuración del clúster no es válida."
+      },
+      "tab": {
+        "history": "Historial",
+        "values": "Valores",
+        "manifest": "Manifiesto",
+        "notes": "Notas",
+        "compare": "Comparar"
+      },
+      "values": {
+        "user": "Proporcionados",
+        "computed": "Calculados"
+      },
+      "emptyAspect": {
+        "values": "Ningún valor proporcionado.",
+        "manifest": "Manifiesto vacío.",
+        "notes": "Sin notas."
+      },
+      "compare": {
+        "from": "De",
+        "to": "A",
+        "what": "Mostrar",
+        "identical": "Idénticas.",
+        "changes": "{count, plural, one {# línea difiere.} other {# líneas difieren.}}",
+        "truncated": "Solo se comparan las primeras líneas."
+      },
+      "rollback": {
+        "action": "Volver a la revisión {revision}",
+        "title": "Volver {name} a la revisión {revision}",
+        "revisions": "Revisiones",
+        "fromTo": "{from} a {to}",
+        "explain": "Helm vuelve a aplicar el manifiesto de esa revisión como una nueva revisión y ejecuta los hooks de reversión del chart.",
+        "running": "Revirtiendo…",
+        "done": "Reversión terminada.",
+        "failed": "Error en la reversión",
+        "confirm": "Revertir"
+      },
+      "uninstall": {
+        "button": "Desinstalar",
+        "title": "Desinstalar {name}",
+        "keepHistory": "Conservar el historial",
+        "explain": "Helm elimina todos los recursos de la release y su historial, y ejecuta los hooks de eliminación del chart.",
+        "explainKeep": "Helm elimina todos los recursos de la release y conserva su historial, marcado como desinstalado.",
+        "running": "Desinstalando…",
+        "done": "Release desinstalada.",
+        "failed": "Error en la desinstalación",
+        "confirm": "Desinstalar"
+      }
     }
   }
 }

@@ -17370,6 +17370,97 @@
         "cancel": "취소",
         "write": "시크릿 쓰기"
       }
+    },
+    "helm": {
+      "title": "Helm",
+      "search": "릴리스 또는 차트 검색",
+      "truncated": "처음 500개의 릴리스 시크릿만 읽었습니다. 일부 릴리스가 누락될 수 있습니다.",
+      "empty": "이 클러스터에 Helm 릴리스가 없습니다.",
+      "pending": "읽는 중…",
+      "open": "열기",
+      "close": "닫기",
+      "appVersion": "앱 {version}",
+      "revision": "리비전",
+      "revisionOption": "리비전 {revision} ({status})",
+      "revisionShort": "리비전 {revision}",
+      "masked": "시크릿일 수 있는 값은 [redacted:…]로 가려집니다. 같은 값은 항상 같은 마스크로 표시됩니다.",
+      "manifestHidden": "매니페스트를 읽을 수 없어 표시하지 않습니다.",
+      "hooks": "훅: {list}",
+      "col": {
+        "name": "릴리스",
+        "namespace": "네임스페이스",
+        "chart": "차트",
+        "appVersion": "앱 버전",
+        "revision": "리비전",
+        "status": "상태",
+        "updated": "업데이트",
+        "chartVersion": "차트 버전",
+        "description": "설명"
+      },
+      "status": {
+        "deployed": "배포됨",
+        "failed": "실패",
+        "superseded": "대체됨",
+        "uninstalled": "제거됨",
+        "uninstalling": "제거 중",
+        "pending-install": "설치 중",
+        "pending-upgrade": "업그레이드 중",
+        "pending-rollback": "롤백 중",
+        "unknown": "알 수 없음"
+      },
+      "error": {
+        "forbidden": "클러스터 자격 증명으로 시크릿을 읽을 수 없습니다.",
+        "not_found": "릴리스를 찾을 수 없습니다.",
+        "auth_failed": "클러스터가 자격 증명을 거부했습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "config": "클러스터 구성이 올바르지 않습니다."
+      },
+      "tab": {
+        "history": "기록",
+        "values": "값",
+        "manifest": "매니페스트",
+        "notes": "노트",
+        "compare": "비교"
+      },
+      "values": {
+        "user": "사용자 지정",
+        "computed": "계산됨"
+      },
+      "emptyAspect": {
+        "values": "사용자 지정 값이 없습니다.",
+        "manifest": "매니페스트가 비어 있습니다.",
+        "notes": "노트가 없습니다."
+      },
+      "compare": {
+        "from": "시작",
+        "to": "끝",
+        "what": "표시",
+        "identical": "동일합니다.",
+        "changes": "{count, plural, other {#줄이 다릅니다.}}",
+        "truncated": "처음 줄만 비교합니다."
+      },
+      "rollback": {
+        "action": "리비전 {revision}(으)로 롤백",
+        "title": "{name}을(를) 리비전 {revision}(으)로 롤백",
+        "revisions": "리비전",
+        "fromTo": "{from} → {to}",
+        "explain": "Helm이 해당 리비전의 매니페스트를 새 리비전으로 다시 적용하고 차트의 롤백 훅을 실행합니다.",
+        "running": "롤백 중…",
+        "done": "롤백이 완료되었습니다.",
+        "failed": "롤백 실패",
+        "confirm": "롤백"
+      },
+      "uninstall": {
+        "button": "제거",
+        "title": "{name} 제거",
+        "keepHistory": "기록 유지",
+        "explain": "Helm이 릴리스의 모든 리소스와 기록을 삭제하고 차트의 삭제 훅을 실행합니다.",
+        "explainKeep": "Helm이 릴리스의 모든 리소스를 삭제하고 기록은 제거됨으로 표시해 유지합니다.",
+        "running": "제거 중…",
+        "done": "릴리스가 제거되었습니다.",
+        "failed": "제거 실패",
+        "confirm": "제거"
+      }
     }
   }
 }

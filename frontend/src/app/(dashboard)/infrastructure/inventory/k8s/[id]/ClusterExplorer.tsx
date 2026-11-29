@@ -22,6 +22,8 @@ import { ResourceTable } from './ResourceTable'
 import { KindIcon } from './KindIcon'
 import { ResourceDrawer } from './ResourceDrawer'
 import { ClusterOverview } from './ClusterOverview'
+import { HelmView } from './helm/HelmView'
+import { HELM_ICON } from './helm/helmUi'
 import { K8sTopologyView } from './K8sTopologyView'
 import { HistoryView } from './HistoryView'
 import { AddWorkersDialog, RemoveWorkerDialog, WorkerChangeBanner, useWorkerChange } from './WorkerChange'
@@ -47,6 +49,7 @@ export function ClusterExplorer({
   const tc = useTranslations('common')
   const tNodeOps = useTranslations('kubernetes.node.ops')
   const tHistory = useTranslations('kubernetes.history')
+  const tHelm = useTranslations('kubernetes.helm')
   const tWorkers = useTranslations('kubernetes.workers')
   const tUpgrade = useTranslations('kubernetes.upgrade')
   const { hasPermission } = useRBAC()
@@ -439,7 +442,7 @@ export function ClusterExplorer({
         {/* Push namespace + refresh to the right */}
         <Box sx={{ flex: 1 }} />
 
-        {(kind?.scope === 'namespaced' || view === 'topology') && (
+        {(kind?.scope === 'namespaced' || view === 'topology' || view === 'helm') && (
           <Select
             size="small"
             value={namespace}
@@ -518,6 +521,16 @@ export function ClusterExplorer({
               <ListItemText primary={tHistory('title')} />
             </ListItemButton>
 
+            <ListItemButton
+              selected={view === 'helm'}
+              onClick={() => { setView('helm'); setSelected(null) }}
+            >
+              <ListItemIcon sx={{ minWidth: 30 }}>
+                <i className={HELM_ICON} style={{ fontSize: 16 }} />
+              </ListItemIcon>
+              <ListItemText primary={tHelm('title')} />
+            </ListItemButton>
+
             {NAV_GROUPS.map(g => (
               <li key={g.group}>
                 <ul style={{ padding: 0, listStyle: 'none', margin: 0 }}>
@@ -573,6 +586,10 @@ export function ClusterExplorer({
               refreshTick={overviewTick}
               onOpenResource={(k, item) => { setView(k); setSelected(item) }}
             />
+          )}
+
+          {view === 'helm' && (
+            <HelmView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} canManage={canManage} />
           )}
 
           {/* Topology - full height canvas */}

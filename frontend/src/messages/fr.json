@@ -17384,6 +17384,97 @@
         "cancel": "Annuler",
         "write": "Écrire le secret"
       }
+    },
+    "helm": {
+      "title": "Helm",
+      "search": "Chercher une release ou un chart",
+      "truncated": "Seuls les 500 premiers secrets de release ont été lus : des releases peuvent manquer.",
+      "empty": "Aucune release Helm dans ce cluster.",
+      "pending": "Lecture…",
+      "open": "Ouvrir",
+      "close": "Fermer",
+      "appVersion": "app {version}",
+      "revision": "Révision",
+      "revisionOption": "Révision {revision} ({status})",
+      "revisionShort": "Révision {revision}",
+      "masked": "Les valeurs qui peuvent être des secrets sont masquées en [redacted:…] ; une même valeur donne toujours le même masque.",
+      "manifestHidden": "Le manifeste n'a pas pu être lu, il n'est donc pas affiché.",
+      "hooks": "Hooks : {list}",
+      "col": {
+        "name": "Release",
+        "namespace": "Namespace",
+        "chart": "Chart",
+        "appVersion": "Version d'application",
+        "revision": "Révision",
+        "status": "Statut",
+        "updated": "Mise à jour",
+        "chartVersion": "Version du chart",
+        "description": "Description"
+      },
+      "status": {
+        "deployed": "Déployée",
+        "failed": "En échec",
+        "superseded": "Remplacée",
+        "uninstalled": "Désinstallée",
+        "uninstalling": "Désinstallation",
+        "pending-install": "Installation",
+        "pending-upgrade": "Mise à jour",
+        "pending-rollback": "Retour arrière",
+        "unknown": "Inconnu"
+      },
+      "error": {
+        "forbidden": "L'identifiant du cluster ne peut pas lire les secrets.",
+        "not_found": "Release introuvable.",
+        "auth_failed": "Le cluster a refusé l'identifiant.",
+        "unreachable": "Le cluster est injoignable.",
+        "config": "La configuration du cluster est invalide."
+      },
+      "tab": {
+        "history": "Historique",
+        "values": "Valeurs",
+        "manifest": "Manifeste",
+        "notes": "Notes",
+        "compare": "Comparer"
+      },
+      "values": {
+        "user": "Fournies",
+        "computed": "Calculées"
+      },
+      "emptyAspect": {
+        "values": "Aucune valeur fournie.",
+        "manifest": "Manifeste vide.",
+        "notes": "Aucune note."
+      },
+      "compare": {
+        "from": "De",
+        "to": "À",
+        "what": "Afficher",
+        "identical": "Identiques.",
+        "changes": "{count, plural, one {# ligne diffère.} other {# lignes diffèrent.}}",
+        "truncated": "Seules les premières lignes sont comparées."
+      },
+      "rollback": {
+        "action": "Revenir à la révision {revision}",
+        "title": "Revenir à la révision {revision} de {name}",
+        "revisions": "Révisions",
+        "fromTo": "{from} vers {to}",
+        "explain": "Helm réapplique le manifeste de cette révision dans une nouvelle révision et exécute les hooks de retour arrière du chart.",
+        "running": "Retour arrière en cours…",
+        "done": "Retour arrière terminé.",
+        "failed": "Échec du retour arrière",
+        "confirm": "Revenir"
+      },
+      "uninstall": {
+        "button": "Désinstaller",
+        "title": "Désinstaller {name}",
+        "keepHistory": "Garder l'historique",
+        "explain": "Helm supprime toutes les ressources de la release et son historique, et exécute les hooks de suppression du chart.",
+        "explainKeep": "Helm supprime toutes les ressources de la release et garde son historique, marqué désinstallé.",
+        "running": "Désinstallation en cours…",
+        "done": "Release désinstallée.",
+        "failed": "Échec de la désinstallation",
+        "confirm": "Désinstaller"
+      }
     }
   }
 }

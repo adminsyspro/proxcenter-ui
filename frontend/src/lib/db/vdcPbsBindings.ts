@@ -11,8 +11,8 @@ export type PbsBindingMode = 'auto' | 'manual'
 // encryptSecret (AES-256-GCM under APP_SECRET, like every other credential in
 // this database) with no schema change. Rows written before this carry the
 // plaintext, so reads detect the encrypted shape and pass anything else
-// through unchanged; a legacy row is re-encrypted the next time its token is
-// written (updateBindingToken).
+// through unchanged; the legacy rows are encrypted in place when the server
+// starts (sealLegacyPbsTokenSecrets).
 
 const GCM_IV_BYTES = 12
 const GCM_TAG_BYTES = 16
@@ -43,6 +43,32 @@ export function protectPbsTokenSecret(plain: string | null | undefined): string 
 export function revealPbsTokenSecret(stored: string | null | undefined): string | null {
   if (stored === null || stored === undefined) return null
   return isEncryptedPbsTokenSecret(stored) ? decryptSecret(stored) : stored
+}
+
+/**
+ * Encrypts in place the token secrets an earlier version stored in clear, and
+ * returns how many rows it rewrote. Run at server start. Each row is rewritten
+ * only if it still holds the plaintext that was read, so two replicas starting
+ * together, or a token minted meanwhile, never overwrite one another.
+ */
+export async function sealLegacyPbsTokenSecrets(): Promise<number> {
+  const rows = await prisma.vdcPbsNamespace.findMany({
+    where: { pbsTokenSecret: { not: null } },
+    select: { id: true, pbsTokenSecret: true },
+  })
+
+  const results = await Promise.all(
+    rows.map(row => {
+      const stored = row.pbsTokenSecret
+      if (!stored || isEncryptedPbsTokenSecret(stored)) return null
+      return prisma.vdcPbsNamespace.updateMany({
+        where: { id: row.id, pbsTokenSecret: stored },
+        data: { pbsTokenSecret: encryptSecret(stored) },
+      })
+    }),
+  )
+
+  return results.reduce((sealed, res) => sealed + (res?.count ?? 0), 0)
 }
 
 export interface PbsBindingRow {

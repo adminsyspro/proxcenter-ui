@@ -598,7 +598,7 @@ export default function FirewallingView(p: FirewallingViewProps) {
 
   const deployedZones = (deployed?.zones ?? []).filter(z => z.state === 'observe' || z.state === 'enforce')
   const inZone = (vm: VMFirewallInfo) => {
-    const zoneId = zoneIdOf({ connectionId: p.connectionId, type: vm.type, vmid: vm.vmid, tags: vm.tags }, membership, deployed?.tag_prefix ?? '', deployedZones)
+    const zoneId = zoneIdOf({ connectionId: p.connectionId, type: vm.type, vmid: vm.vmid, tags: vm.tags }, membership, deployed?.tag_prefix ?? '', deployed?.zones ?? [])
     return deployedZones.some(z => z.id === zoneId)
   }
   const protectedIn = (vms: VMFirewallInfo[]) => vms.filter(inZone).length

@@ -1,7 +1,7 @@
 import { pendingByGuest } from '@/lib/microseg/pendingChanges'
 import type { GuestRef, MembersInput, MicrosegZone, PendingMember } from '@/lib/microseg/types'
 
-import { byGuestName, guestId, memberChange, type MemberChange, type PolicyGuest } from './zoneModel'
+import { byGuestName, guestId, memberChange, zoneIdOf, type MemberChange, type MembershipView, type PolicyGuest } from './zoneModel'
 
 /** Most guests one POST /members accepts. */
 export const MAX_ASSIGN = 1000
@@ -34,21 +34,20 @@ export function assignRows(
   guests: PolicyGuest[],
   pending: PendingMember[],
   first: readonly string[] = [],
+  membership?: MembershipView | null,
 ): AssignRow[] {
-  // PVE lowercases tags: tags are compared lowercased, like zoneMembers does.
-  const tagOf = (z: MicrosegZone) => `${tagPrefix}${z.name}`.toLowerCase()
   const queuedByGuest = pendingByGuest(pending)
   const zoneById = new Map(zones.map(z => [z.id, z]))
 
   const rows = [...guests].sort(byGuestName).map((guest): AssignRow => {
-    const tags = new Set(guest.tags.map(tag => tag.toLowerCase()))
     const key = guestId(guest)
     const queued = queuedByGuest.get(key)
     const queuedFor = queued?.zone_id
-    const others = zones.filter(z => z.id !== zone.id && tags.has(tagOf(z))).map(z => z.name)
+    const inZone = zoneIdOf(guest, membership, tagPrefix, zones)
+    const others = inZone && inZone !== zone.id ? [zoneById.get(inZone)?.name].filter((n): n is string => !!n) : []
     const queuedElsewhere = queuedFor && queuedFor !== zone.id ? zoneById.get(queuedFor)?.name : undefined
     if (queuedElsewhere && !others.includes(queuedElsewhere)) others.push(queuedElsewhere)
-    const member = tags.has(tagOf(zone)) ? 'tag' : queuedFor === zone.id ? 'pending' : null
+    const member = inZone === zone.id ? 'tag' : queuedFor === zone.id ? 'pending' : null
     const change = member === 'tag' ? memberChange(zone.id, queued, zoneById) : undefined
     return { key, guest, ref: { node: guest.node, type: guest.type, vmid: guest.vmid }, member, change, otherZones: others }
   })

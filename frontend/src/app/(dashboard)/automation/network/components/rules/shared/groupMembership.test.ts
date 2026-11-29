@@ -39,6 +39,13 @@ describe('groupMembers: the members of a zone group', () => {
     expect(found.known).toBe(true)
   })
 
+  it('leave a guest tagged with two zones out of both on a cluster without membership', () => {
+    const two = { tag_prefix: 'pc-', zones: [{ id: 'z-db', name: 'db', state: 'enforce' }, { id: 'z-app', name: 'app', state: 'observe' }] } as unknown as MicrosegSnapshot
+    const both = [guest(101, ['pc-db', 'pc-app']), guest(102, ['pc-db'])]
+    expect(groupMembers('pcz-db', both, two).members.map(g => g.vmid)).toEqual([102])
+    expect(groupMembers('pcz-app', both, two).members).toEqual([])
+  })
+
   it('read the tags again when the cluster membership is not computed', () => {
     const found = groupMembers('pcz-db', guests, deployed, null, null, { membership: view([], { computedClusters: new Set() }), connectionId: 'c1' })
     expect(found.members.map(g => g.vmid)).toEqual([102, 103])

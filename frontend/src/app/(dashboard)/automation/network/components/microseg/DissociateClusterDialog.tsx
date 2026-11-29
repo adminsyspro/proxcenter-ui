@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 import { microsegApi } from '@/lib/microseg/api'
 import type { MicrosegZone } from '@/lib/microseg/types'
 
+import { useMembership } from './useMembership'
 import { dissociationImpact, type GroupGuest, type NamedConnection } from './clusterModel'
 import { useDialogAction } from './dialogParts'
 import TypedConfirmDialog from './TypedConfirmDialog'
@@ -17,7 +18,7 @@ type Props = {
   target: NamedConnection
   /** The guests of every cluster of the group; undefined while they are not known (no count is shown then). */
   guests?: readonly GroupGuest[]
-  zones: readonly Pick<MicrosegZone, 'name' | 'state'>[]
+  zones: readonly Pick<MicrosegZone, 'id' | 'name' | 'state'>[]
   tagPrefix: string
   /** Called once the backend has unlinked the cluster. */
   onDone: () => void
@@ -33,7 +34,9 @@ export default function DissociateClusterDialog({ connectionId, target, guests, 
   const api = useMemo(() => microsegApi(connectionId), [connectionId])
   const action = useDialogAction()
 
-  const impact = guests ? dissociationImpact(guests, zones, target.id, tagPrefix) : null
+  const clusters = useMemo(() => [...new Set((guests ?? []).map(g => g.connectionId))], [guests])
+  const membership = useMembership(clusters)
+  const impact = guests ? dissociationImpact(guests, zones, target.id, tagPrefix, membership) : null
   const lines = [
     ...(impact ? [t('impact', { name: target.name, leaving: impact.leaving, staying: impact.staying })] : []),
     t('keepsRules', { name: target.name }),

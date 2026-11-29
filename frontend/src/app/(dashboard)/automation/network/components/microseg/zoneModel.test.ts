@@ -40,6 +40,14 @@ describe('zoneMembers: membership from the orchestrator', () => {
     expect(members.map(m => [m.connectionId, m.ref.vmid, m.origin])).toEqual([['c1', 100, 'tag'], ['c2', 100, undefined]])
   })
 
+  it('puts a double-tagged guest of a cluster without membership in no zone, in both zones', () => {
+    const web = zone('z1', { name: 'web' })
+    const db = zone('z2', { name: 'db' })
+    const guests = [guest(100, ['zone-web', 'zone-db']), guest(101, ['zone-web'])]
+    expect(zoneMembers(web, 'zone-', guests, [], [web, db]).map(m => m.ref.vmid)).toEqual([101])
+    expect(zoneMembers(db, 'zone-', guests, [], [web, db])).toEqual([])
+  })
+
   it('reads the tags when the membership is not computed', () => {
     const members = zoneMembers(z, 'zone-', [guest(100, ['zone-web']), guest(101, [])], [], [z], { byGuest: new Map(), computed: false })
     expect(members.map(m => m.ref.vmid)).toEqual([100])
@@ -54,6 +62,12 @@ describe('zoneIdOf', () => {
     expect(zoneIdOf(guest(100, ['zone-web']), membership, 'zone-', zones)).toBe('z2')
     expect(zoneIdOf(guest(101, ['zone-web']), membership, 'zone-', zones)).toBe('')
     expect(zoneIdOf(guest(102, ['zone-web']), membership, 'zone-', zones)).toBe('')
+  })
+
+  it('is no zone for a guest whose tags name two zones on a cluster without a computed membership', () => {
+    expect(zoneIdOf(guest(100, ['zone-web', 'zone-db']), undefined, 'zone-', zones)).toBe('')
+    expect(zoneIdOf(guest(100, ['zone-web', 'ZONE-WEB']), undefined, 'zone-', zones)).toBe('z1')
+    expect(zoneIdOf(guest(100, ['zone-web', 'zone-db']), { byGuest: new Map(), computed: true, computedClusters: new Set(['c2']) }, 'zone-', zones)).toBe('')
   })
 
   it('reads the tag without a computed membership', () => {

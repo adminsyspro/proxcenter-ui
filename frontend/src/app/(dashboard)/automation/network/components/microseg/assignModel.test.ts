@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { MicrosegZone, PendingMember } from '@/lib/microseg/types'
+import type { GuestMembership, MicrosegZone, PendingMember } from '@/lib/microseg/types'
 
 import { assignRows, chosenByCluster, isRemovable, membersBody, removalBodies } from './assignModel'
 import type { PolicyGuest } from './zoneModel'
@@ -31,6 +31,23 @@ describe('assignRows on a shared policy', () => {
   it('says a guest moves only when its own cluster queued it elsewhere', () => {
     const rows = assignRows(DB, [DB, WEB], 'zone-', guests, [pending('conn-1', 'zw')])
     expect(rows.map(r => r.otherZones)).toEqual([['web'], []])
+  })
+})
+
+describe('assignRows: the zone of a guest', () => {
+  const guests = [ct('conn-1', 'ct-a', ['zone-db']), ct('conn-2', 'ct-b', ['zone-db', 'zone-web'])]
+  const entry = (state: 'placed' | 'excluded', zone_id: string): [string, GuestMembership] => ['conn-1/lxc/100', { node: 'pve1', type: 'lxc', vmid: 100, name: 'ct-a', zone_id, origin: 'r1', selections: [], state }]
+
+  it('says a guest tagged with two zones is in none, on a cluster without membership', () => {
+    const rows = assignRows(DB, [DB, WEB], 'zone-', guests, [])
+    expect(rows.map(r => [r.key, r.member, r.otherZones])).toEqual([['conn-1/lxc/100', 'tag', []], ['conn-2/lxc/100', null, []]])
+  })
+
+  it('follows the orchestrator: a rule-placed guest is a member, an excluded tagged one is not, a guest elsewhere moves', () => {
+    const only = [ct('conn-1', 'ct-a', [])]
+    expect(assignRows(DB, [DB, WEB], 'zone-', only, [], [], { byGuest: new Map([entry('placed', 'zd')]), computed: true })[0].member).toBe('tag')
+    expect(assignRows(DB, [DB, WEB], 'zone-', [guests[0]], [], [], { byGuest: new Map([entry('excluded', '')]), computed: true })[0].member).toBeNull()
+    expect(assignRows(DB, [DB, WEB], 'zone-', only, [], [], { byGuest: new Map([entry('placed', 'zw')]), computed: true })[0].otherZones).toEqual(['web'])
   })
 })
 

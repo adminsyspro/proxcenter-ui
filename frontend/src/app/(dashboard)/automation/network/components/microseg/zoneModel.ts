@@ -63,10 +63,43 @@ function placementOf(guest: Pick<ZoneTagged, 'connectionId' | 'type' | 'vmid'>, 
   return membership.byGuest.get(clusterGuestId(guest.connectionId, guest.type, guest.vmid)) ?? null
 }
 
+/** The zone of each `<tag_prefix><zone name>` tag, lowercased (PVE lowercases tags). */
+export type ZoneTagIndex = ReadonlyMap<string, string>
+
+const tagIndexes = new WeakMap<readonly unknown[], Map<string, ZoneTagIndex>>()
+
+/** The tag -> zone ID lookup of a policy's zones, built once per list of zones and prefix. */
+export function zoneTagIndex(tagPrefix: string, zones: readonly Pick<MicrosegZone, 'id' | 'name'>[]): ZoneTagIndex {
+  let byPrefix = tagIndexes.get(zones)
+  if (!byPrefix) {
+    byPrefix = new Map()
+    tagIndexes.set(zones, byPrefix)
+  }
+  let index = byPrefix.get(tagPrefix)
+  if (!index) {
+    index = new Map(zones.map(z => [`${tagPrefix}${z.name}`.toLowerCase(), z.id]))
+    byPrefix.set(tagPrefix, index)
+  }
+  return index
+}
+
+/**
+ * The zone a guest's tags name, for a cluster without a computed membership. Like the engine, a guest whose tags name
+ * two or more different zones is in none (ambiguous). An empty string is no zone.
+ */
+export function tagZoneOf(tags: readonly string[], index: ZoneTagIndex): string {
+  const named = new Set<string>()
+  for (const tag of tags) {
+    const id = index.get(tag.toLowerCase())
+    if (id) named.add(id)
+  }
+  return named.size === 1 ? [...named][0] : ''
+}
+
 /**
  * The zone a guest is in: the one the orchestrator placed it in (its rules or its tag), nothing when it is excluded,
- * deferred or in none; the zone named by its `<tag_prefix><zone name>` tag only for a cluster whose membership is not
- * computed. An empty string is no zone.
+ * deferred, ambiguous or in none; for a cluster whose membership is not computed, the zone its
+ * `<tag_prefix><zone name>` tag names (none when the tags name several zones). An empty string is no zone.
  */
 export function zoneIdOf(
   guest: ZoneTagged,
@@ -76,9 +109,7 @@ export function zoneIdOf(
 ): string {
   const placed = placementOf(guest, membership)
   if (placed !== undefined) return placed?.state === 'placed' ? placed.zone_id : ''
-  // PVE lowercases tags: the prefix and the zone names are compared the same way.
-  const zoneByTag = new Map(zones.map(z => [`${tagPrefix}${z.name}`.toLowerCase(), z.id]))
-  return guest.tags.map(tag => zoneByTag.get(tag.toLowerCase())).find(Boolean) ?? ''
+  return tagZoneOf(guest.tags, zoneTagIndex(tagPrefix, zones))
 }
 
 /**
@@ -122,14 +153,13 @@ export function zoneMembers(
   zones: MicrosegZone[] = [],
   membership?: MembershipView | null,
 ): ZoneMember[] {
-  // PVE lowercases tags; the prefix and the zone name are compared the same way.
-  const tag = `${tagPrefix}${zone.name}`.toLowerCase()
+  const tagIndex = zoneTagIndex(tagPrefix, zones.some(z => z.id === zone.id) ? zones : [...zones, zone])
   const queuedByGuest = pendingByGuest(pending)
   const zonesById = new Map(zones.map(z => [z.id, z]))
   const tagged: ZoneMember[] = guests
     .filter(g => {
       const placed = placementOf(g, membership)
-      return placed === undefined ? g.tags.some(candidate => candidate.toLowerCase() === tag) : placed?.state === 'placed' && placed.zone_id === zone.id
+      return placed === undefined ? tagZoneOf(g.tags, tagIndex) === zone.id : placed?.state === 'placed' && placed.zone_id === zone.id
     })
     .map(g => ({
       connectionId: g.connectionId,

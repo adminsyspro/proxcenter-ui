@@ -98,6 +98,7 @@ import { startJobHeartbeat } from "./job-heartbeat"
 import { pveSetVmConfig, destroyPveVm } from "./pve-vm-config"
 import { audit } from "@/lib/audit"
 import { cancelMigrationJob, runMigrationPipeline } from "./pipeline"
+import { pvesmFreeVerifiedCommand, stopProcessGroupCommand } from "./remote-commands"
 
 type ColdConfig = Parameters<typeof runMigrationPipeline>[1]
 
@@ -353,6 +354,145 @@ describe("runMigrationPipeline cancel", () => {
     await runPipelineToEnd(jobId, makeConfig())
 
     expect(prisma.row.status).toBe("cancelled")
+  })
+})
+
+describe("runMigrationPipeline stops each copy's whole process group (roadmap#217)", () => {
+  /** The stop of a copy launched with the fake pid: SIGTERM to the group, 5 s, then SIGKILL. */
+  const STOP = stopProcessGroupCommand("4242", 5)
+  const launches = () => sshCommands().filter(c => c.startsWith("nohup bash "))
+  /**
+   * Cancel the job when the launch of the script matching `script` is sent,
+   * and answer `pvesm free` with `free` (the output of pvesmFreeVerifiedCommand).
+   */
+  function cancelAtLaunch(jobId: string, script: RegExp, free = `Removed volume 'x'\nVOLUME_FREED`) {
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => {
+      const c = String(a[2])
+      if (c.startsWith("nohup bash ") && script.test(c)) cancelMigrationJob(jobId)
+      if (c.startsWith("pvesm free ")) return Promise.resolve(ok(free))
+      return (sshRouter as any)(...a)
+    }) as any)
+  }
+  /** Commands the ESXi cleanup scripts (executeOnEsxi cleanup mode) were written with. */
+  const esxiCleanupScripts = (jobId: string) => sshCommands().filter(c => c.startsWith(`cat > "/tmp/proxcenter-mig-${jobId}-esxiclean.sh"`))
+
+  const cases: Array<{ name: string; config: Partial<ColdConfig>; script: RegExp; block: boolean; clone: boolean }> = [
+    { name: "SSHFS to a block volume (dd)", config: {}, script: /-sshfsblk0\.sh/, block: true, clone: false },
+    { name: "HTTPS to a block volume (curl | dd)", config: { transferMode: "https" }, script: /-ctrl0\.dl\.sh/, block: true, clone: false },
+    { name: "HTTPS to a file (curl)", config: { transferMode: "https", targetStorage: "ISO" }, script: /-disk0\.dl\.sh/, block: false, clone: false },
+    { name: "SSHFS to a file (qemu-img)", config: { targetStorage: "ISO" }, script: /-sshfs0\.sh/, block: false, clone: false },
+    { name: "live, ssh dd of the clone to a block volume", config: { migrationType: "live" }, script: /-ctrl0\.dl\.sh/, block: true, clone: true },
+    { name: "live, ssh dd of the clone to a file", config: { migrationType: "live", targetStorage: "ISO" }, script: /-disk0\.dl\.sh/, block: false, clone: true },
+  ]
+
+  for (const c of cases) {
+    it(`${c.name}: runs in its own group and is stopped as a whole before its files go`, { timeout: 20000 }, async () => {
+      const jobId = `pg-${c.script.source.replaceAll(/\W/g, "")}-${c.block ? "b" : "f"}${c.clone ? "c" : ""}`
+      cancelAtLaunch(jobId, c.script)
+
+      await runPipelineToEnd(jobId, makeConfig(c.config))
+
+      expect(prisma.row.status).toBe("cancelled")
+      // every background step leads a process group of its own
+      expect(launches().length).toBeGreaterThan(0)
+      for (const l of launches()) expect(l).toMatch(/^nohup bash -c 'exec setsid bash -c /)
+      const commands = sshCommands()
+      // the copy is stopped as a group, then its control files are removed in the same call
+      expect(commands.some(x => x.startsWith(`${STOP}; rm -f `))).toBe(true)
+      // the script alone used to be signalled, and dd/curl/qemu-img went on writing
+      expect(commands.some(x => /(^|; )kill 4242\b/.test(x))).toBe(false)
+      const logs = messages()
+      expect(logs).toContain("Migration cancelled")
+      expect(logs.some(m => m.startsWith("Migration failed"))).toBe(false)
+      if (c.block) {
+        // the never-attached block volume is freed, and the free is checked
+        const stopAt = commands.findIndex(x => x.startsWith(`${STOP}; rm -f `))
+        const freeAt = commands.indexOf(pvesmFreeVerifiedCommand(`local-lvm:vm-${VMID}-disk-0`, VMID))
+        expect(freeAt).toBeGreaterThan(stopAt)
+        expect(logs).toContain(`Freed orphan volume local-lvm:vm-${VMID}-disk-0`)
+      }
+      if (c.clone) {
+        // the clone is removed even though the job is cancelled, its readers stopped first
+        const cleanup = esxiCleanupScripts(jobId)
+        expect(cleanup).toHaveLength(1)
+        // esxiStopCloneWorkersCommand, quoted once more inside the ssh command of the script
+        expect(cleanup[0]).toContain("for w in $(ps -c | grep -F -- ")
+        expect(cleanup[0]).toContain(`kill -9 "$w"`)
+        expect(cleanup[0].indexOf("ps -c")).toBeLessThan(cleanup[0].indexOf("vmkfstools -U"))
+        expect(cleanup[0]).toContain(`vmkfstools -U`)
+        expect(cleanup[0]).toContain(`.proxcenter-clone-${jobId}-disk0.vmdk`)
+      }
+    })
+  }
+
+  it("live: a cancel during the vmkfstools clone stops it on the node and on the ESXi host, and removes the partial clone", { timeout: 20000 }, async () => {
+    const jobId = "pg-live-clone"
+    // The clone never finishes: its exit file is never written.
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => {
+      const c = String(a[2])
+      if (c.startsWith("nohup bash ") && /-clone0\.sh/.test(c)) cancelMigrationJob(jobId)
+      if (c.includes(`-clone0.exit`) && c.includes("|| echo RUNNING")) return Promise.resolve(ok("RUNNING"))
+      return (sshRouter as any)(...a)
+    }) as any)
+
+    await runPipelineToEnd(jobId, makeConfig({ migrationType: "live" }))
+
+    expect(prisma.row.status).toBe("cancelled")
+    const commands = sshCommands()
+    const stopAt = commands.findIndex(x => x.startsWith(`${STOP}; rm -f "/tmp/proxcenter-mig-${jobId}-clone0.sh"`))
+    expect(stopAt).toBeGreaterThan(-1)
+    const cleanup = esxiCleanupScripts(jobId)
+    expect(cleanup).toHaveLength(1)
+    expect(commands.indexOf(cleanup[0])).toBeGreaterThan(stopAt)
+    expect(cleanup[0]).toContain(`.proxcenter-clone-${jobId}-disk0.vmdk`)
+    // nothing was streamed from the partial clone
+    expect(launches().some(l => /-ctrl0\.dl\.sh/.test(l))).toBe(false)
+    expect(messages()).toContain("Migration cancelled")
+  })
+
+  it("says the volume could not be freed when it is still there after pvesm free", { timeout: 20000 }, async () => {
+    const jobId = "pg-free-kept"
+    cancelAtLaunch(jobId, /-sshfsblk0\.sh/, `Removed volume 'local-lvm:vm-${VMID}-disk-0'\nVOLUME_STILL_PRESENT`)
+
+    await runPipelineToEnd(jobId, makeConfig())
+
+    const logs = messages()
+    expect(logs).toContain(`Could not free local-lvm:vm-${VMID}-disk-0: still present after pvesm free (Removed volume 'local-lvm:vm-${VMID}-disk-0')`)
+    expect(logs.some(m => m.startsWith("Freed orphan volume"))).toBe(false)
+  })
+
+  it("says the removal is not confirmed when the storage cannot be listed", { timeout: 20000 }, async () => {
+    const jobId = "pg-free-unverified"
+    cancelAtLaunch(jobId, /-sshfsblk0\.sh/, "VOLUME_UNVERIFIED")
+
+    await runPipelineToEnd(jobId, makeConfig())
+
+    expect(messages()).toContain(`Freed orphan volume local-lvm:vm-${VMID}-disk-0 (not confirmed: the storage could not be listed)`)
+  })
+
+  it("reports the error when pvesm free itself fails", { timeout: 20000 }, async () => {
+    const jobId = "pg-free-error"
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => {
+      const c = String(a[2])
+      if (c.startsWith("nohup bash ") && /-sshfsblk0\.sh/.test(c)) cancelMigrationJob(jobId)
+      if (c.startsWith("pvesm free ")) return Promise.resolve({ success: false, output: "", error: "Exit code 255" })
+      return (sshRouter as any)(...a)
+    }) as any)
+
+    await runPipelineToEnd(jobId, makeConfig())
+
+    expect(messages()).toContain(`Could not free local-lvm:vm-${VMID}-disk-0: Exit code 255`)
+  })
+
+  it("a completed live migration still removes its clones, with the cleanup mode", { timeout: 20000 }, async () => {
+    const jobId = "pg-live-done"
+    await runPipelineToEnd(jobId, makeConfig({ migrationType: "live" }))
+
+    expect(prisma.row.status).toBe("completed")
+    const cleanup = esxiCleanupScripts(jobId)
+    expect(cleanup).toHaveLength(2)
+    expect(cleanup[0]).toContain(`.proxcenter-clone-${jobId}-disk0.vmdk`)
+    expect(cleanup[1]).toContain(`.proxcenter-clone-${jobId}-disk1.vmdk`)
   })
 })
 

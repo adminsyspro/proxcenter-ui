@@ -248,7 +248,6 @@ export default function ClusterTabs(props: any) {
   const [evaluating, setEvaluating] = useState(false)
   const [recsExpanded, setRecsExpanded] = useState(false)
   const [executingRecId, setExecutingRecId] = useState<string | null>(null)
-  const [executingAll, setExecutingAll] = useState(false)
   const [executedRecIds, setExecutedRecIds] = useState<Set<string>>(new Set())
   const [expandedRecId, setExpandedRecId] = useState<string | null>(null)
   const [recSeries, setRecSeries] = useState<SeriesPoint[]>([])
@@ -267,7 +266,7 @@ export default function ClusterTabs(props: any) {
   const [addHaGroup, setAddHaGroup] = useState('')
   const [addHaComment, setAddHaComment] = useState('')
   const [addHaSaving, setAddHaSaving] = useState(false)
-  const [, setClusterTags] = useState<string[]>([])
+  const [clusterTags, setClusterTags] = useState<string[]>([])
   const [clusterTagsLoaded, setClusterTagsLoaded] = useState<string | null>(null)
   const [attachPbsOpen, setAttachPbsOpen] = useState(false)
   const [detachPbsTarget, setDetachPbsTarget] = useState<{ connId: string; connName?: string | null; storage: string } | null>(null)
@@ -1316,7 +1315,7 @@ export default function ClusterTabs(props: any) {
                                               <IconButton
                                                 size="small"
                                                 color="primary"
-                                                disabled={isExecuting || executingAll || (executingRecId !== null && !isExecuting)}
+                                                disabled={isExecuting || (executingRecId !== null && !isExecuting)}
                                                 onClick={(e) => { e.stopPropagation(); void handleExecuteRec(rec.id, rec.vm_name || `VM ${rec.vmid}`) }}
                                                 sx={{ width: 28, height: 28 }}
                                               >

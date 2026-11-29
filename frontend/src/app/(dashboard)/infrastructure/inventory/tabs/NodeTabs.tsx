@@ -449,7 +449,7 @@ export default function NodeTabs(props: any) {
 
   // Node tags
   // Node tags via shared SWR (dedup with InventoryDetails)
-  const { data: hostsData } = useHostsByConnection(nodeConnId || null)
+  useHostsByConnection(nodeConnId || null)
 
 
   // #666: node status lookup for the VmsTable node column pastille (full

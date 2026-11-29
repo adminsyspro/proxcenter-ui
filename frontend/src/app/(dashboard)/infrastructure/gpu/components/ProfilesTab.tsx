@@ -37,7 +37,6 @@ export function ProfilesToggle({ value, onChange }: { value: boolean; onChange: 
 
 function CardBars({ model }: { model: ProfileModel }) {
   const t = useTranslations('gpu.profiles')
-  const theme = useTheme()
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 1.5, px: 2, py: 1.25, borderBottom: 1, borderColor: 'divider' }}>
       {model.cards.map(c => (

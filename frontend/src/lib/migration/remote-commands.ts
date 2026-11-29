@@ -306,5 +306,5 @@ export function qemuOptionValue(value: string): string {
  */
 export function curlConfigQuoted(value: string): string {
   if (/[\0-\x1f\x7f]/.test(value)) throw new Error("curl config value contains a control character")
-  return `"${value.replaceAll("\\", "\\\\").replaceAll('"', String.raw`\"`)}"`
+  return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
 }

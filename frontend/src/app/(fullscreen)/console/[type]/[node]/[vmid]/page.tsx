@@ -2,7 +2,7 @@
 
 import React, { useEffect } from 'react'
 
-import { useSearchParams, useRouter } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
 interface ConsoleParams {

@@ -768,7 +768,6 @@ export default function InventoryDetails({
   // PBS storage backup panel states (search/pagination for storage view)
   const [pbsStorageSearch, setPbsStorageSearch] = useState('')
   const [pbsStoragePage, setPbsStoragePage] = useState(0)
-  const [] = useState<{ col: string; dir: 'asc' | 'desc' }>({ col: 'ctime', dir: 'desc' })
   const [expandedStorageBackupGroups, setExpandedStorageBackupGroups] = useState<Set<string>>(new Set())
   // Ref to PbsServerPanel for calling restore/file-restore from storage panel
   const pbsPanelRef = React.useRef<PbsServerPanelHandle>(null)
@@ -1623,10 +1622,10 @@ export default function InventoryDetails({
   } = useHA({ selection, detailTab, t, data, setConfirmAction, setConfirmActionLoading })
 
   // ==================== PREVIEW ====================
-  const [, setPreviewOpen] = useState(false)
-  const [, setPreviewLoading] = useState(false)
-  const [, setPreviewError] = useState<string | null>(null)
-  const [, setPreviewData] = useState<any>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [previewData, setPreviewData] = useState<any>(null)
 
   const previewFile = useCallback(async (fileName: string) => {
     if (!selectedBackup || !selection || !selectedPveStorage || !explorerArchive) return
@@ -4001,10 +4000,7 @@ return vm?.isCluster ?? false
 
           {/* External Host — Dashboard */}
           {selection?.type === 'ext' && data?.esxiHostInfo && (() => {
-            const isXcpng = data.esxiHostInfo.hostType === 'xcpng'
             const isVcenter = data.esxiHostInfo.hostType === 'vcenter'
-            const isHyperv = data.esxiHostInfo.hostType === 'hyperv'
-            const isNutanix = data.esxiHostInfo.hostType === 'nutanix'
             const vms = data.esxiHostInfo.vms
             const runningVms = vms.filter((v: any) => v.status === 'running')
             const stoppedVms = vms.filter((v: any) => v.status !== 'running')

@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 import dynamic from 'next/dynamic'
 import DOMPurify from 'dompurify'
@@ -57,7 +57,6 @@ import {
   Collapse,
   Tooltip as MuiTooltip,
   alpha,
-  useTheme,
 } from '@mui/material'
 import { AreaChart, Area, ComposedChart, Line, XAxis, YAxis, Tooltip } from 'recharts'
 import ChartContainer from '@/components/ChartContainer'
@@ -109,7 +108,6 @@ export default function VmDetailTabs(props: any) {
   const toast = useToast()
   const t = useTranslations()
   const locale = useLocale()
-  const theme = useTheme()
   // Replication and HA are provider-scope operations (cluster-wide resource
   // planning, node failover policies) — hide their tabs from tenants.
   const { isAdmin, hasPermission } = useRBAC()

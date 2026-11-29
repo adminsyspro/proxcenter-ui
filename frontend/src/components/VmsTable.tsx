@@ -94,7 +94,7 @@ export function guestDiskBytes(row: { diskTotal?: number; maxdisk?: number }): n
 }
 
 const secondsToUptime = (s: any) => {
-  if (typeof s === 'string' && /^\d+[dhdms]/.exec(s)) return s
+  if (typeof s === 'string' && /^\d+[dhms]/.exec(s)) return s
 
   const sec = Number(s || 0)
 

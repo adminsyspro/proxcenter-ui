@@ -278,10 +278,8 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
   // install. Pinned MAC = stable IPAM key across reboots / rebuilds.
   const [staticIp, setStaticIp] = useState('')
   const [staticMac, setStaticMac] = useState('')
-  const [, setStaticDns] = useState<string[]>([])
-  const [, setStaticPrefix] = useState<number | null>(null)
-  const [] = useState(false)
-  const [] = useState<string | null>(null)
+  const [staticDns, setStaticDns] = useState<string[]>([])
+  const [staticPrefix, setStaticPrefix] = useState<number | null>(null)
 
   // Save as blueprint
   const [saveAsBlueprint, setSaveAsBlueprint] = useState(false)

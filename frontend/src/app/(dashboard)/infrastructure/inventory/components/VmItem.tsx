@@ -110,6 +110,7 @@ export const VmItem = React.memo(function VmItem(props: VmItemProps) {
   const {
     vmKey,
     connId,
+    connName,
     node,
     vmType,
     vmid,

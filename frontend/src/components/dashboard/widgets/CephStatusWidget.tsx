@@ -254,7 +254,7 @@ function CephStatusWidget({ data }: WidgetComponentProps) {
 
   const clusters: DashboardCephCluster[] = cephClusters.length > 0
     ? cephClusters
-    : (cephGlobal?.available ? [{ ...cephGlobal, connId: 'global', name: 'Ceph' }] : [])
+    : (cephGlobal && cephGlobal.available ? [{ ...cephGlobal, connId: 'global', name: 'Ceph' }] : [])
 
   // Poll Ceph perf data from /ceph/status every 30s, accumulate history
   const clustersKey = clusters.map(c => c.connId).join(',')

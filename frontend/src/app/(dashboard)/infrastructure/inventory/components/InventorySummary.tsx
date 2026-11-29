@@ -260,7 +260,6 @@ function InventorySummary({
   const swapCap = metrics?.swap?.max ?? 0
 
   // I/O: latest values from RRD series
-  const latestIo = ioSeries?.length ? ioSeries[ioSeries.length - 1] : null
 
   const consoleWidth = { xs: '100%', md: 360 }
   const { isAdmin } = useRBAC()

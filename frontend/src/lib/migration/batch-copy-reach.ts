@@ -61,7 +61,7 @@ export function unreachableMessage(p: { node: string; device: string; address: s
   if (p.error) return `${p.node} could not probe ${p.device} ${p.address} (host ${p.host}): ${p.error}`
   const parts = [
     ...(p.vcenter && !p.vcenter.resolved ? [`${p.node} cannot resolve the vCenter name ${p.vcenter.host}`] : []),
-    ...(p.vcenter?.resolved && !p.vcenter.open ? [`${p.node} cannot reach the vCenter ${p.vcenter.host} on port 443`] : []),
+    ...(p.vcenter && p.vcenter.resolved && !p.vcenter.open ? [`${p.node} cannot reach the vCenter ${p.vcenter.host} on port 443`] : []),
     ...(p.ports.length ? [`${p.node} cannot reach ${p.device} ${p.address} (host ${p.host}) on port ${p.ports.join(" and ")}`] : []),
   ]
   return parts.join("; ")

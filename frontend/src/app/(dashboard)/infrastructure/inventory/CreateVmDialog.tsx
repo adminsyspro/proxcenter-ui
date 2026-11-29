@@ -254,7 +254,7 @@ function CreateVmDialog({
   const [error, setError] = useState<string | null>(null)
   
   // Données dynamiques
-  const [, setConnections] = useState<any[]>([])
+  const [connections, setConnections] = useState<any[]>([])
   const [nodes, setNodes] = useState<any[]>([])
   const [customCpuModels, setCustomCpuModels] = useState<string[]>([])
   // vDC compute policy (#893) from the cpu-models answer: allowed models
@@ -271,7 +271,6 @@ function CreateVmDialog({
   // vDC tenant (#1171): the vDCs open to blank VMs and the one the VM goes in.
   const [blankVdcs, setBlankVdcs] = useState<any[]>([])
   const [tenantVdcId, setTenantVdcId] = useState('')
-  const [] = useState<any[]>([])
   const [bridges, setBridges] = useState<any[]>([])
   const bridgeOptions = useMemo(() => bridges.map(typedBridgeOption), [bridges])
   const [pools, setPools] = useState<any[]>([])
@@ -961,7 +960,7 @@ return
   useEffect(() => {
     if (pendingClusterSelect && groupedNodes.length > 0) {
       const group = groupedNodes.find(g => g.connId === pendingClusterSelect)
-      if (group?.isCluster) {
+      if (group && group.isCluster) {
         handleNodeChange(`cluster:${pendingClusterSelect}`)
       } else if (group) {
         const nodeName = group.nodes[0]?.node || ''

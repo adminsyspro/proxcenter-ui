@@ -178,7 +178,7 @@ export default function GreenScoreCard({ connId, node, type, vmid, days = 30, in
   const currencySymbol = CURRENCY_SYMBOLS[metrics.cost.currency] || metrics.cost.currency
   const fmtMoney = `${metrics.cost.monthly.toLocaleString()} ${currencySymbol}`
 
-  const suggestion = insight?.suggestionKey ? t(insight.suggestionKey, insight.placeholders) : ''
+  const suggestion = insight && insight.suggestionKey ? t(insight.suggestionKey, insight.placeholders) : ''
 
   const avgCpu = data?.samples?.avgCpuPct ?? 0
   const pue = metrics.efficiency.pue

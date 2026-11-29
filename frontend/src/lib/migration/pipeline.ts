@@ -58,6 +58,7 @@ import {
 import { verifyDiskIntegrity, faultInjectionFromEnv, type RegionSource } from "./integrity"
 import { resolveIntegritySettings } from "./integrity-target"
 import { vtpmPreflightWarning, vtpmCreatedLine } from "./vtpm"
+import { escapeRegExp } from "@/utils/string"
 
 type MigrationStatus = "pending" | "preflight" | "creating_vm" | "transferring" | "configuring" | "converting_disks" | "completed" | "failed" | "cancelled"
 
@@ -293,7 +294,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
   // Base directory for large intermediate files on the PVE node (SSHFS mount, VMDK dumps,
   // vmkfstools clone targets). User-selectable; falls back to /tmp for backwards compat.
   // /tmp is often a tiny tmpfs on Proxmox — a multi-GB disk transfer will saturate it.
-  let tempBase = (config.tempStorage?.trim()) ? config.tempStorage.trim() : '/tmp'
+  let tempBase = (config.tempStorage && config.tempStorage.trim()) ? config.tempStorage.trim() : '/tmp'
   while (tempBase.endsWith('/')) tempBase = tempBase.slice(0, -1)
   // Request data that reaches dozens of node-side commands: only a plain absolute path passes.
   assertAbsPath(tempBase)
@@ -2595,14 +2596,14 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             }
 
             // Check if this drive is "ready" (mirror synced, waiting for pivot)
-            const readyMatch = new RegExp(`${mirror.driveId.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}.*ready`, "i")
+            const readyMatch = new RegExp(String.raw`${escapeRegExp(mirror.driveId)}.*ready`, "i")
             if (readyMatch.test(jobsResult.output)) {
               readyDrives.add(mirror.driveId)
               continue
             }
 
             // Parse progress: "Completed 123456789 of 987654321 bytes"
-            const progressMatch = new RegExp(`${mirror.driveId.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}.*?Completed\\s+(\\d+)\\s+of\\s+(\\d+)`).exec(jobsResult.output)
+            const progressMatch = new RegExp(String.raw`${escapeRegExp(mirror.driveId)}.*?Completed\s+(\d+)\s+of\s+(\d+)`).exec(jobsResult.output)
             if (progressMatch) {
               const done = Number.parseInt(progressMatch[1], 10)
               const total = Number.parseInt(progressMatch[2], 10)
@@ -2624,7 +2625,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             if (readyDrives.has(mirror.driveId)) {
               totalDone += mirror.diskTotal
             } else {
-              const pm = new RegExp(`${mirror.driveId.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}.*?Completed\\s+(\\d+)`).exec(jobsResult.output)
+              const pm = new RegExp(String.raw`${escapeRegExp(mirror.driveId)}.*?Completed\s+(\d+)`).exec(jobsResult.output)
               if (pm) totalDone += Number.parseInt(pm[1], 10)
             }
           }
@@ -2644,7 +2645,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           if (Date.now() - lastProgressLog >= 10000) {
             for (const mirror of mirrors) {
               if (readyDrives.has(mirror.driveId)) continue
-              const pm = new RegExp(`${mirror.driveId.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}.*?Completed\\s+(\\d+)\\s+of\\s+(\\d+)`).exec(jobsResult.output)
+              const pm = new RegExp(String.raw`${escapeRegExp(mirror.driveId)}.*?Completed\s+(\d+)\s+of\s+(\d+)`).exec(jobsResult.output)
               if (pm) {
                 const done = Number.parseInt(pm[1], 10)
                 const total = Number.parseInt(pm[2], 10)
@@ -2682,7 +2683,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
                     if (!jobs2.output.includes(mirror.driveId)) {
                       readyAfterPause.add(mirror.driveId)
                     } else {
-                      const readyRe = new RegExp(`${mirror.driveId.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}.*ready`, "i")
+                      const readyRe = new RegExp(String.raw`${escapeRegExp(mirror.driveId)}.*ready`, "i")
                       if (readyRe.test(jobs2.output)) readyAfterPause.add(mirror.driveId)
                     }
                   }

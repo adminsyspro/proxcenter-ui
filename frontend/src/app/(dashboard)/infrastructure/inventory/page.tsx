@@ -20,13 +20,6 @@ import InventoryTree, { InventorySelection, ViewMode, AllVmItem, HostItem, PoolI
 import InventoryDetails from './InventoryDetails'
 import { InventoryLoadedContext } from './inventoryLoadedContext'
 
-type Connection = {
-  id: string
-  name: string
-  baseUrl: string
-  behindProxy?: boolean
-  insecureTLS?: boolean
-}
 
 // Type pour les VMs en migration
 type MigratingVm = {
@@ -54,11 +47,11 @@ export default function InventoryPage() {
   const t = useTranslations()
   const { setPageInfo } = usePageTitle()
   const searchParams = useSearchParams()
-  const [loading] = useState(false)
-  const [err] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
 
   // Connections via shared SWR (dedup with other consumers)
-  const { data: connectionsData, error: connectionsError } = usePVEConnections()
+  const { error: connectionsError } = usePVEConnections()
 
   // Favorites via shared SWR (dedup with InventoryTree/useFavorites)
   const { data: favoritesData, mutate: mutateFavorites } = useSWRFetch('/api/v1/favorites', { revalidateOnFocus: false })

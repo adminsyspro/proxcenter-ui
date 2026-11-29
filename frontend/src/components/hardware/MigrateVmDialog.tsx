@@ -108,7 +108,7 @@ export function MigrateVmDialog({ open, onClose, onMigrate, connId, currentNode,
   // CPU Compatibility states
   const [nodesCpuInfo, setNodesCpuInfo] = useState<Record<string, NodeCpuInfo>>({})
   const [vmCpuType, setVmCpuType] = useState<string>('') // Type CPU configuré dans la VM
-  const [, setCpuInfoLoading] = useState(false)
+  const [cpuInfoLoading, setCpuInfoLoading] = useState(false)
 
   // Calculer les stockages actuels uniques
   const currentStorageNames = useMemo(() => {

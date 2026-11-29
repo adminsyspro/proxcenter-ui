@@ -106,14 +106,6 @@ const CPU_MODEL_GENERATIONS: Record<string, string> = {
   'EPYC-Genoa': 'x86-64-v4',
 }
 
-type NodeCpuInfo = {
-  node: string
-  cpuModel: string
-  cpuFlags?: string[]
-  sockets: number
-  cores: number
-  recommendedCpuType: string
-}
 
 // Type pour les connexions distantes (autres clusters)
 type RemoteConnection = {
@@ -470,9 +462,7 @@ export function MigrateVmDialog({
   const [selectedStorage, setSelectedStorage] = useState<string>('__current__')
   
   // CPU Compatibility states
-  const [] = useState<Record<string, NodeCpuInfo>>({})
-  const [, setVmCpuType] = useState<string>('')
-  const [] = useState(false)
+  const [vmCpuType, setVmCpuType] = useState<string>('')
   
   // ========== CROSS-CLUSTER MIGRATION STATES ==========
   const [sourceSSHEnabled, setSourceSSHEnabled] = useState<boolean | null>(null)
@@ -508,7 +498,7 @@ export function MigrateVmDialog({
   const [isHaManaged, setIsHaManaged] = useState(false)
   const [haState, setHaState] = useState<string>('')
   const [haGroup, setHaGroup] = useState<string>('')
-  const [, setHaLoading] = useState(false)
+  const [haLoading, setHaLoading] = useState(false)
   const [haRules, setHaRules] = useState<HaRule[]>([])
   const [haStatusEntries, setHaStatusEntries] = useState<HaStatusEntry[]>([])
 

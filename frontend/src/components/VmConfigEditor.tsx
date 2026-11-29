@@ -34,7 +34,6 @@ import {
   TextField,
   Typography,
   Alert,
-  useTheme,
 } from '@mui/material'
 // RemixIcon replacements for @mui/icons-material
 const CloseIcon = (props: any) => <i className="ri-close-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
@@ -352,12 +351,10 @@ export default function VmConfigEditor({
   const [networks, setNetworks] = useState<NetworkInfo[]>([])
   
   // Available options
-  const [] = useState<string[]>(['host', 'kvm64', 'qemu64', 'max'])
-  const [] = useState<string[]>(['pc', 'q35'])
   
   // Max resources (from node)
-  const [maxCores] = useState(128)
-  const [maxMemory] = useState(512 * 1024) // 512 GB
+  const [maxCores, setMaxCores] = useState(128)
+  const [maxMemory, setMaxMemory] = useState(512 * 1024) // 512 GB
   
   /* ------------------------------------------------------------------ */
   /* Fetch config                                                        */

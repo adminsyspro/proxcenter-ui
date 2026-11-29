@@ -34,3 +34,8 @@ export function withoutPrefixLength(s: string): string {
   for (let i = slash + 1; i < s.length; i++) if (!isDigit(s[i])) return s
   return s.slice(0, slash)
 }
+
+/** The text with every regex metacharacter escaped, to match it literally inside a RegExp. */
+export function escapeRegExp(s: string): string {
+  return s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+}

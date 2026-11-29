@@ -273,8 +273,8 @@ export function frameworkReportHtml(
   const appName = meta.appName?.trim() || 'ProxCenter'
 
   // Logo: only allow data: URIs. Never escapeHtml a data URI (corrupts base64).
-  const safeLogoUri = (meta.logoDataUri?.startsWith('data:')) ? meta.logoDataUri : ''
-  const safeFwLogoUri = (meta.frameworkLogoDataUri?.startsWith('data:')) ? meta.frameworkLogoDataUri : ''
+  const safeLogoUri = (meta.logoDataUri && meta.logoDataUri.startsWith('data:')) ? meta.logoDataUri : ''
+  const safeFwLogoUri = (meta.frameworkLogoDataUri && meta.frameworkLogoDataUri.startsWith('data:')) ? meta.frameworkLogoDataUri : ''
 
   // Score display
   const score = a.score

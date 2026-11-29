@@ -339,7 +339,7 @@ export class WinRMClient {
 
       // Check if the command is done
       const state = xmlAttr(xml, "CommandState", "State")
-      if (state?.includes("Done")) {
+      if (state && state.includes("Done")) {
         break
       }
 

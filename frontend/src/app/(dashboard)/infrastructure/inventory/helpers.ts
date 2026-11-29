@@ -1261,7 +1261,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let vmsData: DetailsPayload['vmsData'] = []
 
-    if (resourcesR?.ok) {
+    if (resourcesR && resourcesR.ok) {
       try {
         const resources = asArray<any>(safeJson(await resourcesR.json()))
 
@@ -1296,7 +1296,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let statusData: any = null
 
-    if (statusR?.ok) {
+    if (statusR && statusR.ok) {
       try {
         statusData = safeJson<any>(await statusR.json())
       } catch {}
@@ -1304,7 +1304,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let versionData: any = null
 
-    if (versionR?.ok) {
+    if (versionR && versionR.ok) {
       try {
         versionData = safeJson<any>(await versionR.json())
       } catch {}
@@ -1312,7 +1312,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let subscriptionData: any = null
 
-    if (subscriptionR?.ok) {
+    if (subscriptionR && subscriptionR.ok) {
       try {
         const subResponse = await subscriptionR.json()
         subscriptionData = subResponse?.data || null
@@ -1321,7 +1321,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let updatesData: any[] = []
 
-    if (updatesR?.ok) {
+    if (updatesR && updatesR.ok) {
       try {
         const updResponse = await updatesR.json()
         updatesData = updResponse?.data || []
@@ -1330,7 +1330,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let maintenanceValue: string | undefined
 
-    if (maintenanceR?.ok) {
+    if (maintenanceR && maintenanceR.ok) {
       try {
         const maintData = await maintenanceR.json()
         maintenanceValue = maintData?.data?.maintenance || undefined
@@ -1363,7 +1363,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let pveVersion = pveVersionRaw
 
-    if (pveVersionRaw?.includes('/')) {
+    if (pveVersionRaw && pveVersionRaw.includes('/')) {
       const parts = pveVersionRaw.split('/')
 
       pveVersion = parts[1] || pveVersionRaw
@@ -1535,7 +1535,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     let name = g.name || `VM ${vmid}`
     let description = ''
 
-    if (configR?.ok) {
+    if (configR && configR.ok) {
       try {
         const configData = await configR.json()
         const config = configData?.data || configData
@@ -1882,21 +1882,21 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     let statusData: any = null
     let datastoresData: any[] = []
 
-    if (connR?.ok) {
+    if (connR && connR.ok) {
       try {
         const json = await connR.json()
         connName = json?.name || json?.data?.name || pbsId
       } catch {}
     }
 
-    if (statusR?.ok) {
+    if (statusR && statusR.ok) {
       try {
         const json = await statusR.json()
         statusData = json?.data || json
       } catch {}
     }
 
-    if (datastoresR?.ok) {
+    if (datastoresR && datastoresR.ok) {
       try {
         const json = await datastoresR.json()
         datastoresData = json?.data || []
@@ -1971,14 +1971,14 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     let datastoreData: any = null
     let backupsData: any = null
 
-    if (connR?.ok) {
+    if (connR && connR.ok) {
       try {
         const json = await connR.json()
         connName = json?.name || json?.data?.name || pbsId
       } catch {}
     }
 
-    if (datastoresR?.ok) {
+    if (datastoresR && datastoresR.ok) {
       try {
         const json = await datastoresR.json()
         const datastores = json?.data || []
@@ -1986,7 +1986,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
       } catch {}
     }
 
-    if (backupsR?.ok) {
+    if (backupsR && backupsR.ok) {
       try {
         const json = await backupsR.json()
         backupsData = json?.data || null

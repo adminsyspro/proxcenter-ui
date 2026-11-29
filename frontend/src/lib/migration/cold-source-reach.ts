@@ -275,7 +275,7 @@ export async function checkColdBatchSourceReach(a: {
     const endpointsOfHost = new Map<string, NfcEndpoint[]>()
     hosts.forEach((h, k) => {
       const eps = leased[k]
-      if (eps?.length) endpointsOfHost.set(h, eps)
+      if (eps && eps.length) endpointsOfHost.set(h, eps)
       else result.unchecked.push(...byHost.get(h)!.map(v => v.name))
     })
     const all = [...new Map([...endpointsOfHost.values()].flat().map(e => [`${e.host}:${e.port}`, e])).values()].slice(0, MAX_ENDPOINTS)

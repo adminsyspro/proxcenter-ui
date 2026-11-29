@@ -10,7 +10,6 @@ import {
   IconButton,
   Stack,
   Typography,
-  useTheme,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 

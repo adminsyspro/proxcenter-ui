@@ -78,7 +78,7 @@ function CreateLxcDialog({
   const [error, setError] = useState<string | null>(null)
 
   // Données dynamiques
-  const [, setConnections] = useState<any[]>([])
+  const [connections, setConnections] = useState<any[]>([])
   const [nodes, setNodes] = useState<any[]>([])
   const [storages, setStorages] = useState<any[]>([])
   const [templates, setTemplates] = useState<any[]>([])
@@ -466,7 +466,7 @@ return
   useEffect(() => {
     if (pendingClusterSelect && groupedNodes.length > 0) {
       const group = groupedNodes.find(g => g.connId === pendingClusterSelect)
-      if (group?.isCluster) {
+      if (group && group.isCluster) {
         handleNodeChange(`cluster:${pendingClusterSelect}`)
       } else if (group) {
         const nodeName = group.nodes[0]?.node || ''

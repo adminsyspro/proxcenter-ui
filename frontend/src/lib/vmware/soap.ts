@@ -202,7 +202,7 @@ export async function soapLogout(session: SoapSession): Promise<void> {
 /** Extract a property value from SOAP XML (raw: a nested value keeps its child elements) */
 export function extractProp(xml: string, propName: string): string {
   const regex = new RegExp(
-    `<propSet>\\s*<name>${propName.replaceAll(".", String.raw`\.`)}</name>\\s*<val[^>]*>([\\s\\S]*?)</val>\\s*</propSet>`
+    `<propSet>\\s*<name>${propName.replaceAll(".", "\\.")}</name>\\s*<val[^>]*>([\\s\\S]*?)</val>\\s*</propSet>`
   )
   return regex.exec(xml)?.[1] || ""
 }
@@ -1367,7 +1367,7 @@ ${ids.map(id => `        <urn:objectSet><urn:obj type="VirtualMachine">${id}</ur
     const block = m[1]
     const moId = /<obj type="VirtualMachine">([^<]+)<\/obj>/.exec(block)?.[1]
     if (!moId) continue
-    const prop = (name: string) => unescape(new RegExp(`<name>${name.replaceAll(".", String.raw`\.`)}</name>\\s*<val[^>]*>([\\s\\S]*?)</val>`).exec(block)?.[1] ?? "")
+    const prop = (name: string) => unescape(new RegExp(`<name>${name.replaceAll(".", "\\.")}</name>\\s*<val[^>]*>([\\s\\S]*?)</val>`).exec(block)?.[1] ?? "")
     const fromVmx = /<key>guestInfo\.detailed\.data<\/key>\s*<value[^>]*>([^<]*)<\/value>/.exec(block)?.[1] ?? ""
     out.set(moId, { guestId: prop("guest.guestId"), guestOS: prop("guest.guestFullName"), detailedData: prop("guest.guestDetailedData") || unescape(fromVmx) })
   }
@@ -1391,7 +1391,7 @@ const blocks = (xml: string, tag: string) => [...xml.matchAll(new RegExp(`<${tag
  * manual IPv4 is left out: there is nothing to restore for it.
  */
 export function parseGuestStaticIpv4(xml: string): GuestStaticIpv4[] {
-  const prop = (name: string) => new RegExp(`<name>${name.replaceAll(".", String.raw`\.`)}</name>\\s*<val[^>]*>([\\s\\S]*?)</val>`).exec(xml || "")?.[1] ?? ""
+  const prop = (name: string) => new RegExp(`<name>${name.replaceAll(".", "\\.")}</name>\\s*<val[^>]*>([\\s\\S]*?)</val>`).exec(xml || "")?.[1] ?? ""
   const stacks = blocks(prop("guest.ipStack"), "GuestStackInfo")
   const routes = stacks.flatMap(st => blocks(st, "ipRoute"))
   const stackDns = stacks.flatMap(st => tagValues(blocks(st, "dnsConfig")[0] ?? "", "ipAddress")).filter(isIpv4)

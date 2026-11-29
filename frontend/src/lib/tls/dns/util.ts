@@ -41,7 +41,7 @@ export function relativeName(fqdn: string, zone: string): string {
 
 /** A TXT value as zone files and most APIs want it: quoted, inner quotes escaped. */
 export function quoteTxt(value: string): string {
-  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, String.raw`\"`)}"`
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 }
 
 export function unquoteTxt(value: string): string {

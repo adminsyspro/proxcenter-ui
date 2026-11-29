@@ -15,6 +15,8 @@ const answer = (...texts: string[]) => {
   for (const text of texts) undiciRequest.mockResolvedValueOnce({ statusCode: 200, headers: {}, body: { text: async () => text } })
 }
 const FAULT = "<soapenv:Fault><faultstring>Permission denied</faultstring></soapenv:Fault>"
+// A fault whose faultstring element is empty or self-closed: the fallback message is used.
+const BARE_FAULT = "<soapenv:Fault><faultstring/></soapenv:Fault>"
 const SERVICE_CONTENT = `<returnval>
   <rootFolder type="Folder">group-d1</rootFolder>
   <propertyCollector type="PropertyCollector">propertyCollector</propertyCollector>
@@ -42,6 +44,8 @@ describe("soapRetrieveServiceContent", () => {
   it("throws the faultstring of a refused request", async () => {
     answer(FAULT)
     await expect(soapRetrieveServiceContent("https://vcenter", false)).rejects.toThrow("RetrieveServiceContent failed: Permission denied")
+    answer(BARE_FAULT)
+    await expect(soapRetrieveServiceContent("https://vcenter", false)).rejects.toThrow("RetrieveServiceContent failed: Unknown error")
   })
 })
 
@@ -58,6 +62,8 @@ describe("task replies", () => {
   it("power off throws the fault vCenter returned", async () => {
     answer(FAULT)
     await expect(soapPowerOffVm(session, "vm-1")).rejects.toThrow("Failed to power off VM: Permission denied")
+    answer(BARE_FAULT)
+    await expect(soapPowerOffVm(session, "vm-1")).rejects.toThrow(`Failed to power off VM: ${BARE_FAULT}`)
   })
 
   it("export returns the NFC lease, or throws its fault or a missing lease", async () => {
@@ -71,6 +77,12 @@ describe("task replies", () => {
     await expect(soapExportSnapshot(session, "snapshot-1")).rejects.toThrow("ExportSnapshot failed: Permission denied")
     answer("<returnval/>")
     await expect(soapExportSnapshot(session, "snapshot-1")).rejects.toThrow("ExportSnapshot did not return an NFC lease")
+    answer(BARE_FAULT)
+    await expect(soapExportVm(session, "vm-1")).rejects.toThrow(`ExportVm failed: ${BARE_FAULT}`)
+    answer(BARE_FAULT)
+    await expect(soapExportSnapshot(session, "snapshot-1")).rejects.toThrow(`ExportSnapshot failed: ${BARE_FAULT}`)
+    answer("<returnval/>")
+    await expect(soapExportVm(session, "vm-1")).rejects.toThrow("ExportVm did not return an NFC lease")
   })
 })
 
@@ -81,6 +93,13 @@ describe("soapWaitForNfcLease", () => {
   it("throws the localized message of a lease in error", async () => {
     answer("<name>state</name><val>error</val><localizedMessage>Disk not found</localizedMessage>")
     const waiting = expect(soapWaitForNfcLease(session, "lease-1")).rejects.toThrow("NFC lease error: Disk not found")
+    await vi.advanceTimersByTimeAsync(2000)
+    await waiting
+  })
+
+  it("says the lease error is unknown when vCenter gives no message", async () => {
+    answer("<name>state</name><val>error</val>")
+    const waiting = expect(soapWaitForNfcLease(session, "lease-1")).rejects.toThrow("NFC lease error: Unknown lease error")
     await vi.advanceTimersByTimeAsync(2000)
     await waiting
   })

@@ -8,7 +8,7 @@ export const VDC_CONTEXT_COOKIE = 'pc_vdc_context'
 /** Client-side read. Returns the raw vdcId or null (unset / not a browser). */
 export function readVdcContextCookie(): string | null {
   if (typeof document === 'undefined') return null
-  const match = new RegExp(`(?:^|;\\s*)${VDC_CONTEXT_COOKIE}=([^;]+)`).exec(document.cookie)
+  const match = new RegExp(String.raw`(?:^|;\s*)${VDC_CONTEXT_COOKIE}=([^;]+)`).exec(document.cookie)
   return match ? decodeURIComponent(match[1]) : null
 }
 

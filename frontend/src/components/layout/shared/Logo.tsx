@@ -89,7 +89,7 @@ const Logo = ({ color }: { color?: string }) => {
       return
     }
 
-    if (logoTextRef?.current) {
+    if (logoTextRef && logoTextRef.current) {
       if (!isBreakpointReached && layout === 'collapsed' && !isHovered) {
         logoTextRef.current?.classList.add('hidden')
       } else {

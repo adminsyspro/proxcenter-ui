@@ -7,6 +7,7 @@ const licenseMock = vi.fn(() => ({ isEnterprise: true }))
 vi.mock('@/contexts/LicenseContext', () => ({ useLicense: () => licenseMock() }))
 
 import TopConsumersWidget, { buildTopConsumersQuery, formatCustomRange, formatTopValue, hasUsableWindow, listConnections, resolveSettings } from './TopConsumersWidget'
+import type { DashboardData } from '../types'
 
 /**
  * #1129: the top consumers widget ranks guests live (dashboard payload, what
@@ -15,13 +16,15 @@ import TopConsumersWidget, { buildTopConsumersQuery, formatCustomRange, formatTo
  * CPU / RAM toggle only.
  */
 
-const jsonResponse = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body })
+// The widget only reads ok, status and json() of the answer.
+const jsonResponse = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body }) as Response
 
-const data = {
+// connId mirrors connectionId, as in the real payload.
+const data: DashboardData = {
   clusters: [{ id: 'c1', name: 'PVE-PROD' }, { id: 'c2', name: 'PVE-DR' }],
   nodes: [
-    { name: 'pve1', connectionId: 'c1', connection: 'PVE-PROD' },
-    { name: 'pve1-dr', connectionId: 'c2', connection: 'PVE-DR' },
+    { name: 'pve1', node: 'pve1', connectionId: 'c1', connId: 'c1', connection: 'PVE-PROD' },
+    { name: 'pve1-dr', node: 'pve1-dr', connectionId: 'c2', connId: 'c2', connection: 'PVE-DR' },
   ],
   topCpu: [
     { name: 'web-01', vmid: 100, node: 'pve1', connId: 'c1', type: 'qemu', value: 87.4 },

@@ -14,6 +14,7 @@ vi.mock('@/components/ChartContainer', () => ({
 }))
 
 import ZfsArcWidget, { selectArcNodes, formatValue, ChartTooltip } from './ZfsArcWidget'
+import type { DashboardData } from '../types'
 
 /**
  * #617: the ARC series used to share the memory chart's linear axis, where a
@@ -25,11 +26,12 @@ import ZfsArcWidget, { selectArcNodes, formatValue, ChartTooltip } from './ZfsAr
 // This project does not enable Vitest globals, so RTL's auto-cleanup is off.
 afterEach(cleanup)
 
-const data = {
+// connId mirrors connectionId, as in the real payload.
+const data: DashboardData = {
   clusters: [{ id: 'c1', name: 'cluster-1' }],
   nodes: [
-    { name: 'pve-01', node: 'pve-01', connectionId: 'c1' },
-    { name: 'pve-02', node: 'pve-02', connectionId: 'c1' },
+    { name: 'pve-01', node: 'pve-01', connectionId: 'c1', connId: 'c1' },
+    { name: 'pve-02', node: 'pve-02', connectionId: 'c1', connId: 'c1' },
   ],
 }
 

@@ -11,14 +11,12 @@ import {
   CircularProgress,
   IconButton,
   Menu,
-  MenuItem,
   Tooltip,
   Typography,
   Divider,
   Chip,
   Button,
   Switch,
-  FormControlLabel,
 } from '@mui/material'
 
 import { useRunningTasks } from '@/hooks/useRunningTasks'

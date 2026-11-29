@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { beforeFirst, ensurePrefix, stripLeading, stripTrailing, withoutPrefix, withoutPrefixLength, withoutSuffix } from './string'
+import { beforeFirst, ensurePrefix, escapeRegExp, stripLeading, stripTrailing, withoutPrefix, withoutPrefixLength, withoutSuffix } from './string'
 
 describe('ensurePrefix', () => {
   it('adds prefix when missing', () => {
@@ -103,5 +103,13 @@ describe('withoutPrefixLength', () => {
   it('matches the regex it replaces', () => {
     const cases = ['10.0.0.0/24', '10.0.0.5', 'a/b/8', 'x/', 'x/2a', '/16', '2001:db8::/64', '']
     for (const c of cases) expect(withoutPrefixLength(c)).toBe(c.replace(/\/\d+$/, ''))
+  })
+})
+
+describe('escapeRegExp', () => {
+  it('makes a drive id with metacharacters match only itself', () => {
+    const id = 'drive-scsi0 (a.b)[1]*+?^$|{2}\\'
+    expect(new RegExp(`^${escapeRegExp(id)}$`).test(id)).toBe(true)
+    expect(new RegExp(escapeRegExp('a.b')).test('axb')).toBe(false)
   })
 })

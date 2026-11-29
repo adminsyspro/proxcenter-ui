@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { parseNodeId } from '../helpers'
 import { useSelectionGuard } from '@/hooks/useSelectionGuard'
 

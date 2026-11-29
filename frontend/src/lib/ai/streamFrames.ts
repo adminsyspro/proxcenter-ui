@@ -119,7 +119,6 @@ export function createFrameDecoder(): { push(chunk: string): DecodedChunk; flush
 
         if (end === -1) {
           pending += rest
-          rest = ''
           break
         }
 
@@ -135,7 +134,6 @@ export function createFrameDecoder(): { push(chunk: string): DecodedChunk; flush
 
       if (start === -1) {
         text += rest
-        rest = ''
         break
       }
 

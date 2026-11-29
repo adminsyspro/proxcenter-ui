@@ -44,7 +44,7 @@ export default function VdcPbsBindingsSection({ vdcId, tenantSlug, vdcSlug, pbsC
   }, [addOpen, defaultNamespace])
   const [datastores, setDatastores] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
-  const [stepReport, setStepReport] = useState<any | null>(null)
+  const [stepReport, setStepReport] = useState<any>(null)
   const [error, setError] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
 

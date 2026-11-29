@@ -41,7 +41,7 @@ export function parsePingOutput(output: string, peers: string[]): Map<string, bo
   const wanted = new Set(peers)
   const result = new Map<string, boolean>()
   for (const line of output.split('\n')) {
-    const m = line.trim().match(/^(\S+) (ok|ko)$/)
+    const m = /^(\S+) (ok|ko)$/.exec(line.trim())
     if (m && wanted.has(m[1])) result.set(m[1], m[2] === 'ok')
   }
   return result

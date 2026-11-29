@@ -80,13 +80,6 @@ export default function NetworkDetailPanel({ selection, onSelect }: {
       .catch(() => setConnName(connId))
   }, [connId])
 
-  const formatBytes = (bytes: number) => {
-    if (!bytes) return '0 B'
-    const k = 1024
-    const sizes = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
-    const i = Math.floor(Math.log(bytes) / Math.log(k))
-    return `${(bytes / Math.pow(k, i)).toFixed(i > 0 ? 1 : 0)} ${sizes[i]}`
-  }
 
   // Flat lookup: this panel is scoped to a single connection, so vnetId → SdnVnet.
   const sdnByVnet = new Map<string, SdnVnet>(sdnVnets.map((v) => [v.vnet, v]))

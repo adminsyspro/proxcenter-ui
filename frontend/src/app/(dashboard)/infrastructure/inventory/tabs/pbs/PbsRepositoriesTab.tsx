@@ -45,7 +45,7 @@ type RepoFile = {
 type StandardRepo = {
   handle: string
   name?: string
-  status?: 'configured' | 'not-configured' | 'unknown' | string
+  status?: 'configured' | 'not-configured' | 'unknown' | (string & {})
 }
 
 type RepoPayload = {

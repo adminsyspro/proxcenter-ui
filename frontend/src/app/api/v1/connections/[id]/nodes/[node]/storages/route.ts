@@ -49,7 +49,6 @@ export async function GET(
     // for a provider deploying into it (roadmap#65).
     const scopeTenant = await resolveScopeTenant(req, id, getCurrentTenantId)
     if (!scopeTenant.ok) return scopeTenant.response
-    const tenantId = scopeTenant.tenantId
     // Provider/MSP retain their infrastructure visibility; iaas ISO sources
     // must belong to this connection and node before resolving its client.
     const scope = maskingScope(await scopeTenantInfrastructure(scopeTenant))

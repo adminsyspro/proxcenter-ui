@@ -180,8 +180,8 @@ export interface TreeDialogsProps {
   setUnlockErrorDialog: React.Dispatch<React.SetStateAction<{ open: boolean; error: string; hint?: string }>>
 
   // Shell dialog
-  shellDialog: { open: boolean; connId: string; node: string; loading: boolean; data: any | null; error: string | null }
-  setShellDialog: React.Dispatch<React.SetStateAction<{ open: boolean; connId: string; node: string; loading: boolean; data: any | null; error: string | null }>>
+  shellDialog: { open: boolean; connId: string; node: string; loading: boolean; data: any; error: string | null }
+  setShellDialog: React.Dispatch<React.SetStateAction<{ open: boolean; connId: string; node: string; loading: boolean; data: any; error: string | null }>>
 
   // Tag management dialog
   tagDialog: { type: 'connection' | 'host'; entityId: string; connId?: string; node?: string; name: string; nodeStatus?: string; nodeMaintenance?: string; clusterNodes?: { status?: string }[] } | null

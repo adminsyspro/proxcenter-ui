@@ -316,7 +316,6 @@ export default function AffinityRulesManager({
   }
 
   // Separate rules by source
-  const manualRules = rules.filter(r => !r.fromTag && !r.fromPool)
   const tagRules = rules.filter(r => r.fromTag)
   const poolRules = rules.filter(r => r.fromPool)
 

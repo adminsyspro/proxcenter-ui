@@ -83,7 +83,7 @@ const DEFAULT_SETTINGS: RestoreSettings = {
   defaultConflict: 'keep',
   restoredPrefix: 'RESTORED-',
   defaultCustomDirLinux: '~/proxcenter-restore',
-  defaultCustomDirWindows: 'C:\\ProxCenter-Restore',
+  defaultCustomDirWindows: String.raw`C:\ProxCenter-Restore`,
 }
 
 interface GuestOption {

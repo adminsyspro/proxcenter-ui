@@ -61,7 +61,7 @@ export const revisionWithSnapshot = (zones: MicrosegZone[], flows: MicrosegFlow[
   ...REVISION_HEAD, snapshot: { tag_prefix: 'zone-', zones, flows },
 })
 
-export type Routes = Record<string, (init?: RequestInit) => unknown | Promise<unknown>>
+export type Routes = Record<string, (init?: RequestInit) => unknown>
 export const reply = (httpStatus: number, body: unknown) => ({ ok: httpStatus < 400, status: httpStatus, text: async () => JSON.stringify(body) })
 
 /** Keys are "METHOD /route" relative to the connection's relay base; "METHOD /prefix*" answers every route it starts. */

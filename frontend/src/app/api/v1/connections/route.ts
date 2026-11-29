@@ -1,7 +1,6 @@
 // src/app/api/v1/connections/route.ts
 import { NextResponse } from "next/server"
 import { migrationLimitFields } from "@/lib/migration/migration-limits"
-import type { Prisma } from "@prisma/client"
 
 import { getSessionPrisma, getCurrentTenantId, DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { prisma as globalPrisma } from "@/lib/db/prisma"

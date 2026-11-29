@@ -15,7 +15,6 @@ import {
   Box,
   Button,
   Card,
-  CardContent,
   Chip,
   CircularProgress,
   Dialog,
@@ -29,7 +28,6 @@ import {
   Menu,
   MenuItem,
   Select,
-  Slider,
   Stack,
   Switch,
   TextField,
@@ -401,35 +399,6 @@ return true
     showToast(t('alerts.batchFailed', { failed: counts.failed, total, error: counts.firstError || '' }), 'error')
   }
 
-  const handleClearAll = () => {
-    if (!isEnterprise) return
-
-    const activeCount = filteredAlerts.filter(a => a.status === 'active').length
-
-    setConfirmDialog({
-      open: true,
-      title: t('alerts.resolveAll'),
-      message: t('alerts.resolveConfirm', { count: activeCount }),
-      onConfirm: async () => {
-        try {
-          // DELETE /api/v1/orchestrator/alerts/clear résout les alertes du
-          // périmètre de l'appelant (provider = fleet entière, tenant =
-          // uniquement ses propres connexions). Le DELETE brut sur
-          // /orchestrator/alerts exige désormais un connection_id pour un
-          // tenant (défense en profondeur pour les appels API directs) —
-          // /clear reste l'endpoint utilisé par cette page, sans sélecteur
-          // de connexion nécessaire.
-          await requireOk('/api/v1/orchestrator/alerts/clear', jsonInit('DELETE'))
-          showToast(t('common.success'), 'success')
-          revalidateAll()
-        } catch (e) {
-          showToast(errorText(e), 'error')
-        }
-
-        setConfirmDialog(d => ({ ...d, open: false }))
-      }
-    })
-  }
 
   const openNewRuleDialog = () => {
     setEditingRule(null)
@@ -515,17 +484,6 @@ return true
     }
   }
 
-  const handleResolveSingle = async (id: string) => {
-    if (!isEnterprise) return
-
-    try {
-      await requireOk(`/api/v1/orchestrator/alerts/${id}/resolve`, jsonInit('POST'))
-      showToast(t('common.success'), 'success')
-      revalidateAll()
-    } catch (e) {
-      showToast(errorText(e), 'error')
-    }
-  }
 
   const handleDeleteAlerts = async (ids: string[]) => {
     if (!isEnterprise || ids.length === 0) return

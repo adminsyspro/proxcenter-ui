@@ -167,7 +167,7 @@ export function nextFreeDiskName(
 ): string {
   let maxDiskNum = -1
   const bump = (value: string) => {
-    const m = value.match(/vm-\d+-disk-(\d+)/)
+    const m = /vm-\d+-disk-(\d+)/.exec(value)
     if (m) maxDiskNum = Math.max(maxDiskNum, Number.parseInt(m[1], 10))
   }
   for (const value of Object.values(vmConf || {})) {
@@ -216,7 +216,7 @@ export async function allocateAndMapBlockVolume(args: AllocateAndMapArgs): Promi
   //    symlink only exists after `rbd device map <pool>/<image>`; devicePath stays put.
   let devicePath = alloc.devicePath
   let rbdMapped = false
-  const krbdMatch = devicePath.match(/^\/dev\/rbd-pve\/[^/]+\/([^/]+)\/([^/]+)$/)
+  const krbdMatch = /^\/dev\/rbd-pve\/[^/]+\/([^/]+)\/([^/]+)$/.exec(devicePath)
 
   if (devicePath.startsWith("rbd:")) {
     const rbdSpec = devicePath.split(":")[1]
@@ -334,7 +334,7 @@ export async function allocateBlockVolumeAndResolvePath(
   // plugins (a custom plugin on an older storage API warns on every call, roadmap#57),
   // so read the quoted value of the "successfully created" line, not the first quote
   // anywhere in the output.
-  const quotedMatch = allocOutput.match(/successfully created '([^']+)'/) ?? allocOutput.match(/'([^']+)'/)
+  const quotedMatch = /successfully created '([^']+)'/.exec(allocOutput) ?? /'([^']+)'/.exec(allocOutput)
   const captured = quotedMatch ? quotedMatch[1] : allocOutput
 
   if (captured.startsWith("/dev/")) {

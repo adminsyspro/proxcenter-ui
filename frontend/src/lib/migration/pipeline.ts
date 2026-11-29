@@ -24,13 +24,13 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { reserveTargetVmid } from "./reserve-target-vmid"
 import { releaseVmids } from "./vmid-reservation"
 import { executeSSH, shellEscape } from "@/lib/ssh/exec"
-import { formatSshEndpoint, resolveSshTargetPort, sshTargetHost, type SshTarget } from "@/lib/ssh/node-endpoint-core"
-import { soapLogin, soapLogout, soapGetVmConfig, parseVmConfig, soapNameDistributedNics, buildVmdkDownloadUrl, buildVmdkDescriptorUrl, extractProp, soapCreateSnapshot, soapRemoveAllSnapshots, soapPowerOffVm, soapExportVm, soapWaitForNfcLease, soapNfcLeaseProgress, soapNfcLeaseComplete, soapNfcLeaseAbort, SNAPSHOT_REMOVE_TERMINAL_TIMEOUT_MS } from "@/lib/vmware/soap"
+import { formatSshEndpoint } from "@/lib/ssh/node-endpoint-core"
+import { soapLogin, soapLogout, soapGetVmConfig, parseVmConfig, soapNameDistributedNics, buildVmdkDownloadUrl, extractProp, soapCreateSnapshot, soapRemoveAllSnapshots, soapPowerOffVm, SNAPSHOT_REMOVE_TERMINAL_TIMEOUT_MS } from "@/lib/vmware/soap"
 import { mapEsxiToPveConfig, isWindowsVm } from "./configMapper"
 import { warnIfEl10OnLowCpu } from "./el10-check"
 import { describeOverrides, diskDriveOptions, planDiskTargets, describeDiskPlan, bytesPerStorage, type MigrationDiskMapping, type MigrationHardwareOverrides, type MigrationNicMapping, type MigrationNetworkMapEntry, type MigrationDiskOptions } from "./target-overrides"
 import { coldStorageTarget, coldStorages, localVolumeKinds, describeStorageSpace, storageSpaceShortfall, type ColdStorageTarget } from "./cold-disk-targets"
-import type { SoapSession, EsxiVmConfig, EsxiDiskInfo, NfcLeaseDeviceUrl } from "@/lib/vmware/soap"
+import type { SoapSession, EsxiDiskInfo } from "@/lib/vmware/soap"
 import { executeSSHWithTimeout } from "./ssh-long-exec"
 import { esxiHostKeyFailure, esxiHostKeyProbeCommand, esxiSshHost, esxiStrictSshfsOptions, esxiStrictSshOptions, loadEsxiHostTrust, qemuHostKeyCheck, qemuHostKeyCheckOption, stageEsxiKnownHosts, type EsxiHostTrust } from "./esxi-host-trust"
 import {
@@ -58,6 +58,7 @@ import {
 import { verifyDiskIntegrity, faultInjectionFromEnv, type RegionSource } from "./integrity"
 import { resolveIntegritySettings } from "./integrity-target"
 import { vtpmPreflightWarning, vtpmCreatedLine } from "./vtpm"
+import { escapeRegExp } from "@/utils/string"
 
 type MigrationStatus = "pending" | "preflight" | "creating_vm" | "transferring" | "configuring" | "converting_disks" | "completed" | "failed" | "cancelled"
 
@@ -1061,7 +1062,6 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
           if (!isRunning) {
             const exitCode = poll.state === "exited" ? poll.exitCode : 0
-            const elapsed = (Date.now() - startTime) / 1000
 
             if (exitCode !== 0) {
               // Check if data was mostly transferred despite non-zero exit (SSH warnings)
@@ -1195,7 +1195,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           }
 
           const statsContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${statsFile}" 2>/dev/null`)
-          const curlStats = statsContent.output?.match(/\{[^{}]+\}/)
+          const curlStats = statsContent.output ? /\{[^{}]+\}/.exec(statsContent.output) : null
           let httpCode = 0
           if (curlStats) {
             try {
@@ -1395,7 +1395,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         const fallbackCmd = `${resolveSetup ? resolveSetup + ' && ' : ''}${esxiSshCommand(resolveSshPrefix, resolvePort, resolveUser, resolveHost, listDirCommand(remotePath))} 2>/dev/null${resolveCleanup ? ' ; ' + resolveCleanup : ''}`
         const fallbackResult = await executeSSH(config.targetConnectionId, nodeIp, fallbackCmd)
         // ls -la on a symlink: lrwxrwxrwx ... 3Par_DMZ1 -> 6508540b-49183378-c5fe-bc97e1ab7c50
-        const arrowMatch = fallbackResult.output?.match(/->\s*(\S+)/)
+        const arrowMatch = fallbackResult.output ? /->\s*(\S+)/.exec(fallbackResult.output) : null
         if (arrowMatch?.[1]) {
           const resolvedUuid = arrowMatch[1]
           remotePath = resolvedUuid.startsWith("/") ? resolvedUuid : `/vmfs/volumes/${resolvedUuid}`
@@ -2089,7 +2089,6 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
       const tmpKeyPath = `/tmp/proxcenter-sshfsboot-${jobId}-key`
       let qemuSshKeyPath = ""
-      let useSshfsForBoot = false
       let ndbSocketPaths: string[] = []
 
       if (esxiKeyRaw) {
@@ -2196,7 +2195,6 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         const fuseTestResult = await executeSSH(config.targetConnectionId, nodeIp,
           qemuImgInfoCommand(firstFusePath, useVmdkFormat ? "vmdk" : undefined))
         if (fuseTestResult.output?.includes("virtual size") || fuseTestResult.output?.includes("file format")) {
-          useSshfsForBoot = true
 
           // AppArmor: QEMU on Proxmox is restricted - allow reading from FUSE mount
           await appendLog(jobId, "Setting AppArmor complain mode for FUSE access...", "info")
@@ -2287,7 +2285,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             `/nodes/${encodeURIComponent(config.targetNode)}/qemu/${targetVmid}/config`)
           for (const val of Object.values(vmConfForAlloc || {})) {
             if (typeof val === 'string') {
-              const m = val.match(/vm-\d+-disk-(\d+)/)
+              const m = /vm-\d+-disk-(\d+)/.exec(val)
               if (m) fileBasedUsedNums.add(Number.parseInt(m[1]))
             }
           }
@@ -2392,7 +2390,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           `sed -i '/^args:/d; /^boot:/d' "${confPath}"`)
 
         // Write args line (escape single quotes)
-        const escapedArgs = fullArgs.replaceAll("'", "'\\''")
+        const escapedArgs = fullArgs.replaceAll("'", String.raw`'\''`)
         await executeSSH(config.targetConnectionId, nodeIp,
           `echo 'args: ${escapedArgs}' >> "${confPath}"`)
 
@@ -2465,7 +2463,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
             if (nbdFallbackOk && nbdFallbackParts.length > 0) {
               const nbdArgs = scsiControllerArgs + nbdFallbackParts.join(" ")
-              const nbdEscaped = nbdArgs.replaceAll("'", "'\\''")
+              const nbdEscaped = nbdArgs.replaceAll("'", String.raw`'\''`)
               await executeSSH(config.targetConnectionId, nodeIp,
                 `sed -i '/^args:/d' "${confPath}" && echo 'args: ${nbdEscaped}' >> "${confPath}"`)
               bootMethod = "nbd"
@@ -2499,7 +2497,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         // Helper: send HMP command to running QEMU VM via Proxmox monitor API
         // Send HMP command to QEMU via "qm monitor" over SSH (API monitor endpoint is root-only)
         async function qmMonitorCmd(command: string): Promise<{ success: boolean, output: string }> {
-          const safeCmd = command.replaceAll("'", "'\\''")
+          const safeCmd = command.replaceAll("'", String.raw`'\''`)
           const result = await executeSSH(config.targetConnectionId, nodeIp,
             `echo '${safeCmd}' | qm monitor ${targetVmid} 2>&1`)
           if (!result.success) {
@@ -2598,16 +2596,14 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             }
 
             // Check if this drive is "ready" (mirror synced, waiting for pivot)
-            const readyMatch = new RegExp(`${mirror.driveId.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*ready`, "i")
+            const readyMatch = new RegExp(`${escapeRegExp(mirror.driveId)}.*ready`, "i")
             if (readyMatch.test(jobsResult.output)) {
               readyDrives.add(mirror.driveId)
               continue
             }
 
             // Parse progress: "Completed 123456789 of 987654321 bytes"
-            const progressMatch = jobsResult.output.match(
-              new RegExp(`${mirror.driveId.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*?Completed\\s+(\\d+)\\s+of\\s+(\\d+)`)
-            )
+            const progressMatch = new RegExp(String.raw`${escapeRegExp(mirror.driveId)}.*?Completed\s+(\d+)\s+of\s+(\d+)`).exec(jobsResult.output)
             if (progressMatch) {
               const done = Number.parseInt(progressMatch[1], 10)
               const total = Number.parseInt(progressMatch[2], 10)
@@ -2629,9 +2625,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             if (readyDrives.has(mirror.driveId)) {
               totalDone += mirror.diskTotal
             } else {
-              const pm = jobsResult.output.match(
-                new RegExp(`${mirror.driveId.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*?Completed\\s+(\\d+)`)
-              )
+              const pm = new RegExp(String.raw`${escapeRegExp(mirror.driveId)}.*?Completed\s+(\d+)`).exec(jobsResult.output)
               if (pm) totalDone += Number.parseInt(pm[1], 10)
             }
           }
@@ -2651,9 +2645,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           if (Date.now() - lastProgressLog >= 10000) {
             for (const mirror of mirrors) {
               if (readyDrives.has(mirror.driveId)) continue
-              const pm = jobsResult.output.match(
-                new RegExp(`${mirror.driveId.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*?Completed\\s+(\\d+)\\s+of\\s+(\\d+)`)
-              )
+              const pm = new RegExp(String.raw`${escapeRegExp(mirror.driveId)}.*?Completed\s+(\d+)\s+of\s+(\d+)`).exec(jobsResult.output)
               if (pm) {
                 const done = Number.parseInt(pm[1], 10)
                 const total = Number.parseInt(pm[2], 10)
@@ -2691,7 +2683,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
                     if (!jobs2.output.includes(mirror.driveId)) {
                       readyAfterPause.add(mirror.driveId)
                     } else {
-                      const readyRe = new RegExp(`${mirror.driveId.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*ready`, "i")
+                      const readyRe = new RegExp(`${escapeRegExp(mirror.driveId)}.*ready`, "i")
                       if (readyRe.test(jobs2.output)) readyAfterPause.add(mirror.driveId)
                     }
                   }
@@ -2788,7 +2780,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           const injectResult = await executeSSH(config.targetConnectionId, nodeIp, injectScript)
           const out = injectResult.output || ""
           if (out.includes("INJECT_RESULT=WINDOWS_INJECTED")) {
-            await appendLog(jobId, "Windows UEFI fallback bootloader installed (\\EFI\\Boot\\bootx64.efi)", "success")
+            await appendLog(jobId, String.raw`Windows UEFI fallback bootloader installed (\EFI\Boot\bootx64.efi)`, "success")
           } else if (out.includes("INJECT_RESULT=ALREADY_PRESENT")) {
             await appendLog(jobId, "UEFI fallback bootloader already present, no injection needed", "info")
           } else if (out.includes("INJECT_RESULT=NO_BOOTLOADER")) {

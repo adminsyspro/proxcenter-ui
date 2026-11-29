@@ -570,7 +570,6 @@ function HostDetails({ data, connections }: { data: HostNodeData; connections: I
 }
 
 function VmDetails({ data }: { data: VmNodeData }) {
-  const t = useTranslations('topology')
   const statusColor = getVmStatusColor(data.vmStatus)
 
   return (

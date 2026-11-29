@@ -16,7 +16,7 @@ export interface PbsMeta {
 }
 
 export function parsePbsUser(apiToken: string): string {
-  const m = apiToken.match(/^([^!]+)!/)
+  const m = /^([^!]+)!/.exec(apiToken)
   if (!m) throw new Error('Unexpected PBS root token format; expected user@realm!tokenid:secret')
 
   return m[1]

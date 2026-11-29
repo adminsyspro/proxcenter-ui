@@ -239,7 +239,7 @@ export async function runV2vPreflight(
   try {
     // Get mount points with significant space (excluding tmpfs, devtmpfs, squashfs, etc.)
     const dfAllResult = await probe(
-      `df -B1 --output=target,avail,size,fstype | tail -n +2 | awk '$4 !~ /tmpfs|devtmpfs|squashfs|overlay/ && $1 !~ /^\\/mnt\\/hyperv/ && $1 != "/" && $2 > 1073741824 {print $1"|"$2"|"$3"|"$4}'`)
+      String.raw`df -B1 --output=target,avail,size,fstype | tail -n +2 | awk '$4 !~ /tmpfs|devtmpfs|squashfs|overlay/ && $1 !~ /^\/mnt\/hyperv/ && $1 != "/" && $2 > 1073741824 {print $1"|"$2"|"$3"|"$4}'`)
     const storages: TempStorageOption[] = []
     if (dfAllResult.success && dfAllResult.output?.trim()) {
       for (const line of dfAllResult.output.trim().split('\n')) {

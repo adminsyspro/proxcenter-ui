@@ -169,7 +169,7 @@ const CHECK_RECOMMENDATIONS: Record<string, string> = {
   svc_fail2ban: 'Install and enable: apt install fail2ban && systemctl enable --now fail2ban.',
   fs_permissions: 'Fix permissions: chmod 644 /etc/passwd /etc/group && chmod 640 /etc/shadow /etc/gshadow.',
   fs_suid_audit: 'Audit SUID/SGID files: find / -perm /6000 -type f and remove unnecessary setuid bits.',
-  fs_world_writable: 'Find and fix: find / -xdev -type f -perm -0002 -exec chmod o-w {} \\;.',
+  fs_world_writable: String.raw`Find and fix: find / -xdev -type f -perm -0002 -exec chmod o-w {} \;.`,
   fs_integrity: 'Install AIDE: apt install aide && aideinit && systemctl enable aide-check.timer.',
   log_journald_persistent: 'Set Storage=persistent in /etc/systemd/journald.conf and restart systemd-journald.',
   log_syslog_forwarding: 'Configure rsyslog forwarding: add *.* @@remote-server:514 to /etc/rsyslog.d/50-remote.conf.',

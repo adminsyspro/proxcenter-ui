@@ -84,7 +84,6 @@ import { countExtVmPower, isSourcePaused, isSourcePoweredOn } from '../extVmList
 import { bulkBatchFromPayload, bulkJobRowTone, bulkJobsAwaitingCutover, bulkJobsWithSyncInterval, bulkRowsFromBatch, countBulkJobs, fetchBulkBatch, isTerminalJobStatus, orderBulkJobs, type BulkMigBatch, type BulkMigJobRow } from '../bulkJobList'
 import { pageOf } from '@/lib/paging'
 import { STICKY_PAGER_SX } from '@/components/ui/PagedRows'
-import { migrateGuestAndWait, migrationFailureText, runInBatches } from '@/lib/migration/guestMigrateClient'
 import { isNodeActionDrainOver, nodeActionDrainConfig, nodeActionDrainProgress, nodeActionDrainReason, nodeActionDrainRemaining, type NodeActionDrain } from '@/lib/tasks/nodeActionDrain'
 import FailureReasonText from '@/components/tasks/FailureReasonText'
 import TaskLogButton from '@/components/tasks/TaskLogButton'
@@ -98,7 +97,7 @@ import HaGroupDialog from '../HaGroupDialog'
 import HaRuleDialog from '../HaRuleDialog'
 import { isAtLeast, parsePveVersion } from '@/lib/connections/check/versionGates'
 
-import type { InventorySelection, DetailsPayload } from '../types'
+import type { InventorySelection } from '../types'
 import { parseNodeId, parseVmId, HOTPLUG_DEVICES, LXC_FEATURES, canEditLxcFeature, parseLxcFeatures, toggleLxcFeature } from '../helpers'
 import { AllVmItem, HostItem } from '../InventoryTree'
 import { PlayArrowIcon, StopIcon, PowerSettingsNewIcon } from './IconWrappers'
@@ -892,7 +891,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
           setSourceDatastores([])
         } else {
           const names = [...new Set<string>(disks
-            .map((disk: { fileName: string }) => (disk.fileName || '').match(/^\[([^\]]+)\]/)?.[1])
+            .map((disk: { fileName: string }) => /^\[([^\]]+)\]/.exec(disk.fileName || '')?.[1])
             .filter((n): n is string => !!n))]
           setSourceDatastores(names)
         }
@@ -3521,7 +3520,7 @@ return
             onClick={async () => {
               if (!selection || selection.type !== 'vm' || !backupStorage) return
               
-              const { connId, node, type, vmid } = parseVmId(selection.id)
+              const { connId, node, vmid } = parseVmId(selection.id)
               
               setCreatingBackup(true)
 

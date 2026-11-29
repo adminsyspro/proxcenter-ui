@@ -17328,6 +17328,54 @@
         }
       }
     },
+    "vulnerabilities": {
+      "title": "Schwachstellen",
+      "search": "Workload, Container oder Image suchen",
+      "searchFinding": "Kennung oder Paket suchen",
+      "truncated": "Nur die ersten 2.000 Berichte wurden gelesen: einige können fehlen.",
+      "pendingNote": "{count, plural, one {# Bericht wird noch gelesen und kommt mit der nächsten Aktualisierung.} other {# Berichte werden noch gelesen und kommen mit der nächsten Aktualisierung.}}",
+      "empty": "Trivy Operator hat noch keinen Schwachstellenbericht geschrieben.",
+      "pending": "Wird gelesen…",
+      "open": "Öffnen",
+      "close": "Schließen",
+      "clean": "Keine bekannte Schwachstelle in diesem Image.",
+      "findings": "{count, plural, one {# Befund} other {# Befunde}}",
+      "fixableOnly": "Nur behebbare",
+      "allSeverities": "Alle Schweregrade",
+      "noFix": "Keine Korrektur",
+      "digest": "Digest",
+      "os": "Betriebssystem",
+      "scanner": "Scanner",
+      "col": {
+        "workload": "Workload",
+        "namespace": "Namespace",
+        "container": "Container",
+        "image": "Image",
+        "scanned": "Gescannt",
+        "severity": "Schweregrad",
+        "id": "Kennung",
+        "package": "Paket",
+        "installed": "Installiert",
+        "fixed": "Behoben in",
+        "score": "Score",
+        "title": "Titel",
+        "bySeverity": "Nach Schweregrad"
+      },
+      "severity": {
+        "CRITICAL": "Kritisch",
+        "HIGH": "Hoch",
+        "MEDIUM": "Mittel",
+        "LOW": "Niedrig",
+        "UNKNOWN": "Unbekannt"
+      },
+      "error": {
+        "forbidden": "Die Cluster-Anmeldedaten dürfen die Schwachstellenberichte nicht lesen.",
+        "not_found": "Bericht nicht gefunden, oder Trivy Operator ist nicht mehr installiert.",
+        "auth_failed": "Der Cluster hat die Anmeldedaten abgelehnt.",
+        "unreachable": "Der Cluster ist nicht erreichbar.",
+        "config": "Die Cluster-Konfiguration ist ungültig."
+      }
+    },
     "podAccess": {
       "close": "Schließen",
       "cancel": "Abbrechen",

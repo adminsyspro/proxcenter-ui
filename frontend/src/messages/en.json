@@ -17757,6 +17757,54 @@
         }
       }
     },
+    "vulnerabilities": {
+      "title": "Vulnerabilities",
+      "search": "Search a workload, container or image",
+      "searchFinding": "Search an identifier or package",
+      "truncated": "Only the first 2,000 reports were read: some may be missing.",
+      "pendingNote": "{count, plural, one {# report is still being read; it comes with the next refresh.} other {# reports are still being read; they come with the next refresh.}}",
+      "empty": "Trivy Operator has not written any vulnerability report yet.",
+      "pending": "Reading…",
+      "open": "Open",
+      "close": "Close",
+      "clean": "No known vulnerability in this image.",
+      "findings": "{count, plural, one {# finding} other {# findings}}",
+      "fixableOnly": "Fixable only",
+      "allSeverities": "All severities",
+      "noFix": "No fix",
+      "digest": "Digest",
+      "os": "Operating system",
+      "scanner": "Scanner",
+      "col": {
+        "workload": "Workload",
+        "namespace": "Namespace",
+        "container": "Container",
+        "image": "Image",
+        "scanned": "Scanned",
+        "severity": "Severity",
+        "id": "Identifier",
+        "package": "Package",
+        "installed": "Installed",
+        "fixed": "Fixed in",
+        "score": "Score",
+        "title": "Title",
+        "bySeverity": "By severity"
+      },
+      "severity": {
+        "CRITICAL": "Critical",
+        "HIGH": "High",
+        "MEDIUM": "Medium",
+        "LOW": "Low",
+        "UNKNOWN": "Unknown"
+      },
+      "error": {
+        "forbidden": "The cluster credential may not read the vulnerability reports.",
+        "not_found": "Report not found, or Trivy Operator is no longer installed.",
+        "auth_failed": "The cluster refused the credential.",
+        "unreachable": "The cluster could not be reached.",
+        "config": "The cluster configuration is invalid."
+      }
+    },
     "podAccess": {
       "close": "Close",
       "cancel": "Cancel",

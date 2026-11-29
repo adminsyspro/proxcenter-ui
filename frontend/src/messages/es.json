@@ -17744,6 +17744,54 @@
         }
       }
     },
+    "vulnerabilities": {
+      "title": "Vulnerabilidades",
+      "search": "Buscar una carga, un contenedor o una imagen",
+      "searchFinding": "Buscar un identificador o paquete",
+      "truncated": "Solo se leyeron los 2000 primeros informes: pueden faltar algunos.",
+      "pendingNote": "{count, plural, one {# informe se está leyendo todavía; llega con la próxima actualización.} other {# informes se están leyendo todavía; llegan con la próxima actualización.}}",
+      "empty": "Trivy Operator todavía no ha escrito ningún informe de vulnerabilidades.",
+      "pending": "Leyendo…",
+      "open": "Abrir",
+      "close": "Cerrar",
+      "clean": "Ninguna vulnerabilidad conocida en esta imagen.",
+      "findings": "{count, plural, one {# hallazgo} other {# hallazgos}}",
+      "fixableOnly": "Solo corregibles",
+      "allSeverities": "Todas las gravedades",
+      "noFix": "Sin corrección",
+      "digest": "Digest",
+      "os": "Sistema operativo",
+      "scanner": "Analizador",
+      "col": {
+        "workload": "Carga",
+        "namespace": "Namespace",
+        "container": "Contenedor",
+        "image": "Imagen",
+        "scanned": "Analizado",
+        "severity": "Gravedad",
+        "id": "Identificador",
+        "package": "Paquete",
+        "installed": "Instalado",
+        "fixed": "Corregido en",
+        "score": "Puntuación",
+        "title": "Título",
+        "bySeverity": "Por gravedad"
+      },
+      "severity": {
+        "CRITICAL": "Crítica",
+        "HIGH": "Alta",
+        "MEDIUM": "Media",
+        "LOW": "Baja",
+        "UNKNOWN": "Desconocida"
+      },
+      "error": {
+        "forbidden": "La credencial del clúster no puede leer los informes de vulnerabilidades.",
+        "not_found": "Informe no encontrado, o Trivy Operator ya no está instalado.",
+        "auth_failed": "El clúster rechazó la credencial.",
+        "unreachable": "No se pudo contactar con el clúster.",
+        "config": "La configuración del clúster no es válida."
+      }
+    },
     "podAccess": {
       "close": "Cerrar",
       "cancel": "Cancelar",

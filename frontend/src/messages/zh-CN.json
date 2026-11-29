@@ -17744,6 +17744,54 @@
         }
       }
     },
+    "vulnerabilities": {
+      "title": "漏洞",
+      "search": "搜索工作负载、容器或镜像",
+      "searchFinding": "搜索标识符或软件包",
+      "truncated": "只读取了前 2000 份报告：可能缺少部分报告。",
+      "pendingNote": "{count, plural, other {仍有 # 份报告正在读取，将在下次刷新时显示。}}",
+      "empty": "Trivy Operator 尚未写入任何漏洞报告。",
+      "pending": "读取中…",
+      "open": "打开",
+      "close": "关闭",
+      "clean": "此镜像没有已知漏洞。",
+      "findings": "{count, plural, other {# 个漏洞}}",
+      "fixableOnly": "仅可修复",
+      "allSeverities": "所有严重性",
+      "noFix": "无修复",
+      "digest": "摘要",
+      "os": "操作系统",
+      "scanner": "扫描器",
+      "col": {
+        "workload": "工作负载",
+        "namespace": "命名空间",
+        "container": "容器",
+        "image": "镜像",
+        "scanned": "扫描时间",
+        "severity": "严重性",
+        "id": "标识符",
+        "package": "软件包",
+        "installed": "已安装",
+        "fixed": "修复版本",
+        "score": "评分",
+        "title": "标题",
+        "bySeverity": "按严重性"
+      },
+      "severity": {
+        "CRITICAL": "严重",
+        "HIGH": "高",
+        "MEDIUM": "中",
+        "LOW": "低",
+        "UNKNOWN": "未知"
+      },
+      "error": {
+        "forbidden": "集群凭据无权读取漏洞报告。",
+        "not_found": "未找到报告，或 Trivy Operator 已不再安装。",
+        "auth_failed": "集群拒绝了凭据。",
+        "unreachable": "无法连接集群。",
+        "config": "集群配置无效。"
+      }
+    },
     "podAccess": {
       "close": "关闭",
       "cancel": "取消",

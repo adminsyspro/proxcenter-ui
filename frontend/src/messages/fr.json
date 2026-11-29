@@ -17758,6 +17758,54 @@
         }
       }
     },
+    "vulnerabilities": {
+      "title": "Vulnérabilités",
+      "search": "Rechercher une charge, un conteneur ou une image",
+      "searchFinding": "Rechercher un identifiant ou un paquet",
+      "truncated": "Seuls les 2 000 premiers rapports ont été lus : certains peuvent manquer.",
+      "pendingNote": "{count, plural, one {# rapport est encore en lecture ; il arrive au prochain rafraîchissement.} other {# rapports sont encore en lecture ; ils arrivent au prochain rafraîchissement.}}",
+      "empty": "Trivy Operator n'a encore écrit aucun rapport de vulnérabilités.",
+      "pending": "Lecture…",
+      "open": "Ouvrir",
+      "close": "Fermer",
+      "clean": "Aucune vulnérabilité connue dans cette image.",
+      "findings": "{count, plural, one {# vulnérabilité} other {# vulnérabilités}}",
+      "fixableOnly": "Corrigeables seulement",
+      "allSeverities": "Toutes les gravités",
+      "noFix": "Pas de correctif",
+      "digest": "Empreinte",
+      "os": "Système",
+      "scanner": "Analyseur",
+      "col": {
+        "workload": "Charge",
+        "namespace": "Namespace",
+        "container": "Conteneur",
+        "image": "Image",
+        "scanned": "Analysé",
+        "severity": "Gravité",
+        "id": "Identifiant",
+        "package": "Paquet",
+        "installed": "Installé",
+        "fixed": "Corrigé en",
+        "score": "Score",
+        "title": "Titre",
+        "bySeverity": "Par gravité"
+      },
+      "severity": {
+        "CRITICAL": "Critique",
+        "HIGH": "Haute",
+        "MEDIUM": "Moyenne",
+        "LOW": "Basse",
+        "UNKNOWN": "Inconnue"
+      },
+      "error": {
+        "forbidden": "L'identifiant du cluster ne peut pas lire les rapports de vulnérabilités.",
+        "not_found": "Rapport introuvable, ou Trivy Operator n'est plus installé.",
+        "auth_failed": "Le cluster a refusé l'identifiant.",
+        "unreachable": "Le cluster est injoignable.",
+        "config": "La configuration du cluster est invalide."
+      }
+    },
     "podAccess": {
       "close": "Fermer",
       "cancel": "Annuler",

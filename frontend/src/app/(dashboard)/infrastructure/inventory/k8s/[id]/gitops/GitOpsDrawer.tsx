@@ -10,7 +10,8 @@ import { kindByApiKind } from '@/lib/k8s/resourceKinds'
 import { KindIcon } from '../KindIcon'
 import { healthColor, objectPath, readErrorKey, syncColor, type GitOpsAction, type GitOpsDetail, type GitOpsRow } from './gitopsUi'
 import { ToolLogo } from './ToolLogo'
-import { ACTION_ICON, GitOpsActionDialog, Line } from './GitOpsActionDialog'
+import { ACTION_ICON, GitOpsActionDialog } from './GitOpsActionDialog'
+import { Line } from '../SummaryLine'
 
 const RESOURCE_PAGE = 25
 

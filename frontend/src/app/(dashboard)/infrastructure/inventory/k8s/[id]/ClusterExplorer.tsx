@@ -25,6 +25,9 @@ import { ClusterOverview } from './ClusterOverview'
 import { HelmView } from './helm/HelmView'
 import { GitOpsView } from './gitops/GitOpsView'
 import { GITOPS_ICON } from './gitops/gitopsUi'
+import { VulnerabilitiesView } from './vulnerabilities/VulnerabilitiesView'
+import { VULN_ICON } from './vulnerabilities/vulnUi'
+import { useIntegrations } from './useIntegrations'
 import { useLicense, Features } from '@/contexts/LicenseContext'
 import { PodTerminalDialog } from './podAccess/PodTerminalDialog'
 import { PodFilesDialog } from './podAccess/PodFilesDialog'
@@ -70,6 +73,7 @@ export function ClusterExplorer({
   const tHistory = useTranslations('kubernetes.history')
   const tHelm = useTranslations('kubernetes.helm')
   const tGitOps = useTranslations('kubernetes.gitops')
+  const tVuln = useTranslations('kubernetes.vulnerabilities')
   const tWorkers = useTranslations('kubernetes.workers')
   const tUpgrade = useTranslations('kubernetes.upgrade')
   const { hasPermission } = useRBAC()
@@ -117,6 +121,8 @@ export function ClusterExplorer({
   }, [initialView])
   const [docHidden, setDocHidden] = useState(false)
   const [overviewTick, setOverviewTick] = useState(0)
+  // Optional components (Trivy Operator): their views appear only when installed.
+  const integrations = useIntegrations(clusterId, overviewTick)
   // Bumped to reload the usage and pod counts of the Nodes/Pods tables: on a
   // timer, and when a node joins or leaves (its first sample comes later).
   const [metricsTick, setMetricsTick] = useState(0)
@@ -468,7 +474,7 @@ export function ClusterExplorer({
         {/* Push namespace + refresh to the right */}
         <Box sx={{ flex: 1 }} />
 
-        {(kind?.scope === 'namespaced' || view === 'topology' || view === 'helm' || view === 'gitops') && (
+        {(kind?.scope === 'namespaced' || view === 'topology' || view === 'helm' || view === 'gitops' || view === 'vulnerabilities') && (
           <Select
             size="small"
             value={namespace}
@@ -567,6 +573,18 @@ export function ClusterExplorer({
               <ListItemText primary={tGitOps('title')} />
             </ListItemButton>
 
+            {integrations.trivy && (
+              <ListItemButton
+                selected={view === 'vulnerabilities'}
+                onClick={() => { setView('vulnerabilities'); setSelected(null) }}
+              >
+                <ListItemIcon sx={{ minWidth: 30 }}>
+                  <i className={VULN_ICON} style={{ fontSize: 17 }} />
+                </ListItemIcon>
+                <ListItemText primary={tVuln('title')} />
+              </ListItemButton>
+            )}
+
             {canAudit && (
               <ListItemButton component="a" href={`/security/compliance?cluster=${encodeURIComponent(clusterId)}`}>
                 <ListItemIcon sx={{ minWidth: 30 }}>
@@ -639,6 +657,10 @@ export function ClusterExplorer({
 
           {view === 'gitops' && (
             <GitOpsView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} canManage={canManage} />
+          )}
+
+          {view === 'vulnerabilities' && integrations.trivy && (
+            <VulnerabilitiesView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} />
           )}
 
           {/* Topology - full height canvas */}

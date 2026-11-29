@@ -1,7 +1,7 @@
 // Argo CD and Flux read from their custom resources, with the guarded client
 // and per-call deadline of the other cluster reads. One discovery call finds
 // the API groups served (cached a few minutes: installing Argo CD or Flux is
-// rare), then one list per kind present, 500 objects at most each. A kind
+// rare, see ./discovery), then one list per kind present, 500 objects at most each. A kind
 // whose group is served but whose resource is not (Argo Rollouts without
 // Argo CD) answers 404 and counts as absent. Nothing is polled here: the
 // explorer reads on open and on refresh.
@@ -10,6 +10,7 @@ import { ApisApi, CustomObjectsApi, PatchStrategy, setHeaderOptions } from '@kub
 import type { K8sErrorCode } from './errors'
 import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
+import { clearDiscoveryCache, groupVersions } from './discovery'
 import {
   GITOPS_KINDS, GITOPS_KIND_NAMES, FLUX_SOURCE_GROUP, FLUX_SOURCE_PLURALS, FLUX_RECONCILE_ANNOTATION,
   actionPatch, buildDetail, buildRows, fluxSourceOf,
@@ -19,7 +20,6 @@ import {
 const PER_CALL_TIMEOUT_MS = 10_000
 /** Objects read per kind; `truncated` says there were more. */
 export const GITOPS_LIST_CAP = 500
-const DISCOVERY_TTL_MS = 5 * 60_000
 const MERGE_PATCH = setHeaderOptions('Content-Type', PatchStrategy.MergePatch)
 const FIELD_MANAGER = 'proxcenter'
 
@@ -43,25 +43,8 @@ function apisOf(input: BuildKubeClientInput): Apis | null {
   return { custom: built.makeApiClient(CustomObjectsApi), apis: built.makeApiClient(ApisApi) }
 }
 
-/** Preferred version of each API group the cluster serves, by group name. */
-const discovered = new Map<string, { versions: Map<string, string>; expiresAt: number }>()
-
 export function clearGitOpsCache(): void {
-  discovered.clear()
-}
-
-async function groupVersions(input: BuildKubeClientInput, apis: ApisApi): Promise<Map<string, string>> {
-  const key = `${input.clusterId}:${input.credentialVersion}`
-  const hit = discovered.get(key)
-  if (hit && hit.expiresAt > Date.now()) return hit.versions
-  const list: any = await withDeadline(apis.getAPIVersions())
-  const versions = new Map<string, string>()
-  for (const g of list?.groups ?? []) {
-    const v = g?.preferredVersion?.version ?? g?.versions?.[0]?.version
-    if (typeof g?.name === 'string' && typeof v === 'string') versions.set(g.name, v)
-  }
-  discovered.set(key, { versions, expiresAt: Date.now() + DISCOVERY_TTL_MS })
-  return versions
+  clearDiscoveryCache()
 }
 
 export interface GitOpsList {

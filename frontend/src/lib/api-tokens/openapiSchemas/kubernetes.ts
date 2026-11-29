@@ -100,6 +100,25 @@ const HELM_REVISION = {
   },
 }
 
+const VULN_ROW = {
+  type: "object",
+  properties: {
+    namespace: { type: "string" },
+    name: { type: "string", description: "The report's name" },
+    workloadKind: { type: "string" },
+    workloadName: { type: "string" },
+    container: { type: "string" },
+    image: { type: "string" },
+    critical: { type: "integer" },
+    high: { type: "integer" },
+    medium: { type: "integer" },
+    low: { type: "integer" },
+    unknown: { type: "integer" },
+    scannedAt: { type: "string", format: "date-time" },
+    pending: { type: "boolean", description: "Counts come with a later call" },
+  },
+}
+
 const GITOPS_ROW = {
   type: "object",
   properties: {
@@ -460,6 +479,33 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
   K8sGitOpsActionResponse: {
     type: "object",
     properties: { requestedAt: { type: "string", format: "date-time", description: "Flux: the reconcile request, to compare with lastHandledReconcileAt" } },
+  },
+  K8sIntegrationsResponse: { type: "object", properties: { trivy: { type: "boolean", description: "Trivy Operator is installed" } } },
+  K8sVulnerabilitiesResponse: { type: "object", properties: { rows: { type: "array", items: VULN_ROW }, truncated: { type: "boolean" } } },
+  K8sVulnerabilityReportResponse: {
+    type: "object",
+    properties: {
+      ...VULN_ROW.properties,
+      digest: { type: "string" },
+      os: { type: "string" },
+      scanner: { type: "string" },
+      vulnerabilities: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            severity: { type: "string", enum: ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"] },
+            package: { type: "string" },
+            installed: { type: "string" },
+            fixed: { type: "string" },
+            title: { type: "string" },
+            link: { type: "string" },
+            score: { type: "number" },
+          },
+        },
+      },
+    },
   },
   K8sHelmHistoryResponse: { type: "object", properties: { revisions: { type: "array", items: HELM_REVISION } } },
   K8sHelmRevisionResponse: {

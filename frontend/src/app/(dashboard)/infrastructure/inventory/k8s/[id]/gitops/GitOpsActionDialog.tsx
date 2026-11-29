@@ -7,6 +7,7 @@ import {
   type GitOpsAction, type GitOpsDetail, type GitOpsRow,
 } from './gitopsUi'
 import { ToolLogo } from './ToolLogo'
+import { Line } from '../SummaryLine'
 
 export const ACTION_ICON: Record<GitOpsAction, string> = {
   sync: 'ri-refresh-line',
@@ -20,18 +21,6 @@ type Phase =
   | { step: 'following'; requestedAt?: string }
   | { step: 'done'; detail: GitOpsDetail | null; timedOut?: boolean }
   | { step: 'failed'; code: string }
-
-const LABEL_WIDTH = 150
-
-export function Line({ icon, label, children }: { icon: string; label: string; children: React.ReactNode }) {
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minHeight: 32 }}>
-      <i className={icon} style={{ fontSize: 16, opacity: 0.75, width: 18 }} />
-      <Typography variant="body2" sx={{ width: LABEL_WIDTH, flexShrink: 0 }} color="text.secondary">{label}</Typography>
-      <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
-    </Box>
-  )
-}
 
 async function readDetail(path: string): Promise<GitOpsDetail | null> {
   const res = await fetch(path).catch(() => null)

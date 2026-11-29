@@ -88,7 +88,7 @@ export default function SelectionDialog({ open, connectionId, clusterIds, cluste
   const valid = (selection ? true : ZONE_NAME_RE.test(name) && !nameError) && rulesValid && !nothing && !countError
 
   const asked = open && rules.length > 0 && rulesValid && rules.length <= MAX_SELECTION_RULES
-  const preview = useMembershipPreview(connectionId, asked, { rules })
+  const preview = useMembershipPreview(groupIds, asked, { rules })
   const split = useMemo(() => {
     if (!membership.computed) return null
     if (rules.length === 0) return splitMembers([], guests, membership, policy.zones, connectionId)
@@ -188,6 +188,7 @@ export default function SelectionDialog({ open, connectionId, clusterIds, cluste
                 <GuestLines testId='group-members' title={t('preview.members', { count: split.members.length })} lines={split.members} empty={t('preview.noMembers')} />
                 <GuestLines testId='group-outside' title={t('preview.outside', { count: split.outside.length })} lines={split.outside} empty={t('preview.noOutside')} />
                 {split.outside.length > 0 && <OneLine text={t('preview.outsideHint')} />}
+                {split.unknown.length > 0 && <GuestLines testId='group-unknown' title={t('preview.unknown', { count: split.unknown.length })} lines={split.unknown} empty='' />}
               </>
             )}
           </Box>

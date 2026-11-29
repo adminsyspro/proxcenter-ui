@@ -144,3 +144,23 @@ describe('assignment rule dialog save', () => {
     expect(screen.getByText('Read-only: you need node management rights')).toBeTruthy()
   })
 })
+
+describe('assignment rule dialog on a shared policy', () => {
+  it('asks every cluster and adds up their matches, moves and the enforced-zone warning', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      const u = String(url)
+      if (u.endsWith('/c1/membership/preview')) return reply(200, preview(12, 12))
+      if (u.endsWith('/c2/membership/preview')) return reply(200, preview(10, 10))
+      return reply(404, {})
+    })
+    renderWithProviders(
+      <MicrosegWriteContext.Provider value>
+        <AssignmentRuleDialog open connectionId='c1' clusterIds={['c1', 'c2']} policy={draft()} assignment={null} reloadPolicy={reloadPolicy} onClose={onClose} />
+      </MicrosegWriteContext.Provider>,
+    )
+    typeValue('w')
+    expect(await screen.findByText('22 guests match, 22 change zone')).toBeTruthy()
+    expect(previews()).toHaveLength(2)
+    expect(screen.getByText(/22 guests enter the zone web/)).toBeTruthy()
+  })
+})

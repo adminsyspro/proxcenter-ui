@@ -16523,7 +16523,8 @@
         "outside": "{count, plural, other {# 个访客匹配,但不在任何活动区域}}",
         "noOutside": "所有匹配的访客都在活动区域中。",
         "outsideHint": "这些访客被放入观察或阻止中的区域后,会加入该分组。",
-        "more": "{count, plural, other {还有 # 个访客}}"
+        "more": "{count, plural, other {还有 # 个访客}}",
+        "unknown": "{count, plural, other {# 个访客匹配,但其集群尚未读取}}"
       }
     }
   },

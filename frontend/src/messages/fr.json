@@ -16537,7 +16537,8 @@
         "outside": "{count, plural, one {# VM correspond, hors de toute zone active} other {# VM correspondent, hors de toute zone active}}",
         "noOutside": "Toutes les VM qui correspondent sont dans une zone active.",
         "outsideHint": "Ces VM rejoignent le groupe dès qu'elles sont placées dans une zone en observation ou en blocage.",
-        "more": "{count, plural, one {# VM de plus} other {# VM de plus}}"
+        "more": "{count, plural, one {# VM de plus} other {# VM de plus}}",
+        "unknown": "{count, plural, one {# VM correspond, son cluster n'est pas encore lu} other {# VM correspondent, leur cluster n'est pas encore lu}}"
       }
     }
   },

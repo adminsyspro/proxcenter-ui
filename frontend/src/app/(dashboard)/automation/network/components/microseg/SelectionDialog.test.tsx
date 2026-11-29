@@ -137,3 +137,27 @@ describe('group dialog', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
   })
 })
+
+describe('group dialog on a shared policy', () => {
+  it('previews every cluster and keeps the same VMID of two clusters apart', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      const u = String(url)
+      if (u.endsWith('/c1/membership/preview')) return reply(200, { computed: true, matches: [ref(100)], moves: [], deferred: [] })
+      if (u.endsWith('/c2/membership/preview')) return reply(200, { computed: true, matches: [ref(100)], moves: [], deferred: [] })
+      if (u.endsWith('/c1/membership')) return reply(200, { computed: true, guests: [placed(100, 'zw')] })
+      if (u.endsWith('/c2/membership')) return reply(200, { computed: true, guests: [placed(100, 'zo')] })
+      return reply(404, {})
+    })
+    renderWithProviders(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, revalidateOnMount: true, errorRetryCount: 0 }}>
+        <MicrosegWriteContext.Provider value>
+          <SelectionDialog open connectionId='c1' clusterIds={['c1', 'c2']} policy={draft()} selection={existing} reloadPolicy={reloadPolicy} onClose={onClose} />
+        </MicrosegWriteContext.Provider>
+      </SWRConfig>,
+    )
+    const members = await screen.findByTestId('group-members')
+    expect(within(members).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(screen.getByTestId('group-outside')).getAllByRole('listitem')).toHaveLength(1)
+    expect(calls('/membership/preview')).toHaveLength(2)
+  })
+})

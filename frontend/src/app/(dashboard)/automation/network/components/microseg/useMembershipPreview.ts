@@ -1,41 +1,75 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { microsegApi } from '@/lib/microseg/api'
-import type { MembershipPreview, MembershipPreviewInput } from '@/lib/microseg/types'
+import type { MembershipGuestRef, MembershipMove, MembershipPreviewInput } from '@/lib/microseg/types'
+import { MAX_POLICY_CONNECTIONS } from '@/lib/microseg/useMicrosegGroup'
 
 /** The preview follows the draft after this pause: one request per burst of typing. */
 export const PREVIEW_DEBOUNCE_MS = 400
+
+/** Each cluster of a shared policy answers its own guests: every entry says which one. */
+export type ClusterGuestRef = MembershipGuestRef & { connection_id: string }
+export type ClusterMove = MembershipMove & { connection_id: string }
+
+/** The dry runs of every cluster of the policy, put together. */
+export type ClusterPreview = {
+  /** At least one cluster answered a computed preview. */
+  computed: boolean
+  /** The clusters whose answer counts (computed); the others are not in the lists. */
+  computedClusters: ReadonlySet<string>
+  matches: ClusterGuestRef[]
+  moves: ClusterMove[]
+  deferred: ClusterGuestRef[]
+}
 
 export type PreviewState =
   | { status: 'incomplete' }
   | { status: 'loading' }
   | { status: 'failed' }
-  | { status: 'ready'; preview: MembershipPreview }
+  | { status: 'ready'; preview: ClusterPreview }
+
+const tag = <T extends object>(list: T[], connection_id: string) => list.map(x => ({ ...x, connection_id }))
 
 /**
- * The dry run of a draft (a rule or a group), asked of the orchestrator `PREVIEW_DEBOUNCE_MS` after the last change; a
- * slower answer never replaces a newer one. Disabled (an incomplete draft): nothing is asked.
+ * The dry run of a draft (a rule or a group) on EVERY cluster of the policy (the orchestrator's preview is scoped to the
+ * cluster of the URL), asked `PREVIEW_DEBOUNCE_MS` after the last change; a slower answer never replaces a newer one.
+ * Disabled (an incomplete draft): nothing is asked. A cluster that fails is left out; the state fails when all do.
  */
-export function useMembershipPreview(connectionId: string, enabled: boolean, input: MembershipPreviewInput): PreviewState {
-  const key = JSON.stringify(input)
+export function useMembershipPreview(connectionIds: readonly string[], enabled: boolean, input: MembershipPreviewInput): PreviewState {
+  const idsKey = [...new Set(connectionIds.filter(Boolean))].slice(0, MAX_POLICY_CONNECTIONS).join('\n')
+  const ids = useMemo(() => (idsKey ? idsKey.split('\n') : []), [idsKey])
+  const key = JSON.stringify([ids, input])
   const [answer, setAnswer] = useState<{ key: string; state: PreviewState } | null>(null)
   useEffect(() => {
-    if (!enabled) return undefined
+    if (!enabled || ids.length === 0) return undefined
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      microsegApi(connectionId)
-        .previewMembership(input, controller.signal)
-        .then(preview => { if (!controller.signal.aborted) setAnswer({ key, state: { status: 'ready', preview } }) })
-        .catch(() => { if (!controller.signal.aborted) setAnswer({ key, state: { status: 'failed' } }) })
+      Promise.allSettled(ids.map(id => microsegApi(id).previewMembership(input, controller.signal))).then(results => {
+        if (controller.signal.aborted) return
+        const preview: ClusterPreview = { computed: false, computedClusters: new Set(), matches: [], moves: [], deferred: [] }
+        const computed = preview.computedClusters as Set<string>
+        let answered = 0
+        results.forEach((r, i) => {
+          if (r.status !== 'fulfilled') return
+          answered++
+          if (!r.value.computed) return
+          computed.add(ids[i])
+          preview.matches.push(...tag(r.value.matches, ids[i]))
+          preview.moves.push(...tag(r.value.moves, ids[i]))
+          preview.deferred.push(...tag(r.value.deferred, ids[i]))
+        })
+        preview.computed = computed.size > 0
+        setAnswer({ key, state: answered === 0 ? { status: 'failed' } : { status: 'ready', preview } })
+      })
     }, PREVIEW_DEBOUNCE_MS)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-    // `key` stands for every field of `input`.
+    // `key` stands for every input of the request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, enabled, connectionId])
-  if (!enabled) return { status: 'incomplete' }
+  }, [key, enabled])
+  if (!enabled || ids.length === 0) return { status: 'incomplete' }
   // An answer to an older draft is not shown: the preview reads as loading until the current one answers.
   return answer?.key === key ? answer.state : { status: 'loading' }
 }

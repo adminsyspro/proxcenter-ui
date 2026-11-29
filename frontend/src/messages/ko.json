@@ -16523,7 +16523,8 @@
         "outside": "{count, plural, other {일치하는 게스트 #개, 활성 영역 밖}}",
         "noOutside": "일치하는 모든 게스트가 활성 영역에 있습니다.",
         "outsideHint": "이 게스트들은 관찰 또는 차단 중인 영역에 배치되면 그룹에 합류합니다.",
-        "more": "{count, plural, other {게스트 #개 더}}"
+        "more": "{count, plural, other {게스트 #개 더}}",
+        "unknown": "{count, plural, other {일치하는 게스트 #개, 해당 클러스터를 아직 읽지 못함}}"
       }
     }
   },

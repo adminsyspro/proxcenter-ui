@@ -24,6 +24,8 @@ type Props = {
   policy: MicrosegPolicy
   /** The rule to edit, or null for a new one (it goes last). */
   assignment: MicrosegAssignment | null
+  /** The clusters sharing the policy: the preview and its warning add up every one; the connection alone when absent. */
+  clusterIds?: string[]
   /** Re-reads the draft: after a save, and on a failure (a VERSION_CONFLICT included). */
   reloadPolicy: () => Promise<unknown>
   onClose: () => void
@@ -34,7 +36,7 @@ type Props = {
  * the orchestrator ("N guests match, M change zone") and a warning when more than 20 guests enter a zone that is
  * enforced. Without the right to write, the rule is shown and there is no Save button.
  */
-export default function AssignmentRuleDialog({ open, connectionId, policy, assignment, reloadPolicy, onClose }: Props) {
+export default function AssignmentRuleDialog({ open, connectionId, policy, assignment, clusterIds, reloadPolicy, onClose }: Props) {
   const t = useTranslations('microsegPilot.rules')
   const tc = useTranslations('common')
   const { canWrite, hint } = useMicrosegWrite()
@@ -46,7 +48,7 @@ export default function AssignmentRuleDialog({ open, connectionId, policy, assig
   const tagPrefix = policy.policy.tag_prefix
 
   const valid = criteriaValid(criteria, tagPrefix) && zoneId !== ''
-  const preview = useMembershipPreview(connectionId, open && valid, { match: criteria, zone_id: zoneId, ...(assignment ? { assignment_id: assignment.id, position: assignment.position } : {}) })
+  const preview = useMembershipPreview(clusterIds ?? [connectionId], open && valid, { match: criteria, zone_id: zoneId, ...(assignment ? { assignment_id: assignment.id, position: assignment.position } : {}) })
   const zone = useMemo(() => zones.find(z => z.id === zoneId), [zones, zoneId])
 
   const entering = preview.status === 'ready' ? preview.preview.moves.filter(m => m.to_zone_id === zoneId).length : 0

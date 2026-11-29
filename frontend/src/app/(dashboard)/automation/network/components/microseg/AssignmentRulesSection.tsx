@@ -181,7 +181,7 @@ export default function AssignmentRulesSection({ connectionId, policy, reloadPol
         </Box>
       )}
       <PolicyPager count={paged.count} page={paged.page} size={paged.size} onPage={paged.setPage} />
-      {editing && <AssignmentRuleDialog open connectionId={connectionId} policy={policy} assignment={editing.rule} reloadPolicy={reloadPolicy} onClose={() => setEditing(null)} />}
+      {editing && <AssignmentRuleDialog open connectionId={connectionId} policy={policy} assignment={editing.rule} clusterIds={clusterIds} reloadPolicy={reloadPolicy} onClose={() => setEditing(null)} />}
       <MicrosegConfirmDialog
         open={deleting !== null}
         title={deleting ? t('deleteDialog.title', { position: rules.indexOf(deleting) + 1 }) : ''}

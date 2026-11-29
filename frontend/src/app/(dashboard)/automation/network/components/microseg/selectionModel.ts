@@ -15,45 +15,44 @@ export type MembersSplit = {
   members: GroupGuestLine[]
   /** Match the group but sit in no active zone: not counted until they are placed in one. */
   outside: GroupGuestLine[]
+  /** Match, but their cluster has no computed membership (failed or not read yet): where they sit is not known. */
+  unknown: GroupGuestLine[]
 }
 
 const ACTIVE = new Set<string>(['observe', 'enforce'])
 
 /**
- * The guests a group draft selects, in two lists. A guest is a member when the orchestrator places it in a zone whose
- * state is observe or enforce; one that matches (by a rule, or because it was picked) without that goes to `outside`.
- * `matches` are the rule matches of the preview (no cluster: found by node, type and VMID); `picked` are the hand-picked
- * guests (their cluster is `connectionId` when empty).
+ * The guests a group draft selects, in three lists. A guest is a member when the orchestrator places it in a zone whose
+ * state is observe or enforce; one that matches (by a rule, or because it was picked) without that goes to `outside`,
+ * unless its cluster has no computed membership: it is then `unknown`. Everything is keyed by cluster, type and VMID
+ * (`clusterGuestId`): two clusters can share a node name and a VMID. `matches` carry their cluster; `picked` guests
+ * with an empty `connection_id` are on `connectionId`.
  */
 export function splitMembers(
-  matches: readonly MembershipGuestRef[],
+  matches: readonly (MembershipGuestRef & { connection_id: string })[],
   picked: readonly SelectionGuest[],
   membership: MembershipView,
   zones: readonly Pick<MicrosegZone, 'id' | 'state'>[],
   connectionId: string,
 ): MembersSplit {
   const active = new Set(zones.filter(z => ACTIVE.has(z.state)).map(z => z.id))
-  const byNode = new Map<string, string>()
-  for (const [key, g] of membership.byGuest) byNode.set(`${g.node}/${g.type}/${g.vmid}`, key)
   const seen = new Set<string>()
-  const members: GroupGuestLine[] = []
-  const outside: GroupGuestLine[] = []
-  const place = (key: string, line: Omit<GroupGuestLine, 'key'>) => {
+  const out: MembersSplit = { members: [], outside: [], unknown: [] }
+  const place = (cluster: string, line: Omit<GroupGuestLine, 'key'> & { type: string }) => {
+    const key = clusterGuestId(cluster, line.type, line.vmid)
     if (seen.has(key)) return
     seen.add(key)
     const m = membership.byGuest.get(key)
-    ;(m?.state === 'placed' && active.has(m.zone_id) ? members : outside).push({ key, ...line })
+    const read = !membership.computedClusters || membership.computedClusters.has(cluster)
+    const entry = { key, name: line.name, vmid: line.vmid, node: line.node || m?.node || '' }
+    if (!read) out.unknown.push(entry)
+    else if (m?.state === 'placed' && active.has(m.zone_id)) out.members.push(entry)
+    else out.outside.push(entry)
   }
-  for (const ref of matches) {
-    const key = byNode.get(`${ref.node}/${ref.type}/${ref.vmid}`) ?? `${ref.node}/${ref.type}/${ref.vmid}`
-    place(key, { name: ref.name, vmid: ref.vmid, node: ref.node })
-  }
-  for (const g of picked) {
-    const key = clusterGuestId(g.connection_id || connectionId, g.type, g.vmid)
-    place(key, { name: g.name, vmid: g.vmid, node: membership.byGuest.get(key)?.node ?? '' })
-  }
+  for (const ref of matches) place(ref.connection_id, { name: ref.name, vmid: ref.vmid, node: ref.node, type: ref.type })
+  for (const g of picked) place(g.connection_id || connectionId, { name: g.name, vmid: g.vmid, node: '', type: g.type })
   const byName = (a: GroupGuestLine, b: GroupGuestLine) => a.name.localeCompare(b.name) || a.vmid - b.vmid
-  return { members: members.sort(byName), outside: outside.sort(byName) }
+  return { members: out.members.sort(byName), outside: out.outside.sort(byName), unknown: out.unknown.sort(byName) }
 }
 
 /** How many guests the orchestrator counts in the group (placed in an active zone), or null while membership is not read. */

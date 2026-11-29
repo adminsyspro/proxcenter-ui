@@ -16523,7 +16523,8 @@
         "outside": "{count, plural, one {# invitado coincide, fuera de toda zona activa} other {# invitados coinciden, fuera de toda zona activa}}",
         "noOutside": "Todos los invitados que coinciden están en una zona activa.",
         "outsideHint": "Estos invitados se unen al grupo cuando se sitúan en una zona en observación o bloqueo.",
-        "more": "{count, plural, one {# invitado más} other {# invitados más}}"
+        "more": "{count, plural, one {# invitado más} other {# invitados más}}",
+        "unknown": "{count, plural, one {# invitado coincide, su clúster aún no se ha leído} other {# invitados coinciden, su clúster aún no se ha leído}}"
       }
     }
   },

@@ -16107,7 +16107,8 @@
         "outside": "{count, plural, one {# Gast passt, außerhalb jeder aktiven Zone} other {# Gäste passen, außerhalb jeder aktiven Zone}}",
         "noOutside": "Alle passenden Gäste befinden sich in einer aktiven Zone.",
         "outsideHint": "Diese Gäste treten der Gruppe bei, sobald sie in einer Zone mit Beobachtung oder Blockierung platziert sind.",
-        "more": "{count, plural, one {# weiterer Gast} other {# weitere Gäste}}"
+        "more": "{count, plural, one {# weiterer Gast} other {# weitere Gäste}}",
+        "unknown": "{count, plural, one {# Gast passt, sein Cluster ist noch nicht gelesen} other {# Gäste passen, ihr Cluster ist noch nicht gelesen}}"
       }
     }
   },

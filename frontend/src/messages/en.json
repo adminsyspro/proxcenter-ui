@@ -16536,7 +16536,8 @@
         "outside": "{count, plural, one {# guest matches, outside any active zone} other {# guests match, outside any active zone}}",
         "noOutside": "Every matching guest is in an active zone.",
         "outsideHint": "These guests join the group once they are placed in a zone that is observing or blocking.",
-        "more": "{count, plural, one {# more guest} other {# more guests}}"
+        "more": "{count, plural, one {# more guest} other {# more guests}}",
+        "unknown": "{count, plural, one {# guest matches, its cluster is not read yet} other {# guests match, their cluster is not read yet}}"
       }
     }
   },

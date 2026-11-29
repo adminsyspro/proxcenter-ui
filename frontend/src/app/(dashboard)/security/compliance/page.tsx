@@ -12,7 +12,9 @@ import {
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import EnterpriseGuard from '@/components/guards/EnterpriseGuard'
-import { Features } from '@/contexts/LicenseContext'
+import { Features, useLicense } from '@/contexts/LicenseContext'
+import { useSearchParams } from 'next/navigation'
+import KubernetesAuditTab from '@/components/compliance/kubernetes/KubernetesAuditTab'
 import { CardsSkeleton, TableSkeleton } from '@/components/skeletons'
 import NumericTextField from '@/components/ui/NumericTextField'
 import { usePVEConnections } from '@/hooks/useConnections'
@@ -1318,10 +1320,16 @@ function PoliciesTab() {
 // ============================================================================
 // Main Page
 // ============================================================================
+const KUBERNETES_TAB = 4
+
 export default function CompliancePage() {
   const t = useTranslations()
   const { setPageInfo } = usePageTitle()
-  const [tab, setTab] = useState(0)
+  const { hasFeature } = useLicense()
+  const showKubernetes = hasFeature(Features.KUBERNETES)
+  const searchParams = useSearchParams()
+  // ?tab=kubernetes&cluster=<id> opens a cluster's audit (the cluster explorer links here).
+  const [tab, setTab] = useState(() => (searchParams?.get('tab') === 'kubernetes' ? KUBERNETES_TAB : 0))
 
   useEffect(() => {
     setPageInfo(t('compliance.title'), '', 'ri-shield-check-line')
@@ -1351,12 +1359,21 @@ export default function CompliancePage() {
             iconPosition="start"
             label={t('compliance.frameworks.tab')}
           />
+          {showKubernetes && (
+            <Tab
+              value={KUBERNETES_TAB}
+              icon={<img src="/images/kubernetes-logo.svg" alt="" width={18} height={18} />}
+              iconPosition="start"
+              label={t('compliance.kubernetes.tab')}
+            />
+          )}
         </Tabs>
 
         {tab === 0 && <HardeningTab />}
         {tab === 1 && <ProfilesTab />}
         {tab === 2 && <PoliciesTab />}
         {tab === 3 && <FrameworksTab />}
+        {tab === KUBERNETES_TAB && showKubernetes && <KubernetesAuditTab initialClusterId={searchParams?.get('cluster')} />}
       </Box>
     </EnterpriseGuard>
   )

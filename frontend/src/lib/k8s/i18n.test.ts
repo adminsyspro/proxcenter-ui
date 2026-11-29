@@ -124,3 +124,19 @@ describe('kubernetes pod access i18n parity', () => {
     })
   }
 })
+
+describe('kubernetes audit i18n parity', () => {
+  const keys = leaves((en as any).compliance.kubernetes, 'compliance.kubernetes')
+  it('has the audit messages, each check named, described and remediated', () => {
+    expect(keys.length).toBeGreaterThan(100)
+    for (const id of Object.keys((en as any).compliance.kubernetes.checks)) {
+      for (const leaf of ['name', 'description', 'remediation']) expect(keys).toContain(`compliance.kubernetes.checks.${id}.${leaf}`)
+    }
+  })
+  for (const [name, messages] of [['fr', fr], ['de', de], ['zh-CN', zh], ['es', es], ['ko', ko]] as const) {
+    it(`${name} has every audit message, without em-dash`, () => {
+      expect(leaves((messages as any).compliance.kubernetes, 'compliance.kubernetes').sort()).toEqual([...keys].sort())
+      for (const key of keys) expect(get(messages, key)).not.toContain(String.fromCharCode(0x2014))
+    })
+  }
+})

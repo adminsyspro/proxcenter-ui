@@ -15,7 +15,7 @@ export interface CheckAcceptance {
   acceptedAt: string
   expiresAt: string | null
 }
-export type CheckCategory = 'cluster' | 'node' | 'access' | 'vm' | 'os' | 'ssh' | 'network' | 'services' | 'filesystem' | 'logging'
+export type CheckCategory = 'cluster' | 'node' | 'access' | 'vm' | 'os' | 'ssh' | 'network' | 'services' | 'filesystem' | 'logging' | 'workloads' | 'rbac'
 
 export interface HardeningCheck {
   id: string

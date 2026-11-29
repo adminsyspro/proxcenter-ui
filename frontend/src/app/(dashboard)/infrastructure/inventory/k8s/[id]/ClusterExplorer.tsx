@@ -23,6 +23,7 @@ import { KindIcon } from './KindIcon'
 import { ResourceDrawer } from './ResourceDrawer'
 import { ClusterOverview } from './ClusterOverview'
 import { HelmView } from './helm/HelmView'
+import { useLicense, Features } from '@/contexts/LicenseContext'
 import { PodTerminalDialog } from './podAccess/PodTerminalDialog'
 import { PodFilesDialog } from './podAccess/PodFilesDialog'
 import type { PodAccessMode } from './podAccess/podAccessUi'
@@ -34,6 +35,13 @@ import { UpgradeDialog } from './UpgradeCluster'
 
 /** How often the Nodes/Pods tables reload usage (metrics-server samples every 15-60 s). */
 const METRICS_POLL_MS = 30_000
+
+/** The cluster's audit lives in Compliance: admin.compliance and the Compliance feature. */
+function useCanAuditCluster(): boolean {
+  const { hasPermission } = useRBAC()
+  const { hasFeature } = useLicense()
+  return hasPermission('admin.compliance') && hasFeature(Features.COMPLIANCE)
+}
 
 /** The handler that opens a pod's terminal or files, none without k8s.exec. */
 function podAccessOpener(canExec: boolean, set: (v: { mode: PodAccessMode; item: ResourceListItem }) => void) {
@@ -69,6 +77,8 @@ export function ClusterExplorer({
   const canProvision = hasPermission('k8s.provision')
   // A shell and the files of a pod's containers (the routes also check the platform switch).
   const canExec = hasPermission('k8s.exec')
+  const canAudit = useCanAuditCluster()
+  const tExplorerAudit = useTranslations('compliance.kubernetes')
   const [podAccess, setPodAccess] = useState<{ mode: PodAccessMode; item: ResourceListItem } | null>(null)
   const openPodAccess = podAccessOpener(canExec, setPodAccess)
 
@@ -543,6 +553,15 @@ export function ClusterExplorer({
               </ListItemIcon>
               <ListItemText primary={tHelm('title')} />
             </ListItemButton>
+
+            {canAudit && (
+              <ListItemButton component="a" href={`/security/compliance?tab=kubernetes&cluster=${encodeURIComponent(clusterId)}`}>
+                <ListItemIcon sx={{ minWidth: 30 }}>
+                  <i className="ri-shield-check-line" style={{ fontSize: 17 }} />
+                </ListItemIcon>
+                <ListItemText primary={tExplorerAudit('nav')} />
+              </ListItemButton>
+            )}
 
             {NAV_GROUPS.map(g => (
               <li key={g.group}>

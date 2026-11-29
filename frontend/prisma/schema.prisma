@@ -2190,11 +2190,30 @@ model KubernetesCluster {
   createdBy             String?  @map("created_by")
   createdAt             DateTime @default(now()) @map("created_at")
   updatedAt             DateTime @updatedAt @map("updated_at")
+  riskAcceptances       KubernetesRiskAcceptance[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
   @@index([tenantId, apiServerUrl])
   @@map("kubernetes_clusters")
+}
+
+/// An accepted risk of the Kubernetes audit: one check of one cluster, with
+/// its justification, the same rules as the Proxmox hardening acceptances.
+model KubernetesRiskAcceptance {
+  id            String            @id
+  tenantId      String            @default("default") @map("tenant_id")
+  clusterId     String            @map("cluster_id")
+  cluster       KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  checkId       String            @map("check_id")
+  justification String
+  acceptedBy    String            @map("accepted_by")
+  acceptedAt    DateTime          @map("accepted_at")
+  expiresAt     DateTime?         @map("expires_at")
+
+  @@unique([tenantId, clusterId, checkId])
+  @@index([tenantId])
+  @@map("k8s_compliance_risk_acceptances")
 }
 
 model KubernetesClusterNode {

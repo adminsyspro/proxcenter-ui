@@ -5,7 +5,7 @@ import { CMMC_L2_CONTROLS } from './catalog.cmmc-l2'
 import { ISO_27001_2022_CONTROLS } from './catalog.iso-27001-2022'
 import { CIS_CONTROLS_V8_1_CONTROLS } from './catalog.cis-controls-v8-1'
 
-export { getCrosswalk } from './crosswalk'
+export { getCrosswalk, getK8sCrosswalk } from './crosswalk'
 
 const REV3_NOTE = 'Rev 3 (May 2024): the 97 requirements in force across 17 families. Withdrawn Rev 3 identifiers are not scored. CMMC Level 2 is still assessed against Rev 2.'
 const CMMC_NOTE = 'Derived from NIST SP 800-171 Rev 2 (110 requirements), the revision the CMMC program rule (32 CFR Part 170) still references.'

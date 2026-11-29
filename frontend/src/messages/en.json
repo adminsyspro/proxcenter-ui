@@ -11320,6 +11320,155 @@
       "guestConcurrency": "Guests read in parallel",
       "guestConcurrencyHelper": "At most {requests} simultaneous Proxmox VE API requests",
       "invalid": "Cache duration must be 0, 1, 5, 15 or 30 minutes, guests in parallel between 1 and 10."
+    },
+    "kubernetes": {
+      "tab": "Kubernetes",
+      "nav": "Audit",
+      "selectCluster": "Cluster",
+      "scan": "Run the audit",
+      "collectedAt": "Read at {time}",
+      "noCluster": "No Kubernetes cluster to audit: import or deploy one first.",
+      "truncated": "Lists cut at 500 entries ({lists}): the checks that read them are incomplete.",
+      "score": "Audit score",
+      "frameworks": "Frameworks",
+      "frameworksHint": "Controls of each framework the Kubernetes checks bear on.",
+      "controlsSatisfied": "{count, plural, one {# satisfied} other {# satisfied}}",
+      "controlsPartial": "{count, plural, one {# partial} other {# partial}}",
+      "controlsFailed": "{count, plural, one {# failed} other {# failed}}",
+      "allCategories": "All",
+      "affectedOf": "{affected} / {total}",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "cisRef": "CIS Kubernetes {section}",
+      "nsaRef": "NSA-CISA: {topic}",
+      "goodPractice": "Common practice",
+      "remediation": "Remediation",
+      "findings": "{count, plural, one {# resource fails} other {# resources fail}}",
+      "moreFindings": "{count, plural, one {# more not listed} other {# more not listed}}",
+      "incomplete": "A list this check reads was cut at its cap: more resources may fail.",
+      "categories": {
+        "workloads": "Workloads",
+        "rbac": "RBAC",
+        "network": "Network",
+        "cluster": "Admission"
+      },
+      "col": {
+        "check": "Check",
+        "status": "Status",
+        "affected": "Failing",
+        "kind": "Kind",
+        "namespace": "Namespace",
+        "name": "Name",
+        "container": "Container",
+        "detail": "Detail"
+      },
+      "error": {
+        "forbidden": "The cluster credential may not read everything the audit needs (RBAC, workloads, namespaces).",
+        "auth_failed": "The cluster refused the credential.",
+        "unreachable": "The cluster could not be reached.",
+        "config": "The cluster configuration is invalid.",
+        "generic": "The audit could not be read."
+      },
+      "nsa": {
+        "podSecurity": "Pod security",
+        "immutable": "Immutable containers",
+        "resourcePolicies": "Resource policies",
+        "networkSeparation": "Network separation",
+        "authorization": "Authorization",
+        "secrets": "Secrets"
+      },
+      "checks": {
+        "k8s_privileged_containers": {
+          "name": "Privileged containers",
+          "description": "A privileged container holds every capability of the node: it can load kernel modules, read every device and escape to the host.",
+          "remediation": "Remove privileged: true. If the workload needs one host feature, grant only that capability."
+        },
+        "k8s_host_namespaces": {
+          "name": "Host namespaces",
+          "description": "hostNetwork, hostPID or hostIPC let the pod see the network, the processes or the shared memory of the node.",
+          "remediation": "Set hostNetwork, hostPID and hostIPC to false; expose the workload through a Service instead."
+        },
+        "k8s_host_path_volumes": {
+          "name": "hostPath volumes",
+          "description": "A hostPath volume mounts a directory of the node in the container, which can read or change the node itself.",
+          "remediation": "Store data in a PersistentVolumeClaim, a ConfigMap or a Secret; keep hostPath for node agents that cannot do without it."
+        },
+        "k8s_dangerous_capabilities": {
+          "name": "Dangerous capabilities",
+          "description": "Added Linux capabilities such as SYS_ADMIN, NET_ADMIN or NET_RAW let a container act on the node or forge traffic.",
+          "remediation": "Drop every capability and add back only what the process needs, such as NET_BIND_SERVICE."
+        },
+        "k8s_privilege_escalation": {
+          "name": "Privilege escalation allowed",
+          "description": "Without allowPrivilegeEscalation: false, a process can gain more privileges than its parent through setuid binaries.",
+          "remediation": "Set allowPrivilegeEscalation: false in the securityContext of every container."
+        },
+        "k8s_run_as_root": {
+          "name": "Containers running as root",
+          "description": "A container running as root gives an attacker root inside it, one step from the node if another control fails.",
+          "remediation": "Set runAsNonRoot: true and a non-zero runAsUser, and build images that run as a regular user."
+        },
+        "k8s_writable_root_filesystem": {
+          "name": "Writable root filesystem",
+          "description": "A writable root filesystem lets a compromised process change the binaries and configuration of the container.",
+          "remediation": "Set readOnlyRootFilesystem: true and mount an emptyDir where the application writes."
+        },
+        "k8s_resource_limits": {
+          "name": "Missing CPU or memory limits",
+          "description": "Without limits, one container can use all the CPU or memory of a node and starve the others.",
+          "remediation": "Set CPU and memory requests and limits on every container, or a LimitRange per namespace."
+        },
+        "k8s_image_tags": {
+          "name": "Image without a fixed tag",
+          "description": "An image tagged latest, or not tagged, can change on the next pull without anyone deciding it.",
+          "remediation": "Use an explicit version tag, or pin the image by its digest."
+        },
+        "k8s_seccomp_profile": {
+          "name": "No seccomp profile",
+          "description": "Without a seccomp profile, a container may call every system call of the kernel.",
+          "remediation": "Set seccompProfile type RuntimeDefault at the pod or container level."
+        },
+        "k8s_service_account_token": {
+          "name": "Service account token mounted",
+          "description": "The default service account token is mounted in the pod: whoever takes the pod gets a credential to the API.",
+          "remediation": "Set automountServiceAccountToken: false on the pod or the default service account, and use a dedicated account where API access is needed."
+        },
+        "k8s_default_namespace": {
+          "name": "Workloads in the default namespace",
+          "description": "Workloads in default share one namespace with no policy of their own.",
+          "remediation": "Move each application to its own namespace with its quotas, policies and roles."
+        },
+        "k8s_health_probes": {
+          "name": "No health probes",
+          "description": "Without liveness or readiness probes, Kubernetes cannot see a container that hangs nor keep traffic away from it.",
+          "remediation": "Add a readinessProbe and a livenessProbe to each long-running container."
+        },
+        "k8s_secrets_in_env": {
+          "name": "Secrets in environment variables",
+          "description": "Secrets passed as environment variables leak through logs, crash dumps and child processes.",
+          "remediation": "Mount secrets as read-only files from a Secret volume."
+        },
+        "k8s_cluster_admin_bindings": {
+          "name": "cluster-admin bindings",
+          "description": "A binding to cluster-admin grants every right on the cluster to its subjects.",
+          "remediation": "Bind a narrower role (edit, view or a custom one), in the namespace that needs it."
+        },
+        "k8s_rbac_wildcards": {
+          "name": "Wildcards in roles",
+          "description": "A role with * as verb or resource grants more than needed, including resources added later.",
+          "remediation": "List the verbs and resources the role needs instead of *."
+        },
+        "k8s_network_policies": {
+          "name": "Namespaces without NetworkPolicy",
+          "description": "Without a NetworkPolicy, every pod of the namespace may reach every other pod of the cluster.",
+          "remediation": "Add a default-deny NetworkPolicy to each namespace, then allow the flows the application needs."
+        },
+        "k8s_pod_security_admission": {
+          "name": "Pod Security Admission not enforced",
+          "description": "Without an enforced Pod Security level, nothing stops a privileged pod from being created in the namespace.",
+          "remediation": "Label the namespace with pod-security.kubernetes.io/enforce=baseline, or restricted."
+        }
+      }
     }
   },
   "changes": {

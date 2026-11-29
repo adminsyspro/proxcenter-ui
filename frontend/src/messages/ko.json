@@ -11307,6 +11307,155 @@
       "guestConcurrency": "동시에 읽는 게스트 수",
       "guestConcurrencyHelper": "Proxmox VE API 동시 요청 최대 {requests}개",
       "invalid": "재사용 시간은 0, 1, 5, 15, 30분 중 하나, 동시 게스트 수는 1~10이어야 합니다."
+    },
+    "kubernetes": {
+      "tab": "Kubernetes",
+      "nav": "감사",
+      "selectCluster": "클러스터",
+      "scan": "감사 실행",
+      "collectedAt": "{time}에 읽음",
+      "noCluster": "감사할 Kubernetes 클러스터가 없습니다. 먼저 가져오거나 배포하세요.",
+      "truncated": "목록이 500개에서 잘렸습니다({lists}). 이를 읽는 검사는 불완전합니다.",
+      "score": "감사 점수",
+      "frameworks": "프레임워크",
+      "frameworksHint": "Kubernetes 검사가 다루는 각 프레임워크의 통제 항목입니다.",
+      "controlsSatisfied": "{count, plural, other {#개 충족}}",
+      "controlsPartial": "{count, plural, other {#개 부분 충족}}",
+      "controlsFailed": "{count, plural, other {#개 미충족}}",
+      "allCategories": "전체",
+      "affectedOf": "{affected} / {total}",
+      "expand": "펼치기",
+      "collapse": "접기",
+      "cisRef": "CIS Kubernetes {section}",
+      "nsaRef": "NSA-CISA: {topic}",
+      "goodPractice": "모범 사례",
+      "remediation": "조치 방법",
+      "findings": "{count, plural, other {#개 리소스 실패}}",
+      "moreFindings": "{count, plural, other {#개 더 있음(표시 안 됨)}}",
+      "incomplete": "이 검사가 읽는 목록이 상한에서 잘렸습니다. 더 많은 리소스가 실패할 수 있습니다.",
+      "categories": {
+        "workloads": "워크로드",
+        "rbac": "RBAC",
+        "network": "네트워크",
+        "cluster": "어드미션"
+      },
+      "col": {
+        "check": "검사",
+        "status": "상태",
+        "affected": "실패",
+        "kind": "종류",
+        "namespace": "네임스페이스",
+        "name": "이름",
+        "container": "컨테이너",
+        "detail": "세부 정보"
+      },
+      "error": {
+        "forbidden": "클러스터 자격 증명으로 감사에 필요한 항목(RBAC, 워크로드, 네임스페이스)을 모두 읽을 수 없습니다.",
+        "auth_failed": "클러스터가 자격 증명을 거부했습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "config": "클러스터 구성이 올바르지 않습니다.",
+        "generic": "감사를 읽을 수 없습니다."
+      },
+      "nsa": {
+        "podSecurity": "파드 보안",
+        "immutable": "불변 컨테이너",
+        "resourcePolicies": "리소스 정책",
+        "networkSeparation": "네트워크 분리",
+        "authorization": "권한 부여",
+        "secrets": "시크릿"
+      },
+      "checks": {
+        "k8s_privileged_containers": {
+          "name": "특권 컨테이너",
+          "description": "특권 컨테이너는 노드의 모든 기능을 가집니다. 커널 모듈을 로드하고 모든 장치를 읽으며 호스트로 탈출할 수 있습니다.",
+          "remediation": "privileged: true를 제거하세요. 호스트 기능이 필요하면 해당 기능만 부여하세요."
+        },
+        "k8s_host_namespaces": {
+          "name": "호스트 네임스페이스",
+          "description": "hostNetwork, hostPID, hostIPC는 파드가 노드의 네트워크, 프로세스, 공유 메모리를 보게 합니다.",
+          "remediation": "hostNetwork, hostPID, hostIPC를 false로 설정하고 서비스로 워크로드를 노출하세요."
+        },
+        "k8s_host_path_volumes": {
+          "name": "hostPath 볼륨",
+          "description": "hostPath 볼륨은 노드의 디렉터리를 컨테이너에 마운트하여 노드 자체를 읽거나 바꿀 수 있게 합니다.",
+          "remediation": "데이터는 PersistentVolumeClaim, ConfigMap, Secret에 두고, hostPath는 꼭 필요한 노드 에이전트에만 사용하세요."
+        },
+        "k8s_dangerous_capabilities": {
+          "name": "위험한 기능",
+          "description": "SYS_ADMIN, NET_ADMIN, NET_RAW 같은 추가 Linux 기능은 컨테이너가 노드에 작용하거나 트래픽을 위조하게 합니다.",
+          "remediation": "모든 기능을 제거하고 NET_BIND_SERVICE처럼 프로세스에 필요한 것만 다시 추가하세요."
+        },
+        "k8s_privilege_escalation": {
+          "name": "권한 상승 허용",
+          "description": "allowPrivilegeEscalation: false가 없으면 프로세스가 setuid 바이너리로 부모보다 많은 권한을 얻을 수 있습니다.",
+          "remediation": "모든 컨테이너의 securityContext에 allowPrivilegeEscalation: false를 설정하세요."
+        },
+        "k8s_run_as_root": {
+          "name": "root로 실행되는 컨테이너",
+          "description": "root로 실행되는 컨테이너는 공격자에게 내부 root를 주며, 다른 통제가 실패하면 노드까지 한 걸음입니다.",
+          "remediation": "runAsNonRoot: true와 0이 아닌 runAsUser를 설정하고 일반 사용자로 실행되는 이미지를 만드세요."
+        },
+        "k8s_writable_root_filesystem": {
+          "name": "쓰기 가능한 루트 파일 시스템",
+          "description": "쓰기 가능한 루트 파일 시스템은 침해된 프로세스가 컨테이너의 바이너리와 설정을 바꾸게 합니다.",
+          "remediation": "readOnlyRootFilesystem: true를 설정하고 애플리케이션이 쓰는 곳에 emptyDir를 마운트하세요."
+        },
+        "k8s_resource_limits": {
+          "name": "CPU 또는 메모리 제한 없음",
+          "description": "제한이 없으면 컨테이너 하나가 노드의 CPU나 메모리를 모두 써서 다른 컨테이너를 굶길 수 있습니다.",
+          "remediation": "모든 컨테이너에 CPU와 메모리 requests, limits를 설정하거나 네임스페이스마다 LimitRange를 두세요."
+        },
+        "k8s_image_tags": {
+          "name": "고정 태그가 없는 이미지",
+          "description": "latest 태그이거나 태그가 없는 이미지는 아무도 결정하지 않았는데 다음 풀에서 바뀔 수 있습니다.",
+          "remediation": "명시적인 버전 태그를 쓰거나 다이제스트로 이미지를 고정하세요."
+        },
+        "k8s_seccomp_profile": {
+          "name": "seccomp 프로필 없음",
+          "description": "seccomp 프로필이 없으면 컨테이너가 커널의 모든 시스템 호출을 할 수 있습니다.",
+          "remediation": "파드 또는 컨테이너 수준에서 seccompProfile 유형을 RuntimeDefault로 설정하세요."
+        },
+        "k8s_service_account_token": {
+          "name": "서비스 계정 토큰 마운트",
+          "description": "기본 서비스 계정 토큰이 파드에 마운트되어 있어 파드를 장악한 사람은 API 자격 증명을 얻습니다.",
+          "remediation": "파드나 기본 서비스 계정에 automountServiceAccountToken: false를 설정하고, API 접근이 필요한 곳에는 전용 계정을 쓰세요."
+        },
+        "k8s_default_namespace": {
+          "name": "default 네임스페이스의 워크로드",
+          "description": "default의 워크로드는 자체 정책 없이 하나의 네임스페이스를 공유합니다.",
+          "remediation": "각 애플리케이션을 쿼터, 정책, 역할을 갖춘 자체 네임스페이스로 옮기세요."
+        },
+        "k8s_health_probes": {
+          "name": "헬스 프로브 없음",
+          "description": "liveness나 readiness 프로브가 없으면 Kubernetes는 멈춘 컨테이너를 알아채지 못하고 트래픽을 막지 못합니다.",
+          "remediation": "오래 실행되는 각 컨테이너에 readinessProbe와 livenessProbe를 추가하세요."
+        },
+        "k8s_secrets_in_env": {
+          "name": "환경 변수의 시크릿",
+          "description": "환경 변수로 전달된 시크릿은 로그, 메모리 덤프, 자식 프로세스를 통해 새어 나갑니다.",
+          "remediation": "시크릿을 Secret 볼륨의 읽기 전용 파일로 마운트하세요."
+        },
+        "k8s_cluster_admin_bindings": {
+          "name": "cluster-admin 바인딩",
+          "description": "cluster-admin 바인딩은 그 주체에게 클러스터의 모든 권한을 줍니다.",
+          "remediation": "필요한 네임스페이스에서 더 좁은 역할(edit, view 또는 사용자 정의)을 바인딩하세요."
+        },
+        "k8s_rbac_wildcards": {
+          "name": "역할의 와일드카드",
+          "description": "동사나 리소스에 *가 있는 역할은 나중에 추가되는 리소스까지 필요 이상을 허용합니다.",
+          "remediation": "* 대신 역할에 필요한 동사와 리소스를 나열하세요."
+        },
+        "k8s_network_policies": {
+          "name": "NetworkPolicy가 없는 네임스페이스",
+          "description": "NetworkPolicy가 없으면 네임스페이스의 모든 파드가 클러스터의 다른 모든 파드에 접근할 수 있습니다.",
+          "remediation": "각 네임스페이스에 기본 거부 NetworkPolicy를 두고 애플리케이션에 필요한 흐름만 허용하세요."
+        },
+        "k8s_pod_security_admission": {
+          "name": "Pod Security Admission 미적용",
+          "description": "Pod Security 수준이 강제되지 않으면 네임스페이스에 특권 파드를 만드는 것을 막을 수 없습니다.",
+          "remediation": "네임스페이스에 pod-security.kubernetes.io/enforce=baseline 또는 restricted 레이블을 붙이세요."
+        }
+      }
     }
   },
   "changes": {

@@ -11267,6 +11267,155 @@
       "guestConcurrency": "Parallel gelesene Gäste",
       "guestConcurrencyHelper": "Höchstens {requests} gleichzeitige Anfragen an die Proxmox-VE-API",
       "invalid": "Die Dauer muss 0, 1, 5, 15 oder 30 Minuten betragen, parallele Gäste zwischen 1 und 10."
+    },
+    "kubernetes": {
+      "tab": "Kubernetes",
+      "nav": "Audit",
+      "selectCluster": "Cluster",
+      "scan": "Audit starten",
+      "collectedAt": "Gelesen um {time}",
+      "noCluster": "Kein Kubernetes-Cluster zu prüfen: zuerst einen importieren oder bereitstellen.",
+      "truncated": "Listen bei 500 Einträgen abgeschnitten ({lists}): Die Prüfungen, die sie lesen, sind unvollständig.",
+      "score": "Audit-Bewertung",
+      "frameworks": "Rahmenwerke",
+      "frameworksHint": "Kontrollen jedes Rahmenwerks, auf die sich die Kubernetes-Prüfungen beziehen.",
+      "controlsSatisfied": "{count, plural, one {# erfüllt} other {# erfüllt}}",
+      "controlsPartial": "{count, plural, one {# teilweise} other {# teilweise}}",
+      "controlsFailed": "{count, plural, one {# nicht erfüllt} other {# nicht erfüllt}}",
+      "allCategories": "Alle",
+      "affectedOf": "{affected} / {total}",
+      "expand": "Aufklappen",
+      "collapse": "Zuklappen",
+      "cisRef": "CIS Kubernetes {section}",
+      "nsaRef": "NSA-CISA: {topic}",
+      "goodPractice": "Bewährte Praxis",
+      "remediation": "Behebung",
+      "findings": "{count, plural, one {# Ressource fehlerhaft} other {# Ressourcen fehlerhaft}}",
+      "moreFindings": "{count, plural, one {# weitere nicht aufgeführt} other {# weitere nicht aufgeführt}}",
+      "incomplete": "Eine Liste dieser Prüfung wurde an ihrer Obergrenze abgeschnitten: Weitere Ressourcen können fehlerhaft sein.",
+      "categories": {
+        "workloads": "Workloads",
+        "rbac": "RBAC",
+        "network": "Netzwerk",
+        "cluster": "Admission"
+      },
+      "col": {
+        "check": "Prüfung",
+        "status": "Status",
+        "affected": "Fehlerhaft",
+        "kind": "Art",
+        "namespace": "Namespace",
+        "name": "Name",
+        "container": "Container",
+        "detail": "Detail"
+      },
+      "error": {
+        "forbidden": "Die Cluster-Anmeldedaten dürfen nicht alles lesen, was das Audit braucht (RBAC, Workloads, Namespaces).",
+        "auth_failed": "Der Cluster hat die Anmeldedaten abgelehnt.",
+        "unreachable": "Der Cluster ist nicht erreichbar.",
+        "config": "Die Cluster-Konfiguration ist ungültig.",
+        "generic": "Das Audit konnte nicht gelesen werden."
+      },
+      "nsa": {
+        "podSecurity": "Pod-Sicherheit",
+        "immutable": "Unveränderliche Container",
+        "resourcePolicies": "Ressourcenrichtlinien",
+        "networkSeparation": "Netzwerktrennung",
+        "authorization": "Autorisierung",
+        "secrets": "Secrets"
+      },
+      "checks": {
+        "k8s_privileged_containers": {
+          "name": "Privilegierte Container",
+          "description": "Ein privilegierter Container hat alle Fähigkeiten des Knotens: Er kann Kernelmodule laden, alle Geräte lesen und auf den Host ausbrechen.",
+          "remediation": "privileged: true entfernen. Braucht die Workload eine Host-Funktion, nur die passende Fähigkeit gewähren."
+        },
+        "k8s_host_namespaces": {
+          "name": "Host-Namespaces",
+          "description": "hostNetwork, hostPID oder hostIPC geben dem Pod Sicht auf Netzwerk, Prozesse oder gemeinsamen Speicher des Knotens.",
+          "remediation": "hostNetwork, hostPID und hostIPC auf false setzen; die Workload über einen Service bereitstellen."
+        },
+        "k8s_host_path_volumes": {
+          "name": "hostPath-Volumes",
+          "description": "Ein hostPath-Volume bindet ein Verzeichnis des Knotens in den Container ein, der damit den Knoten selbst lesen oder ändern kann.",
+          "remediation": "Daten in einem PersistentVolumeClaim, einer ConfigMap oder einem Secret ablegen; hostPath nur für Knoten-Agenten behalten, die nicht ohne auskommen."
+        },
+        "k8s_dangerous_capabilities": {
+          "name": "Gefährliche Fähigkeiten",
+          "description": "Hinzugefügte Linux-Fähigkeiten wie SYS_ADMIN, NET_ADMIN oder NET_RAW erlauben einem Container, auf den Knoten einzuwirken oder Verkehr zu fälschen.",
+          "remediation": "Alle Fähigkeiten entfernen und nur die nötigen wieder hinzufügen, etwa NET_BIND_SERVICE."
+        },
+        "k8s_privilege_escalation": {
+          "name": "Rechteausweitung erlaubt",
+          "description": "Ohne allowPrivilegeEscalation: false kann ein Prozess über setuid-Programme mehr Rechte als sein Elternprozess erlangen.",
+          "remediation": "allowPrivilegeEscalation: false im securityContext jedes Containers setzen."
+        },
+        "k8s_run_as_root": {
+          "name": "Container laufen als root",
+          "description": "Ein Container als root gibt einem Angreifer root darin, einen Schritt vom Knoten entfernt, falls eine andere Kontrolle versagt.",
+          "remediation": "runAsNonRoot: true und eine runAsUser ungleich 0 setzen und Images mit einem normalen Benutzer bauen."
+        },
+        "k8s_writable_root_filesystem": {
+          "name": "Beschreibbares Root-Dateisystem",
+          "description": "Ein beschreibbares Root-Dateisystem erlaubt einem kompromittierten Prozess, Programme und Konfiguration des Containers zu ändern.",
+          "remediation": "readOnlyRootFilesystem: true setzen und ein emptyDir dort einbinden, wo die Anwendung schreibt."
+        },
+        "k8s_resource_limits": {
+          "name": "Fehlende CPU- oder Speicherlimits",
+          "description": "Ohne Limits kann ein Container die gesamte CPU oder den gesamten Speicher eines Knotens belegen und die anderen aushungern.",
+          "remediation": "CPU- und Speicher-Requests und -Limits für jeden Container setzen, oder eine LimitRange pro Namespace."
+        },
+        "k8s_image_tags": {
+          "name": "Image ohne festen Tag",
+          "description": "Ein Image mit latest oder ohne Tag kann sich beim nächsten Pull ändern, ohne dass es jemand entschieden hat.",
+          "remediation": "Einen expliziten Versions-Tag verwenden oder das Image per Digest festlegen."
+        },
+        "k8s_seccomp_profile": {
+          "name": "Kein seccomp-Profil",
+          "description": "Ohne seccomp-Profil darf ein Container jeden Systemaufruf des Kernels nutzen.",
+          "remediation": "seccompProfile vom Typ RuntimeDefault auf Pod- oder Container-Ebene setzen."
+        },
+        "k8s_service_account_token": {
+          "name": "Dienstkonto-Token eingebunden",
+          "description": "Das Token des Standard-Dienstkontos ist im Pod eingebunden: Wer den Pod übernimmt, erhält Zugangsdaten zur API.",
+          "remediation": "automountServiceAccountToken: false am Pod oder am Standard-Dienstkonto setzen und dort ein eigenes Konto nutzen, wo API-Zugriff nötig ist."
+        },
+        "k8s_default_namespace": {
+          "name": "Workloads im Namespace default",
+          "description": "Workloads in default teilen sich einen Namespace ohne eigene Richtlinien.",
+          "remediation": "Jede Anwendung in einen eigenen Namespace mit Quotas, Richtlinien und Rollen verschieben."
+        },
+        "k8s_health_probes": {
+          "name": "Keine Health-Probes",
+          "description": "Ohne Liveness- oder Readiness-Probes erkennt Kubernetes einen hängenden Container nicht und hält keinen Verkehr von ihm fern.",
+          "remediation": "Jedem langlaufenden Container eine readinessProbe und eine livenessProbe geben."
+        },
+        "k8s_secrets_in_env": {
+          "name": "Secrets in Umgebungsvariablen",
+          "description": "Als Umgebungsvariablen übergebene Secrets gelangen in Logs, Speicherabbilder und Kindprozesse.",
+          "remediation": "Secrets als schreibgeschützte Dateien aus einem Secret-Volume einbinden."
+        },
+        "k8s_cluster_admin_bindings": {
+          "name": "cluster-admin-Bindungen",
+          "description": "Eine Bindung an cluster-admin gibt ihren Subjekten alle Rechte auf dem Cluster.",
+          "remediation": "Eine engere Rolle binden (edit, view oder eine eigene), im Namespace, der sie braucht."
+        },
+        "k8s_rbac_wildcards": {
+          "name": "Platzhalter in Rollen",
+          "description": "Eine Rolle mit * als Verb oder Ressource gewährt mehr als nötig, auch für später hinzugefügte Ressourcen.",
+          "remediation": "Die nötigen Verben und Ressourcen statt * aufzählen."
+        },
+        "k8s_network_policies": {
+          "name": "Namespaces ohne NetworkPolicy",
+          "description": "Ohne NetworkPolicy kann jeder Pod des Namespace jeden anderen Pod des Clusters erreichen.",
+          "remediation": "In jedem Namespace eine NetworkPolicy setzen, die standardmäßig alles verweigert, und dann die nötigen Flüsse erlauben."
+        },
+        "k8s_pod_security_admission": {
+          "name": "Pod Security Admission nicht erzwungen",
+          "description": "Ohne erzwungenes Pod-Security-Level hindert nichts daran, im Namespace einen privilegierten Pod zu erstellen.",
+          "remediation": "Den Namespace mit pod-security.kubernetes.io/enforce=baseline oder restricted versehen."
+        }
+      }
     }
   },
   "changes": {

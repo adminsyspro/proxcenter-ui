@@ -11307,6 +11307,155 @@
       "guestConcurrency": "并行读取的虚拟机数",
       "guestConcurrencyHelper": "最多 {requests} 个并发 Proxmox VE API 请求",
       "invalid": "复用时长必须为 0、1、5、15 或 30 分钟，并行虚拟机数为 1 到 10。"
+    },
+    "kubernetes": {
+      "tab": "Kubernetes",
+      "nav": "审计",
+      "selectCluster": "集群",
+      "scan": "运行审计",
+      "collectedAt": "读取于 {time}",
+      "noCluster": "没有可审计的 Kubernetes 集群：请先导入或部署一个。",
+      "truncated": "列表在 500 条处被截断（{lists}）：读取它们的检查不完整。",
+      "score": "审计得分",
+      "frameworks": "框架",
+      "frameworksHint": "Kubernetes 检查所涉及的各框架控制项。",
+      "controlsSatisfied": "{count, plural, other {# 项满足}}",
+      "controlsPartial": "{count, plural, other {# 项部分满足}}",
+      "controlsFailed": "{count, plural, other {# 项未满足}}",
+      "allCategories": "全部",
+      "affectedOf": "{affected} / {total}",
+      "expand": "展开",
+      "collapse": "收起",
+      "cisRef": "CIS Kubernetes {section}",
+      "nsaRef": "NSA-CISA：{topic}",
+      "goodPractice": "常见做法",
+      "remediation": "修复",
+      "findings": "{count, plural, other {# 个资源未通过}}",
+      "moreFindings": "{count, plural, other {另有 # 个未列出}}",
+      "incomplete": "此检查读取的某个列表达到上限被截断：可能还有更多资源未通过。",
+      "categories": {
+        "workloads": "工作负载",
+        "rbac": "RBAC",
+        "network": "网络",
+        "cluster": "准入"
+      },
+      "col": {
+        "check": "检查",
+        "status": "状态",
+        "affected": "未通过",
+        "kind": "类型",
+        "namespace": "命名空间",
+        "name": "名称",
+        "container": "容器",
+        "detail": "详情"
+      },
+      "error": {
+        "forbidden": "集群凭据无法读取审计所需的全部内容（RBAC、工作负载、命名空间）。",
+        "auth_failed": "集群拒绝了凭据。",
+        "unreachable": "无法连接集群。",
+        "config": "集群配置无效。",
+        "generic": "无法读取审计结果。"
+      },
+      "nsa": {
+        "podSecurity": "Pod 安全",
+        "immutable": "不可变容器",
+        "resourcePolicies": "资源策略",
+        "networkSeparation": "网络隔离",
+        "authorization": "授权",
+        "secrets": "机密"
+      },
+      "checks": {
+        "k8s_privileged_containers": {
+          "name": "特权容器",
+          "description": "特权容器拥有节点的全部能力：可以加载内核模块、读取所有设备并逃逸到主机。",
+          "remediation": "去掉 privileged: true。如果工作负载需要某项主机功能，只授予相应的能力。"
+        },
+        "k8s_host_namespaces": {
+          "name": "主机命名空间",
+          "description": "hostNetwork、hostPID 或 hostIPC 让 Pod 能看到节点的网络、进程或共享内存。",
+          "remediation": "将 hostNetwork、hostPID 和 hostIPC 设为 false；通过 Service 暴露工作负载。"
+        },
+        "k8s_host_path_volumes": {
+          "name": "hostPath 卷",
+          "description": "hostPath 卷把节点上的目录挂载到容器中，容器因此可以读取或修改节点本身。",
+          "remediation": "将数据存放在 PersistentVolumeClaim、ConfigMap 或 Secret 中；hostPath 只留给离不开它的节点代理。"
+        },
+        "k8s_dangerous_capabilities": {
+          "name": "危险能力",
+          "description": "额外添加的 Linux 能力（如 SYS_ADMIN、NET_ADMIN、NET_RAW）让容器可以作用于节点或伪造流量。",
+          "remediation": "去掉所有能力，只加回进程需要的能力，例如 NET_BIND_SERVICE。"
+        },
+        "k8s_privilege_escalation": {
+          "name": "允许权限提升",
+          "description": "没有 allowPrivilegeEscalation: false 时，进程可以通过 setuid 程序获得比父进程更多的权限。",
+          "remediation": "在每个容器的 securityContext 中设置 allowPrivilegeEscalation: false。"
+        },
+        "k8s_run_as_root": {
+          "name": "以 root 运行的容器",
+          "description": "以 root 运行的容器让攻击者在其中获得 root，一旦其他控制失效，离节点只有一步。",
+          "remediation": "设置 runAsNonRoot: true 和非零的 runAsUser，并构建以普通用户运行的镜像。"
+        },
+        "k8s_writable_root_filesystem": {
+          "name": "可写的根文件系统",
+          "description": "可写的根文件系统让被攻破的进程可以修改容器的程序和配置。",
+          "remediation": "设置 readOnlyRootFilesystem: true，并在应用写入的位置挂载 emptyDir。"
+        },
+        "k8s_resource_limits": {
+          "name": "缺少 CPU 或内存限制",
+          "description": "没有限制时，一个容器可能占满节点的 CPU 或内存，挤占其他容器。",
+          "remediation": "为每个容器设置 CPU 和内存的 requests 与 limits，或为每个命名空间设置 LimitRange。"
+        },
+        "k8s_image_tags": {
+          "name": "镜像没有固定标签",
+          "description": "使用 latest 或没有标签的镜像可能在下次拉取时改变，而没有人做出决定。",
+          "remediation": "使用明确的版本标签，或按摘要固定镜像。"
+        },
+        "k8s_seccomp_profile": {
+          "name": "没有 seccomp 配置",
+          "description": "没有 seccomp 配置时，容器可以调用内核的所有系统调用。",
+          "remediation": "在 Pod 或容器级别将 seccompProfile 类型设为 RuntimeDefault。"
+        },
+        "k8s_service_account_token": {
+          "name": "挂载了服务账号令牌",
+          "description": "默认服务账号的令牌挂载在 Pod 中：拿下 Pod 的人就得到了访问 API 的凭据。",
+          "remediation": "在 Pod 或默认服务账号上设置 automountServiceAccountToken: false，需要访问 API 的地方使用专用账号。"
+        },
+        "k8s_default_namespace": {
+          "name": "default 命名空间中的工作负载",
+          "description": "default 中的工作负载共享一个没有自身策略的命名空间。",
+          "remediation": "把每个应用移到自己的命名空间，并配置配额、策略和角色。"
+        },
+        "k8s_health_probes": {
+          "name": "没有健康探针",
+          "description": "没有 liveness 或 readiness 探针时，Kubernetes 看不到卡住的容器，也无法把流量从它那里移开。",
+          "remediation": "为每个长期运行的容器添加 readinessProbe 和 livenessProbe。"
+        },
+        "k8s_secrets_in_env": {
+          "name": "环境变量中的机密",
+          "description": "以环境变量传递的机密会通过日志、内存转储和子进程泄露。",
+          "remediation": "从 Secret 卷以只读文件方式挂载机密。"
+        },
+        "k8s_cluster_admin_bindings": {
+          "name": "cluster-admin 绑定",
+          "description": "绑定到 cluster-admin 会把集群的全部权限授予其主体。",
+          "remediation": "在需要的命名空间中绑定范围更小的角色（edit、view 或自定义角色）。"
+        },
+        "k8s_rbac_wildcards": {
+          "name": "角色中的通配符",
+          "description": "动词或资源为 * 的角色授予了超出所需的权限，包括以后新增的资源。",
+          "remediation": "列出角色需要的动词和资源，而不是使用 *。"
+        },
+        "k8s_network_policies": {
+          "name": "没有 NetworkPolicy 的命名空间",
+          "description": "没有 NetworkPolicy 时，命名空间中的每个 Pod 都能访问集群中的所有其他 Pod。",
+          "remediation": "在每个命名空间添加默认拒绝的 NetworkPolicy，再放行应用需要的流量。"
+        },
+        "k8s_pod_security_admission": {
+          "name": "未强制 Pod Security Admission",
+          "description": "没有强制的 Pod Security 级别时，无法阻止在该命名空间中创建特权 Pod。",
+          "remediation": "为命名空间添加标签 pod-security.kubernetes.io/enforce=baseline 或 restricted。"
+        }
+      }
     }
   },
   "changes": {

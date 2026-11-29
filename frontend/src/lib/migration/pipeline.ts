@@ -53,6 +53,7 @@ import {
   esxiSshCommand, fileExistsCommand, fileSizeCommand, listDirCommand, parseBackgroundPid, qemuImgConvertScript,
   qemuImgInfoCommand, qemuImgSshProbeCommand, qemuNbdServeCommand, qemuOptionValue, readlinkCommand, sshfsMountCommand,
   sshpassEsxiCommand, esxiPasswordStdin, vmfsPath, vmkfstoolsCloneCommand, vmkfstoolsDeleteCommand, writeScriptCommand,
+  detachedScriptCommand, esxiStopCloneWorkersCommand, pvesmFreeVerifiedCommand, stopProcessGroupCommand,
 } from "./remote-commands"
 import { verifyDiskIntegrity, faultInjectionFromEnv, type RegionSource } from "./integrity"
 import { resolveIntegritySettings } from "./integrity-target"
@@ -151,6 +152,61 @@ async function appendLog(id: string, msg: string, level: LogEntry["level"] = "in
 
 function isCancelled(jobId: string): boolean {
   return cancelledJobs.has(jobId)
+}
+
+/** Wait for a cleanup command on the ESXi host (stop this job's clone workers, remove a clone). */
+const ESXI_CLEANUP_TIMEOUT_MS = 5 * 60_000
+
+/** SIGTERM grace of a copy's stop: dd, curl and qemu-img end at once, SIGKILL covers one stuck in I/O. */
+const TRANSFER_STOP_GRACE_SEC = 5
+
+/**
+ * Stop the process group of a copy started with detachedScriptCommand: the
+ * script and the dd, curl, qemu-img or ssh it runs. `kill <pid>` reached only
+ * the script, and the copy went on writing the target volume after a cancel,
+ * so the cleanup could not free it (roadmap#217).
+ */
+function stopTransferCommand(pid: string): string {
+  return stopProcessGroupCommand(pid, TRANSFER_STOP_GRACE_SEC)
+}
+
+/**
+ * The log line for the `pvesm free` of an orphan volume, from the verdict
+ * pvesmFreeVerifiedCommand prints last: `pvesm free` reports success even
+ * when the removal fails, so only VOLUME_FREED says the volume is gone.
+ */
+function orphanFreeOutcome(volumeId: string, freed: { success: boolean, output?: string, error?: string }): string {
+  const freeLines = (freed.output || "").trim().split("\n")
+  const verdict = freeLines.pop()?.trim()
+  const freeDetail = (freeLines.join(" ").trim() || freed.error || "").trim()
+  if (freed.success && verdict === "VOLUME_FREED") return `Freed orphan volume ${volumeId}`
+  if (freed.success && verdict === "VOLUME_UNVERIFIED") return `Freed orphan volume ${volumeId} (not confirmed: the storage could not be listed)`
+  if (verdict === "VOLUME_STILL_PRESENT") {
+    const said = freeDetail ? ` (${freeDetail})` : ""
+    return `Could not free ${volumeId}: still present after pvesm free${said}`
+  }
+  return `Could not free ${volumeId}: ${freeDetail || (freed.output || "").trim()}`
+}
+
+/** The pid a detached launch printed, or why the launch failed. */
+function startedPid(res: { success: boolean, output?: string, error?: string }, what: string): string {
+  const pid = parseBackgroundPid(res.output)
+  if (!res.success || !pid) throw new Error(`Failed to start ${what}: ${res.error || res.output}`)
+  return pid
+}
+
+/**
+ * How executeOnEsxi runs a command. A cleanup (a clone removal) gets its own
+ * files, a bounded wait instead of the hour a clone may take, and is not
+ * stopped by the job's cancel: it undoes the work the cancel abandons.
+ */
+function esxiCommandRun(jobId: string, opts: { cleanup?: boolean, timeoutMs?: number }) {
+  const cleanup = opts.cleanup === true
+  return {
+    stopOnCancel: !cleanup,
+    timeoutMs: opts.timeoutMs ?? (cleanup ? ESXI_CLEANUP_TIMEOUT_MS : 3600000),
+    tmpPrefix: `/tmp/proxcenter-mig-${jobId}-esxi${cleanup ? "clean" : "cmd"}`,
+  }
 }
 
 
@@ -697,8 +753,8 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       await executeSSH(config.targetConnectionId, nodeIp, writeScriptCommand(dlScript, streamScript, "DLEOF"))
 
       const startDl = await executeSSH(config.targetConnectionId, nodeIp,
-        `nohup bash ${shellEscape(dlScript)} > /dev/null 2>&1 & echo $!`)
-      // The pid lands in `kill ${pid}`: anything but digits is a failed launch, not a pid.
+        detachedScriptCommand(dlScript))
+      // The pid leads the copy\'s process group and lands in its stop command: anything but digits is a failed launch, not a pid.
       const pid = parseBackgroundPid(startDl.output)
       if (!startDl.success || !pid) {
         throw new Error(`Failed to start streaming: ${startDl.error || startDl.output}`)
@@ -713,7 +769,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       let pollFailures = 0
       while (true) {
         if (isCancelled(jobId)) {
-          await executeSSH(config.targetConnectionId, nodeIp, `kill ${pid} 2>/dev/null; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${stderrFile}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${stderrFile}"`)
           throw new Error("Migration cancelled")
         }
         await new Promise(r => setTimeout(r, 3000))
@@ -723,7 +779,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         if (poll.state === "unknown") {
           pollFailures++
           if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-            await executeSSH(config.targetConnectionId, nodeIp, `kill ${pid} 2>/dev/null; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${stderrFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${stderrFile}"`)
             throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
           }
           await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -793,6 +849,117 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       }
     }
 
+    // Helper: clone a disk on its ESXi datastore with vmkfstools (works on a
+    // locked, running VMDK after a snapshot). Throws when the clone fails, is
+    // cancelled or times out, once the partial clone is gone.
+    async function cloneDiskOnEsxi(i: number, disk: EsxiDiskInfo, diskSizeGB: string, cloneVmdkPath: string, cloneFlatPath: string) {
+      await appendLog(jobId, `[Disk ${i + 1}/${vmConfig.disks.length}] Cloning "${disk.label}" on ESXi via vmkfstools (${diskSizeGB} GB)...`)
+      await updateJob(jobId, "transferring", {
+        currentStep: `cloning_disk_${i + 1}`,
+        currentDisk: i,
+        bytesTransferred: BigInt(0),
+        totalBytes: BigInt(disk.capacityBytes),
+      })
+
+      // Set once vmkfstools is launched: stops it on the node, the clone file
+      // is then removed from the ESXi host by the catch below.
+      let stopClone: (() => Promise<unknown>) | null = null
+      try {
+        const descriptorPath = vmfsPath(disk.datastoreName, disk.relativePath)
+        const cloneTmpPrefix = `/tmp/proxcenter-mig-${jobId}-clone${i}`
+        const { esxiHost: clHost, esxiSshPort: clPort, esxiSshUser: clUser, setupCmd: clSetup, sshPrefix: clSshPrefix, cleanupCmd: clCleanup } = buildEsxiSshPrefix(cloneTmpPrefix)
+        await stageEsxiSecret()
+        const cloneScript = `${cloneTmpPrefix}.sh`
+        const cloneExitFile = `${cloneTmpPrefix}.exit`
+        const cloneErrFile = `${cloneTmpPrefix}.stderr`
+        const cloneOutFile = `${cloneTmpPrefix}.out`
+        const removeCloneFiles = `rm -f "${cloneScript}" "${cloneExitFile}" "${cloneErrFile}" "${cloneOutFile}" "${cloneTmpPrefix}.esxi-key"`
+
+        const cloneSshCmd = `${esxiSshCommand(clSshPrefix, clPort, clUser, clHost, vmkfstoolsCloneCommand(descriptorPath, cloneVmdkPath))} >${shellEscape(cloneOutFile)} 2>${shellEscape(cloneErrFile)}`
+
+        await executeSSH(config.targetConnectionId, nodeIp,
+          `cat > "${cloneScript}" << 'CLEOF'\n${clSetup}\n${cloneSshCmd}\nEXIT_CODE=$?\n${clCleanup}\necho $EXIT_CODE > "${cloneExitFile}"\nCLEOF`
+        )
+
+        const startClone = await executeSSH(config.targetConnectionId, nodeIp,
+          detachedScriptCommand(cloneScript))
+        // The pid leads the clone's process group and lands in its stop command.
+        const clonePid = parseBackgroundPid(startClone.output)
+        if (!startClone.success || !clonePid) {
+          throw new Error(`Failed to start vmkfstools: ${startClone.error || startClone.output}`)
+        }
+        stopClone = () => executeSSH(config.targetConnectionId, nodeIp,
+          `${stopTransferCommand(clonePid)}; ${removeCloneFiles}`).catch(() => {})
+
+        const cloneStartTime = Date.now()
+        let pollFailures = 0
+        while (true) {
+          if (isCancelled(jobId)) throw new Error("Migration cancelled")
+          if (Date.now() - cloneStartTime > 3600000) throw new Error("vmkfstools clone timed out (1h)")
+          await new Promise(r => setTimeout(r, 5000))
+
+          try {
+            const sizeCheck = await executeSSH(config.targetConnectionId, nodeIp,
+              `${clSetup} && ${esxiSshCommand(clSshPrefix, clPort, clUser, clHost, fileSizeCommand(cloneFlatPath))} 2>/dev/null`)
+            const clonedBytes = Number.parseInt(sizeCheck.output?.trim() || "0", 10) || 0
+            if (clonedBytes > 0) {
+              const cloneProgress = Math.min(Math.round((clonedBytes / disk.capacityBytes) * 100), 99)
+              const elapsed = (Date.now() - cloneStartTime) / 1000
+              const speed = elapsed > 0 ? clonedBytes / elapsed : 0
+              const speedStr = speed > 1048576 ? `${(speed / 1048576).toFixed(1)} MB/s` : `${(speed / 1024).toFixed(0)} KB/s`
+              await updateJob(jobId, "transferring", {
+                currentStep: `cloning_disk_${i + 1}`,
+                bytesTransferred: BigInt(clonedBytes),
+                totalBytes: BigInt(disk.capacityBytes),
+                transferSpeed: `Cloning: ${speedStr}`,
+                progress: Math.round(cloneProgress * 0.3),
+              })
+            }
+          } catch {}
+
+          const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${cloneExitFile}" 2>/dev/null || echo RUNNING`)
+          const poll = interpretPollExit(exitCheck)
+          if (poll.state === "unknown") {
+            pollFailures++
+            if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
+              await executeSSH(config.targetConnectionId, nodeIp, removeCloneFiles)
+              throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
+            }
+            await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
+            continue
+          }
+          pollFailures = 0
+          if (poll.state === "running") continue
+
+          const exitCode = poll.exitCode
+          if (exitCode !== 0) {
+            const stderrContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${cloneErrFile}" 2>/dev/null | head -c 500`)
+            const errMsg = stderrContent.output?.trim() || "(no output)"
+            await executeSSH(config.targetConnectionId, nodeIp, removeCloneFiles)
+            throw new Error(`vmkfstools failed (exit ${exitCode}): ${errMsg}`)
+          }
+
+          await executeSSH(config.targetConnectionId, nodeIp, removeCloneFiles)
+          break
+        }
+
+        const cloneTime = Math.round((Date.now() - cloneStartTime) / 1000)
+        await appendLog(jobId, `Clone created on ESXi datastore (${cloneTime}s)`, "success")
+      } catch (cloneErr: any) {
+        // Cancel, timeout, lost node or vmkfstools error: the partial clone is
+        // not kept. vmkfstools runs on the ESXi host and goes on cloning once
+        // the ssh that started it is gone, so it is stopped there as well
+        // before its files are removed (roadmap#217).
+        if (stopClone) {
+          await stopClone()
+          await removeEsxiClone(cloneVmdkPath, cloneFlatPath).catch((e: any) => {
+            void appendLog(jobId, `Warning: failed to cleanup ESXi clone: ${e.message}`, "warn")
+          })
+        }
+        throw new Error(`vmkfstools clone failed: ${cloneErr.message}`)
+      }
+    }
+
     // Helper: stream a disk from ESXi to a pre-allocated block device via SSH dd pipe
     async function streamDiskViaSshToBlock(i: number, disk: EsxiDiskInfo, devicePath: string, needsClone = false) {
       const diskSizeGB = (disk.capacityBytes / 1073741824).toFixed(1)
@@ -810,96 +977,9 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       let cloneCreated = false
 
       if (needsClone) {
-        // Clone VMDK on ESXi using vmkfstools (works on locked/running VMDKs after snapshot)
-        await appendLog(jobId, `[Disk ${i + 1}/${vmConfig.disks.length}] Cloning "${disk.label}" on ESXi via vmkfstools (${diskSizeGB} GB)...`)
-        await updateJob(jobId, "transferring", {
-          currentStep: `cloning_disk_${i + 1}`,
-          currentDisk: i,
-          bytesTransferred: BigInt(0),
-          totalBytes: BigInt(disk.capacityBytes),
-        })
-
-        try {
-          const descriptorPath = vmfsPath(disk.datastoreName, disk.relativePath)
-          const cloneTmpPrefix = `/tmp/proxcenter-mig-${jobId}-clone${i}`
-          const { esxiHost: clHost, esxiSshPort: clPort, esxiSshUser: clUser, setupCmd: clSetup, sshPrefix: clSshPrefix, cleanupCmd: clCleanup } = buildEsxiSshPrefix(cloneTmpPrefix)
-          await stageEsxiSecret()
-          const cloneScript = `${cloneTmpPrefix}.sh`
-          const cloneExitFile = `${cloneTmpPrefix}.exit`
-          const cloneErrFile = `${cloneTmpPrefix}.stderr`
-          const cloneOutFile = `${cloneTmpPrefix}.out`
-
-          const cloneSshCmd = `${esxiSshCommand(clSshPrefix, clPort, clUser, clHost, vmkfstoolsCloneCommand(descriptorPath, cloneVmdkPath))} >${shellEscape(cloneOutFile)} 2>${shellEscape(cloneErrFile)}`
-
-          await executeSSH(config.targetConnectionId, nodeIp,
-            `cat > "${cloneScript}" << 'CLEOF'\n${clSetup}\n${cloneSshCmd}\nEXIT_CODE=$?\n${clCleanup}\necho $EXIT_CODE > "${cloneExitFile}"\nCLEOF`
-          )
-
-          const startClone = await executeSSH(config.targetConnectionId, nodeIp,
-            `nohup bash "${cloneScript}" > /dev/null 2>&1 & echo $!`)
-          if (!startClone.success || !startClone.output?.trim()) {
-            throw new Error(`Failed to start vmkfstools: ${startClone.error}`)
-          }
-
-          const cloneStartTime = Date.now()
-          let pollFailures = 0
-          while (true) {
-            if (isCancelled(jobId)) throw new Error("Migration cancelled")
-            if (Date.now() - cloneStartTime > 3600000) throw new Error("vmkfstools clone timed out (1h)")
-            await new Promise(r => setTimeout(r, 5000))
-
-            try {
-              const sizeCheck = await executeSSH(config.targetConnectionId, nodeIp,
-                `${clSetup} && ${esxiSshCommand(clSshPrefix, clPort, clUser, clHost, fileSizeCommand(cloneFlatPath))} 2>/dev/null`)
-              const clonedBytes = Number.parseInt(sizeCheck.output?.trim() || "0", 10) || 0
-              if (clonedBytes > 0) {
-                const cloneProgress = Math.min(Math.round((clonedBytes / disk.capacityBytes) * 100), 99)
-                const elapsed = (Date.now() - cloneStartTime) / 1000
-                const speed = elapsed > 0 ? clonedBytes / elapsed : 0
-                const speedStr = speed > 1048576 ? `${(speed / 1048576).toFixed(1)} MB/s` : `${(speed / 1024).toFixed(0)} KB/s`
-                await updateJob(jobId, "transferring", {
-                  currentStep: `cloning_disk_${i + 1}`,
-                  bytesTransferred: BigInt(clonedBytes),
-                  totalBytes: BigInt(disk.capacityBytes),
-                  transferSpeed: `Cloning: ${speedStr}`,
-                  progress: Math.round(cloneProgress * 0.3),
-                })
-              }
-            } catch {}
-
-            const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${cloneExitFile}" 2>/dev/null || echo RUNNING`)
-            const poll = interpretPollExit(exitCheck)
-            if (poll.state === "unknown") {
-              pollFailures++
-              if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-                await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${cloneScript}" "${cloneExitFile}" "${cloneErrFile}" "${cloneOutFile}" "${cloneTmpPrefix}.esxi-key"`)
-                throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
-              }
-              await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
-              continue
-            }
-            pollFailures = 0
-            if (poll.state === "running") continue
-
-            const exitCode = poll.exitCode
-            if (exitCode !== 0) {
-              const stderrContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${cloneErrFile}" 2>/dev/null | head -c 500`)
-              const errMsg = stderrContent.output?.trim() || "(no output)"
-              await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${cloneScript}" "${cloneExitFile}" "${cloneErrFile}" "${cloneOutFile}" "${cloneTmpPrefix}.esxi-key"`)
-              throw new Error(`vmkfstools failed (exit ${exitCode}): ${errMsg}`)
-            }
-
-            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${cloneScript}" "${cloneExitFile}" "${cloneErrFile}" "${cloneOutFile}" "${cloneTmpPrefix}.esxi-key"`)
-            break
-          }
-
-          cloneCreated = true
-          downloadPath = cloneFlatPath
-          const cloneTime = Math.round((Date.now() - cloneStartTime) / 1000)
-          await appendLog(jobId, `Clone created on ESXi datastore (${cloneTime}s)`, "success")
-        } catch (cloneErr: any) {
-          throw new Error(`vmkfstools clone failed: ${cloneErr.message}`)
-        }
+        await cloneDiskOnEsxi(i, disk, diskSizeGB, cloneVmdkPath, cloneFlatPath)
+        cloneCreated = true
+        downloadPath = cloneFlatPath
       }
 
       // Stream via SSH dd → dd of=block device
@@ -924,11 +1004,11 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       )
 
       const startDl = await executeSSH(config.targetConnectionId, nodeIp,
-        `nohup bash "${dlScript}" > /dev/null 2>&1 & echo $!`)
-      // The pid lands in `kill ${ddPid}`: anything but digits is a failed launch, not a pid.
+        detachedScriptCommand(dlScript))
+      // The pid leads the copy\'s process group and lands in its stop command: anything but digits is a failed launch, not a pid.
       const ddPid = parseBackgroundPid(startDl.output)
       if (!startDl.success || !ddPid) {
-        if (cloneCreated) await executeOnEsxi(vmkfstoolsDeleteCommand(cloneVmdkPath)).catch(() => {})
+        if (cloneCreated) await removeEsxiClone(cloneVmdkPath, cloneFlatPath).catch(() => {})
         throw new Error(`Failed to start SSH streaming: ${startDl.error || startDl.output}`)
       }
       await executeSSH(config.targetConnectionId, nodeIp, `echo ${ddPid} > "${pidFile}"`)
@@ -942,7 +1022,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         let pollFailures = 0
         while (true) {
           if (isCancelled(jobId)) {
-            await executeSSH(config.targetConnectionId, nodeIp, `kill ${ddPid} 2>/dev/null; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${ctrlPrefix}.esxi-key" "${errFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(ddPid)}; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${ctrlPrefix}.esxi-key" "${errFile}"`)
             throw new Error("Migration cancelled")
           }
           await new Promise(r => setTimeout(r, 3000))
@@ -952,7 +1032,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           if (poll.state === "unknown") {
             pollFailures++
             if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-              await executeSSH(config.targetConnectionId, nodeIp, `kill ${ddPid} 2>/dev/null; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${ctrlPrefix}.esxi-key" "${errFile}"`)
+              await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(ddPid)}; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${ctrlPrefix}.esxi-key" "${errFile}"`)
               throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
             }
             await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -1000,7 +1080,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         }
       } finally {
         if (cloneCreated) {
-          await executeOnEsxi(vmkfstoolsDeleteCommand(cloneVmdkPath)).catch((e) => {
+          await removeEsxiClone(cloneVmdkPath, cloneFlatPath).catch((e) => {
             void appendLog(jobId, `Warning: failed to cleanup ESXi clone: ${e.message}`, "warn")
           })
         }
@@ -1052,9 +1132,9 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       await executeSSH(config.targetConnectionId, nodeIp, writeScriptCommand(dlScript, downloadScript, "DLEOF"))
       const startDl = await executeSSH(
         config.targetConnectionId, nodeIp,
-        `nohup bash ${shellEscape(dlScript)} > /dev/null 2>&1 & echo $!`
+        detachedScriptCommand(dlScript)
       )
-      // The pid lands in `kill ${curlPid}`: anything but digits is a failed launch, not a pid.
+      // The pid leads the copy\'s process group and lands in its stop command: anything but digits is a failed launch, not a pid.
       const curlPid = parseBackgroundPid(startDl.output)
       if (!startDl.success || !curlPid) {
         throw new Error(`Failed to start download: ${startDl.error || startDl.output}`)
@@ -1070,7 +1150,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       let pollFailures = 0
       while (true) {
         if (isCancelled(jobId)) {
-          await executeSSH(config.targetConnectionId, nodeIp, `kill ${curlPid} 2>/dev/null; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(curlPid)}; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`)
           throw new Error("Migration cancelled")
         }
 
@@ -1081,7 +1161,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         if (poll.state === "unknown") {
           pollFailures++
           if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-            await executeSSH(config.targetConnectionId, nodeIp, `kill ${curlPid} 2>/dev/null; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(curlPid)}; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`)
             throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
           }
           await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -1186,15 +1266,30 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       return { esxiHost, esxiSshPort, esxiSshUser, esxiSshOpts, setupCmd, sshPrefix, cleanupCmd }
     }
 
-    // Helper: execute a command on ESXi via SSH from PVE node (background + polling, no timeout issues)
-    async function executeOnEsxi(command: string, timeoutMs = 3600000): Promise<string> {
-      const tmpPrefix = `/tmp/proxcenter-mig-${jobId}-esxicmd`
+    // Remove a clone this job made on an ESXi datastore, complete or cut short:
+    // the vmkfstools still writing it or the dd still reading it is stopped
+    // first (roadmap#217); a clone cut short may lack a usable descriptor, so
+    // its two files then go by name.
+    async function removeEsxiClone(cloneVmdkPath: string, cloneFlatPath: string): Promise<void> {
+      await executeOnEsxi(
+        `${esxiStopCloneWorkersCommand(jobId)}; ${vmkfstoolsDeleteCommand(cloneVmdkPath)} 2>/dev/null || rm -f ${shellEscape(cloneVmdkPath)} ${shellEscape(cloneFlatPath)}`,
+        { cleanup: true },
+      )
+    }
+
+    // Helper: execute a command on ESXi via SSH from PVE node (background + polling, no timeout issues).
+    // `cleanup`: the command undoes this job's work (a clone removal) and must
+    // also run once the job is cancelled; it is not stopped by the cancel, and
+    // gets a bounded wait instead of the hour a clone may take.
+    async function executeOnEsxi(command: string, opts: { cleanup?: boolean, timeoutMs?: number } = {}): Promise<string> {
+      const { stopOnCancel, timeoutMs, tmpPrefix } = esxiCommandRun(jobId, opts)
       const { esxiHost, esxiSshPort, esxiSshUser, setupCmd, sshPrefix, cleanupCmd } = buildEsxiSshPrefix(tmpPrefix)
       await stageEsxiSecret()
       const script = `${tmpPrefix}.sh`
       const outFile = `${tmpPrefix}.out`
       const errFile = `${tmpPrefix}.stderr`
       const exitFile = `${tmpPrefix}.exit`
+      const removeFiles = `rm -f "${script}" "${outFile}" "${errFile}" "${exitFile}" "${tmpPrefix}.esxi-key"`
 
       const sshCmd = `${esxiSshCommand(sshPrefix, esxiSshPort, esxiSshUser, esxiHost, command)} >${shellEscape(outFile)} 2>${shellEscape(errFile)}`
 
@@ -1204,23 +1299,29 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
       // Run in background
       const startResult = await executeSSH(config.targetConnectionId, nodeIp,
-        `nohup bash "${script}" > /dev/null 2>&1 & echo $!`
+        detachedScriptCommand(script)
       )
-      const pid = parseBackgroundPid(startResult.output)
-      if (!startResult.success || !pid) {
-        throw new Error(`Failed to start ESXi command: ${startResult.error || startResult.output}`)
+      const pid = startedPid(startResult, "ESXi command")
+
+      const stopAndRemove = () => executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; ${removeFiles}`)
+      // The command failed on the ESXi host: its stderr, or its output.
+      const commandFailure = async (exitCode: number, output: string) => {
+        const stderrContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${errFile}" 2>/dev/null | head -c 500`)
+        await executeSSH(config.targetConnectionId, nodeIp, removeFiles)
+        const hostKeyRefusal = esxiHostKeyFailure(`${esxiHost}:${esxiSshPort}`, stderrContent.output)
+        return new Error(hostKeyRefusal || `ESXi command failed (exit ${exitCode}): ${stderrContent.output?.trim() || output}`)
       }
 
       // Poll for completion
       const startTime = Date.now()
       let pollFailures = 0
       while (true) {
-        if (isCancelled(jobId)) {
-          await executeSSH(config.targetConnectionId, nodeIp, `kill ${pid} 2>/dev/null; rm -f "${script}" "${outFile}" "${errFile}" "${exitFile}" "${tmpPrefix}.esxi-key"`)
+        if (stopOnCancel && isCancelled(jobId)) {
+          await stopAndRemove()
           throw new Error("Migration cancelled")
         }
         if (Date.now() - startTime > timeoutMs) {
-          await executeSSH(config.targetConnectionId, nodeIp, `kill ${pid} 2>/dev/null; rm -f "${script}" "${outFile}" "${errFile}" "${exitFile}" "${tmpPrefix}.esxi-key"`)
+          await stopAndRemove()
           throw new Error(`ESXi command timed out after ${Math.round(timeoutMs / 60000)}m`)
         }
 
@@ -1231,7 +1332,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         if (poll.state === "unknown") {
           pollFailures++
           if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-            await executeSSH(config.targetConnectionId, nodeIp, `kill ${pid} 2>/dev/null; rm -f "${script}" "${outFile}" "${errFile}" "${exitFile}" "${tmpPrefix}.esxi-key"`)
+            await stopAndRemove()
             throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
           }
           await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -1244,16 +1345,9 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         const outputContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${outFile}" 2>/dev/null`)
         const output = outputContent.output?.trim() || ""
 
-        if (exitCode !== 0) {
-          const stderrContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${errFile}" 2>/dev/null | head -c 500`)
-          await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${script}" "${outFile}" "${errFile}" "${exitFile}" "${tmpPrefix}.esxi-key"`)
-          const hostKeyRefusal = esxiHostKeyFailure(`${esxiHost}:${esxiSshPort}`, stderrContent.output)
-          if (hostKeyRefusal) throw new Error(hostKeyRefusal)
-          const errMsg = stderrContent.output?.trim() || output
-          throw new Error(`ESXi command failed (exit ${exitCode}): ${errMsg}`)
-        }
+        if (exitCode !== 0) throw await commandFailure(exitCode, output)
 
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${script}" "${outFile}" "${errFile}" "${exitFile}" "${tmpPrefix}.esxi-key"`)
+        await executeSSH(config.targetConnectionId, nodeIp, removeFiles)
         return output
       }
     }
@@ -1470,7 +1564,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       )
 
       const startConvert = await executeSSH(config.targetConnectionId, nodeIp,
-        `nohup bash "${convertScript}" > /dev/null 2>&1 & echo $!`)
+        detachedScriptCommand(convertScript))
       const pid = parseBackgroundPid(startConvert.output)
       if (!startConvert.success || !pid) {
         throw new Error(`Failed to start qemu-img convert: ${startConvert.error || startConvert.output}`)
@@ -1481,7 +1575,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       let pollFailures = 0
       while (true) {
         if (isCancelled(jobId)) {
-          await executeSSH(config.targetConnectionId, nodeIp, `kill ${pid} 2>/dev/null; rm -f "${convertScript}" "${pidFile}" "${exitFile}" "${progressFile}" "${outputFile}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${convertScript}" "${pidFile}" "${exitFile}" "${progressFile}" "${outputFile}"`)
           throw new Error("Migration cancelled")
         }
         await new Promise(r => setTimeout(r, 3000))
@@ -1510,7 +1604,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         if (poll.state === "unknown") {
           pollFailures++
           if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-            await executeSSH(config.targetConnectionId, nodeIp, `kill ${pid} 2>/dev/null; rm -f "${convertScript}" "${pidFile}" "${exitFile}" "${progressFile}" "${outputFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${convertScript}" "${pidFile}" "${exitFile}" "${progressFile}" "${outputFile}"`)
             throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
           }
           await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -1640,7 +1734,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       }
 
       const startCmd = await executeSSH(config.targetConnectionId, nodeIp,
-        `nohup bash "${transferScript}" > /dev/null 2>&1 & echo $!`)
+        detachedScriptCommand(transferScript))
       const pid = parseBackgroundPid(startCmd.output)
       if (!startCmd.success || !pid) {
         throw new Error(`Failed to start ${useVmdkDescriptor ? 'qemu-img convert' : 'dd'}: ${startCmd.error || startCmd.output}`)
@@ -1654,7 +1748,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       let pollFailures = 0
       while (true) {
         if (isCancelled(jobId)) {
-          await executeSSH(config.targetConnectionId, nodeIp, `kill ${pid} 2>/dev/null; rm -f "${transferScript}" "${pidFile}" "${exitFile}" "${progressFile}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${transferScript}" "${pidFile}" "${exitFile}" "${progressFile}"`)
           throw new Error("Migration cancelled")
         }
         await new Promise(r => setTimeout(r, 3000))
@@ -1690,7 +1784,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         if (poll.state === "unknown") {
           pollFailures++
           if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-            await executeSSH(config.targetConnectionId, nodeIp, `kill ${pid} 2>/dev/null; rm -f "${transferScript}" "${pidFile}" "${exitFile}" "${progressFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${transferScript}" "${pidFile}" "${exitFile}" "${progressFile}"`)
             throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
           }
           await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -1764,105 +1858,9 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       let cloneCreated = false
 
       if (needsClone) {
-        // Step 1: Clone VMDK on ESXi using vmkfstools (works on locked/running VMDKs after snapshot)
-        await appendLog(jobId, `[Disk ${i + 1}/${vmConfig.disks.length}] Cloning "${disk.label}" on ESXi via vmkfstools (${diskSizeGB} GB)...`)
-        await updateJob(jobId, "transferring", {
-          currentStep: `cloning_disk_${i + 1}`,
-          currentDisk: i,
-          bytesTransferred: BigInt(0),
-          totalBytes: BigInt(disk.capacityBytes),
-        })
-
-        try {
-          const descriptorPath = vmfsPath(disk.datastoreName, disk.relativePath)
-
-          // Run vmkfstools clone in background on ESXi (via PVE → ESXi SSH)
-          const cloneTmpPrefix = `/tmp/proxcenter-mig-${jobId}-clone${i}`
-          const { esxiHost: clHost, esxiSshPort: clPort, esxiSshUser: clUser, setupCmd: clSetup, sshPrefix: clSshPrefix, cleanupCmd: clCleanup } = buildEsxiSshPrefix(cloneTmpPrefix)
-          await stageEsxiSecret()
-          const cloneScript = `${cloneTmpPrefix}.sh`
-          const cloneExitFile = `${cloneTmpPrefix}.exit`
-          const cloneErrFile = `${cloneTmpPrefix}.stderr`
-          const cloneOutFile = `${cloneTmpPrefix}.out`
-
-          const cloneSshCmd = `${esxiSshCommand(clSshPrefix, clPort, clUser, clHost, vmkfstoolsCloneCommand(descriptorPath, cloneVmdkPath))} >${shellEscape(cloneOutFile)} 2>${shellEscape(cloneErrFile)}`
-
-          await executeSSH(config.targetConnectionId, nodeIp,
-            `cat > "${cloneScript}" << 'CLEOF'\n${clSetup}\n${cloneSshCmd}\nEXIT_CODE=$?\n${clCleanup}\necho $EXIT_CODE > "${cloneExitFile}"\nCLEOF`
-          )
-
-          const startClone = await executeSSH(config.targetConnectionId, nodeIp,
-            `nohup bash "${cloneScript}" > /dev/null 2>&1 & echo $!`
-          )
-          if (!startClone.success || !startClone.output?.trim()) {
-            throw new Error(`Failed to start vmkfstools: ${startClone.error}`)
-          }
-
-          // Poll for clone completion with progress tracking via clone file size on ESXi
-          const cloneStartTime = Date.now()
-          let pollFailures = 0
-          while (true) {
-            if (isCancelled(jobId)) throw new Error("Migration cancelled")
-            if (Date.now() - cloneStartTime > 3600000) throw new Error("vmkfstools clone timed out (1h)")
-
-            await new Promise(r => setTimeout(r, 5000))
-
-            // Check clone file size on ESXi for progress (via nested SSH with sshpass setup)
-            try {
-              const sizeCheck = await executeSSH(config.targetConnectionId, nodeIp,
-                `${clSetup} && ${esxiSshCommand(clSshPrefix, clPort, clUser, clHost, fileSizeCommand(cloneFlatPath))} 2>/dev/null`
-              )
-              const clonedBytes = Number.parseInt(sizeCheck.output?.trim() || "0", 10) || 0
-              if (clonedBytes > 0) {
-                const cloneProgress = Math.min(Math.round((clonedBytes / disk.capacityBytes) * 100), 99)
-                const elapsed = (Date.now() - cloneStartTime) / 1000
-                const speed = elapsed > 0 ? clonedBytes / elapsed : 0
-                const speedStr = speed > 1048576 ? `${(speed / 1048576).toFixed(1)} MB/s` : `${(speed / 1024).toFixed(0)} KB/s`
-                await updateJob(jobId, "transferring", {
-                  currentStep: `cloning_disk_${i + 1}`,
-                  bytesTransferred: BigInt(clonedBytes),
-                  totalBytes: BigInt(disk.capacityBytes),
-                  transferSpeed: `Cloning: ${speedStr}`,
-                  progress: Math.round(cloneProgress * 0.3),
-                })
-              }
-            } catch {
-              // Progress check failed — non-critical, continue polling
-            }
-
-            const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${cloneExitFile}" 2>/dev/null || echo RUNNING`)
-            const poll = interpretPollExit(exitCheck)
-            if (poll.state === "unknown") {
-              pollFailures++
-              if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-                await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${cloneScript}" "${cloneExitFile}" "${cloneErrFile}" "${cloneOutFile}" "${cloneTmpPrefix}.esxi-key"`)
-                throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
-              }
-              await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
-              continue
-            }
-            pollFailures = 0
-            if (poll.state === "running") continue
-
-            const exitCode = poll.exitCode
-            if (exitCode !== 0) {
-              const stderrContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${cloneErrFile}" 2>/dev/null | head -c 500`)
-              const errMsg = stderrContent.output?.trim() || "(no output)"
-              await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${cloneScript}" "${cloneExitFile}" "${cloneErrFile}" "${cloneOutFile}" "${cloneTmpPrefix}.esxi-key"`)
-              throw new Error(`vmkfstools failed (exit ${exitCode}): ${errMsg}`)
-            }
-
-            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${cloneScript}" "${cloneExitFile}" "${cloneErrFile}" "${cloneOutFile}" "${cloneTmpPrefix}.esxi-key"`)
-            break
-          }
-
-          cloneCreated = true
-          downloadPath = cloneFlatPath
-          const cloneTime = Math.round((Date.now() - cloneStartTime) / 1000)
-          await appendLog(jobId, `Clone created on ESXi datastore (${cloneTime}s)`, "success")
-        } catch (cloneErr: any) {
-          throw new Error(`vmkfstools clone failed: ${cloneErr.message}`)
-        }
+        await cloneDiskOnEsxi(i, disk, diskSizeGB, cloneVmdkPath, cloneFlatPath)
+        cloneCreated = true
+        downloadPath = cloneFlatPath
       }
 
       // Step 2: Download via SSH dd pipe (clone is unlocked, or VM is off so original is unlocked)
@@ -1887,11 +1885,11 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
       const startDl = await executeSSH(
         config.targetConnectionId, nodeIp,
-        `nohup bash "${dlScript}" > /dev/null 2>&1 & echo $!`
+        detachedScriptCommand(dlScript)
       )
       const ddPid = parseBackgroundPid(startDl.output)
       if (!startDl.success || !ddPid) {
-        if (cloneCreated) await executeOnEsxi(vmkfstoolsDeleteCommand(cloneVmdkPath)).catch(() => {})
+        if (cloneCreated) await removeEsxiClone(cloneVmdkPath, cloneFlatPath).catch(() => {})
         throw new Error(`Failed to start SSH download: ${startDl.error || startDl.output}`)
       }
       await executeSSH(config.targetConnectionId, nodeIp, `echo ${ddPid} > "${pidFile}"`)
@@ -1906,7 +1904,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         let pollFailures = 0
         while (true) {
           if (isCancelled(jobId)) {
-            await executeSSH(config.targetConnectionId, nodeIp, `kill ${ddPid} 2>/dev/null; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key" "${errFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(ddPid)}; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key" "${errFile}"`)
             throw new Error("Migration cancelled")
           }
 
@@ -1917,7 +1915,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           if (poll.state === "unknown") {
             pollFailures++
             if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-              await executeSSH(config.targetConnectionId, nodeIp, `kill ${ddPid} 2>/dev/null; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key" "${errFile}"`)
+              await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(ddPid)}; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key" "${errFile}"`)
               throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
             }
             await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -1978,7 +1976,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       } finally {
         // Step 3: Always cleanup the clone on ESXi
         if (cloneCreated) {
-          await executeOnEsxi(vmkfstoolsDeleteCommand(cloneVmdkPath)).catch((e) => {
+          await removeEsxiClone(cloneVmdkPath, cloneFlatPath).catch((e) => {
             void appendLog(jobId, `Warning: failed to cleanup ESXi clone: ${e.message}`, "warn")
           })
         }
@@ -3110,8 +3108,10 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
     // cleanup below must also run even if these writes fail.
     // A cancelled job stays "cancelled": the cancel route wrote it, this run
     // used to overwrite it with "failed".
-    await updateJob(jobId, isCancelled(jobId) ? "cancelled" : "failed", { error: errorMsg }).catch(() => {})
-    await appendLog(jobId, `Migration failed: ${errorMsg}`, "error").catch(() => {})
+    const cancelled = isCancelled(jobId)
+    await updateJob(jobId, cancelled ? "cancelled" : "failed", { error: errorMsg }).catch(() => {})
+    // A cancel is not a failure of the migration: the journal says what happened.
+    await appendLog(jobId, cancelled ? "Migration cancelled" : `Migration failed: ${errorMsg}`, cancelled ? "warn" : "error").catch(() => {})
 
     // Cleanup: remove temp files on Proxmox node
     try {
@@ -3156,14 +3156,13 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap "${vol.devicePath}" 2>/dev/null`).catch(() => {})
           }
           // A `saferemove` LVM storage zeroes the volume before removing it, which
-          // takes far longer than the 30 s executeSSH default.
+          // takes far longer than the 30 s executeSSH default. `pvesm free`
+          // succeeds even when the removal fails (an LV still open by a copy),
+          // so the volume is looked up again before the log says it is gone
+          // (roadmap#217).
           const freed = await executeSSH(config.targetConnectionId, nodeIp,
-            `pvesm free ${shellEscape(vol.volumeId)} 2>&1`, PVESM_FREE_TIMEOUT_MS).catch((e: any) => ({ success: false, output: "", error: e?.message }))
-          if (freed.success) {
-            await appendLog(jobId, `Freed orphan volume ${vol.volumeId}`, "warn")
-          } else {
-            await appendLog(jobId, `Could not free ${vol.volumeId}: ${(freed.output || freed.error || "").trim()}`, "warn")
-          }
+            pvesmFreeVerifiedCommand(vol.volumeId, targetVmid!), PVESM_FREE_TIMEOUT_MS).catch((e: any) => ({ success: false, output: "", error: e?.message }))
+          await appendLog(jobId, orphanFreeOutcome(vol.volumeId, freed), "warn")
         }
       } catch {
         // Best effort cleanup

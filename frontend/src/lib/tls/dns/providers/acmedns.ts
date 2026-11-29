@@ -13,6 +13,7 @@
 
 import { DnsProviderError, type DnsProviderFactory } from '@/lib/tls/dns/types'
 import { dnsHttp, requireField } from '@/lib/tls/dns/util'
+import { stripTrailing } from '@/utils/string'
 
 const LABEL = 'acme-dns'
 
@@ -27,7 +28,7 @@ function apiRoot(raw: string): string {
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new DnsProviderError(`${LABEL}: the API URL must start with http:// or https://`)
 
-  return `${url.origin}${url.pathname.replace(/\/+$/, '')}`
+  return `${url.origin}${stripTrailing(url.pathname, '/')}`
 }
 
 export const createAcmeDnsProvider: DnsProviderFactory = (credentials, { fetch }) => {

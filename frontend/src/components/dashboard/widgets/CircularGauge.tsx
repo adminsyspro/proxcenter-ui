@@ -71,7 +71,7 @@ export default function CircularGauge({
         containerType: 'size',
       }}
     >
-      <svg
+      <svg aria-hidden="true"
         viewBox={`0 0 ${GAUGE_VIEWBOX} ${GAUGE_VIEWBOX}`}
         width="100%"
         height="100%"

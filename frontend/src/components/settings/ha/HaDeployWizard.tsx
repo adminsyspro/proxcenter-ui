@@ -37,6 +37,7 @@ import type { HaConfig, HaImageSource, HaImageSourceMode } from './useHaConfig'
 import { resolveCompletionTarget } from './haRedirect'
 import HaHostKeyConfirm from './HaHostKeyConfirm'
 import type { SshHostKeyRefusal } from '../hostKeyRefusal'
+import { stripTrailing } from '@/utils/string'
 
 interface DeployStepEvent {
   step: number
@@ -114,7 +115,7 @@ const IMAGE_SOURCE_MODES: { mode: HaImageSourceMode; key: string }[] = [
   { mode: 'local', key: 'imageSourceLocal' },
 ]
 
-const normalizeRegistry = (value: string) => value.trim().replace(/\/+$/, '')
+const normalizeRegistry = (value: string) => stripTrailing(value.trim(), '/')
 
 const IPV4_REGEX = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
 

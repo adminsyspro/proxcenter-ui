@@ -18,7 +18,7 @@ const LogoIcon = ({ size = 60 }) => {
   const height = (size * 170) / 220
 
   return (
-    <svg
+    <svg aria-hidden="true"
       width={size}
       height={height}
       viewBox="0 0 220 170"

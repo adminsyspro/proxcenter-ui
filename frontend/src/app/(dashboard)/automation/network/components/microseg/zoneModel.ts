@@ -121,7 +121,7 @@ export function isZoneReady(
   now: number,
 ): boolean {
   const windowMs = (readyAfterHours && readyAfterHours > 0 ? readyAfterHours : DEFAULT_READY_AFTER_HOURS) * 3600_000
-  const since = zone.observe_since ? Date.parse(zone.observe_since) : NaN
+  const since = zone.observe_since ? Date.parse(zone.observe_since) : Number.NaN
   if (Number.isNaN(since) || now - since < windowMs) return false
   return !pending.some(s => now - Date.parse(s.last_seen) < windowMs)
 }

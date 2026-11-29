@@ -98,8 +98,8 @@ export function ipThrottleKey(ip: string): string {
   const [head, rest] = full.includes("::") ? full.split("::") : [full, null]
   const left = head ? head.split(":") : []
   const right = rest ? rest.split(":") : []
-  const fill = rest === null ? [] : Array(8 - left.length - right.length).fill("0")
-  const groups = [...left, ...fill, ...right].map((g) => parseInt(g || "0", 16).toString(16))
+  const fill = rest === null ? [] : new Array(8 - left.length - right.length).fill("0")
+  const groups = [...left, ...fill, ...right].map((g) => Number.parseInt(g || "0", 16).toString(16))
   return `${groups.slice(0, 4).join(":")}::/64`
 }
 

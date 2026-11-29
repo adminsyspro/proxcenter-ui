@@ -69,7 +69,7 @@ function Stages({ running, run }: { running: boolean; run: MicrosegRun | null })
 function Queued({ since, error }: { since: string | null; error?: unknown }) {
   const t = useTranslations('microsegPilot.check')
   const now = useNow(1000, since)
-  const asked = since ? Date.parse(since) : NaN
+  const asked = since ? Date.parse(since) : Number.NaN
   const waited = Number.isNaN(asked) ? null : Math.max(0, now - asked)
   let text = t('queued')
   if (waited !== null) text = waited < CHECK_QUEUE_MS ? t('queuedFor', { seconds: seconds(waited) }) : t('queuedLate')

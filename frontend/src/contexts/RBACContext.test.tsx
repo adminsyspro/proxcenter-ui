@@ -64,12 +64,12 @@ describe('hasPermissionOn', () => {
       permission_details: [{ name: 'storage.upload', scope_type: 'storage', scope_target: 'c1:local' }],
     } }) }))
     render(<RBACProvider><StorageAccess /></RBACProvider>)
-    await screen.findByText('flat:yes local:yes ISO:no')
+    expect(await screen.findByText('flat:yes local:yes ISO:no')).toBeTruthy()
   })
   it('a super admin passes every resource check', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { permissions: [], is_super_admin: true } }) }))
     render(<RBACProvider><StorageAccess /></RBACProvider>)
-    await screen.findByText('flat:yes local:yes ISO:yes')
+    expect(await screen.findByText('flat:yes local:yes ISO:yes')).toBeTruthy()
   })
 })
 

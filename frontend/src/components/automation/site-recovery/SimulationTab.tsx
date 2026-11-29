@@ -166,8 +166,8 @@ const fetcher = (url: string) => fetch(url).then(res => {
 
 // ── Sub-components ───────────────────────────────────────────────
 
-function SummaryBar({ hosts, totalHosts, avgCpu, avgMem, vms, failedCount, cephWarning }: {
-  hosts: number; totalHosts: number; avgCpu: number; avgMem: number; vms: number; failedCount: number; cephWarning?: string | null
+function SummaryBar({ hosts, totalHosts, avgCpu, avgMem, vms, failedCount }: {
+  hosts: number; totalHosts: number; avgCpu: number; avgMem: number; vms: number; failedCount: number
 }) {
   const t = useTranslations()
   const theme = useTheme()
@@ -210,11 +210,6 @@ function SummaryBar({ hosts, totalHosts, avgCpu, avgMem, vms, failedCount, cephW
           />
         )}
       </Paper>
-      {cephWarning && (
-        <Alert severity="warning" icon={<i className="ri-database-2-line" style={{ fontSize: 20 }} />} sx={{ py: 0.5 }}>
-          <Typography variant="body2">{cephWarning}</Typography>
-        </Alert>
-      )}
     </Box>
   )
 }
@@ -1079,13 +1074,6 @@ export default function SimulationTab({ connections, isEnterprise }: SimulationT
     return { ok: false, message: t(`siteRecovery.simulation.cephDanger${suffix}`, params) }
   }, [selectedHasCeph, cephTolerance, failedNodes, t, crushTopology])
 
-  // Ceph warning shown in summary bar (before any node is failed)
-  const cephSummaryWarning = useMemo(() => {
-    if (!selectedHasCeph || !cephTolerance) return null
-    if (failedNodes.size === 0) return null
-    return null // only shown via cephVerdict in the verdict banner
-  }, [selectedHasCeph, cephTolerance, failedNodes])
-
   // ── Handlers ───────────────────────────────────────────────────
 
   const toggleFail = (nodeName: string) => {
@@ -1206,7 +1194,6 @@ export default function SimulationTab({ connections, isEnterprise }: SimulationT
             avgMem={failedNodes.size > 0 ? (stats?.avgMemAfter ?? 0) : (stats?.avgMemBefore ?? 0)}
             vms={failedNodes.size > 0 ? (stats?.activeVMs ?? 0) : (stats?.totalVMs ?? 0)}
             failedCount={failedNodes.size}
-            cephWarning={cephSummaryWarning}
           />
 
           {/* Verdict banner — shown at the top when simulation is active */}

@@ -21,7 +21,7 @@ function ScoreRing({ score, size = 56 }: { score: number; size?: number }) {
 
   return (
     <Box sx={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
-      <svg viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
+      <svg aria-hidden="true" viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
         <circle cx="18" cy="18" r="14" fill="none"
           stroke={c.surfaceSubtle} strokeWidth="3" />
         <circle cx="18" cy="18" r="14" fill="none"

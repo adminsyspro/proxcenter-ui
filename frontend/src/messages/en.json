@@ -14437,7 +14437,12 @@
             "enforce": "Only the flows of the policy leave the zone"
           }
         },
-        "gatewayTip": "Gateway {ip}"
+        "gatewayTip": "Gateway {ip}",
+        "memberByRule": "By rule",
+        "memberByRuleHint": "Placed in this zone by an assignment rule.",
+        "memberExcluded": "Excluded from rules",
+        "memberExcludedHint": "Queued: the guest leaves the assignment rules on the next apply.",
+        "excludeMember": "Exclude from rules"
       },
       "flow": {
         "learned": "Learned",
@@ -14631,7 +14636,13 @@
         "partialSome": "Saved on some clusters only; the others were not saved: {error}",
         "willRemove": "Will be removed",
         "willRemoveHint": "Unticked: taken out of this zone on the next apply. Tick it again to keep it.",
-        "confirmChanges": "Save: {add, number} to assign, {remove, number} to remove"
+        "confirmChanges": "Save: {add, number} to assign, {remove, number} to remove",
+        "byRule": "By rule",
+        "byRuleHint": "Placed in this zone by an assignment rule. Unticking it excludes the guest from the rules.",
+        "pendingExclusion": "Excluded from rules",
+        "exclusionHint": "Queued: the guest leaves the rules on the next apply. Select it again to keep it under the rules.",
+        "willExclude": "Will be excluded from rules",
+        "willExcludeHint": "Unticked: excluded from the assignment rules on the next apply. Tick it again to keep it."
       },
       "preflightButton": "Pre-flight checks",
       "state": {
@@ -15362,7 +15373,9 @@
         "newIncoming": "New incoming flow",
         "newOutgoing": "New outgoing flow",
         "egressBlock": "Block outbound",
-        "egressReopen": "Reopen outbound"
+        "egressReopen": "Reopen outbound",
+        "excludeMember": "Exclude from rules",
+        "keepInRules": "Keep under the rules"
       },
       "edgePanel": {
         "detailsTitle": "Flow details",
@@ -16350,6 +16363,111 @@
         "turnOn": "Turn on",
         "unzoned": "{count, plural, one {# guest outside every zone shares the network of an enforced zone: it is not filtered.} other {# guests outside every zone share the network of an enforced zone: they are not filtered.}}",
         "seeDrifts": "See the drifts"
+      }
+    },
+    "rules": {
+      "title": "Assignment rules",
+      "hint": "A rule places the guests that match it in a zone. The first matching rule wins; a zone tag set by hand wins over the rules.",
+      "add": "Add a rule",
+      "empty": "No assignment rule yet.",
+      "count": "{count, plural, one {# guest} other {# guests}}",
+      "countHint": "Guests this rule places in its zone",
+      "countUnknown": "The guests are counted once the orchestrator has read the inventory",
+      "ruleLabel": "Rule {position}",
+      "moveUp": "Move rule up",
+      "moveDown": "Move rule down",
+      "edit": "Edit rule",
+      "delete": "Delete rule",
+      "showDetails": "Show details of rule {position}",
+      "hideDetails": "Hide details of rule {position}",
+      "detailZone": "Zone",
+      "detailPosition": "Position",
+      "detailComment": "Comment",
+      "detailCriteria": "Criteria",
+      "noComment": "No comment",
+      "deletedZone": "Deleted zone",
+      "moveFailed": "The rule could not be moved.",
+      "deleteDialog": {
+        "title": "Delete rule {position}?",
+        "body": "The guests it places in the zone go back to their zone tag, or to no zone, on the next apply.",
+        "confirm": "Delete"
+      },
+      "dialog": {
+        "titleNew": "New assignment rule",
+        "titleEdit": "Edit assignment rule",
+        "zone": "Zone",
+        "criteria": "Criteria",
+        "comment": "Comment",
+        "commentPlaceholder": "Optional",
+        "save": "Save",
+        "close": "Close",
+        "noZones": "Create a zone first."
+      },
+      "preview": {
+        "loading": "Computing the preview...",
+        "result": "{matches, plural, one {# guest matches} other {# guests match}}, {moves, plural, one {# changes zone} other {# change zone}}",
+        "deferred": "{count, plural, one {# guest cannot be judged yet (address or OS not known)} other {# guests cannot be judged yet (address or OS not known)}}",
+        "notComputed": "The preview is available once the orchestrator has read the inventory.",
+        "failed": "The preview could not be computed.",
+        "incomplete": "Complete the criteria to see the preview.",
+        "warning": "{count, number} guests enter the zone {zone}, which is enforced: their traffic is filtered from the next apply."
+      },
+      "editor": {
+        "addCriterion": "Add a criterion",
+        "removeCriterion": "Remove criterion {n}",
+        "field": "Field of criterion {n}",
+        "op": "Operator of criterion {n}",
+        "value": "Value of criterion {n}",
+        "valuePlaceholder": "Value"
+      },
+      "field": {
+        "name": "Name",
+        "tag": "Tag",
+        "pool": "Pool",
+        "node": "Node",
+        "type": "Type",
+        "os": "OS"
+      },
+      "op": {
+        "equals": "equals",
+        "starts_with": "starts with",
+        "contains": "contains",
+        "regex": "matches (regex)"
+      },
+      "osFamily": {
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "Other"
+      },
+      "typeValue": {
+        "qemu": "Virtual machine",
+        "lxc": "Container"
+      },
+      "summary": {
+        "criterion": "{field} {op} {value}",
+        "and": "and",
+        "field": {
+          "name": "name",
+          "tag": "tag",
+          "pool": "pool",
+          "node": "node",
+          "type": "type",
+          "os": "OS"
+        },
+        "op": {
+          "equals": "=",
+          "starts_with": "starts with",
+          "contains": "contains",
+          "regex": "matches"
+        }
+      },
+      "errors": {
+        "valueRequired": "Enter a value.",
+        "valueTooLong": "At most 128 characters.",
+        "regexInvalid": "This regular expression is not valid.",
+        "tagPrefix": "A tag that starts with {prefix} is reserved for the zones.",
+        "tooMany": "At most 8 criteria.",
+        "none": "Add at least one criterion."
       }
     }
   },

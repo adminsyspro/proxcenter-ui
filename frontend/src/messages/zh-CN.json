@@ -14424,7 +14424,12 @@
             "enforce": "只有策略中的流可以离开该区域"
           }
         },
-        "gatewayTip": "网关 {ip}"
+        "gatewayTip": "网关 {ip}",
+        "memberByRule": "按规则",
+        "memberByRuleHint": "由分配规则放入此区域。",
+        "memberExcluded": "已从规则中排除",
+        "memberExcludedHint": "已排队：下次应用时该客户机将离开分配规则。",
+        "excludeMember": "从规则中排除"
       },
       "flow": {
         "learned": "已学习",
@@ -14618,7 +14623,13 @@
         "partialSome": "仅在部分集群上保存；其余集群未保存：{error}",
         "willRemove": "将被移除",
         "willRemoveHint": "已取消勾选：下次应用时从该区域移出。重新勾选可保留。",
-        "confirmChanges": "保存：分配 {add, number} 个，移除 {remove, number} 个"
+        "confirmChanges": "保存：分配 {add, number} 个，移除 {remove, number} 个",
+        "byRule": "按规则",
+        "byRuleHint": "由分配规则放入此区域。取消勾选会将该客户机从规则中排除。",
+        "pendingExclusion": "已从规则中排除",
+        "exclusionHint": "已排队：下次应用时该客户机将离开规则。再次选中可保留在规则下。",
+        "willExclude": "将从规则中排除",
+        "willExcludeHint": "已取消勾选：下次应用时将从分配规则中排除。再次勾选可保留。"
       },
       "preflightButton": "预检",
       "state": {
@@ -15349,7 +15360,9 @@
         "newIncoming": "新建入站流量规则",
         "newOutgoing": "新建出站流量规则",
         "egressBlock": "阻断出站",
-        "egressReopen": "重新开放出站"
+        "egressReopen": "重新开放出站",
+        "excludeMember": "从规则中排除",
+        "keepInRules": "保留在规则下"
       },
       "edgePanel": {
         "detailsTitle": "流量详情",
@@ -16337,6 +16350,111 @@
         "turnOn": "开启",
         "unzoned": "{count, plural, other {# 个不属于任何区域的客户机与处于阻断的区域共用网络：它们未被过滤。}}",
         "seeDrifts": "查看偏差"
+      }
+    },
+    "rules": {
+      "title": "分配规则",
+      "hint": "规则会把匹配的客户机放入某个区域。第一条匹配的规则生效；手动设置的区域标签优先于规则。",
+      "add": "添加规则",
+      "empty": "尚无分配规则。",
+      "count": "{count, plural, other {# 台客户机}}",
+      "countHint": "此规则放入其区域的客户机",
+      "countUnknown": "编排器读取清单后才会统计客户机数量",
+      "ruleLabel": "规则 {position}",
+      "moveUp": "上移规则",
+      "moveDown": "下移规则",
+      "edit": "编辑规则",
+      "delete": "删除规则",
+      "showDetails": "显示规则 {position} 的详情",
+      "hideDetails": "隐藏规则 {position} 的详情",
+      "detailZone": "区域",
+      "detailPosition": "位置",
+      "detailComment": "备注",
+      "detailCriteria": "条件",
+      "noComment": "无备注",
+      "deletedZone": "已删除的区域",
+      "moveFailed": "无法移动该规则。",
+      "deleteDialog": {
+        "title": "删除规则 {position}？",
+        "body": "它放入该区域的客户机将在下次应用时恢复为各自的区域标签，或不属于任何区域。",
+        "confirm": "删除"
+      },
+      "dialog": {
+        "titleNew": "新建分配规则",
+        "titleEdit": "编辑分配规则",
+        "zone": "区域",
+        "criteria": "条件",
+        "comment": "备注",
+        "commentPlaceholder": "可选",
+        "save": "保存",
+        "close": "关闭",
+        "noZones": "请先创建区域。"
+      },
+      "preview": {
+        "loading": "正在计算预览...",
+        "result": "{matches, plural, other {# 台客户机匹配}}，{moves, plural, other {# 台更换区域}}",
+        "deferred": "{count, plural, other {# 台客户机暂时无法判断（地址或操作系统未知）}}",
+        "notComputed": "编排器读取清单后即可使用预览。",
+        "failed": "无法计算预览。",
+        "incomplete": "请补全条件以查看预览。",
+        "warning": "{count, number} 台客户机将进入处于阻断状态的区域 {zone}：从下次应用起过滤其流量。"
+      },
+      "editor": {
+        "addCriterion": "添加条件",
+        "removeCriterion": "移除条件 {n}",
+        "field": "条件 {n} 的字段",
+        "op": "条件 {n} 的运算符",
+        "value": "条件 {n} 的值",
+        "valuePlaceholder": "值"
+      },
+      "field": {
+        "name": "名称",
+        "tag": "标签",
+        "pool": "资源池",
+        "node": "节点",
+        "type": "类型",
+        "os": "操作系统"
+      },
+      "op": {
+        "equals": "等于",
+        "starts_with": "开头为",
+        "contains": "包含",
+        "regex": "匹配（正则）"
+      },
+      "osFamily": {
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "其他"
+      },
+      "typeValue": {
+        "qemu": "虚拟机",
+        "lxc": "容器"
+      },
+      "summary": {
+        "criterion": "{field} {op} {value}",
+        "and": "并且",
+        "field": {
+          "name": "名称",
+          "tag": "标签",
+          "pool": "资源池",
+          "node": "节点",
+          "type": "类型",
+          "os": "操作系统"
+        },
+        "op": {
+          "equals": "=",
+          "starts_with": "开头为",
+          "contains": "包含",
+          "regex": "匹配"
+        }
+      },
+      "errors": {
+        "valueRequired": "请输入值。",
+        "valueTooLong": "最多 128 个字符。",
+        "regexInvalid": "此正则表达式无效。",
+        "tagPrefix": "以 {prefix} 开头的标签保留给区域使用。",
+        "tooMany": "最多 8 个条件。",
+        "none": "请至少添加一个条件。"
       }
     }
   },

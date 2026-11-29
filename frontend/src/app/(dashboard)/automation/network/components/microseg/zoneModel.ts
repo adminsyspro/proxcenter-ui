@@ -27,7 +27,13 @@ export type PolicyGuest = {
 }
 
 /** A change queued for a guest that still carries the tag of the zone: its removal, or its move to another zone. */
-export type MemberChange = { kind: 'removal' } | { kind: 'move'; zoneName: string }
+export type MemberChange = { kind: 'removal' } | { kind: 'move'; zoneName: string } | { kind: 'exclusion' }
+
+/** The zone of a pending member that excludes a guest from the assignment rules (its zone tag is then `<prefix>_none`). */
+export const EXCLUDE_FROM_RULES = '_none'
+
+/** Placed in its zone by an assignment rule, not by its tag. */
+export const placedByRule = (m: { origin?: string }): boolean => !!m.origin && m.origin !== 'tag'
 
 export type ZoneMember = {
   /** The cluster of the member: the guest's, or the pending member's `connection_id`. */
@@ -128,6 +134,7 @@ export const memberId = (m: Pick<ZoneMember, 'connectionId' | 'ref'>) => cluster
 export function memberChange(zoneId: string, queued: PendingMember | undefined, zonesById: Map<string, MicrosegZone>): MemberChange | undefined {
   if (!queued || queued.zone_id === zoneId) return undefined
   if (queued.zone_id === '') return { kind: 'removal' }
+  if (queued.zone_id === EXCLUDE_FROM_RULES) return { kind: 'exclusion' }
   const target = zonesById.get(queued.zone_id)
   return target ? { kind: 'move', zoneName: target.name } : undefined
 }

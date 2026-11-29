@@ -14,7 +14,7 @@ import { DirectionGlyph, ObservedKindGlyph, ResolveActions, outboundZoneAcceptTi
 import PanelSection, { LIST_ROW_SX, PanelFrame, usePanelSection } from './PanelSection'
 import { PagedList, POLICY_PAGE_SIZE } from './PolicyPager'
 import { SelectionTrafficChart, TOP_TITLE, TopSourcesList, TrafficSummaryLine, VolumeSummaryLine, useSelectionTraffic } from './SelectionTraffic'
-import { MemberChangeChip } from './ZoneRow'
+import { MemberChangeChip, MemberOriginChip } from './ZoneRow'
 import EgressChip, { useZoneEgress } from './EgressChip'
 import ExpandDialog, { withCount, type DataTab } from './ExpandDialog'
 import ZoneStateChip from './ZoneStateChip'
@@ -109,6 +109,7 @@ function MemberLine({ member, zoneId, edits, firewallOff, cluster, ipFilter }: {
       <TruncatedText text={name} sx={{ flex: '0 1 auto' }} />
       <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{`${ref.vmid} · ${ref.node}`}</Typography>
       {member.pending && <Chip size='small' color='warning' variant='outlined' label={t('pending')} sx={{ flexShrink: 0 }} />}
+      <MemberOriginChip member={member} />
       <MemberChangeChip member={member} />
       <MemberAction member={member} zoneId={zoneId} edits={edits} />
     </Box>

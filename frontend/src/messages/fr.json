@@ -14438,7 +14438,12 @@
             "enforce": "Seuls les flux de la politique sortent de la zone"
           }
         },
-        "gatewayTip": "Passerelle {ip}"
+        "gatewayTip": "Passerelle {ip}",
+        "memberByRule": "Par règle",
+        "memberByRuleHint": "Placée dans cette zone par une règle d'affectation.",
+        "memberExcluded": "Exclue des règles",
+        "memberExcludedHint": "En attente : la VM sort des règles d'affectation à la prochaine application.",
+        "excludeMember": "Exclure des règles"
       },
       "flow": {
         "learned": "Appris",
@@ -14632,7 +14637,13 @@
         "partialSome": "Enregistré sur une partie des clusters seulement ; les autres n'ont pas été enregistrés : {error}",
         "willRemove": "Sera retiré",
         "willRemoveHint": "Décoché : retiré de cette zone à la prochaine application. Recochez-le pour le garder.",
-        "confirmChanges": "Enregistrer : {add, number} à assigner, {remove, number} à retirer"
+        "confirmChanges": "Enregistrer : {add, number} à assigner, {remove, number} à retirer",
+        "byRule": "Par règle",
+        "byRuleHint": "Placée dans cette zone par une règle d'affectation. La décocher l'exclut des règles.",
+        "pendingExclusion": "Exclue des règles",
+        "exclusionHint": "En attente : la VM sort des règles à la prochaine application. Sélectionnez-la à nouveau pour la garder sous les règles.",
+        "willExclude": "Sera exclue des règles",
+        "willExcludeHint": "Décochée : exclue des règles d'affectation à la prochaine application. Cochez-la à nouveau pour la garder."
       },
       "preflightButton": "Vérifications préalables",
       "state": {
@@ -15363,7 +15374,9 @@
         "newIncoming": "Nouveau flux entrant",
         "newOutgoing": "Nouveau flux sortant",
         "egressBlock": "Bloquer la sortie",
-        "egressReopen": "Rouvrir la sortie"
+        "egressReopen": "Rouvrir la sortie",
+        "excludeMember": "Exclure des règles",
+        "keepInRules": "Garder sous les règles"
       },
       "edgePanel": {
         "detailsTitle": "Détails du flux",
@@ -16351,6 +16364,111 @@
         "turnOn": "Activer",
         "unzoned": "{count, plural, one {# VM hors de toute zone partage le réseau d'une zone en blocage : elle n'est pas filtrée.} other {# VM hors de toute zone partagent le réseau d'une zone en blocage : elles ne sont pas filtrées.}}",
         "seeDrifts": "Voir les écarts"
+      }
+    },
+    "rules": {
+      "title": "Règles d'affectation",
+      "hint": "Une règle place dans une zone les VM qui lui correspondent. La première règle qui correspond l'emporte ; un tag de zone posé à la main l'emporte sur les règles.",
+      "add": "Ajouter une règle",
+      "empty": "Aucune règle d'affectation pour l'instant.",
+      "count": "{count, plural, one {# VM} other {# VM}}",
+      "countHint": "VM que cette règle place dans sa zone",
+      "countUnknown": "Les VM sont comptées dès que l'orchestrateur a lu l'inventaire",
+      "ruleLabel": "Règle {position}",
+      "moveUp": "Monter la règle",
+      "moveDown": "Descendre la règle",
+      "edit": "Modifier la règle",
+      "delete": "Supprimer la règle",
+      "showDetails": "Afficher le détail de la règle {position}",
+      "hideDetails": "Masquer le détail de la règle {position}",
+      "detailZone": "Zone",
+      "detailPosition": "Position",
+      "detailComment": "Commentaire",
+      "detailCriteria": "Critères",
+      "noComment": "Aucun commentaire",
+      "deletedZone": "Zone supprimée",
+      "moveFailed": "La règle n'a pas pu être déplacée.",
+      "deleteDialog": {
+        "title": "Supprimer la règle {position} ?",
+        "body": "Les VM qu'elle place dans la zone retrouvent leur tag de zone, ou aucune zone, à la prochaine application.",
+        "confirm": "Supprimer"
+      },
+      "dialog": {
+        "titleNew": "Nouvelle règle d'affectation",
+        "titleEdit": "Modifier la règle d'affectation",
+        "zone": "Zone",
+        "criteria": "Critères",
+        "comment": "Commentaire",
+        "commentPlaceholder": "Facultatif",
+        "save": "Enregistrer",
+        "close": "Fermer",
+        "noZones": "Créez d'abord une zone."
+      },
+      "preview": {
+        "loading": "Calcul de l'aperçu...",
+        "result": "{matches, plural, one {# VM correspond} other {# VM correspondent}}, {moves, plural, one {# change de zone} other {# changent de zone}}",
+        "deferred": "{count, plural, one {# VM ne peut pas encore être jugée (adresse ou OS inconnu)} other {# VM ne peuvent pas encore être jugées (adresse ou OS inconnu)}}",
+        "notComputed": "L'aperçu est disponible dès que l'orchestrateur a lu l'inventaire.",
+        "failed": "L'aperçu n'a pas pu être calculé.",
+        "incomplete": "Complétez les critères pour voir l'aperçu.",
+        "warning": "{count, number} VM entrent dans la zone {zone}, qui est en blocage : leur trafic est filtré dès la prochaine application."
+      },
+      "editor": {
+        "addCriterion": "Ajouter un critère",
+        "removeCriterion": "Retirer le critère {n}",
+        "field": "Champ du critère {n}",
+        "op": "Opérateur du critère {n}",
+        "value": "Valeur du critère {n}",
+        "valuePlaceholder": "Valeur"
+      },
+      "field": {
+        "name": "Nom",
+        "tag": "Tag",
+        "pool": "Pool",
+        "node": "Nœud",
+        "type": "Type",
+        "os": "OS"
+      },
+      "op": {
+        "equals": "égal à",
+        "starts_with": "commence par",
+        "contains": "contient",
+        "regex": "correspond à (regex)"
+      },
+      "osFamily": {
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "Autre"
+      },
+      "typeValue": {
+        "qemu": "Machine virtuelle",
+        "lxc": "Conteneur"
+      },
+      "summary": {
+        "criterion": "{field} {op} {value}",
+        "and": "et",
+        "field": {
+          "name": "nom",
+          "tag": "tag",
+          "pool": "pool",
+          "node": "nœud",
+          "type": "type",
+          "os": "OS"
+        },
+        "op": {
+          "equals": "=",
+          "starts_with": "commence par",
+          "contains": "contient",
+          "regex": "correspond à"
+        }
+      },
+      "errors": {
+        "valueRequired": "Saisissez une valeur.",
+        "valueTooLong": "128 caractères au plus.",
+        "regexInvalid": "Cette expression régulière n'est pas valide.",
+        "tagPrefix": "Un tag qui commence par {prefix} est réservé aux zones.",
+        "tooMany": "8 critères au plus.",
+        "none": "Ajoutez au moins un critère."
       }
     }
   },

@@ -14008,7 +14008,12 @@
             "enforce": "Nur die Flows der Richtlinie verlassen die Zone"
           }
         },
-        "gatewayTip": "Gateway {ip}"
+        "gatewayTip": "Gateway {ip}",
+        "memberByRule": "Per Regel",
+        "memberByRuleHint": "Durch eine Zuweisungsregel in dieser Zone platziert.",
+        "memberExcluded": "Von Regeln ausgeschlossen",
+        "memberExcludedHint": "Vorgemerkt: Der Gast verlässt die Zuweisungsregeln bei der nächsten Anwendung.",
+        "excludeMember": "Von Regeln ausschließen"
       },
       "flow": {
         "learned": "Gelernt",
@@ -14202,7 +14207,13 @@
         "partialSome": "Nur auf einem Teil der Cluster gespeichert; die anderen wurden nicht gespeichert: {error}",
         "willRemove": "Wird entfernt",
         "willRemoveHint": "Abgewählt: wird bei der nächsten Anwendung aus dieser Zone genommen. Erneut ankreuzen, um ihn zu behalten.",
-        "confirmChanges": "Speichern: {add, number} zuweisen, {remove, number} entfernen"
+        "confirmChanges": "Speichern: {add, number} zuweisen, {remove, number} entfernen",
+        "byRule": "Per Regel",
+        "byRuleHint": "Durch eine Zuweisungsregel in dieser Zone platziert. Das Abwählen schließt den Gast von den Regeln aus.",
+        "pendingExclusion": "Von Regeln ausgeschlossen",
+        "exclusionHint": "Vorgemerkt: Der Gast verlässt die Regeln bei der nächsten Anwendung. Wählen Sie ihn erneut aus, um ihn unter den Regeln zu behalten.",
+        "willExclude": "Wird von Regeln ausgeschlossen",
+        "willExcludeHint": "Abgewählt: bei der nächsten Anwendung von den Zuweisungsregeln ausgeschlossen. Wählen Sie ihn erneut aus, um ihn zu behalten."
       },
       "preflightButton": "Vorabprüfungen",
       "state": {
@@ -14933,7 +14944,9 @@
         "newIncoming": "Neuer eingehender Fluss",
         "newOutgoing": "Neuer ausgehender Fluss",
         "egressBlock": "Ausgang sperren",
-        "egressReopen": "Ausgang wieder öffnen"
+        "egressReopen": "Ausgang wieder öffnen",
+        "excludeMember": "Von Regeln ausschließen",
+        "keepInRules": "Unter den Regeln behalten"
       },
       "edgePanel": {
         "detailsTitle": "Flussdetails",
@@ -15921,6 +15934,111 @@
         "turnOn": "Einschalten",
         "unzoned": "{count, plural, one {# Gast außerhalb jeder Zone teilt das Netz einer durchgesetzten Zone: er wird nicht gefiltert.} other {# Gäste außerhalb jeder Zone teilen das Netz einer durchgesetzten Zone: sie werden nicht gefiltert.}}",
         "seeDrifts": "Abweichungen ansehen"
+      }
+    },
+    "rules": {
+      "title": "Zuweisungsregeln",
+      "hint": "Eine Regel platziert die passenden Gäste in einer Zone. Die erste passende Regel gewinnt; ein von Hand gesetztes Zonen-Tag hat Vorrang vor den Regeln.",
+      "add": "Regel hinzufügen",
+      "empty": "Noch keine Zuweisungsregel.",
+      "count": "{count, plural, one {# Gast} other {# Gäste}}",
+      "countHint": "Gäste, die diese Regel in ihre Zone legt",
+      "countUnknown": "Die Gäste werden gezählt, sobald der Orchestrator das Inventar gelesen hat",
+      "ruleLabel": "Regel {position}",
+      "moveUp": "Regel nach oben",
+      "moveDown": "Regel nach unten",
+      "edit": "Regel bearbeiten",
+      "delete": "Regel löschen",
+      "showDetails": "Details von Regel {position} anzeigen",
+      "hideDetails": "Details von Regel {position} ausblenden",
+      "detailZone": "Zone",
+      "detailPosition": "Position",
+      "detailComment": "Kommentar",
+      "detailCriteria": "Kriterien",
+      "noComment": "Kein Kommentar",
+      "deletedZone": "Gelöschte Zone",
+      "moveFailed": "Die Regel konnte nicht verschoben werden.",
+      "deleteDialog": {
+        "title": "Regel {position} löschen?",
+        "body": "Die Gäste, die sie in der Zone platziert, fallen bei der nächsten Anwendung auf ihr Zonen-Tag oder auf keine Zone zurück.",
+        "confirm": "Löschen"
+      },
+      "dialog": {
+        "titleNew": "Neue Zuweisungsregel",
+        "titleEdit": "Zuweisungsregel bearbeiten",
+        "zone": "Zone",
+        "criteria": "Kriterien",
+        "comment": "Kommentar",
+        "commentPlaceholder": "Optional",
+        "save": "Speichern",
+        "close": "Schließen",
+        "noZones": "Legen Sie zuerst eine Zone an."
+      },
+      "preview": {
+        "loading": "Vorschau wird berechnet...",
+        "result": "{matches, plural, one {# Gast passt} other {# Gäste passen}}, {moves, plural, one {# wechselt die Zone} other {# wechseln die Zone}}",
+        "deferred": "{count, plural, one {# Gast kann noch nicht beurteilt werden (Adresse oder OS unbekannt)} other {# Gäste können noch nicht beurteilt werden (Adresse oder OS unbekannt)}}",
+        "notComputed": "Die Vorschau ist verfügbar, sobald der Orchestrator das Inventar gelesen hat.",
+        "failed": "Die Vorschau konnte nicht berechnet werden.",
+        "incomplete": "Vervollständigen Sie die Kriterien, um die Vorschau zu sehen.",
+        "warning": "{count, number} Gäste gelangen in die Zone {zone}, die blockierend ist: Ihr Datenverkehr wird ab der nächsten Anwendung gefiltert."
+      },
+      "editor": {
+        "addCriterion": "Kriterium hinzufügen",
+        "removeCriterion": "Kriterium {n} entfernen",
+        "field": "Feld von Kriterium {n}",
+        "op": "Operator von Kriterium {n}",
+        "value": "Wert von Kriterium {n}",
+        "valuePlaceholder": "Wert"
+      },
+      "field": {
+        "name": "Name",
+        "tag": "Tag",
+        "pool": "Pool",
+        "node": "Knoten",
+        "type": "Typ",
+        "os": "OS"
+      },
+      "op": {
+        "equals": "ist gleich",
+        "starts_with": "beginnt mit",
+        "contains": "enthält",
+        "regex": "entspricht (Regex)"
+      },
+      "osFamily": {
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "Andere"
+      },
+      "typeValue": {
+        "qemu": "Virtuelle Maschine",
+        "lxc": "Container"
+      },
+      "summary": {
+        "criterion": "{field} {op} {value}",
+        "and": "und",
+        "field": {
+          "name": "Name",
+          "tag": "Tag",
+          "pool": "Pool",
+          "node": "Knoten",
+          "type": "Typ",
+          "os": "OS"
+        },
+        "op": {
+          "equals": "=",
+          "starts_with": "beginnt mit",
+          "contains": "enthält",
+          "regex": "entspricht"
+        }
+      },
+      "errors": {
+        "valueRequired": "Geben Sie einen Wert ein.",
+        "valueTooLong": "Höchstens 128 Zeichen.",
+        "regexInvalid": "Dieser reguläre Ausdruck ist ungültig.",
+        "tagPrefix": "Ein Tag, das mit {prefix} beginnt, ist für die Zonen reserviert.",
+        "tooMany": "Höchstens 8 Kriterien.",
+        "none": "Fügen Sie mindestens ein Kriterium hinzu."
       }
     }
   },

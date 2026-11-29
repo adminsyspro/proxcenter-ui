@@ -1,7 +1,7 @@
 import { pendingByGuest } from '@/lib/microseg/pendingChanges'
 import type { GuestRef, MembersInput, MicrosegZone, PendingMember } from '@/lib/microseg/types'
 
-import { byGuestName, guestId, memberChange, zoneIdOf, type MemberChange, type MembershipView, type PolicyGuest } from './zoneModel'
+import { byGuestName, EXCLUDE_FROM_RULES, guestId, memberChange, placedByRule, zoneIdOf, type MemberChange, type MembershipView, type PolicyGuest } from './zoneModel'
 
 /** Most guests one POST /members accepts. */
 export const MAX_ASSIGN = 1000
@@ -17,6 +17,8 @@ export type AssignRow = {
   member: 'tag' | 'pending' | null
   /** Tagged with the zone but queued for removal or for another zone: selecting it again clears that queued change. */
   change?: MemberChange
+  /** In the zone by an assignment rule, not by a tag: unticking it excludes it from the rules (a tag removal would be undone by the rule). */
+  byRule: boolean
   /** Names of the other zones the guest carries a tag of, or is queued for: assigning MOVES it. */
   otherZones: string[]
 }
@@ -49,7 +51,8 @@ export function assignRows(
     if (queuedElsewhere && !others.includes(queuedElsewhere)) others.push(queuedElsewhere)
     const member = inZone === zone.id ? 'tag' : queuedFor === zone.id ? 'pending' : null
     const change = member === 'tag' ? memberChange(zone.id, queued, zoneById) : undefined
-    return { key, guest, ref: { node: guest.node, type: guest.type, vmid: guest.vmid }, member, change, otherZones: others }
+    const byRule = member === 'tag' && placedByRule({ origin: membership?.byGuest.get(key)?.origin })
+    return { key, guest, ref: { node: guest.node, type: guest.type, vmid: guest.vmid }, member, change, byRule, otherZones: others }
   })
   const wanted = new Set(first)
   const rank = (r: AssignRow) => {
@@ -75,14 +78,17 @@ export const isRemovable = (row: AssignRow) => row.member !== null && row.change
 
 /**
  * The requests that take unticked members out, for one cluster and in this order: the tagged ones are queued for no
- * zone (the next apply removes their tag), the ones only queued for the zone are forgotten from the draft. Each takes
- * the draft version the previous request answered.
+ * zone (the next apply removes their tag), the ones a rule placed are queued as excluded from the rules (they have no
+ * tag to remove, and a rule would put them back), the ones only queued for the zone are forgotten from the draft. Each
+ * takes the draft version the previous request answered.
  */
 export function removalBodies(removed: AssignRow[]): Array<(version: number) => MembersInput> {
-  const tagged = removed.filter(r => r.member === 'tag').map(r => r.ref)
+  const tagged = removed.filter(r => r.member === 'tag' && !r.byRule).map(r => r.ref)
+  const excluded = removed.filter(r => r.member === 'tag' && r.byRule).map(r => r.ref)
   const queued = removed.filter(r => r.member === 'pending').map(r => ({ type: r.ref.type, vmid: r.ref.vmid }))
   return [
     ...(tagged.length > 0 ? [(version: number): MembersInput => ({ version, zone_id: '', guests: tagged })] : []),
+    ...(excluded.length > 0 ? [(version: number): MembersInput => ({ version, zone_id: EXCLUDE_FROM_RULES, guests: excluded })] : []),
     ...(queued.length > 0 ? [(version: number): MembersInput => ({ version, clear: queued })] : []),
   ]
 }

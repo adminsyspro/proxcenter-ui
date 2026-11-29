@@ -73,7 +73,9 @@ describe('microsegPilot i18n parity across the 6 served locales', () => {
     // "Clusters" of its list, and "{name}, zone" read out for a zone option, the same words in both languages.
     // And one more with the "Volume" figure of the tooltip of an edge of the map (sFlow): the same word in both languages.
     // And one more with the "Service" column of the observed flows of that tooltip, for the same reason.
-    const ceilings: Record<string, number> = { fr: 32, de: 18, es: 5, ko: 3, 'zh-CN': 3 }
+    // And the assignment rules editor: the field names (Tag, Pool, Type, OS, Zone), the OS families (Windows, Linux), the
+    // "=" operator and the "{field} {op} {value}" pattern are the same in several languages (15 in fr, 14 in de, 6 in es and ko, 4 in zh-CN).
+    const ceilings: Record<string, number> = { fr: 47, de: 32, es: 11, ko: 8, 'zh-CN': 5 }
     for (const [locale, ceiling] of Object.entries(ceilings)) {
       const flat = flatten(locales[locale].microsegPilot)
       // The names of the gateway services (DNS, NTP, Ping) are protocol names, the same everywhere.

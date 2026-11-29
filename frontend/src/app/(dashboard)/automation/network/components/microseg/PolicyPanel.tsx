@@ -9,6 +9,7 @@ import { clustersToRead, useMergedClusters } from '@/lib/microseg/useMerged'
 import { useCachedMicrosegStatus } from '@/lib/microseg/useMicrosegStatus'
 
 import AssignGuestsDialog from './AssignGuestsDialog'
+import AssignmentRulesSection from './AssignmentRulesSection'
 import { zoneDeleteBody } from './exceptionModel'
 import { shownClusterName } from './ClusterRunRow'
 import { useDialogAction } from './dialogParts'
@@ -28,6 +29,7 @@ import { useZoneEdits, type ExceptionCreated } from './useZoneEdits'
 import { useGroupGuests, withUnreachable } from './useGroupGuests'
 import { GroupGuestsUnread } from './GroupGuestsUnread'
 import { targetPeers } from './targetModel'
+import { EXCLUDE_FROM_RULES } from './zoneModel'
 import { TrafficClustersContext } from './SelectionTraffic'
 
 type Editing<T> = { item: T | null } | null
@@ -138,9 +140,10 @@ export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSu
         onSetState={onSetState}
         onSetEgress={(zone, action) => { edits.clearMemberError(); egressChange.ask(zone, action) }}
         onAssign={setAssigning}
-        onRemoveMember={(ref, cluster) => edits.changeMember(ref, '', cluster)}
+        onRemoveMember={(ref, cluster, exclude) => edits.changeMember(ref, exclude ? EXCLUDE_FROM_RULES : '', cluster)}
         removeBusy={edits.memberBusy}
       />
+      <AssignmentRulesSection connectionId={connectionId} policy={policy} reloadPolicy={reloadPolicy} clusterIds={groupIds} />
       <FlowTable
         flows={policy.flows}
         zones={policy.zones}

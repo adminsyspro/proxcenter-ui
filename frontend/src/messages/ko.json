@@ -14424,7 +14424,12 @@
             "enforce": "정책의 플로우만 영역 밖으로 나갑니다"
           }
         },
-        "gatewayTip": "게이트웨이 {ip}"
+        "gatewayTip": "게이트웨이 {ip}",
+        "memberByRule": "규칙",
+        "memberByRuleHint": "할당 규칙에 의해 이 영역에 배치되었습니다.",
+        "memberExcluded": "규칙에서 제외됨",
+        "memberExcludedHint": "대기 중: 다음 적용 시 게스트가 할당 규칙에서 제외됩니다.",
+        "excludeMember": "규칙에서 제외"
       },
       "flow": {
         "learned": "학습됨",
@@ -14618,7 +14623,13 @@
         "partialSome": "일부 클러스터에만 저장되었습니다. 나머지는 저장되지 않았습니다: {error}",
         "willRemove": "제거 예정",
         "willRemoveHint": "선택 해제됨: 다음 적용 시 이 영역에서 제외됩니다. 유지하려면 다시 선택하세요.",
-        "confirmChanges": "저장: 할당 {add, number}개, 제거 {remove, number}개"
+        "confirmChanges": "저장: 할당 {add, number}개, 제거 {remove, number}개",
+        "byRule": "규칙",
+        "byRuleHint": "할당 규칙에 의해 이 영역에 배치되었습니다. 선택을 해제하면 게스트가 규칙에서 제외됩니다.",
+        "pendingExclusion": "규칙에서 제외됨",
+        "exclusionHint": "대기 중: 다음 적용 시 게스트가 규칙에서 제외됩니다. 규칙을 유지하려면 다시 선택하세요.",
+        "willExclude": "규칙에서 제외 예정",
+        "willExcludeHint": "선택 해제됨: 다음 적용 시 할당 규칙에서 제외됩니다. 유지하려면 다시 선택하세요."
       },
       "preflightButton": "사전 점검",
       "state": {
@@ -15349,7 +15360,9 @@
         "newIncoming": "새 수신 플로우",
         "newOutgoing": "새 송신 플로우",
         "egressBlock": "아웃바운드 차단",
-        "egressReopen": "아웃바운드 다시 열기"
+        "egressReopen": "아웃바운드 다시 열기",
+        "excludeMember": "규칙에서 제외",
+        "keepInRules": "규칙 유지"
       },
       "edgePanel": {
         "detailsTitle": "플로우 상세",
@@ -16337,6 +16350,111 @@
         "turnOn": "켜기",
         "unzoned": "{count, plural, other {어떤 영역에도 속하지 않은 게스트 #개가 차단 중인 영역의 네트워크를 공유합니다: 필터링되지 않습니다.}}",
         "seeDrifts": "편차 보기"
+      }
+    },
+    "rules": {
+      "title": "할당 규칙",
+      "hint": "규칙은 조건에 맞는 게스트를 영역에 배치합니다. 처음으로 일치하는 규칙이 적용되며, 직접 지정한 영역 태그가 규칙보다 우선합니다.",
+      "add": "규칙 추가",
+      "empty": "아직 할당 규칙이 없습니다.",
+      "count": "{count, plural, other {게스트 #개}}",
+      "countHint": "이 규칙이 해당 영역에 배치하는 게스트",
+      "countUnknown": "오케스트레이터가 인벤토리를 읽으면 게스트 수가 계산됩니다",
+      "ruleLabel": "규칙 {position}",
+      "moveUp": "규칙 위로 이동",
+      "moveDown": "규칙 아래로 이동",
+      "edit": "규칙 편집",
+      "delete": "규칙 삭제",
+      "showDetails": "규칙 {position} 세부 정보 표시",
+      "hideDetails": "규칙 {position} 세부 정보 숨기기",
+      "detailZone": "영역",
+      "detailPosition": "순서",
+      "detailComment": "설명",
+      "detailCriteria": "조건",
+      "noComment": "설명 없음",
+      "deletedZone": "삭제된 영역",
+      "moveFailed": "규칙을 이동할 수 없습니다.",
+      "deleteDialog": {
+        "title": "규칙 {position}을(를) 삭제하시겠습니까?",
+        "body": "이 규칙이 영역에 배치하던 게스트는 다음 적용 시 영역 태그로 돌아가거나 영역 없음 상태가 됩니다.",
+        "confirm": "삭제"
+      },
+      "dialog": {
+        "titleNew": "새 할당 규칙",
+        "titleEdit": "할당 규칙 편집",
+        "zone": "영역",
+        "criteria": "조건",
+        "comment": "설명",
+        "commentPlaceholder": "선택 사항",
+        "save": "저장",
+        "close": "닫기",
+        "noZones": "먼저 영역을 만드세요."
+      },
+      "preview": {
+        "loading": "미리보기를 계산하는 중...",
+        "result": "{matches, plural, other {게스트 #개 일치}}, {moves, plural, other {#개 영역 변경}}",
+        "deferred": "{count, plural, other {게스트 #개는 아직 판단할 수 없습니다 (주소 또는 OS를 알 수 없음)}}",
+        "notComputed": "오케스트레이터가 인벤토리를 읽으면 미리보기를 사용할 수 있습니다.",
+        "failed": "미리보기를 계산할 수 없습니다.",
+        "incomplete": "미리보기를 보려면 조건을 완성하세요.",
+        "warning": "게스트 {count, number}개가 차단 중인 영역 {zone}에 들어갑니다. 다음 적용부터 해당 트래픽이 필터링됩니다."
+      },
+      "editor": {
+        "addCriterion": "조건 추가",
+        "removeCriterion": "조건 {n} 제거",
+        "field": "조건 {n}의 필드",
+        "op": "조건 {n}의 연산자",
+        "value": "조건 {n}의 값",
+        "valuePlaceholder": "값"
+      },
+      "field": {
+        "name": "이름",
+        "tag": "태그",
+        "pool": "풀",
+        "node": "노드",
+        "type": "유형",
+        "os": "OS"
+      },
+      "op": {
+        "equals": "같음",
+        "starts_with": "다음으로 시작",
+        "contains": "포함",
+        "regex": "일치 (정규식)"
+      },
+      "osFamily": {
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "기타"
+      },
+      "typeValue": {
+        "qemu": "가상 머신",
+        "lxc": "컨테이너"
+      },
+      "summary": {
+        "criterion": "{field} {op} {value}",
+        "and": "그리고",
+        "field": {
+          "name": "이름",
+          "tag": "태그",
+          "pool": "풀",
+          "node": "노드",
+          "type": "유형",
+          "os": "OS"
+        },
+        "op": {
+          "equals": "=",
+          "starts_with": "다음으로 시작",
+          "contains": "포함",
+          "regex": "일치"
+        }
+      },
+      "errors": {
+        "valueRequired": "값을 입력하세요.",
+        "valueTooLong": "최대 128자입니다.",
+        "regexInvalid": "이 정규식은 올바르지 않습니다.",
+        "tagPrefix": "{prefix}(으)로 시작하는 태그는 영역용으로 예약되어 있습니다.",
+        "tooMany": "조건은 최대 8개입니다.",
+        "none": "조건을 하나 이상 추가하세요."
       }
     }
   },

@@ -90,3 +90,31 @@ describe('the members a dialog takes out', () => {
     expect(removalBodies([])).toEqual([])
   })
 })
+
+describe('the members an assignment rule placed', () => {
+  const entry = (origin: string): [string, GuestMembership] => ['conn-1/lxc/100', { node: 'pve1', type: 'lxc', vmid: 100, name: 'ct-a', zone_id: 'zd', origin, selections: [], state: 'placed' }]
+  const rowOf = (origin: string, queued: PendingMember[] = []) => assignRows(DB, [DB, WEB], 'zone-', [ct('conn-1', 'ct-a')], queued, [], { byGuest: new Map([entry(origin)]), computed: true })[0]
+
+  it('are marked by rule, a tagged one is not', () => {
+    expect(rowOf('r1').byRule).toBe(true)
+    expect(rowOf('tag').byRule).toBe(false)
+    expect(assignRows(DB, [DB, WEB], 'zone-', [ct('conn-1', 'ct-a', ['zone-db'])], [])[0].byRule).toBe(false)
+  })
+
+  it('are excluded from the rules when unticked, not stripped of a tag a rule would put back', () => {
+    const rule = rowOf('r1')
+    const tagged = assignRows(DB, [DB, WEB], 'zone-', [{ ...ct('conn-1', 'tag-only', ['zone-db']), vmid: 2 }], [])[0]
+    expect(isRemovable(rule)).toBe(true)
+    expect(removalBodies([rule, tagged]).map((b, i) => b(5 + i))).toEqual([
+      { version: 5, zone_id: '', guests: [{ node: 'pve1', type: 'lxc', vmid: 2 }] },
+      { version: 6, zone_id: '_none', guests: [{ node: 'pve1', type: 'lxc', vmid: 100 }] },
+    ])
+    expect(removalBodies([rule]).map(b => b(1))).toEqual([{ version: 1, zone_id: '_none', guests: [{ node: 'pve1', type: 'lxc', vmid: 100 }] }])
+  })
+
+  it('show a queued exclusion as a change that selecting the row again takes back', () => {
+    const row = rowOf('r1', [pending('conn-1', '_none')])
+    expect(row.change).toEqual({ kind: 'exclusion' })
+    expect(membersBody(4, 'zd', [row])).toEqual({ version: 4, clear: [{ type: 'lxc', vmid: 100 }] })
+  })
+})

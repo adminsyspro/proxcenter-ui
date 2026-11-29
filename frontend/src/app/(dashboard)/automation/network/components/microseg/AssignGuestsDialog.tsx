@@ -72,10 +72,20 @@ function GuestLine({ row, zoneName, checked, selectable, removing, onToggle, clu
       {cluster !== undefined && <ClusterChip connectionId={guest.connectionId} name={cluster} compact />}
       <TruncatedText text={guest.name} sx={{ flex: '0 1 auto' }} />
       <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{`${guest.vmid} · ${guest.node}`}</Typography>
-      {row.member === 'tag' && !row.change && !removing && <Chip size='small' variant='outlined' label={t('member')} sx={{ flexShrink: 0 }} />}
+      {row.member === 'tag' && !row.change && !removing && !row.byRule && <Chip size='small' variant='outlined' label={t('member')} sx={{ flexShrink: 0 }} />}
+      {row.member === 'tag' && !row.change && !removing && row.byRule && (
+        <Tooltip title={t('byRuleHint')}>
+          <Chip size='small' variant='outlined' label={t('byRule')} data-testid='assign-by-rule' sx={{ flexShrink: 0 }} />
+        </Tooltip>
+      )}
       {removing && (
-        <Tooltip title={t('willRemoveHint')}>
-          <Chip size='small' color='warning' variant='outlined' label={t('willRemove')} sx={{ flexShrink: 0 }} />
+        <Tooltip title={row.byRule ? t('willExcludeHint') : t('willRemoveHint')}>
+          <Chip size='small' color='warning' variant='outlined' label={row.byRule ? t('willExclude') : t('willRemove')} sx={{ flexShrink: 0 }} />
+        </Tooltip>
+      )}
+      {row.change?.kind === 'exclusion' && (
+        <Tooltip title={t('exclusionHint')}>
+          <Chip size='small' color='warning' variant='outlined' label={t('pendingExclusion')} sx={{ flexShrink: 0 }} />
         </Tooltip>
       )}
       {row.change?.kind === 'removal' && (

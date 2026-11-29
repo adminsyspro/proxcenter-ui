@@ -14424,7 +14424,12 @@
             "enforce": "Solo los flujos de la política salen de la zona"
           }
         },
-        "gatewayTip": "Puerta de enlace {ip}"
+        "gatewayTip": "Puerta de enlace {ip}",
+        "memberByRule": "Por regla",
+        "memberByRuleHint": "Colocado en esta zona por una regla de asignación.",
+        "memberExcluded": "Excluido de las reglas",
+        "memberExcludedHint": "En cola: el invitado sale de las reglas de asignación en la próxima aplicación.",
+        "excludeMember": "Excluir de las reglas"
       },
       "flow": {
         "learned": "Aprendido",
@@ -14618,7 +14623,13 @@
         "partialSome": "Guardado solo en una parte de los clústeres; los demás no se guardaron: {error}",
         "willRemove": "Se retirará",
         "willRemoveHint": "Desmarcado: se saca de esta zona en la próxima aplicación. Márquelo de nuevo para conservarlo.",
-        "confirmChanges": "Guardar: {add, number} por asignar, {remove, number} por retirar"
+        "confirmChanges": "Guardar: {add, number} por asignar, {remove, number} por retirar",
+        "byRule": "Por regla",
+        "byRuleHint": "Colocado en esta zona por una regla de asignación. Desmarcarlo lo excluye de las reglas.",
+        "pendingExclusion": "Excluido de las reglas",
+        "exclusionHint": "En cola: el invitado sale de las reglas en la próxima aplicación. Selecciónelo de nuevo para mantenerlo bajo las reglas.",
+        "willExclude": "Se excluirá de las reglas",
+        "willExcludeHint": "Desmarcado: excluido de las reglas de asignación en la próxima aplicación. Márquelo de nuevo para mantenerlo."
       },
       "preflightButton": "Comprobaciones previas",
       "state": {
@@ -15349,7 +15360,9 @@
         "newIncoming": "Nuevo flujo entrante",
         "newOutgoing": "Nuevo flujo saliente",
         "egressBlock": "Bloquear la salida",
-        "egressReopen": "Reabrir la salida"
+        "egressReopen": "Reabrir la salida",
+        "excludeMember": "Excluir de las reglas",
+        "keepInRules": "Mantener bajo las reglas"
       },
       "edgePanel": {
         "detailsTitle": "Detalles del flujo",
@@ -16337,6 +16350,111 @@
         "turnOn": "Activar",
         "unzoned": "{count, plural, one {# máquina fuera de toda zona comparte la red de una zona en bloqueo: no está filtrada.} other {# máquinas fuera de toda zona comparten la red de una zona en bloqueo: no están filtradas.}}",
         "seeDrifts": "Ver las desviaciones"
+      }
+    },
+    "rules": {
+      "title": "Reglas de asignación",
+      "hint": "Una regla coloca en una zona los invitados que coinciden con ella. Gana la primera regla que coincide; una etiqueta de zona puesta a mano prevalece sobre las reglas.",
+      "add": "Añadir una regla",
+      "empty": "Aún no hay ninguna regla de asignación.",
+      "count": "{count, plural, one {# invitado} other {# invitados}}",
+      "countHint": "Invitados que esta regla coloca en su zona",
+      "countUnknown": "Los invitados se cuentan cuando el orquestador ha leído el inventario",
+      "ruleLabel": "Regla {position}",
+      "moveUp": "Subir la regla",
+      "moveDown": "Bajar la regla",
+      "edit": "Editar la regla",
+      "delete": "Eliminar la regla",
+      "showDetails": "Mostrar los detalles de la regla {position}",
+      "hideDetails": "Ocultar los detalles de la regla {position}",
+      "detailZone": "Zona",
+      "detailPosition": "Posición",
+      "detailComment": "Comentario",
+      "detailCriteria": "Criterios",
+      "noComment": "Sin comentario",
+      "deletedZone": "Zona eliminada",
+      "moveFailed": "No se pudo mover la regla.",
+      "deleteDialog": {
+        "title": "¿Eliminar la regla {position}?",
+        "body": "Los invitados que coloca en la zona vuelven a su etiqueta de zona, o a ninguna zona, en la próxima aplicación.",
+        "confirm": "Eliminar"
+      },
+      "dialog": {
+        "titleNew": "Nueva regla de asignación",
+        "titleEdit": "Editar la regla de asignación",
+        "zone": "Zona",
+        "criteria": "Criterios",
+        "comment": "Comentario",
+        "commentPlaceholder": "Opcional",
+        "save": "Guardar",
+        "close": "Cerrar",
+        "noZones": "Cree primero una zona."
+      },
+      "preview": {
+        "loading": "Calculando la vista previa...",
+        "result": "{matches, plural, one {# invitado coincide} other {# invitados coinciden}}, {moves, plural, one {# cambia de zona} other {# cambian de zona}}",
+        "deferred": "{count, plural, one {# invitado aún no se puede evaluar (dirección u OS desconocidos)} other {# invitados aún no se pueden evaluar (dirección u OS desconocidos)}}",
+        "notComputed": "La vista previa estará disponible cuando el orquestador haya leído el inventario.",
+        "failed": "No se pudo calcular la vista previa.",
+        "incomplete": "Complete los criterios para ver la vista previa.",
+        "warning": "{count, number} invitados entran en la zona {zone}, que está en bloqueo: su tráfico se filtra desde la próxima aplicación."
+      },
+      "editor": {
+        "addCriterion": "Añadir un criterio",
+        "removeCriterion": "Quitar el criterio {n}",
+        "field": "Campo del criterio {n}",
+        "op": "Operador del criterio {n}",
+        "value": "Valor del criterio {n}",
+        "valuePlaceholder": "Valor"
+      },
+      "field": {
+        "name": "Nombre",
+        "tag": "Etiqueta",
+        "pool": "Pool",
+        "node": "Nodo",
+        "type": "Tipo",
+        "os": "SO"
+      },
+      "op": {
+        "equals": "es igual a",
+        "starts_with": "empieza por",
+        "contains": "contiene",
+        "regex": "coincide con (regex)"
+      },
+      "osFamily": {
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "Otro"
+      },
+      "typeValue": {
+        "qemu": "Máquina virtual",
+        "lxc": "Contenedor"
+      },
+      "summary": {
+        "criterion": "{field} {op} {value}",
+        "and": "y",
+        "field": {
+          "name": "nombre",
+          "tag": "etiqueta",
+          "pool": "pool",
+          "node": "nodo",
+          "type": "tipo",
+          "os": "SO"
+        },
+        "op": {
+          "equals": "=",
+          "starts_with": "empieza por",
+          "contains": "contiene",
+          "regex": "coincide con"
+        }
+      },
+      "errors": {
+        "valueRequired": "Introduzca un valor.",
+        "valueTooLong": "Como máximo 128 caracteres.",
+        "regexInvalid": "Esta expresión regular no es válida.",
+        "tagPrefix": "Una etiqueta que empieza por {prefix} está reservada a las zonas.",
+        "tooMany": "Como máximo 8 criterios.",
+        "none": "Añada al menos un criterio."
       }
     }
   },

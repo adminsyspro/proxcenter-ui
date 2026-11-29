@@ -17227,6 +17227,145 @@
       "path": "Camino a la más reciente",
       "pathHelp": "Una versión menor por actualización: lance una actualización por paso.",
       "recommended": "{version} (recomendada)"
+    },
+    "registries": {
+      "tabs": {
+        "clusters": "Clústeres ({count})",
+        "registries": "Registros ({count})"
+      },
+      "add": "Añadir registro",
+      "empty": "Aún no hay ningún registro de contenedores. Añada los registros de los que sus clústeres obtienen imágenes para explorarlas y ver qué cargas las ejecutan.",
+      "kinds": {
+        "generic": "Registro OCI",
+        "harbor": "Harbor",
+        "gitlab": "GitLab",
+        "ghcr": "GitHub (GHCR)",
+        "dockerhub": "Docker Hub"
+      },
+      "actions": {
+        "check": "Probar la conexión",
+        "pullSecret": "Escribir un secreto de descarga de imágenes",
+        "edit": "Editar",
+        "delete": "Quitar"
+      },
+      "delete": {
+        "title": "Quitar el registro",
+        "confirm": "¿Quitar {name} de ProxCenter? Sus credenciales se olvidan. Los secretos de descarga ya escritos en los clústeres se mantienen."
+      },
+      "dialog": {
+        "addTitle": "Añadir un registro de contenedores",
+        "editTitle": "Editar el registro",
+        "name": "Nombre",
+        "kind": "Tipo",
+        "apiUrl": {
+          "generic": "URL del registro",
+          "harbor": "URL de Harbor",
+          "gitlab": "URL de GitLab"
+        },
+        "registryHost": "Host del registro",
+        "namespace": {
+          "dockerhub": "Espacio de nombres",
+          "ghcr": "Propietario (usuario u organización)",
+          "gitlab": "Ruta del grupo o del proyecto"
+        },
+        "username": "Usuario",
+        "secret": {
+          "generic": "Contraseña o token",
+          "harbor": "Contraseña o secreto del robot",
+          "gitlab": "Token de acceso",
+          "ghcr": "Token de acceso personal",
+          "dockerhub": "Contraseña o token de acceso"
+        },
+        "secretKept": "Sin cambios",
+        "clearSecret": "Eliminar el secreto guardado",
+        "ca": "Certificado de la CA (PEM)",
+        "caKept": "Sin cambios",
+        "insecure": "Omitir la verificación TLS",
+        "hint": {
+          "generic": "Cualquier registro que hable la API de distribución OCI por HTTPS. Listar sus repositorios requiere el endpoint catalog.",
+          "harbor": "Basta con una cuenta robot con acceso de lectura a los proyectos.",
+          "gitlab": "El token necesita read_api para listar los repositorios y read_registry para el secreto de descarga. Un GitLab autoalojado suele servir su registro en un host propio.",
+          "ghcr": "El token necesita read:packages. El usuario es la cuenta de GitHub a la que pertenece el token.",
+          "dockerhub": "Sin credenciales, se listan los repositorios públicos del espacio de nombres (los 100 primeros). El secreto de descarga necesita un usuario y un token de acceso."
+        },
+        "cancel": "Cancelar",
+        "save": "Guardar"
+      },
+      "errors": {
+        "invalid_name": "Dé al registro un nombre de 64 caracteres como máximo.",
+        "invalid_kind": "Elija un tipo de registro.",
+        "invalid_url": "La URL debe empezar por https:// y no llevar credenciales.",
+        "invalid_host": "El host del registro no es válido (host o host:puerto).",
+        "invalid_namespace": "El espacio de nombres no es válido.",
+        "secret_required": "Este registro necesita un token.",
+        "invalid_ca": "El certificado de la CA debe estar en formato PEM.",
+        "invalid_credentials": "El usuario o el secreto es demasiado largo.",
+        "name_taken": "Ya existe un registro con ese nombre.",
+        "blocked": "Esta dirección no está permitida (bucle local, enlace local o metadatos).",
+        "unreachable": "No se puede contactar con el registro.",
+        "timeout": "El registro no respondió a tiempo.",
+        "tls": "El certificado del registro no es de confianza. Añada su CA u omita la verificación.",
+        "auth_failed": "El registro rechazó las credenciales.",
+        "not_found": "No encontrado en el registro. Compruebe el espacio de nombres.",
+        "too_large": "La respuesta del registro era demasiado grande.",
+        "bad_response": "El registro dio una respuesta inesperada.",
+        "no_credentials": "Este registro no tiene usuario ni secreto para un secreto de descarga.",
+        "conflict": "Existe un secreto con ese nombre que no escribió ProxCenter.",
+        "forbidden": "Las credenciales del clúster no lo permiten.",
+        "config": "La conexión al clúster no se puede usar.",
+        "invalid_service_account": "El nombre de la cuenta de servicio no es válido.",
+        "generic": "La operación ha fallado."
+      },
+      "repos": {
+        "search": "Buscar repositorios",
+        "count": "{count, plural, =0 {Ningún repositorio} one {# repositorio} other {# repositorios}}",
+        "truncated": "(solo los primeros)",
+        "usageRead": "Clústeres leídos hace {ago}",
+        "refreshUsage": "Volver a leer los clústeres",
+        "clustersFailed": "No se pudieron leer las cargas de: {clusters}.",
+        "clustersPartial": "Algunos clústeres tienen más cargas de las que se leen (500 por tipo): pueden faltar usos.",
+        "noMatch": "Ningún repositorio coincide.",
+        "empty": "Este registro no tiene repositorios.",
+        "repository": "Repositorio",
+        "tags": "Etiquetas",
+        "updated": "Actualizado",
+        "usedBy": "Usado por",
+        "usedByCount": "{workloads, plural, one {# carga} other {# cargas}} en {clusters, plural, one {# clúster} other {# clústeres}}",
+        "noTags": "Ninguna etiqueta.",
+        "tagsTruncated": "Se muestran las {count} primeras etiquetas.",
+        "tagInUse": "Ejecutado por una carga",
+        "unused": "Ninguna carga de los clústeres registrados ejecuta esta imagen."
+      },
+      "uses": {
+        "cluster": "Clúster",
+        "namespace": "Namespace",
+        "workload": "Carga",
+        "container": "Contenedor",
+        "image": "Etiqueta",
+        "kinds": {
+          "deployment": "Deployment",
+          "statefulset": "StatefulSet",
+          "daemonset": "DaemonSet",
+          "cronjob": "CronJob",
+          "job": "Job"
+        }
+      },
+      "pullSecret": {
+        "title": "Secreto de descarga para {registry}",
+        "cluster": "Clúster",
+        "namespace": "Namespace",
+        "name": "Nombre del secreto",
+        "serviceAccount": "Cuenta de servicio",
+        "serviceAccountNone": "Ninguna",
+        "confirm": "Escribe el secreto {name} en el namespace {namespace} de {cluster}.",
+        "confirmWithAccount": "Escribe el secreto {name} en el namespace {namespace} de {cluster} y lo añade a la cuenta de servicio {account}, para que sus pods descarguen imágenes con él.",
+        "created": "Secreto {name} escrito en {namespace}.",
+        "replaced": "Secreto {name} de {namespace} actualizado.",
+        "accountUpdated": "Añadido a la cuenta de servicio {account}.",
+        "close": "Cerrar",
+        "cancel": "Cancelar",
+        "write": "Escribir el secreto"
+      }
     }
   }
 }

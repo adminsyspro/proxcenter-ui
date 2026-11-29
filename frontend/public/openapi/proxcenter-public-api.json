@@ -4038,6 +4038,88 @@
           }
         }
       },
+      "K8sRegistryRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "description": "dockerhub and ghcr have fixed endpoints and need `namespace` (GHCR also a token in `secret`); gitlab needs `apiUrl`, `registryHost` and `namespace`; generic and harbor need `apiUrl` (HTTPS).",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "generic",
+              "harbor",
+              "gitlab",
+              "ghcr",
+              "dockerhub"
+            ]
+          },
+          "apiUrl": {
+            "type": "string",
+            "description": "https://..."
+          },
+          "registryHost": {
+            "type": "string",
+            "description": "gitlab only: the registry host (registry.gitlab.com)"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string",
+            "description": "Password or token; on a change, empty keeps the stored one"
+          },
+          "clearSecret": {
+            "type": "boolean",
+            "description": "On a change: remove the stored secret"
+          },
+          "caDataPem": {
+            "type": "string",
+            "description": "PEM of the CA that signed the registry's certificate (generic, harbor, gitlab)"
+          },
+          "keepCa": {
+            "type": "boolean",
+            "description": "On a change without `caDataPem`: keep the stored CA instead of removing it"
+          },
+          "insecureSkipTlsVerify": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "K8sPullSecretRequest": {
+        "type": "object",
+        "required": [
+          "registryId",
+          "namespace",
+          "name"
+        ],
+        "properties": {
+          "registryId": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the secret"
+          },
+          "serviceAccount": {
+            "type": "string",
+            "description": "Service account of the namespace to add the secret to (default for example)"
+          }
+        }
+      },
       "K8sClusterActionRequest": {
         "type": "object",
         "required": [
@@ -11545,6 +11627,320 @@
                 }
               }
             }
+          }
+        }
+      },
+      "K8sRegistryListResponse": {
+        "type": "object",
+        "properties": {
+          "registries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A container registry, never with its secret",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "generic",
+                    "harbor",
+                    "gitlab",
+                    "ghcr",
+                    "dockerhub"
+                  ]
+                },
+                "apiUrl": {
+                  "type": "string",
+                  "description": "Where the listing API answers"
+                },
+                "registryHost": {
+                  "type": "string",
+                  "description": "Host of the image references and of the pull secrets"
+                },
+                "namespace": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Docker Hub namespace, GHCR owner, GitLab group or project path"
+                },
+                "username": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hasSecret": {
+                  "type": "boolean"
+                },
+                "hasCa": {
+                  "type": "boolean"
+                },
+                "insecureSkipTlsVerify": {
+                  "type": "boolean"
+                },
+                "lastCheckAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "lastCheckOk": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "lastCheckError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "unreachable, timeout, tls, auth_failed, not_found, blocked, too_large, bad_response"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "K8sRegistryResponse": {
+        "type": "object",
+        "properties": {
+          "registry": {
+            "type": "object",
+            "description": "A container registry, never with its secret",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "generic",
+                  "harbor",
+                  "gitlab",
+                  "ghcr",
+                  "dockerhub"
+                ]
+              },
+              "apiUrl": {
+                "type": "string",
+                "description": "Where the listing API answers"
+              },
+              "registryHost": {
+                "type": "string",
+                "description": "Host of the image references and of the pull secrets"
+              },
+              "namespace": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Docker Hub namespace, GHCR owner, GitLab group or project path"
+              },
+              "username": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hasSecret": {
+                "type": "boolean"
+              },
+              "hasCa": {
+                "type": "boolean"
+              },
+              "insecureSkipTlsVerify": {
+                "type": "boolean"
+              },
+              "lastCheckAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "lastCheckOk": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "lastCheckError": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "unreachable, timeout, tls, auth_failed, not_found, blocked, too_large, bad_response"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "K8sRegistryRepositoriesResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Path on the registry host, as image references name it"
+                },
+                "ref": {
+                  "type": "string",
+                  "description": "What GET .../tags takes"
+                },
+                "tagCount": {
+                  "type": "integer"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "K8sRegistryTagsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "digest": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "K8sRegistryUsageResponse": {
+        "type": "object",
+        "properties": {
+          "uses": {
+            "type": "object",
+            "description": "By repository path",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "clusterId": {
+                    "type": "string"
+                  },
+                  "clusterName": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "deployment",
+                      "statefulset",
+                      "daemonset",
+                      "cronjob",
+                      "job"
+                    ]
+                  },
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "container": {
+                    "type": "string"
+                  },
+                  "image": {
+                    "type": "string"
+                  },
+                  "tag": {
+                    "type": "string"
+                  },
+                  "digest": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "clusters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "clusterId": {
+                  "type": "string"
+                },
+                "clusterName": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "truncated": {
+                  "type": "boolean"
+                },
+                "error": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "K8sPullSecretResponse": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "serviceAccountUpdated": {
+            "type": "boolean"
           }
         }
       },
@@ -53380,6 +53776,1648 @@
                 "example": {
                   "error": "Method not allowed for this API token route",
                   "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/pull-secrets": {
+      "post": {
+        "operationId": "k8s-cluster-pull-secret",
+        "summary": "Write an image pull secret",
+        "description": "Writes a `kubernetes.io/dockerconfigjson` secret for one of the tenant's registries into a namespace of the cluster (201 created, 200 replaced when ProxCenter wrote it, 409 when a secret of that name was not written by ProxCenter), and adds it to the service account's `imagePullSecrets` when `serviceAccount` is given. The registry needs a user and a secret. A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "registryId",
+                  "namespace",
+                  "name"
+                ],
+                "properties": {
+                  "registryId": {
+                    "type": "string"
+                  },
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Name of the secret"
+                  },
+                  "serviceAccount": {
+                    "type": "string",
+                    "description": "Service account of the namespace to add the secret to (default for example)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "created": {
+                      "type": "boolean"
+                    },
+                    "serviceAccountUpdated": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/pull-secrets"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/registries": {
+      "get": {
+        "operationId": "k8s-registries-list",
+        "summary": "Container registries",
+        "description": "The tenant's container registries (generic OCI, Harbor, GitLab, GHCR, Docker Hub) and their last check, never their secret.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "registries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "A container registry, never with its secret",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "generic",
+                              "harbor",
+                              "gitlab",
+                              "ghcr",
+                              "dockerhub"
+                            ]
+                          },
+                          "apiUrl": {
+                            "type": "string",
+                            "description": "Where the listing API answers"
+                          },
+                          "registryHost": {
+                            "type": "string",
+                            "description": "Host of the image references and of the pull secrets"
+                          },
+                          "namespace": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Docker Hub namespace, GHCR owner, GitLab group or project path"
+                          },
+                          "username": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "hasSecret": {
+                            "type": "boolean"
+                          },
+                          "hasCa": {
+                            "type": "boolean"
+                          },
+                          "insecureSkipTlsVerify": {
+                            "type": "boolean"
+                          },
+                          "lastCheckAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "lastCheckOk": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "lastCheckError": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "unreachable, timeout, tls, auth_failed, not_found, blocked, too_large, bad_response"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/registries"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "k8s-registry-create",
+        "summary": "Add a container registry",
+        "description": "Saves the registry with its secret encrypted, then checks it with its credentials; the answer carries the check. A name already used by the tenant is 409.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "kind"
+                ],
+                "description": "dockerhub and ghcr have fixed endpoints and need `namespace` (GHCR also a token in `secret`); gitlab needs `apiUrl`, `registryHost` and `namespace`; generic and harbor need `apiUrl` (HTTPS).",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "generic",
+                      "harbor",
+                      "gitlab",
+                      "ghcr",
+                      "dockerhub"
+                    ]
+                  },
+                  "apiUrl": {
+                    "type": "string",
+                    "description": "https://..."
+                  },
+                  "registryHost": {
+                    "type": "string",
+                    "description": "gitlab only: the registry host (registry.gitlab.com)"
+                  },
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  },
+                  "secret": {
+                    "type": "string",
+                    "description": "Password or token; on a change, empty keeps the stored one"
+                  },
+                  "clearSecret": {
+                    "type": "boolean",
+                    "description": "On a change: remove the stored secret"
+                  },
+                  "caDataPem": {
+                    "type": "string",
+                    "description": "PEM of the CA that signed the registry's certificate (generic, harbor, gitlab)"
+                  },
+                  "keepCa": {
+                    "type": "boolean",
+                    "description": "On a change without `caDataPem`: keep the stored CA instead of removing it"
+                  },
+                  "insecureSkipTlsVerify": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "registry": {
+                      "type": "object",
+                      "description": "A container registry, never with its secret",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "generic",
+                            "harbor",
+                            "gitlab",
+                            "ghcr",
+                            "dockerhub"
+                          ]
+                        },
+                        "apiUrl": {
+                          "type": "string",
+                          "description": "Where the listing API answers"
+                        },
+                        "registryHost": {
+                          "type": "string",
+                          "description": "Host of the image references and of the pull secrets"
+                        },
+                        "namespace": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Docker Hub namespace, GHCR owner, GitLab group or project path"
+                        },
+                        "username": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "hasSecret": {
+                          "type": "boolean"
+                        },
+                        "hasCa": {
+                          "type": "boolean"
+                        },
+                        "insecureSkipTlsVerify": {
+                          "type": "boolean"
+                        },
+                        "lastCheckAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "lastCheckOk": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "lastCheckError": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "unreachable, timeout, tls, auth_failed, not_found, blocked, too_large, bad_response"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/registries"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/registries/{id}": {
+      "patch": {
+        "operationId": "k8s-registry-update",
+        "summary": "Change a container registry",
+        "description": "The whole registry as on creation; an empty `secret` keeps the stored one, `clearSecret: true` removes it. Checked again. A registry of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "kind"
+                ],
+                "description": "dockerhub and ghcr have fixed endpoints and need `namespace` (GHCR also a token in `secret`); gitlab needs `apiUrl`, `registryHost` and `namespace`; generic and harbor need `apiUrl` (HTTPS).",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "generic",
+                      "harbor",
+                      "gitlab",
+                      "ghcr",
+                      "dockerhub"
+                    ]
+                  },
+                  "apiUrl": {
+                    "type": "string",
+                    "description": "https://..."
+                  },
+                  "registryHost": {
+                    "type": "string",
+                    "description": "gitlab only: the registry host (registry.gitlab.com)"
+                  },
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  },
+                  "secret": {
+                    "type": "string",
+                    "description": "Password or token; on a change, empty keeps the stored one"
+                  },
+                  "clearSecret": {
+                    "type": "boolean",
+                    "description": "On a change: remove the stored secret"
+                  },
+                  "caDataPem": {
+                    "type": "string",
+                    "description": "PEM of the CA that signed the registry's certificate (generic, harbor, gitlab)"
+                  },
+                  "keepCa": {
+                    "type": "boolean",
+                    "description": "On a change without `caDataPem`: keep the stored CA instead of removing it"
+                  },
+                  "insecureSkipTlsVerify": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "registry": {
+                      "type": "object",
+                      "description": "A container registry, never with its secret",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "generic",
+                            "harbor",
+                            "gitlab",
+                            "ghcr",
+                            "dockerhub"
+                          ]
+                        },
+                        "apiUrl": {
+                          "type": "string",
+                          "description": "Where the listing API answers"
+                        },
+                        "registryHost": {
+                          "type": "string",
+                          "description": "Host of the image references and of the pull secrets"
+                        },
+                        "namespace": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Docker Hub namespace, GHCR owner, GitLab group or project path"
+                        },
+                        "username": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "hasSecret": {
+                          "type": "boolean"
+                        },
+                        "hasCa": {
+                          "type": "boolean"
+                        },
+                        "insecureSkipTlsVerify": {
+                          "type": "boolean"
+                        },
+                        "lastCheckAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "lastCheckOk": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "lastCheckError": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "unreachable, timeout, tls, auth_failed, not_found, blocked, too_large, bad_response"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/registries/{id}"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "k8s-registry-delete",
+        "summary": "Remove a container registry",
+        "description": "Forgets the registry and its credentials. Pull secrets already written into clusters stay. A registry of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/registries/{id}"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/registries/{id}/check": {
+      "post": {
+        "operationId": "k8s-registry-check",
+        "summary": "Check a container registry",
+        "description": "Reaches the registry with its credentials and keeps the result as its last check (`lastCheckOk`, `lastCheckError`). A registry of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "registry": {
+                      "type": "object",
+                      "description": "A container registry, never with its secret",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "generic",
+                            "harbor",
+                            "gitlab",
+                            "ghcr",
+                            "dockerhub"
+                          ]
+                        },
+                        "apiUrl": {
+                          "type": "string",
+                          "description": "Where the listing API answers"
+                        },
+                        "registryHost": {
+                          "type": "string",
+                          "description": "Host of the image references and of the pull secrets"
+                        },
+                        "namespace": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Docker Hub namespace, GHCR owner, GitLab group or project path"
+                        },
+                        "username": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "hasSecret": {
+                          "type": "boolean"
+                        },
+                        "hasCa": {
+                          "type": "boolean"
+                        },
+                        "insecureSkipTlsVerify": {
+                          "type": "boolean"
+                        },
+                        "lastCheckAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "lastCheckOk": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "lastCheckError": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "unreachable, timeout, tls, auth_failed, not_found, blocked, too_large, bad_response"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/registries/{id}/check"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/registries/{id}/repositories": {
+      "get": {
+        "operationId": "k8s-registry-repositories",
+        "summary": "Repositories of a registry",
+        "description": "Read from the registry, up to 1,000 (`truncated` beyond). 502 with the reason when the registry fails. A registry of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "Path on the registry host, as image references name it"
+                          },
+                          "ref": {
+                            "type": "string",
+                            "description": "What GET .../tags takes"
+                          },
+                          "tagCount": {
+                            "type": "integer"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/registries/{id}/repositories"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/registries/{id}/tags": {
+      "get": {
+        "operationId": "k8s-registry-tags",
+        "summary": "Tags of a repository",
+        "description": "Up to 500 tags of the repository the `ref` of the repositories list names. A registry of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          },
+          {
+            "name": "ref",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The repository's `ref` from the repositories list"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "digest": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "integer"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/registries/{id}/tags"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/registries/{id}/usage": {
+      "get": {
+        "operationId": "k8s-registry-usage",
+        "summary": "Workloads running a registry's images",
+        "description": "For each repository of the registry, the workloads (Deployment, StatefulSet, DaemonSet, CronJob, Job) of the tenant's clusters whose containers run one of its images, and how each cluster was read. Read at most every 30 s. A registry of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "1 reads the clusters again (not within 5 s of the last read)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uses": {
+                      "type": "object",
+                      "description": "By repository path",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "clusterId": {
+                              "type": "string"
+                            },
+                            "clusterName": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "deployment",
+                                "statefulset",
+                                "daemonset",
+                                "cronjob",
+                                "job"
+                              ]
+                            },
+                            "namespace": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "container": {
+                              "type": "string"
+                            },
+                            "image": {
+                              "type": "string"
+                            },
+                            "tag": {
+                              "type": "string"
+                            },
+                            "digest": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "clusters": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "clusterId": {
+                            "type": "string"
+                          },
+                          "clusterName": {
+                            "type": "string"
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "truncated": {
+                            "type": "boolean"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "readAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/registries/{id}/usage"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
                 }
               }
             }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
-import { Box, Typography, Stack, Button, IconButton, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, CircularProgress, Checkbox, FormControlLabel, Alert, Snackbar } from '@mui/material'
+import { Box, Typography, Stack, Button, IconButton, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, CircularProgress, Checkbox, FormControlLabel, Alert, Snackbar, Tabs, Tab } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import { useRBAC } from '@/contexts/RBACContext'
 import { useLicense, Features } from '@/contexts/LicenseContext'
@@ -13,6 +13,8 @@ import ClusterCard, { type K8sClusterRow } from './k8s/ClusterCard'
 import K8sSummaryPanel from './k8s/K8sSummaryPanel'
 import ImportClusterDialog from './k8s/ImportClusterDialog'
 import KubernetesDeployWizard from '@/components/k8s/KubernetesDeployWizard'
+import RegistriesPanel from './k8s/registries/RegistriesPanel'
+import type { RegistryPublic } from '@/lib/k8s/registries/types'
 
 const AddIcon = () => <i className="ri-add-line" style={{ fontSize: 18 }} />
 const RocketIcon = () => <i className="ri-rocket-2-line" style={{ fontSize: 18 }} />
@@ -21,6 +23,12 @@ type Enrichment = { util: ClusterUtil | null; pods: { count: number; truncated: 
 
 function isReachable(state?: K8sClusterRow['healthState']): boolean {
   return state === 'healthy' || state === 'degraded' || state === 'stale'
+}
+
+async function fetchRegistries(): Promise<RegistryPublic[]> {
+  const res = await fetch('/api/v1/k8s/registries', { cache: 'no-store' }).catch(() => null)
+  const body = await res?.json().catch(() => null)
+  return res?.ok && Array.isArray(body?.registries) ? body.registries : []
 }
 
 // Calls the parent's refresh callback; a rejected promise from it is ignored
@@ -53,12 +61,26 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const [rechecking, setRechecking] = useState<Set<string>>(new Set())
+  const [tab, setTab] = useState<'clusters' | 'registries'>('clusters')
+  const [registries, setRegistries] = useState<RegistryPublic[] | null>(null)
+  const [registryAddOpen, setRegistryAddOpen] = useState(false)
   // Ref mirror of `rechecking` so recheck() can dedupe re-entrant calls
   // (auto-probe + manual click on the same id) without a stale closure.
   const recheckingRef = useRef<Set<string>>(new Set())
   // Ids already auto-probed this mount: each never-checked cluster is probed
   // at most once on load (not on every re-render or list refresh).
   const autoProbed = useRef<Set<string>>(new Set())
+
+  const clusterChoices = useMemo(() => clusters.map(c => ({ id: c.id, name: c.name })), [clusters])
+
+  // The tenant's registries: their count on the tab, their rows in the panel.
+  const loadRegistries = useCallback(async () => setRegistries(await fetchRegistries()), [])
+
+  useEffect(() => {
+    let live = true
+    void fetchRegistries().then(list => { if (live) setRegistries(list) })
+    return () => { live = false }
+  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -270,7 +292,60 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      {clusters.length === 0 ? (
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+        <Tabs
+          value={tab} onChange={(_e, v) => setTab(v)}
+          sx={{ flex: 1, minHeight: 38, '& .MuiTab-root': { minHeight: 38, py: 0.5, textTransform: 'none' } }}
+        >
+          <Tab value="clusters" label={t('kubernetes.registries.tabs.clusters', { count: clusters.length })} />
+          <Tab value="registries" label={t('kubernetes.registries.tabs.registries', { count: registries?.length ?? 0 })} />
+        </Tabs>
+        {tab === 'clusters' && clusters.length > 0 && canManage && (
+          <IconButton
+            size="small"
+            color="primary"
+            onClick={() => setImportOpen(true)}
+            title={t('kubernetes.addCluster')}
+            aria-label={t('kubernetes.addCluster')}
+          >
+            <AddIcon />
+          </IconButton>
+        )}
+        {tab === 'clusters' && clusters.length > 0 && canProvision && (
+          <IconButton
+            size="small"
+            color="primary"
+            onClick={() => setDeployOpen(true)}
+            title={t('kubernetes.provision.deployButton')}
+            aria-label={t('kubernetes.provision.deployButton')}
+          >
+            <RocketIcon />
+          </IconButton>
+        )}
+        {tab === 'registries' && canManage && !!registries?.length && (
+          <IconButton
+            size="small"
+            color="primary"
+            onClick={() => setRegistryAddOpen(true)}
+            title={t('kubernetes.registries.add')}
+            aria-label={t('kubernetes.registries.add')}
+          >
+            <AddIcon />
+          </IconButton>
+        )}
+      </Box>
+      {tab === 'registries' && (
+        <RegistriesPanel
+          registries={registries}
+          clusters={clusterChoices}
+          canManage={canManage}
+          addOpen={registryAddOpen}
+          onAdd={() => setRegistryAddOpen(true)}
+          onAddClose={() => setRegistryAddOpen(false)}
+          onChanged={() => { void loadRegistries() }}
+        />
+      )}
+      {tab === 'clusters' && (clusters.length === 0 ? (
         <Box
           sx={{
             flex: 1,
@@ -308,32 +383,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
           {/* Aggregate summary across all clusters */}
           <K8sSummaryPanel summary={kpi} />
 
-          {(canManage || canProvision) && (
-            <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mb: 1.5 }}>
-              {canManage && (
-                <IconButton
-                  size="small"
-                  color="primary"
-                  onClick={() => setImportOpen(true)}
-                  title={t('kubernetes.addCluster')}
-                  aria-label={t('kubernetes.addCluster')}
-                >
-                  <AddIcon />
-                </IconButton>
-              )}
-              {canProvision && (
-                <IconButton
-                  size="small"
-                  color="primary"
-                  onClick={() => setDeployOpen(true)}
-                  title={t('kubernetes.provision.deployButton')}
-                  aria-label={t('kubernetes.provision.deployButton')}
-                >
-                  <RocketIcon />
-                </IconButton>
-              )}
-            </Box>
-          )}
+          <Box sx={{ mb: 1.5 }} />
           <Stack spacing={1.5}>
             {clusters.map(c => {
               const e = enrichment[c.id]
@@ -354,7 +404,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
             })}
           </Stack>
         </>
-      )}
+      ))}
 
       {canManage && (
         <ImportClusterDialog

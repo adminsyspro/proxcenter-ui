@@ -16811,6 +16811,145 @@
       "path": "Weg zur neuesten",
       "pathHelp": "Eine Minor-Version pro Aktualisierung: eine Aktualisierung pro Schritt starten.",
       "recommended": "{version} (empfohlen)"
+    },
+    "registries": {
+      "tabs": {
+        "clusters": "Cluster ({count})",
+        "registries": "Registries ({count})"
+      },
+      "add": "Registry hinzufügen",
+      "empty": "Noch keine Container-Registry. Fügen Sie die Registries hinzu, aus denen Ihre Cluster Images beziehen, um sie zu durchsuchen und zu sehen, welche Workloads sie ausführen.",
+      "kinds": {
+        "generic": "OCI-Registry",
+        "harbor": "Harbor",
+        "gitlab": "GitLab",
+        "ghcr": "GitHub (GHCR)",
+        "dockerhub": "Docker Hub"
+      },
+      "actions": {
+        "check": "Verbindung prüfen",
+        "pullSecret": "Image-Pull-Secret schreiben",
+        "edit": "Bearbeiten",
+        "delete": "Entfernen"
+      },
+      "delete": {
+        "title": "Registry entfernen",
+        "confirm": "{name} aus ProxCenter entfernen? Die Zugangsdaten werden vergessen. Bereits in Cluster geschriebene Pull-Secrets bleiben bestehen."
+      },
+      "dialog": {
+        "addTitle": "Container-Registry hinzufügen",
+        "editTitle": "Registry bearbeiten",
+        "name": "Name",
+        "kind": "Typ",
+        "apiUrl": {
+          "generic": "Registry-URL",
+          "harbor": "Harbor-URL",
+          "gitlab": "GitLab-URL"
+        },
+        "registryHost": "Registry-Host",
+        "namespace": {
+          "dockerhub": "Namespace",
+          "ghcr": "Eigentümer (Benutzer oder Organisation)",
+          "gitlab": "Gruppen- oder Projektpfad"
+        },
+        "username": "Benutzer",
+        "secret": {
+          "generic": "Passwort oder Token",
+          "harbor": "Passwort oder Robot-Secret",
+          "gitlab": "Zugriffstoken",
+          "ghcr": "Persönliches Zugriffstoken",
+          "dockerhub": "Passwort oder Zugriffstoken"
+        },
+        "secretKept": "Unverändert",
+        "clearSecret": "Gespeichertes Secret löschen",
+        "ca": "CA-Zertifikat (PEM)",
+        "caKept": "Unverändert",
+        "insecure": "TLS-Prüfung überspringen",
+        "hint": {
+          "generic": "Jede Registry, die die OCI-Distribution-API über HTTPS spricht. Zum Auflisten der Repositories wird der Catalog-Endpunkt benötigt.",
+          "harbor": "Ein Robot-Konto mit Lesezugriff auf die Projekte genügt.",
+          "gitlab": "Das Token braucht read_api zum Auflisten der Repositories und read_registry für das Pull-Secret. Ein selbst gehostetes GitLab stellt seine Registry meist unter einem eigenen Host bereit.",
+          "ghcr": "Das Token braucht read:packages. Der Benutzer ist das GitHub-Konto, dem das Token gehört.",
+          "dockerhub": "Ohne Zugangsdaten werden die öffentlichen Repositories des Namespace aufgelistet (die ersten 100). Das Pull-Secret braucht einen Benutzer und ein Zugriffstoken."
+        },
+        "cancel": "Abbrechen",
+        "save": "Speichern"
+      },
+      "errors": {
+        "invalid_name": "Geben Sie der Registry einen Namen mit höchstens 64 Zeichen.",
+        "invalid_kind": "Wählen Sie einen Registry-Typ.",
+        "invalid_url": "Die URL muss mit https:// beginnen und darf keine Zugangsdaten enthalten.",
+        "invalid_host": "Der Registry-Host ist ungültig (Host oder Host:Port).",
+        "invalid_namespace": "Der Namespace ist ungültig.",
+        "secret_required": "Diese Registry benötigt ein Token.",
+        "invalid_ca": "Das CA-Zertifikat muss im PEM-Format vorliegen.",
+        "invalid_credentials": "Benutzer oder Secret ist zu lang.",
+        "name_taken": "Eine Registry mit diesem Namen existiert bereits.",
+        "blocked": "Diese Adresse ist nicht erlaubt (Loopback, Link-Local oder Metadaten).",
+        "unreachable": "Die Registry ist nicht erreichbar.",
+        "timeout": "Die Registry hat nicht rechtzeitig geantwortet.",
+        "tls": "Dem Zertifikat der Registry wird nicht vertraut. Fügen Sie ihre CA hinzu oder überspringen Sie die Prüfung.",
+        "auth_failed": "Die Registry hat die Zugangsdaten abgelehnt.",
+        "not_found": "In der Registry nicht gefunden. Prüfen Sie den Namespace.",
+        "too_large": "Die Antwort der Registry war zu groß.",
+        "bad_response": "Die Registry hat unerwartet geantwortet.",
+        "no_credentials": "Diese Registry hat keinen Benutzer und kein Secret für ein Pull-Secret.",
+        "conflict": "Ein Secret mit diesem Namen existiert und wurde nicht von ProxCenter geschrieben.",
+        "forbidden": "Die Zugangsdaten des Clusters erlauben dies nicht.",
+        "config": "Die Verbindung zum Cluster ist nicht nutzbar.",
+        "invalid_service_account": "Der Name des Service-Accounts ist ungültig.",
+        "generic": "Der Vorgang ist fehlgeschlagen."
+      },
+      "repos": {
+        "search": "Repositories durchsuchen",
+        "count": "{count, plural, =0 {Kein Repository} one {# Repository} other {# Repositories}}",
+        "truncated": "(nur die ersten)",
+        "usageRead": "Cluster vor {ago} gelesen",
+        "refreshUsage": "Cluster erneut lesen",
+        "clustersFailed": "Workloads konnten nicht gelesen werden von: {clusters}.",
+        "clustersPartial": "Einige Cluster haben mehr Workloads als gelesen werden (500 pro Art): Verwendungen können fehlen.",
+        "noMatch": "Kein Repository passt.",
+        "empty": "Diese Registry hat kein Repository.",
+        "repository": "Repository",
+        "tags": "Tags",
+        "updated": "Aktualisiert",
+        "usedBy": "Verwendet von",
+        "usedByCount": "{workloads, plural, one {# Workload} other {# Workloads}} in {clusters, plural, one {# Cluster} other {# Clustern}}",
+        "noTags": "Kein Tag.",
+        "tagsTruncated": "Die ersten {count} Tags werden angezeigt.",
+        "tagInUse": "Von einem Workload ausgeführt",
+        "unused": "Kein Workload der registrierten Cluster führt dieses Image aus."
+      },
+      "uses": {
+        "cluster": "Cluster",
+        "namespace": "Namespace",
+        "workload": "Workload",
+        "container": "Container",
+        "image": "Tag",
+        "kinds": {
+          "deployment": "Deployment",
+          "statefulset": "StatefulSet",
+          "daemonset": "DaemonSet",
+          "cronjob": "CronJob",
+          "job": "Job"
+        }
+      },
+      "pullSecret": {
+        "title": "Pull-Secret für {registry}",
+        "cluster": "Cluster",
+        "namespace": "Namespace",
+        "name": "Name des Secrets",
+        "serviceAccount": "Service-Account",
+        "serviceAccountNone": "Keiner",
+        "confirm": "Schreibt das Secret {name} in den Namespace {namespace} von {cluster}.",
+        "confirmWithAccount": "Schreibt das Secret {name} in den Namespace {namespace} von {cluster} und fügt es dem Service-Account {account} hinzu, damit dessen Pods damit Images beziehen.",
+        "created": "Secret {name} in {namespace} geschrieben.",
+        "replaced": "Secret {name} in {namespace} aktualisiert.",
+        "accountUpdated": "Dem Service-Account {account} hinzugefügt.",
+        "close": "Schließen",
+        "cancel": "Abbrechen",
+        "write": "Secret schreiben"
+      }
     }
   }
 }

@@ -2208,3 +2208,42 @@ model KubernetesClusterNode {
   @@unique([clusterId, nodeName])
   @@map("kubernetes_cluster_nodes")
 }
+
+enum ContainerRegistryKind {
+  generic
+  harbor
+  gitlab
+  ghcr
+  dockerhub
+}
+
+/// An OCI registry the tenant's clusters pull from. The secret (password,
+/// token) is encrypted and never served back.
+model ContainerRegistry {
+  id                    String   @id @default(cuid())
+  tenantId              String   @map("tenant_id")
+  name                  String
+  kind                  ContainerRegistryKind
+  /// Where the listing API answers (the registry itself, Harbor, GitLab, the
+  /// GitHub API or hub.docker.com).
+  apiUrl                String   @map("api_url")
+  /// Host of the image references and of the pull secret (ghcr.io, docker.io,
+  /// registry.gitlab.com, harbor.example.com:8443).
+  registryHost          String   @map("registry_host")
+  /// Docker Hub namespace, GHCR owner, GitLab group or project path.
+  namespace             String?
+  username              String?
+  secretEnc             String?  @map("secret_enc")
+  caDataPem             String?  @map("ca_data_pem")
+  insecureSkipTlsVerify Boolean  @default(false) @map("insecure_skip_tls_verify")
+  lastCheckAt           DateTime? @map("last_check_at")
+  lastCheckOk           Boolean?  @map("last_check_ok")
+  lastCheckError        String?   @map("last_check_error")
+  createdBy             String?  @map("created_by")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("container_registries")
+}

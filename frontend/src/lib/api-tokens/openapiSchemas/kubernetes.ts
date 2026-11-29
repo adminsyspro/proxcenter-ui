@@ -66,7 +66,56 @@ const LAYOUT = {
   },
 }
 
+const REGISTRY = {
+  type: "object",
+  description: "A container registry, never with its secret",
+  properties: {
+    id: { type: "string" },
+    name: { type: "string" },
+    kind: { type: "string", enum: ["generic", "harbor", "gitlab", "ghcr", "dockerhub"] },
+    apiUrl: { type: "string", description: "Where the listing API answers" },
+    registryHost: { type: "string", description: "Host of the image references and of the pull secrets" },
+    namespace: { type: ["string", "null"], description: "Docker Hub namespace, GHCR owner, GitLab group or project path" },
+    username: { type: ["string", "null"] },
+    hasSecret: { type: "boolean" },
+    hasCa: { type: "boolean" },
+    insecureSkipTlsVerify: { type: "boolean" },
+    lastCheckAt: { type: ["string", "null"], format: "date-time" },
+    lastCheckOk: { type: ["boolean", "null"] },
+    lastCheckError: { type: ["string", "null"], description: "unreachable, timeout, tls, auth_failed, not_found, blocked, too_large, bad_response" },
+    createdAt: { type: "string", format: "date-time" },
+  },
+}
+
 export const K8S_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
+  K8sRegistryRequest: {
+    type: "object",
+    required: ["name", "kind"],
+    description: "dockerhub and ghcr have fixed endpoints and need `namespace` (GHCR also a token in `secret`); gitlab needs `apiUrl`, `registryHost` and `namespace`; generic and harbor need `apiUrl` (HTTPS).",
+    properties: {
+      name: { type: "string", maxLength: 64 },
+      kind: { type: "string", enum: ["generic", "harbor", "gitlab", "ghcr", "dockerhub"] },
+      apiUrl: { type: "string", description: "https://..." },
+      registryHost: { type: "string", description: "gitlab only: the registry host (registry.gitlab.com)" },
+      namespace: { type: "string" },
+      username: { type: "string" },
+      secret: { type: "string", description: "Password or token; on a change, empty keeps the stored one" },
+      clearSecret: { type: "boolean", description: "On a change: remove the stored secret" },
+      caDataPem: { type: "string", description: "PEM of the CA that signed the registry's certificate (generic, harbor, gitlab)" },
+      keepCa: { type: "boolean", description: "On a change without `caDataPem`: keep the stored CA instead of removing it" },
+      insecureSkipTlsVerify: { type: "boolean", default: false },
+    },
+  },
+  K8sPullSecretRequest: {
+    type: "object",
+    required: ["registryId", "namespace", "name"],
+    properties: {
+      registryId: { type: "string" },
+      namespace: { type: "string" },
+      name: { type: "string", description: "Name of the secret" },
+      serviceAccount: { type: "string", description: "Service account of the namespace to add the secret to (default for example)" },
+    },
+  },
   K8sClusterActionRequest: {
     type: "object",
     required: ["action", "kind", "namespace", "name"],
@@ -251,6 +300,72 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
         items: { type: "object", properties: { level: { type: "string" }, message: { type: "string" }, createdAt: { type: "string", format: "date-time" } } },
       },
     },
+  },
+  K8sRegistryListResponse: { type: "object", properties: { registries: { type: "array", items: REGISTRY } } },
+  K8sRegistryResponse: { type: "object", properties: { registry: REGISTRY } },
+  K8sRegistryRepositoriesResponse: {
+    type: "object",
+    properties: {
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string", description: "Path on the registry host, as image references name it" },
+            ref: { type: "string", description: "What GET .../tags takes" },
+            tagCount: { type: "integer" },
+            updatedAt: { type: "string", format: "date-time" },
+          },
+        },
+      },
+      truncated: { type: "boolean" },
+    },
+  },
+  K8sRegistryTagsResponse: {
+    type: "object",
+    properties: {
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { name: { type: "string" }, digest: { type: "string" }, size: { type: "integer" }, updatedAt: { type: "string", format: "date-time" } },
+        },
+      },
+      truncated: { type: "boolean" },
+    },
+  },
+  K8sRegistryUsageResponse: {
+    type: "object",
+    properties: {
+      uses: {
+        type: "object",
+        description: "By repository path",
+        additionalProperties: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              clusterId: { type: "string" }, clusterName: { type: "string" },
+              kind: { type: "string", enum: ["deployment", "statefulset", "daemonset", "cronjob", "job"] },
+              namespace: { type: "string" }, name: { type: "string" }, container: { type: "string" },
+              image: { type: "string" }, tag: { type: "string" }, digest: { type: "string" },
+            },
+          },
+        },
+      },
+      clusters: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { clusterId: { type: "string" }, clusterName: { type: "string" }, ok: { type: "boolean" }, truncated: { type: "boolean" }, error: { type: "string" } },
+        },
+      },
+      readAt: { type: "string", format: "date-time" },
+    },
+  },
+  K8sPullSecretResponse: {
+    type: "object",
+    properties: { created: { type: "boolean" }, serviceAccountUpdated: { type: "boolean" } },
   },
   K8sRegisterResponse: {
     type: "object",

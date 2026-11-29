@@ -83,6 +83,7 @@ const EXPECTED_WRITE_IDS: Record<string, string[]> = {
   kubernetes: [
     'k8s-cluster-action', 'k8s-node-cordon', 'k8s-node-drain', 'k8s-cluster-delete',
     'k8s-cluster-workers', 'k8s-cluster-upgrade', 'k8s-provision-create', 'k8s-provision-register',
+    'k8s-cluster-pull-secret', 'k8s-registry-create', 'k8s-registry-update', 'k8s-registry-delete', 'k8s-registry-check',
   ],
 }
 

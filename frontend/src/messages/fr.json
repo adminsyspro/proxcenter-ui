@@ -17241,6 +17241,145 @@
       "path": "Chemin vers la plus récente",
       "pathHelp": "Une version mineure par mise à jour : lancez une mise à jour par étape.",
       "recommended": "{version} (recommandée)"
+    },
+    "registries": {
+      "tabs": {
+        "clusters": "Clusters ({count})",
+        "registries": "Registres ({count})"
+      },
+      "add": "Ajouter un registre",
+      "empty": "Aucun registre de conteneurs. Ajoutez les registres d'où vos clusters tirent leurs images pour les parcourir et voir quelles charges les exécutent.",
+      "kinds": {
+        "generic": "Registre OCI",
+        "harbor": "Harbor",
+        "gitlab": "GitLab",
+        "ghcr": "GitHub (GHCR)",
+        "dockerhub": "Docker Hub"
+      },
+      "actions": {
+        "check": "Tester la connexion",
+        "pullSecret": "Écrire un secret de tirage d'images",
+        "edit": "Modifier",
+        "delete": "Retirer"
+      },
+      "delete": {
+        "title": "Retirer le registre",
+        "confirm": "Retirer {name} de ProxCenter ? Ses identifiants sont oubliés. Les secrets de tirage déjà écrits dans les clusters restent."
+      },
+      "dialog": {
+        "addTitle": "Ajouter un registre de conteneurs",
+        "editTitle": "Modifier le registre",
+        "name": "Nom",
+        "kind": "Type",
+        "apiUrl": {
+          "generic": "URL du registre",
+          "harbor": "URL de Harbor",
+          "gitlab": "URL de GitLab"
+        },
+        "registryHost": "Hôte du registre",
+        "namespace": {
+          "dockerhub": "Espace de noms",
+          "ghcr": "Propriétaire (utilisateur ou organisation)",
+          "gitlab": "Chemin du groupe ou du projet"
+        },
+        "username": "Utilisateur",
+        "secret": {
+          "generic": "Mot de passe ou jeton",
+          "harbor": "Mot de passe ou secret du robot",
+          "gitlab": "Jeton d'accès",
+          "ghcr": "Jeton d'accès personnel",
+          "dockerhub": "Mot de passe ou jeton d'accès"
+        },
+        "secretKept": "Inchangé",
+        "clearSecret": "Supprimer le secret enregistré",
+        "ca": "Certificat de l'AC (PEM)",
+        "caKept": "Inchangé",
+        "insecure": "Ne pas vérifier TLS",
+        "hint": {
+          "generic": "Tout registre qui parle l'API de distribution OCI en HTTPS. Lister ses dépôts demande le point d'accès catalog.",
+          "harbor": "Un compte robot avec un accès en lecture aux projets suffit.",
+          "gitlab": "Le jeton doit avoir read_api pour lister les dépôts et read_registry pour le secret de tirage. Un GitLab auto-hébergé sert en général son registre sur un hôte à part.",
+          "ghcr": "Le jeton doit avoir read:packages. L'utilisateur est le compte GitHub auquel le jeton appartient.",
+          "dockerhub": "Sans identifiants, les dépôts publics de l'espace de noms sont listés (les 100 premiers). Le secret de tirage demande un utilisateur et un jeton d'accès."
+        },
+        "cancel": "Annuler",
+        "save": "Enregistrer"
+      },
+      "errors": {
+        "invalid_name": "Donnez au registre un nom de 64 caractères au plus.",
+        "invalid_kind": "Choisissez un type de registre.",
+        "invalid_url": "L'URL doit commencer par https:// et ne porter aucun identifiant.",
+        "invalid_host": "L'hôte du registre n'est pas valide (hôte ou hôte:port).",
+        "invalid_namespace": "L'espace de noms n'est pas valide.",
+        "secret_required": "Ce registre demande un jeton.",
+        "invalid_ca": "Le certificat de l'AC doit être au format PEM.",
+        "invalid_credentials": "L'utilisateur ou le secret est trop long.",
+        "name_taken": "Un registre de ce nom existe déjà.",
+        "blocked": "Cette adresse n'est pas autorisée (boucle locale, lien local ou métadonnées).",
+        "unreachable": "Le registre est injoignable.",
+        "timeout": "Le registre n'a pas répondu à temps.",
+        "tls": "Le certificat du registre n'est pas reconnu. Ajoutez son AC ou désactivez la vérification.",
+        "auth_failed": "Le registre a refusé les identifiants.",
+        "not_found": "Introuvable sur le registre. Vérifiez l'espace de noms.",
+        "too_large": "La réponse du registre est trop volumineuse.",
+        "bad_response": "Le registre a donné une réponse inattendue.",
+        "no_credentials": "Ce registre n'a ni utilisateur ni secret à mettre dans un secret de tirage.",
+        "conflict": "Un secret de ce nom existe et n'a pas été écrit par ProxCenter.",
+        "forbidden": "Les identifiants du cluster ne le permettent pas.",
+        "config": "La connexion au cluster n'est pas utilisable.",
+        "invalid_service_account": "Le nom du compte de service n'est pas valide.",
+        "generic": "L'opération a échoué."
+      },
+      "repos": {
+        "search": "Rechercher un dépôt",
+        "count": "{count, plural, =0 {Aucun dépôt} one {# dépôt} other {# dépôts}}",
+        "truncated": "(les premiers seulement)",
+        "usageRead": "Clusters lus il y a {ago}",
+        "refreshUsage": "Relire les clusters",
+        "clustersFailed": "Impossible de lire les charges de : {clusters}.",
+        "clustersPartial": "Certains clusters ont plus de charges que la lecture n'en prend (500 par type) : des utilisations peuvent manquer.",
+        "noMatch": "Aucun dépôt ne correspond.",
+        "empty": "Ce registre n'a aucun dépôt.",
+        "repository": "Dépôt",
+        "tags": "Tags",
+        "updated": "Mis à jour",
+        "usedBy": "Utilisé par",
+        "usedByCount": "{workloads, plural, one {# charge} other {# charges}} sur {clusters, plural, one {# cluster} other {# clusters}}",
+        "noTags": "Aucun tag.",
+        "tagsTruncated": "Les {count} premiers tags sont affichés.",
+        "tagInUse": "Exécuté par une charge",
+        "unused": "Aucune charge des clusters enregistrés n'exécute cette image."
+      },
+      "uses": {
+        "cluster": "Cluster",
+        "namespace": "Namespace",
+        "workload": "Charge",
+        "container": "Conteneur",
+        "image": "Tag",
+        "kinds": {
+          "deployment": "Deployment",
+          "statefulset": "StatefulSet",
+          "daemonset": "DaemonSet",
+          "cronjob": "CronJob",
+          "job": "Job"
+        }
+      },
+      "pullSecret": {
+        "title": "Secret de tirage pour {registry}",
+        "cluster": "Cluster",
+        "namespace": "Namespace",
+        "name": "Nom du secret",
+        "serviceAccount": "Compte de service",
+        "serviceAccountNone": "Aucun",
+        "confirm": "Écrit le secret {name} dans le namespace {namespace} de {cluster}.",
+        "confirmWithAccount": "Écrit le secret {name} dans le namespace {namespace} de {cluster} et l'ajoute au compte de service {account}, pour que ses pods tirent leurs images avec.",
+        "created": "Secret {name} écrit dans {namespace}.",
+        "replaced": "Secret {name} de {namespace} mis à jour.",
+        "accountUpdated": "Ajouté au compte de service {account}.",
+        "close": "Fermer",
+        "cancel": "Annuler",
+        "write": "Écrire le secret"
+      }
     }
   }
 }

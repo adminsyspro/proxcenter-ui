@@ -73,3 +73,21 @@ describe('kubernetes i18n parity', () => {
     }
   }
 })
+
+/** Every leaf of a subtree, as dotted paths. */
+function leaves(obj: any, prefix: string): string[] {
+  return Object.entries(obj ?? {}).flatMap(([k, v]) => (v && typeof v === 'object' ? leaves(v, `${prefix}.${k}`) : [`${prefix}.${k}`]))
+}
+
+describe('kubernetes registries i18n parity', () => {
+  const keys = leaves((en as any).kubernetes.registries, 'kubernetes.registries')
+  it('has the registry messages', () => {
+    expect(keys.length).toBeGreaterThan(100)
+  })
+  for (const [name, messages] of [['fr', fr], ['de', de], ['zh-CN', zh], ['es', es], ['ko', ko]] as const) {
+    it(`${name} has every registry message, without em-dash`, () => {
+      expect(leaves((messages as any).kubernetes.registries, 'kubernetes.registries').sort()).toEqual([...keys].sort())
+      for (const key of keys) expect(get(messages, key)).not.toContain(String.fromCharCode(0x2014))
+    })
+  }
+})

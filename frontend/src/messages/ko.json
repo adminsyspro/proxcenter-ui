@@ -17227,6 +17227,145 @@
       "path": "최신까지의 경로",
       "pathHelp": "업그레이드마다 마이너 버전 하나씩: 단계마다 업그레이드를 한 번 실행하세요.",
       "recommended": "{version} (권장)"
+    },
+    "registries": {
+      "tabs": {
+        "clusters": "클러스터 ({count})",
+        "registries": "레지스트리 ({count})"
+      },
+      "add": "레지스트리 추가",
+      "empty": "아직 컨테이너 레지스트리가 없습니다. 클러스터가 이미지를 가져오는 레지스트리를 추가하면 이미지를 살펴보고 어떤 워크로드가 실행하는지 확인할 수 있습니다.",
+      "kinds": {
+        "generic": "OCI 레지스트리",
+        "harbor": "Harbor",
+        "gitlab": "GitLab",
+        "ghcr": "GitHub (GHCR)",
+        "dockerhub": "Docker Hub"
+      },
+      "actions": {
+        "check": "연결 테스트",
+        "pullSecret": "이미지 풀 시크릿 쓰기",
+        "edit": "편집",
+        "delete": "제거"
+      },
+      "delete": {
+        "title": "레지스트리 제거",
+        "confirm": "ProxCenter에서 {name}을(를) 제거하시겠습니까? 자격 증명은 삭제됩니다. 클러스터에 이미 쓴 풀 시크릿은 유지됩니다."
+      },
+      "dialog": {
+        "addTitle": "컨테이너 레지스트리 추가",
+        "editTitle": "레지스트리 편집",
+        "name": "이름",
+        "kind": "유형",
+        "apiUrl": {
+          "generic": "레지스트리 URL",
+          "harbor": "Harbor URL",
+          "gitlab": "GitLab URL"
+        },
+        "registryHost": "레지스트리 호스트",
+        "namespace": {
+          "dockerhub": "네임스페이스",
+          "ghcr": "소유자(사용자 또는 조직)",
+          "gitlab": "그룹 또는 프로젝트 경로"
+        },
+        "username": "사용자",
+        "secret": {
+          "generic": "비밀번호 또는 토큰",
+          "harbor": "비밀번호 또는 로봇 시크릿",
+          "gitlab": "액세스 토큰",
+          "ghcr": "개인 액세스 토큰",
+          "dockerhub": "비밀번호 또는 액세스 토큰"
+        },
+        "secretKept": "변경 없음",
+        "clearSecret": "저장된 시크릿 삭제",
+        "ca": "CA 인증서(PEM)",
+        "caKept": "변경 없음",
+        "insecure": "TLS 검증 건너뛰기",
+        "hint": {
+          "generic": "HTTPS로 OCI 배포 API를 제공하는 모든 레지스트리입니다. 저장소 목록을 보려면 catalog 엔드포인트가 필요합니다.",
+          "harbor": "프로젝트 읽기 권한이 있는 로봇 계정이면 충분합니다.",
+          "gitlab": "토큰에는 저장소 목록용 read_api와 풀 시크릿용 read_registry가 필요합니다. 자체 호스팅 GitLab은 보통 별도 호스트에서 레지스트리를 제공합니다.",
+          "ghcr": "토큰에는 read:packages가 필요합니다. 사용자는 토큰이 속한 GitHub 계정입니다.",
+          "dockerhub": "자격 증명이 없으면 네임스페이스의 공개 저장소(처음 100개)가 표시됩니다. 풀 시크릿에는 사용자와 액세스 토큰이 필요합니다."
+        },
+        "cancel": "취소",
+        "save": "저장"
+      },
+      "errors": {
+        "invalid_name": "레지스트리 이름은 최대 64자로 지정하세요.",
+        "invalid_kind": "레지스트리 유형을 선택하세요.",
+        "invalid_url": "URL은 https://로 시작해야 하며 자격 증명을 포함할 수 없습니다.",
+        "invalid_host": "레지스트리 호스트가 올바르지 않습니다(호스트 또는 호스트:포트).",
+        "invalid_namespace": "네임스페이스가 올바르지 않습니다.",
+        "secret_required": "이 레지스트리에는 토큰이 필요합니다.",
+        "invalid_ca": "CA 인증서는 PEM 형식이어야 합니다.",
+        "invalid_credentials": "사용자 또는 시크릿이 너무 깁니다.",
+        "name_taken": "같은 이름의 레지스트리가 이미 있습니다.",
+        "blocked": "허용되지 않는 주소입니다(루프백, 링크 로컬 또는 메타데이터).",
+        "unreachable": "레지스트리에 연결할 수 없습니다.",
+        "timeout": "레지스트리가 제때 응답하지 않았습니다.",
+        "tls": "레지스트리 인증서를 신뢰할 수 없습니다. CA를 추가하거나 검증을 건너뛰세요.",
+        "auth_failed": "레지스트리가 자격 증명을 거부했습니다.",
+        "not_found": "레지스트리에서 찾을 수 없습니다. 네임스페이스를 확인하세요.",
+        "too_large": "레지스트리 응답이 너무 큽니다.",
+        "bad_response": "레지스트리가 예상치 못한 응답을 보냈습니다.",
+        "no_credentials": "이 레지스트리에는 풀 시크릿에 넣을 사용자와 시크릿이 없습니다.",
+        "conflict": "같은 이름의 시크릿이 있으며 ProxCenter가 쓴 것이 아닙니다.",
+        "forbidden": "클러스터 자격 증명으로는 허용되지 않습니다.",
+        "config": "클러스터 연결을 사용할 수 없습니다.",
+        "invalid_service_account": "서비스 계정 이름이 올바르지 않습니다.",
+        "generic": "작업에 실패했습니다."
+      },
+      "repos": {
+        "search": "저장소 검색",
+        "count": "{count, plural, =0 {저장소 없음} other {저장소 #개}}",
+        "truncated": "(처음 일부만)",
+        "usageRead": "{ago} 전에 클러스터를 읽음",
+        "refreshUsage": "클러스터 다시 읽기",
+        "clustersFailed": "다음 클러스터의 워크로드를 읽을 수 없습니다: {clusters}.",
+        "clustersPartial": "일부 클러스터는 읽는 한도(종류별 500개)보다 워크로드가 많아 사용 정보가 누락될 수 있습니다.",
+        "noMatch": "일치하는 저장소가 없습니다.",
+        "empty": "이 레지스트리에는 저장소가 없습니다.",
+        "repository": "저장소",
+        "tags": "태그",
+        "updated": "업데이트",
+        "usedBy": "사용처",
+        "usedByCount": "클러스터 {clusters, plural, other {#개}}의 워크로드 {workloads, plural, other {#개}}",
+        "noTags": "태그가 없습니다.",
+        "tagsTruncated": "처음 {count}개의 태그만 표시됩니다.",
+        "tagInUse": "워크로드가 실행 중",
+        "unused": "등록된 클러스터에서 이 이미지를 실행하는 워크로드가 없습니다."
+      },
+      "uses": {
+        "cluster": "클러스터",
+        "namespace": "네임스페이스",
+        "workload": "워크로드",
+        "container": "컨테이너",
+        "image": "태그",
+        "kinds": {
+          "deployment": "Deployment",
+          "statefulset": "StatefulSet",
+          "daemonset": "DaemonSet",
+          "cronjob": "CronJob",
+          "job": "Job"
+        }
+      },
+      "pullSecret": {
+        "title": "{registry}의 이미지 풀 시크릿",
+        "cluster": "클러스터",
+        "namespace": "네임스페이스",
+        "name": "시크릿 이름",
+        "serviceAccount": "서비스 계정",
+        "serviceAccountNone": "없음",
+        "confirm": "{cluster}의 네임스페이스 {namespace}에 시크릿 {name}을(를) 씁니다.",
+        "confirmWithAccount": "{cluster}의 네임스페이스 {namespace}에 시크릿 {name}을(를) 쓰고 서비스 계정 {account}에 추가하여 해당 Pod가 이 시크릿으로 이미지를 가져오게 합니다.",
+        "created": "{namespace}에 시크릿 {name}을(를) 썼습니다.",
+        "replaced": "{namespace}의 시크릿 {name}을(를) 업데이트했습니다.",
+        "accountUpdated": "서비스 계정 {account}에 추가했습니다.",
+        "close": "닫기",
+        "cancel": "취소",
+        "write": "시크릿 쓰기"
+      }
     }
   }
 }

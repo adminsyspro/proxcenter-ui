@@ -61,7 +61,7 @@ export async function invalidateClient(clusterId: string): Promise<void> {
 
 type Base = { clusterId: string; credentialVersion: number; cred: SanitizedCredential }
 
-function credToInput(a: Base): BuildKubeClientInput {
+export function credToInput(a: Base): BuildKubeClientInput {
   return {
     clusterId: a.clusterId,
     credentialVersion: a.credentialVersion,

@@ -17227,6 +17227,145 @@
       "path": "升级到最新的路径",
       "pathHelp": "每次升级只能跨一个次版本：每一步执行一次升级。",
       "recommended": "{version}（推荐）"
+    },
+    "registries": {
+      "tabs": {
+        "clusters": "集群 ({count})",
+        "registries": "镜像仓库 ({count})"
+      },
+      "add": "添加镜像仓库",
+      "empty": "尚无容器镜像仓库。添加集群拉取镜像的仓库，即可浏览其镜像并查看哪些工作负载在运行它们。",
+      "kinds": {
+        "generic": "OCI 镜像仓库",
+        "harbor": "Harbor",
+        "gitlab": "GitLab",
+        "ghcr": "GitHub (GHCR)",
+        "dockerhub": "Docker Hub"
+      },
+      "actions": {
+        "check": "测试连接",
+        "pullSecret": "写入镜像拉取密钥",
+        "edit": "编辑",
+        "delete": "移除"
+      },
+      "delete": {
+        "title": "移除镜像仓库",
+        "confirm": "从 ProxCenter 中移除 {name}？其凭据将被删除。已写入集群的拉取密钥会保留。"
+      },
+      "dialog": {
+        "addTitle": "添加容器镜像仓库",
+        "editTitle": "编辑镜像仓库",
+        "name": "名称",
+        "kind": "类型",
+        "apiUrl": {
+          "generic": "镜像仓库 URL",
+          "harbor": "Harbor URL",
+          "gitlab": "GitLab URL"
+        },
+        "registryHost": "镜像仓库主机",
+        "namespace": {
+          "dockerhub": "命名空间",
+          "ghcr": "所有者（用户或组织）",
+          "gitlab": "群组或项目路径"
+        },
+        "username": "用户",
+        "secret": {
+          "generic": "密码或令牌",
+          "harbor": "密码或机器人账户密钥",
+          "gitlab": "访问令牌",
+          "ghcr": "个人访问令牌",
+          "dockerhub": "密码或访问令牌"
+        },
+        "secretKept": "保持不变",
+        "clearSecret": "删除已保存的密钥",
+        "ca": "CA 证书 (PEM)",
+        "caKept": "保持不变",
+        "insecure": "跳过 TLS 验证",
+        "hint": {
+          "generic": "任何通过 HTTPS 提供 OCI 分发 API 的镜像仓库。列出仓库需要 catalog 端点。",
+          "harbor": "具有项目读取权限的机器人账户即可。",
+          "gitlab": "令牌需要 read_api 来列出仓库，需要 read_registry 用于拉取密钥。自托管的 GitLab 通常在单独的主机上提供镜像仓库。",
+          "ghcr": "令牌需要 read:packages。用户是令牌所属的 GitHub 账户。",
+          "dockerhub": "无凭据时，列出该命名空间的公开仓库（前 100 个）。拉取密钥需要用户和访问令牌。"
+        },
+        "cancel": "取消",
+        "save": "保存"
+      },
+      "errors": {
+        "invalid_name": "请为镜像仓库指定不超过 64 个字符的名称。",
+        "invalid_kind": "请选择镜像仓库类型。",
+        "invalid_url": "URL 必须以 https:// 开头，且不能包含凭据。",
+        "invalid_host": "镜像仓库主机无效（主机或主机:端口）。",
+        "invalid_namespace": "命名空间无效。",
+        "secret_required": "此镜像仓库需要令牌。",
+        "invalid_ca": "CA 证书必须为 PEM 格式。",
+        "invalid_credentials": "用户或密钥过长。",
+        "name_taken": "已存在同名镜像仓库。",
+        "blocked": "不允许此地址（回环、链路本地或元数据地址）。",
+        "unreachable": "无法连接镜像仓库。",
+        "timeout": "镜像仓库未及时响应。",
+        "tls": "镜像仓库证书不受信任。请添加其 CA 或跳过验证。",
+        "auth_failed": "镜像仓库拒绝了凭据。",
+        "not_found": "在镜像仓库中未找到。请检查命名空间。",
+        "too_large": "镜像仓库的响应过大。",
+        "bad_response": "镜像仓库返回了意外的响应。",
+        "no_credentials": "此镜像仓库没有可写入拉取密钥的用户和密钥。",
+        "conflict": "已存在同名密钥，且不是由 ProxCenter 写入的。",
+        "forbidden": "集群凭据不允许此操作。",
+        "config": "集群连接不可用。",
+        "invalid_service_account": "服务账户名称无效。",
+        "generic": "操作失败。"
+      },
+      "repos": {
+        "search": "搜索仓库",
+        "count": "{count, plural, =0 {无仓库} other {# 个仓库}}",
+        "truncated": "（仅前若干个）",
+        "usageRead": "{ago} 前读取集群",
+        "refreshUsage": "重新读取集群",
+        "clustersFailed": "无法读取以下集群的工作负载：{clusters}。",
+        "clustersPartial": "部分集群的工作负载超过读取上限（每种 500 个）：可能缺少部分使用情况。",
+        "noMatch": "没有匹配的仓库。",
+        "empty": "此镜像仓库没有仓库。",
+        "repository": "仓库",
+        "tags": "标签",
+        "updated": "更新时间",
+        "usedBy": "使用者",
+        "usedByCount": "{clusters, plural, other {# 个集群}}上的{workloads, plural, other {# 个工作负载}}",
+        "noTags": "无标签。",
+        "tagsTruncated": "显示前 {count} 个标签。",
+        "tagInUse": "有工作负载在运行",
+        "unused": "已注册集群中没有工作负载运行此镜像。"
+      },
+      "uses": {
+        "cluster": "集群",
+        "namespace": "命名空间",
+        "workload": "工作负载",
+        "container": "容器",
+        "image": "标签",
+        "kinds": {
+          "deployment": "Deployment",
+          "statefulset": "StatefulSet",
+          "daemonset": "DaemonSet",
+          "cronjob": "CronJob",
+          "job": "Job"
+        }
+      },
+      "pullSecret": {
+        "title": "{registry} 的镜像拉取密钥",
+        "cluster": "集群",
+        "namespace": "命名空间",
+        "name": "密钥名称",
+        "serviceAccount": "服务账户",
+        "serviceAccountNone": "无",
+        "confirm": "将密钥 {name} 写入 {cluster} 的命名空间 {namespace}。",
+        "confirmWithAccount": "将密钥 {name} 写入 {cluster} 的命名空间 {namespace}，并添加到服务账户 {account}，使其 Pod 使用它拉取镜像。",
+        "created": "密钥 {name} 已写入 {namespace}。",
+        "replaced": "{namespace} 中的密钥 {name} 已更新。",
+        "accountUpdated": "已添加到服务账户 {account}。",
+        "close": "关闭",
+        "cancel": "取消",
+        "write": "写入密钥"
+      }
     }
   }
 }

@@ -17240,6 +17240,145 @@
       "path": "Path to the newest",
       "pathHelp": "One minor version per upgrade: run one upgrade per step.",
       "recommended": "{version} (recommended)"
+    },
+    "registries": {
+      "tabs": {
+        "clusters": "Clusters ({count})",
+        "registries": "Registries ({count})"
+      },
+      "add": "Add registry",
+      "empty": "No container registry yet. Add the registries your clusters pull from to browse their images and see which workloads run them.",
+      "kinds": {
+        "generic": "OCI registry",
+        "harbor": "Harbor",
+        "gitlab": "GitLab",
+        "ghcr": "GitHub (GHCR)",
+        "dockerhub": "Docker Hub"
+      },
+      "actions": {
+        "check": "Check the connection",
+        "pullSecret": "Write an image pull secret",
+        "edit": "Edit",
+        "delete": "Remove"
+      },
+      "delete": {
+        "title": "Remove the registry",
+        "confirm": "Remove {name} from ProxCenter? Its credentials are forgotten. Pull secrets already written into clusters stay."
+      },
+      "dialog": {
+        "addTitle": "Add a container registry",
+        "editTitle": "Edit the registry",
+        "name": "Name",
+        "kind": "Type",
+        "apiUrl": {
+          "generic": "Registry URL",
+          "harbor": "Harbor URL",
+          "gitlab": "GitLab URL"
+        },
+        "registryHost": "Registry host",
+        "namespace": {
+          "dockerhub": "Namespace",
+          "ghcr": "Owner (user or organisation)",
+          "gitlab": "Group or project path"
+        },
+        "username": "User",
+        "secret": {
+          "generic": "Password or token",
+          "harbor": "Password or robot secret",
+          "gitlab": "Access token",
+          "ghcr": "Personal access token",
+          "dockerhub": "Password or access token"
+        },
+        "secretKept": "Unchanged",
+        "clearSecret": "Remove the stored secret",
+        "ca": "CA certificate (PEM)",
+        "caKept": "Unchanged",
+        "insecure": "Skip TLS verification",
+        "hint": {
+          "generic": "Any registry speaking the OCI distribution API over HTTPS. Listing its repositories needs the catalog endpoint.",
+          "harbor": "A robot account with read access to the projects is enough.",
+          "gitlab": "The token needs read_api to list the repositories and read_registry for the pull secret. Self-hosted GitLab usually serves its registry on its own host.",
+          "ghcr": "The token needs read:packages. The user is the GitHub account the token belongs to.",
+          "dockerhub": "Without credentials, public repositories of the namespace are listed (first 100). The pull secret needs a user and an access token."
+        },
+        "cancel": "Cancel",
+        "save": "Save"
+      },
+      "errors": {
+        "invalid_name": "Give the registry a name of 64 characters at most.",
+        "invalid_kind": "Choose a registry type.",
+        "invalid_url": "The URL must start with https:// and carry no credentials.",
+        "invalid_host": "The registry host is not valid (host or host:port).",
+        "invalid_namespace": "The namespace is not valid.",
+        "secret_required": "This registry needs a token.",
+        "invalid_ca": "The CA certificate must be in PEM format.",
+        "invalid_credentials": "The user or the secret is too long.",
+        "name_taken": "A registry of that name already exists.",
+        "blocked": "This address is not allowed (loopback, link-local or metadata).",
+        "unreachable": "The registry cannot be reached.",
+        "timeout": "The registry did not answer in time.",
+        "tls": "The registry certificate is not trusted. Add its CA or skip verification.",
+        "auth_failed": "The registry refused the credentials.",
+        "not_found": "Not found on the registry. Check the namespace.",
+        "too_large": "The registry answer was too large.",
+        "bad_response": "The registry gave an unexpected answer.",
+        "no_credentials": "This registry has no user and secret to put in a pull secret.",
+        "conflict": "A secret of that name exists and was not written by ProxCenter.",
+        "forbidden": "The cluster credentials do not allow this.",
+        "config": "The cluster connection is not usable.",
+        "invalid_service_account": "The service account name is not valid.",
+        "generic": "The operation failed."
+      },
+      "repos": {
+        "search": "Search repositories",
+        "count": "{count, plural, =0 {No repository} one {# repository} other {# repositories}}",
+        "truncated": "(first ones only)",
+        "usageRead": "Clusters read {ago} ago",
+        "refreshUsage": "Read the clusters again",
+        "clustersFailed": "Could not read the workloads of: {clusters}.",
+        "clustersPartial": "Some clusters have more workloads than are read (500 per kind): uses may be missing.",
+        "noMatch": "No repository matches.",
+        "empty": "This registry has no repository.",
+        "repository": "Repository",
+        "tags": "Tags",
+        "updated": "Updated",
+        "usedBy": "Used by",
+        "usedByCount": "{workloads, plural, one {# workload} other {# workloads}} on {clusters, plural, one {# cluster} other {# clusters}}",
+        "noTags": "No tag.",
+        "tagsTruncated": "First {count} tags shown.",
+        "tagInUse": "Run by a workload",
+        "unused": "No workload of the registered clusters runs this image."
+      },
+      "uses": {
+        "cluster": "Cluster",
+        "namespace": "Namespace",
+        "workload": "Workload",
+        "container": "Container",
+        "image": "Tag",
+        "kinds": {
+          "deployment": "Deployment",
+          "statefulset": "StatefulSet",
+          "daemonset": "DaemonSet",
+          "cronjob": "CronJob",
+          "job": "Job"
+        }
+      },
+      "pullSecret": {
+        "title": "Image pull secret for {registry}",
+        "cluster": "Cluster",
+        "namespace": "Namespace",
+        "name": "Secret name",
+        "serviceAccount": "Service account",
+        "serviceAccountNone": "None",
+        "confirm": "Writes the secret {name} into the namespace {namespace} of {cluster}.",
+        "confirmWithAccount": "Writes the secret {name} into the namespace {namespace} of {cluster} and adds it to the service account {account}, so its pods pull with it.",
+        "created": "Secret {name} written into {namespace}.",
+        "replaced": "Secret {name} of {namespace} updated.",
+        "accountUpdated": "Added to the service account {account}.",
+        "close": "Close",
+        "cancel": "Cancel",
+        "write": "Write the secret"
+      }
     }
   }
 }

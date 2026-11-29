@@ -6,7 +6,8 @@
 // is "fleet": a token restricted to connections cannot call them. The routes
 // resolve the tenant strictly (resolveStrictTenant) and check the Kubernetes
 // feature and their k8s.* permission themselves. No route serving a
-// kubeconfig or pod logs is listed.
+// kubeconfig or pod logs is listed. Container registries belong to the tenant
+// too; their secrets are never served.
 import type { AllowlistEntry } from "./types"
 
 const K8S_FILE = "src/app/api/v1/k8s/clusters"
@@ -34,6 +35,20 @@ function clusterEntry(entry: K8sEntry): AllowlistEntry {
 }
 
 const CLUSTER_404 = "A cluster of another tenant is 404."
+const REGISTRY_404 = "A registry of another tenant is 404."
+const REGISTRY_FILE = "src/app/api/v1/k8s/registries"
+
+/** An entry under /api/v1/k8s/registries. */
+function registryEntry({ file, ...entry }: K8sEntry): AllowlistEntry {
+  const path = file ? `/${file.replaceAll(/\[(\w+)\]/g, "{$1}")}` : ""
+  return {
+    ...entry,
+    tag: "Kubernetes",
+    perimeter: "fleet",
+    pattern: `/api/v1/k8s/registries${path}`,
+    routeFile: file ? `${REGISTRY_FILE}/${file}/route.ts` : `${REGISTRY_FILE}/route.ts`,
+  }
+}
 
 export const K8S_ENTRIES: AllowlistEntry[] = [
   k8sEntry({
@@ -159,6 +174,92 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     description: `Raises the cluster's Kubernetes version to \`version\`, one of the candidates of GET .../upgrade, in the background: the control plane first, then the workers, one node at a time. Follow it with GET .../workers (\`status\` scaling, phase upgrade). ${CLUSTER_404}`,
     requestSchemaRef: "K8sClusterUpgradeRequest",
     responseSchemaRef: "K8sAcceptedResponse",
+  }),
+  clusterEntry({
+    id: "k8s-cluster-pull-secret",
+    method: "POST",
+    file: "[id]/pull-secrets",
+    requiredScopes: ["k8s:write"],
+    summary: "Write an image pull secret",
+    description: `Writes a \`kubernetes.io/dockerconfigjson\` secret for one of the tenant's registries into a namespace of the cluster (201 created, 200 replaced when ProxCenter wrote it, 409 when a secret of that name was not written by ProxCenter), and adds it to the service account's \`imagePullSecrets\` when \`serviceAccount\` is given. The registry needs a user and a secret. ${CLUSTER_404}`,
+    requestSchemaRef: "K8sPullSecretRequest",
+    responseSchemaRef: "K8sPullSecretResponse",
+  }),
+  registryEntry({
+    id: "k8s-registries-list",
+    method: "GET",
+    file: "",
+    requiredScopes: K8S_READ_SCOPES,
+    summary: "Container registries",
+    description: "The tenant's container registries (generic OCI, Harbor, GitLab, GHCR, Docker Hub) and their last check, never their secret.",
+    responseSchemaRef: "K8sRegistryListResponse",
+  }),
+  registryEntry({
+    id: "k8s-registry-create",
+    method: "POST",
+    file: "",
+    requiredScopes: ["k8s:write"],
+    summary: "Add a container registry",
+    description: "Saves the registry with its secret encrypted, then checks it with its credentials; the answer carries the check. A name already used by the tenant is 409.",
+    requestSchemaRef: "K8sRegistryRequest",
+    responseSchemaRef: "K8sRegistryResponse",
+  }),
+  registryEntry({
+    id: "k8s-registry-update",
+    method: "PATCH",
+    file: "[id]",
+    requiredScopes: ["k8s:write"],
+    summary: "Change a container registry",
+    description: `The whole registry as on creation; an empty \`secret\` keeps the stored one, \`clearSecret: true\` removes it. Checked again. ${REGISTRY_404}`,
+    requestSchemaRef: "K8sRegistryRequest",
+    responseSchemaRef: "K8sRegistryResponse",
+  }),
+  registryEntry({
+    id: "k8s-registry-delete",
+    method: "DELETE",
+    file: "[id]",
+    requiredScopes: ["k8s:write"],
+    summary: "Remove a container registry",
+    description: `Forgets the registry and its credentials. Pull secrets already written into clusters stay. ${REGISTRY_404}`,
+    responseSchemaRef: "K8sOkResponse",
+  }),
+  registryEntry({
+    id: "k8s-registry-check",
+    method: "POST",
+    file: "[id]/check",
+    requiredScopes: ["k8s:write"],
+    summary: "Check a container registry",
+    description: `Reaches the registry with its credentials and keeps the result as its last check (\`lastCheckOk\`, \`lastCheckError\`). ${REGISTRY_404}`,
+    responseSchemaRef: "K8sRegistryResponse",
+  }),
+  registryEntry({
+    id: "k8s-registry-repositories",
+    method: "GET",
+    file: "[id]/repositories",
+    requiredScopes: K8S_READ_SCOPES,
+    summary: "Repositories of a registry",
+    description: `Read from the registry, up to 1,000 (\`truncated\` beyond). 502 with the reason when the registry fails. ${REGISTRY_404}`,
+    responseSchemaRef: "K8sRegistryRepositoriesResponse",
+  }),
+  registryEntry({
+    id: "k8s-registry-tags",
+    method: "GET",
+    file: "[id]/tags",
+    requiredScopes: K8S_READ_SCOPES,
+    summary: "Tags of a repository",
+    description: `Up to 500 tags of the repository the \`ref\` of the repositories list names. ${REGISTRY_404}`,
+    queryParams: [{ name: "ref", description: "The repository's `ref` from the repositories list", required: true }],
+    responseSchemaRef: "K8sRegistryTagsResponse",
+  }),
+  registryEntry({
+    id: "k8s-registry-usage",
+    method: "GET",
+    file: "[id]/usage",
+    requiredScopes: K8S_READ_SCOPES,
+    summary: "Workloads running a registry's images",
+    description: `For each repository of the registry, the workloads (Deployment, StatefulSet, DaemonSet, CronJob, Job) of the tenant's clusters whose containers run one of its images, and how each cluster was read. Read at most every 30 s. ${REGISTRY_404}`,
+    queryParams: [{ name: "refresh", description: "1 reads the clusters again (not within 5 s of the last read)" }],
+    responseSchemaRef: "K8sRegistryUsageResponse",
   }),
   k8sEntry({
     id: "k8s-provision-create",

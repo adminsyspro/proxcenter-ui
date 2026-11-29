@@ -16410,7 +16410,8 @@
         "notComputed": "The preview is available once the orchestrator has read the inventory.",
         "failed": "The preview could not be computed.",
         "incomplete": "Complete the criteria to see the preview.",
-        "warning": "{count, number} guests enter the zone {zone}, which is enforced: their traffic is filtered from the next apply."
+        "warning": "{count, number} guests enter the zone {zone}, which is enforced: their traffic is filtered from the next apply.",
+        "partial": "{answered} of {total} clusters answered, the counts are partial"
       },
       "editor": {
         "addCriterion": "Add a criterion",
@@ -16537,7 +16538,8 @@
         "noOutside": "Every matching guest is in an active zone.",
         "outsideHint": "These guests join the group once they are placed in a zone that is observing or blocking.",
         "more": "{count, plural, one {# more guest} other {# more guests}}",
-        "unknown": "{count, plural, one {# guest matches, its cluster is not read yet} other {# guests match, their cluster is not read yet}}"
+        "unknown": "{count, plural, one {# guest matches, its cluster is not read yet} other {# guests match, their cluster is not read yet}}",
+        "partial": "{answered} of {total} clusters answered, the counts are partial"
       }
     }
   },

@@ -16397,7 +16397,8 @@
         "notComputed": "오케스트레이터가 인벤토리를 읽으면 미리보기를 사용할 수 있습니다.",
         "failed": "미리보기를 계산할 수 없습니다.",
         "incomplete": "미리보기를 보려면 조건을 완성하세요.",
-        "warning": "게스트 {count, number}개가 차단 중인 영역 {zone}에 들어갑니다. 다음 적용부터 해당 트래픽이 필터링됩니다."
+        "warning": "게스트 {count, number}개가 차단 중인 영역 {zone}에 들어갑니다. 다음 적용부터 해당 트래픽이 필터링됩니다.",
+        "partial": "클러스터 {total}개 중 {answered}개만 응답하여 집계가 일부만 반영되었습니다"
       },
       "editor": {
         "addCriterion": "조건 추가",
@@ -16524,7 +16525,8 @@
         "noOutside": "일치하는 모든 게스트가 활성 영역에 있습니다.",
         "outsideHint": "이 게스트들은 관찰 또는 차단 중인 영역에 배치되면 그룹에 합류합니다.",
         "more": "{count, plural, other {게스트 #개 더}}",
-        "unknown": "{count, plural, other {일치하는 게스트 #개, 해당 클러스터를 아직 읽지 못함}}"
+        "unknown": "{count, plural, other {일치하는 게스트 #개, 해당 클러스터를 아직 읽지 못함}}",
+        "partial": "클러스터 {total}개 중 {answered}개만 응답하여 집계가 일부만 반영되었습니다"
       }
     }
   },

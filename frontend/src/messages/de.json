@@ -15981,7 +15981,8 @@
         "notComputed": "Die Vorschau ist verfügbar, sobald der Orchestrator das Inventar gelesen hat.",
         "failed": "Die Vorschau konnte nicht berechnet werden.",
         "incomplete": "Vervollständigen Sie die Kriterien, um die Vorschau zu sehen.",
-        "warning": "{count, number} Gäste gelangen in die Zone {zone}, die blockierend ist: Ihr Datenverkehr wird ab der nächsten Anwendung gefiltert."
+        "warning": "{count, number} Gäste gelangen in die Zone {zone}, die blockierend ist: Ihr Datenverkehr wird ab der nächsten Anwendung gefiltert.",
+        "partial": "{answered} von {total} Clustern haben geantwortet, die Zahlen sind unvollständig"
       },
       "editor": {
         "addCriterion": "Kriterium hinzufügen",
@@ -16108,7 +16109,8 @@
         "noOutside": "Alle passenden Gäste befinden sich in einer aktiven Zone.",
         "outsideHint": "Diese Gäste treten der Gruppe bei, sobald sie in einer Zone mit Beobachtung oder Blockierung platziert sind.",
         "more": "{count, plural, one {# weiterer Gast} other {# weitere Gäste}}",
-        "unknown": "{count, plural, one {# Gast passt, sein Cluster ist noch nicht gelesen} other {# Gäste passen, ihr Cluster ist noch nicht gelesen}}"
+        "unknown": "{count, plural, one {# Gast passt, sein Cluster ist noch nicht gelesen} other {# Gäste passen, ihr Cluster ist noch nicht gelesen}}",
+        "partial": "{answered} von {total} Clustern haben geantwortet, die Zahlen sind unvollständig"
       }
     }
   },

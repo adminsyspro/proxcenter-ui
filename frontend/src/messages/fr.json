@@ -16411,7 +16411,8 @@
         "notComputed": "L'aperçu est disponible dès que l'orchestrateur a lu l'inventaire.",
         "failed": "L'aperçu n'a pas pu être calculé.",
         "incomplete": "Complétez les critères pour voir l'aperçu.",
-        "warning": "{count, number} VM entrent dans la zone {zone}, qui est en blocage : leur trafic est filtré dès la prochaine application."
+        "warning": "{count, number} VM entrent dans la zone {zone}, qui est en blocage : leur trafic est filtré dès la prochaine application.",
+        "partial": "{answered} cluster(s) sur {total} ont répondu, les chiffres sont partiels"
       },
       "editor": {
         "addCriterion": "Ajouter un critère",
@@ -16538,7 +16539,8 @@
         "noOutside": "Toutes les VM qui correspondent sont dans une zone active.",
         "outsideHint": "Ces VM rejoignent le groupe dès qu'elles sont placées dans une zone en observation ou en blocage.",
         "more": "{count, plural, one {# VM de plus} other {# VM de plus}}",
-        "unknown": "{count, plural, one {# VM correspond, son cluster n'est pas encore lu} other {# VM correspondent, leur cluster n'est pas encore lu}}"
+        "unknown": "{count, plural, one {# VM correspond, son cluster n'est pas encore lu} other {# VM correspondent, leur cluster n'est pas encore lu}}",
+        "partial": "{answered} cluster(s) sur {total} ont répondu, les chiffres sont partiels"
       }
     }
   },

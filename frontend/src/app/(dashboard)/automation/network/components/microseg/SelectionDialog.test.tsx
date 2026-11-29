@@ -160,4 +160,25 @@ describe('group dialog on a shared policy', () => {
     expect(within(screen.getByTestId('group-outside')).getAllByRole('listitem')).toHaveLength(1)
     expect(calls('/membership/preview')).toHaveLength(2)
   })
+
+  it.each([
+    ['rejected', () => reply(500, {})],
+    ['not computed', () => reply(200, { computed: false, matches: [], moves: [], deferred: [] })],
+  ])('says the counts are partial when a cluster is %s', async (_name, other) => {
+    fetchMock.mockImplementation(async (url: string) => {
+      const u = String(url)
+      if (u.endsWith('/c1/membership/preview')) return reply(200, { computed: true, matches: [ref(100)], moves: [], deferred: [] })
+      if (u.endsWith('/c2/membership/preview')) return other()
+      if (u.endsWith('/membership')) return reply(200, { computed: true, guests: [placed(100, 'zw')] })
+      return reply(404, {})
+    })
+    renderWithProviders(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, revalidateOnMount: true, errorRetryCount: 0 }}>
+        <MicrosegWriteContext.Provider value>
+          <SelectionDialog open connectionId='c1' clusterIds={['c1', 'c2']} policy={draft()} selection={existing} reloadPolicy={reloadPolicy} onClose={onClose} />
+        </MicrosegWriteContext.Provider>
+      </SWRConfig>,
+    )
+    expect(await screen.findByText('1 of 2 clusters answered, the counts are partial')).toBeTruthy()
+  })
 })

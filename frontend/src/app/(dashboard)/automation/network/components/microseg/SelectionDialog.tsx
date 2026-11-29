@@ -185,6 +185,9 @@ export default function SelectionDialog({ open, connectionId, clusterIds, cluste
             {previewNote && <OneLine text={previewNote} color={preview.status === 'failed' && rules.length > 0 ? 'error.main' : 'text.secondary'} />}
             {!previewNote && split && (
               <>
+                {rules.length > 0 && preview.status === 'ready' && preview.preview.missing.length > 0 && (
+                  <OneLine text={t('preview.partial', { answered: preview.preview.answered, total: preview.preview.total })} color='warning.main' />
+                )}
                 <GuestLines testId='group-members' title={t('preview.members', { count: split.members.length })} lines={split.members} empty={t('preview.noMembers')} />
                 <GuestLines testId='group-outside' title={t('preview.outside', { count: split.outside.length })} lines={split.outside} empty={t('preview.noOutside')} />
                 {split.outside.length > 0 && <OneLine text={t('preview.outsideHint')} />}

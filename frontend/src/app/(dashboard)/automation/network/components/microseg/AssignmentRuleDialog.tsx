@@ -111,6 +111,7 @@ export default function AssignmentRuleDialog({ open, connectionId, policy, assig
             {preview.status === 'ready' && preview.preview.computed && (
               <>
                 <Typography noWrap variant='body2'>{t('preview.result', { matches: preview.preview.matches.length, moves: preview.preview.moves.length })}</Typography>
+                {preview.preview.missing.length > 0 && <OneLine text={t('preview.partial', { answered: preview.preview.answered, total: preview.preview.total })} color='warning.main' />}
                 {preview.preview.deferred.length > 0 && <OneLine text={t('preview.deferred', { count: preview.preview.deferred.length })} />}
               </>
             )}

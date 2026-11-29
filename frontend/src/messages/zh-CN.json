@@ -16397,7 +16397,8 @@
         "notComputed": "编排器读取清单后即可使用预览。",
         "failed": "无法计算预览。",
         "incomplete": "请补全条件以查看预览。",
-        "warning": "{count, number} 台客户机将进入处于阻断状态的区域 {zone}：从下次应用起过滤其流量。"
+        "warning": "{count, number} 台客户机将进入处于阻断状态的区域 {zone}：从下次应用起过滤其流量。",
+        "partial": "{total} 个集群中只有 {answered} 个作出响应,统计数据不完整"
       },
       "editor": {
         "addCriterion": "添加条件",
@@ -16524,7 +16525,8 @@
         "noOutside": "所有匹配的访客都在活动区域中。",
         "outsideHint": "这些访客被放入观察或阻止中的区域后,会加入该分组。",
         "more": "{count, plural, other {还有 # 个访客}}",
-        "unknown": "{count, plural, other {# 个访客匹配,但其集群尚未读取}}"
+        "unknown": "{count, plural, other {# 个访客匹配,但其集群尚未读取}}",
+        "partial": "{total} 个集群中只有 {answered} 个作出响应,统计数据不完整"
       }
     }
   },

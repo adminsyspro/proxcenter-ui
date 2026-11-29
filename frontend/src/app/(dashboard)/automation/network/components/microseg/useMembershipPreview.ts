@@ -17,6 +17,11 @@ export type ClusterPreview = {
   computed: boolean
   /** The clusters whose answer counts (computed); the others are not in the lists. */
   computedClusters: ReadonlySet<string>
+  /** How many clusters were asked, and how many gave a computed answer: fewer means every count is partial. */
+  total: number
+  answered: number
+  /** The clusters that failed or answered `computed: false`: their guests are in no list. */
+  missing: string[]
   matches: ClusterGuestRef[]
   moves: ClusterMove[]
   deferred: ClusterGuestRef[]
@@ -46,19 +51,20 @@ export function useMembershipPreview(connectionIds: readonly string[], enabled: 
     const timer = setTimeout(() => {
       Promise.allSettled(ids.map(id => microsegApi(id).previewMembership(input, controller.signal))).then(results => {
         if (controller.signal.aborted) return
-        const preview: ClusterPreview = { computed: false, computedClusters: new Set(), matches: [], moves: [], deferred: [] }
+        const preview: ClusterPreview = { computed: false, computedClusters: new Set(), total: ids.length, answered: 0, missing: [], matches: [], moves: [], deferred: [] }
         const computed = preview.computedClusters as Set<string>
         let answered = 0
         results.forEach((r, i) => {
-          if (r.status !== 'fulfilled') return
+          if (r.status !== 'fulfilled') { preview.missing.push(ids[i]); return }
           answered++
-          if (!r.value.computed) return
+          if (!r.value.computed) { preview.missing.push(ids[i]); return }
           computed.add(ids[i])
           preview.matches.push(...tag(r.value.matches, ids[i]))
           preview.moves.push(...tag(r.value.moves, ids[i]))
           preview.deferred.push(...tag(r.value.deferred, ids[i]))
         })
         preview.computed = computed.size > 0
+        preview.answered = computed.size
         setAnswer({ key, state: answered === 0 ? { status: 'failed' } : { status: 'ready', preview } })
       })
     }, PREVIEW_DEBOUNCE_MS)

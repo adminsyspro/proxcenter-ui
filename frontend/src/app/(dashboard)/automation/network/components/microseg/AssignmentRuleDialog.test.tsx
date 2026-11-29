@@ -163,4 +163,24 @@ describe('assignment rule dialog on a shared policy', () => {
     expect(previews()).toHaveLength(2)
     expect(screen.getByText(/22 guests enter the zone web/)).toBeTruthy()
   })
+
+  it.each([
+    ['rejected', () => reply(500, {})],
+    ['not computed', () => reply(200, { computed: false, matches: [], moves: [], deferred: [] })],
+  ])('says the counts are partial when a cluster is %s', async (_name, other) => {
+    fetchMock.mockImplementation(async (url: string) => {
+      const u = String(url)
+      if (u.endsWith('/c1/membership/preview')) return reply(200, preview(3, 3))
+      if (u.endsWith('/c2/membership/preview')) return other()
+      return reply(404, {})
+    })
+    renderWithProviders(
+      <MicrosegWriteContext.Provider value>
+        <AssignmentRuleDialog open connectionId='c1' clusterIds={['c1', 'c2']} policy={draft()} assignment={null} reloadPolicy={reloadPolicy} onClose={onClose} />
+      </MicrosegWriteContext.Provider>,
+    )
+    typeValue('w')
+    expect(await screen.findByText('1 of 2 clusters answered, the counts are partial')).toBeTruthy()
+    expect(screen.getByText('3 guests match, 3 change zone')).toBeTruthy()
+  })
 })

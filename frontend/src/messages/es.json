@@ -16397,7 +16397,8 @@
         "notComputed": "La vista previa estará disponible cuando el orquestador haya leído el inventario.",
         "failed": "No se pudo calcular la vista previa.",
         "incomplete": "Complete los criterios para ver la vista previa.",
-        "warning": "{count, number} invitados entran en la zona {zone}, que está en bloqueo: su tráfico se filtra desde la próxima aplicación."
+        "warning": "{count, number} invitados entran en la zona {zone}, que está en bloqueo: su tráfico se filtra desde la próxima aplicación.",
+        "partial": "{answered} de {total} clústeres respondieron, las cifras son parciales"
       },
       "editor": {
         "addCriterion": "Añadir un criterio",
@@ -16524,7 +16525,8 @@
         "noOutside": "Todos los invitados que coinciden están en una zona activa.",
         "outsideHint": "Estos invitados se unen al grupo cuando se sitúan en una zona en observación o bloqueo.",
         "more": "{count, plural, one {# invitado más} other {# invitados más}}",
-        "unknown": "{count, plural, one {# invitado coincide, su clúster aún no se ha leído} other {# invitados coinciden, su clúster aún no se ha leído}}"
+        "unknown": "{count, plural, one {# invitado coincide, su clúster aún no se ha leído} other {# invitados coinciden, su clúster aún no se ha leído}}",
+        "partial": "{answered} de {total} clústeres respondieron, las cifras son parciales"
       }
     }
   },

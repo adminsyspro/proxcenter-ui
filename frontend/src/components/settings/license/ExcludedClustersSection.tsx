@@ -1,12 +1,24 @@
 'use client'
 
+import type { useTranslations } from 'next-intl'
 import { Box, Button, Card, Typography } from '@mui/material'
+
+import type { ExcludedConnection } from '@/lib/license/summary'
+
+interface ExcludedClustersSectionProps {
+  excluded: ExcludedConnection[]
+  connName: Record<string, string>
+  t: ReturnType<typeof useTranslations>
+  busyId?: string | null
+  onExclude: () => void
+  onInclude: (connectionId: string) => unknown
+}
 
 // The clusters declared outside the license (roadmap#58): visible, counted in
 // no quota, every change refused by ProxCenter. Each one can be counted
 // again; the header opens the dialog that excludes one more.
 // excluded: node_status.excluded, [{ connection_id, nodes }].
-export default function ExcludedClustersSection({ excluded, connName, t, busyId = null, onExclude, onInclude }) {
+export default function ExcludedClustersSection({ excluded, connName, t, busyId = null, onExclude, onInclude }: ExcludedClustersSectionProps) {
   return (
     <Card variant='outlined' sx={{ mb: 2 }}>
       <Box sx={{ px: 2.5, py: 1.75 }}>

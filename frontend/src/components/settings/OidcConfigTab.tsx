@@ -9,6 +9,7 @@ import { moveMappingRow } from '@/lib/settings/mappingOrder'
 import { ALL_PUBLISHED_TENANTS } from '@/lib/auth/groupMapping'
 import { isRoleAvailableInTenant } from '@/lib/rbac/rolePublication'
 import { toPublishable } from '@/components/rbac/catalogueClient'
+import type { RoleWire } from '@/components/rbac/catalogueClient'
 
 import {
   Accordion,
@@ -47,10 +48,105 @@ const SCOPE_FIELD_WIDTH = 170
 const PROVIDER_ONLY_ROLES = new Set(['role_super_admin', 'role_provider_admin', 'role_operator', 'role_vm_admin', 'role_viewer', 'role_vm_user'])
 
 /** Whether a role can be the target of a mapping row in `tenantId` (ui#1336). */
-export function roleStandsInMappingTenant(role, tenantId) {
+export function roleStandsInMappingTenant(role: RoleWire, tenantId: string | undefined): boolean {
   if (tenantId === ALL_PUBLISHED_TENANTS) return role.audience === 'service_desk' || role.audience === 'tenant'
   if (tenantId !== 'default' && PROVIDER_ONLY_ROLES.has(role.id)) return false
   return isRoleAvailableInTenant(toPublishable(role), tenantId)
+}
+
+// The form state of the OIDC route; self_service and trusted_endpoints are
+// only in a tenant connection's payload.
+interface OidcConfigForm {
+  enabled: boolean
+  provider_name: string
+  issuer_url: string
+  client_id: string
+  client_secret: string
+  scopes: string
+  authorization_url: string
+  token_url: string
+  userinfo_url: string
+  claim_email: string
+  claim_name: string
+  claim_groups: string
+  auto_provision: boolean
+  default_role: string
+  show_local_login: boolean
+  force_sso_redirect: boolean
+  require_verified_email: boolean
+  idp_verifies_email: boolean
+  require_group: boolean
+  group_role_mapping: string
+  group_mapping_strategy: string
+  proxy_url: string
+  proxy_username: string
+  proxy_password: string
+  proxy_bypass: string
+  self_service?: boolean
+  trusted_endpoints?: boolean
+}
+
+interface OidcGroupMapping {
+  group: string
+  tenant: string
+  vdc: string
+  role: string
+}
+
+// A stored mapping entry: tenantId/vdcId are the older field names. A save
+// drops the rows without a role, so a stored entry always has one, possibly
+// in its legacy form ("viewer").
+interface StoredMappingEntry {
+  group?: string
+  tenant?: string
+  tenantId?: string
+  vdc?: string
+  vdcId?: string
+  role: string
+}
+
+interface MappingTenant {
+  id: string
+  name: string
+}
+
+interface MappingVdc {
+  id: string
+  tenantId: string
+  name: string
+}
+
+// The answer of the test route: the discovery endpoints, the route taken and,
+// on a failure, a code with its values.
+type OidcTestRoute = { via: 'proxy'; proxy: string } | { via?: 'direct' }
+
+type OidcTestResponse = OidcTestRoute & {
+  success?: boolean
+  message?: string
+  error?: string
+  endpoints?: { authorization_endpoint?: string; token_endpoint?: string; userinfo_endpoint?: string } | null
+  error_code?: string
+  error_host?: string
+  error_status?: number
+}
+
+interface OidcTestResult {
+  success: boolean
+  message: string
+  endpoints?: OidcTestResponse['endpoints']
+  route?: string | null
+}
+
+interface OidcConnectionFormProps {
+  mode?: 'provider' | 'tenant'
+  apiBase?: string
+  testUrl?: string
+  showProxy?: boolean
+  title?: string | null
+  onBack?: (() => void) | null
+  onDeleted?: (() => void) | null
+  canDelegate?: boolean
+  domainsLocked?: boolean
 }
 
 /**
@@ -58,18 +154,6 @@ export function roleStandsInMappingTenant(role, tenantId) {
  * single configuration); `tenant` mode edits one tenant's own IdP (issue #1289):
  * mapping locked to that tenant, tenant roles only, allowed domains instead of
  * the e-mail linking switches, which a tenant IdP never uses.
- *
- * @param {{
- *   mode?: 'provider' | 'tenant',
- *   apiBase?: string,
- *   testUrl?: string,
- *   showProxy?: boolean,
- *   title?: string | null,
- *   onBack?: (() => void) | null,
- *   onDeleted?: (() => void) | null,
- *   canDelegate?: boolean,
- *   domainsLocked?: boolean,
- * }} props
  */
 export default function OidcConnectionForm({
   mode = 'provider',
@@ -81,12 +165,12 @@ export default function OidcConnectionForm({
   onDeleted = null,
   canDelegate = false,
   domainsLocked = false,
-}) {
+}: OidcConnectionFormProps) {
   const t = useTranslations()
   const isTenant = mode === 'tenant'
   const defaultRoleId = isTenant ? 'role_tenant_viewer' : 'role_viewer'
 
-  const [config, setConfig] = useState({
+  const [config, setConfig] = useState<OidcConfigForm>({
     enabled: false,
     provider_name: 'SSO',
     issuer_url: '',
@@ -119,19 +203,19 @@ export default function OidcConnectionForm({
   const [testing, setTesting] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  const [testResult, setTestResult] = useState(null)
+  const [testResult, setTestResult] = useState<OidcTestResult | null>(null)
   const [showSecret, setShowSecret] = useState(false)
   const [hasClientSecret, setHasClientSecret] = useState(false)
   const [showProxyPassword, setShowProxyPassword] = useState(false)
   const [hasProxyPassword, setHasProxyPassword] = useState(false)
   // HTTPS_PROXY of the server, used when the proxy field is left empty.
-  const [envProxy, setEnvProxy] = useState(null)
-  const [groupMappings, setGroupMappings] = useState([])
-  const [availableRoles, setAvailableRoles] = useState([])
+  const [envProxy, setEnvProxy] = useState<string | null>(null)
+  const [groupMappings, setGroupMappings] = useState<OidcGroupMapping[]>([])
+  const [availableRoles, setAvailableRoles] = useState<RoleWire[]>([])
   // Tenant / vDC pickers are served by the OIDC config route itself: it gates on
   // ADMIN_SETTINGS like this tab, while /api/v1/tenants needs ADMIN_TENANTS.
-  const [tenants, setTenants] = useState([])
-  const [vdcs, setVdcs] = useState([])
+  const [tenants, setTenants] = useState<MappingTenant[]>([])
+  const [vdcs, setVdcs] = useState<MappingVdc[]>([])
   // Served by the route: it is the origin the server itself uses towards the
   // IdP, which is what the admin has to register.
   const [appOrigin, setAppOrigin] = useState('')
@@ -143,7 +227,7 @@ export default function OidcConnectionForm({
   const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
-    loadConfig()
+    void loadConfig()
   }, [])
 
   const loadConfig = async () => {
@@ -162,7 +246,7 @@ export default function OidcConnectionForm({
 
       if (data.data) {
         // Normalize legacy role values (e.g. "viewer" -> "role_viewer")
-        const normalizeRole = r => (r && !r.startsWith('role_') ? `role_${r}` : r)
+        const normalizeRole = (r: string) => (r && !r.startsWith('role_') ? `role_${r}` : r)
 
         setConfig(prev => ({
           ...prev,
@@ -186,8 +270,8 @@ export default function OidcConnectionForm({
         // shape, but a flat { group: role } object is still accepted so a stale
         // cached payload cannot wipe the mapping on the next save.
         try {
-          const mapping = JSON.parse(data.data.group_role_mapping || '[]')
-          const entries = Array.isArray(mapping)
+          const mapping: StoredMappingEntry[] | Record<string, string> = JSON.parse(data.data.group_role_mapping || '[]')
+          const entries: OidcGroupMapping[] = Array.isArray(mapping)
             ? mapping.map(m => ({
                 group: m.group || '',
                 tenant: m.tenant || m.tenantId || 'default',
@@ -237,7 +321,7 @@ export default function OidcConnectionForm({
       // leading/trailing space pasted from the IdP doesn't silently break
       // the mapping at login time. A half-filled row is dropped rather than
       // saved as a grant nobody asked for.
-      const mapping = []
+      const mapping: Array<{ group: string; tenant: string; vdc: string; role: string }> = []
       groupMappings.forEach(({ group, tenant, vdc, role }) => {
         const key = (group || '').trim()
         if (!key || !role) return
@@ -335,7 +419,7 @@ export default function OidcConnectionForm({
     }
   }
 
-  const testRouteMessage = data => {
+  const testRouteMessage = (data: OidcTestResponse) => {
     if (data.via === 'proxy') return t('oidc.testViaProxy', { proxy: data.proxy })
     if (data.via === 'direct') return t('oidc.testViaDirect')
 
@@ -343,7 +427,7 @@ export default function OidcConnectionForm({
   }
 
   // The route sends a code and the values; the sentence is built here.
-  const testErrorMessage = data => {
+  const testErrorMessage = (data: OidcTestResponse) => {
     const code = data.error_code === 'dns' && data.via === 'direct' ? 'dnsDirect' : data.error_code
 
     if (!code || code === 'other') return null
@@ -356,17 +440,17 @@ export default function OidcConnectionForm({
     setGroupMappings([...groupMappings, { group: '', tenant, vdc: '', role: defaultRoleId }])
   }
 
-  const removeGroupMapping = (index) => {
+  const removeGroupMapping = (index: number) => {
     setGroupMappings(groupMappings.filter((_, i) => i !== index))
   }
 
   // The rows are read from the top down at login time, so their order is part
   // of the configuration and has to be editable (issue #992).
-  const moveGroupMapping = (index, delta) => {
+  const moveGroupMapping = (index: number, delta: number) => {
     setGroupMappings(rows => moveMappingRow(rows, index, delta))
   }
 
-  const updateGroupMapping = (index, field, value) => {
+  const updateGroupMapping = (index: number, field: 'group' | 'tenant' | 'vdc' | 'role', value: string) => {
     setGroupMappings(
       groupMappings.map((m, i) => {
         if (i !== index) return m

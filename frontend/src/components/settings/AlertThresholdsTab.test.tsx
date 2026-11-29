@@ -136,7 +136,7 @@ describe('AlertThresholdsTab guest disk latency', () => {
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(true))
     const put = fetchMock.mock.calls.find(([, options]) => options?.method === 'PUT')
-    expect(JSON.parse(put[1].body)).toMatchObject({
+    expect(JSON.parse(put?.[1].body)).toMatchObject({
       disk_latency_collection: 0, disk_latency_retention_days: 45, disk_latency_warning: 0,
     })
   })
@@ -176,7 +176,7 @@ describe('AlertThresholdsTab guest disk latency peak', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(true))
     const put = fetchMock.mock.calls.find(([, options]) => options?.method === 'PUT')
-    expect(JSON.parse(put[1].body)).toMatchObject({
+    expect(JSON.parse(put?.[1].body)).toMatchObject({
       disk_latency_peak_warning: 100, disk_latency_peak_critical: 500, disk_latency_warning: 0, disk_latency_critical: 100,
     })
   })
@@ -207,7 +207,7 @@ describe('AlertThresholdsTab metrics collection interval', () => {
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(true))
     const put = fetchMock.mock.calls.find(([, options]) => options?.method === 'PUT')
-    expect(JSON.parse(put[1].body)).toMatchObject({ metrics_interval_seconds: 120 })
+    expect(JSON.parse(put?.[1].body)).toMatchObject({ metrics_interval_seconds: 120 })
   })
 
   it('keeps 14 days of history by default and saves an edited retention, capped at 365', async () => {
@@ -224,7 +224,7 @@ describe('AlertThresholdsTab metrics collection interval', () => {
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(true))
     const put = fetchMock.mock.calls.find(([, options]) => options?.method === 'PUT')
-    expect(JSON.parse(put[1].body)).toMatchObject({ metrics_retention_days: 365 })
+    expect(JSON.parse(put?.[1].body)).toMatchObject({ metrics_retention_days: 365 })
   })
 
   it('cannot leave the 30 s to 10 min range', async () => {
@@ -283,7 +283,7 @@ describe('AlertThresholdsTab sub-tabs', () => {
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(true))
     const put = fetchMock.mock.calls.find(([, options]) => options?.method === 'PUT')
-    expect(JSON.parse(put[1].body)).toMatchObject({ metrics_interval_seconds: 600, cpu_warning: 80, snapshot_max_age_days: 7 })
+    expect(JSON.parse(put?.[1].body)).toMatchObject({ metrics_interval_seconds: 600, cpu_warning: 80, snapshot_max_age_days: 7 })
   })
 })
 

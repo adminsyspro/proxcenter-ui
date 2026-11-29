@@ -14,13 +14,17 @@ import { useLicenseManagement } from '@/hooks/useLicenseManagement'
 import { isMultiLicenseEnabled } from '@/lib/features'
 import { optionDisplayName } from '@/lib/license/features'
 import { buildLicenseAlerts, buildLicenseSummary } from '@/lib/license/summary'
+import type { LicenseStatus } from '@/lib/license/summary'
 import { buildLicenseTableRows, computePerTenantRollup } from '@/lib/license/view'
+import type { ImportedLicenseDTO } from '@/lib/license/view'
 
 import ExcludedClustersSection from './ExcludedClustersSection'
 import LicenseActions, { FingerprintRow } from './LicenseActions'
 import LicenseAlerts from './LicenseAlerts'
 import LicenseSummaryCard from './LicenseSummaryCard'
 import LicensesSection from './LicensesSection'
+import type { LicenseSectionRow } from './LicensesSection'
+import type { LicenseAlertHandlers } from './LicenseAlerts'
 import PairingPanel from './PairingPanel'
 import { SUBSCRIBE_URL, portalAccountUrl } from './format'
 
@@ -32,7 +36,37 @@ const CHECKIN_POLL_MAX = 15
 
 // What the rest of the app derives from the license: when a check-in brings
 // or takes away a key, the feature gates and the imports list must follow.
-function licenseSignature(status) {
+// A PVE connection, for the import cluster picker and the per-tenant rollup.
+interface PveConnection {
+  id: string
+  name: string
+  type: string
+  tenantId: string
+  hosts?: unknown[]
+}
+
+interface TenantRef {
+  id: string
+  name: string
+}
+
+// What the license management hook resolves to after an action.
+type ActionResult =
+  | { readonly success: true }
+  | { readonly success: false; readonly error?: string; readonly code?: string; readonly expected?: string; readonly actual?: string }
+type ActionFailure = Extract<ActionResult, { success: false }>
+
+// A type guard, so the build's non-strict check narrows the result too.
+const failed = (result: ActionResult): result is ActionFailure => !result.success
+
+const errorText = (e: unknown): string | undefined => (e instanceof Error ? e.message : undefined)
+
+interface MappingTarget {
+  rowId: string
+  licenseId: string
+}
+
+function licenseSignature(status: LicenseStatus | null) {
   if (!status) return null
 
   return JSON.stringify([
@@ -51,17 +85,18 @@ export default function LicenseTab() {
   const { refresh: refreshLicenseContext } = useLicense()
 
   const {
-    licenseStatus, loading, error, success, activating, setError, setSuccess,
+    licenseStatus: rawLicenseStatus, loading, error, success, activating, setError, setSuccess,
     handleActivate: hookActivate, handleDeactivate: hookDeactivate, loadLicenseStatus,
     downloadLicenseRequest, resetInstallIdentity, refreshLicenseStatus, startConnection, cancelConnection, checkinNow,
   } = useLicenseManagement()
+  const licenseStatus: LicenseStatus | null = rawLicenseStatus
 
   const [licenseKey, setLicenseKey] = useState('')
   const [keyDialogOpen, setKeyDialogOpen] = useState(false)
   const [deactivateDialogOpen, setDeactivateDialogOpen] = useState(false)
   const [resetIdentityOpen, setResetIdentityOpen] = useState(false)
   const [offlineOpen, setOfflineOpen] = useState(false) // the offline licensing steps, before the request download
-  const [bindingMismatch, setBindingMismatch] = useState(null) // { expected, actual } from a refused activation
+  const [bindingMismatch, setBindingMismatch] = useState<{ expected?: string; actual?: string } | null>(null) // { expected, actual } from a refused activation
 
   const offline = !!licenseStatus?.offline
   const install = licenseStatus?.install || null
@@ -70,12 +105,12 @@ export default function LicenseTab() {
   const [connectBusy, setConnectBusy] = useState(false)
   const [disconnectOpen, setDisconnectOpen] = useState(false)
   const prevConnStatus = useRef(connection?.status)
-  const checkinPoll = useRef(null)
+  const checkinPoll = useRef<ReturnType<typeof setInterval> | null>(null)
   const lastCheckinAt = useRef(connection?.last_checkin_at ?? null)
   const connectionMounted = useRef(true)
 
   const stopCheckinPoll = () => {
-    clearInterval(checkinPoll.current)
+    clearInterval(checkinPoll.current ?? undefined)
     checkinPoll.current = null
   }
 
@@ -93,7 +128,7 @@ export default function LicenseTab() {
   // Poll every 3 s while a pairing is pending; nobody else polls the status.
   useEffect(() => {
     if (connection?.status !== 'pairing') return undefined
-    const id = setInterval(() => { refreshLicenseStatus() }, 3000)
+    const id = setInterval(() => { void refreshLicenseStatus() }, 3000)
 
     return () => clearInterval(id)
   }, [connection?.status, refreshLicenseStatus])
@@ -104,12 +139,12 @@ export default function LicenseTab() {
 
     prevConnStatus.current = connection?.status
     if ((previous === 'pairing' || previous === 'disconnected') && connection?.status === 'connected') {
-      refreshLicenseContext()
-      refreshLicenseStatus()
+      void refreshLicenseContext()
+      void refreshLicenseStatus()
     }
   }, [connection?.status, refreshLicenseContext, refreshLicenseStatus])
 
-  const connectErrorMessage = (result) => {
+  const connectErrorMessage = (result: ActionFailure) => {
     if (result.code === 'CONNECT_DISABLED') return t('settings.licenseConnectionUnavailable')
     if (result.code === 'IDENTITY_SIGNING_UNAVAILABLE') return t('settings.licenseSigningUnavailable')
     if (result.code === 'PORTAL_UNREACHABLE') return result.error ? `${t('settings.licenseConnectionFailed')}: ${result.error}` : t('settings.licenseConnectionFailed')
@@ -117,13 +152,14 @@ export default function LicenseTab() {
     return result.error || t('settings.licenseConnectionFailed')
   }
 
-  const runConnect = async (fn, okMessage) => {
+  const runConnect = async (fn: () => Promise<ActionResult>, okMessage?: string) => {
     setConnectBusy(true); setError(null); setSuccess(null)
     const result = await fn()
 
     if (!connectionMounted.current) return result
     setConnectBusy(false)
-    if (result.success) { if (okMessage) setSuccess(okMessage) } else setError(connectErrorMessage(result))
+    if (failed(result)) setError(connectErrorMessage(result))
+    else if (okMessage) setSuccess(okMessage)
 
     return result
   }
@@ -149,7 +185,7 @@ export default function LicenseTab() {
       }
 
       polls += 1
-      refreshLicenseStatus()
+      void refreshLicenseStatus()
     }, CHECKIN_POLL_MS)
   }
 
@@ -157,18 +193,18 @@ export default function LicenseTab() {
 
   const handleGenerateRequest = async () => {
     setError(null); setSuccess(null)
-    const result = await downloadLicenseRequest()
+    const result: ActionResult = await downloadLicenseRequest()
 
-    if (result.success) setSuccess(t('settings.licenseRequestDownloaded'))
+    if (!failed(result)) setSuccess(t('settings.licenseRequestDownloaded'))
     else setError(result.code === 'IDENTITY_SIGNING_UNAVAILABLE' ? t('settings.licenseSigningUnavailable') : (result.error || t('settings.licenseRequestFailed')))
   }
 
   const handleResetIdentity = async () => {
     setResetIdentityOpen(false)
     setError(null); setSuccess(null)
-    const result = await resetInstallIdentity()
+    const result: ActionResult = await resetInstallIdentity()
 
-    if (result.success) {
+    if (!failed(result)) {
       setSuccess(t('settings.licenseIdentityReset'))
       await refreshLicenseContext()
     } else {
@@ -178,9 +214,9 @@ export default function LicenseTab() {
 
   const handleActivate = async () => {
     setBindingMismatch(null)
-    const result = await hookActivate(licenseKey)
+    const result: ActionResult = await hookActivate(licenseKey)
 
-    if (result.success) {
+    if (!failed(result)) {
       setSuccess(t('settings.licenseActivated'))
       setLicenseKey('')
       setKeyDialogOpen(false)
@@ -194,27 +230,27 @@ export default function LicenseTab() {
 
   const handleDeactivate = async () => {
     setDeactivateDialogOpen(false)
-    const result = await hookDeactivate()
+    const result: ActionResult = await hookDeactivate()
 
-    if (result.success) setSuccess(t('settings.licenseDeactivated'))
+    if (!failed(result)) setSuccess(t('settings.licenseDeactivated'))
     else setError(result.error || t('settings.deactivationFailed'))
   }
 
   // ── Multi-license (imports) ──
   const [mlEnabled, setMlEnabled] = useState(false)
-  const [imports, setImports] = useState([])
-  const [pveConns, setPveConns] = useState([])      // for the import modal's cluster picker + rollup
-  const [tenantNames, setTenantNames] = useState({})
+  const [imports, setImports] = useState<ImportedLicenseDTO[]>([])
+  const [pveConns, setPveConns] = useState<PveConnection[]>([])      // for the import modal's cluster picker + rollup
+  const [tenantNames, setTenantNames] = useState<Record<string, string>>({})
   const [importOpen, setImportOpen] = useState(false)
   const [importBlob, setImportBlob] = useState('')
   const [importConnId, setImportConnId] = useState('')
   const [importing, setImporting] = useState(false)
-  const [removeTarget, setRemoveTarget] = useState(null) // {rowId, licenseId} | null
-  const [editMapTarget, setEditMapTarget] = useState(null) // {rowId, licenseId} | null
-  const [editMapSelected, setEditMapSelected] = useState([])
+  const [removeTarget, setRemoveTarget] = useState<MappingTarget | null>(null) // {rowId, licenseId} | null
+  const [editMapTarget, setEditMapTarget] = useState<MappingTarget | null>(null) // {rowId, licenseId} | null
+  const [editMapSelected, setEditMapSelected] = useState<string[]>([])
   const [savingMap, setSavingMap] = useState(false)
   const [excludeOpen, setExcludeOpen] = useState(false) // the dialog that declares a cluster outside the license
-  const [excluding, setExcluding] = useState(null) // connection id whose exclusion is being changed
+  const [excluding, setExcluding] = useState<string | null>(null) // connection id whose exclusion is being changed
 
   const loadImports = async () => {
     try {
@@ -234,7 +270,7 @@ export default function LicenseTab() {
     }
   }
 
-  useEffect(() => { loadImports() }, [])
+  useEffect(() => { void loadImports() }, [])
 
   const signature = licenseSignature(licenseStatus)
   const prevSignature = useRef(signature)
@@ -244,20 +280,20 @@ export default function LicenseTab() {
 
     prevSignature.current = signature
     if (previous === null || signature === null || previous === signature) return
-    refreshLicenseContext()
-    loadImports()
+    void refreshLicenseContext()
+    void loadImports()
   }, [signature, refreshLicenseContext])
 
   useEffect(() => {
     if (!mlEnabled) return
     fetch('/api/v1/connections')
       .then(r => (r.ok ? r.json() : null))
-      .then(j => setPveConns((j?.data || []).filter(c => c.type === 'pve')))
+      .then((j: { data?: PveConnection[] } | null) => setPveConns((j?.data || []).filter(c => c.type === 'pve')))
       .catch(() => {})
     fetch('/api/v1/tenants')
       .then(r => (r.ok ? r.json() : null))
-      .then(j => {
-        const m = {}
+      .then((j: { data?: TenantRef[] } | null) => {
+        const m: Record<string, string> = {}
 
         for (const tt of (j?.data || [])) m[tt.id] = tt.name
         setTenantNames(m)
@@ -272,10 +308,10 @@ export default function LicenseTab() {
   // A held license the table does not list because it moved to another
   // instance (still usable here in its grace period) keeps its own row. One
   // only missing locally (a deactivated primary) comes back at the next sync.
-  const tableRows = useMemo(() => {
+  const tableRows = useMemo((): LicenseSectionRow[] => {
     if (licenseRows.length === 0) return licenseRows
     const listed = new Set(licenseRows.map(r => r.licenseId))
-    const extra = [...heldById.values()].filter(h => h.lost && !listed.has(h.license_id)).map(h => ({
+    const extra = [...heldById.values()].filter(h => h.lost && !listed.has(h.license_id)).map((h): LicenseSectionRow => ({
       rowId: `held-${h.license_id}`, licenseId: h.license_id, role: h.kind === 'option' ? 'option' : 'import', edition: '', label: h.label,
       licensedTo: '', usedNodes: 0, maxNodes: 0, unlimited: false, expiresAt: null, clusterUuid: null, connectionIds: [], state: 'unknown',
       exceeded: false, capabilities: [], heldOnly: true,
@@ -285,7 +321,7 @@ export default function LicenseTab() {
   }, [licenseRows, heldById])
 
   const connName = useMemo(() => {
-    const m = {}
+    const m: Record<string, string> = {}
 
     for (const c of pveConns) m[c.id] = c.name
 
@@ -294,7 +330,7 @@ export default function LicenseTab() {
 
   // connectionId -> import rowId (import rows only; connections under the primary stay freely mappable)
   const connToImport = useMemo(() => {
-    const m = {}
+    const m: Record<string, string> = {}
 
     for (const r of licenseRows) {
       if (r.role !== 'import') continue
@@ -306,7 +342,7 @@ export default function LicenseTab() {
 
   const perTenant = useMemo(() => {
     const perLicense = licenseStatus?.node_status?.per_license || []
-    const connToTenant = {}
+    const connToTenant: Record<string, string> = {}
 
     for (const c of pveConns) connToTenant[c.id] = c.tenantId
 
@@ -331,7 +367,7 @@ export default function LicenseTab() {
       setSuccess(t(data?.replaced ? 'settings.licenseImportReplaced' : 'settings.licenseImportSuccess'))
       await loadImports(); await loadLicenseStatus()
     } catch (e) {
-      setError(e?.message || t('settings.licenseImportFailed'))
+      setError(errorText(e) || t('settings.licenseImportFailed'))
     } finally { setImporting(false) }
   }
 
@@ -348,16 +384,16 @@ export default function LicenseTab() {
       setSuccess(t('settings.licenseRemoveSuccess'))
       await loadImports(); await loadLicenseStatus()
     } catch (e) {
-      setError(e?.message || t('settings.licenseRemoveFailed'))
+      setError(errorText(e) || t('settings.licenseRemoveFailed'))
     }
   }
 
-  const openEditMapping = (row) => {
+  const openEditMapping = (row: LicenseSectionRow) => {
     setEditMapTarget({ rowId: row.rowId, licenseId: row.licenseId })
     setEditMapSelected(row.connectionIds || [])
   }
 
-  const toggleMapConn = (cid) => {
+  const toggleMapConn = (cid: string) => {
     setEditMapSelected(prev => (prev.includes(cid) ? prev.filter(x => x !== cid) : [...prev, cid]))
   }
 
@@ -377,7 +413,7 @@ export default function LicenseTab() {
       setSuccess(t('settings.licenseMappingSuccess'))
       await loadImports(); await loadLicenseStatus()
     } catch (e) {
-      setError(e?.message || t('settings.licenseMappingFailed'))
+      setError(errorText(e) || t('settings.licenseMappingFailed'))
     } finally { setSavingMap(false) }
   }
 
@@ -389,7 +425,7 @@ export default function LicenseTab() {
     return pveConns.filter(c => !out.has(c.id))
   }, [pveConns, excluded])
 
-  const setExclusion = async (connectionId, value) => {
+  const setExclusion = async (connectionId: string, value: boolean) => {
     setExcluding(connectionId); setError(null); setSuccess(null)
     try {
       const res = await fetch(`/api/v1/license/exclusions/${encodeURIComponent(connectionId)}`, {
@@ -404,7 +440,7 @@ export default function LicenseTab() {
       setSuccess(t(value ? 'settings.licenseTab.excluded.excludedOk' : 'settings.licenseTab.excluded.includedOk'))
       await loadImports(); await loadLicenseStatus()
     } catch (e) {
-      setError(e?.message || t('settings.licenseTab.excluded.failed'))
+      setError(errorText(e) || t('settings.licenseTab.excluded.failed'))
     } finally { setExcluding(null) }
   }
 
@@ -435,14 +471,14 @@ export default function LicenseTab() {
     ? { expected: bindingMismatch.expected, actual: bindingMismatch.actual }
     : licenseStatus?.binding_error ? { expected: licenseStatus.bound_fingerprint || '', actual: install?.fingerprint || '' } : null
   const standInBinding = standIn?.reason === 'bound_elsewhere' ? { expected: standIn.bound_fingerprint || '', actual: install?.fingerprint || '' } : null
-  const fingerprints = b => (
+  const fingerprints = (b: { expected?: string; actual?: string }) => (
     <Box sx={{ display: 'grid', gap: 0.75 }}>
       <FingerprintRow label={t('settings.licenseBindingExpected')} value={b.expected} t={t} />
       <FingerprintRow label={t('settings.licenseBindingActual')} value={b.actual} t={t} />
     </Box>
   )
   const portalLinked = connectable && licenseStatus?.binding === 'connected'
-  const alertHandlers = {
+  const alertHandlers: LicenseAlertHandlers = {
     addNodes: SUBSCRIBE_URL,
     // Only a multi-license orchestrator knows how to exclude a cluster.
     ...(mlEnabled ? { excludeCluster: () => setExcludeOpen(true) } : {}),
@@ -466,15 +502,16 @@ export default function LicenseTab() {
               <Typography variant='subtitle1' fontWeight={600}>{t('settings.licenseTab.summary.unknownTitle')}</Typography>
               <Typography variant='body2' color='text.secondary'>{t('settings.licenseTab.summary.unknownBody')}</Typography>
             </Box>
-            <Button variant='outlined' size='small' onClick={loadLicenseStatus} startIcon={<i className='ri-refresh-line' />}>{t('settings.licenseTab.actions.retry')}</Button>
+            <Button variant='outlined' size='small' onClick={() => loadLicenseStatus()} startIcon={<i className='ri-refresh-line' />}>{t('settings.licenseTab.actions.retry')}</Button>
           </CardContent>
         </Card>
       ) : (
         <>
           {pairing && <PairingPanel connection={connection} t={t} busy={busy} onCancel={handleCancelPairing} />}
-          {!(pairing && !licensed && !awaiting) && (
+          {/* summary is set whenever licenseStatus is. */}
+          {summary && !(pairing && !licensed && !awaiting) && (
             <LicenseSummaryCard
-              summary={summary} alerts={alerts} t={t} locale={locale} busy={busy} canConnect={connectable && !['connected', 'disconnected'].includes(connection?.status)}
+              summary={summary} alerts={alerts} t={t} locale={locale} busy={busy} canConnect={connectable && !(['connected', 'disconnected'] as Array<string | undefined>).includes(connection?.status)}
               syncAlert={alerts.find(a => SYNC_ALERTS.has(a.id)) || null}
               actions={(
                 <LicenseActions
@@ -496,7 +533,7 @@ export default function LicenseTab() {
           {showTable && (
             <LicensesSection
               rows={tableRows} held={heldById} t={t} locale={locale} connName={connName} canImport={mlEnabled} perTenant={perTenant}
-              effectiveLicenseId={standIn ? licenseStatus.effective_source.license_id : null} fleetExceeded={!!licenseStatus.node_status?.exceeded}
+              effectiveLicenseId={standIn ? licenseStatus.effective_source?.license_id : null} fleetExceeded={!!licenseStatus.node_status?.exceeded}
               onImport={() => { setImportBlob(''); setImportConnId(''); setImportOpen(true) }}
               onEditMapping={openEditMapping}
               onRemove={row => setRemoveTarget({ rowId: row.rowId, licenseId: row.licenseId })}
@@ -565,7 +602,7 @@ export default function LicenseTab() {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setOfflineOpen(false)} variant='outlined'>{t('common.close')}</Button>
-          <Button variant='contained' disabled={busy || !canSign} onClick={() => { setOfflineOpen(false); handleGenerateRequest() }} startIcon={<i className='ri-download-2-line' />}>
+          <Button variant='contained' disabled={busy || !canSign} onClick={() => { setOfflineOpen(false); void handleGenerateRequest() }} startIcon={<i className='ri-download-2-line' />}>
             {t('settings.licenseTab.offline.download')}
           </Button>
         </DialogActions>

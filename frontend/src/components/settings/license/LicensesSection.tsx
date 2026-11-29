@@ -1,14 +1,24 @@
 'use client'
 
+import type { useTranslations } from 'next-intl'
 import { Box, Button, Card, Chip, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material'
 
 import { leaseDaysLeft } from '@/components/settings/leaseDays'
 import { optionDisplayName } from '@/lib/license/features'
 
+import type { HeldLicense } from '@/lib/license/summary'
+import type { LicenseTableRow, TenantRollupRow } from '@/lib/license/view'
+
 import { formatDate } from './format'
 
+type Translate = ReturnType<typeof useTranslations>
+
+// A table row; a license held only on proxcenter.io (moved to another
+// instance) has no local row: heldOnly, with the label proxcenter.io gives.
+export type LicenseSectionRow = LicenseTableRow & { label?: string; heldOnly?: boolean }
+
 // The name given on proxcenter.io first, then what the key says.
-function licenseName(row, held, t) {
+function licenseName(row: LicenseSectionRow, held: HeldLicense | undefined, t: Translate): string {
   if (held?.label) return held.label
   if (row.role === 'option') return row.capabilities?.length ? row.capabilities.map(optionDisplayName).join(', ') : t('settings.licenseTab.licenses.roleOption')
   if (row.edition === 'enterprise' || row.edition === 'enterprise_plus') return t('settings.licenseTab.summary.enterprise')
@@ -17,17 +27,17 @@ function licenseName(row, held, t) {
   return row.label || t('settings.licenseTab.licenses.unknown')
 }
 
-function roleLabel(row, t) {
+function roleLabel(row: LicenseSectionRow, t: Translate): string {
   return t(`settings.licenseTab.licenses.role${row.role === 'primary' ? 'Primary' : row.role === 'option' ? 'Option' : 'Import'}`)
 }
 
 // Over its own limit: red when the fleet is over too, otherwise amber with
 // the reason the instance still works (the fleet's spare capacity).
-const overflowColor = fleetExceeded => (fleetExceeded ? 'error.main' : 'warning.main')
+const overflowColor = (fleetExceeded: boolean) => (fleetExceeded ? 'error.main' : 'warning.main')
 
 // A held license moved to another instance reads as such; otherwise the
 // state the orchestrator gives, in words.
-function StateCell({ row, held, fleetExceeded, t }) {
+function StateCell({ row, held, fleetExceeded, t }: { row: LicenseSectionRow; held: HeldLicense | undefined; fleetExceeded: boolean; t: Translate }) {
   if (held?.lost) {
     const days = leaseDaysLeft(held.grace_until)
 
@@ -54,7 +64,23 @@ function StateCell({ row, held, fleetExceeded, t }) {
 // effectiveLicenseId: the import standing in for the primary, if any; its
 // row says so next to its name. fleetExceeded: node_status.exceeded, which
 // decides how loud a license over its own limit reads.
-export default function LicensesSection({ rows, held, t, locale, connName, canImport, perTenant, effectiveLicenseId = null, fleetExceeded = false, onImport, onEditMapping, onRemove, onDeactivate }) {
+interface LicensesSectionProps {
+  rows: LicenseSectionRow[]
+  held: Map<string, HeldLicense>
+  t: Translate
+  locale: string
+  connName: Record<string, string>
+  canImport: boolean
+  perTenant: TenantRollupRow[]
+  effectiveLicenseId?: string | null
+  fleetExceeded?: boolean
+  onImport: () => void
+  onEditMapping: (row: LicenseSectionRow) => void
+  onRemove: (row: LicenseSectionRow) => void
+  onDeactivate: () => void
+}
+
+export default function LicensesSection({ rows, held, t, locale, connName, canImport, perTenant, effectiveLicenseId = null, fleetExceeded = false, onImport, onEditMapping, onRemove, onDeactivate }: LicensesSectionProps) {
   const msp = rows.some(r => r.role === 'import')
 
   return (

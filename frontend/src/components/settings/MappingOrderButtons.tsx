@@ -8,7 +8,16 @@ import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
 import Box from '@mui/material/Box'
 
-const MappingOrderButtons = ({ index, count, disabled, onMove, upLabel, downLabel }) => (
+interface MappingOrderButtonsProps {
+  index: number
+  count: number
+  disabled?: boolean
+  onMove: (index: number, delta: -1 | 1) => void
+  upLabel: string
+  downLabel: string
+}
+
+const MappingOrderButtons = ({ index, count, disabled, onMove, upLabel, downLabel }: MappingOrderButtonsProps) => (
   <Box sx={{ display: 'flex', flexDirection: 'column' }}>
     <Tooltip title={upLabel}>
       {/* A disabled button swallows the pointer events the tooltip needs. */}

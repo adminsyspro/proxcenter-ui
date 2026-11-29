@@ -33,6 +33,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import type { AlertColor, ChipProps } from '@mui/material'
 
 import ColorPicker from '@/components/common/ColorPicker'
 import BroadcastBanner from '@/components/broadcast/BroadcastBanner'
@@ -48,7 +49,46 @@ const PRESETS = [
   { key: 'critical', bgColor: '#dc2626', fgColor: '#ffffff' },
 ]
 
-const EMPTY = {
+type TargetKind = 'all' | 'tenants' | 'roles'
+
+// A broadcast as GET /api/v1/settings/broadcast lists it (dates as ISO strings).
+interface BroadcastRow {
+  id: string
+  message: string
+  bgColor: string
+  fgColor: string
+  dismissible: boolean
+  enabled: boolean
+  startsAt: string | null
+  endsAt: string | null
+  targetKind: TargetKind
+  targetIds: string[] | null
+}
+
+// The dialog's fields; the schedule is the datetime-local input value.
+interface BroadcastForm {
+  message: string
+  bgColor: string
+  fgColor: string
+  dismissible: boolean
+  enabled: boolean
+  startsAt: string
+  endsAt: string
+  targetKind: TargetKind
+  targetIds: string[]
+}
+
+// A tenant or an RBAC role a broadcast can target.
+interface TargetOption {
+  id: string
+  name?: string
+}
+
+type BroadcastState = 'active' | 'scheduled' | 'expired' | 'disabled'
+
+const errorText = (e: unknown): string | undefined => (e instanceof Error ? e.message : undefined)
+
+const EMPTY: BroadcastForm = {
   message: '',
   bgColor: '#f59e0b',
   fgColor: '#000000',
@@ -66,15 +106,15 @@ const EMPTY = {
  * browser as local time, so feeding it a UTC slice would shift the stored
  * schedule by the timezone offset on every edit round-trip.
  */
-const pad2 = n => String(n).padStart(2, '0')
-const toInput = iso => {
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const toInput = (iso: string | null) => {
   if (!iso) return ''
   const d = new Date(iso)
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 }
-const toIso = value => (value ? new Date(value).toISOString() : null)
+const toIso = (value: string) => (value ? new Date(value).toISOString() : null)
 
-function deriveState(row) {
+function deriveState(row: BroadcastRow): BroadcastState {
   const now = Date.now()
   if (!row.enabled) return 'disabled'
   if (row.startsAt && new Date(row.startsAt).getTime() > now) return 'scheduled'
@@ -82,18 +122,18 @@ function deriveState(row) {
   return 'active'
 }
 
-const STATE_COLOUR = { active: 'success', scheduled: 'info', expired: 'default', disabled: 'warning' }
+const STATE_COLOUR: Record<BroadcastState, ChipProps['color']> = { active: 'success', scheduled: 'info', expired: 'default', disabled: 'warning' }
 
 export default function BroadcastTab() {
   const t = useTranslations()
-  const [rows, setRows] = useState([])
+  const [rows, setRows] = useState<BroadcastRow[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [snackbar, setSnackbar] = useState({ open: false, severity: 'success', message: '' })
+  const [snackbar, setSnackbar] = useState<{ open: boolean; severity: AlertColor; message: string }>({ open: false, severity: 'success', message: '' })
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [editingId, setEditingId] = useState(null)
-  const [form, setForm] = useState(EMPTY)
-  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState<BroadcastForm>(EMPTY)
+  const [deleteTarget, setDeleteTarget] = useState<BroadcastRow | null>(null)
   const [deleting, setDeleting] = useState(false)
 
   // Bound to the surrounding SWR cache, so writing here refreshes the live
@@ -104,8 +144,8 @@ export default function BroadcastTab() {
 
   const { data: tenantsData } = useTenants(true)
   const { data: rolesData } = useRbacRoles(true)
-  const tenants = tenantsData?.data ?? []
-  const roles = rolesData?.data ?? []
+  const tenants: TargetOption[] = tenantsData?.data ?? []
+  const roles: TargetOption[] = rolesData?.data ?? []
 
   // No setLoading(true) here: `loading` starts true and only ever settles to
   // false, so reloads after a save or delete update the table in place
@@ -118,17 +158,17 @@ export default function BroadcastTab() {
       const payload = await r.json()
       setRows(Array.isArray(payload?.data) ? payload.data : [])
     } catch (e) {
-      setSnackbar({ open: true, severity: 'error', message: e.message || t('settings.broadcast.loadError') })
+      setSnackbar({ open: true, severity: 'error', message: errorText(e) || t('settings.broadcast.loadError') })
     } finally {
       setLoading(false)
     }
   }, [t])
 
   useEffect(() => {
-    ;(async () => { await load() })()
+    void (async () => { await load() })()
   }, [load])
 
-  const setField = (key, value) => setForm(prev => ({ ...prev, [key]: value }))
+  const setField = <K extends keyof BroadcastForm>(key: K, value: BroadcastForm[K]) => setForm(prev => ({ ...prev, [key]: value }))
 
   const closeSnackbar = () => setSnackbar(s => ({ ...s, open: false }))
 
@@ -138,7 +178,7 @@ export default function BroadcastTab() {
     setDialogOpen(true)
   }
 
-  const openEdit = row => {
+  const openEdit = (row: BroadcastRow) => {
     setEditingId(row.id)
     setForm({
       message: row.message,
@@ -182,7 +222,7 @@ export default function BroadcastTab() {
       await load()
       await mutate(ACTIVE_BROADCASTS_KEY)
     } catch (e) {
-      setSnackbar({ open: true, severity: 'error', message: e.message || t('settings.broadcast.saveError') })
+      setSnackbar({ open: true, severity: 'error', message: errorText(e) || t('settings.broadcast.saveError') })
     } finally {
       setSaving(false)
     }
@@ -198,7 +238,7 @@ export default function BroadcastTab() {
       await load()
       await mutate(ACTIVE_BROADCASTS_KEY)
     } catch (e) {
-      setSnackbar({ open: true, severity: 'error', message: e.message || t('settings.broadcast.saveError') })
+      setSnackbar({ open: true, severity: 'error', message: errorText(e) || t('settings.broadcast.saveError') })
     } finally {
       setDeleting(false)
     }
@@ -213,7 +253,7 @@ export default function BroadcastTab() {
   // has not loaded yet) falls back to the raw id instead of being silently
   // dropped, otherwise the table understates who receives the announcement.
   // An empty target list shows a placeholder rather than a blank cell.
-  const targetLabel = row => {
+  const targetLabel = (row: BroadcastRow) => {
     if (row.targetKind === 'all') return t('settings.broadcast.targetAll')
     const pool = row.targetKind === 'tenants' ? tenants : roles
     const ids = Array.isArray(row.targetIds) ? row.targetIds : []

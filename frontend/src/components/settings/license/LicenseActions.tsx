@@ -2,11 +2,23 @@
 
 import { useState } from 'react'
 
+import type { useTranslations } from 'next-intl'
 import { Box, Divider, IconButton, Tooltip, Typography } from '@mui/material'
+import type { IconButtonProps } from '@mui/material'
+
+import type { LicenseConnection, LicenseStatus } from '@/lib/license/summary'
 
 import { portalAccountUrl } from './format'
 
-export function FingerprintRow({ label, value, t }) {
+type Translate = ReturnType<typeof useTranslations>
+
+interface FingerprintRowProps {
+  label?: string
+  value?: string | null
+  t: Translate
+}
+
+export function FingerprintRow({ label, value, t }: FingerprintRowProps) {
   const [copied, setCopied] = useState(false)
 
   const copy = async () => {
@@ -38,7 +50,16 @@ export function FingerprintRow({ label, value, t }) {
 
 // One icon button with its label as tooltip and accessible name. A link
 // when href is given; the span keeps the tooltip on a disabled button.
-function Action({ label, icon, onClick, href, disabled, color }) {
+interface ActionProps {
+  label: string
+  icon: string
+  onClick?: () => unknown
+  href?: string
+  disabled?: boolean
+  color?: IconButtonProps['color']
+}
+
+function Action({ label, icon, onClick, href, disabled, color }: ActionProps) {
   return (
     <Tooltip title={label}>
       <span>
@@ -53,13 +74,34 @@ function Action({ label, icon, onClick, href, disabled, color }) {
   )
 }
 
+interface LicenseActionsProps {
+  t: Translate
+  busy: boolean
+  install: LicenseStatus['install']
+  canSign: boolean
+  licensed: boolean
+  showImport: boolean
+  showDeactivate: boolean
+  connection: LicenseConnection | null
+  fingerprintOnly?: boolean
+  awaiting?: boolean
+  onSync: () => unknown
+  onConnect: () => unknown
+  onDisconnect: () => unknown
+  onRequestFile: () => unknown
+  onActivateKey: () => unknown
+  onResetIdentity: () => unknown
+  onImport: () => unknown
+  onDeactivate: () => unknown
+}
+
 // The license actions, as icons on the right of the license card header:
 // sync and connection, the offline request and key paste, the fingerprint,
 // then the destructive ones last, set apart.
 export default function LicenseActions({
   t, busy, install, canSign, licensed, showImport, showDeactivate, connection, fingerprintOnly = false, awaiting = false,
   onSync, onConnect, onDisconnect, onRequestFile, onActivateKey, onResetIdentity, onImport, onDeactivate,
-}) {
+}: LicenseActionsProps) {
   const [copied, setCopied] = useState(false)
   const linked = connection?.status === 'connected' || connection?.status === 'disconnected'
 
@@ -67,9 +109,9 @@ export default function LicenseActions({
   const ownAccount = linked && !connection?.partner?.name
   const fingerprint = install?.fingerprint
 
-  const copyFingerprint = async () => {
+  const copyFingerprint = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(fingerprint)
+      await navigator.clipboard.writeText(text)
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     } catch { /* clipboard unavailable on an http origin */ }
@@ -103,12 +145,12 @@ export default function LicenseActions({
             <Typography variant='caption' display='block' sx={{ opacity: 0.8, mt: 0.5 }}>{t('settings.licenseInstallFingerprintHint')}</Typography>
           </Box>
         }>
-          <IconButton size='small' onClick={copyFingerprint} aria-label={t('settings.licenseCopyFingerprint')}>
+          <IconButton size='small' onClick={() => { void copyFingerprint(fingerprint) }} aria-label={t('settings.licenseCopyFingerprint')}>
             <i className={copied ? 'ri-check-line' : 'ri-fingerprint-2-line'} style={{ fontSize: 18 }} />
           </IconButton>
         </Tooltip>
       )}
-      {!fingerprintOnly && ownAccount && <Action label={t('settings.licenseTab.actions.openAccount')} icon='ri-external-link-line' href={portalAccountUrl(connection.portal_url)} />}
+      {!fingerprintOnly && ownAccount && <Action label={t('settings.licenseTab.actions.openAccount')} icon='ri-external-link-line' href={portalAccountUrl(connection?.portal_url)} />}
       {!fingerprintOnly && (linked || showDeactivate) && <Divider orientation='vertical' flexItem sx={{ mx: 0.5 }} />}
       {!fingerprintOnly && linked && <Action label={t('settings.licenseConnectionDisconnect')} icon='ri-plug-2-line' color='error' onClick={onDisconnect} disabled={busy} />}
       {!fingerprintOnly && showDeactivate && <Action label={t('settings.deactivateLicense')} icon='ri-delete-bin-line' color='error' onClick={onDeactivate} disabled={busy} />}

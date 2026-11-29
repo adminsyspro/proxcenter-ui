@@ -50,7 +50,7 @@ function isGlobalRole(role: PublishableRole): boolean {
   return role.isSystem || role.tenantId === null || role.tenantId === undefined
 }
 
-function isPublishedTo(role: PublishableRole, tenantId: string): boolean {
+function isPublishedTo(role: PublishableRole, tenantId: string | undefined): boolean {
   return (role.publications ?? []).some(p => p.tenantId === tenantId)
 }
 
@@ -59,7 +59,9 @@ function isPublishedTo(role: PublishableRole, tenantId: string): boolean {
  * governed by their own lists (PROVIDER_ONLY_ROLE_IDS, PROTECTED_ROLE_IDS) and
  * always pass here.
  */
-export function isRoleAvailableInTenant(role: PublishableRole, tenantId: string): boolean {
+// tenantId is undefined for a mapping row of a tenant connection whose tenant
+// list came back empty (OidcConfigTab): no tenant matches it.
+export function isRoleAvailableInTenant(role: PublishableRole, tenantId: string | undefined): boolean {
   if (isGlobalRole(role)) return true
   const audience = role.audience ?? null
   if (audience === null) {

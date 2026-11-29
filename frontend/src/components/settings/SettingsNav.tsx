@@ -22,11 +22,19 @@ import {
 // with `group`; a group with no visible tab is not rendered.
 export const SETTINGS_NAV_GROUPS = ['infrastructure', 'access', 'monitoring', 'insights', 'personalization', 'system']
 
+// One entry of the settings navigation; the page passes its own tab objects.
+export interface SettingsNavTab {
+  name: string
+  label: string
+  icon: string
+  group?: string
+}
+
 /**
  * Buckets the visible tabs by group, in SETTINGS_NAV_GROUPS order, keeping
  * each tab's index in `tabs` so a click still selects by index.
  */
-export function groupSettingsTabs(tabs) {
+export function groupSettingsTabs<T extends SettingsNavTab>(tabs: T[]): Array<{ key: string; items: Array<{ tab: T; index: number }> }> {
   return SETTINGS_NAV_GROUPS
     .map(key => ({
       key,
@@ -40,7 +48,14 @@ export function groupSettingsTabs(tabs) {
  * historical scrollable tab row below it where a side column would eat the
  * content. The sub-tabs inside each panel stay horizontal either way.
  */
-export default function SettingsNav({ tabs, value, onChange, bordered = true }) {
+interface SettingsNavProps {
+  tabs: SettingsNavTab[]
+  value: number
+  onChange: (index: number) => void
+  bordered?: boolean
+}
+
+export default function SettingsNav({ tabs, value, onChange, bordered = true }: SettingsNavProps) {
   const t = useTranslations()
   const theme = useTheme()
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'))

@@ -210,6 +210,88 @@ export function backgroundBashCommand(inner: string): string {
 }
 
 /**
+ * Detach `inner` like backgroundBashCommand, in a process group of its own, and
+ * print the pid that leads it (roadmap#217). The printed pid used to be only
+ * the bash wrapper's: killing it left the program it ran (virt-v2v, with its
+ * nbdkit, nbdcopy and appliance) running, attached to init. `exec setsid`
+ * keeps that same pid, which is not a group leader in the non-interactive
+ * launching shell, so setsid does not fork; stopProcessGroupCommand then
+ * reaches every process under it. Keeps the `nohup bash` prefix the
+ * orchestrator SSH allowlist accepts.
+ */
+export function detachedProcessGroupCommand(inner: string): string {
+  return backgroundBashCommand(`exec setsid bash -c ${q(inner)}`)
+}
+
+/**
+ * Stop the process group a detachedProcessGroupCommand launch printed: SIGTERM
+ * to the whole group (virt-v2v removes its own temporary files on it), up to
+ * `graceSec` for it to end, then SIGKILL. Prints STOPPED or KILLED. POSIX sh:
+ * a sudo connection runs it under `sudo sh -c`. Starts with `kill ` for the
+ * orchestrator SSH allowlist.
+ */
+export function stopProcessGroupCommand(pgid: string, graceSec = 15): string {
+  // `kill -0` and `kill -1` would signal the caller's own group or every process.
+  if (!/^[1-9]\d{0,9}$/.test(pgid) || pgid === "1") throw new Error(`Not a single process group id: ${JSON.stringify(pgid)}`)
+  if (!Number.isInteger(graceSec) || graceSec < 1) throw new Error(`Invalid grace period: ${graceSec}`)
+  const g = `-${pgid}`
+  return `kill -TERM ${g} 2>/dev/null; i=0; while kill -0 ${g} 2>/dev/null && [ $i -lt ${graceSec * 2} ]; do sleep 0.5; i=$((i+1)); done; `
+    + `if kill -0 ${g} 2>/dev/null; then kill -KILL ${g} 2>/dev/null; echo KILLED; else echo STOPPED; fi`
+}
+
+/**
+ * Run the script at `scriptPath` with bash, detached in a process group of its
+ * own (detachedProcessGroupCommand), and print the pid that leads it. The cold
+ * pipeline's copies (dd, curl, qemu-img, ssh to the ESXi host) run as children
+ * of such a script: stopProcessGroupCommand on that pid reaches them all,
+ * where `kill <pid>` stopped only the script and left them writing (roadmap#217).
+ */
+export function detachedScriptCommand(scriptPath: string): string {
+  return detachedProcessGroupCommand(`bash ${q(scriptPath)}`)
+}
+
+/** File name prefix of the vmkfstools clones a migration job creates on an ESXi datastore. */
+export function esxiCloneNamePrefix(jobId: string): string {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) throw new Error(`Invalid job id: ${JSON.stringify(jobId)}`)
+  return `.proxcenter-clone-${jobId}-`
+}
+
+/**
+ * ESXi (busybox) command that kills, with SIGKILL, every world whose command
+ * line names one of this job's clones: the vmkfstools writing it and the dd
+ * reading it. Stopping the ssh client on the Proxmox node does not stop them:
+ * vmkfstools writes to a file, not to the ssh channel, and went on cloning
+ * after a cancel (roadmap#217). Matched on the clone name, which carries the
+ * job id, never on a pid. `ps -c` prints the world id first; the grep of the
+ * command itself is skipped.
+ */
+export function esxiStopCloneWorkersCommand(jobId: string): string {
+  return `for w in $(ps -c | grep -F -- ${q(esxiCloneNamePrefix(jobId))} | grep -v grep | awk '{print $1}'); do kill -9 "$w" 2>/dev/null; done; true`
+}
+
+/**
+ * Free `volumeId` with `pvesm free`, then check in `pvesm list` that it is
+ * gone, for up to `waitSec` seconds. `pvesm free` reports success even when
+ * the removal it starts fails: an LVM volume still open by a copy was left in
+ * place while the job logged "Freed" (roadmap#217). Prints the free output,
+ * then a last line VOLUME_FREED, VOLUME_STILL_PRESENT, or VOLUME_UNVERIFIED
+ * when the listing itself failed. POSIX sh, starts with `pvesm free` for the
+ * orchestrator SSH allowlist.
+ */
+export function pvesmFreeVerifiedCommand(volumeId: string, vmid: number, waitSec = 10): string {
+  const sep = volumeId.indexOf(":")
+  if (sep < 1) throw new Error(`Not a PVE volume id: ${JSON.stringify(volumeId)}`)
+  if (!Number.isInteger(vmid) || vmid < 1) throw new Error(`Invalid VMID: ${vmid}`)
+  if (!Number.isInteger(waitSec) || waitSec < 0) throw new Error(`Invalid wait: ${waitSec}`)
+  const vol = q(volumeId)
+  const list = `pvesm list ${q(volumeId.slice(0, sep))} --vmid ${vmid}`
+  // has: 0 = still listed, 1 = gone, 2 = the listing failed.
+  const has = String.raw`has() { l=$(${list} 2>/dev/null) || return 2; printf '%s\n' "$l" | awk '{print $1}' | grep -qxF -- ${vol}; }`
+  return `pvesm free ${vol} 2>&1; ${has}; i=0; while has && [ $i -lt ${waitSec} ]; do sleep 1; i=$((i+1)); done; `
+    + `has; r=$?; if [ $r -eq 0 ]; then echo VOLUME_STILL_PRESENT; elif [ $r -eq 1 ]; then echo VOLUME_FREED; else echo VOLUME_UNVERIFIED; fi`
+}
+
+/**
  * A value for a QEMU option string (`-drive file=...,format=...`): QEMU reads
  * `,,` as one literal comma, so a comma in a path cannot start another option.
  */

@@ -52,9 +52,10 @@ interface SettingsNavProps {
   tabs: SettingsNavTab[]
   value: number
   onChange: (index: number) => void
+  bordered?: boolean
 }
 
-export default function SettingsNav({ tabs, value, onChange }: SettingsNavProps) {
+export default function SettingsNav({ tabs, value, onChange, bordered = true }: SettingsNavProps) {
   const t = useTranslations()
   const theme = useTheme()
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'))
@@ -91,7 +92,7 @@ export default function SettingsNav({ tabs, value, onChange }: SettingsNavProps)
     <Box
       component='nav'
       aria-label={t('settings.navAriaLabel')}
-      sx={{ width: 248, flexShrink: 0, borderRight: 1, borderColor: 'divider', overflowY: 'auto', py: 2 }}
+      sx={{ width: 248, flexShrink: 0, borderRight: bordered ? 1 : 0, borderColor: 'divider', overflowY: 'auto', py: 2 }}
     >
       <List dense disablePadding>
         {groupSettingsTabs(tabs).map((group, i) => (

@@ -1,5 +1,3 @@
-/* Google Fonts imports pour les thèmes */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Fira+Code:wght@400;500;600&family=Lato:wght@300;400;700&family=Orbitron:wght@400;500;600;700&family=Rajdhani:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600&family=Source+Sans+Pro:wght@300;400;600;700&family=Poppins:wght@300;400;500;600;700&family=Nunito+Sans:wght@300;400;600;700&display=swap');
 
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme) important;

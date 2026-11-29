@@ -408,6 +408,7 @@
     "language": "语言",
     "documentation": "文档",
     "theme": "主题",
+    "themeColor": "主题颜色",
     "aiAssistant": "AI 助手",
     "notifications": "通知",
     "profile": "个人资料",

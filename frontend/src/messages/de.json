@@ -411,6 +411,7 @@
     "language": "Sprache",
     "documentation": "Dokumentation",
     "theme": "Thema",
+    "themeColor": "Themenfarbe",
     "aiAssistant": "KI-Assistent",
     "notifications": "Benachrichtigungen",
     "profile": "Profil",

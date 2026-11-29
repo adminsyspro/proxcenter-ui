@@ -9,6 +9,8 @@
 // explicit `vddkLibdir` from the API can still point at one).
 // Pure: no database, no SSH, so client components can import the constants.
 
+import { stripTrailing } from '@/utils/string'
+
 /** Where ProxCenter installs OpenVDDK, and the directory every warm run hands to nbdkit. */
 export const OPENVDDK_DEFAULT_LIBDIR = "/usr/lib/openvddk"
 /** Where Broadcom's VDDK lives on nodes prepared before OpenVDDK: never written to. */
@@ -52,7 +54,7 @@ const LIBDIR_RE = /^\/[A-Za-z0-9._/-]+$/
 /** Error code when a directory cannot receive OpenVDDK, or null when it can. */
 export function libdirError(raw: string): string | null {
   // "/" (or "///") strips down to nothing, but it is the root, not an empty path.
-  const dir = raw.replace(/\/+$/, "") || (/^\/+$/.test(raw) ? "/" : "")
+  const dir = stripTrailing(raw, "/") || (raw ? "/" : "")
   if (SYSTEM_DIRS.has(dir)) return "system_dir"
   if (!dir || dir.length > 200 || !LIBDIR_RE.test(dir)) return "invalid_path"
   if (dir.split("/").some(seg => seg === "." || seg === "..")) return "invalid_path"

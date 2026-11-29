@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ensurePrefix, withoutPrefix, withoutSuffix } from './string'
+import { beforeFirst, ensurePrefix, stripLeading, stripTrailing, withoutPrefix, withoutPrefixLength, withoutSuffix } from './string'
 
 describe('ensurePrefix', () => {
   it('adds prefix when missing', () => {
@@ -74,5 +74,34 @@ describe('withoutSuffix', () => {
 
   it('works with multi-char suffix', () => {
     expect(withoutSuffix('index.test.ts', '.test.ts')).toBe('index')
+  })
+})
+
+describe('stripTrailing / stripLeading', () => {
+  it('drops a run of the given characters at one end only', () => {
+    expect(stripTrailing('/a/b///', '/')).toBe('/a/b')
+    expect(stripTrailing('///', '/')).toBe('')
+    expect(stripTrailing('abc', '/')).toBe('abc')
+    expect(stripLeading('__a_b__', '_')).toBe('a_b__')
+    expect(stripLeading('', '_')).toBe('')
+  })
+
+  it('stays linear on a long run that does not reach the end', () => {
+    const s = 'a' + '/'.repeat(200_000) + 'b'
+    expect(stripTrailing(s, '/')).toBe(s)
+  })
+})
+
+describe('beforeFirst', () => {
+  it('cuts at the first marker', () => {
+    expect(beforeFirst('fe80::1%eth0%x', '%')).toBe('fe80::1')
+    expect(beforeFirst('10.0.0.5', '%')).toBe('10.0.0.5')
+  })
+})
+
+describe('withoutPrefixLength', () => {
+  it('matches the regex it replaces', () => {
+    const cases = ['10.0.0.0/24', '10.0.0.5', 'a/b/8', 'x/', 'x/2a', '/16', '2001:db8::/64', '']
+    for (const c of cases) expect(withoutPrefixLength(c)).toBe(c.replace(/\/\d+$/, ''))
   })
 })

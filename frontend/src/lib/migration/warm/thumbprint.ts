@@ -35,7 +35,7 @@ export function buildThumbprintCmd(host: string, port = 443): string {
 
 /** Why no certificate came back, from the s_client exit code and messages. */
 function describeFailure(output: string, host: string, port: number): string {
-  const exit = Number(EXIT_RE.exec(output)?.[1] ?? NaN)
+  const exit = Number(EXIT_RE.exec(output)?.[1] ?? Number.NaN)
   // "80D7A3F2BD7E0000:error:0A00010B:SSL routines:...": the thread and code prefix says nothing to an operator.
   const detail = output.split("\n").map(l => l.trim()).find(l => /error|errno/i.test(l))?.replace(/^[0-9A-F]+:error:[0-9A-F]+:/i, "")
   if (exit === 124) {

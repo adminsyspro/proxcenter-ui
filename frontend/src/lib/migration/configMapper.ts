@@ -7,6 +7,7 @@ import { vmwareToolsState } from "@/lib/vmware/soap"
 import { MIGRATION_CPU_TYPE_DEFAULT } from "./cpu-type"
 import { applyHardwareOverrides, buildNetValue, resolveNicTarget, targetNicMac, type MigrationDiskBus, type MigrationTargetOverrides } from "./target-overrides"
 import { tpmstate0Param } from "./vtpm"
+import { stripTrailing } from "@/utils/string"
 
 export interface PveVmCreateParams {
   vmid: number
@@ -335,7 +336,7 @@ export function withoutVirtioChoices(
 
 /** "Disk 2 scsi1 → sata1, net0 virtio → e1000": the disks that changed bus and the NICs that changed model between two plans of the same guest. */
 export function describeHardwareChanges(from: Pick<PveVmCreateParams, "diskSlots" | "nets">, to: Pick<PveVmCreateParams, "diskSlots" | "nets">): string[] {
-  const bus = (slot: string | undefined) => (slot || "").replace(/\d+$/, "")
+  const bus = (slot: string | undefined) => stripTrailing(slot || "", "0123456789")
   const disks = from.diskSlots.flatMap((s, i) => to.diskSlots[i] && bus(to.diskSlots[i]) !== bus(s) ? [`Disk ${i + 1} ${s} → ${to.diskSlots[i]}`] : [])
   const model = (v: string | undefined) => (v || "").split(",")[0]
   const nics = Object.keys(from.nets).flatMap(k => model(to.nets[k]) && model(to.nets[k]) !== model(from.nets[k]) ? [`${k} ${model(from.nets[k])} → ${model(to.nets[k])}`] : [])

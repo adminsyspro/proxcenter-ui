@@ -56,7 +56,7 @@ const ProxcenterLogo = ({ size = 14, color = '#F29221', chevronColor }: Omit<The
 
 
 return (
-    <svg
+    <svg aria-hidden="true"
       width={size}
       height={height}
       viewBox="0 0 220 170"

@@ -155,7 +155,7 @@ function NetworkKpi({
       <CardContent sx={{ py: 1.75, px: 2, '&:last-child': { pb: 1.75 } }}>
         <Stack direction="row" alignItems="center" spacing={1.5}>
           <Box sx={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
-            <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
+            <svg aria-hidden="true" width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
               <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={alpha(accent, 0.15)} strokeWidth={strokeWidth} />
               <circle
                 cx={size / 2} cy={size / 2} r={r} fill="none"

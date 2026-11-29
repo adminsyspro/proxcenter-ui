@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db/prisma"
 import { checkVddkPreflight, type VddkPreflightResult } from "./vddk-preflight"
 import { formatSshEndpoint } from "@/lib/ssh/node-endpoint-core"
 import { BROADCOM_DEFAULT_LIBDIR, libdirError, OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT, OPENVDDK_KIT_URL } from "./vddk-library"
+import { stripTrailing } from "@/utils/string"
 
 // Automated warm-migration node provisioning: installs the whole warm runtime
 // (nbdkit, its VDDK plugin, nbd-client, OpenVDDK, the nbd kernel module) on a
@@ -46,7 +47,7 @@ export interface OpenVddkInstallScriptOpts {
  *    stops the script before a byte is written there.
  */
 export function buildOpenVddkInstallScript(opts: OpenVddkInstallScriptOpts = {}): string {
-  const libdir = (opts.libdir || OPENVDDK_DEFAULT_LIBDIR).replace(/\/+$/, "")
+  const libdir = stripTrailing(opts.libdir || OPENVDDK_DEFAULT_LIBDIR, "/")
   if (libdirError(libdir) || libdir === BROADCOM_DEFAULT_LIBDIR) {
     throw new Error(`Invalid OpenVDDK directory: ${libdir}. Pick a dedicated directory, never a system directory or the Broadcom VDDK's (${BROADCOM_DEFAULT_LIBDIR}).`)
   }
@@ -226,7 +227,7 @@ export async function provisionWarmNode(
   // Installed as root and swapping its directory whole: only ever into
   // OpenVDDK's own directory, whatever the request names. An explicit
   // vddkLibdir still points the preflight and the engine at another library.
-  const requested = vddkLibdir?.replace(/\/+$/, "")
+  const requested = vddkLibdir === undefined ? undefined : stripTrailing(vddkLibdir, "/")
   if (requested && requested !== OPENVDDK_DEFAULT_LIBDIR) {
     throw new Error(`"Prepare this node" installs OpenVDDK in ${OPENVDDK_DEFAULT_LIBDIR} only, not in ${requested}.`)
   }

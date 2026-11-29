@@ -132,7 +132,7 @@ type Prefix = { groups: number[]; width: 8 | 16; length: number }
 function parseV4(addr: string): number[] | null {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(addr)
   if (!m) return null
-  const octets = m.slice(1).map(o => (o.length > 1 && o.startsWith('0') ? NaN : Number(o)))
+  const octets = m.slice(1).map(o => (o.length > 1 && o.startsWith('0') ? Number.NaN : Number(o)))
   return octets.every(o => o >= 0 && o <= 255) ? octets : null
 }
 
@@ -146,7 +146,7 @@ function parseV6(addr: string): number[] | null {
   const all = [...head, ...tail]
   if (!all.every(g => /^[0-9a-f]{1,4}$/i.test(g))) return null
   if (halves.length === 1 ? head.length !== 8 : all.length > 7) return null
-  const zeros = halves.length === 2 ? Array(8 - all.length).fill(0) : []
+  const zeros = halves.length === 2 ? new Array(8 - all.length).fill(0) : []
   return [...head, ...zeros, ...tail].map(g => (typeof g === 'number' ? g : Number.parseInt(g, 16)))
 }
 

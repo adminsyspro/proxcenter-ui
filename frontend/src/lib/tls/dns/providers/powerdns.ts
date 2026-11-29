@@ -8,6 +8,7 @@
 
 import { DnsProviderError, type DnsProviderFactory } from '@/lib/tls/dns/types'
 import { dnsHttp, quoteTxt, requireField, unquoteTxt, zoneCandidates } from '@/lib/tls/dns/util'
+import { stripTrailing } from '@/utils/string'
 
 const LABEL = 'PowerDNS'
 const TTL = 60
@@ -29,7 +30,7 @@ function apiRoot(raw: string): string {
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new DnsProviderError(`${LABEL}: the API URL must start with http:// or https://`)
 
-  const path = url.pathname.replace(/\/+$/, '').replace(/\/api(\/v1)?$/, '')
+  const path = stripTrailing(url.pathname, '/').replace(/\/api(\/v1)?$/, '')
 
   return `${url.origin}${path}/api/v1`
 }

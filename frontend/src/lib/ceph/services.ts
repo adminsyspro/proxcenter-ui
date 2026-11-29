@@ -56,7 +56,7 @@ function mdsState(raw: string): { state: ServiceState; dot: ServiceRow['dot']; r
  * `ceph version 20.2.4 (abc) tentacle (stable)`, a `-N` build suffix kept. Null when unreadable.
  */
 export function normalizeCephVersion(v: string | null | undefined): string | null {
-  const m = /\d+\.\d+\.\d+(?:-\d+)?/.exec(v ?? '')
+  const m = /(?<!\d)\d+\.\d+\.\d+(?:-\d+)?/.exec(v ?? '')
 
   return m ? m[0] : null
 }

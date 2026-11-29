@@ -200,7 +200,7 @@ async function logForwarders(connectionId: string): Promise<string[]> {
   }
 }
 
-const none = async (): Promise<string[]> => []
+const none = (): Promise<string[]> => Promise.resolve([])
 
 export async function connectionUsage(
   connectionId: string,

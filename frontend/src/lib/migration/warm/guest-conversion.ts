@@ -44,6 +44,7 @@ import { buildNetworkPinScript, describeNetworkPinReport, NETWORK_PIN_REPORT, NE
 import { unsupportedWindowsReason, VIRT_V2V_MARKERS, windowsUnsupportedByVirtV2v, type VirtV2vSupport } from "./virt-v2v-windows"
 import { virtV2vBackportProbe } from "../virt-v2v-backport"
 import { windowsOnlineDisksCommand, windowsOnlineDisksFailed, windowsOnlineDisksScheduled } from "../windows-online-disks"
+import { stripTrailing } from "@/utils/string"
 
 export { GUEST_CONVERSION_ESTIMATE_SEC } from "./guest-conversion-estimate"
 
@@ -486,7 +487,7 @@ export interface GuestConversionResult {
 
 /** The job log line of a conversion that is not used, for the warm pipelines. */
 export function conversionNotAppliedMessage(r: GuestConversionResult): { msg: string; level: LogLevel } {
-  const reason = (r.reason || "").replace(/\.+$/, "")
+  const reason = stripTrailing(r.reason || "", ".")
   if (r.volumesWritten) {
     return { msg: `Guest conversion failed while writing the converted disks back: ${reason}. A disk may be partly converted: the guest is started on the hardware it boots on without new drivers (SATA disks and e1000 NICs for Windows, a SATA boot disk for UEFI guests), check that it boots`, level: "error" }
   }

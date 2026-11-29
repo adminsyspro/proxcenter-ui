@@ -142,7 +142,7 @@ export function shortModel(
   device: Pick<GpuReportDevice, 'deviceName' | 'vendorName' | 'vendorId' | 'deviceId'>
 ): string {
   const name = device.deviceName ?? ''
-  const bracket = /\[([^\]]+)\]/.exec(name)
+  const bracket = /\[([^[\]]+)\]/.exec(name)
   return bracket ? bracket[1] : name || deviceLabel(device)
 }
 

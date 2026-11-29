@@ -13,6 +13,7 @@ import type { Point } from './edgeGeometry'
 import { guestId, guestKey } from './zoneModel'
 import { GLYPH_Y, GUEST_H, GUEST_R, GUEST_W, byText, circleRadius, foldColumns, layerZones, memberSlots, orderLayers, slotPositions } from './zoneLayout'
 import type { NamedNetwork } from '@/lib/microseg/namedNetworks'
+import { beforeFirst, withoutPrefixLength } from '@/utils/string'
 
 /** Size of the External and Outside boxes. */
 export const NODE_W = 200
@@ -232,12 +233,13 @@ const KIND_RANK: Record<MapEdgeKind, number> = { allowed: 0, exception: 1, outsi
 
 /** The 8 groups of an IPv6 address, or null when it is not one. An IPv4 tail ("::ffff:10.0.0.5") counts for two. */
 function ipv6Groups(text: string): number[] | null {
-  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text)
+  const tailAt = text.lastIndexOf(':') + 1
+  const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text.slice(tailAt))
   let hexText = text
   if (v4) {
     const b = v4.slice(1).map(Number)
     if (b.some(n => n > 255)) return null
-    hexText = `${text.slice(0, v4.index)}${(b[0] * 256 + b[1]).toString(16)}:${(b[2] * 256 + b[3]).toString(16)}`
+    hexText = `${text.slice(0, tailAt)}${(b[0] * 256 + b[1]).toString(16)}:${(b[2] * 256 + b[3]).toString(16)}`
   }
   const hexGroup = (g: string) => (/^[0-9a-f]{1,4}$/.test(g) ? Number.parseInt(g, 16) : Number.NaN)
   const parse = (part: string) => (part === '' ? [] : part.split(':').map(hexGroup))
@@ -272,7 +274,7 @@ function ipv6Text(groups: number[]): string {
  * ("::ffff:10.0.0.5") is its IPv4 address. Anything else is only trimmed and lowercased.
  */
 export function bareIp(ip: string): string {
-  const text = ip.trim().replace(/\/\d+$/, '').replace(/%.*$/, '').toLowerCase()
+  const text = beforeFirst(withoutPrefixLength(ip.trim()), '%').toLowerCase()
   if (!text.includes(':')) return text
   const groups = ipv6Groups(text)
   if (!groups) return text

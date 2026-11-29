@@ -286,7 +286,7 @@ export function pvesmFreeVerifiedCommand(volumeId: string, vmid: number, waitSec
   const vol = q(volumeId)
   const list = `pvesm list ${q(volumeId.slice(0, sep))} --vmid ${vmid}`
   // has: 0 = still listed, 1 = gone, 2 = the listing failed.
-  const has = `has() { l=$(${list} 2>/dev/null) || return 2; printf '%s\\n' "$l" | awk '{print $1}' | grep -qxF -- ${vol}; }`
+  const has = String.raw`has() { l=$(${list} 2>/dev/null) || return 2; printf '%s\n' "$l" | awk '{print $1}' | grep -qxF -- ${vol}; }`
   return `pvesm free ${vol} 2>&1; ${has}; i=0; while has && [ $i -lt ${waitSec} ]; do sleep 1; i=$((i+1)); done; `
     + `has; r=$?; if [ $r -eq 0 ]; then echo VOLUME_STILL_PRESENT; elif [ $r -eq 1 ]; then echo VOLUME_FREED; else echo VOLUME_UNVERIFIED; fi`
 }

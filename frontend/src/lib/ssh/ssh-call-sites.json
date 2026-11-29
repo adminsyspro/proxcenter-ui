@@ -22,7 +22,7 @@
     "lib/migration/cross-cluster-watcher.ts": 3,
     "lib/migration/mac-conflicts.ts": 1,
     "lib/migration/nfc-export.ts": 3,
-    "lib/migration/pipeline.ts": 174,
+    "lib/migration/pipeline.ts": 163,
     "lib/migration/pvesm-alloc.ts": 5,
     "lib/migration/sharedHandover/server.ts": 1,
     "lib/migration/v2v-pipeline.ts": 79,

@@ -3108,7 +3108,9 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
     // Terminal status first, and nothing may prevent it — a throwing appendLog
     // or DB hiccup here would leave the row non-terminal forever (#608). The
     // cleanup below must also run even if these writes fail.
-    await updateJob(jobId, "failed", { error: errorMsg }).catch(() => {})
+    // A cancelled job stays "cancelled": the cancel route wrote it, this run
+    // used to overwrite it with "failed".
+    await updateJob(jobId, isCancelled(jobId) ? "cancelled" : "failed", { error: errorMsg }).catch(() => {})
     await appendLog(jobId, `Migration failed: ${errorMsg}`, "error").catch(() => {})
 
     // Cleanup: remove temp files on Proxmox node

@@ -27,7 +27,7 @@ import { releaseVmids } from "./vmid-reservation"
 import { isFileBasedStorage } from "@/lib/proxmox/storage"
 import { executeSSH, shellEscape } from "@/lib/ssh/exec"
 import { assertAbsPath } from "@/lib/ssh/validate"
-import { authorizedKeysDeployCommand, authorizedKeysRevokeCommand, curlConfigQuoted, esxiKeyLoginProbeCommand, parseBackgroundPid, sshpassEsxiCommand, esxiPasswordStdin } from "./remote-commands"
+import { authorizedKeysDeployCommand, authorizedKeysRevokeCommand, curlConfigQuoted, detachedProcessGroupCommand, esxiKeyLoginProbeCommand, parseBackgroundPid, sshpassEsxiCommand, esxiPasswordStdin, stopProcessGroupCommand } from "./remote-commands"
 import { HyperVClient } from "@/lib/hyperv/client"
 import { resolveHypervDiskPaths } from "./hyperv-disks"
 import { applySourceSizing, hypervSourceSizing, nutanixSourceSizing, type SourceSizing } from "./source-sizing"
@@ -470,6 +470,9 @@ function buildSynthesizedLibvirtXml(
   )
 }
 
+/** SSH budget of the stop command: its 15 s grace plus the connection itself. */
+const V2V_STOP_SSH_TIMEOUT_MS = 60_000
+
 /**
  * Launch a virt-v2v command in the background, poll its `--machine-readable`
  * output for progress events, and return the final output + exit status when
@@ -495,9 +498,12 @@ function buildSynthesizedLibvirtXml(
  *      return SSHResult-shaped object so the caller's error handling doesn't
  *      change.
  *
- * Cancellation: `isCancelled(jobId)` is checked each poll; on cancel we SIGTERM
- * virt-v2v via `kill $pid` (best-effort — the orchestrator allowlist rejects
- * bare `kill` so it goes via ssh2 fallback, slower but works).
+ * Cancellation: `isCancelled(jobId)` is checked each poll. virt-v2v runs in a
+ * process group of its own, and a cancel, the global timeout or a stall stops
+ * that whole group (SIGTERM, then SIGKILL after a grace) before the caller's
+ * cleanup removes the directories under it. Signalling only the bash wrapper
+ * left virt-v2v, its nbdkit readers of the source and nbdcopy running, attached
+ * to init, with the source disk open on ESXi (roadmap#217).
  */
 async function runVirtV2vWithProgress(
   jobId: string,
@@ -549,13 +555,16 @@ async function runVirtV2vWithProgress(
   //    otherwise depend on when the SSH channel's stdin happens to close.
   //    See ./v2v-root-select and the automatic retry in the caller.
   const innerCmd = `stdbuf -oL ${v2vCommand} < /dev/null > ${shellEscape(logFile)} 2>&1; echo $? > ${shellEscape(exitFile)}`
-  const launchCmd = `nohup bash -c ${shellEscape(innerCmd)} > /dev/null 2>&1 & echo $!`
-  const launch = await executeSSH(config.targetConnectionId, nodeIp, launchCmd)
-  // The pid lands in `kill ${pid}` below: anything but digits is a failed launch.
+  const launch = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(innerCmd))
+  // The pid leads virt-v2v's process group and lands in the stop command below:
+  // anything but digits is a failed launch.
   const pid = parseBackgroundPid(launch.output)
   if (!launch.success || !pid) {
     return { success: false, output: "", error: `Failed to launch virt-v2v: ${launch.error || launch.output}` }
   }
+  /** Stop virt-v2v and everything under it; the grace lets it remove its own temporary files. */
+  const stopV2v = () =>
+    executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(pid), V2V_STOP_SSH_TIMEOUT_MS).catch(() => {})
   await appendLog(jobId, `virt-v2v launched in background (PID ${pid}), streaming progress...`, "info")
 
   // 3. Poll loop: tail log for progress + check exit marker. We tail a small
@@ -579,14 +588,15 @@ async function runVirtV2vWithProgress(
 
   while (true) {
     if (isCancelled(jobId)) {
-      await executeSSH(config.targetConnectionId, nodeIp, `kill ${pid} 2>/dev/null`).catch(() => {})
+      await stopV2v()
+      await appendLog(jobId, "virt-v2v stopped on the target node", "info").catch(() => {})
       throw new Error("Migration cancelled")
     }
     await new Promise(r => setTimeout(r, pollIntervalMs))
 
     // Global timeout: cap how long any single v2v run can occupy the pipeline.
     if (Date.now() - startedAt > globalTimeoutMs) {
-      await executeSSH(config.targetConnectionId, nodeIp, `kill -9 ${pid} 2>/dev/null; pkill -9 -P ${pid} 2>/dev/null || true`).catch(() => {})
+      await stopV2v()
       const elapsedH = ((Date.now() - startedAt) / 3600000).toFixed(1)
       return {
         success: false,
@@ -681,7 +691,7 @@ async function runVirtV2vWithProgress(
       lastActivitySignature = activitySignature
       lastActivitySignatureAt = Date.now()
     } else if (Date.now() - lastActivitySignatureAt > stallTimeoutMs) {
-      await executeSSH(config.targetConnectionId, nodeIp, `kill -9 ${pid} 2>/dev/null; pkill -9 -P ${pid} 2>/dev/null || true`).catch(() => {})
+      await stopV2v()
       const stallMin = Math.round(stallTimeoutMs / 60000)
       // Surface a df snapshot so the user can tell whether /tmp is the culprit.
       const dfRes = await executeSSH(
@@ -1731,7 +1741,6 @@ export async function runV2vMigrationPipeline(
 
         // Launch curl in background via nohup
         // Credentials stored in a curl config file (chmod 600), deleted after download
-        const pidFile = `${downloadDir}/curl-${i}.pid`
         const curlCfg = `${downloadDir}/.curlcfg-${i}`
         await appendLog(jobId, `Downloading disk ${i + 1} to ${diskPath} (${(disk.sizeBytes / 1073741824).toFixed(1)} GB)...`)
 
@@ -1749,11 +1758,15 @@ export async function runV2vMigrationPipeline(
         // The inner command is one argument to bash: inside "..." the outer shell
         // would still expand `$(...)` found in the (request-supplied) temp path.
         const downloadInner = `curl -K ${shellEscape(curlCfg)} && rm -f ${shellEscape(curlCfg)} && echo done > ${shellEscape(`${diskPath}.complete`)}`
-        const launchResult = await executeSSH(config.targetConnectionId, nodeIp,
-          `nohup bash -c ${shellEscape(downloadInner)} > /dev/null 2>&1 & echo $! > ${shellEscape(pidFile)}`)
-        if (!launchResult.success) {
-          throw new Error(`Failed to start disk ${i + 1} download: ${launchResult.error}`)
+        // In a process group of its own, so a cancel or a stall stops curl
+        // instead of leaving it downloading into a removed directory (roadmap#217).
+        const launchResult = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(downloadInner))
+        const curlPid = parseBackgroundPid(launchResult.output)
+        if (!launchResult.success || !curlPid) {
+          throw new Error(`Failed to start disk ${i + 1} download: ${launchResult.error || launchResult.output}`)
         }
+        const stopDownload = () =>
+          executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(curlPid, 5), V2V_STOP_SSH_TIMEOUT_MS).catch(() => {})
 
         // Poll download progress until complete
         const expectedSize = disk.sizeBytes
@@ -1762,7 +1775,10 @@ export async function runV2vMigrationPipeline(
         let stallCount = 0
         const maxStallChecks = 60 // 60 * 5s = 5 minutes without progress = stalled
         while (true) {
-          if (isCancelled(jobId)) throw new Error("Migration cancelled")
+          if (isCancelled(jobId)) {
+            await stopDownload()
+            throw new Error("Migration cancelled")
+          }
           await new Promise(r => setTimeout(r, 5000))
 
           // Check if download completed
@@ -1779,6 +1795,7 @@ export async function runV2vMigrationPipeline(
           if (currentSize === lastSize) {
             stallCount++
             if (stallCount >= maxStallChecks) {
+              await stopDownload()
               throw new Error(`Disk ${i + 1} download stalled: no progress for 5 minutes at ${(currentSize / 1073741824).toFixed(1)} GB`)
             }
           } else {
@@ -1809,7 +1826,7 @@ export async function runV2vMigrationPipeline(
         const fileSize = Number(statResult.output.trim())
         await appendLog(jobId, `Disk ${i + 1} downloaded: ${(fileSize / 1073741824).toFixed(1)} GB`, "success")
 
-        // pid and complete files cleaned up with the nutanix download dir at end of pipeline
+        // complete marker cleaned up with the nutanix download dir at end of pipeline
 
         diskPaths.push(diskPath)
       }
@@ -3089,7 +3106,9 @@ export async function runV2vMigrationPipeline(
     // read-modify-write of the unbounded logs JSONB, and when it used to run
     // first a failing log write skipped the "failed" write entirely, leaving
     // the row "in progress" forever (#608). Cleanup below must also still run.
-    await updateJob(jobId, "failed", { error: errorMsg }).catch(() => {})
+    // A cancelled job stays "cancelled": the cancel route wrote it, this run
+    // used to overwrite it with "failed".
+    await updateJob(jobId, isCancelled(jobId) ? "cancelled" : "failed", { error: errorMsg }).catch(() => {})
     await appendLog(jobId, `Migration failed: ${errorMsg}`, "error").catch(() => {})
 
     // Live migration: we may have left a snapshot on the source VM. Remove it

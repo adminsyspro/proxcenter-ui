@@ -120,6 +120,12 @@ function upstreamUrl(conn) {
  */
 async function handleK8sExec(clientWs, sessionId, deps) {
   const { consume, report, log = console, connect = (url, protocols, opts) => new WebSocket(url, protocols, opts), now = Date.now } = deps
+  // The browser may leave while the session is fetched (a tab closed, React's
+  // double mount in dev): its close event would be missed, and the exec
+  // stream opened for nobody would hold a slot until the idle timeout.
+  let clientGone = clientWs.readyState !== WebSocket.OPEN
+  const markGone = () => { clientGone = true }
+  clientWs.once('close', markGone)
   let conn
   try {
     conn = await consume(sessionId)
@@ -130,6 +136,13 @@ async function handleK8sExec(clientWs, sessionId, deps) {
   }
   if (!conn || !conn.endpoint || !conn.endpoint.ip || !conn.path || !conn.auditKey) {
     clientWs.close(4001, 'Session not found or expired')
+    return
+  }
+  clientWs.removeListener('close', markGone)
+  if (clientGone || clientWs.readyState !== WebSocket.OPEN) {
+    Promise.resolve(report(conn.auditKey, { reason: 'client', bytesIn: 0, bytesOut: 0, durationMs: 0 })).catch(err => {
+      log.error('[WS] k8s exec report error:', err && err.message)
+    })
     return
   }
   const token = Symbol(sessionId)

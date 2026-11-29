@@ -136,6 +136,22 @@ describe('handleK8sExec', () => {
     const over = await open(conn('another'))
     expect(over.client.closed).toEqual({ code: 4008, reason: 'Too many terminal sessions' })
   })
+  it('opens nothing for a browser that left while the session was fetched, and reports it', async () => {
+    const client = new FakeSocket()
+    const report = vi.fn().mockResolvedValue(undefined)
+    const connect = vi.fn()
+    await relay.handleK8sExec(client, 'sess', {
+      consume: async () => { client.readyState = 3; client.emit('close'); return conn() },
+      report, connect, log: { error: () => {} },
+    })
+    expect(connect).not.toHaveBeenCalled()
+    expect(report.mock.calls[0][1]).toMatchObject({ reason: 'client', durationMs: 0 })
+    expect(relay._active.size).toBe(0)
+    const gone = new FakeSocket()
+    gone.readyState = 3
+    await relay.handleK8sExec(gone, 'sess', { consume: async () => conn(), report, connect, log: { error: () => {} } })
+    expect(connect).not.toHaveBeenCalled()
+  })
   it('refuses an unknown session and a consume failure', async () => {
     const client = new FakeSocket()
     await relay.handleK8sExec(client, 'x', { consume: async () => null, report: vi.fn(), log: { error: () => {} } })

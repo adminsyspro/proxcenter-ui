@@ -153,9 +153,12 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
         xtermRef.current.clear()
       }
 
-      // Fermer l'ancienne connexion si elle existe
+      // Fermer l'ancienne connexion si elle existe, et l'oublier : sa fermeture
+      // ne doit plus toucher l'état (la suite peut attendre une nouvelle session).
       if (wsRef.current) {
-        wsRef.current.close()
+        const old = wsRef.current
+        wsRef.current = null
+        old.close()
       }
 
       // Connexion WebSocket via le proxy. In dev mode, next dev doesn't
@@ -179,6 +182,7 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
       ws.onopen = () => {
         console.log('[XTerm] WebSocket connected')
         setStatus('connected')
+        setErrorMsg(null)
         xtermRef.current?.focus()
 
         // Envoyer les dimensions initiales après un court délai
@@ -235,7 +239,9 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
 
     return () => {
       if (wsRef.current) {
-        wsRef.current.close()
+        const old = wsRef.current
+        wsRef.current = null
+        old.close()
       }
     }
   }, [connect])

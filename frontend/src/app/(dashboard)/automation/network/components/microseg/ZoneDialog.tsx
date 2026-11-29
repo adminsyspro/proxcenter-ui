@@ -53,7 +53,7 @@ const HELPER_SX = { ...ONE_LINE_SX, mx: 0 } as const
 const TOGGLE_LABEL_SX = { m: 0, minWidth: 0, '& .MuiFormControlLabel-label': ONE_LINE_SX } as const
 const CAPTION_SX = { display: 'block', mt: 1 } as const
 
-function ColorPicker({ value, onChange, label }: { value: string; onChange: (color: string) => void; label: string }) {
+export function ColorPicker({ value, onChange, label }: { value: string; onChange: (color: string) => void; label: string }) {
   const colors: string[] = [...ZONE_COLORS]
   // A zone created elsewhere may carry a color outside the palette: keep it selectable.
   if (value && !colors.some(c => c.toLowerCase() === value.toLowerCase())) colors.push(value)

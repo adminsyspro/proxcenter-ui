@@ -1,20 +1,18 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, MenuItem, Select, TextField, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
 import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
 import { microsegApi } from '@/lib/microseg/api'
-import type { Criterion, MembershipPreview, MicrosegAssignment, MicrosegPolicy } from '@/lib/microseg/types'
+import type { Criterion, MicrosegAssignment, MicrosegPolicy } from '@/lib/microseg/types'
 
 import CriteriaEditor from './CriteriaEditor'
 import { criteriaValid, emptyCriterion } from './criteriaModel'
 import { DialogErrorLine, FormRow, ONE_LINE_SX, OneLine, useDialogAction } from './dialogParts'
 import { useMicrosegWrite } from './microsegAccess'
-
-/** The preview follows the draft of the rule after this pause: one request per burst of typing. */
-export const PREVIEW_DEBOUNCE_MS = 400
+import { useMembershipPreview } from './useMembershipPreview'
 
 /** More guests than this entering a zone that is enforced is worth a warning before the rule is saved. */
 export const ENFORCED_ENTRY_WARNING = 20
@@ -29,37 +27,6 @@ type Props = {
   /** Re-reads the draft: after a save, and on a failure (a VERSION_CONFLICT included). */
   reloadPolicy: () => Promise<unknown>
   onClose: () => void
-}
-
-type PreviewState =
-  | { status: 'incomplete' }
-  | { status: 'loading' }
-  | { status: 'failed' }
-  | { status: 'ready'; preview: MembershipPreview }
-
-/** The preview of a rule draft, asked of the orchestrator 400 ms after the last change; a slower answer never replaces a newer one. */
-function useRulePreview(connectionId: string, enabled: boolean, match: Criterion[], zoneId: string, assignment: MicrosegAssignment | null): PreviewState {
-  const key = JSON.stringify([match, zoneId, assignment?.id ?? '', assignment?.position ?? null])
-  const [answer, setAnswer] = useState<{ key: string; state: PreviewState } | null>(null)
-  useEffect(() => {
-    if (!enabled) return undefined
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      microsegApi(connectionId)
-        .previewMembership({ match, zone_id: zoneId, ...(assignment ? { assignment_id: assignment.id, position: assignment.position } : {}) }, controller.signal)
-        .then(preview => { if (!controller.signal.aborted) setAnswer({ key, state: { status: 'ready', preview } }) })
-        .catch(() => { if (!controller.signal.aborted) setAnswer({ key, state: { status: 'failed' } }) })
-    }, PREVIEW_DEBOUNCE_MS)
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-    // `key` stands for every input of the request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, enabled, connectionId])
-  if (!enabled) return { status: 'incomplete' }
-  // An answer to an older draft is not shown: the preview reads as loading until the current one answers.
-  return answer?.key === key ? answer.state : { status: 'loading' }
 }
 
 /**
@@ -79,7 +46,7 @@ export default function AssignmentRuleDialog({ open, connectionId, policy, assig
   const tagPrefix = policy.policy.tag_prefix
 
   const valid = criteriaValid(criteria, tagPrefix) && zoneId !== ''
-  const preview = useRulePreview(connectionId, open && valid, criteria, zoneId, assignment)
+  const preview = useMembershipPreview(connectionId, open && valid, { match: criteria, zone_id: zoneId, ...(assignment ? { assignment_id: assignment.id, position: assignment.position } : {}) })
   const zone = useMemo(() => zones.find(z => z.id === zoneId), [zones, zoneId])
 
   const entering = preview.status === 'ready' ? preview.preview.moves.filter(m => m.to_zone_id === zoneId).length : 0

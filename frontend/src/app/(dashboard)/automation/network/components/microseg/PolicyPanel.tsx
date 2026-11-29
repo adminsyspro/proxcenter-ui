@@ -10,6 +10,7 @@ import { useCachedMicrosegStatus } from '@/lib/microseg/useMicrosegStatus'
 
 import AssignGuestsDialog from './AssignGuestsDialog'
 import AssignmentRulesSection from './AssignmentRulesSection'
+import SelectionsSection from './SelectionsSection'
 import { zoneDeleteBody } from './exceptionModel'
 import { shownClusterName } from './ClusterRunRow'
 import { useDialogAction } from './dialogParts'
@@ -144,6 +145,7 @@ export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSu
         removeBusy={edits.memberBusy}
       />
       <AssignmentRulesSection connectionId={connectionId} policy={policy} reloadPolicy={reloadPolicy} clusterIds={groupIds} />
+      <SelectionsSection connectionId={connectionId} policy={policy} reloadPolicy={reloadPolicy} clusterIds={groupIds} clusterName={clusterName} />
       <FlowTable
         flows={policy.flows}
         zones={policy.zones}

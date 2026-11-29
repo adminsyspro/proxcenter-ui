@@ -4165,6 +4165,12 @@
         "invalid_settings": "A value is outside its bounds.",
         "unavailable": "The orchestrator is unreachable.",
         "generic": "The settings could not be saved."
+      },
+      "podAccess": {
+        "title": "Terminal and files of the pods",
+        "label": "Allow terminal and files",
+        "hint": "For users with the k8s.exec permission, in every tenant. Off, no shell can be opened and no file read in any pod.",
+        "error": "The setting could not be read or saved."
       }
     },
     "licenseTab": {
@@ -6297,7 +6303,8 @@
       "drain": "Drain",
       "scale": "Scale",
       "rollback": "Roll back",
-      "workers": "Workers changed"
+      "workers": "Workers changed",
+      "consoleClose": "Console closed"
     }
   },
   "security": {
@@ -17473,6 +17480,51 @@
         "done": "Release uninstalled.",
         "failed": "Uninstall failed",
         "confirm": "Uninstall"
+      }
+    },
+    "podAccess": {
+      "close": "Close",
+      "cancel": "Cancel",
+      "namespace": "Namespace",
+      "container": "Container",
+      "terminal": {
+        "action": "Terminal",
+        "title": "Terminal of {name}",
+        "newSession": "New session",
+        "shell": "Shell",
+        "explain": "The shell runs in the container with the rights of the cluster credential. Opening and closing the session are written to the audit log.",
+        "open": "Open the terminal"
+      },
+      "files": {
+        "action": "Files",
+        "title": "Files of {name}",
+        "up": "Parent directory",
+        "search": "Filter this directory",
+        "readOnly": "Read only: files can be browsed and downloaded (20 MB at most), never changed.",
+        "truncated": "Only the first 1,000 entries are shown.",
+        "empty": "Empty directory.",
+        "name": "Name",
+        "size": "Size",
+        "modified": "Modified",
+        "mode": "Permissions",
+        "download": "Download",
+        "root": "Root"
+      },
+      "error": {
+        "pod_access_disabled": "The terminal and the files of the pods are turned off for this platform.",
+        "container_not_found": "This container does not exist in the pod.",
+        "container_not_running": "This container is not running.",
+        "blocked": "The cluster address is not allowed.",
+        "unresolved": "The cluster address could not be resolved.",
+        "not_found": "Not found.",
+        "not_a_directory": "This is not a directory.",
+        "not_a_file": "This is not a file.",
+        "no_shell": "This container has no shell (distroless image): its files cannot be read.",
+        "too_large": "The file is larger than 20 MB.",
+        "forbidden": "The cluster credential may not run commands in this pod.",
+        "unreachable": "The cluster could not be reached.",
+        "timeout": "The container did not answer in time.",
+        "failed": "The operation failed."
       }
     }
   }

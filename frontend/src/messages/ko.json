@@ -4152,6 +4152,12 @@
         "invalid_settings": "값이 허용 범위를 벗어났습니다.",
         "unavailable": "오케스트레이터에 연결할 수 없습니다.",
         "generic": "설정을 저장할 수 없습니다."
+      },
+      "podAccess": {
+        "title": "파드의 터미널과 파일",
+        "label": "터미널과 파일 허용",
+        "hint": "모든 테넌트에서 k8s.exec 권한이 있는 사용자에게 적용됩니다. 끄면 어떤 파드에서도 셸을 열거나 파일을 읽을 수 없습니다.",
+        "error": "설정을 읽거나 저장할 수 없습니다."
       }
     },
     "licenseTab": {
@@ -6284,7 +6290,8 @@
       "drain": "드레인",
       "scale": "스케일",
       "rollback": "롤백",
-      "workers": "워커 변경"
+      "workers": "워커 변경",
+      "consoleClose": "콘솔 닫힘"
     }
   },
   "security": {
@@ -17460,6 +17467,51 @@
         "done": "릴리스가 제거되었습니다.",
         "failed": "제거 실패",
         "confirm": "제거"
+      }
+    },
+    "podAccess": {
+      "close": "닫기",
+      "cancel": "취소",
+      "namespace": "네임스페이스",
+      "container": "컨테이너",
+      "terminal": {
+        "action": "터미널",
+        "title": "{name} 터미널",
+        "newSession": "새 세션",
+        "shell": "셸",
+        "explain": "셸은 클러스터 자격 증명의 권한으로 컨테이너에서 실행됩니다. 세션의 열기와 닫기는 감사 로그에 기록됩니다.",
+        "open": "터미널 열기"
+      },
+      "files": {
+        "action": "파일",
+        "title": "{name} 파일",
+        "up": "상위 폴더",
+        "search": "이 폴더 필터",
+        "readOnly": "읽기 전용: 파일을 탐색하고 다운로드(최대 20MB)할 수 있으며 변경할 수 없습니다.",
+        "truncated": "처음 1,000개 항목만 표시됩니다.",
+        "empty": "빈 폴더입니다.",
+        "name": "이름",
+        "size": "크기",
+        "modified": "수정됨",
+        "mode": "권한",
+        "download": "다운로드",
+        "root": "루트"
+      },
+      "error": {
+        "pod_access_disabled": "이 플랫폼에서는 파드의 터미널과 파일이 꺼져 있습니다.",
+        "container_not_found": "이 컨테이너는 파드에 없습니다.",
+        "container_not_running": "이 컨테이너가 실행 중이 아닙니다.",
+        "blocked": "클러스터 주소가 허용되지 않습니다.",
+        "unresolved": "클러스터 주소를 확인할 수 없습니다.",
+        "not_found": "찾을 수 없습니다.",
+        "not_a_directory": "폴더가 아닙니다.",
+        "not_a_file": "파일이 아닙니다.",
+        "no_shell": "이 컨테이너에는 셸이 없습니다(distroless 이미지). 파일을 읽을 수 없습니다.",
+        "too_large": "파일이 20MB보다 큽니다.",
+        "forbidden": "클러스터 자격 증명으로 이 파드에서 명령을 실행할 수 없습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "timeout": "컨테이너가 제때 응답하지 않았습니다.",
+        "failed": "작업이 실패했습니다."
       }
     }
   }

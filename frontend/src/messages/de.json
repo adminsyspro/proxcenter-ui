@@ -4154,6 +4154,12 @@
         "invalid_settings": "Ein Wert liegt außerhalb seiner Grenzen.",
         "unavailable": "Der Orchestrator ist nicht erreichbar.",
         "generic": "Die Einstellungen konnten nicht gespeichert werden."
+      },
+      "podAccess": {
+        "title": "Terminal und Dateien der Pods",
+        "label": "Terminal und Dateien erlauben",
+        "hint": "Für Benutzer mit der Berechtigung k8s.exec, in allen Mandanten. Ausgeschaltet lässt sich in keinem Pod eine Shell öffnen oder eine Datei lesen.",
+        "error": "Die Einstellung konnte nicht gelesen oder gespeichert werden."
       }
     },
     "licenseTab": {
@@ -6286,7 +6292,8 @@
       "drain": "Drain",
       "scale": "Skalieren",
       "rollback": "Zurücksetzen",
-      "workers": "Worker geändert"
+      "workers": "Worker geändert",
+      "consoleClose": "Konsole geschlossen"
     }
   },
   "security": {
@@ -17044,6 +17051,51 @@
         "done": "Release deinstalliert.",
         "failed": "Deinstallation fehlgeschlagen",
         "confirm": "Deinstallieren"
+      }
+    },
+    "podAccess": {
+      "close": "Schließen",
+      "cancel": "Abbrechen",
+      "namespace": "Namespace",
+      "container": "Container",
+      "terminal": {
+        "action": "Terminal",
+        "title": "Terminal von {name}",
+        "newSession": "Neue Sitzung",
+        "shell": "Shell",
+        "explain": "Die Shell läuft im Container mit den Rechten der Cluster-Anmeldedaten. Öffnen und Schließen der Sitzung werden im Audit-Protokoll vermerkt.",
+        "open": "Terminal öffnen"
+      },
+      "files": {
+        "action": "Dateien",
+        "title": "Dateien von {name}",
+        "up": "Übergeordneter Ordner",
+        "search": "Diesen Ordner filtern",
+        "readOnly": "Nur lesen: Dateien lassen sich durchsuchen und herunterladen (höchstens 20 MB), nie ändern.",
+        "truncated": "Nur die ersten 1.000 Einträge werden angezeigt.",
+        "empty": "Leerer Ordner.",
+        "name": "Name",
+        "size": "Größe",
+        "modified": "Geändert",
+        "mode": "Rechte",
+        "download": "Herunterladen",
+        "root": "Stammverzeichnis"
+      },
+      "error": {
+        "pod_access_disabled": "Terminal und Dateien der Pods sind auf dieser Plattform ausgeschaltet.",
+        "container_not_found": "Dieser Container existiert im Pod nicht.",
+        "container_not_running": "Dieser Container läuft nicht.",
+        "blocked": "Die Cluster-Adresse ist nicht erlaubt.",
+        "unresolved": "Die Cluster-Adresse konnte nicht aufgelöst werden.",
+        "not_found": "Nicht gefunden.",
+        "not_a_directory": "Dies ist kein Ordner.",
+        "not_a_file": "Dies ist keine Datei.",
+        "no_shell": "Dieser Container hat keine Shell (Distroless-Image): seine Dateien können nicht gelesen werden.",
+        "too_large": "Die Datei ist größer als 20 MB.",
+        "forbidden": "Die Cluster-Anmeldedaten dürfen in diesem Pod keine Befehle ausführen.",
+        "unreachable": "Der Cluster ist nicht erreichbar.",
+        "timeout": "Der Container hat nicht rechtzeitig geantwortet.",
+        "failed": "Der Vorgang ist fehlgeschlagen."
       }
     }
   }

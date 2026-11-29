@@ -19,7 +19,10 @@ const settings = (over: Record<string, number> = {}) => ({
 
 function stub(put: { status: number; body: unknown } = { status: 200, body: settings({ parallelism: 3, applyTimeoutMinutes: 90 }) }, get: { status: number; body: unknown } = { status: 200, body: settings() }) {
   const answer = (r: { status: number; body: unknown }) => ({ ok: r.status < 400, status: r.status, json: async () => r.body })
-  const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => answer(init?.method === 'PUT' ? put : get))
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.includes('pod-access')) return answer({ status: 200, body: { enabled: init?.method === 'PUT' ? JSON.parse(String(init.body)).enabled : true } })
+    return answer(init?.method === 'PUT' ? put : get)
+  })
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
 }
@@ -66,5 +69,16 @@ describe('Settings > Kubernetes', () => {
     await screen.findByText('VMs created or destroyed at once')
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(screen.getByText('A value is outside its bounds.')).toBeTruthy())
+  })
+
+  it('turns the pods\' terminal and files off and on for the platform', async () => {
+    const fetchMock = stub()
+    renderWithProviders(<KubernetesSettingsTab />)
+    const toggle = await screen.findByRole('checkbox', { name: 'Allow terminal and files' }) as HTMLInputElement
+    await waitFor(() => expect(toggle.checked).toBe(true))
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle.checked).toBe(false))
+    const put = fetchMock.mock.calls.find(([u, i]) => String(u).includes('pod-access') && i?.method === 'PUT')!
+    expect(JSON.parse(String(put[1]!.body))).toEqual({ enabled: false })
   })
 })

@@ -25,6 +25,7 @@ import { NODE_OP_ICONS, type DrainRowState } from '@/lib/k8s/nodeOpsClient'
 import { podListPreview } from '@/lib/k8s/nodeDrain'
 import { useTooltipSlotProps } from '@/lib/ui/tooltipSlotProps'
 import { actionsFor, WORKLOAD_ACTION_ICONS, type WorkloadAction } from '@/lib/k8s/workloadActions'
+import { podIsRunning, type PodAccessMode } from './podAccess/podAccessUi'
 
 /** Rows per page of a resource table; the pager shows past the first size. */
 const PAGE_SIZES = [25, 50, 100]
@@ -62,6 +63,28 @@ interface ResourceTableProps {
   onRemoveNode?: (item: ResourceListItem) => void
   /** Open the dialog of a workload action (restart, scale, rollback, pod delete). */
   onWorkloadAction?: (action: WorkloadAction, item: ResourceListItem) => void
+  /** Open a pod's terminal or files (k8s.exec, checked by the container). */
+  onPodAccess?: (mode: PodAccessMode, item: ResourceListItem) => void
+}
+
+const POD_ACCESS_ICON: Record<PodAccessMode, string> = { terminal: 'ri-terminal-box-line', files: 'ri-folder-open-line' }
+
+/** Terminal and files buttons of a running pod. */
+function PodAccessButtons({ item, onPodAccess }: { item: ResourceListItem; onPodAccess: (mode: PodAccessMode, item: ResourceListItem) => void }) {
+  const t = useTranslations('kubernetes.podAccess')
+  const slotProps = useTooltipSlotProps()
+  if (!podIsRunning(item)) return null
+  return (
+    <>
+      {(['terminal', 'files'] as const).map(mode => (
+        <Tooltip key={mode} title={t(`${mode}.action`)} arrow slotProps={slotProps}>
+          <IconButton size="small" aria-label={t(`${mode}.action`)} onClick={(e) => { e.stopPropagation(); onPodAccess(mode, item) }}>
+            <i className={POD_ACCESS_ICON[mode]} style={{ fontSize: 16 }} />
+          </IconButton>
+        </Tooltip>
+      ))}
+    </>
+  )
 }
 
 /** Per-row action buttons of a workload or pod. */
@@ -205,7 +228,7 @@ function NodeActionsCell({
   )
 }
 
-export function ResourceTable({ kind, items, onRowClick, canManage, drainStates, onCordonToggle, onDrain, removableNodes, onRemoveNode, onWorkloadAction }: ResourceTableProps) {
+export function ResourceTable({ kind, items, onRowClick, canManage, drainStates, onCordonToggle, onDrain, removableNodes, onRemoveNode, onWorkloadAction, onPodAccess }: ResourceTableProps) {
   const t = useTranslations('kubernetes.explorer')
   const tCommon = useTranslations('common')
   const [page, setPage] = useState(0)
@@ -220,7 +243,8 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
   // when the container wired the handlers.
   const showNodeActions = kind.apiKind === 'node' && !!canManage && !!onCordonToggle && !!onDrain
   const workloadActions = canManage && onWorkloadAction ? actionsFor(kind.apiKind) : []
-  const showActions = showNodeActions || workloadActions.length > 0
+  const podAccess = kind.apiKind === 'pod' ? onPodAccess : undefined
+  const showActions = showNodeActions || workloadActions.length > 0 || !!podAccess
 
   const rows = useMemo(() => {
     const filtered = q
@@ -309,7 +333,12 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
                 <TableCell align="right" sx={{ py: 0 }}>
                   {showNodeActions
                     ? <NodeActionsCell item={item} drainState={drainStates?.[item.name]} onCordonToggle={onCordonToggle!} onDrain={onDrain!} onRemove={removableNodes?.has(item.name) ? onRemoveNode : undefined} />
-                    : <WorkloadActionsCell item={item} actions={workloadActions} onAction={onWorkloadAction!} />}
+                    : (
+                      <Box sx={{ display: 'flex', gap: 0.25, justifyContent: 'flex-end' }}>
+                        {podAccess && <PodAccessButtons item={item} onPodAccess={podAccess} />}
+                        {workloadActions.length > 0 && <WorkloadActionsCell item={item} actions={workloadActions} onAction={onWorkloadAction!} />}
+                      </Box>
+                    )}
                 </TableCell>
               )}
             </TableRow>

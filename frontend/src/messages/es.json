@@ -4152,6 +4152,12 @@
         "invalid_settings": "Un valor está fuera de sus límites.",
         "unavailable": "El orquestador no está disponible.",
         "generic": "No se pudieron guardar los ajustes."
+      },
+      "podAccess": {
+        "title": "Terminal y archivos de los pods",
+        "label": "Permitir terminal y archivos",
+        "hint": "Para los usuarios con el permiso k8s.exec, en todos los tenants. Desactivado, no se puede abrir ningún shell ni leer ningún archivo en ningún pod.",
+        "error": "No se pudo leer o guardar el ajuste."
       }
     },
     "licenseTab": {
@@ -6284,7 +6290,8 @@
       "drain": "Drenar",
       "scale": "Escalar",
       "rollback": "Revertir",
-      "workers": "Workers modificados"
+      "workers": "Workers modificados",
+      "consoleClose": "Consola cerrada"
     }
   },
   "security": {
@@ -17460,6 +17467,51 @@
         "done": "Release desinstalada.",
         "failed": "Error en la desinstalación",
         "confirm": "Desinstalar"
+      }
+    },
+    "podAccess": {
+      "close": "Cerrar",
+      "cancel": "Cancelar",
+      "namespace": "Namespace",
+      "container": "Contenedor",
+      "terminal": {
+        "action": "Terminal",
+        "title": "Terminal de {name}",
+        "newSession": "Nueva sesión",
+        "shell": "Shell",
+        "explain": "El shell se ejecuta en el contenedor con los permisos de la credencial del clúster. La apertura y el cierre de la sesión se registran en el registro de auditoría.",
+        "open": "Abrir el terminal"
+      },
+      "files": {
+        "action": "Archivos",
+        "title": "Archivos de {name}",
+        "up": "Carpeta superior",
+        "search": "Filtrar esta carpeta",
+        "readOnly": "Solo lectura: los archivos se exploran y se descargan (20 MB como máximo), nunca se modifican.",
+        "truncated": "Solo se muestran las primeras 1.000 entradas.",
+        "empty": "Carpeta vacía.",
+        "name": "Nombre",
+        "size": "Tamaño",
+        "modified": "Modificado",
+        "mode": "Permisos",
+        "download": "Descargar",
+        "root": "Raíz"
+      },
+      "error": {
+        "pod_access_disabled": "El terminal y los archivos de los pods están desactivados en esta plataforma.",
+        "container_not_found": "Este contenedor no existe en el pod.",
+        "container_not_running": "Este contenedor no está en ejecución.",
+        "blocked": "La dirección del clúster no está permitida.",
+        "unresolved": "No se pudo resolver la dirección del clúster.",
+        "not_found": "No encontrado.",
+        "not_a_directory": "No es una carpeta.",
+        "not_a_file": "No es un archivo.",
+        "no_shell": "Este contenedor no tiene shell (imagen distroless): sus archivos no se pueden leer.",
+        "too_large": "El archivo supera los 20 MB.",
+        "forbidden": "La credencial del clúster no puede ejecutar comandos en este pod.",
+        "unreachable": "No se pudo contactar con el clúster.",
+        "timeout": "El contenedor no respondió a tiempo.",
+        "failed": "La operación falló."
       }
     }
   }

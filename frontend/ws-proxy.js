@@ -9,7 +9,10 @@
  * Routes:
  *   /ws/console/{sessionId} - Console VM/CT via session stockée
  *   /ws/shell/{sessionId}   - Shell node via session stockée
+ *   /ws/k8s-exec/{sessionId} - Terminal in a Kubernetes pod's container (ws-k8s-exec.js)
  */
+
+const { handleK8sExec } = require('./ws-k8s-exec')
 
 // Load .env files before reading APP_SECRET / PORT / etc. ws-proxy
 // runs under `node`, which (unlike `next dev`) does not auto-load .env,
@@ -554,6 +557,26 @@ async function handleWsConnection(clientWs, req) {
       clientWs.close(4004, 'Internal error')
     }
 
+    return
+  }
+
+  // Route: /ws/k8s-exec/{sessionId} - a terminal in a Kubernetes pod's container.
+  if (pathParts[1] === 'ws' && pathParts[2] === 'k8s-exec' && pathParts[3]) {
+    await handleK8sExec(clientWs, pathParts[3], {
+      consume: async (sessionId) => {
+        const res = await fetch(`${INTERNAL_API_URL}/api/internal/k8s-exec/consume`, {
+          method: 'POST',
+          headers: INTERNAL_HEADERS,
+          body: JSON.stringify({ sessionId }),
+        })
+        return res.ok ? res.json() : null
+      },
+      report: (auditKey, stats) => fetch(`${INTERNAL_API_URL}/api/internal/k8s-exec/closed`, {
+        method: 'POST',
+        headers: INTERNAL_HEADERS,
+        body: JSON.stringify({ auditKey, ...stats }),
+      }),
+    })
     return
   }
 

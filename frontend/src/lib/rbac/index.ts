@@ -598,6 +598,8 @@ export const PERMISSIONS = {
   K8S_VIEW: "k8s.view",
   K8S_MANAGE: "k8s.manage",
   K8S_PROVISION: "k8s.provision",
+  // A shell and the files inside a pod's containers: as much as the imported credential can do there.
+  K8S_EXEC: "k8s.exec",
 
   // Admin
   ADMIN_USERS: "admin.users",

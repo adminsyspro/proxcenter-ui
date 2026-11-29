@@ -14,6 +14,7 @@ import type { ResourceListItem, GetResourceResult, EventsResult, ContainerInfo }
 import { PodLogsPanel } from './PodLogsPanel'
 import { KindIcon } from './KindIcon'
 import { CompareDialog } from './CompareDialog'
+import { podIsRunning, type PodAccessMode } from './podAccess/podAccessUi'
 
 const OK = '#4caf50'
 const BAD = '#f44336'
@@ -238,6 +239,7 @@ export function ResourceDrawer({
   onClose,
   onYamlOpenChange,
   compareCandidates,
+  onPodAccess,
 }: {
   clusterId: string
   kind: KindDef
@@ -253,9 +255,12 @@ export function ResourceDrawer({
   onYamlOpenChange?: (open: boolean) => void
   /** Resources of the same kind the YAML can be compared with (the current list). */
   compareCandidates?: ResourceListItem[]
+  /** Open the pod's terminal or files (k8s.exec). */
+  onPodAccess?: (mode: PodAccessMode, item: ResourceListItem) => void
 }) {
   const t = useTranslations('kubernetes.explorer')
   const tOps = useTranslations('kubernetes.node.ops')
+  const tPod = useTranslations('kubernetes.podAccess')
   const theme = useTheme()
   const [tab, setTab] = useState(0)
   const [compareOpen, setCompareOpen] = useState(false)
@@ -401,6 +406,17 @@ export function ResourceDrawer({
           </Box>
           {item.namespace && (
             <Typography variant="caption" color="text.secondary">{item.namespace}</Typography>
+          )}
+
+          {isPod && onPodAccess && podIsRunning(item) && (
+            <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+              <Button size="small" variant="outlined" startIcon={<i className="ri-terminal-box-line" />} onClick={() => onPodAccess('terminal', item)}>
+                {tPod('terminal.action')}
+              </Button>
+              <Button size="small" variant="outlined" startIcon={<i className="ri-folder-open-line" />} onClick={() => onPodAccess('files', item)}>
+                {tPod('files.action')}
+              </Button>
+            </Box>
           )}
 
           {showNodeOps && (

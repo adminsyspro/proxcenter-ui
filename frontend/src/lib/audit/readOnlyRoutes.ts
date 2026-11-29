@@ -6,6 +6,8 @@
 export const READ_ONLY_MUTATION_ROUTES: Readonly<Record<string, string>> = {
   'v1/connections/[id]/nodes/[node]/ceph/osd/[osdid]/ok-to-stop': 'Read-only precheck (ceph osd ok-to-stop), changes nothing',
   'internal/console/consume': 'One-time console ticket redeemed by the WebSocket proxy; opening the console is audited',
+  'internal/k8s-exec/closed': 'The WebSocket proxy reports the end of a pod terminal; the route itself writes the closing audit row under the opener',
+  'internal/k8s-exec/consume': 'One-time pod terminal ticket redeemed by the WebSocket proxy; opening the terminal is audited',
   'internal/shell/consume': 'One-time shell ticket redeemed by the WebSocket proxy; opening the shell is audited',
   'internal/spice/consume': 'One-time SPICE ticket redeemed by the WebSocket proxy; opening the console is audited',
   'v1/ai/chat': 'AI assistant conversation, read-only (the assistant cannot execute actions)',

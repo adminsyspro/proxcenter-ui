@@ -104,3 +104,23 @@ describe('kubernetes helm i18n parity', () => {
     })
   }
 })
+
+describe('kubernetes pod access i18n parity', () => {
+  const keys = [
+    ...leaves((en as any).kubernetes.podAccess, 'kubernetes.podAccess'),
+    ...leaves((en as any).settings.kubernetes.podAccess, 'settings.kubernetes.podAccess'),
+    'audit.actions.consoleClose',
+  ]
+  it('has the pod access messages', () => {
+    expect(keys.length).toBeGreaterThan(40)
+  })
+  for (const [name, messages] of [['fr', fr], ['de', de], ['zh-CN', zh], ['es', es], ['ko', ko]] as const) {
+    it(`${name} has every pod access message, without em-dash`, () => {
+      for (const key of keys) {
+        expect(typeof get(messages, key), key).toBe('string')
+        expect(get(messages, key)).not.toContain(String.fromCharCode(0x2014))
+      }
+      expect(leaves((messages as any).kubernetes.podAccess, 'kubernetes.podAccess')).toHaveLength(leaves((en as any).kubernetes.podAccess, 'kubernetes.podAccess').length)
+    })
+  }
+})

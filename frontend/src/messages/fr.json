@@ -4165,6 +4165,12 @@
         "invalid_settings": "Une valeur est hors de ses bornes.",
         "unavailable": "L'orchestrateur est injoignable.",
         "generic": "Les réglages n'ont pas pu être enregistrés."
+      },
+      "podAccess": {
+        "title": "Terminal et fichiers des pods",
+        "label": "Autoriser terminal et fichiers",
+        "hint": "Pour les utilisateurs qui ont la permission k8s.exec, dans tous les tenants. Désactivé, aucun shell ne s'ouvre et aucun fichier ne se lit dans aucun pod.",
+        "error": "Le réglage n'a pas pu être lu ou enregistré."
       }
     },
     "licenseTab": {
@@ -6297,7 +6303,8 @@
       "drain": "Drainage",
       "scale": "Mise à l'échelle",
       "rollback": "Retour arrière",
-      "workers": "Workers modifiés"
+      "workers": "Workers modifiés",
+      "consoleClose": "Console fermée"
     }
   },
   "security": {
@@ -17474,6 +17481,51 @@
         "done": "Release désinstallée.",
         "failed": "Échec de la désinstallation",
         "confirm": "Désinstaller"
+      }
+    },
+    "podAccess": {
+      "close": "Fermer",
+      "cancel": "Annuler",
+      "namespace": "Namespace",
+      "container": "Conteneur",
+      "terminal": {
+        "action": "Terminal",
+        "title": "Terminal de {name}",
+        "newSession": "Nouvelle session",
+        "shell": "Shell",
+        "explain": "Le shell tourne dans le conteneur avec les droits de l'identifiant du cluster. L'ouverture et la fermeture de la session sont inscrites au journal d'audit.",
+        "open": "Ouvrir le terminal"
+      },
+      "files": {
+        "action": "Fichiers",
+        "title": "Fichiers de {name}",
+        "up": "Dossier parent",
+        "search": "Filtrer ce dossier",
+        "readOnly": "Lecture seule : les fichiers se parcourent et se téléchargent (20 Mo au plus), jamais ne se modifient.",
+        "truncated": "Seules les 1 000 premières entrées sont affichées.",
+        "empty": "Dossier vide.",
+        "name": "Nom",
+        "size": "Taille",
+        "modified": "Modifié",
+        "mode": "Droits",
+        "download": "Télécharger",
+        "root": "Racine"
+      },
+      "error": {
+        "pod_access_disabled": "Le terminal et les fichiers des pods sont désactivés sur cette plateforme.",
+        "container_not_found": "Ce conteneur n'existe pas dans le pod.",
+        "container_not_running": "Ce conteneur ne tourne pas.",
+        "blocked": "L'adresse du cluster n'est pas autorisée.",
+        "unresolved": "L'adresse du cluster n'a pas pu être résolue.",
+        "not_found": "Introuvable.",
+        "not_a_directory": "Ce n'est pas un dossier.",
+        "not_a_file": "Ce n'est pas un fichier.",
+        "no_shell": "Ce conteneur n'a pas de shell (image distroless) : ses fichiers ne peuvent pas être lus.",
+        "too_large": "Le fichier dépasse 20 Mo.",
+        "forbidden": "L'identifiant du cluster ne peut pas lancer de commande dans ce pod.",
+        "unreachable": "Le cluster est injoignable.",
+        "timeout": "Le conteneur n'a pas répondu à temps.",
+        "failed": "L'opération a échoué."
       }
     }
   }

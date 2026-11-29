@@ -4152,6 +4152,12 @@
         "invalid_settings": "某个值超出了范围。",
         "unavailable": "无法连接编排器。",
         "generic": "无法保存设置。"
+      },
+      "podAccess": {
+        "title": "Pod 的终端和文件",
+        "label": "允许终端和文件",
+        "hint": "适用于所有租户中拥有 k8s.exec 权限的用户。关闭后，任何 Pod 都无法打开 Shell 或读取文件。",
+        "error": "无法读取或保存该设置。"
       }
     },
     "licenseTab": {
@@ -6284,7 +6290,8 @@
       "drain": "驱逐节点",
       "scale": "扩缩容",
       "rollback": "回滚",
-      "workers": "工作节点变更"
+      "workers": "工作节点变更",
+      "consoleClose": "控制台已关闭"
     }
   },
   "security": {
@@ -17460,6 +17467,51 @@
         "done": "release 已卸载。",
         "failed": "卸载失败",
         "confirm": "卸载"
+      }
+    },
+    "podAccess": {
+      "close": "关闭",
+      "cancel": "取消",
+      "namespace": "命名空间",
+      "container": "容器",
+      "terminal": {
+        "action": "终端",
+        "title": "{name} 的终端",
+        "newSession": "新会话",
+        "shell": "Shell",
+        "explain": "Shell 以集群凭据的权限在容器中运行。会话的打开和关闭会写入审计日志。",
+        "open": "打开终端"
+      },
+      "files": {
+        "action": "文件",
+        "title": "{name} 的文件",
+        "up": "上级目录",
+        "search": "筛选此目录",
+        "readOnly": "只读：可以浏览和下载文件（最多 20 MB），不能修改。",
+        "truncated": "只显示前 1,000 个条目。",
+        "empty": "空目录。",
+        "name": "名称",
+        "size": "大小",
+        "modified": "修改时间",
+        "mode": "权限",
+        "download": "下载",
+        "root": "根目录"
+      },
+      "error": {
+        "pod_access_disabled": "此平台已关闭 Pod 的终端和文件功能。",
+        "container_not_found": "Pod 中不存在此容器。",
+        "container_not_running": "此容器未在运行。",
+        "blocked": "不允许访问该集群地址。",
+        "unresolved": "无法解析集群地址。",
+        "not_found": "未找到。",
+        "not_a_directory": "这不是目录。",
+        "not_a_file": "这不是文件。",
+        "no_shell": "此容器没有 Shell（distroless 镜像）：无法读取其文件。",
+        "too_large": "文件超过 20 MB。",
+        "forbidden": "集群凭据无权在此 Pod 中运行命令。",
+        "unreachable": "无法连接集群。",
+        "timeout": "容器未及时响应。",
+        "failed": "操作失败。"
       }
     }
   }

@@ -81,6 +81,7 @@ const ACTION_KEYS = {
   backup: 'audit.actions.backup',
   restore: 'audit.actions.restore',
   'console.open': 'audit.actions.consoleOpen',
+  'console.close': 'audit.actions.consoleClose',
 
   // Other
   export: 'audit.actions.export',

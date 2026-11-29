@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Alert, Box, Button, Card, CardContent, CircularProgress, InputAdornment, MenuItem, Select, Stack, TextField, Typography,
+  Alert, Box, Button, Card, CardContent, CircularProgress, InputAdornment, MenuItem, Select, Stack, Switch, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import type { ProvisionSettings, ProvisionTuning } from '@/lib/k8s/provisionOrchestrator'
@@ -29,6 +29,55 @@ function Row({ label, hint, children }: { label: string; hint: string; children:
       <Box sx={{ width: CONTROL_WIDTH, flexShrink: 0 }}>{children}</Box>
       <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0 }}>{hint}</Typography>
     </Box>
+  )
+}
+
+const POD_ACCESS_API = '/api/v1/k8s/settings/pod-access'
+
+/** The platform switch of the pods' terminal and files, saved as soon as it is flipped. */
+function PodAccessCard() {
+  const t = useTranslations('settings.kubernetes.podAccess')
+  const [enabled, setEnabled] = useState<boolean | null>(null)
+  const [error, setError] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    fetch(POD_ACCESS_API, { cache: 'no-store' })
+      .then(async res => {
+        const body = await res.json().catch(() => null)
+        if (res.ok && typeof body?.enabled === 'boolean') setEnabled(body.enabled)
+        else setError(true)
+      })
+      .catch(() => setError(true))
+  }, [])
+
+  const toggle = async (next: boolean) => {
+    setSaving(true)
+    setError(false)
+    const res = await fetch(POD_ACCESS_API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
+    setSaving(false)
+    if (res?.ok) setEnabled(next)
+    else setError(true)
+  }
+
+  return (
+    <Card variant='outlined'>
+      <CardContent>
+        <Stack spacing={1.5}>
+          <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
+          {error && <Alert severity='error'>{t('error')}</Alert>}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minHeight: 40 }}>
+            <Typography variant='body2' sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{t('label')}</Typography>
+            <Box sx={{ width: CONTROL_WIDTH, flexShrink: 0 }}>
+              {enabled === null
+                ? !error && <CircularProgress size={18} />
+                : <Switch checked={enabled} disabled={saving} onChange={e => { void toggle(e.target.checked) }} slotProps={{ input: { 'aria-label': t('label') } }} />}
+            </Box>
+            <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0 }}>{t('hint')}</Typography>
+          </Box>
+        </Stack>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -149,6 +198,8 @@ export default function KubernetesSettingsTab() {
           </Stack>
         </CardContent>
       </Card>
+
+      <PodAccessCard />
     </Stack>
   )
 }

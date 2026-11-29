@@ -18,15 +18,25 @@ interface XTermShellProps {
   // to the browser.
   host: string
   onDisconnect?: () => void
+  /** Route of ws-proxy the session belongs to: `shell` (a Proxmox node, the default) or `k8s-exec` (a pod's container). */
+  wsRoute?: 'shell' | 'k8s-exec'
+  /**
+   * Opens a new session for every connection after the first: a session id
+   * is single-use, so a reconnection (or React's double mount in dev) needs
+   * its own. Without it, every connection reuses `sessionId`.
+   */
+  openSession?: () => Promise<string>
 }
 
-export default function XTermShell({ sessionId, connId, node, host, onDisconnect }: XTermShellProps) {
+export default function XTermShell({ sessionId, connId, node, host, onDisconnect, wsRoute = 'shell', openSession }: XTermShellProps) {
   const t = useTranslations()
   const rootRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<HTMLDivElement>(null)
   const xtermRef = useRef<any>(null)
   const fitAddonRef = useRef<any>(null)
   const wsRef = useRef<WebSocket | null>(null)
+  // The given session id serves the first connection only when openSession can make new ones.
+  const initialUsedRef = useRef(false)
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'error'>('connecting')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
@@ -144,7 +154,10 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
       const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
       const isDev = window.location.port === '3000' && window.location.hostname === 'localhost'
       const wsHost = isDev ? 'localhost:3001' : window.location.host
-      const proxyWsUrl = `${wsProtocol}//${wsHost}/api/internal/ws/shell/${encodeURIComponent(sessionId)}`
+      let id = sessionId
+      if (openSession && initialUsedRef.current) id = await openSession()
+      initialUsedRef.current = true
+      const proxyWsUrl = `${wsProtocol}//${wsHost}/api/internal/ws/${wsRoute}/${encodeURIComponent(id)}`
 
       console.log('[XTerm] Connecting to proxy:', proxyWsUrl)
       
@@ -204,7 +217,7 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
       setStatus('error')
       setErrorMsg(err.message || 'Failed to initialize terminal')
     }
-  }, [sessionId, refit])
+  }, [sessionId, refit, wsRoute, openSession])
 
   // Connexion initiale
   useEffect(() => {

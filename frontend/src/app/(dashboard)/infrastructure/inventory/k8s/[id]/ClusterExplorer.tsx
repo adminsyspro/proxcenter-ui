@@ -23,6 +23,9 @@ import { KindIcon } from './KindIcon'
 import { ResourceDrawer } from './ResourceDrawer'
 import { ClusterOverview } from './ClusterOverview'
 import { HelmView } from './helm/HelmView'
+import { PodTerminalDialog } from './podAccess/PodTerminalDialog'
+import { PodFilesDialog } from './podAccess/PodFilesDialog'
+import type { PodAccessMode } from './podAccess/podAccessUi'
 import { HELM_ICON } from './helm/helmUi'
 import { K8sTopologyView } from './K8sTopologyView'
 import { HistoryView } from './HistoryView'
@@ -31,6 +34,12 @@ import { UpgradeDialog } from './UpgradeCluster'
 
 /** How often the Nodes/Pods tables reload usage (metrics-server samples every 15-60 s). */
 const METRICS_POLL_MS = 30_000
+
+/** The handler that opens a pod's terminal or files, none without k8s.exec. */
+function podAccessOpener(canExec: boolean, set: (v: { mode: PodAccessMode; item: ResourceListItem }) => void) {
+  if (!canExec) return undefined
+  return (mode: PodAccessMode, item: ResourceListItem) => set({ mode, item })
+}
 
 export function ClusterExplorer({
   clusterId,
@@ -58,6 +67,10 @@ export function ClusterExplorer({
   // Adding or removing workers creates and destroys VMs: k8s.provision (and
   // the VM rights on the connection, checked by the route).
   const canProvision = hasPermission('k8s.provision')
+  // A shell and the files of a pod's containers (the routes also check the platform switch).
+  const canExec = hasPermission('k8s.exec')
+  const [podAccess, setPodAccess] = useState<{ mode: PodAccessMode; item: ResourceListItem } | null>(null)
+  const openPodAccess = podAccessOpener(canExec, setPodAccess)
 
   const [view, setView] = useState<string>(initialView ?? 'overview') // 'overview' | apiKind
   const [namespace, setNamespace] = useState('')
@@ -647,6 +660,7 @@ export function ClusterExplorer({
                   removableNodes={canChangeWorkers ? workerNames : undefined}
                   onRemoveNode={item => setRemoveWorker(item.name)}
                   onWorkloadAction={(action, item) => { setWorkloadNotice(null); setWorkloadDialog({ action, item }) }}
+                  onPodAccess={openPodAccess}
                 />
               )}
 
@@ -704,7 +718,15 @@ export function ClusterExplorer({
                 onClose={handleDrawerClose}
                 onYamlOpenChange={setYamlOpen}
                 compareCandidates={items}
+                onPodAccess={openPodAccess}
               />
+
+              {podAccess?.mode === 'terminal' && (
+                <PodTerminalDialog clusterId={clusterId} pod={podAccess.item} onClose={() => setPodAccess(null)} />
+              )}
+              {podAccess?.mode === 'files' && (
+                <PodFilesDialog clusterId={clusterId} pod={podAccess.item} onClose={() => setPodAccess(null)} />
+              )}
 
               {drainDialog && (
                 <NodeDrainDialog

@@ -54,6 +54,8 @@ function projectPod(p: any): ResourceListItem {
   it.summary['restarts'] = String(restarts)
   it.summary['node'] = p.spec?.nodeName ?? ''
   it.summary['podIP'] = p.status?.podIP ?? ''
+  // Names only, for the terminal and the files: never shown as a column.
+  it.summary['containers'] = containers.map(c => c?.name).filter(Boolean).join(',')
   const reason = podReason(p)
   if (reason) it.summary['reason'] = reason
   return it

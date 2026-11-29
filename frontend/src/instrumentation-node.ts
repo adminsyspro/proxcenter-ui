@@ -15,6 +15,7 @@ import { startHostHistorySampler } from '@/lib/platform/history'
 import { backfillEmailLogos } from '@/lib/branding/emailLogo'
 import { importDiskAssets } from '@/lib/branding/importDiskAssets'
 import { prisma } from '@/lib/db/prisma'
+import { sealLegacyPbsTokenSecrets } from '@/lib/db/vdcPbsBindings'
 import { startBatchPump } from '@/lib/migration/batch-scheduler'
 import { startVdcMoveReconciler } from '@/lib/vdc/move/runner'
 import { resolveInstanceId, sweepOrphanedMigrationJobs } from '@/lib/migration/orphan-sweep'
@@ -58,6 +59,17 @@ export async function registerNode(): Promise<void> {
     // Boot must never depend on this: until a copy exists the emails show
     // the brand name, and the next boot retries.
     console.error('[startup] email logo backfill failed (non-fatal):', err)
+  }
+
+  try {
+    // vDC PBS token secrets written before they were encrypted are still in
+    // clear in the database: encrypted in place, once.
+    const sealed = await sealLegacyPbsTokenSecrets()
+    if (sealed > 0) console.log(`[startup] vDC PBS token secrets encrypted: ${sealed}`)
+  } catch (err) {
+    // Boot must never depend on this: a plaintext row is still read as is,
+    // and the next boot retries.
+    console.error('[startup] vDC PBS token secret encryption failed (non-fatal):', err)
   }
 
   try {

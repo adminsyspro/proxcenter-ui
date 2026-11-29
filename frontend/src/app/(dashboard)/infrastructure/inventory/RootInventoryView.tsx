@@ -44,9 +44,6 @@ import { calculateHealthScoreWithDetails } from '../resources/algorithms/healthS
 import type { PredictiveAlert } from '../resources/types'
 import AlertsDrillDownDialog from './AlertsDrillDownDialog'
 
-// No node is hidden from the infrastructure charts: they all stay drawn.
-const NO_HIDDEN_NODES: ReadonlySet<string> = new Set()
-
 function RootInventoryView({
   allVms,
   hosts,
@@ -675,7 +672,7 @@ function RootInventoryView({
                       }}
                     />
                   {infraRrdNodeNames.map(name => (
-                    <Area key={name} type="monotone" dataKey={`cpu_${name}`} hide={NO_HIDDEN_NODES.has(name)} name={`cpu_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradCpu_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
+                    <Area key={name} type="monotone" dataKey={`cpu_${name}`} name={`cpu_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradCpu_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                   ))}
                 </AreaChart>
               </ChartContainer>
@@ -726,7 +723,7 @@ function RootInventoryView({
                       }}
                     />
                   {infraRrdNodeNames.map(name => (
-                    <Area key={`load_${name}`} type="monotone" dataKey={`load_${name}`} hide={NO_HIDDEN_NODES.has(name)} name={`load_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradLoad_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
+                    <Area key={`load_${name}`} type="monotone" dataKey={`load_${name}`} name={`load_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradLoad_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                   ))}
                 </AreaChart>
               </ChartContainer>
@@ -782,7 +779,7 @@ function RootInventoryView({
                       }}
                     />
                   {infraRrdNodeNames.map(name => (
-                    <Area key={name} type="monotone" dataKey={`ram_${name}`} hide={NO_HIDDEN_NODES.has(name)} name={`ram_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradRam_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
+                    <Area key={name} type="monotone" dataKey={`ram_${name}`} name={`ram_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradRam_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                   ))}
                 </AreaChart>
               </ChartContainer>
@@ -839,10 +836,10 @@ function RootInventoryView({
                       }}
                     />
                   {infraRrdNodeNames.map(name => (
-                    <Area key={`in_${name}`} type="monotone" dataKey={`netIn_${name}`} hide={NO_HIDDEN_NODES.has(name)} name={`netIn_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradNetIn_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
+                    <Area key={`in_${name}`} type="monotone" dataKey={`netIn_${name}`} name={`netIn_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradNetIn_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                   ))}
                   {infraRrdNodeNames.map(name => (
-                    <Area key={`out_${name}`} type="monotone" dataKey={`netOut_${name}`} hide={NO_HIDDEN_NODES.has(name)} name={`netOut_${name}`} stroke={infraNodeColors[name]} fill="none" strokeWidth={1} strokeDasharray="3 3" dot={false} isAnimationActive={false} connectNulls />
+                    <Area key={`out_${name}`} type="monotone" dataKey={`netOut_${name}`} name={`netOut_${name}`} stroke={infraNodeColors[name]} fill="none" strokeWidth={1} strokeDasharray="3 3" dot={false} isAnimationActive={false} connectNulls />
                   ))}
                 </AreaChart>
               </ChartContainer>
@@ -899,7 +896,7 @@ function RootInventoryView({
                     <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
                     <RechartsTooltip wrapperStyle={{ zIndex: 1400 }} content={({ active, payload, label }) => {
                       if (!active || !payload?.length) return null
-                      const sorted = [...payload].filter(e => !NO_HIDDEN_NODES.has(String(e.name).replaceAll('cpu_', ''))).sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
+                      const sorted = [...payload].sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
                       return (
                         <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden', boxShadow: '0 4px 14px rgba(0,0,0,0.15)', fontSize: 11, minWidth: 220 }}>
                           <Box sx={{ px: 1.5, py: 0.75, bgcolor: 'rgba(33,150,243,0.1)', borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -920,7 +917,7 @@ function RootInventoryView({
                       )
                     }} />
                     {infraRrdNodeNames.map(name => (
-                      <Area key={name} type="monotone" dataKey={`cpu_${name}`} name={`cpu_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradCpu_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls hide={NO_HIDDEN_NODES.has(name)} />
+                      <Area key={name} type="monotone" dataKey={`cpu_${name}`} name={`cpu_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradCpu_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                     ))}
                   </AreaChart>
                 ) : expandedGraph === 'load' ? (
@@ -938,7 +935,7 @@ function RootInventoryView({
                     <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
                     <RechartsTooltip wrapperStyle={{ zIndex: 1400 }} content={({ active, payload, label }) => {
                       if (!active || !payload?.length) return null
-                      const sorted = [...payload].filter(e => !NO_HIDDEN_NODES.has(String(e.name).replaceAll('load_', ''))).sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
+                      const sorted = [...payload].sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
                       return (
                         <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden', boxShadow: '0 4px 14px rgba(0,0,0,0.15)', fontSize: 11, minWidth: 220 }}>
                           <Box sx={{ px: 1.5, py: 0.75, bgcolor: 'rgba(156,39,176,0.1)', borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -959,7 +956,7 @@ function RootInventoryView({
                       )
                     }} />
                     {infraRrdNodeNames.map(name => (
-                      <Area key={`load_${name}`} type="monotone" dataKey={`load_${name}`} name={`load_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradLoad_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls hide={NO_HIDDEN_NODES.has(name)} />
+                      <Area key={`load_${name}`} type="monotone" dataKey={`load_${name}`} name={`load_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradLoad_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                     ))}
                   </AreaChart>
                 ) : expandedGraph === 'ram' ? (
@@ -977,7 +974,7 @@ function RootInventoryView({
                     <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
                     <RechartsTooltip wrapperStyle={{ zIndex: 1400 }} content={({ active, payload, label }) => {
                       if (!active || !payload?.length) return null
-                      const sorted = [...payload].filter(e => !NO_HIDDEN_NODES.has(String(e.name).replaceAll('ram_', ''))).sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
+                      const sorted = [...payload].sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
                       return (
                         <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden', boxShadow: '0 4px 14px rgba(0,0,0,0.15)', fontSize: 11, minWidth: 220 }}>
                           <Box sx={{ px: 1.5, py: 0.75, bgcolor: 'rgba(76,175,80,0.1)', borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -998,7 +995,7 @@ function RootInventoryView({
                       )
                     }} />
                     {infraRrdNodeNames.map(name => (
-                      <Area key={name} type="monotone" dataKey={`ram_${name}`} name={`ram_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradRam_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls hide={NO_HIDDEN_NODES.has(name)} />
+                      <Area key={name} type="monotone" dataKey={`ram_${name}`} name={`ram_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradRam_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                     ))}
                   </AreaChart>
                 ) : (
@@ -1043,10 +1040,10 @@ function RootInventoryView({
                       )
                     }} />
                     {infraRrdNodeNames.map(name => (
-                      <Area key={`in_${name}`} type="monotone" dataKey={`netIn_${name}`} name={`netIn_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradNetIn_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls hide={NO_HIDDEN_NODES.has(name)} />
+                      <Area key={`in_${name}`} type="monotone" dataKey={`netIn_${name}`} name={`netIn_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradNetIn_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                     ))}
                     {infraRrdNodeNames.map(name => (
-                      <Area key={`out_${name}`} type="monotone" dataKey={`netOut_${name}`} name={`netOut_${name}`} stroke={infraNodeColors[name]} fill="none" strokeWidth={1} strokeDasharray="3 3" dot={false} isAnimationActive={false} connectNulls hide={NO_HIDDEN_NODES.has(name)} />
+                      <Area key={`out_${name}`} type="monotone" dataKey={`netOut_${name}`} name={`netOut_${name}`} stroke={infraNodeColors[name]} fill="none" strokeWidth={1} strokeDasharray="3 3" dot={false} isAnimationActive={false} connectNulls />
                     ))}
                   </AreaChart>
                 )}

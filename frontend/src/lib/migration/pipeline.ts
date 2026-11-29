@@ -2596,7 +2596,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             }
 
             // Check if this drive is "ready" (mirror synced, waiting for pivot)
-            const readyMatch = new RegExp(String.raw`${escapeRegExp(mirror.driveId)}.*ready`, "i")
+            const readyMatch = new RegExp(`${escapeRegExp(mirror.driveId)}.*ready`, "i")
             if (readyMatch.test(jobsResult.output)) {
               readyDrives.add(mirror.driveId)
               continue
@@ -2683,7 +2683,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
                     if (!jobs2.output.includes(mirror.driveId)) {
                       readyAfterPause.add(mirror.driveId)
                     } else {
-                      const readyRe = new RegExp(String.raw`${escapeRegExp(mirror.driveId)}.*ready`, "i")
+                      const readyRe = new RegExp(`${escapeRegExp(mirror.driveId)}.*ready`, "i")
                       if (readyRe.test(jobs2.output)) readyAfterPause.add(mirror.driveId)
                     }
                   }

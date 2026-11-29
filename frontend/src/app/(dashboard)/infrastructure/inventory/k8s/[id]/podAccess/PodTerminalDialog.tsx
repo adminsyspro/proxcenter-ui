@@ -60,7 +60,7 @@ export function PodTerminalDialog({ clusterId, pod, onClose }: { clusterId: stri
   }
 
   return (
-    <Dialog open onClose={onClose} maxWidth="lg" fullWidth PaperProps={{ sx: { height: session ? '80vh' : 'auto' } }}>
+    <Dialog open onClose={onClose} maxWidth={session ? 'lg' : 'sm'} fullWidth PaperProps={{ sx: { height: session ? '80vh' : 'auto' } }}>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <i className="ri-terminal-box-line" />
         {t('terminal.title', { name: pod.name })}
@@ -79,12 +79,12 @@ export function PodTerminalDialog({ clusterId, pod, onClose }: { clusterId: stri
           <>
             <Line icon="ri-stack-line" label={t('namespace')}><Typography variant="body2">{pod.namespace}</Typography></Line>
             <Line icon="ri-box-3-line" label={t('container')}>
-              <Select size="small" value={container} onChange={e => setContainer(String(e.target.value))} sx={{ ...SMALL_SELECT_SX, minWidth: 260 }} inputProps={{ 'aria-label': t('container') }}>
+              <Select size="small" value={container} onChange={e => setContainer(String(e.target.value))} sx={{ ...SMALL_SELECT_SX }} fullWidth inputProps={{ 'aria-label': t('container') }}>
                 {containers.map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}
               </Select>
             </Line>
             <Line icon="ri-terminal-line" label={t('terminal.shell')}>
-              <Select size="small" value={shell} onChange={e => setShell(String(e.target.value))} sx={{ ...SMALL_SELECT_SX, minWidth: 260 }} inputProps={{ 'aria-label': t('terminal.shell') }}>
+              <Select size="small" value={shell} onChange={e => setShell(String(e.target.value))} sx={{ ...SMALL_SELECT_SX }} fullWidth inputProps={{ 'aria-label': t('terminal.shell') }}>
                 {SHELLS.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}
               </Select>
             </Line>

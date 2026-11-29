@@ -28,6 +28,17 @@ interface XTermShellProps {
   openSession?: () => Promise<string>
 }
 
+/**
+ * In dev, next dev does not take WebSocket upgrades: ws-proxy runs beside it
+ * on the next port (3000 and 3001 by default). A production build serves both
+ * on one port, so null.
+ */
+export function devWsHost(loc: { hostname: string; port: string }, dev = process.env.NODE_ENV === 'development'): string | null {
+  const port = Number(loc.port)
+  if (!dev || !Number.isInteger(port) || port <= 0) return null
+  return `${loc.hostname}:${port + 1}`
+}
+
 export default function XTermShell({ sessionId, connId, node, host, onDisconnect, wsRoute = 'shell', openSession }: XTermShellProps) {
   const t = useTranslations()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -148,12 +159,11 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
       }
 
       // Connexion WebSocket via le proxy. In dev mode, next dev doesn't
-      // handle WS upgrades so we redirect to the standalone ws-proxy on
-      // 3001. The browser only ever passes a sessionId; host/port/
+      // handle WS upgrades so we go to the standalone ws-proxy on the next
+      // port (devWsHost). The browser only ever passes a sessionId; host/port/
       // ticket/apiToken stay server-side (NEW-C / NEW-H1).
       const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      const isDev = window.location.port === '3000' && window.location.hostname === 'localhost'
-      const wsHost = isDev ? 'localhost:3001' : window.location.host
+      const wsHost = devWsHost(window.location) ?? window.location.host
       let id = sessionId
       if (openSession && initialUsedRef.current) id = await openSession()
       initialUsedRef.current = true

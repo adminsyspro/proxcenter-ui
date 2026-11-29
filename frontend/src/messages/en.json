@@ -265,7 +265,8 @@
     "errorWithMessage": "Error: {error}",
     "moveUp": "Move up",
     "moveDown": "Move down",
-    "jumpToLatest": "Jump to latest"
+    "jumpToLatest": "Jump to latest",
+    "displayedRows": "{from}-{to} of {count}"
   },
   "whatsNew": {
     "title": "What's New",
@@ -17803,6 +17804,93 @@
         "auth_failed": "The cluster refused the credential.",
         "unreachable": "The cluster could not be reached.",
         "config": "The cluster configuration is invalid."
+      }
+    },
+    "costs": {
+      "title": "Costs",
+      "total": "Total {amount}",
+      "search": "Search a name",
+      "empty": "No cost over this period yet.",
+      "noRequest": "No request",
+      "footnote": "Shared by OpenCost from what each workload requested or used, times its prices. Efficiency is usage over requests.",
+      "efficiencyHint": "CPU {cpu} %, RAM {ram} % of what is requested is used",
+      "window": {
+        "label": "Period",
+        "24h": "Last 24 hours",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days"
+      },
+      "aggregate": {
+        "label": "Group by",
+        "namespace": "Namespace",
+        "controller": "Workload",
+        "node": "Node"
+      },
+      "col": {
+        "namespace": "Namespace",
+        "controller": "Workload",
+        "node": "Node",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "volumes": "Volumes",
+        "network": "Network",
+        "total": "Total",
+        "share": "Share",
+        "efficiency": "Efficiency"
+      },
+      "special": {
+        "idle": "Idle capacity",
+        "unmounted": "Unmounted volumes",
+        "unallocated": "Unallocated"
+      },
+      "specialHint": {
+        "idle": "Capacity of the nodes paid for but reserved by no workload.",
+        "unmounted": "Volumes no running pod mounts.",
+        "unallocated": "Costs without the grouping label."
+      },
+      "pricing": {
+        "default": "OpenCost uses its default prices: GCP us-central1 public list prices, in US dollars. Set your own with the Prices button for meaningful amounts.",
+        "custom": "Rates set in OpenCost: CPU {cpu} per vCPU hour, RAM {ram} per GiB hour, disk {storage} per GiB hour.",
+        "proxcenter": "Prices set in ProxCenter: CPU {cpu} {currency} per vCPU hour, RAM {ram} {currency} per GiB hour, disk {storage} {currency} per GiB hour."
+      },
+      "error": {
+        "forbidden": "The cluster credential may not reach OpenCost through the API server (services/proxy).",
+        "not_found": "OpenCost is no longer found in this cluster.",
+        "auth_failed": "The cluster refused the credential.",
+        "unreachable": "OpenCost did not answer.",
+        "config": "The cluster configuration is invalid."
+      },
+      "rates": {
+        "button": "Prices",
+        "title": "Cluster prices",
+        "intro": "Set what this cluster's resources cost, entered directly or worked out from what a server costs a month.",
+        "mode": {
+          "label": "Set by",
+          "server": "From a server",
+          "direct": "Direct rates"
+        },
+        "currency": "Currency",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "storage": "Disk",
+        "serverMonthly": "Monthly cost of a host",
+        "cpuShare": "Part of the cost for CPU",
+        "vcpus": "vCPUs per host",
+        "ramGib": "RAM per host",
+        "storageMonthly": "Monthly cost of storage",
+        "storageGib": "Storage capacity",
+        "month": "month",
+        "optional": "optional",
+        "prefilled": "Capacity filled in from the {hosts, plural, one {Proxmox host} other {# Proxmox hosts}} running this cluster.",
+        "derived": "Comes to CPU {cpu} {currency} per vCPU hour, RAM {ram} {currency} per GiB hour, disk {storage} {currency} per GiB hour (730 hours a month).",
+        "incomplete": "Enter the monthly cost, the CPU part, the vCPUs and the RAM of a host.",
+        "appliedTo": "Applied to the quantities OpenCost measures. Nothing is written into the cluster.",
+        "lastChange": "Last changed by {who} on {when}.",
+        "reset": "Use OpenCost's prices",
+        "error": {
+          "load": "The prices could not be read.",
+          "save": "The prices could not be saved."
+        }
       }
     },
     "podAccess": {

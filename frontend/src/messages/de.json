@@ -269,7 +269,8 @@
     "errorWithMessage": "Fehler: {error}",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
-    "jumpToLatest": "Zu den neuesten Zeilen"
+    "jumpToLatest": "Zu den neuesten Zeilen",
+    "displayedRows": "{from}-{to} von {count}"
   },
   "whatsNew": {
     "title": "Neuigkeiten",
@@ -17374,6 +17375,93 @@
         "auth_failed": "Der Cluster hat die Anmeldedaten abgelehnt.",
         "unreachable": "Der Cluster ist nicht erreichbar.",
         "config": "Die Cluster-Konfiguration ist ungültig."
+      }
+    },
+    "costs": {
+      "title": "Kosten",
+      "total": "Gesamt {amount}",
+      "search": "Namen suchen",
+      "empty": "Noch keine Kosten in diesem Zeitraum.",
+      "noRequest": "Nichts reserviert",
+      "footnote": "Von OpenCost verteilt nach dem, was jeder Workload reserviert oder verbraucht hat, mal seine Preise. Effizienz ist Verbrauch im Verhältnis zur Reservierung.",
+      "efficiencyHint": "CPU {cpu} %, RAM {ram} % des Reservierten wird verbraucht",
+      "window": {
+        "label": "Zeitraum",
+        "24h": "Letzte 24 Stunden",
+        "7d": "Letzte 7 Tage",
+        "30d": "Letzte 30 Tage"
+      },
+      "aggregate": {
+        "label": "Gruppieren nach",
+        "namespace": "Namespace",
+        "controller": "Workload",
+        "node": "Knoten"
+      },
+      "col": {
+        "namespace": "Namespace",
+        "controller": "Workload",
+        "node": "Knoten",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "volumes": "Volumes",
+        "network": "Netzwerk",
+        "total": "Gesamt",
+        "share": "Anteil",
+        "efficiency": "Effizienz"
+      },
+      "special": {
+        "idle": "Ungenutzte Kapazität",
+        "unmounted": "Nicht eingehängte Volumes",
+        "unallocated": "Nicht zugeordnet"
+      },
+      "specialHint": {
+        "idle": "Bezahlte Knotenkapazität, die kein Workload reserviert.",
+        "unmounted": "Volumes, die kein laufender Pod einhängt.",
+        "unallocated": "Kosten ohne das Gruppierungslabel."
+      },
+      "pricing": {
+        "default": "OpenCost verwendet seine Standardpreise: öffentliche Listenpreise von GCP us-central1 in US-Dollar. Hinterlegen Sie Ihre eigenen über die Schaltfläche Preise, damit die Beträge aussagekräftig sind.",
+        "custom": "In OpenCost hinterlegte Preise: CPU {cpu} pro vCPU und Stunde, RAM {ram} pro GiB und Stunde, Festplatte {storage} pro GiB und Stunde.",
+        "proxcenter": "In ProxCenter hinterlegte Preise: CPU {cpu} {currency} pro vCPU und Stunde, RAM {ram} {currency} pro GiB und Stunde, Festplatte {storage} {currency} pro GiB und Stunde."
+      },
+      "error": {
+        "forbidden": "Die Cluster-Anmeldedaten erreichen OpenCost nicht über den API-Server (services/proxy).",
+        "not_found": "OpenCost ist in diesem Cluster nicht mehr vorhanden.",
+        "auth_failed": "Der Cluster hat die Anmeldedaten abgelehnt.",
+        "unreachable": "OpenCost hat nicht geantwortet.",
+        "config": "Die Cluster-Konfiguration ist ungültig."
+      },
+      "rates": {
+        "button": "Preise",
+        "title": "Preise des Clusters",
+        "intro": "Legen Sie fest, was die Ressourcen dieses Clusters kosten, direkt eingegeben oder aus den Monatskosten eines Servers berechnet.",
+        "mode": {
+          "label": "Festgelegt",
+          "server": "Aus einem Server",
+          "direct": "Direkte Preise"
+        },
+        "currency": "Währung",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "storage": "Festplatte",
+        "serverMonthly": "Monatskosten eines Hosts",
+        "cpuShare": "Kostenanteil der CPU",
+        "vcpus": "vCPUs pro Host",
+        "ramGib": "RAM pro Host",
+        "storageMonthly": "Monatskosten des Speichers",
+        "storageGib": "Speicherkapazität",
+        "month": "Monat",
+        "optional": "optional",
+        "prefilled": "Kapazität aus {hosts, plural, one {dem Proxmox-Host} other {den # Proxmox-Hosts}} übernommen, auf denen dieser Cluster läuft.",
+        "derived": "Ergibt CPU {cpu} {currency} pro vCPU und Stunde, RAM {ram} {currency} pro GiB und Stunde, Festplatte {storage} {currency} pro GiB und Stunde (730 Stunden pro Monat).",
+        "incomplete": "Geben Sie Monatskosten, CPU-Anteil, vCPUs und RAM eines Hosts ein.",
+        "appliedTo": "Auf die von OpenCost gemessenen Mengen angewendet. Im Cluster wird nichts geschrieben.",
+        "lastChange": "Zuletzt geändert von {who} am {when}.",
+        "reset": "OpenCost-Preise verwenden",
+        "error": {
+          "load": "Die Preise konnten nicht gelesen werden.",
+          "save": "Die Preise konnten nicht gespeichert werden."
+        }
       }
     },
     "podAccess": {

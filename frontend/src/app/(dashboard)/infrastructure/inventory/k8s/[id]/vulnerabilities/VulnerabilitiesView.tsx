@@ -5,6 +5,7 @@ import {
   TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
+import { usePaginationLabels } from '../usePaginationLabels'
 import { relativeAge } from '@/lib/k8s/overviewCharts'
 import { kindByApiKind } from '@/lib/k8s/resourceKinds'
 import { totals } from '@/lib/k8s/vulnerabilities/model'
@@ -39,6 +40,7 @@ export function VulnerabilitiesView({
   refreshTick?: number
 }) {
   const t = useTranslations('kubernetes.vulnerabilities')
+  const pager = usePaginationLabels()
   const [rows, setRows] = useState<VulnRow[] | null>(null)
   const [truncated, setTruncated] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -143,6 +145,7 @@ export function VulnerabilitiesView({
             </TableBody>
           </Table>
           <TablePagination
+            {...pager}
             component="div"
             count={filtered.length}
             page={page}

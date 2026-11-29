@@ -5,6 +5,7 @@ import {
   Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
+import { usePaginationLabels } from '../usePaginationLabels'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import { formatBytes } from '@/utils/format'
 import type { FileEntry } from '@/lib/k8s/podAccess/files'
@@ -16,6 +17,7 @@ type Listing = { state: 'loading' } | { state: 'error'; code: string } | { state
 /** The files of one of the pod's containers, read only: browse the directories, download a file. */
 export function PodFilesDialog({ clusterId, pod, onClose }: { clusterId: string; pod: ResourceListItem; onClose: () => void }) {
   const t = useTranslations('kubernetes.podAccess')
+  const pager = usePaginationLabels()
   const containers = containersOf(pod)
   const [container, setContainer] = useState(containers[0] ?? '')
   const [path, setPath] = useState('/')
@@ -129,6 +131,7 @@ export function PodFilesDialog({ clusterId, pod, onClose }: { clusterId: string;
         )}
         {entries.length > FILE_PAGE_SIZES[0] && (
           <TablePagination
+            {...pager}
             component="div" count={entries.length} page={page} rowsPerPage={pageSize} rowsPerPageOptions={FILE_PAGE_SIZES}
             onPageChange={(_, p) => setPage(p)} onRowsPerPageChange={ev => { setPageSize(Number(ev.target.value)); setPage(0) }}
           />

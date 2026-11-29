@@ -265,7 +265,8 @@
     "errorWithMessage": "오류: {error}",
     "moveUp": "위로 이동",
     "moveDown": "아래로 이동",
-    "jumpToLatest": "최신 로그로 이동"
+    "jumpToLatest": "최신 로그로 이동",
+    "displayedRows": "{count}개 중 {from}-{to}"
   },
   "whatsNew": {
     "title": "새로운 기능",
@@ -17790,6 +17791,93 @@
         "auth_failed": "클러스터가 자격 증명을 거부했습니다.",
         "unreachable": "클러스터에 연결할 수 없습니다.",
         "config": "클러스터 구성이 잘못되었습니다."
+      }
+    },
+    "costs": {
+      "title": "비용",
+      "total": "합계 {amount}",
+      "search": "이름 검색",
+      "empty": "이 기간에는 아직 비용이 없습니다.",
+      "noRequest": "예약 없음",
+      "footnote": "OpenCost가 각 워크로드가 예약하거나 사용한 양에 가격을 곱해 배분합니다. 효율은 예약 대비 사용량입니다.",
+      "efficiencyHint": "예약한 CPU의 {cpu} %, RAM의 {ram} %를 사용 중",
+      "window": {
+        "label": "기간",
+        "24h": "최근 24시간",
+        "7d": "최근 7일",
+        "30d": "최근 30일"
+      },
+      "aggregate": {
+        "label": "그룹 기준",
+        "namespace": "네임스페이스",
+        "controller": "워크로드",
+        "node": "노드"
+      },
+      "col": {
+        "namespace": "네임스페이스",
+        "controller": "워크로드",
+        "node": "노드",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "volumes": "볼륨",
+        "network": "네트워크",
+        "total": "합계",
+        "share": "비중",
+        "efficiency": "효율"
+      },
+      "special": {
+        "idle": "미사용 용량",
+        "unmounted": "마운트되지 않은 볼륨",
+        "unallocated": "미할당"
+      },
+      "specialHint": {
+        "idle": "비용을 내지만 어떤 워크로드도 예약하지 않은 노드 용량입니다.",
+        "unmounted": "실행 중인 파드가 마운트하지 않은 볼륨입니다.",
+        "unallocated": "그룹 레이블이 없는 비용입니다."
+      },
+      "pricing": {
+        "default": "OpenCost가 기본 가격을 사용합니다: GCP us-central1 공개 가격(미국 달러). 의미 있는 금액을 위해 가격 버튼으로 자체 가격을 설정하세요.",
+        "custom": "OpenCost에 설정된 가격: CPU vCPU 시간당 {cpu}, RAM GiB 시간당 {ram}, 디스크 GiB 시간당 {storage}.",
+        "proxcenter": "ProxCenter에 설정된 가격: CPU vCPU 시간당 {cpu} {currency}, RAM GiB 시간당 {ram} {currency}, 디스크 GiB 시간당 {storage} {currency}."
+      },
+      "error": {
+        "forbidden": "클러스터 자격 증명으로 API 서버를 통해 OpenCost에 접근할 수 없습니다(services/proxy).",
+        "not_found": "이 클러스터에서 더 이상 OpenCost를 찾을 수 없습니다.",
+        "auth_failed": "클러스터가 자격 증명을 거부했습니다.",
+        "unreachable": "OpenCost가 응답하지 않았습니다.",
+        "config": "클러스터 구성이 잘못되었습니다."
+      },
+      "rates": {
+        "button": "가격",
+        "title": "클러스터 가격",
+        "intro": "이 클러스터 리소스의 비용을 직접 입력하거나 서버의 월 비용으로 계산해 설정합니다.",
+        "mode": {
+          "label": "설정 방식",
+          "server": "서버 기준",
+          "direct": "직접 입력"
+        },
+        "currency": "통화",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "storage": "디스크",
+        "serverMonthly": "호스트 월 비용",
+        "cpuShare": "CPU 비용 비중",
+        "vcpus": "호스트당 vCPU",
+        "ramGib": "호스트당 RAM",
+        "storageMonthly": "스토리지 월 비용",
+        "storageGib": "스토리지 용량",
+        "month": "월",
+        "optional": "선택 사항",
+        "prefilled": "이 클러스터를 실행하는 Proxmox 호스트 {hosts}대에서 용량을 가져왔습니다.",
+        "derived": "CPU vCPU 시간당 {cpu} {currency}, RAM GiB 시간당 {ram} {currency}, 디스크 GiB 시간당 {storage} {currency}(월 730시간)입니다.",
+        "incomplete": "호스트의 월 비용, CPU 비중, vCPU, RAM을 입력하세요.",
+        "appliedTo": "OpenCost가 측정한 사용량에 적용됩니다. 클러스터에는 아무것도 기록하지 않습니다.",
+        "lastChange": "{when}에 {who}이(가) 마지막으로 변경했습니다.",
+        "reset": "OpenCost 가격 사용",
+        "error": {
+          "load": "가격을 읽을 수 없습니다.",
+          "save": "가격을 저장할 수 없습니다."
+        }
       }
     },
     "podAccess": {

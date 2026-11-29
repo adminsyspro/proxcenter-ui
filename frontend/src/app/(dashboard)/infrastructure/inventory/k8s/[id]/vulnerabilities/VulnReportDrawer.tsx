@@ -5,6 +5,7 @@ import {
   Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
+import { usePaginationLabels } from '../usePaginationLabels'
 import { relativeAge } from '@/lib/k8s/overviewCharts'
 import { kindByApiKind } from '@/lib/k8s/resourceKinds'
 import { SEVERITIES } from '@/lib/k8s/vulnerabilities/model'
@@ -32,6 +33,7 @@ export function VulnReportDrawer({ clusterId, row, onClose }: { clusterId: strin
 
 function ReportDetail({ clusterId, row, onClose }: { clusterId: string; row: VulnRow; onClose: () => void }) {
   const t = useTranslations('kubernetes.vulnerabilities')
+  const pager = usePaginationLabels()
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
   const [severity, setSeverity] = useState('')
   const [fixableOnly, setFixableOnly] = useState(false)
@@ -155,6 +157,7 @@ function ReportDetail({ clusterId, row, onClose }: { clusterId: string; row: Vul
             </Table>
           </Box>
           <TablePagination
+            {...pager}
             component="div"
             count={findings.length}
             page={page}

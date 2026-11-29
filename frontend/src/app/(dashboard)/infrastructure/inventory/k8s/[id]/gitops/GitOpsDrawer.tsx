@@ -5,6 +5,7 @@ import {
   TablePagination, TableRow, Tabs, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
+import { usePaginationLabels } from '../usePaginationLabels'
 import { relativeAge } from '@/lib/k8s/overviewCharts'
 import { kindByApiKind } from '@/lib/k8s/resourceKinds'
 import { KindIcon } from '../KindIcon'
@@ -154,6 +155,7 @@ function tabsOf(d: GitOpsDetail): { name: TabName; count: number }[] {
 
 function DetailTabs({ detail }: { detail: GitOpsDetail }) {
   const t = useTranslations('kubernetes.gitops')
+  const pager = usePaginationLabels()
   const tabs = tabsOf(detail)
   const [tab, setTab] = useState<TabName>(tabs[0].name)
   const [page, setPage] = useState(0)
@@ -198,6 +200,7 @@ function DetailTabs({ detail }: { detail: GitOpsDetail }) {
             </Table>
             {detail.resources.length > RESOURCE_PAGE && (
               <TablePagination
+            {...pager}
                 component="div"
                 count={detail.resources.length}
                 page={page}

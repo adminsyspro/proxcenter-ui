@@ -2191,11 +2191,33 @@ model KubernetesCluster {
   createdAt             DateTime @default(now()) @map("created_at")
   updatedAt             DateTime @updatedAt @map("updated_at")
   riskAcceptances       KubernetesRiskAcceptance[]
+  costRates             KubernetesCostRates?
 
   @@unique([tenantId, name])
   @@index([tenantId])
   @@index([tenantId, apiServerUrl])
   @@map("kubernetes_clusters")
+}
+
+/// ProxCenter's own prices for a cluster, applied to the quantities OpenCost
+/// measures (vCPU hours, GiB hours of RAM and of volumes), so the costs page
+/// does not depend on OpenCost's pricing and nothing is written into the
+/// cluster. `basis` keeps the inputs of the from-a-server calculation to
+/// reopen the dialog as it was saved.
+model KubernetesCostRates {
+  clusterId        String            @id @map("cluster_id")
+  tenantId         String            @default("default") @map("tenant_id")
+  cluster          KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  currency         String
+  cpuHourly        Float             @map("cpu_hourly")
+  ramGibHourly     Float             @map("ram_gib_hourly")
+  storageGibHourly Float             @map("storage_gib_hourly")
+  basis            Json?
+  updatedBy        String            @map("updated_by")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@map("k8s_cost_rates")
 }
 
 /// An accepted risk of the Kubernetes audit: one check of one cluster, with

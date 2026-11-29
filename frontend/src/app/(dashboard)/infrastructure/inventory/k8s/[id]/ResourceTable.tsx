@@ -15,6 +15,7 @@ import {
   Tooltip,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
+import { usePaginationLabels } from './usePaginationLabels'
 import type { ColumnDef, KindDef } from '@/lib/k8s/resourceKinds'
 import { KindIcon } from './KindIcon'
 import type { ResourceListItem } from '@/lib/k8s/types'
@@ -230,6 +231,7 @@ function NodeActionsCell({
 
 export function ResourceTable({ kind, items, onRowClick, canManage, drainStates, onCordonToggle, onDrain, removableNodes, onRemoveNode, onWorkloadAction, onPodAccess }: ResourceTableProps) {
   const t = useTranslations('kubernetes.explorer')
+  const pager = usePaginationLabels()
   const tCommon = useTranslations('common')
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(PAGE_SIZES[0])
@@ -348,6 +350,7 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
       </Box>
       {rows.length > PAGE_SIZES[0] && (
         <TablePagination
+            {...pager}
           component="div"
           count={rows.length}
           page={currentPage}

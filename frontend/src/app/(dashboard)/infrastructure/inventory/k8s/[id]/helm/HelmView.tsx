@@ -5,6 +5,7 @@ import {
   TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
+import { usePaginationLabels } from '../usePaginationLabels'
 import { relativeAge } from '@/lib/k8s/overviewCharts'
 import { HELM_ICON, PAGE_SIZES, chartLabel, filterReleases, readErrorKey, releaseKey, statusColor, type ReleaseRow } from './helmUi'
 import { HelmReleaseDrawer } from './HelmReleaseDrawer'
@@ -19,6 +20,7 @@ export function HelmView({
   canManage: boolean
 }) {
   const t = useTranslations('kubernetes.helm')
+  const pager = usePaginationLabels()
   const [rows, setRows] = useState<ReleaseRow[] | null>(null)
   const [truncated, setTruncated] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -115,6 +117,7 @@ export function HelmView({
             </TableBody>
           </Table>
           <TablePagination
+            {...pager}
             component="div"
             count={filtered.length}
             page={page}

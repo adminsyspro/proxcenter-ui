@@ -265,7 +265,8 @@
     "errorWithMessage": "Erreur : {error}",
     "moveUp": "Monter",
     "moveDown": "Descendre",
-    "jumpToLatest": "Aller aux dernières lignes"
+    "jumpToLatest": "Aller aux dernières lignes",
+    "displayedRows": "{from}-{to} sur {count}"
   },
   "whatsNew": {
     "title": "Nouveautés",
@@ -17804,6 +17805,93 @@
         "auth_failed": "Le cluster a refusé l'identifiant.",
         "unreachable": "Le cluster est injoignable.",
         "config": "La configuration du cluster est invalide."
+      }
+    },
+    "costs": {
+      "title": "Coûts",
+      "total": "Total {amount}",
+      "search": "Rechercher un nom",
+      "empty": "Aucun coût sur cette période pour le moment.",
+      "noRequest": "Rien de réservé",
+      "footnote": "Réparti par OpenCost selon ce que chaque charge a réservé ou consommé, multiplié par ses tarifs. L'efficacité est la consommation rapportée à la réservation.",
+      "efficiencyHint": "CPU {cpu} %, RAM {ram} % de ce qui est réservé est consommé",
+      "window": {
+        "label": "Période",
+        "24h": "24 dernières heures",
+        "7d": "7 derniers jours",
+        "30d": "30 derniers jours"
+      },
+      "aggregate": {
+        "label": "Regrouper par",
+        "namespace": "Namespace",
+        "controller": "Charge",
+        "node": "Nœud"
+      },
+      "col": {
+        "namespace": "Namespace",
+        "controller": "Charge",
+        "node": "Nœud",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "volumes": "Volumes",
+        "network": "Réseau",
+        "total": "Total",
+        "share": "Part",
+        "efficiency": "Efficacité"
+      },
+      "special": {
+        "idle": "Capacité inutilisée",
+        "unmounted": "Volumes non montés",
+        "unallocated": "Non attribué"
+      },
+      "specialHint": {
+        "idle": "Capacité des nœuds payée mais réservée par aucune charge.",
+        "unmounted": "Volumes qu'aucun pod en cours ne monte.",
+        "unallocated": "Coûts sans l'étiquette de regroupement."
+      },
+      "pricing": {
+        "default": "OpenCost utilise ses tarifs par défaut : tarifs publics de GCP us-central1, en dollars US. Renseignez les vôtres avec le bouton Tarifs pour des montants qui ont du sens.",
+        "custom": "Tarifs renseignés dans OpenCost : CPU {cpu} par vCPU et par heure, RAM {ram} par Gio et par heure, disque {storage} par Gio et par heure.",
+        "proxcenter": "Tarifs renseignés dans ProxCenter : CPU {cpu} {currency} par vCPU et par heure, RAM {ram} {currency} par Gio et par heure, disque {storage} {currency} par Gio et par heure."
+      },
+      "error": {
+        "forbidden": "L'identifiant du cluster ne peut pas joindre OpenCost par l'API (services/proxy).",
+        "not_found": "OpenCost n'est plus présent dans ce cluster.",
+        "auth_failed": "Le cluster a refusé l'identifiant.",
+        "unreachable": "OpenCost n'a pas répondu.",
+        "config": "La configuration du cluster est invalide."
+      },
+      "rates": {
+        "button": "Tarifs",
+        "title": "Tarifs du cluster",
+        "intro": "Indiquez ce que coûtent les ressources de ce cluster, en saisie directe ou calculé depuis le coût mensuel d'un serveur.",
+        "mode": {
+          "label": "Mode",
+          "server": "Depuis un serveur",
+          "direct": "Tarifs directs"
+        },
+        "currency": "Devise",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "storage": "Disque",
+        "serverMonthly": "Coût mensuel d'un hôte",
+        "cpuShare": "Part du coût pour le CPU",
+        "vcpus": "vCPU par hôte",
+        "ramGib": "RAM par hôte",
+        "storageMonthly": "Coût mensuel du stockage",
+        "storageGib": "Capacité du stockage",
+        "month": "mois",
+        "optional": "facultatif",
+        "prefilled": "Capacité préremplie depuis {hosts, plural, one {l'hôte Proxmox} other {les # hôtes Proxmox}} qui portent ce cluster.",
+        "derived": "Soit CPU {cpu} {currency} par vCPU et par heure, RAM {ram} {currency} par Gio et par heure, disque {storage} {currency} par Gio et par heure (730 heures par mois).",
+        "incomplete": "Renseignez le coût mensuel, la part CPU, les vCPU et la RAM d'un hôte.",
+        "appliedTo": "Appliqués aux quantités mesurées par OpenCost. Rien n'est écrit dans le cluster.",
+        "lastChange": "Modifiés par {who} le {when}.",
+        "reset": "Revenir aux tarifs d'OpenCost",
+        "error": {
+          "load": "Les tarifs n'ont pas pu être lus.",
+          "save": "Les tarifs n'ont pas pu être enregistrés."
+        }
       }
     },
     "podAccess": {

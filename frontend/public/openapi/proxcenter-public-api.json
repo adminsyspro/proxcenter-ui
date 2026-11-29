@@ -4143,6 +4143,75 @@
           }
         }
       },
+      "K8sCostRatesRequest": {
+        "type": "object",
+        "required": [
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "enum": [
+              "EUR",
+              "USD",
+              "GBP",
+              "CHF",
+              "CAD",
+              "AUD",
+              "JPY",
+              "KRW",
+              "CNY"
+            ]
+          },
+          "cpu": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Per vCPU hour"
+          },
+          "ram": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Per GiB of RAM hour"
+          },
+          "storage": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Per GiB of volume hour"
+          },
+          "basis": {
+            "type": "object",
+            "description": "A server's monthly cost and capacity the rates are derived from",
+            "properties": {
+              "serverMonthly": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "cpuShare": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Part of the server's cost that is its CPU"
+              },
+              "vcpus": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "ramGib": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "storageMonthly": {
+                "type": "number",
+                "minimum": 0
+              },
+              "storageGib": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            }
+          }
+        }
+      },
       "K8sGitOpsActionRequest": {
         "type": "object",
         "required": [
@@ -12398,6 +12467,10 @@
           "trivy": {
             "type": "boolean",
             "description": "Trivy Operator is installed"
+          },
+          "opencost": {
+            "type": "boolean",
+            "description": "OpenCost is installed"
           }
         }
       },
@@ -12549,6 +12622,266 @@
                 "score": {
                   "type": "number"
                 }
+              }
+            }
+          }
+        }
+      },
+      "K8sCostsResponse": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "string",
+            "enum": [
+              "24h",
+              "7d",
+              "30d"
+            ]
+          },
+          "aggregate": {
+            "type": "string",
+            "enum": [
+              "namespace",
+              "controller",
+              "node"
+            ]
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "total": {
+            "type": "number"
+          },
+          "pricing": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "custom",
+                  "proxcenter"
+                ]
+              },
+              "currency": {
+                "type": "string",
+                "description": "With ProxCenter prices only"
+              },
+              "cpu": {
+                "type": "number",
+                "description": "Per vCPU hour"
+              },
+              "ram": {
+                "type": "number",
+                "description": "Per GiB of RAM hour"
+              },
+              "storage": {
+                "type": "number",
+                "description": "Per GiB of disk hour"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "special": {
+                  "type": "string",
+                  "enum": [
+                    "idle",
+                    "unmounted",
+                    "unallocated"
+                  ]
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "namespace": {
+                  "type": "string"
+                },
+                "cpuCost": {
+                  "type": "number"
+                },
+                "ramCost": {
+                  "type": "number"
+                },
+                "pvCost": {
+                  "type": "number"
+                },
+                "networkCost": {
+                  "type": "number"
+                },
+                "gpuCost": {
+                  "type": "number"
+                },
+                "totalCost": {
+                  "type": "number"
+                },
+                "cpuEfficiency": {
+                  "type": "number"
+                },
+                "ramEfficiency": {
+                  "type": "number"
+                },
+                "totalEfficiency": {
+                  "type": "number"
+                },
+                "cpuCoresAvg": {
+                  "type": "number"
+                },
+                "ramBytesAvg": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      },
+      "K8sCostRatesSaved": {
+        "type": "object",
+        "properties": {
+          "rates": {
+            "type": "object",
+            "properties": {
+              "currency": {
+                "type": "string"
+              },
+              "cpu": {
+                "type": "number"
+              },
+              "ram": {
+                "type": "number"
+              },
+              "storage": {
+                "type": "number"
+              },
+              "basis": {
+                "type": "object",
+                "description": "A server's monthly cost and capacity the rates are derived from",
+                "properties": {
+                  "serverMonthly": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "cpuShare": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Part of the server's cost that is its CPU"
+                  },
+                  "vcpus": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "ramGib": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "storageMonthly": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "storageGib": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                }
+              },
+              "updatedBy": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "K8sCostRatesResponse": {
+        "type": "object",
+        "properties": {
+          "rates": {
+            "type": "object",
+            "properties": {
+              "currency": {
+                "type": "string"
+              },
+              "cpu": {
+                "type": "number"
+              },
+              "ram": {
+                "type": "number"
+              },
+              "storage": {
+                "type": "number"
+              },
+              "basis": {
+                "type": "object",
+                "description": "A server's monthly cost and capacity the rates are derived from",
+                "properties": {
+                  "serverMonthly": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "cpuShare": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Part of the server's cost that is its CPU"
+                  },
+                  "vcpus": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "ramGib": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "storageMonthly": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "storageGib": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                }
+              },
+              "updatedBy": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "nullable": true
+          },
+          "capacity": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "hosts": {
+                "type": "integer"
+              },
+              "vcpus": {
+                "type": "integer"
+              },
+              "ramGib": {
+                "type": "integer"
               }
             }
           }
@@ -56631,7 +56964,7 @@
       "get": {
         "operationId": "k8s-integrations",
         "summary": "Optional components of a cluster",
-        "description": "Which optional components the cluster runs, read from the API groups it serves: `trivy` (Trivy Operator). A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "description": "Which optional components the cluster runs: `trivy` (Trivy Operator, from the API groups served), `opencost` (OpenCost, from its Service label). A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
         "tags": [
           "Kubernetes"
         ],
@@ -56688,6 +57021,10 @@
                     "trivy": {
                       "type": "boolean",
                       "description": "Trivy Operator is installed"
+                    },
+                    "opencost": {
+                      "type": "boolean",
+                      "description": "OpenCost is installed"
                     }
                   }
                 }
@@ -57110,6 +57447,794 @@
                     "value": {
                       "error": "Route not available to API tokens",
                       "route": "/api/v1/k8s/clusters/{id}/vulnerabilities/{namespace}/{name}"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/costs": {
+      "get": {
+        "operationId": "k8s-costs",
+        "summary": "Cost allocation of a cluster",
+        "description": "OpenCost's allocation over `window` (24h, 7d, 30d; 7d by default), by `aggregate` (namespace, controller, node; namespace by default): CPU, RAM, volume, network and GPU costs, total and efficiency (used over requested) per row, idle capacity included. Read through the API server's service proxy, kept five minutes. `pricing` says what the amounts rest on: the cluster's prices set in ProxCenter (`proxcenter`, with their currency, applied to OpenCost's quantities), OpenCost's custom prices, or its default ones (GCP us-central1 list prices, US dollars). 404 when OpenCost is not installed. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "window": {
+                      "type": "string",
+                      "enum": [
+                        "24h",
+                        "7d",
+                        "30d"
+                      ]
+                    },
+                    "aggregate": {
+                      "type": "string",
+                      "enum": [
+                        "namespace",
+                        "controller",
+                        "node"
+                      ]
+                    },
+                    "start": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "end": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "total": {
+                      "type": "number"
+                    },
+                    "pricing": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "default",
+                            "custom",
+                            "proxcenter"
+                          ]
+                        },
+                        "currency": {
+                          "type": "string",
+                          "description": "With ProxCenter prices only"
+                        },
+                        "cpu": {
+                          "type": "number",
+                          "description": "Per vCPU hour"
+                        },
+                        "ram": {
+                          "type": "number",
+                          "description": "Per GiB of RAM hour"
+                        },
+                        "storage": {
+                          "type": "number",
+                          "description": "Per GiB of disk hour"
+                        },
+                        "description": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "special": {
+                            "type": "string",
+                            "enum": [
+                              "idle",
+                              "unmounted",
+                              "unallocated"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "namespace": {
+                            "type": "string"
+                          },
+                          "cpuCost": {
+                            "type": "number"
+                          },
+                          "ramCost": {
+                            "type": "number"
+                          },
+                          "pvCost": {
+                            "type": "number"
+                          },
+                          "networkCost": {
+                            "type": "number"
+                          },
+                          "gpuCost": {
+                            "type": "number"
+                          },
+                          "totalCost": {
+                            "type": "number"
+                          },
+                          "cpuEfficiency": {
+                            "type": "number"
+                          },
+                          "ramEfficiency": {
+                            "type": "number"
+                          },
+                          "totalEfficiency": {
+                            "type": "number"
+                          },
+                          "cpuCoresAvg": {
+                            "type": "number"
+                          },
+                          "ramBytesAvg": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/costs"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/costs/rates": {
+      "get": {
+        "operationId": "k8s-cost-rates",
+        "summary": "Cost prices of a cluster",
+        "description": "The cluster's prices set in ProxCenter (null when it uses OpenCost's), with the inputs of the from-a-server calculation, and `capacity`: the per-host vCPUs and RAM of the Proxmox hosts running the cluster's VMs, from ProxCenter's inventory cache (null for an imported cluster or a cold cache). A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rates": {
+                      "type": "object",
+                      "properties": {
+                        "currency": {
+                          "type": "string"
+                        },
+                        "cpu": {
+                          "type": "number"
+                        },
+                        "ram": {
+                          "type": "number"
+                        },
+                        "storage": {
+                          "type": "number"
+                        },
+                        "basis": {
+                          "type": "object",
+                          "description": "A server's monthly cost and capacity the rates are derived from",
+                          "properties": {
+                            "serverMonthly": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "cpuShare": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1,
+                              "description": "Part of the server's cost that is its CPU"
+                            },
+                            "vcpus": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "ramGib": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "storageMonthly": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "storageGib": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            }
+                          }
+                        },
+                        "updatedBy": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "capacity": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "hosts": {
+                          "type": "integer"
+                        },
+                        "vcpus": {
+                          "type": "integer"
+                        },
+                        "ramGib": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/costs/rates"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "k8s-cost-rates-save",
+        "summary": "Set the cost prices of a cluster",
+        "description": "Either the rates themselves (`cpu` per vCPU hour, `ram` per GiB hour, `storage` per GiB hour), or `basis`: a server's monthly cost split between CPU and RAM by `cpuShare`, over its vCPUs and GiB of RAM and 730 hours, and optionally the storage's monthly cost over its GiB. Applied to OpenCost's quantities; nothing is written into the cluster. A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "currency"
+                ],
+                "properties": {
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "EUR",
+                      "USD",
+                      "GBP",
+                      "CHF",
+                      "CAD",
+                      "AUD",
+                      "JPY",
+                      "KRW",
+                      "CNY"
+                    ]
+                  },
+                  "cpu": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Per vCPU hour"
+                  },
+                  "ram": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Per GiB of RAM hour"
+                  },
+                  "storage": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Per GiB of volume hour"
+                  },
+                  "basis": {
+                    "type": "object",
+                    "description": "A server's monthly cost and capacity the rates are derived from",
+                    "properties": {
+                      "serverMonthly": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "cpuShare": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "description": "Part of the server's cost that is its CPU"
+                      },
+                      "vcpus": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "ramGib": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "storageMonthly": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "storageGib": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rates": {
+                      "type": "object",
+                      "properties": {
+                        "currency": {
+                          "type": "string"
+                        },
+                        "cpu": {
+                          "type": "number"
+                        },
+                        "ram": {
+                          "type": "number"
+                        },
+                        "storage": {
+                          "type": "number"
+                        },
+                        "basis": {
+                          "type": "object",
+                          "description": "A server's monthly cost and capacity the rates are derived from",
+                          "properties": {
+                            "serverMonthly": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "cpuShare": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1,
+                              "description": "Part of the server's cost that is its CPU"
+                            },
+                            "vcpus": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "ramGib": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "storageMonthly": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "storageGib": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            }
+                          }
+                        },
+                        "updatedBy": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/costs/rates"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "k8s-cost-rates-reset",
+        "summary": "Go back to OpenCost's prices",
+        "description": "Removes the cluster's ProxCenter prices; the costs page shows OpenCost's amounts again. 404 when none were set. A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/costs/rates"
                     }
                   },
                   "fleet": {

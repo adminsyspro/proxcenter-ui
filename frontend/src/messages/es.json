@@ -265,7 +265,8 @@
     "errorWithMessage": "Error: {error}",
     "moveUp": "Subir",
     "moveDown": "Bajar",
-    "jumpToLatest": "Ir a lo más reciente"
+    "jumpToLatest": "Ir a lo más reciente",
+    "displayedRows": "{from}-{to} de {count}"
   },
   "whatsNew": {
     "title": "Novedades",
@@ -17790,6 +17791,93 @@
         "auth_failed": "El clúster rechazó la credencial.",
         "unreachable": "No se pudo contactar con el clúster.",
         "config": "La configuración del clúster no es válida."
+      }
+    },
+    "costs": {
+      "title": "Costes",
+      "total": "Total {amount}",
+      "search": "Buscar un nombre",
+      "empty": "Todavía no hay costes en este periodo.",
+      "noRequest": "Nada reservado",
+      "footnote": "Repartido por OpenCost según lo que cada carga reservó o consumió, multiplicado por sus precios. La eficiencia es el consumo frente a lo reservado.",
+      "efficiencyHint": "CPU {cpu} %, RAM {ram} % de lo reservado se consume",
+      "window": {
+        "label": "Periodo",
+        "24h": "Últimas 24 horas",
+        "7d": "Últimos 7 días",
+        "30d": "Últimos 30 días"
+      },
+      "aggregate": {
+        "label": "Agrupar por",
+        "namespace": "Namespace",
+        "controller": "Carga",
+        "node": "Nodo"
+      },
+      "col": {
+        "namespace": "Namespace",
+        "controller": "Carga",
+        "node": "Nodo",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "volumes": "Volúmenes",
+        "network": "Red",
+        "total": "Total",
+        "share": "Parte",
+        "efficiency": "Eficiencia"
+      },
+      "special": {
+        "idle": "Capacidad sin usar",
+        "unmounted": "Volúmenes no montados",
+        "unallocated": "Sin asignar"
+      },
+      "specialHint": {
+        "idle": "Capacidad de los nodos pagada pero no reservada por ninguna carga.",
+        "unmounted": "Volúmenes que ningún pod en ejecución monta.",
+        "unallocated": "Costes sin la etiqueta de agrupación."
+      },
+      "pricing": {
+        "default": "OpenCost usa sus precios por defecto: precios públicos de GCP us-central1, en dólares estadounidenses. Defina los suyos con el botón Precios para obtener importes con sentido.",
+        "custom": "Precios definidos en OpenCost: CPU {cpu} por vCPU y hora, RAM {ram} por GiB y hora, disco {storage} por GiB y hora.",
+        "proxcenter": "Precios definidos en ProxCenter: CPU {cpu} {currency} por vCPU y hora, RAM {ram} {currency} por GiB y hora, disco {storage} {currency} por GiB y hora."
+      },
+      "error": {
+        "forbidden": "La credencial del clúster no puede llegar a OpenCost a través del servidor de API (services/proxy).",
+        "not_found": "OpenCost ya no está en este clúster.",
+        "auth_failed": "El clúster rechazó la credencial.",
+        "unreachable": "OpenCost no respondió.",
+        "config": "La configuración del clúster no es válida."
+      },
+      "rates": {
+        "button": "Precios",
+        "title": "Precios del clúster",
+        "intro": "Indique lo que cuestan los recursos de este clúster, introducidos directamente o calculados a partir del coste mensual de un servidor.",
+        "mode": {
+          "label": "Modo",
+          "server": "Desde un servidor",
+          "direct": "Precios directos"
+        },
+        "currency": "Moneda",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "storage": "Disco",
+        "serverMonthly": "Coste mensual de un host",
+        "cpuShare": "Parte del coste para la CPU",
+        "vcpus": "vCPU por host",
+        "ramGib": "RAM por host",
+        "storageMonthly": "Coste mensual del almacenamiento",
+        "storageGib": "Capacidad de almacenamiento",
+        "month": "mes",
+        "optional": "opcional",
+        "prefilled": "Capacidad tomada de {hosts, plural, one {el host Proxmox} other {los # hosts Proxmox}} que ejecutan este clúster.",
+        "derived": "Equivale a CPU {cpu} {currency} por vCPU y hora, RAM {ram} {currency} por GiB y hora, disco {storage} {currency} por GiB y hora (730 horas al mes).",
+        "incomplete": "Introduzca el coste mensual, la parte de CPU, las vCPU y la RAM de un host.",
+        "appliedTo": "Se aplican a las cantidades que mide OpenCost. No se escribe nada en el clúster.",
+        "lastChange": "Modificados por {who} el {when}.",
+        "reset": "Usar los precios de OpenCost",
+        "error": {
+          "load": "No se pudieron leer los precios.",
+          "save": "No se pudieron guardar los precios."
+        }
       }
     },
     "podAccess": {

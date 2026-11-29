@@ -5,6 +5,7 @@ import {
   TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
+import { usePaginationLabels } from '../usePaginationLabels'
 import { relativeAge } from '@/lib/k8s/overviewCharts'
 import { GITOPS_KIND_NAMES } from '@/lib/k8s/gitops/model'
 import {
@@ -24,6 +25,7 @@ export function GitOpsView({
   canManage: boolean
 }) {
   const t = useTranslations('kubernetes.gitops')
+  const pager = usePaginationLabels()
   const [body, setBody] = useState<GitOpsListBody | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [kind, setKind] = useState('')
@@ -156,6 +158,7 @@ export function GitOpsView({
             </TableBody>
           </Table>
           <TablePagination
+            {...pager}
             component="div"
             count={filtered.length}
             page={page}

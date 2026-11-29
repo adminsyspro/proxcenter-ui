@@ -119,6 +119,32 @@ const VULN_ROW = {
   },
 }
 
+const COST_BASIS = {
+  type: "object",
+  description: "A server's monthly cost and capacity the rates are derived from",
+  properties: {
+    serverMonthly: { type: "number", exclusiveMinimum: 0 },
+    cpuShare: { type: "number", minimum: 0, maximum: 1, description: "Part of the server's cost that is its CPU" },
+    vcpus: { type: "number", exclusiveMinimum: 0 },
+    ramGib: { type: "number", exclusiveMinimum: 0 },
+    storageMonthly: { type: "number", minimum: 0 },
+    storageGib: { type: "number", exclusiveMinimum: 0 },
+  },
+}
+
+const COST_RATES = {
+  type: "object",
+  properties: {
+    currency: { type: "string" },
+    cpu: { type: "number" },
+    ram: { type: "number" },
+    storage: { type: "number" },
+    basis: COST_BASIS,
+    updatedBy: { type: "string" },
+    updatedAt: { type: "string", format: "date-time" },
+  },
+}
+
 const GITOPS_ROW = {
   type: "object",
   properties: {
@@ -181,6 +207,17 @@ export const K8S_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
   K8sHelmUninstallRequest: {
     type: "object",
     properties: { keepHistory: { type: "boolean", default: false, description: "Keep the release history, marked uninstalled" } },
+  },
+  K8sCostRatesRequest: {
+    type: "object",
+    required: ["currency"],
+    properties: {
+      currency: { type: "string", enum: ["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "JPY", "KRW", "CNY"] },
+      cpu: { type: "number", minimum: 0, description: "Per vCPU hour" },
+      ram: { type: "number", minimum: 0, description: "Per GiB of RAM hour" },
+      storage: { type: "number", minimum: 0, description: "Per GiB of volume hour" },
+      basis: COST_BASIS,
+    },
   },
   K8sGitOpsActionRequest: {
     type: "object",
@@ -480,7 +517,7 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
     type: "object",
     properties: { requestedAt: { type: "string", format: "date-time", description: "Flux: the reconcile request, to compare with lastHandledReconcileAt" } },
   },
-  K8sIntegrationsResponse: { type: "object", properties: { trivy: { type: "boolean", description: "Trivy Operator is installed" } } },
+  K8sIntegrationsResponse: { type: "object", properties: { trivy: { type: "boolean", description: "Trivy Operator is installed" }, opencost: { type: "boolean", description: "OpenCost is installed" } } },
   K8sVulnerabilitiesResponse: { type: "object", properties: { rows: { type: "array", items: VULN_ROW }, truncated: { type: "boolean" } } },
   K8sVulnerabilityReportResponse: {
     type: "object",
@@ -504,6 +541,62 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
             score: { type: "number" },
           },
         },
+      },
+    },
+  },
+  K8sCostsResponse: {
+    type: "object",
+    properties: {
+      window: { type: "string", enum: ["24h", "7d", "30d"] },
+      aggregate: { type: "string", enum: ["namespace", "controller", "node"] },
+      start: { type: "string", format: "date-time" },
+      end: { type: "string", format: "date-time" },
+      total: { type: "number" },
+      pricing: {
+        type: "object",
+        properties: {
+          source: { type: "string", enum: ["default", "custom", "proxcenter"] },
+          currency: { type: "string", description: "With ProxCenter prices only" },
+          cpu: { type: "number", description: "Per vCPU hour" },
+          ram: { type: "number", description: "Per GiB of RAM hour" },
+          storage: { type: "number", description: "Per GiB of disk hour" },
+          description: { type: "string" },
+        },
+      },
+      rows: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            special: { type: "string", enum: ["idle", "unmounted", "unallocated"] },
+            kind: { type: "string" },
+            namespace: { type: "string" },
+            cpuCost: { type: "number" },
+            ramCost: { type: "number" },
+            pvCost: { type: "number" },
+            networkCost: { type: "number" },
+            gpuCost: { type: "number" },
+            totalCost: { type: "number" },
+            cpuEfficiency: { type: "number" },
+            ramEfficiency: { type: "number" },
+            totalEfficiency: { type: "number" },
+            cpuCoresAvg: { type: "number" },
+            ramBytesAvg: { type: "number" },
+          },
+        },
+      },
+    },
+  },
+  K8sCostRatesSaved: { type: "object", properties: { rates: COST_RATES } },
+  K8sCostRatesResponse: {
+    type: "object",
+    properties: {
+      rates: { ...COST_RATES, nullable: true },
+      capacity: {
+        type: "object",
+        nullable: true,
+        properties: { hosts: { type: "integer" }, vcpus: { type: "integer" }, ramGib: { type: "integer" } },
       },
     },
   },

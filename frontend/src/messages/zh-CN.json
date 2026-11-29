@@ -265,7 +265,8 @@
     "errorWithMessage": "错误：{error}",
     "moveUp": "上移",
     "moveDown": "下移",
-    "jumpToLatest": "跳到最新"
+    "jumpToLatest": "跳到最新",
+    "displayedRows": "第 {from}-{to} 条，共 {count} 条"
   },
   "whatsNew": {
     "title": "最新动态",
@@ -17790,6 +17791,93 @@
         "auth_failed": "集群拒绝了凭据。",
         "unreachable": "无法连接集群。",
         "config": "集群配置无效。"
+      }
+    },
+    "costs": {
+      "title": "成本",
+      "total": "合计 {amount}",
+      "search": "搜索名称",
+      "empty": "此期间暂无成本。",
+      "noRequest": "无预留",
+      "footnote": "由 OpenCost 按各工作负载的预留或使用量乘以价格分摊。效率为使用量与预留量之比。",
+      "efficiencyHint": "已使用预留 CPU 的 {cpu} %、RAM 的 {ram} %",
+      "window": {
+        "label": "期间",
+        "24h": "最近 24 小时",
+        "7d": "最近 7 天",
+        "30d": "最近 30 天"
+      },
+      "aggregate": {
+        "label": "分组方式",
+        "namespace": "命名空间",
+        "controller": "工作负载",
+        "node": "节点"
+      },
+      "col": {
+        "namespace": "命名空间",
+        "controller": "工作负载",
+        "node": "节点",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "volumes": "卷",
+        "network": "网络",
+        "total": "合计",
+        "share": "占比",
+        "efficiency": "效率"
+      },
+      "special": {
+        "idle": "闲置容量",
+        "unmounted": "未挂载的卷",
+        "unallocated": "未分配"
+      },
+      "specialHint": {
+        "idle": "已付费但未被任何工作负载预留的节点容量。",
+        "unmounted": "没有运行中的 Pod 挂载的卷。",
+        "unallocated": "缺少分组标签的成本。"
+      },
+      "pricing": {
+        "default": "OpenCost 使用默认价格：GCP us-central1 公开价格（美元）。请通过“价格”按钮设置您自己的价格，金额才有意义。",
+        "custom": "OpenCost 中设置的价格：CPU 每 vCPU 每小时 {cpu}，RAM 每 GiB 每小时 {ram}，磁盘每 GiB 每小时 {storage}。",
+        "proxcenter": "ProxCenter 中设置的价格：CPU 每 vCPU 每小时 {cpu} {currency}，RAM 每 GiB 每小时 {ram} {currency}，磁盘每 GiB 每小时 {storage} {currency}。"
+      },
+      "error": {
+        "forbidden": "集群凭据无法通过 API 服务器访问 OpenCost（services/proxy）。",
+        "not_found": "此集群中已找不到 OpenCost。",
+        "auth_failed": "集群拒绝了凭据。",
+        "unreachable": "OpenCost 没有响应。",
+        "config": "集群配置无效。"
+      },
+      "rates": {
+        "button": "价格",
+        "title": "集群价格",
+        "intro": "设置此集群资源的成本，可直接输入，也可根据一台服务器的月成本计算。",
+        "mode": {
+          "label": "设置方式",
+          "server": "根据服务器",
+          "direct": "直接输入"
+        },
+        "currency": "货币",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "storage": "磁盘",
+        "serverMonthly": "每台主机的月成本",
+        "cpuShare": "CPU 所占成本比例",
+        "vcpus": "每台主机的 vCPU",
+        "ramGib": "每台主机的 RAM",
+        "storageMonthly": "存储的月成本",
+        "storageGib": "存储容量",
+        "month": "月",
+        "optional": "可选",
+        "prefilled": "容量取自运行此集群的 {hosts} 台 Proxmox 主机。",
+        "derived": "即 CPU 每 vCPU 每小时 {cpu} {currency}，RAM 每 GiB 每小时 {ram} {currency}，磁盘每 GiB 每小时 {storage} {currency}（每月 730 小时）。",
+        "incomplete": "请输入主机的月成本、CPU 比例、vCPU 和 RAM。",
+        "appliedTo": "应用于 OpenCost 测得的用量。不会向集群写入任何内容。",
+        "lastChange": "最后由 {who} 于 {when} 修改。",
+        "reset": "使用 OpenCost 的价格",
+        "error": {
+          "load": "无法读取价格。",
+          "save": "无法保存价格。"
+        }
       }
     },
     "podAccess": {

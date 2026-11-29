@@ -17333,8 +17333,12 @@
         "usedByCount": "{workloads, plural, one {# carga} other {# cargas}} en {clusters, plural, one {# clúster} other {# clústeres}}",
         "noTags": "Ninguna etiqueta.",
         "tagsTruncated": "Se muestran las {count} primeras etiquetas.",
-        "tagInUse": "Ejecutado por una carga",
-        "unused": "Ninguna carga de los clústeres registrados ejecuta esta imagen."
+        "unused": "Ninguna carga de los clústeres registrados ejecuta esta imagen.",
+        "tag": "Etiqueta",
+        "digest": "Digest",
+        "size": "Tamaño",
+        "searchTags": "Buscar etiquetas",
+        "tagUses": "{count, plural, one {# carga} other {# cargas}}"
       },
       "uses": {
         "cluster": "Clúster",

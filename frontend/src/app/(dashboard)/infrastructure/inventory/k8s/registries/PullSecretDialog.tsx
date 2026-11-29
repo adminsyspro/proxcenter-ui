@@ -2,23 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Select, Stack, TextField, Typography,
+  Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Select, Stack, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import type { RegistryPublic } from '@/lib/k8s/registries/types'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
+import { FormRow, ICONS, IconLabel } from './FormRow'
 import { errorKey, suggestedSecretName } from './registryUi'
-
-const LABEL_WIDTH = 170
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minHeight: 40 }}>
-      <Typography variant='body2' sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{label}</Typography>
-      <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
-    </Box>
-  )
-}
 
 type Props = {
   open: boolean
@@ -97,36 +87,36 @@ export default function PullSecretDialog({ open, registry, clusters, onClose }: 
       <DialogTitle>{t('title', { registry: registry?.name ?? '' })}</DialogTitle>
       <DialogContent>
         <Stack spacing={1} sx={{ pt: 1 }}>
-          <Row label={t('cluster')}>
+          <FormRow icon={ICONS.cluster} label={t('cluster')}>
             <Select
               size='small' fullWidth value={clusterId} onChange={e => { setClusterId(String(e.target.value)); setNamespace('') }} disabled={busy || !!result}
               sx={SMALL_SELECT_SX} inputProps={{ 'aria-label': t('cluster') }}
             >
-              {clusters.map(c => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
+              {clusters.map(c => <MenuItem key={c.id} value={c.id}><IconLabel icon={ICONS.cluster} label={c.name} /></MenuItem>)}
             </Select>
-          </Row>
-          <Row label={t('namespace')}>
+          </FormRow>
+          <FormRow icon={ICONS.k8sNamespace} label={t('namespace')}>
             <Select
               size='small' fullWidth value={namespace} onChange={e => setNamespace(String(e.target.value))}
               disabled={busy || !!result || !namespaces?.length} sx={SMALL_SELECT_SX} inputProps={{ 'aria-label': t('namespace') }}
-              renderValue={v => (namespaces === null ? <CircularProgress size={14} /> : v)}
+              renderValue={v => (namespaces === null ? <CircularProgress size={14} /> : <IconLabel icon={ICONS.k8sNamespace} label={String(v)} />)}
               displayEmpty
             >
-              {(namespaces ?? []).map(n => <MenuItem key={n} value={n}>{n}</MenuItem>)}
+              {(namespaces ?? []).map(n => <MenuItem key={n} value={n}><IconLabel icon={ICONS.k8sNamespace} label={n} /></MenuItem>)}
             </Select>
-          </Row>
-          <Row label={t('name')}>
+          </FormRow>
+          <FormRow icon={ICONS.pullSecret} label={t('name')}>
             <TextField
               size='small' fullWidth value={name} onChange={e => setName(e.target.value.trim())} disabled={busy || !!result}
               slotProps={{ htmlInput: { 'aria-label': t('name') } }}
             />
-          </Row>
-          <Row label={t('serviceAccount')}>
+          </FormRow>
+          <FormRow icon={ICONS.serviceAccount} label={t('serviceAccount')}>
             <TextField
               size='small' fullWidth value={serviceAccount} onChange={e => setServiceAccount(e.target.value)} disabled={busy || !!result}
               placeholder={t('serviceAccountNone')} slotProps={{ htmlInput: { 'aria-label': t('serviceAccount') } }}
             />
-          </Row>
+          </FormRow>
           {!result && namespace && (
             <Typography variant='body2' color='text.secondary' sx={{ pt: 0.5 }}>
               {serviceAccount.trim()

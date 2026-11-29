@@ -17333,8 +17333,12 @@
         "usedByCount": "클러스터 {clusters, plural, other {#개}}의 워크로드 {workloads, plural, other {#개}}",
         "noTags": "태그가 없습니다.",
         "tagsTruncated": "처음 {count}개의 태그만 표시됩니다.",
-        "tagInUse": "워크로드가 실행 중",
-        "unused": "등록된 클러스터에서 이 이미지를 실행하는 워크로드가 없습니다."
+        "unused": "등록된 클러스터에서 이 이미지를 실행하는 워크로드가 없습니다.",
+        "tag": "태그",
+        "digest": "다이제스트",
+        "size": "크기",
+        "searchTags": "태그 검색",
+        "tagUses": "{count, plural, other {워크로드 #개}}"
       },
       "uses": {
         "cluster": "클러스터",

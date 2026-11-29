@@ -2,25 +2,14 @@
 
 import { useState } from 'react'
 import {
-  Alert, Box, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
+  Alert, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
   MenuItem, Select, Stack, Switch, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import type { RegistryPublic } from '@/lib/k8s/registries/types'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
+import { FormRow, ICONS } from './FormRow'
 import { KIND_ICON, KIND_ORDER, EMPTY_FORM, bodyOf, errorKey, fieldsOf, formOf, formReady, type RegistryForm } from './registryUi'
-
-/** Label column: every control starts at the same place. */
-const LABEL_WIDTH = 170
-
-function Row({ label, children, top }: { label: string; children: React.ReactNode; top?: boolean }) {
-  return (
-    <Box sx={{ display: 'flex', alignItems: top ? 'flex-start' : 'center', gap: 2, minHeight: 40 }}>
-      <Typography variant='body2' sx={{ width: LABEL_WIDTH, flexShrink: 0, pt: top ? 1 : 0 }}>{label}</Typography>
-      <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
-    </Box>
-  )
-}
 
 type Props = {
   open: boolean
@@ -58,13 +47,13 @@ export default function RegistryDialog({ open, editing, onClose, onSaved }: Prop
     setError(errorKey(body?.error))
   }
 
-  const text = (field: keyof RegistryForm, label: string, extra: Record<string, unknown> = {}) => (
-    <Row label={label}>
+  const text = (field: keyof RegistryForm, icon: string, label: string, extra: Record<string, unknown> = {}) => (
+    <FormRow icon={icon} label={label}>
       <TextField
         size='small' fullWidth value={form[field] as string} onChange={e => set({ [field]: e.target.value })}
         slotProps={{ htmlInput: { 'aria-label': label } }} {...extra}
       />
-    </Row>
+    </FormRow>
   )
 
   return (
@@ -72,8 +61,8 @@ export default function RegistryDialog({ open, editing, onClose, onSaved }: Prop
       <DialogTitle>{editing ? t('dialog.editTitle') : t('dialog.addTitle')}</DialogTitle>
       <DialogContent>
         <Stack spacing={1} sx={{ pt: 1 }}>
-          {text('name', t('dialog.name'))}
-          <Row label={t('dialog.kind')}>
+          {text('name', ICONS.name, t('dialog.name'))}
+          <FormRow icon={ICONS.kind} label={t('dialog.kind')}>
             <Select
               size='small' fullWidth value={form.kind} onChange={e => set({ kind: e.target.value as RegistryForm['kind'] })}
               sx={SMALL_SELECT_SX} inputProps={{ 'aria-label': t('dialog.kind') }}
@@ -87,44 +76,44 @@ export default function RegistryDialog({ open, editing, onClose, onSaved }: Prop
                 </MenuItem>
               ))}
             </Select>
-          </Row>
-          {f.apiUrl && text('apiUrl', t(`dialog.apiUrl.${form.kind}`), { placeholder: 'https://' })}
-          {f.registryHost && text('registryHost', t('dialog.registryHost'), { placeholder: 'registry.gitlab.com' })}
-          {f.namespace && text('namespace', t(`dialog.namespace.${form.kind}`))}
-          {text('username', t('dialog.username'))}
-          <Row label={t(`dialog.secret.${form.kind}`)}>
+          </FormRow>
+          {f.apiUrl && text('apiUrl', ICONS.url, t(`dialog.apiUrl.${form.kind}`), { placeholder: 'https://' })}
+          {f.registryHost && text('registryHost', ICONS.host, t('dialog.registryHost'), { placeholder: 'registry.gitlab.com' })}
+          {f.namespace && text('namespace', ICONS.namespace, t(`dialog.namespace.${form.kind}`))}
+          {text('username', ICONS.user, t('dialog.username'))}
+          <FormRow icon={ICONS.secret} label={t(`dialog.secret.${form.kind}`)}>
             <TextField
               size='small' fullWidth type='password' autoComplete='new-password' value={form.secret}
               onChange={e => set({ secret: e.target.value, clearSecret: false })}
               placeholder={editing?.hasSecret ? t('dialog.secretKept') : ''}
               slotProps={{ htmlInput: { 'aria-label': t(`dialog.secret.${form.kind}`) } }}
             />
-          </Row>
+          </FormRow>
           {editing?.hasSecret && !form.secret && (
-            <Row label=''>
+            <FormRow label=''>
               <FormControlLabel
                 sx={{ m: 0 }}
                 control={<Checkbox size='small' checked={form.clearSecret} onChange={e => set({ clearSecret: e.target.checked })} />}
                 label={<Typography variant='body2'>{t('dialog.clearSecret')}</Typography>}
               />
-            </Row>
+            </FormRow>
           )}
           {f.tls && (
             <>
-              <Row label={t('dialog.ca')} top>
+              <FormRow icon={ICONS.ca} label={t('dialog.ca')} top>
                 <TextField
                   size='small' fullWidth multiline minRows={2} maxRows={6} value={form.caDataPem}
                   onChange={e => set({ caDataPem: e.target.value })}
                   placeholder={editing?.hasCa ? t('dialog.caKept') : '-----BEGIN CERTIFICATE-----'}
                   slotProps={{ htmlInput: { 'aria-label': t('dialog.ca'), style: { fontSize: 13 } } }}
                 />
-              </Row>
-              <Row label={t('dialog.insecure')}>
+              </FormRow>
+              <FormRow icon={ICONS.insecure} label={t('dialog.insecure')}>
                 <Switch
                   size='small' checked={form.insecureSkipTlsVerify} onChange={e => set({ insecureSkipTlsVerify: e.target.checked })}
                   slotProps={{ input: { 'aria-label': t('dialog.insecure') } }}
                 />
-              </Row>
+              </FormRow>
             </>
           )}
           <Typography variant='caption' color='text.secondary' sx={{ pt: 0.5 }}>{t(`dialog.hint.${form.kind}`)}</Typography>

@@ -10,9 +10,13 @@ import type { Listing, RegistryPublic, RepoItem, TagItem } from '@/lib/k8s/regis
 import type { ClusterScan, ImageUse } from '@/lib/k8s/registries/usage'
 import { displayRepository } from '@/lib/k8s/registries/imageRef'
 import { formatChecked } from '../ClusterCard'
+import { formatBytes } from '@/utils/format'
+import { ICONS, IconLabel, WORKLOAD_ICON } from './FormRow'
 import { clusterCount, errorKey, filterRepos, usesOf } from './registryUi'
 
 const PAGE_SIZES = [25, 50, 100]
+/** Tags live inside an opened repository: a short page. */
+const TAG_PAGE_SIZES = [10, 25, 50]
 
 type Usage = { uses: Record<string, ImageUse[]>; clusters: ClusterScan[]; readAt: string }
 
@@ -24,14 +28,34 @@ async function getJson<T>(url: string): Promise<{ ok: true; body: T } | { ok: fa
 }
 
 /** The tags workloads run first, then the registry's order. */
-export function orderTags(items: TagItem[], inUse: Set<string>): TagItem[] {
-  return [...items.filter(t => inUse.has(t.name)), ...items.filter(t => !inUse.has(t.name))]
+export function orderTags(items: TagItem[], useCount: Map<string, number>): TagItem[] {
+  return [...items.filter(t => useCount.has(t.name)), ...items.filter(t => !useCount.has(t.name))]
 }
 
-function Tags({ registry, repo, inUse }: { registry: RegistryPublic; repo: RepoItem; inUse: Set<string> }) {
+/** How many workloads run each tag (no tag in a reference means latest). */
+export function tagUseCount(uses: ImageUse[]): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const u of uses) {
+    const tag = u.tag ?? (u.digest ? '' : 'latest')
+    if (tag) out.set(tag, (out.get(tag) ?? 0) + 1)
+  }
+  return out
+}
+
+/** sha256:0123456789ab, enough to tell two digests apart. */
+export function shortDigest(digest?: string): string {
+  if (!digest) return ''
+  const [algo, hex] = digest.includes(':') ? digest.split(':') : ['', digest]
+  return algo ? `${algo}:${hex.slice(0, 12)}` : hex.slice(0, 12)
+}
+
+function Tags({ registry, repo, useCount }: { registry: RegistryPublic; repo: RepoItem; useCount: Map<string, number> }) {
   const t = useTranslations('kubernetes.registries')
   const [tags, setTags] = useState<Listing<TagItem> | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(TAG_PAGE_SIZES[0])
   useEffect(() => {
     let live = true
     void getJson<Listing<TagItem>>(`/api/v1/k8s/registries/${registry.id}/tags?ref=${encodeURIComponent(repo.ref)}`).then(r => {
@@ -41,21 +65,64 @@ function Tags({ registry, repo, inUse }: { registry: RegistryPublic; repo: RepoI
     })
     return () => { live = false }
   }, [registry.id, repo.ref])
+  const ordered = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    const items = orderTags(tags?.items ?? [], useCount)
+    return needle ? items.filter(tag => tag.name.toLowerCase().includes(needle)) : items
+  }, [tags, useCount, q])
   if (error) return <Alert severity='error' sx={{ py: 0 }}>{t(`errors.${error}`)}</Alert>
   if (!tags) return <CircularProgress size={16} />
   if (!tags.items.length) return <Typography variant='body2' color='text.secondary'>{t('repos.noTags')}</Typography>
+  const hasDigest = tags.items.some(tag => !!tag.digest)
+  const hasSize = tags.items.some(tag => tag.size !== undefined)
+  const hasUpdated = tags.items.some(tag => !!tag.updatedAt)
+  const shown = ordered.slice(page * pageSize, (page + 1) * pageSize)
   return (
     <Box>
-      {/* A repository can carry hundreds of tags: a bounded, scrollable area. */}
-      <Stack direction='row' useFlexGap flexWrap='wrap' spacing={0.5} alignItems='center' sx={{ maxHeight: 132, overflowY: 'auto', py: 0.25 }}>
-        {orderTags(tags.items, inUse).map(tag => (
-          <Chip
-            key={`${tag.name}-${tag.digest ?? ''}`} size='small' variant='outlined' label={tag.name}
-            color={inUse.has(tag.name) ? 'primary' : 'default'}
-            title={[inUse.has(tag.name) ? t('repos.tagInUse') : '', tag.digest, tag.updatedAt].filter(Boolean).join(' · ') || undefined}
-          />
-        ))}
-      </Stack>
+      {tags.items.length > TAG_PAGE_SIZES[0] && (
+        <TextField
+          size='small' value={q} onChange={e => { setQ(e.target.value); setPage(0) }} placeholder={t('repos.searchTags')}
+          sx={{ width: 240, mb: 0.5 }}
+          slotProps={{
+            htmlInput: { 'aria-label': t('repos.searchTags') },
+            input: { startAdornment: <InputAdornment position='start'><i className='ri-search-line' style={{ fontSize: 16 }} /></InputAdornment> },
+          }}
+        />
+      )}
+      <Table size='small' sx={{ '& td, & th': { py: 0.5 } }}>
+        <TableHead>
+          <TableRow>
+            <TableCell>{t('repos.tag')}</TableCell>
+            {hasDigest && <TableCell>{t('repos.digest')}</TableCell>}
+            {hasSize && <TableCell align='right'>{t('repos.size')}</TableCell>}
+            {hasUpdated && <TableCell>{t('repos.updated')}</TableCell>}
+            <TableCell>{t('repos.usedBy')}</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {shown.map(tag => {
+            const count = useCount.get(tag.name) ?? 0
+            return (
+              <TableRow key={`${tag.name}-${tag.digest ?? ''}`}>
+                <TableCell><IconLabel icon={ICONS.tag} label={tag.name} /></TableCell>
+                {hasDigest && <TableCell sx={{ color: 'text.secondary' }} title={tag.digest}>{shortDigest(tag.digest)}</TableCell>}
+                {hasSize && <TableCell align='right'>{tag.size === undefined ? '' : formatBytes(tag.size, 1)}</TableCell>}
+                {hasUpdated && <TableCell>{tag.updatedAt ? new Date(tag.updatedAt).toLocaleDateString() : ''}</TableCell>}
+                <TableCell>
+                  {count > 0 && <Chip size='small' color='primary' variant='outlined' label={t('repos.tagUses', { count })} />}
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+      {ordered.length > TAG_PAGE_SIZES[0] && (
+        <TablePagination
+          component='div' count={ordered.length} page={page} onPageChange={(_e, p) => setPage(p)}
+          rowsPerPage={pageSize} rowsPerPageOptions={TAG_PAGE_SIZES}
+          onRowsPerPageChange={e => { setPageSize(Number(e.target.value)); setPage(0) }}
+        />
+      )}
       {tags.truncated && <Typography variant='caption' color='text.secondary'>{t('repos.tagsTruncated', { count: tags.items.length })}</Typography>}
     </Box>
   )
@@ -82,11 +149,11 @@ function Uses({ uses }: { uses: ImageUse[] }) {
       <TableBody>
         {shown.map(u => (
           <TableRow key={`${u.clusterId}/${u.namespace}/${u.kind}/${u.name}/${u.container}`}>
-            <TableCell>{u.clusterName}</TableCell>
-            <TableCell>{u.namespace}</TableCell>
-            <TableCell>{t(`uses.kinds.${u.kind}`)} {u.name}</TableCell>
+            <TableCell><IconLabel icon={ICONS.cluster} label={u.clusterName} /></TableCell>
+            <TableCell><IconLabel icon={ICONS.k8sNamespace} label={u.namespace} /></TableCell>
+            <TableCell><IconLabel icon={WORKLOAD_ICON[u.kind] ?? ICONS.repository} label={[t(`uses.kinds.${u.kind}`), u.name].join(' ')} /></TableCell>
             <TableCell>{u.container}</TableCell>
-            <TableCell>{u.tag ?? u.digest ?? 'latest'}</TableCell>
+            <TableCell><IconLabel icon={ICONS.tag} label={u.tag ?? (shortDigest(u.digest) || 'latest')} /></TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -222,7 +289,7 @@ export default function RegistryRepositories({ registry }: { registry: RegistryP
                         <Stack spacing={1.5} sx={{ py: 1.5, pl: 4 }}>
                           <Box>
                             <Typography variant='caption' color='text.secondary'>{t('repos.tags')}</Typography>
-                            <Tags registry={registry} repo={repo} inUse={new Set(uses.map(u => u.tag ?? 'latest'))} />
+                            <Tags registry={registry} repo={repo} useCount={tagUseCount(uses)} />
                           </Box>
                           <Box>
                             <Typography variant='caption' color='text.secondary'>{t('repos.usedBy')}</Typography>

@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import {
   Alert, Box, Button, Card, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
-  IconButton, Stack, Typography,
+  IconButton, Stack, Tooltip, Typography,
 } from '@mui/material'
+import { useTooltipSlotProps } from '@/lib/ui/tooltipSlotProps'
 import { useTranslations } from 'next-intl'
 import type { RegistryPublic } from '@/lib/k8s/registries/types'
 import { formatChecked } from '../ClusterCard'
@@ -33,6 +34,7 @@ type Props = {
 /** The tenant's container registries: one row each, its repositories under the chevron. */
 export default function RegistriesPanel({ registries, clusters, canManage, addOpen, onAdd, onAddClose, onChanged }: Props) {
   const t = useTranslations('kubernetes.registries')
+  const tooltipSlotProps = useTooltipSlotProps()
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [editing, setEditing] = useState<RegistryPublic | null>(null)
   const [deleting, setDeleting] = useState<RegistryPublic | null>(null)
@@ -114,7 +116,12 @@ export default function RegistriesPanel({ registries, clusters, canManage, addOp
                   <Typography variant='subtitle1' sx={{ fontWeight: 600, flexShrink: 0 }} noWrap>{r.name}</Typography>
                   <Typography variant='body2' color='text.secondary' noWrap sx={{ flex: 1, minWidth: 40 }}>{target}</Typography>
                   {r.lastCheckOk === false && r.lastCheckError && (
-                    <Typography variant='caption' color='error.main' noWrap sx={{ flexShrink: 0 }}>{t(`errors.${errorKey(r.lastCheckError)}`)}</Typography>
+                    <Tooltip title={t(`errors.${errorKey(r.lastCheckError)}`)} arrow slotProps={tooltipSlotProps}>
+                      <Box
+                        component='i' className='ri-error-warning-fill' role='img' aria-label={t(`errors.${errorKey(r.lastCheckError)}`)}
+                        sx={{ fontSize: 18, color: 'error.main', flexShrink: 0, cursor: 'help' }}
+                      />
+                    </Tooltip>
                   )}
                   <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{t(`kinds.${r.kind}`)}</Typography>
                   {checked && <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{checked}</Typography>}

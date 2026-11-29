@@ -52,7 +52,9 @@ describe('RegistriesPanel', () => {
       'GET /api/v1/k8s/registries/g1/tags': { body: { items: [{ name: 'latest' }, { name: '1.2' }], truncated: true } },
     })
     renderWithProviders(<RegistriesPanel {...props} registries={[reg(), reg({ id: 'g2', name: 'hub', kind: 'dockerhub', registryHost: 'docker.io', namespace: 'acme', lastCheckOk: false, lastCheckError: 'auth_failed' })]} />)
-    expect(screen.getByText('The registry refused the credentials.')).toBeTruthy()
+    // The error is an icon whose tooltip and label carry the reason.
+    expect(screen.getByLabelText('The registry refused the credentials.')).toBeTruthy()
+    expect(screen.queryByText('The registry refused the credentials.')).toBeNull()
     expect(screen.getByText('docker.io/acme')).toBeTruthy()
     fireEvent.click(screen.getByText('harbor-lab'))
     expect(await screen.findByText('2 repositories')).toBeTruthy()
@@ -65,10 +67,10 @@ describe('RegistriesPanel', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Search repositories' }), { target: { value: '' } })
     fireEvent.click(screen.getByText('proj/web'))
     expect(await screen.findByText('latest')).toBeTruthy()
-    // The tag a workload runs comes first, marked.
-    const chips = screen.getAllByText(/^(latest|1\.2)$/).map(e => e.textContent)
-    expect(chips[0]).toBe('1.2')
-    expect(screen.getByTitle('Run by a workload')).toBeTruthy()
+    // The tag a workload runs comes first, with its count of workloads.
+    const tagRows = screen.getByText('latest').closest('tbody')!.querySelectorAll('tr')
+    expect([...tagRows].map(r => r.querySelector('td')?.textContent)).toEqual(['1.2', 'latest'])
+    expect(tagRows[0].textContent).toContain('1 workload')
     expect(screen.getByText('First 2 tags shown.')).toBeTruthy()
     expect(screen.getByText('Deployment web')).toBeTruthy()
     expect(fetchMock.mock.calls.some(([u]) => String(u) === '/api/v1/k8s/registries/g1/tags?ref=proj%2Fweb')).toBe(true)
@@ -130,5 +132,18 @@ describe('RegistriesPanel', () => {
     unmount()
     renderWithProviders(<RegistriesPanel {...props} canManage={false} registries={[reg()]} />)
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  })
+})
+
+describe('tag helpers', () => {
+  it('counts the workloads of each tag, no tag meaning latest, and shortens digests', async () => {
+    const { tagUseCount, shortDigest, orderTags } = await import('./RegistryRepositories')
+    const use = (tag?: string, digest?: string) => ({ clusterId: 'c', clusterName: 'c', kind: 'deployment' as const, namespace: 'n', name: 'w', container: 'c', image: 'i', tag, digest })
+    const count = tagUseCount([use('1'), use('1'), use(), use(undefined, 'sha256:abc')])
+    expect([...count]).toEqual([['1', 2], ['latest', 1]])
+    expect(shortDigest('sha256:0123456789abcdef')).toBe('sha256:0123456789ab')
+    expect(shortDigest('0123456789abcdef')).toBe('0123456789ab')
+    expect(shortDigest(undefined)).toBe('')
+    expect(orderTags([{ name: 'a' }, { name: '1' }], count).map(t => t.name)).toEqual(['1', 'a'])
   })
 })

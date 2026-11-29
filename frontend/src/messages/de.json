@@ -16917,8 +16917,12 @@
         "usedByCount": "{workloads, plural, one {# Workload} other {# Workloads}} in {clusters, plural, one {# Cluster} other {# Clustern}}",
         "noTags": "Kein Tag.",
         "tagsTruncated": "Die ersten {count} Tags werden angezeigt.",
-        "tagInUse": "Von einem Workload ausgeführt",
-        "unused": "Kein Workload der registrierten Cluster führt dieses Image aus."
+        "unused": "Kein Workload der registrierten Cluster führt dieses Image aus.",
+        "tag": "Tag",
+        "digest": "Digest",
+        "size": "Größe",
+        "searchTags": "Tags durchsuchen",
+        "tagUses": "{count, plural, one {# Workload} other {# Workloads}}"
       },
       "uses": {
         "cluster": "Cluster",

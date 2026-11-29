@@ -17347,8 +17347,12 @@
         "usedByCount": "{workloads, plural, one {# charge} other {# charges}} sur {clusters, plural, one {# cluster} other {# clusters}}",
         "noTags": "Aucun tag.",
         "tagsTruncated": "Les {count} premiers tags sont affichés.",
-        "tagInUse": "Exécuté par une charge",
-        "unused": "Aucune charge des clusters enregistrés n'exécute cette image."
+        "unused": "Aucune charge des clusters enregistrés n'exécute cette image.",
+        "tag": "Tag",
+        "digest": "Empreinte",
+        "size": "Taille",
+        "searchTags": "Rechercher un tag",
+        "tagUses": "{count, plural, one {# charge} other {# charges}}"
       },
       "uses": {
         "cluster": "Cluster",

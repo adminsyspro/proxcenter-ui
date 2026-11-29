@@ -17333,8 +17333,12 @@
         "usedByCount": "{clusters, plural, other {# 个集群}}上的{workloads, plural, other {# 个工作负载}}",
         "noTags": "无标签。",
         "tagsTruncated": "显示前 {count} 个标签。",
-        "tagInUse": "有工作负载在运行",
-        "unused": "已注册集群中没有工作负载运行此镜像。"
+        "unused": "已注册集群中没有工作负载运行此镜像。",
+        "tag": "标签",
+        "digest": "摘要",
+        "size": "大小",
+        "searchTags": "搜索标签",
+        "tagUses": "{count, plural, other {# 个工作负载}}"
       },
       "uses": {
         "cluster": "集群",

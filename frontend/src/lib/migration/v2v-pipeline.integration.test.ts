@@ -985,9 +985,25 @@ describe("runV2vMigrationPipeline stops the whole virt-v2v process group (roadma
       else process.env.V2V_STALL_TIMEOUT_MS = previous
     }
   })
+  it("stops the group when virt-v2v runs past the global timeout", { timeout: 15000 }, async () => {
+    const previous = process.env.V2V_GLOBAL_TIMEOUT_MS
+    process.env.V2V_GLOBAL_TIMEOUT_MS = "20000"
+    try {
+      queueV2vRuns([{ exit: null, log: RUNNING_LOG }])
+
+      await runPipelineToEnd("v2v-it-global", makeConfig())
+
+      expect(sshCommands()).toContain(stopProcessGroupCommand("4242"))
+      expect(sshCommands().some(c => c.startsWith("kill -9 "))).toBe(false)
+      expect(prisma.row.status).toBe("failed")
+    } finally {
+      if (previous === undefined) delete process.env.V2V_GLOBAL_TIMEOUT_MS
+      else process.env.V2V_GLOBAL_TIMEOUT_MS = previous
+    }
+  })
 })
 
-describe("runV2vMigrationPipeline Nutanix download cancel (roadmap#217)", () => {
+describe("runV2vMigrationPipeline Nutanix download stop (roadmap#217)", () => {
   it("stops the curl download on cancel instead of leaving it writing into the removed directory", { timeout: 15000 }, async () => {
     const jobId = "v2v-it-ntx-cancel"
     nutanixFake.deleteImage.length = 0
@@ -1009,5 +1025,18 @@ describe("runV2vMigrationPipeline Nutanix download cancel (roadmap#217)", () => 
     expect(rmDownloads).toBeGreaterThan(stop)
     expect(nutanixFake.deleteImage).toEqual(["img-a"])
     expect(prisma.row.status).toBe("cancelled")
+  })
+
+  it("stops the curl download when it stalls", { timeout: 15000 }, async () => {
+    const jobId = "v2v-it-ntx-stall"
+    nutanixFake.deleteImage.length = 0
+    prisma.connection.findUnique.mockResolvedValue({ baseUrl: "https://prism.example:9440", apiTokenEnc: "enc", insecureTLS: true } as any)
+
+    await runPipelineToEnd(jobId, makeConfig({ sourceType: "nutanix", diskPaths: undefined }))
+
+    const commands = vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
+    expect(commands).toContain(stopProcessGroupCommand("4242", 5))
+    expect(prisma.row.status).toBe("failed")
+    expect(String(prisma.row.error)).toContain("download stalled")
   })
 })

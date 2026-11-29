@@ -5,6 +5,8 @@
 
 import { formatBytes } from '@/utils/format'
 
+import { isZoneFlow } from './flowSide'
+
 import type { MicrosegFlow, MicrosegSuggestion, MicrosegVolume, MicrosegVolumeBucket } from './types'
 
 /** A volume: its bytes, its packets and, when the orchestrator counts them, the sFlow samples it is estimated from. */
@@ -85,6 +87,8 @@ export function flowRules(flows: readonly MicrosegFlow[], observed: readonly Mic
   const end = (zoneId: string, cidr: string) => (cidr || !zoneId ? '' : zoneName(zoneId))
   const out: VolumeRule[] = []
   for (const f of flows) {
+    // A flow with a group at one end names no zone: it covers nothing here, and must not read as an address in no zone.
+    if (!isZoneFlow(f)) continue
     const src = end(f.src_zone_id, f.src_cidr)
     const dst = end(f.dst_zone_id, f.dst_cidr)
     if (src === undefined || dst === undefined || (src === '' && dst === '')) continue

@@ -296,7 +296,7 @@ export function useFlowEditor(edits: ZoneEdits): FlowEditor {
 
   const dialogs = (
     <>
-      {editing && <FlowDialog flow={editing.flow} zones={edits.zones} initial={editing.initial} clusterIds={clusterIds} onSave={save} onClose={() => setEditing(null)} />}
+      {editing && <FlowDialog flow={editing.flow} zones={edits.zones} selections={edits.policy.selections} initial={editing.initial} clusterIds={clusterIds} onSave={save} onClose={() => setEditing(null)} />}
       <MicrosegConfirmDialog
         open={deleting !== null}
         title={tp('delete.flowTitle')}

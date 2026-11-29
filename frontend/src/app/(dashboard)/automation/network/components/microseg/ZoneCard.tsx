@@ -17,6 +17,7 @@ import { HOVER_ACTIONS, ZoneDetails, ZoneGlyph, ZoneStateMenu, type ZoneRowProps
 import ZoneSparkline from './ZoneSparkline'
 import ZoneStateChip from './ZoneStateChip'
 import { useRunsInProgress } from './runsInProgress'
+import { useSelectionsById } from './selectionsContext'
 import TruncatedText from './TruncatedText'
 import ZoneWorkspace, { type ZoneWorkContext } from './ZoneWorkspace'
 
@@ -90,6 +91,7 @@ function MemberPreview({ members, known }: { members: ZoneMember[]; known: boole
 
 function FlowPreview({ zone, flows, zonesById }: { zone: MicrosegZone; flows: MicrosegFlow[]; zonesById: ZoneRowProps['zonesById'] }) {
   const t = useTranslations('microsegPilot.policy.zone')
+  const selections = useSelectionsById()
   const { incoming, outgoing } = flowsOfZone(zone.id, flows)
   const all = [...incoming, ...outgoing.filter(f => f.dst_zone_id !== zone.id)]
   if (all.length === 0) return <Typography variant='body2' color='text.disabled'>{t('noFlows')}</Typography>
@@ -97,7 +99,7 @@ function FlowPreview({ zone, flows, zonesById }: { zone: MicrosegZone; flows: Mi
   return (
     <Box sx={{ minWidth: 0 }}>
       {all.slice(0, CARD_PREVIEW).map(flow => {
-        const text = `${endText(flow.src_zone_id, flow.src_cidr, zonesById)} → ${endText(flow.dst_zone_id, flow.dst_cidr, zonesById)} ${serviceLabel(flow.proto, flow.dport)}`
+        const text = `${endText(flow, 'src', zonesById, selections)} → ${endText(flow, 'dst', zonesById, selections)} ${serviceLabel(flow.proto, flow.dport)}`
         return (
           <Tooltip key={flow.id} title={text}>
             <Typography noWrap variant='body2' data-flow-preview>{text}</Typography>

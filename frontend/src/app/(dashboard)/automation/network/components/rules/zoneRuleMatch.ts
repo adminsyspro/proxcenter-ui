@@ -54,7 +54,7 @@ type RuleKey = Pick<RuleFields, 'type' | 'action' | 'source' | 'proto' | 'dport'
 
 const proto = (p: string | undefined) => (pveText(p) || 'any').toLowerCase()
 
-const FLOW_FIELDS = ['src_zone_id', 'src_cidr', 'dst_zone_id', 'proto', 'dport'] as const
+const FLOW_FIELDS = ['src_zone_id', 'src_cidr', 'src_selection_id', 'dst_zone_id', 'dst_selection_id', 'proto', 'dport'] as const
 
 const sameFlow = (a: MicrosegFlow, b: MicrosegFlow) => FLOW_FIELDS.every(k => pveText(a[k]) === pveText(b[k]))
 

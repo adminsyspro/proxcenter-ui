@@ -208,3 +208,26 @@ describe('withRowClusters', () => {
     expect(withRowClusters(policy, 'c1')).toBe(policy)
   })
 })
+
+describe('a flow with a group at one end', () => {
+  const grouped = (id: string, over: Partial<MicrosegFlow> = {}) => flow(id, { src_zone_id: '', src_selection_id: 's1', ...over })
+
+  it('is counted when added, whatever the zone fields say', () => {
+    const draft = { zones: [zone('a'), zone('b')], flows: [grouped('g1')], pending_members: [] }
+    const diff = policyDiff(draft, revision(draft.zones, []))!
+    expect(diff.flows.get('g1')).toBe('added')
+    expect(diffCount(diff)).toBe(1)
+  })
+
+  it('is a change when only its group moves', () => {
+    const zones = [zone('a'), zone('b')]
+    const diff = policyDiff({ zones, flows: [grouped('g1', { src_selection_id: 's2' })], pending_members: [] }, revision(zones, [grouped('g1')]))!
+    expect(diff.flows.get('g1')).toBe('changed')
+  })
+
+  it('is not a change when the group is the same, or absent on both sides', () => {
+    const zones = [zone('a'), zone('b')]
+    expect(policyDiff({ zones, flows: [grouped('g1')], pending_members: [] }, revision(zones, [grouped('g1')]))!.flows.size).toBe(0)
+    expect(policyDiff({ zones, flows: [flow('f1', { src_selection_id: '' })], pending_members: [] }, revision(zones, [flow('f1')]))!.flows.size).toBe(0)
+  })
+})

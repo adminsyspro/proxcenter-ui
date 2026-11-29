@@ -1,4 +1,5 @@
 import type { MicrosegSuggestion, MicrosegZone } from '@/lib/microseg/types'
+import { splitGroupFlows } from '@/lib/microseg/flowSide'
 
 import type { MatrixModel } from './matrixModel'
 import { MAX_OPTIONS, matchesTarget, targetAddresses, targetNodeId, type TargetGuest } from './targetModel'
@@ -143,11 +144,13 @@ export function keepsFlow(f: Pick<MapFilter, 'ips' | 'zoneIds' | 'between'>, s: 
  */
 export function filterInput(input: MapInput, f: MapFilter): MapInput {
   const picked = (zoneId: string, cidr: string) => !cidr && !!zoneId && f.zoneIds.has(zoneId)
-  const flows = input.flows.filter(flow => {
+  const kept = input.flows.filter(flow => {
     const from = picked(flow.src_zone_id, flow.src_cidr)
     const to = picked(flow.dst_zone_id, flow.dst_cidr)
     return f.between ? from && to : from || to
   })
+  // A flow with a group at one end is no circle of the map: it leaves with the count the legend shows.
+  const { flows, hiddenGroupFlows } = splitGroupFlows(kept)
   const suggestions = input.suggestions.filter(s => keepsFlow(f, s))
   const zoneIds = new Set([...f.zoneIds, ...f.guestZoneIds])
   for (const flow of flows) {
@@ -172,6 +175,7 @@ export function filterInput(input: MapInput, f: MapFilter): MapInput {
     ...input,
     zones: input.zones.filter(z => zoneIds.has(z.id)),
     flows,
+    hiddenGroupFlows: hiddenGroupFlows + (input.hiddenGroupFlows ?? 0),
     suggestions,
     members,
     unzoned,

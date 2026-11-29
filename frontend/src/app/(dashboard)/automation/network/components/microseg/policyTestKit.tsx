@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 
-import type { MicrosegException, MicrosegFlow, MicrosegRun, MicrosegSuggestion, MicrosegZone, PendingMember } from '@/lib/microseg/types'
+import type { MicrosegException, MicrosegFlow, MicrosegRun, MicrosegSelection, MicrosegSuggestion, MicrosegZone, PendingMember } from '@/lib/microseg/types'
 
 import { GUESTS_ROUTE, mock, policy, renderTab, reply, resetMocks, zone, REVISION_HEAD } from './microsegTestKit'
 
@@ -36,13 +36,14 @@ export function setup(opts: {
   flows?: MicrosegFlow[]
   exceptions?: MicrosegException[]
   pending_members?: PendingMember[]
+  selections?: MicrosegSelection[]
   vms?: unknown[]
   /** The draft has unapplied changes. */
   pending_changes?: boolean
 } = {}) {
   window.localStorage.setItem('microseg.subTab', 'policy')
   mock.routes['GET /policy'] = () => reply(200, policy({
-    zones: opts.zones ?? [], flows: opts.flows ?? [], exceptions: opts.exceptions ?? [], pending_members: opts.pending_members ?? [], last_revision: REVISION_HEAD,
+    zones: opts.zones ?? [], flows: opts.flows ?? [], exceptions: opts.exceptions ?? [], pending_members: opts.pending_members ?? [], selections: opts.selections ?? [], last_revision: REVISION_HEAD,
     pending_changes: opts.pending_changes ?? false,
   }))
   mock.routes[`GET ${GUESTS_ROUTE}`] = () => reply(200, { data: { vms: opts.vms ?? [] } })

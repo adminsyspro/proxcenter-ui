@@ -85,6 +85,14 @@ describe('flowRules', () => {
   })
 })
 
+
+describe('flowRules and a flow with a group at one end', () => {
+  it('leaves it out: it covers nothing, it is not an address in no zone', () => {
+    const fromGroup = flow({ src_zone_id: '', src_selection_id: 's1', dst_zone_id: 'zweb' })
+    const toGroup = flow({ src_zone_id: 'zweb', dst_zone_id: '', dst_selection_id: 's1' })
+    expect(flowRules([fromGroup, toGroup], [], zoneName)).toEqual([])
+  })
+})
 describe('totals', () => {
   it('sums every row, or the rows of one pair', () => {
     expect(totalOf(ROWS)).toEqual({ bytes: 1377, packets: 27 })

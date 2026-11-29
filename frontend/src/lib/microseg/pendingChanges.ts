@@ -60,6 +60,7 @@ function sameZone(a: MicrosegZone, b: MicrosegZone): boolean {
 
 function sameFlow(a: MicrosegFlow, b: MicrosegFlow): boolean {
   return a.src_zone_id === b.src_zone_id && a.src_cidr === b.src_cidr && a.dst_zone_id === b.dst_zone_id
+    && (a.src_selection_id ?? '') === (b.src_selection_id ?? '') && (a.dst_selection_id ?? '') === (b.dst_selection_id ?? '')
     && a.dst_cidr === b.dst_cidr && a.proto === b.proto && a.dport === b.dport && a.comment === b.comment
     && a.origin === b.origin
 }

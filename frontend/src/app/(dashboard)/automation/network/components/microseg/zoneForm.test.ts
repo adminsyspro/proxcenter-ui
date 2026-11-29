@@ -54,6 +54,24 @@ describe('validateFlowForm', () => {
     expect(validateFlowForm(flow({ dst_cidr: '10.0.0.0/8' })).dst).toBe('microsegPilot.policy.validation.sideBoth')
   })
 
+  it('accepts a group at either end, or at both', () => {
+    expect(validateFlowForm(flow({ src_zone_id: '', src_selection_id: 's1' }))).toEqual({})
+    expect(validateFlowForm(flow({ dst_zone_id: '', dst_selection_id: 's1' }))).toEqual({})
+    expect(validateFlowForm(flow({ src_zone_id: '', src_selection_id: 's1', dst_zone_id: '', dst_selection_id: 's2' }))).toEqual({})
+    expect(validateFlowForm(flow({ src_zone_id: '', src_selection_id: 's1', dst_zone_id: '', dst_cidr: '10.0.0.0/8' }))).toEqual({})
+  })
+
+  it('still refuses two CIDR sides next to a group flow elsewhere, and a side with a group and a zone', () => {
+    expect(validateFlowForm(flow({ src_zone_id: '', src_cidr: '10.0.0.0/8', dst_zone_id: '', dst_cidr: '192.168.0.0/16' })).dst).toBe('microsegPilot.policy.validation.cidrBoth')
+    expect(validateFlowForm(flow({ src_selection_id: 's1' })).src).toBe('microsegPilot.policy.validation.sideBoth')
+  })
+
+  it('refuses a group the policy no longer holds', () => {
+    const f = flow({ src_zone_id: '', src_selection_id: 'gone' })
+    expect(validateFlowForm(f, ['s1']).src).toBe('microsegPilot.policy.validation.groupInvalid')
+    expect(validateFlowForm({ ...f, src_selection_id: 's1' }, ['s1'])).toEqual({})
+  })
+
   it('refuses a malformed CIDR', () => {
     for (const bad of ['10.0.0.0', '10.0.0.0/33', '10.0.0/8', '300.0.0.0/8', '10.0.0.01/24', 'fe80::1/129', 'nope', '10.0.0.0/08', '1::2::3/64']) {
       expect(validateFlowForm(flow({ dst_zone_id: '', dst_cidr: bad })).dst, bad).toBe('microsegPilot.policy.validation.cidrInvalid')

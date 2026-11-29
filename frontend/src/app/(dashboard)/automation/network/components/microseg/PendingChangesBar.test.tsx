@@ -67,6 +67,18 @@ describe('diffParts', () => {
     expect(diffParts({ ...NO_DIFF, members: 1 }, tt, { ...draft, pending_members: [member(1, 'gone')] })).toEqual(['members(1)'])
   })
 
+  it('names a flow with a group at one end by its label, then its name', () => {
+    const tt = (key: string, values?: Record<string, string | number>) => `${key.replace('microsegPilot.pending.', '')}(${Object.values(values ?? {}).join('|')})`
+    const zone = (id: string, name: string) => ({ id, name }) as MicrosegPolicy['zones'][number]
+    const flowOf = (id: string, over: Record<string, string>) => ({ id, src_zone_id: '', dst_zone_id: '', src_cidr: '', dst_cidr: '', src_selection_id: '', dst_selection_id: '', proto: 'tcp', dport: '5432', ...over }) as MicrosegPolicy['flows'][number]
+    const selections = [{ id: 's1', name: 'windows', label: '' }, { id: 's2', name: 'linux', label: 'Linux hosts' }] as MicrosegPolicy['selections']
+    const draft = { zones: [zone('z1', 'infra')], pending_members: [], selections, flows: [flowOf('g1', { src_selection_id: 's1', dst_zone_id: 'z1' }), flowOf('g2', { src_selection_id: 's2', dst_selection_id: 's1' }), flowOf('g3', { src_selection_id: 'gone', dst_zone_id: 'z1' })] }
+    const only = (id: string): PolicyDiff => ({ ...NO_DIFF, flows: new Map([[id, 'added']]) })
+    expect(diffParts(only('g1'), tt, draft)).toEqual(['flowsNamed.added(windows → infra PostgreSQL)'])
+    expect(diffParts(only('g2'), tt, draft)).toEqual(['flowsNamed.added(Linux hosts → windows PostgreSQL)'])
+    expect(diffParts(only('g3'), tt, draft)).toEqual(['flows.added(1)'])
+  })
+
   it('counts the exceptions added, changed, removed after the flows', () => {
     const diff: PolicyDiff = {
       ...NO_DIFF,

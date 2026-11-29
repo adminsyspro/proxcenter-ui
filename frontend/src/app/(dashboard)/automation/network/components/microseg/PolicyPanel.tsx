@@ -11,6 +11,7 @@ import { useCachedMicrosegStatus } from '@/lib/microseg/useMicrosegStatus'
 import AssignGuestsDialog from './AssignGuestsDialog'
 import AssignmentRulesSection from './AssignmentRulesSection'
 import SelectionsSection from './SelectionsSection'
+import { SelectionsProvider } from './selectionsContext'
 import { zoneDeleteBody } from './exceptionModel'
 import { shownClusterName } from './ClusterRunRow'
 import { useDialogAction } from './dialogParts'
@@ -106,6 +107,7 @@ export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSu
   return (
     // The zone details read the traffic of every cluster of the policy, as the cards' uncovered counts do.
     <TrafficClustersContext.Provider value={trafficIds}>
+    <SelectionsProvider selections={policy.selections}>
     <Box>
       {onOpenPreflight && (
         <SlotActions order={1}>
@@ -185,6 +187,7 @@ export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSu
         onCancel={() => setDeleting(null)}
       />
     </Box>
+    </SelectionsProvider>
     </TrafficClustersContext.Provider>
   )
 }

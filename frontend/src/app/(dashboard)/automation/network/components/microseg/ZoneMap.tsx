@@ -53,6 +53,7 @@ import {
   zoneNodeId,
   type MapCluster, type MapEdgeData, type MapInput, type MapMember, type MapNodeData, type PanelEdgeData,
 } from './zoneGraph'
+import { SelectionsProvider } from './selectionsContext'
 import { zoneMembers } from './zoneModel'
 import ZonePanel from './ZonePanel'
 import { ExternalSourcesContext, externalSources } from './externalSources'
@@ -82,7 +83,7 @@ function selectedNodeOf(selectedZone: { id: string } | null, selection: Selectio
 const clusterNames = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 const sameFlow = (a: MicrosegFlow, b: MicrosegFlow) => a.src_zone_id === b.src_zone_id && a.src_cidr === b.src_cidr
-  && a.dst_zone_id === b.dst_zone_id && a.dst_cidr === b.dst_cidr && a.proto === b.proto && a.dport === b.dport
+  && (a.src_selection_id ?? '') === (b.src_selection_id ?? '') && (a.dst_selection_id ?? '') === (b.dst_selection_id ?? '') && a.dst_zone_id === b.dst_zone_id && a.dst_cidr === b.dst_cidr && a.proto === b.proto && a.dport === b.dport
 
 /**
  * The Overview sub-tab: the draft as a map, in one of six renderings chosen in the toolbar (kept in the browser).
@@ -251,6 +252,8 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
   const drawn = useMemo(() => mapViewGraph(shown, shownInput, drawnCentre, addresses), [shown, shownInput, drawnCentre, addresses])
   // The circle of a Proxmox node counts the flows inside it for the kinds the checkboxes show.
   const graph = useMemo(() => (shown === 'nodes' ? applyInsideFilters(drawn, filters) : drawn), [shown, drawn, filters])
+  // The flows with a group at one end have no circle, row or column: every rendering leaves them out and says how many.
+  const hiddenGroupFlows = (shown === 'matrix' || shown === 'sankey' ? matrix?.hiddenGroupFlows : graph.hiddenGroupFlows) ?? 0
   const sankeyTarget = useMemo(
     () => (target && matrix && sankey ? targetSankey(matrix, filters, target) : null),
     [target, matrix, sankey, filters],
@@ -497,6 +500,7 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
   // Inside a zone every flow drawn is one of its own: the zone selected isolates nothing, so the map does not offer it.
   const insideCentreSelected = !!insideZone && selectedNode === zoneNodeId(insideZone.id)
   return (
+    <SelectionsProvider selections={policy.selections}>
     <Box sx={{ px: 3, pb: 3, flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1, flexWrap: 'wrap' }}>
         <Box sx={{ flex: '1 1 auto', minWidth: 0 }}>
@@ -531,6 +535,11 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
       {hiddenClusters > 0 && (
         <Typography noWrap variant='body2' color='text.secondary' data-testid='map-hidden-clusters' sx={{ mb: 1, minWidth: 0 }}>
           {t('hiddenClusters', { count: hiddenClusters })}
+        </Typography>
+      )}
+      {hiddenGroupFlows > 0 && (
+        <Typography noWrap variant='body2' color='text.secondary' data-testid='map-hidden-group-flows' sx={{ mb: 1, minWidth: 0 }}>
+          {t('hiddenGroupFlows', { count: hiddenGroupFlows })}
         </Typography>
       )}
       {suggestions.error && !suggestions.data && (
@@ -746,5 +755,6 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
         />
       )}
     </Box>
+    </SelectionsProvider>
   )
 }

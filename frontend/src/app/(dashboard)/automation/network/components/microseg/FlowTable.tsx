@@ -13,10 +13,11 @@ import { serviceLabel, serviceTitle } from '@/lib/network/serviceNames'
 
 import DiffChip from './DiffChip'
 import PolicyPager, { usePaged } from './PolicyPager'
-import { OUTSIDE_GROUP, flowGroups, type FlowGroup, type FlowRowModel, type FlowState } from './policyTableModel'
+import { GROUPS_GROUP, OUTSIDE_GROUP, flowGroups, type FlowGroup, type FlowRowModel, type FlowState } from './policyTableModel'
 import { SlotActions, WriteTip, useMicrosegWrite } from './microsegAccess'
 import { uncoveredOf } from './useZoneUncovered'
-import TruncatedText from './TruncatedText'
+import FlowEnd from './FlowEnd'
+import { useSelectionsById } from './selectionsContext'
 
 const COLUMNS = 5
 const STRUCK = { textDecoration: 'line-through', opacity: 0.7 }
@@ -35,17 +36,6 @@ type Props = {
   onAdd: (dstZoneId?: string) => void
   onEdit: (flow: MicrosegFlow) => void
   onDelete: (flow: MicrosegFlow) => void
-}
-
-function End({ zoneId, cidr, zonesById }: { zoneId: string; cidr: string; zonesById: ReadonlyMap<string, MicrosegZone> }) {
-  const zone = zoneId ? zonesById.get(zoneId) : undefined
-  const text = cidr || zone?.name || zoneId
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-      {zone && <Box component='span' sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: zone.color || 'text.disabled', flexShrink: 0 }} />}
-      <TruncatedText text={text} variant='body2' fontWeight={zone ? 600 : 400} />
-    </Box>
-  )
 }
 
 const STATE_CHIP: Record<Exclude<FlowState, 'unknown'>, { color: 'default' | 'success' | 'warning' | 'error' | 'info'; icon: string }> = {
@@ -99,8 +89,8 @@ function FlowTableRow({ row, zonesById, onEdit, onDelete }: { row: FlowRowModel;
 
   return (
     <TableRow hover data-removed={removed || undefined}>
-      <TableCell sx={{ maxWidth: 200, ...struck }}><End zoneId={flow.src_zone_id} cidr={flow.src_cidr} zonesById={zonesById} /></TableCell>
-      <TableCell sx={{ maxWidth: 200, ...struck }}><End zoneId={flow.dst_zone_id} cidr={flow.dst_cidr} zonesById={zonesById} /></TableCell>
+      <TableCell sx={{ maxWidth: 200, ...struck }}><FlowEnd flow={flow} end='src' zonesById={zonesById} variant='body2' /></TableCell>
+      <TableCell sx={{ maxWidth: 200, ...struck }}><FlowEnd flow={flow} end='dst' zonesById={zonesById} variant='body2' /></TableCell>
       <TableCell sx={struck}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <Tooltip title={serviceTitle(flow.proto, flow.dport)}>
@@ -147,8 +137,9 @@ function GroupRows({ group, open, onToggle, zonesById, uncovered, previousName, 
   const { canWrite } = useMicrosegWrite()
   const paged = usePaged(group.rows)
   const outside = group.key === OUTSIDE_GROUP
-  const name = outside ? t('table.outside') : (group.zone?.name ?? group.key)
-  const addable = !outside && !group.zoneRemoved && !!group.zone
+  const ofGroups = group.key === GROUPS_GROUP
+  const name = outside ? t('table.outside') : ofGroups ? t('table.groups') : (group.zone?.name ?? group.key)
+  const addable = !outside && !ofGroups && !group.zoneRemoved && !!group.zone
   const zoneId = addable ? group.key : null
   const uncoveredHits = zoneId && uncovered && group.zone ? uncoveredOf(uncovered, group.zone.name, previousName) : null
   const bodyId = `policy-flows-${group.key}`
@@ -161,9 +152,9 @@ function GroupRows({ group, open, onToggle, zonesById, uncovered, previousName, 
             <IconButton size='small' aria-expanded={open} aria-controls={bodyId} aria-label={open ? t('hideDetails') : t('showDetails')} onClick={onToggle}>
               <i className={open ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'} />
             </IconButton>
-            {outside
-              ? <i className='ri-global-line' style={{ opacity: 0.7, flexShrink: 0 }} />
-              : <Box component='span' sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: group.zone?.color || 'text.disabled', flexShrink: 0 }} />}
+            {outside && <i className='ri-global-line' style={{ opacity: 0.7, flexShrink: 0 }} />}
+            {ofGroups && <i className='ri-focus-3-line' aria-hidden style={{ opacity: 0.7, flexShrink: 0 }} />}
+            {!outside && !ofGroups && <Box component='span' sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: group.zone?.color || 'text.disabled', flexShrink: 0 }} />}
             <Typography noWrap fontWeight={600} sx={group.zoneRemoved ? STRUCK : undefined}>{name}</Typography>
             {group.zoneRemoved && <DiffChip kind='removed' />}
             <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: 1 }}>{t('table.groupCount', { count: group.rows.length })}</Typography>
@@ -206,10 +197,11 @@ function GroupRows({ group, open, onToggle, zonesById, uncovered, previousName, 
 export default function FlowTable({ flows, zones, diff, uncovered, onOpenObservation, onAdd, onEdit, onDelete }: Props) {
   const t = useTranslations('microsegPilot.policy')
   const { canWrite } = useMicrosegWrite()
+  const selectionsById = useSelectionsById()
   const [filter, setFilter] = useState('')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
 
-  const groups = useMemo(() => flowGroups({ zones, flows, diff, filter }), [zones, flows, diff, filter])
+  const groups = useMemo(() => flowGroups({ zones, flows, diff, filter, selections: selectionsById }), [zones, flows, diff, filter, selectionsById])
   const zonesById = useMemo(() => new Map([...(diff?.removedZones ?? []), ...zones].map(z => [z.id, z])), [zones, diff])
   const toggle = (key: string) => setCollapsed(prev => {
     const next = new Set(prev)

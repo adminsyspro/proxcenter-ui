@@ -324,9 +324,10 @@ const tooltipSlotProps = {
 
 function TooltipHeader({ icon, iconElement, label, color }: { icon?: string; iconElement?: React.ReactNode; label: string; color: string }) {
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.75, bgcolor: color }}>
-      {iconElement || <i className={icon} style={{ fontSize: 14, color: '#fff' }} />}
-      <Typography variant="caption" sx={{ fontWeight: 600, fontSize: 12, color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+    // Header in the colours of the theme; the icon carries the kind
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.75, bgcolor: 'action.hover', borderBottom: 1, borderColor: 'divider' }}>
+      {iconElement || <Box component='i' className={icon} sx={{ fontSize: 14, color }} />}
+      <Typography variant="caption" sx={{ fontWeight: 600, fontSize: 12, color: 'text.primary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {label}
       </Typography>
     </Box>
@@ -376,7 +377,7 @@ function NodeTooltipContent({ name, status, cpu, mem, maxmem, maintenance }: {
     <Box>
       <TooltipHeader
         iconElement={<img src={logoSrc} alt="" style={{ width: 14, height: 14 }} />}
-        label={name} color="#5b6abf"
+        label={name} color="primary.main"
       />
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, px: 1.5, py: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -403,7 +404,7 @@ function ClusterTooltipContent({ name, nodes }: {
 
   return (
     <Box>
-      <TooltipHeader icon="ri-server-fill" label={name} color="#2e7d6f" />
+      <TooltipHeader icon="ri-server-fill" label={name} color="info.main" />
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, px: 1.5, py: 1 }}>
         <TooltipRow icon="ri-node-tree">{onlineCount}/{nodes.length} nodes online</TooltipRow>
         {avgCpu > 0 && <UsageBar value={avgCpu} label="CPU" icon="ri-cpu-line" />}

@@ -408,6 +408,7 @@
     "language": "Language",
     "documentation": "Documentation",
     "theme": "Theme",
+    "themeColor": "Theme colour",
     "aiAssistant": "AI Assistant",
     "notifications": "Notifications",
     "profile": "Profile",

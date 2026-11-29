@@ -623,6 +623,7 @@ return () => window.removeEventListener('keydown', onKeyDown)
               )}
               <Typography
                 variant='h6'
+                className='pc-page-title'
                 sx={{
                   fontWeight: 800,
                   lineHeight: 1,

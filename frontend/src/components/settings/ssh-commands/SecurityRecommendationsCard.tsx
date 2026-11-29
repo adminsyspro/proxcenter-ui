@@ -20,14 +20,13 @@ import {
 
 import { buildProfileSudoersTemplate, buildInstallCommand, profileRules, SETUP_BASH } from './sudoersTemplate'
 import { SUDO_PROFILES, SUDO_PROFILE_I18N } from '@/lib/ssh/sudo'
+import type { SudoProfile } from '@/lib/ssh/sudo'
+import type { LoadedSudoRules } from '@/lib/ssh/loadSudoRules'
 import { copyToClipboard } from '@/lib/clipboard'
 
-const fetcher = url => fetch(url).then(r => {
-  if (!r.ok) throw new Error(`HTTP ${r.status}`)
-  return r.json()
-})
+import { fetchJson } from './fetchJson'
 
-function CodeBlock({ text, onCopy }) {
+function CodeBlock({ text, onCopy }: { text: string; onCopy: () => unknown }) {
   return (
     <Box sx={{ position: 'relative', mt: 1 }}>
       <Box
@@ -60,9 +59,9 @@ function CodeBlock({ text, onCopy }) {
 
 export default function SecurityRecommendationsCard() {
   const t = useTranslations()
-  const { data } = useSWR('/api/v1/ssh/sudo-rules', fetcher)
+  const { data } = useSWR<Partial<LoadedSudoRules>>('/api/v1/ssh/sudo-rules', fetchJson)
   const [copied, setCopied] = useState('')
-  const [profiles, setProfiles] = useState(['node-ops', 'site-recovery'])
+  const [profiles, setProfiles] = useState<SudoProfile[]>(['node-ops', 'site-recovery'])
 
   const rules = useMemo(() => data?.rules ?? [], [data])
 
@@ -83,14 +82,14 @@ export default function SecurityRecommendationsCard() {
     [rules, profiles]
   )
 
-  const toggleProfile = (p, on) => setProfiles(prev => (on ? [...new Set([...prev, p])] : prev.filter(x => x !== p)))
+  const toggleProfile = (p: SudoProfile, on: boolean) => setProfiles(prev => (on ? [...new Set([...prev, p])] : prev.filter(x => x !== p)))
 
   const installCommand = useMemo(
     () => (templateBody ? buildInstallCommand(templateBody) : ''),
     [templateBody]
   )
 
-  const copy = async (label, text) => {
+  const copy = async (label: string, text: string) => {
     const ok = await copyToClipboard(text)
     setCopied(ok ? label : 'error')
     setTimeout(() => setCopied(''), 2000)

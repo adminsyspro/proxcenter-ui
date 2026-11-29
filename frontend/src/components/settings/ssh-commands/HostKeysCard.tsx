@@ -28,16 +28,27 @@ import {
 } from '@mui/material'
 
 import { tooltipSlotProps } from '@/components/settings/ha/tooltipSlotProps'
+import type { HostKeyEntry } from '@/lib/ssh/host-key-store'
+
+import { fetchJson } from './fetchJson'
 
 const ROWS_PER_PAGE = 10
 
-const fetcher = url => fetch(url).then(r => {
-  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+// A registry row as GET /api/v1/ssh/host-keys serializes it (dates as strings).
+type HostKeyRow = Pick<HostKeyEntry, 'host' | 'keyType' | 'fingerprint' | 'pendingFingerprint' | 'origin' | 'confirmedBy' | 'legacy'> & {
+  confirmedAt: string | null
+}
 
-  return r.json()
-})
+type RowState = 'changed' | 'pending' | 'automatic' | 'confirmed'
 
-function formatDate(value, locale) {
+interface TrustTarget {
+  host: string
+  keyType: string
+  trust: string
+  state: RowState
+}
+
+function formatDate(value: string | null, locale: string) {
   if (!value) return '—'
   const d = new Date(value)
 
@@ -47,23 +58,23 @@ function formatDate(value, locale) {
 // What a row needs from the operator: a key waiting for confirmation (a new
 // host, or a changed key next to the trusted one), an automatic pin to
 // confirm, or nothing.
-function rowState(k) {
+function rowState(k: HostKeyRow): RowState {
   if (k.pendingFingerprint) return k.fingerprint ? 'changed' : 'pending'
   if (k.origin === 'automatic') return 'automatic'
 
   return 'confirmed'
 }
 
-const DOT = { confirmed: 'success.main', automatic: 'info.main', pending: 'warning.main', changed: 'error.main' }
+const DOT: Record<RowState, string> = { confirmed: 'success.main', automatic: 'info.main', pending: 'warning.main', changed: 'error.main' }
 
 export default function HostKeysCard() {
   const t = useTranslations()
   const locale = useLocale()
-  const { data, error, isLoading, mutate } = useSWR('/api/v1/ssh/host-keys', fetcher)
+  const { data, error, isLoading, mutate } = useSWR<{ keys?: HostKeyRow[] }>('/api/v1/ssh/host-keys', fetchJson)
 
   const [page, setPage] = useState(0)
-  const [forgetTarget, setForgetTarget] = useState(null)
-  const [trustTarget, setTrustTarget] = useState(null)
+  const [forgetTarget, setForgetTarget] = useState<HostKeyRow | null>(null)
+  const [trustTarget, setTrustTarget] = useState<TrustTarget | null>(null)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
@@ -71,7 +82,7 @@ export default function HostKeysCard() {
   const keys = Array.isArray(data?.keys) ? data.keys : []
   const visible = keys.slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE)
 
-  const statusLabel = k => {
+  const statusLabel = (k: HostKeyRow) => {
     const state = rowState(k)
 
     if (state === 'confirmed') return t('settings.sshHostKeys.status.confirmed', { by: k.confirmedBy || '—', date: formatDate(k.confirmedAt, locale) })
@@ -79,19 +90,19 @@ export default function HostKeysCard() {
     return t(`settings.sshHostKeys.status.${state}`)
   }
 
-  const run = async (request, success) => {
+  const run = async (request: () => Promise<Response>, success: string) => {
     setBusy(true)
     setActionError('')
     setActionSuccess('')
     try {
       const res = await request()
-      const json = await res.json().catch(() => ({}))
+      const json: { error?: string } = await res.json().catch(() => ({}))
 
       if (!res.ok) setActionError(t('settings.sshHostKeys.actionFailed', { error: json?.error || `HTTP ${res.status}` }))
       else setActionSuccess(success)
       await mutate()
     } catch (e) {
-      setActionError(t('settings.sshHostKeys.actionFailed', { error: e?.message || String(e) }))
+      setActionError(t('settings.sshHostKeys.actionFailed', { error: (e instanceof Error ? e.message : undefined) || String(e) }))
     } finally {
       setBusy(false)
       setForgetTarget(null)

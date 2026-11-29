@@ -1,6 +1,11 @@
 'use client'
 
+import type { ReactNode } from 'react'
+
+import type { useTranslations } from 'next-intl'
 import { Alert, AlertTitle, Box, Button } from '@mui/material'
+
+import type { AlertAction, LicenseAlert } from '@/lib/license/summary'
 
 import { formatDate, formatDateTime } from './format'
 
@@ -8,7 +13,7 @@ import { formatDate, formatDateTime } from './format'
 const DATE_VALUES = new Set(['date', 'until'])
 const DATETIME_VALUES = new Set(['since', 'next'])
 
-const ICON = {
+const ICON: Record<string, string> = {
   quota: 'ri-server-line',
   expired: 'ri-calendar-close-line',
   expiring: 'ri-calendar-event-line',
@@ -30,8 +35,8 @@ const ICON = {
 }
 
 // `reason` names a key of settings.licenseTab.primaryProblem, read here.
-function formatValues(values, locale, t) {
-  const out = {}
+function formatValues(values: LicenseAlert['values'], locale: string, t: Translate): Record<string, string | number> {
+  const out: Record<string, string | number> = {}
 
   for (const [k, v] of Object.entries(values)) {
     out[k] = k === 'reason' ? t(`settings.licenseTab.primaryProblem.${v}`)
@@ -41,12 +46,26 @@ function formatValues(values, locale, t) {
   return out
 }
 
+type Translate = ReturnType<typeof useTranslations>
+
+// A function runs the action, a string is a link opened in a new tab.
+export type LicenseAlertHandlers = Partial<Record<AlertAction, string | (() => unknown)>>
+
+interface LicenseAlertsProps {
+  alerts: LicenseAlert[]
+  t: Translate
+  locale: string
+  busy: boolean
+  handlers: LicenseAlertHandlers
+  details?: Partial<Record<string, ReactNode>>
+}
+
 // handlers: { addNodes, excludeCluster, renew, sync, requestFile,
 // resetIdentity, reconnect, openAccount }, each a function or an href string.
 // An action with no handler here is not offered (excludeCluster needs the
 // multi-license orchestrator).
 // details: optional extra content per alert id, shown under its text.
-export default function LicenseAlerts({ alerts, t, locale, busy, handlers, details = {} }) {
+export default function LicenseAlerts({ alerts, t, locale, busy, handlers, details = {} }: LicenseAlertsProps) {
   if (alerts.length === 0) return null
 
   return (
@@ -65,7 +84,7 @@ export default function LicenseAlerts({ alerts, t, locale, busy, handlers, detai
               <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', alignSelf: 'center', flexWrap: 'wrap' }}>
                 {actions.map(action => {
                   const h = handlers[action]
-                  const common = { size: 'small', variant: 'outlined', color: a.severity, disabled: busy && typeof h === 'function' }
+                  const common = { size: 'small', variant: 'outlined', color: a.severity, disabled: busy && typeof h === 'function' } as const
 
                   return typeof h === 'string'
                     ? <Button key={action} {...common} href={h} target='_blank' rel='noopener noreferrer'>{t(`settings.licenseTab.actions.${action}`)}</Button>

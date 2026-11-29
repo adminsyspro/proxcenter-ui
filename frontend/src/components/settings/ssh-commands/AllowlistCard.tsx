@@ -24,12 +24,27 @@ import {
   Typography
 } from '@mui/material'
 
-const fetcher = url => fetch(url).then(r => {
-  if (!r.ok) throw new Error(`HTTP ${r.status}`)
-  return r.json()
-})
+import { fetchJson } from './fetchJson'
 
-function filterCategories(categories, query) {
+// The orchestrator's command schema (/ssh/allowlist), grouped by category.
+interface AllowlistCommand {
+  prefix: string
+  description: string
+  usedBy: string
+}
+
+interface AllowlistCategory {
+  id: string
+  label: string
+  description?: string
+  commands: AllowlistCommand[]
+}
+
+interface AllowlistResponse {
+  categories?: AllowlistCategory[]
+}
+
+function filterCategories(categories: AllowlistCategory[], query: string): AllowlistCategory[] {
   if (!query) return categories
   const q = query.toLowerCase()
   return categories
@@ -46,7 +61,7 @@ function filterCategories(categories, query) {
 
 export default function AllowlistCard() {
   const t = useTranslations()
-  const { data, error, isLoading } = useSWR('/api/v1/ssh/allowlist', fetcher)
+  const { data, error, isLoading } = useSWR<AllowlistResponse>('/api/v1/ssh/allowlist', fetchJson)
   const [query, setQuery] = useState('')
 
   const categories = useMemo(() => {

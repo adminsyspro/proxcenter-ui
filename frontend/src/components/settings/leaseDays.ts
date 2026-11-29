@@ -10,7 +10,7 @@ const DAY_MS = 24 * HOUR_MS
 // (ms <= 0), 0 for "less than a day" left, otherwise the whole number of
 // days left, rounded up by one hour so a lease issued minutes ago keeps its
 // full count instead of losing a day to processing delay.
-export function leaseDaysLeft(until, now = Date.now()) {
+export function leaseDaysLeft(until: string | number | Date | null | undefined, now: number = Date.now()): number | null {
   if (!until) return null
 
   const ms = new Date(until).getTime() - now

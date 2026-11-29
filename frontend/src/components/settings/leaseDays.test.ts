@@ -7,7 +7,7 @@ const DAY_MS = 24 * HOUR_MS
 const NOW = Date.parse('2026-09-29T00:00:00.000Z')
 
 describe('leaseDaysLeft', () => {
-  const cases = [
+  const cases: Array<[string, string | null | undefined, number | null]> = [
     ['no date at all', null, null],
     ['undefined date', undefined, null],
     ['empty string', '', null],

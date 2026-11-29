@@ -8,11 +8,20 @@ import {
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import { useBranding } from '@/contexts/BrandingContext'
+import type { BrandingConfig } from '@/contexts/BrandingContext'
 import { useTenant } from '@/contexts/TenantContext'
 import ColorPicker from '@/components/common/ColorPicker'
 import { isHexColor, normalizeHexColor } from '@/lib/theme/hexColor'
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
+
+// The form state: a reset leaves the visibility switches unset.
+type VisibilityKey = 'showGithubStars' | 'showDocs' | 'showWhatsNew' | 'showSubscription'
+type BrandingForm = Omit<BrandingConfig, VisibilityKey> & Partial<Pick<BrandingConfig, VisibilityKey>>
+
+type BrandingImage = 'logo' | 'loginLogo' | 'favicon'
+
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : '')
 
 export default function WhiteLabelTab() {
   const t = useTranslations()
@@ -24,7 +33,7 @@ export default function WhiteLabelTab() {
   // target rather than let a super admin rebrand the provider by accident.
   const { currentTenant } = useTenant()
 
-  const [config, setConfig] = useState({
+  const [config, setConfig] = useState<BrandingForm>({
     enabled: false,
     appName: '',
     logoUrl: '',
@@ -55,9 +64,9 @@ export default function WhiteLabelTab() {
   const [success, setSuccess] = useState('')
   const [error, setError] = useState('')
 
-  const logoInputRef = useRef(null)
-  const faviconInputRef = useRef(null)
-  const loginLogoInputRef = useRef(null)
+  const logoInputRef = useRef<HTMLInputElement>(null)
+  const faviconInputRef = useRef<HTMLInputElement>(null)
+  const loginLogoInputRef = useRef<HTMLInputElement>(null)
 
   // #754: the primary colour ends up in MUI's lighten()/darken() for the whole
   // application, login page included, so a value that cannot be parsed used to
@@ -67,7 +76,7 @@ export default function WhiteLabelTab() {
 
   // Load settings
   useEffect(() => {
-    fetch('/api/v1/settings/branding')
+    void fetch('/api/v1/settings/branding')
       .then(r => r.json())
       .then(data => {
         if (!data.error) setConfig(prev => ({ ...prev, ...data }))
@@ -106,13 +115,13 @@ export default function WhiteLabelTab() {
       setSuccess('Branding settings saved successfully')
       await refresh()
     } catch (e) {
-      setError(e.message)
+      setError(errorText(e))
     } finally {
       setSaving(false)
     }
   }, [config, refresh])
 
-  const handleUpload = useCallback(async (file, type) => {
+  const handleUpload = useCallback(async (file: File | undefined, type: BrandingImage) => {
     if (!file) return
     if (file.size > MAX_FILE_SIZE) {
       setError('File too large (max 5MB)')
@@ -136,13 +145,13 @@ export default function WhiteLabelTab() {
       const urlField = type === 'favicon' ? 'faviconUrl' : type === 'loginLogo' ? 'loginLogoUrl' : 'logoUrl'
       setConfig(prev => ({ ...prev, [urlField]: data.imageUrl }))
     } catch (e) {
-      setError(e.message)
+      setError(errorText(e))
     } finally {
       setUploading('')
     }
   }, [])
 
-  const handleRemoveImage = useCallback(async (type) => {
+  const handleRemoveImage = useCallback(async (type: BrandingImage) => {
     setError('')
     try {
       await fetch('/api/v1/settings/branding/logo', {
@@ -153,7 +162,7 @@ export default function WhiteLabelTab() {
       const urlField = type === 'favicon' ? 'faviconUrl' : type === 'loginLogo' ? 'loginLogoUrl' : 'logoUrl'
       setConfig(prev => ({ ...prev, [urlField]: '' }))
     } catch (e) {
-      setError(e.message)
+      setError(errorText(e))
     }
   }, [])
 

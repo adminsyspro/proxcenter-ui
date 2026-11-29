@@ -3,15 +3,20 @@
 import useSWR from 'swr'
 import { useTranslations } from 'next-intl'
 import { Alert, Box, Card, CardContent, Chip, Skeleton, Stack, Typography } from '@mui/material'
+import type { ChipProps } from '@mui/material'
 
-const fetcher = url => fetch(url).then(r => {
-  if (!r.ok) throw new Error(`HTTP ${r.status}`)
-  return r.json()
-})
+import { fetchJson } from './fetchJson'
+
+// The fields of /api/v1/connections this card counts.
+interface SshConnection {
+  type: string
+  sshUser?: string | null
+  sshUseSudo?: boolean
+}
 
 export default function ConnectionStatusCard() {
   const t = useTranslations()
-  const { data, error, isLoading } = useSWR('/api/v1/connections', fetcher)
+  const { data, error, isLoading } = useSWR<{ data?: SshConnection[] }>('/api/v1/connections', fetchJson)
 
   const pve = Array.isArray(data?.data) ? data.data.filter(c => c.type === 'pve') : []
   const total = pve.length
@@ -20,7 +25,7 @@ export default function ConnectionStatusCard() {
   const plain = pve.filter(c => (c.sshUser || 'root') !== 'root' && !c.sshUseSudo).length
 
   let chipKey = 'chipRoot'
-  let chipColor = 'warning'
+  let chipColor: ChipProps['color'] = 'warning'
   if (total === 0) {
     chipKey = 'chipRoot'
     chipColor = 'default'

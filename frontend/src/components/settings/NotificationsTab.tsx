@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import type { ChangeEvent, ReactNode } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 
 import {
@@ -25,6 +26,7 @@ import {
   Tooltip,
   Typography
 } from '@mui/material'
+import type { AlertColor } from '@mui/material'
 
 import NumericTextField from '@/components/ui/NumericTextField'
 import NotificationChannelsCard from '@/components/settings/NotificationChannelsCard'
@@ -32,6 +34,8 @@ import NotificationRetentionCard from '@/components/settings/NotificationRetenti
 import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
 import NotificationCategoryHelp from '@/components/settings/NotificationCategoryHelp'
 import NotificationSlaRow from '@/components/settings/NotificationSlaRow'
+import type { SlaNotificationSettings } from '@/components/settings/NotificationSlaRow'
+import { fetchJson } from '@/components/settings/destinations/fetchJson'
 import { useLicense, Features } from '@/contexts/LicenseContext'
 import {
   formatRecipients,
@@ -41,31 +45,70 @@ import {
   parseRecipients
 } from '@/lib/notifications/recipients'
 
-async function fetchJson(url, init) {
-  const r = await fetch(url, init)
-  const text = await r.text()
-  let json = null
-
-  try {
-    json = text ? JSON.parse(text) : null
-  } catch {}
-
-  if (!r.ok) throw new Error(json?.error || text || `HTTP ${r.status}`)
-  
-return json
+// The SMTP part of the orchestrator's notification settings.
+interface EmailSettings {
+  enabled?: boolean
+  smtp_host?: string
+  smtp_port?: number
+  smtp_user?: string
+  smtp_password?: string
+  smtp_from?: string
+  smtp_from_name?: string
+  use_starttls?: boolean
+  use_tls?: boolean
+  skip_verify?: boolean
+  default_recipients?: string[]
 }
+
+// GET/PUT /api/v1/orchestrator/notifications/settings.
+interface NotificationSettings extends SlaNotificationSettings {
+  email?: EmailSettings
+  enable_alerts?: boolean
+  enable_migrations?: boolean
+  enable_backups?: boolean
+  enable_replication?: boolean
+  enable_maintenance?: boolean
+  enable_updates?: boolean
+  enable_microseg?: boolean
+  enable_reports?: boolean
+  min_severity?: string
+  rate_limit_per_hour?: number
+  public_url?: string
+  category_min_severity?: Record<string, string> | null
+}
+
+interface CategoryRowProps {
+  typeKey: string
+  enabled: boolean
+  onToggle: (e: ChangeEvent<HTMLInputElement>) => void
+  icon: string
+  iconColor: string
+  label: ReactNode
+  help: string
+  withSeverity?: boolean
+}
+
+// The severity levels both pickers offer (global minimum and per category).
+const SEVERITY_OPTIONS = [
+  { value: 'info', chip: 'Info', bg: '#eff6ff', fg: '#3b82f6', text: 'notifications.allNotifications' },
+  { value: 'success', chip: 'Success', bg: '#ecfdf5', fg: '#10b981', text: 'notifications.successAndMore' },
+  { value: 'warning', chip: 'Warning', bg: '#fffbeb', fg: '#f59e0b', text: 'notifications.warningsAndCritical' },
+  { value: 'critical', chip: 'Critical', bg: '#fef2f2', fg: '#ef4444', text: 'notifications.criticalOnly' }
+] as const
+
+const errorText = (e: unknown): string | undefined => (e instanceof Error ? e.message : undefined)
 
 export default function NotificationsTab() {
   const t = useTranslations()
   const locale = useLocale()
   const { hasFeature } = useLicense()
-  const [settings, setSettings] = useState(null)
-  const [categoryMinSeverity, setCategoryMinSeverity] = useState({})
+  const [settings, setSettings] = useState<NotificationSettings | null>(null)
+  const [categoryMinSeverity, setCategoryMinSeverity] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testingConnection, setTestingConnection] = useState(false)
-  const [message, setMessage] = useState(null)
+  const [message, setMessage] = useState<{ type: AlertColor; text: string } | null>(null)
   const [showPassword, setShowPassword] = useState(false)
   const [testEmail, setTestEmail] = useState('')
 
@@ -82,7 +125,7 @@ export default function NotificationsTab() {
     setLoading(true)
 
     try {
-      const data = await fetchJson('/api/v1/orchestrator/notifications/settings')
+      const data = await fetchJson<NotificationSettings | null>('/api/v1/orchestrator/notifications/settings')
       const recipients = normalizeRecipients(data?.email?.default_recipients)
 
       setSettings(data?.email ? { ...data, email: { ...data.email, default_recipients: recipients } } : data)
@@ -94,7 +137,7 @@ export default function NotificationsTab() {
       )
       setMessage(null)
     } catch (err) {
-      setMessage({ type: 'error', text: t('notifications.loadingError') + ' ' + err.message })
+      setMessage({ type: 'error', text: t('notifications.loadingError') + ' ' + errorText(err) })
     } finally {
       setLoading(false)
     }
@@ -111,7 +154,7 @@ export default function NotificationsTab() {
       })
       setMessage({ type: 'success', text: t('notifications.savedSuccess') })
     } catch (err) {
-      setMessage({ type: 'error', text: t('notifications.saveError') + ' ' + err.message })
+      setMessage({ type: 'error', text: t('notifications.saveError') + ' ' + errorText(err) })
     } finally {
       setSaving(false)
     }
@@ -121,7 +164,7 @@ export default function NotificationsTab() {
     setTestingConnection(true)
 
     try {
-      const result = await fetchJson('/api/v1/orchestrator/notifications/test-connection', {
+      const result = await fetchJson<{ success?: boolean; error?: string }>('/api/v1/orchestrator/notifications/test-connection', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ locale, config: settings?.email })
@@ -133,7 +176,7 @@ export default function NotificationsTab() {
         setMessage({ type: 'error', text: t('notifications.smtp.connectionFailed') + ' ' + result.error })
       }
     } catch (err) {
-      setMessage({ type: 'error', text: t('notifications.error') + ' ' + err.message })
+      setMessage({ type: 'error', text: t('notifications.error') + ' ' + errorText(err) })
     } finally {
       setTestingConnection(false)
     }
@@ -156,14 +199,14 @@ return
       })
       setMessage({ type: 'success', text: t('notifications.testEmailSent', { email: testEmail }) })
     } catch (err) {
-      setMessage({ type: 'error', text: t('notifications.sendFailed') + ' ' + err.message })
+      setMessage({ type: 'error', text: t('notifications.sendFailed') + ' ' + errorText(err) })
     } finally {
       setTesting(false)
     }
   }
 
   useEffect(() => {
-    loadSettings()
+    void loadSettings()
   }, [])
 
   if (loading) {
@@ -184,14 +227,24 @@ return
 
   const INHERIT = '__inherit__'
 
+  const severityItems = SEVERITY_OPTIONS.map(o => (
+    <MenuItem key={o.value} value={o.value}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Chip size='small' label={o.chip} sx={{ bgcolor: o.bg, color: o.fg }} />
+        {t(o.text)}
+      </Box>
+    </MenuItem>
+  ))
+
   // Warned about, never blocking: a typo must not lock the user out of saving
   // the rest of the notification settings.
   const invalidEmails = recipientsFocused ? [] : invalidRecipients(settings.email?.default_recipients)
+  const recipientList = settings.email?.default_recipients
 
   // Per-category severity override. `typeKey` is the singular NotificationType
   // string the backend expects (alert/migration/backup/replication/maintenance).
   // Absent key = inherit the global min_severity.
-  const setCategorySeverity = (typeKey, value) => {
+  const setCategorySeverity = (typeKey: string, value: string) => {
     setCategoryMinSeverity(prev => {
       const next = { ...prev }
 
@@ -205,7 +258,7 @@ return
     })
   }
 
-  const renderCategorySeverity = typeKey => (
+  const renderCategorySeverity = (typeKey: string) => (
     <FormControl size='small' sx={{ minWidth: 200 }}>
       <InputLabel id={`category-severity-${typeKey}`}>{t('notifications.categorySeverity')}</InputLabel>
       <Select
@@ -216,35 +269,12 @@ return
         onChange={e => setCategorySeverity(typeKey, e.target.value)}
       >
         <MenuItem value={INHERIT}>{t('notifications.inheritDefault')}</MenuItem>
-        <MenuItem value='info'>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Chip size='small' label='Info' sx={{ bgcolor: '#eff6ff', color: '#3b82f6' }} />
-            {t('notifications.allNotifications')}
-          </Box>
-        </MenuItem>
-        <MenuItem value='success'>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Chip size='small' label='Success' sx={{ bgcolor: '#ecfdf5', color: '#10b981' }} />
-            {t('notifications.successAndMore')}
-          </Box>
-        </MenuItem>
-        <MenuItem value='warning'>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Chip size='small' label='Warning' sx={{ bgcolor: '#fffbeb', color: '#f59e0b' }} />
-            {t('notifications.warningsAndCritical')}
-          </Box>
-        </MenuItem>
-        <MenuItem value='critical'>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Chip size='small' label='Critical' sx={{ bgcolor: '#fef2f2', color: '#ef4444' }} />
-            {t('notifications.criticalOnly')}
-          </Box>
-        </MenuItem>
+        {severityItems}
       </Select>
     </FormControl>
   )
 
-  const renderCategoryRow = ({ typeKey, enabled, onToggle, icon, iconColor, label, help, withSeverity = true }) => (
+  const renderCategoryRow = ({ typeKey, enabled, onToggle, icon, iconColor, label, help, withSeverity = true }: CategoryRowProps) => (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
       <FormControlLabel
         sx={{ minWidth: 240, mr: 0 }}
@@ -288,7 +318,7 @@ return
                   checked={settings.email?.enabled || false}
                   onChange={e => setSettings(s => ({
                     ...s,
-                    email: { ...s.email, enabled: e.target.checked }
+                    email: { ...s?.email, enabled: e.target.checked }
                   }))}
                   color='primary'
                 />
@@ -311,7 +341,7 @@ return
               value={settings.email?.smtp_host || ''}
               onChange={e => setSettings(s => ({
                 ...s,
-                email: { ...s.email, smtp_host: e.target.value }
+                email: { ...s?.email, smtp_host: e.target.value }
               }))}
               InputProps={{
                 startAdornment: (
@@ -331,7 +361,7 @@ return
               value={settings.email?.smtp_port ?? 587}
               onChange={port => setSettings(s => ({
                 ...s,
-                email: { ...s.email, smtp_port: port }
+                email: { ...s?.email, smtp_port: port }
               }))}
               fallback={587}
               helperText={t('notifications.smtp.portHelper')}
@@ -344,7 +374,7 @@ return
               value={settings.email?.smtp_user || ''}
               onChange={e => setSettings(s => ({
                 ...s,
-                email: { ...s.email, smtp_user: e.target.value }
+                email: { ...s?.email, smtp_user: e.target.value }
               }))}
             />
 
@@ -356,7 +386,7 @@ return
               value={settings.email?.smtp_password || ''}
               onChange={e => setSettings(s => ({
                 ...s,
-                email: { ...s.email, smtp_password: e.target.value }
+                email: { ...s?.email, smtp_password: e.target.value }
               }))}
               InputProps={{
                 endAdornment: (
@@ -376,7 +406,7 @@ return
               value={settings.email?.smtp_from || ''}
               onChange={e => setSettings(s => ({
                 ...s,
-                email: { ...s.email, smtp_from: e.target.value }
+                email: { ...s?.email, smtp_from: e.target.value }
               }))}
             />
 
@@ -387,7 +417,7 @@ return
               value={settings.email?.smtp_from_name || ''}
               onChange={e => setSettings(s => ({
                 ...s,
-                email: { ...s.email, smtp_from_name: e.target.value }
+                email: { ...s?.email, smtp_from_name: e.target.value }
               }))}
             />
           </Box>
@@ -410,7 +440,7 @@ return
                   checked={settings.email?.use_starttls ?? true}
                   onChange={e => setSettings(s => ({
                     ...s,
-                    email: { ...s.email, use_starttls: e.target.checked, use_tls: false }
+                    email: { ...s?.email, use_starttls: e.target.checked, use_tls: false }
                   }))}
                 />
               }
@@ -422,7 +452,7 @@ return
                   checked={settings.email?.use_tls || false}
                   onChange={e => setSettings(s => ({
                     ...s,
-                    email: { ...s.email, use_tls: e.target.checked, use_starttls: false }
+                    email: { ...s?.email, use_tls: e.target.checked, use_starttls: false }
                   }))}
                 />
               }
@@ -434,7 +464,7 @@ return
                   checked={settings.email?.skip_verify || false}
                   onChange={e => setSettings(s => ({
                     ...s,
-                    email: { ...s.email, skip_verify: e.target.checked }
+                    email: { ...s?.email, skip_verify: e.target.checked }
                   }))}
                 />
               }
@@ -505,7 +535,7 @@ return
               setRecipientsText(raw)
               setSettings(s => ({
                 ...s,
-                email: { ...s.email, default_recipients: parseRecipients(raw) }
+                email: { ...s?.email, default_recipients: parseRecipients(raw) }
               }))
             }}
             onFocus={() => setRecipientsFocused(true)}
@@ -518,22 +548,22 @@ return
             }
           />
 
-          {settings.email?.default_recipients?.length > 0 && (
+          {recipientList && recipientList.length > 0 && (
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 2 }}>
-              {settings.email.default_recipients.map((email, idx) => (
+              {recipientList.map((email, idx) => (
                 <Chip
                   key={idx}
                   label={email}
                   size='small'
                   color={recipientsFocused || isValidRecipient(email) ? 'default' : 'warning'}
                   onDelete={() => {
-                    const newRecipients = [...settings.email.default_recipients]
+                    const newRecipients = [...recipientList]
 
                     newRecipients.splice(idx, 1)
                     setRecipientsText(formatRecipients(newRecipients))
                     setSettings(s => ({
                       ...s,
-                      email: { ...s.email, default_recipients: newRecipients }
+                      email: { ...s?.email, default_recipients: newRecipients }
                     }))
                   }}
                 />
@@ -669,30 +699,7 @@ return
                 label={t('notifications.minSeverity')}
                 onChange={e => setSettings(s => ({ ...s, min_severity: e.target.value }))}
               >
-                <MenuItem value='info'>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Chip size='small' label='Info' sx={{ bgcolor: '#eff6ff', color: '#3b82f6' }} />
-                    {t('notifications.allNotifications')}
-                  </Box>
-                </MenuItem>
-                <MenuItem value='success'>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Chip size='small' label='Success' sx={{ bgcolor: '#ecfdf5', color: '#10b981' }} />
-                    {t('notifications.successAndMore')}
-                  </Box>
-                </MenuItem>
-                <MenuItem value='warning'>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Chip size='small' label='Warning' sx={{ bgcolor: '#fffbeb', color: '#f59e0b' }} />
-                    {t('notifications.warningsAndCritical')}
-                  </Box>
-                </MenuItem>
-                <MenuItem value='critical'>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Chip size='small' label='Critical' sx={{ bgcolor: '#fef2f2', color: '#ef4444' }} />
-                    {t('notifications.criticalOnly')}
-                  </Box>
-                </MenuItem>
+                {severityItems}
               </Select>
             </FormControl>
 

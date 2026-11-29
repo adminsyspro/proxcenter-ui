@@ -1,18 +1,27 @@
 'use client'
 
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 
+import type { useTranslations } from 'next-intl'
 import { Box, Button, Card, CardContent, Chip, LinearProgress, Tooltip, Typography } from '@mui/material'
 
 import { LogoIcon } from '@components/layout/shared/Logo'
 
+import type { AlertSeverity, LicenseAlert, LicenseSummary, SummarySource } from '@/lib/license/summary'
+
 import { formatAgo, formatDate, formatDateTime } from './format'
 
-const SEVERITY_COLOR = { error: 'error', warning: 'warning', info: 'info' }
+type Translate = ReturnType<typeof useTranslations>
+type FactKey = 'nodes' | 'validUntil' | 'source'
+type PortalSource = Extract<SummarySource, { kind: 'portal' }>
+type Partner = NonNullable<PortalSource['partner']>
+
+const SEVERITY_COLOR: Record<AlertSeverity, AlertSeverity> = { error: 'error', warning: 'warning', info: 'info' }
 
 // The fact an alert is about takes the alert's colour, so the eye lands on
 // the value that needs attention.
-const FACT_OF_ALERT = {
+const FACT_OF_ALERT: Partial<Record<string, FactKey>> = {
   quota: 'nodes',
   expired: 'validUntil',
   expiring: 'validUntil',
@@ -24,7 +33,7 @@ const FACT_OF_ALERT = {
 }
 
 // inline: the label sits before the value on the same line, not above it.
-function Fact({ label, children, color, inline = false }) {
+function Fact({ label, children, color, inline = false }: { label: string; children: ReactNode; color?: string; inline?: boolean }) {
   return (
     <Box sx={{ minWidth: 0, ...(inline && { display: 'flex', alignItems: 'baseline', gap: 1 }) }}>
       <Typography variant='caption' color='text.secondary' display='block' sx={{ mb: inline ? 0 : 0.5, whiteSpace: 'nowrap' }}>{label}</Typography>
@@ -34,7 +43,7 @@ function Fact({ label, children, color, inline = false }) {
 }
 
 // extra: inline content on the same text line, so it shares its baseline.
-function Value({ main, sub, extra }) {
+function Value({ main, sub, extra }: { main: ReactNode; sub?: ReactNode; extra?: ReactNode }) {
   return (
     <Typography variant='body1' fontWeight={600} color='inherit'>
       {main}
@@ -44,7 +53,7 @@ function Value({ main, sub, extra }) {
   )
 }
 
-function StatusPill({ summary, alerts, t }) {
+function StatusPill({ summary, alerts, t }: { summary: LicenseSummary; alerts: LicenseAlert[]; t: Translate }) {
   const worst = alerts[0]
 
   if (worst) {
@@ -60,7 +69,7 @@ function StatusPill({ summary, alerts, t }) {
 
 // The partner's logo, then its name; a logo that fails to load leaves the name.
 // Keyed by the logo url (versioned by digest): a replaced logo is tried again.
-function PartnerSource({ partner, logoHeight = 20, logoMaxWidth = 96 }) {
+function PartnerSource({ partner, logoHeight = 20, logoMaxWidth = 96 }: { partner: Partner; logoHeight?: number; logoMaxWidth?: number }) {
   const [failed, setFailed] = useState(false)
 
   return (
@@ -75,7 +84,7 @@ function PartnerSource({ partner, logoHeight = 20, logoMaxWidth = 96 }) {
 
 // A licensed install delivered by a partner names it in the title, with its
 // logo at a readable size; the sync state moves to the tooltip.
-function PartnerTitle({ source, t, locale }) {
+function PartnerTitle({ source, t, locale }: { source: PortalSource & { partner: Partner }; t: Translate; locale: string }) {
   const synced = source.lastSyncAt
     ? t('settings.licenseTab.summary.syncedAgo', { ago: formatAgo(source.lastSyncAt, locale) })
     : t('settings.licenseTab.summary.neverSynced')
@@ -93,7 +102,7 @@ function PartnerTitle({ source, t, locale }) {
 // Where the license comes from: proxcenter.io (and the partner that delivers
 // it), a request file, a pasted key, or an import standing in for the primary;
 // a failing sync is told on the same line.
-function SourceFact({ source, syncAlert, color, t, locale }) {
+function SourceFact({ source, syncAlert, color, t, locale }: { source: SummarySource | null; syncAlert: LicenseAlert | null; color?: string; t: Translate; locale: string }) {
   return (
     <Fact
       inline
@@ -134,10 +143,28 @@ function SourceFact({ source, syncAlert, color, t, locale }) {
   )
 }
 
-export default function LicenseSummaryCard({ summary, alerts, t, locale, busy, canConnect, actions, syncAlert, onConnect, onHaveKey, onNoInternet, onRenewWithFile }) {
+interface LicenseSummaryCardProps {
+  summary: LicenseSummary
+  alerts: LicenseAlert[]
+  t: Translate
+  locale: string
+  busy: boolean
+  canConnect: boolean
+  actions: ReactNode
+  syncAlert: LicenseAlert | null
+  onConnect: () => unknown
+  onHaveKey: () => unknown
+  onNoInternet: () => unknown
+  onRenewWithFile: () => unknown
+}
+
+// A portal source whose partner is known: named in the card title.
+const hasPartner = (source: SummarySource | null): source is PortalSource & { partner: Partner } => source?.kind === 'portal' && !!source.partner
+
+export default function LicenseSummaryCard({ summary, alerts, t, locale, busy, canConnect, actions, syncAlert, onConnect, onHaveKey, onNoInternet, onRenewWithFile }: LicenseSummaryCardProps) {
   const community = summary.state === 'community'
   const awaiting = summary.state === 'awaiting'
-  const factColor = {}
+  const factColor: Partial<Record<FactKey, AlertSeverity>> = {}
 
   for (const a of alerts) {
     const fact = FACT_OF_ALERT[a.id]
@@ -152,7 +179,7 @@ export default function LicenseSummaryCard({ summary, alerts, t, locale, busy, c
   const { nodes, validUntil, source } = summary
   // The partner is named in the title; the source line then only comes back to
   // tell a failing sync.
-  const partnerInTitle = !community && !awaiting && source?.kind === 'portal' && !!source.partner
+  const partnerInTitle = !community && !awaiting && hasPartner(source)
   const showSourceFact = !partnerInTitle || !!syncAlert
   const nodePct = nodes && !nodes.unlimited && nodes.used !== null ? Math.min(100, Math.round((nodes.used / nodes.max) * 100)) : null
 

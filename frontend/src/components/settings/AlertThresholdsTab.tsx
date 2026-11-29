@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 
 import {
@@ -18,6 +19,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import type { AlertColor } from '@mui/material'
 
 import NumericTextField from '@/components/ui/NumericTextField'
 import { useLicense } from '@/contexts/LicenseContext'
@@ -64,6 +66,11 @@ const DEFAULTS = {
   sflow_telemetry_grace_seconds: 300,
 }
 
+type Thresholds = typeof DEFAULTS
+type Translate = ReturnType<typeof useTranslations>
+
+const errorText = (e: unknown): string | undefined => (e instanceof Error ? e.message : undefined)
+
 // The tab grew to eleven cards: one row per family stopped reading as a
 // screen. Each family is now a sub-tab; the state and the Save button stay
 // above them, so saving always sends every family, seen or not.
@@ -80,22 +87,22 @@ export default function AlertThresholdsTab() {
   // Fail-closed: the Ceph history exists in Enterprise only, so Community never sees its setting.
   const { isEnterprise, loading: licenseLoading } = useLicense()
   const showCephRetention = !licenseLoading && isEnterprise === true
-  const [thresholds, setThresholds] = useState(DEFAULTS)
+  const [thresholds, setThresholds] = useState<Thresholds>(DEFAULTS)
   const [section, setSection] = useState(SECTIONS[0].id)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [snackbar, setSnackbar] = useState({ open: false, severity: 'success', message: '' })
+  const [snackbar, setSnackbar] = useState<{ open: boolean; severity: AlertColor; message: string }>({ open: false, severity: 'success', message: '' })
 
   useEffect(() => {
     let cancelled = false
-    ;(async () => {
+    void (async () => {
       try {
         const r = await fetch('/api/v1/settings/alerts/thresholds')
         if (!r.ok) throw new Error(`HTTP ${r.status}`)
         const data = await r.json()
         if (!cancelled) setThresholds({ ...DEFAULTS, ...data })
       } catch (e) {
-        if (!cancelled) setSnackbar({ open: true, severity: 'error', message: e.message || 'Failed to load' })
+        if (!cancelled) setSnackbar({ open: true, severity: 'error', message: errorText(e) || 'Failed to load' })
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -129,7 +136,7 @@ export default function AlertThresholdsTab() {
         .catch(err => console.warn('[sflow telemetry] immediate check not run:', err))
       setSnackbar({ open: true, severity: 'success', message: t('settings.alertThresholds.saved') })
     } catch (e) {
-      setSnackbar({ open: true, severity: 'error', message: e.message || t('settings.alertThresholds.saveError') })
+      setSnackbar({ open: true, severity: 'error', message: errorText(e) || t('settings.alertThresholds.saveError') })
     } finally {
       setSaving(false)
     }
@@ -558,7 +565,7 @@ const INTERVAL_STEP_SECONDS = 30
 const INTERVAL_MARKS = [MIN_INTERVAL_SECONDS, 300, MAX_INTERVAL_SECONDS]
 
 /** "30 s", "2 min", "2 min 30 s": a duration the way an operator says it. */
-export function formatSeconds(seconds) {
+export function formatSeconds(seconds: number): string {
   if (seconds < 60) return `${seconds} s`
   const minutes = Math.floor(seconds / 60)
   const rest = seconds % 60
@@ -567,7 +574,7 @@ export function formatSeconds(seconds) {
 }
 
 /** How long the recovery confirmations take at a cadence, e.g. "3 min" or "90 s". */
-export function formatCalm(seconds, confirmations) {
+export function formatCalm(seconds: number, confirmations: number): string {
   return formatSeconds(Math.max(1, confirmations || 1) * seconds)
 }
 
@@ -578,7 +585,16 @@ export function formatCalm(seconds, confirmations) {
  * same card holds how long those collections are kept (#1129): the history
  * the dashboard top consumers and charts can look back on.
  */
-function MetricsIntervalCard({ seconds, confirmations, retentionDays, onChange, onRetentionChange, t }) {
+interface MetricsIntervalCardProps {
+  seconds: number
+  confirmations: number
+  retentionDays: number
+  onChange: (seconds: number) => void
+  onRetentionChange: (days: number) => void
+  t: Translate
+}
+
+function MetricsIntervalCard({ seconds, confirmations, retentionDays, onChange, onRetentionChange, t }: MetricsIntervalCardProps) {
   return (
     <SingleThresholdCard
       icon='ri-timer-line'
@@ -617,7 +633,15 @@ function MetricsIntervalCard({ seconds, confirmations, retentionDays, onChange, 
   )
 }
 
-function CardShell({ icon, label, enabled, onToggle, children }) {
+interface CardShellProps {
+  icon: string
+  label: string
+  enabled: boolean
+  onToggle?: (checked: boolean) => void
+  children: ReactNode
+}
+
+function CardShell({ icon, label, enabled, onToggle, children }: CardShellProps) {
   return (
     <Card variant='outlined' sx={{ borderRadius: 2 }}>
       <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
@@ -646,12 +670,33 @@ function CardShell({ icon, label, enabled, onToggle, children }) {
  * renders whatever the toggle says, for settings that outlive the alert (the
  * latency window, the collection switch and its history retention).
  */
+interface ThresholdCardProps {
+  icon: string
+  label: string
+  description?: string
+  warning: number
+  critical: number
+  onChange: (warning: number, critical: number) => void
+  tWarning: string
+  tCritical: string
+  min?: number
+  max?: number
+  step?: number
+  unit?: string
+  marks?: Array<{ value: number; label: string }>
+  enabled?: boolean
+  onToggle?: (checked: boolean) => void
+  tDisabled?: string
+  children?: ReactNode
+  footer?: ReactNode
+}
+
 function ThresholdCard({
   icon, label, description, warning, critical, onChange, tWarning, tCritical,
   min = 50, max = 100, step = 1, unit = '%', marks,
   enabled = true, onToggle, tDisabled, children, footer,
-}) {
-  const format = (v) => `${v}${unit}`
+}: ThresholdCardProps) {
+  const format = (v: number) => `${v}${unit}`
   const scale = marks || [
     { value: min, label: format(min) },
     { value: Math.round((min + max) / 2), label: format(Math.round((min + max) / 2)) },
@@ -694,7 +739,7 @@ function ThresholdCard({
  * needs to know what it does, and a card reduced to "Disabled" reads as broken
  * next to its enabled neighbours.
  */
-function CardDescription({ text, enabled }) {
+function CardDescription({ text, enabled }: { text?: string; enabled: boolean }) {
   if (!text) return null
 
   return (
@@ -704,7 +749,7 @@ function CardDescription({ text, enabled }) {
   )
 }
 
-function DisabledCaption({ text }) {
+function DisabledCaption({ text }: { text?: string }) {
   return <Typography variant='body2' color='text.disabled' sx={{ mt: 1.5 }}>{text}</Typography>
 }
 
@@ -715,12 +760,32 @@ function DisabledCaption({ text }) {
  * overflows the three mark labels under the track: "7 days" above, bare
  * numbers below.
  */
+interface SingleThresholdCardProps {
+  icon: string
+  label: string
+  description?: string
+  value: number
+  onChange: (value: number) => void
+  min: number
+  max: number
+  step?: number
+  unit?: string
+  formatValue?: (value: number) => string
+  markFormat?: (value: number) => string
+  marks?: number[]
+  ariaLabel?: string
+  enabled: boolean
+  onToggle?: (checked: boolean) => void
+  tDisabled?: string
+  children?: ReactNode
+}
+
 function SingleThresholdCard({
   icon, label, description, value, onChange,
   min, max, step = 1, unit = '%', formatValue, markFormat, marks, ariaLabel,
   enabled, onToggle, tDisabled, children,
-}) {
-  const format = formatValue || ((v) => `${v}${unit}`)
+}: SingleThresholdCardProps) {
+  const format = formatValue || ((v: number) => `${v}${unit}`)
   const mark = markFormat || format
   const mid = Math.round((min + max) / 2)
   // `marks` names the values worth a label when the midpoint is not one of them
@@ -763,7 +828,7 @@ function SingleThresholdCard({
  * polling interval: four polls, at least two minutes, which absorbs WAN
  * jitter), and the grace after a configuration or a collector restart.
  */
-function SFlowTelemetryCard({ thresholds, onChange, t }) {
+function SFlowTelemetryCard({ thresholds, onChange, t }: { thresholds: Thresholds; onChange: (patch: Partial<Thresholds>) => void; t: Translate }) {
   const enabled = thresholds.sflow_telemetry_alerts > 0
   const timeout = thresholds.sflow_telemetry_timeout_seconds || 0
   const grace = thresholds.sflow_telemetry_grace_seconds || 300
@@ -824,7 +889,17 @@ function SFlowTelemetryCard({ thresholds, onChange, t }) {
 }
 
 /** On/off only, for a condition that is binary and has nothing to tune. */
-function ToggleCard({ icon, label, description, detail, enabled, onToggle, tDisabled }) {
+interface ToggleCardProps {
+  icon: string
+  label: string
+  description: string
+  detail: string
+  enabled: boolean
+  onToggle: (checked: boolean) => void
+  tDisabled: string
+}
+
+function ToggleCard({ icon, label, description, detail, enabled, onToggle, tDisabled }: ToggleCardProps) {
   return (
     <CardShell icon={icon} label={label} enabled={enabled} onToggle={onToggle}>
       <CardDescription text={description} enabled={enabled} />

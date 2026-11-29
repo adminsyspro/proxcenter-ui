@@ -36,6 +36,11 @@ export interface LicenseConnection {
   server_skew_seconds?: number
   held?: HeldLicense[]
   partner?: { name?: string; has_logo?: boolean; logo_sha256?: string | null } | null
+  // The last check-in attempt, and the pending pairing (status 'pairing').
+  last_checkin_at?: string | null
+  pairing_expires_at?: string
+  verification_url?: string
+  user_code?: string
 }
 
 // A cluster declared outside the license: counted in no quota, read-only
@@ -64,6 +69,10 @@ export interface LicenseStatus {
   lease_error?: string
   offline?: boolean
   connection?: LicenseConnection | null
+  // This install's identity: can_sign false when it cannot sign a request file.
+  install?: { fingerprint?: string; can_sign?: boolean } | null
+  // The fingerprint the license is bound to, when binding_error says another one.
+  bound_fingerprint?: string
   // The license granting the edition and, when an import stands in for the
   // primary, why the primary does not (the fields above then describe the import).
   effective_source?: { kind: 'primary' | 'import' | string; row_id?: string; license_id: string; label?: string; edition?: string; expires_at?: string } | null

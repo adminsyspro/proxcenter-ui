@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 
 import MappingOrderButtons from './MappingOrderButtons'
 import { LdapTestChecks, LdapUserLookupDiagnostic } from './LdapDiagnostics'
+import type { LdapTestCheck } from './LdapDiagnostics'
 import { moveMappingRow } from '@/lib/settings/mappingOrder'
 
 import {
@@ -29,6 +30,43 @@ import {
   Typography,
 } from '@mui/material'
 
+// The form state of /api/v1/auth/ldap; require_group and allowed_groups come
+// from the saved configuration only.
+interface LdapConfigForm {
+  enabled: boolean
+  url: string
+  bind_dn: string
+  bind_password: string
+  base_dn: string
+  user_filter: string
+  email_attribute: string
+  name_attribute: string
+  tls_insecure: boolean
+  ca_cert: string
+  group_attribute: string
+  default_role: string
+  require_group?: boolean
+  allowed_groups?: string[]
+}
+
+interface GroupMapping {
+  group: string
+  role: string
+}
+
+// An RBAC role of /api/v1/rbac/roles, offered as the role of a group.
+interface RbacRole {
+  id: string
+  name: string
+  is_system?: boolean
+}
+
+interface LdapTestResult {
+  success: boolean
+  message: string
+  checks?: LdapTestCheck[]
+}
+
 /**
  * LdapConfigTab - Configuration LDAP/Active Directory
  * 
@@ -40,7 +78,7 @@ import {
 export default function LdapConfigTab() {
   const t = useTranslations()
   
-  const [config, setConfig] = useState({
+  const [config, setConfig] = useState<LdapConfigForm>({
     enabled: false,
     url: '',
     bind_dn: '',
@@ -55,20 +93,20 @@ export default function LdapConfigTab() {
     default_role: 'role_viewer',
   })
 
-  const [groupMappings, setGroupMappings] = useState([])
-  const [availableRoles, setAvailableRoles] = useState([])
+  const [groupMappings, setGroupMappings] = useState<GroupMapping[]>([])
+  const [availableRoles, setAvailableRoles] = useState<RbacRole[]>([])
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  const [testResult, setTestResult] = useState(null)
+  const [testResult, setTestResult] = useState<LdapTestResult | null>(null)
   const [showPassword, setShowPassword] = useState(false)
   const [hasBindPassword, setHasBindPassword] = useState(false)
 
   useEffect(() => {
-    loadConfig()
+    void loadConfig()
   }, [])
 
   const loadConfig = async () => {
@@ -89,9 +127,9 @@ export default function LdapConfigTab() {
         // The route answers the ordered entry list, but a flat { group: role }
         // object is still accepted so a stale cached payload cannot wipe the
         // mapping on the next save.
-        let mappings = []
+        let mappings: GroupMapping[] = []
         try {
-          const parsed = typeof data.data.group_role_mapping === 'string'
+          const parsed: Partial<GroupMapping>[] | Record<string, string> = typeof data.data.group_role_mapping === 'string'
             ? JSON.parse(data.data.group_role_mapping || '[]')
             : (data.data.group_role_mapping || [])
           mappings = Array.isArray(parsed)
@@ -135,7 +173,7 @@ export default function LdapConfigTab() {
       // copy-paste from AD with a stray leading space doesn't silently
       // break the mapping at login time. The order is meaningful: the login
       // path reads the rows from the top down (issue #992).
-      const mappingEntries = []
+      const mappingEntries: GroupMapping[] = []
       for (const m of groupMappings) {
         const key = (m.group || '').trim()
         if (key && m.role) mappingEntries.push({ group: key, role: m.role })

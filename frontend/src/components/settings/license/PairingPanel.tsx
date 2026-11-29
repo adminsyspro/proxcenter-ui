@@ -2,10 +2,20 @@
 
 import { Box, Button, Card, CardContent, Chip, Typography } from '@mui/material'
 
+import type { useTranslations } from 'next-intl'
+
 import { LogoIcon } from '@components/layout/shared/Logo'
+import type { LicenseConnection } from '@/lib/license/summary'
+
+interface PairingPanelProps {
+  connection: LicenseConnection
+  t: ReturnType<typeof useTranslations>
+  busy: boolean
+  onCancel: () => void
+}
 
 // Connecting to proxcenter.io: the code to confirm on the portal account.
-export default function PairingPanel({ connection, t, busy, onCancel }) {
+export default function PairingPanel({ connection, t, busy, onCancel }: PairingPanelProps) {
   const minutesLeft = connection.pairing_expires_at
     ? Math.max(0, Math.ceil((new Date(connection.pairing_expires_at).getTime() - Date.now()) / 60000))
     : 0

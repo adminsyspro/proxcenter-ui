@@ -132,7 +132,6 @@ const ThemeDropdown = () => {
   }
 
   // Trouver le thème actuel
-  const currentTheme = primaryColorConfig.find(c => c.main === settings.primaryColor) || primaryColorConfig[0]
 
   // The accent of the active global theme, offered as a colour the user may pick
   const globalTheme = getGlobalTheme(settings.globalTheme)

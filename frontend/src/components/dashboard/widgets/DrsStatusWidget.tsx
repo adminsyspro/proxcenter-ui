@@ -20,7 +20,7 @@ import type { DRSStatus } from '@/lib/orchestrator/client'
 
 import type { DashboardCluster, WidgetComponentProps } from '../types'
 import { mapTimeRange } from './timeRangeUtils'
-import { getGaugeColor, getScoreColor } from './widgetFormat'
+import { getGaugeColor } from './widgetFormat'
 import { CpuRamTooltip } from './WidgetParts'
 import FloatingTooltip from './FloatingTooltip'
 

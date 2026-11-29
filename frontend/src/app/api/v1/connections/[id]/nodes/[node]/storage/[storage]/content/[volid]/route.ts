@@ -34,7 +34,7 @@ async function deleteHandler(
     // a file named "a%20b.iso" into "a b.iso", and fail on a bare "%".
     const decodedVolid = volid
     // Volid format is "<storage>:<contentType>/<filename>".
-    const volidMatch = decodedVolid.match(/^[^:]+:([^/]+)\/(.+)$/)
+    const volidMatch = /^[^:]+:([^/]+)\/(.+)$/.exec(decodedVolid)
     const itemContent = volidMatch?.[1] || ''
     const filename = volidMatch?.[2] || ''
 

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { putGuestConfig } from '@/lib/proxmox/guestConfigClient'
 import { useSelectionGuard } from '@/hooks/useSelectionGuard'
 
-import { parseVmId, parseNodeId, fetchDetails } from '../helpers'
+import { parseVmId, fetchDetails } from '../helpers'
 import type { InventorySelection, DetailsPayload, ActiveDialog } from '../types'
 import { useNodeData } from './useNodeData'
 import { useCephPerf } from './useCephPerf'
@@ -171,7 +171,7 @@ export function useHardwareHandlers({
         const cfg = cfgData?.data || cfgData || {}
         const bootStr: string = cfg.boot || ''
         // Format: "order=scsi0;ide2;net0" — semicolon-separated list after "order="
-        const orderMatch = bootStr.match(/order=([^;].*?)$/m) || bootStr.match(/order=(.*)/)
+        const orderMatch = /order=([^;].*?)$/m.exec(bootStr) || /order=(.*)/.exec(bootStr)
         if (orderMatch) {
           const devices = orderMatch[1].split(';').filter(Boolean)
           if (devices.includes(selectedDisk.id)) {

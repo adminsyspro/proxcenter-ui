@@ -17,7 +17,7 @@ export interface ImportedLicenseDTO {
   state: string
   connection_ids: string[]
   customer?: string
-  type?: 'edition' | 'option' | string
+  type?: 'edition' | 'option' | (string & {})
   capabilities?: string[]
   binding_error?: string
 }

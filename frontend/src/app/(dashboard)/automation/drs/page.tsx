@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { formatBytes } from '@/utils/format'
 import { getDateLocale } from '@/lib/i18n/date'
 
-import { useDRSStatus, useDRSRecommendations as useDRSRecsHook, useDRSMigrations, useDRSAllMigrations, useDRSMetrics, useDRSSettings, useDRSRules, useMigrationProgress } from '@/hooks/useDRS'
+import { useDRSStatus, useDRSRecommendations as useDRSRecsHook, useDRSMigrations, useDRSAllMigrations, useDRSMetrics, useDRSSettings, useDRSRules } from '@/hooks/useDRS'
 import useSWR from 'swr'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Cell } from 'recharts'
 import type { XAxisTickContentProps } from 'recharts'
@@ -39,7 +39,6 @@ import {
   Skeleton,
   Snackbar,
   Stack,
-  Switch,
   Tab,
   Tabs,
   Tooltip,
@@ -67,12 +66,11 @@ const BuildIcon = (props: any) => <i className="ri-hammer-line" style={{ fontSiz
 const AccessTimeIcon = (props: any) => <i className="ri-time-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 const HardwareIcon = (props: any) => <i className="ri-cpu-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 
-import { computeDrsHealthScore, type DrsHealthBreakdown } from '@/lib/utils/drs-health'
+import { computeDrsHealthScore } from '@/lib/utils/drs-health'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import EmptyState from '@/components/EmptyState'
 import DRSBalancingIllustration from '@/components/illustrations/DRSBalancingIllustration'
-import { CardsSkeleton } from '@/components/skeletons'
 
 // Import des nouveaux composants DRS
 import DRSSettingsPanel, { 
@@ -1413,7 +1411,7 @@ return () => setPageInfo('', '', '')
   const [migrationsProgress, setMigrationsProgress] = useState<Record<string, MigrationProgress>>({})
 
   // Data fetching (only when Enterprise mode is active)
-  const { data: status, mutate: mutateStatus, isLoading: statusLoading } = useDRSStatus(isEnterprise)
+  const { data: status } = useDRSStatus(isEnterprise)
 
   // Already tenant-filtered by /api/v1/orchestrator/drs/status; default to
   // empty so an older orchestrator simply renders nothing extra.
@@ -1428,7 +1426,7 @@ return () => setPageInfo('', '', '')
     .filter(r => !executedRecIds.has(r.id))
     .filter((r, i, arr) => arr.findIndex(x => x.id === r.id) === i)
 
-  const { data: migrationsRaw, mutate: mutateMigrations, isLoading: migrationsLoading } = useDRSMigrations(isEnterprise)
+  const { data: migrationsRaw, mutate: mutateMigrations } = useDRSMigrations(isEnterprise)
 
   const { data: allMigrationsRaw, isLoading: historyLoading } = useDRSAllMigrations(isEnterprise)
 
@@ -1636,9 +1634,6 @@ return Object.entries(metricsData as any)
 
   // Cluster versions for PSI support check
   // All nodes list
-  const allNodes = useMemo(() => {
-    return clusters.flatMap(c => c.metrics.nodes?.map(n => n.node) || [])
-  }, [clusters])
 
   // Set default selected cluster
   useEffect(() => {
@@ -1701,19 +1696,6 @@ return Object.entries(metricsData as any)
   )
 
   // Warn for PVE 9+ clusters with native affinity rules AND PVE 8 clusters with restricted HA groups
-  const haWarnings = useMemo(() => {
-    if (!haDataMap) return []
-    const warnings: { clusterId: string; clusterName: string; majorVersion: number; restrictedGroups: number; rules: number }[] = []
-    for (const c of clusters) {
-      const ha = haDataMap[c.id]
-      if (!ha) continue
-      const hasConflict = (ha.majorVersion >= 9 && ha.rules > 0) || ha.restrictedGroups > 0
-      if (hasConflict) {
-        warnings.push({ clusterId: c.id, clusterName: c.name, majorVersion: ha.majorVersion, restrictedGroups: ha.restrictedGroups, rules: ha.rules })
-      }
-    }
-    return warnings
-  }, [haDataMap, clusters])
 
   // Récupérer la progression des migrations actives
   const activeMigrations = useMemo(() =>
@@ -1819,9 +1801,6 @@ return next
     })
   }
 
-  const handleRefresh = useCallback(async () => {
-    await Promise.all([mutateStatus(), mutateRecs(), mutateMigrations(), mutateMetrics()])
-  }, [mutateStatus, mutateRecs, mutateMigrations, mutateMetrics])
 
   const handleTriggerEvaluation = useCallback(async () => {
     try {
@@ -1954,23 +1933,6 @@ return next
     }
   }, [mutateRecs, mutateMigrations])
 
-  const handleExecuteAll = useCallback(async () => {
-    setActionLoading('execute-all')
-    try {
-      for (const rec of pendingRecs) {
-        try {
-          await apiAction(`/api/v1/orchestrator/drs/recommendations/${rec.id}/execute`, 'POST')
-          setExecutedRecIds(prev => new Set(prev).add(rec.id))
-        } catch {
-          // Skip stale/moved/already-on-target — continue with next
-        }
-      }
-      await mutateMigrations()
-      await mutateRecs()
-    } finally {
-      setActionLoading(null)
-    }
-  }, [pendingRecs, mutateMigrations, mutateRecs])
 
   const handleClearRecs = useCallback(async () => {
     setActionLoading('clear-recs')

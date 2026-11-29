@@ -26,7 +26,6 @@ import {
   Tab,
   type TabProps,
   Tooltip,
-  Chip,
   Radio,
   RadioGroup,
 } from '@mui/material'
@@ -245,7 +244,7 @@ export function EditDiskDialog({ open, onClose, onSave, onDelete, canEditHardwar
           setCdromMode('iso')
           setIsoStorage(disk.storage)
           // Extract ISO filename from raw value like "local:iso/debian.iso,media=cdrom"
-          const isoMatch = raw.match(/^[^:]+:iso\/(.+?)(?:,|$)/)
+          const isoMatch = /^[^:]+:iso\/(.+?)(?:,|$)/.exec(raw)
           setIsoImage(isoMatch ? isoMatch[1] : '')
         } else {
           setCdromMode('none')
@@ -477,7 +476,7 @@ return
     const prefix = reassignBus === 'virtio' ? 'virtio' : reassignBus
     const usedIndexes = existingDisks
       .filter(d => d.startsWith(prefix))
-      .map(d => { const m = d.slice(prefix.length).match(/^(\d+)$/); return m ? Number.parseInt(m[1]) : -1 })
+      .map(d => { const m = /^(\d+)$/.exec(d.slice(prefix.length)); return m ? Number.parseInt(m[1]) : -1 })
       .filter(i => i >= 0)
     let next = 0
     while (usedIndexes.includes(next)) next++

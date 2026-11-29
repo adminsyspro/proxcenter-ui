@@ -29,7 +29,7 @@ export interface SFlowApplyResult {
  * Accepts `host:port`, `[v6]:port`, a bare host and a bare IPv6 address.
  */
 export function collectorHost(target: string): string {
-  const bracketed = target.match(/^\[([^\]]+)\](?::\d+)?$/)
+  const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(target)
   if (bracketed) return bracketed[1]
   const colons = (target.match(/:/g) || []).length
   if (colons === 1) return target.slice(0, target.lastIndexOf(":"))
@@ -84,7 +84,7 @@ export function buildSFlowConfigureCommand(cfg: SFlowDesiredConfig, agentAddress
     `&& echo "SFLOW_OK:$br" || echo "SFLOW_FAILED:$br"; done; ` +
     `addr=$(getent ahosts ${host} | awk 'NR==1{print $1}'); ` +
     `if [ -z "$addr" ]; then echo "SFLOW_UNRESOLVED"; ` +
-    `else echo "SFLOW_ROUTE:$(ip route get "$addr" 2>/dev/null | sed -n 's/.* src \\([^ ]*\\).*/\\1/p' | head -1)"; fi`
+    String.raw`else echo "SFLOW_ROUTE:$(ip route get "$addr" 2>/dev/null | sed -n 's/.* src \([^ ]*\).*/\1/p' | head -1)"; fi`
   )
 }
 
@@ -103,7 +103,7 @@ export function parseConfigureOutput(output: string): {
   collectorResolved: boolean | null
   routeSource: string | null
 } {
-  const route = output.match(/^SFLOW_ROUTE:(\S*)\s*$/m)
+  const route = /^SFLOW_ROUTE:(\S*)\s*$/m.exec(output)
 
   return {
     configured: (output.match(/SFLOW_OK:/g) || []).length,

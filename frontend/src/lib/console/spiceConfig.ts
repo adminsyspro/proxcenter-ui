@@ -20,7 +20,7 @@ function deriveProxy(proxy: string | undefined, connBaseUrl: string): { host: st
   // Port: Proxmox's spiceproxy listens on 3128 by default; honour a custom
   // port if the `proxy` field carries one (e.g. "http://node:3129").
   let port = 3128
-  const portMatch = proxy?.match(/:(\d+)\s*$/)
+  const portMatch = proxy ? /:(\d+)\s*$/.exec(proxy) : null
   if (portMatch) port = Number.parseInt(portMatch[1])
 
   // Host: ALWAYS the connection host, i.e. the address ProxCenter already
@@ -34,7 +34,7 @@ function deriveProxy(proxy: string | undefined, connBaseUrl: string): { host: st
   try {
     host = new URL(connBaseUrl).hostname
   } catch {
-    const m = connBaseUrl.match(/^(?:https?:\/\/)?([^:/]+)/)
+    const m = /^(?:https?:\/\/)?([^:/]+)/.exec(connBaseUrl)
     host = m ? m[1] : ''
   }
   return { host, port }

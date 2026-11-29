@@ -157,7 +157,7 @@ export const SH = {
 
 /** Any reparse point (symlink, junction) among the components of $p fails with 3. */
 const PS_CHECK_COMPONENTS =
-  '$acc=""; foreach ($c in ($p -split "[\\\\/]+")) { if (-not $c) { continue }; $acc = if ($acc) { $acc + "\\" + $c } else { $c }; if ($acc -match "^[A-Za-z]:$") { continue }; ' +
+  String.raw`$acc=""; foreach ($c in ($p -split "[\\/]+")) { if (-not $c) { continue }; $acc = if ($acc) { $acc + "\" + $c } else { $c }; if ($acc -match "^[A-Za-z]:$") { continue }; ` +
   '$it=Get-Item -LiteralPath $acc -Force -ErrorAction SilentlyContinue; if ($it -and ($it.Attributes -band [IO.FileAttributes]::ReparsePoint)) { [Console]::Error.WriteLine("$acc is a reparse point"); exit 3 } }'
 
 /** PowerShell snippets; parameters come as a JSON object on stdin. */

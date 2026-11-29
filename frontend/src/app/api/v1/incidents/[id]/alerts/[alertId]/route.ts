@@ -1,6 +1,5 @@
 // DELETE /api/v1/incidents/[id]/alerts/[alertId]   detach an alert from the incident
 
-import { NextResponse } from 'next/server'
 
 import { withAudit } from '@/lib/audit/withAudit'
 import { incidentViewResponse, refuseInvisibleAlert } from '@/lib/incidents/alertVisibility'

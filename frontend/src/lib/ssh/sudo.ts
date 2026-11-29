@@ -174,8 +174,8 @@ export const FRONTEND_SUDO_RULES: SudoRule[] = [
   { id: 'ui-node-reboot', profile: 'node-ops', path: '/usr/sbin/reboot', args: '', usedBy: 'Infrastructure > Node > Reboot, Upgrade with reboot' , example: '' },
   { id: 'ui-node-apt-update', profile: 'node-ops', path: '/usr/bin/apt-get', args: '^update$', usedBy: 'Infrastructure > Node > Upgrade' , example: 'update' },
   { id: 'ui-node-apt-upgrade', profile: 'node-ops', path: '/usr/bin/env', args: `^DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get ${APT_DIST_UPGRADE_ARGS}$`, usedBy: 'Infrastructure > Node > Upgrade' , example: `DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get ${APT_DIST_UPGRADE_ARGS}` },
-  { id: 'ui-node-upgrade-files', profile: 'node-ops', path: '/usr/bin/tee', args: '^(-a )?/var/log/proxcenter-upgrade\\.(status|log)$', usedBy: 'Infrastructure > Node > Upgrade (status and log files)' , example: '-a /var/log/proxcenter-upgrade.log' },
-  { id: 'ui-node-upgrade-log-reset', profile: 'node-ops', path: '/usr/bin/rm', args: '^-f /var/log/proxcenter-upgrade\\.log$', usedBy: 'Infrastructure > Node > Upgrade (status and log files)' , example: '-f /var/log/proxcenter-upgrade.log' },
+  { id: 'ui-node-upgrade-files', profile: 'node-ops', path: '/usr/bin/tee', args: String.raw`^(-a )?/var/log/proxcenter-upgrade\.(status|log)$`, usedBy: 'Infrastructure > Node > Upgrade (status and log files)' , example: '-a /var/log/proxcenter-upgrade.log' },
+  { id: 'ui-node-upgrade-log-reset', profile: 'node-ops', path: '/usr/bin/rm', args: String.raw`^-f /var/log/proxcenter-upgrade\.log$`, usedBy: 'Infrastructure > Node > Upgrade (status and log files)' , example: '-f /var/log/proxcenter-upgrade.log' },
   { id: 'ui-sflow-guest-macs', profile: 'node-ops', path: '/usr/bin/grep', args: `^-H \\^net( (${CONF}|/etc/pve/nodes/\\*/(qemu-server|lxc)/\\*\\.conf))+$`, usedBy: 'Network Flows > Agents > Guest MAC map' , example: '-H ^net /etc/pve/nodes/probe/qemu-server/100.conf' },
   { id: 'ui-sflow-read', profile: 'node-ops', path: '/usr/bin/ovs-vsctl', args: '^(list-br|--version|list sflow)$', usedBy: 'Network Flows > Agents, drift probe' , example: 'list-br' },
   { id: 'ui-sflow-configure', profile: 'node-ops', path: '/usr/bin/ovs-vsctl', args: sflowConfigureArgs(SFLOW_ANY_TARGET), usedBy: 'Network Flows > Configure sFlow' , example: sflowConfigureExample(SFLOW_EXAMPLE_TARGET), sensitive: true, why: 'No sFlow collector is saved in Network Flows yet, so the rule admits any address: the first 128 bytes of the sampled guest packets could leave the cluster. Configure sFlow once, then regenerate this file to pin the collector.' },
@@ -185,7 +185,7 @@ export const FRONTEND_SUDO_RULES: SudoRule[] = [
   { id: 'ui-ceph-install', profile: 'ceph-provisioning', path: '/usr/bin/pveceph', args: '^install --version (squid|tentacle) --repository (enterprise|no-subscription|manual)$', usedBy: 'Ceph > Deploy Ceph (package install)', example: 'install --version tentacle --repository no-subscription', sensitive: true, why: 'Installs the Ceph packages from a Proxmox repository and writes its apt source: a stolen key could install them on a node that should not run Ceph.' },
   { id: 'ui-ceph-osd-create', profile: 'ceph-provisioning', path: '/usr/bin/pveceph', args: PVECEPH_OSD_CREATE_ARGS, usedBy: 'Ceph > OSD > Create OSD', example: 'osd create /dev/sdb', sensitive: true, why: 'Creating an OSD wipes the disk it is given: a stolen key could erase any unused disk of the node.' },
   { id: 'ui-ceph-osd-destroy', profile: 'ceph-provisioning', path: '/usr/bin/pveceph', args: '^osd destroy [0-9]+( --cleanup 1)?$', usedBy: 'Ceph > OSD > Destroy OSD', example: 'osd destroy 3 --cleanup 1', sensitive: true, why: 'Destroying an OSD removes it and its data from the cluster: a stolen key could take OSDs away, down to data loss once fewer copies remain than min_size.' },
-  { id: 'ui-cis-find', profile: 'node-ops', path: '/usr/bin/find', args: '^/ -xdev -type f (\\( -perm -4000 -o -perm -2000 \\)|-perm -0002 ! -path /proc/\\* ! -path /sys/\\* ! -path /tmp/\\* ! -path /var/tmp/\\*) -print$', usedBy: 'Compliance > CIS hardening (SUID and world-writable files)' , example: '/ -xdev -type f ( -perm -4000 -o -perm -2000 ) -print' },
+  { id: 'ui-cis-find', profile: 'node-ops', path: '/usr/bin/find', args: String.raw`^/ -xdev -type f (\( -perm -4000 -o -perm -2000 \)|-perm -0002 ! -path /proc/\* ! -path /sys/\* ! -path /tmp/\* ! -path /var/tmp/\*) -print$`, usedBy: 'Compliance > CIS hardening (SUID and world-writable files)' , example: '/ -xdev -type f ( -perm -4000 -o -perm -2000 ) -print' },
 ]
 
 // -------- sudoers check (Test SSH) --------
@@ -201,7 +201,7 @@ const ENV_KEEP_ID = 'pxc-env-keep'
 const MIGRATIONS_PROBE = ['/bin/sh', '-c', 'true']
 
 function shellWord(word: string): string {
-  return `'${word.replaceAll("'", `'\\''`)}'`
+  return `'${word.replaceAll("'", String.raw`'\''`)}'`
 }
 
 /**

@@ -16,7 +16,6 @@ import {
   Tab,
   Tabs,
   Typography,
-  useTheme,
 } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import { useTranslations } from 'next-intl'
@@ -29,7 +28,6 @@ import {
 } from './icons'
 
 export default function OverprovisioningCard({ data, loading }: { data: OverprovisioningData | null; loading?: boolean }) {
-  const theme = useTheme()
   const t = useTranslations()
   const [activeTab, setActiveTab] = useState(0)
 

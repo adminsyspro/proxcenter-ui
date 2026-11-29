@@ -64,7 +64,6 @@ function CreateLxcDialog({
   // Tenants other than the provider get the cloud abstraction: no node
   // picker, smart auto-placement on the least-loaded node.
   const { currentTenant, loading: tenantLoading, isFullClusterView } = useTenant()
-  const isProviderTenant = !tenantLoading && currentTenant?.id === 'default'
   const hideNodePicker = !tenantLoading && !!currentTenant && !isFullClusterView
 
   // MSP tenant VMID range (null when no enforcement applies)

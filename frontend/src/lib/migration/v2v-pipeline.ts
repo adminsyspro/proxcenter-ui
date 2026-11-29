@@ -70,7 +70,7 @@ import { MIGRATION_CPU_TYPE_DEFAULT } from "./cpu-type"
 import { sanitizeV2vRoot, planV2vRootRetry } from "./v2v-root-select"
 import type { V2vRootCandidate } from "./v2v-root-select"
 import { formatSshEndpoint, type SshTarget } from '@/lib/ssh/node-endpoint-core'
-import { verifyDiskIntegrity, verifyConvertedImage, faultInjectionFromEnv, buildQemuImgInfoCmd, parseQemuImgInfo, type RegionSource } from "./integrity"
+import { verifyDiskIntegrity, verifyConvertedImage, faultInjectionFromEnv } from "./integrity"
 import { resolveIntegritySettings } from "./integrity-target"
 import { tpmstate0Param, vtpmPreflightWarning, vtpmCreatedLine } from "./vtpm"
 import { efiDiskValue } from "./configMapper"
@@ -1551,7 +1551,7 @@ export async function runV2vMigrationPipeline(
       if (hasStoredKey) {
         // Path A: admin configured a private key → use it as-is.
         const esxiKey = decryptSecret(sourceConn.sshKeyEnc!)
-        const keyEscaped = esxiKey.replaceAll("'", "'\\''")
+        const keyEscaped = esxiKey.replaceAll("'", String.raw`'\''`)
         const keyWrite = await executeSSH(config.targetConnectionId, nodeIp,
           `printf '%s' '${keyEscaped}' > ${shellEscape(keyPath)} && chmod 600 ${shellEscape(keyPath)}`)
         if (!keyWrite.success) throw new Error(`Failed to write SSH key: ${keyWrite.error || keyWrite.output}`)
@@ -1618,7 +1618,7 @@ export async function runV2vMigrationPipeline(
         `    KexAlgorithms +diffie-hellman-group14-sha1,diffie-hellman-group14-sha256`,
         `    PubkeyAcceptedAlgorithms +ssh-rsa,ssh-ed25519`,
       ].join('\n')
-      const configEscaped = sshConfig.replaceAll("'", "'\\''")
+      const configEscaped = sshConfig.replaceAll("'", String.raw`'\''`)
       const configWrite = await executeSSH(config.targetConnectionId, nodeIp,
         `printf '%s' '${configEscaped}' > ${shellEscape(configPath)} && chmod 600 ${shellEscape(configPath)}`)
       if (!configWrite.success) throw new Error(`Failed to write ssh config: ${configWrite.error || configWrite.output}`)
@@ -1658,7 +1658,7 @@ export async function runV2vMigrationPipeline(
       if (!agentStart.success) {
         throw new Error(`Failed to start ssh-agent: ${agentStart.error || agentStart.output?.substring(0, 200)}`)
       }
-      const agentPidMatch = (agentStart.output || "").match(/SSH_AGENT_PID=(\d+)/)
+      const agentPidMatch = /SSH_AGENT_PID=(\d+)/.exec(agentStart.output || "")
       if (!agentPidMatch) {
         throw new Error(`ssh-agent did not report a PID in stdout: ${agentStart.output?.substring(0, 200)}`)
       }
@@ -1737,7 +1737,6 @@ export async function runV2vMigrationPipeline(
         const downloadUrl = ntxClient.getDiskDownloadUrl(imageUuid)
         const authHeader = ntxClient.getAuthHeader()
         const diskPath = `${downloadDir}/disk-${i}.raw`
-        const insecureFlag = insecureTLS ? "-k" : ""
 
         // Launch curl in background via nohup
         // Credentials stored in a curl config file (chmod 600), deleted after download
@@ -2397,7 +2396,7 @@ export async function runV2vMigrationPipeline(
             // Inject the exe into the disk and schedule silent install at firstboot
             `virt-customize -a ${shellEscape(convertedDisk)}` +
               ` --copy-in ${shellEscape(mountDir)}/virtio-win-guest-tools.exe:/Windows/Temp/` +
-              ` --firstboot-command 'C:\\Windows\\Temp\\virtio-win-guest-tools.exe /S /v"/qn REBOOT=ReallySuppress"'`,
+              String.raw` --firstboot-command 'C:\Windows\Temp\virtio-win-guest-tools.exe /S /v"/qn REBOOT=ReallySuppress"'`,
             `umount ${shellEscape(mountDir)}`,
             `rmdir ${shellEscape(mountDir)}`,
           ].join(" && ")
@@ -2530,7 +2529,7 @@ export async function runV2vMigrationPipeline(
         )
         const fixOut = (fixResult.output || "").trim()
         if (fixOut.includes("EFI_FALLBACK_FIXED:")) {
-          const match = fixOut.match(/EFI_FALLBACK_FIXED:([^:]+):(.+)/)
+          const match = /EFI_FALLBACK_FIXED:([^:]+):(.+)/.exec(fixOut)
           await appendLog(
             jobId,
             `EFI fallback fix applied: bootmgfw.efi copied to \\EFI\\Boot\\BOOTX64.EFI on ${match?.[2] || "ESP partition"}`,

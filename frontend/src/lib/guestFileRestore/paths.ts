@@ -113,7 +113,7 @@ export function toWindowsPath(posixLike: string, drive = 'C'): string {
 export function joinGuestPath(os: GuestOs, base: string, relPath: string): string {
   const rel = posixSegments(relPath)
   if (os === 'windows') {
-    let b = stripTrailing(base, '\\/')
+    let b = stripTrailing(base, String.raw`\/`)
     if (/^[A-Za-z]:$/.test(b)) b += '\\'
     const prefix = b.endsWith('\\') ? b : b + '\\'
     return rel.length ? prefix + rel.map(windowsSeparators).join('\\') : b

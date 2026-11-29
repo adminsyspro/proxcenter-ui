@@ -9,7 +9,6 @@
 // Content-Disposition so the browser saves the file under its original
 // name.
 
-import { cookies } from 'next/headers'
 import { request } from 'undici'
 
 import { getPbsConnectionById, getPbsConnectionByIdUnscoped } from '@/lib/connections/getConnection'

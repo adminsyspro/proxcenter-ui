@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
 import { getSetting, setSetting } from '@/lib/db/settings'
-import { getCurrentTenantId } from '@/lib/tenant'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { requireProviderAdmin } from '@/lib/tenant/providerGuard'
 import { defaultDRSSettings } from '@/components/automation/drs/drsSettings'

@@ -17,7 +17,7 @@ import type { CephHealthIssue, CephInventory, CephOsd } from '@/lib/ceph/types'
 
 import { TOGGLE_SX } from './CephHeader'
 import type { HostMapView } from './hooks/useCockpitUrlState'
-import { CephOsdGlyph, fillCardLg, HostGlyph, SectionCard, TABULAR, softColor, usePercent, useStableByKey, type DotState } from './ui'
+import { CephOsdGlyph, fillCardLg, HostGlyph, SectionCard, TABULAR, softColor, usePercent, useStableByKey } from './ui'
 
 /*
    Map of the cluster host by host. Up to 4 OSDs per host, one card per host with

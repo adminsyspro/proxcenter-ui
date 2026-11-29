@@ -216,7 +216,6 @@ function KpiAlertsWidget({ data }: WidgetComponentProps) {
   const alerts = data?.alerts || []
   const hasCrit = (alertsSummary.crit ?? 0) > 0
   const hasWarn = (alertsSummary.warn ?? 0) > 0
-  const totalAlerts = (alertsSummary.crit || 0) + (alertsSummary.warn || 0)
 
   const color = hasCrit ? '#f44336' : hasWarn ? '#ff9800' : '#4caf50'
 

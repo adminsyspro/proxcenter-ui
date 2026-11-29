@@ -2,7 +2,7 @@ export type { CephLive } from './live'
 
 export interface CephHealthIssue {
   name: string
-  severity: 'HEALTH_ERR' | 'HEALTH_WARN' | string
+  severity: 'HEALTH_ERR' | 'HEALTH_WARN' | (string & {})
   summary: string
   detail: { message: string }[]
 }

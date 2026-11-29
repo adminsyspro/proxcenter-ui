@@ -5,7 +5,7 @@ import { useTheme } from '@mui/material/styles'
 import { useTranslations } from 'next-intl'
 
 // Component Imports
-import HorizontalNav, { Menu, MenuItem } from '@menu/horizontal-menu'
+import HorizontalNav, { Menu } from '@menu/horizontal-menu'
 import VerticalNavContent from './VerticalNavContent'
 import { GenerateHorizontalMenu } from '@components/GenerateMenu'
 

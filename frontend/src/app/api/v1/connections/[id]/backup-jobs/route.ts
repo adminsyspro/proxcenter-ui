@@ -78,10 +78,6 @@ async function getHandler(_req: Request, ctx: RouteContext) {
 
 
     // Filtrer uniquement les storages de type PBS ou qui supportent les backups
-    const backupStorages = (storages || []).filter(s => 
-      s.type === 'pbs' || // Proxmox Backup Server
-      (s.content?.includes('backup') && s.type !== 'dir' && s.type !== 'nfs' && s.type !== 'cifs') // Autres storages backup mais pas locaux
-    )
 
 
     // Aussi retourner tous les storages backup pour référence
@@ -178,7 +174,7 @@ async function getHandler(_req: Request, ctx: RouteContext) {
           if (!f) return ''
           if (typeof f === 'object') return f.storage || ''
           if (typeof f === 'string') {
-            const m = f.match(/storage=([^\s,]+)/)
+            const m = /storage=([^\s,]+)/.exec(f)
             return m ? m[1] : ''
           }
           return ''

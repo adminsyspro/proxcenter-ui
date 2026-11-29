@@ -302,7 +302,6 @@ type DialogProps = {
 
 function ChannelDialog({ channel, initial, saving, onCancel, onSave }: DialogProps) {
   const t = useTranslations('notifications.channels')
-  const tc = useTranslations('common')
   const [form, setForm] = useState<ChannelInput>(initial)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<TestResult | null>(null)

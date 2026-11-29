@@ -152,7 +152,6 @@ export async function GET(
       // Transformer les entrées du catalogue
       const entries = (catalog || []).map((entry: any) => {
         const isDir = entry.type === 'd' || entry.leaf === false
-        const isFile = entry.type === 'f' || entry.leaf === true
         const isSymlink = entry.type === 'l'
         const isHardlink = entry.type === 'h'
 

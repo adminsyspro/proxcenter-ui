@@ -69,7 +69,7 @@ export function parseDriveString(raw: string):
   const seen = new Set<string>()
 
   for (const part of parts.slice(1)) {
-    const m = part.trim().match(OPT_RE)
+    const m = OPT_RE.exec(part.trim())
     if (!m) return { ok: false, error: `Unsupported drive option "${part.trim()}"` }
     if (seen.has(m[1])) return { ok: false, error: `Duplicate drive option "${m[1]}"` }
     seen.add(m[1])
@@ -97,7 +97,7 @@ export function parseDriveString(raw: string):
   if (!isValidVolumeRest(rest)) {
     return { ok: false, error: `Unsupported volume reference "${rest}"` }
   }
-  const sizeMatch = rest.match(/^(\d+(?:\.\d+)?)$/)
+  const sizeMatch = /^(\d+(?:\.\d+)?)$/.exec(rest)
   const newAllocationGb = sizeMatch ? Number.parseFloat(sizeMatch[1]) : null
 
   return { ok: true, drive: { storage, head, opts, isCdrom, newAllocationGb } }
@@ -126,9 +126,9 @@ function importFromStorage(opts: Array<[string, string]>): string | null | undef
  *  neighbour's disk on shared storage: only the owning guest's name is checked
  *  today, so the storage match alone lets it through. */
 export function guestVolumeOwnerVmid(volumeRest: string): string | null {
-  const sub = volumeRest.match(/^(\d+)\//)
+  const sub = /^(\d+)\//.exec(volumeRest)
   if (sub) return sub[1]
-  const m = volumeRest.match(/^(?:vm|base|subvol)-(\d+)-/)
+  const m = /^(?:vm|base|subvol)-(\d+)-/.exec(volumeRest)
   return m ? m[1] : null
 }
 
@@ -200,7 +200,7 @@ export function policyQosSuffix(caps: DriveQosCaps | undefined): string {
 /** "32G" | "512M" | "1T" | "8192" (implicit MB) -> integer MB. Returns 0 for
  *  anything unparseable (caller treats 0 as "nothing to meter"). */
 export function parsePveSizeToMb(size: string): number {
-  const m = String(size).trim().match(/^(\d+(?:\.\d+)?)([KMGT])?$/i)
+  const m = /^(\d+(?:\.\d+)?)([KMGT])?$/i.exec(String(size).trim())
   if (!m) return 0
   const v = Number.parseFloat(m[1])
   const unit = (m[2] || 'M').toUpperCase()

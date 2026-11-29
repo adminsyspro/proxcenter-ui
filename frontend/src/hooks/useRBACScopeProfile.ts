@@ -103,7 +103,6 @@ export function useRBACScopeProfile(): ScopeProfile {
     const hasInfra = [...scopeTypes].some(s => INFRA_SCOPES.has(s))
     const hasTag = scopeTypes.has('tag')
     const hasPool = scopeTypes.has('pool')
-    const hasVm = scopeTypes.has('vm')
 
     // Any infra scope → full access
     if (hasInfra) {

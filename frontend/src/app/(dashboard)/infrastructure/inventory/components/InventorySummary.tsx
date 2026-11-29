@@ -6,28 +6,23 @@ import { useRBAC } from '@/contexts/RBACContext'
 import { useTenant } from '@/contexts/TenantContext'
 
 import {
-  Alert,
   Box,
   Card,
   CardContent,
   Chip,
   CircularProgress,
-  IconButton,
   Menu,
   MenuItem,
   Stack,
   Typography,
   useTheme,
 } from '@mui/material'
-import { lighten } from '@mui/material/styles'
 
-import DOMPurify from 'dompurify'
 import { formatBytes } from '@/utils/format'
 
 import type { NodeSensors } from '@/lib/sensors/hwmon'
 
 import type { Status, Kpi, DetailsPayload, SeriesPoint } from '../types'
-import { formatBps, formatUptime } from '../helpers'
 import { computeNodeProvisioning, describeNodeProvisioning, type ProvisioningLabels } from '../nodeProvisioning'
 import { ProvisioningChip, ProvisioningTooltip } from './ProvisioningInfo'
 import { hostSummaryRowSx } from './hostSummaryLayout'
@@ -250,7 +245,6 @@ function InventorySummary({
   const t = useTranslations()
   const theme = useTheme()
   const primaryColor = theme.palette.primary.main
-  const primaryColorLight = lighten(primaryColor, 0.3)
 
   const state = (vmState || '').toLowerCase()
 
@@ -266,11 +260,6 @@ function InventorySummary({
   const swapCap = metrics?.swap?.max ?? 0
 
   // I/O: latest values from RRD series
-  const latestIo = ioSeries?.length ? ioSeries[ioSeries.length - 1] : null
-  const diskReadBps = latestIo?.diskReadBps ?? 0
-  const diskWriteBps = latestIo?.diskWriteBps ?? 0
-  const netInBps = latestIo?.netInBps ?? 0
-  const netOutBps = latestIo?.netOutBps ?? 0
 
   const consoleWidth = { xs: '100%', md: 360 }
   const { isAdmin } = useRBAC()
@@ -315,13 +304,6 @@ return `${mins}m`
   }
 
   // Composant pour une ligne d'info host
-  const InfoRow = ({ icon, label, value }: { icon: string; label: string; value: React.ReactNode }) => (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 0.5 }}>
-      <i className={icon} style={{ opacity: 0.6, fontSize: 14, width: 16 }} />
-      <Typography variant="body2" sx={{ opacity: 0.7, minWidth: 120 }}>{label}</Typography>
-      <Typography variant="body2" sx={{ fontWeight: 500, textAlign: 'right', flex: 1 }}>{value}</Typography>
-    </Box>
-  )
 
   return (
     <Card variant="outlined" sx={{ width: '100%', borderRadius: 2 }}>

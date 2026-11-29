@@ -321,8 +321,8 @@ async function handler(
     const vmNetworks: { id: string; bridge: string; mtu?: number }[] = []
     for (const [key, value] of Object.entries(vmConfig)) {
       if (/^net\d+$/.test(key) && typeof value === 'string') {
-        const bridgeMatch = value.match(/bridge=([^,]+)/)
-        const mtuMatch = value.match(/mtu=(\d+)/)
+        const bridgeMatch = /bridge=([^,]+)/.exec(value)
+        const mtuMatch = /mtu=(\d+)/.exec(value)
         if (bridgeMatch) {
           vmNetworks.push({
             id: key,

@@ -94,7 +94,6 @@ export async function GET(
     // Transformer les entrées pour le frontend
     const files = entries.map((entry: any) => {
       const isDir = entry.type === 'd' || entry.type === 'v' // v = virtual directory (pour le root)
-      const isFile = entry.type === 'f'
       const isSymlink = entry.type === 'l'
       const isHardlink = entry.type === 'h'
       const isVirtual = entry.type === 'v'

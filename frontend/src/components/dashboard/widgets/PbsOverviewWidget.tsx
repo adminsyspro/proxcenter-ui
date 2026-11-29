@@ -76,7 +76,6 @@ function PbsCard({ server, theme, t, rrdData }: PbsCardProps) {
   const errorBackups = server.backupsError || 0
   const successRate = totalBackups > 0 ? Math.round((okBackups / totalBackups) * 100) : 100
 
-  const verifyTotal = server.verifyTotal || 0
   const verifyOk = server.verifyOk || 0
   const verifyError = server.verifyError || 0
 

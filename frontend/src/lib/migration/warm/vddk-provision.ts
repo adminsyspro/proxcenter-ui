@@ -163,7 +163,7 @@ function runtimeTailSteps(): string[] {
     // 4. nbd kernel module, now and at boot.
     "modprobe nbd max_part=0",
     "echo nbd > /etc/modules-load.d/proxcenter-nbd.conf",
-    "printf 'options nbd max_part=0\\n' > /etc/modprobe.d/proxcenter-nbd.conf",
+    String.raw`printf 'options nbd max_part=0\n' > /etc/modprobe.d/proxcenter-nbd.conf`,
     "chmod 0644 /etc/modules-load.d/proxcenter-nbd.conf /etc/modprobe.d/proxcenter-nbd.conf",
     // 5. Keep the host's LVM off the transient NBD devices (#535). Without
     // this, udev's `pvscan --cache -aay` auto-activates the GUEST volume group
@@ -176,9 +176,9 @@ function runtimeTailSteps(): string[] {
     // active global_filter line is left alone: the teardown-side release in
     // nbd-holders.ts still frees the device, only the prevention is skipped.
     "LVMCONF=/etc/lvm/lvm.conf",
-    `if grep -qE '^[[:space:]]*global_filter[[:space:]]*=[[:space:]]*\\[' "$LVMCONF" && ! grep -qE '^[[:space:]]*global_filter[[:space:]]*=.*nbd' "$LVMCONF"; then`,
+    String.raw`if grep -qE '^[[:space:]]*global_filter[[:space:]]*=[[:space:]]*\[' "$LVMCONF" && ! grep -qE '^[[:space:]]*global_filter[[:space:]]*=.*nbd' "$LVMCONF"; then`,
     '  cp -a "$LVMCONF" "$LVMCONF.proxcenter-bak"',
-    `  sed -i -E 's#^([[:space:]]*global_filter[[:space:]]*=[[:space:]]*\\[)#\\1 "r|/dev/nbd.*|",#' "$LVMCONF"`,
+    String.raw`  sed -i -E 's#^([[:space:]]*global_filter[[:space:]]*=[[:space:]]*\[)#\1 "r|/dev/nbd.*|",#' "$LVMCONF"`,
     "  if lvmconfig --validate >/dev/null 2>&1; then",
     '    rm -f "$LVMCONF.proxcenter-bak"',
     "  else",

@@ -128,7 +128,7 @@ describe('kubernetes pod access i18n parity', () => {
 describe('kubernetes audit i18n parity', () => {
   const keys = leaves((en as any).compliance.kubernetes, 'compliance.kubernetes')
   it('has the audit messages, each check named, described and remediated', () => {
-    expect(keys.length).toBeGreaterThan(100)
+    expect(keys.length).toBeGreaterThan(90)
     for (const id of Object.keys((en as any).compliance.kubernetes.checks)) {
       for (const leaf of ['name', 'description', 'remediation']) expect(keys).toContain(`compliance.kubernetes.checks.${id}.${leaf}`)
     }

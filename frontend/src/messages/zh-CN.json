@@ -11309,12 +11309,8 @@
       "invalid": "复用时长必须为 0、1、5、15 或 30 分钟，并行虚拟机数为 1 到 10。"
     },
     "kubernetes": {
-      "tab": "Kubernetes",
       "nav": "审计",
-      "selectCluster": "集群",
-      "scan": "运行审计",
       "collectedAt": "读取于 {time}",
-      "noCluster": "没有可审计的 Kubernetes 集群：请先导入或部署一个。",
       "truncated": "列表在 500 条处被截断（{lists}）：读取它们的检查不完整。",
       "score": "审计得分",
       "frameworks": "框架",
@@ -11455,8 +11451,10 @@
           "description": "没有强制的 Pod Security 级别时，无法阻止在该命名空间中创建特权 Pod。",
           "remediation": "为命名空间添加标签 pod-security.kubernetes.io/enforce=baseline 或 restricted。"
         }
-      }
-    }
+      },
+      "group": "Kubernetes 集群"
+    },
+    "proxmoxGroup": "Proxmox VE 连接"
   },
   "changes": {
     "title": "变更追踪",

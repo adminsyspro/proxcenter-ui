@@ -11323,12 +11323,8 @@
       "invalid": "La durée doit valoir 0, 1, 5, 15 ou 30 minutes, les invités en parallèle entre 1 et 10."
     },
     "kubernetes": {
-      "tab": "Kubernetes",
       "nav": "Audit",
-      "selectCluster": "Cluster",
-      "scan": "Lancer l'audit",
       "collectedAt": "Lu à {time}",
-      "noCluster": "Aucun cluster Kubernetes à auditer : importez-en ou déployez-en un d'abord.",
       "truncated": "Listes coupées à 500 entrées ({lists}) : les contrôles qui les lisent sont incomplets.",
       "score": "Note de l'audit",
       "frameworks": "Référentiels",
@@ -11469,8 +11465,10 @@
           "description": "Sans niveau Pod Security imposé, rien n'empêche de créer un pod privilégié dans le namespace.",
           "remediation": "Étiqueter le namespace avec pod-security.kubernetes.io/enforce=baseline, ou restricted."
         }
-      }
-    }
+      },
+      "group": "Clusters Kubernetes"
+    },
+    "proxmoxGroup": "Connexions Proxmox VE"
   },
   "changes": {
     "title": "Suivi des changements",

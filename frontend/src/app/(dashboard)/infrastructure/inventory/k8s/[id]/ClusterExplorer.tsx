@@ -555,7 +555,7 @@ export function ClusterExplorer({
             </ListItemButton>
 
             {canAudit && (
-              <ListItemButton component="a" href={`/security/compliance?tab=kubernetes&cluster=${encodeURIComponent(clusterId)}`}>
+              <ListItemButton component="a" href={`/security/compliance?cluster=${encodeURIComponent(clusterId)}`}>
                 <ListItemIcon sx={{ minWidth: 30 }}>
                   <i className="ri-shield-check-line" style={{ fontSize: 17 }} />
                 </ListItemIcon>

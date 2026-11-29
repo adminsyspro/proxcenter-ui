@@ -14,7 +14,8 @@ import { usePageTitle } from '@/contexts/PageTitleContext'
 import EnterpriseGuard from '@/components/guards/EnterpriseGuard'
 import { Features, useLicense } from '@/contexts/LicenseContext'
 import { useSearchParams } from 'next/navigation'
-import KubernetesAuditTab from '@/components/compliance/kubernetes/KubernetesAuditTab'
+import KubernetesAuditPanel from '@/components/compliance/kubernetes/KubernetesAuditPanel'
+import { useAuditClusters } from '@/components/compliance/kubernetes/useAuditClusters'
 import { CardsSkeleton, TableSkeleton } from '@/components/skeletons'
 import NumericTextField from '@/components/ui/NumericTextField'
 import { usePVEConnections } from '@/hooks/useConnections'
@@ -263,6 +264,13 @@ const CHECK_DESCRIPTIONS: Record<string, string> = Object.fromEntries(ALL_CHECKS
 // ============================================================================
 // Hardening Tab
 // ============================================================================
+/** The kind of an entry of the hardening selector: a Proxmox connection or a Kubernetes cluster. */
+function TargetIcon({ kind }: { kind: 'pve' | 'k8s' }) {
+  return kind === 'k8s'
+    ? <img src="/images/kubernetes-logo.svg" alt="" width={16} height={16} style={{ marginRight: 8, flexShrink: 0 }} />
+    : <i className="ri-server-line" style={{ fontSize: 16, marginRight: 8, opacity: 0.75 }} />
+}
+
 function HardeningTab() {
   const t = useTranslations()
   const { data: connectionsData } = usePVEConnections()
@@ -270,13 +278,26 @@ function HardeningTab() {
   const { data: profilesData } = useComplianceProfiles()
   const profiles = profilesData?.data || []
 
-  const [selectedConnection, setSelectedConnection] = useState<any>(null)
+  // The selector offers the Proxmox connections and, licensed, the tenant's Kubernetes clusters.
+  const { hasFeature } = useLicense()
+  const clusters = useAuditClusters(hasFeature(Features.KUBERNETES))
+  const searchParams = useSearchParams()
+  const [selectedTarget, setSelectedTarget] = useState<any>(null)
+  const selectedCluster = selectedTarget?.kind === 'k8s' ? selectedTarget : null
+  const selectedConnection = selectedCluster ? null : selectedTarget
+  const [scanTick, setScanTick] = useState(0)
+  const [clusterBusy, setClusterBusy] = useState(false)
+  const targets = [
+    ...connections.map((c: any) => ({ ...c, kind: 'pve' })),
+    ...clusters.map(c => ({ ...c, kind: 'k8s' })),
+  ]
   const [selectedProfile, setSelectedProfile] = useState<any>(null)
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set())
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
 
   const profileId = selectedProfile?.id || null
   const { data, isLoading, rescan, isScanning, mutate } = useHardeningChecks(selectedConnection?.id, profileId)
+  const scanBusy = selectedCluster ? clusterBusy : isScanning
   const [acceptanceTarget, setAcceptanceTarget] = useState<RiskAcceptanceTarget | null>(null)
 
   // Accept risk / Revoke acceptance, at the right end of the recommendation line.
@@ -294,12 +315,14 @@ function HardeningTab() {
       </Button>
     )
 
-  // Auto-select first connection
+  // Auto-select: the cluster a link names (?cluster=<id>, from the cluster explorer), else the first connection.
+  const linkedCluster = searchParams?.get('cluster')
   useEffect(() => {
-    if (connections.length > 0 && !selectedConnection) {
-      setSelectedConnection(connections[0])
-    }
-  }, [connections, selectedConnection])
+    if (selectedTarget) return
+    const linked = linkedCluster ? clusters.find(c => c.id === linkedCluster) : undefined
+    if (linked) setSelectedTarget({ ...linked, kind: 'k8s' })
+    else if (connections.length > 0 && !linkedCluster) setSelectedTarget({ ...connections[0], kind: 'pve' })
+  }, [connections, clusters, selectedTarget, linkedCluster])
 
   // Sort checks: fail > warning > accepted > pass > skip
   const statusOrder: Record<string, number> = { fail: 0, warning: 1, accepted: 2, pass: 3, skip: 4 }
@@ -330,16 +353,32 @@ function HardeningTab() {
       {/* Connection selector + profile selector + scan button */}
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
         <Autocomplete
-          options={connections}
+          options={targets}
+          groupBy={(opt: any) => (opt.kind === 'k8s' ? t('compliance.kubernetes.group') : t('compliance.proxmoxGroup'))}
           getOptionLabel={(opt: any) => opt.name || opt.id}
-          value={selectedConnection}
-          onChange={(_, v) => setSelectedConnection(v)}
+          isOptionEqualToValue={(a: any, b: any) => a.id === b.id && a.kind === b.kind}
+          renderOption={(props, opt: any) => {
+            const { key, ...rest } = props as any
+            return (
+              <li key={key} {...rest}>
+                <TargetIcon kind={opt.kind} />
+                {opt.name || opt.id}
+              </li>
+            )
+          }}
+          value={selectedTarget}
+          onChange={(_, v) => { setScanTick(0); setSelectedTarget(v) }}
           renderInput={(params) => (
-            <TextField {...params} label={t('compliance.selectConnection')} size="small" />
+            <TextField
+              {...params}
+              label={t('compliance.selectConnection')}
+              size="small"
+              slotProps={{ input: { ...params.InputProps, startAdornment: selectedTarget ? <TargetIcon kind={selectedTarget.kind} /> : null } }}
+            />
           )}
           sx={{ minWidth: 280 }}
         />
-        <Autocomplete
+        {!selectedCluster && <Autocomplete
           options={profileOptions}
           getOptionLabel={(opt: any) => opt.name || ''}
           value={selectedProfile ? profileOptions.find(p => p.id === selectedProfile.id) || profileOptions[0] : profileOptions[0]}
@@ -348,16 +387,20 @@ function HardeningTab() {
             <TextField {...params} label={t('compliance.selectProfile')} size="small" />
           )}
           sx={{ minWidth: 220 }}
-        />
+        />}
         <Button
           variant="contained"
-          startIcon={isScanning ? <CircularProgress size={16} color="inherit" /> : <i className="ri-refresh-line" />}
-          onClick={() => void rescan()}
-          disabled={!selectedConnection || isLoading || isScanning}
+          startIcon={scanBusy ? <CircularProgress size={16} color="inherit" /> : <i className="ri-refresh-line" />}
+          onClick={() => { if (selectedCluster) setScanTick(n => n + 1); else void rescan() }}
+          disabled={!selectedTarget || (selectedCluster ? clusterBusy : isLoading || isScanning)}
         >
           {t('compliance.runScan')}
         </Button>
       </Box>
+
+      {selectedCluster && (
+        <KubernetesAuditPanel key={selectedCluster.id} clusterId={selectedCluster.id} scanTick={scanTick} onBusyChange={setClusterBusy} />
+      )}
 
       {isLoading && (
         <>
@@ -1320,16 +1363,10 @@ function PoliciesTab() {
 // ============================================================================
 // Main Page
 // ============================================================================
-const KUBERNETES_TAB = 4
-
 export default function CompliancePage() {
   const t = useTranslations()
   const { setPageInfo } = usePageTitle()
-  const { hasFeature } = useLicense()
-  const showKubernetes = hasFeature(Features.KUBERNETES)
-  const searchParams = useSearchParams()
-  // ?tab=kubernetes&cluster=<id> opens a cluster's audit (the cluster explorer links here).
-  const [tab, setTab] = useState(() => (searchParams?.get('tab') === 'kubernetes' ? KUBERNETES_TAB : 0))
+  const [tab, setTab] = useState(0)
 
   useEffect(() => {
     setPageInfo(t('compliance.title'), '', 'ri-shield-check-line')
@@ -1359,21 +1396,12 @@ export default function CompliancePage() {
             iconPosition="start"
             label={t('compliance.frameworks.tab')}
           />
-          {showKubernetes && (
-            <Tab
-              value={KUBERNETES_TAB}
-              icon={<img src="/images/kubernetes-logo.svg" alt="" width={18} height={18} />}
-              iconPosition="start"
-              label={t('compliance.kubernetes.tab')}
-            />
-          )}
         </Tabs>
 
         {tab === 0 && <HardeningTab />}
         {tab === 1 && <ProfilesTab />}
         {tab === 2 && <PoliciesTab />}
         {tab === 3 && <FrameworksTab />}
-        {tab === KUBERNETES_TAB && showKubernetes && <KubernetesAuditTab initialClusterId={searchParams?.get('cluster')} />}
       </Box>
     </EnterpriseGuard>
   )

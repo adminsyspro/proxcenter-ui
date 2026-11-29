@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { fireEvent, renderWithProviders, screen, waitFor, within } from '@/__tests__/setup/renderWithProviders'
-import KubernetesAuditTab from './KubernetesAuditTab'
+import KubernetesAuditPanel from './KubernetesAuditPanel'
 import { isPerResource, scoreColor, sortChecks, type AuditCheck } from './k8sAuditUi'
 
 afterEach(() => {
@@ -30,7 +30,6 @@ const view = {
 
 function stub(over: Record<string, { status?: number; body: unknown }> = {}) {
   const routes: Record<string, { status?: number; body: unknown }> = {
-    'GET /api/v1/compliance/kubernetes': { body: { clusters: [{ id: 'c1', name: 'lab-k3s' }, { id: 'c2', name: 'ui-k3s' }] } },
     'GET /api/v1/compliance/kubernetes/c1': { body: view },
     ...over,
   }
@@ -51,10 +50,10 @@ describe('k8sAuditUi', () => {
   })
 })
 
-describe('KubernetesAuditTab', () => {
-  it('opens the first cluster, shows the score, frameworks, checks and a check in detail', async () => {
+describe('KubernetesAuditPanel', () => {
+  it('reads the cluster, shows the score, frameworks, checks and a check in detail; a scan rereads it', async () => {
     const fetchMock = stub()
-    renderWithProviders(<KubernetesAuditTab />)
+    const { rerender } = renderWithProviders(<KubernetesAuditPanel clusterId="c1" />)
     expect(await screen.findByText('61%')).toBeTruthy()
     expect(screen.getByText('NIST SP 800-53')).toBeTruthy()
     expect(screen.getByText(/Lists cut at 500 entries \(pods\)/)).toBeTruthy()
@@ -66,14 +65,15 @@ describe('KubernetesAuditTab', () => {
     expect(screen.getByText('NIST SP 800-53 : CM-6')).toBeTruthy()
     expect(screen.getByText(/limits: \{ cpu: 500m/)).toBeTruthy()
     expect(screen.getByText('3 resources fail')).toBeTruthy()
-    expect(screen.getAllByText('w0')).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Run the audit' }))
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/compliance/kubernetes/c1')
+    rerender(<KubernetesAuditPanel clusterId="c1" scanTick={1} />)
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/c1?refresh=1'))).toBe(true))
   })
 
-  it('shows an accepted risk with its revoke button, filters by category', async () => {
+  it('shows an accepted risk with its revoke button, filters by category, tells the busy state', async () => {
     stub()
-    renderWithProviders(<KubernetesAuditTab initialClusterId="c1" />)
+    const onBusy = vi.fn()
+    renderWithProviders(<KubernetesAuditPanel clusterId="c1" onBusyChange={onBusy} />)
     fireEvent.click(await screen.findByText('Wildcards in roles'))
     expect(await screen.findByText(/k3s roles/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Revoke acceptance' }))
@@ -81,15 +81,12 @@ describe('KubernetesAuditTab', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Cancel/ }))
     fireEvent.click(screen.getAllByText('RBAC', { selector: '.MuiChip-label' })[0])
     await waitFor(() => expect(screen.queryByText('Missing CPU or memory limits')).toBeNull())
+    expect(onBusy.mock.calls.map(c => c[0])).toEqual([true, false])
   })
 
-  it('says when no cluster exists and when the audit cannot be read', async () => {
-    stub({ 'GET /api/v1/compliance/kubernetes': { body: { clusters: [] } } })
-    renderWithProviders(<KubernetesAuditTab />)
-    expect(await screen.findByText(/No Kubernetes cluster to audit/)).toBeTruthy()
-    cleanup()
+  it('says when the audit cannot be read', async () => {
     stub({ 'GET /api/v1/compliance/kubernetes/c1': { status: 403, body: { error: 'forbidden' } } })
-    renderWithProviders(<KubernetesAuditTab />)
+    renderWithProviders(<KubernetesAuditPanel clusterId="c1" />)
     expect(await screen.findByText(/may not read everything the audit needs/)).toBeTruthy()
   })
 })

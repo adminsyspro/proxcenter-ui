@@ -1,8 +1,8 @@
 'use client'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Autocomplete, Box, Button, Card, CardContent, Chip, CircularProgress, Collapse, IconButton, LinearProgress,
-  Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+  Alert, Box, Card, CardContent, Chip, CircularProgress, Collapse, IconButton, LinearProgress,
+  Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import RiskAcceptanceDialog, { type RiskAcceptanceTarget } from '../RiskAcceptanceDialog'
@@ -11,8 +11,6 @@ import {
   CATEGORIES, CATEGORY_ICON, SEVERITY_COLOR, STATUS_COLOR, STATUS_ICON, isPerResource, scoreColor, sortChecks,
   type AuditCheck, type AuditView,
 } from './k8sAuditUi'
-
-type Cluster = { id: string; name: string; version?: string | null }
 
 function statusTextColor(status: AuditCheck['status']): string {
   const color = STATUS_COLOR[status]
@@ -31,12 +29,18 @@ function Counter({ value, label, color }: { value: number; label: string; color?
   )
 }
 
-/** The Kubernetes audit of Compliance: one cluster's checks, score, frameworks and accepted risks. */
-export default function KubernetesAuditTab({ initialClusterId }: { initialClusterId?: string | null }) {
+/**
+ * The Kubernetes audit of one cluster, shown in the Hardening tab when a
+ * cluster is picked in its selector: score, frameworks, checks and accepted
+ * risks. `scanTick` going up reads the cluster again (the tab's scan button).
+ */
+export default function KubernetesAuditPanel({ clusterId, scanTick = 0, onBusyChange }: {
+  clusterId: string
+  scanTick?: number
+  onBusyChange?: (busy: boolean) => void
+}) {
   const t = useTranslations('compliance.kubernetes')
   const tc = useTranslations('compliance')
-  const [clusters, setClusters] = useState<Cluster[] | null>(null)
-  const [clusterId, setClusterId] = useState<string | null>(initialClusterId ?? null)
   const [view, setView] = useState<AuditView | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -44,35 +48,25 @@ export default function KubernetesAuditTab({ initialClusterId }: { initialCluste
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [acceptance, setAcceptance] = useState<RiskAcceptanceTarget | null>(null)
 
-  useEffect(() => {
-    fetch(API).then(async res => {
-      const body = await res.json().catch(() => null)
-      const list: Cluster[] = res.ok ? body?.clusters ?? [] : []
-      setClusters(list)
-      setClusterId(cur => cur ?? list[0]?.id ?? null)
-      if (!res.ok) setError(KNOWN_ERRORS.has(body?.error) ? body.error : 'generic')
-    }).catch(() => { setClusters([]); setError('generic') })
-  }, [])
-
   const load = useCallback(async (id: string, refresh: boolean) => {
     setLoading(true)
+    onBusyChange?.(true)
     setError(null)
     const res = await fetch(`${API}/${encodeURIComponent(id)}${refresh ? '?refresh=1' : ''}`).catch(() => null)
     const body = await res?.json().catch(() => null)
     setLoading(false)
+    onBusyChange?.(false)
     if (res?.ok && body?.checks) { setView(body); return }
     setView(null)
     setError(KNOWN_ERRORS.has(body?.error) ? body.error : 'generic')
-  }, [])
+  }, [onBusyChange])
 
-  // A change of cluster reads its audit; `load` sets its state once the answer is in.
+  // A cluster read once when picked, again on every scan.
   useEffect(() => {
-    if (!clusterId) return
-    queueMicrotask(() => { void load(clusterId, false) })
-  }, [clusterId, load])
+    queueMicrotask(() => { void load(clusterId, scanTick > 0) })
+  }, [clusterId, scanTick, load])
 
   const checks = useMemo(() => sortChecks(view?.checks ?? []).filter(c => !category || c.category === category), [view, category])
-  const cluster = clusters?.find(c => c.id === clusterId) ?? null
   const toggle = (id: string) => setExpanded(prev => {
     const next = new Set(prev)
     if (next.has(id)) next.delete(id)
@@ -81,32 +75,9 @@ export default function KubernetesAuditTab({ initialClusterId }: { initialCluste
   })
   const openAcceptance = (check: AuditCheck) => setAcceptance({ id: check.id, name: t(`checks.${check.id}.name`), status: check.status })
 
-  if (clusters !== null && clusters.length === 0 && !error) {
-    return <Alert severity="info">{t('noCluster')}</Alert>
-  }
-
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-        <img src="/images/kubernetes-logo.svg" alt="" width={22} height={22} />
-        <Autocomplete
-          options={clusters ?? []}
-          loading={clusters === null}
-          getOptionLabel={(o: Cluster) => o.name}
-          value={cluster}
-          onChange={(_, v) => { setView(null); setExpanded(new Set()); setClusterId(v?.id ?? null) }}
-          renderInput={params => <TextField {...params} label={t('selectCluster')} size="small" />}
-          sx={{ minWidth: 280 }}
-        />
-        <Button
-          variant="contained" disabled={!clusterId || loading}
-          startIcon={loading ? <CircularProgress size={16} color="inherit" /> : <i className="ri-refresh-line" />}
-          onClick={() => { if (clusterId) void load(clusterId, true) }}
-        >
-          {t('scan')}
-        </Button>
-        {view && <Typography variant="caption" color="text.secondary">{t('collectedAt', { time: new Date(view.collectedAt).toLocaleString() })}</Typography>}
-      </Box>
+      {view && <Typography variant="caption" color="text.secondary">{t('collectedAt', { time: new Date(view.collectedAt).toLocaleString() })}</Typography>}
 
       {error && <Alert severity="error">{t(`error.${error}`)}</Alert>}
       {view && view.truncated.length > 0 && <Alert severity="warning">{t('truncated', { lists: view.truncated.join(', ') })}</Alert>}
@@ -213,7 +184,7 @@ export default function KubernetesAuditTab({ initialClusterId }: { initialCluste
         </>
       )}
 
-      {clusterId && (
+      {(
         <RiskAcceptanceDialog
           connectionId=""
           acceptancesUrl={`${API}/${encodeURIComponent(clusterId)}/acceptances`}

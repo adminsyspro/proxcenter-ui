@@ -11322,12 +11322,8 @@
       "invalid": "Cache duration must be 0, 1, 5, 15 or 30 minutes, guests in parallel between 1 and 10."
     },
     "kubernetes": {
-      "tab": "Kubernetes",
       "nav": "Audit",
-      "selectCluster": "Cluster",
-      "scan": "Run the audit",
       "collectedAt": "Read at {time}",
-      "noCluster": "No Kubernetes cluster to audit: import or deploy one first.",
       "truncated": "Lists cut at 500 entries ({lists}): the checks that read them are incomplete.",
       "score": "Audit score",
       "frameworks": "Frameworks",
@@ -11468,8 +11464,10 @@
           "description": "Without an enforced Pod Security level, nothing stops a privileged pod from being created in the namespace.",
           "remediation": "Label the namespace with pod-security.kubernetes.io/enforce=baseline, or restricted."
         }
-      }
-    }
+      },
+      "group": "Kubernetes clusters"
+    },
+    "proxmoxGroup": "Proxmox VE connections"
   },
   "changes": {
     "title": "Change Tracking",

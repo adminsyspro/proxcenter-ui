@@ -11309,12 +11309,8 @@
       "invalid": "재사용 시간은 0, 1, 5, 15, 30분 중 하나, 동시 게스트 수는 1~10이어야 합니다."
     },
     "kubernetes": {
-      "tab": "Kubernetes",
       "nav": "감사",
-      "selectCluster": "클러스터",
-      "scan": "감사 실행",
       "collectedAt": "{time}에 읽음",
-      "noCluster": "감사할 Kubernetes 클러스터가 없습니다. 먼저 가져오거나 배포하세요.",
       "truncated": "목록이 500개에서 잘렸습니다({lists}). 이를 읽는 검사는 불완전합니다.",
       "score": "감사 점수",
       "frameworks": "프레임워크",
@@ -11455,8 +11451,10 @@
           "description": "Pod Security 수준이 강제되지 않으면 네임스페이스에 특권 파드를 만드는 것을 막을 수 없습니다.",
           "remediation": "네임스페이스에 pod-security.kubernetes.io/enforce=baseline 또는 restricted 레이블을 붙이세요."
         }
-      }
-    }
+      },
+      "group": "Kubernetes 클러스터"
+    },
+    "proxmoxGroup": "Proxmox VE 연결"
   },
   "changes": {
     "title": "변경 추적",

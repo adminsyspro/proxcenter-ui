@@ -11269,12 +11269,8 @@
       "invalid": "Die Dauer muss 0, 1, 5, 15 oder 30 Minuten betragen, parallele Gäste zwischen 1 und 10."
     },
     "kubernetes": {
-      "tab": "Kubernetes",
       "nav": "Audit",
-      "selectCluster": "Cluster",
-      "scan": "Audit starten",
       "collectedAt": "Gelesen um {time}",
-      "noCluster": "Kein Kubernetes-Cluster zu prüfen: zuerst einen importieren oder bereitstellen.",
       "truncated": "Listen bei 500 Einträgen abgeschnitten ({lists}): Die Prüfungen, die sie lesen, sind unvollständig.",
       "score": "Audit-Bewertung",
       "frameworks": "Rahmenwerke",
@@ -11415,8 +11411,10 @@
           "description": "Ohne erzwungenes Pod-Security-Level hindert nichts daran, im Namespace einen privilegierten Pod zu erstellen.",
           "remediation": "Den Namespace mit pod-security.kubernetes.io/enforce=baseline oder restricted versehen."
         }
-      }
-    }
+      },
+      "group": "Kubernetes-Cluster"
+    },
+    "proxmoxGroup": "Proxmox-VE-Verbindungen"
   },
   "changes": {
     "title": "Änderungsverfolgung",

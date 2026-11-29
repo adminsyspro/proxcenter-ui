@@ -81,13 +81,10 @@ const EditScsiControllerDialog = dynamic(() => import('@/components/HardwareModa
 const DetachConfirmDialog = dynamic(() => import('@/components/hardware/DetachConfirmDialog').then(mod => ({ default: mod.DetachConfirmDialog })), { ssr: false })
 const DeleteUnusedDiskDialog = dynamic(() => import('@/components/hardware/DeleteUnusedDiskDialog').then(mod => ({ default: mod.DeleteUnusedDiskDialog })), { ssr: false })
 
-import type { InventorySelection, DetailsPayload, RrdTimeframe, SeriesPoint, Status } from '../types'
-import { formatBps, formatOsType, formatRrdTick, formatRrdTooltipTs, formatUptime, parseMarkdown, markdownSx, parseNodeId, parseVmId, cpuPct, pct, buildSeriesFromRrd, fetchRrd, machineTypeRow, hotplugDevice, guestNameOptionEdit, memoryChipLabel } from '../helpers'
+import { formatBps, formatOsType, formatRrdTick, formatRrdTooltipTs, parseMarkdown, markdownSx, parseVmId, machineTypeRow, hotplugDevice, guestNameOptionEdit, memoryChipLabel } from '../helpers'
 import { useTagColors } from '@/contexts/TagColorContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useToast } from '@/contexts/ToastContext'
-import { AreaPctChart, AreaBpsChart2 } from '../components/RrdCharts'
-import InventorySummary from '../components/InventorySummary'
 import LxcOptionRows from './LxcOptionRows'
 import GuestPoolRow from './GuestPoolRow'
 import { SaveIcon, AddIcon, CloseIcon } from '../components/IconWrappers'
@@ -118,7 +115,6 @@ export default function VmDetailTabs(props: any) {
   const { isAdmin, hasPermission } = useRBAC()
   const canConfig = hasPermission('vm.config')
   const canConfigMedia = hasPermission('vm.config.media')
-  const canConfigNicLink = hasPermission('vm.config.nic.link')
   const canConfigNic = hasPermission('vm.config.nic')
   const canConfigHardware = hasPermission('vm.config.hardware')
   const canConfigBoot = hasPermission('vm.config.boot')
@@ -207,7 +203,6 @@ export default function VmDetailTabs(props: any) {
     })()
     return () => { cancelled = true }
   }, [vmConnId, tenantLoading, isProviderTenant])
-  const chartTooltipStyle = { backgroundColor: theme.palette.background.paper, border: `1px solid ${theme.palette.divider}`, borderRadius: 4, color: theme.palette.text.primary }
   const [hwSections, setHwSections] = useState<Set<string>>(new Set(['cpu', 'memory', 'system', 'disks', 'network', 'other']))
   const toggleHwSection = (section: string) => setHwSections(prev => {
     const next = new Set(prev)
@@ -228,14 +223,12 @@ export default function VmDetailTabs(props: any) {
   const [dragIdx, setDragIdx] = useState<number | null>(null)
 
   const {
-    addCephReplicationDialogOpen,
     availableTargetNodes,
     backToArchives,
     backToBackupsList,
     backups,
     backupsError,
     backupsLoading,
-    backupsPreloaded,
     backupsStats,
     backupsWarnings,
     backupsPbsConfigured,
@@ -245,10 +238,6 @@ export default function VmDetailTabs(props: any) {
     browseArchive,
     canPreview,
     canShowRrd,
-    cephClusters,
-    cephClustersLoading,
-    cephReplicationJobs,
-    cephReplicationSchedule,
     compatibleStorages,
     cpuCores,
     cpuFlags,
@@ -312,7 +301,6 @@ export default function VmDetailTabs(props: any) {
     notesSaving,
     previewFile,
     primaryColor,
-    primaryColorLight,
     removeHaConfig,
     replicationJobs,
     replicationLoading,
@@ -326,12 +314,10 @@ export default function VmDetailTabs(props: any) {
     savingCpu,
     savingMemory,
     selectedBackup,
-    selectedCephCluster,
     selectedPveStorage,
     selectedVmIsCluster,
     selection,
     series,
-    setAddCephReplicationDialogOpen,
     setAddDiskDialogOpen,
     setAddNetworkDialogOpen,
     setAddOtherHardwareDialogOpen,
@@ -344,8 +330,6 @@ export default function VmDetailTabs(props: any) {
     setBackupStorages,
     setBalloon,
     setBalloonEnabled,
-    setCephClusters,
-    setCephReplicationSchedule,
     setCpuCores,
     setCpuFlags,
     setCpuLimit,
@@ -382,13 +366,11 @@ export default function VmDetailTabs(props: any) {
     setReplicationLoaded,
     setSelectedBackup,
     selectedDisk,
-    setSelectedCephCluster,
     setSelectedDisk,
     setSelectedNetwork,
     setSelectedPveStorage,
     setShowCreateSnapshot,
     setTasksLoaded,
-    setTf,
     onRrdRangeChange,
     onRrdWindowSelect,
     rrdWindow,
@@ -402,9 +384,7 @@ export default function VmDetailTabs(props: any) {
     snapshotsError,
     snapshotsLoading,
     snapshotTaskBusy,
-    sourceCephAvailable,
     refreshData,
-    tags,
     tasks,
     tasksError,
     tasksLoading,
@@ -531,14 +511,14 @@ export default function VmDetailTabs(props: any) {
   }, [availableBackupNamespaces, vmBackupNamespaceFilter])
 
   const [diskMenuAnchor, setDiskMenuAnchor] = useState<HTMLElement | null>(null)
-  const [diskMenuTarget, setDiskMenuTarget] = useState<any | null>(null)
+  const [diskMenuTarget, setDiskMenuTarget] = useState<any>(null)
   const [detachConfirmOpen, setDetachConfirmOpen] = useState(false)
-  const [deleteUnusedTarget, setDeleteUnusedTarget] = useState<any | null>(null)
+  const [deleteUnusedTarget, setDeleteUnusedTarget] = useState<any>(null)
 
   const [replicationDialogState, setReplicationDialogState] = useState<ReplicationJobDialogState>(null)
 
   // Replication log dialog
-  const [replicationLogJob, setReplicationLogJob] = useState<any | null>(null)
+  const [replicationLogJob, setReplicationLogJob] = useState<any>(null)
   const [replicationLogOpen, setReplicationLogOpen] = useState(false)
   const [replicationLogData, setReplicationLogData] = useState<string[]>([])
   const [replicationLogLoading, setReplicationLogLoading] = useState(false)
@@ -2111,9 +2091,6 @@ export default function VmDetailTabs(props: any) {
                       // value cell. Defined once here and used by each row below.
                       const pv = data?.optionsInfo?.pendingValues || {}
                       const isPending = (key: string) => pv[key] !== undefined
-                      const pendingRowStyle = (key: string): React.CSSProperties => isPending(key)
-                        ? { borderLeft: '3px solid #ed6c02', backgroundColor: 'rgba(237, 108, 2, 0.06)' }
-                        : {}
                       const pendingChip = (key: string) => isPending(key)
                         ? <MuiTooltip title={t('inventory.pendingRestart')} arrow placement="top"><span style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', display: 'inline-flex', alignItems: 'center', cursor: 'default' }}><i className="ri-error-warning-fill" style={{ fontSize: 14, color: '#ed6c02' }}></i></span></MuiTooltip>
                         : null
@@ -4850,10 +4827,10 @@ return (
                 secondaryAction={
                   <Typography variant="caption" sx={{ fontFamily: 'monospace', opacity: 0.5 }}>
                     {(() => {
-                      if (!dev.id.match(/^(scsi|virtio|ide|sata)/)) return t('inventory.tabs.network').toLowerCase()
+                      if (!/^(scsi|virtio|ide|sata)/.exec(dev.id)) return t('inventory.tabs.network').toLowerCase()
                       const d = data.disksInfo?.find((x: any) => x.id === dev.id)
 
-                      if (dev.id.match(/^ide/) && d?.isCdrom) return d?.isCloudInit ? t('inventory.tabs.cloudInit') : 'CD-ROM'
+                      if (/^ide/.exec(dev.id) && d?.isCdrom) return d?.isCloudInit ? t('inventory.tabs.cloudInit') : 'CD-ROM'
 
                       return t('inventory.disks').toLowerCase()
                     })()}

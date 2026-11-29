@@ -978,7 +978,7 @@ export async function filterVmsByPermission<T extends { id?: string; connId?: st
   const result: T[] = []
   for (const vm of vms) {
     let resourceId: string
-    if (vm.id && vm.id.includes(":")) {
+    if (vm.id?.includes(":")) {
       // Wire format coming from the inventory route is "connId:type:node:vmid"
       // (type and node swapped vs the canonical RBAC form). Reorder before
       // matching so node-scoped grants line up.

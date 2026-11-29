@@ -74,7 +74,7 @@ export default function PbsTrafficControlTab({ pbsId }: PbsTrafficControlTabProp
   const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
   const [forbidden, setForbidden] = useState<{ requiredPriv?: string } | null>(null)
-  const [notSupported, setNotSupported] = useState<boolean>(false)
+  const [, setNotSupported] = useState<boolean>(false)
 
   const fetchRules = useCallback(async () => {
     setLoading(true)

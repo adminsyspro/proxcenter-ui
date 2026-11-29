@@ -34,7 +34,7 @@ export default function CopyRateLimitFields({ value, onChange, shared, disabled,
   onValidityChange?: (valid: boolean) => void
 }>) {
   const t = useTranslations()
-  const [invalid, setInvalid] = useState<Record<string, boolean>>({})
+  const [, setInvalid] = useState<Record<string, boolean>>({})
   const track = (key: string) => (valid: boolean) => {
     setInvalid(prev => {
       const next = { ...prev, [key]: !valid }

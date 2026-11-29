@@ -5,7 +5,6 @@ import { useTranslations } from 'next-intl'
 import { useRBAC } from '@/contexts/RBACContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useNicIdentityPermissions } from '@/hooks/useNicIdentityPermissions'
-import { getOsSvgIcon } from '@/lib/utils/osIcons'
 import { extractCustomCpuModels } from '@/lib/inventory/cpuModels'
 import { vmDiskFormats } from '@/lib/proxmox/storage'
 import { cpuGroupHeaderSx } from './cpuSelectStyles'
@@ -14,14 +13,12 @@ import {
   Alert,
   Box,
   Button,
-  Card,
   Chip,
   CircularProgress,
   Collapse,
   Dialog,
   DialogActions,
   DialogContent,
-  Divider,
   FormControl,
   FormControlLabel,
   FormHelperText,
@@ -242,7 +239,6 @@ function CreateVmDialog({
   // picker, smart auto-placement on the least-loaded node.
   const { currentTenant, loading: tenantLoading, isFullClusterView } = useTenant()
   const { canEditMac, canEditVlan } = useNicIdentityPermissions()
-  const isProviderTenant = !tenantLoading && currentTenant?.id === 'default'
   const hideNodePicker = !tenantLoading && !!currentTenant && !isFullClusterView
 
   // MSP tenant VMID range (null when no enforcement applies)
@@ -258,7 +254,7 @@ function CreateVmDialog({
   const [error, setError] = useState<string | null>(null)
   
   // Données dynamiques
-  const [connections, setConnections] = useState<any[]>([])
+  const [, setConnections] = useState<any[]>([])
   const [nodes, setNodes] = useState<any[]>([])
   const [customCpuModels, setCustomCpuModels] = useState<string[]>([])
   // vDC compute policy (#893) from the cpu-models answer: allowed models
@@ -275,7 +271,7 @@ function CreateVmDialog({
   // vDC tenant (#1171): the vDCs open to blank VMs and the one the VM goes in.
   const [blankVdcs, setBlankVdcs] = useState<any[]>([])
   const [tenantVdcId, setTenantVdcId] = useState('')
-  const [networks, setNetworks] = useState<any[]>([])
+  const [] = useState<any[]>([])
   const [bridges, setBridges] = useState<any[]>([])
   const bridgeOptions = useMemo(() => bridges.map(typedBridgeOption), [bridges])
   const [pools, setPools] = useState<any[]>([])
@@ -965,7 +961,7 @@ return
   useEffect(() => {
     if (pendingClusterSelect && groupedNodes.length > 0) {
       const group = groupedNodes.find(g => g.connId === pendingClusterSelect)
-      if (group && group.isCluster) {
+      if (group?.isCluster) {
         handleNodeChange(`cluster:${pendingClusterSelect}`)
       } else if (group) {
         const nodeName = group.nodes[0]?.node || ''

@@ -58,7 +58,7 @@ type NetworkInterfaceDialogProps = {
   onDelete?: (iface: string) => Promise<void>
   mode: 'create' | 'edit' | 'view'
   /** The interface data when editing/viewing. null for create. */
-  iface: any | null
+  iface: any
   /** Available physical interfaces for bridge_ports/slaves selection */
   allInterfaces?: any[]
 }

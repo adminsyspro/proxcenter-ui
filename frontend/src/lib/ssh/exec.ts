@@ -32,7 +32,7 @@ const ORCHESTRATOR_NOT_REACHED_CODES = new Set([
  * Wraps in single quotes and escapes embedded single quotes.
  */
 export function shellEscape(arg: string): string {
-  return "'" + arg.replaceAll("'", "'\\''") + "'"
+  return "'" + arg.replaceAll("'", String.raw`'\''`) + "'"
 }
 
 export interface SSHResult {

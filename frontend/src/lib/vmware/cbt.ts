@@ -14,7 +14,7 @@ export interface ChangedArea { offset: number; length: number }
  * NOT the disk size. Large disks require multiple calls (see queryAllChangedAreas).
  */
 export function parseChangedDiskAreas(xml: string): { startOffset: number; length: number; extents: ChangedArea[] } {
-  const head = xml.match(/<startOffset>(\d+)<\/startOffset>\s*<length>(\d+)<\/length>/)
+  const head = /<startOffset>(\d+)<\/startOffset>\s*<length>(\d+)<\/length>/.exec(xml)
   const startOffset = head ? Number(head[1]) : 0
   const length = head ? Number(head[2]) : 0
   const extents: ChangedArea[] = []
@@ -66,7 +66,7 @@ async function waitVoidTask(session: SoapSession, taskMor: string, timeoutMs = 1
     const res = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
     if (/<val[^>]*>success<\/val>/.test(res.text)) return
     if (/<val[^>]*>error<\/val>/.test(res.text)) {
-      throw new Error(res.text.match(/<localizedMessage>([^<]*)<\/localizedMessage>/)?.[1] || "Task failed")
+      throw new Error(/<localizedMessage>([^<]*)<\/localizedMessage>/.exec(res.text)?.[1] || "Task failed")
     }
     await new Promise(r => setTimeout(r, 2000))
   }
@@ -80,7 +80,7 @@ async function reconfigCbt(session: SoapSession, vmid: string, enabled: boolean)
   ), session.cookie, session.insecureTLS)
   const fault = faultOf(res.text)
   if (fault) throw new Error(`ReconfigVM (CBT) failed: ${fault}`)
-  const taskMor = res.text.match(/<returnval type="Task">([^<]+)<\/returnval>/)?.[1]
+  const taskMor = /<returnval type="Task">([^<]+)<\/returnval>/.exec(res.text)?.[1]
   if (!taskMor) throw new Error("ReconfigVM_Task returned no task")
   await waitVoidTask(session, taskMor)
 }

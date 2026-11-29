@@ -129,17 +129,17 @@ export async function probeHost(
       ])
 
       if (versionResult.success && versionResult.output?.trim()) {
-        const match = versionResult.output.match(/(?<!\d)(\d+\.\d+\.\d+)/)
+        const match = /(?<!\d)(\d+\.\d+\.\d+)/.exec(versionResult.output)
         if (match) nodeStatus.ovsVersion = match[1]
       }
 
       if (sflowResult.success && sflowResult.output?.includes("targets")) {
         nodeStatus.sflowConfigured = true
-        const targetMatch = sflowResult.output.match(/targets\s*:\s*\["?([^"\]]+)/)
+        const targetMatch = /targets\s*:\s*\["?([^"\]]+)/.exec(sflowResult.output)
         if (targetMatch) nodeStatus.sflowTarget = targetMatch[1]
-        const samplingMatch = sflowResult.output.match(/sampling\s*:\s*(\d+)/)
+        const samplingMatch = /sampling\s*:\s*(\d+)/.exec(sflowResult.output)
         if (samplingMatch) nodeStatus.sflowSampling = Number.parseInt(samplingMatch[1], 10)
-        const pollingMatch = sflowResult.output.match(/polling\s*:\s*(\d+)/)
+        const pollingMatch = /polling\s*:\s*(\d+)/.exec(sflowResult.output)
         if (pollingMatch) nodeStatus.sflowPolling = Number.parseInt(pollingMatch[1], 10)
       }
 

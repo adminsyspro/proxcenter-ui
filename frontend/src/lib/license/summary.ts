@@ -75,7 +75,7 @@ export interface LicenseStatus {
   bound_fingerprint?: string
   // The license granting the edition and, when an import stands in for the
   // primary, why the primary does not (the fields above then describe the import).
-  effective_source?: { kind: 'primary' | 'import' | string; row_id?: string; license_id: string; label?: string; edition?: string; expires_at?: string } | null
+  effective_source?: { kind: 'primary' | 'import' | (string & {}); row_id?: string; license_id: string; label?: string; edition?: string; expires_at?: string } | null
   primary_problem?: { reason: string; license_id?: string; message?: string; expires_at?: string; lease_until?: string; bound_fingerprint?: string } | null
 }
 

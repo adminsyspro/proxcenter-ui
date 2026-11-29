@@ -31,7 +31,6 @@ import {
   TextField,
   Tooltip,
   Typography,
-  alpha,
 } from '@mui/material'
 
 import type { CloudImage } from '@/lib/templates/cloudImages'
@@ -65,7 +64,7 @@ interface DeployWizardProps {
   open: boolean
   onClose: () => void
   image: CloudImage | null
-  prefillBlueprint?: any | null
+  prefillBlueprint?: any
   // When set, the wizard reopens directly at the Progress step attached
   // to an existing deployment (resuming a job that was minimized to the
   // taskbar). Mutually exclusive with the regular new-deploy flow — if
@@ -279,10 +278,10 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
   // install. Pinned MAC = stable IPAM key across reboots / rebuilds.
   const [staticIp, setStaticIp] = useState('')
   const [staticMac, setStaticMac] = useState('')
-  const [staticDns, setStaticDns] = useState<string[]>([])
-  const [staticPrefix, setStaticPrefix] = useState<number | null>(null)
-  const [nextFreeLoading, setNextFreeLoading] = useState(false)
-  const [nextFreeError, setNextFreeError] = useState<string | null>(null)
+  const [, setStaticDns] = useState<string[]>([])
+  const [, setStaticPrefix] = useState<number | null>(null)
+  const [] = useState(false)
+  const [] = useState<string | null>(null)
 
   // Save as blueprint
   const [saveAsBlueprint, setSaveAsBlueprint] = useState(false)

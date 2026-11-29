@@ -9,7 +9,7 @@ const translations = {
 
 function getLocale() {
   if (typeof document === 'undefined') return 'fr'
-  const match = document.cookie.match(/NEXT_LOCALE=(\w+)/)
+  const match = /NEXT_LOCALE=(\w+)/.exec(document.cookie)
   return match?.[1] === 'en' ? 'en' : 'fr'
 }
 

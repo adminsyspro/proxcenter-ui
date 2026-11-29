@@ -44,7 +44,7 @@ async function handler(
       )
     }
 
-    const { target, online, targetstorage, withLocalDisks } = parseResult.data
+    const { target, online, targetstorage } = parseResult.data
 
     const conn = await getConnectionById(id)
 

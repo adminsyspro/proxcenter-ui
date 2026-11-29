@@ -26,7 +26,6 @@ import {
   IconButton,
   InputLabel,
   LinearProgress,
-  List,
   Menu,
   MenuItem,
   Select,
@@ -52,8 +51,8 @@ import ChartContainer from '@/components/ChartContainer'
 import { formatBytes } from '@/utils/format'
 import { useCopyToClipboard } from '@/lib/clipboard'
 import ExpandableChart from '../components/ExpandableChart'
-import NodesTable, { NodeRow, BulkAction } from '@/components/NodesTable'
-import VmsTable, { VmRow, TrendPoint, guestDiskBytes } from '@/components/VmsTable'
+import NodesTable, { NodeRow } from '@/components/NodesTable'
+import VmsTable, { VmRow, guestDiskBytes } from '@/components/VmsTable'
 import { useGuestSelection, GuestSelectionBar } from '@/components/GuestSelection'
 import ClusterFirewallTab from '@/components/ClusterFirewallTab'
 import ClusterSdnTab from '@/components/cluster-sdn/ClusterSdnTab'
@@ -74,13 +73,9 @@ import { isClusterStorageType } from '@/lib/storage/clusterStorageTypes'
 import DetachPbsStorageDialog from '@/components/storage/DetachPbsStorageDialog'
 import RollingUpdateWizard from '@/components/RollingUpdateWizard'
 
-import type { InventorySelection, DetailsPayload, RrdTimeframe, SeriesPoint, Status } from '../types'
-import { formatBps, formatRrdTick, formatRrdTooltipTs, formatUptime, parseMarkdown, markdownSx, parseNodeId, parseVmId, cpuPct, pct, buildSeriesFromRrd, fetchRrd, fetchRrdRange } from '../helpers'
-import { AreaPctChart, AreaBpsChart2 } from '../components/RrdCharts'
-import InventorySummary from '../components/InventorySummary'
-import HaGroupDialog from '../HaGroupDialog'
-import HaRuleDialog from '../HaRuleDialog'
-import EntityTagManager from '../components/EntityTagManager'
+import type { SeriesPoint } from '../types'
+import { formatBps, formatRrdTick, formatRrdTooltipTs, parseMarkdown, markdownSx, cpuPct, pct, buildSeriesFromRrd, fetchRrd, fetchRrdRange } from '../helpers'
+import { AreaPctChart } from '../components/RrdCharts'
 import CephTopology from '../components/CephTopology'
 import { AddIcon } from '../components/IconWrappers'
 import NumericTextField from '@/components/ui/NumericTextField'
@@ -272,7 +267,7 @@ export default function ClusterTabs(props: any) {
   const [addHaGroup, setAddHaGroup] = useState('')
   const [addHaComment, setAddHaComment] = useState('')
   const [addHaSaving, setAddHaSaving] = useState(false)
-  const [clusterTags, setClusterTags] = useState<string[]>([])
+  const [, setClusterTags] = useState<string[]>([])
   const [clusterTagsLoaded, setClusterTagsLoaded] = useState<string | null>(null)
   const [attachPbsOpen, setAttachPbsOpen] = useState(false)
   const [detachPbsTarget, setDetachPbsTarget] = useState<{ connId: string; connName?: string | null; storage: string } | null>(null)
@@ -280,7 +275,6 @@ export default function ClusterTabs(props: any) {
   const [editStorage, setEditStorage] = useState<string | null>(null)
   const [removeStorage, setRemoveStorage] = useState<string | null>(null)
   const theme = useTheme()
-  const chartTooltipStyle = { backgroundColor: theme.palette.background.paper, border: `1px solid ${theme.palette.divider}`, borderRadius: 4, color: theme.palette.text.primary }
   const toast = useToast()
 
   const {
@@ -328,7 +322,6 @@ export default function ClusterTabs(props: any) {
     joinClusterInfo,
     joinClusterPassword,
     joinInfoDialogOpen,
-    loading,
     localVmsDialogNode,
     localVmsDialogOpen,
     migratingVmIds,
@@ -337,7 +330,6 @@ export default function ClusterTabs(props: any) {
     nodeLocalVms,
     nodeUpdates,
     onSelect,
-    primaryColor,
     rollingUpdateAvailable,
     rollingUpdateWizardOpen,
     selection,
@@ -507,32 +499,6 @@ export default function ClusterTabs(props: any) {
     }
   }, [mutateRecs, toast, t])
 
-  const handleExecuteAll = useCallback(async () => {
-    setExecutingAll(true)
-    const recsToExecute = [...clusterRecs]
-    let success = 0
-    let errors = 0
-    for (const rec of recsToExecute) {
-      try {
-        const res = await fetch(`/api/v1/orchestrator/drs/recommendations/${rec.id}/execute`, { method: 'POST' })
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}))
-          throw new Error(data.error || 'Action failed')
-        }
-        setExecutedRecIds(prev => new Set(prev).add(rec.id))
-        success++
-      } catch {
-        errors++
-      }
-    }
-    if (errors === 0) {
-      toast.success(t('inventory.drsExecAllSuccess', { count: success }))
-    } else {
-      toast.warning(t('inventory.drsExecAllPartial', { success, errors }))
-    }
-    setTimeout(() => mutateRecs(), 2000)
-    setExecutingAll(false)
-  }, [clusterRecs, mutateRecs, toast, t])
 
   const connId = selection?.type === 'cluster' ? selection.id : ''
 
@@ -1107,7 +1073,6 @@ export default function ClusterTabs(props: any) {
                                 
                                 // Compter les CPU totaux depuis nodesData
                                 const nodes = (data.nodesData as any[]) || []
-                                const totalCpuCores = nodes.length > 0 ? nodes.length * 8 : 0 // Approximation, ou utiliser les vraies valeurs si disponibles
                                 
                                 return (
                                   <>

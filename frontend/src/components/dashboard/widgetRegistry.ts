@@ -517,7 +517,7 @@ export function getWidgetsByCategory(category: string | undefined, opts: WidgetV
     // button, not browsed by category in the picker.
     if (w.isSection) return false
     if (w.requiresInfraScope && !hasInfraScope) return false
-    if (hiddenWidgets && hiddenWidgets.has && hiddenWidgets.has(w.type)) return false
+    if (hiddenWidgets?.has && hiddenWidgets.has(w.type)) return false
 
     return true
   })
@@ -529,7 +529,7 @@ export function isWidgetVisibleForScope(type: string, opts: WidgetVisibilityOpti
 
   if (!w) return false
   if (w.requiresInfraScope && !hasInfraScope) return false
-  if (hiddenWidgets && hiddenWidgets.has && hiddenWidgets.has(type)) return false
+  if (hiddenWidgets?.has && hiddenWidgets.has(type)) return false
 
   return true
 }

@@ -158,7 +158,7 @@ function NodeRow({ node, depth, folded, ctx, onToggle, onOsd }: {
 export default function CrushTab({ conn, live, inventory, url, ratios, osdFlags }: CockpitTabProps) {
   const t = useTranslations('cephCockpit')
   const inv = inventory.inventory
-  const { crush, loading, error } = useCephCrush(conn, url.tab === 'crush')
+  const { crush, error } = useCephCrush(conn, url.tab === 'crush')
   const osds = inv?.osds.list ?? EMPTY
   const [deviceClass, setDeviceClass] = useState('')
   const [pick, setPick] = useState<Set<string> | null>(null)

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 
-import { Box, Card, CardContent, CircularProgress, Skeleton, Typography, IconButton, Tooltip } from '@mui/material'
+import { Box, Card, CardContent, Skeleton, Typography, IconButton, Tooltip } from '@mui/material'
 import { useSearchParams } from 'next/navigation'
 
 import { useTranslations } from 'next-intl'
@@ -54,12 +54,11 @@ export default function InventoryPage() {
   const t = useTranslations()
   const { setPageInfo } = usePageTitle()
   const searchParams = useSearchParams()
-  const [loading, setLoading] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
+  const [loading] = useState(false)
+  const [err] = useState<string | null>(null)
 
   // Connections via shared SWR (dedup with other consumers)
-  const { data: connectionsData, isLoading: connectionsLoading, error: connectionsError } = usePVEConnections()
-  const connections: Connection[] = connectionsData?.data ?? []
+  const { data: connectionsData, error: connectionsError } = usePVEConnections()
 
   // Favorites via shared SWR (dedup with InventoryTree/useFavorites)
   const { data: favoritesData, mutate: mutateFavorites } = useSWRFetch('/api/v1/favorites', { revalidateOnFocus: false })

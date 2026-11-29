@@ -133,7 +133,6 @@ function NetworkKpi({
   /** Optional sub-line shown under the count (e.g. "of 5"). */
   hint?: string
 }) {
-  const theme = useTheme()
   const hasRatio = typeof total === 'number' && total > 0
   const pct = hasRatio ? Math.min(100, Math.round((count / (total as number)) * 100)) : 0
   const size = 92
@@ -278,7 +277,6 @@ export default function NetworkDashboard({ connectionIds, connectionNames, hosts
   // Provider tenant (and MSP) keeps the legacy bridge-centric dashboard;
   // non-provider vDC tenants get the VNet/IPAM-focused KPIs and skip the
   // bridges table entirely. Detection key matches useRBACScopeProfile.
-  const isProviderTenant = currentTenant?.id === 'default' || !currentTenant
   const [loading, setLoading] = useState(false)
   const [networkData, setNetworkData] = useState<VmNetData[]>([])
   const [hostBridges, setHostBridges] = useState<HostBridgeItem[]>([])

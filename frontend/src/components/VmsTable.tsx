@@ -24,14 +24,11 @@ import { GuestBandwidthCell, GuestIoPressureCell, GuestLatencyCell } from '@/com
 
 import { createPortal } from 'react-dom'
 import {
-  Avatar,
   Box,
-  Button,
   Chip,
   CircularProgress,
   Checkbox,
   Divider,
-  FormControlLabel,
   IconButton,
   LinearProgress,
   ListItemIcon,
@@ -97,7 +94,7 @@ export function guestDiskBytes(row: { diskTotal?: number; maxdisk?: number }): n
 }
 
 const secondsToUptime = (s: any) => {
-  if (typeof s === 'string' && s.match(/^\d+[dhdms]/)) return s
+  if (typeof s === 'string' && /^\d+[dhdms]/.exec(s)) return s
 
   const sec = Number(s || 0)
 
@@ -746,22 +743,6 @@ return migratingVmIds.has(`${connId}:${vmid}`)
   }, [contextMenu, effectiveOnMigrate, handleCloseContextMenu])
   
   // Calculer le pageSize selon la hauteur - remplir l'écran
-  const calculatedPageSize = useMemo(() => {
-    // Estimer la hauteur d'une ligne
-    const rowHeight = isCompact ? 36 : 52
-    const headerHeight = 56
-    const footerHeight = 56
-    const toggleHeight = showDensityToggle ? 44 : 0
-    
-    // Hauteur disponible estimée (viewport - éléments fixes)
-    const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 900
-    const availableHeight = viewportHeight - 180 - headerHeight - footerHeight - toggleHeight
-    
-    const rows = Math.floor(availableHeight / rowHeight)
-
-    
-return Math.max(10, Math.min(rows, 50))
-  }, [isCompact, showDensityToggle])
   
   // État local pour les trends
   const [trendsData, setTrendsData] = useState<Record<string, TrendPoint[]>>({})

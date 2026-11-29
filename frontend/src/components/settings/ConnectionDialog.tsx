@@ -619,7 +619,7 @@ export default function ConnectionDialog({
     // http:// (XO often runs on HTTP). A pool master reached over XAPI only
     // answers on https, so that mode is prefixed and normalized to https.
     const xapiTarget = isXcpng && finalForm.subType === 'xapi'
-    if (isExternalHypervisor && finalForm.baseUrl && !finalForm.baseUrl.match(/^https?:\/\//)) {
+    if (isExternalHypervisor && finalForm.baseUrl && !/^https?:\/\//.exec(finalForm.baseUrl)) {
       finalForm.baseUrl = isXcpng && !xapiTarget ? `http://${finalForm.baseUrl}` : `https://${finalForm.baseUrl}`
     }
     if (xapiTarget && finalForm.baseUrl) {
@@ -630,7 +630,7 @@ export default function ConnectionDialog({
       finalForm.baseUrl = finalForm.baseUrl.replace(/^https?:\/\//, '')
     }
     // Nutanix: auto-append :9440 if no port specified
-    if (isNutanix && finalForm.baseUrl && !finalForm.baseUrl.replace(/^https?:\/\//, '').match(/:\d+/)) {
+    if (isNutanix && finalForm.baseUrl && !/:\d+/.exec(finalForm.baseUrl.replace(/^https?:\/\//, ''))) {
       try {
         const url = new URL(finalForm.baseUrl)
         url.port = '9440'
@@ -648,7 +648,7 @@ export default function ConnectionDialog({
         finalForm.baseUrl = url.toString().replace(/\/$/, '')
       }
     } catch {
-      if (finalForm.baseUrl && !finalForm.baseUrl.match(/:\d+/) && !isExternalHypervisor) {
+      if (finalForm.baseUrl && !/:\d+/.exec(finalForm.baseUrl) && !isExternalHypervisor) {
         finalForm.baseUrl = finalForm.baseUrl.replace(/\/$/, '') + ':' + defaultPort
       }
     }

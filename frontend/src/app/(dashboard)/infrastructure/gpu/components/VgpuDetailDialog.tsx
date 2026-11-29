@@ -126,7 +126,7 @@ export default function VgpuDetailDialog({
           <Stat
             testId='gpu-vgpu-detail-memory'
             label={t('tiles.memory')}
-            value={v && v.fbTotal ? `${Math.round((v.fbUsed / v.fbTotal) * 100)} %` : '-'}
+            value={v?.fbTotal ? `${Math.round((v.fbUsed / v.fbTotal) * 100)} %` : '-'}
             sub={v ? t('vgpu.memoryUsed', { used: gib(v.fbUsed), total: gib(v.fbTotal) }) : undefined}
           />
           <Stat testId='gpu-vgpu-detail-util' label={t('tiles.util')} value={v ? `${Math.round(v.util)} %` : '-'} sub={t('load.threshold', { value: thresholds.util_pct })} />

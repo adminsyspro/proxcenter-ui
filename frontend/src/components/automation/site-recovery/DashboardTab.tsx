@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import {
-  Alert, Box, Button, Card, CardContent, Chip,
+  Box, Button, Card, CardContent, Chip,
   Skeleton, Stack, TablePagination, Tooltip, Typography, alpha, useTheme
 } from '@mui/material'
 
@@ -918,7 +918,6 @@ interface DashboardTabProps {
 
 export default function DashboardTab({ health, loading, jobs, connections, vmNamesByConn, onSyncJob }: DashboardTabProps) {
   const t = useTranslations()
-  const theme = useTheme()
 
   const kpis = useMemo(() => health?.kpis || {
     protected_vms: 0, unprotected_vms: 0, avg_rpo_seconds: 0,

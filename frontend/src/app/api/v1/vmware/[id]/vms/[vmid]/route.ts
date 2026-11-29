@@ -114,8 +114,8 @@ export async function GET(
 
       // Storage usage
       const storageXml = extractProp(xml, 'storage.perDatastoreUsage')
-      const committedMatch = storageXml.match(/<committed>(\d+)<\/committed>/)
-      const uncommittedMatch = storageXml.match(/<uncommitted>(\d+)<\/uncommitted>/)
+      const committedMatch = /<committed>(\d+)<\/committed>/.exec(storageXml)
+      const uncommittedMatch = /<uncommitted>(\d+)<\/uncommitted>/.exec(storageXml)
       const committed = committedMatch ? Number.parseInt(committedMatch[1], 10) : 0
       const uncommitted = uncommittedMatch ? Number.parseInt(uncommittedMatch[1], 10) : 0
 

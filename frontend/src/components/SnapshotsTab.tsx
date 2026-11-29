@@ -53,7 +53,6 @@ type SortDir = 'asc' | 'desc'
 
 export default function SnapshotsTab({ connectionId, node }: SnapshotsTabProps) {
   const t = useTranslations('snapshotsTab')
-  const theme = useTheme()
   const toast = useToast()
   const [snapshots, setSnapshots] = useState<SnapshotEntry[]>([])
   const [loading, setLoading] = useState(true)

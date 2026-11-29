@@ -18,22 +18,14 @@ import {
   Button,
   Card,
   CardContent,
-  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControl,
-  FormControlLabel,
   IconButton,
-  InputLabel,
   LinearProgress,
-  List,
-  Menu,
-  MenuItem,
-  Select,
   Stack,
   Tab,
   Table,
@@ -54,7 +46,7 @@ import ChartContainer from '@/components/ChartContainer'
 
 import { formatBytes } from '@/utils/format'
 import { useCopyToClipboard } from '@/lib/clipboard'
-import VmsTable, { VmRow, TrendPoint } from '@/components/VmsTable'
+import VmsTable, { VmRow } from '@/components/VmsTable'
 import { useGuestSelection, GuestSelectionBar } from '@/components/GuestSelection'
 import BackupJobsPanel from '../BackupJobsPanel'
 import CveTab from '@/components/CveTab'
@@ -77,12 +69,8 @@ import MetricServerTab from '@/components/MetricServerTab'
 import NotificationsTab from '@/components/NotificationsTab'
 import NetworkInterfaceDialog from '@/components/network/NetworkInterfaceDialog'
 
-import type { InventorySelection, DetailsPayload, RrdTimeframe, SeriesPoint, Status } from '../types'
 import GpuInventoryPanel, { GPU_TAB_VALUE } from '@/components/gpu/GpuInventoryPanel'
-import { formatBps, formatRrdTick, formatRrdTooltipTs, formatUptime, parseMarkdown, markdownSx, parseNodeId, parseVmId, cpuPct, pct, buildSeriesFromRrd, fetchRrd } from '../helpers'
-import { AreaPctChart, AreaBpsChart2 } from '../components/RrdCharts'
-import InventorySummary from '../components/InventorySummary'
-import EntityTagManager from '../components/EntityTagManager'
+import { formatBps, formatRrdTick, formatRrdTooltipTs, parseMarkdown, markdownSx, parseNodeId, pct } from '../helpers'
 import { flattenVdevs } from '@/lib/disks/zfsTree'
 import { summarizeScan } from '@/lib/disks/normalize'
 import SmartDetail from '@/components/hardware/SmartDetail'
@@ -182,7 +170,6 @@ export default function NodeTabs(props: any) {
   const theme = useTheme()
   const { branding } = useBranding()
   const { isAdmin, hasPermission } = useRBAC()
-  const chartTooltipStyle = { backgroundColor: theme.palette.background.paper, border: `1px solid ${theme.palette.divider}`, borderRadius: 4, color: theme.palette.text.primary }
   const systemReportCopy = useCopyToClipboard()
 
   const {
@@ -208,7 +195,6 @@ export default function NodeTabs(props: any) {
     hostsFormData,
     loadClusterConfig,
     loadVmTrendsBatch,
-    loading,
     migratingVmIds,
     nodeCephData,
     nodeCephLoading,
@@ -236,9 +222,6 @@ export default function NodeTabs(props: any) {
     nodeSystemSubTab,
     nodeTab,
     onSelect,
-    pools,
-    primaryColor,
-    primaryColorLight,
     removeSubscriptionDialogOpen,
     removeSubscriptionLoading,
     replicationDeleting,
@@ -297,7 +280,6 @@ export default function NodeTabs(props: any) {
     setSystemReportDialogOpen,
     setSystemReportLoading,
     setSystemSaving,
-    setTf,
     onRrdRangeChange,
     onRrdWindowSelect,
     rrdWindow,
@@ -318,7 +300,6 @@ export default function NodeTabs(props: any) {
     nodeUpdates,
     setNodeUpdates,
     nodeLocalVms,
-    setNodeLocalVms,
     rollingUpdateAvailable,
     rollingUpdateWizardOpen,
     setRollingUpdateWizardOpen,
@@ -470,13 +451,6 @@ export default function NodeTabs(props: any) {
   // Node tags via shared SWR (dedup with InventoryDetails)
   const { data: hostsData } = useHostsByConnection(nodeConnId || null)
 
-  const nodeTags = useMemo(() => {
-    if (!nodeNodeName || !hostsData?.data?.hosts) return []
-    const hosts = hostsData.data.hosts
-    const host = hosts.find((h: any) => h.node === nodeNodeName)
-    const tags = host?.managedHost?.tags || host?.tags
-    return tags ? String(tags).split(';').filter(Boolean) : []
-  }, [hostsData, nodeNodeName])
 
   // #666: node status lookup for the VmsTable node column pastille (full
   // view), reusing the `hosts` prop InventoryDetails already passes down.

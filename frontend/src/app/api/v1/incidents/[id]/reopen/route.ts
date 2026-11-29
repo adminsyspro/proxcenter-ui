@@ -1,6 +1,5 @@
 // POST /api/v1/incidents/[id]/reopen   reopen a closed incident
 
-import { NextResponse } from 'next/server'
 
 import { withAudit } from '@/lib/audit/withAudit'
 import { incidentViewResponse } from '@/lib/incidents/alertVisibility'

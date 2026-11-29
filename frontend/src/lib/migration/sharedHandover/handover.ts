@@ -82,7 +82,7 @@ const FW_PRESENT = 'PXC_FW_PRESENT'
 const FW_ABSENT = 'PXC_FW_ABSENT'
 
 function q(arg: string): string {
-  return "'" + arg.replaceAll("'", "'\\''") + "'"
+  return "'" + arg.replaceAll("'", String.raw`'\''`) + "'"
 }
 
 export function guestConfPath(node: string, type: GuestType, vmid: string): string {

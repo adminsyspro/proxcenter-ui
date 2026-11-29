@@ -11,7 +11,6 @@ import {
   DialogActions,
   Button,
   FormControl,
-  InputLabel,
   Select,
   MenuItem,
   FormControlLabel,
@@ -29,7 +28,7 @@ import {
 
 import { formatBytes } from '@/utils/format'
 import AppDialogTitle from '@/components/ui/AppDialogTitle'
-import { type NodeInfo, type StorageInfo, calculateNodeScore, getRecommendedNode, formatMemory } from './utils'
+import { type NodeInfo, type StorageInfo, getRecommendedNode } from './utils'
 
 type LocalDiskInfo = {
   id: string
@@ -109,7 +108,7 @@ export function MigrateVmDialog({ open, onClose, onMigrate, connId, currentNode,
   // CPU Compatibility states
   const [nodesCpuInfo, setNodesCpuInfo] = useState<Record<string, NodeCpuInfo>>({})
   const [vmCpuType, setVmCpuType] = useState<string>('') // Type CPU configuré dans la VM
-  const [cpuInfoLoading, setCpuInfoLoading] = useState(false)
+  const [, setCpuInfoLoading] = useState(false)
 
   // Calculer les stockages actuels uniques
   const currentStorageNames = useMemo(() => {
@@ -217,7 +216,7 @@ return
           if (diskPatterns.test(key) && typeof value === 'string') {
             // Format: "CephStoragePool:vm-111-disk-0,size=750G" ou "local-lvm:vm-111-disk-0,size=32G"
             const diskStr = value as string
-            const storageMatch = diskStr.match(/^([^:]+):/)
+            const storageMatch = /^([^:]+):/.exec(diskStr)
 
             if (storageMatch) {
               const storageName = storageMatch[1]
@@ -226,7 +225,7 @@ return
               const sizeGB = pveDriveSize(diskStr) / GIB
 
               // Extraire le format
-              const formatMatch = diskStr.match(/\.(qcow2|raw|vmdk)/)
+              const formatMatch = /\.(qcow2|raw|vmdk)/.exec(diskStr)
 
               // A storage is local if it's not in the shared set
               const isLocal = !sharedStorages.has(storageName)
@@ -459,11 +458,6 @@ return content.includes('images') || content.includes('rootdir')
     setSelectedStorage('__current__')
   }, [open, connId, selectedNode])
 
-  const formatCpu = (cpu?: number): string => {
-    if (cpu === undefined) return '\u2014'
-
-return `${(cpu * 100).toFixed(0)}%`
-  }
 
   const getMemoryPercent = (node: NodeInfo): number => {
     if (!node.maxmem || !node.mem) return 0

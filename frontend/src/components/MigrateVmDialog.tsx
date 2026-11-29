@@ -29,7 +29,6 @@ import {
   List,
   ListItem,
   ListItemText,
-  LinearProgress,
   Box,
   Typography,
   Stack,
@@ -42,7 +41,6 @@ import {
   Chip,
   InputAdornment,
   Collapse,
-  IconButton,
   useTheme,
 } from '@mui/material'
 
@@ -472,9 +470,9 @@ export function MigrateVmDialog({
   const [selectedStorage, setSelectedStorage] = useState<string>('__current__')
   
   // CPU Compatibility states
-  const [nodesCpuInfo, setNodesCpuInfo] = useState<Record<string, NodeCpuInfo>>({})
-  const [vmCpuType, setVmCpuType] = useState<string>('')
-  const [cpuInfoLoading, setCpuInfoLoading] = useState(false)
+  const [] = useState<Record<string, NodeCpuInfo>>({})
+  const [, setVmCpuType] = useState<string>('')
+  const [] = useState(false)
   
   // ========== CROSS-CLUSTER MIGRATION STATES ==========
   const [sourceSSHEnabled, setSourceSSHEnabled] = useState<boolean | null>(null)
@@ -510,7 +508,7 @@ export function MigrateVmDialog({
   const [isHaManaged, setIsHaManaged] = useState(false)
   const [haState, setHaState] = useState<string>('')
   const [haGroup, setHaGroup] = useState<string>('')
-  const [haLoading, setHaLoading] = useState(false)
+  const [, setHaLoading] = useState(false)
   const [haRules, setHaRules] = useState<HaRule[]>([])
   const [haStatusEntries, setHaStatusEntries] = useState<HaStatusEntry[]>([])
 
@@ -705,13 +703,13 @@ export function MigrateVmDialog({
           // A CD-ROM drive (ISO or empty) holds no guest disk: never offer to move it.
           if (diskPatterns.test(key) && typeof value === 'string' && !/(^|,)media=cdrom(,|$)/.test(value)) {
             const diskStr = value as string
-            const storageMatch = diskStr.match(/^([^:]+):/)
+            const storageMatch = /^([^:]+):/.exec(diskStr)
 
             if (storageMatch) {
               const storageName = storageMatch[1]
               const sizeGB = pveDriveSize(diskStr) / GIB
 
-              const formatMatch = diskStr.match(/\.(qcow2|raw|vmdk)/)
+              const formatMatch = /\.(qcow2|raw|vmdk)/.exec(diskStr)
               const isLocal = !sharedStorages.has(storageName)
 
               foundDisks.push({
@@ -1036,11 +1034,6 @@ export function MigrateVmDialog({
     return cpuFree * 0.4 + memFree * 0.6
   }
   
-  const formatMemory = (bytes?: number): string => {
-    if (!bytes) return '—'
-    const gb = bytes / 1024 / 1024 / 1024
-    return `${gb.toFixed(1)} GB`
-  }
   
   const formatCpu = (cpu?: number): string => {
     if (cpu === undefined) return '—'
@@ -1288,7 +1281,6 @@ export function MigrateVmDialog({
   const snapshotBlockers = snapshotCheck && snapshotCheck.key === snapshotCheckKey
     ? (vmType === 'qemu' && isVmRunning ? snapshotCheck.live : snapshotCheck.offline)
     : []
-  const selectedRemoteConnInfo = remoteConnections.find(c => c.id === selectedRemoteConn)
 
 
 

@@ -59,7 +59,7 @@ export async function ensureSubToken(
       conn,
       `/access/users/${user}/token/${tokenId}`,
     )
-    if (existing && existing.tokenid) return { tokenId: full, secret: null }
+    if (existing?.tokenid) return { tokenId: full, secret: null }
   } catch {
     // fall through — create below
   }

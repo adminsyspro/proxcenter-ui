@@ -12,9 +12,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControl,
   FormControlLabel,
-  InputLabel,
   List,
   ListItem,
   MenuItem,
@@ -28,7 +26,6 @@ import {
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 
-import NumericTextField from '@/components/ui/NumericTextField'
 import CephNooutOption from '@/components/ceph/CephNooutOption'
 import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import { useToast } from '@/contexts/ToastContext'
@@ -55,7 +52,7 @@ export interface HostDrainPlanGuest {
   vmid: number
   name: string
   type: string
-  status: 'pending' | 'skipped' | string
+  status: 'pending' | 'skipped' | (string & {})
   mode: string
   running: boolean
   ha: boolean
@@ -331,7 +328,6 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
   const isDark = theme.palette.mode === 'dark'
   const dotBorder = theme.palette.background.paper
   // A target the dialog was given as online shows green; anything else unknown.
-  const nodeStatus = (n: string) => (otherNodes.includes(n) ? 'online' : undefined)
 
   const [evacuate, setEvacuate] = useState(true)
   // The plan as the operator edited it: VMID -> chosen target or KEEP_ON_NODE.

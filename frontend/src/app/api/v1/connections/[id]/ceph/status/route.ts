@@ -62,7 +62,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> |
       if (fsmap?.filesystems) {
         for (const fs of fsmap.filesystems) {
           if (fs.mdsmap?.info) {
-            for (const [key, mds] of Object.entries(fs.mdsmap.info as Record<string, any>)) {
+            for (const [, mds] of Object.entries(fs.mdsmap.info as Record<string, any>)) {
               if (!mdsServers.find(m => m.name === mds.name)) {
                 mdsServers.push({
                   name: mds.name,
@@ -75,7 +75,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> |
           }
           // Aussi vérifier dans standby_count_wanted et up:standby
           if (fs.mdsmap?.up) {
-            for (const [key, gid] of Object.entries(fs.mdsmap.up as Record<string, any>)) {
+            for (const [] of Object.entries(fs.mdsmap.up as Record<string, any>)) {
               // up contient des références aux MDS actifs
             }
           }

@@ -32,7 +32,6 @@ import {
   Tab,
   Tabs,
   TextField,
-  Tooltip,
   Typography,
   Alert,
   useTheme,
@@ -333,7 +332,6 @@ export default function VmConfigEditor({
   vmName,
   onSaved,
 }: VmConfigEditorProps) {
-  const theme = useTheme()
   const t = useTranslations()
   const nicPermissions = useNicIdentityPermissions()
   const { canEditMac, canEditVlan } = nicPermissions
@@ -354,12 +352,12 @@ export default function VmConfigEditor({
   const [networks, setNetworks] = useState<NetworkInfo[]>([])
   
   // Available options
-  const [cpuTypes, setCpuTypes] = useState<string[]>(['host', 'kvm64', 'qemu64', 'max'])
-  const [machineTypes, setMachineTypes] = useState<string[]>(['pc', 'q35'])
+  const [] = useState<string[]>(['host', 'kvm64', 'qemu64', 'max'])
+  const [] = useState<string[]>(['pc', 'q35'])
   
   // Max resources (from node)
-  const [maxCores, setMaxCores] = useState(128)
-  const [maxMemory, setMaxMemory] = useState(512 * 1024) // 512 GB
+  const [maxCores] = useState(128)
+  const [maxMemory] = useState(512 * 1024) // 512 GB
   
   /* ------------------------------------------------------------------ */
   /* Fetch config                                                        */

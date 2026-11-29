@@ -497,7 +497,7 @@ const DISK_FORMAT_SUFFIXES = new Set(['raw', 'qcow2', 'vmdk', 'subvol'])
  */
 export function parseDiskFormat(diskStr: string | undefined | null): string {
   const value = String(diskStr ?? '')
-  const explicit = value.match(/(?:^|,)format=(\w+)/)
+  const explicit = /(?:^|,)format=(\w+)/.exec(value)
 
   if (explicit) return explicit[1]
 
@@ -1261,7 +1261,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let vmsData: DetailsPayload['vmsData'] = []
 
-    if (resourcesR && resourcesR.ok) {
+    if (resourcesR?.ok) {
       try {
         const resources = asArray<any>(safeJson(await resourcesR.json()))
 
@@ -1296,7 +1296,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let statusData: any = null
 
-    if (statusR && statusR.ok) {
+    if (statusR?.ok) {
       try {
         statusData = safeJson<any>(await statusR.json())
       } catch {}
@@ -1304,7 +1304,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let versionData: any = null
 
-    if (versionR && versionR.ok) {
+    if (versionR?.ok) {
       try {
         versionData = safeJson<any>(await versionR.json())
       } catch {}
@@ -1312,7 +1312,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let subscriptionData: any = null
 
-    if (subscriptionR && subscriptionR.ok) {
+    if (subscriptionR?.ok) {
       try {
         const subResponse = await subscriptionR.json()
         subscriptionData = subResponse?.data || null
@@ -1321,7 +1321,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let updatesData: any[] = []
 
-    if (updatesR && updatesR.ok) {
+    if (updatesR?.ok) {
       try {
         const updResponse = await updatesR.json()
         updatesData = updResponse?.data || []
@@ -1330,7 +1330,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let maintenanceValue: string | undefined
 
-    if (maintenanceR && maintenanceR.ok) {
+    if (maintenanceR?.ok) {
       try {
         const maintData = await maintenanceR.json()
         maintenanceValue = maintData?.data?.maintenance || undefined
@@ -1363,7 +1363,7 @@ export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal
 
     let pveVersion = pveVersionRaw
 
-    if (pveVersionRaw && pveVersionRaw.includes('/')) {
+    if (pveVersionRaw?.includes('/')) {
       const parts = pveVersionRaw.split('/')
 
       pveVersion = parts[1] || pveVersionRaw
@@ -1535,7 +1535,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     let name = g.name || `VM ${vmid}`
     let description = ''
 
-    if (configR && configR.ok) {
+    if (configR?.ok) {
       try {
         const configData = await configR.json()
         const config = configData?.data || configData
@@ -1605,7 +1605,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
         }
 
         Object.keys(config).forEach(key => {
-          if (key.match(/^(scsi|ide|sata|virtio)\d+$/) || key === 'rootfs' || key.match(/^mp\d+$/)) {
+          if (/^(scsi|ide|sata|virtio)\d+$/.exec(key) || key === 'rootfs' || /^mp\d+$/.exec(key)) {
             const diskStr = config[key]
 
             const parts = String(diskStr).split(',')
@@ -1618,7 +1618,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
             // real `vm-<vmid>-cloudinit` volume, so it is not a CD-ROM at all and
             // must not be offered the ISO editor (issue #735 recette).
             const isCloudInit = /vm-\d+-cloudinit(\.\w+)?$/.test(parts[0])
-            const isMountpoint = key === 'rootfs' || key.match(/^mp\d+$/)
+            const isMountpoint = key === 'rootfs' || /^mp\d+$/.exec(key)
             const mountpointMatch = isMountpoint ? diskStr.match(/mp=([^,]+)/) : null
 
             disksInfo.push({
@@ -1650,7 +1650,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
         })
 
         Object.keys(config).forEach(key => {
-          if (key.match(/^net\d+$/)) {
+          if (/^net\d+$/.exec(key)) {
             const netInfoItem = parseGuestNic(key, config[key])
 
             networkInfo.push(netInfoItem)
@@ -1659,7 +1659,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
 
         // Parse unused disks (unused0, unused1, ...)
         Object.keys(config).forEach(key => {
-          if (key.match(/^unused\d+$/)) {
+          if (/^unused\d+$/.exec(key)) {
             disksInfo.push({
               id: key,
               storage: String(config[key]).split(':')[0] || 'unknown',
@@ -1676,7 +1676,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
           const val = String(config[key])
           if (/^efidisk\d+$/.test(key)) {
             const storagePart = val.split(',')[0].split(':')
-            const sizeMatch = val.match(/(?:^|,)size=(\d+(?:\.\d+)?[KMGT]?)/i)
+            const sizeMatch = /(?:^|,)size=(\d+(?:\.\d+)?[KMGT]?)/i.exec(val)
             disksInfo.push({
               id: key,
               storage: storagePart[0] || 'unknown',
@@ -1688,7 +1688,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
             })
           } else if (/^tpmstate\d+$/.test(key)) {
             const storagePart = val.split(',')[0].split(':')
-            const versionMatch = val.match(/version=v(\d+\.\d+)/)
+            const versionMatch = /version=v(\d+\.\d+)/.exec(val)
             disksInfo.push({
               id: key,
               storage: storagePart[0] || 'unknown',
@@ -1726,8 +1726,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
               rawValue: val,
             })
           } else if (/^audio\d+$/.test(key)) {
-            const deviceMatch = val.match(/device=([^,]+)/)
-            const driverMatch = val.match(/driver=([^,]+)/)
+            const deviceMatch = /device=([^,]+)/.exec(val)
             otherHardwareInfo.push({
               id: key,
               type: 'audio',
@@ -1883,21 +1882,21 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     let statusData: any = null
     let datastoresData: any[] = []
 
-    if (connR && connR.ok) {
+    if (connR?.ok) {
       try {
         const json = await connR.json()
         connName = json?.name || json?.data?.name || pbsId
       } catch {}
     }
 
-    if (statusR && statusR.ok) {
+    if (statusR?.ok) {
       try {
         const json = await statusR.json()
         statusData = json?.data || json
       } catch {}
     }
 
-    if (datastoresR && datastoresR.ok) {
+    if (datastoresR?.ok) {
       try {
         const json = await datastoresR.json()
         datastoresData = json?.data || []
@@ -1972,14 +1971,14 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     let datastoreData: any = null
     let backupsData: any = null
 
-    if (connR && connR.ok) {
+    if (connR?.ok) {
       try {
         const json = await connR.json()
         connName = json?.name || json?.data?.name || pbsId
       } catch {}
     }
 
-    if (datastoresR && datastoresR.ok) {
+    if (datastoresR?.ok) {
       try {
         const json = await datastoresR.json()
         const datastores = json?.data || []
@@ -1987,7 +1986,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
       } catch {}
     }
 
-    if (backupsR && backupsR.ok) {
+    if (backupsR?.ok) {
       try {
         const json = await backupsR.json()
         backupsData = json?.data || null

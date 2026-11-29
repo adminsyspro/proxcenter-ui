@@ -70,7 +70,7 @@ async function handlePost(
       host = url.hostname
       pvePort = url.port ? Number.parseInt(url.port) : 8006
     } catch {
-      const match = conn.baseUrl.match(/https?:\/\/([^:/]+)(?::(\d+))?/)
+      const match = /https?:\/\/([^:/]+)(?::(\d+))?/.exec(conn.baseUrl)
       if (match) {
         host = match[1]
         pvePort = match[2] ? Number.parseInt(match[2]) : 8006

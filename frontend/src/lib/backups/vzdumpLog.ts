@@ -155,41 +155,41 @@ function add(a: number | null, b: number | null): number | null {
 function readMetrics(d: Draft, t: string): void {
   const s = d.section
 
-  const name = t.match(RE_NAME)
+  const name = RE_NAME.exec(t)
   if (name && s.name === null) s.name = name[1].trim()
 
-  const pbsArchive = t.match(RE_PBS_ARCHIVE)
+  const pbsArchive = RE_PBS_ARCHIVE.exec(t)
   if (pbsArchive) s.archive = pbsArchive[1]
 
-  const localArchive = t.match(RE_LOCAL_ARCHIVE)
+  const localArchive = RE_LOCAL_ARCHIVE.exec(t)
   if (localArchive) s.archive = localArchive[1]
 
-  const namespace = t.match(RE_NAMESPACE)
+  const namespace = RE_NAMESPACE.exec(t)
   if (namespace) s.namespace = namespace[1] || null
 
-  const transferred = t.match(RE_TRANSFERRED)
+  const transferred = RE_TRANSFERRED.exec(t)
   if (transferred) s.transferredBytes = parseSize(transferred[1], transferred[2])
 
-  const pxar = t.match(RE_PXAR)
+  const pxar = RE_PXAR.exec(t)
   if (pxar) d.pxarTotal = add(d.pxarTotal, parseSize(pxar[1], pxar[2]))
 
-  const reused = t.match(RE_REUSED)
+  const reused = RE_REUSED.exec(t)
   if (reused) {
     s.reusedBytes = add(s.reusedBytes, parseSize(reused[1], reused[2]))
     d.reusedLines++
     d.reusedPercentLine = Number(reused[3])
   }
 
-  const zero = t.match(RE_ZERO)
+  const zero = RE_ZERO.exec(t)
   if (zero) s.zeroBytes = parseSize(zero[1], zero[2])
 
-  const archiveSize = t.match(RE_ARCHIVE_SIZE)
+  const archiveSize = RE_ARCHIVE_SIZE.exec(t)
   if (archiveSize) s.archiveSizeBytes = parseSize(archiveSize[1], archiveSize[2])
 
-  const totalWritten = t.match(RE_TOTAL_WRITTEN)
+  const totalWritten = RE_TOTAL_WRITTEN.exec(t)
   if (totalWritten) s.transferredBytes = Number(totalWritten[1])
 
-  const startedAt = t.match(RE_STARTED_AT)
+  const startedAt = RE_STARTED_AT.exec(t)
   if (startedAt) d.naiveStart = naiveEpoch(startedAt[1])
 
   if (RE_DATA_WRITTEN.test(t)) d.dataWritten = true
@@ -269,7 +269,7 @@ interface ParseCursor {
 
 /** A guest's first log line ("Starting Backup of VM …"); true when this line was one. */
 function tryStart(cursor: ParseCursor, line: TaskLogLine, t: string): boolean {
-  const m = t.match(RE_START)
+  const m = RE_START.exec(t)
   if (!m) return false
 
   cursor.current = newDraft(Number(m[1]), m[2] as 'qemu' | 'lxc')
@@ -281,7 +281,7 @@ function tryStart(cursor: ParseCursor, line: TaskLogLine, t: string): boolean {
 
 /** A guest's failure line; true when this line was one. */
 function tryFail(cursor: ParseCursor, line: TaskLogLine, t: string): boolean {
-  const m = t.match(RE_FAIL)
+  const m = RE_FAIL.exec(t)
   if (!m) return false
 
   const vmid = Number(m[1])
@@ -300,7 +300,7 @@ function tryFail(cursor: ParseCursor, line: TaskLogLine, t: string): boolean {
 
 /** The current guest's finish line; true when this line was one. */
 function tryFinish(cursor: ParseCursor, line: TaskLogLine, t: string): boolean {
-  const m = t.match(RE_FINISH)
+  const m = RE_FINISH.exec(t)
   if (!m || !cursor.current || cursor.current.section.vmid !== Number(m[1])) return false
 
   cursor.current.section.lines.push(line)
@@ -314,7 +314,7 @@ function tryFinish(cursor: ParseCursor, line: TaskLogLine, t: string): boolean {
 
 /** The last-closed guest's end time, printed after its finish/fail line; true when this line was one. */
 function tryEndedAt(cursor: ParseCursor, line: TaskLogLine, t: string): boolean {
-  const m = t.match(RE_ENDED_AT)
+  const m = RE_ENDED_AT.exec(t)
   if (!m || cursor.current || !cursor.last) return false
 
   cursor.last.section.lines.push(line)
@@ -326,9 +326,9 @@ function tryEndedAt(cursor: ParseCursor, line: TaskLogLine, t: string): boolean 
 /** A line outside any guest section: task-level output. */
 function readJobLine(cursor: ParseCursor, line: TaskLogLine, t: string): void {
   cursor.jobLines.push(line)
-  const err = t.match(RE_TASK_ERROR)
+  const err = RE_TASK_ERROR.exec(t)
   if (err) cursor.taskError = err[1].trim()
-  const warn = t.match(RE_TASK_WARNINGS)
+  const warn = RE_TASK_WARNINGS.exec(t)
   if (warn) cursor.taskWarnings = Number(warn[1])
 }
 

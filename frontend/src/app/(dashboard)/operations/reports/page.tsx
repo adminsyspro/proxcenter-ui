@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 
@@ -75,7 +75,7 @@ interface Schedule {
 export default function ReportsPage() {
   const t = useTranslations()
   const { setPageInfo } = usePageTitle()
-  const { hasFeature, isLicensed, isEnterprise } = useLicense()
+  const { isEnterprise } = useLicense()
   const { hasPermission } = useRBAC()
   const [mounted, setMounted] = useState(false)
   const [selectedTab, setSelectedTab] = useState<ReportsTab>('generate')

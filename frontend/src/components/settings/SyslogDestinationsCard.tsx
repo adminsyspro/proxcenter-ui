@@ -300,7 +300,6 @@ type DialogProps = {
 
 function DestinationDialog({ initial, saving, onCancel, onSave, categoryLabel }: DialogProps) {
   const t = useTranslations('settings.syslog')
-  const tc = useTranslations('common')
   const [form, setForm] = useState<SyslogDestination>(initial)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<TestResult | null>(null)

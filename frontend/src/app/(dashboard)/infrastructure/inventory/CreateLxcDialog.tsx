@@ -64,7 +64,6 @@ function CreateLxcDialog({
   // Tenants other than the provider get the cloud abstraction: no node
   // picker, smart auto-placement on the least-loaded node.
   const { currentTenant, loading: tenantLoading, isFullClusterView } = useTenant()
-  const isProviderTenant = !tenantLoading && currentTenant?.id === 'default'
   const hideNodePicker = !tenantLoading && !!currentTenant && !isFullClusterView
 
   // MSP tenant VMID range (null when no enforcement applies)
@@ -79,7 +78,7 @@ function CreateLxcDialog({
   const [error, setError] = useState<string | null>(null)
 
   // Données dynamiques
-  const [connections, setConnections] = useState<any[]>([])
+  const [, setConnections] = useState<any[]>([])
   const [nodes, setNodes] = useState<any[]>([])
   const [storages, setStorages] = useState<any[]>([])
   const [templates, setTemplates] = useState<any[]>([])
@@ -467,7 +466,7 @@ return
   useEffect(() => {
     if (pendingClusterSelect && groupedNodes.length > 0) {
       const group = groupedNodes.find(g => g.connId === pendingClusterSelect)
-      if (group && group.isCluster) {
+      if (group?.isCluster) {
         handleNodeChange(`cluster:${pendingClusterSelect}`)
       } else if (group) {
         const nodeName = group.nodes[0]?.node || ''

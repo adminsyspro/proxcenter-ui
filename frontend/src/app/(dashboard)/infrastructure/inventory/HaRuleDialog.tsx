@@ -8,7 +8,6 @@ import {
   Alert,
   Box,
   Button,
-  Checkbox,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -36,7 +35,7 @@ const SaveIcon = (props: any) => <i className="ri-save-line" style={{ fontSize: 
 type HaRuleDialogProps = {
   open: boolean
   onClose: () => void
-  rule: any | null // null = creation, sinon = edition
+  rule: any // null = creation, sinon = edition
   ruleType: 'node-affinity' | 'resource-affinity'
   connId: string
   availableNodes: any[] // node objects with { node, status, ... }

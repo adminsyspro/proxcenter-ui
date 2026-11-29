@@ -109,7 +109,7 @@ export function authorizedKeysDeployCommand(user: string, pubKey: string, locati
  */
 export function authorizedKeysRevokeCommand(user: string, keyMaterial: string, marker = "REVOKED"): string {
   // Basic regular expression specials, with `/` for the sed delimiter.
-  const pattern = keyMaterial.replaceAll(/[\\/&.^$*[\]]/g, "\\$&")
+  const pattern = keyMaterial.replaceAll(/[\\/&.^$*[\]]/g, String.raw`\$&`)
   return `sed -i ${q(`/${pattern}/d`)} ${q(`/etc/ssh/keys-${user}/authorized_keys`)} ~/.ssh/authorized_keys 2>/dev/null; echo ${q(marker)}`
 }
 
@@ -306,5 +306,5 @@ export function qemuOptionValue(value: string): string {
  */
 export function curlConfigQuoted(value: string): string {
   if (/[\0-\x1f\x7f]/.test(value)) throw new Error("curl config value contains a control character")
-  return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
+  return `"${value.replaceAll("\\", "\\\\").replaceAll('"', String.raw`\"`)}"`
 }

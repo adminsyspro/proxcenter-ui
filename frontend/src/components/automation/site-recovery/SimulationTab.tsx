@@ -799,7 +799,7 @@ export default function SimulationTab({ connections, isEnterprise }: SimulationT
     for (const rule of cephData.data.crushRules) {
       // Find the chooseleaf step to determine failure domain
       const chooseleaf = rule.steps.find(s => s.op === 'chooseleaf_firstn' || s.op === 'chooseleaf_indep')
-      if (chooseleaf && chooseleaf.type) {
+      if (chooseleaf?.type) {
         map.set(rule.id, chooseleaf.type)
       } else {
         map.set(rule.id, 'host')

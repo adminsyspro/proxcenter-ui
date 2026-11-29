@@ -165,9 +165,9 @@ export default function HaDeployWizard({
   const [deployError, setDeployError] = useState('')
   const [deployDone, setDeployDone] = useState(false)
   const [logExpanded, setLogExpanded] = useState(true)
-  const [sseReconnecting, setSseReconnecting] = useState(false)
+  const [, setSseReconnecting] = useState(false)
   const [conversionPhase, setConversionPhase] = useState(false)
-  const [vipPolling, setVipPolling] = useState(false)
+  const [, setVipPolling] = useState(false)
   const [conversionElapsed, setConversionElapsed] = useState(0)
 
   const eventSourceRef = useRef<EventSource | null>(null)

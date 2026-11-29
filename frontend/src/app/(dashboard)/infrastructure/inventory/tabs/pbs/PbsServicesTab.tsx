@@ -6,7 +6,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -28,13 +27,12 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import PbsStatusChip from './PbsStatusChip'
 
 type PbsService = {
   service: string
   name?: string
-  state: 'running' | 'stopped' | 'dead' | 'unknown' | string
-  'unit-state'?: 'enabled' | 'disabled' | 'static' | 'masked' | string
+  state: 'running' | 'stopped' | 'dead' | 'unknown' | (string & {})
+  'unit-state'?: 'enabled' | 'disabled' | 'static' | 'masked' | (string & {})
   desc?: string
 }
 
@@ -295,7 +293,6 @@ export default function PbsServicesTab({ pbsId }: PbsServicesTabProps) {
                   const state = String(svc.state || 'unknown')
                   const unitState = String(svc['unit-state'] || '')
                   const desc = svc.desc || ''
-                  const isRunning = state === 'running'
 
                   return (
                     <TableRow key={name} hover>

@@ -29,7 +29,6 @@ import {
 } from './icons'
 
 export default function OverprovisioningCard({ data, loading }: { data: OverprovisioningData | null; loading?: boolean }) {
-  const theme = useTheme()
   const t = useTranslations()
   const [activeTab, setActiveTab] = useState(0)
 

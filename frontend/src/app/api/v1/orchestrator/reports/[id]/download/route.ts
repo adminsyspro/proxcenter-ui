@@ -1,7 +1,7 @@
 // src/app/api/v1/orchestrator/reports/[id]/download/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
-import { orchestratorFetch, orchestratorSegment, OrchestratorPathError } from '@/lib/orchestrator'
+import { orchestratorSegment, OrchestratorPathError } from '@/lib/orchestrator'
 import { DEFAULT_TENANT_ID, getCurrentTenantId } from '@/lib/tenant'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 

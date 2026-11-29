@@ -29,8 +29,8 @@ export function buildThumbprintCmd(host: string, port = 443): string {
   if (!isValidCopyAddress(h)) throw new Error(`Invalid VMware address: ${JSON.stringify(host)}`)
   const target = h.includes(":") ? `[${h}]:${port}` : `${h}:${port}`
   return `out=$(echo | timeout ${THUMBPRINT_TIMEOUT_SEC} openssl s_client -connect ${shellEscape(target)} 2>&1); rc=$?; `
-    + `printf '%s\\n' "$out" | openssl x509 -fingerprint -sha1 -noout 2>/dev/null || { echo "s_client-exit=$rc"; `
-    + `printf '%s\\n' "$out" | grep -iE 'error|errno|refused|unreachable|no route|lookup|not known|name resolution|no peer certificate' | head -n 5; }`
+    + String.raw`printf '%s\n' "$out" | openssl x509 -fingerprint -sha1 -noout 2>/dev/null || { echo "s_client-exit=$rc"; `
+    + String.raw`printf '%s\n' "$out" | grep -iE 'error|errno|refused|unreachable|no route|lookup|not known|name resolution|no peer certificate' | head -n 5; }`
 }
 
 /** Why no certificate came back, from the s_client exit code and messages. */

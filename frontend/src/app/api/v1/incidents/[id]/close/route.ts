@@ -1,6 +1,5 @@
 // POST /api/v1/incidents/[id]/close   close the incident once its alerts are resolved (the post-mortem is signed by the session)
 
-import { NextResponse } from 'next/server'
 
 import { withAudit } from '@/lib/audit/withAudit'
 import { incidentViewResponse } from '@/lib/incidents/alertVisibility'

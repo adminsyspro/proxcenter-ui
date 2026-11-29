@@ -130,7 +130,6 @@ function StoragePoolsWidget() {
     >
       {storages.slice(0, 8).map((storage, idx) => {
         const usagePct = storage.total ? Math.round((storage.used / storage.total) * 100) : 0
-        const color = usagePct > 90 ? '#f44336' : usagePct > 75 ? '#ff9800' : '#4caf50'
 
         return (
           <Box

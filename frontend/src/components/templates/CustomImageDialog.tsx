@@ -32,7 +32,7 @@ import { useTenant } from '@/contexts/TenantContext'
 interface CustomImageDialogProps {
   open: boolean
   onClose: (saved?: boolean) => void
-  editData?: any | null
+  editData?: any
 }
 
 export default function CustomImageDialog({ open, onClose, editData }: CustomImageDialogProps) {
@@ -184,7 +184,7 @@ export default function CustomImageDialog({ open, onClose, editData }: CustomIma
     (sourceType === 'url'
       ? downloadUrl.trim()
       : [source, ...extraLocations].every(loc => loc.volumeId.trim() && loc.connectionId && loc.node)) &&
-    defaultDiskSize.match(/^\d+G$/)
+    /^\d+G$/.exec(defaultDiskSize)
 
   return (
     <Dialog open={open} onClose={() => onClose()} maxWidth="md" fullWidth>

@@ -97,7 +97,7 @@ import { verifyDiskIntegrity } from "./integrity"
 import { startJobHeartbeat } from "./job-heartbeat"
 import { pveSetVmConfig, destroyPveVm } from "./pve-vm-config"
 import { audit } from "@/lib/audit"
-import { runMigrationPipeline } from "./pipeline"
+import { cancelMigrationJob, runMigrationPipeline } from "./pipeline"
 
 type ColdConfig = Parameters<typeof runMigrationPipeline>[1]
 
@@ -338,6 +338,21 @@ describe("runMigrationPipeline ESXi host key", () => {
     const commands = sshCommands()
     expect(commands.some(c => c.includes("-esxi.secret") || c.includes("sshfs -o") || c.includes("sshpass -e ssh"))).toBe(false)
     expect(vi.mocked(executeSSH).mock.calls.some(c => (c[4] as any)?.stdin === "esxipw")).toBe(false)
+  })
+})
+
+describe("runMigrationPipeline cancel", () => {
+  it("a job cancelled while its disk copy runs ends cancelled, not failed (roadmap#217)", { timeout: 20000 }, async () => {
+    const jobId = "cold-cancel"
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => {
+      // The cancel arrives once the first background transfer is launched.
+      if (String(a[2]).startsWith("nohup bash ")) cancelMigrationJob(jobId)
+      return (sshRouter as any)(...a)
+    }) as any)
+
+    await runPipelineToEnd(jobId, makeConfig())
+
+    expect(prisma.row.status).toBe("cancelled")
   })
 })
 

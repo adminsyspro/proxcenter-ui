@@ -210,6 +210,36 @@ export function backgroundBashCommand(inner: string): string {
 }
 
 /**
+ * Detach `inner` like backgroundBashCommand, in a process group of its own, and
+ * print the pid that leads it (roadmap#217). The printed pid used to be only
+ * the bash wrapper's: killing it left the program it ran (virt-v2v, with its
+ * nbdkit, nbdcopy and appliance) running, attached to init. `exec setsid`
+ * keeps that same pid, which is not a group leader in the non-interactive
+ * launching shell, so setsid does not fork; stopProcessGroupCommand then
+ * reaches every process under it. Keeps the `nohup bash` prefix the
+ * orchestrator SSH allowlist accepts.
+ */
+export function detachedProcessGroupCommand(inner: string): string {
+  return backgroundBashCommand(`exec setsid bash -c ${q(inner)}`)
+}
+
+/**
+ * Stop the process group a detachedProcessGroupCommand launch printed: SIGTERM
+ * to the whole group (virt-v2v removes its own temporary files on it), up to
+ * `graceSec` for it to end, then SIGKILL. Prints STOPPED or KILLED. POSIX sh:
+ * a sudo connection runs it under `sudo sh -c`. Starts with `kill ` for the
+ * orchestrator SSH allowlist.
+ */
+export function stopProcessGroupCommand(pgid: string, graceSec = 15): string {
+  // `kill -0` and `kill -1` would signal the caller's own group or every process.
+  if (!/^[1-9]\d{0,9}$/.test(pgid) || pgid === "1") throw new Error(`Not a single process group id: ${JSON.stringify(pgid)}`)
+  if (!Number.isInteger(graceSec) || graceSec < 1) throw new Error(`Invalid grace period: ${graceSec}`)
+  const g = `-${pgid}`
+  return `kill -TERM ${g} 2>/dev/null; i=0; while kill -0 ${g} 2>/dev/null && [ $i -lt ${graceSec * 2} ]; do sleep 0.5; i=$((i+1)); done; `
+    + `if kill -0 ${g} 2>/dev/null; then kill -KILL ${g} 2>/dev/null; echo KILLED; else echo STOPPED; fi`
+}
+
+/**
  * A value for a QEMU option string (`-drive file=...,format=...`): QEMU reads
  * `,,` as one literal comma, so a comma in a path cannot start another option.
  */

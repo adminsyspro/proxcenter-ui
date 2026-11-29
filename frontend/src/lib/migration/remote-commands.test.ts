@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { shellEscape } from "@/lib/ssh/exec"
 import {
   authorizedKeysDeployCommand, authorizedKeysRevokeCommand, backgroundBashCommand, curlConfigQuoted, ddCopyScript,
-  ddReadCommand, esxiKeyLoginProbeCommand, esxiSshCommand, fileExistsCommand, fileSizeCommand, listDirCommand,
+  ddReadCommand, detachedProcessGroupCommand, stopProcessGroupCommand, esxiKeyLoginProbeCommand, esxiSshCommand, fileExistsCommand, fileSizeCommand, listDirCommand,
   parseBackgroundPid, qemuImgConvertScript, qemuImgInfoCommand, qemuImgSshProbeCommand, qemuNbdServeCommand,
   qemuOptionValue, readlinkCommand, sshfsMountCommand, sshpassEsxiCommand, esxiPasswordStdin, vmfsPath, vmkfstoolsCloneCommand,
   vmkfstoolsDeleteCommand, writeScriptCommand,
@@ -259,5 +259,80 @@ describe("non-shell escapes", () => {
     expect(curlConfigQuoted('/tmp/x"\noutput = "/root/.ssh/authorized_keys'.replace("\n", ""))).toBe('"/tmp/x\\"output = \\"/root/.ssh/authorized_keys"')
     expect(curlConfigQuoted("C:\\x")).toBe('"C:\\\\x"')
     expect(() => curlConfigQuoted("a\nurl = \"evil\"")).toThrow(/control character/)
+  })
+})
+
+/**
+ * roadmap#217: virt-v2v runs detached in a process group of its own, so a
+ * cancel reaches virt-v2v and every nbdkit, nbdcopy and appliance under it,
+ * not only the bash wrapper whose pid the launch printed.
+ */
+describe("detached process group (roadmap#217)", () => {
+  const sh = (command: string, shell: "bash" | "sh" = "bash") => execFileSync(shell, ["-c", command], { encoding: "utf8", env: ENV }).trim()
+  /** Pids still in process group `pgid` (none once it is gone). */
+  const groupMembers = (pgid: string) => sh(`ps -o pid= -g ${pgid} || true`).split("\n").map(l => l.trim()).filter(Boolean)
+  const waitUntil = (cond: () => boolean) => {
+    for (let i = 0; i < 50 && !cond(); i++) sh("sleep 0.1")
+    return cond()
+  }
+
+  it("detachedProcessGroupCommand prints a pid that leads its own group, the command's children included", () => {
+    const marker = join(dir, "started")
+    const pid = parseBackgroundPid(sh(detachedProcessGroupCommand(`sleep 30 & touch ${shellEscape(marker)}; wait`)))
+    expect(pid).not.toBeNull()
+    try {
+      expect(waitUntil(() => existsSync(marker))).toBe(true)
+      expect(sh(`ps -o pgid= -p ${pid}`)).toBe(pid)
+      // bash and its sleep child, both in the group the printed pid leads
+      expect(groupMembers(pid!).length).toBe(2)
+    } finally {
+      sh(stopProcessGroupCommand(pid!, 1))
+    }
+  })
+
+  it("detachedProcessGroupCommand still hands the inner command to bash as one argument", () => {
+    const inner = `curl -K ${shellEscape(join(dir, hostileDs))} && echo done`
+    const cmd = detachedProcessGroupCommand(inner)
+    // The orchestrator allowlist matches on the `nohup bash` prefix.
+    expect(cmd.startsWith("nohup bash -c ")).toBe(true)
+    // Outer level: nohup gets `bash -c <script>`; inner level: that script hands
+    // `inner` to setsid's bash as a single argument.
+    const [outer] = argvOf(["nohup"], cmd.replace(/ > \/dev\/null 2>&1 & echo \$!$/, ""))
+    expect(outer.slice(0, 2)).toEqual(["bash", "-c"])
+    expect(outer[2].startsWith("exec setsid bash -c ")).toBe(true)
+    const [argv] = argvOf(["setsid"], outer[2].replace(/^exec /, ""))
+    expect(argv).toEqual(["bash", "-c", inner])
+    noCanary()
+  })
+
+  for (const shell of ["bash", "sh"] as const) {
+    it(`stopProcessGroupCommand stops the whole group with SIGTERM (${shell})`, () => {
+      const pid = parseBackgroundPid(sh(detachedProcessGroupCommand("sleep 30 & sleep 30 & wait")))!
+      expect(waitUntil(() => groupMembers(pid).length === 3)).toBe(true)
+      expect(sh(stopProcessGroupCommand(pid, 5), shell)).toBe("STOPPED")
+      expect(waitUntil(() => groupMembers(pid).length === 0)).toBe(true)
+    })
+
+    it(`stopProcessGroupCommand ends with SIGKILL when the group ignores SIGTERM (${shell})`, () => {
+      const pid = parseBackgroundPid(sh(detachedProcessGroupCommand("trap '' TERM; sleep 30 & wait; sleep 30")))!
+      expect(waitUntil(() => groupMembers(pid).length === 2)).toBe(true)
+      expect(sh(stopProcessGroupCommand(pid, 1), shell)).toBe("KILLED")
+      expect(waitUntil(() => groupMembers(pid).length === 0)).toBe(true)
+    })
+  }
+
+  it("stopProcessGroupCommand answers STOPPED for a group that already ended", () => {
+    const pid = parseBackgroundPid(sh(detachedProcessGroupCommand("true")))!
+    expect(waitUntil(() => groupMembers(pid).length === 0)).toBe(true)
+    expect(sh(stopProcessGroupCommand(pid, 1))).toBe("STOPPED")
+  })
+
+  it("stopProcessGroupCommand starts with `kill ` (orchestrator allowlist) and refuses what is not a single process group", () => {
+    expect(stopProcessGroupCommand("4242").startsWith("kill ")).toBe(true)
+    // -0 is the caller's own group and -1 every process it may signal.
+    for (const bad of ["0", "1", "", "-5", "12 34", "4242; reboot", "01"]) {
+      expect(() => stopProcessGroupCommand(bad)).toThrow(/process group/)
+    }
+    expect(() => stopProcessGroupCommand("4242", 0)).toThrow(/grace/)
   })
 })

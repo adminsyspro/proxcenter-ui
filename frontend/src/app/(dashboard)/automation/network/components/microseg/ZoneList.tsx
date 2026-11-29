@@ -24,6 +24,7 @@ import { zoneDriftSignals } from './zonePanelModel'
 import { isEgressReady, pendingOutboundOf, zoneMembers, type PolicyGuest, type ZoneMember } from './zoneModel'
 import { uncoveredSeriesOf, type UncoveredSeries } from './useZoneUncovered'
 import { MicrosegActionsSlot, SlotActions, WriteTip, useMicrosegWrite } from './microsegAccess'
+import { useMembership } from './useMembership'
 
 type Props = Pick<ZoneRowProps, 'onEdit' | 'onDelete' | 'onSetState' | 'onSetEgress' | 'onAssign' | 'onRemoveMember' | 'removeBusy' | 'onAddFlow' | 'onEditFlow' | 'onDeleteFlow'>
   & Pick<ZoneCardProps, 'onOpenDrifts' | 'membersNote'> & {
@@ -112,10 +113,12 @@ export default function ZoneList({ connectionId, zones, flows, tagPrefix, guests
   const egressReady = (zone: MicrosegZone) =>
     zoneEgress(zone) === 'observe' && !!outbound && outbound.length < SUGGESTIONS_LIMIT && isEgressReady(zone, pendingOutboundOf(outbound, zone.id), readyAfterHours, now)
 
+  const guestClusters = useMemo(() => [...new Set(guests.map(g => g.connectionId))], [guests])
+  const membership = useMembership(guestClusters)
   const items: Item[] = useMemo(() => [
-    ...zones.map(zone => ({ zone, removed: false, members: zoneMembers(zone, tagPrefix, guests, pendingMembers, zones) })),
+    ...zones.map(zone => ({ zone, removed: false, members: zoneMembers(zone, tagPrefix, guests, pendingMembers, zones, membership) })),
     ...(diff?.removedZones ?? []).map(zone => ({ zone, removed: true, members: [] })),
-  ], [zones, tagPrefix, guests, pendingMembers, diff])
+  ], [zones, tagPrefix, guests, pendingMembers, diff, membership])
   const paged = usePaged(items)
   const zonesById = useMemo(() => new Map([...(diff?.removedZones ?? []), ...zones].map(z => [z.id, z])), [zones, diff])
   const columns = cardColumns(size?.width)

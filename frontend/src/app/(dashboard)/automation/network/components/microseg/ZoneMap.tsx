@@ -33,6 +33,7 @@ import { pairEndOf } from './pairModel'
 import { buildMatrix, matrixEdge, type MatrixEnd } from './matrixModel'
 import type { MicrosegSubTabProps } from './microsegTabTypes'
 import { useGroupGuests, withUnreachable } from './useGroupGuests'
+import { useMembership } from './useMembership'
 import { useZoneEdits } from './useZoneEdits'
 import ZoneCanvas from './ZoneCanvas'
 import ZoneConstellation from './ZoneConstellation'
@@ -116,6 +117,8 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
   )
   const hiddenClusters = groupIds.length - readIds.length
   const { guests, status: guestsStatus, errors: readErrors } = useGroupGuests(readIds)
+  // Where the orchestrator places each guest (its rules or its tag), per cluster read.
+  const membership = useMembership(readIds)
   // The statuses the banner reads, from its cache (no request of their own): a cluster it says unreachable that lists
   // no guest is one whose guests are missing.
   const { byCluster: statuses } = useMergedClusters(shared ? readIds : [], useCachedMicrosegStatus)
@@ -162,8 +165,8 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
   const { zones, flows, exceptions, pending_members: pendingMembers } = policy
   const tagPrefix = policy.policy.tag_prefix
   const membersByZone = useMemo(
-    () => new Map(zones.map(z => [z.id, zoneMembers(z, tagPrefix, guests, pendingMembers, zones)])),
-    [zones, tagPrefix, guests, pendingMembers],
+    () => new Map(zones.map(z => [z.id, zoneMembers(z, tagPrefix, guests, pendingMembers, zones, membership)])),
+    [zones, tagPrefix, guests, pendingMembers, membership],
   )
   const membersKnown = guestsStatus === 'ready'
   const zonesById = useMemo(() => new Map(zones.map(z => [z.id, z])), [zones])

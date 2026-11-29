@@ -1,5 +1,5 @@
 import { clusterGuestId, pendingByGuest } from '@/lib/microseg/pendingChanges'
-import type { GuestRef, MicrosegFlow, MicrosegSuggestion, MicrosegZone, PendingMember } from '@/lib/microseg/types'
+import type { GuestMembership, GuestRef, MicrosegFlow, MicrosegSuggestion, MicrosegZone, PendingMember } from '@/lib/microseg/types'
 
 /** A guest of the connection, as /api/v1/vms?connId= lists it. */
 const guestNames = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
@@ -39,6 +39,46 @@ export type ZoneMember = {
   pending: boolean
   /** Tagged with the zone, and a pending member says the next apply removes it or moves it elsewhere. */
   change?: MemberChange
+  /** Where the orchestrator placed the guest: "tag" or the ID of the assignment rule. Absent when it was not read. */
+  origin?: string
+}
+
+/**
+ * Where each guest sits as the orchestrator places it, by `clusterGuestId`. A cluster whose answer is not `computed`
+ * (an older orchestrator, no pass yet) is absent from `computedClusters`: its guests fall back to their tags. Without
+ * `computedClusters`, `computed` holds for every cluster.
+ */
+export type MembershipView = {
+  byGuest: ReadonlyMap<string, GuestMembership>
+  computed: boolean
+  computedClusters?: ReadonlySet<string>
+}
+
+type ZoneTagged = { connectionId?: string; type: string; vmid: number; tags: readonly string[] }
+
+/** The orchestrator's entry for a guest, or undefined when its cluster has no computed answer (tags then decide). */
+function placementOf(guest: Pick<ZoneTagged, 'connectionId' | 'type' | 'vmid'>, membership: MembershipView | null | undefined): GuestMembership | null | undefined {
+  if (!membership?.computed || !guest.connectionId) return undefined
+  if (membership.computedClusters && !membership.computedClusters.has(guest.connectionId)) return undefined
+  return membership.byGuest.get(clusterGuestId(guest.connectionId, guest.type, guest.vmid)) ?? null
+}
+
+/**
+ * The zone a guest is in: the one the orchestrator placed it in (its rules or its tag), nothing when it is excluded,
+ * deferred or in none; the zone named by its `<tag_prefix><zone name>` tag only for a cluster whose membership is not
+ * computed. An empty string is no zone.
+ */
+export function zoneIdOf(
+  guest: ZoneTagged,
+  membership: MembershipView | null | undefined,
+  tagPrefix: string,
+  zones: readonly Pick<MicrosegZone, 'id' | 'name'>[],
+): string {
+  const placed = placementOf(guest, membership)
+  if (placed !== undefined) return placed?.state === 'placed' ? placed.zone_id : ''
+  // PVE lowercases tags: the prefix and the zone names are compared the same way.
+  const zoneByTag = new Map(zones.map(z => [`${tagPrefix}${z.name}`.toLowerCase(), z.id]))
+  return guest.tags.map(tag => zoneByTag.get(tag.toLowerCase())).find(Boolean) ?? ''
 }
 
 /**
@@ -61,11 +101,18 @@ export function memberChange(zoneId: string, queued: PendingMember | undefined, 
   return target ? { kind: 'move', zoneName: target.name } : undefined
 }
 
+const originOf = (g: PolicyGuest, membership: MembershipView | null | undefined): { origin?: string } => {
+  const origin = placementOf(g, membership)?.origin
+  return origin ? { origin } : {}
+}
+
 /**
  * Members of a zone: the guests that carry the tag `<tag_prefix><zone name>`
  * (with the change a pending member queues for them), plus the pending members
  * queued for the zone that are not tagged yet. A pending member matches a guest
- * on its cluster, type and VMID (`guestId`).
+ * on its cluster, type and VMID (`guestId`). With the orchestrator's `membership`, a guest is a member of the zone it
+ * placed it in (by tag or by a rule, `origin` says which), whatever its tags; a cluster without a computed membership
+ * is counted by tags.
  */
 export function zoneMembers(
   zone: MicrosegZone,
@@ -73,19 +120,24 @@ export function zoneMembers(
   guests: PolicyGuest[],
   pending: PendingMember[],
   zones: MicrosegZone[] = [],
+  membership?: MembershipView | null,
 ): ZoneMember[] {
   // PVE lowercases tags; the prefix and the zone name are compared the same way.
   const tag = `${tagPrefix}${zone.name}`.toLowerCase()
   const queuedByGuest = pendingByGuest(pending)
   const zonesById = new Map(zones.map(z => [z.id, z]))
   const tagged: ZoneMember[] = guests
-    .filter(g => g.tags.some(candidate => candidate.toLowerCase() === tag))
+    .filter(g => {
+      const placed = placementOf(g, membership)
+      return placed === undefined ? g.tags.some(candidate => candidate.toLowerCase() === tag) : placed?.state === 'placed' && placed.zone_id === zone.id
+    })
     .map(g => ({
       connectionId: g.connectionId,
       ref: { node: g.node, type: g.type, vmid: g.vmid },
       guest: g,
       pending: false,
       change: memberChange(zone.id, queuedByGuest.get(guestId(g)), zonesById),
+      ...originOf(g, membership),
     }))
   const taggedKeys = new Set(tagged.map(memberId))
   const guestsById = new Map(guests.map(g => [guestId(g), g]))

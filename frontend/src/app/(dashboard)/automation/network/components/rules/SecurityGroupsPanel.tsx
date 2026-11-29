@@ -26,6 +26,7 @@ import FirewallLogDialog from '@/components/firewall/FirewallLogDialog'
 import { useLastRevisionSnapshot } from '@/lib/microseg/useLastRevision'
 import { useMicrosegPolicy } from '@/lib/microseg/useMicroseg'
 import { useZoneGuests } from '../microseg/useZoneGuests'
+import { useMembership } from '../microseg/useMembership'
 import { ZONE_GROUP_PREFIX, groupMembers, orphanGroups } from './shared/groupMembership'
 import DeleteSecurityGroupDialog from './shared/DeleteSecurityGroupDialog'
 import { detachGroup } from './shared/groupDetach'
@@ -117,6 +118,8 @@ export default function SecurityGroupsPanel({
     () => (zoneGuests.status === 'ready' ? new Map(zoneGuests.guests.map(g => [`${g.type}/${g.vmid}`, g.tags])) : null),
     [zoneGuests.status, zoneGuests.guests],
   )
+  const membership = useMembership(microsegPolicy?.last_revision && selectedConnection ? [selectedConnection] : [])
+  const placement = useMemo(() => ({ membership, connectionId: selectedConnection || '' }), [membership, selectedConnection])
   const deploymentPending = !!policyLoading || (!!microsegPolicy?.last_revision && zoneGuests.status === 'loading') || (!!microsegPolicy?.last_revision && !!revisionLoading)
   const membersPending = (group: string) => loadingVMRules || groupUsageLoading || (deploymentPending && group.startsWith(ZONE_GROUP_PREFIX))
 
@@ -180,7 +183,7 @@ export default function SecurityGroupsPanel({
   const sections: PolicySection[] = useMemo(() => {
     return securityGroups.map(sg => {
       const rules = sg.rules || []
-      const membership = groupMembers(sg.group, vmFirewallData, deployedSnapshot, groupUsage, zoneTags)
+      const membership = groupMembers(sg.group, vmFirewallData, deployedSnapshot, groupUsage, zoneTags, placement)
       return {
         id: sg.group,
         type: 'security-group' as const,
@@ -193,7 +196,7 @@ export default function SecurityGroupsPanel({
         activeRuleCount: rules.filter(isRuleEnabled).length,
       }
     })
-  }, [securityGroups, vmFirewallData, deployedSnapshot, groupUsage, zoneTags])
+  }, [securityGroups, vmFirewallData, deployedSnapshot, groupUsage, zoneTags, placement])
 
   // ── Filter by search ──
   const filteredSections = useMemo(() => {
@@ -664,7 +667,7 @@ export default function SecurityGroupsPanel({
           groupName={membersOf}
           connectionId={selectedConnection}
           guests={vmFirewallData}
-          membership={groupMembers(membersOf, vmFirewallData, deployedSnapshot, groupUsage, zoneTags)}
+          membership={groupMembers(membersOf, vmFirewallData, deployedSnapshot, groupUsage, zoneTags, placement)}
           loadGuestRules={loadGuestRules}
           guestsNotScanned={guestsNotScanned}
           onClose={() => setMembersOf(null)}

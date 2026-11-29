@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   snapshot: null as any,
   api: { saveFlow: vi.fn(), deleteFlow: vi.fn(), setZoneState: vi.fn() },
   reloadPolicy: vi.fn(),
+  membership: undefined as any,
 }))
 
 vi.mock('@/lib/api/firewall', () => ({
@@ -35,6 +36,7 @@ vi.mock('@/lib/microseg/useMicroseg', () => ({
   useMicrosegRun: () => ({ run: { status: 'done', result: { done: [], failed: [], not_run: [] } }, done: true, error: null }),
   FATAL_CODES: new Set(),
 }))
+vi.mock('../microseg/useMembership', () => ({ useMembership: () => h.membership ?? { byGuest: new Map(), computed: false } }))
 vi.mock('@/lib/microseg/api', async orig => ({ ...(await orig() as object), microsegApi: () => h.api }))
 
 /** The micro-segmentation draft: zones db (enforce) and app (observe), one flow app -> db tcp/5432. */
@@ -107,6 +109,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   try { sessionStorage.clear() } catch { /* storage blocked */ }
   h.policy = draftPolicy()
+  h.membership = undefined
   h.snapshot = { tag_prefix: 'pc-', zones: draftPolicy().zones, flows: draftPolicy().flows }
   h.api.saveFlow.mockResolvedValue({ version: 4 })
   h.api.deleteFlow.mockResolvedValue({ version: 4 })
@@ -135,6 +138,17 @@ describe('Firewalling: sections and badges', () => {
     expect(screen.getByTestId('dfw-group-100')).toHaveTextContent('1 protected by the micro-segmentation')
     // The sg-web group is no section: only the zone groups of the engine are.
     expect(screen.queryByTestId('dfw-section-zone:sg-web')).toBeNull()
+  })
+
+  it('counts the guests the orchestrator placed in a zone, not the tags: a rule adds one, an exclusion removes one', () => {
+    const placed = (vmid: number, state: 'placed' | 'excluded'): [string, unknown] => [`c1/qemu/${vmid}`, { node: 'pve1', type: 'qemu', vmid, name: `vm-${vmid}`, zone_id: state === 'placed' ? 'z-db' : '', origin: 'r1', selections: [], state }]
+    h.membership = { byGuest: new Map([placed(102, 'excluded')]), computed: true }
+    renderView()
+    expect(screen.getByTestId('dfw-group-100')).not.toHaveTextContent('protected')
+    h.membership = { byGuest: new Map([placed(101, 'placed'), placed(102, 'placed')]), computed: true }
+    cleanup()
+    renderView()
+    expect(screen.getByTestId('dfw-group-100')).toHaveTextContent('2 protected by the micro-segmentation')
   })
 
   it('reads the rows of a managed section as locked, the zone hits on its default deny row, numbered across the table', async () => {

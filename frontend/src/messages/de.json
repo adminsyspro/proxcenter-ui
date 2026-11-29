@@ -11233,7 +11233,8 @@
         "nist-800-171-r3": "NIST SP 800-171 definiert Anforderungen zum Schutz von Controlled Unclassified Information (CUI) in nicht-föderalen Systemen. Revision 3 (Mai 2024) umfasst 97 gültige Anforderungen in 17 Familien und ergänzt Planung, System- und Dienstbeschaffung sowie Lieferketten-Risikomanagement. CMMC Level 2 wird weiterhin anhand der 110 Anforderungen von Revision 2 bewertet.",
         "cmmc-l2": "CMMC (Cybersecurity Maturity Model Certification) ist das Rahmenwerk des US-Verteidigungsministeriums zum Schutz von CUI in der Lieferkette. Level 2 entspricht eins zu eins den 110 Anforderungen von NIST SP 800-171 Rev 2.",
         "iso-27001-2022": "ISO/IEC 27001 ist die internationale Norm für Informationssicherheits-Managementsysteme (ISMS). Anhang A umfasst 93 Maßnahmen in den Bereichen Organisation, Personal, Physisches und Technologie.",
-        "cis-controls-v8-1": "18 Controls und 153 Safeguards des Center for Internet Security. Nur Kennungen und Kurztitel; der Wert ist eine technische Erfüllungsquote, keine CIS-Zertifizierung."
+        "cis-controls-v8-1": "18 Controls und 153 Safeguards des Center for Internet Security. Nur Kennungen und Kurztitel; der Wert ist eine technische Erfüllungsquote, keine CIS-Zertifizierung.",
+        "cis-kubernetes": "Sicherheitsempfehlungen des Center for Internet Security für Kubernetes. Abschnitt 5 (Richtlinien: RBAC, Pod-Sicherheit, Netzwerkrichtlinien, Secrets, allgemeine Richtlinien) wird über die Cluster-API bewertet; die Abschnitte 1 bis 4 erfordern Zugriff auf die Knoten. Nur Kennungen und Kurztitel; die Bewertung ist eine technische Erfolgsquote, keine CIS-Zertifizierung."
       },
       "reportQueued": "Der Bericht {framework} wird im Hintergrund erstellt: Sie werden benachrichtigt, sobald er bereit ist.",
       "reportTaskLabel": "Bericht {framework}",

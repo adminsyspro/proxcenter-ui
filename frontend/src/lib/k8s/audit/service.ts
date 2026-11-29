@@ -2,8 +2,8 @@ import { nanoid } from 'nanoid'
 import { prisma } from '@/lib/db/prisma'
 import { computeScore, type HardeningScore } from '@/lib/compliance/hardening'
 import { applyRiskAcceptances, type AcceptanceInput, type RiskAcceptance } from '@/lib/compliance/riskAcceptance'
-import { FRAMEWORKS, getK8sCrosswalk } from '@/lib/compliance/frameworks'
-import { assessFramework } from '@/lib/compliance/frameworkAssessment'
+import { K8S_FRAMEWORKS, findFramework, getK8sCrosswalk } from '@/lib/compliance/frameworks'
+import { assessFramework, type FrameworkAssessment } from '@/lib/compliance/frameworkAssessment'
 import type { BuildKubeClientInput } from '../server/client'
 import type { K8sErrorCode } from '../server/errors'
 import { collectClusterInventory } from '../server/auditCollect'
@@ -18,7 +18,7 @@ export const AUDIT_TTL_MS = 5 * 60_000
 export const REFRESH_FLOOR_MS = 30_000
 const MAX_CACHED = 50
 
-interface Cached { checks: K8sAuditCheck[]; truncated: string[]; collectedAt: number }
+export interface Cached { checks: K8sAuditCheck[]; truncated: string[]; collectedAt: number }
 type Store = { entries: Map<string, Cached>; inFlight: Map<string, Promise<Cached | { errorCode: K8sErrorCode }>> }
 const g = globalThis as typeof globalThis & { __pxcK8sAudit?: Store }
 const store: Store = (g.__pxcK8sAudit ??= { entries: new Map(), inFlight: new Map() })
@@ -74,7 +74,7 @@ let refsCache: Record<string, CheckRefs> | null = null
 export function checkRefs(): Record<string, CheckRefs> {
   if (refsCache) return refsCache
   const out: Record<string, CheckRefs> = {}
-  const walks = FRAMEWORKS.map(def => ({ def, walk: getK8sCrosswalk(def.id) }))
+  const walks = K8S_FRAMEWORKS.map(def => ({ def, walk: getK8sCrosswalk(def.id) }))
   for (const id of K8S_CHECK_IDS) {
     out[id] = {
       ...CHECK_REFERENCES[id],
@@ -97,11 +97,25 @@ export interface ClusterAuditView {
 /** The checks with the cluster's acceptances applied, scored and set against each framework. */
 export function auditView(entry: Cached, acceptances: RiskAcceptance[], now = new Date()): ClusterAuditView {
   const checks = applyRiskAcceptances(entry.checks, acceptances, now)
-  const frameworks = FRAMEWORKS.map(def => {
+  const frameworks = K8S_FRAMEWORKS.map(def => {
     const a = assessFramework(checks, def, getK8sCrosswalk(def.id))
     return { id: def.id, name: def.name, satisfied: a.satisfied, partial: a.partial, failed: a.failed, assessed: a.assessedControls }
   })
   return { checks, refs: checkRefs(), summary: computeScore(checks), frameworks, truncated: entry.truncated, collectedAt: new Date(entry.collectedAt).toISOString() }
+}
+
+/** Each framework a cluster is assessed against, in full: the Frameworks tab's cards. */
+export function frameworkAssessments(entry: Cached, acceptances: RiskAcceptance[], now = new Date()): FrameworkAssessment[] {
+  const checks = applyRiskAcceptances(entry.checks, acceptances, now)
+  return K8S_FRAMEWORKS.map(def => assessFramework(checks, def, getK8sCrosswalk(def.id)))
+}
+
+/** One framework's assessment of a cluster, for its PDF report; null for an unknown framework. */
+export function frameworkAssessment(entry: Cached, acceptances: RiskAcceptance[], frameworkId: string, label: (check: K8sAuditCheck) => { name: string; details?: string }, now = new Date()) {
+  const def = findFramework(frameworkId)
+  if (!def) return null
+  const checks = applyRiskAcceptances(entry.checks, acceptances, now).map(c => ({ ...c, ...label(c) }))
+  return { def, assessment: assessFramework(checks, def, getK8sCrosswalk(def.id)) }
 }
 
 function toAcceptance(row: { checkId: string; justification: string; acceptedBy: string; acceptedAt: Date; expiresAt: Date | null }): RiskAcceptance {

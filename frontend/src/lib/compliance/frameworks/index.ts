@@ -1,9 +1,10 @@
-import type { FrameworkDef, FrameworkId } from './types'
+import type { FrameworkDef, FrameworkId, FrameworkRef } from './types'
 import { NIST_800_53_R5_CONTROLS } from './catalog.nist-800-53-r5'
 import { NIST_800_171_R3_CONTROLS } from './catalog.nist-800-171-r3'
 import { CMMC_L2_CONTROLS } from './catalog.cmmc-l2'
 import { ISO_27001_2022_CONTROLS } from './catalog.iso-27001-2022'
 import { CIS_CONTROLS_V8_1_CONTROLS } from './catalog.cis-controls-v8-1'
+import { CIS_KUBERNETES_CONTROLS } from './catalog.cis-kubernetes'
 
 export { getCrosswalk, getK8sCrosswalk } from './crosswalk'
 
@@ -57,4 +58,22 @@ export function getFramework(id: FrameworkId): FrameworkDef {
   const f = FRAMEWORKS.find(x => x.id === id)
   if (!f) throw new Error(`unknown framework: ${id}`)
   return f
+}
+
+/** CIS Kubernetes Benchmark: assessed for Kubernetes clusters only. */
+export const CIS_KUBERNETES: FrameworkDef<'cis-kubernetes'> = {
+  id: 'cis-kubernetes',
+  name: 'CIS Kubernetes Benchmark',
+  version: 'v1.9, section 5',
+  sourceUrl: 'https://www.cisecurity.org/benchmark/kubernetes',
+  provenanceNote: 'Section 5 (Policies), the recommendations an audit of the Kubernetes API can judge; sections 1 to 4 need access to the nodes. Recommendation identifiers and short titles only: the benchmark text is copyright Center for Internet Security. The score is a technical pass rate, not a CIS certification.',
+  controls: CIS_KUBERNETES_CONTROLS,
+}
+
+/** The frameworks a Kubernetes cluster is assessed against. */
+export const K8S_FRAMEWORKS: FrameworkDef<FrameworkRef>[] = [...FRAMEWORKS, CIS_KUBERNETES]
+
+/** Any framework, Proxmox or Kubernetes, by id; null when unknown. */
+export function findFramework(id: string): FrameworkDef<FrameworkRef> | null {
+  return K8S_FRAMEWORKS.find(x => x.id === id) ?? null
 }

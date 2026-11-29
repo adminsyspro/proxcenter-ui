@@ -1,4 +1,5 @@
-import { FRAMEWORK_IDS, type Crosswalk, type FrameworkId } from './types'
+import { CHECK_REFERENCES } from '@/lib/k8s/audit/references'
+import { FRAMEWORK_IDS, K8S_FRAMEWORK_ID, type Crosswalk, type FrameworkId, type FrameworkRef } from './types'
 
 // First-pass ISO 27001:2022 and CIS Controls v8.1 crosswalk mappings — conservative, pending GRC review.
 // Deliberate gaps: access_login_banner has no ISO Annex A nor CIS v8.1 equivalent
@@ -135,8 +136,22 @@ export function getCrosswalk(id: FrameworkId): Crosswalk {
   return out
 }
 
-/** The crosswalk of the Kubernetes audit's checks for one framework. */
-export function getK8sCrosswalk(id: FrameworkId): Crosswalk {
+/** '5.2.3-5.2.5' -> ['5.2.3', '5.2.4', '5.2.5']: a check's CIS Kubernetes reference as recommendation ids. */
+export function expandCisSection(section: string | undefined): string[] {
+  if (!section) return []
+  const [from, to] = section.split('-')
+  if (!to) return [from]
+  const prefix = from.slice(0, from.lastIndexOf('.') + 1)
+  const first = Number(from.slice(prefix.length))
+  const last = Number(to.slice(prefix.length))
+  return Array.from({ length: last - first + 1 }, (_, i) => `${prefix}${first + i}`)
+}
+
+/** The crosswalk of the Kubernetes audit's checks for one framework, the CIS Kubernetes Benchmark included. */
+export function getK8sCrosswalk(id: FrameworkRef): Crosswalk {
+  if (id === K8S_FRAMEWORK_ID) {
+    return Object.fromEntries(Object.entries(K8S_CHECK_CROSSWALK).map(([checkId, e]) => [checkId, { controlIds: expandCisSection(CHECK_REFERENCES[checkId]?.cis), rationale: e.rationale }]))
+  }
   const column = COLUMN[id]
   if (!column) throw new Error(`getK8sCrosswalk: unknown framework: ${id}`)
   const out: Crosswalk = {}

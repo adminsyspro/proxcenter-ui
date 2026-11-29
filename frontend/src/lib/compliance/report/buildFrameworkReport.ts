@@ -5,7 +5,7 @@ import path from 'node:path'
 
 import { runAllChecks, type HardeningData } from '@/lib/compliance/hardening'
 import { getCrosswalk, getFramework } from '@/lib/compliance/frameworks'
-import type { FrameworkId } from '@/lib/compliance/frameworks/types'
+import type { FrameworkId, FrameworkRef } from '@/lib/compliance/frameworks/types'
 import { FRAMEWORK_LOGO_FILES } from '@/lib/compliance/frameworks/logos'
 import { assessFramework } from '@/lib/compliance/frameworkAssessment'
 import { computeNodeBreakdown } from '@/lib/compliance/nodeBreakdown'
@@ -42,7 +42,7 @@ const EN_LABELS: Record<string, string> = {
   colDetail: 'Detail',
 }
 
-function reportT(k: string): string {
+export function reportT(k: string): string {
   const suffix = k.replace('compliance.frameworks.', '')
 
   return EN_LABELS[suffix] ?? k
@@ -50,7 +50,7 @@ function reportT(k: string): string {
 
 // Framework badge, embedded as a base64 data URI (WeasyPrint runs with
 // base_url=None, so file/URL paths do not resolve). Non-fatal on failure.
-function frameworkLogoDataUri(frameworkId: FrameworkId): string {
+export function frameworkLogoDataUri(frameworkId: FrameworkRef): string {
   try {
     const logoFile = FRAMEWORK_LOGO_FILES[frameworkId]
     if (!logoFile) return ''

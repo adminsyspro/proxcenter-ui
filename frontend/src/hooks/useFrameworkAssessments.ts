@@ -18,17 +18,15 @@ const fetcher = async (url: string): Promise<FrameworksResponse> => {
 }
 
 /**
- * Fetches framework assessments (one per registered framework) and per-node
- * check breakdowns for a given connection. Returns empty arrays while loading
- * or when connectionId is not yet available.
+ * Fetches framework assessments (one per framework the target is assessed
+ * against) and, for a Proxmox connection, per-node check breakdowns. A
+ * Kubernetes cluster has no nodes part. Empty arrays while loading or
+ * without a target.
  */
-export function useFrameworkAssessments(connectionId: string | null) {
-  const { data, error, isLoading } = useSWR(
-    connectionId
-      ? `/api/v1/compliance/frameworks?connectionId=${encodeURIComponent(connectionId)}`
-      : null,
-    fetcher,
-    COMPLIANCE_SWR_OPTIONS,
-  )
+export function useFrameworkAssessments(targetId: string | null, kind: 'pve' | 'k8s' = 'pve') {
+  const url = kind === 'k8s'
+    ? `/api/v1/compliance/kubernetes/${encodeURIComponent(targetId ?? '')}/frameworks`
+    : `/api/v1/compliance/frameworks?connectionId=${encodeURIComponent(targetId ?? '')}`
+  const { data, error, isLoading } = useSWR(targetId ? url : null, fetcher, COMPLIANCE_SWR_OPTIONS)
   return { assessments: data?.assessments ?? [], nodes: data?.nodes ?? [], isLoading, error }
 }

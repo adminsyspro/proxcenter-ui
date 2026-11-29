@@ -4,7 +4,7 @@ const { collectMock, db } = vi.hoisted(() => ({ collectMock: vi.fn(), db: { find
 vi.mock('../server/auditCollect', () => ({ collectClusterInventory: (...a: any[]) => collectMock(...a) }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: { kubernetesRiskAcceptance: db } }))
 
-import { auditCluster, auditView, clearAuditCache, checkRefs, listClusterAcceptances, acceptClusterRisk, revokeClusterRisk, AUDIT_TTL_MS, REFRESH_FLOOR_MS } from './service'
+import { auditCluster, auditView, frameworkAssessments, frameworkAssessment, clearAuditCache, checkRefs, listClusterAcceptances, acceptClusterRisk, revokeClusterRisk, AUDIT_TTL_MS, REFRESH_FLOOR_MS } from './service'
 import { K8S_CHECK_IDS } from './checks'
 
 const input: any = { clusterId: 'c1', credentialVersion: 2 }
@@ -49,7 +49,7 @@ describe('auditView', () => {
     const accepted = auditView(entry, [{ checkId: 'k8s_network_policies', justification: 'flat lab network', acceptedBy: 'a@b', acceptedAt: new Date(), expiresAt: null }])
     expect(accepted.checks.find(c => c.id === 'k8s_network_policies')).toMatchObject({ status: 'accepted', rawStatus: 'fail' })
     expect(accepted.summary.score).toBeGreaterThan(plain.summary.score)
-    expect(plain.frameworks.map(f => f.id)).toEqual(['nist-800-53-r5', 'nist-800-171-r3', 'cmmc-l2', 'iso-27001-2022', 'cis-controls-v8-1'])
+    expect(plain.frameworks.map(f => f.id)).toEqual(['nist-800-53-r5', 'nist-800-171-r3', 'cmmc-l2', 'iso-27001-2022', 'cis-controls-v8-1', 'cis-kubernetes'])
     expect(plain.frameworks[0].assessed).toBeGreaterThan(0)
     expect(plain.truncated).toEqual(['pods'])
     expect(plain.refs.k8s_privileged_containers).toMatchObject({ cis: '5.2.2', nsa: 'podSecurity' })
@@ -70,5 +70,21 @@ describe('cluster acceptances', () => {
     db.deleteMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 })
     expect(await revokeClusterRisk('t1', 'c1', 'k8s_rbac_wildcards')).toBe(true)
     expect(await revokeClusterRisk('t1', 'c1', 'k8s_rbac_wildcards')).toBe(false)
+  })
+})
+
+describe('frameworkAssessments', () => {
+  it('assesses the cluster against every framework, CIS Kubernetes Benchmark included, and names the checks for a report', async () => {
+    const entry = await auditCluster('t1', input)
+    if ('errorCode' in entry) throw new Error('no entry')
+    const all = frameworkAssessments(entry, [])
+    expect(all.map(a => a.frameworkId)).toContain('cis-kubernetes')
+    const cis = all.find(a => a.frameworkId === 'cis-kubernetes')!
+    expect(cis.controls.find(c => c.id === '5.3.2')?.status).toBe('failed')
+    expect(cis.controls.find(c => c.id === '5.1.2')?.status).toBe('not_assessed')
+    const one = frameworkAssessment(entry, [], 'cis-kubernetes', c => ({ name: `Name of ${c.id}` }))!
+    expect(one.def.name).toBe('CIS Kubernetes Benchmark')
+    expect(one.assessment.controls.find(c => c.id === '5.3.2')?.checks[0].name).toBe('Name of k8s_network_policies')
+    expect(frameworkAssessment(entry, [], 'nope', c => ({ name: c.id }))).toBeNull()
   })
 })

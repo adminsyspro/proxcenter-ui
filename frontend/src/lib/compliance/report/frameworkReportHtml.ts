@@ -1,11 +1,13 @@
 import type { FrameworkAssessment } from '../frameworkAssessment'
-import type { FrameworkDef } from '../frameworks/types'
+import type { FrameworkDef, FrameworkRef } from '../frameworks/types'
 import type { NodeBreakdown } from '../nodeBreakdown'
 import { escapeHtml } from './escapeHtml'
 import { onPrimaryTextColor } from '@/lib/theme/onPrimary'
 
 export interface ReportMeta {
   connectionName: string
+  /** What connectionName names on the cover: 'Connection' unless said otherwise. */
+  targetLabel?: string
   generatedAt: string
   locale: string
   brandColor?: string
@@ -255,9 +257,14 @@ function buildCss(primary: string, appName: string): string {
 `
 }
 
+/** What the cover names the assessed system: a connection unless said otherwise. */
+function coverTargetLabel(meta: ReportMeta): string {
+  return meta.targetLabel ?? 'Connection'
+}
+
 export function frameworkReportHtml(
   a: FrameworkAssessment,
-  def: FrameworkDef,
+  def: FrameworkDef<FrameworkRef>,
   meta: ReportMeta,
   t: (k: string) => string,
   nodeBreakdown?: NodeBreakdown[],
@@ -305,7 +312,7 @@ export function frameworkReportHtml(
     <div class="cover-divider"></div>
     <div class="cover-meta">
       <div class="cover-meta-row">
-        <div class="cover-meta-label">Connection</div>
+        <div class="cover-meta-label">${e(coverTargetLabel(meta))}</div>
         <div class="cover-meta-value">${e(meta.connectionName)}</div>
       </div>
       <div class="cover-meta-row">

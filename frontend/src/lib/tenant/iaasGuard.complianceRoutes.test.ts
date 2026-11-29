@@ -106,6 +106,7 @@ const NO_CLUSTER_READ: Record<string, string> = {
   "kubernetes/route.ts": "the tenant's own Kubernetes clusters, no Proxmox connection",
   "kubernetes/[clusterId]/route.ts": "the audit of one of the tenant's own Kubernetes clusters, no Proxmox call",
   "kubernetes/[clusterId]/acceptances/route.ts": "risk acceptances of one of the tenant's own Kubernetes clusters",
+  "kubernetes/[clusterId]/frameworks/route.ts": "the framework standing of one of the tenant's own Kubernetes clusters, no Proxmox call",
 }
 
 const COMPLIANCE = fileURLToPath(new URL("../../app/api/v1/compliance/", import.meta.url))

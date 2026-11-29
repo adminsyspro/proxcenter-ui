@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { callRoute, readJson } from '@/__tests__/setup/route-test'
 
-const { featureMock, permMock, tenantMock, getWithCredMock, listClustersMock, auditMock, viewMock, listAccMock, acceptMock, revokeMock, rbacMock } = vi.hoisted(() => ({
+const { featureMock, permMock, tenantMock, getWithCredMock, listClustersMock, auditMock, viewMock, listAccMock, acceptMock, revokeMock, rbacMock, fwMock } = vi.hoisted(() => ({
   featureMock: vi.fn(), permMock: vi.fn(), tenantMock: vi.fn(), getWithCredMock: vi.fn(), listClustersMock: vi.fn(),
-  auditMock: vi.fn(), viewMock: vi.fn(), listAccMock: vi.fn(), acceptMock: vi.fn(), revokeMock: vi.fn(), rbacMock: vi.fn(),
+  auditMock: vi.fn(), viewMock: vi.fn(), listAccMock: vi.fn(), acceptMock: vi.fn(), revokeMock: vi.fn(), rbacMock: vi.fn(), fwMock: vi.fn(),
 }))
 vi.mock('@/lib/auth/requireEnterprise', () => ({ requireFeature: (...a: any[]) => featureMock(...a) }))
 vi.mock('@/lib/rbac', () => ({ checkPermission: (...a: any[]) => permMock(...a), getRBACContext: () => rbacMock(), PERMISSIONS: { ADMIN_COMPLIANCE: 'admin.compliance' } }))
@@ -13,6 +13,7 @@ vi.mock('@/lib/k8s/orchestrator', () => ({ credToInput: (a: any) => ({ clusterId
 vi.mock('@/lib/k8s/audit/service', () => ({
   auditCluster: (...a: any[]) => auditMock(...a), auditView: (...a: any[]) => viewMock(...a),
   listClusterAcceptances: (...a: any[]) => listAccMock(...a), acceptClusterRisk: (...a: any[]) => acceptMock(...a), revokeClusterRisk: (...a: any[]) => revokeMock(...a),
+  frameworkAssessments: (...a: any[]) => fwMock(...a),
 }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: any) => h }))
 
@@ -91,5 +92,25 @@ describe('acceptances', () => {
     expect(acceptMock.mock.calls.at(-1)![3]).toBe('unknown')
     getWithCredMock.mockResolvedValueOnce(null)
     expect((await callRoute(POST, { params: { clusterId: 'c1' }, body: {} })).status).toBe(404)
+  })
+})
+
+describe('GET /compliance/kubernetes/[clusterId]/frameworks', () => {
+  it('serves each framework assessment of the cluster, no nodes part', async () => {
+    const { GET } = await import('./[clusterId]/frameworks/route')
+    fwMock.mockReturnValue([{ frameworkId: 'cis-kubernetes', score: 40 }])
+    const res = await callRoute(GET, { params: { clusterId: 'c1' } })
+    expect(await readJson(res)).toEqual({ data: [{ frameworkId: 'cis-kubernetes', score: 40 }], nodes: [] })
+    expect(auditMock).toHaveBeenCalledWith('t1', { clusterId: 'c1', credentialVersion: 3 })
+    expect(fwMock).toHaveBeenCalledWith({ checks: [], truncated: [], collectedAt: 1 }, [])
+  })
+  it('404 on another tenant cluster, 403 or 502 when the cluster cannot be read', async () => {
+    const { GET } = await import('./[clusterId]/frameworks/route')
+    getWithCredMock.mockResolvedValueOnce(null)
+    expect((await callRoute(GET, { params: { clusterId: 'c9' } })).status).toBe(404)
+    auditMock.mockResolvedValueOnce({ errorCode: 'forbidden' })
+    expect((await callRoute(GET, { params: { clusterId: 'c1' } })).status).toBe(403)
+    auditMock.mockResolvedValueOnce({ errorCode: 'unreachable' })
+    expect((await callRoute(GET, { params: { clusterId: 'c1' } })).status).toBe(502)
   })
 })

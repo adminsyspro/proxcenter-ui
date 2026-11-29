@@ -148,6 +148,73 @@ export type MicrosegFlow = {
   comment: string
   origin: FlowOrigin
   created_by: string
+  /** A group as the source or the destination of the flow; empty or absent when the end is a zone or an address. */
+  src_selection_id?: string
+  dst_selection_id?: string
+}
+
+export type CriterionField = 'name' | 'tag' | 'pool' | 'node' | 'type' | 'os'
+export type CriterionOp = 'equals' | 'starts_with' | 'contains' | 'regex'
+
+/** One condition on a guest; the criteria of a rule are AND-ed. */
+export type Criterion = { field: CriterionField; op: CriterionOp; value: string }
+
+/** A rule that places the guests matching `match` in a zone; the first matching rule (position 0 first) wins. */
+export type MicrosegAssignment = {
+  id: string
+  policy_id: string
+  position: number
+  zone_id: string
+  match: Criterion[]
+  comment: string
+}
+
+/** A guest picked by hand in a group, on the cluster `connection_id` (empty: the policy's first connection). */
+export type SelectionGuest = { connection_id: string; type: GuestType; vmid: number; name: string }
+
+/** A dynamic group: a guest belongs to it when it matches one of `rules` (OR-ed, each AND-ed criteria) or is in `guests`. */
+export type MicrosegSelection = {
+  id: string
+  policy_id: string
+  /** Immutable once created. */
+  name: string
+  label: string
+  color: string
+  rules: Criterion[][]
+  guests: SelectionGuest[]
+}
+
+export type MembershipState = 'placed' | 'excluded' | 'deferred' | 'self_skipped' | 'ambiguous' | 'none'
+
+/** Where a guest sits as the last revision places it. `origin` is "tag" or the ID of the rule (empty unless placed). */
+export type GuestMembership = {
+  node: string
+  type: GuestType
+  vmid: number
+  name: string
+  zone_id: string
+  origin: string
+  selections: string[]
+  state: MembershipState
+}
+
+/** GET /membership: `computed` false means the engine holds no inventory yet, the list means nothing. */
+export type MicrosegMembership = { computed: boolean; guests: GuestMembership[] }
+
+export type MembershipGuestRef = { node: string; type: GuestType; vmid: number; name: string }
+export type MembershipMove = { ref: MembershipGuestRef; from_zone_id: string; to_zone_id: string }
+
+/** POST /membership/preview: `deferred` are the guests the candidate cannot judge yet (addresses or OS not known). */
+export type MembershipPreview = { computed: boolean; matches: MembershipGuestRef[]; moves: MembershipMove[]; deferred: MembershipGuestRef[] }
+
+/** Exactly one of `match` (a rule) and `rules` (a group) goes with the request. */
+export type MembershipPreviewInput = {
+  match?: Criterion[]
+  rules?: Criterion[][]
+  /** Replaces this rule instead of adding a new one. */
+  assignment_id?: string
+  position?: number
+  zone_id?: string
 }
 
 /** A guest named by an exception: its name is the one it had when the exception was saved. */
@@ -260,6 +327,9 @@ export type MicrosegPolicy = {
   flows: MicrosegFlow[]
   /** Always a list on the browser side: the client reads an older orchestrator, which does not send it, as none. */
   exceptions: MicrosegException[]
+  /** Always lists on the browser side too (an older orchestrator sends neither). */
+  assignments: MicrosegAssignment[]
+  selections: MicrosegSelection[]
   pending_members: PendingMember[]
   last_revision: MicrosegRevision | null
   version: number
@@ -492,6 +562,28 @@ export type FlowInput = {
   dport?: string
   comment?: string
   origin?: string
+  src_selection_id?: string
+  dst_selection_id?: string
+}
+
+export type AssignmentInput = {
+  /** Present: PUT /assignments/{id}; absent: POST /assignments (the new rule goes last). */
+  id?: string
+  version: number
+  zone_id: string
+  match: Criterion[]
+  comment?: string
+}
+
+export type SelectionInput = {
+  /** Present: PUT /selections/{id}; absent: POST /selections. */
+  id?: string
+  version: number
+  name: string
+  label?: string
+  color?: string
+  rules: Criterion[][]
+  guests: SelectionGuest[]
 }
 
 export type ExceptionInput = {

@@ -87,7 +87,12 @@ function zoneRows(now: number) {
   }))
 }
 
-type FlowSeed = { id: string; src: string; srcCidr?: string; dst: string; proto: string; dport: string; comment: string; origin: 'manual' | 'learned'; by: string }
+type FlowSeed = {
+  id: string; src: string; srcCidr?: string; srcSelection?: string; dst: string; proto: string; dport: string; comment: string
+  origin: 'manual' | 'learned'; by: string
+}
+
+const SELECTION_WINDOWS = 'demo-sel-windows'
 
 const FLOWS: FlowSeed[] = [
   { id: 'demo-flow-internet-web', src: '', srcCidr: '0.0.0.0/0', dst: 'web', proto: 'tcp', dport: '443', comment: 'Public HTTPS', origin: 'manual', by: AUTHOR },
@@ -99,12 +104,75 @@ const FLOWS: FlowSeed[] = [
   { id: 'demo-flow-app-ldap', src: 'app', dst: 'infra', proto: 'tcp', dport: '389', comment: '', origin: 'learned', by: 'alice@demo.proxcenter.io' },
   { id: 'demo-flow-mon-web', src: 'monitoring', dst: 'web', proto: 'tcp', dport: '9100', comment: 'Node exporter', origin: 'learned', by: 'alice@demo.proxcenter.io' },
   { id: 'demo-flow-mon-app', src: 'monitoring', dst: 'app', proto: 'tcp', dport: '9100', comment: 'Node exporter', origin: 'manual', by: AUTHOR },
+  { id: 'demo-flow-windows-wsus', src: '', srcSelection: SELECTION_WINDOWS, dst: 'infra', proto: 'tcp', dport: '8530', comment: 'Windows updates', origin: 'manual', by: AUTHOR },
 ]
 
 const flowRows = (seeds: FlowSeed[] = FLOWS) => seeds.map(f => ({
   id: f.id, policy_id: POLICY_ID, src_zone_id: f.src ? zoneByName(f.src).id : '', src_cidr: f.srcCidr ?? '',
   dst_zone_id: zoneByName(f.dst).id, dst_cidr: '', proto: f.proto, dport: f.dport, comment: f.comment, origin: f.origin, created_by: f.by,
+  src_selection_id: f.srcSelection ?? '', dst_selection_id: '',
 }))
+
+// Two assignment rules, each placing exactly the guests the tags already put in the zone, and one group of the Windows guests.
+const ASSIGNMENTS = [
+  {
+    id: 'demo-assign-db', policy_id: POLICY_ID, position: 0, zone_id: zoneByName('db').id, comment: 'Production databases',
+    match: [{ field: 'name', op: 'regex', value: '^db-(mysql-prod-0[12]|pgsql-prod-01|redis-prod-01|mongo-prod-01)$' }],
+  },
+  {
+    id: 'demo-assign-monitoring', policy_id: POLICY_ID, position: 1, zone_id: zoneByName('monitoring').id, comment: 'Monitoring stack',
+    match: [{ field: 'name', op: 'regex', value: '^(monitoring-01|grafana-01|prometheus-01)$' }],
+  },
+]
+
+const SELECTIONS = [
+  {
+    id: SELECTION_WINDOWS, policy_id: POLICY_ID, name: 'windows', label: 'Windows servers', color: '#0ea5e9',
+    rules: [[{ field: 'name', op: 'starts_with', value: 'win-' }]], guests: [],
+  },
+]
+
+const isWindows = (name: string) => name.startsWith('win-')
+
+/** GET /membership: the zone members (placed by their tag, or by the rule that matches them), the Windows guests and the unzoned one, in no zone. */
+function membership() {
+  const ruleOf = (name: string) => ASSIGNMENTS.find(a => new RegExp(a.match[0].value).test(name))
+  const rows: Array<Record<string, unknown>> = []
+
+  for (const [id, g] of Object.entries(GUESTS)) {
+    const vmid = Number(id)
+    const zone = zoneOfGuest.get(vmid)
+    const windows = isWindows(g.name)
+
+    if (!zone && !windows && vmid !== UNZONED.vmid) continue
+
+    const rule = ruleOf(g.name)
+
+    rows.push({
+      node: g.node, type: g.type, vmid, name: g.name,
+      zone_id: zone?.id ?? '', origin: zone ? (rule?.zone_id === zone.id ? rule.id : 'tag') : '',
+      selections: windows ? [SELECTION_WINDOWS] : [], state: zone ? 'placed' : 'none',
+    })
+  }
+
+  rows.sort((a, b) => String(a.node).localeCompare(String(b.node)) || String(a.type).localeCompare(String(b.type)) || Number(a.vmid) - Number(b.vmid))
+
+  return { computed: true, guests: rows }
+}
+
+/** POST /membership/preview: whatever the body says, the answer is the Windows guests a rule on them would move to the infra zone. */
+function membershipPreview() {
+  const matches = Object.entries(GUESTS)
+    .filter(([, g]) => isWindows(g.name))
+    .map(([id, g]) => ({ node: g.node, type: g.type, vmid: Number(id), name: g.name }))
+    .sort((a, b) => a.vmid - b.vmid)
+
+  return {
+    computed: true, matches,
+    moves: matches.map(ref => ({ ref, from_zone_id: '', to_zone_id: zoneByName('infra').id })),
+    deferred: [],
+  }
+}
 
 const FIRST_REVISION_FLOWS = FLOWS.filter(f => ['demo-flow-web-app', 'demo-flow-app-mysql', 'demo-flow-app-pgsql'].includes(f.id))
 const FIRST_REVISION_ZONES = ['web', 'app', 'db']
@@ -144,6 +212,8 @@ function policy(now: number) {
     },
     zones: zoneRows(now),
     flows: flowRows(),
+    assignments: ASSIGNMENTS,
+    selections: SELECTIONS,
     pending_members: [],
     last_revision: withoutSnapshot(head),
     version: 7,
@@ -555,7 +625,7 @@ function groupUsage(now: number) {
 
 export const MICROSEG_MOCKS: DemoMockMap = {}
 
-const ROUTE = /^\/api\/v1\/firewall\/microseg\/[^/]+\/(policy|status|drifts|preflight|ipfilter|suggestions|runs|revisions|traffic|volume|events)(?:\/([^/]+))?$/
+const ROUTE = /^\/api\/v1\/firewall\/microseg\/[^/]+\/(policy|status|drifts|preflight|ipfilter|suggestions|runs|revisions|traffic|volume|events|membership)(?:\/([^/]+))?$/
 
 /** The guest coverage the Dashboard reads (its chips, its "To do" list, the groupings by VLAN and node): same guests, same zones. */
 const COVERAGE_ROUTE = /^\/api\/v1\/firewall\/coverage\/[^/]+$/
@@ -563,9 +633,14 @@ const COVERAGE_ROUTE = /^\/api\/v1\/firewall\/coverage\/[^/]+$/
 /** The members of each security group, for the Security Groups tab. */
 const GROUP_USAGE_ROUTE = /^\/api\/v1\/firewall\/group-usage\/[^/]+$/
 
+const PREVIEW_ROUTE = /^\/api\/v1\/firewall\/microseg\/[^/]+\/membership\/preview$/
+
 const WRITE_ROUTE = /^\/api\/v1\/firewall\/microseg\/[^/]+\//
 
 export const resolveMicrosegMock: DemoMockResolver = (method, cleanPath, url) => {
+  // A dry run: it POSTs a rule to try, and changes nothing.
+  if (method === 'POST' && PREVIEW_ROUTE.test(cleanPath)) return membershipPreview()
+
   if (method !== 'GET') {
     return WRITE_ROUTE.test(cleanPath)
       ? new Response(JSON.stringify({ code: 'FORBIDDEN', error: 'Action disabled in demo mode' }), { status: 403, headers: { 'Content-Type': 'application/json' } })
@@ -603,6 +678,7 @@ export const resolveMicrosegMock: DemoMockResolver = (method, cleanPath, url) =>
     case 'traffic': return traffic(url.searchParams, now)
     case 'volume': return volume(url.searchParams, now)
     case 'events': return events(url.searchParams, now)
+    case 'membership': return membership()
     default: {
       const params = url.searchParams
       const { limit, offset } = page(params, 50, 200)

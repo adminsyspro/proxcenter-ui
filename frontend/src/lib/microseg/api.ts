@@ -4,10 +4,10 @@
 // Next relay at /api/v1/firewall/microseg/{connectionId}/<route>.
 
 import type {
-  CheckQueued, EgressState, MicrosegCluster, RunStarted, ExceptionInput, FlowDirection, EmergencyStopResult, FlowInput, MembersInput, MicrosegDrift, MicrosegDriftList, MicrosegEventList, MicrosegException,
-  MicrosegFlow, MicrosegIPFilter, MicrosegPolicy,
+  AssignmentInput, CheckQueued, EgressState, MicrosegCluster, RunStarted, ExceptionInput, FlowDirection, EmergencyStopResult, FlowInput, MembersInput, MicrosegDrift, MicrosegDriftList, MicrosegEventList, MicrosegException,
+  MembershipPreview, MembershipPreviewInput, MicrosegAssignment, MicrosegFlow, MicrosegIPFilter, MicrosegMembership, MicrosegPolicy, MicrosegSelection,
   MicrosegRevision, MicrosegRun, MicrosegStatus, MicrosegSuggestion, MicrosegGuestVolume, MicrosegTraffic, MicrosegVolume, MicrosegZone, PolicyUpdate,
-  PreflightCheck, ResolveSuggestionsInput, SuggestionKind, SuggestionStatus, ZoneInput, ZoneState,
+  PreflightCheck, ResolveSuggestionsInput, SelectionInput, SuggestionKind, SuggestionStatus, ZoneInput, ZoneState,
 } from './types'
 
 export class MicrosegApiError extends Error {
@@ -202,9 +202,24 @@ export function forgetSharedReads() {
   sharedRunReads.clear()
 }
 
-/** The draft as the browser reads it: an orchestrator older than the exceptions does not send them, which reads as none. */
+/**
+ * The draft as the browser reads it: an orchestrator older than the exceptions, the assignment rules or the groups
+ * does not send them, which reads as none (lists, empty selection ids on the flows).
+ */
 function withExceptions(policy: MicrosegPolicy): MicrosegPolicy {
-  return policy && !Array.isArray(policy.exceptions) ? { ...policy, exceptions: [] } : policy
+  if (!policy) return policy
+
+  return {
+    ...policy,
+    exceptions: Array.isArray(policy.exceptions) ? policy.exceptions : [],
+    assignments: Array.isArray(policy.assignments) ? policy.assignments : [],
+    selections: Array.isArray(policy.selections)
+      ? policy.selections.map(s => ({ ...s, rules: Array.isArray(s.rules) ? s.rules : [], guests: Array.isArray(s.guests) ? s.guests : [] }))
+      : [],
+    flows: Array.isArray(policy.flows)
+      ? policy.flows.map(f => ({ ...f, src_selection_id: f.src_selection_id ?? '', dst_selection_id: f.dst_selection_id ?? '' }))
+      : policy.flows,
+  }
 }
 
 export function microsegBaseUrl(connId: string): string {
@@ -254,6 +269,36 @@ export function microsegApi(connId: string) {
     saveFlow: ({ id: flowId, ...body }: FlowInput) =>
       call<{ version: number; flow: MicrosegFlow }>(flowId ? 'PUT' : 'POST', flowId ? `flows/${id(flowId)}` : 'flows', body),
     deleteFlow: (flowId: string, version: number) => call<{ version: number }>('DELETE', `flows/${id(flowId)}`, { version }),
+
+    saveAssignment: ({ id: assignmentId, ...body }: AssignmentInput) =>
+      call<{ version: number; assignment: MicrosegAssignment }>(assignmentId ? 'PUT' : 'POST', assignmentId ? `assignments/${id(assignmentId)}` : 'assignments', body),
+    deleteAssignment: (assignmentId: string, version: number) => call<{ version: number }>('DELETE', `assignments/${id(assignmentId)}`, { version }),
+    /** Moves a rule to `position` (0 first, clamped to the list); the version goes as `expected_version`. */
+    moveAssignment: (assignmentId: string, position: number, version: number) =>
+      call<{ version: number }>('POST', `assignments/${id(assignmentId)}/move`, { position, expected_version: version }),
+
+    saveSelection: ({ id: selectionId, ...body }: SelectionInput) =>
+      call<{ version: number; selection: MicrosegSelection }>(selectionId ? 'PUT' : 'POST', selectionId ? `selections/${id(selectionId)}` : 'selections', body),
+    deleteSelection: (selectionId: string, version: number) => call<{ version: number }>('DELETE', `selections/${id(selectionId)}`, { version }),
+
+    /** Where each guest sits as the last revision places it (the engine's memory, no Proxmox call, no audit). */
+    membership: async (signal?: AbortSignal): Promise<MicrosegMembership> => {
+      const body = await call<Partial<MicrosegMembership> | null>('GET', 'membership', undefined, signal)
+      const guests = (Array.isArray(body?.guests) ? body.guests : []).map(g => ({ ...g, selections: Array.isArray(g.selections) ? g.selections : [] }))
+
+      return { computed: body?.computed === true, guests }
+    },
+    /** A read-only dry run of a rule (`match`) or of a group (`rules`) against the guests the engine knows. */
+    previewMembership: async (input: MembershipPreviewInput, signal?: AbortSignal): Promise<MembershipPreview> => {
+      const body = await call<Partial<MembershipPreview> | null>('POST', 'membership/preview', input, signal)
+
+      return {
+        computed: body?.computed === true,
+        matches: Array.isArray(body?.matches) ? body.matches : [],
+        moves: Array.isArray(body?.moves) ? body.moves : [],
+        deferred: Array.isArray(body?.deferred) ? body.deferred : [],
+      }
+    },
 
     saveException: ({ id: exceptionId, ...body }: ExceptionInput) =>
       call<{ version: number; exception: MicrosegException }>(exceptionId ? 'PUT' : 'POST', exceptionId ? `exceptions/${id(exceptionId)}` : 'exceptions', body),

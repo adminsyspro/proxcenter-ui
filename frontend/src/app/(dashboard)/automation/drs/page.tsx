@@ -87,6 +87,8 @@ import MigrationHistoryTab from '@/components/automation/drs/MigrationHistoryTab
 import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import { migrationProgressMessage } from '@/components/automation/drs/migrationProgress'
 import { drsReasonText } from '@/components/automation/drs/drsReason'
+import { clusterSpread, clusterStall } from '@/components/automation/drs/clusterBalance'
+import { LoadSpreadChip, StallNote } from '@/components/automation/drs/ClusterBalanceBadges'
 import { excessRecommendations, firstRejections, keptRecommendations, staleRecommendations } from '@/components/automation/drs/recommendationPruning'
 import DrsActionNoticeDialog from '@/components/automation/drs/DrsActionNoticeDialog'
 import AffinityRulesManager, {
@@ -416,6 +418,7 @@ const ClusterCard = ({
   isClusterExcluded = false,
   drsMode = 'manual',
   balancingDomains = [],
+  maxLoadSpread = 0,
   onShowRecommendations
 }: {
   clusterId: string
@@ -428,6 +431,8 @@ const ClusterCard = ({
   isClusterExcluded?: boolean
   drsMode?: string
   balancingDomains?: BalancingDomain[]
+  /** max_load_spread of the DRS settings, the threshold the spread is read against. */
+  maxLoadSpread?: number
   onShowRecommendations?: () => void
 }) => {
   const theme = useTheme()
@@ -468,16 +473,11 @@ const ClusterCard = ({
     }
   }, [balancingDomains, clusterId])
   
-  // Calculer le spread (écart max-min) de mémoire
-  const memorySpread = useMemo(() => {
-    if (!metrics?.nodes || metrics.nodes.length < 2) return 0
-    const memValues = metrics.nodes.map(n => n.memory_usage)
-    const max = Math.max(...memValues)
-    const min = Math.min(...memValues)
-
-    
-return max - min
-  }, [metrics.nodes])
+  // The load spread and, when nothing can move, why: both as the engine
+  // measured them on its last evaluation (weighted CPU + memory + storage
+  // score, per balancing domain), so the card never disagrees with it.
+  const spread = useMemo(() => clusterSpread(balancingDomains, clusterId), [balancingDomains, clusterId])
+  const stall = useMemo(() => clusterStall(balancingDomains, clusterId), [balancingDomains, clusterId])
 
   // Calculer le score de santé du cluster avec breakdown
   const healthBreakdown = useMemo(() => computeDrsHealthScore(metrics?.summary, metrics?.nodes), [metrics])
@@ -487,9 +487,6 @@ return max - min
   const healthColor = healthScore >= 85 ? 'success' : healthScore >= 60 ? 'warning' : 'error'
   const healthLabel = healthScore >= 85 ? t('drsPage.balanced') : healthScore >= 60 ? t('drsPage.toOptimize') : t('drsPage.unbalanced')
   
-  // Couleur du spread selon le seuil (10% = warning)
-  const spreadColor = memorySpread > 10 ? 'error' : memorySpread > 6 ? 'warning' : 'success'
-
   // Trier les nœuds par mémoire décroissante
   const sortedNodes = useMemo(() => 
     [...(metrics.nodes || [])].sort((a, b) => b.memory_usage - a.memory_usage),
@@ -604,9 +601,10 @@ return 'neutral'
                 </Tooltip>
               )}
             </Box>
-            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
               {metrics?.summary?.online_nodes ?? 0} {t('drsPage.nodesLabel')} • {metrics?.summary?.running_vms ?? 0} VMs
             </Typography>
+            <StallNote stall={stall} />
           </Box>
         </Box>
 
@@ -660,28 +658,8 @@ return 'neutral'
             </Box>
           </Tooltip>
 
-          {/* Spread indicator */}
-          <Tooltip title={t('drsPage.memorySpreadBetweenNodes', { pct: memorySpread.toFixed(1) })} disableInteractive>
-            <Box sx={{
-              width: 64,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 0.5,
-              py: 0.5,
-              borderRadius: 1,
-              bgcolor: alpha(theme.palette[spreadColor].main, 0.1),
-              cursor: 'help'
-            }}>
-              <SwapHorizIcon sx={{ fontSize: 16, color: `${spreadColor}.main` }} />
-              <Typography
-                variant="caption"
-                sx={{ fontWeight: 600, color: `${spreadColor}.main`, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}
-              >
-                {memorySpread.toFixed(0)}%
-              </Typography>
-            </Box>
-          </Tooltip>
+          {/* Load spread as the engine measures it, against max_load_spread */}
+          <LoadSpreadChip spread={spread} threshold={maxLoadSpread} />
 
           {/* Cluster averages */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
@@ -2425,6 +2403,7 @@ return next
                 isClusterExcluded={drsSettings?.excluded_clusters?.includes(cluster.id) || false}
                 drsMode={drsSettings?.cluster_modes?.[cluster.id] || status?.mode || 'manual'}
                 balancingDomains={balancingDomains}
+                maxLoadSpread={drsSettings?.max_load_spread ?? 0}
                 onShowRecommendations={() => showClusterRecommendations(cluster.id)}
               />
             ))

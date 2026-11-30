@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Flow } from './hubble'
-import { buildTraffic, edgeKind, MAX_EDGES } from './model'
+import { buildTraffic, edgeKind, MAX_EDGES, volumeOf } from './model'
+import type { IstioPair } from './istio'
 import { isolatingPolicies } from './policies'
 
 /** An address of the test data, written by its bytes. */
@@ -21,7 +22,7 @@ const flow = (over: Partial<Flow>): Flow => ({
 describe('traffic graph', () => {
   it('turns the lab flows into one edge per pair, replies and unattributed frames left out', () => {
     const r = buildTraffic(FLOWS)
-    expect(r).toMatchObject({ source: 'hubble', flows: 184, replies: 79, unattributed: 14, truncated: false, coverage: false, since: 1796018216512, until: 1796019337000 })
+    expect(r).toMatchObject({ sources: ['hubble'], flows: 184, replies: 79, unattributed: 14, truncated: false, coverage: false, since: 1796018216512, until: 1796019337000 })
     expect(new Set(r.edges.map(e => e.kind))).toEqual(new Set(['blocked', 'unknown']))
     expect(r.nodes.map(n => n.id)).toContain('world')
     const refused = r.edges[0]
@@ -97,5 +98,42 @@ describe('traffic graph', () => {
     expect(edgeKind({ flows: 3, dropped: 0 }, iso([], ['p']), iso([], []), true)).toBe('allowed')
     expect(edgeKind({ flows: 3, dropped: 0 }, iso([], []), iso(['p'], []), true)).toBe('allowed')
     expect(edgeKind({ flows: 3, dropped: 0 }, iso(['p'], []), iso([], ['q']), true)).toBe('unprotected')
+  })
+
+  it('merges Istio pairs on the nodes Hubble drew, and adds those only Istio saw', () => {
+    const policies = isolatingPolicies({
+      networkPolicies: [{ metadata: { name: 'billing-in', namespace: 'c' }, spec: { podSelector: { matchLabels: { app: 'billing' } } } }],
+    })
+    const mesh = (over: Partial<IstioPair>): IstioPair => ({ source: { namespace: 'a', workload: 'web' }, destination: { namespace: 'b', workload: 'api' }, protocol: 'http', requests: 100, errors: 3, mtls: 100, connections: 0, p95Ms: 12, ...over })
+    const r = buildTraffic([flow({})], {
+      policies,
+      sources: ['hubble', 'istio'],
+      window: '1h',
+      workloadLabels: new Map([['c/billing', ['k8s:app=billing']]]),
+      istio: [
+        mesh({}),
+        mesh({ destination: { namespace: 'c', workload: 'billing' }, requests: 7 }),
+        mesh({ source: null, requests: 4, mtls: 0 }),
+        mesh({ destination: null, service: 'api.stripe.com', protocol: 'tcp', requests: 0, connections: 9, mtls: 0, p95Ms: undefined }),
+        mesh({ destination: null, service: undefined, requests: 0, connections: 2 }),
+        mesh({ source: { namespace: 'z', workload: 'other' }, destination: { namespace: 'y', workload: 'more' } }),
+      ],
+      namespace: undefined,
+    })
+    expect(r).toMatchObject({ sources: ['hubble', 'istio'], window: '1h', unattributed: 1 })
+    const both = r.edges.find(e => e.id === 'w:a/Deployment/web>w:b/Deployment/api')!
+    expect(both).toMatchObject({ flows: 1, mesh: { protocol: 'http', requests: 100, errors: 3, mtls: 100, connections: 0, p95Ms: 12 } })
+    expect(r.nodes.find(n => n.id === 'w:c//billing')).toMatchObject({ namespace: 'c', isolation: { ingress: ['c/billing-in'], egress: [] } })
+    expect(r.edges.find(e => e.target === 'w:c//billing')?.kind).toBe('allowed')
+    expect(r.edges.find(e => e.source === 'i:unmeshed')).toMatchObject({ flows: 0, mesh: { requests: 4 } })
+    expect(r.edges.find(e => e.target === 'world')).toMatchObject({ remotes: ['api.stripe.com'], mesh: { protocol: 'tcp', connections: 9 } })
+    // Labels unknown for z/other and y/more: whether a policy covers them cannot be said.
+    expect(r.edges.find(e => e.source === 'w:z//other')?.kind).toBe('unknown')
+    expect(volumeOf(both)).toBe(1)
+    expect(volumeOf({ flows: 0, mesh: { requests: 2, connections: 3 } })).toBe(5)
+    expect(volumeOf({ flows: 0 })).toBe(0)
+    const ns = buildTraffic([], { istio: [mesh({}), mesh({ source: { namespace: 'z', workload: 'other' }, destination: { namespace: 'y', workload: 'more' } })], namespace: 'b' })
+    expect(ns.edges).toHaveLength(1)
+    expect(ns.sources).toEqual(['hubble'])
   })
 })

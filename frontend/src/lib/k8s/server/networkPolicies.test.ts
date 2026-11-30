@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { getIsolatingPolicies, clearPolicyCache, POLICY_LIST_CAP } from './networkPolicies'
+import { getIsolatingPolicies, getWorkloadLabels, clearPolicyCache, POLICY_LIST_CAP } from './networkPolicies'
 import { clearDiscoveryCache } from './discovery'
 
 const networking = { listNetworkPolicyForAllNamespaces: vi.fn() }
@@ -37,5 +37,23 @@ describe('getIsolatingPolicies', () => {
   it('is null when a list fails', async () => {
     custom.listClusterCustomObject.mockRejectedValue(Object.assign(new Error('x'), { code: 403 }))
     expect(await getIsolatingPolicies(input, clients)).toBeNull()
+  })
+})
+
+describe('getWorkloadLabels', () => {
+  it('reads the pod template labels of the workloads once a minute, null when a list fails', async () => {
+    const apps: any = {
+      listDeploymentForAllNamespaces: vi.fn().mockResolvedValue({ items: [{ metadata: { namespace: 'b', name: 'api' }, spec: { template: { metadata: { labels: { app: 'api', tier: 'web' } } } } }] }),
+      listStatefulSetForAllNamespaces: vi.fn().mockResolvedValue({ items: [{ metadata: { namespace: 'b', name: 'db' }, spec: {} }] }),
+      listDaemonSetForAllNamespaces: vi.fn().mockResolvedValue({ items: [{ metadata: {} }] }),
+    }
+    const labels = await getWorkloadLabels(input, apps)
+    expect([...labels!]).toEqual([['b/api', ['k8s:app=api', 'k8s:tier=web']], ['b/db', []]])
+    expect(apps.listDeploymentForAllNamespaces).toHaveBeenCalledWith({ limit: POLICY_LIST_CAP })
+    await getWorkloadLabels(input, apps)
+    expect(apps.listDeploymentForAllNamespaces).toHaveBeenCalledTimes(1)
+    clearPolicyCache()
+    apps.listDaemonSetForAllNamespaces.mockRejectedValue(new Error('x'))
+    expect(await getWorkloadLabels(input, apps)).toBeNull()
   })
 })

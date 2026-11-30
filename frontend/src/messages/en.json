@@ -17919,7 +17919,8 @@
         "health": "Cilium health check",
         "ingress": "Ingress",
         "init": "Starting endpoint",
-        "unmanaged": "Unmanaged endpoint"
+        "unmanaged": "Unmanaged endpoint",
+        "unmeshed": "Outside the mesh"
       },
       "col": {
         "source": "Source",
@@ -17927,13 +17928,15 @@
         "ports": "Ports",
         "flows": "Flows",
         "dropped": "Dropped",
-        "lastSeen": "Last seen"
+        "lastSeen": "Last seen",
+        "requests": "Requests"
       },
       "error": {
         "forbidden": "The cluster credential may not open a port-forward to Hubble Relay (pods/portforward).",
         "notFound": "Hubble Relay is no longer found in this cluster.",
         "relay": "Hubble Relay did not answer: no ready relay pod, TLS enabled on the relay, or no answer in time.",
-        "unreachable": "The cluster did not answer."
+        "unreachable": "The cluster did not answer.",
+        "prometheus": "Istio's metrics could not be read from Prometheus (services/proxy), or Prometheus did not answer."
       },
       "flowsLabel": "Flows:",
       "kind": {
@@ -17974,13 +17977,38 @@
         "receivesFrom": "Receives from ({count})",
         "sendsTo": "Sends to ({count})",
         "internal": "Inside the namespace ({count})",
-        "none": "None"
+        "none": "None",
+        "mesh": "Istio ({window})",
+        "requests": "Requests",
+        "errors": "Errors",
+        "errorsValue": "{errors} ({rate} %)",
+        "p95": "Latency p95",
+        "connections": "TCP connections",
+        "mtls": "Mutual TLS"
       },
       "kindShort": {
         "allowed": "Allowed",
         "unprotected": "Unprotected",
         "blocked": "Blocked",
         "unknown": "Unknown"
+      },
+      "requestCount": "{count, plural, one {# request} other {# requests}}",
+      "windowLabel": "Istio window",
+      "windowHint": "Period of Istio's measures (requests, errors, latency); Hubble shows its latest flows",
+      "window": {
+        "15m": "15 min",
+        "1h": "1 h",
+        "24h": "24 h"
+      },
+      "failed": {
+        "hubble": "Hubble Relay could not be read this time: the graph shows Istio's measures only.",
+        "istio": "Istio's metrics could not be read from Prometheus this time: the graph shows Hubble's flows only."
+      },
+      "footnoteIstio": "Istio: requests, errors and latency, {window} window.",
+      "mtls": {
+        "all": "All of it over mutual TLS",
+        "partial": "{pct} % over mutual TLS",
+        "none": "Not encrypted by the mesh"
       }
     },
     "podAccess": {

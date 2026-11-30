@@ -32,6 +32,8 @@ export interface ViewEdge {
   kind: TrafficEdgeKind
   flows: number
   dropped: number
+  /** Istio's measures summed over the pairs, when it measured any. */
+  mesh?: { requests: number; connections: number }
   pairs: TrafficEdge[]
 }
 
@@ -73,6 +75,7 @@ export function viewGraph(nodes: TrafficNode[], edges: TrafficEdge[], folded: Re
     const l = lines.get(id) ?? { id, source, target, kind: e.kind, flows: 0, dropped: 0, pairs: [] }
     l.flows += e.flows
     l.dropped += e.dropped
+    if (e.mesh) l.mesh = { requests: (l.mesh?.requests ?? 0) + e.mesh.requests, connections: (l.mesh?.connections ?? 0) + e.mesh.connections }
     l.pairs.push(e)
     if (KIND_RANK[e.kind] > KIND_RANK[l.kind]) l.kind = e.kind
     lines.set(id, l)

@@ -5,7 +5,7 @@ export const TRAFFIC_ICON = 'ri-route-line'
 export const PAGE_SIZES = [10, 25, 50]
 
 /** Cilium identities the view names; any other shows its own name. */
-export const KNOWN_IDENTITIES = ['host', 'remote-node', 'kube-apiserver', 'health', 'ingress', 'init', 'unmanaged'] as const
+export const KNOWN_IDENTITIES = ['host', 'remote-node', 'kube-apiserver', 'health', 'ingress', 'init', 'unmanaged', 'unmeshed'] as const
 
 const IDENTITY_ICONS: Record<string, string> = {
   host: 'ri-server-line',
@@ -13,6 +13,7 @@ const IDENTITY_ICONS: Record<string, string> = {
   'kube-apiserver': 'ri-command-line',
   health: 'ri-heart-pulse-line',
   ingress: 'ri-door-open-line',
+  unmeshed: 'ri-user-unfollow-line',
 }
 
 /** The icon of a graph node: its workload kind's, or the outside world's, or an identity's. */
@@ -38,7 +39,7 @@ export const STATUS_LOOK: Record<TrafficEdgeKind, { color: 'success' | 'error' |
 }
 
 export interface TrafficFilter {
-  /** Show the edges between two pieces of the cluster's own plumbing (kube-system, host, health...). */
+  /** Show the pairs touching the cluster's own plumbing (kube-system, istio-system, host, health...). */
   system: boolean
   /** The pair kinds shown; a pair whose coverage is unknown always shows. */
   kinds: ReadonlySet<TrafficEdgeKind>
@@ -53,12 +54,22 @@ export function filterTraffic(report: Pick<TrafficReport, 'nodes' | 'edges'>, f:
   const edges = report.edges.filter(e => {
     const s = byId.get(e.source)
     const d = byId.get(e.target)
-    if (!f.system && s?.system && d?.system) return false
+    // Without the cluster's internals, a pair touching its plumbing (DNS, sidecars to istiod, Prometheus scraping, node probes) is left out.
+    if (!f.system && (s?.system || d?.system)) return false
     if (e.kind !== 'unknown' && !f.kinds.has(e.kind)) return false
     return !q || matches(s) || matches(d)
   })
   const used = new Set(edges.flatMap(e => [e.source, e.target]))
   return { nodes: report.nodes.filter(n => used.has(n.id)), edges }
+}
+
+/** The share of a pair's traffic Istio saw over mutual TLS: all, part, none, or nothing to say. */
+export function mtlsState(m: { requests: number; connections: number; mtls: number } | undefined): 'all' | 'partial' | 'none' | null {
+  if (!m) return null
+  const total = m.requests + m.connections
+  if (total <= 0) return null
+  if (m.mtls >= total) return 'all'
+  return m.mtls > 0 ? 'partial' : 'none'
 }
 
 /** Stroke width of an edge, by its share of the busiest edge's flows (logarithmic): fine lines, 1.25 to 2.5 px. */
@@ -74,9 +85,10 @@ export function portsLabel(e: Pick<TrafficEdge, 'ports'>, max = 3): string {
   return rest > 0 ? `${shown.join(', ')} +${rest}` : shown.join(', ')
 }
 
-export function readErrorKey(error: string): 'forbidden' | 'notFound' | 'relay' | 'unreachable' {
+export function readErrorKey(error: string): 'forbidden' | 'notFound' | 'relay' | 'prometheus' | 'unreachable' {
   if (error === 'forbidden') return 'forbidden'
   if (error === 'not_found') return 'notFound'
   if (error === 'relay') return 'relay'
+  if (error === 'prometheus') return 'prometheus'
   return 'unreachable'
 }

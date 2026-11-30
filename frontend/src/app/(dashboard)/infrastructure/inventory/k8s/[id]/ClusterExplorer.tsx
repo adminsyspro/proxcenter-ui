@@ -591,7 +591,7 @@ export function ClusterExplorer({
               </ListItemButton>
             )}
 
-            {integrations.hubble && (
+            {integrations.traffic && (
               <ListItemButton
                 selected={view === 'traffic'}
                 onClick={() => { setView('traffic'); setSelected(null) }}
@@ -693,7 +693,7 @@ export function ClusterExplorer({
             <VulnerabilitiesView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} />
           )}
 
-          {view === 'traffic' && integrations.hubble && (
+          {view === 'traffic' && integrations.traffic && (
             <TrafficView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} />
           )}
 

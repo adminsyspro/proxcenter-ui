@@ -1,11 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Writer } from '../traffic/protobuf'
 
-const core = { listServiceForAllNamespaces: vi.fn(), listNamespacedPod: vi.fn(), listNetworkPolicyForAllNamespaces: vi.fn(), listClusterCustomObject: vi.fn(), getAPIVersions: vi.fn() }
+const core = {
+  listServiceForAllNamespaces: vi.fn(), listNamespacedPod: vi.fn(), listNetworkPolicyForAllNamespaces: vi.fn(), listClusterCustomObject: vi.fn(), getAPIVersions: vi.fn(),
+  listDeploymentForAllNamespaces: vi.fn(), listStatefulSetForAllNamespaces: vi.fn(), listDaemonSetForAllNamespaces: vi.fn(),
+}
+const prom = vi.fn()
 let buildOk = true
 const forward = vi.fn()
 const stream = vi.fn()
-vi.mock('./client', () => ({ buildKubeClient: () => (buildOk ? { ok: true, makeApiClient: () => core } : { ok: false }) }))
+vi.mock('./client', () => ({ buildKubeClient: () => (buildOk ? { ok: true, makeApiClient: () => core, kc: { kc: true } } : { ok: false }) }))
+vi.mock('./serviceProxy', async (orig) => ({ ...(await orig<typeof import('./serviceProxy')>()), proxyGetJson: (...a: any[]) => prom(...a) }))
 vi.mock('./hubbleRelay', async (orig) => ({
   ...(await orig<typeof import('./hubbleRelay')>()),
   portForward: (...a: any[]) => forward(...a),
@@ -17,6 +22,7 @@ import { clearIntegrationCache } from './integrations'
 import { clearPolicyCache } from './networkPolicies'
 import { clearDiscoveryCache } from './discovery'
 import { RelayError } from './hubbleRelay'
+import { ProxyError } from './serviceProxy'
 
 const input: any = { clusterId: 'c1', credentialVersion: 1 }
 const SVC = { metadata: { namespace: 'kube-system', name: 'hubble-relay' }, spec: { selector: { 'k8s-app': 'hubble-relay' } } }
@@ -30,6 +36,16 @@ const flowMsg = (verdict: number) => new Writer().message(1, new Writer()
   .message(8, workload('a', 'web'))
   .message(9, workload('b', 'cart'))).finish()
 const lostMsg = new Writer().message(3, new Writer().varint(2, 7)).finish()
+const PROM_SVC = { metadata: { namespace: 'istio-system', name: 'prometheus' }, spec: { ports: [{ port: 9090 }] } }
+const vector = (rows: { metric: Record<string, string>; value: string }[]) => ({ status: 'success', data: { result: rows.map(r => ({ metric: r.metric, value: [0, r.value] })) } })
+const REQUESTS = vector([{ metric: { reporter: 'destination', source_workload: 'web', source_workload_namespace: 'a', destination_workload: 'cart', destination_workload_namespace: 'b', request_protocol: 'http', response_code: '200', connection_security_policy: 'mutual_tls' }, value: '40' }])
+/** Istio on top of Hubble: the cluster serves networking.istio.io and Prometheus is found by its label. */
+function withIstio() {
+  core.getAPIVersions.mockResolvedValue({ groups: [{ name: 'networking.istio.io', preferredVersion: { version: 'v1' } }] })
+  const bySelector: Record<string, unknown[]> = { 'k8s-app=hubble-relay': [SVC], 'app.kubernetes.io/name=prometheus': [PROM_SVC] }
+  core.listServiceForAllNamespaces.mockImplementation(async ({ labelSelector }: { labelSelector: string }) => ({ items: bySelector[labelSelector] ?? [] }))
+  prom.mockImplementation(async (_kc: unknown, _t: unknown, _p: string, { query }: { query: string }) => (query.includes('istio_requests_total') ? REQUESTS : vector([])))
+}
 
 beforeEach(() => {
   buildOk = true
@@ -43,6 +59,8 @@ beforeEach(() => {
   core.listServiceForAllNamespaces.mockReset().mockResolvedValue({ items: [SVC] })
   core.listNamespacedPod.mockReset().mockResolvedValue({ items: [POD('relay-old', false), POD('relay-1', true)] })
   forward.mockReset().mockResolvedValue('connection')
+  prom.mockReset()
+  for (const f of [core.listDeploymentForAllNamespaces, core.listStatefulSetForAllNamespaces, core.listDaemonSetForAllNamespaces]) f.mockReset().mockResolvedValue({ items: [] })
   stream.mockReset().mockResolvedValue([Buffer.from(flowMsg(1)), Buffer.from(flowMsg(2)), Buffer.from(lostMsg)])
 })
 
@@ -90,6 +108,41 @@ describe('getTraffic', () => {
     expect(await getTraffic(input)).toEqual({ ok: false, errorCode: 'forbidden' })
     buildOk = false
     expect(await getTraffic(input)).toEqual({ ok: false, errorCode: 'config' })
+  })
+
+  it('merges Istio\'s measures from Prometheus over the window', async () => {
+    withIstio()
+    const r = await getTraffic(input, undefined, '1h')
+    expect(r.value).toMatchObject({ sources: ['hubble', 'istio'], window: '1h' })
+    expect(r.value!.edges[0]).toMatchObject({ source: 'w:a/Deployment/web', target: 'w:b/Deployment/cart', flows: 2, mesh: { requests: 40, mtls: 40 } })
+    expect(prom).toHaveBeenCalledTimes(3)
+    const [kc, target, path, query, limits] = prom.mock.calls[0]
+    expect([kc, target, path]).toEqual([{ kc: true }, { namespace: 'istio-system', service: 'prometheus', port: 9090 }, 'api/v1/query'])
+    expect(query.query).toContain('[1h]')
+    expect(limits).toEqual({ timeoutMs: 20_000, maxBytes: 4 * 1024 * 1024 })
+    expect(core.listDeploymentForAllNamespaces).toHaveBeenCalled()
+    await getTraffic(input, undefined, '1h')
+    expect(prom).toHaveBeenCalledTimes(3)
+  })
+
+  it('shows the source that answered when the other fails, and the error when the only one does', async () => {
+    withIstio()
+    prom.mockRejectedValue(new ProxyError('down', 503))
+    expect((await getTraffic(input)).value).toMatchObject({ sources: ['hubble'], failed: ['istio'] })
+    clearTrafficCache()
+    withIstio()
+    stream.mockRejectedValue(new RelayError('Hubble Relay: unavailable', 'relay'))
+    const r = await getTraffic(input)
+    expect(r.value).toMatchObject({ sources: ['istio'], failed: ['hubble'], flows: 0 })
+    expect(r.value!.edges[0]).toMatchObject({ source: 'w:a//web', target: 'w:b//cart', mesh: { requests: 40 } })
+    clearTrafficCache()
+    clearIntegrationCache()
+    core.listServiceForAllNamespaces.mockImplementation(async ({ labelSelector }: { labelSelector: string }) => ({ items: labelSelector === 'app.kubernetes.io/name=prometheus' ? [PROM_SVC] : [] }))
+    prom.mockRejectedValue(new ProxyError('refused', 403))
+    expect(await getTraffic(input)).toEqual({ ok: false, errorCode: 'forbidden' })
+    clearTrafficCache()
+    prom.mockRejectedValue(new ProxyError('down', 500))
+    expect(await getTraffic(input)).toEqual({ ok: false, errorCode: 'prometheus' })
   })
 
   it('picks a running, ready pod', () => {

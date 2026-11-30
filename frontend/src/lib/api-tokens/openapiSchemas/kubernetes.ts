@@ -517,7 +517,7 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
     type: "object",
     properties: { requestedAt: { type: "string", format: "date-time", description: "Flux: the reconcile request, to compare with lastHandledReconcileAt" } },
   },
-  K8sIntegrationsResponse: { type: "object", properties: { trivy: { type: "boolean", description: "Trivy Operator is installed" }, opencost: { type: "boolean", description: "OpenCost is installed" }, hubble: { type: "boolean", description: "Hubble Relay is installed" } } },
+  K8sIntegrationsResponse: { type: "object", properties: { trivy: { type: "boolean", description: "Trivy Operator is installed" }, opencost: { type: "boolean", description: "OpenCost is installed" }, hubble: { type: "boolean", description: "Hubble Relay is installed" }, istio: { type: "boolean", description: "Istio is installed, with a Prometheus to read its metrics from" } } },
   K8sVulnerabilitiesResponse: { type: "object", properties: { rows: { type: "array", items: VULN_ROW }, truncated: { type: "boolean" } } },
   K8sVulnerabilityReportResponse: {
     type: "object",
@@ -547,7 +547,9 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
   K8sTrafficResponse: {
     type: "object",
     properties: {
-      source: { type: "string", enum: ["hubble"] },
+      sources: { type: "array", items: { type: "string", enum: ["hubble", "istio"] }, description: "Where the graph comes from" },
+      failed: { type: "array", items: { type: "string", enum: ["hubble", "istio"] }, description: "Sources that could not be read this time" },
+      window: { type: "string", enum: ["15m", "1h", "24h"], description: "Istio's window, when Istio is a source" },
       flows: { type: "integer", description: "Flows read from Hubble" },
       since: { type: "integer", description: "Oldest flow, Unix milliseconds" },
       until: { type: "integer", description: "Latest flow, Unix milliseconds" },
@@ -593,6 +595,18 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
             remotes: { type: "array", items: { type: "string" }, description: "Addresses reached outside the cluster" },
             services: { type: "array", items: { type: "string" } },
             http: { type: "object", properties: { requests: { type: "integer" }, errors: { type: "integer" } } },
+            mesh: {
+              type: "object",
+              description: "What Istio measured on the pair over the window",
+              properties: {
+                protocol: { type: "string", description: "http, grpc or tcp" },
+                requests: { type: "integer" },
+                errors: { type: "integer", description: "5xx answers and failed gRPC calls" },
+                mtls: { type: "integer", description: "Requests and connections sent over mutual TLS" },
+                connections: { type: "integer", description: "TCP connections opened" },
+                p95Ms: { type: "number", description: "95th percentile latency, milliseconds" },
+              },
+            },
             lastSeen: { type: "integer", description: "Unix milliseconds" },
           },
         },

@@ -12475,6 +12475,10 @@
           "hubble": {
             "type": "boolean",
             "description": "Hubble Relay is installed"
+          },
+          "istio": {
+            "type": "boolean",
+            "description": "Istio is installed, with a Prometheus to read its metrics from"
           }
         }
       },
@@ -12634,11 +12638,36 @@
       "K8sTrafficResponse": {
         "type": "object",
         "properties": {
-          "source": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "hubble",
+                "istio"
+              ]
+            },
+            "description": "Where the graph comes from"
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "hubble",
+                "istio"
+              ]
+            },
+            "description": "Sources that could not be read this time"
+          },
+          "window": {
             "type": "string",
             "enum": [
-              "hubble"
-            ]
+              "15m",
+              "1h",
+              "24h"
+            ],
+            "description": "Istio's window, when Istio is a source"
           },
           "flows": {
             "type": "integer",
@@ -12817,6 +12846,35 @@
                     },
                     "errors": {
                       "type": "integer"
+                    }
+                  }
+                },
+                "mesh": {
+                  "type": "object",
+                  "description": "What Istio measured on the pair over the window",
+                  "properties": {
+                    "protocol": {
+                      "type": "string",
+                      "description": "http, grpc or tcp"
+                    },
+                    "requests": {
+                      "type": "integer"
+                    },
+                    "errors": {
+                      "type": "integer",
+                      "description": "5xx answers and failed gRPC calls"
+                    },
+                    "mtls": {
+                      "type": "integer",
+                      "description": "Requests and connections sent over mutual TLS"
+                    },
+                    "connections": {
+                      "type": "integer",
+                      "description": "TCP connections opened"
+                    },
+                    "p95Ms": {
+                      "type": "number",
+                      "description": "95th percentile latency, milliseconds"
                     }
                   }
                 },
@@ -57166,7 +57224,7 @@
       "get": {
         "operationId": "k8s-integrations",
         "summary": "Optional components of a cluster",
-        "description": "Which optional components the cluster runs: `trivy` (Trivy Operator, from the API groups served), `opencost` (OpenCost, from its Service label), `hubble` (Hubble Relay, from its Service label). A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "description": "Which optional components the cluster runs: `trivy` (Trivy Operator, from the API groups served), `opencost` (OpenCost, from its Service label), `hubble` (Hubble Relay, from its Service label), `istio` (Istio's API served and a Prometheus found by its Service label). A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
         "tags": [
           "Kubernetes"
         ],
@@ -57231,6 +57289,10 @@
                     "hubble": {
                       "type": "boolean",
                       "description": "Hubble Relay is installed"
+                    },
+                    "istio": {
+                      "type": "boolean",
+                      "description": "Istio is installed, with a Prometheus to read its metrics from"
                     }
                   }
                 }
@@ -57928,7 +57990,7 @@
       "get": {
         "operationId": "k8s-traffic",
         "summary": "Traffic between the workloads of a cluster",
-        "description": "Who talks to whom, from the latest flows Hubble Relay holds (up to 5000, the last few minutes on a busy cluster), read through a port-forward to a relay pod: `nodes` are workloads, bare pods and Cilium identities (`world` for outside the cluster, `host`, `remote-node`, `kube-apiserver`...), `edges` one per pair with flow and drop counts, ports, drop reasons and denying policies, and `kind`: allowed by a rule (a NetworkPolicy or Cilium policy isolates one end), unprotected (nothing filters it), blocked. Replies are not counted. Kept 15 seconds, the policies a minute. 404 when Hubble Relay is not installed. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "description": "Who talks to whom, from Hubble and from Istio, whichever the cluster runs (both merge on the same nodes). Hubble: the latest flows Hubble Relay holds (up to 5000, the last few minutes on a busy cluster), read through a port-forward to a relay pod. Istio: requests, errors, 95th percentile latency, mutual TLS and TCP connections over `window`, read from Prometheus through the API server's service proxy. `nodes` are workloads, bare pods and identities (`world` outside the cluster, `unmeshed` a client without a sidecar, Cilium's `host`, `kube-apiserver`...), `edges` one per pair with flow and drop counts, ports, drop reasons, Istio's `mesh` measures, and `kind`: allowed by a rule (a NetworkPolicy or Cilium policy isolates one end), unprotected (nothing filters it), blocked, unknown. Replies are not counted. When one source fails, `failed` names it and the graph shows the other. Kept 15 seconds, the policies a minute. 404 when neither Hubble Relay nor Istio with Prometheus is installed. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
         "tags": [
           "Kubernetes"
         ],
@@ -57954,7 +58016,16 @@
             "schema": {
               "type": "string"
             },
-            "description": "Only the flows from or to this namespace"
+            "description": "Only the traffic from or to this namespace"
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Istio's window: 15m (default), 1h or 24h"
           }
         ],
         "responses": {
@@ -57991,11 +58062,36 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "source": {
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "hubble",
+                          "istio"
+                        ]
+                      },
+                      "description": "Where the graph comes from"
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "hubble",
+                          "istio"
+                        ]
+                      },
+                      "description": "Sources that could not be read this time"
+                    },
+                    "window": {
                       "type": "string",
                       "enum": [
-                        "hubble"
-                      ]
+                        "15m",
+                        "1h",
+                        "24h"
+                      ],
+                      "description": "Istio's window, when Istio is a source"
                     },
                     "flows": {
                       "type": "integer",
@@ -58174,6 +58270,35 @@
                               },
                               "errors": {
                                 "type": "integer"
+                              }
+                            }
+                          },
+                          "mesh": {
+                            "type": "object",
+                            "description": "What Istio measured on the pair over the window",
+                            "properties": {
+                              "protocol": {
+                                "type": "string",
+                                "description": "http, grpc or tcp"
+                              },
+                              "requests": {
+                                "type": "integer"
+                              },
+                              "errors": {
+                                "type": "integer",
+                                "description": "5xx answers and failed gRPC calls"
+                              },
+                              "mtls": {
+                                "type": "integer",
+                                "description": "Requests and connections sent over mutual TLS"
+                              },
+                              "connections": {
+                                "type": "integer",
+                                "description": "TCP connections opened"
+                              },
+                              "p95Ms": {
+                                "type": "number",
+                                "description": "95th percentile latency, milliseconds"
                               }
                             }
                           },

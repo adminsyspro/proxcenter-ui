@@ -17490,7 +17490,8 @@
         "health": "Cilium-Health-Check",
         "ingress": "Ingress",
         "init": "Startender Endpunkt",
-        "unmanaged": "Nicht verwalteter Endpunkt"
+        "unmanaged": "Nicht verwalteter Endpunkt",
+        "unmeshed": "Außerhalb des Mesh"
       },
       "col": {
         "source": "Quelle",
@@ -17498,13 +17499,15 @@
         "ports": "Ports",
         "flows": "Flows",
         "dropped": "Verworfen",
-        "lastSeen": "Zuletzt gesehen"
+        "lastSeen": "Zuletzt gesehen",
+        "requests": "Anfragen"
       },
       "error": {
         "forbidden": "Die Cluster-Anmeldedaten dürfen kein Port-Forwarding zu Hubble Relay öffnen (pods/portforward).",
         "notFound": "Hubble Relay ist in diesem Cluster nicht mehr vorhanden.",
         "relay": "Hubble Relay hat nicht geantwortet: kein bereiter Pod, TLS auf dem Relay aktiviert oder keine Antwort rechtzeitig.",
-        "unreachable": "Der Cluster hat nicht geantwortet."
+        "unreachable": "Der Cluster hat nicht geantwortet.",
+        "prometheus": "Die Istio-Metriken konnten nicht aus Prometheus gelesen werden (services/proxy), oder Prometheus hat nicht geantwortet."
       },
       "flowsLabel": "Flows:",
       "kind": {
@@ -17545,13 +17548,38 @@
         "receivesFrom": "Empfängt von ({count})",
         "sendsTo": "Sendet an ({count})",
         "internal": "Im Namespace ({count})",
-        "none": "Keine"
+        "none": "Keine",
+        "mesh": "Istio ({window})",
+        "requests": "Anfragen",
+        "errors": "Fehler",
+        "errorsValue": "{errors} ({rate} %)",
+        "p95": "Latenz p95",
+        "connections": "TCP-Verbindungen",
+        "mtls": "Gegenseitiges TLS"
       },
       "kindShort": {
         "allowed": "Erlaubt",
         "unprotected": "Ungeschützt",
         "blocked": "Blockiert",
         "unknown": "Unbekannt"
+      },
+      "requestCount": "{count, plural, one {# Anfrage} other {# Anfragen}}",
+      "windowLabel": "Istio-Zeitraum",
+      "windowHint": "Zeitraum der Istio-Messungen (Anfragen, Fehler, Latenz); Hubble zeigt seine letzten Flows",
+      "window": {
+        "15m": "15 Min.",
+        "1h": "1 Std.",
+        "24h": "24 Std."
+      },
+      "failed": {
+        "hubble": "Hubble Relay konnte diesmal nicht gelesen werden: der Graph zeigt nur die Istio-Messungen.",
+        "istio": "Die Istio-Metriken konnten diesmal nicht aus Prometheus gelesen werden: der Graph zeigt nur die Hubble-Flows."
+      },
+      "footnoteIstio": "Istio: Anfragen, Fehler und Latenz, Zeitraum {window}.",
+      "mtls": {
+        "all": "Vollständig über gegenseitiges TLS",
+        "partial": "{pct} % über gegenseitiges TLS",
+        "none": "Nicht vom Mesh verschlüsselt"
       }
     },
     "podAccess": {

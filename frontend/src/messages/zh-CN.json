@@ -17906,7 +17906,8 @@
         "health": "Cilium 健康检查",
         "ingress": "Ingress",
         "init": "启动中的端点",
-        "unmanaged": "未托管的端点"
+        "unmanaged": "未托管的端点",
+        "unmeshed": "网格之外"
       },
       "col": {
         "source": "源",
@@ -17914,13 +17915,15 @@
         "ports": "端口",
         "flows": "流",
         "dropped": "已丢弃",
-        "lastSeen": "最后出现"
+        "lastSeen": "最后出现",
+        "requests": "请求"
       },
       "error": {
         "forbidden": "集群凭据无法打开到 Hubble Relay 的端口转发（pods/portforward）。",
         "notFound": "此集群中已找不到 Hubble Relay。",
         "relay": "Hubble Relay 没有响应：没有就绪的 Pod、中继启用了 TLS，或未及时响应。",
-        "unreachable": "集群没有响应。"
+        "unreachable": "集群没有响应。",
+        "prometheus": "无法从 Prometheus 读取 Istio 指标（services/proxy），或 Prometheus 未响应。"
       },
       "flowsLabel": "流：",
       "kind": {
@@ -17961,13 +17964,38 @@
         "receivesFrom": "接收自 ({count})",
         "sendsTo": "发送至 ({count})",
         "internal": "命名空间内部 ({count})",
-        "none": "无"
+        "none": "无",
+        "mesh": "Istio（{window}）",
+        "requests": "请求",
+        "errors": "错误",
+        "errorsValue": "{errors}（{rate}%）",
+        "p95": "延迟 p95",
+        "connections": "TCP 连接",
+        "mtls": "双向 TLS"
       },
       "kindShort": {
         "allowed": "已允许",
         "unprotected": "未受保护",
         "blocked": "已阻止",
         "unknown": "未知"
+      },
+      "requestCount": "{count, plural, other {# 个请求}}",
+      "windowLabel": "Istio 时间窗口",
+      "windowHint": "Istio 度量（请求、错误、延迟）的时间段；Hubble 显示其最近的流",
+      "window": {
+        "15m": "15 分钟",
+        "1h": "1 小时",
+        "24h": "24 小时"
+      },
+      "failed": {
+        "hubble": "本次无法读取 Hubble Relay：图中仅显示 Istio 的度量。",
+        "istio": "本次无法从 Prometheus 读取 Istio 指标：图中仅显示 Hubble 的流。"
+      },
+      "footnoteIstio": "Istio：请求、错误和延迟（{window} 时间窗口）。",
+      "mtls": {
+        "all": "全部通过双向 TLS",
+        "partial": "{pct}% 通过双向 TLS",
+        "none": "未被网格加密"
       }
     },
     "podAccess": {

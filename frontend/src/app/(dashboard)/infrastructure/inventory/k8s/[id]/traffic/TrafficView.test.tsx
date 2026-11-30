@@ -4,7 +4,7 @@ import { fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/set
 import type { TrafficEdge, TrafficNode, TrafficReport } from '@/lib/k8s/traffic/model'
 import { TrafficView } from './TrafficView'
 import { TrafficPanel, type PanelContext } from './TrafficPanel'
-import { edgeWidth, filterTraffic, nodeIcon, portsLabel, readErrorKey } from './trafficUi'
+import { edgeWidth, filterTraffic, mtlsState, nodeIcon, portsLabel, readErrorKey } from './trafficUi'
 
 vi.mock('@xyflow/react/dist/style.css', () => ({}))
 
@@ -38,7 +38,7 @@ const EDGES = [
   edge('i:host', 'coredns', { kind: 'unprotected', flows: 50, ports: [{ protocol: 'TCP', port: 8080, flows: 50, dropped: 0 }] }),
 ]
 const report = (over: Partial<TrafficReport> = {}): TrafficReport => ({
-  source: 'hubble', flows: 400, since: 1_700_000_000_000, until: 1_700_000_300_000, replies: 100, unattributed: 3, lost: 0,
+  sources: ['hubble'], flows: 400, since: 1_700_000_000_000, until: 1_700_000_300_000, replies: 100, unattributed: 3, lost: 0,
   nodes: NODES, edges: EDGES, truncated: false, coverage: true, ...over,
 })
 
@@ -56,7 +56,7 @@ describe('TrafficView', () => {
     const fetchMock = stub(() => ({ body: report() }))
     renderWithProviders(<TrafficView clusterId="c1" namespace="" />)
     expect(await screen.findByText('400 flows')).toBeTruthy()
-    expect(fetchMock).toHaveBeenCalledWith('/api/v1/k8s/clusters/c1/traffic', expect.anything())
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/k8s/clusters/c1/traffic?window=15m', expect.anything())
     await waitFor(() => expect(screen.getByText('Outside the cluster')).toBeTruthy())
     expect(screen.getByText('intruder')).toBeTruthy()
     expect(screen.getByText('storefront')).toBeTruthy()
@@ -124,6 +124,43 @@ describe('TrafficView', () => {
   })
 })
 
+describe('TrafficView with Istio', () => {
+  const MESH = { protocol: 'http', requests: 576, errors: 6, mtls: 576, connections: 0, p95Ms: 0.7 }
+  const meshReport = (over: Partial<TrafficReport> = {}) => report({
+    sources: ['hubble', 'istio'], window: '15m',
+    edges: [edge('storefront', 'cart', { flows: 30, mesh: MESH }), edge('scanner', 'cart', { kind: 'blocked', flows: 6, dropped: 6, mesh: { protocol: 'tcp', requests: 0, errors: 0, mtls: 0, connections: 9 } })],
+    ...over,
+  })
+
+  it('shows the requests, the padlock, Istio\'s measures, and reads again over another window', async () => {
+    localStorage.setItem('pxc.k8s.traffic.mode', 'list')
+    const fetchMock = stub(() => ({ body: meshReport() }))
+    renderWithProviders(<TrafficView clusterId="c1" namespace="" />)
+    await screen.findByText('400 flows')
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/k8s/clusters/c1/traffic?window=15m', expect.anything())
+    expect(screen.getByText('Requests')).toBeTruthy()
+    expect(screen.getByText('576')).toBeTruthy()
+    expect(screen.getByLabelText('All of it over mutual TLS')).toBeTruthy()
+    expect(screen.getByLabelText('Not encrypted by the mesh')).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('row').find(r => /storefront/.test(r.textContent ?? ''))!)
+    expect(await screen.findByText('Istio (15 min)')).toBeTruthy()
+    expect(screen.getByText('6 (1 %)')).toBeTruthy()
+    expect(screen.getByText('0.7 ms')).toBeTruthy()
+    expect(screen.getByText(/Istio: requests, errors and latency, 15 min window/)).toBeTruthy()
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Istio window' }))
+    fireEvent.click(await screen.findByRole('option', { name: '1 h' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/k8s/clusters/c1/traffic?window=1h', expect.anything()))
+  })
+
+  it('counts requests when only Istio answered, and says which source failed', async () => {
+    stub(() => ({ body: meshReport({ sources: ['istio'], failed: ['hubble'], flows: 0, since: undefined, until: undefined }) }))
+    renderWithProviders(<TrafficView clusterId="c1" namespace="shop" />)
+    expect(await screen.findByText('576 requests')).toBeTruthy()
+    expect(screen.getByText(/Hubble Relay could not be read this time/)).toBeTruthy()
+    expect(screen.queryByText(/Hubble's latest flows/)).toBeNull()
+  })
+})
+
 describe('TrafficPanel', () => {
   const onSelect = vi.fn()
   const ctx: PanelContext = {
@@ -188,6 +225,12 @@ describe('traffic helpers', () => {
     expect(readErrorKey('forbidden')).toBe('forbidden')
     expect(readErrorKey('not_found')).toBe('notFound')
     expect(readErrorKey('relay')).toBe('relay')
+    expect(readErrorKey('prometheus')).toBe('prometheus')
+    expect(mtlsState(undefined)).toBeNull()
+    expect(mtlsState({ requests: 0, connections: 0, mtls: 0 })).toBeNull()
+    expect(mtlsState({ requests: 4, connections: 0, mtls: 4 })).toBe('all')
+    expect(mtlsState({ requests: 4, connections: 2, mtls: 3 })).toBe('partial')
+    expect(mtlsState({ requests: 0, connections: 2, mtls: 0 })).toBe('none')
     expect(readErrorKey('config')).toBe('unreachable')
   })
 })

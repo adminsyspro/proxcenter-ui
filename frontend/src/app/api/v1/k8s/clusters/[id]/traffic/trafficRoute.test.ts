@@ -25,14 +25,15 @@ describe('GET traffic', () => {
     const res = await callRoute(route.GET, { params: { id: 'c1' } })
     expect(res.status).toBe(200)
     expect(await readJson(res)).toEqual({ source: 'hubble', flows: 2, nodes: [], edges: [] })
-    expect(trafficMock).toHaveBeenCalledWith({ clusterId: 'c1', credentialVersion: 3 }, undefined)
+    expect(trafficMock).toHaveBeenCalledWith({ clusterId: 'c1', credentialVersion: 3 }, undefined, '15m')
     expect(permMock).toHaveBeenCalledWith('k8s.view')
-    await callRoute(route.GET, { params: { id: 'c1' }, searchParams: { namespace: 'pxc-shop' } })
-    expect(trafficMock).toHaveBeenLastCalledWith(expect.anything(), 'pxc-shop')
+    await callRoute(route.GET, { params: { id: 'c1' }, searchParams: { namespace: 'pxc-shop', window: '24h' } })
+    expect(trafficMock).toHaveBeenLastCalledWith(expect.anything(), 'pxc-shop', '24h')
   })
-  it('refuses an invalid namespace before reading anything', async () => {
+  it('refuses an invalid namespace or window before reading anything', async () => {
     const res = await callRoute((await import('./route')).GET, { params: { id: 'c1' }, searchParams: { namespace: 'Bad_NS' } })
     expect(res.status).toBe(400)
+    expect((await callRoute((await import('./route')).GET, { params: { id: 'c1' }, searchParams: { window: '7d' } })).status).toBe(400)
     expect(permMock).not.toHaveBeenCalled()
   })
   it('answers 404 without Hubble Relay, 502 when the relay fails, and stops at the permission', async () => {

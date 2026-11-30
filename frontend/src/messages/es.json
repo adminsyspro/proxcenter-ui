@@ -17906,7 +17906,8 @@
         "health": "Comprobación de salud de Cilium",
         "ingress": "Ingress",
         "init": "Endpoint iniciándose",
-        "unmanaged": "Endpoint no gestionado"
+        "unmanaged": "Endpoint no gestionado",
+        "unmeshed": "Fuera de la malla"
       },
       "col": {
         "source": "Origen",
@@ -17914,13 +17915,15 @@
         "ports": "Puertos",
         "flows": "Flujos",
         "dropped": "Descartados",
-        "lastSeen": "Visto por última vez"
+        "lastSeen": "Visto por última vez",
+        "requests": "Peticiones"
       },
       "error": {
         "forbidden": "La credencial del clúster no puede abrir un reenvío de puerto hacia Hubble Relay (pods/portforward).",
         "notFound": "Hubble Relay ya no está en este clúster.",
         "relay": "Hubble Relay no respondió: ningún pod listo, TLS activado en el relay o sin respuesta a tiempo.",
-        "unreachable": "El clúster no respondió."
+        "unreachable": "El clúster no respondió.",
+        "prometheus": "No se pudieron leer las métricas de Istio en Prometheus (services/proxy), o Prometheus no respondió."
       },
       "flowsLabel": "Flujos:",
       "kind": {
@@ -17961,13 +17964,38 @@
         "receivesFrom": "Recibe de ({count})",
         "sendsTo": "Envía a ({count})",
         "internal": "Dentro del namespace ({count})",
-        "none": "Ninguno"
+        "none": "Ninguno",
+        "mesh": "Istio ({window})",
+        "requests": "Peticiones",
+        "errors": "Errores",
+        "errorsValue": "{errors} ({rate} %)",
+        "p95": "Latencia p95",
+        "connections": "Conexiones TCP",
+        "mtls": "TLS mutuo"
       },
       "kindShort": {
         "allowed": "Permitido",
         "unprotected": "No protegido",
         "blocked": "Bloqueado",
         "unknown": "Desconocido"
+      },
+      "requestCount": "{count, plural, one {# petición} other {# peticiones}}",
+      "windowLabel": "Ventana de Istio",
+      "windowHint": "Periodo de las medidas de Istio (peticiones, errores, latencia); Hubble muestra sus últimos flujos",
+      "window": {
+        "15m": "15 min",
+        "1h": "1 h",
+        "24h": "24 h"
+      },
+      "failed": {
+        "hubble": "Hubble Relay no se pudo leer esta vez: el grafo muestra solo las medidas de Istio.",
+        "istio": "Las métricas de Istio no se pudieron leer de Prometheus esta vez: el grafo muestra solo los flujos de Hubble."
+      },
+      "footnoteIstio": "Istio: peticiones, errores y latencia, ventana de {window}.",
+      "mtls": {
+        "all": "Todo en TLS mutuo",
+        "partial": "{pct} % en TLS mutuo",
+        "none": "No cifrado por la malla"
       }
     },
     "podAccess": {

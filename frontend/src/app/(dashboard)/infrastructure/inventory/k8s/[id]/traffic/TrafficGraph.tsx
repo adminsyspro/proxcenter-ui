@@ -7,7 +7,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import { Box, IconButton, Tooltip, Typography, useTheme } from '@mui/material'
 import { useTranslations } from 'next-intl'
-import type { TrafficNode } from '@/lib/k8s/traffic/model'
+import { volumeOf, type TrafficNode } from '@/lib/k8s/traffic/model'
 import { KindIcon } from '../KindIcon'
 import { CARD_H, CARD_W, HEADER_H, facingSides, placeTraffic, sidesOf, type Placed, type Rendering, type Side, type ViewEdge, type ViewNode } from './trafficLayout'
 import { EDGE_COLORS, edgeWidth, nodeIcon, portsLabel } from './trafficUi'
@@ -191,7 +191,7 @@ function GraphInner(props: TrafficGraphProps) {
   const { nodes, edges, rendering, coverage, labelOf, captionOf, selection, onSelect, onFold } = props
   const theme = useTheme()
   const { fitView } = useReactFlow()
-  const max = useMemo(() => edges.reduce((m, e) => Math.max(m, e.flows), 0), [edges])
+  const max = useMemo(() => edges.reduce((m, e) => Math.max(m, volumeOf(e)), 0), [edges])
   const placed = useMemo(() => placeTraffic(nodes, edges, rendering), [nodes, edges, rendering])
   const sel = selectedId(selection)
   const focus = selection?.type === 'node' ? selection.id : null
@@ -212,7 +212,7 @@ function GraphInner(props: TrafficGraphProps) {
     const to = centres.get(e.target)
     const sides = from && to ? facingSides(from, to) : { source: 'right' as Side, target: 'left' as Side }
     const touches = !focus || e.source === focus || e.target === focus
-    const width = edgeWidth(e.flows, max)
+    const width = edgeWidth(volumeOf(e), max)
     const pair = e.pairs.length === 1 ? e.pairs[0] : null
     return {
       id: e.id,
@@ -227,7 +227,7 @@ function GraphInner(props: TrafficGraphProps) {
       },
       // The marker scales with the stroke and its head fills a quarter of its box: about 8 px long whatever the width.
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 32 / width, height: 32 / width },
-      data: { line: e, moving: e.dropped < e.flows, label: focus && touches && pair ? portsLabel(pair, 2) : undefined },
+      data: { line: e, moving: e.dropped < volumeOf(e), label: focus && touches && pair ? portsLabel(pair, 2) : undefined },
     }
   }), [edges, max, focus, sel, centres])
 

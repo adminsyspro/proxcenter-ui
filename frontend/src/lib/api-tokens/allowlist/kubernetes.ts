@@ -275,7 +275,7 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     file: "[id]/integrations",
     requiredScopes: K8S_READ_SCOPES,
     summary: "Optional components of a cluster",
-    description: `Which optional components the cluster runs: \`trivy\` (Trivy Operator, from the API groups served), \`opencost\` (OpenCost, from its Service label), \`hubble\` (Hubble Relay, from its Service label). ${CLUSTER_404}`,
+    description: `Which optional components the cluster runs: \`trivy\` (Trivy Operator, from the API groups served), \`opencost\` (OpenCost, from its Service label), \`hubble\` (Hubble Relay, from its Service label), \`istio\` (Istio's API served and a Prometheus found by its Service label). ${CLUSTER_404}`,
     responseSchemaRef: "K8sIntegrationsResponse",
   }),
   clusterEntry({
@@ -311,8 +311,11 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     file: "[id]/traffic",
     requiredScopes: K8S_READ_SCOPES,
     summary: "Traffic between the workloads of a cluster",
-    description: `Who talks to whom, from the latest flows Hubble Relay holds (up to 5000, the last few minutes on a busy cluster), read through a port-forward to a relay pod: \`nodes\` are workloads, bare pods and Cilium identities (\`world\` for outside the cluster, \`host\`, \`remote-node\`, \`kube-apiserver\`...), \`edges\` one per pair with flow and drop counts, ports, drop reasons and denying policies, and \`kind\`: allowed by a rule (a NetworkPolicy or Cilium policy isolates one end), unprotected (nothing filters it), blocked. Replies are not counted. Kept 15 seconds, the policies a minute. 404 when Hubble Relay is not installed. ${CLUSTER_404}`,
-    queryParams: [{ name: "namespace", description: "Only the flows from or to this namespace" }],
+    description: `Who talks to whom, from Hubble and from Istio, whichever the cluster runs (both merge on the same nodes). Hubble: the latest flows Hubble Relay holds (up to 5000, the last few minutes on a busy cluster), read through a port-forward to a relay pod. Istio: requests, errors, 95th percentile latency, mutual TLS and TCP connections over \`window\`, read from Prometheus through the API server's service proxy. \`nodes\` are workloads, bare pods and identities (\`world\` outside the cluster, \`unmeshed\` a client without a sidecar, Cilium's \`host\`, \`kube-apiserver\`...), \`edges\` one per pair with flow and drop counts, ports, drop reasons, Istio's \`mesh\` measures, and \`kind\`: allowed by a rule (a NetworkPolicy or Cilium policy isolates one end), unprotected (nothing filters it), blocked, unknown. Replies are not counted. When one source fails, \`failed\` names it and the graph shows the other. Kept 15 seconds, the policies a minute. 404 when neither Hubble Relay nor Istio with Prometheus is installed. ${CLUSTER_404}`,
+    queryParams: [
+      { name: "namespace", description: "Only the traffic from or to this namespace" },
+      { name: "window", description: "Istio's window: 15m (default), 1h or 24h" },
+    ],
     responseSchemaRef: "K8sTrafficResponse",
   }),
   clusterEntry({

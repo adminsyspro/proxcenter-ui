@@ -5,7 +5,7 @@
 // cannot be read: the view then says the coverage is unknown rather than
 // calling flows unprotected.
 
-import { ApisApi, CustomObjectsApi, NetworkingV1Api } from '@kubernetes/client-node'
+import { ApisApi, AppsV1Api, CustomObjectsApi, NetworkingV1Api } from '@kubernetes/client-node'
 import type { BuildKubeClientInput } from './client'
 import { groupVersions } from './discovery'
 import { isolatingPolicies, type IsolatingPolicy } from '../traffic/policies'
@@ -18,9 +18,11 @@ export const POLICY_LIST_CAP = 2000
 const CILIUM_GROUP = 'cilium.io'
 
 const cache = new Map<string, { policies: IsolatingPolicy[] | null; expiresAt: number }>()
+const labelCache = new Map<string, { labels: Map<string, string[]> | null; expiresAt: number }>()
 
 export function clearPolicyCache(): void {
   cache.clear()
+  labelCache.clear()
 }
 
 function withDeadline<T>(p: Promise<T>, ms = PER_CALL_TIMEOUT_MS): Promise<T> {
@@ -67,4 +69,39 @@ export async function getIsolatingPolicies(input: BuildKubeClientInput, clients:
   }
   cache.set(key, { policies, expiresAt: Date.now() + CACHE_TTL_MS })
   return policies
+}
+
+/** "k8s:app=web" strings from a pod template's labels, as Hubble reports them. */
+function templateLabels(item: any): string[] {
+  const labels = item?.spec?.template?.metadata?.labels
+  return labels && typeof labels === 'object' ? Object.entries(labels).filter(([, v]) => typeof v === 'string').map(([k, v]) => `k8s:${k}=${v}`) : []
+}
+
+/**
+ * The pod template labels of the cluster's Deployments, StatefulSets and DaemonSets by "namespace/name", for
+ * the workloads only Istio saw (Hubble gives the labels of the rest). Kept a minute; null when unreadable.
+ */
+export async function getWorkloadLabels(input: BuildKubeClientInput, apps: AppsV1Api): Promise<Map<string, string[]> | null> {
+  const key = `${input.clusterId}:${input.credentialVersion}`
+  const hit = labelCache.get(key)
+  if (hit && hit.expiresAt > Date.now()) return hit.labels
+  const labels = await Promise.all([
+    withDeadline(apps.listDeploymentForAllNamespaces({ limit: POLICY_LIST_CAP })).then(items),
+    withDeadline(apps.listStatefulSetForAllNamespaces({ limit: POLICY_LIST_CAP })).then(items),
+    withDeadline(apps.listDaemonSetForAllNamespaces({ limit: POLICY_LIST_CAP })).then(items),
+  ]).then(lists => {
+    const out = new Map<string, string[]>()
+    for (const item of lists.flat()) {
+      const ns = item?.metadata?.namespace
+      const name = item?.metadata?.name
+      if (typeof ns === 'string' && typeof name === 'string') out.set(`${ns}/${name}`, templateLabels(item))
+    }
+    return out
+  }).catch(() => null)
+  if (labelCache.size >= CACHE_MAX) {
+    const oldest = labelCache.keys().next().value
+    if (oldest !== undefined) labelCache.delete(oldest)
+  }
+  labelCache.set(key, { labels, expiresAt: Date.now() + CACHE_TTL_MS })
+  return labels
 }

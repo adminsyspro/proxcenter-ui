@@ -2,12 +2,13 @@
 import { useState } from 'react'
 import { Box, Chip, IconButton, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, Tooltip, Typography } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
-import type { TrafficEdge, TrafficEdgeKind, TrafficNode } from '@/lib/k8s/traffic/model'
+import { volumeOf, type TrafficEdge, type TrafficEdgeKind, type TrafficMesh, type TrafficNode } from '@/lib/k8s/traffic/model'
+import type { IstioWindow } from '@/lib/k8s/traffic/istio'
 import { usePaginationLabels } from '../usePaginationLabels'
 import { KindIcon } from '../KindIcon'
 import { Line } from '../SummaryLine'
 import { isProtected, type Selection } from './TrafficGraph'
-import { EDGE_COLORS, STATUS_LOOK, nodeIcon, portsLabel } from './trafficUi'
+import { EDGE_COLORS, STATUS_LOOK, mtlsState, nodeIcon, portsLabel } from './trafficUi'
 
 export const PANEL_WIDTH = 360
 const LABEL_WIDTH = 110
@@ -17,8 +18,70 @@ export interface PanelContext {
   nodes: Map<string, TrafficNode>
   edges: TrafficEdge[]
   coverage: boolean
+  /** Istio's window, when Istio is a source. */
+  window?: IstioWindow
   labelOf: (n: TrafficNode | undefined, id: string) => string
   onSelect: (s: Selection | null) => void
+}
+
+const MTLS_LOOK = {
+  all: { icon: 'ri-lock-line', color: EDGE_COLORS.allowed },
+  partial: { icon: 'ri-lock-unlock-line', color: EDGE_COLORS.unprotected },
+  none: { icon: 'ri-lock-unlock-line', color: EDGE_COLORS.unprotected },
+} as const
+
+/** A padlock for a pair Istio measured: closed when all of it went over mutual TLS, open otherwise. */
+export function MtlsMark({ mesh }: { mesh: TrafficMesh }) {
+  const t = useTranslations('kubernetes.traffic')
+  const state = mtlsState(mesh)
+  if (!state) return null
+  const total = mesh.requests + mesh.connections
+  return (
+    <Tooltip title={t(`mtls.${state}`, { pct: Math.round((mesh.mtls / total) * 100) })}>
+      <i className={MTLS_LOOK[state].icon} style={{ fontSize: 16, color: MTLS_LOOK[state].color }} aria-label={t(`mtls.${state}`, { pct: Math.round((mesh.mtls / total) * 100) })} />
+    </Tooltip>
+  )
+}
+
+/** What Istio measured on the pair over its window. */
+function MeshLines({ mesh, window }: { mesh: TrafficMesh; window?: IstioWindow }) {
+  const t = useTranslations('kubernetes.traffic')
+  const locale = useLocale()
+  const state = mtlsState(mesh)
+  const total = mesh.requests + mesh.connections
+  const rate = mesh.requests ? Math.round((mesh.errors / mesh.requests) * 1000) / 10 : 0
+  return (
+    <Section title={t('panel.mesh', { window: window ? t(`window.${window}`) : '' })}>
+      {mesh.requests > 0 && (
+        <Line icon="ri-exchange-line" label={t('panel.requests')} labelWidth={LABEL_WIDTH}>
+          <Typography variant="body2">{mesh.requests.toLocaleString(locale)} · {mesh.protocol.toUpperCase()}</Typography>
+        </Line>
+      )}
+      {mesh.requests > 0 && (
+        <Line icon="ri-error-warning-line" label={t('panel.errors')} labelWidth={LABEL_WIDTH}>
+          <Typography variant="body2" sx={{ color: mesh.errors ? EDGE_COLORS.unprotected : undefined }}>{t('panel.errorsValue', { errors: mesh.errors, rate: rate.toLocaleString(locale) })}</Typography>
+        </Line>
+      )}
+      {mesh.p95Ms !== undefined && (
+        <Line icon="ri-timer-line" label={t('panel.p95')} labelWidth={LABEL_WIDTH}>
+          <Typography variant="body2">{mesh.p95Ms.toLocaleString(locale)} ms</Typography>
+        </Line>
+      )}
+      {mesh.connections > 0 && (
+        <Line icon="ri-links-line" label={t('panel.connections')} labelWidth={LABEL_WIDTH}>
+          <Typography variant="body2">{mesh.connections.toLocaleString(locale)}</Typography>
+        </Line>
+      )}
+      {state && (
+        <Line icon="ri-lock-line" label={t('panel.mtls')} labelWidth={LABEL_WIDTH}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            <MtlsMark mesh={mesh} />
+            <Typography variant="body2">{t(`mtls.${state}`, { pct: Math.round((mesh.mtls / total) * 100) })}</Typography>
+          </Box>
+        </Line>
+      )}
+    </Section>
+  )
 }
 
 function StatusChip({ kind }: { kind: TrafficEdgeKind }) {
@@ -72,7 +135,7 @@ function PairList({ pairs, peerOf, withinOf, ctx }: {
                   </Box>
                 </TableCell>
                 <TableCell sx={{ width: 110 }}><Tooltip title={portsLabel(e, 20)}><span>{portsLabel(e, 2)}</span></Tooltip></TableCell>
-                <TableCell align="right" sx={{ width: 56 }}>{e.flows.toLocaleString(locale)}</TableCell>
+                <TableCell align="right" sx={{ width: 56 }}>{volumeOf(e).toLocaleString(locale)}</TableCell>
               </TableRow>
             )
           })}
@@ -127,11 +190,15 @@ function PairDetail({ edge, ctx }: { edge: TrafficEdge; ctx: PanelContext }) {
     <>
       <Line icon="ri-logout-box-r-line" label={t('col.source')} labelWidth={LABEL_WIDTH}><Name node={src} label={ctx.labelOf(src, edge.source)} /></Line>
       <Line icon="ri-login-box-line" label={t('col.destination')} labelWidth={LABEL_WIDTH}><Name node={dst} label={ctx.labelOf(dst, edge.target)} /></Line>
-      <Line icon="ri-pulse-line" label={t('col.flows')} labelWidth={LABEL_WIDTH}><Typography variant="body2">{fmt(edge.flows)}</Typography></Line>
-      <Line icon="ri-forbid-line" label={t('col.dropped')} labelWidth={LABEL_WIDTH}>
-        <Typography variant="body2" sx={{ color: edge.dropped ? EDGE_COLORS.blocked : undefined }}>{fmt(edge.dropped)}</Typography>
-      </Line>
-      <Line icon="ri-time-line" label={t('col.lastSeen')} labelWidth={LABEL_WIDTH}><Typography variant="body2">{new Date(edge.lastSeen).toLocaleString(locale)}</Typography></Line>
+      {edge.flows > 0 && (
+        <>
+          <Line icon="ri-pulse-line" label={t('col.flows')} labelWidth={LABEL_WIDTH}><Typography variant="body2">{fmt(edge.flows)}</Typography></Line>
+          <Line icon="ri-forbid-line" label={t('col.dropped')} labelWidth={LABEL_WIDTH}>
+            <Typography variant="body2" sx={{ color: edge.dropped ? EDGE_COLORS.blocked : undefined }}>{fmt(edge.dropped)}</Typography>
+          </Line>
+          <Line icon="ri-time-line" label={t('col.lastSeen')} labelWidth={LABEL_WIDTH}><Typography variant="body2">{new Date(edge.lastSeen).toLocaleString(locale)}</Typography></Line>
+        </>
+      )}
       {ctx.coverage && edge.kind !== 'blocked' && (
         <Line icon="ri-shield-check-line" label={t('panel.rule')} labelWidth={LABEL_WIDTH}>
           {rule.length
@@ -159,6 +226,8 @@ function PairDetail({ edge, ctx }: { edge: TrafficEdge; ctx: PanelContext }) {
           <Typography variant="body2">{t('panel.httpValue', { requests: edge.http.requests, errors: edge.http.errors })}</Typography>
         </Line>
       )}
+      {edge.mesh && <MeshLines mesh={edge.mesh} window={ctx.window} />}
+      {edge.ports.length > 0 && (
       <Section title={t('panel.ports')}>
         <Table size="small" sx={{ tableLayout: 'fixed', '& td, & th': { whiteSpace: 'nowrap', px: 0.75 } }}>
           <TableHead>
@@ -179,6 +248,7 @@ function PairDetail({ edge, ctx }: { edge: TrafficEdge; ctx: PanelContext }) {
           </TableBody>
         </Table>
       </Section>
+      )}
       {edge.dropReasons.length > 0 && (
         <Section title={t('panel.dropReasons')}>
           {edge.dropReasons.map(r => (

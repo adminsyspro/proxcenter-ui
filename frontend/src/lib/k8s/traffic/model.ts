@@ -7,6 +7,7 @@
 
 import type { Flow, FlowEndpoint } from './hubble'
 import { isolationOf, labelMap, type Isolation, type IsolatingPolicy } from './policies'
+import type { IstioPair, IstioWindow } from './istio'
 
 export type TrafficNodeKind = 'workload' | 'pod' | 'world' | 'identity'
 
@@ -55,12 +56,31 @@ export interface TrafficEdge {
   /** Kubernetes Services the flows were addressed to. */
   services: string[]
   http?: { requests: number; errors: number }
+  /** What Istio measured on the pair over its window: requests, errors, mutual TLS, latency, TCP connections. */
+  mesh?: TrafficMesh
   /** Unix milliseconds. */
   lastSeen: number
 }
 
+export interface TrafficMesh {
+  protocol: string
+  requests: number
+  errors: number
+  /** Requests and connections sent over mutual TLS. */
+  mtls: number
+  connections: number
+  p95Ms?: number
+}
+
+export type TrafficSource = 'hubble' | 'istio'
+
 export interface TrafficReport {
-  source: 'hubble'
+  /** Where the graph comes from: Hubble's flows, Istio's metrics, or both. */
+  sources: TrafficSource[]
+  /** The sources that could not be read this time (the graph shows the others). */
+  failed?: TrafficSource[]
+  /** Istio's window, when Istio is a source. */
+  window?: IstioWindow
   /** Flows read from Hubble, and the time they cover (Unix ms). */
   flows: number
   since?: number
@@ -80,13 +100,17 @@ export interface TrafficReport {
 
 export const MAX_EDGES = 300
 const MAX_REMOTES = 8
-const SYSTEM_NAMESPACES = new Set(['kube-system'])
+// The cluster's own plumbing: Kubernetes' and Istio's control planes (Prometheus scraping every sidecar lives there).
+const SYSTEM_NAMESPACES = new Set(['kube-system', 'istio-system'])
 
 /** The kind of a pair from its counts and the isolation of its two ends. */
 export function edgeKind(e: Pick<TrafficEdge, 'flows' | 'dropped'>, src: TrafficNode, dst: TrafficNode, coverage: boolean): TrafficEdgeKind {
   if (e.flows > 0 && e.dropped === e.flows) return 'blocked'
   if (!coverage) return 'unknown'
-  return (dst.isolation?.ingress.length ?? 0) > 0 || (src.isolation?.egress.length ?? 0) > 0 ? 'allowed' : 'unprotected'
+  if ((dst.isolation?.ingress.length ?? 0) > 0 || (src.isolation?.egress.length ?? 0) > 0) return 'allowed'
+  // A workload whose labels are unknown (seen by Istio only, not found among the workloads) may be isolated.
+  const unread = (n: TrafficNode) => (n.kind === 'workload' || n.kind === 'pod') && !n.isolation
+  return unread(src) || unread(dst) ? 'unknown' : 'unprotected'
 }
 
 function nodeOf(ep: FlowEndpoint): TrafficNode | null {
@@ -205,11 +229,88 @@ function isolate(node: TrafficNode, ep: FlowEndpoint, policies: IsolatingPolicy[
   node.isolation = isolationOf(node.namespace, labelMap(ep.labels ?? []), policies)
 }
 
+/** A client Istio saw without a sidecar: inside or outside the cluster, it cannot say. */
+const UNMESHED: TrafficNode = { id: 'i:unmeshed', kind: 'identity', name: 'unmeshed', identity: 'unmeshed', system: false }
+
+export interface BuildOptions {
+  namespace?: string
+  lost?: number
+  policies?: IsolatingPolicy[] | null
+  /** Istio's pairs, merged into the graph: on the same nodes as Hubble's when both see a workload. */
+  istio?: IstioPair[]
+  /** The pod template labels of workloads by "namespace/name", for the isolation of those only Istio saw. */
+  workloadLabels?: Map<string, string[]>
+  sources?: TrafficSource[]
+  failed?: TrafficSource[]
+  window?: IstioWindow
+}
+
+function addMesh(e: TrafficEdge, p: IstioPair): void {
+  const m = e.mesh ?? { protocol: p.protocol, requests: 0, errors: 0, mtls: 0, connections: 0 }
+  m.requests += p.requests
+  m.errors += p.errors
+  m.mtls += p.mtls
+  m.connections += p.connections
+  if (p.p95Ms !== undefined) m.p95Ms = Math.max(m.p95Ms ?? 0, p.p95Ms)
+  if (p.requests > 0 && m.protocol === 'tcp') m.protocol = p.protocol
+  e.mesh = m
+}
+
+/** The graph's workload nodes by "namespace/name", to find the one Istio names; new ones are added as found. */
+function workloadIndex(nodes: Map<string, TrafficNode>, opts: BuildOptions): (ns: string, name: string) => TrafficNode {
+  const byName = new Map<string, TrafficNode>()
+  for (const n of nodes.values()) if (n.namespace && (n.kind === 'workload' || n.kind === 'pod')) byName.set(`${n.namespace}/${n.name}`, n)
+  return (ns, name) => {
+    const key = `${ns}/${name}`
+    let n = byName.get(key)
+    if (!n) {
+      n = { id: `w:${ns}//${name}`, kind: 'workload', name, namespace: ns, system: SYSTEM_NAMESPACES.has(ns) }
+      const labels = opts.workloadLabels?.get(key)
+      if (opts.policies && labels) n.isolation = isolationOf(ns, labelMap(labels), opts.policies)
+      byName.set(key, n)
+    }
+    return n
+  }
+}
+
+/** The destination node of a pair: the workload, else the outside world for a named service; null when unknown. */
+function meshTarget(p: IstioPair, nodeFor: (ns: string, name: string) => TrafficNode, nodes: Map<string, TrafficNode>): TrafficNode | null {
+  if (p.destination) return nodeFor(p.destination.namespace, p.destination.workload)
+  if (p.service) return nodes.get('world') ?? { id: 'world', kind: 'world', name: 'world', system: false }
+  return null
+}
+
+/** Istio's pairs on the graph's nodes: a workload Hubble already drew is the same node. Returns the pairs left out. */
+function mergeIstio(pairs: IstioPair[], nodes: Map<string, TrafficNode>, edges: Map<string, Building>, opts: BuildOptions): number {
+  const nodeFor = workloadIndex(nodes, opts)
+  let unattributed = 0
+  for (const p of pairs) {
+    const src = p.source ? nodeFor(p.source.namespace, p.source.workload) : UNMESHED
+    const dst = meshTarget(p, nodeFor, nodes)
+    if (!dst) { unattributed += 1; continue }
+    if (opts.namespace && src.namespace !== opts.namespace && dst.namespace !== opts.namespace) continue
+    nodes.set(src.id, nodes.get(src.id) ?? src)
+    nodes.set(dst.id, nodes.get(dst.id) ?? dst)
+    const id = `${src.id}>${dst.id}`
+    const b = edges.get(id) ?? newEdge(id, src.id, dst.id)
+    edges.set(id, b)
+    addMesh(b.edge, p)
+    if (!p.destination && p.service && b.remotes.size < MAX_REMOTES) b.remotes.add(p.service)
+  }
+  return unattributed
+}
+
+/** The volume a pair is ranked and drawn by: Hubble's flows, else Istio's requests and connections. */
+export function volumeOf(e: { flows: number; mesh?: { requests: number; connections: number } }): number {
+  return e.flows || (e.mesh ? e.mesh.requests + e.mesh.connections : 0)
+}
+
 /**
- * The traffic graph of `flows`; with `namespace`, only flows from or to it. With `policies` (null when they
- * could not be read), each workload says which policies isolate it and each pair whether a rule covers it.
+ * The traffic graph of `flows` (and Istio's pairs); with `namespace`, only traffic from or to it. With
+ * `policies` (null when they could not be read), each workload says which policies isolate it and each pair
+ * whether a rule covers it.
  */
-export function buildTraffic(flows: Flow[], opts: { namespace?: string; lost?: number; policies?: IsolatingPolicy[] | null } = {}): TrafficReport {
+export function buildTraffic(flows: Flow[], opts: BuildOptions = {}): TrafficReport {
   const nodes = new Map<string, TrafficNode>()
   const edges = new Map<string, Building>()
   let replies = 0
@@ -231,12 +332,16 @@ export function buildTraffic(flows: Flow[], opts: { namespace?: string; lost?: n
       addTo(b, f)
     }
   }
+  if (opts.istio) unattributed += mergeIstio(opts.istio, nodes, edges, opts)
   const coverage = Array.isArray(opts.policies)
-  const all = [...edges.values()].map(finish).map(e => ({ ...e, kind: edgeKind(e, nodes.get(e.source)!, nodes.get(e.target)!, coverage) })).sort((a, c) => c.dropped - a.dropped || c.flows - a.flows || a.id.localeCompare(c.id))
+  const all = [...edges.values()].map(finish).map(e => ({ ...e, kind: edgeKind(e, nodes.get(e.source)!, nodes.get(e.target)!, coverage) }))
+    .sort((a, c) => c.dropped - a.dropped || volumeOf(c) - volumeOf(a) || a.id.localeCompare(c.id))
   const kept = all.slice(0, MAX_EDGES)
   const used = new Set(kept.flatMap(e => [e.source, e.target]))
   return {
-    source: 'hubble',
+    sources: opts.sources ?? ['hubble'],
+    ...(opts.failed?.length ? { failed: opts.failed } : {}),
+    ...(opts.window ? { window: opts.window } : {}),
     flows: flows.length,
     ...timeSpan(flows),
     replies,

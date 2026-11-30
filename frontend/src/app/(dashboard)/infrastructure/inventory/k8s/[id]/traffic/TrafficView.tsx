@@ -1,16 +1,19 @@
 'use client'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Checkbox, Chip, CircularProgress, FormControlLabel, InputAdornment, Switch, Table, TableBody, TableCell,
+  Alert, Box, Checkbox, Chip, CircularProgress, FormControlLabel, InputAdornment, MenuItem, Select, Switch, Table, TableBody, TableCell,
   TableHead, TablePagination, TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
 import type { TrafficEdgeKind, TrafficNode, TrafficReport } from '@/lib/k8s/traffic/model'
+import { ISTIO_WINDOWS, type IstioWindow } from '@/lib/k8s/traffic/istio'
+import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
 import { usePaginationLabels } from '../usePaginationLabels'
 import { KindIcon } from '../KindIcon'
 import { TrafficGraph, type Selection } from './TrafficGraph'
 import { TrafficPanel, type PanelContext } from './TrafficPanel'
 import { viewGraph, type Rendering } from './trafficLayout'
+import { MtlsMark } from './TrafficPanel'
 import { EDGE_COLORS, FILTERED_KINDS, KNOWN_IDENTITIES, PAGE_SIZES, STATUS_LOOK, TRAFFIC_ICON, filterTraffic, nodeIcon, portsLabel, readErrorKey } from './trafficUi'
 
 type Mode = Rendering | 'list'
@@ -65,12 +68,15 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
   const [pageSize, setPageSize] = useState(PAGE_SIZES[1])
   // The last answer and the query it answers: loading while it answers another one.
   const [loaded, setLoaded] = useState<{ key: string; report: TrafficReport | null; error: string | null } | null>(null)
-  const queryKey = `${namespace}/${refreshTick}`
+  const [window, setWindow] = useState<IstioWindow>('15m')
+  const queryKey = `${namespace}/${window}/${refreshTick}`
 
   useEffect(() => {
     const ac = new AbortController()
-    const key = `${namespace}/${refreshTick}`
-    const q = namespace ? `?namespace=${encodeURIComponent(namespace)}` : ''
+    const key = `${namespace}/${window}/${refreshTick}`
+    const params = new URLSearchParams({ window })
+    if (namespace) params.set('namespace', namespace)
+    const q = `?${params}`
     fetch(`/api/v1/k8s/clusters/${encodeURIComponent(clusterId)}/traffic${q}`, { signal: ac.signal })
       .then(async res => {
         const body = await res.json().catch(() => null)
@@ -78,7 +84,7 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
       })
       .catch(err => { if ((err as Error).name !== 'AbortError') setLoaded({ key, report: null, error: 'unreachable' }) })
     return () => ac.abort()
-  }, [clusterId, namespace, refreshTick])
+  }, [clusterId, namespace, window, refreshTick])
 
   const setMode = (m: Mode) => {
     setModeState(m)
@@ -125,12 +131,21 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
   const rows = shown.edges
   const visible = rows.slice(page * pageSize, (page + 1) * pageSize)
   const time = (ms?: number) => (ms ? new Date(ms).toLocaleTimeString(locale) : '')
+  // What each kind filter would show: the pairs the other filters let through.
   const counts = useMemo(() => {
     const c: Record<TrafficEdgeKind, number> = { allowed: 0, unprotected: 0, blocked: 0, unknown: 0 }
-    for (const e of report?.edges ?? []) c[e.kind] += 1
+    const all = report ? filterTraffic(report, { system, kinds: new Set(FILTERED_KINDS), search }).edges : []
+    for (const e of all) c[e.kind] += 1
     return c
-  }, [report])
-  const panelCtx: PanelContext = { nodes: byId, edges: report?.edges ?? [], coverage: !!report?.coverage, labelOf, onSelect: setSelection }
+  }, [report, system, search])
+  const panelCtx: PanelContext = { nodes: byId, edges: report?.edges ?? [], coverage: !!report?.coverage, window: report?.window, labelOf, onSelect: setSelection }
+  const hubble = !!report?.sources.includes('hubble')
+  const mesh = report?.window !== undefined
+  const requests = useMemo(() => (report?.edges ?? []).reduce((n, e) => n + (e.mesh?.requests ?? 0), 0), [report])
+  // With the side panel open the list keeps its essential columns.
+  const full = !selection
+  const hubbleNote = report?.since ? t('footnote', { since: time(report.since), until: time(report.until) }) : t('footnoteNoTime')
+  const footnote = [hubble ? hubbleNote : null, report?.window ? t('footnoteIstio', { window: t(`window.${report.window}`) }) : null].filter(Boolean).join(' ')
   const merged = selection?.type === 'edge' ? view.edges.find(e => e.id === selection.id)?.pairs : undefined
 
   return (
@@ -138,7 +153,8 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexShrink: 0 }}>
         <i className={TRAFFIC_ICON} style={{ fontSize: 20 }} />
         <Typography variant="h6" sx={{ fontSize: '1rem' }}>{t('title')}</Typography>
-        {report && <Chip size="small" variant="outlined" label={t('flowCount', { count: report.flows })} />}
+        {report && hubble && <Chip size="small" variant="outlined" label={t('flowCount', { count: report.flows })} />}
+        {report && !hubble && <Chip size="small" variant="outlined" label={t('requestCount', { count: requests })} />}
         {loading && <CircularProgress size={16} />}
         <Typography variant="body2" color="text.secondary" sx={{ ml: 1, whiteSpace: 'nowrap' }}>{t('flowsLabel')}</Typography>
         {FILTERED_KINDS.map(k => (
@@ -181,6 +197,7 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
       </Box>
 
       {error && <Alert severity="error">{t(`error.${readErrorKey(error)}`)}</Alert>}
+      {report?.failed?.map(f => <Alert key={f} severity="warning">{t(`failed.${f}`)}</Alert>)}
       {report && !report.coverage && <Alert severity="info">{t('coverageUnknown')}</Alert>}
       {report?.truncated && <Alert severity="info">{t('truncated')}</Alert>}
       {report && rows.length === 0 && <Typography color="text.secondary">{t(report.edges.length ? 'emptyFiltered' : 'empty')}</Typography>}
@@ -211,10 +228,12 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
                     <TableCell>{t('col.source')}</TableCell>
                     <TableCell sx={{ width: 28 }} />
                     <TableCell>{t('col.destination')}</TableCell>
-                    <TableCell sx={{ width: selection ? 96 : '15%' }}>{t('col.ports')}</TableCell>
-                    <TableCell align="right" sx={{ width: 80 }}>{t('col.flows')}</TableCell>
-                    <TableCell align="right" sx={{ width: 90 }}>{t('col.dropped')}</TableCell>
-                    {!selection && <TableCell align="right" sx={{ width: 100 }}>{t('col.lastSeen')}</TableCell>}
+                    {full && <TableCell sx={{ width: '15%' }}>{t('col.ports')}</TableCell>}
+                    {(full ? hubble : !mesh) && <TableCell align="right" sx={{ width: 80 }}>{t('col.flows')}</TableCell>}
+                    {full && hubble && <TableCell align="right" sx={{ width: 90 }}>{t('col.dropped')}</TableCell>}
+                    {mesh && <TableCell align="right" sx={{ width: 90 }}>{t('col.requests')}</TableCell>}
+                    {mesh && <TableCell sx={{ width: 36 }} />}
+                    {full && hubble && <TableCell align="right" sx={{ width: 100 }}>{t('col.lastSeen')}</TableCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -226,10 +245,12 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
                       <TableCell><NodeCell node={byId.get(e.source)} label={labelOf(byId.get(e.source), e.source)} compact={!!selection} /></TableCell>
                       <TableCell sx={{ px: 0, color: EDGE_COLORS[e.kind] }}><i className="ri-arrow-right-line" /></TableCell>
                       <TableCell><NodeCell node={byId.get(e.target)} label={labelOf(byId.get(e.target), e.target)} compact={!!selection} /></TableCell>
-                      <TableCell><Tooltip title={portsLabel(e, 20)}><span>{portsLabel(e)}</span></Tooltip></TableCell>
-                      <TableCell align="right">{e.flows.toLocaleString(locale)}</TableCell>
-                      <TableCell align="right" sx={{ color: e.dropped ? EDGE_COLORS.blocked : undefined, fontWeight: e.dropped ? 600 : undefined }}>{e.dropped.toLocaleString(locale)}</TableCell>
-                      {!selection && <TableCell align="right">{time(e.lastSeen)}</TableCell>}
+                      {full && <TableCell><Tooltip title={portsLabel(e, 20)}><span>{portsLabel(e)}</span></Tooltip></TableCell>}
+                      {(full ? hubble : !mesh) && <TableCell align="right">{e.flows.toLocaleString(locale)}</TableCell>}
+                      {full && hubble && <TableCell align="right" sx={{ color: e.dropped ? EDGE_COLORS.blocked : undefined, fontWeight: e.dropped ? 600 : undefined }}>{e.dropped.toLocaleString(locale)}</TableCell>}
+                      {mesh && <TableCell align="right">{e.mesh ? (e.mesh.requests || e.mesh.connections).toLocaleString(locale) : ''}</TableCell>}
+                      {mesh && <TableCell>{e.mesh && <MtlsMark mesh={e.mesh} />}</TableCell>}
+                      {full && hubble && <TableCell align="right">{e.lastSeen ? time(e.lastSeen) : ''}</TableCell>}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -254,11 +275,24 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
         {report && (
           <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>
-            {report.since ? t('footnote', { since: time(report.since), until: time(report.until) }) : t('footnoteNoTime')}
+            {footnote}
           </Typography>
         )}
+        {mesh && (
+          <Tooltip title={t('windowHint')}>
+            <Select
+              size="small"
+              value={window}
+              onChange={e => setWindow(e.target.value as IstioWindow)}
+              sx={{ minWidth: 92, ...SMALL_SELECT_SX }}
+              inputProps={{ 'aria-label': t('windowLabel') }}
+            >
+              {ISTIO_WINDOWS.map(w => <MenuItem key={w} value={w}>{t(`window.${w}`)}</MenuItem>)}
+            </Select>
+          </Tooltip>
+        )}
         <FormControlLabel
-          sx={{ mr: 0, ml: 'auto', whiteSpace: 'nowrap' }}
+          sx={{ mr: 0, ml: mesh ? 0 : 'auto', whiteSpace: 'nowrap' }}
           control={<Switch size="small" checked={system} onChange={e => { setSystem(e.target.checked); setPage(0) }} />}
           label={<Typography variant="body2">{t('system')}</Typography>}
         />

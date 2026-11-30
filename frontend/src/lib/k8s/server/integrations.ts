@@ -1,7 +1,7 @@
 // What the explorer can show beyond Kubernetes itself. Components with custom
 // resources are found from the API groups the cluster serves (one cached
-// discovery call, see ./discovery); OpenCost and Hubble Relay have none and
-// are found by their Service label (one list each, cached as long). An
+// discovery call, see ./discovery); OpenCost, Hubble Relay and Prometheus
+// (for Istio's metrics) are found by their Service label (cached as long). An
 // integration appears only when its component is installed.
 
 import { ApisApi, CoreV1Api } from '@kubernetes/client-node'
@@ -14,6 +14,7 @@ import type { ProxyTarget } from './serviceProxy'
 /** The API group each integration's custom resources live in. */
 export const INTEGRATION_GROUPS = {
   trivy: 'aquasecurity.github.io',
+  istio: 'networking.istio.io',
 } as const
 
 export const OPENCOST_SELECTOR = 'app.kubernetes.io/name=opencost'
@@ -23,10 +24,14 @@ const OPENCOST_API_PORT = 9003
 const SERVICE_TTL_MS = 5 * 60_000
 const PER_CALL_TIMEOUT_MS = 10_000
 
-export interface Integrations { trivy: boolean; opencost: boolean; hubble: boolean }
+/** Prometheus as the common installs label it: Istio's addon and the community chart, then kube-prometheus-stack. */
+export const PROMETHEUS_SELECTORS = ['app.kubernetes.io/name=prometheus', 'app=prometheus', 'operated-prometheus=true'] as const
+
+export interface Integrations { trivy: boolean; opencost: boolean; hubble: boolean; istio: boolean }
 
 const services = new Map<string, { target: ProxyTarget | null; expiresAt: number }>()
 const relays = new Map<string, { relay: RelayService | null; expiresAt: number }>()
+const prometheuses = new Map<string, { target: ProxyTarget | null; expiresAt: number }>()
 
 /** Hubble Relay's Service: where it runs and how its pods are selected. */
 export interface RelayService {
@@ -37,6 +42,7 @@ export interface RelayService {
 export function clearIntegrationCache(): void {
   services.clear()
   relays.clear()
+  prometheuses.clear()
 }
 
 function withDeadline<T>(p: Promise<T>, ms = PER_CALL_TIMEOUT_MS): Promise<T> {
@@ -90,6 +96,35 @@ export async function findHubbleRelay(input: BuildKubeClientInput, core: CoreV1A
   return relay
 }
 
+/** The Prometheus HTTP API among a Service's ports: 9090, else the one named http, web or http-web. */
+export function prometheusTarget(svc: any): ProxyTarget | null {
+  const namespace = svc?.metadata?.namespace
+  const service = svc?.metadata?.name
+  if (typeof namespace !== 'string' || typeof service !== 'string') return null
+  const ports: any[] = Array.isArray(svc?.spec?.ports) ? svc.spec.ports : []
+  const port = ports.find(p => p?.port === 9090) ?? ports.find(p => ['http', 'web', 'http-web'].includes(p?.name))
+  return port && Number.isInteger(port.port) ? { namespace, service, port: port.port } : null
+}
+
+/**
+ * The cluster's Prometheus, for Istio's metrics: the first selector that finds one, the one in istio-system
+ * preferred (Istio's addon), or null when there is none. Throws the API error.
+ */
+export async function findPrometheus(input: BuildKubeClientInput, core: CoreV1Api): Promise<ProxyTarget | null> {
+  const key = `${input.clusterId}:${input.credentialVersion}`
+  const hit = prometheuses.get(key)
+  if (hit && hit.expiresAt > Date.now()) return hit.target
+  let target: ProxyTarget | null = null
+  for (const labelSelector of PROMETHEUS_SELECTORS) {
+    const list: any = await withDeadline(core.listServiceForAllNamespaces({ labelSelector, limit: 20 }))
+    const found = (Array.isArray(list?.items) ? list.items : []).map(prometheusTarget).filter((t: ProxyTarget | null): t is ProxyTarget => t !== null)
+    target = found.find((t: ProxyTarget) => t.namespace === 'istio-system') ?? found[0] ?? null
+    if (target) break
+  }
+  prometheuses.set(key, { target, expiresAt: Date.now() + SERVICE_TTL_MS })
+  return target
+}
+
 export async function detectIntegrations(input: BuildKubeClientInput): Promise<{ ok: boolean; errorCode?: K8sErrorCode; value?: Integrations }> {
   const built = buildKubeClient(input)
   if (!built.ok || !built.makeApiClient) return { ok: false, errorCode: 'config' }
@@ -97,11 +132,14 @@ export async function detectIntegrations(input: BuildKubeClientInput): Promise<{
     const versions = await groupVersions(input, built.makeApiClient(ApisApi))
     // A credential that may not list Services still sees the other integrations.
     const core = built.makeApiClient(CoreV1Api)
-    const [opencost, hubble] = await Promise.all([
+    const istioServed = versions.has(INTEGRATION_GROUPS.istio)
+    const [opencost, hubble, istio] = await Promise.all([
       findOpenCost(input, core).then(t => t !== null, () => false),
       findHubbleRelay(input, core).then(r => r !== null, () => false),
+      // Istio's traffic is read from Prometheus: without one, the mesh has nothing to show.
+      istioServed ? findPrometheus(input, core).then(t => t !== null, () => false) : Promise.resolve(false),
     ])
-    return { ok: true, value: { trivy: versions.has(INTEGRATION_GROUPS.trivy), opencost, hubble } }
+    return { ok: true, value: { trivy: versions.has(INTEGRATION_GROUPS.trivy), opencost, hubble, istio } }
   } catch (e) {
     return { ok: false, errorCode: classifyK8sError(e) }
   }

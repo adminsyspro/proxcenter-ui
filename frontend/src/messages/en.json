@@ -17850,8 +17850,7 @@
       },
       "pricing": {
         "default": "OpenCost uses its default prices: GCP us-central1 public list prices, in US dollars. Set your own with the Prices button for meaningful amounts.",
-        "custom": "Rates set in OpenCost: CPU {cpu} per vCPU hour, RAM {ram} per GiB hour, disk {storage} per GiB hour.",
-        "proxcenter": "Prices set in ProxCenter: CPU {cpu} {currency} per vCPU hour, RAM {ram} {currency} per GiB hour, disk {storage} {currency} per GiB hour."
+        "custom": "Rates set in OpenCost: CPU {cpu} per vCPU hour, RAM {ram} per GiB hour, disk {storage} per GiB hour."
       },
       "error": {
         "forbidden": "The cluster credential may not reach OpenCost through the API server (services/proxy).",

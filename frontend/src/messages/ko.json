@@ -17837,8 +17837,7 @@
       },
       "pricing": {
         "default": "OpenCost가 기본 가격을 사용합니다: GCP us-central1 공개 가격(미국 달러). 의미 있는 금액을 위해 가격 버튼으로 자체 가격을 설정하세요.",
-        "custom": "OpenCost에 설정된 가격: CPU vCPU 시간당 {cpu}, RAM GiB 시간당 {ram}, 디스크 GiB 시간당 {storage}.",
-        "proxcenter": "ProxCenter에 설정된 가격: CPU vCPU 시간당 {cpu} {currency}, RAM GiB 시간당 {ram} {currency}, 디스크 GiB 시간당 {storage} {currency}."
+        "custom": "OpenCost에 설정된 가격: CPU vCPU 시간당 {cpu}, RAM GiB 시간당 {ram}, 디스크 GiB 시간당 {storage}."
       },
       "error": {
         "forbidden": "클러스터 자격 증명으로 API 서버를 통해 OpenCost에 접근할 수 없습니다(services/proxy).",

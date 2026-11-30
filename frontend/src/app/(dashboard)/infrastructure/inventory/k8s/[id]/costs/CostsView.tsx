@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Button, Chip, CircularProgress, InputAdornment, LinearProgress, MenuItem, Select, Table, TableBody, TableCell,
+  Alert, Box, Chip, CircularProgress, IconButton, InputAdornment, LinearProgress, MenuItem, Select, Table, TableBody, TableCell,
   TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
@@ -11,6 +11,7 @@ import { COST_AGGREGATES, COST_WINDOWS, type CostAggregate, type CostReport, typ
 import { KindIcon } from '../KindIcon'
 import { COSTS_ICON, PAGE_SIZES, efficiencyColor, filterCostRows, formatAmount, formatMoney, formatRate, readErrorKey, rowIcon } from './costsUi'
 import { CostRatesDialog } from './CostRatesDialog'
+import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
 
 const CELL_SX = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const
 
@@ -66,7 +67,6 @@ export function CostsView({ clusterId, namespace, refreshTick = 0, canManage = f
     cpu: formatRate(rates?.cpu, locale),
     ram: formatRate(rates?.ram, locale),
     storage: formatRate(rates?.storage, locale),
-    currency: currency ?? '',
   }
   const label = (r: CostRow) => (r.special ? t(`special.${r.special}`) : r.name)
 
@@ -76,13 +76,20 @@ export function CostsView({ clusterId, namespace, refreshTick = 0, canManage = f
         <i className={COSTS_ICON} style={{ fontSize: 20 }} />
         <Typography variant="h6" sx={{ fontSize: '1rem' }}>{t('title')}</Typography>
         {report && <Chip size="small" variant="outlined" label={t('total', { amount: amount(total) })} />}
+        {canManage && (
+          <Tooltip title={t('rates.button')}>
+            <IconButton size="small" aria-label={t('rates.button')} onClick={() => setRatesOpen(true)}>
+              <i className="ri-price-tag-3-line" style={{ fontSize: 18 }} />
+            </IconButton>
+          </Tooltip>
+        )}
         {loading && <CircularProgress size={16} />}
         <Box sx={{ flex: 1 }} />
         <Select
           size="small"
           value={period}
           onChange={e => { setPeriod(e.target.value as CostWindow); setPage(0) }}
-          sx={{ minWidth: 140 }}
+          sx={{ minWidth: 140, ...SMALL_SELECT_SX }}
           inputProps={{ 'aria-label': t('window.label') }}
         >
           {COST_WINDOWS.map(w => <MenuItem key={w} value={w}>{t(`window.${w}`)}</MenuItem>)}
@@ -91,16 +98,11 @@ export function CostsView({ clusterId, namespace, refreshTick = 0, canManage = f
           size="small"
           value={aggregate}
           onChange={e => { setAggregate(e.target.value as CostAggregate); setPage(0) }}
-          sx={{ minWidth: 170 }}
+          sx={{ minWidth: 170, ...SMALL_SELECT_SX }}
           inputProps={{ 'aria-label': t('aggregate.label') }}
         >
           {COST_AGGREGATES.map(a => <MenuItem key={a} value={a}>{t(`aggregate.${a}`)}</MenuItem>)}
         </Select>
-        {canManage && (
-          <Button size="small" variant="outlined" startIcon={<i className="ri-price-tag-3-line" />} onClick={() => setRatesOpen(true)}>
-            {t('rates.button')}
-          </Button>
-        )}
         <TextField
           size="small"
           value={search}
@@ -121,9 +123,6 @@ export function CostsView({ clusterId, namespace, refreshTick = 0, canManage = f
           {t('pricing.custom', rateArgs)}
           {report.pricing.description ? ` (${report.pricing.description})` : ''}
         </Alert>
-      )}
-      {report && source === 'proxcenter' && (
-        <Alert severity="success" icon={<i className="ri-price-tag-3-line" />}>{t('pricing.proxcenter', rateArgs)}</Alert>
       )}
       {report && rows.length === 0 && <Typography color="text.secondary">{t('empty')}</Typography>}
 

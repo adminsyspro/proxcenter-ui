@@ -17837,8 +17837,7 @@
       },
       "pricing": {
         "default": "OpenCost 使用默认价格：GCP us-central1 公开价格（美元）。请通过“价格”按钮设置您自己的价格，金额才有意义。",
-        "custom": "OpenCost 中设置的价格：CPU 每 vCPU 每小时 {cpu}，RAM 每 GiB 每小时 {ram}，磁盘每 GiB 每小时 {storage}。",
-        "proxcenter": "ProxCenter 中设置的价格：CPU 每 vCPU 每小时 {cpu} {currency}，RAM 每 GiB 每小时 {ram} {currency}，磁盘每 GiB 每小时 {storage} {currency}。"
+        "custom": "OpenCost 中设置的价格：CPU 每 vCPU 每小时 {cpu}，RAM 每 GiB 每小时 {ram}，磁盘每 GiB 每小时 {storage}。"
       },
       "error": {
         "forbidden": "集群凭据无法通过 API 服务器访问 OpenCost（services/proxy）。",

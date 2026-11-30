@@ -17421,8 +17421,7 @@
       },
       "pricing": {
         "default": "OpenCost verwendet seine Standardpreise: öffentliche Listenpreise von GCP us-central1 in US-Dollar. Hinterlegen Sie Ihre eigenen über die Schaltfläche Preise, damit die Beträge aussagekräftig sind.",
-        "custom": "In OpenCost hinterlegte Preise: CPU {cpu} pro vCPU und Stunde, RAM {ram} pro GiB und Stunde, Festplatte {storage} pro GiB und Stunde.",
-        "proxcenter": "In ProxCenter hinterlegte Preise: CPU {cpu} {currency} pro vCPU und Stunde, RAM {ram} {currency} pro GiB und Stunde, Festplatte {storage} {currency} pro GiB und Stunde."
+        "custom": "In OpenCost hinterlegte Preise: CPU {cpu} pro vCPU und Stunde, RAM {ram} pro GiB und Stunde, Festplatte {storage} pro GiB und Stunde."
       },
       "error": {
         "forbidden": "Die Cluster-Anmeldedaten erreichen OpenCost nicht über den API-Server (services/proxy).",

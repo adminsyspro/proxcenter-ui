@@ -17851,8 +17851,7 @@
       },
       "pricing": {
         "default": "OpenCost utilise ses tarifs par défaut : tarifs publics de GCP us-central1, en dollars US. Renseignez les vôtres avec le bouton Tarifs pour des montants qui ont du sens.",
-        "custom": "Tarifs renseignés dans OpenCost : CPU {cpu} par vCPU et par heure, RAM {ram} par Gio et par heure, disque {storage} par Gio et par heure.",
-        "proxcenter": "Tarifs renseignés dans ProxCenter : CPU {cpu} {currency} par vCPU et par heure, RAM {ram} {currency} par Gio et par heure, disque {storage} {currency} par Gio et par heure."
+        "custom": "Tarifs renseignés dans OpenCost : CPU {cpu} par vCPU et par heure, RAM {ram} par Gio et par heure, disque {storage} par Gio et par heure."
       },
       "error": {
         "forbidden": "L'identifiant du cluster ne peut pas joindre OpenCost par l'API (services/proxy).",

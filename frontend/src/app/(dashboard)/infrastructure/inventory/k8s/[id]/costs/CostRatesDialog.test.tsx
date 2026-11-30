@@ -66,13 +66,13 @@ describe('CostRatesDialog', () => {
 })
 
 describe('CostsView with ProxCenter prices', () => {
-  it('shows the amounts in the currency and opens the prices for k8s.manage', async () => {
+  it('shows the amounts in the currency without a banner and opens the prices for k8s.manage', async () => {
     stub(url => (url.startsWith(RATES)
       ? { body: { rates: null, capacity: null } }
       : { body: { window: '7d', aggregate: 'namespace', total: 1.5, pricing: { source: 'proxcenter', currency: 'EUR', cpu: 0.01, ram: 0.002, storage: 0 }, rows: [{ name: 'shop', cpuCost: 1, ramCost: 0.5, pvCost: 0, networkCost: 0, gpuCost: 0, totalCost: 1.5, cpuCoresAvg: 0, ramBytesAvg: 0 }] } }))
     renderWithProviders(<CostsView clusterId="c1" namespace="" canManage />)
-    expect(await screen.findByText(/Prices set in ProxCenter: CPU 0.01 EUR/)).toBeTruthy()
-    expect(screen.getByText('Total €1.50')).toBeTruthy()
+    expect(await screen.findByText('Total €1.50')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Prices' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Cluster prices')).toBeTruthy()

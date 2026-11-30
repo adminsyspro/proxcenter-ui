@@ -1,23 +1,43 @@
 'use client'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Chip, CircularProgress, FormControlLabel, InputAdornment, MenuItem, Select, Switch, Table, TableBody, TableCell,
+  Alert, Box, Checkbox, Chip, CircularProgress, FormControlLabel, InputAdornment, Switch, Table, TableBody, TableCell,
   TableHead, TablePagination, TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
-import type { TrafficEdge, TrafficNode, TrafficReport } from '@/lib/k8s/traffic/model'
-import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
+import type { TrafficEdgeKind, TrafficNode, TrafficReport } from '@/lib/k8s/traffic/model'
 import { usePaginationLabels } from '../usePaginationLabels'
 import { KindIcon } from '../KindIcon'
-import { TrafficGraph } from './TrafficGraph'
-import { TrafficEdgeDrawer } from './TrafficEdgeDrawer'
-import { KNOWN_IDENTITIES, PAGE_SIZES, TRAFFIC_ICON, filterTraffic, nodeIcon, portsLabel, readErrorKey } from './trafficUi'
+import { TrafficGraph, type Selection } from './TrafficGraph'
+import { TrafficPanel, type PanelContext } from './TrafficPanel'
+import { viewGraph, type Rendering } from './trafficLayout'
+import { EDGE_COLORS, FILTERED_KINDS, KNOWN_IDENTITIES, PAGE_SIZES, STATUS_LOOK, TRAFFIC_ICON, filterTraffic, nodeIcon, portsLabel, readErrorKey } from './trafficUi'
 
-type Mode = 'graph' | 'list'
+type Mode = Rendering | 'list'
+const MODES: { mode: Mode; icon: string }[] = [
+  { mode: 'groups', icon: 'ri-folders-line' },
+  { mode: 'workloads', icon: 'ri-share-line' },
+  { mode: 'list', icon: 'ri-list-check' },
+]
+const MODE_KEY = 'pxc.k8s.traffic.mode'
 const CELL_SX = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const
 const CONTROL_SX = { height: 35.9 } as const
 
-function NodeCell({ node, label }: { node?: TrafficNode; label: string }) {
+function storedMode(): Mode {
+  try {
+    const v = globalThis.localStorage?.getItem(MODE_KEY)
+    return v === 'workloads' || v === 'list' ? v : 'groups'
+  } catch {
+    return 'groups'
+  }
+}
+
+/** The line a pair kind is drawn with: the legend of the map, as in the micro-segmentation's toolbar. */
+function Swatch({ kind }: { kind: TrafficEdgeKind }) {
+  return <Box component="span" aria-hidden sx={{ width: 22, borderTop: `2px ${kind === 'unprotected' ? 'dashed' : 'solid'} ${EDGE_COLORS[kind]}`, flexShrink: 0 }} />
+}
+
+function NodeCell({ node, label, compact = false }: { node?: TrafficNode; label: string; compact?: boolean }) {
   const { icon, iconImg } = nodeIcon(node ?? { kind: 'identity' })
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
@@ -25,23 +45,24 @@ function NodeCell({ node, label }: { node?: TrafficNode; label: string }) {
       <Tooltip title={node?.namespace ? `${node.namespace}/${label}` : label}>
         <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{label}</Typography>
       </Tooltip>
-      {node?.namespace && <Typography variant="caption" color="text.secondary" noWrap>{node.namespace}</Typography>}
+      {node?.namespace && !compact && <Typography variant="caption" color="text.secondary" noWrap>{node.namespace}</Typography>}
     </Box>
   )
 }
 
-/** Who talks to whom in the cluster, from Hubble's latest flows: a graph, or a list of pairs. */
+/** Who talks to whom in the cluster, from Hubble's latest flows, and which network policy covers it. */
 export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { clusterId: string; namespace: string; refreshTick?: number }) {
   const t = useTranslations('kubernetes.traffic')
   const locale = useLocale()
   const pager = usePaginationLabels()
-  const [mode, setMode] = useState<Mode>('graph')
-  const [verdict, setVerdict] = useState<'all' | 'dropped'>('all')
+  const [mode, setModeState] = useState<Mode>(storedMode)
+  const [kinds, setKinds] = useState<Set<TrafficEdgeKind>>(() => new Set(FILTERED_KINDS))
   const [system, setSystem] = useState(false)
   const [search, setSearch] = useState('')
+  const [folded, setFolded] = useState<Set<string>>(() => new Set())
+  const [selection, setSelection] = useState<Selection | null>(null)
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(PAGE_SIZES[1])
-  const [open, setOpen] = useState<TrafficEdge | null>(null)
   // The last answer and the query it answers: loading while it answers another one.
   const [loaded, setLoaded] = useState<{ key: string; report: TrafficReport | null; error: string | null } | null>(null)
   const queryKey = `${namespace}/${refreshTick}`
@@ -59,13 +80,33 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
     return () => ac.abort()
   }, [clusterId, namespace, refreshTick])
 
+  const setMode = (m: Mode) => {
+    setModeState(m)
+    try { globalThis.localStorage?.setItem(MODE_KEY, m) } catch { /* the choice just is not kept */ }
+  }
+  const toggleKind = (k: TrafficEdgeKind) => {
+    setKinds(prev => {
+      const next = new Set(prev)
+      if (next.has(k)) next.delete(k)
+      else next.add(k)
+      return next
+    })
+    setPage(0)
+  }
+  const onFold = useCallback((ns: string) => {
+    setFolded(prev => {
+      const next = new Set(prev)
+      if (next.has(ns)) next.delete(ns)
+      else next.add(ns)
+      return next
+    })
+  }, [])
+
   const loading = loaded?.key !== queryKey
   const report = loaded?.report ?? null
   const error = loaded?.error ?? null
-  const shown = useMemo(
-    () => (report ? filterTraffic(report, { system, dropsOnly: verdict === 'dropped', search }) : { nodes: [], edges: [] }),
-    [report, system, verdict, search],
-  )
+  const shown = useMemo(() => (report ? filterTraffic(report, { system, kinds, search }) : { nodes: [], edges: [] }), [report, system, kinds, search])
+  const view = useMemo(() => viewGraph(shown.nodes, shown.edges, mode === 'groups' ? folded : new Set()), [shown, mode, folded])
   const byId = useMemo(() => new Map((report?.nodes ?? []).map(n => [n.id, n])), [report])
 
   const nodeLabel = useCallback((n: TrafficNode) => {
@@ -74,50 +115,64 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
     return n.name
   }, [t])
   const nodeCaption = useCallback((n: TrafficNode) => {
-    if (n.namespace) return n.workloadKind ? `${n.workloadKind} · ${n.namespace}` : n.namespace
+    // In a frame the namespace is its title: the card says the kind only.
+    if (n.namespace && mode === 'groups') return n.workloadKind
+    if (n.namespace) return [n.workloadKind, n.namespace].filter(Boolean).join(' · ')
     return n.kind === 'world' ? t('node.worldHint') : t('node.identityHint')
-  }, [t])
+  }, [t, mode])
   const labelOf = useCallback((n: TrafficNode | undefined, id: string) => (n ? nodeLabel(n) : id), [nodeLabel])
 
   const rows = shown.edges
   const visible = rows.slice(page * pageSize, (page + 1) * pageSize)
   const time = (ms?: number) => (ms ? new Date(ms).toLocaleTimeString(locale) : '')
-  const dropped = shown.edges.reduce((sum, e) => sum + e.dropped, 0)
+  const counts = useMemo(() => {
+    const c: Record<TrafficEdgeKind, number> = { allowed: 0, unprotected: 0, blocked: 0, unknown: 0 }
+    for (const e of report?.edges ?? []) c[e.kind] += 1
+    return c
+  }, [report])
+  const panelCtx: PanelContext = { nodes: byId, edges: report?.edges ?? [], coverage: !!report?.coverage, labelOf, onSelect: setSelection }
+  const merged = selection?.type === 'edge' ? view.edges.find(e => e.id === selection.id)?.pairs : undefined
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, flex: 1, minHeight: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, flex: 1, minHeight: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexShrink: 0 }}>
         <i className={TRAFFIC_ICON} style={{ fontSize: 20 }} />
         <Typography variant="h6" sx={{ fontSize: '1rem' }}>{t('title')}</Typography>
         {report && <Chip size="small" variant="outlined" label={t('flowCount', { count: report.flows })} />}
-        {report && dropped > 0 && <Chip size="small" variant="outlined" color="error" label={t('droppedCount', { count: dropped })} />}
         {loading && <CircularProgress size={16} />}
+        <Typography variant="body2" color="text.secondary" sx={{ ml: 1, whiteSpace: 'nowrap' }}>{t('flowsLabel')}</Typography>
+        {FILTERED_KINDS.map(k => (
+          <Tooltip key={k} title={t(`kind.${k}`)}>
+            <FormControlLabel
+              sx={{ mr: 0, ml: -0.5, whiteSpace: 'nowrap' }}
+              control={<Checkbox size="small" checked={kinds.has(k)} onChange={() => toggleKind(k)} slotProps={{ input: { 'aria-label': t(`kind.${k}`) } }} />}
+              label={(
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                  <Swatch kind={k} />
+                  <Typography variant="body2">{t(`kindShort.${k}`)}</Typography>
+                  {report && <Typography variant="caption" color="text.secondary">{counts[k]}</Typography>}
+                </Box>
+              )}
+            />
+          </Tooltip>
+        ))}
+        {report && !report.coverage && (
+          <Tooltip title={t('kind.unknown')}><Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}><Swatch kind="unknown" /><Typography variant="body2">{t('kindShort.unknown')}</Typography></Box></Tooltip>
+        )}
         <Box sx={{ flex: 1 }} />
         <ToggleButtonGroup size="small" exclusive value={mode} onChange={(_, v) => v && setMode(v)} sx={{ '& .MuiToggleButton-root': CONTROL_SX }}>
-          <ToggleButton value="graph" aria-label={t('mode.graph')}><Tooltip title={t('mode.graph')}><i className="ri-share-line" /></Tooltip></ToggleButton>
-          <ToggleButton value="list" aria-label={t('mode.list')}><Tooltip title={t('mode.list')}><i className="ri-list-check" /></Tooltip></ToggleButton>
+          {MODES.map(m => (
+            <ToggleButton key={m.mode} value={m.mode} aria-label={t(`mode.${m.mode}`)}>
+              <Tooltip title={t(`mode.${m.mode}`)}><i className={m.icon} /></Tooltip>
+            </ToggleButton>
+          ))}
         </ToggleButtonGroup>
-        <Select
-          size="small"
-          value={verdict}
-          onChange={e => { setVerdict(e.target.value as 'all' | 'dropped'); setPage(0) }}
-          sx={{ minWidth: 170, ...SMALL_SELECT_SX }}
-          inputProps={{ 'aria-label': t('verdict.label') }}
-        >
-          <MenuItem value="all">{t('verdict.all')}</MenuItem>
-          <MenuItem value="dropped">{t('verdict.dropped')}</MenuItem>
-        </Select>
-        <FormControlLabel
-          sx={{ mr: 0, whiteSpace: 'nowrap' }}
-          control={<Switch size="small" checked={system} onChange={e => { setSystem(e.target.checked); setPage(0) }} />}
-          label={<Typography variant="body2">{t('system')}</Typography>}
-        />
         <TextField
           size="small"
           value={search}
           onChange={e => { setSearch(e.target.value); setPage(0) }}
           placeholder={t('search')}
-          sx={{ width: 220 }}
+          sx={{ width: 180, flexShrink: 0 }}
           slotProps={{
             input: { startAdornment: <InputAdornment position="start"><i className="ri-search-line" /></InputAdornment> },
             htmlInput: { 'aria-label': t('search') },
@@ -126,64 +181,88 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
       </Box>
 
       {error && <Alert severity="error">{t(`error.${readErrorKey(error)}`)}</Alert>}
+      {report && !report.coverage && <Alert severity="info">{t('coverageUnknown')}</Alert>}
       {report?.truncated && <Alert severity="info">{t('truncated')}</Alert>}
       {report && rows.length === 0 && <Typography color="text.secondary">{t(report.edges.length ? 'emptyFiltered' : 'empty')}</Typography>}
 
-      {report && rows.length > 0 && mode === 'graph' && (
-        <Box sx={{ flex: 1, minHeight: 420, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
-          <TrafficGraph nodes={shown.nodes} edges={shown.edges} labelOf={nodeLabel} captionOf={nodeCaption} onEdgeClick={setOpen} />
+      {report && rows.length > 0 && (
+        <Box sx={{ display: 'flex', gap: 1.5, flex: 1, minHeight: 0 }}>
+          {mode !== 'list' && (
+            <Box sx={{ flex: 1, minWidth: 0, minHeight: 420, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
+              <TrafficGraph
+                nodes={view.nodes}
+                edges={view.edges}
+                rendering={mode}
+                coverage={report.coverage}
+                labelOf={nodeLabel}
+                captionOf={nodeCaption}
+                selection={selection}
+                onSelect={setSelection}
+                onFold={onFold}
+              />
+            </Box>
+          )}
+          {mode === 'list' && (
+            <Box sx={{ flex: 1, minWidth: 0, overflow: 'auto' }}>
+              <Table size="small" sx={{ tableLayout: 'fixed', '& td': CELL_SX }}>
+                <TableHead>
+                  <TableRow>
+                    <TableCell sx={{ width: 36 }} />
+                    <TableCell>{t('col.source')}</TableCell>
+                    <TableCell sx={{ width: 28 }} />
+                    <TableCell>{t('col.destination')}</TableCell>
+                    <TableCell sx={{ width: selection ? 96 : '15%' }}>{t('col.ports')}</TableCell>
+                    <TableCell align="right" sx={{ width: 80 }}>{t('col.flows')}</TableCell>
+                    <TableCell align="right" sx={{ width: 90 }}>{t('col.dropped')}</TableCell>
+                    {!selection && <TableCell align="right" sx={{ width: 100 }}>{t('col.lastSeen')}</TableCell>}
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {visible.map(e => (
+                    <TableRow key={e.id} hover selected={selection?.type === 'edge' && selection.id === e.id} onClick={() => setSelection({ type: 'edge', id: e.id })} sx={{ cursor: 'pointer' }}>
+                      <TableCell>
+                        <Tooltip title={t(`kind.${e.kind}`)}><i className={STATUS_LOOK[e.kind].icon} style={{ fontSize: 16, color: EDGE_COLORS[e.kind] }} /></Tooltip>
+                      </TableCell>
+                      <TableCell><NodeCell node={byId.get(e.source)} label={labelOf(byId.get(e.source), e.source)} compact={!!selection} /></TableCell>
+                      <TableCell sx={{ px: 0, color: EDGE_COLORS[e.kind] }}><i className="ri-arrow-right-line" /></TableCell>
+                      <TableCell><NodeCell node={byId.get(e.target)} label={labelOf(byId.get(e.target), e.target)} compact={!!selection} /></TableCell>
+                      <TableCell><Tooltip title={portsLabel(e, 20)}><span>{portsLabel(e)}</span></Tooltip></TableCell>
+                      <TableCell align="right">{e.flows.toLocaleString(locale)}</TableCell>
+                      <TableCell align="right" sx={{ color: e.dropped ? EDGE_COLORS.blocked : undefined, fontWeight: e.dropped ? 600 : undefined }}>{e.dropped.toLocaleString(locale)}</TableCell>
+                      {!selection && <TableCell align="right">{time(e.lastSeen)}</TableCell>}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <TablePagination
+                {...pager}
+                sx={{ flexShrink: 0 }}
+                component="div"
+                count={rows.length}
+                page={page}
+                onPageChange={(_, p) => setPage(p)}
+                rowsPerPage={pageSize}
+                rowsPerPageOptions={PAGE_SIZES}
+                onRowsPerPageChange={e => { setPageSize(Number(e.target.value)); setPage(0) }}
+              />
+            </Box>
+          )}
+          {selection && <TrafficPanel selection={selection} mergedPairs={merged} ctx={panelCtx} />}
         </Box>
       )}
 
-      {report && rows.length > 0 && mode === 'list' && (
-        <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-          <Table size="small" sx={{ tableLayout: 'fixed', '& td': CELL_SX }}>
-            <TableHead>
-              <TableRow>
-                <TableCell>{t('col.source')}</TableCell>
-                <TableCell sx={{ width: 28 }} />
-                <TableCell>{t('col.destination')}</TableCell>
-                <TableCell sx={{ width: '16%' }}>{t('col.ports')}</TableCell>
-                <TableCell align="right" sx={{ width: 90 }}>{t('col.flows')}</TableCell>
-                <TableCell align="right" sx={{ width: 90 }}>{t('col.dropped')}</TableCell>
-                <TableCell align="right" sx={{ width: 110 }}>{t('col.lastSeen')}</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {visible.map(e => (
-                <TableRow key={e.id} hover onClick={() => setOpen(e)} sx={{ cursor: 'pointer' }}>
-                  <TableCell><NodeCell node={byId.get(e.source)} label={labelOf(byId.get(e.source), e.source)} /></TableCell>
-                  <TableCell sx={{ px: 0, color: e.dropped ? 'error.main' : 'text.secondary' }}><i className="ri-arrow-right-line" /></TableCell>
-                  <TableCell><NodeCell node={byId.get(e.target)} label={labelOf(byId.get(e.target), e.target)} /></TableCell>
-                  <TableCell><Tooltip title={portsLabel(e, 20)}><span>{portsLabel(e)}</span></Tooltip></TableCell>
-                  <TableCell align="right">{e.flows.toLocaleString(locale)}</TableCell>
-                  <TableCell align="right" sx={{ color: e.dropped ? 'error.main' : undefined, fontWeight: e.dropped ? 600 : undefined }}>{e.dropped.toLocaleString(locale)}</TableCell>
-                  <TableCell align="right">{time(e.lastSeen)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <TablePagination
-            {...pager}
-            sx={{ flexShrink: 0 }}
-            component="div"
-            count={rows.length}
-            page={page}
-            onPageChange={(_, p) => setPage(p)}
-            rowsPerPage={pageSize}
-            rowsPerPageOptions={PAGE_SIZES}
-            onRowsPerPageChange={e => { setPageSize(Number(e.target.value)); setPage(0) }}
-          />
-        </Box>
-      )}
-
-      {report && (
-        <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
-          {report.since ? t('footnote', { since: time(report.since), until: time(report.until) }) : t('footnoteNoTime')}
-        </Typography>
-      )}
-
-      <TrafficEdgeDrawer edge={open} nodes={byId} labelOf={labelOf} onClose={() => setOpen(null)} />
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+        {report && (
+          <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>
+            {report.since ? t('footnote', { since: time(report.since), until: time(report.until) }) : t('footnoteNoTime')}
+          </Typography>
+        )}
+        <FormControlLabel
+          sx={{ mr: 0, ml: 'auto', whiteSpace: 'nowrap' }}
+          control={<Switch size="small" checked={system} onChange={e => { setSystem(e.target.checked); setPage(0) }} />}
+          label={<Typography variant="body2">{t('system')}</Typography>}
+        />
+      </Box>
     </Box>
   )
 }

@@ -12668,6 +12668,10 @@
             "type": "boolean",
             "description": "More pairs than kept (the 300 busiest are)"
           },
+          "coverage": {
+            "type": "boolean",
+            "description": "The network policies were read: each pair says whether a rule covers it"
+          },
           "nodes": {
             "type": "array",
             "items": {
@@ -12700,6 +12704,24 @@
                 "system": {
                   "type": "boolean",
                   "description": "kube-system or a Cilium identity other than world"
+                },
+                "isolation": {
+                  "type": "object",
+                  "description": "The policies isolating a workload or pod (NetworkPolicy, CiliumNetworkPolicy, CiliumClusterwideNetworkPolicy), per direction",
+                  "properties": {
+                    "ingress": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "egress": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -12717,6 +12739,16 @@
                 },
                 "target": {
                   "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "allowed",
+                    "unprotected",
+                    "blocked",
+                    "unknown"
+                  ],
+                  "description": "allowed: a policy isolates one end; unprotected: nothing filters it; blocked: every flow dropped; unknown: policies unreadable"
                 },
                 "flows": {
                   "type": "integer"
@@ -57896,7 +57928,7 @@
       "get": {
         "operationId": "k8s-traffic",
         "summary": "Traffic between the workloads of a cluster",
-        "description": "Who talks to whom, from the latest flows Hubble Relay holds (up to 5000, the last few minutes on a busy cluster), read through a port-forward to a relay pod: `nodes` are workloads, bare pods and Cilium identities (`world` for outside the cluster, `host`, `remote-node`, `kube-apiserver`...), `edges` one per pair with flow and drop counts, ports, drop reasons and denying policies. Replies are not counted. Kept 15 seconds. 404 when Hubble Relay is not installed. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "description": "Who talks to whom, from the latest flows Hubble Relay holds (up to 5000, the last few minutes on a busy cluster), read through a port-forward to a relay pod: `nodes` are workloads, bare pods and Cilium identities (`world` for outside the cluster, `host`, `remote-node`, `kube-apiserver`...), `edges` one per pair with flow and drop counts, ports, drop reasons and denying policies, and `kind`: allowed by a rule (a NetworkPolicy or Cilium policy isolates one end), unprotected (nothing filters it), blocked. Replies are not counted. Kept 15 seconds, the policies a minute. 404 when Hubble Relay is not installed. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
         "tags": [
           "Kubernetes"
         ],
@@ -57993,6 +58025,10 @@
                       "type": "boolean",
                       "description": "More pairs than kept (the 300 busiest are)"
                     },
+                    "coverage": {
+                      "type": "boolean",
+                      "description": "The network policies were read: each pair says whether a rule covers it"
+                    },
                     "nodes": {
                       "type": "array",
                       "items": {
@@ -58025,6 +58061,24 @@
                           "system": {
                             "type": "boolean",
                             "description": "kube-system or a Cilium identity other than world"
+                          },
+                          "isolation": {
+                            "type": "object",
+                            "description": "The policies isolating a workload or pod (NetworkPolicy, CiliumNetworkPolicy, CiliumClusterwideNetworkPolicy), per direction",
+                            "properties": {
+                              "ingress": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "egress": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
                           }
                         }
                       }
@@ -58042,6 +58096,16 @@
                           },
                           "target": {
                             "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "allowed",
+                              "unprotected",
+                              "blocked",
+                              "unknown"
+                            ],
+                            "description": "allowed: a policy isolates one end; unprotected: nothing filters it; blocked: every flow dropped; unknown: policies unreadable"
                           },
                           "flows": {
                             "type": "integer"

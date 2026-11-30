@@ -17895,15 +17895,10 @@
     "traffic": {
       "title": "Traffic",
       "flowCount": "{count, plural, one {# flow} other {# flows}}",
-      "droppedCount": "{count, plural, one {# dropped} other {# dropped}}",
       "mode": {
-        "graph": "Graph",
+        "groups": "Groups",
+        "workloads": "Workloads",
         "list": "List"
-      },
-      "verdict": {
-        "label": "Flows",
-        "all": "All flows",
-        "dropped": "Dropped only"
       },
       "system": "Cluster internals",
       "search": "Search a name",
@@ -17934,23 +17929,58 @@
         "dropped": "Dropped",
         "lastSeen": "Last seen"
       },
-      "drawer": {
-        "title": "Traffic between two workloads",
-        "close": "Close",
-        "services": "Services",
-        "remotes": "Remote addresses",
-        "http": "HTTP",
-        "httpValue": "{requests} requests, {errors} errors",
-        "deniedBy": "Denied by",
-        "ports": "Ports",
-        "port": "Protocol / port",
-        "dropReasons": "Why traffic was dropped"
-      },
       "error": {
         "forbidden": "The cluster credential may not open a port-forward to Hubble Relay (pods/portforward).",
         "notFound": "Hubble Relay is no longer found in this cluster.",
         "relay": "Hubble Relay did not answer: no ready relay pod, TLS enabled on the relay, or no answer in time.",
         "unreachable": "The cluster did not answer."
+      },
+      "flowsLabel": "Flows:",
+      "kind": {
+        "allowed": "Allowed by a rule",
+        "unprotected": "Unprotected",
+        "blocked": "Blocked",
+        "unknown": "Coverage unknown"
+      },
+      "coverageUnknown": "The cluster's network policies could not be read: whether a rule covers each flow is unknown.",
+      "folded": "{count, plural, one {# workload} other {# workloads}}",
+      "fold": "Fold the namespace",
+      "unfold": "Unfold the namespace",
+      "protectedCount": "{protected}/{total} protected",
+      "panel": {
+        "close": "Close",
+        "pairTitle": "Traffic between two workloads",
+        "pairsTitle": "{count, plural, one {# pair} other {# pairs}}",
+        "namespace": "Namespace",
+        "workloads": "Workloads",
+        "protected": "Protected",
+        "ingress": "Ingress",
+        "egress": "Egress",
+        "open": {
+          "ingress": "Not protected: everything is accepted",
+          "egress": "Not protected: everything may leave"
+        },
+        "protectedBy": "Protected by {names}",
+        "unprotectedNode": "No network policy isolates this workload",
+        "rule": "Rule",
+        "noRule": "None: allowed because nothing filters it",
+        "deniedBy": "Denied by",
+        "remotes": "Remote addresses",
+        "services": "Services",
+        "httpValue": "{requests} requests, {errors} errors",
+        "ports": "Ports",
+        "port": "Protocol / port",
+        "dropReasons": "Why traffic was dropped",
+        "receivesFrom": "Receives from ({count})",
+        "sendsTo": "Sends to ({count})",
+        "internal": "Inside the namespace ({count})",
+        "none": "None"
+      },
+      "kindShort": {
+        "allowed": "Allowed",
+        "unprotected": "Unprotected",
+        "blocked": "Blocked",
+        "unknown": "Unknown"
       }
     },
     "podAccess": {

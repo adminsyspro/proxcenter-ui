@@ -17896,15 +17896,10 @@
     "traffic": {
       "title": "Trafic",
       "flowCount": "{count, plural, one {# flux} other {# flux}}",
-      "droppedCount": "{count, plural, one {# refusé} other {# refusés}}",
       "mode": {
-        "graph": "Graphe",
+        "groups": "Groupes",
+        "workloads": "Charges",
         "list": "Liste"
-      },
-      "verdict": {
-        "label": "Flux",
-        "all": "Tous les flux",
-        "dropped": "Refusés seulement"
       },
       "system": "Trafic interne du cluster",
       "search": "Rechercher un nom",
@@ -17935,23 +17930,58 @@
         "dropped": "Refusés",
         "lastSeen": "Vu en dernier"
       },
-      "drawer": {
-        "title": "Trafic entre deux charges",
-        "close": "Fermer",
-        "services": "Services",
-        "remotes": "Adresses distantes",
-        "http": "HTTP",
-        "httpValue": "{requests} requêtes, {errors} erreurs",
-        "deniedBy": "Refusé par",
-        "ports": "Ports",
-        "port": "Protocole / port",
-        "dropReasons": "Pourquoi le trafic a été refusé"
-      },
       "error": {
         "forbidden": "L'identifiant du cluster ne peut pas ouvrir de redirection de port vers Hubble Relay (pods/portforward).",
         "notFound": "Hubble Relay n'est plus présent dans ce cluster.",
         "relay": "Hubble Relay n'a pas répondu : aucun pod prêt, TLS activé sur le relais, ou pas de réponse à temps.",
         "unreachable": "Le cluster n'a pas répondu."
+      },
+      "flowsLabel": "Flux :",
+      "kind": {
+        "allowed": "Autorisé par une règle",
+        "unprotected": "Non protégé",
+        "blocked": "Bloqué",
+        "unknown": "Couverture inconnue"
+      },
+      "coverageUnknown": "Les politiques réseau du cluster n'ont pas pu être lues : on ne sait pas si une règle couvre chaque flux.",
+      "folded": "{count, plural, one {# charge} other {# charges}}",
+      "fold": "Replier le namespace",
+      "unfold": "Déplier le namespace",
+      "protectedCount": "{protected}/{total} protégées",
+      "panel": {
+        "close": "Fermer",
+        "pairTitle": "Trafic entre deux charges",
+        "pairsTitle": "{count, plural, one {# paire} other {# paires}}",
+        "namespace": "Namespace",
+        "workloads": "Charges",
+        "protected": "Protégées",
+        "ingress": "Entrée",
+        "egress": "Sortie",
+        "open": {
+          "ingress": "Non protégée : tout est accepté",
+          "egress": "Non protégée : tout peut sortir"
+        },
+        "protectedBy": "Protégée par {names}",
+        "unprotectedNode": "Aucune politique réseau n'isole cette charge",
+        "rule": "Règle",
+        "noRule": "Aucune : autorisé faute de filtrage",
+        "deniedBy": "Refusé par",
+        "remotes": "Adresses distantes",
+        "services": "Services",
+        "httpValue": "{requests} requêtes, {errors} erreurs",
+        "ports": "Ports",
+        "port": "Protocole / port",
+        "dropReasons": "Pourquoi le trafic a été refusé",
+        "receivesFrom": "Reçoit de ({count})",
+        "sendsTo": "Envoie vers ({count})",
+        "internal": "Dans le namespace ({count})",
+        "none": "Aucun"
+      },
+      "kindShort": {
+        "allowed": "Autorisé",
+        "unprotected": "Non protégé",
+        "blocked": "Bloqué",
+        "unknown": "Inconnu"
       }
     },
     "podAccess": {

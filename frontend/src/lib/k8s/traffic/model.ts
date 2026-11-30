@@ -6,6 +6,7 @@
 // frames between two outside addresses (the node's link). Pure: no I/O.
 
 import type { Flow, FlowEndpoint } from './hubble'
+import { isolationOf, labelMap, type Isolation, type IsolatingPolicy } from './policies'
 
 export type TrafficNodeKind = 'workload' | 'pod' | 'world' | 'identity'
 
@@ -20,7 +21,15 @@ export interface TrafficNode {
   identity?: string
   /** Part of the cluster's own plumbing: kube-system and Cilium's identities other than the outside world. */
   system: boolean
+  /** The policies isolating a workload or pod, when the policies could be read. */
+  isolation?: Isolation
 }
+
+/**
+ * The state of a pair, worded as the micro-segmentation map words it: allowed by a rule (a policy isolates one
+ * of its ends), unprotected (nothing filters it), blocked (every flow dropped), unknown (policies unreadable).
+ */
+export type TrafficEdgeKind = 'allowed' | 'unprotected' | 'blocked' | 'unknown'
 
 export interface TrafficPort {
   protocol: string
@@ -33,6 +42,7 @@ export interface TrafficEdge {
   id: string
   source: string
   target: string
+  kind: TrafficEdgeKind
   flows: number
   dropped: number
   ports: TrafficPort[]
@@ -64,11 +74,20 @@ export interface TrafficReport {
   edges: TrafficEdge[]
   /** More pairs than the graph keeps: the busiest are kept. */
   truncated: boolean
+  /** The network policies were read: edges say whether a rule covers them. */
+  coverage: boolean
 }
 
 export const MAX_EDGES = 300
 const MAX_REMOTES = 8
 const SYSTEM_NAMESPACES = new Set(['kube-system'])
+
+/** The kind of a pair from its counts and the isolation of its two ends. */
+export function edgeKind(e: Pick<TrafficEdge, 'flows' | 'dropped'>, src: TrafficNode, dst: TrafficNode, coverage: boolean): TrafficEdgeKind {
+  if (e.flows > 0 && e.dropped === e.flows) return 'blocked'
+  if (!coverage) return 'unknown'
+  return (dst.isolation?.ingress.length ?? 0) > 0 || (src.isolation?.egress.length ?? 0) > 0 ? 'allowed' : 'unprotected'
+}
 
 function nodeOf(ep: FlowEndpoint): TrafficNode | null {
   if (ep.workload?.name && ep.namespace) {
@@ -153,7 +172,7 @@ function finish(b: Building): TrafficEdge {
 
 function newEdge(id: string, source: string, target: string): Building {
   return {
-    edge: { id, source, target, flows: 0, dropped: 0, ports: [], dropReasons: [], deniedBy: [], remotes: [], services: [], lastSeen: 0 },
+    edge: { id, source, target, kind: 'unknown', flows: 0, dropped: 0, ports: [], dropReasons: [], deniedBy: [], remotes: [], services: [], lastSeen: 0 },
     ports: new Map(), reasons: new Map(), denied: new Set(), remotes: new Set(), services: new Set(),
   }
 }
@@ -180,8 +199,17 @@ function timeSpan(flows: Flow[]): { since?: number; until?: number } {
   return since === undefined ? {} : { since, until }
 }
 
-/** The traffic graph of `flows`; with `namespace`, only flows from or to it. */
-export function buildTraffic(flows: Flow[], opts: { namespace?: string; lost?: number } = {}): TrafficReport {
+/** The isolation of a workload or pod node, from the labels Hubble gave for it. */
+function isolate(node: TrafficNode, ep: FlowEndpoint, policies: IsolatingPolicy[] | null | undefined): void {
+  if (!policies || node.isolation || !node.namespace || (node.kind !== 'workload' && node.kind !== 'pod')) return
+  node.isolation = isolationOf(node.namespace, labelMap(ep.labels ?? []), policies)
+}
+
+/**
+ * The traffic graph of `flows`; with `namespace`, only flows from or to it. With `policies` (null when they
+ * could not be read), each workload says which policies isolate it and each pair whether a rule covers it.
+ */
+export function buildTraffic(flows: Flow[], opts: { namespace?: string; lost?: number; policies?: IsolatingPolicy[] | null } = {}): TrafficReport {
   const nodes = new Map<string, TrafficNode>()
   const edges = new Map<string, Building>()
   let replies = 0
@@ -191,7 +219,10 @@ export function buildTraffic(flows: Flow[], opts: { namespace?: string; lost?: n
     if (ends === 'reply') replies += 1
     else if (ends === 'unattributed') unattributed += 1
     else if (ends !== 'outside') {
-      const { src, dst } = ends
+      const src = nodes.get(ends.src.id) ?? ends.src
+      const dst = nodes.get(ends.dst.id) ?? ends.dst
+      isolate(src, f.source, opts.policies)
+      isolate(dst, f.destination, opts.policies)
       nodes.set(src.id, src)
       nodes.set(dst.id, dst)
       const id = `${src.id}>${dst.id}`
@@ -200,7 +231,8 @@ export function buildTraffic(flows: Flow[], opts: { namespace?: string; lost?: n
       addTo(b, f)
     }
   }
-  const all = [...edges.values()].map(finish).sort((a, c) => c.dropped - a.dropped || c.flows - a.flows || a.id.localeCompare(c.id))
+  const coverage = Array.isArray(opts.policies)
+  const all = [...edges.values()].map(finish).map(e => ({ ...e, kind: edgeKind(e, nodes.get(e.source)!, nodes.get(e.target)!, coverage) })).sort((a, c) => c.dropped - a.dropped || c.flows - a.flows || a.id.localeCompare(c.id))
   const kept = all.slice(0, MAX_EDGES)
   const used = new Set(kept.flatMap(e => [e.source, e.target]))
   return {
@@ -213,5 +245,6 @@ export function buildTraffic(flows: Flow[], opts: { namespace?: string; lost?: n
     nodes: [...nodes.values()].filter(n => used.has(n.id)).sort((a, c) => a.id.localeCompare(c.id)),
     edges: kept,
     truncated: all.length > kept.length,
+    coverage,
   }
 }

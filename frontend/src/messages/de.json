@@ -17466,15 +17466,10 @@
     "traffic": {
       "title": "Datenverkehr",
       "flowCount": "{count, plural, one {# Flow} other {# Flows}}",
-      "droppedCount": "{count, plural, one {# verworfen} other {# verworfen}}",
       "mode": {
-        "graph": "Graph",
+        "groups": "Gruppen",
+        "workloads": "Workloads",
         "list": "Liste"
-      },
-      "verdict": {
-        "label": "Flows",
-        "all": "Alle Flows",
-        "dropped": "Nur verworfene"
       },
       "system": "Cluster-interner Verkehr",
       "search": "Namen suchen",
@@ -17505,23 +17500,58 @@
         "dropped": "Verworfen",
         "lastSeen": "Zuletzt gesehen"
       },
-      "drawer": {
-        "title": "Verkehr zwischen zwei Workloads",
-        "close": "Schließen",
-        "services": "Services",
-        "remotes": "Entfernte Adressen",
-        "http": "HTTP",
-        "httpValue": "{requests} Anfragen, {errors} Fehler",
-        "deniedBy": "Verweigert durch",
-        "ports": "Ports",
-        "port": "Protokoll / Port",
-        "dropReasons": "Warum Verkehr verworfen wurde"
-      },
       "error": {
         "forbidden": "Die Cluster-Anmeldedaten dürfen kein Port-Forwarding zu Hubble Relay öffnen (pods/portforward).",
         "notFound": "Hubble Relay ist in diesem Cluster nicht mehr vorhanden.",
         "relay": "Hubble Relay hat nicht geantwortet: kein bereiter Pod, TLS auf dem Relay aktiviert oder keine Antwort rechtzeitig.",
         "unreachable": "Der Cluster hat nicht geantwortet."
+      },
+      "flowsLabel": "Flows:",
+      "kind": {
+        "allowed": "Durch eine Regel erlaubt",
+        "unprotected": "Ungeschützt",
+        "blocked": "Blockiert",
+        "unknown": "Abdeckung unbekannt"
+      },
+      "coverageUnknown": "Die Netzwerkrichtlinien des Clusters konnten nicht gelesen werden: Ob eine Regel jeden Flow abdeckt, ist unbekannt.",
+      "folded": "{count, plural, one {# Workload} other {# Workloads}}",
+      "fold": "Namespace einklappen",
+      "unfold": "Namespace ausklappen",
+      "protectedCount": "{protected}/{total} geschützt",
+      "panel": {
+        "close": "Schließen",
+        "pairTitle": "Verkehr zwischen zwei Workloads",
+        "pairsTitle": "{count, plural, one {# Paar} other {# Paare}}",
+        "namespace": "Namespace",
+        "workloads": "Workloads",
+        "protected": "Geschützt",
+        "ingress": "Eingang",
+        "egress": "Ausgang",
+        "open": {
+          "ingress": "Nicht geschützt: alles wird angenommen",
+          "egress": "Nicht geschützt: alles darf hinaus"
+        },
+        "protectedBy": "Geschützt durch {names}",
+        "unprotectedNode": "Keine Netzwerkrichtlinie isoliert diesen Workload",
+        "rule": "Regel",
+        "noRule": "Keine: erlaubt, weil nichts filtert",
+        "deniedBy": "Verweigert durch",
+        "remotes": "Entfernte Adressen",
+        "services": "Services",
+        "httpValue": "{requests} Anfragen, {errors} Fehler",
+        "ports": "Ports",
+        "port": "Protokoll / Port",
+        "dropReasons": "Warum Verkehr verworfen wurde",
+        "receivesFrom": "Empfängt von ({count})",
+        "sendsTo": "Sendet an ({count})",
+        "internal": "Im Namespace ({count})",
+        "none": "Keine"
+      },
+      "kindShort": {
+        "allowed": "Erlaubt",
+        "unprotected": "Ungeschützt",
+        "blocked": "Blockiert",
+        "unknown": "Unbekannt"
       }
     },
     "podAccess": {

@@ -1,14 +1,16 @@
 // The cluster's traffic from Hubble: the latest flows Hubble Relay holds (the
 // ring buffer of every node, a few minutes on a busy cluster), read through a
-// port-forward to a relay pod, and turned into a graph. One read is a few
+// port-forward to a relay pod, and turned into a graph with the network
+// policies covering each pair (./networkPolicies). One read is a few
 // megabytes at most and takes a second or two, so a graph is kept 15 s per
 // cluster and namespace: viewers refreshing together cost one read. Proxmox is
 // never called.
 
-import { CoreV1Api } from '@kubernetes/client-node'
+import { ApisApi, CoreV1Api, CustomObjectsApi, NetworkingV1Api } from '@kubernetes/client-node'
 import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
 import { findHubbleRelay } from './integrations'
+import { getIsolatingPolicies } from './networkPolicies'
 import { grpcServerStream, portForward, RELAY_PORT, RelayError } from './hubbleRelay'
 import { ProtobufError } from '../traffic/protobuf'
 import { decodeResponse, getFlowsRequest, GET_FLOWS_PATH, type Flow } from '../traffic/hubble'
@@ -69,6 +71,11 @@ export async function getTraffic(input: BuildKubeClientInput, namespace?: string
     const pods: any = await withDeadline(core.listNamespacedPod({ namespace: relay.namespace, labelSelector: relay.selector, limit: 20 }))
     const pod = readyPod(Array.isArray(pods?.items) ? pods.items : [])
     if (!pod) return { ok: false, errorCode: 'relay' }
+    const policies = getIsolatingPolicies(input, {
+      networking: built.makeApiClient(NetworkingV1Api),
+      custom: built.makeApiClient(CustomObjectsApi),
+      apis: built.makeApiClient(ApisApi),
+    })
     const connection = await portForward(input, relay.namespace, pod, RELAY_PORT)
     const messages = await grpcServerStream(connection, GET_FLOWS_PATH, getFlowsRequest(FLOW_LIMIT, namespace), {
       timeoutMs: RELAY_TIMEOUT_MS,
@@ -82,7 +89,7 @@ export async function getTraffic(input: BuildKubeClientInput, namespace?: string
       if (r.flow) flows.push(r.flow)
       lost += r.lost
     }
-    const report = buildTraffic(flows, { namespace, lost })
+    const report = buildTraffic(flows, { namespace, lost, policies: await policies })
     if (graphs.size >= CACHE_MAX) {
       const oldest = graphs.keys().next().value
       if (oldest !== undefined) graphs.delete(oldest)

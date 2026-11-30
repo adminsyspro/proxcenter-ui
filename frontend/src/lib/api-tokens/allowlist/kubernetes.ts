@@ -311,7 +311,7 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     file: "[id]/traffic",
     requiredScopes: K8S_READ_SCOPES,
     summary: "Traffic between the workloads of a cluster",
-    description: `Who talks to whom, from the latest flows Hubble Relay holds (up to 5000, the last few minutes on a busy cluster), read through a port-forward to a relay pod: \`nodes\` are workloads, bare pods and Cilium identities (\`world\` for outside the cluster, \`host\`, \`remote-node\`, \`kube-apiserver\`...), \`edges\` one per pair with flow and drop counts, ports, drop reasons and denying policies. Replies are not counted. Kept 15 seconds. 404 when Hubble Relay is not installed. ${CLUSTER_404}`,
+    description: `Who talks to whom, from the latest flows Hubble Relay holds (up to 5000, the last few minutes on a busy cluster), read through a port-forward to a relay pod: \`nodes\` are workloads, bare pods and Cilium identities (\`world\` for outside the cluster, \`host\`, \`remote-node\`, \`kube-apiserver\`...), \`edges\` one per pair with flow and drop counts, ports, drop reasons and denying policies, and \`kind\`: allowed by a rule (a NetworkPolicy or Cilium policy isolates one end), unprotected (nothing filters it), blocked. Replies are not counted. Kept 15 seconds, the policies a minute. 404 when Hubble Relay is not installed. ${CLUSTER_404}`,
     queryParams: [{ name: "namespace", description: "Only the flows from or to this namespace" }],
     responseSchemaRef: "K8sTrafficResponse",
   }),

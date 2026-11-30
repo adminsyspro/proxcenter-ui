@@ -555,6 +555,7 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
       unattributed: { type: "integer", description: "Drops Hubble attributes to no endpoint (non-IP frames)" },
       lost: { type: "integer", description: "Events Hubble lost" },
       truncated: { type: "boolean", description: "More pairs than kept (the 300 busiest are)" },
+      coverage: { type: "boolean", description: "The network policies were read: each pair says whether a rule covers it" },
       nodes: {
         type: "array",
         items: {
@@ -567,6 +568,11 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
             workloadKind: { type: "string" },
             identity: { type: "string" },
             system: { type: "boolean", description: "kube-system or a Cilium identity other than world" },
+            isolation: {
+              type: "object",
+              description: "The policies isolating a workload or pod (NetworkPolicy, CiliumNetworkPolicy, CiliumClusterwideNetworkPolicy), per direction",
+              properties: { ingress: { type: "array", items: { type: "string" } }, egress: { type: "array", items: { type: "string" } } },
+            },
           },
         },
       },
@@ -578,6 +584,7 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
             id: { type: "string" },
             source: { type: "string" },
             target: { type: "string" },
+            kind: { type: "string", enum: ["allowed", "unprotected", "blocked", "unknown"], description: "allowed: a policy isolates one end; unprotected: nothing filters it; blocked: every flow dropped; unknown: policies unreadable" },
             flows: { type: "integer" },
             dropped: { type: "integer" },
             ports: { type: "array", items: { type: "object", properties: { protocol: { type: "string" }, port: { type: "integer" }, flows: { type: "integer" }, dropped: { type: "integer" } } } },

@@ -23,6 +23,8 @@ export interface FlowEndpoint {
   names: string[]
   /** The Service the traffic was addressed to, when it went through one. */
   service?: string
+  /** The pod's labels as Cilium knows them ("k8s:app=cart"), to tell which policies select it. */
+  labels: string[]
 }
 
 export interface Flow {
@@ -155,7 +157,7 @@ function endpoint(ep: Message | null, ip: string, names: string[], service: Mess
   const labels = ep?.strings(4) ?? []
   const reserved = labels.find(l => l.startsWith('reserved:'))?.slice('reserved:'.length)
   const wl = ep?.messages(6)[0]
-  const out: FlowEndpoint = { namespace: ep?.string(3) ?? '', pod: ep?.string(5) ?? '', ip, names }
+  const out: FlowEndpoint = { namespace: ep?.string(3) ?? '', pod: ep?.string(5) ?? '', ip, names, labels }
   if (wl?.string(1)) out.workload = { name: wl.string(1), kind: wl.string(2) }
   if (reserved && !out.pod) out.reserved = reserved
   const svc = service?.string(1)

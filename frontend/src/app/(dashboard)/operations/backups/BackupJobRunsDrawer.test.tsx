@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 
 import pruneFailed from '@/lib/backups/__fixtures__/vzdump/scheduled-pbs-prune-failed.json'
 import { parseVzdumpLog } from '@/lib/backups/vzdumpLog'
+import type { RunSummary } from '@/lib/backups/vzdumpRuns'
 
 import BackupJobRunsDrawer from './BackupJobRunsDrawer'
 
@@ -23,7 +24,7 @@ const detail = {
 const swrMock = vi.fn((url: string | null): any => ({ data: url ? { data: detail } : undefined, error: undefined, isLoading: false }))
 vi.mock('@/hooks/useSWRFetch', () => ({ useSWRFetch: (url: string | null) => swrMock(url) }))
 
-const RUNS = [
+const RUNS: RunSummary[] = [
   {
     id: UPID, start: 1790256602, end: 1790256604, durationSec: 2, origin: 'scheduled', status: 'post_step_failed',
     statusDetail: { failed: 1, total: 1, step: 'prune' },

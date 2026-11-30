@@ -13,7 +13,6 @@ import {
   CardContent,
   Chip,
   CircularProgress,
-  Divider,
   FormControl,
   IconButton,
   InputAdornment,
@@ -28,8 +27,6 @@ import {
   MenuItem,
   Select,
   Stack,
-  Tab,
-  Tabs,
   TextField,
   Tooltip,
   Typography,
@@ -44,11 +41,10 @@ import { usePageTitle } from '@/contexts/PageTitleContext'
 import { formatBytes } from '@/utils/format'
 import { formatDateTime } from '@/lib/i18n/date'
 import { groupBackupMachines } from '@/lib/backups/machineGroups'
-import BackupJobsTabs from './BackupJobsTabs'
+import BackupJobsTabs, { type CreateJobRequest, type DrillRequest } from './BackupJobsTabs'
 import BackupCoverageCard from './BackupCoverageCard'
 import BackupTrendsChart from './BackupTrendsChart'
 import EmptyState from '@/components/EmptyState'
-import { TableSkeleton } from '@/components/skeletons'
 import RestoreVmDialog from '@/components/backup/RestoreVmDialog'
 import BulkRestoreWizard from '@/components/backup/BulkRestoreWizard'
 import { useTenant } from '@/contexts/TenantContext'
@@ -58,6 +54,95 @@ import RestoreDrillDialog from '@/components/backup/restoreDrills/RestoreDrillDi
 import { useToast } from '@/contexts/ToastContext'
 import RestoreToGuestDialog from '@/components/backups/RestoreToGuestDialog'
 import { isRestorableItemPath } from '@/lib/guestFileRestore/paths'
+import type { GuestRestoreSource } from '@/lib/guestFileRestore/types'
+import type { RestoreToGuestDialogProps } from '@/components/backups/RestoreToGuestDialog'
+
+import type { BackupColumn, PaginationModel, PbsBackup, Translate, VdcBinding, VdcInfo } from './types'
+
+/* -----------------------------
+  API shapes
+------------------------------ */
+
+/** A row of GET /api/v1/connections?type=pbs|pve, the fields used here. */
+interface ConnectionRow {
+  id: string
+  name: string
+}
+
+/** GET /api/v1/pbs/[id]/status */
+interface PbsStatus {
+  totalSize?: number
+  usagePercent?: number
+}
+
+/** A row of GET /api/v1/pbs/[id]/datastores */
+interface DatastoreRow {
+  name: string
+}
+
+/** `stats` of GET /api/v1/pbs/[id]/backups */
+interface BackupStats {
+  total: number
+  verifiedCount: number
+  protectedCount: number
+}
+
+interface BackupsResponse {
+  data?: {
+    backups?: PbsBackup[]
+    stats?: BackupStats
+    pagination?: { totalItems?: number }
+    warnings?: string[]
+    namespaces?: string[]
+    bindings?: VdcBinding[]
+  }
+}
+
+/** An archive of a snapshot, or an entry inside one (PBS catalog or PVE file-restore). */
+interface ExplorerEntry {
+  name: string
+  type?: string
+  browsable?: boolean
+  size?: number
+  sizeFormatted?: string
+}
+
+interface ExplorerResponse {
+  data?: { files?: ExplorerEntry[] }
+  error?: string
+}
+
+/** A PVE storage bound to the snapshot's datastore, to browse a disk image through. */
+interface PveStorageOption {
+  connId: string
+  connName?: string
+  storage: string
+}
+
+/** A guest of GET /api/v1/vms, to preselect the target of a file restore. */
+interface GuestCandidate {
+  vmid: number | string
+  type: string
+  template?: boolean
+  connId: string
+  node: string
+  name?: string
+}
+
+interface RestoreToGuestState {
+  source: GuestRestoreSource
+  items: RestoreToGuestDialogProps['items']
+  defaultTarget?: RestoreToGuestDialogProps['defaultTarget']
+}
+
+type GuestType = 'qemu' | 'lxc'
+type SnapshotType = 'vm' | 'ct' | 'host'
+
+const SNAPSHOT_TYPES: readonly string[] = ['vm', 'ct', 'host']
+const isSnapshotType = (value: string): value is SnapshotType => SNAPSHOT_TYPES.includes(value)
+const isGuestType = (value: string): value is GuestType => value === 'qemu' || value === 'lxc'
+
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : '')
 
 /* -----------------------------
   Helpers
@@ -69,11 +154,11 @@ import { isRestorableItemPath } from '@/lib/guestFileRestore/paths'
 const SMALL_SELECT_SX = { '& .MuiInputBase-input.MuiSelect-select': { minHeight: '1.4375em', lineHeight: '1.4375em' } }
 const TOOLBAR_CONTROL_SX = { height: 35.86 }
 
-function useTimeAgo(t) {
-  return (date) => {
+function useTimeAgo(t: Translate) {
+  return (date: number | string | Date | null | undefined) => {
     if (!date) return '-'
     const now = new Date()
-    const diff = now - new Date(date)
+    const diff = now.getTime() - new Date(date).getTime()
     const minutes = Math.floor(diff / 60000)
     const hours = Math.floor(diff / 3600000)
     const days = Math.floor(diff / 86400000)
@@ -86,18 +171,12 @@ function useTimeAgo(t) {
   }
 }
 
-const TypeChip = ({ type }) => {
+const TypeChip = ({ type }: { type?: string }) => {
   if (type === 'vm') return <Chip size='small' color='primary' label='VM' />
   if (type === 'ct') return <Chip size='small' color='secondary' label='CT' />
   if (type === 'host') return <Chip size='small' color='default' label='Host' />
   
 return <Chip size='small' label={type?.toUpperCase() || '?'} variant='outlined' />
-}
-
-const VerifyChip = ({ verified, t }) => {
-  if (verified) return <Chip size='small' color='success' label={`✓ ${t('backups.verified')}`} variant='outlined' />
-
-return <Chip size='small' color='default' label={t('backups.notVerified')} variant='outlined' sx={{ opacity: 0.5 }} />
 }
 
 // Compact state icon for the table column. Three distinct states:
@@ -109,7 +188,7 @@ return <Chip size='small' color='default' label={t('backups.notVerified')} varia
 // rather than re-deriving from row.verification.state — the cache layer
 // can lose nested fields if PBS's payload shape evolves, but the boolean
 // is precomputed and matches the verifiedCount stat shown in the KPIs.
-const VerifyStateIcon = ({ row, t, locale }) => {
+const VerifyStateIcon = ({ row, t, locale }: { row: PbsBackup; t: Translate; locale: string }) => {
   // Format the verification time client-side (browser timezone) from the raw
   // `last-run` epoch — the same UTC->local fix as the backup date. Fall back to
   // the server-formatted string if the cache dropped the nested field.
@@ -146,13 +225,13 @@ const VerifyStateIcon = ({ row, t, locale }) => {
 }
 
 // Icône selon le type de fichier
-const FileIcon = ({ type, name }) => {
+const FileIcon = ({ type, name }: { type?: string; name?: string }) => {
   if (type === 'directory') return <i className='ri-folder-fill' style={{ color: '#FFB74D', fontSize: 20 }} />
   if (type === 'symlink') return <i className='ri-link' style={{ color: '#90CAF9', fontSize: 20 }} />
   if (type === 'archive') return <i className='ri-archive-fill' style={{ color: '#A5D6A7', fontSize: 20 }} />
   
   // Détecter le type par extension
-  const ext = name?.split('.').pop()?.toLowerCase()
+  const ext = name?.split('.').pop()?.toLowerCase() ?? ''
 
   if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'].includes(ext)) 
     return <i className='ri-image-fill' style={{ color: '#CE93D8', fontSize: 20 }} />
@@ -206,11 +285,11 @@ export default function BackupsPage() {
   // Restore drills (roadmap#35): Enterprise, provider only, same rights as a restore.
   const { hasFeature } = useLicense()
   const canRunDrill = !isVdcTenant && canRestoreSnapshot && hasFeature(Features.BACKUP_RESTORE_DRILLS)
-  const [drillBackup, setDrillBackup] = useState(null)
-  const [drillRequest, setDrillRequest] = useState(null)
-  const [jobCreateRequest, setJobCreateRequest] = useState(null)
+  const [drillBackup, setDrillBackup] = useState<PbsBackup | null>(null)
+  const [drillRequest, setDrillRequest] = useState<DrillRequest | null>(null)
+  const [jobCreateRequest, setJobCreateRequest] = useState<CreateJobRequest | null>(null)
   const [coverageRefresh, setCoverageRefresh] = useState(0)
-  const requestJobCreate = useCallback(guest => {
+  const requestJobCreate = useCallback((guest: { connId: string; vmid: string | number }) => {
     setJobCreateRequest({ connId: guest.connId, vmid: guest.vmid, nonce: Date.now() })
   }, [])
   const refreshCoverage = useCallback(() => setCoverageRefresh(n => n + 1), [])
@@ -222,29 +301,29 @@ return () => setPageInfo('', '', '')
   }, [setPageInfo, t])
 
   // PBS connections
-  const [pbsConnections, setPbsConnections] = useState([])
+  const [pbsConnections, setPbsConnections] = useState<ConnectionRow[]>([])
   const [pbsLoading, setPbsLoading] = useState(true)
   const [selectedPbs, setSelectedPbs] = useState('')
 
   // PVE connections (pour les backup jobs)
-  const [pveConnections, setPveConnections] = useState([])
+  const [pveConnections, setPveConnections] = useState<ConnectionRow[]>([])
 
   // PBS data
-  const [pbsStatus, setPbsStatus] = useState(null)
-  const [datastores, setDatastores] = useState([])
-  const [backups, setBackups] = useState([])
-  const [backupStats, setBackupStats] = useState(null)
+  const [pbsStatus, setPbsStatus] = useState<PbsStatus | null>(null)
+  const [datastores, setDatastores] = useState<DatastoreRow[]>([])
+  const [backups, setBackups] = useState<PbsBackup[]>([])
+  const [backupStats, setBackupStats] = useState<BackupStats | null>(null)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
-  const [warnings, setWarnings] = useState([])
+  const [error, setError] = useState<string | null>(null)
+  const [warnings, setWarnings] = useState<string[]>([])
 
   // Available namespaces (from API response)
-  const [availableNamespaces, setAvailableNamespaces] = useState([])
+  const [availableNamespaces, setAvailableNamespaces] = useState<string[]>([])
 
   // (datastore, namespace) -> vDC bindings, used to group namespaces by vDC.
   // Populated from /api/v1/pbs/[id]/backups response. Tenant callers see only
   // their own vDCs; super-admins see bindings across every tenant.
-  const [bindings, setBindings] = useState([])
+  const [bindings, setBindings] = useState<VdcBinding[]>([])
 
   // Filters
   const [search, setSearch] = useState('')
@@ -254,7 +333,7 @@ return () => setPageInfo('', '', '')
 
   // Detail dialog
   const [detailOpen, setDetailOpen] = useState(false)
-  const [selectedBackup, setSelectedBackup] = useState(null)
+  const [selectedBackup, setSelectedBackup] = useState<PbsBackup | null>(null)
   const [detailTab, setDetailTab] = useState(0) // 0 = Infos, 1 = Explorer
 
   // Restore dialog (cross-PVE — user picks target cluster + node).
@@ -275,27 +354,27 @@ return () => setPageInfo('', '', '')
 
   // File explorer state
   const [explorerLoading, setExplorerLoading] = useState(false)
-  const [explorerError, setExplorerError] = useState(null)
-  const [explorerFiles, setExplorerFiles] = useState([])
-  const [explorerArchive, setExplorerArchive] = useState(null) // Archive sélectionnée
+  const [explorerError, setExplorerError] = useState<string | null>(null)
+  const [explorerFiles, setExplorerFiles] = useState<ExplorerEntry[]>([])
+  const [explorerArchive, setExplorerArchive] = useState<string | null>(null) // Archive sélectionnée
   const [explorerPath, setExplorerPath] = useState('/') // Chemin actuel
-  const [explorerArchives, setExplorerArchives] = useState([]) // Liste des archives du backup
+  const [explorerArchives, setExplorerArchives] = useState<ExplorerEntry[]>([]) // Liste des archives du backup
   // VM image archives (.img.fidx) are browsed through a PVE storage pointing
   // at this PBS datastore: { connId, connName, storage } while doing so.
-  const [explorerPve, setExplorerPve] = useState(null)
-  const [pveStoragePicker, setPveStoragePicker] = useState(null) // { archive, options }
+  const [explorerPve, setExplorerPve] = useState<PveStorageOption | null>(null)
+  const [pveStoragePicker, setPveStoragePicker] = useState<{ archive: string; options: PveStorageOption[] } | null>(null)
   const [pveStorageChoice, setPveStorageChoice] = useState('') // `${connId}|${storage}`
 
   // Restore files into a guest
-  const [restoreToGuest, setRestoreToGuest] = useState(null) // { source, items, defaultTarget }
-  const [guestCandidates, setGuestCandidates] = useState(null)
+  const [restoreToGuest, setRestoreToGuest] = useState<RestoreToGuestState | null>(null)
+  const [guestCandidates, setGuestCandidates] = useState<GuestCandidate[] | null>(null)
 
   const pveBackupVolume = selectedBackup
     ? `backup/${selectedBackup.backupType}/${selectedBackup.backupId}/${selectedBackup.backupTimeIso}`
     : ''
 
   // Charger le contenu d'un backup (liste des archives)
-  const loadBackupContent = useCallback(async (backup) => {
+  const loadBackupContent = useCallback(async (backup: PbsBackup) => {
     if (!backup || !selectedPbs) return
 
     setExplorerLoading(true)
@@ -308,7 +387,7 @@ return () => setPageInfo('', '', '')
       const backupId = encodeURIComponent(backup.id)
       const nsParam = backup.namespace ? `?ns=${encodeURIComponent(backup.namespace)}` : ''
       const res = await fetch(`/api/v1/pbs/${encodeURIComponent(selectedPbs)}/backups/${backupId}/content${nsParam}`)
-      const json = await res.json()
+      const json: ExplorerResponse = await res.json()
 
       if (json.error) {
         setExplorerError(json.error)
@@ -316,14 +395,14 @@ return () => setPageInfo('', '', '')
         setExplorerArchives(json.data?.files || [])
       }
     } catch (e) {
-      setExplorerError(e.message || t('errors.loadingError'))
+      setExplorerError(errorText(e) || t('errors.loadingError'))
     } finally {
       setExplorerLoading(false)
     }
   }, [selectedPbs, t])
 
   // Naviguer dans une archive
-  const browseArchive = useCallback(async (archiveName, path = '/', pve = explorerPve) => {
+  const browseArchive = useCallback(async (archiveName: string, path = '/', pve: PveStorageOption | null = explorerPve) => {
     if (!selectedBackup || !selectedPbs) return
 
     setExplorerLoading(true)
@@ -338,7 +417,7 @@ return () => setPageInfo('', '', '')
         })
 
         const res = await fetch(`/api/v1/connections/${encodeURIComponent(pve.connId)}/file-restore?${params}`)
-        const json = await res.json()
+        const json: ExplorerResponse = await res.json()
 
         if (json.error && !json.data?.files?.length) {
           setExplorerError(json.error)
@@ -363,7 +442,7 @@ return () => setPageInfo('', '', '')
       if (selectedBackup.namespace) params.set('ns', selectedBackup.namespace)
 
       const res = await fetch(`/api/v1/pbs/${encodeURIComponent(selectedPbs)}/backups/${backupId}/content?${params}`)
-      const json = await res.json()
+      const json: ExplorerResponse = await res.json()
 
       if (json.error && !json.data) {
         setExplorerError(json.error)
@@ -374,14 +453,14 @@ return () => setPageInfo('', '', '')
         if (json.error) setExplorerError(json.error) // Afficher l'erreur mais garder les données
       }
     } catch (e) {
-      setExplorerError(e.message || t('errors.loadingError'))
+      setExplorerError(errorText(e) || t('errors.loadingError'))
     } finally {
       setExplorerLoading(false)
     }
   }, [selectedBackup, selectedPbs, explorerPve, pveBackupVolume, t])
 
   // Ouvrir une image disque (.img.fidx) via un stockage PVE branché sur ce datastore
-  const openImageArchive = useCallback(async (archiveName) => {
+  const openImageArchive = useCallback(async (archiveName: string) => {
     if (!selectedBackup || !selectedPbs) return
 
     setExplorerLoading(true)
@@ -394,7 +473,7 @@ return () => setPageInfo('', '', '')
       if (selectedBackup.namespace) params.set('ns', selectedBackup.namespace)
 
       const res = await fetch(`/api/v1/pbs/${encodeURIComponent(selectedPbs)}/pve-storages?${params}`)
-      const json = await res.json()
+      const json: { data?: PveStorageOption[]; error?: string } = await res.json()
 
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`)
 
@@ -418,17 +497,17 @@ return () => setPageInfo('', '', '')
 
       await browseArchive(archiveName, '/', { connId: chosen.connId, connName: chosen.connName, storage: chosen.storage })
     } catch (e) {
-      setExplorerError(e.message || t('errors.loadingError'))
+      setExplorerError(errorText(e) || t('errors.loadingError'))
     } finally {
       setExplorerLoading(false)
     }
   }, [selectedBackup, selectedPbs, pveStorageChoice, browseArchive, t])
 
   // Guest whose vmid matches the backup, preselected as restore target
-  const findDefaultGuest = useCallback((connId) => {
+  const findDefaultGuest = useCallback((connId?: string): RestoreToGuestState['defaultTarget'] => {
     if (!selectedBackup || !guestCandidates) return undefined
     const vmid = Number(selectedBackup.backupId)
-    const type = selectedBackup.backupType === 'ct' ? 'lxc' : selectedBackup.backupType === 'vm' ? 'qemu' : null
+    const type: GuestType | null = selectedBackup.backupType === 'ct' ? 'lxc' : selectedBackup.backupType === 'vm' ? 'qemu' : null
 
     if (!Number.isFinite(vmid) || !type) return undefined
     const matches = guestCandidates.filter(g =>
@@ -438,13 +517,15 @@ return () => setPageInfo('', '', '')
     // Without a connection to anchor on, a vmid reused on several clusters is ambiguous
     if (matches.length !== 1) return undefined
     const g = matches[0]
+    if (!isGuestType(g.type)) return undefined
 
     return { connId: g.connId, node: g.node, type: g.type, vmid, name: g.name }
   }, [selectedBackup, guestCandidates])
 
   // Restore one explorer entry into a guest
-  const openRestoreToGuest = useCallback((file) => {
+  const openRestoreToGuest = useCallback((file: ExplorerEntry) => {
     if (!selectedBackup || !explorerArchive) return
+    const backupType = selectedBackup.backupType
     const innerPath = explorerPath === '/' ? `/${file.name}` : `${explorerPath}/${file.name}`
     const item = {
       path: explorerPve ? `/${explorerArchive}${innerPath}` : innerPath,
@@ -452,24 +533,29 @@ return () => setPageInfo('', '', '')
       size: file.type === 'file' ? file.size : undefined,
       label: file.name,
     }
-    const source = explorerPve
-      ? { kind: 'pve', connId: explorerPve.connId, storage: explorerPve.storage, volume: pveBackupVolume }
-      : {
-          kind: 'pbs',
-          pbsId: selectedPbs,
-          datastore: selectedBackup.datastore,
-          namespace: selectedBackup.namespace || '',
-          backupType: selectedBackup.backupType,
-          backupId: selectedBackup.backupId,
-          backupTime: selectedBackup.backupTime,
-          archive: explorerArchive,
-        }
+    let source: GuestRestoreSource
+    if (explorerPve) {
+      source = { kind: 'pve', connId: explorerPve.connId, storage: explorerPve.storage, volume: pveBackupVolume }
+    } else if (isSnapshotType(backupType)) {
+      source = {
+        kind: 'pbs',
+        pbsId: selectedPbs,
+        datastore: selectedBackup.datastore,
+        namespace: selectedBackup.namespace || '',
+        backupType,
+        backupId: selectedBackup.backupId,
+        backupTime: selectedBackup.backupTime,
+        archive: explorerArchive,
+      }
+    } else {
+      return
+    }
 
     setRestoreToGuest({ source, items: [item], defaultTarget: findDefaultGuest(explorerPve?.connId) })
   }, [selectedBackup, selectedPbs, explorerArchive, explorerPath, explorerPve, pveBackupVolume, findDefaultGuest])
 
   // Télécharger une entrée d'une image disque (via le stockage PVE)
-  const downloadPveEntry = useCallback((file) => {
+  const downloadPveEntry = useCallback((file: ExplorerEntry) => {
     if (!explorerPve || !explorerArchive) return
     const innerPath = explorerPath === '/' ? `/${file.name}` : `${explorerPath}/${file.name}`
     const params = new URLSearchParams({
@@ -483,11 +569,11 @@ return () => setPageInfo('', '', '')
   }, [explorerPve, explorerArchive, explorerPath, pveBackupVolume])
 
   // Naviguer dans un dossier
-  const navigateToFolder = useCallback((folderName) => {
+  const navigateToFolder = useCallback((folderName: string) => {
     if (!explorerArchive) return
     const newPath = explorerPath === '/' ? `/${folderName}` : `${explorerPath}/${folderName}`
 
-    browseArchive(explorerArchive, newPath)
+    void browseArchive(explorerArchive, newPath)
   }, [explorerArchive, explorerPath, browseArchive])
 
   // Remonter d'un niveau
@@ -498,16 +584,16 @@ return () => setPageInfo('', '', '')
     parts.pop()
     const newPath = parts.length ? '/' + parts.join('/') : '/'
 
-    browseArchive(explorerArchive, newPath)
+    void browseArchive(explorerArchive, newPath)
   }, [explorerArchive, explorerPath, browseArchive])
 
   // Naviguer vers un chemin du breadcrumb
-  const navigateToBreadcrumb = useCallback((index) => {
+  const navigateToBreadcrumb = useCallback((index: number) => {
     if (!explorerArchive) return
     const parts = explorerPath.split('/').filter(Boolean)
     const newPath = '/' + parts.slice(0, index + 1).join('/')
 
-    browseArchive(explorerArchive, newPath)
+    void browseArchive(explorerArchive, newPath)
   }, [explorerArchive, explorerPath, browseArchive])
 
   // Retourner à la liste des archives
@@ -521,7 +607,7 @@ return () => setPageInfo('', '', '')
   // Charger le contenu quand on change d'onglet vers Explorer
   useEffect(() => {
     if (detailTab === 1 && selectedBackup && explorerArchives.length === 0) {
-      loadBackupContent(selectedBackup)
+      void loadBackupContent(selectedBackup)
     }
   }, [detailTab, selectedBackup, explorerArchives.length, loadBackupContent])
 
@@ -532,7 +618,7 @@ return () => setPageInfo('', '', '')
 
     fetch('/api/v1/vms', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
-      .then(json => { if (!cancelled) setGuestCandidates(json?.data?.vms || []) })
+      .then((json: { data?: { vms?: GuestCandidate[] } } | null) => { if (!cancelled) setGuestCandidates(json?.data?.vms || []) })
       .catch(() => { if (!cancelled) setGuestCandidates([]) })
 
     return () => { cancelled = true }
@@ -580,14 +666,14 @@ return () => setPageInfo('', '', '')
         `/api/v1/pbs/${encodeURIComponent(selectedPbs)}/backups/${encodeURIComponent(selectedBackup.id)}/verify?${params}`,
         { method: 'POST' }
       )
-      const json = await res.json().catch(() => ({}))
+      const json: { error?: string } = await res.json().catch(() => ({}))
       if (!res.ok) {
         toast.error(json?.error || `HTTP ${res.status}`)
       } else {
         toast.success(t('backups.verifyStarted'))
       }
     } catch (e) {
-      toast.error(e?.message || 'Verify failed')
+      toast.error(errorText(e) || 'Verify failed')
     } finally {
       setVerifying(false)
     }
@@ -609,7 +695,7 @@ return () => setPageInfo('', '', '')
         `/api/v1/pbs/${encodeURIComponent(selectedPbs)}/backups/${encodeURIComponent(selectedBackup.id)}?${params}`,
         { method: 'DELETE' }
       )
-      const json = await res.json().catch(() => ({}))
+      const json: { error?: string } = await res.json().catch(() => ({}))
       if (!res.ok) {
         toast.error(json?.error || `HTTP ${res.status}`)
         setDeleteAwaitingConfirm(false)
@@ -620,7 +706,7 @@ return () => setPageInfo('', '', '')
         handleRefresh()
       }
     } catch (e) {
-      toast.error(e?.message || 'Delete failed')
+      toast.error(errorText(e) || 'Delete failed')
       setDeleteAwaitingConfirm(false)
     } finally {
       setDeleting(false)
@@ -634,7 +720,7 @@ return () => setPageInfo('', '', '')
 
       try {
         const res = await fetch('/api/v1/connections?type=pbs')
-        const json = await res.json()
+        const json: { data?: ConnectionRow[] } = await res.json()
         const list = Array.isArray(json?.data) ? json.data : []
 
         setPbsConnections(list)
@@ -651,7 +737,7 @@ return () => setPageInfo('', '', '')
       }
     }
 
-    loadPbsConnections()
+    void loadPbsConnections()
   }, [])
 
   // Charger les connexions PVE (pour les backup jobs)
@@ -659,7 +745,7 @@ return () => setPageInfo('', '', '')
     const loadPveConnections = async () => {
       try {
         const res = await fetch('/api/v1/connections?type=pve')
-        const json = await res.json()
+        const json: { data?: ConnectionRow[] } = await res.json()
         const list = Array.isArray(json?.data) ? json.data : []
 
         setPveConnections(list)
@@ -668,11 +754,11 @@ return () => setPageInfo('', '', '')
       }
     }
 
-    loadPveConnections()
+    void loadPveConnections()
   }, [])
 
   // Pagination
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 25 })
+  const [paginationModel, setPaginationModel] = useState<PaginationModel>({ page: 0, pageSize: 25 })
   const [totalRows, setTotalRows] = useState(0)
 
   // Charger status et datastores (une seule fois)
@@ -687,13 +773,13 @@ return () => setPageInfo('', '', '')
         ])
 
         if (statusRes.ok) {
-          const statusJson = await statusRes.json()
+          const statusJson: { data?: PbsStatus } = await statusRes.json()
 
           setPbsStatus(statusJson?.data || null)
         }
 
         if (datastoresRes.ok) {
-          const dsJson = await datastoresRes.json()
+          const dsJson: { data?: DatastoreRow[] } = await datastoresRes.json()
 
           setDatastores(Array.isArray(dsJson?.data) ? dsJson.data : [])
         }
@@ -702,7 +788,7 @@ return () => setPageInfo('', '', '')
       }
     }
 
-    loadPbsMetadata()
+    void loadPbsMetadata()
   }, [selectedPbs])
 
 
@@ -739,7 +825,7 @@ return () => setPageInfo('', '', '')
         )
 
         if (res.ok) {
-          const json = await res.json()
+          const json: BackupsResponse = await res.json()
 
           if (controller.signal.aborted) return
           setBackups(json?.data?.backups || [])
@@ -749,18 +835,18 @@ return () => setPageInfo('', '', '')
           setAvailableNamespaces(json?.data?.namespaces || [])
           setBindings(json?.data?.bindings || [])
         } else {
-          const errJson = await res.json().catch(() => ({}))
+          const errJson: { error?: string } = await res.json().catch(() => ({}))
 
           if (!controller.signal.aborted) setError(errJson?.error || t('ceph.errorStatus', { status: res.status }))
         }
       } catch (e) {
-        if (!controller.signal.aborted) setError(e?.message || t('errors.connectionError'))
+        if (!controller.signal.aborted) setError(errorText(e) || t('errors.connectionError'))
       } finally {
         if (!controller.signal.aborted) setLoading(false)
       }
     }
 
-    loadBackups()
+    void loadBackups()
     return () => controller.abort()
   }, [selectedPbs, paginationModel, datastoreFilter, namespaceFilter, typeFilter, search, refreshToken])
 
@@ -779,7 +865,7 @@ return () => clearTimeout(timer)
 
   // Exact (datastore, namespace) → vDC mapping for the table column.
   const vdcByPair = useMemo(() => {
-    const m = new Map()
+    const m = new Map<string, VdcInfo>()
     for (const b of bindings) {
       m.set(`${b.datastore}|${b.namespace}`, { vdcName: b.vdcName, vdcId: b.vdcId, tenantName: b.tenantName })
     }
@@ -800,8 +886,8 @@ return () => clearTimeout(timer)
   // appear in several vDCs if bound on multiple datastores; in that case it
   // shows under each vDC group. Namespaces with no binding fall into "Unassigned".
   const dropdownGroups = useMemo(() => {
-    const groups = new Map() // vdcName -> Set<namespace>
-    const orphans = new Set()
+    const groups = new Map<string, Set<string>>() // vdcName -> Set<namespace>
+    const orphans = new Set<string>()
     for (const ns of availableNamespaces) {
       const matches = bindings.filter(b => b.namespace === ns)
       if (matches.length === 0) {
@@ -827,14 +913,14 @@ return () => clearTimeout(timer)
   }, [availableNamespaces, bindings])
 
   // Colonnes du DataGrid
-  const columns = useMemo(() => [
+  const columns = useMemo<BackupColumn[]>(() => [
     {
       field: 'backupId',
       headerName: 'ID',
       width: 80,
       renderCell: params => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
-          <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.value}</Typography>
+          <Typography variant='body2' sx={{ fontWeight: 600 }}>{params.row.backupId}</Typography>
         </Box>
       )
     },
@@ -846,8 +932,8 @@ return () => clearTimeout(timer)
       renderCell: params => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
           <BackupTypeIcon type={params.row?.backupType} />
-          <Typography variant='body2' sx={{ opacity: params.value ? 1 : 0.4 }}>
-            {params.value || '-'}
+          <Typography variant='body2' sx={{ opacity: params.row.vmName ? 1 : 0.4 }}>
+            {params.row.vmName || '-'}
           </Typography>
         </Box>
       )
@@ -858,7 +944,7 @@ return () => clearTimeout(timer)
       width: 80,
       renderCell: params => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <TypeChip type={params.value} />
+          <TypeChip type={params.row.backupType} />
         </Box>
       )
     },
@@ -869,7 +955,7 @@ return () => clearTimeout(timer)
       minWidth: 120,
       renderCell: params => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Typography variant='body2'>{params.value}</Typography>
+          <Typography variant='body2'>{params.row.datastore}</Typography>
         </Box>
       )
     },
@@ -911,8 +997,8 @@ return () => clearTimeout(timer)
       width: 130,
       renderCell: params => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          {params.value ? (
-            <Chip size='small' label={params.value} variant='outlined' />
+          {params.row.namespace ? (
+            <Chip size='small' label={params.row.namespace} variant='outlined' />
           ) : (
             <Typography variant='body2' sx={{ opacity: 0.3 }}>--</Typography>
           )}
@@ -943,7 +1029,7 @@ return () => clearTimeout(timer)
       width: 100,
       renderCell: params => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Typography variant='body2'>{params.value}</Typography>
+          <Typography variant='body2'>{params.row.sizeFormatted}</Typography>
         </Box>
       )
     },
@@ -965,7 +1051,7 @@ return () => clearTimeout(timer)
       width: 90,
       renderCell: params => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          {params.value ? (
+          {params.row.protected ? (
             <Chip size='small' color='warning' label='🔒' />
           ) : (
             <Typography variant='body2' sx={{ opacity: 0.3 }}>-</Typography>
@@ -1023,7 +1109,7 @@ return () => clearTimeout(timer)
   ], [t, locale, vdcByPair, canRunDrill])
 
   // KPI values
-  const currentPbs = pbsConnections.find(p => p.id === selectedPbs)
+  const usagePercent = pbsStatus?.usagePercent || 0
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -1089,12 +1175,12 @@ return () => clearTimeout(timer)
                 {loading ? '-' : `${pbsStatus?.usagePercent || 0}%`}
               </Typography>
               <Typography variant='body2' sx={{ opacity: 0.7 }}>{t('storage.usage')}</Typography>
-              {!loading && pbsStatus?.usagePercent > 0 && (
+              {!loading && usagePercent > 0 && (
                 <LinearProgress
                   variant='determinate'
-                  value={pbsStatus?.usagePercent || 0}
+                  value={usagePercent}
                   sx={{ mt: 1 }}
-                  color={pbsStatus?.usagePercent > 90 ? 'error' : pbsStatus?.usagePercent > 75 ? 'warning' : 'primary'}
+                  color={usagePercent > 90 ? 'error' : usagePercent > 75 ? 'warning' : 'primary'}
                 />
               )}
             </CardContent>
@@ -1363,9 +1449,9 @@ return () => clearTimeout(timer)
         vdc={selectedBackup ? vdcByPair.get(`${selectedBackup.datastore}|${selectedBackup.namespace}`) : null}
         typeChip={selectedBackup ? <TypeChip type={selectedBackup.backupType} /> : null}
         onRestore={() => setRestoreOpen(true)}
-        onVerify={handleVerify}
+        onVerify={() => void handleVerify()}
         verifying={verifying}
-        onDelete={handleDelete}
+        onDelete={() => void handleDelete()}
         deleting={deleting}
         deleteAwaitingConfirm={deleteAwaitingConfirm}
         canDelete={canDeleteSnapshot}
@@ -1407,7 +1493,7 @@ return () => clearTimeout(timer)
                         if (!chosen) return
                         setPveStorageChoice(e.target.value)
                         setPveStoragePicker(null)
-                        browseArchive(pveStoragePicker.archive, '/', { connId: chosen.connId, connName: chosen.connName, storage: chosen.storage })
+                        void browseArchive(pveStoragePicker.archive, '/', { connId: chosen.connId, connName: chosen.connName, storage: chosen.storage })
                       }}
                     >
                       {pveStoragePicker.options.map(o => (
@@ -1427,10 +1513,10 @@ return () => clearTimeout(timer)
                     const isImgIdx = typeof file.name === 'string' && file.name.endsWith('.img.fidx')
                     const handleClick = () => {
                       if (file.browsable) {
-                        browseArchive(file.name, '/', null)
+                        void browseArchive(file.name, '/', null)
                       } else if (isImgIdx) {
-                        openImageArchive(file.name)
-                      } else if (isBlob) {
+                        void openImageArchive(file.name)
+                      } else if (isBlob && selectedBackup) {
                         // Trigger the browser download. The route streams
                         // the bytes with Content-Disposition: attachment.
                         const params = new URLSearchParams({ file: file.name })

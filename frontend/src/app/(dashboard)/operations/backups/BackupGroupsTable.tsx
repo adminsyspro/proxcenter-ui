@@ -1,25 +1,44 @@
 'use client'
 
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { Box, Chip, IconButton, LinearProgress, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, Typography } from '@mui/material'
 
 import { groupBackupMachines } from '@/lib/backups/machineGroups'
 
 import BackupTypeIcon from './BackupTypeIcon'
+import type { BackupColumn, PaginationModel, PbsBackup, Translate } from './types'
 
 const snapshotFields = new Set(['backupTime', 'sizeFormatted', 'verified', 'protected', 'actions'])
 
+// A column names a row field, or a computed one (vDC, actions) that has none.
+const fieldValue = (row: PbsBackup, field: string): unknown => (field in row ? row[field as keyof PbsBackup] : undefined)
+
 // Pagination counts machines. Expanding one must never consume the remaining
 // page slots or let table sorting detach a restore point from its machine.
-export default function BackupGroupsTable({ backups, pbsId, columns, loading, totalRows, paginationModel, onPaginationModelChange, onSnapshotClick, t }) {
-  const [expanded, setExpanded] = useState(new Set())
-  const [sort, setSort] = useState({ field: 'vmName', direction: 'asc' })
+interface BackupGroupsTableProps {
+  backups: PbsBackup[]
+  pbsId: string
+  columns: BackupColumn[]
+  loading: boolean
+  totalRows: number
+  paginationModel: PaginationModel
+  onPaginationModelChange: (model: PaginationModel) => void
+  onSnapshotClick: (backup: PbsBackup) => void
+  t: Translate
+}
+
+type SortState = { field: string; direction: 'asc' | 'desc' }
+
+export default function BackupGroupsTable({ backups, pbsId, columns, loading, totalRows, paginationModel, onPaginationModelChange, onSnapshotClick, t }: BackupGroupsTableProps) {
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [sort, setSort] = useState<SortState>({ field: 'vmName', direction: 'asc' })
   const groups = useMemo(() => {
     const result = groupBackupMachines(backups)
     const column = columns.find(column => column.field === sort.field)
-    const value = group => {
-      const row = { ...group.latest, vmName: group.vmName }
-      return column?.valueGetter ? column.valueGetter(row[sort.field], row) : row[sort.field]
+    const value = (group: (typeof result)[number]) => {
+      const row: PbsBackup = { ...group.latest, vmName: group.vmName }
+      const raw = fieldValue(row, sort.field)
+      return column?.valueGetter ? column.valueGetter(raw, row) : raw
     }
     return result.sort((a, b) => {
       const av = value(a)
@@ -30,15 +49,18 @@ export default function BackupGroupsTable({ backups, pbsId, columns, loading, to
       return (sort.direction === 'asc' ? comparison : -comparison) || a.key.localeCompare(b.key)
     })
   }, [backups, columns, sort])
-  const toggle = key => setExpanded(previous => {
+  const toggle = (key: string) => setExpanded(previous => {
     const next = new Set(previous)
     if (next.has(key)) next.delete(key)
     else next.add(key)
     return next
   })
-  const renderCell = (column, row) => {
-    const value = column.valueGetter ? column.valueGetter(row[column.field], row) : row[column.field]
-    return column.renderCell ? column.renderCell({ row, value, field: column.field }) : value
+  const renderCell = (column: BackupColumn, row: PbsBackup): ReactNode => {
+    const raw = fieldValue(row, column.field)
+    const value = column.valueGetter ? column.valueGetter(raw, row) : raw
+    if (column.renderCell) return column.renderCell({ row, value, field: column.field })
+    // React renders a bare string or number and nothing for anything else.
+    return typeof value === 'string' || typeof value === 'number' ? value : null
   }
 
   return (
@@ -77,7 +99,7 @@ export default function BackupGroupsTable({ backups, pbsId, columns, loading, to
                       </IconButton>
                     </TableCell>
                     {columns.map(column => {
-                      let content = null
+                      let content: ReactNode = null
                       if (column.field === 'vmName') content = (
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                           <BackupTypeIcon type={row.backupType} />

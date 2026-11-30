@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, Divider, IconButton, List, ListItemButton, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material'
 
@@ -8,22 +8,26 @@ import { formatBytes } from '@/utils/format'
 import { formatDateTime } from '@/lib/i18n/date'
 import { useCopyToClipboard } from '@/lib/clipboard'
 
-const CRYPT_MODE_KEYS = { none: 'backups.cryptNone', encrypt: 'backups.cryptEncrypt', 'sign-only': 'backups.cryptSignOnly' }
+import type { PbsBackup, Translate, VdcInfo } from './types'
 
-function verificationState(backup) {
+const CRYPT_MODE_KEYS: Record<string, string> = { none: 'backups.cryptNone', encrypt: 'backups.cryptEncrypt', 'sign-only': 'backups.cryptSignOnly' }
+
+type VerifyState = 'ok' | 'failed' | 'none'
+
+function verificationState(backup: PbsBackup): VerifyState {
   if (backup.verified) return 'ok'
   return backup.verification?.state ? 'failed' : 'none'
 }
 
 const WEEK_MS = 7 * 86400000
 
-const VERIFY_LOOK = {
+const VERIFY_LOOK: Record<VerifyState, { icon: string; color: string; label: string }> = {
   ok: { icon: 'ri-checkbox-circle-fill', color: 'success.main', label: 'backups.verified' },
   failed: { icon: 'ri-error-warning-fill', color: 'error.main', label: 'backups.verifyFailed' },
   none: { icon: 'ri-subtract-line', color: 'text.disabled', label: 'backups.notVerified' },
 }
 
-function Tile({ icon, label, children }) {
+function Tile({ icon, label, children }: { icon: string; label: string; children: ReactNode }) {
   return (
     <Box sx={{ flex: '1 1 140px', border: 1, borderColor: 'divider', borderRadius: 1, p: 1.5, minWidth: 0 }}>
       <Typography variant='caption' sx={{ display: 'flex', alignItems: 'center', gap: 0.5, opacity: 0.7 }}>
@@ -34,7 +38,7 @@ function Tile({ icon, label, children }) {
   )
 }
 
-function Field({ label, children }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
       <Typography variant='body2' sx={{ opacity: 0.7 }}>{label}</Typography>
@@ -45,6 +49,34 @@ function Field({ label, children }) {
 
 // Detail of one PBS snapshot. The left column lists every restore point of
 // the same machine so the operator can move between dates without closing.
+interface BackupDetailDialogProps {
+  open: boolean
+  onClose: () => void
+  backup: PbsBackup | null
+  points: PbsBackup[]
+  onSelectPoint: (point: PbsBackup) => void
+  tab: number
+  onTabChange: (tab: number) => void
+  showExplorer: boolean
+  explorer: ReactNode
+  vdc?: VdcInfo | null
+  typeChip: ReactNode
+  onRestore: () => void
+  onVerify: () => void
+  verifying: boolean
+  onDelete: () => void
+  deleting: boolean
+  deleteAwaitingConfirm: boolean
+  timeAgo: (date: number) => string
+  t: Translate
+  locale: string
+  canDelete?: boolean
+  canVerify?: boolean
+  canRestore?: boolean
+  canTestRestore?: boolean
+  onTestRestore?: () => void
+}
+
 export default function BackupDetailDialog({
   open, onClose, backup, points, onSelectPoint, tab, onTabChange, showExplorer, explorer, vdc, typeChip,
   onRestore, onVerify, verifying, onDelete, deleting, deleteAwaitingConfirm, timeAgo, t, locale,
@@ -52,7 +84,7 @@ export default function BackupDetailDialog({
   canDelete = true, canVerify = true, canRestore = true,
   // Restore drill (roadmap#35): VM backups only, when the caller may run one.
   canTestRestore = false, onTestRestore,
-}) {
+}: BackupDetailDialogProps) {
   const theme = useTheme()
   const fullScreen = useMediaQuery(theme.breakpoints.down('md'))
   const { copy, copied } = useCopyToClipboard()
@@ -67,7 +99,7 @@ export default function BackupDetailDialog({
   const lastRun = backup.verification?.['last-run']
   const files = backup.files || []
   // Past a week the relative label falls back to a bare date, which only repeats the absolute one.
-  const recent = seconds => (now - seconds * 1000 < WEEK_MS ? timeAgo(seconds * 1000) : null)
+  const recent = (seconds: number) => (now - seconds * 1000 < WEEK_MS ? timeAgo(seconds * 1000) : null)
   const recentDate = recent(backup.backupTime)
   let deleteIcon = <i className={deleteAwaitingConfirm ? 'ri-alert-line' : 'ri-delete-bin-line'} />
   if (deleting) deleteIcon = <CircularProgress size={14} />
@@ -92,7 +124,7 @@ export default function BackupDetailDialog({
             <i className='ri-close-line' />
           </IconButton>
         </Box>
-        <Tabs value={tab} onChange={(_, value) => onTabChange(value)} sx={{ mt: 1 }}>
+        <Tabs value={tab} onChange={(_, value: number) => onTabChange(value)} sx={{ mt: 1 }}>
           <Tab label={t('backups.informations')} icon={<i className='ri-information-line' />} iconPosition='start' />
           {showExplorer && <Tab label={t('backups.explorer')} icon={<i className='ri-folder-open-line' />} iconPosition='start' />}
         </Tabs>
@@ -160,7 +192,7 @@ export default function BackupDetailDialog({
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                       <Box component='code' sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{snapshotPath}</Box>
                       <Tooltip title={copied ? t('common.copied') : t('common.copy')}>
-                        <IconButton size='small' aria-label={t('common.copy')} onClick={() => copy(snapshotPath)}>
+                        <IconButton size='small' aria-label={t('common.copy')} onClick={() => void copy(snapshotPath)}>
                           <i className='ri-file-copy-line' style={{ fontSize: 16 }} />
                         </IconButton>
                       </Tooltip>
@@ -184,7 +216,7 @@ export default function BackupDetailDialog({
                       {files.map(file => (
                         <TableRow key={file.filename}>
                           <TableCell sx={{ fontFamily: 'monospace' }}>{file.filename}</TableCell>
-                          <TableCell>{CRYPT_MODE_KEYS[file['crypt-mode']] ? t(CRYPT_MODE_KEYS[file['crypt-mode']]) : '-'}</TableCell>
+                          <TableCell>{file['crypt-mode'] && CRYPT_MODE_KEYS[file['crypt-mode']] ? t(CRYPT_MODE_KEYS[file['crypt-mode']]) : '-'}</TableCell>
                           <TableCell align='right'>{typeof file.size === 'number' ? formatBytes(file.size) : '-'}</TableCell>
                         </TableRow>
                       ))}
@@ -202,7 +234,7 @@ export default function BackupDetailDialog({
 
               {deleteAwaitingConfirm && !deleting && (
                 <Alert severity='warning' icon={<i className='ri-alert-line' style={{ fontSize: 18 }} />}>
-                  {t('backups.deleteConfirm', { name: label, id: backup.backupId, date })}
+                  {t('backups.deleteConfirm', { name: label, id: backup.backupId, date: date ?? '' })}
                 </Alert>
               )}
             </Stack>

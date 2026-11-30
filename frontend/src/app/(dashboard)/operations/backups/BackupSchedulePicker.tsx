@@ -37,6 +37,18 @@ import NumericTextField from '@/components/ui/NumericTextField'
 
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 
+export type ScheduleFrequency = 'daily' | 'weekly' | 'monthly'
+
+/** Structured shape of a PVE schedule expression. */
+export interface ScheduleState {
+  frequency: ScheduleFrequency
+  time: string
+  days: string[]
+  dayOfMonth: number
+  advanced: boolean
+  raw: string
+}
+
 // PVE accepts both `daily HH:MM` and bare `HH:MM` for the daily case.
 // We emit the bare form because it round-trips through the parser
 // without the `daily ` prefix surviving when the user toggles modes.
@@ -55,7 +67,7 @@ const DEFAULT_STRUCTURED = '02:00'
  * callers can use it independently if they need to (e.g. a list view
  * that wants to display "Daily at 02:00").
  */
-export function parseSchedule(expr) {
+export function parseSchedule(expr: string | null | undefined): ScheduleState {
   const s = String(expr || '').trim()
   if (!s) return { frequency: 'daily', time: '00:00', days: [], dayOfMonth: 1, advanced: false, raw: '' }
 
@@ -104,7 +116,7 @@ export function parseSchedule(expr) {
   return { frequency: 'daily', time: '00:00', days: [], dayOfMonth: 1, advanced: true, raw: s }
 }
 
-export function serializeSchedule(state) {
+export function serializeSchedule(state: ScheduleState): string {
   if (state.advanced) return state.raw || ''
   if (state.frequency === 'daily') return state.time || '00:00'
   if (state.frequency === 'weekly') {
@@ -115,7 +127,7 @@ export function serializeSchedule(state) {
     return `${ordered.join(',')} ${state.time || '00:00'}`
   }
   if (state.frequency === 'monthly') {
-    const dom = Math.max(1, Math.min(31, Number.parseInt(state.dayOfMonth, 10) || 1))
+    const dom = Math.max(1, Math.min(31, Math.trunc(state.dayOfMonth) || 1))
     return `*-*-${String(dom).padStart(2, '0')} ${state.time || '00:00'}`
   }
   return state.time || '00:00'
@@ -128,7 +140,14 @@ export function serializeSchedule(state) {
 // structuredOnly hides the raw expression: the caller only accepts what the
 // structured controls produce (restore drill schedules). A stored value they
 // cannot show is replaced by the default daily schedule.
-export default function BackupSchedulePicker({ value, onChange, disabled = false, structuredOnly = false }) {
+interface BackupSchedulePickerProps {
+  value: string | null | undefined
+  onChange?: (value: string) => void
+  disabled?: boolean
+  structuredOnly?: boolean
+}
+
+export default function BackupSchedulePicker({ value, onChange, disabled = false, structuredOnly = false }: BackupSchedulePickerProps) {
   const t = useTranslations()
 
   // Initial parse — re-run only when `value` is meaningfully different
@@ -169,7 +188,7 @@ export default function BackupSchedulePicker({ value, onChange, disabled = false
   }, [value, structuredOnly])
 
   // Push every structured change up.
-  const emit = (next) => {
+  const emit = (next: Partial<ScheduleState>) => {
     const merged = { frequency, time, days, dayOfMonth, advanced, raw, ...next }
     onChange?.(serializeSchedule(merged))
   }
@@ -200,7 +219,7 @@ export default function BackupSchedulePicker({ value, onChange, disabled = false
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
         <FormControl size="small" disabled={disabled}>
           <InputLabel>{t('backups.scheduleFrequency')}</InputLabel>
-          <Select
+          <Select<ScheduleFrequency>
             value={frequency}
             onChange={(e) => { setFrequency(e.target.value); emit({ frequency: e.target.value }) }}
             label={t('backups.scheduleFrequency')}
@@ -230,7 +249,7 @@ export default function BackupSchedulePicker({ value, onChange, disabled = false
           <ToggleButtonGroup
             size="small"
             value={days}
-            onChange={(_, next) => { setDays(next || []); emit({ days: next || [] }) }}
+            onChange={(_, next: string[] | null) => { setDays(next || []); emit({ days: next || [] }) }}
             disabled={disabled}
           >
             {WEEKDAYS.map(d => (

@@ -43,7 +43,44 @@ import {
   MAX_GRACE_HOURS,
   normalizeExcludeTag,
   planAddGuestToJob,
+  type AddGuestPlan,
+  type CoverageSettings,
+  type CoverageSummary,
+  type UncoveredGuest,
+  type VzdumpJob,
 } from '@/lib/backups/coverage'
+
+import type { Translate } from './types'
+
+/** A row of GET /api/v1/backups/coverage. */
+type CoverageRow = UncoveredGuest & { connectionName?: string }
+
+interface CoverageData {
+  guests: CoverageRow[]
+  summary: CoverageSummary | null
+  settings?: CoverageSettings
+  errors: Array<{ connId: string; connectionName?: string; error?: string }>
+}
+
+/** A job of GET /api/v1/connections/[id]/backup-jobs, the fields used here. */
+interface CoverageJob {
+  id: string
+  enabled: boolean
+  selectionMode?: string
+  vmids?: string[]
+  excludedVmids?: string[]
+  pool?: string | null
+  node?: string | null
+  comment?: string
+  storage?: string
+  schedule?: string
+}
+
+/** The alert thresholds as the settings route returns them. */
+type Thresholds = Record<string, unknown>
+
+/** Asks the page to open its job creation for this guest. */
+type CreateJobHandler = (guest: CoverageRow) => void
 
 const ALL = '__all__'
 const PAGE_SIZES = [20, 50, 100]
@@ -56,14 +93,14 @@ const ROW_COLUMNS = '260px 160px 140px minmax(0, 1fr) 32px'
 // small input 35.86px, so the filter row would not line up otherwise.
 const SMALL_SELECT_SX = { '& .MuiInputBase-input.MuiSelect-select': { minHeight: '1.4375em', lineHeight: '1.4375em' } }
 
-const GUEST_STATUS_COLORS = { running: '#4caf50', stopped: '#f44336', paused: '#ff9800', suspended: '#ff9800' }
-const NODE_STATUS_COLORS = { online: '#4caf50', unknown: '#9e9e9e', maintenance: '#ff9800' }
+const GUEST_STATUS_COLORS: Record<string, string> = { running: '#4caf50', stopped: '#f44336', paused: '#ff9800', suspended: '#ff9800' }
+const NODE_STATUS_COLORS: Record<string, string> = { online: '#4caf50', unknown: '#9e9e9e', maintenance: '#ff9800' }
 
-const guestStatusColor = status => GUEST_STATUS_COLORS[status || ''] || '#616161'
-const nodeStatusColor = status => (status ? NODE_STATUS_COLORS[status] || '#f44336' : '#9e9e9e')
+const guestStatusColor = (status?: string) => GUEST_STATUS_COLORS[status || ''] || '#616161'
+const nodeStatusColor = (status?: string) => (status ? NODE_STATUS_COLORS[status] || '#f44336' : '#9e9e9e')
 
 /** Guest glyph: type icon with the status dot, as in every guest list of the product. */
-function GuestGlyph({ type, status, dotBorder }) {
+function GuestGlyph({ type, status, dotBorder }: { type: string; status?: string; dotBorder: string }) {
   return (
     <Box sx={{ position: 'relative', width: 16, height: 16, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <i className={type === 'lxc' ? 'ri-instance-line' : 'ri-computer-line'} style={{ fontSize: '0.9286rem', opacity: 0.8 }} />
@@ -73,7 +110,7 @@ function GuestGlyph({ type, status, dotBorder }) {
 }
 
 /** Node glyph: the Proxmox logo with the status dot, as on every node row of the product. */
-function NodeGlyph({ status, dark, dotBorder }) {
+function NodeGlyph({ status, dark, dotBorder }: { status?: string; dark: boolean; dotBorder: string }) {
   return (
     <Box component='span' sx={{ position: 'relative', display: 'inline-flex', alignItems: 'center', width: 14, height: 14, flexShrink: 0 }}>
       <img src={dark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt='' width={14} height={14} style={{ opacity: 0.8 }} />
@@ -87,10 +124,10 @@ function NodeGlyph({ status, dark, dotBorder }) {
  * live in the alert thresholds (the orchestrator reads them from there), so
  * the save re-sends the whole threshold set with only these two keys changed.
  */
-function CoverageSettingsDialog({ onClose, onSaved }) {
+function CoverageSettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const t = useTranslations()
   const { showToast } = useToast()
-  const [thresholds, setThresholds] = useState(null)
+  const [thresholds, setThresholds] = useState<Thresholds | null>(null)
   const [grace, setGrace] = useState(24)
   const [tag, setTag] = useState('')
   const [alerts, setAlerts] = useState(false)
@@ -101,7 +138,7 @@ function CoverageSettingsDialog({ onClose, onSaved }) {
     let cancelled = false
     fetch('/api/v1/settings/alerts/thresholds')
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(data => {
+      .then((data: Thresholds) => {
         if (cancelled) return
         setThresholds(data)
         setGrace(Number(data?.[COVERAGE_GRACE_KEY] ?? 24))
@@ -192,7 +229,7 @@ function CoverageSettingsDialog({ onClose, onSaved }) {
         <Button onClick={onClose}>{t('common.cancel')}</Button>
         <Button
           variant='contained'
-          onClick={handleSave}
+          onClick={() => void handleSave()}
           disabled={!thresholds || !tagValid || saving}
           startIcon={saving ? <CircularProgress size={16} /> : <i className='ri-save-line' />}
         >
@@ -204,7 +241,7 @@ function CoverageSettingsDialog({ onClose, onSaved }) {
 }
 
 /** The /backup-jobs list entry back to the PVE fields planAddGuestToJob reads. */
-function toVzdumpJob(job) {
+function toVzdumpJob(job: CoverageJob): VzdumpJob {
   return {
     id: job.id,
     enabled: job.enabled ? 1 : 0,
@@ -222,10 +259,17 @@ function toVzdumpJob(job) {
  * already selected), a disabled one warns that the guest stays uncovered
  * until it is enabled. Without any job, offers the page's job creation.
  */
-function AddToJobDialog({ guest, onClose, onAdded, onCreateJob }) {
+interface AddToJobDialogProps {
+  guest: CoverageRow
+  onClose: () => void
+  onAdded: () => void
+  onCreateJob?: CreateJobHandler
+}
+
+function AddToJobDialog({ guest, onClose, onAdded, onCreateJob }: AddToJobDialogProps) {
   const t = useTranslations()
   const { showToast } = useToast()
-  const [jobs, setJobs] = useState(null)
+  const [jobs, setJobs] = useState<Array<{ job: CoverageJob; plan: AddGuestPlan }> | null>(null)
   const [failed, setFailed] = useState(false)
   const [selected, setSelected] = useState('')
   const [saving, setSaving] = useState(false)
@@ -234,7 +278,7 @@ function AddToJobDialog({ guest, onClose, onAdded, onCreateJob }) {
     let cancelled = false
     fetch(`/api/v1/connections/${encodeURIComponent(guest.connId)}/backup-jobs`)
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(json => {
+      .then((json: { data?: { jobs?: CoverageJob[] } }) => {
         if (cancelled) return
         const list = (json?.data?.jobs || []).map(job => ({ job, plan: planAddGuestToJob(toVzdumpJob(job), guest) }))
         setJobs(list)
@@ -256,7 +300,7 @@ function AddToJobDialog({ guest, onClose, onAdded, onCreateJob }) {
         `/api/v1/connections/${encodeURIComponent(guest.connId)}/backup-jobs/${encodeURIComponent(selected)}/guests`,
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vmid: guest.vmid }) }
       )
-      const json = await r.json().catch(() => null)
+      const json: { error?: string; data?: { disabled?: boolean } } | null = await r.json().catch(() => null)
       if (!r.ok) throw new Error(json?.error || `HTTP ${r.status}`)
       showToast(
         json?.data?.disabled
@@ -267,7 +311,7 @@ function AddToJobDialog({ guest, onClose, onAdded, onCreateJob }) {
       onAdded()
       onClose()
     } catch (e) {
-      showToast(t('backups.coverage.addError', { error: e?.message || '' }), 'error')
+      showToast(t('backups.coverage.addError', { error: e instanceof Error ? e.message : '' }), 'error')
     } finally {
       setSaving(false)
     }
@@ -319,9 +363,10 @@ function AddToJobDialog({ guest, onClose, onAdded, onCreateJob }) {
                         </Typography>
                       </Typography>
                       <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
-                        {plan.ok
-                          ? t(job.selectionMode === 'all' ? 'backups.coverage.addWillUnexclude' : 'backups.coverage.addWillAppend')
-                          : t(`backups.coverage.addRefused.${plan.reason}`, { node: job.node || '', pool: job.pool || '' })}
+                        {/* `in`, not `plan.ok`: the build checks without strict null checks, where a boolean tag does not narrow. */}
+                        {'reason' in plan
+                          ? t(`backups.coverage.addRefused.${plan.reason}`, { node: job.node || '', pool: job.pool || '' })
+                          : t(job.selectionMode === 'all' ? 'backups.coverage.addWillUnexclude' : 'backups.coverage.addWillAppend')}
                       </Typography>
                       {plan.ok && plan.disabled && (
                         <Typography variant='caption' sx={{ display: 'block', color: 'warning.main' }}>
@@ -338,10 +383,10 @@ function AddToJobDialog({ guest, onClose, onAdded, onCreateJob }) {
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={saving}>{t('common.cancel')}</Button>
-        {jobs?.length > 0 && (
+        {!!jobs && jobs.length > 0 && (
           <Button
             variant='contained'
-            onClick={handleAdd}
+            onClick={() => void handleAdd()}
             disabled={!chosen?.plan.ok || saving}
             startIcon={saving ? <CircularProgress size={16} /> : <i className='ri-add-line' />}
           >
@@ -354,8 +399,8 @@ function AddToJobDialog({ guest, onClose, onAdded, onCreateJob }) {
 }
 
 /** Everything the row does not show, in the reason's tooltip. */
-function ReasonDetails({ guest, t, locale }) {
-  const line = (label, value) => (
+function ReasonDetails({ guest, t, locale }: { guest: CoverageRow; t: Translate; locale: string }) {
+  const line = (label: string, value: string) => (
     <Box sx={{ display: 'flex', gap: 1 }}>
       <Box component='span' sx={{ opacity: 0.7, width: 70, flexShrink: 0 }}>{label}</Box>
       <Box component='span' sx={{ wordBreak: 'break-word' }}>{value}</Box>
@@ -378,18 +423,25 @@ function ReasonDetails({ guest, t, locale }) {
  * the reason (its tooltip carries the hint and the guest's details) and, for
  * a user who may edit backup jobs, an action that adds it to a job.
  */
-export default function BackupCoverageCard({ canEditSettings = false, canAddToJob = false, onCreateJob, refreshKey = 0 }) {
+interface BackupCoverageCardProps {
+  canEditSettings?: boolean
+  canAddToJob?: boolean
+  onCreateJob?: CreateJobHandler
+  refreshKey?: number
+}
+
+export default function BackupCoverageCard({ canEditSettings = false, canAddToJob = false, onCreateJob, refreshKey = 0 }: BackupCoverageCardProps) {
   const t = useTranslations()
   const locale = useLocale()
   const theme = useTheme()
   const dark = theme.palette.mode === 'dark'
   const dotBorder = theme.palette.background.paper
 
-  const [data, setData] = useState(null)
+  const [data, setData] = useState<CoverageData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState<string | null>(null)
   const [expandedCard, setExpandedCard] = useState(false)
-  const [addingGuest, setAddingGuest] = useState(null)
+  const [addingGuest, setAddingGuest] = useState<CoverageRow | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [cluster, setCluster] = useState(ALL)
   const [reason, setReason] = useState(ALL)
@@ -409,11 +461,11 @@ export default function BackupCoverageCard({ canEditSettings = false, canAddToJo
     let cancelled = false
     fetch('/api/v1/backups/coverage')
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(json => {
+      .then((json: { data?: CoverageData | unknown[] }) => {
         if (!cancelled) setData(json?.data && !Array.isArray(json.data) ? json.data : { guests: [], summary: null, errors: [] })
       })
-      .catch(e => {
-        if (!cancelled) setError(e?.message || 'error')
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : 'error')
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -427,7 +479,7 @@ export default function BackupCoverageCard({ canEditSettings = false, canAddToJo
   const errors = data?.errors || []
 
   const clusters = useMemo(() => {
-    const m = new Map()
+    const m = new Map<string, string>()
     for (const g of guests) if (!m.has(g.connId)) m.set(g.connId, g.connectionName || g.connId)
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]))
   }, [guests])
@@ -445,12 +497,12 @@ export default function BackupCoverageCard({ canEditSettings = false, canAddToJo
   const safePage = Math.min(page, pageCount - 1)
   const visible = filtered.slice(safePage * rowsPerPage, (safePage + 1) * rowsPerPage)
 
-  const resetPage = setter => v => {
+  const resetPage = (setter: (value: string) => void) => (v: string) => {
     setter(v)
     setPage(0)
   }
 
-  const ignoredParts = []
+  const ignoredParts: string[] = []
   if (summary?.ignored?.template) ignoredParts.push(t('backups.coverage.ignoredTemplates', { count: summary.ignored.template }))
   if (summary?.ignored?.tag) ignoredParts.push(t('backups.coverage.ignoredTag', { count: summary.ignored.tag, tag: settings?.excludeTag || '' }))
   if (summary?.ignored?.grace) ignoredParts.push(t('backups.coverage.ignoredGrace', { count: summary.ignored.grace, hours: settings?.graceHours ?? 0 }))

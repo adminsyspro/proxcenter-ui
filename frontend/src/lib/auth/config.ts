@@ -1150,7 +1150,10 @@ export function buildOidcProvider(oidcConfig: OidcConfig, metadata: OidcMetadata
     clientId: oidcConfig.clientId,
     clientSecret: oidcConfig.clientSecret || '',
     idToken: true,
-    checks: ['state'] as any,
+    // PKCE (S256) on every connection (issue #1481): an IdP client that
+    // requires it refuses an authorization request without a code challenge,
+    // and one that does not ignores it (RFC 7636).
+    checks: ['pkce', 'state'] as any,
     allowDangerousEmailAccountLinking: true,
     profile(profile: any) {
       return {

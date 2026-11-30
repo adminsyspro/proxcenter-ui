@@ -7,6 +7,8 @@
  * process-wide defaults two concurrent sign-ins would race on.
  */
 import https from 'node:https'
+import { createRequire } from 'node:module'
+import path from 'node:path'
 
 import { custom } from 'openid-client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -127,5 +129,47 @@ describe('the provider a request addresses', () => {
     const p = (await oidcProviders(signinAt('oidc-t-acme'))).find(x => x.id === 'oidc-t-acme')
     expect(p).toBeDefined()
     expect(p.authorization?.url).toBeUndefined()
+  })
+})
+
+// Issue #1481: an IdP client that requires PKCE (Keycloak "Require PKCE")
+// refuses an authorization request without a code challenge.
+describe('PKCE on every OIDC connection', () => {
+  // NextAuth's own authorization request builder: internal, so loaded by file path.
+  const nodeRequire = createRequire(import.meta.url)
+  const nextAuthLib = (file: string) => nodeRequire(path.join(path.dirname(nodeRequire.resolve('next-auth')), 'core/lib', file))
+  const getAuthorizationUrl = nextAuthLib('oauth/authorization-url.js').default
+  const { defaultCookies } = nextAuthLib('cookie.js')
+  const logger = { debug: vi.fn(), error: vi.fn(), warn: vi.fn() }
+  const nextAuthOptions = (provider: any) => ({
+    provider: { ...provider, callbackUrl: `http://pxc.test/api/auth/callback/${provider.id}` },
+    logger,
+    cookies: defaultCookies(false),
+    jwt: { secret: 'x'.repeat(32), maxAge: 3600 },
+  })
+
+  it('asks for the PKCE and state checks, with or without discovery', async () => {
+    for (const p of await oidcProviders(signinAt('oidc-t-acme'))) expect(p.checks).toEqual(['pkce', 'state'])
+    metadataMock.mockRejectedValue(new Error('down'))
+    for (const p of await oidcProviders(signinAt('oidc-t-acme'))) expect(p.checks).toEqual(['pkce', 'state'])
+  })
+
+  it('sends an S256 code challenge in the authorization request and keeps its verifier in a cookie', async () => {
+    const p = (await oidcProviders(signinAt('oidc-t-acme'))).find(x => x.id === 'oidc-t-acme')
+    const { redirect, cookies } = await getAuthorizationUrl({ options: nextAuthOptions(p), query: {} })
+
+    const url = new URL(redirect)
+    expect(url.origin + url.pathname).toBe('https://idp.acme.test/realm/auth')
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+    expect(url.searchParams.get('code_challenge')).toMatch(/^[\w-]{43}$/)
+    expect(url.searchParams.get('state')).toBeTruthy()
+    expect(cookies.map((c: { name: string }) => c.name)).toEqual(['next-auth.state', 'next-auth.pkce.code_verifier'])
+  })
+
+  it('hands the code verifier to the token exchange', async () => {
+    const p = (await oidcProviders(callbackAt('oidc'))).find(x => x.id === 'oidc')
+    const client: any = { issuer: {}, callback: vi.fn(async () => ({})) }
+    await p.token.request({ client, params: { code: 'c' }, checks: { state: 's', code_verifier: 'v' }, provider: { callbackUrl: 'x' } })
+    expect(client.callback).toHaveBeenCalledWith('x', { code: 'c' }, { state: 's', code_verifier: 'v' })
   })
 })

@@ -171,7 +171,7 @@ export default function BackupDetailDialog({
                 <Tile icon='ri-archive-line' label={t('backups.backupArchives')}>{backup.fileCount ?? files.length}</Tile>
                 <Tile icon='ri-shield-check-line' label={t('backups.verified')}>
                   <Box component='span' sx={{ color: VERIFY_LOOK[verify].color }}>{t(VERIFY_LOOK[verify].label)}</Box>
-                  {lastRun && <Typography variant='caption' sx={{ display: 'block', opacity: 0.7 }}>{formatDateTime(lastRun * 1000, locale)}</Typography>}
+                  {!!lastRun && <Typography variant='caption' sx={{ display: 'block', opacity: 0.7 }}>{formatDateTime(lastRun * 1000, locale)}</Typography>}
                 </Tile>
                 <Tile icon='ri-lock-line' label={t('backups.protected')}>
                   {backup.protected ? t('backups.protectedYes') : t('backups.protectedNo')}

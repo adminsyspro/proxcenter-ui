@@ -4,7 +4,7 @@ const apis = { getAPIVersions: vi.fn(), listServiceForAllNamespaces: vi.fn() }
 let buildOk = true
 vi.mock('./client', () => ({ buildKubeClient: () => (buildOk ? { ok: true, makeApiClient: () => apis } : { ok: false }) }))
 
-import { detectIntegrations, clearIntegrationCache, openCostTarget } from './integrations'
+import { detectIntegrations, clearIntegrationCache, openCostTarget, relayService } from './integrations'
 import { clearDiscoveryCache } from './discovery'
 
 const input: any = { clusterId: 'c1', credentialVersion: 1 }
@@ -20,18 +20,30 @@ beforeEach(() => {
 describe('detectIntegrations', () => {
   it('says which components the served API groups reveal', async () => {
     apis.getAPIVersions.mockResolvedValue({ groups: [{ name: 'aquasecurity.github.io', preferredVersion: { version: 'v1alpha1' } }, { name: 'apps', versions: [{ version: 'v1' }] }] })
-    expect(await detectIntegrations(input)).toEqual({ ok: true, value: { trivy: true, opencost: false } })
+    expect(await detectIntegrations(input)).toEqual({ ok: true, value: { trivy: true, opencost: false, hubble: false } })
     clearDiscoveryCache()
     clearIntegrationCache()
     apis.getAPIVersions.mockResolvedValue({ groups: [{ name: 'apps' }] })
-    apis.listServiceForAllNamespaces.mockResolvedValue({ items: [{ metadata: { namespace: 'opencost', name: 'opencost' }, spec: { ports: [{ port: 9003 }] } }] })
-    expect(await detectIntegrations(input)).toEqual({ ok: true, value: { trivy: false, opencost: true } })
+    apis.listServiceForAllNamespaces.mockImplementation(async ({ labelSelector }: { labelSelector: string }) => (labelSelector === 'app.kubernetes.io/name=opencost'
+      ? { items: [{ metadata: { namespace: 'opencost', name: 'opencost' }, spec: { ports: [{ port: 9003 }] } }] }
+      : { items: [{ metadata: { namespace: 'kube-system', name: 'hubble-relay' }, spec: { selector: { 'k8s-app': 'hubble-relay' } } }] }))
+    expect(await detectIntegrations(input)).toEqual({ ok: true, value: { trivy: false, opencost: true, hubble: true } })
     expect(apis.listServiceForAllNamespaces).toHaveBeenCalledWith({ labelSelector: 'app.kubernetes.io/name=opencost', limit: 10 })
+    expect(apis.listServiceForAllNamespaces).toHaveBeenCalledWith({ labelSelector: 'k8s-app=hubble-relay', limit: 10 })
+    // Cached: no list again within five minutes (two lists for each of the two reads above).
+    await detectIntegrations(input)
+    expect(apis.listServiceForAllNamespaces).toHaveBeenCalledTimes(4)
   })
   it('still answers when Services may not be listed', async () => {
     apis.getAPIVersions.mockResolvedValue({ groups: [] })
     apis.listServiceForAllNamespaces.mockRejectedValue(Object.assign(new Error('x'), { code: 403 }))
-    expect(await detectIntegrations(input)).toEqual({ ok: true, value: { trivy: false, opencost: false } })
+    expect(await detectIntegrations(input)).toEqual({ ok: true, value: { trivy: false, opencost: false, hubble: false } })
+  })
+  it('reads the relay Service selector', () => {
+    expect(relayService({ metadata: { namespace: 'kube-system' }, spec: { selector: { 'k8s-app': 'hubble-relay', tier: 'x' } } })).toEqual({ namespace: 'kube-system', selector: 'k8s-app=hubble-relay,tier=x' })
+    expect(relayService({ metadata: { namespace: 'kube-system' }, spec: {} })).toBeNull()
+    expect(relayService({ metadata: { namespace: 'kube-system' }, spec: { selector: {} } })).toBeNull()
+    expect(relayService({})).toBeNull()
   })
   it('finds the OpenCost API port', () => {
     expect(openCostTarget({ metadata: { namespace: 'a', name: 'b' }, spec: { ports: [{ name: 'http', port: 9090 }] } })).toEqual({ namespace: 'a', service: 'b', port: 9090 })

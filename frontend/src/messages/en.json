@@ -17892,6 +17892,67 @@
         }
       }
     },
+    "traffic": {
+      "title": "Traffic",
+      "flowCount": "{count, plural, one {# flow} other {# flows}}",
+      "droppedCount": "{count, plural, one {# dropped} other {# dropped}}",
+      "mode": {
+        "graph": "Graph",
+        "list": "List"
+      },
+      "verdict": {
+        "label": "Flows",
+        "all": "All flows",
+        "dropped": "Dropped only"
+      },
+      "system": "Cluster internals",
+      "search": "Search a name",
+      "truncated": "The cluster has more pairs than the graph shows: the 300 busiest are kept.",
+      "empty": "Hubble has seen no traffic here yet.",
+      "emptyFiltered": "No traffic matches these filters.",
+      "footnote": "Hubble's latest flows, from {since} to {until}. Replies are not counted, so each connection shows once, from the side that opened it.",
+      "footnoteNoTime": "Hubble's latest flows. Replies are not counted.",
+      "node": {
+        "world": "Outside the cluster",
+        "worldHint": "Addresses outside the cluster",
+        "identityHint": "Cilium identity"
+      },
+      "identity": {
+        "host": "Node (host)",
+        "remote-node": "Other node",
+        "kube-apiserver": "API server",
+        "health": "Cilium health check",
+        "ingress": "Ingress",
+        "init": "Starting endpoint",
+        "unmanaged": "Unmanaged endpoint"
+      },
+      "col": {
+        "source": "Source",
+        "destination": "Destination",
+        "ports": "Ports",
+        "flows": "Flows",
+        "dropped": "Dropped",
+        "lastSeen": "Last seen"
+      },
+      "drawer": {
+        "title": "Traffic between two workloads",
+        "close": "Close",
+        "services": "Services",
+        "remotes": "Remote addresses",
+        "http": "HTTP",
+        "httpValue": "{requests} requests, {errors} errors",
+        "deniedBy": "Denied by",
+        "ports": "Ports",
+        "port": "Protocol / port",
+        "dropReasons": "Why traffic was dropped"
+      },
+      "error": {
+        "forbidden": "The cluster credential may not open a port-forward to Hubble Relay (pods/portforward).",
+        "notFound": "Hubble Relay is no longer found in this cluster.",
+        "relay": "Hubble Relay did not answer: no ready relay pod, TLS enabled on the relay, or no answer in time.",
+        "unreachable": "The cluster did not answer."
+      }
+    },
     "podAccess": {
       "close": "Close",
       "cancel": "Cancel",

@@ -17893,6 +17893,67 @@
         }
       }
     },
+    "traffic": {
+      "title": "Trafic",
+      "flowCount": "{count, plural, one {# flux} other {# flux}}",
+      "droppedCount": "{count, plural, one {# refusé} other {# refusés}}",
+      "mode": {
+        "graph": "Graphe",
+        "list": "Liste"
+      },
+      "verdict": {
+        "label": "Flux",
+        "all": "Tous les flux",
+        "dropped": "Refusés seulement"
+      },
+      "system": "Trafic interne du cluster",
+      "search": "Rechercher un nom",
+      "truncated": "Le cluster a plus de paires que le graphe n'en montre : les 300 plus actives sont gardées.",
+      "empty": "Hubble n'a encore vu aucun trafic ici.",
+      "emptyFiltered": "Aucun trafic ne correspond à ces filtres.",
+      "footnote": "Derniers flux vus par Hubble, de {since} à {until}. Les réponses ne sont pas comptées : chaque connexion apparaît une fois, du côté qui l'a ouverte.",
+      "footnoteNoTime": "Derniers flux vus par Hubble. Les réponses ne sont pas comptées.",
+      "node": {
+        "world": "Hors du cluster",
+        "worldHint": "Adresses hors du cluster",
+        "identityHint": "Identité Cilium"
+      },
+      "identity": {
+        "host": "Nœud (hôte)",
+        "remote-node": "Autre nœud",
+        "kube-apiserver": "Serveur d'API",
+        "health": "Contrôle de santé Cilium",
+        "ingress": "Ingress",
+        "init": "Point d'accès en démarrage",
+        "unmanaged": "Point d'accès non géré"
+      },
+      "col": {
+        "source": "Source",
+        "destination": "Destination",
+        "ports": "Ports",
+        "flows": "Flux",
+        "dropped": "Refusés",
+        "lastSeen": "Vu en dernier"
+      },
+      "drawer": {
+        "title": "Trafic entre deux charges",
+        "close": "Fermer",
+        "services": "Services",
+        "remotes": "Adresses distantes",
+        "http": "HTTP",
+        "httpValue": "{requests} requêtes, {errors} erreurs",
+        "deniedBy": "Refusé par",
+        "ports": "Ports",
+        "port": "Protocole / port",
+        "dropReasons": "Pourquoi le trafic a été refusé"
+      },
+      "error": {
+        "forbidden": "L'identifiant du cluster ne peut pas ouvrir de redirection de port vers Hubble Relay (pods/portforward).",
+        "notFound": "Hubble Relay n'est plus présent dans ce cluster.",
+        "relay": "Hubble Relay n'a pas répondu : aucun pod prêt, TLS activé sur le relais, ou pas de réponse à temps.",
+        "unreachable": "Le cluster n'a pas répondu."
+      }
+    },
     "podAccess": {
       "close": "Fermer",
       "cancel": "Annuler",

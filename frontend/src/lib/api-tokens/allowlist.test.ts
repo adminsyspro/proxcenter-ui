@@ -146,6 +146,7 @@ describe('shared canonical matcher', () => {
       'k8s-gitops-action': '/api/v1/k8s/clusters/c1/gitops/Kustomization/flux-system/podinfo',
       'k8s-integrations': '/api/v1/k8s/clusters/c1/integrations',
       'k8s-costs': '/api/v1/k8s/clusters/c1/costs',
+      'k8s-traffic': '/api/v1/k8s/clusters/c1/traffic',
       'k8s-cost-rates': '/api/v1/k8s/clusters/c1/costs/rates',
       'k8s-cost-rates-save': '/api/v1/k8s/clusters/c1/costs/rates',
       'k8s-cost-rates-reset': '/api/v1/k8s/clusters/c1/costs/rates',

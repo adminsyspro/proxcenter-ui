@@ -29,6 +29,8 @@ import { VulnerabilitiesView } from './vulnerabilities/VulnerabilitiesView'
 import { VULN_ICON } from './vulnerabilities/vulnUi'
 import { CostsView } from './costs/CostsView'
 import { COSTS_ICON } from './costs/costsUi'
+import { TrafficView } from './traffic/TrafficView'
+import { TRAFFIC_ICON } from './traffic/trafficUi'
 import { useIntegrations } from './useIntegrations'
 import { useLicense, Features } from '@/contexts/LicenseContext'
 import { PodTerminalDialog } from './podAccess/PodTerminalDialog'
@@ -77,6 +79,7 @@ export function ClusterExplorer({
   const tGitOps = useTranslations('kubernetes.gitops')
   const tVuln = useTranslations('kubernetes.vulnerabilities')
   const tCosts = useTranslations('kubernetes.costs')
+  const tTraffic = useTranslations('kubernetes.traffic')
   const tWorkers = useTranslations('kubernetes.workers')
   const tUpgrade = useTranslations('kubernetes.upgrade')
   const { hasPermission } = useRBAC()
@@ -477,7 +480,7 @@ export function ClusterExplorer({
         {/* Push namespace + refresh to the right */}
         <Box sx={{ flex: 1 }} />
 
-        {(kind?.scope === 'namespaced' || view === 'topology' || view === 'helm' || view === 'gitops' || view === 'vulnerabilities' || view === 'costs') && (
+        {(kind?.scope === 'namespaced' || view === 'topology' || view === 'helm' || view === 'gitops' || view === 'vulnerabilities' || view === 'costs' || view === 'traffic') && (
           <Select
             size="small"
             value={namespace}
@@ -588,6 +591,18 @@ export function ClusterExplorer({
               </ListItemButton>
             )}
 
+            {integrations.hubble && (
+              <ListItemButton
+                selected={view === 'traffic'}
+                onClick={() => { setView('traffic'); setSelected(null) }}
+              >
+                <ListItemIcon sx={{ minWidth: 30 }}>
+                  <i className={TRAFFIC_ICON} style={{ fontSize: 17 }} />
+                </ListItemIcon>
+                <ListItemText primary={tTraffic('title')} />
+              </ListItemButton>
+            )}
+
             {integrations.opencost && (
               <ListItemButton
                 selected={view === 'costs'}
@@ -647,7 +662,7 @@ export function ClusterExplorer({
         </Box>
 
         {/* Main content */}
-        <Box sx={{ flex: 1, p: view === 'topology' ? 0 : 2, overflow: view === 'topology' ? 'hidden' : 'auto', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <Box sx={{ flex: 1, p: view === 'topology' ? 0 : 2, overflow: view === 'topology' || view === 'traffic' ? 'hidden' : 'auto', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           {/* Overview */}
           {view === 'overview' && (
             <ClusterOverview
@@ -676,6 +691,10 @@ export function ClusterExplorer({
 
           {view === 'vulnerabilities' && integrations.trivy && (
             <VulnerabilitiesView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} />
+          )}
+
+          {view === 'traffic' && integrations.hubble && (
+            <TrafficView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} />
           )}
 
           {view === 'costs' && integrations.opencost && (

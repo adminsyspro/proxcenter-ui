@@ -1,9 +1,9 @@
 'use client'
 import { useEffect, useState } from 'react'
 
-export interface ClusterIntegrations { trivy: boolean; opencost: boolean }
+export interface ClusterIntegrations { trivy: boolean; opencost: boolean; hubble: boolean }
 
-const NONE: ClusterIntegrations = { trivy: false, opencost: false }
+const NONE: ClusterIntegrations = { trivy: false, opencost: false, hubble: false }
 
 /** The optional components the cluster runs; none while unknown or unreadable. */
 export function useIntegrations(clusterId: string, refreshTick = 0): ClusterIntegrations {
@@ -13,7 +13,7 @@ export function useIntegrations(clusterId: string, refreshTick = 0): ClusterInte
     fetch(`/api/v1/k8s/clusters/${encodeURIComponent(clusterId)}/integrations`, { signal: ac.signal })
       .then(async res => {
         const body = res.ok ? await res.json().catch(() => null) : null
-        setValue({ trivy: body?.trivy === true, opencost: body?.opencost === true })
+        setValue({ trivy: body?.trivy === true, opencost: body?.opencost === true, hubble: body?.hubble === true })
       })
       .catch(() => { /* the explorer shows its core views only */ })
     return () => ac.abort()

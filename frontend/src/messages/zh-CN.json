@@ -17879,6 +17879,67 @@
         }
       }
     },
+    "traffic": {
+      "title": "流量",
+      "flowCount": "{count, plural, other {# 个流}}",
+      "droppedCount": "{count, plural, other {# 个被丢弃}}",
+      "mode": {
+        "graph": "图",
+        "list": "列表"
+      },
+      "verdict": {
+        "label": "流",
+        "all": "全部流",
+        "dropped": "仅被丢弃的"
+      },
+      "system": "集群内部流量",
+      "search": "搜索名称",
+      "truncated": "集群中的连接对多于图中显示的数量：保留最活跃的 300 个。",
+      "empty": "Hubble 尚未在此处看到流量。",
+      "emptyFiltered": "没有符合这些筛选条件的流量。",
+      "footnote": "Hubble 看到的最近流，从 {since} 到 {until}。不计入回复：每个连接只从发起方显示一次。",
+      "footnoteNoTime": "Hubble 看到的最近流。不计入回复。",
+      "node": {
+        "world": "集群外部",
+        "worldHint": "集群外部地址",
+        "identityHint": "Cilium 身份"
+      },
+      "identity": {
+        "host": "节点（主机）",
+        "remote-node": "其他节点",
+        "kube-apiserver": "API 服务器",
+        "health": "Cilium 健康检查",
+        "ingress": "Ingress",
+        "init": "启动中的端点",
+        "unmanaged": "未托管的端点"
+      },
+      "col": {
+        "source": "源",
+        "destination": "目标",
+        "ports": "端口",
+        "flows": "流",
+        "dropped": "已丢弃",
+        "lastSeen": "最后出现"
+      },
+      "drawer": {
+        "title": "两个工作负载之间的流量",
+        "close": "关闭",
+        "services": "服务",
+        "remotes": "远程地址",
+        "http": "HTTP",
+        "httpValue": "{requests} 个请求，{errors} 个错误",
+        "deniedBy": "拒绝策略",
+        "ports": "端口",
+        "port": "协议 / 端口",
+        "dropReasons": "流量被丢弃的原因"
+      },
+      "error": {
+        "forbidden": "集群凭据无法打开到 Hubble Relay 的端口转发（pods/portforward）。",
+        "notFound": "此集群中已找不到 Hubble Relay。",
+        "relay": "Hubble Relay 没有响应：没有就绪的 Pod、中继启用了 TLS，或未及时响应。",
+        "unreachable": "集群没有响应。"
+      }
+    },
     "podAccess": {
       "close": "关闭",
       "cancel": "取消",

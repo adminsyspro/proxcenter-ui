@@ -17879,6 +17879,67 @@
         }
       }
     },
+    "traffic": {
+      "title": "트래픽",
+      "flowCount": "{count, plural, other {흐름 #개}}",
+      "droppedCount": "{count, plural, other {#개 차단}}",
+      "mode": {
+        "graph": "그래프",
+        "list": "목록"
+      },
+      "verdict": {
+        "label": "흐름",
+        "all": "모든 흐름",
+        "dropped": "차단된 흐름만"
+      },
+      "system": "클러스터 내부 트래픽",
+      "search": "이름 검색",
+      "truncated": "클러스터에 그래프보다 많은 쌍이 있습니다. 가장 활발한 300개만 표시합니다.",
+      "empty": "Hubble이 아직 이곳에서 트래픽을 보지 못했습니다.",
+      "emptyFiltered": "이 필터에 맞는 트래픽이 없습니다.",
+      "footnote": "Hubble이 본 최근 흐름, {since}부터 {until}까지. 응답은 세지 않으므로 각 연결은 연 쪽에서 한 번만 나타납니다.",
+      "footnoteNoTime": "Hubble이 본 최근 흐름. 응답은 세지 않습니다.",
+      "node": {
+        "world": "클러스터 외부",
+        "worldHint": "클러스터 외부 주소",
+        "identityHint": "Cilium ID"
+      },
+      "identity": {
+        "host": "노드(호스트)",
+        "remote-node": "다른 노드",
+        "kube-apiserver": "API 서버",
+        "health": "Cilium 상태 검사",
+        "ingress": "Ingress",
+        "init": "시작 중인 엔드포인트",
+        "unmanaged": "관리되지 않는 엔드포인트"
+      },
+      "col": {
+        "source": "출발지",
+        "destination": "목적지",
+        "ports": "포트",
+        "flows": "흐름",
+        "dropped": "차단",
+        "lastSeen": "마지막 확인"
+      },
+      "drawer": {
+        "title": "두 워크로드 간 트래픽",
+        "close": "닫기",
+        "services": "서비스",
+        "remotes": "원격 주소",
+        "http": "HTTP",
+        "httpValue": "요청 {requests}개, 오류 {errors}개",
+        "deniedBy": "거부한 정책",
+        "ports": "포트",
+        "port": "프로토콜 / 포트",
+        "dropReasons": "트래픽이 차단된 이유"
+      },
+      "error": {
+        "forbidden": "클러스터 자격 증명으로 Hubble Relay에 포트 포워딩을 열 수 없습니다(pods/portforward).",
+        "notFound": "이 클러스터에서 Hubble Relay를 더 이상 찾을 수 없습니다.",
+        "relay": "Hubble Relay가 응답하지 않았습니다: 준비된 파드가 없거나, 릴레이에 TLS가 켜져 있거나, 시간 내에 응답이 없습니다.",
+        "unreachable": "클러스터가 응답하지 않았습니다."
+      }
+    },
     "podAccess": {
       "close": "닫기",
       "cancel": "취소",

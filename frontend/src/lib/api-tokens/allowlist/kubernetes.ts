@@ -275,7 +275,7 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     file: "[id]/integrations",
     requiredScopes: K8S_READ_SCOPES,
     summary: "Optional components of a cluster",
-    description: `Which optional components the cluster runs: \`trivy\` (Trivy Operator, from the API groups served), \`opencost\` (OpenCost, from its Service label). ${CLUSTER_404}`,
+    description: `Which optional components the cluster runs: \`trivy\` (Trivy Operator, from the API groups served), \`opencost\` (OpenCost, from its Service label), \`hubble\` (Hubble Relay, from its Service label). ${CLUSTER_404}`,
     responseSchemaRef: "K8sIntegrationsResponse",
   }),
   clusterEntry({
@@ -304,6 +304,16 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     summary: "Cost allocation of a cluster",
     description: `OpenCost's allocation over \`window\` (24h, 7d, 30d; 7d by default), by \`aggregate\` (namespace, controller, node; namespace by default): CPU, RAM, volume, network and GPU costs, total and efficiency (used over requested) per row, idle capacity included. Read through the API server's service proxy, kept five minutes. \`pricing\` says what the amounts rest on: the cluster's prices set in ProxCenter (\`proxcenter\`, with their currency, applied to OpenCost's quantities), OpenCost's custom prices, or its default ones (GCP us-central1 list prices, US dollars). 404 when OpenCost is not installed. ${CLUSTER_404}`,
     responseSchemaRef: "K8sCostsResponse",
+  }),
+  clusterEntry({
+    id: "k8s-traffic",
+    method: "GET",
+    file: "[id]/traffic",
+    requiredScopes: K8S_READ_SCOPES,
+    summary: "Traffic between the workloads of a cluster",
+    description: `Who talks to whom, from the latest flows Hubble Relay holds (up to 5000, the last few minutes on a busy cluster), read through a port-forward to a relay pod: \`nodes\` are workloads, bare pods and Cilium identities (\`world\` for outside the cluster, \`host\`, \`remote-node\`, \`kube-apiserver\`...), \`edges\` one per pair with flow and drop counts, ports, drop reasons and denying policies. Replies are not counted. Kept 15 seconds. 404 when Hubble Relay is not installed. ${CLUSTER_404}`,
+    queryParams: [{ name: "namespace", description: "Only the flows from or to this namespace" }],
+    responseSchemaRef: "K8sTrafficResponse",
   }),
   clusterEntry({
     id: "k8s-cost-rates",

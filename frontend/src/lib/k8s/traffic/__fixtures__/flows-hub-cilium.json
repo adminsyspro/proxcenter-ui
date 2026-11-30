@@ -1,0 +1,4829 @@
+[
+{
+"time": 1796018216512,
+"verdict": "dropped",
+"protocol": "",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "",
+"names": [],
+"reserved": "unknown"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "",
+"names": [],
+"reserved": "unknown"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"dropReason": "Vlan filtered"
+},
+{
+"time": 1796018216812,
+"verdict": "dropped",
+"protocol": "",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "",
+"names": [],
+"reserved": "unknown"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "",
+"names": [],
+"reserved": "unknown"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"dropReason": "Vlan filtered"
+},
+{
+"time": 1796018217537,
+"verdict": "dropped",
+"protocol": "",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "",
+"names": [],
+"reserved": "unknown"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "",
+"names": [],
+"reserved": "unknown"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"dropReason": "Vlan filtered"
+},
+{
+"time": 1796018217838,
+"verdict": "dropped",
+"protocol": "",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "",
+"names": [],
+"reserved": "unknown"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "",
+"names": [],
+"reserved": "unknown"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"dropReason": "Vlan filtered"
+},
+{
+"time": 1796018218560,
+"verdict": "dropped",
+"protocol": "",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "",
+"names": [],
+"reserved": "unknown"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "",
+"names": [],
+"reserved": "unknown"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"dropReason": "Vlan filtered"
+},
+{
+"time": 1796018218860,
+"verdict": "dropped",
+"protocol": "",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "",
+"names": [],
+"reserved": "unknown"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "",
+"names": [],
+"reserved": "unknown"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"dropReason": "Vlan filtered"
+},
+{
+"time": 1796018239765,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "remote-node"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240,
+"isReply": false
+},
+{
+"time": 1796018239765,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "remote-node"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 45058,
+"isReply": true
+},
+{
+"time": 1796018239766,
+"verdict": "forwarded",
+"protocol": "ICMPv4",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "remote-node"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"isReply": false
+},
+{
+"time": 1796018239766,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "remote-node"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240,
+"isReply": false
+},
+{
+"time": 1796018239766,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "remote-node"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240,
+"isReply": false
+},
+{
+"time": 1796018239766,
+"verdict": "forwarded",
+"protocol": "ICMPv4",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "remote-node"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"isReply": true
+},
+{
+"time": 1796018239768,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "remote-node"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 45058,
+"isReply": true
+},
+{
+"time": 1796018240018,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "remote-node"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.111",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240
+},
+{
+"time": 1796018240018,
+"verdict": "forwarded",
+"protocol": "ICMPv4",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "remote-node"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.111",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1"
+},
+{
+"time": 1796018240018,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "remote-node"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.111",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240
+},
+{
+"time": 1796018240018,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "remote-node"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.111",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240
+},
+{
+"time": 1796018240019,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "remote-node"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.111",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240
+},
+{
+"time": 1796018254840,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "remote-node"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240,
+"isReply": false
+},
+{
+"time": 1796018254840,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "remote-node"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 45058,
+"isReply": true
+},
+{
+"time": 1796018255405,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "remote-node"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.111",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240
+},
+{
+"time": 1796018270200,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "remote-node"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240,
+"isReply": false
+},
+{
+"time": 1796018270200,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "remote-node"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 45058,
+"isReply": true
+},
+{
+"time": 1796018274886,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240,
+"isReply": false
+},
+{
+"time": 1796018274886,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240,
+"isReply": false
+},
+{
+"time": 1796018274886,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240,
+"isReply": false
+},
+{
+"time": 1796018274886,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 48460,
+"isReply": true
+},
+{
+"time": 1796018274887,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 48460,
+"isReply": true
+},
+{
+"time": 1796018285560,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "remote-node"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 45058,
+"isReply": true
+},
+{
+"time": 1796018288300,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240,
+"isReply": false
+},
+{
+"time": 1796018288300,
+"verdict": "forwarded",
+"protocol": "ICMPv4",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"isReply": false
+},
+{
+"time": 1796018288300,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 48460,
+"isReply": true
+},
+{
+"time": 1796018288300,
+"verdict": "forwarded",
+"protocol": "ICMPv4",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"isReply": true
+},
+{
+"time": 1796018303480,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 4240,
+"isReply": false
+},
+{
+"time": 1796018303480,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 48460,
+"isReply": true
+},
+{
+"time": 1796018318328,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.214",
+"names": [],
+"reserved": "health"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.0.228",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 48460,
+"isReply": true
+},
+{
+"time": 1796018604862,
+"verdict": "dropped",
+"protocol": "IGMP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.30.0.73",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "224.0.0.22",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"dropReason": "Vlan filtered"
+},
+{
+"time": 1796018605129,
+"verdict": "dropped",
+"protocol": "UDP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.30.0.73",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "224.0.0.252",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 5355,
+"dropReason": "Vlan filtered"
+},
+{
+"time": 1796018605479,
+"verdict": "dropped",
+"protocol": "UDP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.30.0.73",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "224.0.0.252",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 5355,
+"dropReason": "Vlan filtered"
+},
+{
+"time": 1796018605653,
+"verdict": "dropped",
+"protocol": "IGMP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.30.0.73",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "224.0.0.22",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"dropReason": "Vlan filtered"
+},
+{
+"time": 1796018605930,
+"verdict": "dropped",
+"protocol": "UDP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.30.0.73",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "224.0.0.252",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 5355,
+"dropReason": "Vlan filtered"
+},
+{
+"time": 1796018607037,
+"verdict": "dropped",
+"protocol": "UDP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.30.0.73",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "224.0.0.252",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-cp1",
+"port": 5355,
+"dropReason": "Vlan filtered"
+},
+{
+"time": 1796019296731,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019296731,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019296731,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019296731,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019296731,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 56644,
+"isReply": true
+},
+{
+"time": 1796019296731,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 56644,
+"isReply": true
+},
+{
+"time": 1796019296732,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019296732,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 56644,
+"isReply": true
+},
+{
+"time": 1796019296732,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019296732,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 44652,
+"isReply": true
+},
+{
+"time": 1796019296732,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6379,
+"isReply": false
+},
+{
+"time": 1796019296732,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6379,
+"isReply": false
+},
+{
+"time": 1796019296732,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6379,
+"isReply": false
+},
+{
+"time": 1796019296732,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6379,
+"isReply": false
+},
+{
+"time": 1796019296732,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6379,
+"isReply": false
+},
+{
+"time": 1796019296732,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 37233,
+"isReply": true
+},
+{
+"time": 1796019296733,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6379,
+"isReply": false
+},
+{
+"time": 1796019296733,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 37233,
+"isReply": true
+},
+{
+"time": 1796019296733,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 37233,
+"isReply": true
+},
+{
+"time": 1796019296733,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019296738,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019296738,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019296738,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 58726,
+"isReply": true
+},
+{
+"time": 1796019296744,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019296744,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019296744,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 443,
+"isReply": false
+},
+{
+"time": 1796019296744,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 58726,
+"isReply": true
+},
+{
+"time": 1796019296744,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 58726,
+"isReply": true
+},
+{
+"time": 1796019296751,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 39794,
+"isReply": true
+},
+{
+"time": 1796019296778,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 39794,
+"isReply": true
+},
+{
+"time": 1796019296798,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6443,
+"isReply": false
+},
+{
+"time": 1796019296798,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 44632,
+"isReply": true
+},
+{
+"time": 1796019296847,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 39794,
+"isReply": true
+},
+{
+"time": 1796019296848,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019296848,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 43278,
+"isReply": true
+},
+{
+"time": 1796019296849,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019296849,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 34352,
+"isReply": true
+},
+{
+"time": 1796019296850,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019296850,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-xfp82",
+"ip": "10.244.1.163",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019296850,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019296850,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 36894,
+"isReply": true
+},
+{
+"time": 1796019296850,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-xfp82",
+"ip": "10.244.1.163",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 41136,
+"isReply": true
+},
+{
+"time": 1796019296851,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-xfp82",
+"ip": "10.244.1.163",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019296851,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-xfp82",
+"ip": "10.244.1.163",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 51842,
+"isReply": true
+},
+{
+"time": 1796019296851,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-xfp82",
+"ip": "10.244.1.163",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 51842,
+"isReply": true
+},
+{
+"time": 1796019296851,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-xfp82",
+"ip": "10.244.1.163",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 51842,
+"isReply": true
+},
+{
+"time": 1796019296851,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-6zjwm",
+"ip": "10.244.1.217",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 32904,
+"isReply": true
+},
+{
+"time": 1796019296853,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-xfp82",
+"ip": "10.244.1.163",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 35231,
+"isReply": true
+},
+{
+"time": 1796019296854,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-xfp82",
+"ip": "10.244.1.163",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 35231,
+"isReply": true
+},
+{
+"time": 1796019296854,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "storefront-b5d5b8f4f-xfp82",
+"ip": "10.244.1.163",
+"names": [],
+"workload": {
+"name": "storefront",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 35231,
+"isReply": true
+},
+{
+"time": 1796019297321,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.91",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 50604,
+"isReply": true
+},
+{
+"time": 1796019297321,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.91",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4244,
+"isReply": false
+},
+{
+"time": 1796019297396,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4222,
+"isReply": false
+},
+{
+"time": 1796019297396,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4222,
+"isReply": false
+},
+{
+"time": 1796019297396,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4222,
+"isReply": false
+},
+{
+"time": 1796019297396,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 60818,
+"isReply": true
+},
+{
+"time": 1796019297396,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 60818,
+"isReply": true
+},
+{
+"time": 1796019297397,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4222,
+"isReply": false
+},
+{
+"time": 1796019297398,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4222,
+"isReply": false
+},
+{
+"time": 1796019297398,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 60818,
+"isReply": true
+},
+{
+"time": 1796019298589,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 8080,
+"isReply": false
+},
+{
+"time": 1796019298589,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 8080,
+"isReply": false
+},
+{
+"time": 1796019298589,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 8080,
+"isReply": false
+},
+{
+"time": 1796019298589,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 37600,
+"isReply": true
+},
+{
+"time": 1796019298589,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 37600,
+"isReply": true
+},
+{
+"time": 1796019298589,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 37600,
+"isReply": true
+},
+{
+"time": 1796019298590,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 8080,
+"isReply": false
+},
+{
+"time": 1796019300472,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019300473,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019300473,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 58426,
+"isReply": true
+},
+{
+"time": 1796019300473,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 39315,
+"isReply": true
+},
+{
+"time": 1796019300473,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019300473,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019300473,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 43614,
+"isReply": true
+},
+{
+"time": 1796019300474,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019300474,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019300474,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 43614,
+"isReply": true
+},
+{
+"time": 1796019300474,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 43614,
+"isReply": true
+},
+{
+"time": 1796019300475,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019300475,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019300475,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 38593,
+"isReply": true
+},
+{
+"time": 1796019300476,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 46437,
+"isReply": true
+},
+{
+"time": 1796019300476,
+"verdict": "dropped",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6379,
+"dropReason": "Policy denied"
+},
+{
+"time": 1796019300476,
+"verdict": "dropped",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6379,
+"dropReason": "Policy denied"
+},
+{
+"time": 1796019300811,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4244,
+"isReply": false
+},
+{
+"time": 1796019300812,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.91",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 43904,
+"isReply": true
+},
+{
+"time": 1796019300812,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.91",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4244,
+"isReply": false
+},
+{
+"time": 1796019300812,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 54380,
+"isReply": true
+},
+{
+"time": 1796019301480,
+"verdict": "dropped",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6379,
+"dropReason": "Policy denied"
+},
+{
+"time": 1796019301480,
+"verdict": "dropped",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6379,
+"dropReason": "Policy denied"
+},
+{
+"time": 1796019303490,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 8080,
+"isReply": false
+},
+{
+"time": 1796019303490,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 8080,
+"isReply": false
+},
+{
+"time": 1796019303490,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 37216,
+"isReply": true
+},
+{
+"time": 1796019303490,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 37216,
+"isReply": true
+},
+{
+"time": 1796019303491,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 37216,
+"isReply": true
+},
+{
+"time": 1796019305237,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4222,
+"isReply": false
+},
+{
+"time": 1796019305237,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 60382,
+"isReply": true
+},
+{
+"time": 1796019305237,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 60382,
+"isReply": true
+},
+{
+"time": 1796019305238,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.244.1.190",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 60382,
+"isReply": true
+},
+{
+"time": 1796019307478,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019307478,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 46511,
+"isReply": true
+},
+{
+"time": 1796019307479,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019307479,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 51590,
+"isReply": true
+},
+{
+"time": 1796019307479,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019307479,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 80,
+"isReply": false
+},
+{
+"time": 1796019307479,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 48068,
+"isReply": true
+},
+{
+"time": 1796019307479,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 48068,
+"isReply": true
+},
+{
+"time": 1796019307480,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-shop",
+"pod": "catalog-7975685b84-mkqvf",
+"ip": "10.244.1.87",
+"names": [],
+"workload": {
+"name": "catalog",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 48068,
+"isReply": true
+},
+{
+"time": 1796019307482,
+"verdict": "dropped",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6379,
+"dropReason": "Policy denied"
+},
+{
+"time": 1796019307482,
+"verdict": "dropped",
+"protocol": "TCP",
+"source": {
+"namespace": "pxc-intruder",
+"pod": "scanner-7884d4bbd6-84ndc",
+"ip": "10.244.1.112",
+"names": [],
+"workload": {
+"name": "scanner",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "pxc-shop",
+"pod": "cart-55475bd8cf-5z9nk",
+"ip": "10.244.1.205",
+"names": [],
+"workload": {
+"name": "cart",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6379,
+"dropReason": "Policy denied"
+},
+{
+"time": 1796019307755,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6443,
+"isReply": false
+},
+{
+"time": 1796019307756,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 33032,
+"isReply": true
+},
+{
+"time": 1796019312681,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.91",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 50604,
+"isReply": true
+},
+{
+"time": 1796019312681,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.91",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4244,
+"isReply": false
+},
+{
+"time": 1796019315708,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019315708,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019315896,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 58409,
+"isReply": true
+},
+{
+"time": 1796019315904,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 47862,
+"isReply": true
+},
+{
+"time": 1796019317251,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4244,
+"isReply": false
+},
+{
+"time": 1796019317251,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 54380,
+"isReply": true
+},
+{
+"time": 1796019317852,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6443,
+"isReply": false
+},
+{
+"time": 1796019317852,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 44632,
+"isReply": true
+},
+{
+"time": 1796019318825,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.91",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 43904,
+"isReply": true
+},
+{
+"time": 1796019318825,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.91",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4244,
+"isReply": false
+},
+{
+"time": 1796019321385,
+"verdict": "dropped",
+"protocol": "ICMPv6",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "fe80::906b:96ff:fe9c:77fc",
+"names": []
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "ff02::2",
+"names": [],
+"reserved": "unknown"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"dropReason": "Unsupported l3 protocol"
+},
+{
+"time": 1796019321385,
+"verdict": "dropped",
+"protocol": "ICMPv6",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "fe80::bc23:eff:fe26:c40f",
+"names": []
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "ff02::2",
+"names": [],
+"reserved": "unknown"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"dropReason": "Unsupported l3 protocol"
+},
+{
+"time": 1796019324924,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019324924,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 53,
+"isReply": false
+},
+{
+"time": 1796019324929,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 37834,
+"isReply": true
+},
+{
+"time": 1796019325129,
+"verdict": "forwarded",
+"protocol": "UDP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "1.1.1.1",
+"names": [],
+"reserved": "world"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 39868,
+"isReply": true
+},
+{
+"time": 1796019326556,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6443,
+"isReply": false
+},
+{
+"time": 1796019326556,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-6rk94",
+"ip": "10.244.1.104",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 44632,
+"isReply": true
+},
+{
+"time": 1796019328041,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.91",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 50604,
+"isReply": true
+},
+{
+"time": 1796019328041,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.91",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4244,
+"isReply": false
+},
+{
+"time": 1796019331169,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6443,
+"isReply": false
+},
+{
+"time": 1796019331169,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 33032,
+"isReply": true
+},
+{
+"time": 1796019332611,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4244,
+"isReply": false
+},
+{
+"time": 1796019332611,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 54380,
+"isReply": true
+},
+{
+"time": 1796019334184,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.91",
+"names": [],
+"reserved": "host"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 43904,
+"isReply": true
+},
+{
+"time": 1796019334185,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "hubble-relay-6476cbdd5-7vwrk",
+"ip": "10.244.1.253",
+"names": [],
+"workload": {
+"name": "hubble-relay",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.91",
+"names": [],
+"reserved": "host"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 4244,
+"isReply": false
+},
+{
+"time": 1796019337000,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"destination": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 6443,
+"isReply": false
+},
+{
+"time": 1796019337000,
+"verdict": "forwarded",
+"protocol": "TCP",
+"source": {
+"namespace": "",
+"pod": "",
+"ip": "10.42.0.90",
+"names": [],
+"reserved": "kube-apiserver"
+},
+"destination": {
+"namespace": "kube-system",
+"pod": "coredns-559f6c778d-wbwdx",
+"ip": "10.244.1.176",
+"names": [],
+"workload": {
+"name": "coredns",
+"kind": "Deployment"
+}
+},
+"deniedBy": [],
+"node": "kubernetes/hub-cilium-worker-1",
+"port": 33032,
+"isReply": true
+}
+]

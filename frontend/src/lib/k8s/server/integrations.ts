@@ -1,8 +1,8 @@
 // What the explorer can show beyond Kubernetes itself. Components with custom
 // resources are found from the API groups the cluster serves (one cached
-// discovery call, see ./discovery); OpenCost has none and is found by its
-// Service label (one list, cached as long). An integration appears only when
-// its component is installed.
+// discovery call, see ./discovery); OpenCost and Hubble Relay have none and
+// are found by their Service label (one list each, cached as long). An
+// integration appears only when its component is installed.
 
 import { ApisApi, CoreV1Api } from '@kubernetes/client-node'
 import type { K8sErrorCode } from './errors'
@@ -17,16 +17,26 @@ export const INTEGRATION_GROUPS = {
 } as const
 
 export const OPENCOST_SELECTOR = 'app.kubernetes.io/name=opencost'
+/** Cilium's chart and CLI label the relay's Service and pods alike. */
+export const HUBBLE_RELAY_SELECTOR = 'k8s-app=hubble-relay'
 const OPENCOST_API_PORT = 9003
 const SERVICE_TTL_MS = 5 * 60_000
 const PER_CALL_TIMEOUT_MS = 10_000
 
-export interface Integrations { trivy: boolean; opencost: boolean }
+export interface Integrations { trivy: boolean; opencost: boolean; hubble: boolean }
 
 const services = new Map<string, { target: ProxyTarget | null; expiresAt: number }>()
+const relays = new Map<string, { relay: RelayService | null; expiresAt: number }>()
+
+/** Hubble Relay's Service: where it runs and how its pods are selected. */
+export interface RelayService {
+  namespace: string
+  selector: string
+}
 
 export function clearIntegrationCache(): void {
   services.clear()
+  relays.clear()
 }
 
 function withDeadline<T>(p: Promise<T>, ms = PER_CALL_TIMEOUT_MS): Promise<T> {
@@ -60,14 +70,38 @@ export async function findOpenCost(input: BuildKubeClientInput, core: CoreV1Api)
   return target
 }
 
+/** The label selector of a Service's pods, or null when it selects none. */
+export function relayService(svc: any): RelayService | null {
+  const namespace = svc?.metadata?.namespace
+  const sel = svc?.spec?.selector
+  if (typeof namespace !== 'string' || !sel || typeof sel !== 'object') return null
+  const pairs = Object.entries(sel).filter(([k, v]) => typeof k === 'string' && typeof v === 'string')
+  return pairs.length ? { namespace, selector: pairs.map(([k, v]) => `${k}=${v}`).join(',') } : null
+}
+
+/** Hubble Relay's Service, or null when the cluster has none. Throws the API error. */
+export async function findHubbleRelay(input: BuildKubeClientInput, core: CoreV1Api): Promise<RelayService | null> {
+  const key = `${input.clusterId}:${input.credentialVersion}`
+  const hit = relays.get(key)
+  if (hit && hit.expiresAt > Date.now()) return hit.relay
+  const list: any = await withDeadline(core.listServiceForAllNamespaces({ labelSelector: HUBBLE_RELAY_SELECTOR, limit: 10 }))
+  const relay = (Array.isArray(list?.items) ? list.items : []).map(relayService).find((r: RelayService | null) => r !== null) ?? null
+  relays.set(key, { relay, expiresAt: Date.now() + SERVICE_TTL_MS })
+  return relay
+}
+
 export async function detectIntegrations(input: BuildKubeClientInput): Promise<{ ok: boolean; errorCode?: K8sErrorCode; value?: Integrations }> {
   const built = buildKubeClient(input)
   if (!built.ok || !built.makeApiClient) return { ok: false, errorCode: 'config' }
   try {
     const versions = await groupVersions(input, built.makeApiClient(ApisApi))
     // A credential that may not list Services still sees the other integrations.
-    const opencost = await findOpenCost(input, built.makeApiClient(CoreV1Api)).then(t => t !== null, () => false)
-    return { ok: true, value: { trivy: versions.has(INTEGRATION_GROUPS.trivy), opencost } }
+    const core = built.makeApiClient(CoreV1Api)
+    const [opencost, hubble] = await Promise.all([
+      findOpenCost(input, core).then(t => t !== null, () => false),
+      findHubbleRelay(input, core).then(r => r !== null, () => false),
+    ])
+    return { ok: true, value: { trivy: versions.has(INTEGRATION_GROUPS.trivy), opencost, hubble } }
   } catch (e) {
     return { ok: false, errorCode: classifyK8sError(e) }
   }

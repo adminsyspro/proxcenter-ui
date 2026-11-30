@@ -289,6 +289,19 @@ const STRICT_TS_FILES = [
   'src/components/settings/ssh-commands/SecurityRecommendationsCard.tsx',
   'src/components/settings/ssh-commands/fetchJson.ts',
   'src/components/settings/ssh-commands/fetchJson.test.ts',
+  // Lot 4 (roadmap#168): backups page.
+  'src/app/(dashboard)/operations/backups/page.tsx',
+  'src/app/(dashboard)/operations/backups/types.ts',
+  'src/app/(dashboard)/operations/backups/BackupCoverageCard.tsx',
+  'src/app/(dashboard)/operations/backups/BackupDetailDialog.tsx',
+  'src/app/(dashboard)/operations/backups/BackupGroupsTable.tsx',
+  'src/app/(dashboard)/operations/backups/BackupJobRunsDrawer.tsx',
+  'src/app/(dashboard)/operations/backups/BackupSchedulePicker.tsx',
+  'src/app/(dashboard)/operations/backups/BackupTrendsChart.tsx',
+  'src/app/(dashboard)/operations/backups/BackupTypeIcon.tsx',
+  'src/app/(dashboard)/operations/backups/VzdumpLogSections.tsx',
+  'src/app/(dashboard)/operations/backups/BackupCoverageCard.test.tsx',
+  'src/app/(dashboard)/operations/backups/BackupTrendsChart.test.tsx',
 ]
 
 const config = [

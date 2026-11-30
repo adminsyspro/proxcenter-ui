@@ -6,11 +6,11 @@ import { useTranslations } from 'next-intl'
 import { Accordion, AccordionDetails, AccordionSummary, Box, Button, Chip, FormControlLabel, Stack, Switch, Typography } from '@mui/material'
 
 import { guestStatusChip, isProgressLine, logLineKind } from '@/lib/backups/runDisplay'
-import { rawLines } from '@/lib/backups/vzdumpLog'
+import { rawLines, type ParsedVzdumpLog, type TaskLogLine } from '@/lib/backups/vzdumpLog'
 
 const LINE_COLOR = { error: 'error.main', warning: 'warning.main', info: 'text.primary' }
 
-function LogLines({ lines, showProgress }) {
+function LogLines({ lines, showProgress }: { lines: TaskLogLine[]; showProgress: boolean }) {
   const visible = showProgress ? lines : lines.filter(l => !isProgressLine(l.t))
 
   return (
@@ -24,13 +24,13 @@ function LogLines({ lines, showProgress }) {
   )
 }
 
-export default function VzdumpLogSections({ log, node }) {
+export default function VzdumpLogSections({ log, node }: { log: ParsedVzdumpLog; node: string }) {
   const t = useTranslations()
   const [raw, setRaw] = useState(false)
   const [showProgress, setShowProgress] = useState(false)
   const all = useMemo(() => rawLines(log), [log])
 
-  const copy = () => navigator.clipboard?.writeText(all.map(l => l.t).join('\n'))
+  const copy = () => void navigator.clipboard?.writeText(all.map(l => l.t).join('\n'))
 
   return (
     <Box>

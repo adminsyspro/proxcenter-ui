@@ -9,25 +9,32 @@ import {
 } from '@mui/material'
 
 import { useSWRFetch } from '@/hooks/useSWRFetch'
-import { formatDurationSec, guestStatusChip, runStatusChip, runTaskDetailUrl, selectRunId } from '@/lib/backups/runDisplay'
+import { formatDurationSec, guestStatusChip, runStatusChip, runTaskDetailUrl, selectRunId, type StatusChip } from '@/lib/backups/runDisplay'
+import type { ParsedVzdumpLog } from '@/lib/backups/vzdumpLog'
+import type { RunSummary, RunTask } from '@/lib/backups/vzdumpRuns'
 import { formatDateTime } from '@/lib/i18n/date'
 import { formatBytes } from '@/utils/format'
 
 import VzdumpLogSections from './VzdumpLogSections'
 
-const dt = (epoch, locale) => (epoch ? formatDateTime(epoch * 1000, locale, { dateStyle: 'short', timeStyle: 'medium' }) : '—')
+const dt = (epoch: number | null, locale: string) => (epoch ? formatDateTime(epoch * 1000, locale, { dateStyle: 'short', timeStyle: 'medium' }) : '—')
 
-function StatusLabel({ chip }) {
+function StatusLabel({ chip }: { chip: StatusChip }) {
   const t = useTranslations()
 
   return <Chip size="small" color={chip.color} label={chip.count ? `${t(chip.key)} (${chip.count})` : t(chip.key)} />
 }
 
-function RunTaskDetail({ connectionId, task, days }) {
+/** GET /api/v1/connections/[id]/backup-jobs/runs/[node]/[upid]: the task's parsed log. */
+interface RunTaskDetailResponse {
+  data?: { log: ParsedVzdumpLog }
+}
+
+function RunTaskDetail({ connectionId, task, days }: { connectionId: string; task: RunTask; days: number }) {
   const t = useTranslations()
   const locale = useLocale()
   const url = task.logUnavailable ? null : runTaskDetailUrl(connectionId, task, days)
-  const { data, error, isLoading } = useSWRFetch(url, {
+  const { data, error, isLoading } = useSWRFetch<RunTaskDetailResponse>(url, {
     refreshInterval: task.status === 'running' ? 5000 : 0,
     keepPreviousData: true,
   })
@@ -74,21 +81,27 @@ function RunTaskDetail({ connectionId, task, days }) {
   )
 }
 
-/**
- * @param {{
- *   open: boolean, onClose: () => void, connectionId: string, title?: string | null, subtitle?: string | null,
- *   runs?: import('@/lib/backups/vzdumpRuns').RunSummary[], focusUpid?: string | null, days?: number,
- *   unreachableNodes?: string[], truncatedNodes?: string[],
- * }} props
- */
+interface BackupJobRunsDrawerProps {
+  open: boolean
+  onClose: () => void
+  connectionId: string
+  title?: string | null
+  subtitle?: string | null
+  runs?: RunSummary[]
+  focusUpid?: string | null
+  days?: number
+  unreachableNodes?: string[]
+  truncatedNodes?: string[]
+}
+
 export default function BackupJobRunsDrawer({
   open, onClose, connectionId, title, subtitle, runs = [], focusUpid = null, days = 30, unreachableNodes = [],
   truncatedNodes = [],
-}) {
+}: BackupJobRunsDrawerProps) {
   const t = useTranslations()
   const locale = useLocale()
   // The user's click survives the polls; see selectRunId for the fallbacks.
-  const [userChoice, setUserChoice] = useState(null)
+  const [userChoice, setUserChoice] = useState<string | null>(null)
   const selectedId = selectRunId(runs, userChoice, focusUpid)
   const selected = runs.find(r => r.id === selectedId) ?? null
 
@@ -101,7 +114,7 @@ export default function BackupJobRunsDrawer({
     <Drawer anchor="right" open={open} onClose={close} PaperProps={{ sx: { width: { xs: '100%', md: 960 }, p: 3 } }}>
       <Stack direction="row" alignItems="center" sx={{ mb: 1 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="h6" noWrap>{t('backups.runs.drawerTitle', { job: title })}</Typography>
+          <Typography variant="h6" noWrap>{t('backups.runs.drawerTitle', { job: title ?? '' })}</Typography>
           {subtitle && <Typography variant="body2" color="text.secondary" noWrap>{subtitle}</Typography>}
         </Box>
         <IconButton aria-label="close" onClick={close}><i className="ri-close-line" /></IconButton>

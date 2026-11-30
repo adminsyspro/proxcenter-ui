@@ -52,6 +52,7 @@ export const KIND_CHIP: Record<string, { color: KindChipColor; icon: string }> =
   ipfilter_address_held: { color: 'warning', icon: 'ri-forbid-line' },
   ipfilter_manual: { color: 'info', icon: 'ri-edit-line' },
   unzoned_same_network: { color: 'warning', icon: 'ri-share-line' },
+  self_rule_skipped: { color: 'warning', icon: 'ri-route-line' },
   peer_unreadable: { color: 'warning', icon: 'ri-link-unlink' },
   stop_lift_held: { color: 'error', icon: 'ri-shield-cross-line' },
   cluster_firewall_off: { color: 'error', icon: 'ri-shield-cross-line' },
@@ -61,7 +62,7 @@ export const KIND_CHIP: Record<string, { color: KindChipColor; icon: string }> =
 const FIREWALL_OFF_KINDS: ReadonlySet<string> = new Set(['cluster_firewall_off', 'stop_lift_held'])
 
 /** The label of the Fix button of each fix (under microsegPilot.drifts). */
-const FIX_LABEL: Record<DriftFix, string> = { assign: 'fixAssign', plan: 'fixPlan', allow: 'fixAllow' }
+const FIX_LABEL: Record<DriftFix, string> = { assign: 'fixAssign', plan: 'fixPlan', allow: 'fixAllow', rules: 'fixRules' }
 
 const UNKNOWN_KIND_CHIP = { color: 'error', icon: 'ri-alert-line' } as const
 
@@ -154,7 +155,8 @@ export default function DriftRow({ drift, label, subject, guest, zone = null, si
   const { canWriteOn } = useMicrosegClusterWrite()
   const assign = label.fix === 'assign'
   // Assigning writes the members of the guest's cluster (its own right); the plan and an allowed address are writes of the whole policy.
-  const canWrite = assign ? canWriteOn(cluster?.id ?? '') : canPlan
+  // Opening the rules writes nothing: it is open to whoever reads the drifts.
+  const canWrite = assign ? canWriteOn(cluster?.id ?? '') : canPlan || label.fix === 'rules'
   const noZone = assign && !hasZones
   const where = drift.guest ? `${drift.guest.vmid} · ${guest?.node ?? drift.guest.node}` : null
   // The cluster whose firewall reads off: the drift names it by its connection ID.

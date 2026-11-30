@@ -1,6 +1,6 @@
 'use client'
 
-import { useContext, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Button } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
@@ -47,9 +47,14 @@ const bareId = (id: string) => id
  * Every write carries the draft version; a VERSION_CONFLICT reloads the policy and keeps the dialog (and its input)
  * open. A zone state change starts a run, followed in the strip of the tab (it survives a switch of sub-tab).
  */
-export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSubTab, startRun, onOpenPlan, onOpenPreflight, anchor, clusterIds, clusterName }: MicrosegSubTabProps) {
+export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSubTab, startRun, onOpenPlan, onOpenPreflight, anchor, clusterIds, clusterName, policySection }: MicrosegSubTabProps) {
   const t = useTranslations('microsegPilot.policy')
   const inSlot = useContext(MicrosegActionsSlot) !== null
+  // A link from a drift lands on the Assignment rules section.
+  const rulesRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (policySection === 'rules') rulesRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+  }, [policySection])
   // The guests of every cluster sharing the policy (the connection alone until the group is known).
   const groupIds = clusterIds ?? [connectionId]
   const { guests, status: guestsStatus, errors: readErrors } = useGroupGuests(groupIds)
@@ -146,7 +151,9 @@ export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSu
         onRemoveMember={(ref, cluster, exclude) => edits.changeMember(ref, exclude ? EXCLUDE_FROM_RULES : '', cluster)}
         removeBusy={edits.memberBusy}
       />
-      <AssignmentRulesSection connectionId={connectionId} policy={policy} reloadPolicy={reloadPolicy} clusterIds={groupIds} />
+      <Box ref={rulesRef}>
+        <AssignmentRulesSection connectionId={connectionId} policy={policy} reloadPolicy={reloadPolicy} clusterIds={groupIds} />
+      </Box>
       <SelectionsSection connectionId={connectionId} policy={policy} reloadPolicy={reloadPolicy} clusterIds={groupIds} clusterName={clusterName} />
       <FlowTable
         flows={policy.flows}

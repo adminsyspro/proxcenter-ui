@@ -14285,7 +14285,18 @@
       "applyingInline": "적용 중: {list}",
       "applyingNoCount": "변경 사항을 적용하는 중",
       "clusterAdded": "클러스터 {name} 추가 예정",
-      "clustersAdded": "{count, plural, other {클러스터 #개 추가 예정}}"
+      "clustersAdded": "{count, plural, other {클러스터 #개 추가 예정}}",
+      "rules": {
+        "added": "{count, plural, other {할당 규칙 #개 추가}}",
+        "changed": "{count, plural, other {할당 규칙 #개 변경}}",
+        "removed": "{count, plural, other {할당 규칙 #개 삭제}}",
+        "moved": "{count, plural, other {할당 규칙 #개 이동}}"
+      },
+      "groups": {
+        "added": "{count, plural, other {그룹 #개 추가}}",
+        "changed": "{count, plural, other {그룹 #개 변경}}",
+        "removed": "{count, plural, other {그룹 #개 삭제}}"
+      }
     },
     "firstRun": {
       "title": "마이크로 세분화 설정",
@@ -14841,7 +14852,8 @@
       },
       "firewallOffBlock": "적용할 수 없습니다: {names}의 클러스터 방화벽이 꺼져 있습니다.",
       "firewallOffRefused": "아무것도 적용되지 않았습니다: {names}의 클러스터 방화벽이 꺼져 있어 해당 클러스터에서는 아무것도 필터링되지 않습니다. Proxmox에서 방화벽을 켠 뒤 다시 계획하세요.",
-      "firewallOffRefusedAny": "아무것도 적용되지 않았습니다: 정책에 속한 한 클러스터의 방화벽이 꺼져 있어 해당 클러스터에서는 아무것도 필터링되지 않습니다. Proxmox에서 방화벽을 켠 뒤 다시 계획하세요."
+      "firewallOffRefusedAny": "아무것도 적용되지 않았습니다: 정책에 속한 한 클러스터의 방화벽이 꺼져 있어 해당 클러스터에서는 아무것도 필터링되지 않습니다. Proxmox에서 방화벽을 켠 뒤 다시 계획하세요.",
+      "deferred": "{count, plural, other {게스트 #개가 OS 유형 또는 주소를 기다리고 있으며 다음 실행에서 배치됩니다: {names}}}"
     },
     "drifts": {
       "asOf": "마지막 전체 실행 기준, {time}",
@@ -14999,6 +15011,10 @@
         "unzoned_same_network": {
           "title": "필터링되는 네트워크에 있는 영역 밖 게스트",
           "detail": "{name}은(는) 어떤 영역에도 속하지 않으며 {zones}와(과) {networks}을(를) 공유합니다: 필터링되지 않습니다."
+        },
+        "self_rule_skipped": {
+          "title": "ProxCenter VM이 할당 규칙과 일치합니다",
+          "detail": "{name}은(는) ProxCenter 자체의 VM이며 할당 규칙과 일치합니다: 영역에 배치되지 않습니다."
         }
       },
       "chip": {
@@ -15027,7 +15043,8 @@
         "ipfilter_no_address": "필터링할 주소 없음",
         "ipfilter_address_held": "주소 보류됨",
         "ipfilter_manual": "수동 목록",
-        "unzoned_same_network": "필터링되지 않는 이웃"
+        "unzoned_same_network": "필터링되지 않는 이웃",
+        "self_rule_skipped": "ProxCenter 자체 VM"
       },
       "zoneFilter": "영역 {name}만",
       "zoneFilterClear": "모든 영역 표시",
@@ -15057,7 +15074,8 @@
         "ipfilter_no_address": "주소가 없어 필터링되지 않는 멤버 ({count, number})",
         "ipfilter_address_held": "IP 필터가 보류한 주소 ({count, number})",
         "ipfilter_manual": "수동으로 작성된 IP 필터 목록 ({count, number})",
-        "unzoned_same_network": "차단 중인 영역의 네트워크에 있는 영역 밖 게스트 ({count, number})"
+        "unzoned_same_network": "차단 중인 영역의 네트워크에 있는 영역 밖 게스트 ({count, number})",
+        "self_rule_skipped": "할당 규칙과 일치하는 ProxCenter VM ({count, number})"
       },
       "noneZone": "없음",
       "select": "{name} 선택",
@@ -15089,7 +15107,8 @@
         "refused": "자체 방화벽이 켜진 노드가 웹 UI(8006)와 SSH(22)를 허용하지 않아 클러스터 방화벽을 꺼진 채로 두었습니다. 해당 노드의 방화벽에서 허용하거나 방화벽을 끈 다음 다시 시도하세요.",
         "refusedTraffic": "꺼진 상태 유지: 노드 방화벽이 노드 간 트래픽을 차단합니다."
       },
-      "fixAllow": "이 주소 허용"
+      "fixAllow": "이 주소 허용",
+      "fixRules": "할당 규칙 열기"
     },
     "observation": {
       "sampling": "Proxmox는 기본적으로 체인당 초당 최대 한 줄만 기록하므로 트래픽이 많은 흐름은 적게 집계될 수 있습니다.",

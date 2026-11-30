@@ -294,6 +294,9 @@ export type MicrosegSnapshot = {
   flows: MicrosegFlow[]
   /** Absent on a revision taken before the exceptions existed: read as none. */
   exceptions?: MicrosegException[]
+  /** Absent on a revision taken before the rules and the groups existed: read as none. */
+  assignments?: MicrosegAssignment[]
+  selections?: MicrosegSelection[]
 }
 
 /**

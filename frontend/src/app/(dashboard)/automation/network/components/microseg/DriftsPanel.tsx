@@ -186,6 +186,7 @@ export default function DriftsPanel({ connectionId, policy, reloadPolicy, onOpen
   const onFix = (drift: ClusterDrift, label: ReturnType<typeof driftLabel>, anchorEl: HTMLElement) => {
     if (label.fix === 'assign' && drift.guest) setMenu({ anchor: anchorEl, guests: [driftGuestId(drift)!] })
     else if (label.fix === 'allow') setAllowing(drift)
+    else if (label.fix === 'rules') goToSubTab('policy', { section: 'rules' })
     else onOpenPlan()
   }
 

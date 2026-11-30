@@ -484,3 +484,19 @@ describe('drifts of the IP filter', () => {
     expect(calls('PUT /policy')).toHaveLength(1)
   })
 })
+
+describe('drift of ProxCenter\'s own VM matching an assignment rule', () => {
+  const SELF: MicrosegDrift = { kind: 'self_rule_skipped', guest: g(101), detail: { name: 'web-1' } }
+
+  it('explains it and opens the Assignment rules section of the Policy sub-tab, not a rule', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    setup([SELF])
+    const line = await row('ProxCenter VM matches an assignment rule: web-1')
+    expect(differs(line)).toBe('web-1 is the VM of ProxCenter itself and matches an assignment rule: it is not placed in a zone.')
+    fireEvent.click(within(line).getByRole('button', { name: 'Open the assignment rules' }))
+    expect(await screen.findByRole('region', { name: 'Assignment rules' })).toBeTruthy()
+    await waitFor(() => expect(scroll).toHaveBeenCalled())
+    expect(window.localStorage.getItem('microseg.subTab')).toBe('policy')
+  })
+})

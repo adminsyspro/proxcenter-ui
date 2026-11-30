@@ -14285,7 +14285,18 @@
       "applyingInline": "正在应用：{list}",
       "applyingNoCount": "正在应用更改",
       "clusterAdded": "将添加集群 {name}",
-      "clustersAdded": "{count, plural, other {将添加 # 个集群}}"
+      "clustersAdded": "{count, plural, other {将添加 # 个集群}}",
+      "rules": {
+        "added": "{count, plural, other {新增 # 条分配规则}}",
+        "changed": "{count, plural, other {修改 # 条分配规则}}",
+        "removed": "{count, plural, other {删除 # 条分配规则}}",
+        "moved": "{count, plural, other {移动 # 条分配规则}}"
+      },
+      "groups": {
+        "added": "{count, plural, other {新增 # 个分组}}",
+        "changed": "{count, plural, other {修改 # 个分组}}",
+        "removed": "{count, plural, other {删除 # 个分组}}"
+      }
     },
     "firstRun": {
       "title": "设置微分段",
@@ -14841,7 +14852,8 @@
       },
       "firewallOffBlock": "无法应用：{names} 的集群防火墙已关闭。",
       "firewallOffRefused": "未应用任何内容：{names} 的集群防火墙已关闭，那里不会过滤任何流量。请在 Proxmox 中开启后重新规划。",
-      "firewallOffRefusedAny": "未应用任何内容：策略中某个集群的防火墙已关闭，那里不会过滤任何流量。请在 Proxmox 中开启后重新规划。"
+      "firewallOffRefusedAny": "未应用任何内容：策略中某个集群的防火墙已关闭，那里不会过滤任何流量。请在 Proxmox 中开启后重新规划。",
+      "deferred": "{count, plural, other {# 台客户机正在等待其操作系统类型或地址，将在下一轮放置：{names}}}"
     },
     "drifts": {
       "asOf": "截至最近一次完整运行，{time}",
@@ -14999,6 +15011,10 @@
         "unzoned_same_network": {
           "title": "位于受过滤网络上的区域外客户机",
           "detail": "{name} 不属于任何区域，并与 {zones} 共用 {networks}：它未被过滤。"
+        },
+        "self_rule_skipped": {
+          "title": "ProxCenter 的虚拟机匹配某条分配规则",
+          "detail": "{name} 是 ProxCenter 自身的虚拟机，并匹配某条分配规则：它不会被放入任何区域。"
         }
       },
       "chip": {
@@ -15027,7 +15043,8 @@
         "ipfilter_no_address": "无可过滤地址",
         "ipfilter_address_held": "地址被保留",
         "ipfilter_manual": "手动列表",
-        "unzoned_same_network": "未过滤的邻居"
+        "unzoned_same_network": "未过滤的邻居",
+        "self_rule_skipped": "ProxCenter 虚拟机"
       },
       "zoneFilter": "仅区域 {name}",
       "zoneFilterClear": "显示所有区域",
@@ -15057,7 +15074,8 @@
         "ipfilter_no_address": "因缺少地址而未过滤的成员 ({count, number})",
         "ipfilter_address_held": "被 IP 过滤保留的地址 ({count, number})",
         "ipfilter_manual": "手动创建的 IP 过滤列表 ({count, number})",
-        "unzoned_same_network": "位于阻断区域网络上的区域外客户机 ({count, number})"
+        "unzoned_same_network": "位于阻断区域网络上的区域外客户机 ({count, number})",
+        "self_rule_skipped": "匹配分配规则的 ProxCenter 虚拟机 ({count, number})"
       },
       "noneZone": "无",
       "select": "选择 {name}",
@@ -15089,7 +15107,8 @@
         "refused": "某个已开启自身防火墙的节点不允许 Web 界面（8006）和 SSH（22）进入，因此集群防火墙保持关闭。请在该节点的防火墙中放行，或将其关闭，然后重试。",
         "refusedTraffic": "保持关闭：节点防火墙会切断节点间流量。"
       },
-      "fixAllow": "允许此地址"
+      "fixAllow": "允许此地址",
+      "fixRules": "打开分配规则"
     },
     "observation": {
       "sampling": "Proxmox 默认每条链每秒最多记录一行日志，因此繁忙的流量可能被少计。",

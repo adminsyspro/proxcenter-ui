@@ -14299,7 +14299,18 @@
       "applyingInline": "application en cours : {list}",
       "applyingNoCount": "Application des changements en cours",
       "clusterAdded": "cluster {name} ajouté",
-      "clustersAdded": "{count, plural, one {# cluster ajouté} other {# clusters ajoutés}}"
+      "clustersAdded": "{count, plural, one {# cluster ajouté} other {# clusters ajoutés}}",
+      "rules": {
+        "added": "{count, plural, one {# règle d'affectation ajoutée} other {# règles d'affectation ajoutées}}",
+        "changed": "{count, plural, one {# règle d'affectation modifiée} other {# règles d'affectation modifiées}}",
+        "removed": "{count, plural, one {# règle d'affectation supprimée} other {# règles d'affectation supprimées}}",
+        "moved": "{count, plural, one {# règle d'affectation déplacée} other {# règles d'affectation déplacées}}"
+      },
+      "groups": {
+        "added": "{count, plural, one {# groupe ajouté} other {# groupes ajoutés}}",
+        "changed": "{count, plural, one {# groupe modifié} other {# groupes modifiés}}",
+        "removed": "{count, plural, one {# groupe supprimé} other {# groupes supprimés}}"
+      }
     },
     "firstRun": {
       "title": "Mettre en place la micro-segmentation",
@@ -14855,7 +14866,8 @@
       },
       "firewallOffBlock": "Application impossible : le pare-feu du cluster est désactivé sur {names}.",
       "firewallOffRefused": "Rien n'a été appliqué : le pare-feu du cluster est désactivé sur {names}, rien n'y serait filtré. Activez-le dans Proxmox, puis planifiez à nouveau.",
-      "firewallOffRefusedAny": "Rien n'a été appliqué : le pare-feu d'un cluster de la politique est désactivé, rien n'y serait filtré. Activez-le dans Proxmox, puis planifiez à nouveau."
+      "firewallOffRefusedAny": "Rien n'a été appliqué : le pare-feu d'un cluster de la politique est désactivé, rien n'y serait filtré. Activez-le dans Proxmox, puis planifiez à nouveau.",
+      "deferred": "{count, plural, one {# VM attend son type d'OS ou ses adresses et sera placée au prochain passage : {names}} other {# VM attendent leur type d'OS ou leurs adresses et seront placées au prochain passage : {names}}}"
     },
     "drifts": {
       "asOf": "Au dernier passage complet, {time}",
@@ -15013,6 +15025,10 @@
         "unzoned_same_network": {
           "title": "VM hors de toute zone sur un réseau filtré",
           "detail": "{name} n'est dans aucune zone et partage {networks} avec {zones} : elle n'est pas filtrée."
+        },
+        "self_rule_skipped": {
+          "title": "La VM de ProxCenter correspond à une règle d'affectation",
+          "detail": "{name} est la VM de ProxCenter elle-même et correspond à une règle d'affectation : elle n'est pas placée dans une zone."
         }
       },
       "chip": {
@@ -15041,7 +15057,8 @@
         "ipfilter_no_address": "Sans adresse à filtrer",
         "ipfilter_address_held": "Adresse retenue",
         "ipfilter_manual": "Liste à la main",
-        "unzoned_same_network": "Voisine non filtrée"
+        "unzoned_same_network": "Voisine non filtrée",
+        "self_rule_skipped": "VM de ProxCenter"
       },
       "zoneFilter": "Zone {name} seulement",
       "zoneFilterClear": "Afficher toutes les zones",
@@ -15071,7 +15088,8 @@
         "ipfilter_no_address": "Membres non filtrés faute d'adresse ({count, number})",
         "ipfilter_address_held": "Adresses retenues par le filtre IP ({count, number})",
         "ipfilter_manual": "Listes du filtre IP faites à la main ({count, number})",
-        "unzoned_same_network": "VM hors de toute zone sur le réseau d'une zone en blocage ({count, number})"
+        "unzoned_same_network": "VM hors de toute zone sur le réseau d'une zone en blocage ({count, number})",
+        "self_rule_skipped": "VM de ProxCenter correspondant à une règle d'affectation ({count, number})"
       },
       "noneZone": "aucune",
       "select": "Sélectionner {name}",
@@ -15103,7 +15121,8 @@
         "refused": "Un nœud dont le pare-feu est actif ne laisse pas entrer l'interface web (8006) et SSH (22) : le pare-feu du cluster est resté coupé. Autorisez-les dans le pare-feu de ce nœud, ou coupez-le, puis réessayez.",
         "refusedTraffic": "Resté coupé : les pare-feux des nœuds couperaient le trafic entre les nœuds."
       },
-      "fixAllow": "Autoriser cette adresse"
+      "fixAllow": "Autoriser cette adresse",
+      "fixRules": "Ouvrir les règles d'affectation"
     },
     "observation": {
       "sampling": "Par défaut, Proxmox journalise au plus une ligne par seconde et par chaîne : les flux très actifs peuvent être sous-comptés.",

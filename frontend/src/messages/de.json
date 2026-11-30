@@ -13869,7 +13869,18 @@
       "applyingInline": "wird angewendet: {list}",
       "applyingNoCount": "Änderungen werden angewendet",
       "clusterAdded": "Cluster {name} wird hinzugefügt",
-      "clustersAdded": "{count, plural, one {# Cluster wird hinzugefügt} other {# Cluster werden hinzugefügt}}"
+      "clustersAdded": "{count, plural, one {# Cluster wird hinzugefügt} other {# Cluster werden hinzugefügt}}",
+      "rules": {
+        "added": "{count, plural, one {# Zuweisungsregel hinzugefügt} other {# Zuweisungsregeln hinzugefügt}}",
+        "changed": "{count, plural, one {# Zuweisungsregel geändert} other {# Zuweisungsregeln geändert}}",
+        "removed": "{count, plural, one {# Zuweisungsregel entfernt} other {# Zuweisungsregeln entfernt}}",
+        "moved": "{count, plural, one {# Zuweisungsregel verschoben} other {# Zuweisungsregeln verschoben}}"
+      },
+      "groups": {
+        "added": "{count, plural, one {# Gruppe hinzugefügt} other {# Gruppen hinzugefügt}}",
+        "changed": "{count, plural, one {# Gruppe geändert} other {# Gruppen geändert}}",
+        "removed": "{count, plural, one {# Gruppe entfernt} other {# Gruppen entfernt}}"
+      }
     },
     "firstRun": {
       "title": "Mikrosegmentierung einrichten",
@@ -14425,7 +14436,8 @@
       },
       "firewallOffBlock": "Anwenden nicht möglich: Die Cluster-Firewall ist auf {names} ausgeschaltet.",
       "firewallOffRefused": "Es wurde nichts angewendet: Die Cluster-Firewall ist auf {names} ausgeschaltet, dort würde nichts gefiltert. Schalten Sie sie in Proxmox ein und planen Sie dann erneut.",
-      "firewallOffRefusedAny": "Es wurde nichts angewendet: Die Cluster-Firewall eines Clusters der Richtlinie ist ausgeschaltet, dort würde nichts gefiltert. Schalten Sie sie in Proxmox ein und planen Sie dann erneut."
+      "firewallOffRefusedAny": "Es wurde nichts angewendet: Die Cluster-Firewall eines Clusters der Richtlinie ist ausgeschaltet, dort würde nichts gefiltert. Schalten Sie sie in Proxmox ein und planen Sie dann erneut.",
+      "deferred": "{count, plural, one {# Gast wartet auf seinen OS-Typ oder seine Adressen und wird beim nächsten Durchlauf platziert: {names}} other {# Gäste warten auf ihren OS-Typ oder ihre Adressen und werden beim nächsten Durchlauf platziert: {names}}}"
     },
     "drifts": {
       "asOf": "Stand des letzten vollständigen Durchlaufs, {time}",
@@ -14583,6 +14595,10 @@
         "unzoned_same_network": {
           "title": "Gast außerhalb jeder Zone in einem gefilterten Netz",
           "detail": "{name} ist in keiner Zone und teilt {networks} mit {zones}: er wird nicht gefiltert."
+        },
+        "self_rule_skipped": {
+          "title": "Die VM von ProxCenter passt auf eine Zuweisungsregel",
+          "detail": "{name} ist die VM von ProxCenter selbst und passt auf eine Zuweisungsregel: Sie wird keiner Zone zugewiesen."
         }
       },
       "chip": {
@@ -14611,7 +14627,8 @@
         "ipfilter_no_address": "Keine Adresse zum Filtern",
         "ipfilter_address_held": "Adresse zurückgehalten",
         "ipfilter_manual": "Liste von Hand",
-        "unzoned_same_network": "Ungefilterter Nachbar"
+        "unzoned_same_network": "Ungefilterter Nachbar",
+        "self_rule_skipped": "ProxCenter-VM"
       },
       "zoneFilter": "Nur Zone {name}",
       "zoneFilterClear": "Alle Zonen anzeigen",
@@ -14641,7 +14658,8 @@
         "ipfilter_no_address": "Mangels Adresse nicht gefilterte Mitglieder ({count, number})",
         "ipfilter_address_held": "Vom IP-Filter zurückgehaltene Adressen ({count, number})",
         "ipfilter_manual": "Von Hand erstellte Listen des IP-Filters ({count, number})",
-        "unzoned_same_network": "Gäste außerhalb jeder Zone im Netz einer durchgesetzten Zone ({count, number})"
+        "unzoned_same_network": "Gäste außerhalb jeder Zone im Netz einer durchgesetzten Zone ({count, number})",
+        "self_rule_skipped": "ProxCenter-VM mit passender Zuweisungsregel ({count, number})"
       },
       "noneZone": "keine",
       "select": "{name} auswählen",
@@ -14673,7 +14691,8 @@
         "refused": "Ein Knoten mit eingeschalteter eigener Firewall lässt die Weboberfläche (8006) und SSH (22) nicht herein, daher blieb die Cluster-Firewall ausgeschaltet. Erlauben Sie sie in der Firewall dieses Knotens oder schalten Sie diese aus, und versuchen Sie es erneut.",
         "refusedTraffic": "Bleibt aus: Die Knoten-Firewalls würden den Verkehr zwischen den Knoten unterbrechen."
       },
-      "fixAllow": "Diese Adresse erlauben"
+      "fixAllow": "Diese Adresse erlauben",
+      "fixRules": "Zuweisungsregeln öffnen"
     },
     "observation": {
       "sampling": "Proxmox protokolliert standardmäßig höchstens eine Zeile pro Sekunde und Kette, daher können stark ausgelastete Flüsse zu niedrig gezählt werden.",

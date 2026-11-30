@@ -85,7 +85,7 @@ function memberParts(diff: PolicyDiff, draft: Draft | undefined, t: (key: string
 }
 
 /**
- * The parts of what is not applied yet: zones, flows then exceptions added, changed, removed, the member changes, the
+ * The parts of what is not applied yet: zones, flows, exceptions, assignment rules (and the ones moved) then groups added, changed, removed, the member changes, the
  * tag prefix.
  * With the draft, the few things that change are named instead of counted: "zone lt04 changed", "flow web → db
  * PostgreSQL added", "1 guest to lt04".
@@ -98,6 +98,9 @@ export function diffParts(diff: PolicyDiff, t: (key: string, values?: Values) =>
     ...KINDS.filter(k => zones[k] > 0).map(k => zonePart(diff, k, zones[k], draft, t)),
     ...KINDS.filter(k => flows[k] > 0).map(k => flowPart(diff, k, flows[k], draft, t)),
     ...KINDS.filter(k => exceptions[k] > 0).map(k => t(`microsegPilot.pending.exceptions.${k}`, { count: exceptions[k] })),
+    ...KINDS.filter(k => diff.assignments[k].length > 0).map(k => t(`microsegPilot.pending.rules.${k}`, { count: diff.assignments[k].length })),
+    ...(diff.assignments.moved.length > 0 ? [t('microsegPilot.pending.rules.moved', { count: diff.assignments.moved.length })] : []),
+    ...KINDS.filter(k => diff.selections[k].length > 0).map(k => t(`microsegPilot.pending.groups.${k}`, { count: diff.selections[k].length })),
     ...memberParts(diff, draft, t),
   ]
   if (diff.prefix) parts.push(t('microsegPilot.pending.tagPrefix'))

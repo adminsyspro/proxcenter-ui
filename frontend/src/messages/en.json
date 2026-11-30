@@ -14298,7 +14298,18 @@
       "applyingInline": "being applied: {list}",
       "applyingNoCount": "Changes being applied",
       "clusterAdded": "cluster {name} will be added",
-      "clustersAdded": "{count, plural, one {# cluster will be added} other {# clusters will be added}}"
+      "clustersAdded": "{count, plural, one {# cluster will be added} other {# clusters will be added}}",
+      "rules": {
+        "added": "{count, plural, one {# assignment rule added} other {# assignment rules added}}",
+        "changed": "{count, plural, one {# assignment rule changed} other {# assignment rules changed}}",
+        "removed": "{count, plural, one {# assignment rule removed} other {# assignment rules removed}}",
+        "moved": "{count, plural, one {# assignment rule moved} other {# assignment rules moved}}"
+      },
+      "groups": {
+        "added": "{count, plural, one {# group added} other {# groups added}}",
+        "changed": "{count, plural, one {# group changed} other {# groups changed}}",
+        "removed": "{count, plural, one {# group removed} other {# groups removed}}"
+      }
     },
     "firstRun": {
       "title": "Set up micro-segmentation",
@@ -14854,7 +14865,8 @@
       },
       "firewallOffBlock": "Apply is unavailable: the cluster firewall is off on {names}.",
       "firewallOffRefused": "Nothing was applied: the cluster firewall is off on {names}, so nothing would be filtered there. Turn it on in Proxmox, then plan again.",
-      "firewallOffRefusedAny": "Nothing was applied: the cluster firewall is off on a cluster of the policy, so nothing would be filtered there. Turn it on in Proxmox, then plan again."
+      "firewallOffRefusedAny": "Nothing was applied: the cluster firewall is off on a cluster of the policy, so nothing would be filtered there. Turn it on in Proxmox, then plan again.",
+      "deferred": "{count, plural, one {# guest is waiting for its OS type or addresses and will be placed at the next pass: {names}} other {# guests are waiting for their OS type or addresses and will be placed at the next pass: {names}}}"
     },
     "drifts": {
       "asOf": "As of the last full run, {time}",
@@ -15012,6 +15024,10 @@
         "unzoned_same_network": {
           "title": "Guest outside every zone on a filtered network",
           "detail": "{name} is in no zone and shares {networks} with {zones}: it is not filtered."
+        },
+        "self_rule_skipped": {
+          "title": "ProxCenter VM matches an assignment rule",
+          "detail": "{name} is the VM of ProxCenter itself and matches an assignment rule: it is not placed in a zone."
         }
       },
       "chip": {
@@ -15040,7 +15056,8 @@
         "ipfilter_no_address": "No address to filter",
         "ipfilter_address_held": "Address held",
         "ipfilter_manual": "List by hand",
-        "unzoned_same_network": "Unfiltered neighbour"
+        "unzoned_same_network": "Unfiltered neighbour",
+        "self_rule_skipped": "ProxCenter VM"
       },
       "zoneFilter": "Zone {name} only",
       "zoneFilterClear": "Show every zone",
@@ -15070,7 +15087,8 @@
         "ipfilter_no_address": "Members not filtered for lack of an address ({count, number})",
         "ipfilter_address_held": "Addresses held back by the IP filter ({count, number})",
         "ipfilter_manual": "IP filter lists made by hand ({count, number})",
-        "unzoned_same_network": "Guests outside every zone on the network of an enforced zone ({count, number})"
+        "unzoned_same_network": "Guests outside every zone on the network of an enforced zone ({count, number})",
+        "self_rule_skipped": "ProxCenter VM matching an assignment rule ({count, number})"
       },
       "noneZone": "none",
       "select": "Select {name}",
@@ -15102,7 +15120,8 @@
         "refused": "A node whose own firewall is on does not let the web UI (8006) and SSH (22) in, so the cluster firewall was left off. Allow them in that node's firewall, or turn it off, then try again.",
         "refusedTraffic": "Left off: the node firewalls would cut traffic between the nodes."
       },
-      "fixAllow": "Allow this address"
+      "fixAllow": "Allow this address",
+      "fixRules": "Open the assignment rules"
     },
     "observation": {
       "sampling": "Proxmox logs at most one line per second per chain by default, so busy flows may be under-counted.",

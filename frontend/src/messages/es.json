@@ -14285,7 +14285,18 @@
       "applyingInline": "aplicación en curso: {list}",
       "applyingNoCount": "Aplicando los cambios",
       "clusterAdded": "se añadirá el clúster {name}",
-      "clustersAdded": "{count, plural, one {se añadirá # clúster} other {se añadirán # clústeres}}"
+      "clustersAdded": "{count, plural, one {se añadirá # clúster} other {se añadirán # clústeres}}",
+      "rules": {
+        "added": "{count, plural, one {# regla de asignación añadida} other {# reglas de asignación añadidas}}",
+        "changed": "{count, plural, one {# regla de asignación modificada} other {# reglas de asignación modificadas}}",
+        "removed": "{count, plural, one {# regla de asignación eliminada} other {# reglas de asignación eliminadas}}",
+        "moved": "{count, plural, one {# regla de asignación movida} other {# reglas de asignación movidas}}"
+      },
+      "groups": {
+        "added": "{count, plural, one {# grupo añadido} other {# grupos añadidos}}",
+        "changed": "{count, plural, one {# grupo modificado} other {# grupos modificados}}",
+        "removed": "{count, plural, one {# grupo eliminado} other {# grupos eliminados}}"
+      }
     },
     "firstRun": {
       "title": "Configurar la microsegmentación",
@@ -14841,7 +14852,8 @@
       },
       "firewallOffBlock": "No se puede aplicar: el cortafuegos del clúster está desactivado en {names}.",
       "firewallOffRefused": "No se aplicó nada: el cortafuegos del clúster está desactivado en {names}, allí no se filtraría nada. Actívelo en Proxmox y vuelva a planificar.",
-      "firewallOffRefusedAny": "No se aplicó nada: el cortafuegos de un clúster de la política está desactivado, allí no se filtraría nada. Actívelo en Proxmox y vuelva a planificar."
+      "firewallOffRefusedAny": "No se aplicó nada: el cortafuegos de un clúster de la política está desactivado, allí no se filtraría nada. Actívelo en Proxmox y vuelva a planificar.",
+      "deferred": "{count, plural, one {# invitado espera su tipo de SO o sus direcciones y se colocará en la próxima pasada: {names}} other {# invitados esperan su tipo de SO o sus direcciones y se colocarán en la próxima pasada: {names}}}"
     },
     "drifts": {
       "asOf": "Al último ciclo completo, {time}",
@@ -14999,6 +15011,10 @@
         "unzoned_same_network": {
           "title": "Máquina fuera de toda zona en una red filtrada",
           "detail": "{name} no está en ninguna zona y comparte {networks} con {zones}: no está filtrada."
+        },
+        "self_rule_skipped": {
+          "title": "La máquina de ProxCenter coincide con una regla de asignación",
+          "detail": "{name} es la máquina de ProxCenter y coincide con una regla de asignación: no se coloca en ninguna zona."
         }
       },
       "chip": {
@@ -15027,7 +15043,8 @@
         "ipfilter_no_address": "Sin dirección que filtrar",
         "ipfilter_address_held": "Dirección retenida",
         "ipfilter_manual": "Lista a mano",
-        "unzoned_same_network": "Vecina sin filtrar"
+        "unzoned_same_network": "Vecina sin filtrar",
+        "self_rule_skipped": "Máquina de ProxCenter"
       },
       "zoneFilter": "Solo zona {name}",
       "zoneFilterClear": "Mostrar todas las zonas",
@@ -15057,7 +15074,8 @@
         "ipfilter_no_address": "Miembros no filtrados por falta de dirección ({count, number})",
         "ipfilter_address_held": "Direcciones retenidas por el filtro IP ({count, number})",
         "ipfilter_manual": "Listas del filtro IP hechas a mano ({count, number})",
-        "unzoned_same_network": "Máquinas fuera de toda zona en la red de una zona en bloqueo ({count, number})"
+        "unzoned_same_network": "Máquinas fuera de toda zona en la red de una zona en bloqueo ({count, number})",
+        "self_rule_skipped": "Máquina de ProxCenter que coincide con una regla de asignación ({count, number})"
       },
       "noneZone": "ninguna",
       "select": "Seleccionar {name}",
@@ -15089,7 +15107,8 @@
         "refused": "Un nodo con su propio cortafuegos activo no deja entrar la interfaz web (8006) ni SSH (22), por lo que el cortafuegos del clúster sigue apagado. Permítalos en el cortafuegos de ese nodo, o apáguelo, y vuelva a intentarlo.",
         "refusedTraffic": "Sigue apagado: los cortafuegos de los nodos cortarían el tráfico entre los nodos."
       },
-      "fixAllow": "Permitir esta dirección"
+      "fixAllow": "Permitir esta dirección",
+      "fixRules": "Abrir las reglas de asignación"
     },
     "observation": {
       "sampling": "Por defecto Proxmox registra como máximo una línea por segundo y por cadena, por lo que los flujos muy activos pueden contarse de menos.",

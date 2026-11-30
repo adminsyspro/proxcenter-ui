@@ -34,7 +34,7 @@ import { CHECK_STATUS_POLL_MS } from './useMicrosegCheck'
 import { MicrosegAccessProvider, MicrosegActionsSlot, useMicrosegAccess } from './microsegAccess'
 import ZoneMap from './ZoneMap'
 import {
-  MICROSEG_SUBTABS, isMicrosegSubTab, type FirewallWizardData, type MicrosegSubTab, type MicrosegSubTabProps, type ObservationFocus,
+  MICROSEG_SUBTABS, isMicrosegSubTab, type FirewallWizardData, type MicrosegSubTab, type PolicySection, type MicrosegSubTabProps, type ObservationFocus,
 } from './microsegTabTypes'
 
 const STORAGE_KEY = 'microseg.subTab'
@@ -132,6 +132,7 @@ export default function MicrosegTab({ connectionId, connectionName, firewall, in
   const [wizardOpen, setWizardOpen] = useState(false)
   // The zone a zone panel opened the Drifts sub-tab on (cleared by any other way to a sub-tab).
   const [driftsZone, setDriftsZone] = useState<string | null>(null)
+  const [policySection, setPolicySection] = useState<PolicySection | null>(null)
   const [observationZone, setObservationZone] = useState<string | null>(null)
   // What the Dashboard opened the Observation sub-tab on (cleared by any other way to a sub-tab).
   const [observationFocus, setObservationFocus] = useState<ObservationFocus | null>(initialObservation)
@@ -181,12 +182,13 @@ export default function MicrosegTab({ connectionId, connectionName, firewall, in
     void mutate((key: unknown) => Array.isArray(key) && key[0] === suggestions)
   }, [refreshAfterRun, mutate, connectionId])
 
-  const goToSubTab = (tab: MicrosegSubTab, options?: { zoneId?: string }) => {
+  const goToSubTab = (tab: MicrosegSubTab, options?: { zoneId?: string; section?: PolicySection }) => {
     setSubTab(tab)
     storeSubTab(tab)
     setDriftsZone(tab === 'drifts' ? options?.zoneId ?? null : null)
     setObservationZone(tab === 'observation' ? options?.zoneId ?? null : null)
     setObservationFocus(null)
+    setPolicySection(tab === 'policy' ? options?.section ?? null : null)
   }
 
   if (!connectionId) return <Alert severity='info' sx={{ m: 3 }}>{t('noConnection')}</Alert>
@@ -209,7 +211,7 @@ export default function MicrosegTab({ connectionId, connectionName, firewall, in
   const firstRun = !policy.last_revision && policy.zones.length === 0
   // Built only past the `!connectionId` return above: an empty anchor never reaches a sub-tab.
   const contentProps: MicrosegSubTabProps = {
-    connectionId, policy, reloadPolicy: reload, goToSubTab, onOpenPlan, startRun, onOpenSettings, onOpenPreflight, targetVm, driftsZone, observationZone, observationFocus, pveNodes: firewall?.nodesList, pveNodeStatus: firewall?.nodeStatus,
+    connectionId, policy, reloadPolicy: reload, goToSubTab, onOpenPlan, startRun, onOpenSettings, onOpenPreflight, targetVm, driftsZone, observationZone, observationFocus, policySection, pveNodes: firewall?.nodesList, pveNodeStatus: firewall?.nodeStatus,
     anchor: group.loading ? undefined : group.anchor, clusterIds: group.ids, clusterName,
   }
 

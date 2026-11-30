@@ -37,6 +37,22 @@ describe('diffParts', () => {
     ])
   })
 
+  it('counts the assignment rules and the groups after the exceptions, a moved rule apart', () => {
+    const diff: PolicyDiff = {
+      ...NO_DIFF,
+      assignments: { added: ['r1', 'r2'], changed: [], removed: ['r3'], moved: ['r4'] },
+      selections: { added: [], changed: ['g1'], removed: [] },
+      members: 1,
+    }
+    expect(diffParts(diff, t)).toEqual([
+      'microsegPilot.pending.rules.added:2',
+      'microsegPilot.pending.rules.removed:1',
+      'microsegPilot.pending.rules.moved:1',
+      'microsegPilot.pending.groups.changed:1',
+      'microsegPilot.pending.members:1',
+    ])
+  })
+
   it('names the few things that change when it is given the draft, and counts the many', () => {
     const tt = (key: string, values?: Record<string, string | number>) => `${key.replace('microsegPilot.pending.', '')}(${Object.values(values ?? {}).join('|')})`
     const zone = (id: string, name: string) => ({ id, name }) as MicrosegPolicy['zones'][number]

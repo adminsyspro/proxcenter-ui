@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { createTranslator } from 'next-intl'
 
 import { KNOWN_CODES } from '@/lib/microseg/api'
 
@@ -128,5 +129,23 @@ describe('microsegPilot i18n parity across the 6 served locales', () => {
       const flat = flatten(locales[locale].microsegPilot)
       for (const [key, text] of Object.entries(keys)) expect(flat[`policy.zoneDialog.${key}`], `${locale}: ${key}`).toBe(text)
     }
+  })
+})
+
+describe('microsegPilot counts said with an ICU plural', () => {
+  it('fr says how many clusters answered a preview in the singular and the plural', () => {
+    const t = createTranslator({ locale: 'fr', messages: fr, namespace: 'microsegPilot' })
+    for (const key of ['rules.preview.partial', 'groups.preview.partial'] as const) {
+      expect(t(key, { answered: 1, total: 2 })).toBe('1 cluster sur 2 a répondu, les chiffres sont partiels')
+      expect(t(key, { answered: 2, total: 3 })).toBe('2 clusters sur 3 ont répondu, les chiffres sont partiels')
+    }
+  })
+
+  it('says how many assignment rules go with a deleted zone', () => {
+    const en = createTranslator({ locale: 'en', messages: locales.en, namespace: 'microsegPilot.policy' })
+    expect(en('delete.zoneBodyRules', { count: 1 })).toBe('Its assignment rule goes with it.')
+    expect(en('delete.zoneBodyRules', { count: 3 })).toBe('Its 3 assignment rules go with it.')
+    const t = createTranslator({ locale: 'fr', messages: fr, namespace: 'microsegPilot.policy' })
+    expect(t('delete.zoneBodyRules', { count: 2 })).toBe("Ses 2 règles d'affectation partent avec elle.")
   })
 })

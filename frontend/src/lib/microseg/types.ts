@@ -169,7 +169,10 @@ export type MicrosegAssignment = {
   comment: string
 }
 
-/** A guest picked by hand in a group, on the cluster `connection_id` (empty: the policy's first connection). */
+/**
+ * A guest picked by hand in a group, on the cluster `connection_id`. Empty: the policy's first connection
+ * (`MicrosegPolicy.legacy_connection_id`), never the cluster the tab is on.
+ */
 export type SelectionGuest = { connection_id: string; type: GuestType; vmid: number; name: string }
 
 /** A dynamic group: a guest belongs to it when it matches one of `rules` (OR-ed, each AND-ed criteria) or is in `guests`. */
@@ -205,7 +208,14 @@ export type MembershipGuestRef = { node: string; type: GuestType; vmid: number; 
 export type MembershipMove = { ref: MembershipGuestRef; from_zone_id: string; to_zone_id: string }
 
 /** POST /membership/preview: `deferred` are the guests the candidate cannot judge yet (addresses or OS not known). */
-export type MembershipPreview = { computed: boolean; matches: MembershipGuestRef[]; moves: MembershipMove[]; deferred: MembershipGuestRef[] }
+export type MembershipPreview = {
+  computed: boolean
+  matches: MembershipGuestRef[]
+  moves: MembershipMove[]
+  deferred: MembershipGuestRef[]
+  /** No usable address of ProxCenter is known: a rule may then place the ProxCenter VM. False when not said. */
+  self_unknown: boolean
+}
 
 /** Exactly one of `match` (a rule) and `rules` (a group) goes with the request. */
 export type MembershipPreviewInput = {
@@ -337,6 +347,11 @@ export type MicrosegPolicy = {
   last_revision: MicrosegRevision | null
   version: number
   pending_changes: boolean
+  /**
+   * The cluster of a row saved without one (a group guest): the policy's first connection, empty when that cluster
+   * left the policy. Read as `policy.connection_id` from an orchestrator that does not send it (one cluster per policy).
+   */
+  legacy_connection_id?: string
   /** The addresses the preflight takes as ProxCenter's (absent on an older orchestrator). */
   self_ips_effective?: string[]
   /** Where they come from: the settings, the install script (PROXCENTER_HOST_IPS) or the detection. */

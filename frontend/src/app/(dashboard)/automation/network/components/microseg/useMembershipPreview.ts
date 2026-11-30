@@ -25,6 +25,8 @@ export type ClusterPreview = {
   matches: ClusterGuestRef[]
   moves: ClusterMove[]
   deferred: ClusterGuestRef[]
+  /** A cluster that answered knows no usable address of ProxCenter: a rule may place the ProxCenter VM there. */
+  selfUnknown: boolean
 }
 
 export type PreviewState =
@@ -51,12 +53,13 @@ export function useMembershipPreview(connectionIds: readonly string[], enabled: 
     const timer = setTimeout(() => {
       Promise.allSettled(ids.map(id => microsegApi(id).previewMembership(input, controller.signal))).then(results => {
         if (controller.signal.aborted) return
-        const preview: ClusterPreview = { computed: false, computedClusters: new Set(), total: ids.length, answered: 0, missing: [], matches: [], moves: [], deferred: [] }
+        const preview: ClusterPreview = { computed: false, computedClusters: new Set(), total: ids.length, answered: 0, missing: [], matches: [], moves: [], deferred: [], selfUnknown: false }
         const computed = preview.computedClusters as Set<string>
         let answered = 0
         results.forEach((r, i) => {
           if (r.status !== 'fulfilled') { preview.missing.push(ids[i]); return }
           answered++
+          preview.selfUnknown = preview.selfUnknown || r.value.self_unknown
           if (!r.value.computed) { preview.missing.push(ids[i]); return }
           computed.add(ids[i])
           preview.matches.push(...tag(r.value.matches, ids[i]))

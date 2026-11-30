@@ -24,6 +24,7 @@ import ZoneDialog from './ZoneDialog'
 import { zoneGateOf } from './zoneGate'
 import type { ZoneFormValues } from './zoneForm'
 import ZoneList from './ZoneList'
+import { RulePositionsContext, rulePositions } from './ZoneRow'
 import { ZoneStateConfirm, useEgressChange, useFlowEditor } from './ZonePanelActions'
 import { useZoneUncovered } from './useZoneUncovered'
 import { usePendingChanges } from './usePendingChanges'
@@ -77,6 +78,8 @@ export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSu
   const flowEditor = useFlowEditor(edits)
   const egressChange = useEgressChange(edits)
   const { diff } = usePendingChanges(connectionId, policy)
+  // The members a rule placed say its number in the draft.
+  const positions = useMemo(() => rulePositions(policy.assignments), [policy.assignments])
   // Each cluster of a shared policy logs the traffic of its own guests: the history of every one of them is summed.
   const trafficIds = useMemo(() => clustersToRead(connectionId, { anchor, clusterIds }), [connectionId, anchor, clusterIds])
   const uncovered = useZoneUncovered(connectionId, trafficIds)
@@ -125,32 +128,35 @@ export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSu
       {edits.memberError != null && <MicrosegErrorAlert error={edits.memberError} onClose={edits.clearMemberError} />}
       {guestsStatus === 'ready' && <GroupGuestsUnread errors={guestErrors} clusterName={clusterName} />}
 
-      <ZoneList
-        connectionId={connectionId}
-        zones={policy.zones}
-        flows={policy.flows}
-        tagPrefix={policy.policy.tag_prefix}
-        guests={guests}
-        guestsStatus={guestsStatus}
-        membersNote={membersNote}
-        pendingMembers={policy.pending_members}
-        diff={diff}
-        readyAfterHours={edits.readyAfterHours}
-        work={work}
-        uncovered={uncovered.failed ? 'failed' : uncovered.series}
-        onAdd={() => setZoneDialog({ item: null })}
-        onEdit={zone => setZoneDialog({ item: zone })}
-        onDelete={zone => { removal.reset(); setDeleting(zone) }}
-        onAddFlow={zone => flowEditor.create({ dst_zone_id: zone.id })}
-        onOpenDrifts={zone => goToSubTab('drifts', { zoneId: zone.id })}
-        onEditFlow={flowEditor.edit}
-        onDeleteFlow={flowEditor.remove}
-        onSetState={onSetState}
-        onSetEgress={(zone, action) => { edits.clearMemberError(); egressChange.ask(zone, action) }}
-        onAssign={setAssigning}
-        onRemoveMember={(ref, cluster, exclude) => edits.changeMember(ref, exclude ? EXCLUDE_FROM_RULES : '', cluster)}
-        removeBusy={edits.memberBusy}
-      />
+      <RulePositionsContext.Provider value={positions}>
+        <ZoneList
+          connectionId={connectionId}
+          clusterIds={groupIds}
+          zones={policy.zones}
+          flows={policy.flows}
+          tagPrefix={policy.policy.tag_prefix}
+          guests={guests}
+          guestsStatus={guestsStatus}
+          membersNote={membersNote}
+          pendingMembers={policy.pending_members}
+          diff={diff}
+          readyAfterHours={edits.readyAfterHours}
+          work={work}
+          uncovered={uncovered.failed ? 'failed' : uncovered.series}
+          onAdd={() => setZoneDialog({ item: null })}
+          onEdit={zone => setZoneDialog({ item: zone })}
+          onDelete={zone => { removal.reset(); setDeleting(zone) }}
+          onAddFlow={zone => flowEditor.create({ dst_zone_id: zone.id })}
+          onOpenDrifts={zone => goToSubTab('drifts', { zoneId: zone.id })}
+          onEditFlow={flowEditor.edit}
+          onDeleteFlow={flowEditor.remove}
+          onSetState={onSetState}
+          onSetEgress={(zone, action) => { edits.clearMemberError(); egressChange.ask(zone, action) }}
+          onAssign={setAssigning}
+          onRemoveMember={(ref, cluster, exclude) => edits.changeMember(ref, exclude ? EXCLUDE_FROM_RULES : '', cluster)}
+          removeBusy={edits.memberBusy}
+        />
+      </RulePositionsContext.Provider>
       <Box ref={rulesRef}>
         <AssignmentRulesSection connectionId={connectionId} policy={policy} reloadPolicy={reloadPolicy} clusterIds={groupIds} />
       </Box>
@@ -185,7 +191,7 @@ export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSu
       <MicrosegConfirmDialog
         open={deleting !== null}
         title={deleting ? t('delete.zoneTitle', { name: deleting.name }) : ''}
-        body={deleting ? zoneDeleteBody(t, deleting.id, policy.exceptions) : ''}
+        body={deleting ? zoneDeleteBody(t, deleting.id, policy.exceptions, policy.assignments) : ''}
         confirmLabel={t('delete.confirm')}
         color='error'
         busy={removal.busy}

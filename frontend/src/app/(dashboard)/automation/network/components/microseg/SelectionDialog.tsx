@@ -12,7 +12,7 @@ import { criteriaValid, emptyCriterion } from './criteriaModel'
 import { DialogErrorLine, FormRow, ONE_LINE_SX, OneLine, useDialogAction } from './dialogParts'
 import { useMicrosegWrite } from './microsegAccess'
 import SelectionGuestPicker from './SelectionGuestPicker'
-import { MAX_SELECTION_GUESTS, MAX_SELECTION_RULES, splitMembers, type GroupGuestLine } from './selectionModel'
+import { MAX_SELECTION_GUESTS, MAX_SELECTION_RULES, legacyConnection, splitMembers, withGuestClusters, type GroupGuestLine } from './selectionModel'
 import TruncatedText from './TruncatedText'
 import { useMembership } from './useMembership'
 import { useMembershipPreview } from './useMembershipPreview'
@@ -74,7 +74,9 @@ export default function SelectionDialog({ open, connectionId, clusterIds, cluste
   const [label, setLabel] = useState(selection?.label ?? '')
   const [color, setColor] = useState(selection?.color || ZONE_COLORS[0])
   const [rules, setRules] = useState<Criterion[][]>(() => (selection ? selection.rules.map(r => r.map(c => ({ ...c }))) : [[emptyCriterion()]]))
-  const [guests, setGuests] = useState<SelectionGuest[]>(() => selection?.guests ?? [])
+  // A guest saved without a cluster is the policy's first connection's, never the tab's.
+  const legacy = legacyConnection(policy)
+  const [guests, setGuests] = useState<SelectionGuest[]>(() => withGuestClusters(selection?.guests ?? [], legacy))
   const membership = useMembership(groupIds)
 
   const nameError = (() => {
@@ -91,10 +93,10 @@ export default function SelectionDialog({ open, connectionId, clusterIds, cluste
   const preview = useMembershipPreview(groupIds, asked, { rules })
   const split = useMemo(() => {
     if (!membership.computed) return null
-    if (rules.length === 0) return splitMembers([], guests, membership, policy.zones, connectionId)
+    if (rules.length === 0) return splitMembers([], guests, membership, policy.zones, legacy)
     if (preview.status !== 'ready' || !preview.preview.computed) return null
-    return splitMembers(preview.preview.matches, guests, membership, policy.zones, connectionId)
-  }, [membership, rules.length, guests, preview, policy.zones, connectionId])
+    return splitMembers(preview.preview.matches, guests, membership, policy.zones, legacy)
+  }, [membership, rules.length, guests, preview, policy.zones, legacy])
 
   const patchRule = (i: number, next: Criterion[]) => setRules(rules.map((r, j) => (j === i ? next : r)))
 
@@ -103,7 +105,10 @@ export default function SelectionDialog({ open, connectionId, clusterIds, cluste
     const ok = await run(async () => {
       try {
         await microsegApi(connectionId).saveSelection({
-          ...(selection ? { id: selection.id } : {}), version: policy.version, name: selection?.name ?? name, label: label.trim(), color, rules, guests,
+          ...(selection ? { id: selection.id } : {}), version: policy.version, name: selection?.name ?? name, label: label.trim(), color, rules,
+          // Each guest names its cluster: the orchestrator reads one sent without as the cluster of the request. One
+          // whose cluster left the policy is on none of its clusters: it is not sent back.
+          guests: guests.filter(g => g.connection_id),
         })
       } catch (e) {
         await reloadPolicy().catch(() => undefined)
@@ -171,7 +176,7 @@ export default function SelectionDialog({ open, connectionId, clusterIds, cluste
           </FormRow>
           <FormRow label={t('dialog.guests')} tip={t('dialog.guestsTip')}>
             <SelectionGuestPicker
-              connectionId={connectionId}
+              connectionId={legacy}
               clusterIds={groupIds}
               clusterName={clusterName}
               value={guests}

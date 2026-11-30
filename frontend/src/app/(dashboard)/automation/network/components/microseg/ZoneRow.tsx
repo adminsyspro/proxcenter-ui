@@ -1,11 +1,12 @@
 'use client'
 
+import { createContext, useContext } from 'react'
 import { Box, Button, Chip, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
 import { StatusIcon } from '@/app/(dashboard)/infrastructure/inventory/components/TreeIcons'
 import type { DiffKind } from '@/lib/microseg/pendingChanges'
-import type { GuestRef, MicrosegFlow, MicrosegZone, ZoneState } from '@/lib/microseg/types'
+import type { GuestRef, MicrosegAssignment, MicrosegFlow, MicrosegZone, ZoneState } from '@/lib/microseg/types'
 
 import DiffChip from './DiffChip'
 import FlowSummary from './FlowSummary'
@@ -100,12 +101,23 @@ export function MemberChangeChip({ member }: { member: ZoneMember }) {
 }
 
 /** The mark of a member an assignment rule placed in its zone (a tagged one carries none). */
-export function MemberOriginChip({ member }: { member: ZoneMember }) {
+/** The number (1 first) of each assignment rule of the draft, by id, in the order the rules are tried. */
+export function rulePositions(assignments: readonly Pick<MicrosegAssignment, 'id' | 'position'>[]): ReadonlyMap<string, number> {
+  return new Map([...assignments].sort((a, b) => a.position - b.position).map((a, i) => [a.id, i + 1]))
+}
+
+/** The rule numbers the origin of a member says (`rulePositions` of the draft): none until a screen provides them. */
+export const RulePositionsContext = createContext<ReadonlyMap<string, number>>(new Map())
+
+/** "By rule 2": the member was placed by an assignment rule, its number in the draft (just "By rule" for a rule it no longer has). */
+export function MemberOriginChip({ member, positions }: { member: ZoneMember; positions?: ReadonlyMap<string, number> }) {
   const t = useTranslations('microsegPilot.policy.zone')
+  const provided = useContext(RulePositionsContext)
   if (!placedByRule(member)) return null
+  const position = (positions ?? provided).get(member.origin ?? '')
   return (
     <Tooltip title={t('memberByRuleHint')}>
-      <Chip size='small' variant='outlined' label={t('memberByRule')} data-testid='member-by-rule' sx={{ flexShrink: 0 }} />
+      <Chip size='small' variant='outlined' label={position ? t('memberByRuleN', { position }) : t('memberByRule')} data-testid='member-by-rule' sx={{ flexShrink: 0 }} />
     </Tooltip>
   )
 }

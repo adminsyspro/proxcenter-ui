@@ -14,7 +14,7 @@ import { ONE_LINE_SX } from './dialogParts'
 import { byGuestName, guestId, type PolicyGuest } from './zoneModel'
 
 type Props = {
-  /** The connection of a pick whose `connection_id` is empty. */
+  /** The connection of a pick whose `connection_id` is empty: the policy's first connection (`legacyConnection`). */
   connectionId: string
   /** The clusters sharing the policy, whose guests are offered. */
   clusterIds: string[]

@@ -55,6 +55,13 @@ describe('groups section', () => {
     expect(within(rows[1]).getByText('1 member')).toBeTruthy()
   })
 
+  it('says the count is that of the last application', async () => {
+    show([group(1)])
+    const rows = await screen.findAllByRole('listitem')
+    await waitFor(() => expect(within(rows[0]).getByText('2 members')).toBeTruthy())
+    expect(within(rows[0]).getByLabelText('Guests of the group placed in an active zone, as last applied')).toBeTruthy()
+  })
+
   it('says so when there is no group', () => {
     show([])
     expect(screen.getByText('No group yet.')).toBeTruthy()

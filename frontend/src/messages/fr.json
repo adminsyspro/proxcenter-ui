@@ -14451,6 +14451,7 @@
         },
         "gatewayTip": "Passerelle {ip}",
         "memberByRule": "Par règle",
+        "memberByRuleN": "Par la règle {position}",
         "memberByRuleHint": "Placée dans cette zone par une règle d'affectation.",
         "memberExcluded": "Exclue des règles",
         "memberExcludedHint": "En attente : la VM sort des règles d'affectation à la prochaine application.",
@@ -14586,6 +14587,7 @@
         "exceptionTitle": "Supprimer cette exception ?",
         "zoneBody": "La zone est retirée du brouillon. Rien ne change sur Proxmox avant l'application.",
         "zoneBodyExceptions": "La zone et {count, plural, one {son exception} other {ses # exceptions}} sont retirées du brouillon. Rien ne change sur Proxmox avant l'application.",
+        "zoneBodyRules": "{count, plural, one {Sa règle d'affectation part} other {Ses # règles d'affectation partent}} avec elle.",
         "flowBody": "Le flux est retiré du brouillon. Rien ne change sur Proxmox avant l'application.",
         "exceptionBody": "L'exception est retirée du brouillon. Rien ne change sur Proxmox avant l'application.",
         "confirm": "Supprimer"
@@ -16398,7 +16400,7 @@
       "add": "Ajouter une règle",
       "empty": "Aucune règle d'affectation pour l'instant.",
       "count": "{count, plural, one {# VM} other {# VM}}",
-      "countHint": "VM que cette règle place dans sa zone",
+      "countHint": "VM que cette règle place dans sa zone, d'après la dernière application",
       "countUnknown": "Les VM sont comptées dès que l'orchestrateur a lu l'inventaire",
       "ruleLabel": "Règle {position}",
       "moveUp": "Monter la règle",
@@ -16434,11 +16436,12 @@
         "loading": "Calcul de l'aperçu...",
         "result": "{matches, plural, one {# VM correspond} other {# VM correspondent}}, {moves, plural, one {# change de zone} other {# changent de zone}}",
         "deferred": "{count, plural, one {# VM ne peut pas encore être jugée (adresse ou OS inconnu)} other {# VM ne peuvent pas encore être jugées (adresse ou OS inconnu)}}",
+        "selfUnknown": "Les adresses de ProxCenter sont inconnues : vérifiez qu'aucune règle ne correspond à la VM de ProxCenter",
         "notComputed": "L'aperçu est disponible dès que l'orchestrateur a lu l'inventaire.",
         "failed": "L'aperçu n'a pas pu être calculé.",
         "incomplete": "Complétez les critères pour voir l'aperçu.",
         "warning": "{count, number} VM entrent dans la zone {zone}, qui est en blocage : leur trafic est filtré dès la prochaine application.",
-        "partial": "{answered} cluster(s) sur {total} ont répondu, les chiffres sont partiels"
+        "partial": "{answered, plural, one {# cluster sur {total} a répondu} other {# clusters sur {total} ont répondu}}, les chiffres sont partiels"
       },
       "editor": {
         "addCriterion": "Ajouter un critère",
@@ -16504,7 +16507,7 @@
       "add": "Ajouter un groupe",
       "empty": "Aucun groupe pour l'instant.",
       "count": "{count, plural, one {# membre} other {# membres}}",
-      "countHint": "VM du groupe placées dans une zone active",
+      "countHint": "VM du groupe placées dans une zone active, d'après la dernière application",
       "countUnknown": "Les membres sont comptés une fois l'inventaire lu par l'orchestrateur",
       "rowLabel": "Groupe {name}",
       "edit": "Modifier le groupe",
@@ -16566,7 +16569,7 @@
         "outsideHint": "Ces VM rejoignent le groupe dès qu'elles sont placées dans une zone en observation ou en blocage.",
         "more": "{count, plural, one {# VM de plus} other {# VM de plus}}",
         "unknown": "{count, plural, one {# VM correspond, son cluster n'est pas encore lu} other {# VM correspondent, leur cluster n'est pas encore lu}}",
-        "partial": "{answered} cluster(s) sur {total} ont répondu, les chiffres sont partiels"
+        "partial": "{answered, plural, one {# cluster sur {total} a répondu} other {# clusters sur {total} ont répondu}}, les chiffres sont partiels"
       }
     }
   },

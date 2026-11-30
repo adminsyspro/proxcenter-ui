@@ -173,7 +173,7 @@ export function ZoneHeaderActions({ zone, edits, onAssign, onDeleted, spread = f
       <MicrosegConfirmDialog
         open={open?.kind === 'delete'}
         title={tp('delete.zoneTitle', { name: zone.name })}
-        body={zoneDeleteBody(tp, zone.id, edits.policy.exceptions)}
+        body={zoneDeleteBody(tp, zone.id, edits.policy.exceptions, edits.policy.assignments)}
         confirmLabel={tp('delete.confirm')}
         color='error'
         busy={removal.busy}

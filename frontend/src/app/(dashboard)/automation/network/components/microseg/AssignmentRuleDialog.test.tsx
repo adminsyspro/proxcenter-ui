@@ -18,6 +18,7 @@ const preview = (matches: number, moves: number, to = 'zw'): MembershipPreview =
   matches: Array.from({ length: matches }, (_, i) => ref(i)),
   moves: Array.from({ length: moves }, (_, i) => ({ ref: ref(i), from_zone_id: '', to_zone_id: to })),
   deferred: [],
+  self_unknown: false,
 })
 
 const previews = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/membership/preview'))
@@ -56,6 +57,20 @@ afterEach(() => {
 })
 
 describe('assignment rule dialog preview', () => {
+  it('warns on one line when ProxCenter own addresses are unknown', async () => {
+    const warning = "ProxCenter's own addresses are unknown: check that no rule matches the ProxCenter VM"
+    answer({ ...preview(1, 1), self_unknown: true })
+    open()
+    typeValue('w')
+    expect(await screen.findByText(warning)).toBeTruthy()
+    cleanup()
+    answer(preview(1, 1))
+    open()
+    typeValue('w')
+    expect(await screen.findByText(/1 guest matches/)).toBeTruthy()
+    expect(screen.queryByText(warning)).toBeNull()
+  })
+
   it('asks no preview while the criteria are incomplete', async () => {
     answer(preview(0, 0))
     open()

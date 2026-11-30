@@ -9,7 +9,7 @@ import { act, within } from '@testing-library/react'
 import { screen, fireEvent, waitFor } from '@/__tests__/setup/renderWithProviders'
 import type { MicrosegRun } from '@/lib/microseg/types'
 
-import { REVISION_HEAD, mock, policy, reply } from './microsegTestKit'
+import { REVISION_HEAD, calls, mock, policy, reply } from './microsegTestKit'
 import { installFreshMocks, run, setup, web } from './policyTestKit'
 
 installFreshMocks()
@@ -48,6 +48,21 @@ describe('feedback while a run writes Proxmox', () => {
     await act(async () => { finish(done()) })
     expect(await screen.findByText('web: 1 done, 0 failed, 0 not run')).toBeTruthy()
     await waitFor(() => expect(screen.queryByText(/being applied/i)).toBeNull())
+  })
+
+  it('reads the placement of the guests again once a run is done', async () => {
+    mock.routes['GET /membership'] = () => reply(200, { computed: true, guests: [] })
+    mock.routes['POST /zones/zw/state'] = () => reply(202, { run_id: 'r1' })
+    let finish: (r: MicrosegRun) => void = () => undefined
+    const pending = new Promise<MicrosegRun>(resolve => { finish = resolve })
+    mock.routes['GET /runs/r1'] = async () => reply(200, await pending)
+    setup({ zones: [web({ state: 'disabled' })] })
+    await chooseState('web', 'Observe')
+    await waitFor(() => expect(calls('GET /membership').length).toBeGreaterThan(0))
+    const before = calls('GET /membership').length
+
+    await act(async () => { finish(done()) })
+    await waitFor(() => expect(calls('GET /membership').length).toBeGreaterThan(before))
   })
 
   it('shows on the zone that its state is being changed, and takes no other state meanwhile', async () => {

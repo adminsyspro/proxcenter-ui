@@ -204,13 +204,15 @@ export function forgetSharedReads() {
 
 /**
  * The draft as the browser reads it: an orchestrator older than the exceptions, the assignment rules or the groups
- * does not send them, which reads as none (lists, empty selection ids on the flows).
+ * does not send them, which reads as none (lists, empty selection ids on the flows). One that does not send the
+ * cluster of the rows saved without one has a single cluster per policy: the one it was read through.
  */
 function withExceptions(policy: MicrosegPolicy): MicrosegPolicy {
   if (!policy) return policy
 
   return {
     ...policy,
+    legacy_connection_id: typeof policy.legacy_connection_id === 'string' ? policy.legacy_connection_id : policy.policy?.connection_id ?? '',
     exceptions: Array.isArray(policy.exceptions) ? policy.exceptions : [],
     assignments: Array.isArray(policy.assignments) ? policy.assignments : [],
     selections: Array.isArray(policy.selections)
@@ -219,6 +221,29 @@ function withExceptions(policy: MicrosegPolicy): MicrosegPolicy {
     flows: Array.isArray(policy.flows)
       ? policy.flows.map(f => ({ ...f, src_selection_id: f.src_selection_id ?? '', dst_selection_id: f.dst_selection_id ?? '' }))
       : policy.flows,
+  }
+}
+
+/**
+ * A revision as the browser reads it: the groups of its snapshot always have their rules and guests, its rules their
+ * criteria (a list the orchestrator wrote as null would break the comparison with the draft). A snapshot without the
+ * groups or the rules (recorded before they existed) is left so: it held none.
+ */
+function withSnapshotLists(revision: MicrosegRevision): MicrosegRevision {
+  const snap = revision?.snapshot
+  if (!snap) return revision
+  const { selections, assignments } = snap
+  if (!Array.isArray(selections) && !Array.isArray(assignments)) return revision
+
+  return {
+    ...revision,
+    snapshot: {
+      ...snap,
+      ...(Array.isArray(selections)
+        ? { selections: selections.map(s => ({ ...s, rules: Array.isArray(s.rules) ? s.rules : [], guests: Array.isArray(s.guests) ? s.guests : [] })) }
+        : {}),
+      ...(Array.isArray(assignments) ? { assignments: assignments.map(a => ({ ...a, match: Array.isArray(a.match) ? a.match : [] })) } : {}),
+    },
   }
 }
 
@@ -297,6 +322,7 @@ export function microsegApi(connId: string) {
         matches: Array.isArray(body?.matches) ? body.matches : [],
         moves: Array.isArray(body?.moves) ? body.moves : [],
         deferred: Array.isArray(body?.deferred) ? body.deferred : [],
+        self_unknown: body?.self_unknown === true,
       }
     },
 
@@ -325,7 +351,7 @@ export function microsegApi(connId: string) {
       call<{ runs: MicrosegRun[]; limit: number; offset: number }>('GET', `runs${query(params)}`),
 
     listRevisions: async (limit?: number) =>
-      (await call<{ revisions: MicrosegRevision[] }>('GET', `revisions${query({ limit })}`)).revisions,
+      (await call<{ revisions: MicrosegRevision[] }>('GET', `revisions${query({ limit })}`)).revisions.map(withSnapshotLists),
     restoreRevision: (revisionId: string, version: number) =>
       call<RunStarted>('POST', `revisions/${id(revisionId)}/restore`, { version }),
 

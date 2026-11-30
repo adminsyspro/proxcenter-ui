@@ -55,6 +55,13 @@ describe('assignment rules section', () => {
     expect(within(rows[1]).getByText('1 guest')).toBeTruthy()
   })
 
+  it('says the count is that of the last application', async () => {
+    show([rule(1)])
+    const rows = await screen.findAllByRole('listitem')
+    await waitFor(() => expect(within(rows[0]).getByText('2 guests')).toBeTruthy())
+    expect(within(rows[0]).getByLabelText('Guests this rule places in its zone, as last applied')).toBeTruthy()
+  })
+
   it('says so when there is no rule', () => {
     show([])
     expect(screen.getByText('No assignment rule yet.')).toBeTruthy()

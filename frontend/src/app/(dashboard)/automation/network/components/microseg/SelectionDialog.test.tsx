@@ -182,3 +182,41 @@ describe('group dialog on a shared policy', () => {
     expect(await screen.findByText('1 of 2 clusters answered, the counts are partial')).toBeTruthy()
   })
 })
+
+describe('group dialog: guests listed without a cluster', () => {
+  const legacyGuest: MicrosegSelection = { ...existing, rules: [], guests: [{ connection_id: '', type: 'qemu', vmid: 100, name: 'vm100' }] }
+  const answerBoth = () => fetchMock.mockImplementation(async (url: string) => {
+    const u = String(url)
+    if (u.endsWith('/c1/membership')) return reply(200, { computed: true, guests: [placed(100, 'zw')] })
+    if (u.endsWith('/c2/membership')) return reply(200, { computed: true, guests: [placed(100, 'zo')] })
+    if (u.includes('/selections')) return reply(200, { version: 4, selection: {} })
+    return reply(404, {})
+  })
+  const openOn = (legacy: string) => renderWithProviders(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, revalidateOnMount: true, errorRetryCount: 0 }}>
+      <MicrosegWriteContext.Provider value>
+        <SelectionDialog open connectionId='c2' clusterIds={['c1', 'c2']} policy={draft({ legacy_connection_id: legacy })} selection={legacyGuest} reloadPolicy={reloadPolicy} onClose={onClose} />
+      </MicrosegWriteContext.Provider>
+    </SWRConfig>,
+  )
+
+  it('reads them as guests of the policy first cluster, not of the cluster the tab is on, and saves them so', async () => {
+    answerBoth()
+    openOn('c1')
+    // VM 100 of c1 sits in the enforced zone web: a member. VM 100 of c2 sits in a disabled zone.
+    const members = await screen.findByTestId('group-members')
+    expect(within(members).getByText('1 member')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls('/selections/s1')).toHaveLength(1))
+    expect(JSON.parse(calls('/selections/s1')[0][1].body).guests).toEqual([{ connection_id: 'c1', type: 'qemu', vmid: 100, name: 'vm100' }])
+  })
+
+  it('never saves them on the tab cluster once their cluster left the policy', async () => {
+    answerBoth()
+    openOn('')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Label' }), { target: { value: 'Win' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls('/selections/s1')).toHaveLength(1))
+    expect(JSON.parse(calls('/selections/s1')[0][1].body).guests).toEqual([])
+  })
+})

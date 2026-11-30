@@ -171,6 +171,7 @@ function membershipPreview() {
     computed: true, matches,
     moves: matches.map(ref => ({ ref, from_zone_id: '', to_zone_id: zoneByName('infra').id })),
     deferred: [],
+    self_unknown: false,
   }
 }
 
@@ -218,6 +219,7 @@ function policy(now: number) {
     last_revision: withoutSnapshot(head),
     version: 7,
     pending_changes: false,
+    legacy_connection_id: PROD,
   }
 }
 

@@ -450,6 +450,30 @@ describe('microsegApi assignment rules and groups', () => {
     expect(policy.flows[0]).toMatchObject({ id: 'f1', src_selection_id: '', dst_selection_id: '' })
   })
 
+  it('reads the cluster of the rows saved without one, the policy cluster when not sent', async () => {
+    const api = microsegApi('c2')
+    fetchMock.mockResolvedValue(reply(200, { policy: { connection_id: 'c2' }, zones: [], flows: [], legacy_connection_id: 'c1' }))
+    expect((await api.getPolicy()).legacy_connection_id).toBe('c1')
+    fetchMock.mockResolvedValue(reply(200, { policy: { connection_id: 'c2' }, zones: [], flows: [], legacy_connection_id: '' }))
+    expect((await api.getPolicy()).legacy_connection_id).toBe('')
+    fetchMock.mockResolvedValue(reply(200, { policy: { connection_id: 'c2' }, zones: [], flows: [] }))
+    expect((await api.getPolicy()).legacy_connection_id).toBe('c2')
+  })
+
+  it('reads the snapshot of a revision with the lists of its rules and groups always set', async () => {
+    fetchMock.mockResolvedValue(reply(200, { revisions: [
+      { id: 'r2', snapshot: { zones: [], flows: [], selections: [{ id: 's1', rules: null, guests: null }], assignments: [{ id: 'a1', match: null }] } },
+      { id: 'r1', snapshot: { zones: [], flows: [] } },
+      { id: 'r0' },
+    ] }))
+    const [withLists, older, bare] = await microsegApi('c1').listRevisions(3)
+
+    expect(withLists.snapshot?.selections).toEqual([{ id: 's1', rules: [], guests: [] }])
+    expect(withLists.snapshot?.assignments).toEqual([{ id: 'a1', match: [] }])
+    expect(older.snapshot).toEqual({ zones: [], flows: [] })
+    expect(bare).toEqual({ id: 'r0' })
+  })
+
   it('reads the membership and fills what an answer leaves out', async () => {
     fetchMock.mockResolvedValue(reply(200, { computed: true, guests: [{ vmid: 1, selections: null }, { vmid: 2, selections: ['s1'] }] }))
     const api = microsegApi('c1')
@@ -464,9 +488,11 @@ describe('microsegApi assignment rules and groups', () => {
     const api = microsegApi('c1')
 
     fetchMock.mockResolvedValue(reply(200, { computed: true, matches: null, moves: [{ ref: { vmid: 1 } }] }))
-    expect(await api.previewMembership({ match: rule, zone_id: 'z1' })).toEqual({ computed: true, matches: [], moves: [{ ref: { vmid: 1 } }], deferred: [] })
+    expect(await api.previewMembership({ match: rule, zone_id: 'z1' })).toEqual({ computed: true, matches: [], moves: [{ ref: { vmid: 1 } }], deferred: [], self_unknown: false })
     expect(lastCall()).toEqual({ url: '/api/v1/firewall/microseg/c1/membership/preview', method: 'POST', body: { match: rule, zone_id: 'z1' } })
     fetchMock.mockResolvedValue(reply(200, null))
-    expect(await api.previewMembership({ rules: [rule] })).toEqual({ computed: false, matches: [], moves: [], deferred: [] })
+    expect(await api.previewMembership({ rules: [rule] })).toEqual({ computed: false, matches: [], moves: [], deferred: [], self_unknown: false })
+    fetchMock.mockResolvedValue(reply(200, { computed: true, matches: [], moves: [], deferred: [], self_unknown: true }))
+    expect((await api.previewMembership({ match: rule })).self_unknown).toBe(true)
   })
 })

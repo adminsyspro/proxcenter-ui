@@ -75,6 +75,7 @@ describe('demo micro-segmentation', () => {
     }
 
     expect(policy.pending_changes).toBe(false)
+    expect(policy.legacy_connection_id).toBe(policy.policy.connection_id)
     expect(policy.pending_members).toEqual([])
     expect(policy.last_revision.version).toBe(policy.version)
     expect(policy.last_revision).not.toHaveProperty('snapshot')
@@ -427,6 +428,7 @@ describe('demo micro-segmentation, outbound', () => {
     expect(preview.body.matches.length).toBeGreaterThan(0)
     expect(Array.isArray(preview.body.moves)).toBe(true)
     expect(Array.isArray(preview.body.deferred)).toBe(true)
+    expect(preview.body.self_unknown).toBe(false)
     for (const [method, path] of [['POST', 'assignments'], ['PUT', 'assignments/a1'], ['DELETE', 'assignments/a1'], ['POST', 'assignments/a1/move'], ['POST', 'selections'], ['PUT', 'selections/s1'], ['DELETE', 'selections/s1']]) {
       expect((await demo(`${BASE}/${path}`, method)).status, `${method} ${path}`).toBe(403)
     }

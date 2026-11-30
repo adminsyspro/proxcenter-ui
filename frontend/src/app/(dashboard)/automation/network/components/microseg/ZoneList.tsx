@@ -29,6 +29,11 @@ import { useMembership } from './useMembership'
 type Props = Pick<ZoneRowProps, 'onEdit' | 'onDelete' | 'onSetState' | 'onSetEgress' | 'onAssign' | 'onRemoveMember' | 'removeBusy' | 'onAddFlow' | 'onEditFlow' | 'onDeleteFlow'>
   & Pick<ZoneCardProps, 'onOpenDrifts' | 'membersNote'> & {
   connectionId: string
+  /**
+   * The clusters sharing the policy, whose membership places the members: read from the start, not once the guest
+   * list has answered (the members would show by their tags first). Default: the clusters of the guests.
+   */
+  clusterIds?: readonly string[]
   zones: MicrosegZone[]
   flows: MicrosegFlow[]
   tagPrefix: string
@@ -97,7 +102,7 @@ export function cardColumns(width: number | undefined): number {
  * (struck through until the next apply), ten per page, "+" right of the title for a new zone. An opened card shows
  * its members and flows full width below its row. The drifts are read once (the engine's last full run, no Proxmox call).
  */
-export default function ZoneList({ connectionId, zones, flows, tagPrefix, guests, guestsStatus, pendingMembers, diff, onAdd, onOpenDrifts, uncovered = 'failed', readyAfterHours, work, membersNote, ...handlers }: Props) {
+export default function ZoneList({ connectionId, clusterIds, zones, flows, tagPrefix, guests, guestsStatus, pendingMembers, diff, onAdd, onOpenDrifts, uncovered = 'failed', readyAfterHours, work, membersNote, ...handlers }: Props) {
   const t = useTranslations('microsegPilot.policy')
   const inSlot = useContext(MicrosegActionsSlot) !== null
   const { canWrite } = useMicrosegWrite()
@@ -114,7 +119,7 @@ export default function ZoneList({ connectionId, zones, flows, tagPrefix, guests
     zoneEgress(zone) === 'observe' && !!outbound && outbound.length < SUGGESTIONS_LIMIT && isEgressReady(zone, pendingOutboundOf(outbound, zone.id), readyAfterHours, now)
 
   const guestClusters = useMemo(() => [...new Set(guests.map(g => g.connectionId))], [guests])
-  const membership = useMembership(guestClusters)
+  const membership = useMembership(clusterIds ?? guestClusters)
   const items: Item[] = useMemo(() => [
     ...zones.map(zone => ({ zone, removed: false, members: zoneMembers(zone, tagPrefix, guests, pendingMembers, zones, membership) })),
     ...(diff?.removedZones ?? []).map(zone => ({ zone, removed: true, members: [] })),

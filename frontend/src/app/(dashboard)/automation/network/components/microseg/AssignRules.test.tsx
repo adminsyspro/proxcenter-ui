@@ -8,7 +8,7 @@ import { within } from '@testing-library/react'
 
 import { screen, fireEvent, waitFor } from '@/__tests__/setup/renderWithProviders'
 
-import { calls, mock, reply } from './microsegTestKit'
+import { GUESTS_ROUTE, REVISION_HEAD, calls, mock, policy, renderTab, reply } from './microsegTestKit'
 import { body, installFreshMocks, setup, vm, web } from './policyTestKit'
 
 installFreshMocks()
@@ -69,5 +69,21 @@ describe('zone details: members placed by a rule', () => {
     fireEvent.click(within(line).getByRole('button', { name: 'Exclude from rules' }))
     await waitFor(() => expect(calls('POST /members')).toHaveLength(1))
     expect(body(calls('POST /members')[0][1] as RequestInit)).toEqual({ version: 3, zone_id: '_none', guests: [{ node: 'pve1', type: 'qemu', vmid: 100 }] })
+  })
+})
+
+describe('zone details: the rule that placed a member', () => {
+  it('says the number of the rule, in the order of the draft', async () => {
+    const rule = (id: string, position: number) => ({ id, policy_id: 'p1', position, zone_id: 'zw', match: [{ field: 'name' as const, op: 'equals' as const, value: id }], comment: '' })
+    mock.routes['GET /membership'] = () => reply(200, { computed: true, guests: [member(100, 'a1'), member(101, 'tag')] })
+    mock.routes[`GET ${GUESTS_ROUTE}`] = () => reply(200, { data: { vms: guests } })
+    mock.routes['GET /policy'] = () => reply(200, policy({ zones: [web()], assignments: [rule('a1', 1), rule('a0', 0)], last_revision: REVISION_HEAD }))
+    window.localStorage.setItem('microseg.subTab', 'policy')
+    renderTab()
+    const card = await screen.findByRole('listitem', { name: 'web' })
+    fireEvent.click(await within(card).findByRole('button', { name: 'Show details of web' }))
+    const details = await screen.findByRole('region', { name: 'Details of web' })
+    const line = await within(details).findByRole('listitem', { name: 'web-100' })
+    expect(await within(line).findByText('By rule 2')).toBeTruthy()
   })
 })

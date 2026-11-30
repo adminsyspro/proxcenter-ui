@@ -1,4 +1,4 @@
-import type { MembershipGuestRef, MicrosegSelection, MicrosegZone, SelectionGuest } from '@/lib/microseg/types'
+import type { MembershipGuestRef, MicrosegPolicy, MicrosegSelection, MicrosegZone, SelectionGuest } from '@/lib/microseg/types'
 import { clusterGuestId } from '@/lib/microseg/pendingChanges'
 
 import type { MembershipView } from './zoneModel'
@@ -26,14 +26,14 @@ const ACTIVE = new Set<string>(['observe', 'enforce'])
  * state is observe or enforce; one that matches (by a rule, or because it was picked) without that goes to `outside`,
  * unless its cluster has no computed membership: it is then `unknown`. Everything is keyed by cluster, type and VMID
  * (`clusterGuestId`): two clusters can share a node name and a VMID. `matches` carry their cluster; `picked` guests
- * with an empty `connection_id` are on `connectionId`.
+ * with an empty `connection_id` are on `legacy`, the policy's first connection (`legacyConnection`).
  */
 export function splitMembers(
   matches: readonly (MembershipGuestRef & { connection_id: string })[],
   picked: readonly SelectionGuest[],
   membership: MembershipView,
   zones: readonly Pick<MicrosegZone, 'id' | 'state'>[],
-  connectionId: string,
+  legacy: string,
 ): MembersSplit {
   const active = new Set(zones.filter(z => ACTIVE.has(z.state)).map(z => z.id))
   const seen = new Set<string>()
@@ -50,9 +50,25 @@ export function splitMembers(
     else out.outside.push(entry)
   }
   for (const ref of matches) place(ref.connection_id, { name: ref.name, vmid: ref.vmid, node: ref.node, type: ref.type })
-  for (const g of picked) place(g.connection_id || connectionId, { name: g.name, vmid: g.vmid, node: '', type: g.type })
+  for (const g of picked) place(g.connection_id || legacy, { name: g.name, vmid: g.vmid, node: '', type: g.type })
   const byName = (a: GroupGuestLine, b: GroupGuestLine) => a.name.localeCompare(b.name) || a.vmid - b.vmid
   return { members: out.members.sort(byName), outside: out.outside.sort(byName), unknown: out.unknown.sort(byName) }
+}
+
+/**
+ * The cluster of a group guest saved without one: the policy's first connection, as the orchestrator reads it; empty
+ * when that cluster left the policy (the guest is then on no cluster of it). Never the cluster the tab is on.
+ */
+export function legacyConnection(policy: Pick<MicrosegPolicy, 'legacy_connection_id' | 'policy'>): string {
+  return typeof policy.legacy_connection_id === 'string' ? policy.legacy_connection_id : policy.policy?.connection_id ?? ''
+}
+
+/**
+ * The guests of a group as a dialog edits them: each with its cluster, `legacy` (`legacyConnection`) for one saved
+ * without; that stays empty when the first connection left the policy, the guest being on none of its clusters.
+ */
+export function withGuestClusters(guests: readonly SelectionGuest[], legacy: string): SelectionGuest[] {
+  return guests.map(g => (g.connection_id ? g : { ...g, connection_id: legacy }))
 }
 
 /** How many guests the orchestrator counts in the group (placed in an active zone), or null while membership is not read. */

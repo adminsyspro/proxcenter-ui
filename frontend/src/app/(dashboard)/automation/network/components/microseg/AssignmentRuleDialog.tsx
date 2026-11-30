@@ -115,6 +115,7 @@ export default function AssignmentRuleDialog({ open, connectionId, policy, assig
                 {preview.preview.deferred.length > 0 && <OneLine text={t('preview.deferred', { count: preview.preview.deferred.length })} />}
               </>
             )}
+            {preview.status === 'ready' && preview.preview.selfUnknown && <OneLine text={t('preview.selfUnknown')} color='warning.main' />}
           </Box>
           {warn && (
             <Alert severity='warning' sx={{ '& .MuiAlert-message': { minWidth: 0, overflow: 'hidden' } }}>

@@ -499,4 +499,15 @@ describe('drift of ProxCenter\'s own VM matching an assignment rule', () => {
     await waitFor(() => expect(scroll).toHaveBeenCalled())
     expect(window.localStorage.getItem('microseg.subTab')).toBe('policy')
   })
+
+  it('scrolls to the Assignment rules section again on a second click', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    setup([SELF])
+    fireEvent.click(within(await row('ProxCenter VM matches an assignment rule: web-1')).getByRole('button', { name: 'Open the assignment rules' }))
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('tab', { name: 'Drifts' }))
+    fireEvent.click(within(await row('ProxCenter VM matches an assignment rule: web-1')).getByRole('button', { name: 'Open the assignment rules' }))
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2))
+  })
 })

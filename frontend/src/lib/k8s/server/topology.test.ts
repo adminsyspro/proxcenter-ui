@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { TimelineEntry } from './timeline'
 import type { SanitizedCredential } from '@/lib/k8s/types'
 
 // ---------------------------------------------------------------------------
@@ -253,31 +254,65 @@ describe('getClusterTopology', () => {
     expect(result.value?.meta.perKind.hpas).toEqual({ listed: 0, capped: false, unreadable: true })
   })
 
-  it('names the Proxmox connection of a volume only to a caller who sees the infrastructure', async () => {
-    const pv = { id: '/pv/pv-1', uid: 'v1', kind: 'pv', name: 'pv-1', groupKey: 'g', healthy: true, storage: { driver: 'csi.proxmox.sinextra.dev', proxmox: { region: 'lab', node: 'pve2', storage: 'local-lvm' } } }
-    const graphWithPv = () => ({ ...defaultWorkloadGraph, resources: [{ ...pv, storage: { ...pv.storage, proxmox: { ...pv.storage.proxmox } } }] })
+  it('counts the warnings of the last hour on the card of their resource', async () => {
     buildKubeClientMock.mockReturnValue({ ok: true, makeApiClient: makeMakeApiClient() })
+    resolveWorkloadGraphMock.mockReturnValue({
+      ...defaultWorkloadGraph,
+      resources: [
+        { id: 'shop/podGroup/web', uid: 'g', kind: 'podGroup', name: 'web', namespace: 'shop', groupKey: 'g', healthy: true },
+        { id: 'shop/svc/web', uid: 's', kind: 'service', name: 'web', namespace: 'shop', groupKey: 'g', healthy: true },
+      ],
+      cardOf: new Map([['pod/shop/web-1', 'shop/podGroup/web']]),
+    })
+    const w = (kind: string, name: string, type = 'Warning'): TimelineEntry => ({ source: 'event', at: '2026-12-01T10:00:00Z', kind, namespace: 'shop', name, type, reason: 'R', message: 'm', count: 3 })
     const { getClusterTopology } = await import('./topology')
-    resolveWorkloadGraphMock.mockReturnValue(graphWithPv())
-    const hidden = await getClusterTopology({ clusterId: 'c1', credentialVersion: 1, cred: fakeCred, tenantId: 't1', namespace: 'default', proxmoxConnectionId: 'conn-1' })
-    expect(hidden.value?.resources[0].storage?.proxmox?.connectionId).toBeUndefined()
-    resolveWorkloadGraphMock.mockReturnValue(graphWithPv())
-    resolveInfraVisibilityMock.mockResolvedValue({ enabled: true, connectionFilter: null })
-    buildVmIdentityMapMock.mockResolvedValue({ ok: false })
-    const seen = await getClusterTopology({ clusterId: 'c1', credentialVersion: 1, cred: fakeCred, tenantId: 't1', namespace: 'default', proxmoxConnectionId: 'conn-1' })
-    expect(seen.value?.resources[0].storage?.proxmox?.connectionId).toBe('conn-1')
+    const r = await getClusterTopology({
+      clusterId: 'c1', credentialVersion: 1, cred: fakeCred, tenantId: 't1', namespace: 'shop',
+      warnings: Promise.resolve([w('pod', 'web-1'), w('pod', 'web-1'), w('service', 'web'), w('pod', 'web-1', 'Normal'), w('pod', 'gone')]),
+    })
+    expect(r.value?.resources.map(x => [x.id, x.warnings])).toEqual([['shop/podGroup/web', 2], ['shop/svc/web', 1]])
   })
 
-  it('names the connection of the Proxmox node a volume sits on, for an imported cluster too', async () => {
-    const input = inputWithNodes({ visibility: 'enabled', matched: true, proxmoxConnectionId: null })
-    buildKubeClientMock.mockReturnValue({ ok: true, makeApiClient: input.__makeApiClient })
-    resolveWorkloadGraphMock.mockReturnValue({ ...defaultWorkloadGraph, resources: [
-      { id: '/pv/a', uid: 'a', kind: 'pv', name: 'a', groupKey: 'g', healthy: true, storage: { driver: 'csi.proxmox.sinextra.dev', proxmox: { region: 'r', node: 'pve1', storage: 'local-lvm' } } },
-      { id: '/pv/b', uid: 'b', kind: 'pv', name: 'b', groupKey: 'g', healthy: true, storage: { driver: 'csi.proxmox.sinextra.dev', proxmox: { region: 'r', node: 'elsewhere', storage: 'local-lvm' } } },
-    ] })
+  it('names the Proxmox storage of a volume only to a caller who sees the infrastructure, and never its connection', async () => {
+    const pv = () => ({ id: '/pv/pv-1', uid: 'v1', kind: 'pv', name: 'pv-1', groupKey: 'g', healthy: true, storage: { driver: 'csi.proxmox.sinextra.dev', proxmox: { region: 'lab', node: 'pve2', storage: 'local-lvm' } } })
+    buildKubeClientMock.mockReturnValue({ ok: true, makeApiClient: makeMakeApiClient() })
     const { getClusterTopology } = await import('./topology')
-    const r = await getClusterTopology({ ...input, namespace: null })
-    expect(r.value?.resources.map(x => x.storage?.proxmox?.connectionId)).toEqual(['conn-1', undefined])
+    resolveWorkloadGraphMock.mockReturnValue({ ...defaultWorkloadGraph, resources: [pv()] })
+    const hidden = await getClusterTopology({ clusterId: 'c1', credentialVersion: 1, cred: fakeCred, tenantId: 't1', namespace: 'default', proxmoxConnectionId: 'conn-1' })
+    expect(hidden.value?.resources[0].storage).toEqual({ driver: 'csi.proxmox.sinextra.dev' })
+    resolveWorkloadGraphMock.mockReturnValue({ ...defaultWorkloadGraph, resources: [pv()] })
+    resolveInfraVisibilityMock.mockResolvedValue({ enabled: true, connectionFilter: new Set(['other']) })
+    buildVmIdentityMapMock.mockResolvedValue({ ok: false })
+    const seen = await getClusterTopology({ clusterId: 'c1', credentialVersion: 1, cred: fakeCred, tenantId: 't1', namespace: 'default', proxmoxConnectionId: 'conn-1' })
+    expect(seen.value?.resources[0].storage?.proxmox).toEqual({ region: 'lab', node: 'pve2', storage: 'local-lvm' })
+  })
+
+  it('puts the warnings of claims, volumes, autoscalers, replica sets and replaced pods on their card, and flags a Secret a mount waits for', async () => {
+    buildKubeClientMock.mockReturnValue({ ok: true, makeApiClient: makeMakeApiClient() })
+    resolveWorkloadGraphMock.mockReturnValue({
+      ...defaultWorkloadGraph,
+      resources: [
+        { id: 'shop/deployment/web', uid: 'd', kind: 'deployment', name: 'web', namespace: 'shop', groupKey: 'g', healthy: true },
+        { id: 'shop/pvc/data', uid: 'c', kind: 'pvc', name: 'data', namespace: 'shop', groupKey: 'g', healthy: true },
+        { id: '/pv/pv-1', uid: 'v', kind: 'pv', name: 'pv-1', groupKey: 'g', healthy: true },
+        { id: 'shop/hpa/web', uid: 'h', kind: 'hpa', name: 'web', namespace: 'shop', groupKey: 'g', healthy: true },
+        { id: 'shop/secret/tls', uid: 's', kind: 'secret', name: 'tls', namespace: 'shop', groupKey: 'g', healthy: true },
+      ],
+      cardOf: new Map([['replicaset/shop/web-7d4b9c', 'shop/deployment/web']]),
+    })
+    const w = (kind: string, name: string, namespace: string | undefined = 'shop', message = 'm'): TimelineEntry => ({ source: 'event', at: '2026-12-01T10:00:00Z', kind, namespace, name, type: 'Warning', reason: 'R', message, count: 1 })
+    const { getClusterTopology } = await import('./topology')
+    const r = await getClusterTopology({
+      clusterId: 'c1', credentialVersion: 1, cred: fakeCred, tenantId: 't1', namespace: 'shop',
+      warnings: [w('persistentvolumeclaim', 'data'), w('persistentvolume', 'pv-1', undefined), w('horizontalpodautoscaler', 'web'),
+        w('replicaset', 'web-7d4b9c'), w('pod', 'web-7d4b9c-x2k8q'), w('pod', 'web-1', 'shop', 'MountVolume.SetUp failed for volume "tls" : secret "tls" not found')],
+    })
+    const by = Object.fromEntries(r.value!.resources.map(x => [x.id, x]))
+    expect(by['shop/pvc/data'].warnings).toBe(1)
+    expect(by['/pv/pv-1'].warnings).toBe(1)
+    expect(by['shop/hpa/web'].warnings).toBe(1)
+    expect(by['shop/deployment/web'].warnings).toBe(2)
+    expect(by['shop/secret/tls']).toMatchObject({ healthy: false, reason: 'NotFound' })
   })
 
   it('namespace=null produces namespaceMode=all and calls all-namespaces list methods', async () => {

@@ -13,6 +13,7 @@ import { buildVmIdentityMap } from './vmIdentity'
 import { correlateNodes } from './topologyCorrelate'
 import type { K8sNodeIdentity, CorrelatedNode } from './topologyCorrelate'
 import { getNodeMapping } from '../repository'
+import type { TimelineEntry } from './timeline'
 import type {
   K8sTopologyData,
   K8sTopologyHost,
@@ -32,6 +33,8 @@ export interface GetClusterTopologyInput {
   tenantId: string
   namespace?: string | null
   proxmoxConnectionId?: string | null
+  /** Events of the last hour (read meanwhile): their warnings are counted on the cards. */
+  warnings?: Promise<TimelineEntry[]> | TimelineEntry[]
 }
 
 // ---------------------------------------------------------------------------
@@ -75,22 +78,82 @@ async function readStorageAndScaling(make: MakeApiClient, ns: string | undefined
   return { pvcs, pvs, hpas }
 }
 
-/**
- * The ProxCenter connection behind each Proxmox volume: the correlated host
- * of that name when only one has it, else the connection the cluster runs on.
- * Called only for a caller who sees the infrastructure.
- */
-function nameVolumeConnections(resources: K8sTopologyData['resources'], hosts: K8sTopologyHost[], fallback: string | null | undefined): void {
-  const byHost = new Map<string, Set<string>>()
-  for (const h of hosts) {
-    if (h.connectionId) byHost.set(h.hostName, (byHost.get(h.hostName) ?? new Set()).add(h.connectionId))
+/** The id a kind takes on the graph, as events name it (a Service is drawn as `svc`, a PersistentVolume has no namespace). */
+const GRAPH_KIND: Record<string, string> = { service: 'svc', horizontalpodautoscaler: 'hpa', persistentvolumeclaim: 'pvc', persistentvolume: 'pv' }
+const MISSING_SECRET = /secret "([^"]+)" not found/
+
+/** The card an event's object is drawn on: itself, the card it is folded into, or for a pod gone since, its workload's. */
+function cardOfEvent(e: { kind: string; namespace?: string; name: string }, cardOf: Map<string, string>, byId: Map<string, unknown>): string | undefined {
+  const kind = GRAPH_KIND[e.kind] ?? e.kind
+  const ns = kind === 'pv' ? '' : e.namespace ?? ''
+  const direct = cardOf.get(`${e.kind}/${ns}/${e.name}`) ?? `${ns}/${kind}/${e.name}`
+  if (cardOf.has(`${e.kind}/${ns}/${e.name}`) || byId.has(direct)) return direct
+  if (e.kind !== 'pod') return undefined
+  // A pod replaced since: <replicaset>-<hash>, <statefulset>-<n>, <job>-<hash>.
+  const prefix = e.name.replace(/-[a-z0-9]{5}$/, '')
+  return cardOf.get(`replicaset/${ns}/${prefix}`) ?? cardOf.get(`job/${ns}/${prefix}`)
+    ?? [`${ns}/statefulset/${e.name.replace(/-\d+$/, '')}`, `${ns}/job/${prefix}`].find(id => byId.has(id))
+}
+
+/** Counts each Warning event on the card of its resource, and flags a Secret a pod waits for. */
+function countWarnings(resources: K8sTopologyData['resources'], cardOf: Map<string, string>, events: TimelineEntry[]): void {
+  const byId = new Map(resources.map(r => [r.id, r]))
+  for (const e of events) {
+    if (e.source !== 'event' || e.type !== 'Warning') continue
+    const id = cardOfEvent(e, cardOf, byId)
+    const r = id ? byId.get(id) : undefined
+    if (r) r.warnings = (r.warnings ?? 0) + 1
+    // A Secret a mount waits for is named only in the FailedMount event.
+    const missing = MISSING_SECRET.exec(e.message)
+    const secret = missing ? byId.get(`${e.namespace ?? ''}/secret/${missing[1]}`) : undefined
+    if (secret) Object.assign(secret, { healthy: false, reason: 'NotFound' })
   }
-  for (const r of resources) {
-    const px = r.storage?.proxmox
-    if (!px) continue
-    const found = byHost.get(px.node)
-    const conn = found?.size === 1 ? [...found][0] : fallback
-    if (conn) px.connectionId = conn
+}
+
+type CorrelationMeta = K8sTopologyData['meta']['correlation']
+
+/**
+ * The Proxmox hosts and the Kubernetes nodes they run, when the caller sees
+ * the infrastructure and the VM scan works; bare nodes otherwise, so the
+ * Nodes view always has them.
+ */
+async function bridgeToProxmox(tenantId: string, clusterId: string, nodeItems: Record<string, unknown>[]): Promise<{
+  visible: boolean; bridgeStatus: BridgeStatus; hosts: K8sTopologyHost[]; k8sNodes: K8sTopologyK8sNode[]; correlationMeta: CorrelationMeta
+}> {
+  const bare = () => nodeItems.map((n: any) => mapK8sNode(n))
+  const idle = (status: BridgeStatus): CorrelationMeta => ({
+    bridgeStatus: status, attempted: 0, matched: 0, byKey: {}, unmapped: 0, ambiguous: 0, skippedOutOfScope: 0, vmScanCapped: false, configFetchFailed: 0,
+  })
+  const visibility = await resolveInfraVisibility(tenantId)
+  if (!visibility.enabled) {
+    return { visible: false, bridgeStatus: 'disabled_no_visibility', hosts: [], k8sNodes: bare(), correlationMeta: idle('disabled_no_visibility') }
+  }
+  const vmResult = await buildVmIdentityMap({ connectionFilter: visibility.connectionFilter })
+  if (!vmResult.ok) {
+    return { visible: true, bridgeStatus: 'scan_failed', hosts: [], k8sNodes: bare(), correlationMeta: idle('scan_failed') }
+  }
+  const mapRows = await getNodeMapping(tenantId, clusterId)
+  const authoritative = new Map(mapRows.map(r => [r.nodeName, { connectionId: r.connectionId, vmid: r.vmid }]))
+  const correlated: CorrelatedNode[] = correlateNodes(nodeIdentitiesOf(nodeItems), vmResult.vms, authoritative)
+  // Aligned with the node list.
+  const k8sNodes = correlated.map((c, idx) => mapK8sNode(nodeItems[idx] as any, {
+    match: c.match,
+    hostId: c.match ? `${c.match.connectionId}/${c.match.host}` : 'unmapped',
+    unmatchedReason: c.unmatchedReason,
+  }))
+  return {
+    visible: true,
+    bridgeStatus: 'enabled',
+    hosts: hostsOf(correlated),
+    k8sNodes: k8sNodes.length ? k8sNodes : bare(),
+    correlationMeta: {
+      bridgeStatus: 'enabled',
+      attempted: correlated.length,
+      ...correlationStats(correlated),
+      skippedOutOfScope: 0,
+      vmScanCapped: vmResult.capped,
+      configFetchFailed: vmResult.configFetchFailed,
+    },
   }
 }
 
@@ -196,6 +259,9 @@ export async function getClusterTopology(
   const namespaceMode: 'single' | 'all' = namespace == null ? 'all' : 'single'
   const ns: string | undefined = namespace ?? undefined
 
+  // Claims, volumes and autoscalers are read alongside; they never fail the topology.
+  const optionalReads = readStorageAndScaling(make, ns)
+
   // Step 1: list all needed kinds concurrently.
   let pods: ListResult
   let services: ListResult
@@ -250,7 +316,7 @@ export async function getClusterTopology(
     return { ok: false, error: code }
   }
 
-  const { pvcs, pvs, hpas } = await readStorageAndScaling(make, ns)
+  const { pvcs, pvs, hpas } = await optionalReads
 
   const cappedKinds: Record<string, boolean> = {
     pods: pods.capped,
@@ -286,8 +352,11 @@ export async function getClusterTopology(
     pvcs: pvcs.items,
     pvs: pvs.items,
     hpas: hpas.items,
+    claimsIncomplete: pvcs.unreadable || pvcs.capped,
     cappedKinds,
   })
+
+  if (input.warnings) countWarnings(graph.resources, graph.cardOf ?? new Map(), await input.warnings)
 
   const truncated = Object.values(cappedKinds).some(Boolean)
 
@@ -308,78 +377,17 @@ export async function getClusterTopology(
     hpas: { listed: hpas.items.length, capped: hpas.capped, ...(hpas.unreadable ? { unreadable: true } : {}) },
   }
 
-  // Step 3: bridge gate.
-  let bridgeStatus: BridgeStatus
-  let hosts: K8sTopologyHost[] = []
-  let k8sNodes: K8sTopologyK8sNode[] = []
-  let correlationMeta = {
-    bridgeStatus: 'disabled_no_visibility' as BridgeStatus,
-    attempted: 0,
-    matched: 0,
-    byKey: {} as Partial<Record<K8sMatchKey, number>>,
-    unmapped: 0,
-    ambiguous: 0,
-    skippedOutOfScope: 0,
-    vmScanCapped: false,
-    configFetchFailed: 0,
-  }
-
-  const visibility = await resolveInfraVisibility(tenantId)
-
-  if (!visibility.enabled) {
-    bridgeStatus = 'disabled_no_visibility'
-    correlationMeta.bridgeStatus = 'disabled_no_visibility'
-  } else {
-    const vmResult = await buildVmIdentityMap({ connectionFilter: visibility.connectionFilter })
-    if (!vmResult.ok) {
-      bridgeStatus = 'scan_failed'
-      correlationMeta.bridgeStatus = 'scan_failed'
-    } else {
-      const nodeIdentities = nodeIdentitiesOf(nodes.items)
-
-      const mapRows = await getNodeMapping(tenantId, clusterId)
-      const authoritative = new Map(mapRows.map(r => [r.nodeName, { connectionId: r.connectionId, vmid: r.vmid }]))
-
-      const correlated: CorrelatedNode[] = correlateNodes(nodeIdentities, vmResult.vms, authoritative)
-
-      hosts = hostsOf(correlated)
-
-      // Build k8sNode entries aligned with the node list.
-      k8sNodes = correlated.map((c, idx) => mapK8sNode(nodes.items[idx], {
-        match: c.match,
-        hostId: c.match ? `${c.match.connectionId}/${c.match.host}` : 'unmapped',
-        unmatchedReason: c.unmatchedReason,
-      }))
-
-      bridgeStatus = 'enabled'
-
-      correlationMeta = {
-        bridgeStatus: 'enabled',
-        attempted: correlated.length,
-        ...correlationStats(correlated),
-        skippedOutOfScope: 0,
-        vmScanCapped: vmResult.capped,
-        configFetchFailed: vmResult.configFetchFailed,
-      }
-    }
-  }
-
-  // Ensure the Nodes view always has data: when there was no Proxmox
-  // correlation (visibility disabled, scan failed, or an external cluster),
-  // emit bare node entries from the raw node list.
-  if (k8sNodes.length === 0) {
-    k8sNodes = (nodes.items ?? []).map((n: any) => mapK8sNode(n))
-  }
+  // Step 3: bridge to Proxmox (hosts and the nodes they run), for a caller who sees the infrastructure.
+  const { visible, bridgeStatus, hosts, k8sNodes, correlationMeta } = await bridgeToProxmox(tenantId, clusterId, nodes.items)
 
   // A cluster is External to Proxmox when it is not linked to a Proxmox
   // connection. This is the authoritative signal (not correlation success).
   const external = !proxmoxConnectionId
 
-  // The storage a volume names is the cluster's own data; the ProxCenter
-  // connection behind it is shown only to a caller who sees the infrastructure:
-  // the connection of the correlated host of that name when there is exactly
-  // one, else the connection the cluster was deployed on.
-  if (visibility.enabled) nameVolumeConnections(graph.resources, hosts, proxmoxConnectionId)
+  // The Proxmox storage and node a volume names are shown only to a caller who sees the infrastructure.
+  if (!visible) {
+    for (const r of graph.resources) if (r.storage?.proxmox) r.storage = { driver: r.storage.driver }
+  }
 
   const data: K8sTopologyData = {
     namespaceMode,

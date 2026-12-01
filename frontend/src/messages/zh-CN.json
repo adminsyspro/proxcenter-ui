@@ -17060,7 +17060,8 @@
       "meta": {
         "truncated": "由于集群规模，部分资源已被截断",
         "capped": "部分资源类型已达上限",
-        "ambiguous": "部分 K8s 节点无法匹配（存在歧义）"
+        "ambiguous": "部分 K8s 节点无法匹配（存在歧义）",
+        "unreadable": "部分类型无法读取（{kinds}）：图中不包含它们。"
       },
       "node": {
         "unmapped": "未映射",
@@ -17078,7 +17079,9 @@
       },
       "card": {
         "ready": "就绪",
-        "proxmoxStorage": "Proxmox 存储"
+        "proxmoxStorage": "Proxmox 存储",
+        "restarts": "重启 {count} 次",
+        "warnings": "过去一小时 {count} 条警告"
       },
       "kindPodGroup": "Pod 组",
       "kindReplicaset": "ReplicaSet",
@@ -17133,8 +17136,10 @@
       "clusterWide": "集群级",
       "allResources": "所有资源",
       "frame": {
-        "unhealthy": "{count} 个异常"
-      }
+        "unhealthy": "{count} 个异常",
+        "degraded": "{count} 个未就绪"
+      },
+      "searchNone": "没有与搜索匹配的内容。"
     },
     "node": {
       "ops": {

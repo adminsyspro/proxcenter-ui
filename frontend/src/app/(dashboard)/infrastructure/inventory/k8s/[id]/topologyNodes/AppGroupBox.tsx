@@ -2,7 +2,7 @@
 import { Handle, Position } from '@xyflow/react'
 import { Box, ButtonBase, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
-import type { GroupSummary } from '@/lib/k8s/topology/view'
+import { ALL_FRAME, CLUSTER_FRAME, type GroupSummary } from '@/lib/k8s/topology/view'
 
 interface AppGroupBoxData {
   label: string
@@ -21,10 +21,17 @@ interface AppGroupBoxData {
 export function AppGroupBox({ data }: { data: AppGroupBoxData }) {
   const t = useTranslations('kubernetes.topology')
   let label = data.label
-  if (data.groupKey === 'cluster') label = t('clusterWide')
-  else if (data.groupKey === 'all') label = t('allResources')
+  if (data.groupKey === CLUSTER_FRAME) label = t('clusterWide')
+  else if (data.groupKey === ALL_FRAME) label = t('allResources')
   else if (data.shared) label = `${data.label} (${t('group.shared')})`
   const unhealthy = data.summary?.unhealthy ?? 0
+  const degraded = data.summary?.degraded ?? 0
+  let dot = 'success.main'
+  if (unhealthy > 0) dot = 'error.main'
+  else if (degraded > 0) dot = 'warning.main'
+  // Read by a screen reader: the name, how many resources, and what is wrong.
+  const spoken = [label, String(data.count ?? 0), unhealthy > 0 ? t('frame.unhealthy', { count: unhealthy }) : '', degraded > 0 ? t('frame.degraded', { count: degraded }) : '']
+    .filter(Boolean).join(', ')
   const counts: Array<[string, number]> = Object.entries(data.summary?.kindCounts ?? {})
   const kinds = counts
     .map(([kind, count]) => (t.has(`apps.kind.${kind}`) ? t(`apps.kind.${kind}`, { count }) : `${count} ${kind}`))
@@ -37,7 +44,7 @@ export function AppGroupBox({ data }: { data: AppGroupBoxData }) {
       )}
       <Box component="i" className={data.icon ?? 'ri-apps-line'} sx={{ fontSize: 14, color: 'text.secondary' }} />
       <Typography variant="body2" fontWeight={600} noWrap sx={{ minWidth: 0 }}>{label}</Typography>
-      <Box sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: unhealthy > 0 ? 'error.main' : 'success.main' }} />
+      <Box sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: dot }} />
       {typeof data.count === 'number' && (
         <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto', flexShrink: 0 }}>{data.count}</Typography>
       )}
@@ -60,7 +67,7 @@ export function AppGroupBox({ data }: { data: AppGroupBoxData }) {
       {data.onToggle ? (
         <ButtonBase
           className="nodrag"
-          aria-label={label}
+          aria-label={spoken}
           aria-expanded={!data.collapsed}
           onClick={e => { e.stopPropagation(); data.onToggle!(data.groupKey) }}
           sx={{
@@ -81,6 +88,9 @@ export function AppGroupBox({ data }: { data: AppGroupBoxData }) {
           </Typography>
           {unhealthy > 0 && (
             <Typography variant="caption" sx={{ display: 'block', color: 'error.main' }}>{t('frame.unhealthy', { count: unhealthy })}</Typography>
+          )}
+          {degraded > 0 && (
+            <Typography variant="caption" sx={{ display: 'block', color: 'warning.main' }}>{t('frame.degraded', { count: degraded })}</Typography>
           )}
         </Box>
       )}

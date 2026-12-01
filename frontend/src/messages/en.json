@@ -17073,7 +17073,8 @@
       "meta": {
         "truncated": "Some resources were truncated due to cluster size",
         "capped": "Some resource kinds are capped",
-        "ambiguous": "Some K8s nodes could not be matched (ambiguous)"
+        "ambiguous": "Some K8s nodes could not be matched (ambiguous)",
+        "unreadable": "Some kinds could not be read ({kinds}): the graph goes on without them."
       },
       "node": {
         "unmapped": "unmapped",
@@ -17091,7 +17092,9 @@
       },
       "card": {
         "ready": "ready",
-        "proxmoxStorage": "Proxmox storage"
+        "proxmoxStorage": "Proxmox storage",
+        "restarts": "{count, plural, one {# restart} other {# restarts}}",
+        "warnings": "{count, plural, one {# warning in the last hour} other {# warnings in the last hour}}"
       },
       "kindPodGroup": "Pod Group",
       "kindReplicaset": "ReplicaSet",
@@ -17146,8 +17149,10 @@
       "clusterWide": "Cluster-wide",
       "allResources": "All resources",
       "frame": {
-        "unhealthy": "{count} in trouble"
-      }
+        "unhealthy": "{count} in trouble",
+        "degraded": "{count} not ready"
+      },
+      "searchNone": "Nothing matches the search."
     },
     "node": {
       "ops": {

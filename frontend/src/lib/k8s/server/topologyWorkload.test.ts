@@ -1070,3 +1070,56 @@ describe('4.3 secrets, claims and autoscalers', () => {
   })
 })
 
+describe('4.5 pod group health and restarts', () => {
+  const withStatus = (uid: string, status: Record<string, unknown>) => ({ ...makePodWithOwner(uid, 'rs-uid-1', 'ReplicaSet'), status })
+  const input = (pods: unknown[]) => baseInput({ deployments: [deployment()], replicasets: [replicaSet()], pods: pods as never })
+
+  it('fails a pod group whose pod cannot start its container, and sums the restarts', () => {
+    const graph = resolveWorkloadGraph(input([
+      withStatus('p1', { phase: 'Pending', containerStatuses: [{ ready: false, restartCount: 0, state: { waiting: { reason: 'CreateContainerConfigError', message: 'secret "x" not found' } } }] }),
+      withStatus('p2', { phase: 'Running', containerStatuses: [{ ready: true, restartCount: 4, state: { running: {} } }, { ready: true, restartCount: 3, state: { running: {} } }] }),
+    ]))
+    const pg = graph.resources.find(r => r.kind === 'podGroup')!
+    expect(pg).toMatchObject({ healthy: false, reason: 'CreateContainerConfigError', restarts: 7, podCount: 2, healthyCount: 1 })
+  })
+
+  it('shows a pod group still starting as degraded, not failed', () => {
+    const graph = resolveWorkloadGraph(input([withStatus('p1', { phase: 'Pending', containerStatuses: [{ ready: false, restartCount: 0, state: { waiting: { reason: 'ContainerCreating' } } }] })]))
+    expect(graph.resources.find(r => r.kind === 'podGroup')).toMatchObject({ healthy: true, reason: 'ContainerCreating' })
+  })
+
+  it('names the card each pod is drawn on', () => {
+    const graph = resolveWorkloadGraph(input([withStatus('p1', { phase: 'Running', containerStatuses: [{ ready: true, state: {} }] })]))
+    expect(graph.cardOf.get('pod/default/pod-p1')).toBe('default/podGroup/web')
+    expect(graph.cardOf.get('replicaset/default/web-rs-1')).toBe('default/deployment/web')
+  })
+})
+
+describe('4.6 init containers and pods running but not ready', () => {
+  const withStatus = (uid: string, status: Record<string, unknown>) => ({ ...makePodWithOwner(uid, 'rs-uid-1', 'ReplicaSet'), status })
+  const input = (pods: unknown[]) => baseInput({ deployments: [deployment()], replicasets: [replicaSet()], pods: pods as never })
+
+  it('fails a pod whose init container crash-loops, and counts its restarts', () => {
+    const graph = resolveWorkloadGraph(input([withStatus('p1', {
+      phase: 'Pending',
+      initContainerStatuses: [{ ready: false, restartCount: 5, state: { waiting: { reason: 'CrashLoopBackOff' } } }],
+      containerStatuses: [{ ready: false, restartCount: 0, state: { waiting: { reason: 'PodInitializing' } } }],
+    })]))
+    expect(graph.resources.find(r => r.kind === 'podGroup')).toMatchObject({ healthy: false, reason: 'CrashLoopBackOff', restarts: 5 })
+  })
+
+  it('shows a pod running but not ready as degraded, bare or in a group', () => {
+    const notReady = { phase: 'Running', containerStatuses: [{ ready: false, restartCount: 0, state: { running: {} } }] }
+    expect(resolveWorkloadGraph(input([withStatus('p1', notReady)])).resources.find(r => r.kind === 'podGroup')).toMatchObject({ healthy: true, reason: 'NotReady' })
+    const bare = pod({ metadata: { name: 'bare', namespace: 'default', uid: 'b1', ownerReferences: [] }, status: notReady })
+    expect(resolveWorkloadGraph(baseInput({ pods: [bare] as never })).resources.find(r => r.kind === 'pod')).toMatchObject({ healthy: true, reason: 'NotReady' })
+  })
+
+  it('reads the claims of a StatefulSet from its pods, its volumeClaimTemplates naming them', () => {
+    const sts = { metadata: { name: 'db', namespace: 'default', uid: 'sts-1', labels: { app: 'db' } }, spec: { selector: { matchLabels: { app: 'db' } }, template: { spec: { containers: [{ name: 'db' }] } } } }
+    const p = pod({ metadata: { name: 'db-0', namespace: 'default', uid: 'p0', ownerReferences: [{ kind: 'StatefulSet', uid: 'sts-1', controller: true, name: 'db' }] }, spec: { containers: [{ name: 'db' }], volumes: [{ name: 'data', persistentVolumeClaim: { claimName: 'data-db-0' } }] } })
+    const graph = resolveWorkloadGraph(baseInput({ statefulsets: [sts] as never, pods: [p] as never, pvcs: [{ metadata: { uid: 'c', namespace: 'default', name: 'data-db-0' }, spec: { storageClassName: 'proxmox' }, status: { phase: 'Bound' } }] }))
+    expect(graph.edges).toContainEqual({ source: 'default/statefulset/db', target: 'default/pvc/data-db-0', rel: 'mounts' })
+  })
+})
+

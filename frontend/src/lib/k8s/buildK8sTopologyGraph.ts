@@ -68,6 +68,8 @@ function leafNode(res: Resource, groupId: string): Node {
       active: res.active,
       nodePlacement: res.nodePlacement,
       storage: res.storage,
+      restarts: res.restarts,
+      warnings: res.warnings,
       namespace: res.namespace,
       uid: res.uid,
     },
@@ -207,7 +209,7 @@ function graphEdges(data: K8sTopologyData, withPlacement: boolean): Edge[] {
   const ids = new Set(data.resources.map((r) => r.id))
   const edges: Edge[] = data.edges
     .filter((e) => ids.has(e.source) && ids.has(e.target))
-    .map((e) => ({ id: `e-${e.source}-${e.target}`, source: e.source, target: e.target, type: 'smoothstep', animated: true, data: { rel: e.rel, crossGroup: e.crossGroup ?? false } }))
+    .map((e) => ({ id: `e-${e.source}-${e.target}`, source: e.source, target: e.target, type: 'smoothstep', data: { rel: e.rel, crossGroup: e.crossGroup ?? false } }))
   if (!withPlacement) return edges
   const k8sNodeByName = new Map(data.infra.k8sNodes.map((n) => [n.name, n]))
   for (const res of data.resources) {

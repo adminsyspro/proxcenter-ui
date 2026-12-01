@@ -6,6 +6,8 @@ const topologyMock = vi.fn()
 
 vi.mock('@/lib/k8s/requireK8sViewCluster', () => ({ requireK8sViewCluster: (...a: any[]) => gateMock(...a) }))
 vi.mock('@/lib/k8s/server/topology', () => ({ getClusterTopology: (...a: any[]) => topologyMock(...a) }))
+const storedMock = vi.fn()
+vi.mock('@/lib/k8s/storedEvents', () => ({ fetchStoredEvents: (...a: any[]) => storedMock(...a) }))
 
 const okGate = {
   ok: true,
@@ -93,4 +95,19 @@ describe('GET topology route', () => {
       cred: okGate.credential,
     }))
   })
+
+  it('gives the topology the stored events of the last hour of its namespace', async () => {
+    storedMock.mockResolvedValue({ ok: true, entries: [{ source: 'event', type: 'Warning' }], truncated: false })
+    topologyMock.mockResolvedValue({ ok: true, value: {} })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'))
+    try {
+      await callRoute((await import('./route')).GET, { params: { id: 'c1' }, searchParams: { namespace: 'shop' } })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(storedMock).toHaveBeenCalledWith('c1', '2026-12-01T11:00:00.000Z', '2026-12-01T12:00:00.000Z', 'shop')
+    expect(await topologyMock.mock.calls.at(-1)![0].warnings).toEqual([{ source: 'event', type: 'Warning' }])
+  })
 })
+

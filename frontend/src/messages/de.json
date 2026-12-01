@@ -16644,7 +16644,8 @@
       "meta": {
         "truncated": "Einige Ressourcen wurden aufgrund der Clustergröße abgeschnitten",
         "capped": "Einige Ressourcentypen sind begrenzt",
-        "ambiguous": "Einige K8s-Knoten konnten nicht zugeordnet werden (mehrdeutig)"
+        "ambiguous": "Einige K8s-Knoten konnten nicht zugeordnet werden (mehrdeutig)",
+        "unreadable": "Einige Typen konnten nicht gelesen werden ({kinds}): der Graph wird ohne sie angezeigt."
       },
       "node": {
         "unmapped": "nicht zugeordnet",
@@ -16662,7 +16663,9 @@
       },
       "card": {
         "ready": "bereit",
-        "proxmoxStorage": "Proxmox-Speicher"
+        "proxmoxStorage": "Proxmox-Speicher",
+        "restarts": "{count, plural, one {# Neustart} other {# Neustarts}}",
+        "warnings": "{count, plural, one {# Warnung in der letzten Stunde} other {# Warnungen in der letzten Stunde}}"
       },
       "kindPodGroup": "Pod-Gruppe",
       "kindReplicaset": "ReplicaSet",
@@ -16717,8 +16720,10 @@
       "clusterWide": "Clusterweit",
       "allResources": "Alle Ressourcen",
       "frame": {
-        "unhealthy": "{count} mit Problemen"
-      }
+        "unhealthy": "{count} mit Problemen",
+        "degraded": "{count} nicht bereit"
+      },
+      "searchNone": "Nichts entspricht der Suche."
     },
     "node": {
       "ops": {

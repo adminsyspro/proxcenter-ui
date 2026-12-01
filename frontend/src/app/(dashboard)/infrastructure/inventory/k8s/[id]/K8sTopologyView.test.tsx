@@ -23,7 +23,7 @@ const DTO: K8sTopologyData = {
   resources: [
     ...['a', 'b', 'c', 'd'].map(ns => res(ns, 'deployment', `${ns}-app`)),
     res('shop', 'deployment', 'web'),
-    res('shop', 'podGroup', 'web', { podCount: 1, healthyCount: 0 }),
+    res('shop', 'podGroup', 'web', { podCount: 1, healthyCount: 0, healthy: false, reason: 'CrashLoopBackOff' }),
     res('shop', 'pvc', 'web-data', { groupKey: 'shop/web' }),
   ],
   edges: [
@@ -50,7 +50,7 @@ function open() {
 
 // React Flow keeps its nodes hidden until it measures them, which jsdom never does,
 // and a hidden element has no accessible name: frames are found by their label.
-const frame = (name: string) => screen.findByLabelText(name, { selector: 'button' })
+const frame = (name: string) => screen.findByLabelText(new RegExp(`^${name},`), { selector: 'button' })
 
 describe('K8sTopologyView', () => {
   it('draws the cluster framed by namespace, the healthy namespaces folded', async () => {
@@ -101,4 +101,25 @@ describe('K8sTopologyView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nodes' }))
     expect(await screen.findByText('n1')).toBeInTheDocument()
   })
+
+  it('keeps the frames unfolded and the kinds unticked when the cluster is read again', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(DTO), { status: 200 })))
+    const { rerender } = renderWithProviders(<K8sTopologyView clusterId="c1" namespace="all" refreshTick={0} />)
+    fireEvent.click(await frame('a'))
+    await screen.findByText('a-app')
+    fireEvent.click(within(screen.getByRole('group', { name: 'Kinds' })).getByRole('checkbox', { name: /PersistentVolumeClaims/ }))
+    rerender(<K8sTopologyView clusterId="c1" namespace="all" refreshTick={1} />)
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('a-app')).toBeInTheDocument()
+    expect(screen.queryByText('web-data')).toBeNull()
+  })
+
+  it('says when the search finds nothing, and which kinds could not be read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...DTO, meta: { ...DTO.meta, perKind: { hpas: { listed: 0, capped: false, unreadable: true } } } }), { status: 200 })))
+    renderWithProviders(<K8sTopologyView clusterId="c1" namespace="all" refreshTick={0} />)
+    expect(await screen.findByText(/could not be read/)).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search the topology' }), { target: { value: 'nothing-here' } })
+    expect(await screen.findByText('Nothing matches the search.')).toBeInTheDocument()
+  })
 })
+

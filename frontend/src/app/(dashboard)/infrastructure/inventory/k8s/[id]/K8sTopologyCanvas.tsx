@@ -50,12 +50,15 @@ interface K8sTopologyCanvasProps {
   highlight?: Set<string> | null
   /** The view is framed again when this changes (data, grouping, mode), not on each fold. */
   fitKey?: string
+  /** Edges (`source->target`) on the way in to a failing pod: drawn in the error colour. */
+  troubleEdges?: Set<string>
 }
 
 const DIMMED = 0.2
 /** The lowest zoom the view opens at: below it, the cards cannot be read. */
 const READABLE_ZOOM = 0.8
 const FRAME_MARGIN = 16
+const WIDTH_STEP = 80
 
 /** The box of top-level nodes from the sizes the layout gave them (they may not be measured yet). */
 export function laidOutBounds(nodes: Node[]): { x: number; y: number; width: number; height: number } {
@@ -73,26 +76,54 @@ export function laidOutBounds(nodes: Node[]): { x: number; y: number; width: num
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
 }
 
-function CanvasInner({ data, onDetailRef, buildOptions, highlight, fitKey }: K8sTopologyCanvasProps) {
-  const { fitView, getNodes, setViewport } = useReactFlow()
+function CanvasInner({ data, onDetailRef, buildOptions, highlight, fitKey, troubleEdges }: K8sTopologyCanvasProps) {
+  const { fitView, getNodes, setViewport, getViewport } = useReactFlow()
   const theme = useTheme()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   // Rows of frames as wide as the visible canvas at a readable zoom.
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
+  const [measured, setMeasured] = useState(false)
   useEffect(() => {
     const el = box.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)))
+    if (!el) return
+    // Measured at once on mount, so the graph is laid out a single time at its real width.
+    setWidth(Math.round(el.clientWidth / WIDTH_STEP) * WIDTH_STEP)
+    setMeasured(true)
+    if (typeof ResizeObserver === 'undefined') return
+    // Rounded: a resize of a few pixels does not lay the whole graph out again.
+    const ro = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width / WIDTH_STEP) * WIDTH_STEP))
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
 
+  // A frame unfolded or folded by a click on its header: the view follows it once it is laid out again.
+  const followFrame = useRef<string | null>(null)
+  const options = useMemo(() => (buildOptions?.onToggleGroup
+    ? { ...buildOptions, onToggleGroup: (key: string) => { followFrame.current = `appGroup-${key}`; buildOptions.onToggleGroup!(key) } }
+    : buildOptions), [buildOptions])
+
+  // Laid out once the canvas is measured (no layout at a guessed width first).
   const { nodes: baseNodes, edges: baseEdges } = useMemo(
-    () => buildK8sTopologyGraph(data, { ...buildOptions, ...(width > 0 ? { maxRowWidth: Math.max(600, width / READABLE_ZOOM - 80) } : {}) }),
-    [data, buildOptions, width],
+    () => (measured
+      ? buildK8sTopologyGraph(data, { ...options, ...(width > 0 ? { maxRowWidth: Math.max(600, width / READABLE_ZOOM - 80) } : {}) })
+      : { nodes: [], edges: [] }),
+    [data, options, width, measured],
   )
+
+  useEffect(() => {
+    const id = followFrame.current
+    if (!id) return
+    followFrame.current = null
+    const frame = baseNodes.find(n => n.id === id)
+    if (!frame) return
+    const t = setTimeout(() => {
+      const zoom = Math.max(getViewport().zoom, READABLE_ZOOM)
+      setViewport({ x: FRAME_MARGIN - frame.position.x * zoom, y: FRAME_MARGIN - frame.position.y * zoom, zoom }, { duration: 300 })
+    }, 60)
+    return () => clearTimeout(t)
+  }, [baseNodes, getViewport, setViewport])
 
   // A search dims what it did not find; frames stay as they are.
   const nodes: Node[] = useMemo(() => {
@@ -111,13 +142,16 @@ function CanvasInner({ data, onDetailRef, buildOptions, highlight, fitKey }: K8s
           const revealed = !!selectedId && (e.source === selectedId || e.target === selectedId)
           return { ...e, hidden: !revealed }
         }
-        if (!hoveredId) return e
+        const trouble = troubleEdges?.has(`${e.source}->${e.target}`)
+          ? { ...e, animated: true, style: { ...e.style, stroke: theme.palette.error.main, strokeWidth: 2 } }
+          : e
+        if (!hoveredId) return trouble
         const linked = e.source === hoveredId || e.target === hoveredId
         return linked
-          ? { ...e, style: { ...e.style, stroke: theme.palette.primary.main, strokeWidth: 2 } }
-          : { ...e, style: { ...e.style, opacity: DIMMED } }
+          ? { ...e, animated: true, style: { ...e.style, stroke: theme.palette.primary.main, strokeWidth: 2 } }
+          : { ...trouble, style: { ...trouble.style, opacity: DIMMED } }
       }),
-    [baseEdges, selectedId, hoveredId, theme.palette.primary.main],
+    [baseEdges, selectedId, hoveredId, troubleEdges, theme.palette.primary.main, theme.palette.error.main],
   )
 
   // Framed again on a new data set, grouping or mode only: folding a frame keeps the view.

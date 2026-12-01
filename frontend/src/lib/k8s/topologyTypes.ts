@@ -33,7 +33,7 @@ export type K8sEdgeRel = 'owns' | 'selects' | 'routes' | 'configures' | 'mounts'
 /** Where a persistent volume lives; `proxmox` when the Proxmox CSI driver names the storage. */
 export interface K8sVolumeStorage {
   driver: string
-  proxmox?: { region: string; node: string; storage: string; connectionId?: string }
+  proxmox?: { region: string; node: string; storage: string }
 }
 
 export interface K8sTopologyGroup {
@@ -65,6 +65,10 @@ export interface K8sTopologyResource {
   nodePlacement?: string[]
   /** Persistent volumes only. */
   storage?: K8sVolumeStorage
+  /** Container restarts of the pods drawn on this card. */
+  restarts?: number
+  /** Warning events about this resource (or its pods) over the last hour. */
+  warnings?: number
 }
 
 export interface K8sTopologyEdge {

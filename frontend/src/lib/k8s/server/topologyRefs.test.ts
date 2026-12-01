@@ -53,7 +53,7 @@ describe('topology references', () => {
     expect(byId['shop/secret/api-env']).toMatchObject({ kind: 'secret', healthy: false, reason: 'NotFound', groupKey: 'shop/web' })
     expect(byId['shop/secret/db-creds']).toMatchObject({ kind: 'secret', healthy: true })
     expect(byId['shop/pvc/data']).toMatchObject({ kind: 'pvc', healthy: true, subline: '1Gi · proxmox' })
-    expect(byId['/pv/pv-1']).toMatchObject({ kind: 'pv', healthy: true, groupKey: 'shop/web', storage: { driver: 'csi.proxmox.sinextra.dev', proxmox: { region: 'lab', node: 'pve2', storage: 'local-lvm' } }, subline: 'local-lvm @ pve2' })
+    expect(byId['/pv/pv-1']).toMatchObject({ kind: 'pv', healthy: true, groupKey: 'shop/web', storage: { driver: 'csi.proxmox.sinextra.dev', proxmox: { region: 'lab', node: 'pve2', storage: 'local-lvm' } }, subline: '1Gi' })
     expect(byId['shop/hpa/web']).toMatchObject({ kind: 'hpa', healthy: true, subline: '1–3 · 2' })
     expect(edges).toEqual(expect.arrayContaining([
       { source: 'shop/secret/api-env', target: 'shop/deployment/web', rel: 'configures' },
@@ -114,6 +114,30 @@ describe('topology references', () => {
     })
     expect(resources.filter(r => r.kind !== 'deployment').map(r => [r.kind, r.groupKey])).toEqual([['secret', 'shop/web'], ['pvc', 'shop/web']])
     expect(edges.every(e => !e.source.includes('replicaset') && !e.target.includes('replicaset'))).toBe(true)
+  })
+
+  it('reads the Secrets of CSI, storage plugin volumes too', () => {
+    const names = collectSecretNames({ volumes: [
+      { csi: { driver: 'd', nodePublishSecretRef: { name: 'csi-s' } } },
+      { cephfs: { secretRef: { name: 'ceph-s' } } }, { rbd: { secretRef: { name: 'rbd-s' } } }, { iscsi: { secretRef: { name: 'iscsi-s' } } },
+      { azureFile: { secretName: 'az-s' } }, { flexVolume: { secretRef: { name: 'flex-s' } } },
+    ] })
+    expect([...names].sort()).toEqual(['az-s', 'ceph-s', 'csi-s', 'flex-s', 'iscsi-s', 'rbd-s'])
+  })
+
+  it('draws a claim it could not read as unknown, not missing', () => {
+    const resources: K8sTopologyResource[] = [workload()]
+    const edges: K8sTopologyEdge[] = []
+    linkPodSpecRefs({ workloads: [{ id: 'shop/deployment/web', kind: 'deployment', name: 'web', namespace: 'shop', podSpec: { volumes: [{ persistentVolumeClaim: { claimName: 'data' } }] } }], pods: [], pvcs: [], pvs: [], hpas: [], resources, edges, claimsIncomplete: true })
+    expect(resources.find(r => r.kind === 'pvc')).toMatchObject({ healthy: true, incomplete: true })
+    expect(resources.find(r => r.kind === 'pvc')!.reason).toBeUndefined()
+  })
+
+  it('takes the claims of the pods as well as of the template', () => {
+    const resources: K8sTopologyResource[] = [workload()]
+    const edges: K8sTopologyEdge[] = []
+    linkPodSpecRefs({ workloads: [{ id: 'shop/deployment/web', kind: 'deployment', name: 'web', namespace: 'shop', podSpec: { containers: [] }, podSpecs: [{ volumes: [{ persistentVolumeClaim: { claimName: 'data-web-0' } }] }] }], pods: [], pvcs: [], pvs: [], hpas: [], resources, edges })
+    expect(resources.map(r => r.id)).toContain('shop/pvc/data-web-0')
   })
 })
 

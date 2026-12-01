@@ -33,6 +33,8 @@ export interface WorkloadInput {
   pvcs?: Record<string, unknown>[]
   pvs?: Record<string, unknown>[]
   hpas?: Record<string, unknown>[]
+  /** The claims could not all be read: one not found is drawn as unknown. */
+  claimsIncomplete?: boolean
   /** Per-kind capped flags passed by the orchestrator. Key = lowercase kind name. */
   cappedKinds: Record<string, boolean>
 }
@@ -41,6 +43,8 @@ export interface WorkloadGraph {
   groups: K8sTopologyGroup[]
   resources: K8sTopologyResource[]
   edges: K8sTopologyEdge[]
+  /** The card a pod, a folded ReplicaSet or a hidden Job is drawn on (`kind/namespace/name` → resource id), for their events. */
+  cardOf: Map<string, string>
 }
 
 // ---------------------------------------------------------------------------
@@ -217,12 +221,87 @@ function collectSyntheticRs(
 // Pod health
 // ---------------------------------------------------------------------------
 
-const FAILING_REASONS = new Set(['CrashLoopBackOff', 'ImagePullBackOff', 'Error', 'OOMKilled', 'Failed'])
+const FAILING_REASONS = new Set([
+  'CrashLoopBackOff', 'ImagePullBackOff', 'ErrImagePull', 'InvalidImageName', 'Error', 'OOMKilled', 'Failed',
+  'CreateContainerConfigError', 'CreateContainerError', 'RunContainerError', 'ContainerCannotRun',
+])
+
+/** The statuses of a pod's init containers, then of its containers. */
+function allStatuses(pod: Record<string, unknown>): Array<Record<string, unknown>> {
+  const status = (pod.status as Record<string, unknown>) ?? {}
+  return [...((status.initContainerStatuses as Array<Record<string, unknown>>) ?? []), ...((status.containerStatuses as Array<Record<string, unknown>>) ?? [])]
+}
+
+/** Why a pod that has not failed is not ready yet (ContainerCreating, PodInitializing, Unschedulable, NotReady…). */
+function podPendingReason(pod: Record<string, unknown>): string | null {
+  const status = (pod.status as Record<string, unknown>) ?? {}
+  for (const cs of allStatuses(pod)) {
+    const waiting = (cs.state as Record<string, unknown> | undefined)?.waiting as Record<string, unknown> | undefined
+    if (waiting?.reason) return waiting.reason as string
+  }
+  const unscheduled = ((status.conditions as Array<Record<string, unknown>>) ?? []).find(c => c.type === 'PodScheduled' && c.status === 'False')
+  if (unscheduled) return (unscheduled.reason as string) ?? 'Unschedulable'
+  if (status.phase === 'Pending') return 'Pending'
+  return status.phase === 'Running' && !isPodHealthyLongRunning(pod) ? 'NotReady' : null
+}
+
+interface PodGroupTally {
+  healthyCount: number
+  completedCount: number
+  failedCount: number
+  activeCount: number
+  /** The first failure among the pods: it fails the card. */
+  worstReason: string | null
+  /** The failure, else why a pod is not ready yet (degraded); Jobs only fail. */
+  reason: string | null
+  restarts: number
+  nodePlacement: string[]
+}
+
+/** How the pods of a workload stand: ready, done, failed or running, and why not. */
+function tallyPodGroup(pods: Array<Record<string, unknown>>, isJobKind: boolean): PodGroupTally {
+  const t: PodGroupTally = { healthyCount: 0, completedCount: 0, failedCount: 0, activeCount: 0, worstReason: null, reason: null, restarts: 0, nodePlacement: [] }
+  let pendingReason: string | null = null
+  for (const pod of pods) {
+    t.restarts += podRestarts(pod)
+    const nodeName = spec(pod).nodeName as string
+    if (nodeName && !t.nodePlacement.includes(nodeName)) t.nodePlacement.push(nodeName)
+    if (isJobKind) {
+      const phase = (pod.status as Record<string, unknown> | undefined)?.phase
+      if (phase === 'Succeeded') {
+        t.healthyCount++
+        t.completedCount++
+      } else if (phase === 'Failed') {
+        t.failedCount++
+      } else {
+        t.activeCount++
+      }
+      continue
+    }
+    if (isPodHealthyLongRunning(pod)) t.healthyCount++
+    else pendingReason ??= podPendingReason(pod)
+    t.worstReason ??= podWorstReason(pod)
+  }
+  t.reason = t.worstReason ?? (isJobKind ? null : pendingReason)
+  return t
+}
+
+/** A folded ReplicaSet's events go to its Deployment, a hidden Job's to its CronJob. */
+function addFoldedCards(workloadByUid: Map<string, WorkloadNode>, visibleJobUids: Set<string>, cardOf: Map<string, string>): void {
+  for (const w of workloadByUid.values()) {
+    const owner = workloadByUid.get(controllerRef(ownerRefs(w.raw))?.uid as string)
+    if (w.kind === 'replicaset' && owner?.kind === 'deployment') cardOf.set(`replicaset/${w.namespace}/${w.name}`, makeId(owner.namespace, 'deployment', owner.name))
+    if (w.kind === 'job' && owner?.kind === 'cronjob' && !visibleJobUids.has(w.uid)) cardOf.set(`job/${w.namespace}/${w.name}`, makeId(owner.namespace, 'cronjob', owner.name))
+  }
+}
+
+function podRestarts(pod: Record<string, unknown>): number {
+  return allStatuses(pod).reduce((n, cs) => n + (Number(cs.restartCount) || 0), 0)
+}
 
 function podWorstReason(pod: Record<string, unknown>): string | null {
   const status = (pod.status as Record<string, unknown>) ?? {}
-  const containerStatuses = (status.containerStatuses as Array<Record<string, unknown>>) ?? []
-  for (const cs of containerStatuses) {
+  for (const cs of allStatuses(pod)) {
     const state = (cs.state as Record<string, unknown>) ?? {}
     const waiting = (state.waiting as Record<string, unknown>)
     if (waiting?.reason && FAILING_REASONS.has(waiting.reason as string)) {
@@ -364,6 +443,8 @@ export function resolveWorkloadGraph(input: WorkloadInput): WorkloadGraph {
   // -------------------------------------------------------------------------
   const workloadByUid = buildWorkloadMap(deployments, statefulsets, daemonsets, jobs, cronjobs, replicasets)
   const syntheticRsUids = collectSyntheticRs(replicasets, workloadByUid)
+
+  const cardOf = new Map<string, string>()
 
   // ConfigMap lookup by ns/name
   const configmapByNsName = new Map<string, Record<string, unknown>>()
@@ -611,39 +692,11 @@ export function resolveWorkloadGraph(input: WorkloadInput): WorkloadGraph {
     // Skip pod groups for invisible jobs
     if (wKind === 'job' && !visibleJobUids.has(wUid)) continue
 
-    let healthyCount = 0
-    let completedCount = 0
-    let failedCount = 0
-    let activeCount = 0
-    let worstReason: string | null = null
-    const nodePlacement: string[] = []
-
-    for (const pod of wPods) {
-      const nodeName = (spec(pod).nodeName as string)
-      if (nodeName && !nodePlacement.includes(nodeName)) nodePlacement.push(nodeName)
-
-      const phase = ((pod.status as Record<string, unknown>)?.phase as string)
-
-      if (isJobKind) {
-        if (phase === 'Succeeded') {
-          healthyCount++
-          completedCount++
-        } else if (phase === 'Failed') {
-          failedCount++
-        } else {
-          activeCount++
-        }
-      } else {
-        if (isPodHealthyLongRunning(pod)) {
-          healthyCount++
-        }
-        const wr = podWorstReason(pod)
-        if (wr && !worstReason) worstReason = wr
-      }
-    }
+    const pgId = makeId(ns, 'podGroup', wName)
+    for (const pod of wPods) cardOf.set(`pod/${ns}/${nameOf(pod)}`, pgId)
+    const { healthyCount, completedCount, failedCount, activeCount, worstReason, reason, restarts, nodePlacement } = tallyPodGroup(wPods, isJobKind)
 
     const gk = workloadGroup.get(wUid)?.key ?? 'ungrouped'
-    const pgId = makeId(ns, 'podGroup', wName)
 
     const podGroupRes: K8sTopologyResource = {
       id: pgId,
@@ -656,10 +709,11 @@ export function resolveWorkloadGraph(input: WorkloadInput): WorkloadGraph {
       synthetic: true,
       podCount: wPods.length,
       healthyCount,
+      ...(restarts > 0 ? { restarts } : {}),
       nodePlacement,
       detailRef: { kind: wKind, namespace: ns, name: wName, uid: wUid },
       ...(cappedKinds.pods ? { incomplete: true } : {}),
-      ...(worstReason ? { reason: worstReason } : {}),
+      ...(reason ? { reason } : {}),
     }
 
     if (isJobKind) {
@@ -687,15 +741,21 @@ export function resolveWorkloadGraph(input: WorkloadInput): WorkloadGraph {
     groupRefByKey.set(gref.key, gref)
     const gk = gref.key
 
+    const podId = makeId(ns, 'pod', name)
+    cardOf.set(`pod/${ns}/${name}`, podId)
+    const failed = podWorstReason(pod)
+    const reason = failed ?? (isPodHealthyLongRunning(pod) ? null : podPendingReason(pod))
+    const restarts = podRestarts(pod)
     resources.push({
-      id: makeId(ns, 'pod', name),
+      id: podId,
       uid,
       kind: 'pod',
       name,
       namespace: ns,
       groupKey: gk,
-      healthy: isPodHealthyLongRunning(pod),
-      ...(podWorstReason(pod) ? { reason: podWorstReason(pod)! } : {}),
+      healthy: !failed,
+      ...(reason ? { reason } : {}),
+      ...(restarts > 0 ? { restarts } : {}),
     })
   }
 
@@ -910,7 +970,7 @@ export function resolveWorkloadGraph(input: WorkloadInput): WorkloadGraph {
 
     const podTemplateSpec = getPodTemplateSpec(wNode)
     if (!podTemplateSpec) continue
-    refWorkloads.push({ id: makeId(wNode.namespace, wNode.kind, wNode.name), kind: wNode.kind, name: wNode.name, namespace: wNode.namespace, podSpec: podTemplateSpec })
+    refWorkloads.push({ id: makeId(wNode.namespace, wNode.kind, wNode.name), kind: wNode.kind, name: wNode.name, namespace: wNode.namespace, podSpec: podTemplateSpec, podSpecs: (podsByWorkload.get(wUid) ?? []).map(spec) })
 
     const cmNames = collectConfigMapNamesFromPodSpec(podTemplateSpec, wNode.namespace, configmapByNsName)
     if (cmNames.size === 0) continue
@@ -1014,6 +1074,7 @@ export function resolveWorkloadGraph(input: WorkloadInput): WorkloadGraph {
     hpas: input.hpas ?? [],
     resources,
     edges,
+    claimsIncomplete: input.claimsIncomplete,
   })
 
   // -------------------------------------------------------------------------
@@ -1054,5 +1115,7 @@ export function resolveWorkloadGraph(input: WorkloadInput): WorkloadGraph {
 
   const groups = [...groupMap.values()]
 
-  return { groups, resources, edges }
+  addFoldedCards(workloadByUid, visibleJobUids, cardOf)
+
+  return { groups, resources, edges, cardOf }
 }

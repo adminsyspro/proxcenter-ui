@@ -9,7 +9,11 @@ type Obj = Record<string, any>
 /** The Proxmox CSI driver; its volume handle reads `region/node/storage/disk`. */
 export const PROXMOX_CSI_DRIVER = 'csi.proxmox.sinextra.dev'
 
-export interface RefWorkload { id: string; kind: string; name: string; namespace: string; podSpec: Obj }
+export interface RefWorkload {
+  id: string; kind: string; name: string; namespace: string; podSpec: Obj
+  /** The specs of its pods: a StatefulSet's claims (from volumeClaimTemplates) are named there only. */
+  podSpecs?: Obj[]
+}
 
 export interface RefsInput {
   workloads: RefWorkload[]
@@ -20,6 +24,8 @@ export interface RefsInput {
   /** Completed in place: the referenced resources and their edges are added. */
   resources: K8sTopologyResource[]
   edges: K8sTopologyEdge[]
+  /** The claims could not all be read (RBAC, cap): one not found is unknown, not missing. */
+  claimsIncomplete?: boolean
 }
 
 const id = (ns: string, kind: string, name: string) => `${ns}/${kind}/${name}`
@@ -40,6 +46,9 @@ export function collectSecretNames(spec: Obj): Set<string> {
   for (const v of arr(spec.volumes)) {
     add(v.secret?.secretName)
     for (const src of arr(v.projected?.sources)) add(src.secret?.name)
+    add(v.csi?.nodePublishSecretRef?.name)
+    add(v.azureFile?.secretName)
+    for (const plugin of [v.cephfs, v.rbd, v.iscsi, v.flexVolume]) add(plugin?.secretRef?.name)
   }
   for (const s of arr(spec.imagePullSecrets)) add(s.name)
   return names
@@ -102,8 +111,10 @@ function collectUsers(workloads: RefWorkload[], onGraph: Map<string, string>): {
   for (const w of workloads) {
     // A workload folded into another one (a ReplicaSet into its Deployment) is not on the graph.
     if (!onGraph.has(w.id)) continue
-    for (const name of collectSecretNames(w.podSpec)) note(secrets, id(w.namespace, 'secret', name), w.namespace, name, w.id)
-    for (const name of collectClaimNames(w.podSpec)) note(claims, id(w.namespace, 'pvc', name), w.namespace, name, w.id)
+    for (const spec of [w.podSpec, ...(w.podSpecs ?? [])]) {
+      for (const name of collectSecretNames(spec)) note(secrets, id(w.namespace, 'secret', name), w.namespace, name, w.id)
+      for (const name of collectClaimNames(spec)) note(claims, id(w.namespace, 'pvc', name), w.namespace, name, w.id)
+    }
   }
   return { secrets, claims }
 }
@@ -119,14 +130,20 @@ function volumeResource(v: Obj, group: string): K8sTopologyResource {
   return {
     id: vid, uid: v.metadata?.uid ?? vid, kind: 'pv', name: vName, groupKey: group,
     healthy, ...(healthy ? {} : { reason: vPhase || 'Unknown' }),
-    subline: px ? `${px.storage} @ ${px.node}` : [v.spec?.capacity?.storage, v.spec?.storageClassName].filter(Boolean).join(' · '),
+    subline: [v.spec?.capacity?.storage, v.spec?.storageClassName].filter(Boolean).join(' · '),
     storage: { driver, ...(px ? { proxmox: { region: px.region, node: px.node, storage: px.storage } } : {}) },
     detailRef: { kind: 'pv', name: vName },
   }
 }
 
 /** A claim, its users' edges, and its volume when bound. */
-function linkClaim(cid: string, { ns, name, users }: Users, group: string, c: Obj | undefined, pvByName: Map<string, Obj>, out: Pick<RefsInput, 'resources' | 'edges'>): void {
+function linkClaim(cid: string, { ns, name, users }: Users, group: string, c: Obj | undefined, pvByName: Map<string, Obj>, out: Pick<RefsInput, 'resources' | 'edges' | 'claimsIncomplete'>): void {
+  if (!c && out.claimsIncomplete) {
+    // Not read (RBAC or cap): drawn, but neither healthy nor missing as far as we know.
+    out.resources.push({ id: cid, uid: cid, kind: 'pvc', name, namespace: ns, groupKey: group, healthy: true, incomplete: true, detailRef: { kind: 'pvc', namespace: ns, name } })
+    for (const u of users) out.edges.push({ source: u, target: cid, rel: 'mounts' })
+    return
+  }
   const phase: string = c?.status?.phase ?? 'Missing'
   const size = c?.status?.capacity?.storage ?? c?.spec?.resources?.requests?.storage
   const cls = c?.spec?.storageClassName

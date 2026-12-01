@@ -17060,7 +17060,8 @@
       "meta": {
         "truncated": "Algunos recursos se han truncado por el tamaño del clúster",
         "capped": "Algunos tipos de recursos están limitados",
-        "ambiguous": "Algunos nodos de K8s no se han podido asociar (ambiguos)"
+        "ambiguous": "Algunos nodos de K8s no se han podido asociar (ambiguos)",
+        "unreadable": "Algunos tipos no se pudieron leer ({kinds}): el grafo se muestra sin ellos."
       },
       "node": {
         "unmapped": "sin asociar",
@@ -17078,7 +17079,9 @@
       },
       "card": {
         "ready": "listo",
-        "proxmoxStorage": "Almacenamiento Proxmox"
+        "proxmoxStorage": "Almacenamiento Proxmox",
+        "restarts": "{count, plural, one {# reinicio} other {# reinicios}}",
+        "warnings": "{count, plural, one {# advertencia en la última hora} other {# advertencias en la última hora}}"
       },
       "kindPodGroup": "Grupo de pods",
       "kindReplicaset": "ReplicaSet",
@@ -17133,8 +17136,10 @@
       "clusterWide": "Todo el clúster",
       "allResources": "Todos los recursos",
       "frame": {
-        "unhealthy": "{count} con problemas"
-      }
+        "unhealthy": "{count} con problemas",
+        "degraded": "{count} no listos"
+      },
+      "searchNone": "Nada coincide con la búsqueda."
     },
     "node": {
       "ops": {

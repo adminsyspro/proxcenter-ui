@@ -1,12 +1,12 @@
 'use client'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Alert, Typography, CircularProgress, ToggleButton, ToggleButtonGroup } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import type { K8sTopologyData, DetailRef } from '@/lib/k8s/topologyTypes'
 import type { ResourceListItem } from '@/lib/k8s/types'
 import type { KindDef } from '@/lib/k8s/resourceKinds'
 import { kindByApiKind } from '@/lib/k8s/resourceKinds'
-import { applyView, defaultCollapsed, regroup, searchMatches, type GroupMode } from '@/lib/k8s/topology/view'
+import { applyView, defaultCollapsed, regroup, searchMatches, troublePath, type GroupMode } from '@/lib/k8s/topology/view'
 import type { BuildGraphOptions } from '@/lib/k8s/buildK8sTopologyGraph'
 import { K8sTopologyCanvas } from './K8sTopologyCanvas'
 import { ClusterFilters } from './topologyNodes/ClusterFilters'
@@ -43,17 +43,24 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
   const [tab, setTab] = useState<Tab>('cluster')
   const [grouping, setGrouping] = useState<GroupMode>('namespace')
   const [flow, setFlow] = useState(false)
-  const [kinds, setKinds] = useState<Set<string>>(() => new Set())
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  // Kinds the user unticked, and frames as the user left them: both survive a refresh.
+  const [unticked, setUnticked] = useState<Set<string>>(() => new Set())
+  const [folding, setFolding] = useState<{ scope: string; folded: Set<string>; known: Set<string> } | null>(null)
+  const shownFor = useRef<string | null>(null)
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
 
   useEffect(() => {
     const ac = new AbortController()
-    setStatus('loading')
-    // A stale drawer closes on each read.
-    setDrawerItem(null)
     const ns = namespace || 'all'
+    // Another cluster or namespace starts afresh; a refresh keeps the graph on screen while it reads.
+    if (shownFor.current !== `${clusterId}/${ns}`) {
+      shownFor.current = `${clusterId}/${ns}`
+      setData(null)
+      setStatus('loading')
+      setDrawerItem(null)
+      setUnticked(new Set())
+    }
     fetch(`/api/v1/k8s/clusters/${clusterId}/topology?namespace=${ns}`, { signal: ac.signal })
       .then(async (res) => {
         if (ac.signal.aborted) return
@@ -61,8 +68,6 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
         if (!res.ok) { setStatus('unreachable'); return }
         const body = (await res.json()) as K8sTopologyData
         setData(body)
-        // Every kind present starts ticked.
-        setKinds(new Set(body.resources.map((r) => r.kind)))
         setStatus('ok')
       })
       .catch(() => {
@@ -78,8 +83,15 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
   }, [search])
 
   const grouped = useMemo(() => (data ? regroup(data, grouping) : null), [data, grouping])
-  // A new read or another grouping starts with the healthy frames folded.
-  useEffect(() => { if (grouped) setCollapsed(defaultCollapsed(grouped)) }, [grouped])
+  const scope = `${clusterId}/${namespace}/${grouping}`
+  // The healthy frames start folded; frames the user opened or closed stay so, new ones take the default.
+  const collapsed = useMemo(() => {
+    if (!grouped) return new Set<string>()
+    const byDefault = defaultCollapsed(grouped)
+    if (folding?.scope !== scope) return byDefault
+    return new Set(grouped.groups.map(g => g.key).filter(k => (folding.known.has(k) ? folding.folded.has(k) : byDefault.has(k))))
+  }, [grouped, folding, scope])
+  const kinds = useMemo(() => new Set((data?.resources ?? []).map(r => r.kind).filter(k => !unticked.has(k))), [data, unticked])
 
   const found = useMemo(() => (grouped && query.trim() ? searchMatches(grouped, query) : null), [grouped, query])
   const view = useMemo(() => {
@@ -89,26 +101,30 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
     return { ...applyView(grouped, { kinds, flow, collapsed: folded }), folded }
   }, [grouped, kinds, flow, collapsed, found])
 
+  const trouble = useMemo(() => (view ? troublePath(view.data) : undefined), [view])
+
   const kindCounts = useMemo(() => {
     const counts = new Map<string, number>()
     for (const r of data?.resources ?? []) counts.set(r.kind, (counts.get(r.kind) ?? 0) + 1)
     return [...counts.entries()]
   }, [data])
 
+  const setFolded = useCallback((folded: Set<string>) => {
+    setFolding({ scope, folded, known: new Set(grouped?.groups.map(g => g.key) ?? []) })
+  }, [scope, grouped])
   const toggleGroup = useCallback((key: string) => {
-    setCollapsed(prev => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }, [])
-  const toggleKind = (kind: string) => setKinds(prev => {
+    const next = new Set(collapsed)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    setFolded(next)
+  }, [collapsed, setFolded])
+  const toggleKind = (kind: string) => setUnticked(prev => {
     const next = new Set(prev)
     if (next.has(kind)) next.delete(kind)
     else next.add(kind)
     return next
   })
+  const unreadable = Object.entries(data?.meta.perKind ?? {}).filter(([, v]) => v.unreadable).map(([k]) => k)
 
   const buildOptions: BuildGraphOptions | undefined = useMemo(() => (view
     ? { withInfra: false, collapsed: view.folded, summaries: view.summaries, frameIcon: FRAME_ICON[grouping], onToggleGroup: toggleGroup }
@@ -146,6 +162,7 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
             {data.meta.truncated && <Alert severity="warning" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('meta.truncated')}</Alert>}
             {Object.values(data.meta.perKind).some((v) => v.capped) && <Alert severity="info" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('meta.capped')}</Alert>}
             {data.meta.correlation.ambiguous > 0 && <Alert severity="warning" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('meta.ambiguous')}</Alert>}
+            {unreadable.length > 0 && <Alert severity="info" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('meta.unreadable', { kinds: unreadable.join(', ') })}</Alert>}
             {tab === 'nodes' && data.infra.bridgeStatus !== 'enabled' && <Alert severity="info" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('bridge.disabled')}</Alert>}
           </Box>
 
@@ -164,8 +181,9 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
                   kindCounts={kindCounts}
                   kinds={kinds}
                   onToggleKind={toggleKind}
-                  onFoldAll={() => setCollapsed(new Set(grouped?.groups.map(g => g.key) ?? []))}
-                  onUnfoldAll={() => setCollapsed(new Set())}
+                  onFoldAll={() => setFolded(new Set(grouped?.groups.map(g => g.key) ?? []))}
+                  onUnfoldAll={() => setFolded(new Set())}
+                  noMatch={!!found && found.ids.size === 0}
                 />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   {view.data.groups.length > 0 ? (
@@ -174,6 +192,7 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
                       onDetailRef={handleDetailRef}
                       buildOptions={buildOptions}
                       highlight={found?.ids ?? null}
+                      troubleEdges={trouble}
                       fitKey={`${grouping}/${flow}/${refreshTick}/${data.resources.length}`}
                     />
                   ) : (

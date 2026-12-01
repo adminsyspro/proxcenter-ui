@@ -20,6 +20,8 @@ interface WorkloadCardData {
   incomplete?: boolean
   synthetic?: boolean
   storage?: K8sVolumeStorage
+  restarts?: number
+  warnings?: number
   width: number
   height: number
 }
@@ -35,6 +37,9 @@ export function WorkloadCard({ data, selected }: { data: WorkloadCardData; selec
   if (selected) border = theme.palette.primary.main
   else if (!data.healthy) border = theme.palette.error.main
 
+  // A volume on Proxmox names its storage and node first (shown only to who sees the infrastructure).
+  const px = data.storage?.proxmox
+  const subline = px ? [`${px.storage} @ ${px.node}`, data.subline].filter(Boolean).join(' · ') : data.subline
   const podLine = typeof data.podCount === 'number'
     ? `${data.healthyCount ?? 0}/${data.podCount} ${t('card.ready')}`
     : undefined
@@ -80,7 +85,19 @@ export function WorkloadCard({ data, selected }: { data: WorkloadCardData; selec
           <i className={kindIcon(data.kind)} style={{ fontSize: '0.75rem' }} />
           {t.has(`badge.${data.kind}`) ? t(`badge.${data.kind}`) : data.kind}
         </Box>
-        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: hColor, flexShrink: 0 }} />
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
+          {!!data.restarts && (
+            <Box role="img" aria-label={t('card.restarts', { count: data.restarts })} title={t('card.restarts', { count: data.restarts })} sx={{ display: 'flex', alignItems: 'center', gap: 0.25, fontSize: '0.7rem', color: 'text.secondary' }}>
+              <i className="ri-restart-line" style={{ fontSize: '0.75rem' }} />{data.restarts}
+            </Box>
+          )}
+          {!!data.warnings && (
+            <Box role="img" aria-label={t('card.warnings', { count: data.warnings })} title={t('card.warnings', { count: data.warnings })} sx={{ display: 'flex', alignItems: 'center', gap: 0.25, fontSize: '0.7rem', color: 'warning.main' }}>
+              <i className="ri-error-warning-line" style={{ fontSize: '0.75rem' }} />{data.warnings}
+            </Box>
+          )}
+          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: hColor }} />
+        </Box>
       </Box>
 
       {/* Name */}
@@ -92,7 +109,7 @@ export function WorkloadCard({ data, selected }: { data: WorkloadCardData; selec
       </Typography>
 
       {/* Subline or pod count */}
-      {(data.subline || podLine) && (
+      {(subline || podLine) && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
           {data.storage?.proxmox && (
             <Box component="i" className="ri-server-line" role="img" aria-label={t('card.proxmoxStorage')} title={t('card.proxmoxStorage')} sx={{ fontSize: '0.75rem', color: 'text.secondary', flexShrink: 0 }} />
@@ -101,16 +118,16 @@ export function WorkloadCard({ data, selected }: { data: WorkloadCardData; selec
             variant="caption"
             sx={{ color: 'text.secondary', fontSize: '0.75rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
           >
-            {data.subline ?? podLine}
+            {subline ?? podLine}
           </Typography>
         </Box>
       )}
 
       {/* Reason when unhealthy */}
-      {!data.healthy && data.reason && (
+      {data.reason && (
         <Typography
           variant="caption"
-          sx={{ color: 'error.main', fontSize: '0.75rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          sx={{ color: data.healthy ? 'warning.main' : 'error.main', fontSize: '0.75rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
         >
           {data.reason}
         </Typography>

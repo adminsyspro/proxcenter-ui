@@ -17060,7 +17060,8 @@
       "meta": {
         "truncated": "클러스터 규모 때문에 일부 리소스가 잘렸습니다",
         "capped": "일부 리소스 유형은 상한이 적용되었습니다",
-        "ambiguous": "일부 K8s 노드를 연결할 수 없습니다(모호함)"
+        "ambiguous": "일부 K8s 노드를 연결할 수 없습니다(모호함)",
+        "unreadable": "일부 유형을 읽을 수 없습니다({kinds}). 해당 유형 없이 그래프를 표시합니다."
       },
       "node": {
         "unmapped": "연결 안 됨",
@@ -17078,7 +17079,9 @@
       },
       "card": {
         "ready": "준비",
-        "proxmoxStorage": "Proxmox 스토리지"
+        "proxmoxStorage": "Proxmox 스토리지",
+        "restarts": "재시작 {count}회",
+        "warnings": "지난 1시간 경고 {count}개"
       },
       "kindPodGroup": "파드 그룹",
       "kindReplicaset": "레플리카셋",
@@ -17133,8 +17136,10 @@
       "clusterWide": "클러스터 전체",
       "allResources": "모든 리소스",
       "frame": {
-        "unhealthy": "문제 {count}개"
-      }
+        "unhealthy": "문제 {count}개",
+        "degraded": "준비 안 됨 {count}개"
+      },
+      "searchNone": "검색과 일치하는 항목이 없습니다."
     },
     "node": {
       "ops": {

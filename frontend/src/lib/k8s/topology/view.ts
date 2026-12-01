@@ -9,12 +9,26 @@ export type GroupMode = 'namespace' | 'app' | 'none'
 /** Frames left open by default when there are this many or fewer. */
 export const OPEN_UP_TO = 4
 
-const FLOW_KINDS = new Set(['ingress', 'service', 'deployment', 'statefulset', 'daemonset', 'job', 'cronjob', 'replicaset', 'podGroup', 'pod'])
+export const FLOW_KINDS = new Set(['ingress', 'service', 'deployment', 'statefulset', 'daemonset', 'job', 'cronjob', 'replicaset', 'podGroup', 'pod'])
+
+/** Frame keys that no namespace or application can take. */
+export const CLUSTER_FRAME = '__cluster'
+export const ALL_FRAME = '__all'
 const FLOW_RELS = new Set(['routes', 'selects', 'owns'])
 
+const isJobGroup = (r: K8sTopologyResource) => typeof r.failed === 'number' || typeof r.active === 'number'
+
+/** A failure: a card in error, or a Job group whose pods all failed (a running or retried Job is not one). */
 export function isUnhealthy(r: K8sTopologyResource): boolean {
-  if (typeof r.podCount === 'number' && typeof r.healthyCount === 'number' && r.healthyCount < r.podCount) return true
-  return r.healthy === false
+  if (r.healthy === false) return true
+  return isJobGroup(r) && (r.failed ?? 0) > 0 && (r.completed ?? 0) === 0 && (r.active ?? 0) === 0
+}
+
+/** Not failed but not all there: a pod starting, unschedulable or not ready. */
+export function isDegraded(r: K8sTopologyResource): boolean {
+  if (isUnhealthy(r) || isJobGroup(r)) return false
+  if (r.reason) return true
+  return typeof r.podCount === 'number' && typeof r.healthyCount === 'number' && r.healthyCount < r.podCount
 }
 
 const nsKey = (ns: string) => `ns:${ns}`
@@ -29,17 +43,17 @@ function withCounts(groups: K8sTopologyGroup[], resources: K8sTopologyResource[]
 export function regroup(data: K8sTopologyData, mode: GroupMode): K8sTopologyData {
   if (mode === 'app') return data
   if (mode === 'none') {
-    const resources = data.resources.map(r => ({ ...r, groupKey: 'all' }))
-    return { ...data, resources, groups: [{ key: 'all', label: '', count: resources.length }] }
+    const resources = data.resources.map(r => ({ ...r, groupKey: ALL_FRAME }))
+    return { ...data, resources, groups: [{ key: ALL_FRAME, label: '', count: resources.length }] }
   }
   const nsOf = new Map<string, string>()
   for (const r of data.resources) if (r.namespace) nsOf.set(r.id, r.namespace)
   for (const e of data.edges) {
     if (e.rel === 'claims' && !nsOf.has(e.target) && nsOf.has(e.source)) nsOf.set(e.target, nsOf.get(e.source)!)
   }
-  const resources = data.resources.map(r => ({ ...r, groupKey: nsOf.has(r.id) ? nsKey(nsOf.get(r.id)!) : 'cluster' }))
+  const resources = data.resources.map(r => ({ ...r, groupKey: nsOf.has(r.id) ? nsKey(nsOf.get(r.id)!) : CLUSTER_FRAME }))
   const keys = [...new Set(resources.map(r => r.groupKey))].sort((a, b) => a.localeCompare(b))
-  const groups: K8sTopologyGroup[] = keys.map(k => (k === 'cluster' ? { key: k, label: '', count: 0 } : { key: k, label: k.slice(3), namespace: k.slice(3), count: 0 }))
+  const groups: K8sTopologyGroup[] = keys.map(k => (k === CLUSTER_FRAME ? { key: k, label: '', count: 0 } : { key: k, label: k.slice(3), namespace: k.slice(3), count: 0 }))
   return { ...data, resources, groups: withCounts(groups, resources) }
 }
 
@@ -50,7 +64,7 @@ export function defaultCollapsed(data: K8sTopologyData, openUpTo = OPEN_UP_TO): 
   return new Set(data.groups.map(g => g.key).filter(k => !troubled.has(k)))
 }
 
-export interface GroupSummary { total: number; unhealthy: number; kindCounts: Record<string, number> }
+export interface GroupSummary { total: number; unhealthy: number; degraded: number; kindCounts: Record<string, number> }
 
 export interface ViewOptions {
   /** Kinds kept; all when absent. */
@@ -65,9 +79,10 @@ export function applyView(data: K8sTopologyData, opts: ViewOptions = {}): { data
   const kept = data.resources.filter(r => (!opts.kinds || opts.kinds.has(r.kind)) && (!opts.flow || FLOW_KINDS.has(r.kind)))
   const summaries = new Map<string, GroupSummary>()
   for (const r of kept) {
-    const s = summaries.get(r.groupKey) ?? { total: 0, unhealthy: 0, kindCounts: {} }
+    const s = summaries.get(r.groupKey) ?? { total: 0, unhealthy: 0, degraded: 0, kindCounts: {} }
     s.total++
     if (isUnhealthy(r)) s.unhealthy++
+    else if (isDegraded(r)) s.degraded++
     s.kindCounts[r.kind] = (s.kindCounts[r.kind] ?? 0) + 1
     summaries.set(r.groupKey, s)
   }
@@ -100,3 +115,30 @@ export const edgeKey = (e: Pick<K8sTopologyEdge, 'source' | 'target'>) => `${e.s
 export function linkedEdges(edges: K8sTopologyEdge[], id: string): Set<string> {
   return new Set(edges.filter(e => e.source === id || e.target === id).map(edgeKey))
 }
+
+const PATH_RELS = new Set(['owns', 'selects', 'routes'])
+const LANDING_KINDS = new Set(['podGroup', 'pod'])
+
+/** The way in to each failing pod group or pod: its workload, the Services selecting it, the Ingresses routing there. */
+export function troublePath(data: K8sTopologyData): Set<string> {
+  const into = new Map<string, K8sTopologyEdge[]>()
+  for (const e of data.edges) {
+    if (!PATH_RELS.has(e.rel)) continue
+    into.set(e.target, [...(into.get(e.target) ?? []), e])
+  }
+  const path = new Set<string>()
+  const queue = data.resources.filter(r => LANDING_KINDS.has(r.kind) && isUnhealthy(r)).map(r => r.id)
+  const seen = new Set(queue)
+  while (queue.length) {
+    const id = queue.shift()!
+    for (const e of into.get(id) ?? []) {
+      path.add(edgeKey(e))
+      if (!seen.has(e.source)) {
+        seen.add(e.source)
+        queue.push(e.source)
+      }
+    }
+  }
+  return path
+}
+

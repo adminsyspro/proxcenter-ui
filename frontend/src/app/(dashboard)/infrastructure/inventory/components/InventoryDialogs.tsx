@@ -124,6 +124,10 @@ import MigrationLiveColumns, { type LiveJob } from './MigrationLiveColumns'
 import LiveLogBox from '@/components/ui/LiveLogBox'
 import BulkLoadProjectionBlock from './BulkLoadProjectionBlock'
 import BulkWarmReadinessAlert, { installGuestConversion, useBulkWarmReadiness, useWarmSetupConfirmText } from './BulkWarmReadiness'
+import NodeDownloadsHint from './NodeDownloadsHint'
+import { COLD_NODE_DOWNLOADS, WARM_NODE_DOWNLOADS } from '@/lib/migration/node-download-catalog'
+import { scriptReasons } from '@/lib/migration/node-downloads'
+import { VIRT_V2V_BACKPORT_DEB } from '@/lib/migration/virt-v2v-backport'
 import { ColdSourceReachAlert, ColdBatchReachAlert, coldSourceBlocksLaunch, coldBatchBlocksLaunch, bulkColdState, hostedCloudShape, type ColdSourceReach, type ColdSourceReachState, type ColdBatchReach } from './ColdSourceReachability'
 import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT } from '@/lib/migration/warm/vddk-library'
 
@@ -750,6 +754,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
           wordBreak: 'break-all',
         }}
       >{vcenterPreflight.installError.output}</Box>
+      <NodeDownloadsHint downloads={COLD_NODE_DOWNLOADS} testId="mig-install-downloads-hint" />
     </Alert>
   ) : null
 
@@ -777,7 +782,12 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
       let installError: { hintKey?: '401_enterprise'; output: string } | undefined
 
       if (failedInstalls.length > 0) {
-        const aggregated = failedInstalls.map(f => `=== ${f.node} ===\n${f.error || '(no error string)'}\n${f.output.slice(-2000)}`).join('\n\n')
+        // The script's own reason (ui#1486: a download that failed, a copy that
+        // does not match) first, then the raw output it would be buried in.
+        const aggregated = failedInstalls.map(f => {
+          const reasons = scriptReasons(`${f.error}\n${f.output}`)
+          return `=== ${f.node} ===\n${reasons.map(r => `${r}\n`).join('')}${f.error || '(no error string)'}\n${f.output.slice(-2000)}`
+        }).join('\n\n')
         // Match the full URL form ("https://enterprise.proxmox.com") rather
         // than the bare substring so an apt error mentioning a third-party
         // mirror that happens to contain "enterprise.proxmox.com" in a path
@@ -1246,9 +1256,12 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
   const renderWarmSetupStep = (libdir: string | undefined) => {
     if (warmSetupCurrent?.phase === 'error') {
       return (
-        <Typography variant="caption" color="error.main" sx={{ display: 'block', mt: 0.75 }}>
-          {t('inventoryPage.esxiMigration.warmSetupFailed', { error: warmSetupCurrent.error || '' })}
-        </Typography>
+        <>
+          <Typography variant="caption" color="error.main" sx={{ display: 'block', mt: 0.75 }}>
+            {t('inventoryPage.esxiMigration.warmSetupFailed', { error: warmSetupCurrent.error || '' })}
+          </Typography>
+          <NodeDownloadsHint downloads={WARM_NODE_DOWNLOADS} testId="mig-warm-downloads-hint" />
+        </>
       )
     }
     if (warmSetupCurrent?.phase !== 'confirm') return undefined
@@ -1357,9 +1370,12 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
               testId: 'mig-convert-guest-install',
             }),
             below: convPrepCurrent?.error ? (
-              <Typography variant="caption" color="error.main" sx={{ display: 'block', mt: 0.5 }}>
-                {t('inventoryPage.esxiMigration.convertGuestInstallFailed', { error: convPrepCurrent.error })}
-              </Typography>
+              <>
+                <Typography variant="caption" color="error.main" sx={{ display: 'block', mt: 0.5 }}>
+                  {t('inventoryPage.esxiMigration.convertGuestInstallFailed', { error: convPrepCurrent.error })}
+                </Typography>
+                <NodeDownloadsHint downloads={COLD_NODE_DOWNLOADS} testId="mig-convert-downloads-hint" />
+              </>
             ) : undefined,
           })}
         </Stack>
@@ -1457,7 +1473,10 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
         </>
       )}
       {o.error && (
-        <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>{t('inventoryPage.esxiMigration.convertGuestInstallFailed', { error: o.error })}</Typography>
+        <>
+          <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>{t('inventoryPage.esxiMigration.convertGuestInstallFailed', { error: o.error })}</Typography>
+          <NodeDownloadsHint downloads={[VIRT_V2V_BACKPORT_DEB]} testId={`${o.testId}-downloads-hint`} />
+        </>
       )}
     </Alert>
   )
@@ -2101,6 +2120,10 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
           if (virtioWinPollRef.current) clearInterval(virtioWinPollRef.current)
           virtioWinPollRef.current = null
           setVirtioWinProgress(null)
+          // A failed download used to end silently on the same red checklist
+          // row (ui#1486): show why, with what to do on a node without direct
+          // Internet access.
+          const virtioError = d.error ? { output: `=== ${pollNode} ===\nvirtio-win.iso: ${String(d.error)}` } : undefined
           // Re-run preflight to update checklist
           const results = await Promise.all(installNodes.map(async (node: string) => {
             const r2 = await fetch('/api/v1/migrations/preflight', {
@@ -2124,6 +2147,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
         ntfsCompressionPluginInstalled: results.every((r: any) => !!r.ntfsCompressionPluginInstalled),
             detectedDisks: [],
             tempStorages: results[0]?.tempStorages || [],
+            installError: virtioError,
             virtV2v: mergeVirtV2vSupport(results.map((r: any) => r.virtV2v)),
           })
         }

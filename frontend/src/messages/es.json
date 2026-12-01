@@ -3089,7 +3089,11 @@
       "testConsole": "Consola",
       "testStop": "Detener la prueba",
       "testBlocksCutover": "Detenga la prueba en curso antes del cutover",
-      "testRowLabel": "Prueba"
+      "testRowLabel": "Prueba",
+      "nodeDownloadsToggle": "¿Nodo sin acceso directo a Internet?",
+      "nodeDownloadsBody": "Declare su proxy en Proxmox, Centro de datos > Opciones > Proxy HTTP: la preparación descargará a través de él, como apt. O descargue estos archivos en otra máquina, cópielos en el nodo como se indica y vuelva a intentarlo.",
+      "nodeDownloadsCopy": "Copiar",
+      "nodeDownloadsCopied": "Copiado"
     },
     "extDashboard": {
       "hosts": "Hosts",

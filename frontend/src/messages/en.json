@@ -3102,7 +3102,11 @@
       "testConsole": "Console",
       "testStop": "Stop test",
       "testBlocksCutover": "Stop the running test before the cutover",
-      "testRowLabel": "Test"
+      "testRowLabel": "Test",
+      "nodeDownloadsToggle": "Node without direct Internet access?",
+      "nodeDownloadsBody": "Declare its proxy in Proxmox, Datacenter > Options > HTTP proxy: the preparation then downloads through it, as apt does. Or fetch these files on another machine and copy them onto the node as shown, then try again.",
+      "nodeDownloadsCopy": "Copy",
+      "nodeDownloadsCopied": "Copied"
     },
     "extDashboard": {
       "hosts": "Hosts",

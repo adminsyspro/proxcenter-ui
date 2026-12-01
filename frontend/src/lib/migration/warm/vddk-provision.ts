@@ -6,6 +6,8 @@ import { checkVddkPreflight, type VddkPreflightResult } from "./vddk-preflight"
 import { formatSshEndpoint } from "@/lib/ssh/node-endpoint-core"
 import { BROADCOM_DEFAULT_LIBDIR, libdirError, OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT, OPENVDDK_KIT_URL } from "./vddk-library"
 import { stripTrailing } from "@/utils/string"
+import { downloadProxyPrefix, type NodeDownloadProxy, PROXMOX_PROXY_SETTING } from "../node-downloads"
+import { downloadRouteNote, readNodeDownloadProxy } from "../node-download-proxy"
 
 // Automated warm-migration node provisioning: installs the whole warm runtime
 // (nbdkit, its VDDK plugin, nbd-client, OpenVDDK, the nbd kernel module) on a
@@ -27,6 +29,8 @@ export const OPENVDDK_LOCAL_KIT_PATHS = [`/root/${OPENVDDK_KIT.file}`, `/var/tmp
 export interface OpenVddkInstallScriptOpts {
   /** OpenVDDK directory on the node. Default: /usr/lib/openvddk. */
   libdir?: string
+  /** The Proxmox HTTP proxy the downloads go through (ui#1486). */
+  proxy?: NodeDownloadProxy | null
 }
 
 /**
@@ -53,7 +57,7 @@ export function buildOpenVddkInstallScript(opts: OpenVddkInstallScriptOpts = {})
   }
   const k = OPENVDDK_KIT
 
-  return [
+  const script = [
     ...runtimeHeadSteps(),
     // 3. OpenVDDK, pinned release, verified on the node.
     `LIB=${shellEscape(libdir)}`,
@@ -77,7 +81,7 @@ export function buildOpenVddkInstallScript(opts: OpenVddkInstallScriptOpts = {})
     '  if [ "$KIT_SRC" != "$KIT_URL" ]; then',
     '    cp "$KIT_SRC" "$STAGE/kit.tar.gz"',
     '  elif ! curl -fsSL --retry 3 -o "$STAGE/kit.tar.gz" "$KIT_URL"; then',
-    `    echo "proxcenter: Could not download OpenVDDK ${k.version} from $KIT_URL. On a node without internet access, copy ${k.file} to /root/ on the node and prepare it again." >&2`,
+    `    echo "proxcenter: Could not download OpenVDDK ${k.version} from $KIT_URL. On a node without direct Internet access, declare its proxy in ${PROXMOX_PROXY_SETTING}, or copy ${k.file} to /root/ on the node, then prepare it again." >&2`,
     "    exit 1",
     "  fi",
     '  if ! echo "$KIT_SHA  $STAGE/kit.tar.gz" | sha256sum -c --quiet - >/dev/null 2>&1; then',
@@ -98,6 +102,9 @@ export function buildOpenVddkInstallScript(opts: OpenVddkInstallScriptOpts = {})
     "fi",
     ...runtimeTailSteps(),
   ].join("\n")
+  // Variables of this script only: apt, curl and the kit download go through
+  // the proxy, nothing is written on the node.
+  return downloadProxyPrefix(opts.proxy) + script
 }
 
 /** Debian contrib source, written only on a node that lacks contrib. */
@@ -238,11 +245,12 @@ export async function provisionWarmNode(
   const conn = await getConnectionById(connectionId)
   const nodeIp = await getNodeSshEndpointForMigration(prisma, connectionId, node, conn.baseUrl)
 
-  const command = `bash -c ${shellEscape(buildOpenVddkInstallScript({ libdir }))}`
+  const proxy = await readNodeDownloadProxy(connectionId)
+  const command = `bash -c ${shellEscape(buildOpenVddkInstallScript({ libdir, proxy }))}`
   const res = await executeSSH(connectionId, nodeIp, command, PROVISION_TIMEOUT_MS)
   if (!res.success) {
     throw new Error(
-      `Warm-migration node provisioning failed on ${node} (${formatSshEndpoint(nodeIp)}): ${provisionFailureDetail(res.error, res.output)}`,
+      `Warm-migration node provisioning failed on ${node} (${formatSshEndpoint(nodeIp)}): ${provisionFailureDetail(res.error, res.output)}${downloadRouteNote(proxy)}`,
     )
   }
 

@@ -3102,7 +3102,11 @@
       "testConsole": "Console",
       "testStop": "Arrêter le test",
       "testBlocksCutover": "Arrêtez le test en cours avant le cutover",
-      "testRowLabel": "Test"
+      "testRowLabel": "Test",
+      "nodeDownloadsToggle": "Nœud sans accès direct à Internet ?",
+      "nodeDownloadsBody": "Déclarez son proxy dans Proxmox, Datacenter > Options > Proxy HTTP : la préparation télécharge alors par lui, comme apt. Ou récupérez ces fichiers sur une autre machine et copiez-les sur le nœud comme indiqué, puis relancez.",
+      "nodeDownloadsCopy": "Copier",
+      "nodeDownloadsCopied": "Copié"
     },
     "extDashboard": {
       "hosts": "Hôtes",

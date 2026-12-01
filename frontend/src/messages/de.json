@@ -3091,7 +3091,11 @@
       "testConsole": "Konsole",
       "testStop": "Test beenden",
       "testBlocksCutover": "Beenden Sie den laufenden Test vor dem Cutover",
-      "testRowLabel": "Test"
+      "testRowLabel": "Test",
+      "nodeDownloadsToggle": "Knoten ohne direkten Internetzugang?",
+      "nodeDownloadsBody": "Hinterlegen Sie seinen Proxy in Proxmox unter Rechenzentrum > Optionen > HTTP-Proxy: Die Vorbereitung lädt dann darüber herunter, wie apt. Oder laden Sie diese Dateien auf einem anderen Rechner herunter, kopieren Sie sie wie angegeben auf den Knoten und versuchen Sie es erneut.",
+      "nodeDownloadsCopy": "Kopieren",
+      "nodeDownloadsCopied": "Kopiert"
     },
     "extDashboard": {
       "hosts": "Hosts",

@@ -12163,7 +12163,21 @@
         "vlanAware": "VLAN-fähig",
         "state": "Status"
       },
-      "empty": "Keine VNets konfiguriert"
+      "empty": "Keine VNets konfiguriert",
+      "add": "VNet hinzufügen",
+      "deleteTitle": "VNet löschen",
+      "deleteConfirm": "VNet „{vnet}“ löschen? Die Löschung wird vorgemerkt und erreicht die Knoten beim nächsten Anwenden. Proxmox lehnt sie ab, solange das VNet Subnetze oder Gäste hat.",
+      "dialog": {
+        "createTitle": "VNet hinzufügen",
+        "editTitle": "VNet {vnet} bearbeiten",
+        "id": "VNet-ID",
+        "zone": "Zone",
+        "alias": "Alias",
+        "vlanId": "VLAN-ID",
+        "vni": "VNI",
+        "vlanAware": "VLAN-fähig",
+        "noZone": "Legen Sie zuerst eine Zone an: Die von ProxCenter verwalteten Zonen nehmen hier keine VNets auf."
+      }
     },
     "options": {
       "controllers": {
@@ -12271,6 +12285,25 @@
       "new": "Neu",
       "changed": "Geändert",
       "deleted": "Gelöscht"
+    },
+    "subnets": {
+      "button": "Subnetze",
+      "title": "Subnetze von {vnet}",
+      "empty": "Kein Subnetz in diesem VNet.",
+      "add": "Subnetz hinzufügen",
+      "addTitle": "Neues Subnetz",
+      "editTitle": "Subnetz {cidr} bearbeiten",
+      "cidr": "CIDR",
+      "gateway": "Gateway",
+      "dhcpRanges": "DHCP-Bereiche",
+      "dhcpRangesHint": "Ein Bereich pro Zeile, erste-letzte Adresse",
+      "dnsPrefix": "DNS-Zonenpräfix",
+      "gatewayValue": "Gateway {gateway}",
+      "dhcpValue": "DHCP {ranges}",
+      "dnsValue": "DNS {prefix}",
+      "notice": "Änderungen werden in Proxmox vorgemerkt und erreichen die Knoten beim nächsten Anwenden. DHCP-Bereiche werden bedient, wenn die Zone DHCP ausführt.",
+      "deleteTitle": "Subnetz löschen",
+      "deleteConfirm": "Subnetz {cidr} löschen? Die Löschung wird vorgemerkt und erreicht die Knoten beim nächsten Anwenden."
     }
   },
   "twoFactor": {

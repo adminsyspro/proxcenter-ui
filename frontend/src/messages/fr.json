@@ -12593,7 +12593,21 @@
         "vlanAware": "VLAN Aware",
         "state": "État"
       },
-      "empty": "Aucun VNet configuré"
+      "empty": "Aucun VNet configuré",
+      "add": "Ajouter un VNet",
+      "deleteTitle": "Supprimer le VNet",
+      "deleteConfirm": "Supprimer le VNet « {vnet} » ? La suppression est mise en attente et atteint les nœuds au prochain Appliquer. Proxmox la refuse tant que le VNet a des subnets ou des invités.",
+      "dialog": {
+        "createTitle": "Ajouter un VNet",
+        "editTitle": "Modifier le VNet {vnet}",
+        "id": "ID du VNet",
+        "zone": "Zone",
+        "alias": "Alias",
+        "vlanId": "ID de VLAN",
+        "vni": "VNI",
+        "vlanAware": "VLAN aware",
+        "noZone": "Ajoutez d’abord une zone : les zones que ProxCenter gère ne prennent pas de VNet depuis cet écran."
+      }
     },
     "options": {
       "controllers": {
@@ -12701,6 +12715,25 @@
       "new": "Nouveau",
       "changed": "Modifié",
       "deleted": "Supprimé"
+    },
+    "subnets": {
+      "button": "Subnets",
+      "title": "Subnets de {vnet}",
+      "empty": "Aucun subnet sur ce VNet.",
+      "add": "Ajouter un subnet",
+      "addTitle": "Nouveau subnet",
+      "editTitle": "Modifier le subnet {cidr}",
+      "cidr": "CIDR",
+      "gateway": "Passerelle",
+      "dhcpRanges": "Plages DHCP",
+      "dhcpRangesHint": "Une plage par ligne, première-dernière adresse",
+      "dnsPrefix": "Préfixe de zone DNS",
+      "gatewayValue": "passerelle {gateway}",
+      "dhcpValue": "DHCP {ranges}",
+      "dnsValue": "DNS {prefix}",
+      "notice": "Les modifications sont mises en attente dans Proxmox et atteignent les nœuds au prochain Appliquer. Les plages DHCP sont servies quand la zone fait du DHCP.",
+      "deleteTitle": "Supprimer le subnet",
+      "deleteConfirm": "Supprimer le subnet {cidr} ? La suppression est mise en attente et atteint les nœuds au prochain Appliquer."
     }
   },
   "twoFactor": {

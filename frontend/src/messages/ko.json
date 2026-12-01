@@ -12579,7 +12579,21 @@
         "vlanAware": "VLAN 인식",
         "state": "상태"
       },
-      "empty": "구성된 VNet이 없습니다"
+      "empty": "구성된 VNet이 없습니다",
+      "add": "VNet 추가",
+      "deleteTitle": "VNet 삭제",
+      "deleteConfirm": "VNet \"{vnet}\"을(를) 삭제할까요? 삭제는 대기 상태가 되며 다음 적용 시 노드에 반영됩니다. VNet에 서브넷이나 게스트가 있으면 Proxmox가 삭제를 거부합니다.",
+      "dialog": {
+        "createTitle": "VNet 추가",
+        "editTitle": "VNet {vnet} 편집",
+        "id": "VNet ID",
+        "zone": "존",
+        "alias": "별칭",
+        "vlanId": "VLAN ID",
+        "vni": "VNI",
+        "vlanAware": "VLAN aware",
+        "noZone": "먼저 존을 추가하세요: ProxCenter가 관리하는 존에는 여기서 VNet을 추가할 수 없습니다."
+      }
     },
     "options": {
       "controllers": {
@@ -12687,6 +12701,25 @@
       "new": "신규",
       "changed": "변경됨",
       "deleted": "삭제됨"
+    },
+    "subnets": {
+      "button": "서브넷",
+      "title": "{vnet}의 서브넷",
+      "empty": "이 VNet에는 서브넷이 없습니다.",
+      "add": "서브넷 추가",
+      "addTitle": "새 서브넷",
+      "editTitle": "서브넷 {cidr} 편집",
+      "cidr": "CIDR",
+      "gateway": "게이트웨이",
+      "dhcpRanges": "DHCP 범위",
+      "dhcpRangesHint": "한 줄에 하나의 범위, 시작-끝 주소",
+      "dnsPrefix": "DNS 존 접두사",
+      "gatewayValue": "게이트웨이 {gateway}",
+      "dhcpValue": "DHCP {ranges}",
+      "dnsValue": "DNS {prefix}",
+      "notice": "변경 사항은 Proxmox에서 대기 상태가 되며 다음 적용 시 노드에 반영됩니다. 존이 DHCP를 실행할 때 DHCP 범위가 제공됩니다.",
+      "deleteTitle": "서브넷 삭제",
+      "deleteConfirm": "서브넷 {cidr}을(를) 삭제할까요? 삭제는 대기 상태가 되며 다음 적용 시 노드에 반영됩니다."
     }
   },
   "twoFactor": {

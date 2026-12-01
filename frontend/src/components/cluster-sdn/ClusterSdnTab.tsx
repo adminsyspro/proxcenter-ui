@@ -225,7 +225,7 @@ export default function ClusterSdnTab({ connId }: Props) {
             onChanged={() => void refreshStatus()}
           />
         )}
-        {sdnTab === 1 && <ClusterSdnVNetsPanel connId={connId} />}
+        {sdnTab === 1 && <ClusterSdnVNetsPanel connId={connId} canManage={canManage} onChanged={() => void refreshStatus()} />}
         {sdnTab === 2 && <ClusterSdnOptionsPanel connId={connId} />}
         {sdnTab === 3 && <ClusterSdnIpamPanel connId={connId} />}
         {sdnTab === 4 && <ClusterSdnVNetFirewallPanel connId={connId} />}

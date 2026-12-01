@@ -12592,7 +12592,21 @@
         "vlanAware": "VLAN Aware",
         "state": "State"
       },
-      "empty": "No VNets configured"
+      "empty": "No VNets configured",
+      "add": "Add VNet",
+      "deleteTitle": "Delete the VNet",
+      "deleteConfirm": "Delete VNet \"{vnet}\"? The removal is staged and reaches the nodes on the next apply. Proxmox refuses it while the VNet has subnets or guests.",
+      "dialog": {
+        "createTitle": "Add a VNet",
+        "editTitle": "Edit VNet {vnet}",
+        "id": "VNet ID",
+        "zone": "Zone",
+        "alias": "Alias",
+        "vlanId": "VLAN ID",
+        "vni": "VNI",
+        "vlanAware": "VLAN aware",
+        "noZone": "Add a zone first: the zones ProxCenter manages do not take VNets from here."
+      }
     },
     "options": {
       "controllers": {
@@ -12700,6 +12714,25 @@
       "new": "New",
       "changed": "Changed",
       "deleted": "Deleted"
+    },
+    "subnets": {
+      "button": "Subnets",
+      "title": "Subnets of {vnet}",
+      "empty": "No subnet on this VNet.",
+      "add": "Add subnet",
+      "addTitle": "New subnet",
+      "editTitle": "Edit subnet {cidr}",
+      "cidr": "CIDR",
+      "gateway": "Gateway",
+      "dhcpRanges": "DHCP ranges",
+      "dhcpRangesHint": "One range per line, first-last address",
+      "dnsPrefix": "DNS zone prefix",
+      "gatewayValue": "gateway {gateway}",
+      "dhcpValue": "DHCP {ranges}",
+      "dnsValue": "DNS {prefix}",
+      "notice": "Changes are staged in Proxmox and reach the nodes on the next apply. DHCP ranges are served when the zone runs DHCP.",
+      "deleteTitle": "Delete the subnet",
+      "deleteConfirm": "Delete subnet {cidr}? The removal is staged and reaches the nodes on the next apply."
     }
   },
   "twoFactor": {

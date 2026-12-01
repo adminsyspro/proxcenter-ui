@@ -12579,7 +12579,21 @@
         "vlanAware": "VLAN 感知",
         "state": "状态"
       },
-      "empty": "未配置 VNet"
+      "empty": "未配置 VNet",
+      "add": "添加 VNet",
+      "deleteTitle": "删除 VNet",
+      "deleteConfirm": "删除 VNet\"{vnet}\"?删除操作将处于待处理状态,并在下次应用时生效。只要该 VNet 还有子网或虚拟机,Proxmox 会拒绝删除。",
+      "dialog": {
+        "createTitle": "添加 VNet",
+        "editTitle": "编辑 VNet {vnet}",
+        "id": "VNet ID",
+        "zone": "区域",
+        "alias": "别名",
+        "vlanId": "VLAN ID",
+        "vni": "VNI",
+        "vlanAware": "VLAN 感知",
+        "noZone": "请先添加区域:ProxCenter 管理的区域不接受在此处添加 VNet。"
+      }
     },
     "options": {
       "controllers": {
@@ -12687,6 +12701,25 @@
       "new": "新建",
       "changed": "已修改",
       "deleted": "已删除"
+    },
+    "subnets": {
+      "button": "子网",
+      "title": "{vnet} 的子网",
+      "empty": "此 VNet 没有子网。",
+      "add": "添加子网",
+      "addTitle": "新建子网",
+      "editTitle": "编辑子网 {cidr}",
+      "cidr": "CIDR",
+      "gateway": "网关",
+      "dhcpRanges": "DHCP 范围",
+      "dhcpRangesHint": "每行一个范围,起始-结束地址",
+      "dnsPrefix": "DNS 区域前缀",
+      "gatewayValue": "网关 {gateway}",
+      "dhcpValue": "DHCP {ranges}",
+      "dnsValue": "DNS {prefix}",
+      "notice": "更改已在 Proxmox 中暂存,将在下次应用时生效。区域启用 DHCP 时才会分配 DHCP 范围。",
+      "deleteTitle": "删除子网",
+      "deleteConfirm": "删除子网 {cidr}?删除操作将处于待处理状态,并在下次应用时生效。"
     }
   },
   "twoFactor": {

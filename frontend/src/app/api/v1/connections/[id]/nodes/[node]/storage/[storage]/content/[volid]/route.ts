@@ -8,6 +8,7 @@ import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraSc
 import { getCurrentTenantId } from "@/lib/tenant"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { pveErrorText } from "@/lib/sdn/errors"
 
 export const runtime = "nodejs"
 
@@ -15,6 +16,11 @@ export const runtime = "nodejs"
 // kept in sync with the listing route so a tenant can't delete a sibling
 // tenant's ISO/import even by guessing the volid.
 const TENANT_FILTERED_CONTENT = new Set(['iso', 'import'])
+
+// Seconds PVE waits for its deletion task before answering (its `delay`, 1 to
+// 30). A deletion usually ends in 1 to 2 s; the bound keeps the route well
+// under the 60 s of the reverse proxy and one pveproxy worker held at most this long.
+const DELETE_TASK_WAIT_S = 20
 
 // DELETE /api/v1/connections/{id}/nodes/{node}/storage/{storage}/content/{volid}
 // Delete a volume from Proxmox storage
@@ -63,11 +69,18 @@ async function deleteHandler(
       }
     }
 
-    await pveFetch<any>(
+    // PVE deletes in a background task (imgdel) and answers its UPID at once:
+    // without `delay` a failed deletion (a PBS token without Datastore.Modify,
+    // a protected backup) came back as a success (#1495). With it PVE waits
+    // for the task, returns null when it ended well and throws its error
+    // otherwise; a UPID still means the task outlived the wait.
+    const upid = await pveFetch<string | null>(
       conn,
-      `/nodes/${encodeURIComponent(node)}/storage/${encodeURIComponent(storage)}/content/${encodeURIComponent(decodedVolid)}`,
-      { method: "DELETE" }
+      `/nodes/${encodeURIComponent(node)}/storage/${encodeURIComponent(storage)}/content/${encodeURIComponent(decodedVolid)}?delay=${DELETE_TASK_WAIT_S}`,
+      { method: "DELETE" },
+      { timeoutMs: (DELETE_TASK_WAIT_S + 10) * 1000 }
     )
+    const pending = typeof upid === "string" && upid.length > 0
 
     const { audit } = await import("@/lib/audit")
     await audit({
@@ -75,13 +88,14 @@ async function deleteHandler(
       category: "storage",
       resourceType: "storage",
       resourceId: storage,
-      details: { node, connectionId: id, volid: decodedVolid },
+      details: { node, connectionId: id, volid: decodedVolid, ...(pending ? { upid } : {}) },
     })
 
-    return NextResponse.json({ success: true })
+    return NextResponse.json(pending ? { success: true, pending: true, upid } : { success: true })
   } catch (e: any) {
     console.error("Error deleting storage content:", e)
-    return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
+    // Proxmox's own sentence (a failed deletion task included), not the raw `PVE 500 <path>: <json>`.
+    return NextResponse.json({ error: pveErrorText(e) }, { status: 500 })
   }
 }
 

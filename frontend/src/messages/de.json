@@ -3971,7 +3971,13 @@
           "sun": "Sonntag"
         }
       }
-    }
+    },
+    "deleteBackupTitle": "Backup löschen",
+    "deleteBackupLocation": "Speicherort",
+    "deleteBackupWarning": "Das Backup wird endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.",
+    "deleteBackupAction": "Backup löschen",
+    "deleteBackupProtected": "Geschütztes Backup: Entfernen Sie den Schutz, bevor Sie es löschen.",
+    "deleteBackupPending": "Löschung gestartet: Proxmox führt sie noch aus. Aktualisieren Sie gleich."
   },
   "backup": {
     "notifAuto": "Auto",

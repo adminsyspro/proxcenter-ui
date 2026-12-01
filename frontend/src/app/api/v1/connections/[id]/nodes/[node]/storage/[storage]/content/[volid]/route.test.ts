@@ -116,12 +116,15 @@ describe('DELETE /api/v1/connections/[id]/nodes/[node]/storage/[storage]/content
     const body = await readJson<any>(res)
     expect(body.success).toBe(true)
 
-    // The volid Next decoded is re-encoded once for the PVE URL segment.
+    // The volid Next decoded is re-encoded once for the PVE URL segment, and
+    // PVE is asked to wait for its deletion task (#1495).
     expect(pveFetchMock).toHaveBeenCalledWith(
       { id: 'conn-1' },
-      '/nodes/pve-node-01/storage/local/content/local%3Aiso%2Fubuntu-22.04.iso',
+      '/nodes/pve-node-01/storage/local/content/local%3Aiso%2Fubuntu-22.04.iso?delay=20',
       { method: 'DELETE' },
+      { timeoutMs: 30_000 },
     )
+    expect(body).toEqual({ success: true })
   })
 
   it.each([
@@ -133,7 +136,7 @@ describe('DELETE /api/v1/connections/[id]/nodes/[node]/storage/[storage]/content
     const res = await callRoute(DELETE as any, { method: 'DELETE', params: { ...BASE_PARAMS, volid } })
 
     expect(res.status).toBe(200)
-    expect(pveFetchMock).toHaveBeenCalledWith({ id: 'conn-1' }, `/nodes/pve-node-01/storage/local/content/${sent}`, { method: 'DELETE' })
+    expect(pveFetchMock).toHaveBeenCalledWith({ id: 'conn-1' }, `/nodes/pve-node-01/storage/local/content/${sent}?delay=20`, { method: 'DELETE' }, { timeoutMs: 30_000 })
     expect(guardTenantStorageWriteMock).toHaveBeenCalledWith('conn-1', 'local', { filename: volid.split('/')[1] })
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ details: expect.objectContaining({ volid }) }))
   })
@@ -277,6 +280,47 @@ describe('DELETE /api/v1/connections/[id]/nodes/[node]/storage/[storage]/content
     expect(res.status).toBe(500)
     const body = await readJson<any>(res)
     expect(body.error).toContain('PVE unreachable')
+  })
+
+  // #1495: PVE deletes in a background task. Its failure used to come back as
+  // a success; with `delay` PVE throws it, and the route returns its sentence.
+  it('returns the failure of the PVE deletion task, readable, audited as a failure only', async () => {
+    pveFetchMock.mockRejectedValue(new Error(
+      'PVE 500 /nodes/pve-node-01/storage/pbs/content/pbs%3Abackup%2Fct%2F101%2F2026-12-01T18%3A57%3A55Z?delay=20: '
+      + '{"data":null,"message":"proxmox-backup-client failed: Error: permission check failed - missing Datastore.Modify|Datastore.Prune on /datastore/ds\\n"}',
+    ))
+
+    const res = await callRoute(DELETE as any, {
+      method: 'DELETE',
+      params: { ...BASE_PARAMS, storage: 'pbs', volid: 'pbs:backup/ct/101/2026-12-01T18:57:55Z' },
+    })
+
+    expect(res.status).toBe(500)
+    expect(await readJson<any>(res)).toEqual({
+      error: 'proxmox-backup-client failed: Error: permission check failed - missing Datastore.Modify|Datastore.Prune on /datastore/ds',
+    })
+    // The wrapper records the failed attempt with Proxmox's sentence; the
+    // route's own "deleted" entry (resourceType storage) is never written.
+    expect(auditMock).toHaveBeenCalledTimes(1)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({
+      resourceType: 'content',
+      errorMessage: expect.stringContaining('missing Datastore.Modify'),
+    }))
+    expect(auditMock).not.toHaveBeenCalledWith(expect.objectContaining({ resourceType: 'storage' }))
+  })
+
+  it('answers pending with the UPID when the task outlives the wait', async () => {
+    const upid = 'UPID:pve-node-01:0000ABCD:0001:65A0:imgdel:local\\:backup/vzdump-qemu-100.vma.zst:root@pam!pxc:'
+    pveFetchMock.mockResolvedValue(upid)
+
+    const res = await callRoute(DELETE as any, {
+      method: 'DELETE',
+      params: { ...BASE_PARAMS, volid: 'local:backup/vzdump-qemu-100.vma.zst' },
+    })
+
+    expect(res.status).toBe(200)
+    expect(await readJson<any>(res)).toEqual({ success: true, pending: true, upid })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ details: expect.objectContaining({ upid }) }))
   })
 })
 

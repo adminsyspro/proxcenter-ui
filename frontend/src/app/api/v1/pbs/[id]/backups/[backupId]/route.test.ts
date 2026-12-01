@@ -25,7 +25,9 @@ vi.mock('@/lib/connections/getConnection', () => ({
   getPbsConnectionByIdUnscoped: vi.fn<(id: string) => Promise<any>>(),
 }))
 
-vi.mock('@/lib/proxmox/pbs-client', () => ({
+vi.mock('@/lib/proxmox/pbs-client', async (io) => ({
+  // The real error formatter: the route returns PBS's own sentence.
+  pbsErrorText: (await io<typeof import('@/lib/proxmox/pbs-client')>()).pbsErrorText,
   pbsFetch: vi.fn<(...args: any[]) => Promise<any>>(),
 }))
 
@@ -304,5 +306,17 @@ describe('DELETE /api/v1/pbs/[id]/backups/[backupId]', () => {
     expect(body.error).toContain('PBS connection refused')
     // Cache must NOT be invalidated on error
     expect(invalidatePbsBackupCacheMock).not.toHaveBeenCalled()
+  })
+
+  it('returns the PBS refusal itself, not the status and path (#1495)', async () => {
+    pbsFetchMock.mockRejectedValue(new Error('PBS 400 /admin/datastore/ds1/snapshots?backup-type=vm: failed to delete snapshot - "cannot remove protected snapshot"'))
+
+    const res = await callRoute(DELETE as any, {
+      method: 'DELETE',
+      params: { id: 'pbs-1', backupId: BACKUP_ID },
+    })
+
+    expect(res.status).toBe(500)
+    expect(await readJson<any>(res)).toEqual({ error: 'failed to delete snapshot - "cannot remove protected snapshot"' })
   })
 })

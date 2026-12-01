@@ -109,6 +109,22 @@ describe('BulkWarmReadiness', () => {
     expect(screen.getByTestId('blocked').textContent).toBe('true')
   })
 
+  // ui#1486: under the failure, what a node without direct Internet access needs.
+  it('offers, under the failure, the proxy and the file to copy for a node without Internet access', async () => {
+    mockPreflight({ pve1: NO_VDDK })
+    server.use(http.post('*/api/v1/migrations/warm-node-setup', () => HttpResponse.json({ error: 'Could not download OpenVDDK 0.7.5' }, { status: 500 })))
+
+    renderWithProviders(<Harness nodes={['pve1']} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Prepare this node' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare the node' }))
+
+    const hint = await screen.findByTestId('bulk-warm-downloads-hint-pve1')
+    fireEvent.click(screen.getByRole('button', { name: 'Node without direct Internet access?' }))
+    expect(await screen.findByText(/Datacenter > Options > HTTP proxy/)).toBeTruthy()
+    expect(hint.querySelector('pre')?.textContent).toContain('/root/openvddk-runtime-0.7.5-')
+  })
+
   // roadmap#177: the confirmation says what lands where.
   it('confirms an OpenVDDK install into its own directory', async () => {
     mockPreflight({ pve1: { ...NO_VDDK, libdir: '/usr/lib/openvddk' } })
@@ -230,6 +246,11 @@ describe('installGuestConversion', () => {
   it('throws the reason when the package install fails', async () => {
     mockActions({ install: [{ success: false, error: 'apt: unable to locate virt-v2v' }] })
     await expect(installGuestConversion('pve', 'pve2', ['virt-v2v-in-place (package virt-v2v)'])).rejects.toThrow(/unable to locate virt-v2v/)
+  })
+
+  it("throws the script's own reason rather than the exit status (ui#1486)", async () => {
+    mockActions({ install: [{ success: false, error: 'command failed: Process exited with status 1', output: 'W: noise\nproxcenter: Could not download a.rpm from https://x/a.rpm.\n' }] })
+    await expect(installGuestConversion('pve', 'pve2', ['virt-v2v-in-place (package virt-v2v)'])).rejects.toThrow(/^Could not download a\.rpm from https:\/\/x\/a\.rpm\.$/)
   })
 
   it('throws the reason when the drivers download fails', async () => {

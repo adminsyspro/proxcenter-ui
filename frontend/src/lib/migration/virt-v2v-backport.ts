@@ -1,3 +1,5 @@
+import { fetchNodeDownloadCommand, type NodeDownload } from "./node-downloads"
+
 /**
  * ProxCenter's build of the virt-v2v PVE 9 ships (Debian 13's 2.6.0-1) with
  * upstream's Windows Server 2025 support (libguestfs-common 2d42128e, first in
@@ -16,6 +18,14 @@ export const VIRT_V2V_BACKPORT = {
   // GitHub stores release files with "." in place of "~".
   url: "https://github.com/adminsyspro/virt-v2v-pve/releases/download/v2.6.0-proxcenter1/virt-v2v_2.6.0-1%2Bdeb13u1.proxcenter1_amd64.deb",
   sha256: "ad36ad2c1403eef2cfbc559a0821e1a0088e4873706d6917e92958404d648bcd",
+}
+
+/** The package as a file an operator can copy to /root/ on a node without Internet access. */
+export const VIRT_V2V_BACKPORT_DEB: NodeDownload = {
+  file: "virt-v2v_2.6.0-1+deb13u1.proxcenter1_amd64.deb",
+  url: VIRT_V2V_BACKPORT.url,
+  sha256: VIRT_V2V_BACKPORT.sha256,
+  dest: "/root/",
 }
 
 /** The Windows Server 2025 directory name the build adds to the binary. */
@@ -46,7 +56,7 @@ export function virtV2vBackportProbe(): string {
 export function virtV2vBackportInstallScript(): string {
   return `if ${eligible()}; then `
     + `T=$(mktemp -d); `
-    + `if wget -q -O "$T/virt-v2v.deb" '${VIRT_V2V_BACKPORT.url}' `
+    + `if ${fetchNodeDownloadCommand(VIRT_V2V_BACKPORT_DEB, '"$T/virt-v2v.deb"')} `
     + `&& echo '${VIRT_V2V_BACKPORT.sha256}  '"$T/virt-v2v.deb" | sha256sum -c --quiet `
     + `&& apt-get install -y "$T/virt-v2v.deb"; `
     + `then echo "virt-v2v ${VIRT_V2V_BACKPORT.version} installed (Windows Server 2025 support)"; `

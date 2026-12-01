@@ -3089,7 +3089,11 @@
       "testConsole": "콘솔",
       "testStop": "테스트 중지",
       "testBlocksCutover": "컷오버 전에 실행 중인 테스트를 중지하십시오",
-      "testRowLabel": "테스트"
+      "testRowLabel": "테스트",
+      "nodeDownloadsToggle": "인터넷에 직접 연결되지 않은 노드인가요?",
+      "nodeDownloadsBody": "Proxmox의 데이터센터 > 옵션 > HTTP 프록시에 프록시를 지정하면 준비 과정이 apt처럼 이 프록시를 통해 다운로드합니다. 또는 다른 컴퓨터에서 아래 파일을 받아 표시된 위치에 복사한 뒤 다시 시도하세요.",
+      "nodeDownloadsCopy": "복사",
+      "nodeDownloadsCopied": "복사됨"
     },
     "extDashboard": {
       "hosts": "호스트",

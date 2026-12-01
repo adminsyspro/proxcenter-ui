@@ -18160,6 +18160,75 @@
         "failed": "操作失败。",
         "shell_not_found": "此容器没有 {shell}（精简镜像）。请选择其他 Shell；如果都不可用，则无法打开该容器。"
       }
+    },
+    "applications": {
+      "title": "应用",
+      "subtitle": "此集群中部署的软件：服务、工作进程和作业，按应用分组。",
+      "total": "应用",
+      "health": {
+        "unhealthy": "失败",
+        "degraded": "降级",
+        "healthy": "正常",
+        "idle": "空闲"
+      },
+      "source": {
+        "argocd": "Argo CD",
+        "flux": "Flux",
+        "helm": "Helm",
+        "label": "标签",
+        "ungrouped": "未分组"
+      },
+      "filters": {
+        "status": "状态",
+        "class": "类别",
+        "source": "来源",
+        "env": "环境",
+        "system": "显示系统命名空间",
+        "clear": "清除筛选"
+      },
+      "noEnv": "无环境",
+      "search": "搜索",
+      "empty": "没有匹配的应用。",
+      "error": "无法读取应用。",
+      "truncated": "列表不完整：{kinds} 在前 {cap} 个处截断。",
+      "close": "关闭",
+      "col": {
+        "application": "应用",
+        "namespace": "命名空间",
+        "env": "环境",
+        "class": "类别",
+        "ready": "就绪",
+        "version": "版本",
+        "workloads": "工作负载",
+        "source": "来源"
+      },
+      "instances": "{count} 个实例",
+      "versions": "{count} 个版本",
+      "instancesTitle": "{count} 个实例",
+      "kind": {
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "cronjob": "CronJob",
+        "job": "Job",
+        "service": "Service"
+      },
+      "workloads": {
+        "deployment": "{count} 个 Deployment",
+        "statefulset": "{count} 个 StatefulSet",
+        "daemonset": "{count} 个 DaemonSet",
+        "cronjob": "{count} 个 CronJob",
+        "job": "{count} 个 Job"
+      },
+      "openSource": {
+        "helm": "显示 {namespace} 的 Helm 发布",
+        "gitops": "显示 {namespace} 的 GitOps 对象"
+      },
+      "class": {
+        "service": "服务",
+        "worker": "工作进程",
+        "job": "作业"
+      }
     }
   }
 }

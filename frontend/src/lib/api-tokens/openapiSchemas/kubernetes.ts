@@ -561,6 +561,63 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
       apiServerError: { type: "string", enum: ["unreachable", "blocked"] },
     },
   },
+  K8sApplicationsResponse: {
+    type: "object",
+    properties: {
+      applications: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["name", "source", "class", "health", "system", "ready", "desired", "envs", "versions", "instances", "workloadCounts"],
+          properties: {
+            name: { type: "string" },
+            source: { type: "string", enum: ["argocd", "flux", "helm", "label", "ungrouped"] },
+            class: { type: "string", enum: ["service", "worker", "job"] },
+            health: { type: "string", enum: ["unhealthy", "degraded", "healthy", "idle"] },
+            system: { type: "boolean", description: "Every instance runs in a system namespace" },
+            ready: { type: "integer" },
+            desired: { type: "integer" },
+            envs: { type: "array", items: { type: "string" } },
+            versions: { type: "array", items: { type: "string" } },
+            workloadCounts: { type: "object", additionalProperties: { type: "integer" } },
+            instances: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  namespace: { type: "string" },
+                  env: { type: "string" },
+                  health: { type: "string", enum: ["unhealthy", "degraded", "healthy", "idle"] },
+                  ready: { type: "integer" },
+                  desired: { type: "integer" },
+                  versions: { type: "array", items: { type: "string" } },
+                  sourceRef: { type: "object", properties: { tool: { type: "string", enum: ["argocd", "flux", "helm"] }, name: { type: "string" }, namespace: { type: "string" } } },
+                  workloads: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      required: ["kind", "name", "namespace", "uid", "ready", "desired", "health"],
+                      properties: {
+                        kind: { type: "string", enum: ["deployment", "statefulset", "daemonset", "cronjob", "job"] },
+                        name: { type: "string" },
+                        namespace: { type: "string" },
+                        uid: { type: "string" },
+                        ready: { type: "integer" },
+                        desired: { type: "integer" },
+                        health: { type: "string", enum: ["unhealthy", "degraded", "healthy", "idle"] },
+                        version: { type: "string" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      truncated: { type: "array", items: { type: "string" } },
+    },
+  },
   K8sVulnerabilitiesResponse: { type: "object", properties: { rows: { type: "array", items: VULN_ROW }, truncated: { type: "boolean" } } },
   K8sVulnerabilityReportResponse: {
     type: "object",

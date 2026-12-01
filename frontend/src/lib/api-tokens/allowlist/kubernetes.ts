@@ -297,6 +297,15 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     responseSchemaRef: "K8sCertificatesResponse",
   }),
   clusterEntry({
+    id: "k8s-applications",
+    method: "GET",
+    file: "[id]/applications",
+    requiredScopes: K8S_READ_SCOPES,
+    summary: "Applications of a cluster",
+    description: `The cluster's workloads (Deployments, StatefulSets, DaemonSets, CronJobs, Jobs not created by a CronJob) grouped by application: \`app.kubernetes.io/instance\`, else \`app.kubernetes.io/name\`, else \`app\`, else the workload's own name; one application across namespaces (its instances). Each gives its source (\`argocd\`, \`flux\`, \`helm\`, \`label\`, \`ungrouped\`), class (\`service\` when a Service selects its pods, \`worker\`, \`job\`), health (\`unhealthy\`, \`degraded\`, \`healthy\`, \`idle\`), ready and desired replicas, environments and versions. Argo CD is recognised by \`argocd.argoproj.io/instance\` or its tracking annotation; an Argo CD 2.x install tracking with \`app.kubernetes.io/instance\` shows as \`label\`. Six lists read at once, 500 objects each at most (Jobs: up to 4 pages, the runs of CronJobs being left out): \`truncated\` names the kinds that had more. ${CLUSTER_404}`,
+    responseSchemaRef: "K8sApplicationsResponse",
+  }),
+  clusterEntry({
     id: "k8s-vulnerabilities",
     method: "GET",
     file: "[id]/vulnerabilities",

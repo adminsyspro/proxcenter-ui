@@ -18174,6 +18174,75 @@
         "failed": "L'opération a échoué.",
         "shell_not_found": "Ce conteneur n'a pas {shell} (image minimale). Choisissez un autre shell ; si aucun ne marche, le conteneur ne peut pas être ouvert."
       }
+    },
+    "applications": {
+      "title": "Applications",
+      "subtitle": "Le logiciel déployé dans ce cluster : services, workers et jobs, regroupés par application.",
+      "total": "Applications",
+      "health": {
+        "unhealthy": "En échec",
+        "degraded": "Dégradées",
+        "healthy": "Saines",
+        "idle": "Inactives"
+      },
+      "source": {
+        "argocd": "Argo CD",
+        "flux": "Flux",
+        "helm": "Helm",
+        "label": "Étiquette",
+        "ungrouped": "Non groupée"
+      },
+      "filters": {
+        "status": "Statut",
+        "class": "Classe",
+        "source": "Source",
+        "env": "Environnement",
+        "system": "Afficher les namespaces système",
+        "clear": "Effacer les filtres"
+      },
+      "noEnv": "Sans environnement",
+      "search": "Rechercher",
+      "empty": "Aucune application ne correspond.",
+      "error": "Les applications n'ont pas pu être lues.",
+      "truncated": "Liste incomplète : {kinds} arrêtés aux {cap} premiers.",
+      "close": "Fermer",
+      "col": {
+        "application": "Application",
+        "namespace": "Namespace",
+        "env": "Environnement",
+        "class": "Classe",
+        "ready": "Prêtes",
+        "version": "Version",
+        "workloads": "Charges",
+        "source": "Source"
+      },
+      "instances": "{count, plural, one {# instance} other {# instances}}",
+      "versions": "{count, plural, one {# version} other {# versions}}",
+      "instancesTitle": "{count, plural, one {# instance} other {# instances}}",
+      "kind": {
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "cronjob": "CronJob",
+        "job": "Job",
+        "service": "Service"
+      },
+      "workloads": {
+        "deployment": "{count, plural, one {# Deployment} other {# Deployments}}",
+        "statefulset": "{count, plural, one {# StatefulSet} other {# StatefulSets}}",
+        "daemonset": "{count, plural, one {# DaemonSet} other {# DaemonSets}}",
+        "cronjob": "{count, plural, one {# CronJob} other {# CronJobs}}",
+        "job": "{count, plural, one {# Job} other {# Jobs}}"
+      },
+      "openSource": {
+        "helm": "Afficher les releases Helm de {namespace}",
+        "gitops": "Afficher les objets GitOps de {namespace}"
+      },
+      "class": {
+        "service": "Service",
+        "worker": "Worker",
+        "job": "Job"
+      }
     }
   }
 }

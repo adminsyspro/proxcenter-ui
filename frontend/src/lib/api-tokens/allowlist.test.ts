@@ -147,6 +147,7 @@ describe('shared canonical matcher', () => {
       'k8s-integrations': '/api/v1/k8s/clusters/c1/integrations',
       'k8s-node-vms': '/api/v1/k8s/clusters/c1/node-vms',
       'k8s-certificates': '/api/v1/k8s/clusters/c1/certificates',
+      'k8s-applications': '/api/v1/k8s/clusters/c1/applications',
       'k8s-costs': '/api/v1/k8s/clusters/c1/costs',
       'k8s-traffic': '/api/v1/k8s/clusters/c1/traffic',
       'k8s-traffic-policy': '/api/v1/k8s/clusters/c1/traffic/policy',
@@ -515,5 +516,12 @@ describe('Kubernetes cluster overview routes', () => {
     expect(e?.method).toBe('GET')
     expect(e?.requiredScopes).toEqual(['k8s:read', 'k8s:write', 'k8s:provision'])
     expect(matchPublicApiPath('/api/v1/k8s/clusters/c1/certificates', 'GET').entryId).toBe('k8s-certificates')
+  })
+
+  it('lists the applications as a read for every Kubernetes scope', () => {
+    const e = getAllowlistEntryById('k8s-applications')
+    expect(e?.method).toBe('GET')
+    expect(e?.requiredScopes).toEqual(['k8s:read', 'k8s:write', 'k8s:provision'])
+    expect(matchPublicApiPath('/api/v1/k8s/clusters/c1/applications', 'GET').entryId).toBe('k8s-applications')
   })
 })

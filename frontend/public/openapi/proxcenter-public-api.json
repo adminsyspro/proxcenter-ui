@@ -12587,6 +12587,204 @@
           }
         }
       },
+      "K8sApplicationsResponse": {
+        "type": "object",
+        "properties": {
+          "applications": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "source",
+                "class",
+                "health",
+                "system",
+                "ready",
+                "desired",
+                "envs",
+                "versions",
+                "instances",
+                "workloadCounts"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "argocd",
+                    "flux",
+                    "helm",
+                    "label",
+                    "ungrouped"
+                  ]
+                },
+                "class": {
+                  "type": "string",
+                  "enum": [
+                    "service",
+                    "worker",
+                    "job"
+                  ]
+                },
+                "health": {
+                  "type": "string",
+                  "enum": [
+                    "unhealthy",
+                    "degraded",
+                    "healthy",
+                    "idle"
+                  ]
+                },
+                "system": {
+                  "type": "boolean",
+                  "description": "Every instance runs in a system namespace"
+                },
+                "ready": {
+                  "type": "integer"
+                },
+                "desired": {
+                  "type": "integer"
+                },
+                "envs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "versions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "workloadCounts": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  }
+                },
+                "instances": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "namespace": {
+                        "type": "string"
+                      },
+                      "env": {
+                        "type": "string"
+                      },
+                      "health": {
+                        "type": "string",
+                        "enum": [
+                          "unhealthy",
+                          "degraded",
+                          "healthy",
+                          "idle"
+                        ]
+                      },
+                      "ready": {
+                        "type": "integer"
+                      },
+                      "desired": {
+                        "type": "integer"
+                      },
+                      "versions": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "sourceRef": {
+                        "type": "object",
+                        "properties": {
+                          "tool": {
+                            "type": "string",
+                            "enum": [
+                              "argocd",
+                              "flux",
+                              "helm"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "namespace": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "workloads": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "name",
+                            "namespace",
+                            "uid",
+                            "ready",
+                            "desired",
+                            "health"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "deployment",
+                                "statefulset",
+                                "daemonset",
+                                "cronjob",
+                                "job"
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "namespace": {
+                              "type": "string"
+                            },
+                            "uid": {
+                              "type": "string"
+                            },
+                            "ready": {
+                              "type": "integer"
+                            },
+                            "desired": {
+                              "type": "integer"
+                            },
+                            "health": {
+                              "type": "string",
+                              "enum": [
+                                "unhealthy",
+                                "degraded",
+                                "healthy",
+                                "idle"
+                              ]
+                            },
+                            "version": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "truncated": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "K8sVulnerabilitiesResponse": {
         "type": "object",
         "properties": {
@@ -57828,6 +58026,317 @@
                     "value": {
                       "error": "Route not available to API tokens",
                       "route": "/api/v1/k8s/clusters/{id}/certificates"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/applications": {
+      "get": {
+        "operationId": "k8s-applications",
+        "summary": "Applications of a cluster",
+        "description": "The cluster's workloads (Deployments, StatefulSets, DaemonSets, CronJobs, Jobs not created by a CronJob) grouped by application: `app.kubernetes.io/instance`, else `app.kubernetes.io/name`, else `app`, else the workload's own name; one application across namespaces (its instances). Each gives its source (`argocd`, `flux`, `helm`, `label`, `ungrouped`), class (`service` when a Service selects its pods, `worker`, `job`), health (`unhealthy`, `degraded`, `healthy`, `idle`), ready and desired replicas, environments and versions. Argo CD is recognised by `argocd.argoproj.io/instance` or its tracking annotation; an Argo CD 2.x install tracking with `app.kubernetes.io/instance` shows as `label`. Six lists read at once, 500 objects each at most (Jobs: up to 4 pages, the runs of CronJobs being left out): `truncated` names the kinds that had more. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applications": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "source",
+                          "class",
+                          "health",
+                          "system",
+                          "ready",
+                          "desired",
+                          "envs",
+                          "versions",
+                          "instances",
+                          "workloadCounts"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "argocd",
+                              "flux",
+                              "helm",
+                              "label",
+                              "ungrouped"
+                            ]
+                          },
+                          "class": {
+                            "type": "string",
+                            "enum": [
+                              "service",
+                              "worker",
+                              "job"
+                            ]
+                          },
+                          "health": {
+                            "type": "string",
+                            "enum": [
+                              "unhealthy",
+                              "degraded",
+                              "healthy",
+                              "idle"
+                            ]
+                          },
+                          "system": {
+                            "type": "boolean",
+                            "description": "Every instance runs in a system namespace"
+                          },
+                          "ready": {
+                            "type": "integer"
+                          },
+                          "desired": {
+                            "type": "integer"
+                          },
+                          "envs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "versions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "workloadCounts": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "integer"
+                            }
+                          },
+                          "instances": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "namespace": {
+                                  "type": "string"
+                                },
+                                "env": {
+                                  "type": "string"
+                                },
+                                "health": {
+                                  "type": "string",
+                                  "enum": [
+                                    "unhealthy",
+                                    "degraded",
+                                    "healthy",
+                                    "idle"
+                                  ]
+                                },
+                                "ready": {
+                                  "type": "integer"
+                                },
+                                "desired": {
+                                  "type": "integer"
+                                },
+                                "versions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "sourceRef": {
+                                  "type": "object",
+                                  "properties": {
+                                    "tool": {
+                                      "type": "string",
+                                      "enum": [
+                                        "argocd",
+                                        "flux",
+                                        "helm"
+                                      ]
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "namespace": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "workloads": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "name",
+                                      "namespace",
+                                      "uid",
+                                      "ready",
+                                      "desired",
+                                      "health"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "deployment",
+                                          "statefulset",
+                                          "daemonset",
+                                          "cronjob",
+                                          "job"
+                                        ]
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "namespace": {
+                                        "type": "string"
+                                      },
+                                      "uid": {
+                                        "type": "string"
+                                      },
+                                      "ready": {
+                                        "type": "integer"
+                                      },
+                                      "desired": {
+                                        "type": "integer"
+                                      },
+                                      "health": {
+                                        "type": "string",
+                                        "enum": [
+                                          "unhealthy",
+                                          "degraded",
+                                          "healthy",
+                                          "idle"
+                                        ]
+                                      },
+                                      "version": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "truncated": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/applications"
                     }
                   },
                   "fleet": {

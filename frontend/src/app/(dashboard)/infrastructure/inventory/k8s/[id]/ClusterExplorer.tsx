@@ -37,6 +37,8 @@ import { PodTerminalDialog } from './podAccess/PodTerminalDialog'
 import { PodFilesDialog } from './podAccess/PodFilesDialog'
 import type { PodAccessMode } from './podAccess/podAccessUi'
 import { HELM_ICON } from './helm/helmUi'
+import { ApplicationsView } from './applications/ApplicationsView'
+import { APPLICATIONS_ICON } from './applications/applicationsUi'
 import { K8sTopologyView } from './K8sTopologyView'
 import { HistoryView } from './HistoryView'
 import { AddWorkersDialog, RemoveWorkerDialog, WorkerChangeBanner, useWorkerChange } from './WorkerChange'
@@ -76,6 +78,7 @@ export function ClusterExplorer({
   const tNodeOps = useTranslations('kubernetes.node.ops')
   const tHistory = useTranslations('kubernetes.history')
   const tHelm = useTranslations('kubernetes.helm')
+  const tApps = useTranslations('kubernetes.applications')
   const tGitOps = useTranslations('kubernetes.gitops')
   const tVuln = useTranslations('kubernetes.vulnerabilities')
   const tCosts = useTranslations('kubernetes.costs')
@@ -480,7 +483,7 @@ export function ClusterExplorer({
         {/* Push namespace + refresh to the right */}
         <Box sx={{ flex: 1 }} />
 
-        {(kind?.scope === 'namespaced' || view === 'topology' || view === 'helm' || view === 'gitops' || view === 'vulnerabilities' || view === 'costs' || view === 'traffic') && (
+        {(kind?.scope === 'namespaced' || view === 'applications' || view === 'topology' || view === 'helm' || view === 'gitops' || view === 'vulnerabilities' || view === 'costs' || view === 'traffic') && (
           <Select
             size="small"
             value={namespace}
@@ -537,6 +540,16 @@ export function ClusterExplorer({
                 <i className={OVERVIEW_ICON} style={{ fontSize: 17 }} />
               </ListItemIcon>
               <ListItemText primary={t('overview.title')} />
+            </ListItemButton>
+
+            <ListItemButton
+              selected={view === 'applications'}
+              onClick={() => { setView('applications'); setSelected(null) }}
+            >
+              <ListItemIcon sx={{ minWidth: 30 }}>
+                <i className={APPLICATIONS_ICON} style={{ fontSize: 17 }} />
+              </ListItemIcon>
+              <ListItemText primary={tApps('title')} />
             </ListItemButton>
 
             <ListItemButton
@@ -670,6 +683,16 @@ export function ClusterExplorer({
               refreshTick={overviewTick}
               onOpenResource={(k, item) => { setView(k); setSelected(item) }}
               onOpenNamespacePods={ns => { setNamespace(ns); setSelected(null); setView('pod') }}
+            />
+          )}
+
+          {view === 'applications' && (
+            <ApplicationsView
+              clusterId={clusterId}
+              namespace={namespace}
+              refreshTick={overviewTick}
+              onOpenResource={(k, item) => { setView(k); setSelected(item) }}
+              onOpenView={(v, ns) => { setNamespace(ns); setSelected(null); setView(v) }}
             />
           )}
 

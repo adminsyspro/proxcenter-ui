@@ -18160,6 +18160,75 @@
         "failed": "작업이 실패했습니다.",
         "shell_not_found": "이 컨테이너에는 {shell}이(가) 없습니다(최소 이미지). 다른 셸을 선택하세요. 모두 안 되면 이 컨테이너는 열 수 없습니다."
       }
+    },
+    "applications": {
+      "title": "애플리케이션",
+      "subtitle": "이 클러스터에 배포된 소프트웨어: 서비스, 워커, 잡을 애플리케이션별로 묶었습니다.",
+      "total": "애플리케이션",
+      "health": {
+        "unhealthy": "실패",
+        "degraded": "저하",
+        "healthy": "정상",
+        "idle": "유휴"
+      },
+      "source": {
+        "argocd": "Argo CD",
+        "flux": "Flux",
+        "helm": "Helm",
+        "label": "레이블",
+        "ungrouped": "그룹 없음"
+      },
+      "filters": {
+        "status": "상태",
+        "class": "클래스",
+        "source": "출처",
+        "env": "환경",
+        "system": "시스템 네임스페이스 표시",
+        "clear": "필터 지우기"
+      },
+      "noEnv": "환경 없음",
+      "search": "검색",
+      "empty": "일치하는 애플리케이션이 없습니다.",
+      "error": "애플리케이션을 읽을 수 없습니다.",
+      "truncated": "목록이 불완전합니다: {kinds} 처음 {cap}개에서 중단됨.",
+      "close": "닫기",
+      "col": {
+        "application": "애플리케이션",
+        "namespace": "네임스페이스",
+        "env": "환경",
+        "class": "클래스",
+        "ready": "준비됨",
+        "version": "버전",
+        "workloads": "워크로드",
+        "source": "출처"
+      },
+      "instances": "인스턴스 {count}개",
+      "versions": "버전 {count}개",
+      "instancesTitle": "인스턴스 {count}개",
+      "kind": {
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "cronjob": "CronJob",
+        "job": "Job",
+        "service": "Service"
+      },
+      "workloads": {
+        "deployment": "Deployment {count}개",
+        "statefulset": "StatefulSet {count}개",
+        "daemonset": "DaemonSet {count}개",
+        "cronjob": "CronJob {count}개",
+        "job": "Job {count}개"
+      },
+      "openSource": {
+        "helm": "{namespace}의 Helm 릴리스 보기",
+        "gitops": "{namespace}의 GitOps 객체 보기"
+      },
+      "class": {
+        "service": "서비스",
+        "worker": "워커",
+        "job": "잡"
+      }
     }
   }
 }

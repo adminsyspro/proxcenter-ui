@@ -162,6 +162,21 @@
         "changes": "Change tracking",
         "availability": "Availability history"
       }
+    },
+    "supportBundle": {
+      "title": "Support bundle",
+      "description": "Run on the ProxCenter host: collects logs and state, masks every secret and encrypts the archive for ProxCenter support. Send the .p7m file to support@proxcenter.io.",
+      "descriptionHa": "Run on each node: collects logs and state, masks every secret and encrypts the archive for ProxCenter support. Send the .p7m files to support@proxcenter.io.",
+      "logs": "Logs",
+      "range": {
+        "24h": "Last 24 hours",
+        "72h": "Last 72 hours",
+        "7d": "Last 7 days"
+      },
+      "anonymize": "Anonymize addresses and names",
+      "command": "Command",
+      "copy": "Copy the command",
+      "copied": "Copied"
     }
   },
   "common": {

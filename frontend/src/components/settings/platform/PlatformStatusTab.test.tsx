@@ -332,6 +332,63 @@ describe('PlatformStatusTab', () => {
     await waitFor(() => expect(statusCalls()).toBeGreaterThan(calls))
   })
 
+  describe('support bundle', () => {
+    const commandText = () => screen.getByLabelText('Command').textContent
+
+    it('hands over the command that fetches the script, with the range and anonymization chosen', async () => {
+      mockStatus(() => json(status()))
+      renderTab()
+
+      expect(await screen.findByText('Support bundle')).toBeInTheDocument()
+      expect(screen.getByText(/Run on the ProxCenter host: .* Send the \.p7m file to support@proxcenter\.io\./)).toBeInTheDocument()
+      expect(commandText()).toBe(
+        'curl -fsSL https://raw.githubusercontent.com/adminsyspro/proxcenter-ui/main/proxcenter-support-bundle.sh | sudo bash -s -- --since 72h'
+      )
+
+      fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Logs' }))
+      fireEvent.click(await screen.findByRole('option', { name: 'Last 7 days' }))
+      fireEvent.click(screen.getByRole('switch', { name: 'Anonymize addresses and names' }))
+
+      expect(commandText()).toMatch(/ \| sudo bash -s -- --since 7d --anonymize$/)
+    })
+
+    it('runs the installed copy on an air-gapped instance', async () => {
+      mockStatus(() => json(status({ offline: true })))
+      renderTab()
+
+      expect(await screen.findByText('Support bundle')).toBeInTheDocument()
+      expect(commandText()).toBe('sudo /opt/proxcenter/proxcenter-support-bundle.sh --since 72h')
+    })
+
+    it('asks for one bundle per node on a high-availability install', async () => {
+      const ha = { vip: '10.42.0.40', syncMode: 'synchronous_mode_strict', paused: false, hasLeader: true, nodes: [] }
+
+      mockStatus(() => json(status({ ha })))
+      renderTab()
+
+      expect(await screen.findByText(/^Run on each node: /)).toBeInTheDocument()
+    })
+
+    it('copies the command', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+      mockStatus(() => json(status()))
+      renderTab()
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Copy the command' }))
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('proxcenter-support-bundle.sh | sudo bash -s -- --since 72h')))
+    })
+
+    it('is not offered on Community', async () => {
+      mockStatus(() => json(status({ edition: 'community', orchestrator: null, services: status().services.slice(0, 2) })))
+      renderTab()
+
+      expect(await screen.findByRole('tab', { name: 'Overview' })).toBeInTheDocument()
+      expect(screen.queryByText('Support bundle')).not.toBeInTheDocument()
+    })
+  })
+
   it('says the status could not be loaded when the route fails', async () => {
     mockStatus(() => json({ error: 'forbidden' }, 403))
     renderTab()

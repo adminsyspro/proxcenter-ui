@@ -12150,7 +12150,8 @@
         "peersHint": "VXLAN-Endpunkte, durch Kommas getrennt",
         "peersFromNodes": "Cluster-Knoten",
         "optionsFailed": "Knoten und Bridges konnten nicht gelesen werden: {error}",
-        "stagedNotice": "Die Änderung wird in Proxmox vorgemerkt und erreicht die Knoten beim nächsten Anwenden."
+        "stagedNotice": "Die Änderung wird in Proxmox vorgemerkt und erreicht die Knoten beim nächsten Anwenden.",
+        "nodesHint": "Leer lassen für alle Knoten des Clusters"
       }
     },
     "vnets": {

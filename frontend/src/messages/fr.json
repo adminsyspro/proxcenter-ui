@@ -12580,7 +12580,8 @@
         "peersHint": "Points de terminaison VXLAN, séparés par des virgules",
         "peersFromNodes": "Nœuds du cluster",
         "optionsFailed": "Impossible de lire les nœuds et les bridges : {error}",
-        "stagedNotice": "La modification est mise en attente dans Proxmox et atteint les nœuds au prochain Appliquer."
+        "stagedNotice": "La modification est mise en attente dans Proxmox et atteint les nœuds au prochain Appliquer.",
+        "nodesHint": "Laissez vide pour tous les nœuds du cluster"
       }
     },
     "vnets": {

@@ -12566,7 +12566,8 @@
         "peersHint": "Extremos VXLAN, separados por comas",
         "peersFromNodes": "Nodos del clúster",
         "optionsFailed": "No se pudieron leer los nodos y los bridges: {error}",
-        "stagedNotice": "El cambio queda pendiente en Proxmox y llega a los nodos en el próximo Aplicar."
+        "stagedNotice": "El cambio queda pendiente en Proxmox y llega a los nodos en el próximo Aplicar.",
+        "nodesHint": "Déjelo vacío para todos los nodos del clúster"
       }
     },
     "vnets": {

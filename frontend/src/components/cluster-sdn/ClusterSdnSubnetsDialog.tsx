@@ -183,7 +183,7 @@ export default function ClusterSdnSubnetsDialog({ connId, vnet, canEdit, onClose
         {form && (
           <Stack spacing={2} sx={{ mt: 2 }}>
             <Typography variant="subtitle2">{form.subnet ? t('sdn.subnets.editTitle', { cidr: form.cidr }) : t('sdn.subnets.addTitle')}</Typography>
-            <Stack direction="row" spacing={2} alignItems="center">
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 120px', columnGap: 2, rowGap: 2, alignItems: 'start' }}>
               <TextField
                 size="small"
                 label={t('sdn.subnets.cidr')}
@@ -191,22 +191,18 @@ export default function ClusterSdnSubnetsDialog({ connId, vnet, canEdit, onClose
                 onChange={(e) => setForm({ ...form, cidr: e.target.value })}
                 disabled={!!form.subnet}
                 placeholder="10.20.0.0/24"
-                sx={{ flex: 1 }}
               />
               <TextField
                 size="small"
                 label={t('sdn.subnets.gateway')}
                 value={form.gateway}
                 onChange={(e) => setForm({ ...form, gateway: e.target.value, snat: e.target.value.trim() ? form.snat : false })}
-                sx={{ flex: 1 }}
               />
               <FormControlLabel
                 control={<Switch checked={form.snat} disabled={!form.gateway.trim()} onChange={(e) => setForm({ ...form, snat: e.target.checked })} />}
                 label="SNAT"
-                sx={{ flexShrink: 0, mr: 0 }}
+                sx={{ mr: 0, height: 40 }}
               />
-            </Stack>
-            <Stack direction="row" spacing={2}>
               <TextField
                 size="small"
                 label={t('sdn.subnets.dhcpRanges')}
@@ -216,16 +212,14 @@ export default function ClusterSdnSubnetsDialog({ connId, vnet, canEdit, onClose
                 multiline
                 minRows={1}
                 maxRows={4}
-                sx={{ flex: 1 }}
               />
               <TextField
                 size="small"
                 label={t('sdn.subnets.dnsPrefix')}
                 value={form.dnszoneprefix}
                 onChange={(e) => setForm({ ...form, dnszoneprefix: e.target.value })}
-                sx={{ flex: 1 }}
               />
-            </Stack>
+            </Box>
             <Stack direction="row" spacing={1} justifyContent="flex-end">
               <Button onClick={() => setForm(null)} disabled={busy}>{t('common.cancel')}</Button>
               <Button variant="contained" onClick={save} disabled={busy || !form.cidr.trim()}>

@@ -110,7 +110,7 @@ export default function ClusterSdnVNetsPanel({ connId, canManage = false, onChan
     { field: 'alias', headerName: t('sdn.vnets.columns.alias'), flex: 1, minWidth: 140, valueGetter: (_v, row) => row.view.alias || '—' },
     { field: 'zone', headerName: t('sdn.vnets.columns.zone'), width: 140, valueGetter: (_v, row) => row.view.zone || '—' },
     { field: 'tag', headerName: t('sdn.vnets.columns.tag'), width: 100, valueGetter: (_v, row) => row.view.tag ?? '—' },
-    { field: 'vlanaware', headerName: t('sdn.vnets.columns.vlanAware'), width: 110, valueGetter: (_v, row) => (Number(row.view.vlanaware ?? 0) ? '✓' : '—') },
+    { field: 'vlanaware', headerName: t('sdn.vnets.columns.vlanAware'), width: 130, valueGetter: (_v, row) => (Number(row.view.vlanaware ?? 0) ? '✓' : '—') },
     {
       field: 'state',
       headerName: t('sdn.vnets.columns.state'),

@@ -12566,7 +12566,8 @@
         "peersHint": "VXLAN 엔드포인트, 쉼표로 구분",
         "peersFromNodes": "클러스터 노드",
         "optionsFailed": "노드와 브리지를 읽을 수 없습니다: {error}",
-        "stagedNotice": "변경 사항은 Proxmox에서 대기 상태가 되며 다음 적용 시 노드에 반영됩니다."
+        "stagedNotice": "변경 사항은 Proxmox에서 대기 상태가 되며 다음 적용 시 노드에 반영됩니다.",
+        "nodesHint": "클러스터의 모든 노드에 적용하려면 비워 두세요"
       }
     },
     "vnets": {

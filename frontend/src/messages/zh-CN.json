@@ -12566,7 +12566,8 @@
         "peersHint": "VXLAN 端点,以逗号分隔",
         "peersFromNodes": "集群节点",
         "optionsFailed": "无法读取节点和网桥:{error}",
-        "stagedNotice": "更改已在 Proxmox 中暂存,将在下次应用时生效。"
+        "stagedNotice": "更改已在 Proxmox 中暂存,将在下次应用时生效。",
+        "nodesHint": "留空表示集群的所有节点"
       }
     },
     "vnets": {

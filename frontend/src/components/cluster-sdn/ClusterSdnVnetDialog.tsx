@@ -101,7 +101,7 @@ export default function ClusterSdnVnetDialog({ connId, open, vnet, zones, onClos
     <Dialog open={open} onClose={() => !saving && onClose()} maxWidth="sm" fullWidth>
       <DialogTitle>{editing ? t('sdn.vnets.dialog.editTitle', { vnet: String(vnet?.vnet) }) : t('sdn.vnets.dialog.createTitle')}</DialogTitle>
       <DialogContent>
-        <Stack spacing={2} sx={{ mt: 1 }}>
+        <Stack spacing={2} sx={{ pt: 1.5 }}>
           <Stack direction="row" spacing={2}>
             <TextField
               size="small"

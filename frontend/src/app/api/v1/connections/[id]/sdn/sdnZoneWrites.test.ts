@@ -106,6 +106,17 @@ describe('POST /sdn/zones', () => {
     expect(await readJson(res)).toEqual({ error: "zone: zone ID 'zvx' already defined" })
   })
 
+  it('passes a Proxmox 500 refusal on as a 400, and a 596 proxy timeout as 502', async () => {
+    pveFetchMock.mockRejectedValueOnce(new PveApplicationError('PVE 500 /cluster/sdn/zones: {"message":"create sdn zone object failed: sdn zone object ID \'zvx\' already defined\\n"}', 500))
+    const refused = await callRoute(postZone, { params: { id: 'conn-1' }, method: 'POST', body: { zone: 'zvx', type: 'simple' } })
+    expect(refused.status).toBe(400)
+    expect(await readJson(refused)).toEqual({ error: "create sdn zone object failed: sdn zone object ID 'zvx' already defined" })
+
+    pveFetchMock.mockRejectedValueOnce(new PveApplicationError('PVE 596 /cluster/sdn/zones: proxy timeout', 596))
+    const timeout = await callRoute(postZone, { params: { id: 'conn-1' }, method: 'POST', body: { zone: 'zvx', type: 'simple' } })
+    expect(timeout.status).toBe(502)
+  })
+
   it('maps an unreachable cluster to 502', async () => {
     pveFetchMock.mockRejectedValue(new Error('connect ETIMEDOUT'))
     const res = await callRoute(postZone, { params: { id: 'conn-1' }, method: 'POST', body: { zone: 'zvx', type: 'simple' } })

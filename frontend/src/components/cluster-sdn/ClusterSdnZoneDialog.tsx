@@ -141,7 +141,7 @@ export default function ClusterSdnZoneDialog({ connId, open, zone, ipamBackends,
     <Dialog open={open} onClose={() => !saving && onClose()} maxWidth="sm" fullWidth>
       <DialogTitle>{editing ? t('sdn.zones.dialog.editTitle', { zone: String(zone?.zone) }) : t('sdn.zones.dialog.createTitle')}</DialogTitle>
       <DialogContent>
-        <Stack spacing={2} sx={{ mt: 1 }}>
+        <Stack spacing={2} sx={{ pt: 1.5 }}>
           <Stack direction="row" spacing={2}>
             <TextField
               size="small"
@@ -176,7 +176,7 @@ export default function ClusterSdnZoneDialog({ connId, open, zone, ipamBackends,
             onChange={(_e, v) => setNodes(v)}
             loading={!options && !optionsError}
             renderInput={(params) => (
-              <TextField {...params} label={t('sdn.zones.dialog.nodes')} placeholder={nodes.length === 0 ? t('sdn.zones.dialog.allNodes') : undefined} />
+              <TextField {...params} label={t('sdn.zones.dialog.nodes')} helperText={nodes.length === 0 ? t('sdn.zones.dialog.nodesHint') : undefined} />
             )}
           />
 

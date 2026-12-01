@@ -12579,7 +12579,8 @@
         "peersHint": "VXLAN endpoints, separated by commas",
         "peersFromNodes": "Cluster nodes",
         "optionsFailed": "Could not read the nodes and bridges: {error}",
-        "stagedNotice": "The change is staged in Proxmox and reaches the nodes on the next apply."
+        "stagedNotice": "The change is staged in Proxmox and reaches the nodes on the next apply.",
+        "nodesHint": "Leave empty for every node of the cluster"
       }
     },
     "vnets": {

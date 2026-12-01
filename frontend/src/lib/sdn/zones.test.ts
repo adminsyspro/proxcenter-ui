@@ -103,4 +103,9 @@ describe('pveErrorText', () => {
     expect(pveErrorText(new Error('socket hang up'))).toBe('socket hang up')
     expect(pveErrorText('boom')).toBe('boom')
   })
+
+  it('drops the Perl location Proxmox appends', () => {
+    const e = new Error('PVE 500 /cluster/sdn/zones/t1: {"message":"delete sdn zone object failed: zone t1 is used by vnet v1 at /usr/share/perl5/PVE/Network/SDN/Zones/Plugin.pm line 247.\\n"}')
+    expect(pveErrorText(e)).toBe('delete sdn zone object failed: zone t1 is used by vnet v1.')
+  })
 })

@@ -28,11 +28,16 @@ export async function sdnWriteGate(connectionId: string): Promise<{ conn: Conn }
   return { conn }
 }
 
-/** 400 for a refused input, 409 for a managed object, Proxmox's own status and text otherwise. */
+/**
+ * 400 for a refused input, 409 for a managed object. A Proxmox answer below
+ * 590 is Proxmox refusing the change (it answers 500 for "already defined"
+ * or "used by vnet"): 400 with its text, 404 kept. 59x (proxy timeout, node
+ * unreachable) and network errors mean Proxmox could not be reached: 502.
+ */
 export function sdnErrorResponse(e: unknown): Response {
   if (e instanceof SdnInputError) return NextResponse.json({ error: e.message }, { status: 400 })
   if (e instanceof SdnManagedError) return NextResponse.json({ error: e.message }, { status: 409 })
-  if (e instanceof PveApplicationError && e.statusCode >= 400 && e.statusCode < 500) {
+  if (e instanceof PveApplicationError && e.statusCode >= 400 && e.statusCode < 590) {
     return NextResponse.json({ error: pveErrorText(e) }, { status: e.statusCode === 404 ? 404 : 400 })
   }
   return NextResponse.json({ error: pveErrorText(e) }, { status: 502 })

@@ -14699,7 +14699,6 @@
         "groups": "Groupes",
         "addFlowInto": "Nouveau flux vers {zone}",
         "addFlowShort": "Flux",
-        "filter": "Filtrer par zone ou service",
         "noMatch": "Aucun flux ne correspond au filtre.",
         "groupCount": "{count, plural, one {# flux} other {# flux}}",
         "state": {
@@ -14788,7 +14787,19 @@
       "guestsUnread": "Les invités de {clusters} n'ont pas pu être lus : ils ne sont pas listés.",
       "guestsUnreadSome": "Les invités de certains clusters n'ont pas pu être lus : ils ne sont pas listés.",
       "guestsUncounted": "Les invités de {clusters} n'ont pas pu être lus : ils ne sont pas comptés.",
-      "guestsUncountedSome": "Les invités de certains clusters n'ont pas pu être lus : ils ne sont pas comptés."
+      "guestsUncountedSome": "Les invités de certains clusters n'ont pas pu être lus : ils ne sont pas comptés.",
+      "sections": {
+        "label": "Sections de la politique",
+        "zones": "Zones",
+        "rules": "Règles d'affectation",
+        "groups": "Groupes",
+        "flows": "Flux",
+        "changed": "Modifications pas encore appliquées",
+        "search": "Rechercher",
+        "searchLabel": "Rechercher dans les zones, règles, groupes et flux",
+        "clearSearch": "Effacer la recherche"
+      },
+      "zonesNoMatch": "Aucune zone ne correspond à la recherche."
     },
     "plan": {
       "title": "Plan de micro-segmentation",
@@ -16396,7 +16407,6 @@
     },
     "rules": {
       "title": "Règles d'affectation",
-      "hint": "Une règle place dans une zone les VM qui lui correspondent. La première règle qui correspond l'emporte ; un tag de zone posé à la main l'emporte sur les règles.",
       "add": "Ajouter une règle",
       "empty": "Aucune règle d'affectation pour l'instant.",
       "count": "{count, plural, one {# VM} other {# VM}}",
@@ -16441,7 +16451,13 @@
         "failed": "L'aperçu n'a pas pu être calculé.",
         "incomplete": "Complétez les critères pour voir l'aperçu.",
         "warning": "{count, number} VM entrent dans la zone {zone}, qui est en blocage : leur trafic est filtré dès la prochaine application.",
-        "partial": "{answered, plural, one {# cluster sur {total} a répondu} other {# clusters sur {total} ont répondu}}, les chiffres sont partiels"
+        "partial": "{answered, plural, one {# cluster sur {total} a répondu} other {# clusters sur {total} ont répondu}}, les chiffres sont partiels",
+        "from": "depuis {zone}",
+        "fromNone": "sans zone avant",
+        "to": "vers {zone}",
+        "toNone": "vers aucune zone",
+        "leaving": "{count, plural, one {# invité quitte la zone} other {# invités quittent la zone}}",
+        "none": "Aucun invité ne correspond à ces critères."
       },
       "editor": {
         "addCriterion": "Ajouter un critère",
@@ -16499,11 +16515,11 @@
         "tagPrefix": "Un tag qui commence par {prefix} est réservé aux zones.",
         "tooMany": "8 critères au plus.",
         "none": "Ajoutez au moins un critère."
-      }
+      },
+      "noMatch": "Aucune règle ne correspond à la recherche."
     },
     "groups": {
       "title": "Groupes",
-      "hint": "Un groupe réunit des VM par des règles ou à la main. Un flux peut le nommer comme source ou destination. Seules les VM placées dans une zone active (observation ou blocage) comptent.",
       "add": "Ajouter un groupe",
       "empty": "Aucun groupe pour l'instant.",
       "count": "{count, plural, one {# membre} other {# membres}}",
@@ -16570,7 +16586,10 @@
         "more": "{count, plural, one {# VM de plus} other {# VM de plus}}",
         "unknown": "{count, plural, one {# VM correspond, son cluster n'est pas encore lu} other {# VM correspondent, leur cluster n'est pas encore lu}}",
         "partial": "{answered, plural, one {# cluster sur {total} a répondu} other {# clusters sur {total} ont répondu}}, les chiffres sont partiels"
-      }
+      },
+      "flowsCount": "{count, plural, one {# flux} other {# flux}}",
+      "showFlows": "Voir les flux de {name}",
+      "noMatch": "Aucun groupe ne correspond à la recherche."
     }
   },
   "bulkPower": {

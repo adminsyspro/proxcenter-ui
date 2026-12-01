@@ -14685,7 +14685,6 @@
         "groups": "分组",
         "addFlowInto": "新建流向 {zone} 的流量规则",
         "addFlowShort": "流量规则",
-        "filter": "按区域或服务筛选",
         "noMatch": "没有与筛选条件匹配的流量规则。",
         "groupCount": "{count, plural, other {# 条流量规则}}",
         "state": {
@@ -14774,7 +14773,19 @@
       "guestsUnread": "无法读取 {clusters} 的客户机：它们未列出。",
       "guestsUnreadSome": "无法读取部分集群的客户机：它们未列出。",
       "guestsUncounted": "无法读取 {clusters} 的客户机：未计入其中。",
-      "guestsUncountedSome": "无法读取部分集群的客户机：未计入其中。"
+      "guestsUncountedSome": "无法读取部分集群的客户机：未计入其中。",
+      "sections": {
+        "label": "策略分区",
+        "zones": "区域",
+        "rules": "分配规则",
+        "groups": "分组",
+        "flows": "流量规则",
+        "changed": "尚未应用的更改",
+        "search": "搜索",
+        "searchLabel": "搜索区域、规则、分组和流量规则",
+        "clearSearch": "清除搜索"
+      },
+      "zonesNoMatch": "没有与搜索匹配的区域。"
     },
     "plan": {
       "title": "微分段计划",
@@ -16382,7 +16393,6 @@
     },
     "rules": {
       "title": "分配规则",
-      "hint": "规则会把匹配的客户机放入某个区域。第一条匹配的规则生效；手动设置的区域标签优先于规则。",
       "add": "添加规则",
       "empty": "尚无分配规则。",
       "count": "{count, plural, other {# 台客户机}}",
@@ -16427,7 +16437,13 @@
         "failed": "无法计算预览。",
         "incomplete": "请补全条件以查看预览。",
         "warning": "{count, number} 台客户机将进入处于阻断状态的区域 {zone}：从下次应用起过滤其流量。",
-        "partial": "{total} 个集群中只有 {answered} 个作出响应,统计数据不完整"
+        "partial": "{total} 个集群中只有 {answered} 个作出响应,统计数据不完整",
+        "from": "来自 {zone}",
+        "fromNone": "之前不在任何区域",
+        "to": "移至 {zone}",
+        "toNone": "移出所有区域",
+        "leaving": "{count, plural, other {# 个虚拟机离开该区域}}",
+        "none": "没有符合这些条件的虚拟机。"
       },
       "editor": {
         "addCriterion": "添加条件",
@@ -16485,11 +16501,11 @@
         "tagPrefix": "以 {prefix} 开头的标签保留给区域使用。",
         "tooMany": "最多 8 个条件。",
         "none": "请至少添加一个条件。"
-      }
+      },
+      "noMatch": "没有与搜索匹配的规则。"
     },
     "groups": {
       "title": "分组",
-      "hint": "分组按规则或手动汇集访客。流量规则可将其作为源或目的。只有位于活动区域(观察或阻止)的访客才会计入。",
       "add": "添加分组",
       "empty": "还没有分组。",
       "count": "{count, plural, other {# 个成员}}",
@@ -16556,7 +16572,10 @@
         "more": "{count, plural, other {还有 # 个访客}}",
         "unknown": "{count, plural, other {# 个访客匹配,但其集群尚未读取}}",
         "partial": "{total} 个集群中只有 {answered} 个作出响应,统计数据不完整"
-      }
+      },
+      "flowsCount": "{count, plural, other {# 条流量规则}}",
+      "showFlows": "查看 {name} 的流量规则",
+      "noMatch": "没有与搜索匹配的分组。"
     }
   },
   "bulkPower": {

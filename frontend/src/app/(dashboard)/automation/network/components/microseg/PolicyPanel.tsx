@@ -1,10 +1,11 @@
 'use client'
 
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useMemo, useState } from 'react'
 import { Box, Button } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
-import type { MicrosegZone, ZoneState } from '@/lib/microseg/types'
+import { selectionText } from '@/lib/microseg/flowSide'
+import type { MicrosegSelection, MicrosegZone, ZoneState } from '@/lib/microseg/types'
 import { clustersToRead, useMergedClusters } from '@/lib/microseg/useMerged'
 import { useCachedMicrosegStatus } from '@/lib/microseg/useMicrosegStatus'
 
@@ -19,7 +20,9 @@ import FlowTable from './FlowTable'
 import MicrosegConfirmDialog from './MicrosegConfirmDialog'
 import MicrosegErrorAlert from './MicrosegErrorAlert'
 import { MicrosegActionsSlot, SlotActions } from './microsegAccess'
-import type { MicrosegSubTabProps } from './microsegTabTypes'
+import { POLICY_SECTIONS, type MicrosegSubTabProps, type PolicySection } from './microsegTabTypes'
+import PolicySectionBar, { changedSections } from './PolicySectionBar'
+import { useStoredChoice } from './useStoredChoice'
 import ZoneDialog from './ZoneDialog'
 import { zoneGateOf } from './zoneGate'
 import type { ZoneFormValues } from './zoneForm'
@@ -40,22 +43,45 @@ type Editing<T> = { item: T | null } | null
 /** A cluster named by its ID, when the tab gives no lookup. */
 const bareId = (id: string) => id
 
+/** The section kept in this browser between visits. */
+const SECTION_KEY = 'microseg.policySection'
+
 /**
- * The Policy sub-tab: zones of the draft (one compact line each, members and flows side by side under the chevron),
- * then its flows as one table grouped by destination zone, each zone and flow marked with how it differs from the
- * applied revision, each zone group with the traffic into it no flow covered over 24 hours (one history read for the
- * tab, no Proxmox call).
+ * The Policy sub-tab, in four sections shown one at a time from a bar (each with its count and a dot when it holds an
+ * unapplied change): the zones of the draft (one compact line each, members and flows side by side under the chevron),
+ * the assignment rules, the groups, and the flows as one table grouped by destination zone, each zone and flow marked
+ * with how it differs from the applied revision, each zone group with the traffic into it no flow covered over 24 hours
+ * (one history read for the tab, no Proxmox call). The four stay mounted (their actions on the row of the sub-tabs and
+ * their reads do not change with the section); the section is kept in this browser, a link (a drift, `?section=`) opens
+ * its own, and the zones show while the draft has none (nothing else can be written before).
  * Every write carries the draft version; a VERSION_CONFLICT reloads the policy and keeps the dialog (and its input)
  * open. A zone state change starts a run, followed in the strip of the tab (it survives a switch of sub-tab).
  */
 export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSubTab, startRun, onOpenPlan, onOpenPreflight, anchor, clusterIds, clusterName, policySection }: MicrosegSubTabProps) {
   const t = useTranslations('microsegPilot.policy')
   const inSlot = useContext(MicrosegActionsSlot) !== null
-  // A link from a drift lands on the Assignment rules section.
-  const rulesRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (policySection === 'rules') rulesRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
-  }, [policySection])
+  const [stored, store] = useStoredChoice<PolicySection>(SECTION_KEY, POLICY_SECTIONS, 'zones')
+  const [section, setSection] = useState<PolicySection>(() => policySection ?? stored)
+  // A link (a drift asks for the Assignment rules) opens its section, when it arrives (state adjusted while rendering).
+  const [linked, setLinked] = useState(policySection)
+  if (policySection !== linked) {
+    setLinked(policySection)
+    if (policySection) setSection(policySection)
+  }
+  const shown: PolicySection = policy.zones.length === 0 ? 'zones' : section
+  const choose = useCallback((next: PolicySection) => {
+    setSection(next)
+    store(next)
+  }, [store])
+  // One search for the four sections; each says how many of its items match (null without a search).
+  const [search, setSearch] = useState('')
+  const [matches, setMatches] = useState<Record<PolicySection, number | null>>({ zones: null, rules: null, groups: null, flows: null })
+  const matchCount = useMemo(() => Object.fromEntries(POLICY_SECTIONS.map(s => [s, (count: number | null) => setMatches(prev => (prev[s] === count ? prev : { ...prev, [s]: count }))])) as Record<PolicySection, (count: number | null) => void>, [])
+  // The flows citing a group, from its line: the Flows section, searched on its label.
+  const showGroupFlows = useCallback((selection: MicrosegSelection) => {
+    setSearch(selectionText(selection, selection.id))
+    choose('flows')
+  }, [choose])
   // The guests of every cluster sharing the policy (the connection alone until the group is known).
   const groupIds = clusterIds ?? [connectionId]
   const { guests, status: guestsStatus, errors: readErrors } = useGroupGuests(groupIds)
@@ -78,6 +104,9 @@ export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSu
   const flowEditor = useFlowEditor(edits)
   const egressChange = useEgressChange(edits)
   const { diff } = usePendingChanges(connectionId, policy)
+  const totals = { zones: policy.zones.length, rules: policy.assignments.length, groups: policy.selections.length, flows: policy.flows.length }
+  const counts = Object.fromEntries(POLICY_SECTIONS.map(s => [s, matches[s] ?? totals[s]])) as Record<PolicySection, number>
+  const changed = useMemo(() => changedSections(diff), [diff])
   // The members a rule placed say its number in the draft.
   const positions = useMemo(() => rulePositions(policy.assignments), [policy.assignments])
   // Each cluster of a shared policy logs the traffic of its own guests: the history of every one of them is summed.
@@ -128,6 +157,8 @@ export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSu
       {edits.memberError != null && <MicrosegErrorAlert error={edits.memberError} onClose={edits.clearMemberError} />}
       {guestsStatus === 'ready' && <GroupGuestsUnread errors={guestErrors} clusterName={clusterName} />}
 
+      <PolicySectionBar value={shown} onChange={choose} counts={counts} changed={changed} search={search} onSearch={setSearch} />
+      <Box hidden={shown !== 'zones'} data-policy-section='zones'>
       <RulePositionsContext.Provider value={positions}>
         <ZoneList
           connectionId={connectionId}
@@ -155,14 +186,22 @@ export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSu
           onAssign={setAssigning}
           onRemoveMember={(ref, cluster, exclude) => edits.changeMember(ref, exclude ? EXCLUDE_FROM_RULES : '', cluster)}
           removeBusy={edits.memberBusy}
+          search={search}
+          onMatchCount={matchCount.zones}
         />
       </RulePositionsContext.Provider>
-      <Box ref={rulesRef}>
-        <AssignmentRulesSection connectionId={connectionId} policy={policy} reloadPolicy={reloadPolicy} clusterIds={groupIds} />
       </Box>
-      <SelectionsSection connectionId={connectionId} policy={policy} reloadPolicy={reloadPolicy} clusterIds={groupIds} clusterName={clusterName} />
+      <Box hidden={shown !== 'rules'} data-policy-section='rules'>
+        <AssignmentRulesSection connectionId={connectionId} policy={policy} reloadPolicy={reloadPolicy} clusterIds={groupIds} clusterName={clusterName} search={search} onMatchCount={matchCount.rules} />
+      </Box>
+      <Box hidden={shown !== 'groups'} data-policy-section='groups'>
+        <SelectionsSection connectionId={connectionId} policy={policy} reloadPolicy={reloadPolicy} clusterIds={groupIds} clusterName={clusterName} onShowFlows={showGroupFlows} search={search} onMatchCount={matchCount.groups} />
+      </Box>
+      <Box hidden={shown !== 'flows'} data-policy-section='flows'>
       <FlowTable
         flows={policy.flows}
+        filter={search}
+        onMatchCount={matchCount.flows}
         zones={policy.zones}
         diff={diff}
         uncovered={uncovered.byZone}
@@ -171,6 +210,7 @@ export default function PolicyPanel({ connectionId, policy, reloadPolicy, goToSu
         onEdit={flowEditor.edit}
         onDelete={flowEditor.remove}
       />
+      </Box>
 
       {zoneDialog && <ZoneDialog zone={zoneDialog.item} connectionId={connectionId} readyAfterHours={edits.readyAfterHours} onSave={saveZone(zoneDialog.item)} flows={edits.flows} policy={edits.policy} clusterName={clusterName} onClose={() => setZoneDialog(null)} gate={zoneGateOf(edits, () => setZoneDialog(null))} />}
       {flowEditor.dialogs}

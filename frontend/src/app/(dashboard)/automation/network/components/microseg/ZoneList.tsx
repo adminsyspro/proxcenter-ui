@@ -25,6 +25,7 @@ import { isEgressReady, pendingOutboundOf, zoneMembers, type PolicyGuest, type Z
 import { uncoveredSeriesOf, type UncoveredSeries } from './useZoneUncovered'
 import { MicrosegActionsSlot, SlotActions, WriteTip, useMicrosegWrite } from './microsegAccess'
 import { useMembership } from './useMembership'
+import { matchesSearch, searchNeedle, useMatchCount } from './policySearch'
 
 type Props = Pick<ZoneRowProps, 'onEdit' | 'onDelete' | 'onSetState' | 'onSetEgress' | 'onAssign' | 'onRemoveMember' | 'removeBusy' | 'onAddFlow' | 'onEditFlow' | 'onDeleteFlow'>
   & Pick<ZoneCardProps, 'onOpenDrifts' | 'membersNote'> & {
@@ -49,6 +50,10 @@ type Props = Pick<ZoneRowProps, 'onEdit' | 'onDelete' | 'onSetState' | 'onSetEgr
   readyAfterHours?: number
   /** What the details of a card need to show the zone panel of the map (writes, version, peers); absent: the plain lists. */
   work?: ZoneWorkContext
+  /** The search of the Policy sub-tab: the zones whose name, label or a member's name or VMID hold it. */
+  search?: string
+  /** How many zones match the search (null without one). */
+  onMatchCount?: (count: number | null) => void
 }
 
 /** The zone opened under its chevron (one at a time), remembered per connection in this browser. */
@@ -102,7 +107,7 @@ export function cardColumns(width: number | undefined): number {
  * (struck through until the next apply), ten per page, "+" right of the title for a new zone. An opened card shows
  * its members and flows full width below its row. The drifts are read once (the engine's last full run, no Proxmox call).
  */
-export default function ZoneList({ connectionId, clusterIds, zones, flows, tagPrefix, guests, guestsStatus, pendingMembers, diff, onAdd, onOpenDrifts, uncovered = 'failed', readyAfterHours, work, membersNote, ...handlers }: Props) {
+export default function ZoneList({ connectionId, clusterIds, zones, flows, tagPrefix, guests, guestsStatus, pendingMembers, diff, onAdd, onOpenDrifts, uncovered = 'failed', readyAfterHours, work, membersNote, search, onMatchCount, ...handlers }: Props) {
   const t = useTranslations('microsegPilot.policy')
   const inSlot = useContext(MicrosegActionsSlot) !== null
   const { canWrite } = useMicrosegWrite()
@@ -124,7 +129,13 @@ export default function ZoneList({ connectionId, clusterIds, zones, flows, tagPr
     ...zones.map(zone => ({ zone, removed: false, members: zoneMembers(zone, tagPrefix, guests, pendingMembers, zones, membership) })),
     ...(diff?.removedZones ?? []).map(zone => ({ zone, removed: true, members: [] })),
   ], [zones, tagPrefix, guests, pendingMembers, diff, membership])
-  const paged = usePaged(items)
+  const needle = searchNeedle(search)
+  const shown = useMemo(
+    () => items.filter(item => matchesSearch(needle, [item.zone.name, item.zone.label, ...item.members.flatMap(m => [m.guest?.name, m.ref.vmid])])),
+    [items, needle],
+  )
+  useMatchCount(needle, shown.length, onMatchCount)
+  const paged = usePaged(shown)
   const zonesById = useMemo(() => new Map([...(diff?.removedZones ?? []), ...zones].map(z => [z.id, z])), [zones, diff])
   const columns = cardColumns(size?.width)
   const membersKnown = guestsStatus === 'ready'
@@ -215,7 +226,8 @@ export default function ZoneList({ connectionId, clusterIds, zones, flows, tagPr
         )}
       </Box>
       {items.length === 0 && <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('zonesEmpty')}</Typography>}
-      {layout === 'rows' && items.length > 0 ? (
+      {items.length > 0 && shown.length === 0 && <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('zonesNoMatch')}</Typography>}
+      {layout === 'rows' && shown.length > 0 ? (
         // As rows: the header of the columns, then each zone with its details opened below it; scrolls sideways when narrow.
         <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, overflowX: 'auto', bgcolor: 'background.paper' }}>
           <Box sx={{ minWidth: 1040 }}>

@@ -17,6 +17,8 @@ type Props = {
   /** The tag prefix of the policy: a `tag` value that starts with it is refused. */
   tagPrefix: string
   disabled?: boolean
+  /** Names the criteria as a group (role group) when several editors share a dialog: "Rule 2" for the rules of a group. */
+  groupLabel?: string
 }
 
 const ROW_SX = {
@@ -78,7 +80,7 @@ function ValueField({ criterion, index, error, disabled, onChange }: { criterion
  * The criteria of an assignment rule, one line each: field, operator, value and a remove button, then a button that
  * adds a criterion. They are AND-ed. Nothing is evaluated here, the preview of the dialog asks the orchestrator.
  */
-export default function CriteriaEditor({ value, onChange, tagPrefix, disabled = false }: Props) {
+export default function CriteriaEditor({ value, onChange, tagPrefix, disabled = false, groupLabel }: Props) {
   const t = useTranslations('microsegPilot')
   const id = useId()
   const errors = validateCriteria(value, tagPrefix)
@@ -90,7 +92,7 @@ export default function CriteriaEditor({ value, onChange, tagPrefix, disabled = 
   const shown = (i: number) => (errors[i] && errors[i] !== 'rules.errors.valueRequired' ? errors[i] : null)
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+    <Box role={groupLabel ? 'group' : undefined} aria-label={groupLabel} sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
       {value.map((criterion, i) => (
         <Box key={`${id}-${i}`}>
           <Box sx={ROW_SX}>

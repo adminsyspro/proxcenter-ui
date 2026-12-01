@@ -199,3 +199,68 @@ describe('assignment rule dialog on a shared policy', () => {
     expect(screen.getByText('3 guests match, 3 change zone')).toBeTruthy()
   })
 })
+
+describe('assignment rule dialog: the guests of the preview', () => {
+  const named = (vmid: number, name: string, node = 'pve1') => ({ node, type: 'qemu' as const, vmid, name })
+
+  it('lists the guests the rule places, by name, and from which zone those that change zone come', async () => {
+    answer({
+      computed: true,
+      matches: [named(12, 'web-2'), named(11, 'web-1'), named(13, 'web-3')],
+      moves: [{ ref: named(11, 'web-1'), from_zone_id: 'zd', to_zone_id: 'zw' }, { ref: named(13, 'web-3'), from_zone_id: '', to_zone_id: 'zw' }],
+      deferred: [],
+      self_unknown: false,
+    })
+    open()
+    typeValue('web-')
+    const list = await screen.findByTestId('rule-matches')
+    expect(within(list).getByText('3 guests match, 2 change zone')).toBeTruthy()
+    const lines = within(list).getAllByRole('listitem')
+    expect(lines.map(l => l.getAttribute('aria-label'))).toEqual(['web-1', 'web-2', 'web-3'])
+    expect(within(lines[0]).getByText('from db')).toBeTruthy()
+    expect(within(lines[0]).getByText('11 · pve1')).toBeTruthy()
+    expect(within(lines[1]).queryByText(/^from/)).toBeNull()
+    expect(within(lines[2]).getByText('from no zone')).toBeTruthy()
+    expect(screen.queryByTestId('rule-leaving')).toBeNull()
+    // A single cluster: no cluster chip.
+    expect(list.querySelector('.MuiChip-root')).toBeNull()
+  })
+
+  it('lists the guests an edit takes out of the zone, and those it cannot judge yet', async () => {
+    answer({
+      computed: true,
+      matches: [],
+      moves: [{ ref: named(21, 'old-1'), from_zone_id: 'zw', to_zone_id: 'zd' }, { ref: named(22, 'old-2'), from_zone_id: 'zw', to_zone_id: '' }],
+      deferred: [named(31, 'new-1')],
+      self_unknown: false,
+    })
+    open()
+    typeValue('x')
+    const matches = await screen.findByTestId('rule-matches')
+    expect(within(matches).getByText('No guest matches these criteria.')).toBeTruthy()
+    const leaving = screen.getByTestId('rule-leaving')
+    expect(within(leaving).getByText('2 guests leave the zone')).toBeTruthy()
+    expect(within(within(leaving).getByRole('listitem', { name: 'old-1' })).getByText('to db')).toBeTruthy()
+    expect(within(within(leaving).getByRole('listitem', { name: 'old-2' })).getByText('to no zone')).toBeTruthy()
+    expect(within(screen.getByTestId('rule-deferred')).getByRole('listitem', { name: 'new-1' })).toBeTruthy()
+  })
+
+  it('names the cluster of each guest on a shared policy', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      const u = String(url)
+      if (u.endsWith('/c1/membership/preview')) return reply(200, { computed: true, matches: [named(11, 'web-1')], moves: [], deferred: [], self_unknown: false })
+      if (u.endsWith('/c2/membership/preview')) return reply(200, { computed: true, matches: [named(11, 'web-dr', 'pve1-dr')], moves: [], deferred: [], self_unknown: false })
+      return reply(404, {})
+    })
+    renderWithProviders(
+      <MicrosegWriteContext.Provider value>
+        <AssignmentRuleDialog open connectionId='c1' clusterIds={['c1', 'c2']} clusterName={id => (id === 'c1' ? 'PVE-PROD' : 'PVE-DR')} policy={draft()} assignment={null} reloadPolicy={reloadPolicy} onClose={onClose} />
+      </MicrosegWriteContext.Provider>,
+    )
+    typeValue('web')
+    const list = await screen.findByTestId('rule-matches')
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2))
+    expect(within(within(list).getByRole('listitem', { name: 'web-1' })).getByText('PVE-PROD')).toBeTruthy()
+    expect(within(within(list).getByRole('listitem', { name: 'web-dr' })).getByText('PVE-DR')).toBeTruthy()
+  })
+})

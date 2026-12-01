@@ -14698,7 +14698,6 @@
         "groups": "Groups",
         "addFlowInto": "New flow into {zone}",
         "addFlowShort": "Flow",
-        "filter": "Filter by zone or service",
         "noMatch": "No flow matches the filter.",
         "groupCount": "{count, plural, one {# flow} other {# flows}}",
         "state": {
@@ -14787,7 +14786,19 @@
       "guestsUnread": "The guests of {clusters} could not be read: they are not listed.",
       "guestsUnreadSome": "The guests of some clusters could not be read: they are not listed.",
       "guestsUncounted": "The guests of {clusters} could not be read: they are not counted.",
-      "guestsUncountedSome": "The guests of some clusters could not be read: they are not counted."
+      "guestsUncountedSome": "The guests of some clusters could not be read: they are not counted.",
+      "sections": {
+        "label": "Policy sections",
+        "zones": "Zones",
+        "rules": "Assignment rules",
+        "groups": "Groups",
+        "flows": "Flows",
+        "changed": "Changes not applied yet",
+        "search": "Search",
+        "searchLabel": "Search zones, rules, groups and flows",
+        "clearSearch": "Clear the search"
+      },
+      "zonesNoMatch": "No zone matches the search."
     },
     "plan": {
       "title": "Micro-segmentation plan",
@@ -16395,7 +16406,6 @@
     },
     "rules": {
       "title": "Assignment rules",
-      "hint": "A rule places the guests that match it in a zone. The first matching rule wins; a zone tag set by hand wins over the rules.",
       "add": "Add a rule",
       "empty": "No assignment rule yet.",
       "count": "{count, plural, one {# guest} other {# guests}}",
@@ -16440,7 +16450,13 @@
         "failed": "The preview could not be computed.",
         "incomplete": "Complete the criteria to see the preview.",
         "warning": "{count, number} guests enter the zone {zone}, which is enforced: their traffic is filtered from the next apply.",
-        "partial": "{answered} of {total} clusters answered, the counts are partial"
+        "partial": "{answered} of {total} clusters answered, the counts are partial",
+        "from": "from {zone}",
+        "fromNone": "from no zone",
+        "to": "to {zone}",
+        "toNone": "to no zone",
+        "leaving": "{count, plural, one {# guest leaves the zone} other {# guests leave the zone}}",
+        "none": "No guest matches these criteria."
       },
       "editor": {
         "addCriterion": "Add a criterion",
@@ -16498,11 +16514,11 @@
         "tagPrefix": "A tag that starts with {prefix} is reserved for the zones.",
         "tooMany": "At most 8 criteria.",
         "none": "Add at least one criterion."
-      }
+      },
+      "noMatch": "No rule matches the search."
     },
     "groups": {
       "title": "Groups",
-      "hint": "A group gathers guests by rules or by hand. A flow can name it as its source or destination. Only the guests placed in an active zone (observing or blocking) count.",
       "add": "Add a group",
       "empty": "No group yet.",
       "count": "{count, plural, one {# member} other {# members}}",
@@ -16569,7 +16585,10 @@
         "more": "{count, plural, one {# more guest} other {# more guests}}",
         "unknown": "{count, plural, one {# guest matches, its cluster is not read yet} other {# guests match, their cluster is not read yet}}",
         "partial": "{answered} of {total} clusters answered, the counts are partial"
-      }
+      },
+      "flowsCount": "{count, plural, one {# flow} other {# flows}}",
+      "showFlows": "Show the flows of {name}",
+      "noMatch": "No group matches the search."
     }
   },
   "bulkPower": {

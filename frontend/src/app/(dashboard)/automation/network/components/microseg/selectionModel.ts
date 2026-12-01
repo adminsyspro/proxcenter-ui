@@ -8,7 +8,8 @@ export const MAX_SELECTION_RULES = 20
 export const MAX_SELECTION_GUESTS = 500
 
 /** A guest of a group: its name when known, else its type and VMID. */
-export type GroupGuestLine = { key: string; name: string; vmid: number; node: string }
+/** `cluster` is the connection the guest is on, shown next to it on a shared policy. */
+export type GroupGuestLine = { key: string; cluster: string; name: string; vmid: number; node: string }
 
 export type MembersSplit = {
   /** In the group and placed in an active (observe or enforce) zone: the guests a flow citing the group reaches. */
@@ -38,13 +39,13 @@ export function splitMembers(
   const active = new Set(zones.filter(z => ACTIVE.has(z.state)).map(z => z.id))
   const seen = new Set<string>()
   const out: MembersSplit = { members: [], outside: [], unknown: [] }
-  const place = (cluster: string, line: Omit<GroupGuestLine, 'key'> & { type: string }) => {
+  const place = (cluster: string, line: Omit<GroupGuestLine, 'key' | 'cluster'> & { type: string }) => {
     const key = clusterGuestId(cluster, line.type, line.vmid)
     if (seen.has(key)) return
     seen.add(key)
     const m = membership.byGuest.get(key)
     const read = !membership.computedClusters || membership.computedClusters.has(cluster)
-    const entry = { key, name: line.name, vmid: line.vmid, node: line.node || m?.node || '' }
+    const entry = { key, cluster, name: line.name, vmid: line.vmid, node: line.node || m?.node || '' }
     if (!read) out.unknown.push(entry)
     else if (m?.state === 'placed' && active.has(m.zone_id)) out.members.push(entry)
     else out.outside.push(entry)

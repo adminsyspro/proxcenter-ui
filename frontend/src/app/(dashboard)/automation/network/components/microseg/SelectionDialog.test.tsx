@@ -67,6 +67,15 @@ describe('group dialog', () => {
     expect(name.value).toBe('windows')
   })
 
+  it('names each rule as a group, so the criteria of two rules are told apart', () => {
+    open()
+    fireEvent.click(screen.getByRole('button', { name: 'Add a rule' }))
+    const second = screen.getByRole('group', { name: 'Rule 2' })
+    fireEvent.change(within(second).getByRole('textbox', { name: 'Value of criterion 1' }), { target: { value: 'db-' } })
+    expect((within(screen.getByRole('group', { name: 'Rule 1' })).getByRole('textbox', { name: 'Value of criterion 1' }) as HTMLInputElement).value).toBe('')
+    expect((within(second).getByRole('textbox', { name: 'Value of criterion 1' }) as HTMLInputElement).value).toBe('db-')
+  })
+
   it('refuses a name that is invalid or already taken and keeps Save disabled', () => {
     open({ existing: [existing] })
     typeValue('w')
@@ -88,6 +97,7 @@ describe('group dialog', () => {
     expect(within(outside).getByText('1 guest matches, outside any active zone')).toBeTruthy()
     expect(within(outside).getByRole('listitem', { name: 'vm2' })).toBeTruthy()
     expect(within(members).queryByRole('listitem', { name: 'vm2' })).toBeNull()
+    expect(members.querySelector('.MuiChip-root')).toBeNull()
     expect(JSON.parse(calls('/membership/preview')[0][1].body)).toEqual({ rules: existing.rules })
   })
 
@@ -139,7 +149,7 @@ describe('group dialog', () => {
 })
 
 describe('group dialog on a shared policy', () => {
-  it('previews every cluster and keeps the same VMID of two clusters apart', async () => {
+  it('previews every cluster, keeps the same VMID of two clusters apart and names the cluster of each line', async () => {
     fetchMock.mockImplementation(async (url: string) => {
       const u = String(url)
       if (u.endsWith('/c1/membership/preview')) return reply(200, { computed: true, matches: [ref(100)], moves: [], deferred: [] })
@@ -151,13 +161,15 @@ describe('group dialog on a shared policy', () => {
     renderWithProviders(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, revalidateOnMount: true, errorRetryCount: 0 }}>
         <MicrosegWriteContext.Provider value>
-          <SelectionDialog open connectionId='c1' clusterIds={['c1', 'c2']} policy={draft()} selection={existing} reloadPolicy={reloadPolicy} onClose={onClose} />
+          <SelectionDialog open connectionId='c1' clusterIds={['c1', 'c2']} clusterName={id => (id === 'c1' ? 'PVE-PROD' : 'PVE-DR')} policy={draft()} selection={existing} reloadPolicy={reloadPolicy} onClose={onClose} />
         </MicrosegWriteContext.Provider>
       </SWRConfig>,
     )
     const members = await screen.findByTestId('group-members')
     expect(within(members).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(members).getByText('PVE-PROD')).toBeTruthy()
     expect(within(screen.getByTestId('group-outside')).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(screen.getByTestId('group-outside')).getByText('PVE-DR')).toBeTruthy()
     expect(calls('/membership/preview')).toHaveLength(2)
   })
 

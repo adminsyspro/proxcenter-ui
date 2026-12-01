@@ -14269,7 +14269,6 @@
         "groups": "Gruppen",
         "addFlowInto": "Neuer Fluss nach {zone}",
         "addFlowShort": "Fluss",
-        "filter": "Nach Zone oder Dienst filtern",
         "noMatch": "Kein Fluss entspricht dem Filter.",
         "groupCount": "{count, plural, one {# Fluss} other {# Flüsse}}",
         "state": {
@@ -14358,7 +14357,19 @@
       "guestsUnread": "Die Gäste von {clusters} konnten nicht gelesen werden: Sie werden nicht aufgeführt.",
       "guestsUnreadSome": "Die Gäste einiger Cluster konnten nicht gelesen werden: Sie werden nicht aufgeführt.",
       "guestsUncounted": "Die Gäste von {clusters} konnten nicht gelesen werden: Sie werden nicht mitgezählt.",
-      "guestsUncountedSome": "Die Gäste einiger Cluster konnten nicht gelesen werden: Sie werden nicht mitgezählt."
+      "guestsUncountedSome": "Die Gäste einiger Cluster konnten nicht gelesen werden: Sie werden nicht mitgezählt.",
+      "sections": {
+        "label": "Richtlinienbereiche",
+        "zones": "Zonen",
+        "rules": "Zuweisungsregeln",
+        "groups": "Gruppen",
+        "flows": "Flüsse",
+        "changed": "Noch nicht angewendete Änderungen",
+        "search": "Suchen",
+        "searchLabel": "Zonen, Regeln, Gruppen und Flüsse durchsuchen",
+        "clearSearch": "Suche löschen"
+      },
+      "zonesNoMatch": "Keine Zone entspricht der Suche."
     },
     "plan": {
       "title": "Mikrosegmentierungsplan",
@@ -15966,7 +15977,6 @@
     },
     "rules": {
       "title": "Zuweisungsregeln",
-      "hint": "Eine Regel platziert die passenden Gäste in einer Zone. Die erste passende Regel gewinnt; ein von Hand gesetztes Zonen-Tag hat Vorrang vor den Regeln.",
       "add": "Regel hinzufügen",
       "empty": "Noch keine Zuweisungsregel.",
       "count": "{count, plural, one {# Gast} other {# Gäste}}",
@@ -16011,7 +16021,13 @@
         "failed": "Die Vorschau konnte nicht berechnet werden.",
         "incomplete": "Vervollständigen Sie die Kriterien, um die Vorschau zu sehen.",
         "warning": "{count, number} Gäste gelangen in die Zone {zone}, die blockierend ist: Ihr Datenverkehr wird ab der nächsten Anwendung gefiltert.",
-        "partial": "{answered} von {total} Clustern haben geantwortet, die Zahlen sind unvollständig"
+        "partial": "{answered} von {total} Clustern haben geantwortet, die Zahlen sind unvollständig",
+        "from": "aus {zone}",
+        "fromNone": "bisher ohne Zone",
+        "to": "nach {zone}",
+        "toNone": "in keine Zone",
+        "leaving": "{count, plural, one {# Gast verlässt die Zone} other {# Gäste verlassen die Zone}}",
+        "none": "Kein Gast entspricht diesen Kriterien."
       },
       "editor": {
         "addCriterion": "Kriterium hinzufügen",
@@ -16069,11 +16085,11 @@
         "tagPrefix": "Ein Tag, das mit {prefix} beginnt, ist für die Zonen reserviert.",
         "tooMany": "Höchstens 8 Kriterien.",
         "none": "Fügen Sie mindestens ein Kriterium hinzu."
-      }
+      },
+      "noMatch": "Keine Regel entspricht der Suche."
     },
     "groups": {
       "title": "Gruppen",
-      "hint": "Eine Gruppe fasst Gäste per Regeln oder von Hand zusammen. Ein Flow kann sie als Quelle oder Ziel nennen. Nur Gäste in einer aktiven Zone (Beobachtung oder Blockierung) zählen.",
       "add": "Gruppe hinzufügen",
       "empty": "Noch keine Gruppe.",
       "count": "{count, plural, one {# Mitglied} other {# Mitglieder}}",
@@ -16140,7 +16156,10 @@
         "more": "{count, plural, one {# weiterer Gast} other {# weitere Gäste}}",
         "unknown": "{count, plural, one {# Gast passt, sein Cluster ist noch nicht gelesen} other {# Gäste passen, ihr Cluster ist noch nicht gelesen}}",
         "partial": "{answered} von {total} Clustern haben geantwortet, die Zahlen sind unvollständig"
-      }
+      },
+      "flowsCount": "{count, plural, one {# Fluss} other {# Flüsse}}",
+      "showFlows": "Flüsse von {name} anzeigen",
+      "noMatch": "Keine Gruppe entspricht der Suche."
     }
   },
   "bulkPower": {

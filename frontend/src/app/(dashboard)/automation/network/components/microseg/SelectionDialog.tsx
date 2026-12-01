@@ -8,12 +8,12 @@ import { microsegApi } from '@/lib/microseg/api'
 import type { Criterion, MicrosegPolicy, MicrosegSelection, SelectionGuest } from '@/lib/microseg/types'
 
 import CriteriaEditor from './CriteriaEditor'
+import GuestPreviewLines from './GuestPreviewLines'
 import { criteriaValid, emptyCriterion } from './criteriaModel'
 import { DialogErrorLine, FormRow, ONE_LINE_SX, OneLine, useDialogAction } from './dialogParts'
 import { useMicrosegWrite } from './microsegAccess'
 import SelectionGuestPicker from './SelectionGuestPicker'
-import { MAX_SELECTION_GUESTS, MAX_SELECTION_RULES, legacyConnection, splitMembers, withGuestClusters, type GroupGuestLine } from './selectionModel'
-import TruncatedText from './TruncatedText'
+import { MAX_SELECTION_GUESTS, MAX_SELECTION_RULES, legacyConnection, splitMembers, withGuestClusters } from './selectionModel'
 import { useMembership } from './useMembership'
 import { useMembershipPreview } from './useMembershipPreview'
 import { ColorPicker } from './ZoneDialog'
@@ -34,30 +34,6 @@ type Props = {
   onClose: () => void
 }
 
-/** The lines of one of the two preview lists shown at most. */
-const SHOWN_LINES = 100
-
-function GuestLines({ title, lines, empty, testId }: { title: string; lines: GroupGuestLine[]; empty: string; testId: string }) {
-  const t = useTranslations('microsegPilot.groups.preview')
-  return (
-    <Box data-testid={testId} sx={{ minWidth: 0 }}>
-      <Typography variant='body2' fontWeight={600} noWrap>{title}</Typography>
-      {lines.length === 0 ? <OneLine text={empty} /> : (
-        <Box role='list' aria-label={title} sx={{ maxHeight: 132, overflowY: 'auto', border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
-          {lines.slice(0, SHOWN_LINES).map(l => (
-            <Box key={l.key} role='listitem' aria-label={l.name || String(l.vmid)} sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, minHeight: 28, minWidth: 0 }}>
-              <Box component='i' className='ri-computer-line' aria-hidden sx={{ fontSize: 14, color: 'text.secondary', flexShrink: 0 }} />
-              <TruncatedText text={l.name || String(l.vmid)} variant='body2' sx={{ flex: '0 1 auto' }} />
-              <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{`${l.vmid}${l.node ? ` · ${l.node}` : ''}`}</Typography>
-            </Box>
-          ))}
-          {lines.length > SHOWN_LINES && <Typography variant='body2' color='text.secondary' sx={{ px: 1 }}>{t('more', { count: lines.length - SHOWN_LINES })}</Typography>}
-        </Box>
-      )}
-    </Box>
-  )
-}
-
 /**
  * Creates or edits a group: its name (fixed once created), a label, a colour, its rules (a guest is in the group when
  * it matches one rule, the criteria of a rule being AND-ed) and the guests picked by hand. The preview, asked of the
@@ -69,6 +45,7 @@ export default function SelectionDialog({ open, connectionId, clusterIds, cluste
   const { canWrite, hint } = useMicrosegWrite()
   const { busy, error, run } = useDialogAction()
   const groupIds = clusterIds ?? [connectionId]
+  const lineCluster = groupIds.length > 1 ? (id: string) => clusterName?.(id) ?? id : undefined
   const tagPrefix = policy.policy.tag_prefix
   const [name, setName] = useState(selection?.name ?? '')
   const [label, setLabel] = useState(selection?.label ?? '')
@@ -157,7 +134,7 @@ export default function SelectionDialog({ open, connectionId, clusterIds, cluste
             <FormRow key={`rule-${i}`} label={t('dialog.rule', { n: i + 1 })} tip={i === 0 ? t('dialog.ruleTip') : undefined}>
               <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, width: '100%', py: 0.5, minWidth: 0 }}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <CriteriaEditor value={rule} onChange={next => patchRule(i, next)} tagPrefix={tagPrefix} disabled={!canWrite || busy} />
+                  <CriteriaEditor value={rule} onChange={next => patchRule(i, next)} tagPrefix={tagPrefix} disabled={!canWrite || busy} groupLabel={t('dialog.rule', { n: i + 1 })} />
                 </Box>
                 <Tooltip title={t('dialog.removeRule', { n: i + 1 })}>
                   <span>
@@ -193,10 +170,10 @@ export default function SelectionDialog({ open, connectionId, clusterIds, cluste
                 {rules.length > 0 && preview.status === 'ready' && preview.preview.missing.length > 0 && (
                   <OneLine text={t('preview.partial', { answered: preview.preview.answered, total: preview.preview.total })} color='warning.main' />
                 )}
-                <GuestLines testId='group-members' title={t('preview.members', { count: split.members.length })} lines={split.members} empty={t('preview.noMembers')} />
-                <GuestLines testId='group-outside' title={t('preview.outside', { count: split.outside.length })} lines={split.outside} empty={t('preview.noOutside')} />
+                <GuestPreviewLines testId='group-members' clusterName={lineCluster} title={t('preview.members', { count: split.members.length })} lines={split.members} empty={t('preview.noMembers')} />
+                <GuestPreviewLines testId='group-outside' clusterName={lineCluster} title={t('preview.outside', { count: split.outside.length })} lines={split.outside} empty={t('preview.noOutside')} />
                 {split.outside.length > 0 && <OneLine text={t('preview.outsideHint')} />}
-                {split.unknown.length > 0 && <GuestLines testId='group-unknown' title={t('preview.unknown', { count: split.unknown.length })} lines={split.unknown} empty='' />}
+                {split.unknown.length > 0 && <GuestPreviewLines testId='group-unknown' clusterName={lineCluster} title={t('preview.unknown', { count: split.unknown.length })} lines={split.unknown} empty='' />}
               </>
             )}
           </Box>

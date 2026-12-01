@@ -74,7 +74,7 @@ describe('flow dialog with groups', () => {
   })
 
   it('opens a flow of a group on the group, with the zone of its other end', async () => {
-    setup({ zones: [web(), db()], selections: [windows, linux], flows: [fromGroup] })
+    setup({ zones: [web(), db()], selections: [windows, linux], flows: [fromGroup], section: 'flows' })
     fireEvent.click(await screen.findByRole('button', { name: 'Edit flow' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByRole('combobox', { name: 'Source group' }).textContent).toBe('Windows servers')
@@ -84,7 +84,7 @@ describe('flow dialog with groups', () => {
 
 describe('flow table with groups', () => {
   it('names the group of a flow by its label, and lists the flows to a group under Groups', async () => {
-    setup({ zones: [web(), db()], selections: [windows, linux], flows: [fromGroup, toGroup] })
+    setup({ zones: [web(), db()], selections: [windows, linux], flows: [fromGroup, toGroup], section: 'flows' })
     const table = await screen.findByRole('table', { name: 'Flows' })
     expect(await within(table).findByText('Windows servers')).toBeTruthy()
     const groups = within(table).getByRole('rowgroup', { name: 'Groups' })

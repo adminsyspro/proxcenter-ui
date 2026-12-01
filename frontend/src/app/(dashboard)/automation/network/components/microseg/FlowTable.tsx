@@ -2,8 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import {
-  Box, Button, Chip, IconButton, InputAdornment, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
-  TextField, Tooltip, Typography,
+  Box, Button, Chip, IconButton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
@@ -17,6 +16,7 @@ import { GROUPS_GROUP, OUTSIDE_GROUP, flowGroups, type FlowGroup, type FlowRowMo
 import { SlotActions, WriteTip, useMicrosegWrite } from './microsegAccess'
 import { uncoveredOf } from './useZoneUncovered'
 import FlowEnd from './FlowEnd'
+import { searchNeedle, useMatchCount } from './policySearch'
 import { useSelectionsById } from './selectionsContext'
 
 const COLUMNS = 5
@@ -36,6 +36,10 @@ type Props = {
   onAdd: (dstZoneId?: string) => void
   onEdit: (flow: MicrosegFlow) => void
   onDelete: (flow: MicrosegFlow) => void
+  /** The search of the Policy sub-tab: the flows whose source, destination or service hold it. */
+  filter?: string
+  /** How many flows match the search (null without one). */
+  onMatchCount?: (count: number | null) => void
 }
 
 const STATE_CHIP: Record<Exclude<FlowState, 'unknown'>, { color: 'default' | 'success' | 'warning' | 'error' | 'info'; icon: string }> = {
@@ -191,17 +195,17 @@ function GroupRows({ group, open, onToggle, zonesById, uncovered, previousName, 
 /**
  * The flows of the draft as one table grouped by destination zone (NSX style): source, destination, service, state
  * against the applied revision, actions; each zone group says how much traffic into it no flow covered over 24 hours.
- * Removed flows stay, struck through, until the next apply. A filter (zone or service) applies to every group, rows
+ * Removed flows stay, struck through, until the next apply. The search of the sub-tab (zone, group, CIDR or service) applies to every group, rows
  * sorted by source. The history has no per-flow usage: the engine logs dropped traffic only.
  */
-export default function FlowTable({ flows, zones, diff, uncovered, onOpenObservation, onAdd, onEdit, onDelete }: Props) {
+export default function FlowTable({ flows, zones, diff, uncovered, onOpenObservation, onAdd, onEdit, onDelete, filter = '', onMatchCount }: Props) {
   const t = useTranslations('microsegPilot.policy')
   const { canWrite } = useMicrosegWrite()
   const selectionsById = useSelectionsById()
-  const [filter, setFilter] = useState('')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
 
   const groups = useMemo(() => flowGroups({ zones, flows, diff, filter, selections: selectionsById }), [zones, flows, diff, filter, selectionsById])
+  useMatchCount(searchNeedle(filter), groups.reduce((n, g) => n + g.rows.length, 0), onMatchCount)
   const zonesById = useMemo(() => new Map([...(diff?.removedZones ?? []), ...zones].map(z => [z.id, z])), [zones, diff])
   const toggle = (key: string) => setCollapsed(prev => {
     const next = new Set(prev)
@@ -212,7 +216,7 @@ export default function FlowTable({ flows, zones, diff, uncovered, onOpenObserva
   const anyFlow = zones.length > 0 || flows.length > 0 || (diff?.removedFlows.length ?? 0) > 0
 
   return (
-    <Box component='section' aria-label={t('flowsTitle')} sx={{ mt: 3 }}>
+    <Box component='section' aria-label={t('flowsTitle')}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
         <Typography variant='subtitle1' fontWeight={600} sx={{ flex: 1 }}>{t('flowsTitle')}</Typography>
         {/* A disabled button fires no hover: the tooltip sits on a wrapper. */}
@@ -226,19 +230,6 @@ export default function FlowTable({ flows, zones, diff, uncovered, onOpenObserva
       </Box>
       {anyFlow ? (
         <>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
-            <TextField
-              size='small'
-              value={filter}
-              onChange={e => setFilter(e.target.value)}
-              placeholder={t('table.filter')}
-              slotProps={{
-                htmlInput: { 'aria-label': t('table.filter') },
-                input: { startAdornment: <InputAdornment position='start'><i className='ri-search-line' /></InputAdornment> },
-              }}
-              sx={{ flex: '1 1 240px', maxWidth: 360 }}
-            />
-          </Box>
           {groups.length === 0 ? (
             <Typography color='text.secondary' sx={{ py: 2 }}>{t('table.noMatch')}</Typography>
           ) : (

@@ -77,6 +77,8 @@ type Props = {
   firewall?: FirewallWizardData
   /** The sub-tab to open on, from a link or a line of the Dashboard's "To do" list; else the one last shown. */
   initialSubTab?: MicrosegSubTab
+  /** The section of the Policy sub-tab a link opens on. */
+  initialPolicySection?: PolicySection
   /** What the Observation sub-tab opens filtered on, from a figure of the Dashboard. */
   initialObservation?: ObservationFocus | null
   /** The VMID of a `?vm=` link: the Overview targets that guest (the page also opens the Overview for it). */
@@ -93,7 +95,7 @@ const NO_CONNECTIONS: NamedConnection[] = []
 const NOT_GROUPED: string[] = []
 
 /** The Micro-segmentation tab of /automation/network: banner, first run guide and the five sub-tabs. */
-export default function MicrosegTab({ connectionId, connectionName, firewall, initialSubTab, initialObservation = null, targetVm, connections = NO_CONNECTIONS, groupedConnections = NOT_GROUPED, onDissociated }: Props) {
+export default function MicrosegTab({ connectionId, connectionName, firewall, initialSubTab, initialPolicySection, initialObservation = null, targetVm, connections = NO_CONNECTIONS, groupedConnections = NOT_GROUPED, onDissociated }: Props) {
   const t = useTranslations('microsegPilot')
   const { data: policy, loading, error, reload } = useMicrosegPolicy(connectionId || null)
   // The clusters sharing the policy of the selected connection (the connection alone until the backend answers).
@@ -132,7 +134,7 @@ export default function MicrosegTab({ connectionId, connectionName, firewall, in
   const [wizardOpen, setWizardOpen] = useState(false)
   // The zone a zone panel opened the Drifts sub-tab on (cleared by any other way to a sub-tab).
   const [driftsZone, setDriftsZone] = useState<string | null>(null)
-  const [policySection, setPolicySection] = useState<PolicySection | null>(null)
+  const [policySection, setPolicySection] = useState<PolicySection | null>(initialPolicySection ?? null)
   const [observationZone, setObservationZone] = useState<string | null>(null)
   // What the Dashboard opened the Observation sub-tab on (cleared by any other way to a sub-tab).
   const [observationFocus, setObservationFocus] = useState<ObservationFocus | null>(initialObservation)

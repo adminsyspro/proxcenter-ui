@@ -15,6 +15,7 @@ import { WriteTip, useMicrosegWrite } from './microsegAccess'
 import PolicyPager, { usePaged } from './PolicyPager'
 import TruncatedText from './TruncatedText'
 import { useMembership } from './useMembership'
+import { guestTextsBy, matchesSearch, searchNeedle, useMatchCount } from './policySearch'
 
 type Props = {
   connectionId: string
@@ -23,6 +24,12 @@ type Props = {
   reloadPolicy: () => Promise<unknown>
   /** The clusters sharing the policy, whose membership gives each rule its count; the connection alone when absent. */
   clusterIds?: string[]
+  /** The name of a cluster, shown on each guest of the preview of a shared policy. */
+  clusterName?: (id: string) => string
+  /** The search of the Policy sub-tab. */
+  search?: string
+  /** How many rules match the search (null without one). */
+  onMatchCount?: (count: number | null) => void
 }
 
 type Translate = (key: string, values?: Record<string, string | number>) => string
@@ -63,8 +70,9 @@ function RuleLine({ rule, position, zone, count, summary, open, canMoveUp, canMo
         <Tooltip title={zoneName}>
           <Box component='span' data-testid='rule-zone-dot' sx={{ width: 10, height: 10, borderRadius: '50%', flexShrink: 0, bgcolor: zone?.color || 'divider' }} />
         </Tooltip>
-        <Typography noWrap variant='body2' fontWeight={600} sx={{ flex: '0 1 auto', maxWidth: 160, minWidth: 0 }}>{zoneName}</Typography>
-        <TruncatedText text={summary} variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }} />
+        {/* The size of a zone name and of a flow group: a rule or a group is an item of the policy as they are. */}
+        <Typography noWrap variant='body1' fontWeight={600} sx={{ flex: '0 1 auto', maxWidth: 160, minWidth: 0 }}>{zoneName}</Typography>
+        <TruncatedText text={summary} variant='body1' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }} />
         <Tooltip title={count === null ? t('countUnknown') : t('countHint')}>
           <Chip size='small' variant='outlined' label={count === null ? '-' : t('count', { count })} sx={{ flexShrink: 0 }} />
         </Tooltip>
@@ -97,9 +105,10 @@ function RuleLine({ rule, position, zone, count, summary, open, canMoveUp, canMo
 /**
  * The assignment rules of the draft, one line each in their order (the first rule that matches a guest wins): the
  * zone, what the rule says, how many guests it places, then move up and down, edit, delete and the chevron of the
- * detail. Ten per page. Every write carries the draft version and re-reads the draft.
+ * detail. Ten per page; the search of the sub-tab keeps the rules whose zone, criteria, comment or placed guests hold its text (a rule
+ * keeps its number and moves in the whole order). Every write carries the draft version and re-reads the draft.
  */
-export default function AssignmentRulesSection({ connectionId, policy, reloadPolicy, clusterIds }: Props) {
+export default function AssignmentRulesSection({ connectionId, policy, reloadPolicy, clusterIds, clusterName, search, onMatchCount }: Props) {
   const t = useTranslations('microsegPilot.rules')
   const { canWrite } = useMicrosegWrite()
   const rules = useMemo(() => [...policy.assignments].sort((a, b) => a.position - b.position), [policy.assignments])
@@ -110,7 +119,15 @@ export default function AssignmentRulesSection({ connectionId, policy, reloadPol
     for (const g of membership.byGuest.values()) if (g.state === 'placed' && g.origin && g.origin !== 'tag') byRule.set(g.origin, (byRule.get(g.origin) ?? 0) + 1)
     return byRule
   }, [membership.byGuest])
-  const paged = usePaged(rules)
+  // The search of the sub-tab: the zone, what the rule says, its comment, and the guests it places (name or VMID).
+  const needle = searchNeedle(search)
+  const placedText = useMemo(() => guestTextsBy(membership.byGuest.values(), g => (g.state === 'placed' && g.origin && g.origin !== 'tag' ? [g.origin] : [])), [membership.byGuest])
+  const shown = useMemo(
+    () => rules.filter(rule => matchesSearch(needle, [zonesById.get(rule.zone_id)?.name, summarizeCriteria(rule.match, t as unknown as Translate), rule.comment, ...(placedText.get(rule.id) ?? [])])),
+    [rules, needle, zonesById, t, placedText],
+  )
+  useMatchCount(needle, shown.length, onMatchCount)
+  const paged = usePaged(shown)
   const api = useMemo(() => microsegApi(connectionId), [connectionId])
   const mover = useDialogAction()
   const removal = useDialogAction()
@@ -140,8 +157,8 @@ export default function AssignmentRulesSection({ connectionId, policy, reloadPol
   }
 
   return (
-    <Box component='section' aria-label={t('title')} sx={{ mt: 3 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+    <Box component='section' aria-label={t('title')}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
         <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
         <WriteTip title={t('add')}>
           <IconButton size='small' color='primary' aria-label={t('add')} onClick={() => setEditing({ rule: null })} disabled={!canWrite}>
@@ -149,11 +166,10 @@ export default function AssignmentRulesSection({ connectionId, policy, reloadPol
           </IconButton>
         </WriteTip>
       </Box>
-      <TruncatedText text={t('hint')} variant='body2' color='text.secondary' sx={{ display: 'block', mb: 1 }} />
       {mover.error && <Box sx={{ mb: 1 }}><DialogErrorLine message={mover.error} /></Box>}
-      {rules.length === 0 ? (
-        <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('empty')}</Typography>
-      ) : (
+      {rules.length === 0 && <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('empty')}</Typography>}
+      {rules.length > 0 && shown.length === 0 && <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('noMatch')}</Typography>}
+      {shown.length > 0 && (
         <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper', overflow: 'hidden' }}>
           <Box role='list'>
             {paged.rows.map(rule => {
@@ -181,7 +197,7 @@ export default function AssignmentRulesSection({ connectionId, policy, reloadPol
         </Box>
       )}
       <PolicyPager count={paged.count} page={paged.page} size={paged.size} onPage={paged.setPage} />
-      {editing && <AssignmentRuleDialog open connectionId={connectionId} policy={policy} assignment={editing.rule} clusterIds={clusterIds} reloadPolicy={reloadPolicy} onClose={() => setEditing(null)} />}
+      {editing && <AssignmentRuleDialog open connectionId={connectionId} policy={policy} assignment={editing.rule} clusterIds={clusterIds} clusterName={clusterName} reloadPolicy={reloadPolicy} onClose={() => setEditing(null)} />}
       <MicrosegConfirmDialog
         open={deleting !== null}
         title={deleting ? t('deleteDialog.title', { position: rules.indexOf(deleting) + 1 }) : ''}

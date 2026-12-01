@@ -16,6 +16,7 @@ import SelectionDialog from './SelectionDialog'
 import { flowsUsing, memberCount } from './selectionModel'
 import TruncatedText from './TruncatedText'
 import { useMembership } from './useMembership'
+import { guestTextsBy, matchesSearch, searchNeedle, useMatchCount } from './policySearch'
 
 type Props = {
   connectionId: string
@@ -25,6 +26,12 @@ type Props = {
   /** The clusters sharing the policy, whose membership gives each group its count; the connection alone when absent. */
   clusterIds?: string[]
   clusterName?: (id: string) => string
+  /** Opens the flows citing a group (the Flows section filtered on it). */
+  onShowFlows?: (selection: MicrosegSelection) => void
+  /** The search of the Policy sub-tab. */
+  search?: string
+  /** How many groups match the search (null without one). */
+  onMatchCount?: (count: number | null) => void
 }
 
 type Translate = (key: string, values?: Record<string, string | number>) => string
@@ -40,10 +47,13 @@ function WriteIcon({ label, icon, onClick }: { label: string; icon: string; onCl
   )
 }
 
-function GroupLine({ selection, summary, count, open, onToggle, onEdit, onDelete }: {
+function GroupLine({ selection, summary, count, flows, open, onToggle, onEdit, onDelete, onShowFlows }: {
   selection: MicrosegSelection
   summary: string
   count: number | null
+  /** The flows citing the group: a chip that opens them when the section is given a way to. */
+  flows: number
+  onShowFlows?: () => void
   open: boolean
   onToggle: () => void
   onEdit: () => void
@@ -56,11 +66,17 @@ function GroupLine({ selection, summary, count, open, onToggle, onEdit, onDelete
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, minHeight: 44, minWidth: 0 }}>
         <Box component='i' className='ri-focus-3-line' aria-hidden sx={{ fontSize: 18, flexShrink: 0, color: 'text.secondary' }} />
         <Box component='span' data-testid='group-dot' sx={{ width: 10, height: 10, borderRadius: '50%', flexShrink: 0, bgcolor: selection.color || 'divider' }} />
-        <Typography noWrap variant='body2' fontWeight={600} sx={{ flex: '0 1 auto', maxWidth: 160, minWidth: 0 }}>{selection.name}</Typography>
-        <TruncatedText text={summary} variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }} />
+        {/* The size of a zone name and of a flow group: a rule or a group is an item of the policy as they are. */}
+        <Typography noWrap variant='body1' fontWeight={600} sx={{ flex: '0 1 auto', maxWidth: 160, minWidth: 0 }}>{selection.name}</Typography>
+        <TruncatedText text={summary} variant='body1' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }} />
         <Tooltip title={count === null ? t('countUnknown') : t('countHint')}>
           <Chip size='small' variant='outlined' label={count === null ? '-' : t('count', { count })} sx={{ flexShrink: 0 }} />
         </Tooltip>
+        {onShowFlows && flows > 0 && (
+          <Tooltip title={t('showFlows', { name: selection.label || selection.name })}>
+            <Chip size='small' variant='outlined' clickable onClick={onShowFlows} icon={<i className='ri-arrow-left-right-line' />} label={t('flowsCount', { count: flows })} sx={{ flexShrink: 0 }} />
+          </Tooltip>
+        )}
         <WriteIcon label={t('edit')} icon='ri-pencil-line' onClick={onEdit} />
         <WriteIcon label={t('delete')} icon='ri-delete-bin-line' onClick={onDelete} />
         <Tooltip title={toggleLabel}>
@@ -87,16 +103,27 @@ function GroupLine({ selection, summary, count, open, onToggle, onEdit, onDelete
 
 /**
  * The dynamic groups of the draft, one line each: colour, name, what selects its guests (the rules, OR-ed, and the
- * guests picked by hand), how many guests it holds (those placed in an active zone), then edit, delete and the chevron of
- * the detail. Ten per page. A delete refused because a flow cites the group says by how many, in the themed dialog.
+ * guests picked by hand), how many guests it holds (those placed in an active zone), the flows citing it (a chip that opens
+ * them), then edit, delete and the chevron of
+ * the detail. Ten per page; the search of the sub-tab keeps the groups whose name, label, rules, picked guests or members
+ * hold it. A delete refused because a flow cites the group says by how many, in the themed dialog.
  */
-export default function SelectionsSection({ connectionId, policy, reloadPolicy, clusterIds, clusterName }: Props) {
+export default function SelectionsSection({ connectionId, policy, reloadPolicy, clusterIds, clusterName, onShowFlows, search, onMatchCount }: Props) {
   const t = useTranslations('microsegPilot.groups')
   const tr = useTranslations('microsegPilot.rules')
   const { canWrite } = useMicrosegWrite()
   const selections = useMemo(() => [...policy.selections].sort((a, b) => a.name.localeCompare(b.name)), [policy.selections])
   const membership = useMembership(clusterIds ?? [connectionId])
-  const paged = usePaged(selections)
+  // The search of the sub-tab: the name, the label, the rules and the guests picked by hand.
+  // The search of the sub-tab also finds a group by the name or VMID of a member.
+  const needle = searchNeedle(search)
+  const membersText = useMemo(() => guestTextsBy(membership.byGuest.values(), g => g.selections), [membership.byGuest])
+  const shown = useMemo(
+    () => selections.filter(s => matchesSearch(needle, [s.name, s.label, ...s.rules.map(r => summarizeCriteria(r, tr as unknown as Translate)), ...s.guests.map(g => g.name || g.vmid), ...(membersText.get(s.id) ?? [])])),
+    [selections, needle, tr, membersText],
+  )
+  useMatchCount(needle, shown.length, onMatchCount)
+  const paged = usePaged(shown)
   const removal = useDialogAction()
   const [open, setOpen] = useState<string | null>(null)
   const [editing, setEditing] = useState<{ selection: MicrosegSelection | null } | null>(null)
@@ -122,8 +149,8 @@ export default function SelectionsSection({ connectionId, policy, reloadPolicy, 
   }
 
   return (
-    <Box component='section' aria-label={t('title')} sx={{ mt: 3 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+    <Box component='section' aria-label={t('title')}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
         <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
         <WriteTip title={t('add')}>
           <IconButton size='small' color='primary' aria-label={t('add')} onClick={() => setEditing({ selection: null })} disabled={!canWrite}>
@@ -131,10 +158,9 @@ export default function SelectionsSection({ connectionId, policy, reloadPolicy, 
           </IconButton>
         </WriteTip>
       </Box>
-      <TruncatedText text={t('hint')} variant='body2' color='text.secondary' sx={{ display: 'block', mb: 1 }} />
-      {selections.length === 0 ? (
-        <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('empty')}</Typography>
-      ) : (
+      {selections.length === 0 && <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('empty')}</Typography>}
+      {selections.length > 0 && shown.length === 0 && <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('noMatch')}</Typography>}
+      {shown.length > 0 && (
         <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper', overflow: 'hidden' }}>
           <Box role='list'>
             {paged.rows.map(s => (
@@ -143,6 +169,8 @@ export default function SelectionsSection({ connectionId, policy, reloadPolicy, 
                 selection={s}
                 summary={summaryOf(s)}
                 count={memberCount(s, membership)}
+                flows={flowsUsing(s.id, policy.flows)}
+                onShowFlows={onShowFlows ? () => onShowFlows(s) : undefined}
                 open={open === s.id}
                 onToggle={() => setOpen(open === s.id ? null : s.id)}
                 onEdit={() => setEditing({ selection: s })}

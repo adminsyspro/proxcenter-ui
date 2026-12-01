@@ -14685,7 +14685,6 @@
         "groups": "Grupos",
         "addFlowInto": "Nuevo flujo hacia {zone}",
         "addFlowShort": "Flujo",
-        "filter": "Filtrar por zona o servicio",
         "noMatch": "Ningún flujo coincide con el filtro.",
         "groupCount": "{count, plural, one {# flujo} other {# flujos}}",
         "state": {
@@ -14774,7 +14773,19 @@
       "guestsUnread": "No se pudieron leer los invitados de {clusters}: no aparecen en la lista.",
       "guestsUnreadSome": "No se pudieron leer los invitados de algunos clústeres: no aparecen en la lista.",
       "guestsUncounted": "No se pudieron leer los invitados de {clusters}: no se cuentan.",
-      "guestsUncountedSome": "No se pudieron leer los invitados de algunos clústeres: no se cuentan."
+      "guestsUncountedSome": "No se pudieron leer los invitados de algunos clústeres: no se cuentan.",
+      "sections": {
+        "label": "Secciones de la política",
+        "zones": "Zonas",
+        "rules": "Reglas de asignación",
+        "groups": "Grupos",
+        "flows": "Flujos",
+        "changed": "Cambios aún no aplicados",
+        "search": "Buscar",
+        "searchLabel": "Buscar en zonas, reglas, grupos y flujos",
+        "clearSearch": "Borrar la búsqueda"
+      },
+      "zonesNoMatch": "Ninguna zona coincide con la búsqueda."
     },
     "plan": {
       "title": "Plan de microsegmentación",
@@ -16382,7 +16393,6 @@
     },
     "rules": {
       "title": "Reglas de asignación",
-      "hint": "Una regla coloca en una zona los invitados que coinciden con ella. Gana la primera regla que coincide; una etiqueta de zona puesta a mano prevalece sobre las reglas.",
       "add": "Añadir una regla",
       "empty": "Aún no hay ninguna regla de asignación.",
       "count": "{count, plural, one {# invitado} other {# invitados}}",
@@ -16427,7 +16437,13 @@
         "failed": "No se pudo calcular la vista previa.",
         "incomplete": "Complete los criterios para ver la vista previa.",
         "warning": "{count, number} invitados entran en la zona {zone}, que está en bloqueo: su tráfico se filtra desde la próxima aplicación.",
-        "partial": "{answered} de {total} clústeres respondieron, las cifras son parciales"
+        "partial": "{answered} de {total} clústeres respondieron, las cifras son parciales",
+        "from": "desde {zone}",
+        "fromNone": "sin zona antes",
+        "to": "hacia {zone}",
+        "toNone": "a ninguna zona",
+        "leaving": "{count, plural, one {# invitado sale de la zona} other {# invitados salen de la zona}}",
+        "none": "Ningún invitado coincide con estos criterios."
       },
       "editor": {
         "addCriterion": "Añadir un criterio",
@@ -16485,11 +16501,11 @@
         "tagPrefix": "Una etiqueta que empieza por {prefix} está reservada a las zonas.",
         "tooMany": "Como máximo 8 criterios.",
         "none": "Añada al menos un criterio."
-      }
+      },
+      "noMatch": "Ninguna regla coincide con la búsqueda."
     },
     "groups": {
       "title": "Grupos",
-      "hint": "Un grupo reúne invitados por reglas o a mano. Un flujo puede nombrarlo como origen o destino. Solo cuentan los invitados situados en una zona activa (observación o bloqueo).",
       "add": "Añadir un grupo",
       "empty": "Aún no hay ningún grupo.",
       "count": "{count, plural, one {# miembro} other {# miembros}}",
@@ -16556,7 +16572,10 @@
         "more": "{count, plural, one {# invitado más} other {# invitados más}}",
         "unknown": "{count, plural, one {# invitado coincide, su clúster aún no se ha leído} other {# invitados coinciden, su clúster aún no se ha leído}}",
         "partial": "{answered} de {total} clústeres respondieron, las cifras son parciales"
-      }
+      },
+      "flowsCount": "{count, plural, one {# flujo} other {# flujos}}",
+      "showFlows": "Ver los flujos de {name}",
+      "noMatch": "Ningún grupo coincide con la búsqueda."
     }
   },
   "bulkPower": {

@@ -14685,7 +14685,6 @@
         "groups": "그룹",
         "addFlowInto": "{zone}(으)로 새 플로우",
         "addFlowShort": "플로우",
-        "filter": "영역 또는 서비스로 필터",
         "noMatch": "필터와 일치하는 플로우가 없습니다.",
         "groupCount": "{count, plural, other {플로우 #개}}",
         "state": {
@@ -14774,7 +14773,19 @@
       "guestsUnread": "{clusters}의 게스트를 읽을 수 없습니다. 목록에 표시되지 않습니다.",
       "guestsUnreadSome": "일부 클러스터의 게스트를 읽을 수 없습니다. 목록에 표시되지 않습니다.",
       "guestsUncounted": "{clusters}의 게스트를 읽을 수 없습니다: 집계에 포함되지 않습니다.",
-      "guestsUncountedSome": "일부 클러스터의 게스트를 읽을 수 없습니다: 집계에 포함되지 않습니다."
+      "guestsUncountedSome": "일부 클러스터의 게스트를 읽을 수 없습니다: 집계에 포함되지 않습니다.",
+      "sections": {
+        "label": "정책 섹션",
+        "zones": "영역",
+        "rules": "할당 규칙",
+        "groups": "그룹",
+        "flows": "플로우",
+        "changed": "아직 적용되지 않은 변경 사항",
+        "search": "검색",
+        "searchLabel": "영역, 규칙, 그룹 및 플로우 검색",
+        "clearSearch": "검색 지우기"
+      },
+      "zonesNoMatch": "검색과 일치하는 영역이 없습니다."
     },
     "plan": {
       "title": "마이크로 세분화 계획",
@@ -16382,7 +16393,6 @@
     },
     "rules": {
       "title": "할당 규칙",
-      "hint": "규칙은 조건에 맞는 게스트를 영역에 배치합니다. 처음으로 일치하는 규칙이 적용되며, 직접 지정한 영역 태그가 규칙보다 우선합니다.",
       "add": "규칙 추가",
       "empty": "아직 할당 규칙이 없습니다.",
       "count": "{count, plural, other {게스트 #개}}",
@@ -16427,7 +16437,13 @@
         "failed": "미리보기를 계산할 수 없습니다.",
         "incomplete": "미리보기를 보려면 조건을 완성하세요.",
         "warning": "게스트 {count, number}개가 차단 중인 영역 {zone}에 들어갑니다. 다음 적용부터 해당 트래픽이 필터링됩니다.",
-        "partial": "클러스터 {total}개 중 {answered}개만 응답하여 집계가 일부만 반영되었습니다"
+        "partial": "클러스터 {total}개 중 {answered}개만 응답하여 집계가 일부만 반영되었습니다",
+        "from": "{zone}에서",
+        "fromNone": "이전 영역 없음",
+        "to": "{zone}(으)로",
+        "toNone": "영역 없음으로",
+        "leaving": "{count, plural, other {게스트 #개가 영역을 떠남}}",
+        "none": "이 조건과 일치하는 게스트가 없습니다."
       },
       "editor": {
         "addCriterion": "조건 추가",
@@ -16485,11 +16501,11 @@
         "tagPrefix": "{prefix}(으)로 시작하는 태그는 영역용으로 예약되어 있습니다.",
         "tooMany": "조건은 최대 8개입니다.",
         "none": "조건을 하나 이상 추가하세요."
-      }
+      },
+      "noMatch": "검색과 일치하는 규칙이 없습니다."
     },
     "groups": {
       "title": "그룹",
-      "hint": "그룹은 규칙이나 수동 선택으로 게스트를 묶습니다. 플로우는 그룹을 출발지나 목적지로 지정할 수 있습니다. 활성 영역(관찰 또는 차단)에 배치된 게스트만 포함됩니다.",
       "add": "그룹 추가",
       "empty": "아직 그룹이 없습니다.",
       "count": "{count, plural, other {구성원 #명}}",
@@ -16556,7 +16572,10 @@
         "more": "{count, plural, other {게스트 #개 더}}",
         "unknown": "{count, plural, other {일치하는 게스트 #개, 해당 클러스터를 아직 읽지 못함}}",
         "partial": "클러스터 {total}개 중 {answered}개만 응답하여 집계가 일부만 반영되었습니다"
-      }
+      },
+      "flowsCount": "{count, plural, other {플로우 #개}}",
+      "showFlows": "{name}의 플로우 보기",
+      "noMatch": "검색과 일치하는 그룹이 없습니다."
     }
   },
   "bulkPower": {

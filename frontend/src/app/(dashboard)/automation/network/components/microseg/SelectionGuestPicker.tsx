@@ -60,6 +60,8 @@ export default function SelectionGuestPicker({ connectionId, clusterIds, cluster
       limitTags={3}
       getLimitTagsText={more => t('guestsMore', { count: more })}
       isOptionEqualToValue={(a, b) => keyOf(a, connectionId) === keyOf(b, connectionId)}
+      // Keyed by guest, never by name: clones often share a name, and a repeated key mixes up the listed options.
+      getOptionKey={g => keyOf(g, connectionId)}
       getOptionLabel={g => g.name || `${g.type}/${g.vmid}`}
       onChange={(_e, next) => onChange(next)}
       renderValue={(picked, getItemProps) => picked.map((g, index) => {

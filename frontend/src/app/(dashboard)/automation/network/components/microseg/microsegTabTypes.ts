@@ -9,8 +9,15 @@ export function isMicrosegSubTab(value: unknown): value is MicrosegSubTab {
   return typeof value === 'string' && (MICROSEG_SUBTABS as readonly string[]).includes(value)
 }
 
-/** A section of the Policy sub-tab a link can scroll to. */
-export type PolicySection = 'rules'
+/** The sections of the Policy sub-tab, in the order of its bar. */
+export const POLICY_SECTIONS = ['zones', 'rules', 'groups', 'flows'] as const
+
+/** A section of the Policy sub-tab: one shows at a time, chosen in its bar or by a link (`?section=`). */
+export type PolicySection = (typeof POLICY_SECTIONS)[number]
+
+export function isPolicySection(value: unknown): value is PolicySection {
+  return typeof value === 'string' && (POLICY_SECTIONS as readonly string[]).includes(value)
+}
 
 /** A service of the Dashboard: its name and what it is made of ("SSH" is tcp/22 and udp/22). */
 export type ObservedService = { label: string; tokens: string[] }

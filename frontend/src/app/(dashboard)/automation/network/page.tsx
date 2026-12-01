@@ -60,11 +60,14 @@ export default function NetworkAutomationPage() {
   // Set by a line of the Dashboard's "To do" list, for the tab it opens; dropped on any other tab change.
   const [guestFilter, setGuestFilter] = useState<GuestFilter | null>(null)
   const [microsegSubTab, setMicrosegSubTab] = useState<MicrosegSubTab | null>(link.sub)
+  // The Policy section the link asked for: dropped, like the sub-tab, on any tab change.
+  const [linkSection, setLinkSection] = useState(link.section)
   const [observationFocus, setObservationFocus] = useState<ObservationFocus | null>(null)
   const changeTab = (tab: number) => {
     setActiveTab(tab)
     setGuestFilter(null)
     setMicrosegSubTab(null)
+    setLinkSection(null)
     setObservationFocus(null)
   }
 
@@ -349,6 +352,7 @@ export default function NetworkAutomationPage() {
               connectionId={selectedConnection}
               connectionName={connections.find(c => c.id === selectedConnection)?.name}
               initialSubTab={microsegSubTab ?? undefined}
+              initialPolicySection={microsegSubTab === 'policy' ? linkSection ?? undefined : undefined}
               initialObservation={observationFocus}
               targetVm={linkedVm}
               connections={connections}

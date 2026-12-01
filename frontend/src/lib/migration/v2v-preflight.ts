@@ -2,6 +2,8 @@ import { executeSSH, shellEscape, type SSHResult } from "@/lib/ssh/exec"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
 import { ntfsCompressionPluginCheckCommand, ntfsCompressionPluginInstallScript } from "./ntfs-compression-plugin"
+import { downloadProxyPrefix, fetchNodeDownloadCommand, MINGW_SRVANY_RPM, VIRTIO_WIN_ISO, VIRTIO_WIN_PATH } from "./node-downloads"
+import { readNodeDownloadProxy } from "./node-download-proxy"
 import { virtV2vBackportInstallCommand, virtV2vBackportInstallScript } from "./virt-v2v-backport"
 import { virtV2vSupportCommand, virtV2vSupportOf } from "./warm/guest-conversion"
 import type { VirtV2vSupport } from "./warm/virt-v2v-windows"
@@ -294,11 +296,9 @@ export async function runV2vPreflight(
 
 // rhsrvany.exe used to ship in guestfs-tools but was dropped from the Debian
 // Bookworm package. virt-v2v still requires it for Windows firstboot scripts,
-// so we pull it from the Fedora mingw-srvany noarch RPM (official Koji mirror,
-// HTTPS). Same workaround documented at:
+// so we pull it from the Fedora mingw-srvany noarch RPM (MINGW_SRVANY_RPM,
+// official Koji, HTTPS). Same workaround documented at:
 //   https://blog.rackspacecloud.com/blog/2025/04/07/virt-v2v_windows_vm_migration_pre-requisite/
-const MINGW_SRVANY_RPM_URL =
-  "https://kojipkgs.fedoraproject.org/packages/mingw-srvany/1.1/4.fc38/noarch/mingw32-srvany-1.1-4.fc38.noarch.rpm"
 
 /**
  * Install virt-v2v and all runtime dependencies on the target Proxmox node.
@@ -327,12 +327,15 @@ export async function installV2vPackages(
 ): Promise<SSHResult> {
   const conn = await getConnectionById(targetConnectionId)
   const nodeIp = await resolveNodeSshEndpoint(conn, targetNode)
+  // The Proxmox HTTP proxy, for a node without direct Internet access (ui#1486).
+  const proxy = await readNodeDownloadProxy(targetConnectionId)
 
   // Single-line bash script: `set -e` gives us early-exit on any failure, so a
   // failing rhsrvany fetch surfaces as an install error instead of silently
   // leaving preflight red after the UI says "install OK". Semicolons (not &&)
   // because the if/then/fi block can't be joined with &&.
   const script =
+    downloadProxyPrefix(proxy) +
     // pipefail so a failing rpm2cpio can't be masked by a successful cpio
     "set -eo pipefail; " +
     // `|| true`: a node pointed at enterprise.proxmox.com without a
@@ -344,7 +347,7 @@ export async function installV2vPackages(
     "if [ ! -f /usr/share/virt-tools/rhsrvany.exe ] && [ ! -f /usr/share/virt-tools/pvvxsvc.exe ]; then " +
     "  TMPDIR=$(mktemp -d); " +
     "  cd \"$TMPDIR\"; " +
-    `  wget -nd -q -O srvany.rpm ${MINGW_SRVANY_RPM_URL}; ` +
+    `  ${fetchNodeDownloadCommand(MINGW_SRVANY_RPM, "srvany.rpm")}; ` +
     "  rpm2cpio srvany.rpm | cpio -idm --quiet; " +
     "  mkdir -p /usr/share/virt-tools; " +
     "  cp ./usr/i686-w64-mingw32/sys-root/mingw/bin/*.exe /usr/share/virt-tools/; " +
@@ -374,11 +377,10 @@ const VIRT_V2V_BACKPORT_TIMEOUT_MS = 10 * 60 * 1000
 export async function installVirtV2vBackport(targetConnectionId: string, targetNode: string): Promise<SSHResult> {
   const conn = await getConnectionById(targetConnectionId)
   const nodeIp = await resolveNodeSshEndpoint(conn, targetNode)
-  return executeSSH(targetConnectionId, nodeIp, `bash -c ${shellEscape(virtV2vBackportInstallCommand())}`, VIRT_V2V_BACKPORT_TIMEOUT_MS)
+  const proxy = await readNodeDownloadProxy(targetConnectionId)
+  return executeSSH(targetConnectionId, nodeIp, `bash -c ${shellEscape(downloadProxyPrefix(proxy) + virtV2vBackportInstallCommand())}`, VIRT_V2V_BACKPORT_TIMEOUT_MS)
 }
 
-const VIRTIO_WIN_URL = "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso"
-const VIRTIO_WIN_PATH = "/usr/share/virtio-win/virtio-win.iso"
 const VIRTIO_WIN_EXIT = "/tmp/.virtio-win-download.exit"
 // Approximate size of the latest stable virtio-win ISO for progress estimation
 const VIRTIO_WIN_EXPECTED_BYTES = 700 * 1024 * 1024
@@ -393,13 +395,18 @@ export async function startVirtioWinDownload(
 ): Promise<SSHResult> {
   const conn = await getConnectionById(targetConnectionId)
   const nodeIp = await resolveNodeSshEndpoint(conn, targetNode)
+  const proxy = await readNodeDownloadProxy(targetConnectionId)
 
-  // Remove stale exit marker + partial file, then launch curl in background
+  // Remove stale exit marker + partial file, then launch curl in background.
+  // The proxy goes inside the background shell: the command keeps its
+  // leading `rm -f /tmp/`, which the orchestrator relays. A failed download
+  // leaves no partial ISO behind: the preflight only checks that the file
+  // exists, and would report the drivers installed over the error (ui#1486).
   return executeSSH(
     targetConnectionId,
     nodeIp,
     `rm -f ${VIRTIO_WIN_EXIT} ${VIRTIO_WIN_PATH} && mkdir -p /usr/share/virtio-win && ` +
-    `nohup bash -c "curl -fL -o ${VIRTIO_WIN_PATH} ${VIRTIO_WIN_URL}; echo \\$? > ${VIRTIO_WIN_EXIT}" > /dev/null 2>&1 & echo $!`,
+    `nohup bash -c "${downloadProxyPrefix(proxy)}curl -fL -o ${VIRTIO_WIN_PATH} ${VIRTIO_WIN_ISO.url}; rc=\\$?; [ \\$rc -eq 0 ] || rm -f ${VIRTIO_WIN_PATH}; echo \\$rc > ${VIRTIO_WIN_EXIT}" > /dev/null 2>&1 & echo $!`,
   )
 }
 

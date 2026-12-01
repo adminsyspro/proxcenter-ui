@@ -2,7 +2,7 @@ import type { MicrosegFlow, MicrosegSuggestion, MicrosegZone } from '@/lib/micro
 
 import { flowService } from './FlowSummary'
 import {
-  EDGE_COLORS, EXTERNAL_ID, OUTSIDE_ID, groupServices, zoneColumns, zoneNodeId, type FlowFilters, type MapEdgeKind, type MapInput, type PanelEdgeData,
+  EDGE_COLORS, EXTERNAL_ID, OUTSIDE_ID, groupServices, zoneColumns, zoneFlowsOf, zoneNodeId, type FlowFilters, type MapEdgeKind, type MapInput, type PanelEdgeData,
 } from './zoneGraph'
 import { byText } from './zoneLayout'
 
@@ -15,7 +15,8 @@ export type MatrixEnd = { id: string; kind: 'zone' | 'external' | 'outside'; zon
 /** The flows of one ordered pair. */
 export type MatrixCell = { id: string; source: string; target: string; flows: MicrosegFlow[]; observed: MicrosegSuggestion[] }
 
-export type MatrixModel = { rows: MatrixEnd[]; cols: MatrixEnd[]; cells: Map<string, MatrixCell> }
+/** `hiddenGroupFlows`: the flows with a group at one end, which have no row and no column (the legend says how many). */
+export type MatrixModel = { rows: MatrixEnd[]; cols: MatrixEnd[]; cells: Map<string, MatrixCell>; hiddenGroupFlows?: number }
 
 export type CellTone = 'unprotected' | 'blocked' | 'allowed'
 
@@ -67,7 +68,9 @@ function flowTarget(f: MicrosegFlow, known: ReadonlyMap<string, MicrosegZone>): 
  * no zone), a column per zone and one for Outside (the CIDR destinations). A cell holds the allowed flows and the
  * pending observed flows of its pair, in id order. A flow from a CIDR to a CIDR has no cell. Pure.
  */
-export function buildMatrix({ zones, flows, suggestions }: Pick<MapInput, 'zones' | 'flows' | 'suggestions'>): MatrixModel {
+export function buildMatrix(input: Pick<MapInput, 'zones' | 'flows' | 'suggestions' | 'hiddenGroupFlows'>): MatrixModel {
+  const { zones, suggestions } = input
+  const { flows, hiddenGroupFlows } = zoneFlowsOf(input)
   const { sorted, known, columns } = zoneColumns(zones, flows)
   const cells = new Map<string, MatrixCell>()
   for (const f of flows) {
@@ -93,6 +96,7 @@ export function buildMatrix({ zones, flows, suggestions }: Pick<MapInput, 'zones
     rows: [...zoneEnds, { id: EXTERNAL_ID, kind: 'external', zone: null, layer: 0, order: 0 }],
     cols: [...zoneEnds, { id: OUTSIDE_ID, kind: 'outside', zone: null, layer: columns.length, order: 0 }],
     cells,
+    hiddenGroupFlows,
   }
 }
 

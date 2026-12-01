@@ -22,6 +22,8 @@ import { NodeIcon, StatusIcon } from '@/app/(dashboard)/infrastructure/inventory
 
 import MicrosegConfirmDialog from '../microseg/MicrosegConfirmDialog'
 import { useMicrosegWrite, WriteTip } from '../microseg/microsegAccess'
+import { useMembership } from '../microseg/useMembership'
+import { zoneIdOf } from '../microseg/zoneModel'
 import { useNow } from '../microseg/useNow'
 import { PVE_DEFAULT_POLICY_IN, PVE_DEFAULT_POLICY_OUT } from '@/lib/firewall/pveDefaults'
 import RuleFormDialog, { type RuleFormData } from './RuleFormDialog'
@@ -173,13 +175,14 @@ function useZones(connectionId: string, groups: firewallAPI.SecurityGroup[], gue
   const hasZones = groups.some(g => g.group.startsWith(ZONE_GROUP_PREFIX))
   const zoneConnection = hasZones ? connectionId : null
   const { data: policy, reload: reloadPolicy } = useMicrosegPolicy(zoneConnection)
+  const membership = useMembership(zoneConnection ? [zoneConnection] : [])
   const { revision } = useLastRevisionSnapshot(zoneConnection, policy?.last_revision?.id)
   const deployed = revision?.snapshot ?? null
   const events = useMicrosegEvents(connectionId, { zone: '', verdict: '', q: '' }, hasZones)
   const now = useNow(60_000, events.events)
   const hits = useMemo(() => (hasZones ? hitsIndex(events.events, events.truncated, now) : null), [hasZones, events.events, events.truncated, now])
-  const zones = useMemo(() => zoneSections(groups, deployed, guests), [groups, deployed, guests])
-  return { deployed, hits, zones, policy, reloadPolicy }
+  const zones = useMemo(() => zoneSections(groups, deployed, guests, { membership, connectionId }), [groups, deployed, guests, membership, connectionId])
+  return { deployed, hits, zones, policy, reloadPolicy, membership }
 }
 
 function Notices({ error, onCloseError, notice, onCloseNotice, onDiscardScope }: {
@@ -276,7 +279,7 @@ export default function FirewallingView(p: FirewallingViewProps) {
 
   // Micro-segmentation: the deployed zones (their mode, their members) and the engine's events, from the
   // orchestrator only (no Proxmox call), read only when the connection has zone groups.
-  const { deployed, hits, zones, policy, reloadPolicy } = useZones(p.connectionId, p.securityGroups, p.guests)
+  const { deployed, hits, zones, policy, reloadPolicy, membership } = useZones(p.connectionId, p.securityGroups, p.guests)
 
   const pendingOf = (s: DraftScope) => opsOn(fw.ops, s)
 
@@ -593,8 +596,11 @@ export default function FirewallingView(p: FirewallingViewProps) {
     </Fragment>
   )
 
-  const zoneTags = new Set((deployed?.zones ?? []).filter(z => z.state === 'observe' || z.state === 'enforce').map(z => `${deployed!.tag_prefix}${z.name}`.toLowerCase()))
-  const inZone = (vm: VMFirewallInfo) => vm.tags.some(tag => zoneTags.has(tag.toLowerCase()))
+  const deployedZones = (deployed?.zones ?? []).filter(z => z.state === 'observe' || z.state === 'enforce')
+  const inZone = (vm: VMFirewallInfo) => {
+    const zoneId = zoneIdOf({ connectionId: p.connectionId, type: vm.type, vmid: vm.vmid, tags: vm.tags }, membership, deployed?.tag_prefix ?? '', deployed?.zones ?? [])
+    return deployedZones.some(z => z.id === zoneId)
+  }
   const protectedIn = (vms: VMFirewallInfo[]) => vms.filter(inZone).length
   /** The engine owns the guest's switch, inbound policy and log level: its rules are there, or it is tagged into a zone. */
   const engineOwnsOptions = (s: Section) => s.kind === 'guest' && (s.entries.some(e => isEngineComment(e.rule.comment)) || (!!s.guest && inZone(s.guest)))

@@ -21,10 +21,22 @@
  * a Compact OS Windows Server 2025 goes from "<operatingsystems/>" to a
  * clean inspection.
  */
+import { fetchNodeDownloadCommand, type NodeDownload } from "./node-downloads"
 
 export const NTFS_COMPRESSION_PLUGIN_VERSION = "1.1"
 export const NTFS_COMPRESSION_PLUGIN_URL =
   `https://github.com/ebiggers/ntfs-3g-system-compression/archive/refs/tags/v${NTFS_COMPRESSION_PLUGIN_VERSION}.tar.gz`
+
+/**
+ * The source release the plugin is built from. A copy an operator drops in
+ * /root/ is checked against this SHA-256; the download is used as it comes.
+ */
+export const NTFS_COMPRESSION_PLUGIN_SOURCE: NodeDownload = {
+  file: `ntfs-3g-system-compression-${NTFS_COMPRESSION_PLUGIN_VERSION}.tar.gz`,
+  url: NTFS_COMPRESSION_PLUGIN_URL,
+  sha256: "ac18aa1ccb926c8acbf8093084547bf11feae90c19541eef21116bab81973108",
+  dest: "/root/",
+}
 
 /** Plugin file name, fixed by ntfs-3g: ntfs-plugin-<reparse tag>.so */
 export const NTFS_COMPRESSION_PLUGIN_FILE = "ntfs-plugin-80000017.so"
@@ -62,7 +74,7 @@ export function ntfsCompressionPluginInstallScript(): string {
     '  [ -n "$LIBDIR" ] || LIBDIR=/usr/lib/x86_64-linux-gnu; ' +
     "  TMPDIR=$(mktemp -d); " +
     '  cd "$TMPDIR"; ' +
-    `  curl -fsSL -o plugin.tar.gz ${NTFS_COMPRESSION_PLUGIN_URL}; ` +
+    `  ${fetchNodeDownloadCommand(NTFS_COMPRESSION_PLUGIN_SOURCE, "plugin.tar.gz")}; ` +
     "  tar xzf plugin.tar.gz; " +
     "  cd ntfs-3g-system-compression-*; " +
     '  autoreconf -i && ./configure --libdir="$LIBDIR" && make && make install; ' +

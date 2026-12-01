@@ -146,3 +146,13 @@ describe('the revision of an application on a shared policy', () => {
     expect(rows.map(r => r.id)).toEqual(['rev-2', 'p1', 'a1'])
   })
 })
+
+describe('revisionDiff and a flow with a group at one end', () => {
+  it('counts a change of its group', () => {
+    const grouped = (selection: string) => ({ ...flow('g1'), src_zone_id: '', src_selection_id: selection })
+    const a = rev(1, '2026-11-01T10:00:00Z', [zone('web')], [grouped('s1')])
+    const b = rev(2, '2026-11-02T10:00:00Z', [zone('web')], [grouped('s2')])
+    expect(revisionDiff(b, a)).toEqual({ added: 0, removed: 0, changed: 1 })
+    expect(revisionDiff(a, a)).toEqual({ added: 0, removed: 0, changed: 0 })
+  })
+})

@@ -1,12 +1,80 @@
 import { describe, expect, it } from 'vitest'
 
-import type { MicrosegFlow, MicrosegSuggestion, PendingMember, SuggestionKind } from '@/lib/microseg/types'
+import type { GuestMembership, MicrosegFlow, MicrosegSuggestion, PendingMember, SuggestionKind } from '@/lib/microseg/types'
 
-import { flowsOfZone, isEgressReady, isZoneReady, pendingOutboundOf, zoneMembers, type PolicyGuest } from './zoneModel'
+import { flowsOfZone, isEgressReady, isZoneReady, pendingOutboundOf, zoneIdOf, zoneMembers, type MembershipView, type PolicyGuest } from './zoneModel'
 import { flow, zone } from './microsegTestKit'
 
 const guest = (vmid: number, tags: string[], over: Partial<PolicyGuest> = {}): PolicyGuest => ({
   connectionId: 'c1', vmid, name: `vm${vmid}`, node: 'pve1', type: 'qemu', status: 'running', tags, ...over,
+})
+
+const placement = (vmid: number, over: Partial<GuestMembership> = {}): GuestMembership => ({
+  node: 'pve1', type: 'qemu', vmid, name: `vm${vmid}`, zone_id: '', origin: '', selections: [], state: 'none', ...over,
+})
+const viewOf = (entries: GuestMembership[], over: Partial<MembershipView> = {}, cluster = 'c1'): MembershipView => ({
+  byGuest: new Map(entries.map(e => [`${cluster}/${e.type}/${e.vmid}`, e])), computed: true, ...over,
+})
+
+describe('zoneMembers: membership from the orchestrator', () => {
+  const z = zone('z1', { name: 'web' })
+
+  it('counts a guest with no tag that a rule placed, with the rule as origin, and drops a tagged guest that is excluded', () => {
+    const membership = viewOf([
+      placement(100, { zone_id: 'z1', state: 'placed', origin: 'rule-7' }),
+      placement(101, { zone_id: 'z1', state: 'placed', origin: 'tag' }),
+      placement(102, { state: 'excluded' }),
+    ])
+    const members = zoneMembers(z, 'zone-', [guest(100, []), guest(101, ['zone-web']), guest(102, ['zone-web'])], [], [z], membership)
+    expect(members.map(m => [m.ref.vmid, m.origin])).toEqual([[100, 'rule-7'], [101, 'tag']])
+  })
+
+  it('does not count a deferred, self-skipped, ambiguous or unknown guest even when it carries the tag', () => {
+    const membership = viewOf([placement(100, { state: 'deferred' }), placement(101, { state: 'self_skipped' }), placement(102, { state: 'ambiguous' })])
+    expect(zoneMembers(z, 'zone-', [guest(100, ['zone-web']), guest(101, ['zone-web']), guest(102, ['zone-web']), guest(103, ['zone-web'])], [], [z], membership)).toEqual([])
+  })
+
+  it('falls back to the tags for a cluster that is not computed, and only for that cluster', () => {
+    const membership = viewOf([placement(100, { zone_id: 'z1', state: 'placed', origin: 'tag' })], { computedClusters: new Set(['c1']) })
+    const members = zoneMembers(z, 'zone-', [guest(100, []), guest(100, ['zone-web'], { connectionId: 'c2' }), guest(101, ['zone-web'])], [], [z], membership)
+    expect(members.map(m => [m.connectionId, m.ref.vmid, m.origin])).toEqual([['c1', 100, 'tag'], ['c2', 100, undefined]])
+  })
+
+  it('puts a double-tagged guest of a cluster without membership in no zone, in both zones', () => {
+    const web = zone('z1', { name: 'web' })
+    const db = zone('z2', { name: 'db' })
+    const guests = [guest(100, ['zone-web', 'zone-db']), guest(101, ['zone-web'])]
+    expect(zoneMembers(web, 'zone-', guests, [], [web, db]).map(m => m.ref.vmid)).toEqual([101])
+    expect(zoneMembers(db, 'zone-', guests, [], [web, db])).toEqual([])
+  })
+
+  it('reads the tags when the membership is not computed', () => {
+    const members = zoneMembers(z, 'zone-', [guest(100, ['zone-web']), guest(101, [])], [], [z], { byGuest: new Map(), computed: false })
+    expect(members.map(m => m.ref.vmid)).toEqual([100])
+  })
+})
+
+describe('zoneIdOf', () => {
+  const zones = [zone('z1', { name: 'web' }), zone('z2', { name: 'db' })]
+
+  it('is the zone the orchestrator placed the guest in, whatever its tags', () => {
+    const membership = viewOf([placement(100, { zone_id: 'z2', state: 'placed', origin: 'r1' }), placement(101, { state: 'excluded' })])
+    expect(zoneIdOf(guest(100, ['zone-web']), membership, 'zone-', zones)).toBe('z2')
+    expect(zoneIdOf(guest(101, ['zone-web']), membership, 'zone-', zones)).toBe('')
+    expect(zoneIdOf(guest(102, ['zone-web']), membership, 'zone-', zones)).toBe('')
+  })
+
+  it('is no zone for a guest whose tags name two zones on a cluster without a computed membership', () => {
+    expect(zoneIdOf(guest(100, ['zone-web', 'zone-db']), undefined, 'zone-', zones)).toBe('')
+    expect(zoneIdOf(guest(100, ['zone-web', 'ZONE-WEB']), undefined, 'zone-', zones)).toBe('z1')
+    expect(zoneIdOf(guest(100, ['zone-web', 'zone-db']), { byGuest: new Map(), computed: true, computedClusters: new Set(['c2']) }, 'zone-', zones)).toBe('')
+  })
+
+  it('reads the tag without a computed membership', () => {
+    expect(zoneIdOf(guest(100, ['Zone-DB']), undefined, 'zone-', zones)).toBe('z2')
+    expect(zoneIdOf(guest(100, ['Zone-DB']), { byGuest: new Map(), computed: false }, 'zone-', zones)).toBe('z2')
+    expect(zoneIdOf(guest(100, ['other']), null, 'zone-', zones)).toBe('')
+  })
 })
 
 describe('zoneMembers', () => {

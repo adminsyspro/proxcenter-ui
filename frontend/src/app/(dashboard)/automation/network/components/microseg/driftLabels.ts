@@ -13,16 +13,17 @@ const LOCAL_DEST = '+pcz-_local'
 export const DRIFT_KINDS = [
   'unzoned_running', 'nic_firewall_off', 'foreign_accept', 'foreign_group', 'ipset_out_of_sync', 'member_without_ip', 'ambiguous_zone', 'object_collision',
   'egress_rule_missing', 'egress_rule_misplaced', 'egress_rule_verdict', 'known_rule_missing', 'known_rule_extra', 'local_set_desync', 'egress_no_subnet',
-  'ipfilter_off', 'ipfilter_list_changed', 'ipfilter_no_address', 'ipfilter_address_held', 'ipfilter_manual', 'unzoned_same_network',
+  'ipfilter_off', 'ipfilter_list_changed', 'ipfilter_no_address', 'ipfilter_address_held', 'ipfilter_manual', 'unzoned_same_network', 'self_rule_skipped',
 ] as const
 
 /**
  * What the Fix button does: "assign" opens the assign dialog for a chosen zone (a draft change), "plan" opens
  * the plan window, whose steps realign Proxmox. The drifts neither of them repairs (a rule or an object that
  * is not ours, a member without an IP) have no fix: they carry a hint on what to do in Proxmox instead. "allow" adds
- * the address the IP filter held back to the additional addresses of the guest (a draft change, after a confirmation).
+ * the address the IP filter held back to the additional addresses of the guest (a draft change, after a confirmation). "rules"
+ * opens the Assignment rules section of the Policy sub-tab (ProxCenter's own VM matches a rule: the admin edits the rules).
  */
-export type DriftFix = 'assign' | 'plan' | 'allow'
+export type DriftFix = 'assign' | 'plan' | 'allow' | 'rules'
 
 /** `note`: a remark on the row that is no error (a removal on hold while an associated cluster cannot be read). */
 export type DriftLabel = { title: string; detail: string; fixable: boolean; fix: DriftFix | null; hint: string | null; note?: string | null }
@@ -73,6 +74,7 @@ const FIX_OF: Record<(typeof DRIFT_KINDS)[number], DriftFix | null> = {
   // Informational: a list made by hand is left alone.
   ipfilter_manual: null,
   unzoned_same_network: 'assign',
+  self_rule_skipped: 'rules',
 }
 
 const isKnown = (kind: string): kind is (typeof DRIFT_KINDS)[number] => (DRIFT_KINDS as readonly string[]).includes(kind)

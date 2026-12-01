@@ -59,7 +59,7 @@ const POLICY_WRITES = ['New zone', 'Change state', 'Edit zone', 'Delete zone', '
 async function policyControls() {
   const zoneRow = await screen.findByRole('listitem', { name: 'web' })
   await waitFor(() => expect(screen.getByRole('button', { name: 'Review and apply' })).toBeTruthy())
-  const button = (name: string) => within(name.includes('zone') && name !== 'New zone' ? zoneRow : document.body).getAllByRole('button', { name })[0] as HTMLButtonElement
+  const button = (name: string) => within(name.includes('zone') && name !== 'New zone' ? zoneRow : document.body).getAllByRole('button', { name, hidden: true })[0] as HTMLButtonElement
   return { zoneRow, button }
 }
 

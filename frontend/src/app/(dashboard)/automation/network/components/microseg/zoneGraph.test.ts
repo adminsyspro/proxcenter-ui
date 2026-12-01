@@ -91,7 +91,7 @@ describe('zone circles and their guests', () => {
   })
 
   it('draws a graph with no zone and no edge', () => {
-    expect(buildZoneGraph({ zones: [], flows: [], suggestions: [] })).toEqual({ nodes: [], edges: [] })
+    expect(buildZoneGraph({ zones: [], flows: [], suggestions: [] })).toEqual({ nodes: [], edges: [], hiddenGroupFlows: 0 })
   })
 })
 

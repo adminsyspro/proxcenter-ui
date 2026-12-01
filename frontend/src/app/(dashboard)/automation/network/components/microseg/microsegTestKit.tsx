@@ -45,7 +45,7 @@ export const policy = (over: Partial<MicrosegPolicy> = {}): MicrosegPolicy => ({
     created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-01T10:00:00Z', updated_by: 'me',
   },
   clusters: [{ connection_id: 'c1', active: true, stop_cluster_disabled: false, policy_id: 'p1', created_at: '2026-11-01T10:00:00Z', activated_at: null }],
-  zones: [], flows: [], exceptions: [], pending_members: [], last_revision: null, version: 3, pending_changes: false, ...over,
+  zones: [], flows: [], exceptions: [], assignments: [], selections: [], pending_members: [], last_revision: null, version: 3, pending_changes: false, ...over,
 })
 
 export const status = (over: Partial<MicrosegStatus> = {}): MicrosegStatus => ({

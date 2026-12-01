@@ -32,6 +32,8 @@ import { HyperVClient } from "@/lib/hyperv/client"
 import { resolveHypervDiskPaths } from "./hyperv-disks"
 import { applySourceSizing, hypervSourceSizing, nutanixSourceSizing, type SourceSizing } from "./source-sizing"
 import { ntfsCompressionPluginCheckCommand, ntfsCompressionPluginInstallScript } from "./ntfs-compression-plugin"
+import { downloadProxyPrefix } from "./node-downloads"
+import { readNodeDownloadProxy } from "./node-download-proxy"
 import { resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
 import { parseV2vLine, calculateOverallProgress } from "./v2v-progress"
 import { parseV2vXml, buildPveCreateParams } from "./v2vConfigMapper"
@@ -1180,7 +1182,7 @@ export async function runV2vMigrationPipeline(
       const pluginInstall = await executeSSH(
         config.targetConnectionId,
         nodeIp,
-        `bash -c ${shellEscape(ntfsCompressionPluginInstallScript())}`,
+        `bash -c ${shellEscape(downloadProxyPrefix(await readNodeDownloadProxy(config.targetConnectionId)) + ntfsCompressionPluginInstallScript())}`,
         10 * 60 * 1000,
       )
       if (pluginInstall.success) {

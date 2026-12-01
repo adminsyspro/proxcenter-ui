@@ -55,6 +55,7 @@ const SAMPLES: MicrosegDrift[] = [
   { kind: 'ipfilter_manual', guest, detail: { zone: 'web', nics: ['net0'] } },
   { kind: 'unzoned_same_network', guest, detail: { name: 'stray-1', networks: ['vmbr0/20'], zones: ['web', 'db'] } },
   { kind: 'foreign_group', guest, detail: { pos: 1, group: 'allow-any' } },
+  { kind: 'self_rule_skipped', guest, detail: { name: 'proxcenter-1' } },
 ]
 
 describe('driftLabel', () => {
@@ -138,6 +139,8 @@ describe('driftLabel', () => {
       // The IP filter: what the plan realigns, the address the admin allows, the guest to assign, and the two the admin handles.
       ipfilter_off: 'plan', ipfilter_list_changed: 'plan', ipfilter_no_address: null, ipfilter_address_held: 'allow', ipfilter_manual: null,
       unzoned_same_network: 'assign',
+      // ProxCenter's own VM matches a rule: the admin edits the rules, no plan or assignment fixes it.
+      self_rule_skipped: 'rules',
     })
   })
 
@@ -167,7 +170,7 @@ describe('IP filter drifts', () => {
   const by = (kind: string) => SAMPLES.filter(d => d.kind === kind)
 
   it('knows the six kinds, each with its chip in the 6 locales', () => {
-    for (const kind of ['ipfilter_off', 'ipfilter_list_changed', 'ipfilter_no_address', 'ipfilter_address_held', 'ipfilter_manual', 'unzoned_same_network']) {
+    for (const kind of ['ipfilter_off', 'ipfilter_list_changed', 'ipfilter_no_address', 'ipfilter_address_held', 'ipfilter_manual', 'unzoned_same_network', 'self_rule_skipped']) {
       expect(DRIFT_KINDS as readonly string[]).toContain(kind)
       expect(KIND_CHIP[kind], kind).toBeTruthy()
       for (const locale of Object.keys(locales)) expect(locales[locale].microsegPilot.drifts.chip[kind], `${locale}: chip.${kind}`).toBeTruthy()
@@ -206,6 +209,22 @@ describe('IP filter drifts', () => {
     const label = driftLabel(by('unzoned_same_network')[0], t)
     expect(label.detail).toBe('stray-1 is in no zone and shares vmbr0/20 with web, db: it is not filtered.')
     expect(label.fix).toBe('assign')
+  })
+
+  it('says ProxCenter\'s own VM matches an assignment rule and is not placed, in the 6 locales, with a fix that opens the rules', () => {
+    const d = by('self_rule_skipped')[0]
+    const label = driftLabel(d, t)
+    expect(label.title).toBe('ProxCenter VM matches an assignment rule')
+    expect(label.detail).toBe('proxcenter-1 is the VM of ProxCenter itself and matches an assignment rule: it is not placed in a zone.')
+    expect(label.fix).toBe('rules')
+    expect(label.fixable).toBe(true)
+    expect(canIgnoreDrift(d)).toBe(true)
+    for (const locale of Object.keys(locales)) {
+      const m = locales[locale].microsegPilot.drifts
+      expect(m.chip.self_rule_skipped, `${locale}: chip`).toBeTruthy()
+      expect(m.groups.self_rule_skipped, `${locale}: group`).toBeTruthy()
+      expect(m.fixRules, `${locale}: fixRules`).toBeTruthy()
+    }
   })
 
   it('keys an address held and a changed list per NIC and address, the other kinds as before', () => {

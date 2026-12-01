@@ -5,7 +5,7 @@ import { flowService } from './microseg/FlowSummary'
 import type { ObservationFocus } from './microseg/microsegTabTypes'
 import { bareIp } from './microseg/zoneGraph'
 import { byText } from './microseg/zoneLayout'
-import type { PolicyGuest } from './microseg/zoneModel'
+import { zoneIdOf, type MembershipView, type PolicyGuest } from './microseg/zoneModel'
 
 /** The conversations the Dashboard lists, the busiest. */
 export const MAX_CONVERSATIONS = 10
@@ -70,6 +70,8 @@ export function remotePeerOf(o: {
   zones: readonly MicrosegZone[]
   tagPrefix: string
   hiddenClusters: boolean
+  /** Where the orchestrator placed each guest; absent: the tags decide. */
+  membership?: MembershipView | null
 }): (s: MicrosegSuggestion) => RemotePeer | null {
   const own = o.guests.filter(g => g.connectionId === o.connectionId)
   const local = new Set<string>()
@@ -88,9 +90,7 @@ export function remotePeerOf(o: {
   }
   const localKnown = own.some(g => (g.ips ?? []).length > 0)
   const zonesById = new Map(o.zones.map(z => [z.id, z]))
-  // PVE lowercases tags: the prefix and the zone names are compared the same way.
-  const zoneByTag = new Map(o.zones.map(z => [`${o.tagPrefix}${z.name}`.toLowerCase(), z.id]))
-  const zoneOfGuest = (g: PolicyGuest) => g.tags.map(tag => zoneByTag.get(tag.toLowerCase())).find(Boolean) ?? ''
+  const zoneOfGuest = (g: PolicyGuest) => zoneIdOf(g, o.membership, o.tagPrefix, o.zones)
   // The zones with a member here whose address is not known: an address of theirs may be one of those members.
   const unaddressed = new Set(own.filter(g => (g.ips ?? []).length === 0).map(zoneOfGuest).filter(Boolean))
   return s => {
@@ -120,12 +120,13 @@ export function policyPeerOf(o: {
   zones: readonly MicrosegZone[]
   tagPrefix: string
   hiddenClusters: boolean
+  membership?: MembershipView | null
 }): (s: MicrosegSuggestion) => RemotePeer | null {
   const byCluster = new Map<string, (s: MicrosegSuggestion) => RemotePeer | null>()
   const of = (connectionId: string) => {
     let peer = byCluster.get(connectionId)
     if (!peer) {
-      peer = remotePeerOf({ connectionId, guests: o.guests, zones: o.zones, tagPrefix: o.tagPrefix, hiddenClusters: o.hiddenClusters })
+      peer = remotePeerOf({ connectionId, guests: o.guests, zones: o.zones, tagPrefix: o.tagPrefix, hiddenClusters: o.hiddenClusters, membership: o.membership })
       byCluster.set(connectionId, peer)
     }
     return peer

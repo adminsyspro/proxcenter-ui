@@ -51,7 +51,8 @@ export function useMembershipPreview(connectionIds: readonly string[], enabled: 
     if (!enabled || ids.length === 0) return undefined
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      Promise.allSettled(ids.map(id => microsegApi(id).previewMembership(input, controller.signal))).then(results => {
+      // allSettled never rejects: every cluster's answer, refused or not, is read below.
+      void Promise.allSettled(ids.map(id => microsegApi(id).previewMembership(input, controller.signal))).then(results => {
         if (controller.signal.aborted) return
         const preview: ClusterPreview = { computed: false, computedClusters: new Set(), total: ids.length, answered: 0, missing: [], matches: [], moves: [], deferred: [], selfUnknown: false }
         const computed = preview.computedClusters as Set<string>

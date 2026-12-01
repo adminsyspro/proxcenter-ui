@@ -89,9 +89,48 @@ describe('provider SDN reads stay unchanged', () => {
         version: { release: '9.1.0', repoid: 'enterprise' },
         pveMajor: 9,
         pending: true,
+        configPending: true,
+        nodes: [],
         ipamBackends: ['pve', 'phpipam'],
       },
     })
+  })
+
+  it('flags a node that missed the last apply although nothing is staged (#1491)', async () => {
+    pveFetchMock.mockImplementation((_conn: unknown, path: string) => {
+      if (path === '/version') return Promise.resolve({ version: '9.3.1' })
+      if (path === '/cluster/resources') {
+        return Promise.resolve([
+          { type: 'network', 'network-type': 'zone', network: 'zone-other', node: 'pve1', status: 'available' },
+          { type: 'network', 'network-type': 'zone', network: 'zone-other', node: 'pve2', status: 'pending' },
+          { type: 'qemu', node: 'pve1', vmid: 100 },
+        ])
+      }
+      if (path.includes('/zones')) return Promise.resolve([{ zone: 'zone-other' }])
+      return Promise.resolve([])
+    })
+
+    const body = await readJson<any>(await callRoute(getStatus, { params: { id: 'conn-1' } }))
+
+    expect(body.data.pending).toBe(true)
+    expect(body.data.configPending).toBe(false)
+    expect(body.data.nodes).toEqual([
+      { node: 'pve1', status: 'ok', zones: [{ zone: 'zone-other', status: 'available' }] },
+      { node: 'pve2', status: 'pending', zones: [{ zone: 'zone-other', status: 'pending' }] },
+    ])
+    expect(pveFetchMock).toHaveBeenCalledWith(CONN, '/cluster/resources')
+  })
+
+  it('keeps the status answering when the cluster resources cannot be read', async () => {
+    pveFetchMock.mockImplementation((_conn: unknown, path: string) => {
+      if (path === '/cluster/resources') return Promise.reject(new Error('596'))
+      if (path === '/version') return Promise.resolve({ version: '9.3.1' })
+      return Promise.resolve([])
+    })
+
+    const body = await readJson<any>(await callRoute(getStatus, { params: { id: 'conn-1' } }))
+
+    expect(body.data).toMatchObject({ pending: false, configPending: false, nodes: [] })
   })
 
   const listRoutes = [
@@ -210,9 +249,32 @@ describe('vDC tenant SDN reads are confined to owned VNets', () => {
         version: { release: '8.3.1' },
         pveMajor: 8,
         pending: false,
+        configPending: false,
+        nodes: [],
         ipamBackends: [],
       },
     })
+  })
+
+  it('reports the node state of its own zones only', async () => {
+    pveFetchMock.mockImplementation((_conn: unknown, path: string) => {
+      if (path === '/version') return Promise.resolve({ release: '9.3.1' })
+      if (path === '/cluster/resources') {
+        return Promise.resolve([
+          { type: 'network', 'network-type': 'zone', network: 'zone-own', node: 'pve1', status: 'available' },
+          { type: 'network', 'network-type': 'zone', network: 'zone-other', node: 'pve1', status: 'error' },
+          { type: 'network', 'network-type': 'zone', network: 'zone-other', node: 'pve2', status: 'pending' },
+        ])
+      }
+      if (path.includes('/zones')) return Promise.resolve([{ zone: 'zone-own' }, { zone: 'zone-other' }])
+      if (path.includes('/vnets')) return Promise.resolve([{ vnet: 'vnet-own', zone: 'zone-own' }, { vnet: 'vnet-other', zone: 'zone-other' }])
+      return Promise.resolve([])
+    })
+
+    const body = await readJson<any>(await callRoute(getStatus, { params: { id: 'conn-1' } }))
+
+    expect(body.data.pending).toBe(false)
+    expect(body.data.nodes).toEqual([{ node: 'pve1', status: 'ok', zones: [{ zone: 'zone-own', status: 'available' }] }])
   })
 
   const emptyRoutes = [

@@ -1,6 +1,10 @@
 // TypeScript mirrors of Proxmox VE SDN response shapes.
 // Fields kept in PVE-native naming to stay aligned with upstream docs.
 
+import type { SdnNodeStatus } from '@/lib/sdn/nodeStatus'
+
+export type { SdnNodeStatus }
+
 export interface SdnVersion {
   release: string
   repoid?: string
@@ -10,7 +14,11 @@ export interface SdnVersion {
 export interface SdnStatusResponse {
   version: SdnVersion
   pveMajor: number
+  /** Config staged but not applied, or a node running an outdated one. */
   pending: boolean
+  /** Zones or VNets staged in the cluster configuration. */
+  configPending?: boolean
+  nodes?: SdnNodeStatus[]
   ipamBackends: string[]
 }
 

@@ -12628,7 +12628,9 @@
       "loadFailed": "Failed to load: {error}"
     },
     "banner": {
-      "pending": "Unapplied SDN changes exist. Click Apply to commit them to the network."
+      "pending": "Unapplied SDN changes exist. Click Apply to commit them to the network.",
+      "nodesPending": "SDN configuration not applied on {nodes}. Apply pushes it to every node.",
+      "nodesError": "SDN configuration in error on {nodes}. Check that /etc/network/interfaces on these nodes ends with source /etc/network/interfaces.d/*, then apply again."
     },
     "apply": {
       "button": "Apply",
@@ -12641,7 +12643,10 @@
       "toast": {
         "applying": "Applying SDN configuration...",
         "success": "SDN configuration applied",
-        "failed": "Apply failed: {error}"
+        "failed": "Apply failed: {error}",
+        "successNodes": "SDN configuration applied on every node ({count})",
+        "nodesPending": "SDN configuration applied, but {nodes} still run the previous one",
+        "nodesError": "SDN configuration applied, but it failed on {nodes}"
       },
       "tooltip": {
         "noPending": "No pending changes",

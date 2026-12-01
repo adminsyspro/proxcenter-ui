@@ -12615,7 +12615,9 @@
       "loadFailed": "加载失败：{error}"
     },
     "banner": {
-      "pending": "存在未应用的 SDN 更改。单击应用以将其提交到网络。"
+      "pending": "存在未应用的 SDN 更改。单击应用以将其提交到网络。",
+      "nodesPending": "{nodes} 上尚未应用 SDN 配置。应用会将其推送到所有节点。",
+      "nodesError": "{nodes} 上的 SDN 配置出错。请检查这些节点的 /etc/network/interfaces 是否以 source /etc/network/interfaces.d/* 结尾,然后重新应用。"
     },
     "apply": {
       "button": "应用",
@@ -12628,7 +12630,10 @@
       "toast": {
         "applying": "正在应用 SDN 配置...",
         "success": "SDN 配置已应用",
-        "failed": "应用失败：{error}"
+        "failed": "应用失败：{error}",
+        "successNodes": "已在所有节点上应用 SDN 配置 ({count})",
+        "nodesPending": "SDN 配置已应用,但 {nodes} 仍在使用之前的配置",
+        "nodesError": "SDN 配置已应用,但在 {nodes} 上失败"
       },
       "tooltip": {
         "noPending": "没有待处理的更改",

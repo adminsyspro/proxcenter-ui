@@ -25,6 +25,8 @@ import ClusterSdnOptionsPanel from './ClusterSdnOptionsPanel'
 import ClusterSdnIpamPanel from './ClusterSdnIpamPanel'
 import ClusterSdnVNetFirewallPanel from './ClusterSdnVNetFirewallPanel'
 import ClusterSdnFabricsPanel from './ClusterSdnFabricsPanel'
+import { nodesOutOfDate } from '@/lib/sdn/nodeStatus'
+
 import type { SdnStatusResponse } from './types'
 
 interface Props {
@@ -34,6 +36,8 @@ interface Props {
 const STATUS_POLL_INTERVAL_MS = 30_000
 const TASK_POLL_INTERVAL_MS = 2_000
 const TASK_POLL_MAX_MS = 5 * 60_000
+const NODE_SETTLE_INTERVAL_MS = 3_000
+const NODE_SETTLE_MAX_MS = 30_000
 
 export default function ClusterSdnTab({ connId }: Props) {
   const t = useTranslations()
@@ -44,24 +48,49 @@ export default function ClusterSdnTab({ connId }: Props) {
   const [status, setStatus] = useState<SdnStatusResponse | null>(null)
   const [applyDialogOpen, setApplyDialogOpen] = useState(false)
   const [applying, setApplying] = useState(false)
-  const [toast, setToast] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null)
+  const [toast, setToast] = useState<{ kind: 'success' | 'error' | 'warning' | 'info'; text: string } | null>(null)
   const applyingRef = useRef(false)
 
-  // Poll status.
-  const refreshStatus = useCallback(async () => {
+  // Status: one read in flight at a time, the next one scheduled after the
+  // answer, none while the browser tab is hidden (it reads /cluster/resources).
+  const refreshStatus = useCallback(async (): Promise<SdnStatusResponse | null> => {
     try {
       const res = await fetch(`/api/v1/connections/${connId}/sdn/status`, { cache: 'no-store' })
       const body = await res.json()
-      if (res.ok) setStatus(body.data)
+      if (!res.ok) return null
+      setStatus(body.data)
+      return body.data as SdnStatusResponse
     } catch {
       // Silent: banner is a nice-to-have; do not block sub-tab work.
+      return null
     }
   }, [connId])
 
   useEffect(() => {
-    void refreshStatus()
-    const h = window.setInterval(refreshStatus, STATUS_POLL_INTERVAL_MS)
-    return () => window.clearInterval(h)
+    let stopped = false
+    let timer: number | undefined
+    const tick = async () => {
+      if (!document.hidden) await refreshStatus()
+      if (!stopped) timer = window.setTimeout(tick, STATUS_POLL_INTERVAL_MS)
+    }
+    void tick()
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+    }
+  }, [refreshStatus])
+
+  // Proxmox publishes the node states a few seconds after the apply task ends:
+  // read them until no node is still pending, within a bound.
+  const settleNodes = useCallback(async (): Promise<SdnStatusResponse | null> => {
+    const deadline = Date.now() + NODE_SETTLE_MAX_MS
+    let last: SdnStatusResponse | null = null
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, NODE_SETTLE_INTERVAL_MS))
+      last = await refreshStatus()
+      if (last && !(last.nodes ?? []).some((n) => n.status === 'pending')) break
+    }
+    return last
   }, [refreshStatus])
 
   const pollTask = useCallback(async (upid: string): Promise<'ok' | 'failed' | 'timeout'> => {
@@ -99,15 +128,25 @@ export default function ClusterSdnTab({ connId }: Props) {
       const upid: string = body.data?.upid
       if (!upid) throw new Error('No UPID returned')
       const result = await pollTask(upid)
-      setToast(null)
       if (result === 'ok') {
-        setToast({ kind: 'success', text: t('sdn.apply.toast.success') })
+        const after = await settleNodes()
+        const { pending: stillPending, error: inError } = nodesOutOfDate(after?.nodes ?? [])
+        if (inError.length > 0) {
+          setToast({ kind: 'error', text: t('sdn.apply.toast.nodesError', { nodes: inError.join(', ') }) })
+        } else if (stillPending.length > 0) {
+          setToast({ kind: 'warning', text: t('sdn.apply.toast.nodesPending', { nodes: stillPending.join(', ') }) })
+        } else if ((after?.nodes ?? []).length > 0) {
+          setToast({ kind: 'success', text: t('sdn.apply.toast.successNodes', { count: after?.nodes?.length ?? 0 }) })
+        } else {
+          setToast({ kind: 'success', text: t('sdn.apply.toast.success') })
+        }
       } else if (result === 'timeout') {
         setToast({ kind: 'error', text: t('sdn.apply.toast.failed', { error: 'timeout' }) })
+        void refreshStatus()
       } else {
         setToast({ kind: 'error', text: t('sdn.apply.toast.failed', { error: 'task failed' }) })
+        void refreshStatus()
       }
-      void refreshStatus()
     } catch (e: any) {
       setToast(null)
       setToast({ kind: 'error', text: t('sdn.apply.toast.failed', { error: e?.message || String(e) }) })
@@ -115,9 +154,12 @@ export default function ClusterSdnTab({ connId }: Props) {
       applyingRef.current = false
       setApplying(false)
     }
-  }, [connId, pollTask, refreshStatus, t])
+  }, [connId, pollTask, refreshStatus, settleNodes, t])
 
   const pending = Boolean(status?.pending)
+  const outOfDate = nodesOutOfDate(status?.nodes ?? [])
+  // An older status payload has no configPending: then pending means config.
+  const showConfigPending = status?.configPending ?? (outOfDate.pending.length + outOfDate.error.length === 0)
   const applyDisabled = !pending || !canManage || applying
   const applyTooltip = !canManage
     ? t('sdn.apply.tooltip.noPermission')
@@ -160,8 +202,16 @@ export default function ClusterSdnTab({ connId }: Props) {
       </Box>
 
       {pending && (
-        <Alert severity="warning" sx={{ mx: 2, mt: 1, py: 0.5 }}>
-          {t('sdn.banner.pending')}
+        <Alert severity={outOfDate.error.length > 0 ? 'error' : 'warning'} sx={{ mx: 2, mt: 1, py: 0.5 }}>
+          {showConfigPending && (
+            <Box component="span" sx={{ display: 'block' }}>{t('sdn.banner.pending')}</Box>
+          )}
+          {outOfDate.pending.length > 0 && (
+            <Box component="span" sx={{ display: 'block' }}>{t('sdn.banner.nodesPending', { nodes: outOfDate.pending.join(', ') })}</Box>
+          )}
+          {outOfDate.error.length > 0 && (
+            <Box component="span" sx={{ display: 'block' }}>{t('sdn.banner.nodesError', { nodes: outOfDate.error.join(', ') })}</Box>
+          )}
         </Alert>
       )}
 

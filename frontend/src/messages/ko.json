@@ -12615,7 +12615,9 @@
       "loadFailed": "로드 실패: {error}"
     },
     "banner": {
-      "pending": "적용되지 않은 SDN 변경 사항이 있습니다. 적용을 클릭하여 네트워크에 반영하세요."
+      "pending": "적용되지 않은 SDN 변경 사항이 있습니다. 적용을 클릭하여 네트워크에 반영하세요.",
+      "nodesPending": "{nodes}에 SDN 구성이 적용되지 않았습니다. 적용하면 모든 노드에 반영됩니다.",
+      "nodesError": "{nodes}의 SDN 구성에 오류가 있습니다. 해당 노드의 /etc/network/interfaces가 source /etc/network/interfaces.d/* 로 끝나는지 확인한 후 다시 적용하세요."
     },
     "apply": {
       "button": "적용",
@@ -12628,7 +12630,10 @@
       "toast": {
         "applying": "SDN 구성 적용 중...",
         "success": "SDN 구성이 적용되었습니다",
-        "failed": "적용 실패: {error}"
+        "failed": "적용 실패: {error}",
+        "successNodes": "모든 노드에 SDN 구성이 적용되었습니다 ({count})",
+        "nodesPending": "SDN 구성이 적용되었지만 {nodes}는 아직 이전 구성으로 실행 중입니다",
+        "nodesError": "SDN 구성이 적용되었지만 {nodes}에서 실패했습니다"
       },
       "tooltip": {
         "noPending": "대기 중인 변경 사항 없음",

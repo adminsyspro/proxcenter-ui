@@ -12629,7 +12629,9 @@
       "loadFailed": "Échec du chargement : {error}"
     },
     "banner": {
-      "pending": "Des modifications SDN non appliquées existent. Cliquez sur Appliquer pour les valider sur le réseau."
+      "pending": "Des modifications SDN non appliquées existent. Cliquez sur Appliquer pour les valider sur le réseau.",
+      "nodesPending": "Configuration SDN non appliquée sur {nodes}. Appliquer la pousse sur tous les nœuds.",
+      "nodesError": "Configuration SDN en erreur sur {nodes}. Vérifiez que /etc/network/interfaces de ces nœuds se termine par source /etc/network/interfaces.d/*, puis appliquez de nouveau."
     },
     "apply": {
       "button": "Appliquer",
@@ -12642,7 +12644,10 @@
       "toast": {
         "applying": "Application de la configuration SDN...",
         "success": "Configuration SDN appliquée",
-        "failed": "Échec de l'application : {error}"
+        "failed": "Échec de l'application : {error}",
+        "successNodes": "Configuration SDN appliquée sur tous les nœuds ({count})",
+        "nodesPending": "Configuration SDN appliquée, mais {nodes} tournent encore avec la précédente",
+        "nodesError": "Configuration SDN appliquée, mais elle a échoué sur {nodes}"
       },
       "tooltip": {
         "noPending": "Aucune modification en attente",

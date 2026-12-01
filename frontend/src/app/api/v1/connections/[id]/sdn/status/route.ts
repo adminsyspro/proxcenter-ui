@@ -4,6 +4,7 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { keepOwnVnets, keepZonesOf, sdnOwnVnets } from "@/lib/vdc/sdnReadScope"
+import { sdnNodeStatuses, type SdnNodeStatus } from "@/lib/sdn/nodeStatus"
 
 export const runtime = "nodejs"
 
@@ -29,11 +30,15 @@ export async function GET(
     const conn = await getConnectionById(id)
     if (!conn) return NextResponse.json({ error: "Connection not found" }, { status: 404 })
 
-    const [versionRes, zonesRes, vnetsRes, ipamsRes] = await Promise.allSettled([
+    // /cluster/resources carries the SDN state of every node (pmxcfs, no
+    // pvedaemon worker): the only place a node that missed the last apply
+    // shows up (lib/sdn/nodeStatus).
+    const [versionRes, zonesRes, vnetsRes, ipamsRes, resourcesRes] = await Promise.allSettled([
       pveFetch<any>(conn, "/version"),
       pveFetch<any[]>(conn, "/cluster/sdn/zones?pending=1"),
       pveFetch<any[]>(conn, "/cluster/sdn/vnets?pending=1"),
       pveFetch<any[]>(conn, "/cluster/sdn/ipams"),
+      pveFetch<any[]>(conn, "/cluster/resources"),
     ])
 
     const versionRaw = versionRes.status === "fulfilled" ? versionRes.value : {}
@@ -47,7 +52,14 @@ export async function GET(
     let zones = zonesRes.status === "fulfilled" ? (zonesRes.value ?? []) : null
     if (own && zones) zones = keepZonesOf(zones, vnets ?? [])
 
-    const pending = (zones !== null && hasPending(zones)) || (vnets !== null && hasPending(vnets))
+    const configPending = (zones !== null && hasPending(zones)) || (vnets !== null && hasPending(vnets))
+
+    // A tenant is told about the nodes running its own zones only.
+    const visibleZones = own ? new Set<string>((zones ?? []).map((z: any) => String(z?.zone ?? ""))) : null
+    const nodes = resourcesRes.status === "fulfilled"
+      ? sdnNodeStatuses(resourcesRes.value, visibleZones ? (z: string) => visibleZones.has(z) : undefined)
+      : []
+    const pending = configPending || nodes.some((n: SdnNodeStatus) => n.status !== "ok")
 
     const ipamBackends: string[] = !own && ipamsRes.status === "fulfilled" && Array.isArray(ipamsRes.value)
       ? ipamsRes.value.map((x) => String(x?.ipam || "")).filter(Boolean)
@@ -58,6 +70,8 @@ export async function GET(
         version: { release: versionStr, repoid: versionRaw?.repoid },
         pveMajor,
         pending,
+        configPending,
+        nodes,
         ipamBackends,
       },
     })

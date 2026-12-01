@@ -36,7 +36,7 @@ describe("virt-v2v backport (Windows Server 2025 on PVE 9, #1173)", () => {
 
   it("takes a copy of the package from /root/ on a node without Internet access, checksum verified (ui#1486)", () => {
     expect(VIRT_V2V_BACKPORT_DEB).toEqual({ file: "virt-v2v_2.6.0-1+deb13u1.proxcenter1_amd64.deb", url: VIRT_V2V_BACKPORT.url, sha256: VIRT_V2V_BACKPORT.sha256, dest: "/root/" })
-    expect(VIRT_V2V_BACKPORT.url.endsWith(VIRT_V2V_BACKPORT_DEB.file.replace("+", "%2B"))).toBe(true)
+    expect(VIRT_V2V_BACKPORT.url.endsWith(encodeURIComponent(VIRT_V2V_BACKPORT_DEB.file))).toBe(true)
   })
 
   it("has the dedicated install fail unless the binary then knows Windows Server 2025", () => {

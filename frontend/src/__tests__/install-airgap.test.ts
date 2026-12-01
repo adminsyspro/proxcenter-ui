@@ -131,6 +131,62 @@ describe('bundle', () => {
     expect(readme).toMatch(/nodes 2 and 3/)
   })
 
+  describe('support bundle tool', () => {
+    const SUPPORT_TOOL = join(REPO, 'proxcenter-support-bundle.sh')
+
+    function enterpriseBundle(script?: string, extraEnv: Record<string, string> = {}) {
+      const out = join(sb.dir, 'dist')
+      mkdirSync(out)
+      const r = runAirgap(
+        sb,
+        ['bundle', '--edition', 'enterprise', '--version', '1.4.10',
+          '--compose', join(REPO, 'docker-compose.enterprise.yml'), '--ha-compose', join(REPO, 'docker-compose.ha.yml'),
+          '--output', out, '--no-pull'],
+        sb.dir,
+        extraEnv,
+        script,
+      )
+      expect(r.status, r.stdout + r.stderr).toBe(0)
+      const extract = join(sb.dir, 'x')
+      mkdirSync(extract)
+      spawnSync('tar', ['xzf', join(out, 'proxcenter-enterprise-1.4.10.tar.gz'), '-C', extract])
+      return { r, bdir: join(extract, 'proxcenter-enterprise-1.4.10') }
+    }
+
+    it('an enterprise bundle ships the tool next to the script, checksummed and named in the README', () => {
+      const { bdir } = enterpriseBundle()
+      const tool = join(bdir, 'proxcenter-support-bundle.sh')
+      expect(readFileSync(tool, 'utf8')).toBe(readFileSync(SUPPORT_TOOL, 'utf8'))
+      expect(statSync(tool).mode & 0o100).toBe(0o100)
+      expect(readFileSync(join(bdir, 'SHA256SUMS'), 'utf8')).toMatch(/^[0-9a-f]{64} {2}proxcenter-support-bundle\.sh$/m)
+      expect(spawnSync('sha256sum', ['-c', 'SHA256SUMS'], { cwd: bdir }).status).toBe(0)
+      expect(readFileSync(join(bdir, 'README.txt'), 'utf8')).toContain('sudo /opt/proxcenter/proxcenter-support-bundle.sh')
+      // Taken from next to the script: nothing downloaded.
+      expect(sb.argv().some(a => a.startsWith('curl'))).toBe(false)
+    })
+
+    it('fetches the tool at the tag when the script has none next to it', () => {
+      const solo = join(sb.dir, 'solo')
+      mkdirSync(solo)
+      writeFileSync(join(solo, 'install-airgap.sh'), readFileSync(SCRIPT))
+      const { bdir } = enterpriseBundle(join(solo, 'install-airgap.sh'))
+      expect(sb.argv().some(a => a.startsWith('curl') && a.includes('https://raw.githubusercontent.com/adminsyspro/proxcenter-ui/v1.4.10/proxcenter-support-bundle.sh'))).toBe(true)
+      expect(existsSync(join(bdir, 'proxcenter-support-bundle.sh'))).toBe(true)
+    })
+
+    it('ships without the tool, and says so, when the tag predates it', () => {
+      const solo = join(sb.dir, 'solo')
+      mkdirSync(solo)
+      writeFileSync(join(solo, 'install-airgap.sh'), readFileSync(SCRIPT))
+      const { r, bdir } = enterpriseBundle(join(solo, 'install-airgap.sh'), { FAKE_CURL_RC: '22' })
+      expect(r.stdout).toContain('No proxcenter-support-bundle.sh at tag v1.4.10')
+      expect(existsSync(join(bdir, 'proxcenter-support-bundle.sh'))).toBe(false)
+      expect(readFileSync(join(bdir, 'SHA256SUMS'), 'utf8')).not.toContain('proxcenter-support-bundle.sh')
+      expect(readFileSync(join(bdir, 'README.txt'), 'utf8')).not.toContain('support-bundle')
+      expect(spawnSync('sha256sum', ['-c', 'SHA256SUMS'], { cwd: bdir }).status).toBe(0)
+    })
+  })
+
   it('community ignores --ha-compose: no HA resolution, no HA image', () => {
     const out = join(sb.dir, 'dist')
     mkdirSync(out)
@@ -279,6 +335,24 @@ describe('install', () => {
 
     // No license was given: the summary points at Settings > License.
     expect(r.stdout).toMatch(/No license key provided.*Settings > License/s)
+  })
+
+  it('puts the support bundle tool of the bundle next to the compose file, root only', () => {
+    const bdir = makeFakeBundle(sb, { edition: 'enterprise', version: '1.4.10' })
+    writeFileSync(join(bdir, 'proxcenter-support-bundle.sh'), '#!/usr/bin/env bash\necho tool\n')
+    const r = runAirgap(sb, ['install', '--install-dir', sb.installDir, '--health-timeout', '5'], bdir)
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    const tool = join(sb.installDir, 'proxcenter-support-bundle.sh')
+    expect(readFileSync(tool, 'utf8')).toBe('#!/usr/bin/env bash\necho tool\n')
+    expect(statSync(tool).mode & 0o777).toBe(0o700)
+    expect(r.stdout).toContain(`Support bundle tool: ${tool}`)
+  })
+
+  it('installs without a support bundle tool when the bundle has none', () => {
+    const bdir = makeFakeBundle(sb, { edition: 'community', version: '1.4.10' })
+    const r = runAirgap(sb, ['install', '--install-dir', sb.installDir, '--health-timeout', '5'], bdir)
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(existsSync(join(sb.installDir, 'proxcenter-support-bundle.sh'))).toBe(false)
   })
 
   it('copies the .key file into the orchestrator data volume (enterprise)', () => {
@@ -506,6 +580,18 @@ describe('upgrade', () => {
     // Enterprise-shaped: installed_edition() looks for the orchestrator service.
     writeFileSync(join(sb.installDir, 'docker-compose.yml'), 'services:\n  frontend:\n    image: x\n  orchestrator:\n    image: y\n# old compose\n')
   }
+
+  it('replaces the support bundle tool with the one of the new bundle', () => {
+    installedEnv()
+    writeFileSync(join(sb.installDir, 'proxcenter-support-bundle.sh'), '#!/usr/bin/env bash\necho old\n')
+    const bdir = makeFakeBundle(sb, { edition: 'enterprise', version: '1.4.10' })
+    writeFileSync(join(bdir, 'proxcenter-support-bundle.sh'), '#!/usr/bin/env bash\necho new\n')
+    const r = runAirgap(sb, ['upgrade', '--install-dir', sb.installDir, '--health-timeout', '5'], bdir)
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    const tool = join(sb.installDir, 'proxcenter-support-bundle.sh')
+    expect(readFileSync(tool, 'utf8')).toBe('#!/usr/bin/env bash\necho new\n')
+    expect(statSync(tool).mode & 0o777).toBe(0o700)
+  })
 
   it('backs up the database and compose, backfills, bumps VERSION and keeps the secrets byte-identical', () => {
     installedEnv('ORCHESTRATOR_API_KEY=your-orchestrator-api-key-change-me')

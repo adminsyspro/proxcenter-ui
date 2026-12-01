@@ -162,6 +162,21 @@
         "changes": "Änderungsverfolgung",
         "availability": "Verfügbarkeitsverlauf"
       }
+    },
+    "supportBundle": {
+      "title": "Support-Bundle",
+      "description": "Auf dem ProxCenter-Host ausführen: sammelt Protokolle und Status, maskiert alle Geheimnisse und verschlüsselt das Archiv für den ProxCenter-Support. Senden Sie die .p7m-Datei an support@proxcenter.io.",
+      "descriptionHa": "Auf jedem Knoten ausführen: sammelt Protokolle und Status, maskiert alle Geheimnisse und verschlüsselt das Archiv für den ProxCenter-Support. Senden Sie die .p7m-Dateien an support@proxcenter.io.",
+      "logs": "Protokolle",
+      "range": {
+        "24h": "Letzte 24 Stunden",
+        "72h": "Letzte 72 Stunden",
+        "7d": "Letzte 7 Tage"
+      },
+      "anonymize": "Adressen und Namen anonymisieren",
+      "command": "Befehl",
+      "copy": "Befehl kopieren",
+      "copied": "Kopiert"
     }
   },
   "common": {

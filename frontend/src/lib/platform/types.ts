@@ -122,6 +122,8 @@ export interface PlatformStatus {
   orchestrator: OrchestratorStatus | null
   /** The nodes of the control plane on a high-availability install, null otherwise */
   ha: HaInfo | null
+  /** Air-gapped instance (PROXCENTER_OFFLINE): the support bundle runs the installed script */
+  offline?: boolean
 }
 
 export interface HaNodeHost {

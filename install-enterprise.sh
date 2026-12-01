@@ -20,6 +20,8 @@ NC='\033[0m'
 # Configuration
 INSTALL_DIR="/opt/proxcenter"
 COMPOSE_URL="https://raw.githubusercontent.com/adminsyspro/proxcenter-ui/main/docker-compose.enterprise.yml"
+SUPPORT_TOOL_URL="https://raw.githubusercontent.com/adminsyspro/proxcenter-ui/main/proxcenter-support-bundle.sh"
+SUPPORT_TOOL_INSTALLED="false"
 REGISTRY="ghcr.io"
 REGISTRY_USER="adminsyspro"
 FRONTEND_IMAGE="ghcr.io/adminsyspro/proxcenter-frontend:latest"
@@ -283,6 +285,23 @@ authenticate_registry() {
     fi
 
     log_success "Authenticated to ghcr.io"
+}
+
+# install_support_tool: put the support bundle script next to the compose
+# file, fresh install and upgrade alike, so the latest masking rules ship with
+# every upgrade. Never fatal: a host that cannot fetch it can still run
+# ProxCenter, and the script can be fetched later.
+install_support_tool() {
+    if curl -fsSL "$SUPPORT_TOOL_URL" -o "$INSTALL_DIR/proxcenter-support-bundle.sh.new" 2>/dev/null \
+        && head -n 1 "$INSTALL_DIR/proxcenter-support-bundle.sh.new" | grep -q '^#!'; then
+        chmod 700 "$INSTALL_DIR/proxcenter-support-bundle.sh.new"
+        mv "$INSTALL_DIR/proxcenter-support-bundle.sh.new" "$INSTALL_DIR/proxcenter-support-bundle.sh"
+        SUPPORT_TOOL_INSTALLED="true"
+        log_success "Support bundle tool installed"
+    else
+        rm -f "$INSTALL_DIR/proxcenter-support-bundle.sh.new"
+        log_warning "Could not download the support bundle tool (optional)"
+    fi
 }
 
 # ============================================
@@ -712,6 +731,9 @@ print_summary() {
     echo -e "    ${DIM}Manage:${NC}"
     echo -e "      ${DIM}docker compose -f $INSTALL_DIR/docker-compose.yml logs -f${NC}     ${DIM}# Logs${NC}"
     echo -e "      ${DIM}docker compose -f $INSTALL_DIR/docker-compose.yml down${NC}        ${DIM}# Stop${NC}"
+    if [ "$SUPPORT_TOOL_INSTALLED" = "true" ]; then
+        echo -e "      ${DIM}sudo $INSTALL_DIR/proxcenter-support-bundle.sh${NC}                ${DIM}# Support bundle${NC}"
+    fi
     echo ""
     echo -e "    ${DIM}Upgrade (refreshes docker-compose.yml and pulls latest images):${NC}"
     echo -e "      ${DIM}curl -fsSL https://proxcenter.io/install/enterprise | sudo bash -s -- --token \$GHCR_TOKEN --upgrade${NC}"
@@ -736,6 +758,7 @@ main() {
     else
         setup_proxcenter
     fi
+    install_support_tool
     pull_and_init
     start_and_wait
 

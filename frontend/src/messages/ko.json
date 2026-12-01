@@ -162,6 +162,21 @@
         "changes": "변경 추적",
         "availability": "가용성 기록"
       }
+    },
+    "supportBundle": {
+      "title": "지원 번들",
+      "description": "ProxCenter 호스트에서 실행하세요. 로그와 상태를 수집하고 모든 비밀 값을 가린 뒤 ProxCenter 지원팀용으로 아카이브를 암호화합니다. .p7m 파일을 support@proxcenter.io로 보내세요.",
+      "descriptionHa": "각 노드에서 실행하세요. 로그와 상태를 수집하고 모든 비밀 값을 가린 뒤 ProxCenter 지원팀용으로 아카이브를 암호화합니다. .p7m 파일들을 support@proxcenter.io로 보내세요.",
+      "logs": "로그",
+      "range": {
+        "24h": "최근 24시간",
+        "72h": "최근 72시간",
+        "7d": "최근 7일"
+      },
+      "anonymize": "주소와 이름 익명화",
+      "command": "명령",
+      "copy": "명령 복사",
+      "copied": "복사됨"
     }
   },
   "common": {

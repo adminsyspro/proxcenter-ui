@@ -8,11 +8,30 @@
 
 import { useState, type ReactNode } from 'react'
 
-import { Alert, Box, Card, CardContent, Chip, CircularProgress, IconButton, LinearProgress, Tab, Tabs, Tooltip, Typography } from '@mui/material'
+import {
+  Alert,
+  Box,
+  Card,
+  CardContent,
+  Chip,
+  CircularProgress,
+  FormControlLabel,
+  IconButton,
+  LinearProgress,
+  MenuItem,
+  Switch,
+  Tab,
+  Tabs,
+  TextField,
+  Tooltip,
+  Typography
+} from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
 
+import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
 import PagedRows from '@/components/ui/PagedRows'
 import { useSWRFetch } from '@/hooks/useSWRFetch'
+import { useCopyToClipboard } from '@/lib/clipboard'
 import {
   formatDurationMs,
   formatSchedule,
@@ -36,6 +55,7 @@ import type {
   PlatformStatus,
   ServiceSummary
 } from '@/lib/platform/types'
+import { SUPPORT_BUNDLE_RANGES, supportBundleCommand, type SupportBundleRange } from '@/lib/platform/supportBundle'
 import { formatBytes, formatUptime } from '@/utils/format'
 
 import HaNodesSection from './HaNodesSection'
@@ -479,6 +499,73 @@ function RetentionSection({ retention }: Readonly<{ retention: Record<string, nu
   )
 }
 
+/**
+ * The command that builds a support bundle on the host (ui#1490): the UI has
+ * no access to the container logs, so it hands over the command and the
+ * administrator sends the encrypted file to support.
+ */
+function SupportBundleSection({ offline, ha }: Readonly<{ offline: boolean; ha: boolean }>) {
+  const t = useTranslations('platformStatus')
+  const [since, setSince] = useState<SupportBundleRange>('72h')
+  const [anonymize, setAnonymize] = useState(false)
+  const { copy, copied } = useCopyToClipboard()
+  const command = supportBundleCommand({ offline, since, anonymize })
+  const description = t(ha ? 'supportBundle.descriptionHa' : 'supportBundle.description')
+
+  return (
+    <Section icon='ri-lifebuoy-line' title={t('supportBundle.title')}>
+      <Typography variant='body2' color='text.secondary' noWrap title={description} sx={{ mb: 1.5 }}>
+        {description}
+      </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
+        <TextField
+          select
+          size='small'
+          label={t('supportBundle.logs')}
+          value={since}
+          onChange={e => setSince(e.target.value as SupportBundleRange)}
+          sx={{ width: 190, flexShrink: 0, ...SMALL_SELECT_SX }}
+        >
+          {SUPPORT_BUNDLE_RANGES.map(range => (
+            <MenuItem key={range} value={range}>
+              {t(`supportBundle.range.${range}`)}
+            </MenuItem>
+          ))}
+        </TextField>
+        <FormControlLabel
+          control={<Switch size='small' checked={anonymize} onChange={e => setAnonymize(e.target.checked)} />}
+          label={t('supportBundle.anonymize')}
+          sx={{ mr: 0, flexShrink: 0, whiteSpace: 'nowrap' }}
+        />
+        <Box
+          aria-label={t('supportBundle.command')}
+          title={command}
+          sx={{
+            flex: 1,
+            minWidth: 0,
+            height: 40,
+            px: 1.5,
+            display: 'flex',
+            alignItems: 'center',
+            border: '1px solid',
+            borderColor: 'divider',
+            borderRadius: 1
+          }}
+        >
+          <Typography component='span' variant='body2' noWrap sx={{ fontFamily: 'monospace' }}>
+            {command}
+          </Typography>
+        </Box>
+        <Tooltip title={copied ? t('supportBundle.copied') : t('supportBundle.copy')}>
+          <IconButton size='small' aria-label={t('supportBundle.copy')} onClick={() => void copy(command)}>
+            <i className={copied ? 'ri-check-line' : 'ri-file-copy-line'} style={{ fontSize: 18 }} />
+          </IconButton>
+        </Tooltip>
+      </Box>
+    </Section>
+  )
+}
+
 type View = 'overview' | 'database' | 'orchestrator'
 
 export default function PlatformStatusTab() {
@@ -544,6 +631,7 @@ export default function PlatformStatusTab() {
           <HostSection host={data.host} disks={data.disks} node={here} />
           <FrontendSection frontend={data.frontend} />
           {data.orchestrator && <RetentionSection retention={data.orchestrator.retention ?? {}} />}
+          {enterprise && <SupportBundleSection offline={data.offline === true} ha={data.ha !== null} />}
         </>
       )}
       {current === 'database' && <DatabaseSection database={data.database} nowMs={nowMs} />}

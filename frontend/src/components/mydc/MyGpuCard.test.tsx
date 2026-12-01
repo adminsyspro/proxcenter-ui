@@ -28,6 +28,10 @@ const baseView = () => ({
   generatedAt: '2026-11-02T10:00:00.000Z',
 })
 
+// The month the card asked for: it ignores an answer for another month, so a
+// fixed month here only holds until the calendar moves past it.
+const monthOf = (url: string) => new URL(url, 'http://x').searchParams.get('month') ?? ''
+
 const hoursBody = (month: string) => ({
   month,
   totals: { runningHours: 12.5, reservedHours: 40 },
@@ -66,7 +70,7 @@ beforeEach(() => {
   postReply = { status: 200, body: { data: { hostpci: 'hostpci2', pendingStart: false } } }
   fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (/\/gpu\/candidates$/.test(url)) return reply(200, { data: candidates })
-    if (/\/gpu\/hours/.test(url)) return reply(200, { data: hoursBody(new URL(url, 'http://x').searchParams.get('month') ?? '') })
+    if (/\/gpu\/hours/.test(url)) return reply(200, { data: hoursBody(monthOf(url)) })
     if (init?.method === 'POST') return reply(postReply.status, postReply.body)
     return getStatus === 200 ? reply(200, { data: view }) : reply(getStatus, { error: 'not_found' })
   })
@@ -87,7 +91,7 @@ describe('MyGpuCard, visibility', () => {
   it('renders nothing while the GET is pending, then the card on 200', async () => {
     let resolve!: (r: Response) => void
     fetchMock.mockImplementation((url: string) => (/\/gpu\/hours/.test(url)
-      ? reply(200, { data: hoursBody('2026-11') })
+      ? reply(200, { data: hoursBody(monthOf(url)) })
       : new Promise<Response>((r) => { resolve = r })))
     const { container } = mount()
     await act(async () => { await Promise.resolve() })
@@ -324,7 +328,7 @@ describe('MyGpuCard, hours rows', () => {
   it('pages the hours with a translated label, each row led by the VM glyph of the card', async () => {
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (/\/gpu\/hours/.test(url)) {
-        return reply(200, { data: { ...hoursBody('2026-11'), byVm: Array.from({ length: 12 }, (_, i) => ({ vmid: String(300 + i), vmName: `h-${String(i).padStart(2, '0')}`, label: 'RTXA5000-12Q', runningHours: 1, reservedHours: 2 })) } })
+        return reply(200, { data: { ...hoursBody(monthOf(url)), byVm: Array.from({ length: 12 }, (_, i) => ({ vmid: String(300 + i), vmName: `h-${String(i).padStart(2, '0')}`, label: 'RTXA5000-12Q', runningHours: 1, reservedHours: 2 })) } })
       }
       if (!init?.method) return reply(getStatus, getStatus === 200 ? { data: view } : { error: 'not_found' })
       return reply(500, {})

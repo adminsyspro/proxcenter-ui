@@ -12522,9 +12522,52 @@
         "type": "类型",
         "nodes": "节点",
         "mtu": "MTU",
-        "ipam": "IPAM"
+        "ipam": "IPAM",
+        "state": "状态",
+        "nodeState": "节点状态"
       },
-      "empty": "未配置 SDN 区域"
+      "empty": "未配置 SDN 区域",
+      "add": "添加区域",
+      "allNodes": "所有节点",
+      "nodeStateOk": "{count, plural, other {在 # 个节点上运行}}",
+      "nodeStatus": {
+        "pending": "未应用",
+        "error": "错误"
+      },
+      "managed": {
+        "vdc": "由 vDC {name} 管理:请在该 vDC 中修改",
+        "vlanPool": "承载 {name} 上各 vDC 的 VLAN 网络:由 ProxCenter 管理",
+        "evpn": "共享 EVPN 区域 {name}:请在 设置 > 虚拟数据中心 > EVPN 区域 中修改",
+        "sharedUplink": "vDC {name} 的共享上行链路"
+      },
+      "notEditableType": "此区域类型在 Proxmox 中管理",
+      "pendingDelete": "删除待处理:应用后完成",
+      "deleteTitle": "删除区域",
+      "deleteConfirm": "删除区域\"{zone}\"?删除操作将处于待处理状态,并在下次应用时生效。只要有 VNet 使用该区域,Proxmox 会拒绝删除。",
+      "dialog": {
+        "createTitle": "添加 SDN 区域",
+        "editTitle": "编辑区域 {zone}",
+        "id": "区域 ID",
+        "idHint": "2 到 8 个小写字母或数字",
+        "type": "类型",
+        "nodes": "节点",
+        "allNodes": "所有节点",
+        "mtu": "MTU",
+        "mtuDefault": "Proxmox 默认值",
+        "ipam": "IPAM",
+        "ipamNone": "无",
+        "dhcp": "DHCP (dnsmasq)",
+        "dhcpNeedsIpam": "DHCP 需要 IPAM",
+        "bridge": "网桥",
+        "bridgeNotVlanAware": "此网桥未启用 VLAN 感知:带标签的流量可能无法通过",
+        "vlanAware": "VLAN 感知",
+        "notVlanAware": "未启用 VLAN 感知",
+        "peers": "对等节点",
+        "peersHint": "VXLAN 端点,以逗号分隔",
+        "peersFromNodes": "集群节点",
+        "optionsFailed": "无法读取节点和网桥:{error}",
+        "stagedNotice": "更改已在 Proxmox 中暂存,将在下次应用时生效。"
+      }
     },
     "vnets": {
       "title": "VNets",
@@ -12639,6 +12682,11 @@
         "noPending": "没有待处理的更改",
         "noPermission": "需要 connection.manage 权限"
       }
+    },
+    "state": {
+      "new": "新建",
+      "changed": "已修改",
+      "deleted": "已删除"
     }
   },
   "twoFactor": {

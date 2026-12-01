@@ -216,7 +216,15 @@ export default function ClusterSdnTab({ connId }: Props) {
       )}
 
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-        {sdnTab === 0 && <ClusterSdnZonesPanel connId={connId} />}
+        {sdnTab === 0 && (
+          <ClusterSdnZonesPanel
+            connId={connId}
+            canManage={canManage}
+            nodes={status?.nodes}
+            ipamBackends={status?.ipamBackends}
+            onChanged={() => void refreshStatus()}
+          />
+        )}
         {sdnTab === 1 && <ClusterSdnVNetsPanel connId={connId} />}
         {sdnTab === 2 && <ClusterSdnOptionsPanel connId={connId} />}
         {sdnTab === 3 && <ClusterSdnIpamPanel connId={connId} />}

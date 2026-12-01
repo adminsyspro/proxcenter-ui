@@ -12106,9 +12106,52 @@
         "type": "Typ",
         "nodes": "Knoten",
         "mtu": "MTU",
-        "ipam": "IPAM"
+        "ipam": "IPAM",
+        "state": "Status",
+        "nodeState": "Auf den Knoten"
       },
-      "empty": "Keine SDN-Zonen konfiguriert"
+      "empty": "Keine SDN-Zonen konfiguriert",
+      "add": "Zone hinzufügen",
+      "allNodes": "Alle Knoten",
+      "nodeStateOk": "{count, plural, one {Aktiv auf # Knoten} other {Aktiv auf # Knoten}}",
+      "nodeStatus": {
+        "pending": "nicht angewendet",
+        "error": "Fehler"
+      },
+      "managed": {
+        "vdc": "Vom vDC {name} verwaltet: im vDC ändern",
+        "vlanPool": "Trägt die VLAN-Netze der vDCs auf {name}: von ProxCenter verwaltet",
+        "evpn": "Gemeinsame EVPN-Zone {name}: unter Einstellungen > Virtuelle Rechenzentren > EVPN-Zonen ändern",
+        "sharedUplink": "Gemeinsamer Uplink des vDC {name}"
+      },
+      "notEditableType": "Dieser Zonentyp wird in Proxmox verwaltet",
+      "pendingDelete": "Löschung vorgemerkt: zum Abschließen anwenden",
+      "deleteTitle": "Zone löschen",
+      "deleteConfirm": "Zone „{zone}“ löschen? Die Löschung wird vorgemerkt und erreicht die Knoten beim nächsten Anwenden. Proxmox lehnt sie ab, solange ein VNet die Zone verwendet.",
+      "dialog": {
+        "createTitle": "SDN-Zone hinzufügen",
+        "editTitle": "Zone {zone} bearbeiten",
+        "id": "Zonen-ID",
+        "idHint": "2 bis 8 Kleinbuchstaben oder Ziffern",
+        "type": "Typ",
+        "nodes": "Knoten",
+        "allNodes": "Alle Knoten",
+        "mtu": "MTU",
+        "mtuDefault": "Proxmox-Standard",
+        "ipam": "IPAM",
+        "ipamNone": "Keines",
+        "dhcp": "DHCP (dnsmasq)",
+        "dhcpNeedsIpam": "DHCP erfordert ein IPAM",
+        "bridge": "Bridge",
+        "bridgeNotVlanAware": "Diese Bridge ist nicht VLAN-fähig: getaggter Verkehr kommt eventuell nicht durch",
+        "vlanAware": "VLAN-fähig",
+        "notVlanAware": "nicht VLAN-fähig",
+        "peers": "Peers",
+        "peersHint": "VXLAN-Endpunkte, durch Kommas getrennt",
+        "peersFromNodes": "Cluster-Knoten",
+        "optionsFailed": "Knoten und Bridges konnten nicht gelesen werden: {error}",
+        "stagedNotice": "Die Änderung wird in Proxmox vorgemerkt und erreicht die Knoten beim nächsten Anwenden."
+      }
     },
     "vnets": {
       "title": "VNets",
@@ -12223,6 +12266,11 @@
         "noPending": "Keine ausstehenden Änderungen",
         "noPermission": "Berechtigung connection.manage erforderlich"
       }
+    },
+    "state": {
+      "new": "Neu",
+      "changed": "Geändert",
+      "deleted": "Gelöscht"
     }
   },
   "twoFactor": {

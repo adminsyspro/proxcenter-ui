@@ -12536,9 +12536,52 @@
         "type": "Type",
         "nodes": "Nœuds",
         "mtu": "MTU",
-        "ipam": "IPAM"
+        "ipam": "IPAM",
+        "state": "État",
+        "nodeState": "Sur les nœuds"
       },
-      "empty": "Aucune zone SDN configurée"
+      "empty": "Aucune zone SDN configurée",
+      "add": "Ajouter une zone",
+      "allNodes": "Tous les nœuds",
+      "nodeStateOk": "{count, plural, one {Active sur # nœud} other {Active sur # nœuds}}",
+      "nodeStatus": {
+        "pending": "non appliquée",
+        "error": "erreur"
+      },
+      "managed": {
+        "vdc": "Gérée par le vDC {name} : modifiez-la depuis le vDC",
+        "vlanPool": "Porte les réseaux VLAN des vDC sur {name} : gérée par ProxCenter",
+        "evpn": "Zone EVPN partagée {name} : modifiez-la depuis Paramètres > Datacenters virtuels > Zones EVPN",
+        "sharedUplink": "Uplink partagé du vDC {name}"
+      },
+      "notEditableType": "Ce type de zone se gère dans Proxmox",
+      "pendingDelete": "Suppression en attente : appliquez pour la terminer",
+      "deleteTitle": "Supprimer la zone",
+      "deleteConfirm": "Supprimer la zone « {zone} » ? La suppression est mise en attente et atteint les nœuds au prochain Appliquer. Proxmox la refuse tant qu’un VNet utilise la zone.",
+      "dialog": {
+        "createTitle": "Ajouter une zone SDN",
+        "editTitle": "Modifier la zone {zone}",
+        "id": "ID de zone",
+        "idHint": "2 à 8 lettres minuscules ou chiffres",
+        "type": "Type",
+        "nodes": "Nœuds",
+        "allNodes": "Tous les nœuds",
+        "mtu": "MTU",
+        "mtuDefault": "Valeur Proxmox par défaut",
+        "ipam": "IPAM",
+        "ipamNone": "Aucun",
+        "dhcp": "DHCP (dnsmasq)",
+        "dhcpNeedsIpam": "Le DHCP demande un IPAM",
+        "bridge": "Bridge",
+        "bridgeNotVlanAware": "Ce bridge n’est pas VLAN aware : le trafic tagué peut ne pas passer",
+        "vlanAware": "VLAN aware",
+        "notVlanAware": "non VLAN aware",
+        "peers": "Pairs",
+        "peersHint": "Points de terminaison VXLAN, séparés par des virgules",
+        "peersFromNodes": "Nœuds du cluster",
+        "optionsFailed": "Impossible de lire les nœuds et les bridges : {error}",
+        "stagedNotice": "La modification est mise en attente dans Proxmox et atteint les nœuds au prochain Appliquer."
+      }
     },
     "vnets": {
       "title": "VNets",
@@ -12653,6 +12696,11 @@
         "noPending": "Aucune modification en attente",
         "noPermission": "Requiert la permission connection.manage"
       }
+    },
+    "state": {
+      "new": "Nouveau",
+      "changed": "Modifié",
+      "deleted": "Supprimé"
     }
   },
   "twoFactor": {

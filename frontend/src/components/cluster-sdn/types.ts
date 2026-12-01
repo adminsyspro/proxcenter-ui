@@ -24,6 +24,12 @@ export interface SdnStatusResponse {
 
 export type SdnZoneType = 'simple' | 'vlan' | 'qinq' | 'vxlan' | 'evpn'
 
+/** Who manages a zone or VNet when ProxCenter does it from another screen (lib/sdn/managed). */
+export interface SdnManagedBy {
+  kind: 'vdc' | 'vlanPool' | 'evpn' | 'sharedUplink'
+  name: string
+}
+
 export interface SdnZone {
   zone: string
   type: SdnZoneType
@@ -32,6 +38,7 @@ export interface SdnZone {
   ipam?: string
   pending?: string | Record<string, unknown>
   state?: 'new' | 'changed' | 'deleted'
+  managedBy?: SdnManagedBy
   [extra: string]: unknown
 }
 
@@ -43,6 +50,7 @@ export interface SdnVNet {
   vlanaware?: number | boolean
   state?: 'new' | 'changed' | 'deleted'
   pending?: string | Record<string, unknown>
+  managedBy?: SdnManagedBy
   [extra: string]: unknown
 }
 

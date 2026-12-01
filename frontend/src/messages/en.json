@@ -12535,9 +12535,52 @@
         "type": "Type",
         "nodes": "Nodes",
         "mtu": "MTU",
-        "ipam": "IPAM"
+        "ipam": "IPAM",
+        "state": "State",
+        "nodeState": "On nodes"
       },
-      "empty": "No SDN zones configured"
+      "empty": "No SDN zones configured",
+      "add": "Add zone",
+      "allNodes": "All nodes",
+      "nodeStateOk": "{count, plural, one {Running on # node} other {Running on # nodes}}",
+      "nodeStatus": {
+        "pending": "not applied",
+        "error": "error"
+      },
+      "managed": {
+        "vdc": "Managed by the vDC {name}: change it from the vDC",
+        "vlanPool": "Carries the VLAN networks of the vDCs on {name}: managed by ProxCenter",
+        "evpn": "Shared EVPN zone {name}: change it from Settings > Virtual Datacenters > EVPN zones",
+        "sharedUplink": "Shared uplink of the vDC {name}"
+      },
+      "notEditableType": "This zone type is managed in Proxmox",
+      "pendingDelete": "Removal staged: apply to complete it",
+      "deleteTitle": "Delete the zone",
+      "deleteConfirm": "Delete zone \"{zone}\"? The removal is staged and reaches the nodes on the next apply. Proxmox refuses it while a VNet uses the zone.",
+      "dialog": {
+        "createTitle": "Add an SDN zone",
+        "editTitle": "Edit zone {zone}",
+        "id": "Zone ID",
+        "idHint": "2 to 8 lowercase letters or digits",
+        "type": "Type",
+        "nodes": "Nodes",
+        "allNodes": "All nodes",
+        "mtu": "MTU",
+        "mtuDefault": "Proxmox default",
+        "ipam": "IPAM",
+        "ipamNone": "None",
+        "dhcp": "DHCP (dnsmasq)",
+        "dhcpNeedsIpam": "DHCP needs an IPAM",
+        "bridge": "Bridge",
+        "bridgeNotVlanAware": "This bridge is not VLAN aware: tagged traffic may not pass",
+        "vlanAware": "VLAN aware",
+        "notVlanAware": "not VLAN aware",
+        "peers": "Peers",
+        "peersHint": "VXLAN endpoints, separated by commas",
+        "peersFromNodes": "Cluster nodes",
+        "optionsFailed": "Could not read the nodes and bridges: {error}",
+        "stagedNotice": "The change is staged in Proxmox and reaches the nodes on the next apply."
+      }
     },
     "vnets": {
       "title": "VNets",
@@ -12652,6 +12695,11 @@
         "noPending": "No pending changes",
         "noPermission": "Requires connection.manage permission"
       }
+    },
+    "state": {
+      "new": "New",
+      "changed": "Changed",
+      "deleted": "Deleted"
     }
   },
   "twoFactor": {

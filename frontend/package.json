@@ -158,7 +158,7 @@
   "overrides": {
     "rimraf": {
       ".": "5.0.7",
-      "glob": "^14.0.3"
+      "glob": "^14.0.6"
     },
     "react": "19.2.4",
     "react-dom": "19.2.4",
@@ -187,6 +187,7 @@
     },
     "@typescript-eslint/typescript-estree": {
       "minimatch": "11.0.4"
-    }
+    },
+    "cross-spawn": "^7.1.0"
   }
 }

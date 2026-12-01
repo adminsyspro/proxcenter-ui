@@ -15882,6 +15882,9 @@
         "notify_paused": "엔진 일시 중지",
         "notify_unprotected": "보호되지 않은 게스트",
         "notify_blocked": "차단된 플로우",
+        "notify_zone_entered": "차단 영역 자동 진입",
+        "notify_zone_left": "클릭 없이 영역 이탈",
+        "notify_group_joined": "접근을 여는 그룹 진입",
         "ip_filter": "영역 멤버의 IP 필터"
       },
       "hints": {

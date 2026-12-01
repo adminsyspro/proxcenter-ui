@@ -33,6 +33,10 @@ export type MicrosegSettings = {
   notify_paused: boolean
   notify_unprotected: boolean
   notify_blocked: boolean
+  /** Membership changes without a click in ProxCenter; absent (a policy saved before them) means on. */
+  notify_zone_entered?: boolean
+  notify_zone_left?: boolean
+  notify_group_joined?: boolean
   /** Optional: the addresses ProxCenter reaches the guests from, instead of the detected one (max 16). */
   self_ips?: string[]
   /** Optional: the networks the admin named (max 64); the orchestrator answers their CIDR in its canonical form. */

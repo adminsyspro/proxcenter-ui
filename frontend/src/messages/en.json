@@ -15895,6 +15895,9 @@
         "notify_paused": "Engine paused",
         "notify_unprotected": "Unprotected guests",
         "notify_blocked": "Blocked flows",
+        "notify_zone_entered": "Automatic entry into a blocking zone",
+        "notify_zone_left": "Zone left without a click",
+        "notify_group_joined": "Entry into a group that opens access",
         "ip_filter": "IP filter on zone members"
       },
       "hints": {

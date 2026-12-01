@@ -15882,6 +15882,9 @@
         "notify_paused": "Motor en pausa",
         "notify_unprotected": "Invitados sin proteger",
         "notify_blocked": "Flujos bloqueados",
+        "notify_zone_entered": "Entrada automática en una zona que bloquea",
+        "notify_zone_left": "Salida de zona sin clic",
+        "notify_group_joined": "Entrada en un grupo que abre un acceso",
         "ip_filter": "Filtro IP en los miembros de las zonas"
       },
       "hints": {

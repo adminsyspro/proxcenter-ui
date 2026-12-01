@@ -15882,6 +15882,9 @@
         "notify_paused": "引擎已暂停",
         "notify_unprotected": "未受保护的客户机",
         "notify_blocked": "被阻止的流量",
+        "notify_zone_entered": "自动进入阻断区域",
+        "notify_zone_left": "未经点击离开区域",
+        "notify_group_joined": "进入开放访问的组",
         "ip_filter": "区域成员的 IP 过滤"
       },
       "hints": {

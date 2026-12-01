@@ -12535,9 +12535,53 @@
         "type": "Type",
         "nodes": "Nodes",
         "mtu": "MTU",
-        "ipam": "IPAM"
+        "ipam": "IPAM",
+        "state": "State",
+        "nodeState": "On nodes"
       },
-      "empty": "No SDN zones configured"
+      "empty": "No SDN zones configured",
+      "add": "Add zone",
+      "allNodes": "All nodes",
+      "nodeStateOk": "{count, plural, one {Running on # node} other {Running on # nodes}}",
+      "nodeStatus": {
+        "pending": "not applied",
+        "error": "error"
+      },
+      "managed": {
+        "vdc": "Managed by the vDC {name}: change it from the vDC",
+        "vlanPool": "Carries the VLAN networks of the vDCs on {name}: managed by ProxCenter",
+        "evpn": "Shared EVPN zone {name}: change it from Settings > Virtual Datacenters > EVPN zones",
+        "sharedUplink": "Shared uplink of the vDC {name}"
+      },
+      "notEditableType": "This zone type is managed in Proxmox",
+      "pendingDelete": "Removal staged: apply to complete it",
+      "deleteTitle": "Delete the zone",
+      "deleteConfirm": "Delete zone \"{zone}\"? The removal is staged and reaches the nodes on the next apply. Proxmox refuses it while a VNet uses the zone.",
+      "dialog": {
+        "createTitle": "Add an SDN zone",
+        "editTitle": "Edit zone {zone}",
+        "id": "Zone ID",
+        "idHint": "2 to 8 lowercase letters or digits",
+        "type": "Type",
+        "nodes": "Nodes",
+        "allNodes": "All nodes",
+        "mtu": "MTU",
+        "mtuDefault": "Proxmox default",
+        "ipam": "IPAM",
+        "ipamNone": "None",
+        "dhcp": "DHCP (dnsmasq)",
+        "dhcpNeedsIpam": "DHCP needs an IPAM",
+        "bridge": "Bridge",
+        "bridgeNotVlanAware": "This bridge is not VLAN aware: tagged traffic may not pass",
+        "vlanAware": "VLAN aware",
+        "notVlanAware": "not VLAN aware",
+        "peers": "Peers",
+        "peersHint": "VXLAN endpoints, separated by commas",
+        "peersFromNodes": "Cluster nodes",
+        "optionsFailed": "Could not read the nodes and bridges: {error}",
+        "stagedNotice": "The change is staged in Proxmox and reaches the nodes on the next apply.",
+        "nodesHint": "Leave empty for every node of the cluster"
+      }
     },
     "vnets": {
       "title": "VNets",
@@ -12549,7 +12593,21 @@
         "vlanAware": "VLAN Aware",
         "state": "State"
       },
-      "empty": "No VNets configured"
+      "empty": "No VNets configured",
+      "add": "Add VNet",
+      "deleteTitle": "Delete the VNet",
+      "deleteConfirm": "Delete VNet \"{vnet}\"? The removal is staged and reaches the nodes on the next apply. Proxmox refuses it while the VNet has subnets or guests.",
+      "dialog": {
+        "createTitle": "Add a VNet",
+        "editTitle": "Edit VNet {vnet}",
+        "id": "VNet ID",
+        "zone": "Zone",
+        "alias": "Alias",
+        "vlanId": "VLAN ID",
+        "vni": "VNI",
+        "vlanAware": "VLAN aware",
+        "noZone": "Add a zone first: the zones ProxCenter manages do not take VNets from here."
+      }
     },
     "options": {
       "controllers": {
@@ -12628,7 +12686,9 @@
       "loadFailed": "Failed to load: {error}"
     },
     "banner": {
-      "pending": "Unapplied SDN changes exist. Click Apply to commit them to the network."
+      "pending": "Unapplied SDN changes exist. Click Apply to commit them to the network.",
+      "nodesPending": "SDN configuration not applied on {nodes}. Apply pushes it to every node.",
+      "nodesError": "SDN configuration in error on {nodes}. Check that /etc/network/interfaces on these nodes ends with source /etc/network/interfaces.d/*, then apply again."
     },
     "apply": {
       "button": "Apply",
@@ -12641,12 +12701,46 @@
       "toast": {
         "applying": "Applying SDN configuration...",
         "success": "SDN configuration applied",
-        "failed": "Apply failed: {error}"
+        "failed": "Apply failed: {error}",
+        "successNodes": "SDN configuration applied on every node ({count})",
+        "nodesPending": "SDN configuration applied, but {nodes} still run the previous one",
+        "nodesError": "SDN configuration applied, but it failed on {nodes}"
       },
       "tooltip": {
         "noPending": "No pending changes",
         "noPermission": "Requires connection.manage permission"
+      },
+      "progress": {
+        "label": "SDN apply progress",
+        "waiting": "waiting for {nodes}",
+        "starting": "Starting the SDN apply...",
+        "reloading": "Reloading the network on {node} ({index} of {total})",
+        "confirming": "Checking the nodes: {done} of {total} up to date"
       }
+    },
+    "state": {
+      "new": "New",
+      "changed": "Changed",
+      "deleted": "Deleted"
+    },
+    "subnets": {
+      "button": "Subnets",
+      "title": "Subnets of {vnet}",
+      "empty": "No subnet on this VNet.",
+      "add": "Add subnet",
+      "addTitle": "New subnet",
+      "editTitle": "Edit subnet {cidr}",
+      "cidr": "CIDR",
+      "gateway": "Gateway",
+      "dhcpRanges": "DHCP ranges",
+      "dhcpRangesHint": "One range per line, first-last address",
+      "dnsPrefix": "DNS zone prefix",
+      "gatewayValue": "gateway {gateway}",
+      "dhcpValue": "DHCP {ranges}",
+      "dnsValue": "DNS {prefix}",
+      "notice": "Changes are staged in Proxmox and reach the nodes on the next apply. DHCP ranges are served when the zone runs DHCP.",
+      "deleteTitle": "Delete the subnet",
+      "deleteConfirm": "Delete subnet {cidr}? The removal is staged and reaches the nodes on the next apply."
     }
   },
   "twoFactor": {

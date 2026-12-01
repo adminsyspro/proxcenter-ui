@@ -71,7 +71,7 @@ const Navigation = (props: { mode?: SystemMode }) => {
   const [isHiddenHovered, setIsHiddenHovered] = useState(false)
 
   // Vars
-  const { isCollapsed, isHovered, collapseVerticalNav, isBreakpointReached } = verticalNavOptions
+  const { isCollapsed, isHovered, collapseVerticalNav } = verticalNavOptions
   const isSemiDark = settings.semiDark
   const currentMode = muiMode === 'system' ? muiSystemMode : muiMode || mode
   const isDark = currentMode === 'dark'

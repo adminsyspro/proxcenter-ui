@@ -103,7 +103,7 @@ const CHECK_INFO: Record<string, { description: string; recommendation: string; 
   // CIS Benchmark: Filesystem
   fs_permissions: { cisRef: 'CIS 6.1', cisUrl: CIS_BENCHMARK_URL, description: 'Checks permissions on /etc/passwd, /etc/shadow, /etc/group.', recommendation: 'Fix permissions: chmod 644 /etc/passwd /etc/group && chmod 640 /etc/shadow /etc/gshadow.' },
   fs_suid_audit: { cisRef: 'CIS 6.1.10', cisUrl: CIS_BENCHMARK_URL, description: 'Counts SUID/SGID binaries on the system.', recommendation: 'Audit SUID/SGID files: find / -perm /6000 -type f and remove unnecessary setuid bits.' },
-  fs_world_writable: { cisRef: 'CIS 6.1.11', cisUrl: CIS_BENCHMARK_URL, description: 'Detects world-writable files outside /tmp.', recommendation: 'Find and fix: find / -xdev -type f -perm -0002 -exec chmod o-w {} \\;.' },
+  fs_world_writable: { cisRef: 'CIS 6.1.11', cisUrl: CIS_BENCHMARK_URL, description: 'Detects world-writable files outside /tmp.', recommendation: String.raw`Find and fix: find / -xdev -type f -perm -0002 -exec chmod o-w {} \;.` },
   fs_integrity: { cisRef: 'CIS 1.3.1', cisUrl: `${PVE_GUIDE_BASE}#531-system-audits`, description: 'Verifies AIDE or debsums is installed for integrity monitoring.', recommendation: 'Install AIDE: apt install aide && aideinit && systemctl enable aide-check.timer.' },
   // CIS Benchmark: Logging
   log_journald_persistent: { cisRef: 'CIS 4.2.1', cisUrl: `${PVE_GUIDE_BASE}#511-centralized-logging`, description: 'Checks journald is configured with Storage=persistent.', recommendation: 'Set Storage=persistent in /etc/systemd/journald.conf and restart systemd-journald.' },

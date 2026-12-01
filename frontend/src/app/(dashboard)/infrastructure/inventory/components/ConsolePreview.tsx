@@ -43,7 +43,6 @@ function ConsolePreview({
   // avoid leaking one Blob per 10s poll.
   const objectUrlRef = useRef<string | null>(null)
 
-  const isLxc = type === 'lxc'
   const base = connId && node && type && vmid
     ? `connId=${encodeURIComponent(connId)}&type=${encodeURIComponent(type)}&node=${encodeURIComponent(node)}&vmid=${encodeURIComponent(vmid)}`
     : null

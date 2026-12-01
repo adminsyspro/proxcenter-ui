@@ -25,7 +25,6 @@ import { useAvailabilityFormat } from '@/app/(dashboard)/operations/availability
 import EmptyState from '@/components/EmptyState'
 import { postmortemKey } from '@/components/incidents/IncidentFacts'
 import { STATUS_COLOR } from '@/components/incidents/IncidentHeader'
-import type { IncidentView } from '@/lib/incidents/types'
 
 import { INCIDENT_PAGE_SIZE, useIncidentList, type IncidentStatusFilter } from './useIncidentList'
 

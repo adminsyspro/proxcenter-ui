@@ -47,6 +47,11 @@ describe('guestUidFromArchiveConfig', () => {
     expect(guestUidFromArchiveConfig(archiveConfig(META_9930))).toBe('p4l2rclc4u4xzaq2vh5t')
     expect(guestUidFromArchiveConfig(archiveConfig())).toBeNull()
   })
+
+  it('skips the blanks after the colon and ignores a value broken by a line break', () => {
+    expect(guestUidFromArchiveConfig('meta:\r  uid=abc,ctime=1\n')).toBe('abc')
+    expect(guestUidFromArchiveConfig('meta: uid=abc\r,ctime=1\n')).toBeNull()
+  })
 })
 
 describe('findIdentityMismatch', () => {

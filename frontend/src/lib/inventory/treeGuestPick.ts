@@ -29,7 +29,7 @@ export function togglePick(picked: ReadonlySet<string>, key: string): Set<string
   return next
 }
 
-const cssValue = (key: string) => key.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
+const cssValue = (key: string) => key.replaceAll('\\', '\\\\').replaceAll('"', String.raw`\"`)
 
 /** sx rules that tint the picked rows, in both shapes. */
 export function pickedRowsSx(picked: ReadonlySet<string>): Record<string, { bgcolor: string }> {

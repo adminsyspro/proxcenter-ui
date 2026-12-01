@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { formatBytes } from '@/utils/format'
 import { getDateLocale } from '@/lib/i18n/date'
 
-import { useDRSStatus, useDRSRecommendations as useDRSRecsHook, useDRSMigrations, useDRSAllMigrations, useDRSMetrics, useDRSSettings, useDRSRules, useMigrationProgress } from '@/hooks/useDRS'
+import { useDRSStatus, useDRSRecommendations as useDRSRecsHook, useDRSMigrations, useDRSAllMigrations, useDRSMetrics, useDRSSettings, useDRSRules } from '@/hooks/useDRS'
 import useSWR from 'swr'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Cell } from 'recharts'
 import type { XAxisTickContentProps } from 'recharts'
@@ -39,7 +39,6 @@ import {
   Skeleton,
   Snackbar,
   Stack,
-  Switch,
   Tab,
   Tabs,
   Tooltip,
@@ -67,12 +66,11 @@ const BuildIcon = (props: any) => <i className="ri-hammer-line" style={{ fontSiz
 const AccessTimeIcon = (props: any) => <i className="ri-time-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 const HardwareIcon = (props: any) => <i className="ri-cpu-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 
-import { computeDrsHealthScore, type DrsHealthBreakdown } from '@/lib/utils/drs-health'
+import { computeDrsHealthScore } from '@/lib/utils/drs-health'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import EmptyState from '@/components/EmptyState'
 import DRSBalancingIllustration from '@/components/illustrations/DRSBalancingIllustration'
-import { CardsSkeleton } from '@/components/skeletons'
 
 // Import des nouveaux composants DRS
 import DRSSettingsPanel, { 
@@ -89,6 +87,8 @@ import MigrationHistoryTab from '@/components/automation/drs/MigrationHistoryTab
 import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import { migrationProgressMessage } from '@/components/automation/drs/migrationProgress'
 import { drsReasonText } from '@/components/automation/drs/drsReason'
+import { clusterSpread, clusterStall } from '@/components/automation/drs/clusterBalance'
+import { LoadSpreadChip, StallNote } from '@/components/automation/drs/ClusterBalanceBadges'
 import { excessRecommendations, firstRejections, keptRecommendations, staleRecommendations } from '@/components/automation/drs/recommendationPruning'
 import DrsActionNoticeDialog from '@/components/automation/drs/DrsActionNoticeDialog'
 import AffinityRulesManager, {
@@ -418,6 +418,7 @@ const ClusterCard = ({
   isClusterExcluded = false,
   drsMode = 'manual',
   balancingDomains = [],
+  maxLoadSpread = 0,
   onShowRecommendations
 }: {
   clusterId: string
@@ -430,6 +431,8 @@ const ClusterCard = ({
   isClusterExcluded?: boolean
   drsMode?: string
   balancingDomains?: BalancingDomain[]
+  /** max_load_spread of the DRS settings, the threshold the spread is read against. */
+  maxLoadSpread?: number
   onShowRecommendations?: () => void
 }) => {
   const theme = useTheme()
@@ -470,16 +473,11 @@ const ClusterCard = ({
     }
   }, [balancingDomains, clusterId])
   
-  // Calculer le spread (écart max-min) de mémoire
-  const memorySpread = useMemo(() => {
-    if (!metrics?.nodes || metrics.nodes.length < 2) return 0
-    const memValues = metrics.nodes.map(n => n.memory_usage)
-    const max = Math.max(...memValues)
-    const min = Math.min(...memValues)
-
-    
-return max - min
-  }, [metrics.nodes])
+  // The load spread and, when nothing can move, why: both as the engine
+  // measured them on its last evaluation (weighted CPU + memory + storage
+  // score, per balancing domain), so the card never disagrees with it.
+  const spread = useMemo(() => clusterSpread(balancingDomains, clusterId), [balancingDomains, clusterId])
+  const stall = useMemo(() => clusterStall(balancingDomains, clusterId), [balancingDomains, clusterId])
 
   // Calculer le score de santé du cluster avec breakdown
   const healthBreakdown = useMemo(() => computeDrsHealthScore(metrics?.summary, metrics?.nodes), [metrics])
@@ -489,9 +487,6 @@ return max - min
   const healthColor = healthScore >= 85 ? 'success' : healthScore >= 60 ? 'warning' : 'error'
   const healthLabel = healthScore >= 85 ? t('drsPage.balanced') : healthScore >= 60 ? t('drsPage.toOptimize') : t('drsPage.unbalanced')
   
-  // Couleur du spread selon le seuil (10% = warning)
-  const spreadColor = memorySpread > 10 ? 'error' : memorySpread > 6 ? 'warning' : 'success'
-
   // Trier les nœuds par mémoire décroissante
   const sortedNodes = useMemo(() => 
     [...(metrics.nodes || [])].sort((a, b) => b.memory_usage - a.memory_usage),
@@ -606,9 +601,10 @@ return 'neutral'
                 </Tooltip>
               )}
             </Box>
-            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
               {metrics?.summary?.online_nodes ?? 0} {t('drsPage.nodesLabel')} • {metrics?.summary?.running_vms ?? 0} VMs
             </Typography>
+            <StallNote stall={stall} />
           </Box>
         </Box>
 
@@ -662,28 +658,8 @@ return 'neutral'
             </Box>
           </Tooltip>
 
-          {/* Spread indicator */}
-          <Tooltip title={t('drsPage.memorySpreadBetweenNodes', { pct: memorySpread.toFixed(1) })} disableInteractive>
-            <Box sx={{
-              width: 64,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 0.5,
-              py: 0.5,
-              borderRadius: 1,
-              bgcolor: alpha(theme.palette[spreadColor].main, 0.1),
-              cursor: 'help'
-            }}>
-              <SwapHorizIcon sx={{ fontSize: 16, color: `${spreadColor}.main` }} />
-              <Typography
-                variant="caption"
-                sx={{ fontWeight: 600, color: `${spreadColor}.main`, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}
-              >
-                {memorySpread.toFixed(0)}%
-              </Typography>
-            </Box>
-          </Tooltip>
+          {/* Load spread as the engine measures it, against max_load_spread */}
+          <LoadSpreadChip spread={spread} threshold={maxLoadSpread} />
 
           {/* Cluster averages */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
@@ -1413,7 +1389,7 @@ return () => setPageInfo('', '', '')
   const [migrationsProgress, setMigrationsProgress] = useState<Record<string, MigrationProgress>>({})
 
   // Data fetching (only when Enterprise mode is active)
-  const { data: status, mutate: mutateStatus, isLoading: statusLoading } = useDRSStatus(isEnterprise)
+  const { data: status } = useDRSStatus(isEnterprise)
 
   // Already tenant-filtered by /api/v1/orchestrator/drs/status; default to
   // empty so an older orchestrator simply renders nothing extra.
@@ -1428,7 +1404,7 @@ return () => setPageInfo('', '', '')
     .filter(r => !executedRecIds.has(r.id))
     .filter((r, i, arr) => arr.findIndex(x => x.id === r.id) === i)
 
-  const { data: migrationsRaw, mutate: mutateMigrations, isLoading: migrationsLoading } = useDRSMigrations(isEnterprise)
+  const { data: migrationsRaw, mutate: mutateMigrations } = useDRSMigrations(isEnterprise)
 
   const { data: allMigrationsRaw, isLoading: historyLoading } = useDRSAllMigrations(isEnterprise)
 
@@ -1636,9 +1612,6 @@ return Object.entries(metricsData as any)
 
   // Cluster versions for PSI support check
   // All nodes list
-  const allNodes = useMemo(() => {
-    return clusters.flatMap(c => c.metrics.nodes?.map(n => n.node) || [])
-  }, [clusters])
 
   // Set default selected cluster
   useEffect(() => {
@@ -1701,19 +1674,6 @@ return Object.entries(metricsData as any)
   )
 
   // Warn for PVE 9+ clusters with native affinity rules AND PVE 8 clusters with restricted HA groups
-  const haWarnings = useMemo(() => {
-    if (!haDataMap) return []
-    const warnings: { clusterId: string; clusterName: string; majorVersion: number; restrictedGroups: number; rules: number }[] = []
-    for (const c of clusters) {
-      const ha = haDataMap[c.id]
-      if (!ha) continue
-      const hasConflict = (ha.majorVersion >= 9 && ha.rules > 0) || ha.restrictedGroups > 0
-      if (hasConflict) {
-        warnings.push({ clusterId: c.id, clusterName: c.name, majorVersion: ha.majorVersion, restrictedGroups: ha.restrictedGroups, rules: ha.rules })
-      }
-    }
-    return warnings
-  }, [haDataMap, clusters])
 
   // Récupérer la progression des migrations actives
   const activeMigrations = useMemo(() =>
@@ -1819,9 +1779,6 @@ return next
     })
   }
 
-  const handleRefresh = useCallback(async () => {
-    await Promise.all([mutateStatus(), mutateRecs(), mutateMigrations(), mutateMetrics()])
-  }, [mutateStatus, mutateRecs, mutateMigrations, mutateMetrics])
 
   const handleTriggerEvaluation = useCallback(async () => {
     try {
@@ -1954,23 +1911,6 @@ return next
     }
   }, [mutateRecs, mutateMigrations])
 
-  const handleExecuteAll = useCallback(async () => {
-    setActionLoading('execute-all')
-    try {
-      for (const rec of pendingRecs) {
-        try {
-          await apiAction(`/api/v1/orchestrator/drs/recommendations/${rec.id}/execute`, 'POST')
-          setExecutedRecIds(prev => new Set(prev).add(rec.id))
-        } catch {
-          // Skip stale/moved/already-on-target — continue with next
-        }
-      }
-      await mutateMigrations()
-      await mutateRecs()
-    } finally {
-      setActionLoading(null)
-    }
-  }, [pendingRecs, mutateMigrations, mutateRecs])
 
   const handleClearRecs = useCallback(async () => {
     setActionLoading('clear-recs')
@@ -2316,7 +2256,7 @@ return next
                     ) : ''} arrow placement="right">
                       <Stack alignItems="center" spacing={0.5} sx={{ cursor: 'help' }}>
                         <Box sx={{ position: 'relative', width: 80, height: 80, flexShrink: 0 }}>
-                          <svg viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
+                          <svg aria-hidden="true" viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
                             <circle cx="18" cy="18" r="14" fill="none" stroke={theme.palette.divider} strokeWidth="2.5" opacity={0.3} />
                             <circle cx="18" cy="18" r="14" fill="none" stroke={scoreColor} strokeWidth="2.5"
                               strokeDasharray={`${dashLen} ${circumference}`} strokeLinecap="round"
@@ -2463,6 +2403,7 @@ return next
                 isClusterExcluded={drsSettings?.excluded_clusters?.includes(cluster.id) || false}
                 drsMode={drsSettings?.cluster_modes?.[cluster.id] || status?.mode || 'manual'}
                 balancingDomains={balancingDomains}
+                maxLoadSpread={drsSettings?.max_load_spread ?? 0}
                 onShowRecommendations={() => showClusterRecommendations(cluster.id)}
               />
             ))

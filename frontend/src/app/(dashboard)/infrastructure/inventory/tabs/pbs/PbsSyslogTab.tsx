@@ -47,7 +47,7 @@ function datetimeLocalToUnix(value: string): number | null {
 
 /** Escape a string for inclusion in a RegExp. */
 function escapeRegExp(s: string): string {
-  return s.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
 }
 
 /** Build highlighted fragments for a line given a client-side search term. */

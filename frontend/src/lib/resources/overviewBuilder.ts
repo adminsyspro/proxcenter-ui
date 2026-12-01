@@ -226,7 +226,7 @@ function calculateGlobalAverages(
   // Collecter tous les jours uniques (seulement ceux avec des données)
   const allDays = new Set<string>()
 
-  for (const [nodeName, nodeData] of allNodesData) {
+  for (const [, nodeData] of allNodesData) {
     const daysWithData = Array.from(nodeData.entries()).filter(([_, d]) => d.cpu.length > 0 || d.ram.length > 0)
 
     for (const [day] of daysWithData) {

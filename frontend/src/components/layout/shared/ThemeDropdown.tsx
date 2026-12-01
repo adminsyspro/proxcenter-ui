@@ -56,7 +56,7 @@ const ProxcenterLogo = ({ size = 14, color = '#F29221', chevronColor }: Omit<The
 
 
 return (
-    <svg
+    <svg aria-hidden="true"
       width={size}
       height={height}
       viewBox="0 0 220 170"
@@ -132,7 +132,6 @@ const ThemeDropdown = () => {
   }
 
   // Trouver le thème actuel
-  const currentTheme = primaryColorConfig.find(c => c.main === settings.primaryColor) || primaryColorConfig[0]
 
   // The accent of the active global theme, offered as a colour the user may pick
   const globalTheme = getGlobalTheme(settings.globalTheme)

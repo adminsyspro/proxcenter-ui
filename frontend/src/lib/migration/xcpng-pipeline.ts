@@ -19,7 +19,6 @@
 
 import { getTenantPrisma } from "@/lib/tenant"
 import { startOperatorSignalWatch, stopOperatorSignalWatch } from "@/lib/migration/operator-signals"
-import { decryptSecret } from "@/lib/crypto/secret"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { pveFetch } from "@/lib/proxmox/client"
 import { reserveTargetVmid } from "./reserve-target-vmid"
@@ -29,12 +28,12 @@ import { executeSSH, shellEscape } from "@/lib/ssh/exec"
 import { assertAbsPath } from "@/lib/ssh/validate"
 import { backgroundBashCommand, parseBackgroundPid } from "./remote-commands"
 import { executeSSHWithTimeout } from "./ssh-long-exec"
-import { formatSshEndpoint, resolveSshTargetPort, sshTargetHost, type SshTarget } from "@/lib/ssh/node-endpoint-core"
+import { formatSshEndpoint } from "@/lib/ssh/node-endpoint-core"
 import { getNodeSshEndpointForMigration } from "./pve-tasks"
 import { openXcpngSource, type XcpngSource } from "@/lib/xcpng/source"
 import { mapXoToPveConfig, isWindowsXoVm } from "./xcpngConfigMapper"
 import { diskDriveOptions, type MigrationDiskOptions } from "./target-overrides"
-import type { XoVmConfig, XoDiskInfo } from "@/lib/xcpng/client"
+import type { XoDiskInfo } from "@/lib/xcpng/client"
 import { allocateAndMapBlockVolume, nextFreeDiskName, type AllocatedVolume } from "./pvesm-alloc"
 import { adoptImportAndAttachFileVolume } from "./adopt-file-volume"
 import { pveSetVmConfig, destroyPveVm } from "./pve-vm-config"
@@ -539,7 +538,7 @@ export async function runXcpngMigrationPipeline(jobId: string, config: Migration
 
           // Parse curl stats before checking exit code (for http_code in error messages)
           const statsContent = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(statsFile)} 2>/dev/null`)
-          const curlStats = statsContent.output?.match(/\{[^{}]+\}/)
+          const curlStats = statsContent.output ? /\{[^{}]+\}/.exec(statsContent.output) : null
           let httpCode = 0
           if (curlStats) {
             try {

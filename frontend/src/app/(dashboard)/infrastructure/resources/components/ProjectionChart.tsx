@@ -5,7 +5,6 @@ import {
   Box,
   Card,
   CardContent,
-  Chip,
   Skeleton,
   Stack,
   ToggleButton,
@@ -13,7 +12,6 @@ import {
   Typography,
   useTheme,
 } from '@mui/material'
-import { alpha } from '@mui/material/styles'
 import { useLocale, useTranslations } from 'next-intl'
 import { XAxis, YAxis, Tooltip as RTooltip, ReferenceLine, ComposedChart, Line, Area } from 'recharts'
 import ChartContainer from '@/components/ChartContainer'

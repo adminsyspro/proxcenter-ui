@@ -29,13 +29,13 @@ export function buildThumbprintCmd(host: string, port = 443): string {
   if (!isValidCopyAddress(h)) throw new Error(`Invalid VMware address: ${JSON.stringify(host)}`)
   const target = h.includes(":") ? `[${h}]:${port}` : `${h}:${port}`
   return `out=$(echo | timeout ${THUMBPRINT_TIMEOUT_SEC} openssl s_client -connect ${shellEscape(target)} 2>&1); rc=$?; `
-    + `printf '%s\\n' "$out" | openssl x509 -fingerprint -sha1 -noout 2>/dev/null || { echo "s_client-exit=$rc"; `
-    + `printf '%s\\n' "$out" | grep -iE 'error|errno|refused|unreachable|no route|lookup|not known|name resolution|no peer certificate' | head -n 5; }`
+    + String.raw`printf '%s\n' "$out" | openssl x509 -fingerprint -sha1 -noout 2>/dev/null || { echo "s_client-exit=$rc"; `
+    + String.raw`printf '%s\n' "$out" | grep -iE 'error|errno|refused|unreachable|no route|lookup|not known|name resolution|no peer certificate' | head -n 5; }`
 }
 
 /** Why no certificate came back, from the s_client exit code and messages. */
 function describeFailure(output: string, host: string, port: number): string {
-  const exit = Number(EXIT_RE.exec(output)?.[1] ?? NaN)
+  const exit = Number(EXIT_RE.exec(output)?.[1] ?? Number.NaN)
   // "80D7A3F2BD7E0000:error:0A00010B:SSL routines:...": the thread and code prefix says nothing to an operator.
   const detail = output.split("\n").map(l => l.trim()).find(l => /error|errno/i.test(l))?.replace(/^[0-9A-F]+:error:[0-9A-F]+:/i, "")
   if (exit === 124) {

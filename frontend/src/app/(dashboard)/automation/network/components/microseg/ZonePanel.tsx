@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { Alert, Box, Button, Chip, IconButton, Tooltip, Typography } from '@mui/material'
+import { Alert, Box, Chip, IconButton, Tooltip, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
 import { StatusIcon } from '@/app/(dashboard)/infrastructure/inventory/components/TreeIcons'
@@ -14,7 +14,7 @@ import { DirectionGlyph, ObservedKindGlyph, ResolveActions, outboundZoneAcceptTi
 import PanelSection, { LIST_ROW_SX, PanelFrame, usePanelSection } from './PanelSection'
 import { PagedList, POLICY_PAGE_SIZE } from './PolicyPager'
 import { SelectionTrafficChart, TOP_TITLE, TopSourcesList, TrafficSummaryLine, VolumeSummaryLine, useSelectionTraffic } from './SelectionTraffic'
-import { MemberChangeChip } from './ZoneRow'
+import { MemberChangeChip, MemberOriginChip, rulePositions } from './ZoneRow'
 import EgressChip, { useZoneEgress } from './EgressChip'
 import ExpandDialog, { withCount, type DataTab } from './ExpandDialog'
 import ZoneStateChip from './ZoneStateChip'
@@ -90,6 +90,7 @@ function MemberLine({ member, zoneId, edits, firewallOff, cluster, ipFilter }: {
   const tsec = useTranslations('microsegPilot.overview.sections')
   const { guest, ref } = member
   const name = guest?.name ?? `${ref.type}/${ref.vmid}`
+  const positions = useMemo(() => rulePositions(edits.policy.assignments), [edits.policy.assignments])
   return (
     <Box role='listitem' aria-label={name} sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, ...LIST_ROW_SX }}>
       {guest
@@ -109,6 +110,7 @@ function MemberLine({ member, zoneId, edits, firewallOff, cluster, ipFilter }: {
       <TruncatedText text={name} sx={{ flex: '0 1 auto' }} />
       <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{`${ref.vmid} · ${ref.node}`}</Typography>
       {member.pending && <Chip size='small' color='warning' variant='outlined' label={t('pending')} sx={{ flexShrink: 0 }} />}
+      <MemberOriginChip member={member} positions={positions} />
       <MemberChangeChip member={member} />
       <MemberAction member={member} zoneId={zoneId} edits={edits} />
     </Box>

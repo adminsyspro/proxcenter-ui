@@ -8,6 +8,7 @@
 // mapping, creating one for the card when none covers it, and can release a
 // mapped allocation only. A raw one gets the qm command an administrator runs.
 import type { GpuDevice } from './inventory'
+import { stripTrailing } from '@/utils/string'
 
 export const MAX_HOSTPCI = 16
 
@@ -72,7 +73,7 @@ export function isMappedHostpci(value: unknown): boolean {
 export function mappingIdFor(device: Pick<GpuDevice, 'node' | 'slot'>): string {
   const node = device.node.toLowerCase().replace(/[^a-z0-9-]+/g, '-')
   const bus = device.slot.replace(/^[0-9a-f]{4}:/i, '').toLowerCase().replace(/[^0-9a-f]+/g, '-')
-  return `gpu-${node}-${bus}`.slice(0, 64).replace(/-+$/, '')
+  return stripTrailing(`gpu-${node}-${bus}`.slice(0, 64), '-')
 }
 
 const hex = (id: string | null) => (id ?? '').replace(/^0x/i, '').toLowerCase()

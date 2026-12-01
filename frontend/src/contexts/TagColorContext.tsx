@@ -56,7 +56,7 @@ function extractColorMap(tagStyle: any): string {
   // If it's a string, parse key=value pairs
   if (typeof tagStyle === 'string') {
     // PVE property format: "key=value,key=value" or "key=value key=value"
-    const match = tagStyle.match(/color-map=([^,\s]+)/)
+    const match = /color-map=([^,\s]+)/.exec(tagStyle)
     if (match) return match[1]
   }
 
@@ -76,7 +76,7 @@ function extractShape(tagStyle: any): TagShape {
   }
 
   if (typeof tagStyle === 'string') {
-    const match = tagStyle.match(/shape=(\w+)/)
+    const match = /shape=(\w+)/.exec(tagStyle)
     if (match) {
       const s = match[1]
       if (s === 'circle' || s === 'dense' || s === 'full' || s === 'none') return s as TagShape

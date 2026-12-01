@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { clusterGuestId, countPendingChanges, diffCount, pendingByGuest, policyDiff, rowCluster, withRowClusters } from './pendingChanges'
-import type { MicrosegException, MicrosegFlow, MicrosegPolicy, MicrosegRevision, MicrosegZone, PendingMember } from './types'
+import type { MicrosegAssignment, MicrosegSelection, MicrosegException, MicrosegFlow, MicrosegPolicy, MicrosegRevision, MicrosegZone, PendingMember } from './types'
 
 const zone = (id: string, over: Partial<MicrosegZone> = {}): MicrosegZone => ({
   id, policy_id: 'p', name: id, label: '', color: '#fff', enforcement: 'guest', vnet_id: '', state: 'disabled',
@@ -206,5 +206,99 @@ describe('withRowClusters', () => {
   it('hands back the same object when every row has its cluster', () => {
     const policy = read([member(1)], [exception('e1')], 'c1')
     expect(withRowClusters(policy, 'c1')).toBe(policy)
+  })
+})
+
+describe('a flow with a group at one end', () => {
+  const grouped = (id: string, over: Partial<MicrosegFlow> = {}) => flow(id, { src_zone_id: '', src_selection_id: 's1', ...over })
+
+  it('is counted when added, whatever the zone fields say', () => {
+    const draft = { zones: [zone('a'), zone('b')], flows: [grouped('g1')], pending_members: [] }
+    const diff = policyDiff(draft, revision(draft.zones, []))!
+    expect(diff.flows.get('g1')).toBe('added')
+    expect(diffCount(diff)).toBe(1)
+  })
+
+  it('is a change when only its group moves', () => {
+    const zones = [zone('a'), zone('b')]
+    const diff = policyDiff({ zones, flows: [grouped('g1', { src_selection_id: 's2' })], pending_members: [] }, revision(zones, [grouped('g1')]))!
+    expect(diff.flows.get('g1')).toBe('changed')
+  })
+
+  it('is not a change when the group is the same, or absent on both sides', () => {
+    const zones = [zone('a'), zone('b')]
+    expect(policyDiff({ zones, flows: [grouped('g1')], pending_members: [] }, revision(zones, [grouped('g1')]))!.flows.size).toBe(0)
+    expect(policyDiff({ zones, flows: [flow('f1', { src_selection_id: '' })], pending_members: [] }, revision(zones, [flow('f1')]))!.flows.size).toBe(0)
+  })
+})
+
+describe('assignment rules and groups in the diff', () => {
+  const rule = (id: string, position: number, over: Partial<MicrosegAssignment> = {}): MicrosegAssignment => ({
+    id, policy_id: 'p', position, zone_id: 'a', match: [{ field: 'name', op: 'starts_with', value: 'web-' }], comment: '', ...over,
+  })
+  const group = (id: string, over: Partial<MicrosegSelection> = {}): MicrosegSelection => ({
+    id, policy_id: 'p', name: id, label: '', color: '', rules: [[{ field: 'tag', op: 'equals', value: 'prod' }]], guests: [], ...over,
+  })
+  const zones = [zone('a'), zone('b')]
+  const withRevision = (assignments: MicrosegAssignment[], selections: MicrosegSelection[]): MicrosegRevision => ({
+    ...revision(zones, []), snapshot: { tag_prefix: 'zone-', zones, flows: [], assignments, selections },
+  })
+  const diffOf = (assignments: MicrosegAssignment[], selections: MicrosegSelection[], last: MicrosegRevision | null) =>
+    policyDiff({ zones, flows: [], pending_members: [], assignments, selections }, last)!
+
+  it('counts a rule added, changed by value and removed', () => {
+    const last = withRevision([rule('r1', 0), rule('r2', 1), rule('r3', 2)], [])
+    const diff = diffOf([rule('r1', 0), rule('r2', 1, { zone_id: 'b' }), rule('r4', 2)], [], last)
+    expect(diff.assignments).toEqual({ added: ['r4'], changed: ['r2'], removed: ['r3'], moved: [] })
+    expect(diffCount(diff)).toBe(3)
+  })
+
+  it('counts a rule that only changed place as moved, once, and the others stay put', () => {
+    const last = withRevision([rule('r1', 0), rule('r2', 1), rule('r3', 2)], [])
+    const diff = diffOf([rule('r2', 0), rule('r3', 1), rule('r1', 2)], [], last)
+    expect(diff.assignments.moved).toEqual(['r1'])
+    expect(diff.assignments.changed).toEqual([])
+    expect(diffCount(diff)).toBe(1)
+  })
+
+  it('does not call the rules below a removed rule moved', () => {
+    const last = withRevision([rule('r1', 0), rule('r2', 1), rule('r3', 2)], [])
+    const diff = diffOf([rule('r2', 0), rule('r3', 1)], [], last)
+    expect(diff.assignments).toEqual({ added: [], changed: [], removed: ['r1'], moved: [] })
+  })
+
+  it('counts a rule both edited and moved as changed AND moved, one change', () => {
+    const last = withRevision([rule('r1', 0), rule('r2', 1), rule('r3', 2)], [])
+    const diff = diffOf([rule('r2', 0), rule('r3', 1), rule('r1', 2, { comment: 'x' })], [], last)
+    expect(diff.assignments.changed).toEqual(['r1'])
+    expect(diff.assignments.moved).toEqual(['r1'])
+    expect(diffCount(diff)).toBe(1)
+  })
+
+  it('counts one edited rule and another moved as two changes', () => {
+    const last = withRevision([rule('r1', 0), rule('r2', 1), rule('r3', 2)], [])
+    const diff = diffOf([rule('r2', 0, { comment: 'x' }), rule('r3', 1), rule('r1', 2)], [], last)
+    expect(diff.assignments).toMatchObject({ changed: ['r2'], moved: ['r1'] })
+    expect(diffCount(diff)).toBe(2)
+  })
+
+  it('counts a group added, changed (rules, guests, label, color) and removed', () => {
+    const last = withRevision([], [group('g1'), group('g2'), group('g3')])
+    const diff = diffOf([], [group('g1'), group('g2', { label: 'Prod' }), group('g4')], last)
+    expect(diff.selections).toEqual({ added: ['g4'], changed: ['g2'], removed: ['g3'] })
+    const guests = diffOf([], [group('g1', { guests: [{ connection_id: 'c1', type: 'qemu', vmid: 5, name: 'x' }] }), group('g2'), group('g3')], last)
+    expect(guests.selections.changed).toEqual(['g1'])
+  })
+
+  it('reads a revision without rules or groups as holding none, and a draft without them as none', () => {
+    const old = revision(zones, [])
+    expect(diffOf([rule('r1', 0)], [group('g1')], old).assignments.added).toEqual(['r1'])
+    expect(policyDiff({ zones, flows: [], pending_members: [] }, old)!.assignments).toEqual({ added: [], changed: [], removed: [], moved: [] })
+  })
+
+  it('counts everything as added without a revision', () => {
+    const diff = diffOf([rule('r1', 0)], [group('g1')], null)
+    expect(diff.assignments.added).toEqual(['r1'])
+    expect(diff.selections.added).toEqual(['g1'])
   })
 })

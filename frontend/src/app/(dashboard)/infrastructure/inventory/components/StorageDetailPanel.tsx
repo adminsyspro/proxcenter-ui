@@ -537,7 +537,6 @@ export default function StorageDetailPanel({
                   const latest = groupItems[0]
                   const isVm = latest.format === 'pbs-vm'
                   const isCt = latest.format === 'pbs-ct'
-                  const backupType = isVm ? 'vm' : isCt ? 'ct' : 'host'
                   const totalSize = groupItems.reduce((sum: number, i: any) => sum + (i.size || 0), 0)
                   const verifiedCount = groupItems.filter((i: any) => i.verification?.state === 'ok').length
                   const vmName = latest.notes || (latest.vmid ? `VM ${latest.vmid}` : groupId)

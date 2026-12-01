@@ -110,7 +110,7 @@ export function parseV2vLine(line: string): V2vProgress | null {
   // otherwise. processV2vOutput runs many lines together so it's fine.
 
   // 1. JSON progress event (newer virt-v2v)
-  const jsonProg = trimmed.match(V2V_JSON_PROGRESS_RE)
+  const jsonProg = V2V_JSON_PROGRESS_RE.exec(trimmed)
   if (jsonProg) {
     const offset = Number.parseInt(jsonProg[1], 10)
     const total = Number.parseInt(jsonProg[2], 10)
@@ -119,26 +119,26 @@ export function parseV2vLine(line: string): V2vProgress | null {
   }
 
   // 2. JSON message event — use phase map for percent
-  const jsonMsg = trimmed.match(V2V_JSON_MESSAGE_RE)
+  const jsonMsg = V2V_JSON_MESSAGE_RE.exec(trimmed)
   if (jsonMsg) {
     return progressFromStep(jsonMsg[1].trim())
   }
 
   // 3. Human-readable bracketed line
-  const humanMatch = trimmed.match(V2V_HUMAN_LINE_RE)
+  const humanMatch = V2V_HUMAN_LINE_RE.exec(trimmed)
   if (humanMatch) {
     return progressFromStep(humanMatch[1].trim())
   }
 
   // 4. Legacy percent format during disk copy
-  const oldProg = trimmed.match(V2V_OLD_PROGRESS_RE)
+  const oldProg = V2V_OLD_PROGRESS_RE.exec(trimmed)
   if (oldProg) {
     return { percent: Number.parseFloat(oldProg[1]), currentDisk: 1, totalDisks: 1, step: "Copying disk" }
   }
 
   // 5. nbdcopy progress bar (during "Copying disk" phase on modern virt-v2v
   //    where disk transfer is delegated to nbdcopy instead of v2v's own loop).
-  const nbdProg = trimmed.match(V2V_NBDCOPY_RE)
+  const nbdProg = V2V_NBDCOPY_RE.exec(trimmed)
   if (nbdProg) {
     return { percent: Number.parseFloat(nbdProg[1]), currentDisk: 1, totalDisks: 1, step: "Copying disk" }
   }
@@ -154,7 +154,7 @@ function progressFromStep(step: string): V2vProgress | null {
 
   let currentDisk = 1
   let totalDisks = 1
-  const diskMatch = step.match(V2V_DISK_RE)
+  const diskMatch = V2V_DISK_RE.exec(step)
   if (diskMatch) {
     currentDisk = Number.parseInt(diskMatch[1], 10)
     totalDisks = Number.parseInt(diskMatch[2], 10)
@@ -206,7 +206,7 @@ const PV_RE = /^([\d.]+\s*[^\s\d.]\S*)\s+\d+:\d+:\d+\s+\[\s*([\d.]+\s*[^\s\d.\]]
  * Returns null for lines that don't match the pv output pattern.
  */
 export function parsePvLine(line: string): PvProgress | null {
-  const match = line.match(PV_RE)
+  const match = PV_RE.exec(line)
 
   if (!match) return null
 

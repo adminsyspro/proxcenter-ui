@@ -6,7 +6,6 @@
 export interface DRSSettings {
   enabled: boolean
   mode: 'manual' | 'partial' | 'automatic'
-  balancing_method: 'memory' | 'cpu' | 'disk'
   balancing_mode: 'used' | 'assigned' | 'psi'
   balance_types: ('vm' | 'ct')[]
   maintenance_nodes: string[]
@@ -51,7 +50,6 @@ export interface ClusterVersionInfo {
 export const defaultDRSSettings: DRSSettings = {
   enabled: true,
   mode: 'manual',
-  balancing_method: 'memory',
   balancing_mode: 'used',
   balance_types: ['vm', 'ct'],
   maintenance_nodes: [],

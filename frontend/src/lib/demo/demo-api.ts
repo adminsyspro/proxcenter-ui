@@ -257,6 +257,19 @@ function demoDrsLoad(connId: string): { hot: DemoDrsNode[], cool: DemoDrsNode[],
   }
 }
 
+/** The one cluster-wide balancing domain the orchestrator would publish, with its memory spread. */
+function demoBalancingDomain(connId: string) {
+  const nodes = demoNodes(connId)
+  const mem = nodes.map(n => ((n.mem || 0) / (n.maxmem || 1)) * 100)
+  const spread = mem.length > 1 ? Math.max(...mem) - Math.min(...mem) : 0
+  return {
+    connection_id: connId,
+    nodes: nodes.map(n => n.node).sort((a, b) => a.localeCompare(b)),
+    guests: demoResources(connId).filter(g => g.type === 'qemu' && g.status === 'running').length,
+    spread: Math.round(spread * 10) / 10,
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Dynamic RRD data generator
 // ---------------------------------------------------------------------------
@@ -3023,6 +3036,8 @@ export const EXTRA_MOCKS: MockDataMap = {
           recommendations: 5,
         },
       },
+      // The cluster card reads its load spread from the engine's domains.
+      balancing_domains: [demoBalancingDomain('demo-pve-cluster-001')],
     }
   },
   get 'GET:/api/v1/orchestrator/drs/recommendations'() {
@@ -3091,7 +3106,6 @@ export const EXTRA_MOCKS: MockDataMap = {
   'GET:/api/v1/orchestrator/drs/settings': {
     enabled: true,
     mode: 'manual',
-    balancing_method: 'memory',
     balancing_mode: 'used',
     balance_types: ['vm', 'ct'],
     maintenance_nodes: [],

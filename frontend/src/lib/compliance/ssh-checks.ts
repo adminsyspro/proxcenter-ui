@@ -34,7 +34,7 @@ const SECTION_DELIM = '###CIS_SECTION:'
 // sudoers template (lib/ssh/sudo): sshd -T, AppArmor and fail2ban status, and
 // the two file-system walks, which miss every directory the account cannot
 // open otherwise.
-const SUID_FIND = asRoot('find / -xdev -type f \\( -perm -4000 -o -perm -2000 \\) -print')
+const SUID_FIND = asRoot(String.raw`find / -xdev -type f \( -perm -4000 -o -perm -2000 \) -print`)
 const WORLD_WRITABLE_FIND = asRoot('find / -xdev -type f -perm -0002 ! -path "/proc/*" ! -path "/sys/*" ! -path "/tmp/*" ! -path "/var/tmp/*" -print')
 
 export function buildSSHAuditCommand(): string {
@@ -387,8 +387,8 @@ function checkDiskEncryption(data: SSHHardeningData): HardeningCheck {
   let withEncryption = 0
   for (const n of nodes) {
     const out = n.sections.disk_encryption
-    const hasLuks = !out.includes('NO_LUKS') && out.match(/crypt|luks/i)
-    const hasZfs = !out.includes('NO_ZFS_ENC') && out.match(/encryption/i) && !out.includes('off')
+    const hasLuks = !out.includes('NO_LUKS') && /crypt|luks/i.exec(out)
+    const hasZfs = !out.includes('NO_ZFS_ENC') && /encryption/i.exec(out) && !out.includes('off')
     if (hasLuks || hasZfs) withEncryption++
   }
 
@@ -954,7 +954,7 @@ function checkPasswordAging(data: SSHHardeningData): HardeningCheck {
   const problems: string[] = []
   for (const n of nodes) {
     const out = n.sections.password_aging
-    const maxDaysMatch = out.match(/PASS_MAX_DAYS\s+(\d+)/)
+    const maxDaysMatch = /PASS_MAX_DAYS\s+(\d+)/.exec(out)
     const maxDays = maxDaysMatch ? Number.parseInt(maxDaysMatch[1], 10) : 99999
     if (maxDays > 365) problems.push(`${n.node}: PASS_MAX_DAYS=${maxDays}`)
   }

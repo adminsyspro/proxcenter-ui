@@ -9,7 +9,7 @@ import { AreaChart, Area, Tooltip as RTooltip } from 'recharts'
 import ChartContainer from '@/components/ChartContainer'
 
 import type { DashboardNode, WidgetComponentProps } from '../types'
-import { groupOnlineNodes, loadNodeRrdSeries, nodeSeriesKey } from './nodeRrd'
+import { groupOnlineNodes, loadNodeRrdSeries } from './nodeRrd'
 import type { NodeSeriesByKey, NodeSeriesPoint } from './nodeRrd'
 import { getGaugeColor, getScoreColor } from './widgetFormat'
 import { CpuRamTooltip, IoNetTooltip, LabeledGauge } from './WidgetParts'

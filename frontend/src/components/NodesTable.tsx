@@ -6,7 +6,6 @@ import { createPortal } from 'react-dom'
 import { useTranslations } from 'next-intl'
 
 import {
-  Avatar,
   Box,
   Chip,
   Divider,
@@ -15,7 +14,6 @@ import {
   ListItemText,
   Menu,
   MenuItem,
-  Skeleton,
   Stack,
   Typography,
   useTheme

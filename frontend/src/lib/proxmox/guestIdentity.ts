@@ -22,8 +22,10 @@ export function guestUidFromMeta(meta: unknown): string | null {
 export function guestUidFromArchiveConfig(text: string): string | null {
   for (const line of text.split('\n')) {
     if (line.startsWith('[')) break
-    const m = /^meta:\s*(.*)$/.exec(line.trim())
-    if (m) return guestUidFromMeta(m[1])
+    const trimmed = line.trim()
+    const value = trimmed.startsWith('meta:') ? trimmed.slice('meta:'.length).trimStart() : null
+    // As `^meta:\s*(.*)$`, a value still holding a line break is not one.
+    if (value !== null && !/[\n\r\u2028\u2029]/.test(value)) return guestUidFromMeta(value)
   }
 
   return null

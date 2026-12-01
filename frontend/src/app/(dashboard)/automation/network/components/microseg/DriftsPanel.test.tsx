@@ -484,3 +484,30 @@ describe('drifts of the IP filter', () => {
     expect(calls('PUT /policy')).toHaveLength(1)
   })
 })
+
+describe('drift of ProxCenter\'s own VM matching an assignment rule', () => {
+  const SELF: MicrosegDrift = { kind: 'self_rule_skipped', guest: g(101), detail: { name: 'web-1' } }
+
+  it('explains it and opens the Assignment rules section of the Policy sub-tab, not a rule', async () => {
+    setup([SELF])
+    const line = await row('ProxCenter VM matches an assignment rule: web-1')
+    expect(differs(line)).toBe('web-1 is the VM of ProxCenter itself and matches an assignment rule: it is not placed in a zone.')
+    fireEvent.click(within(line).getByRole('button', { name: 'Open the assignment rules' }))
+    expect(await screen.findByRole('region', { name: 'Assignment rules' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /^Assignment rules\b/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.queryByRole('region', { name: 'Zones' })).toBeNull()
+    expect(window.localStorage.getItem('microseg.subTab')).toBe('policy')
+  })
+
+  it('opens the Assignment rules section again on a second click, whatever section was shown since', async () => {
+    setup([SELF])
+    fireEvent.click(within(await row('ProxCenter VM matches an assignment rule: web-1')).getByRole('button', { name: 'Open the assignment rules' }))
+    expect(await screen.findByRole('region', { name: 'Assignment rules' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: /^Flows\b/ }))
+    expect(await screen.findByRole('region', { name: 'Flows' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Drifts' }))
+    fireEvent.click(within(await row('ProxCenter VM matches an assignment rule: web-1')).getByRole('button', { name: 'Open the assignment rules' }))
+    expect(await screen.findByRole('region', { name: 'Assignment rules' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Flows' })).toBeNull()
+  })
+})

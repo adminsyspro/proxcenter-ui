@@ -56,7 +56,7 @@ export const TEMPLATE_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> =
           cores: { type: "integer", minimum: 1, maximum: 128 },
           sockets: { type: "integer", minimum: 1, maximum: 4 },
           memory: { type: "integer", minimum: 128, description: "MiB" },
-          diskSize: { type: "string", pattern: "^\\d+G$" },
+          diskSize: { type: "string", pattern: String.raw`^\d+G$` },
           scsihw: { type: "string" },
           networkModel: { type: "string" },
           networkBridge: { type: "string" },

@@ -3,10 +3,12 @@
 
 import type { MicrosegZone } from '@/lib/microseg/types'
 
+import { zoneIdOf, type MembershipView } from './zoneModel'
+
 export type NamedConnection = { id: string; name: string }
 
-/** What `dissociationImpact` needs of a guest: its cluster and its tags (a zone member carries `<prefix><zone>`). */
-export type GroupGuest = { connectionId: string; tags: string[] }
+/** What `dissociationImpact` needs of a guest: its cluster, identity and tags (a zone member carries `<prefix><zone>`). */
+export type GroupGuest = { connectionId: string; type: string; vmid: number; tags: string[] }
 
 const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
@@ -42,20 +44,21 @@ export function sharedConnections(groups: Readonly<Record<string, readonly strin
 /**
  * What a dissociation of `targetId` takes away: the members of an active zone (observed or enforced) on the target,
  * which the other clusters stop recognising, and those on the other clusters, which the target stops recognising.
- * A guest counts once whatever the number of zones it is tagged with.
+ * The zone of a guest is the orchestrator's (`membership`), its tag for a cluster without one; a guest in no zone, or
+ * whose tags name several, is not counted.
  */
 export function dissociationImpact(
   guests: readonly GroupGuest[],
-  zones: readonly Pick<MicrosegZone, 'name' | 'state'>[],
+  zones: readonly Pick<MicrosegZone, 'id' | 'name' | 'state'>[],
   targetId: string,
   tagPrefix: string,
+  membership?: MembershipView | null,
 ): { leaving: number; staying: number } {
-  // PVE lowercases tags; the prefix and the zone name are compared the same way (zoneMembers does too).
-  const activeTags = new Set(zones.filter(z => z.state !== 'disabled').map(z => `${tagPrefix}${z.name}`.toLowerCase()))
+  const active = new Set(zones.filter(z => z.state !== 'disabled').map(z => z.id))
   let leaving = 0
   let staying = 0
   for (const g of guests) {
-    if (!g.tags.some(tag => activeTags.has(tag.toLowerCase()))) continue
+    if (!active.has(zoneIdOf(g, membership, tagPrefix, zones))) continue
     if (g.connectionId === targetId) leaving++
     else staying++
   }

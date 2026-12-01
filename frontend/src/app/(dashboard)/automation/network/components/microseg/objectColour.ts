@@ -14,8 +14,8 @@ export const OBJECT_PALETTE: readonly string[] = [
 /** FNV-1a: the same text always gives the same number, on every visit and every machine. */
 function hash(text: string): number {
   let h = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i)
+  for (const ch of text) {
+    h ^= ch.codePointAt(0) ?? 0
     h = Math.imul(h, 0x01000193) >>> 0
   }
   return h

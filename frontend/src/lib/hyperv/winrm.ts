@@ -205,7 +205,7 @@ export class WinRMClient {
    * Test the connection by retrieving hostname and Windows version.
    */
   async testConnection(): Promise<{ hostname: string; version: string }> {
-    const ps = `@{Hostname=$env:COMPUTERNAME; Version=(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion').ProductName} | ConvertTo-Json`
+    const ps = String.raw`@{Hostname=$env:COMPUTERNAME; Version=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').ProductName} | ConvertTo-Json`
     const raw = await this.execute(ps)
     const data = JSON.parse(raw.trim())
     return {

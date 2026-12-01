@@ -44,7 +44,7 @@ export const METRIC_FAMILY_SCOPES: Record<string, string> = {
  * into `\\"`, corrupting the exposition.
  */
 export function escapeLabelValue(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")
+  return value.replace(/\\/g, "\\\\").replace(/"/g, String.raw`\"`).replace(/\n/g, String.raw`\n`)
 }
 
 /**
@@ -55,7 +55,7 @@ export function escapeLabelValue(value: string): string {
  * Order matters for the same reason as escapeLabelValue: backslash first.
  */
 export function escapeHelpText(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n")
+  return value.replace(/\\/g, "\\\\").replace(/\n/g, String.raw`\n`)
 }
 
 /** The scope (if any) required to see a given metric family, by prefix match. */

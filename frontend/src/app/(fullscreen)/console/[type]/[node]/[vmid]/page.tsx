@@ -2,7 +2,7 @@
 
 import React, { useEffect } from 'react'
 
-import { useSearchParams, useRouter } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
 interface ConsoleParams {
@@ -13,7 +13,6 @@ interface ConsoleParams {
 
 export default function FullscreenConsolePage({ params }: { params: Promise<ConsoleParams> }) {
   const t = useTranslations()
-  const router = useRouter()
   const { type, node, vmid } = React.use(params)
   const searchParams = useSearchParams()
   const connId = searchParams.get('connId') || '1'

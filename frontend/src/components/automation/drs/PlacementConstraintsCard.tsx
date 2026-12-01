@@ -35,6 +35,15 @@ export interface BalancingDomain {
   spread: number
   /** What segmented this domain: 'network' (bridge or SDN VNet), 'storage'. */
   constraints?: string[]
+  /**
+   * Set when the spread is above max_load_spread and the last evaluation found
+   * no guest to move: the nodes that would have to give guests away, and their
+   * running guests counted by reason code (local_disks, too_large...).
+   */
+  stall?: {
+    source_nodes: string[]
+    reasons: Record<string, number>
+  }
 }
 
 /** One resource that narrows where a guest can run, and where it exists. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { MicrosegSuggestion } from '@/lib/microseg/types'
+import type { GuestMembership, MicrosegSuggestion } from '@/lib/microseg/types'
 
 import { MAX_CONVERSATIONS, remotePeerOf, topConversations } from './dashboardConversations'
 import type { PolicyGuest } from './microseg/zoneModel'
@@ -78,6 +78,16 @@ describe('remotePeerOf', () => {
   it('puts a source the engine left in no zone on the zone of its tag, and a remote guest in no zone on its name', () => {
     expect(lookup()(seen({ src_key: '10.8.0.1', src_ip: '10.8.0.1', src_zone_id: '' }))).toEqual({ end: 'src', cluster: 'c2', zoneId: 'zweb', guest: 'web-dr' })
     expect(lookup()(seen({ src_key: '10.8.0.9', src_ip: '10.8.0.9', src_zone_id: '' }))).toEqual({ end: 'src', cluster: 'c2', zoneId: '', guest: 'lab-dr' })
+  })
+
+  it('puts a remote guest a rule placed on the zone of the orchestrator, not on its tags', () => {
+    const entry = (cluster: string, vmid: number, zoneId: string, state: 'placed' | 'excluded' = 'placed'): [string, GuestMembership] => [`${cluster}/qemu/${vmid}`, {
+      node: 'pve1', type: 'qemu', vmid, name: `vm${vmid}`, zone_id: state === 'placed' ? zoneId : '', origin: 'r1', selections: [], state,
+    }]
+    const membership = { byGuest: new Map([entry('c2', 105, 'zdb'), entry('c2', 101, 'zweb', 'excluded')]), computed: true }
+    const peerOf = remotePeerOf({ connectionId: 'c1', guests: [...LOCAL, ...REMOTE], zones: ZONES, tagPrefix: 'zone-', hiddenClusters: false, membership })
+    expect(peerOf(seen({ src_key: '10.8.0.9', src_ip: '10.8.0.9', src_zone_id: '' }))).toEqual({ end: 'src', cluster: 'c2', zoneId: 'zdb', guest: 'lab-dr' })
+    expect(peerOf(seen({ src_key: '10.8.0.1', src_ip: '10.8.0.1', src_zone_id: '' }))).toEqual({ end: 'src', cluster: 'c2', zoneId: '', guest: 'web-dr' })
   })
 
   it('takes the destination of an outbound flow, never the many destinations of an aggregate', () => {

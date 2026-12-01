@@ -202,15 +202,6 @@ function ActivityFeedWidget({ data }: WidgetComponentProps) {
 
   const timeAgo = (ts: number | undefined) => secondsTimeAgo(ts, t)
 
-  function getTaskStatusColor(event: TaskEvent) {
-    if (event.status === 'running') return '#3b82f6'
-    if (event.status === 'OK') return '#4caf50'
-    if (event.status?.includes('WARNINGS')) return '#ff9800'
-    if (event.level === 'error') return '#f44336'
-    
-return '#4caf50'
-  }
-
   const darkCard = {
     bgcolor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)',
     border: '1px solid', borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
@@ -245,7 +236,6 @@ return '#4caf50'
           const displayName = event.entityName || guest?.name || null
           const guestType = guest?.type || (event.type?.startsWith('vz') ? 'lxc' : 'qemu')
           const guestStatus = guest?.status || (event.status === 'running' ? 'running' : 'stopped')
-          const statusColor = getTaskStatusColor(event)
           const isGuest = event.entity && /^\d+$/.test(String(event.entity))
           const starttime = event.ts ? new Date(event.ts).getTime() / 1000 : event.starttime
 

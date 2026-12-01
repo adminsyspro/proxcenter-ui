@@ -69,7 +69,7 @@ export async function GET(
 </soapenv:Envelope>`
         const licResult = await soapRequest(session.baseUrl, licBody, session.cookie, session.insecureTLS, 10000)
         const licText = licResult.text
-        const editionMatch = licText.match(/<editionKey>([^<]+)<\/editionKey>/)
+        const editionMatch = /<editionKey>([^<]+)<\/editionKey>/.exec(licText)
         if (editionMatch) licenseEdition = editionMatch[1]
         const freeEditions = ['esxiFree', 'esx.hypervisor.cpuPackageCoreLimited', 'esx.hypervisor']
         const isFree = freeEditions.some(e => licText.includes(e))
@@ -93,7 +93,7 @@ export async function GET(
   </soapenv:Body>
 </soapenv:Envelope>`
         const scResult = await soapRequest(session.baseUrl, scBody, session.cookie, session.insecureTLS, 10000)
-        version = scResult.text.match(/<fullName>([^<]*)<\/fullName>/)?.[1]
+        version = /<fullName>([^<]*)<\/fullName>/.exec(scResult.text)?.[1]
       } catch {
         // Version check failed - not critical
       }

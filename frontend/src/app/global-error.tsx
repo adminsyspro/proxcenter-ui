@@ -9,7 +9,7 @@ const translations = {
 
 function getLocale() {
   if (typeof document === 'undefined') return 'fr'
-  const match = document.cookie.match(/NEXT_LOCALE=(\w+)/)
+  const match = /NEXT_LOCALE=(\w+)/.exec(document.cookie)
   return match?.[1] === 'en' ? 'en' : 'fr'
 }
 
@@ -18,7 +18,7 @@ const LogoIcon = ({ size = 60 }) => {
   const height = (size * 170) / 220
 
   return (
-    <svg
+    <svg aria-hidden="true"
       width={size}
       height={height}
       viewBox="0 0 220 170"

@@ -162,6 +162,21 @@
         "changes": "Änderungsverfolgung",
         "availability": "Verfügbarkeitsverlauf"
       }
+    },
+    "supportBundle": {
+      "title": "Support-Bundle",
+      "description": "Auf dem ProxCenter-Host ausführen: sammelt Protokolle und Status, maskiert alle Geheimnisse und verschlüsselt das Archiv für den ProxCenter-Support. Senden Sie die .p7m-Datei an support@proxcenter.io.",
+      "descriptionHa": "Auf jedem Knoten ausführen: sammelt Protokolle und Status, maskiert alle Geheimnisse und verschlüsselt das Archiv für den ProxCenter-Support. Senden Sie die .p7m-Dateien an support@proxcenter.io.",
+      "logs": "Protokolle",
+      "range": {
+        "24h": "Letzte 24 Stunden",
+        "72h": "Letzte 72 Stunden",
+        "7d": "Letzte 7 Tage"
+      },
+      "anonymize": "Adressen und Namen anonymisieren",
+      "command": "Befehl",
+      "copy": "Befehl kopieren",
+      "copied": "Kopiert"
     }
   },
   "common": {
@@ -3076,7 +3091,11 @@
       "testConsole": "Konsole",
       "testStop": "Test beenden",
       "testBlocksCutover": "Beenden Sie den laufenden Test vor dem Cutover",
-      "testRowLabel": "Test"
+      "testRowLabel": "Test",
+      "nodeDownloadsToggle": "Knoten ohne direkten Internetzugang?",
+      "nodeDownloadsBody": "Hinterlegen Sie seinen Proxy in Proxmox unter Rechenzentrum > Optionen > HTTP-Proxy: Die Vorbereitung lädt dann darüber herunter, wie apt. Oder laden Sie diese Dateien auf einem anderen Rechner herunter, kopieren Sie sie wie angegeben auf den Knoten und versuchen Sie es erneut.",
+      "nodeDownloadsCopy": "Kopieren",
+      "nodeDownloadsCopied": "Kopiert"
     },
     "extDashboard": {
       "hosts": "Hosts",
@@ -9371,7 +9390,22 @@
     "balanced": "Ausgewogen",
     "toOptimize": "Zu optimieren",
     "unbalanced": "Unausgewogen",
-    "memorySpreadBetweenNodes": "Memory spread between Nodes: {pct}%",
+    "loadSpreadTooltip": "Lastunterschied zwischen den Knoten: {spread} (Schwelle {threshold}). Last ist der gewichtete Wert aus CPU, Speicher und Storage, nach dem der DRS ausgleicht.",
+    "loadSpreadTooltipDomains": "Größter Lastunterschied unter {domains} Ausgleichsdomänen: {spread} (Schwelle {threshold}). Last ist der gewichtete Wert aus CPU, Speicher und Storage, nach dem der DRS ausgleicht.",
+    "stallSummary": "Nichts kann {nodes} verlassen: {reasons}",
+    "stallLocalDisks": "{count, plural, one {# Gast auf lokalem Storage} other {# Gäste auf lokalem Storage}}",
+    "stallTooLarge": "{count, plural, one {# zu groß für jedes Ziel} other {# zu groß für jedes Ziel}}",
+    "stallSmallGain": "{count, plural, one {# mit zu geringem Gewinn} other {# mit zu geringem Gewinn}}",
+    "stallAffinity": "{count, plural, one {# durch eine Affinitätsregel gebunden} other {# durch Affinitätsregeln gebunden}}",
+    "stallPlacement": "{count, plural, one {# ohne geeigneten Zielknoten} other {# ohne geeigneten Zielknoten}}",
+    "stallCooldown": "{count, plural, one {# kürzlich migriert} other {# kürzlich migriert}}",
+    "stallRecentStart": "{count, plural, one {# kürzlich gestartet} other {# kürzlich gestartet}}",
+    "stallNoLoad": "{count, plural, one {# ohne gemessene Last} other {# ohne gemessene Last}}",
+    "stallPinned": "{count, plural, one {# an seinen Knoten gebunden} other {# an ihren Knoten gebunden}}",
+    "stallStorageUnread": "{count, plural, one {# mit unlesbarem Storage} other {# mit unlesbarem Storage}}",
+    "stallTag": "{count, plural, one {# mit pxc_ignore markiert} other {# mit pxc_ignore markiert}}",
+    "stallGuestType": "{count, plural, one {# eines nicht ausgeglichenen Typs} other {# eines nicht ausgeglichenen Typs}}",
+    "stallOther": "{count, plural, one {# aus einem anderen Grund gehalten} other {# aus anderen Gründen gehalten}}",
     "sourceToUnload": "Quelle (zu entlasten)",
     "targetCanReceive": "Ziel (kann empfangen)",
     "maintenance": "Wartung",
@@ -12076,9 +12110,53 @@
         "type": "Typ",
         "nodes": "Knoten",
         "mtu": "MTU",
-        "ipam": "IPAM"
+        "ipam": "IPAM",
+        "state": "Status",
+        "nodeState": "Auf den Knoten"
       },
-      "empty": "Keine SDN-Zonen konfiguriert"
+      "empty": "Keine SDN-Zonen konfiguriert",
+      "add": "Zone hinzufügen",
+      "allNodes": "Alle Knoten",
+      "nodeStateOk": "{count, plural, one {Aktiv auf # Knoten} other {Aktiv auf # Knoten}}",
+      "nodeStatus": {
+        "pending": "nicht angewendet",
+        "error": "Fehler"
+      },
+      "managed": {
+        "vdc": "Vom vDC {name} verwaltet: im vDC ändern",
+        "vlanPool": "Trägt die VLAN-Netze der vDCs auf {name}: von ProxCenter verwaltet",
+        "evpn": "Gemeinsame EVPN-Zone {name}: unter Einstellungen > Virtuelle Rechenzentren > EVPN-Zonen ändern",
+        "sharedUplink": "Gemeinsamer Uplink des vDC {name}"
+      },
+      "notEditableType": "Dieser Zonentyp wird in Proxmox verwaltet",
+      "pendingDelete": "Löschung vorgemerkt: zum Abschließen anwenden",
+      "deleteTitle": "Zone löschen",
+      "deleteConfirm": "Zone „{zone}“ löschen? Die Löschung wird vorgemerkt und erreicht die Knoten beim nächsten Anwenden. Proxmox lehnt sie ab, solange ein VNet die Zone verwendet.",
+      "dialog": {
+        "createTitle": "SDN-Zone hinzufügen",
+        "editTitle": "Zone {zone} bearbeiten",
+        "id": "Zonen-ID",
+        "idHint": "2 bis 8 Kleinbuchstaben oder Ziffern",
+        "type": "Typ",
+        "nodes": "Knoten",
+        "allNodes": "Alle Knoten",
+        "mtu": "MTU",
+        "mtuDefault": "Proxmox-Standard",
+        "ipam": "IPAM",
+        "ipamNone": "Keines",
+        "dhcp": "DHCP (dnsmasq)",
+        "dhcpNeedsIpam": "DHCP erfordert ein IPAM",
+        "bridge": "Bridge",
+        "bridgeNotVlanAware": "Diese Bridge ist nicht VLAN-fähig: getaggter Verkehr kommt eventuell nicht durch",
+        "vlanAware": "VLAN-fähig",
+        "notVlanAware": "nicht VLAN-fähig",
+        "peers": "Peers",
+        "peersHint": "VXLAN-Endpunkte, durch Kommas getrennt",
+        "peersFromNodes": "Cluster-Knoten",
+        "optionsFailed": "Knoten und Bridges konnten nicht gelesen werden: {error}",
+        "stagedNotice": "Die Änderung wird in Proxmox vorgemerkt und erreicht die Knoten beim nächsten Anwenden.",
+        "nodesHint": "Leer lassen für alle Knoten des Clusters"
+      }
     },
     "vnets": {
       "title": "VNets",
@@ -12090,7 +12168,21 @@
         "vlanAware": "VLAN-fähig",
         "state": "Status"
       },
-      "empty": "Keine VNets konfiguriert"
+      "empty": "Keine VNets konfiguriert",
+      "add": "VNet hinzufügen",
+      "deleteTitle": "VNet löschen",
+      "deleteConfirm": "VNet „{vnet}“ löschen? Die Löschung wird vorgemerkt und erreicht die Knoten beim nächsten Anwenden. Proxmox lehnt sie ab, solange das VNet Subnetze oder Gäste hat.",
+      "dialog": {
+        "createTitle": "VNet hinzufügen",
+        "editTitle": "VNet {vnet} bearbeiten",
+        "id": "VNet-ID",
+        "zone": "Zone",
+        "alias": "Alias",
+        "vlanId": "VLAN-ID",
+        "vni": "VNI",
+        "vlanAware": "VLAN-fähig",
+        "noZone": "Legen Sie zuerst eine Zone an: Die von ProxCenter verwalteten Zonen nehmen hier keine VNets auf."
+      }
     },
     "options": {
       "controllers": {
@@ -12169,7 +12261,9 @@
       "loadFailed": "Laden fehlgeschlagen: {error}"
     },
     "banner": {
-      "pending": "Nicht angewendete SDN-Änderungen vorhanden. Klicken Sie auf Anwenden, um sie auf dem Netzwerk zu übernehmen."
+      "pending": "Nicht angewendete SDN-Änderungen vorhanden. Klicken Sie auf Anwenden, um sie auf dem Netzwerk zu übernehmen.",
+      "nodesPending": "SDN-Konfiguration auf {nodes} nicht angewendet. Anwenden überträgt sie auf alle Knoten.",
+      "nodesError": "SDN-Konfiguration auf {nodes} fehlerhaft. Prüfen Sie, dass /etc/network/interfaces auf diesen Knoten mit source /etc/network/interfaces.d/* endet, und wenden Sie sie erneut an."
     },
     "apply": {
       "button": "Anwenden",
@@ -12182,12 +12276,46 @@
       "toast": {
         "applying": "SDN-Konfiguration wird angewendet...",
         "success": "SDN-Konfiguration angewendet",
-        "failed": "Anwenden fehlgeschlagen: {error}"
+        "failed": "Anwenden fehlgeschlagen: {error}",
+        "successNodes": "SDN-Konfiguration auf allen Knoten angewendet ({count})",
+        "nodesPending": "SDN-Konfiguration angewendet, aber {nodes} laufen noch mit der vorherigen",
+        "nodesError": "SDN-Konfiguration angewendet, aber auf {nodes} fehlgeschlagen"
       },
       "tooltip": {
         "noPending": "Keine ausstehenden Änderungen",
         "noPermission": "Berechtigung connection.manage erforderlich"
+      },
+      "progress": {
+        "label": "Fortschritt der SDN-Anwendung",
+        "waiting": "warte auf {nodes}",
+        "starting": "SDN-Anwendung wird gestartet…",
+        "reloading": "Netzwerk wird auf {node} neu geladen ({index} von {total})",
+        "confirming": "Knoten werden geprüft: {done} von {total} aktuell"
       }
+    },
+    "state": {
+      "new": "Neu",
+      "changed": "Geändert",
+      "deleted": "Gelöscht"
+    },
+    "subnets": {
+      "button": "Subnetze",
+      "title": "Subnetze von {vnet}",
+      "empty": "Kein Subnetz in diesem VNet.",
+      "add": "Subnetz hinzufügen",
+      "addTitle": "Neues Subnetz",
+      "editTitle": "Subnetz {cidr} bearbeiten",
+      "cidr": "CIDR",
+      "gateway": "Gateway",
+      "dhcpRanges": "DHCP-Bereiche",
+      "dhcpRangesHint": "Ein Bereich pro Zeile, erste-letzte Adresse",
+      "dnsPrefix": "DNS-Zonenpräfix",
+      "gatewayValue": "Gateway {gateway}",
+      "dhcpValue": "DHCP {ranges}",
+      "dnsValue": "DNS {prefix}",
+      "notice": "Änderungen werden in Proxmox vorgemerkt und erreichen die Knoten beim nächsten Anwenden. DHCP-Bereiche werden bedient, wenn die Zone DHCP ausführt.",
+      "deleteTitle": "Subnetz löschen",
+      "deleteConfirm": "Subnetz {cidr} löschen? Die Löschung wird vorgemerkt und erreicht die Knoten beim nächsten Anwenden."
     }
   },
   "twoFactor": {
@@ -13839,7 +13967,18 @@
       "applyingInline": "wird angewendet: {list}",
       "applyingNoCount": "Änderungen werden angewendet",
       "clusterAdded": "Cluster {name} wird hinzugefügt",
-      "clustersAdded": "{count, plural, one {# Cluster wird hinzugefügt} other {# Cluster werden hinzugefügt}}"
+      "clustersAdded": "{count, plural, one {# Cluster wird hinzugefügt} other {# Cluster werden hinzugefügt}}",
+      "rules": {
+        "added": "{count, plural, one {# Zuweisungsregel hinzugefügt} other {# Zuweisungsregeln hinzugefügt}}",
+        "changed": "{count, plural, one {# Zuweisungsregel geändert} other {# Zuweisungsregeln geändert}}",
+        "removed": "{count, plural, one {# Zuweisungsregel entfernt} other {# Zuweisungsregeln entfernt}}",
+        "moved": "{count, plural, one {# Zuweisungsregel verschoben} other {# Zuweisungsregeln verschoben}}"
+      },
+      "groups": {
+        "added": "{count, plural, one {# Gruppe hinzugefügt} other {# Gruppen hinzugefügt}}",
+        "changed": "{count, plural, one {# Gruppe geändert} other {# Gruppen geändert}}",
+        "removed": "{count, plural, one {# Gruppe entfernt} other {# Gruppen entfernt}}"
+      }
     },
     "firstRun": {
       "title": "Mikrosegmentierung einrichten",
@@ -13978,7 +14117,13 @@
             "enforce": "Nur die Flows der Richtlinie verlassen die Zone"
           }
         },
-        "gatewayTip": "Gateway {ip}"
+        "gatewayTip": "Gateway {ip}",
+        "memberByRule": "Per Regel",
+        "memberByRuleN": "Per Regel {position}",
+        "memberByRuleHint": "Durch eine Zuweisungsregel in dieser Zone platziert.",
+        "memberExcluded": "Von Regeln ausgeschlossen",
+        "memberExcludedHint": "Vorgemerkt: Der Gast verlässt die Zuweisungsregeln bei der nächsten Anwendung.",
+        "excludeMember": "Von Regeln ausschließen"
       },
       "flow": {
         "learned": "Gelernt",
@@ -14070,6 +14215,10 @@
         "dstKind": "Zieltyp",
         "kindZone": "Zone",
         "kindCidr": "CIDR",
+        "kindGroup": "Gruppe",
+        "srcGroup": "Quellgruppe",
+        "dstGroup": "Zielgruppe",
+        "noGroups": "Noch keine Gruppe: Legen Sie eine im Bereich Gruppen an",
         "srcZone": "Quellzone",
         "dstZone": "Zielzone",
         "srcCidr": "Quell-CIDR",
@@ -14094,6 +14243,7 @@
         "cidrInvalid": "Ungültiges CIDR, zum Beispiel 10.0.0.0/24",
         "cidrHostBits": "Ungültiges CIDR: Host-Bits sind gesetzt, verwenden Sie {masked}",
         "cidrBoth": "Ein Fluss darf nicht auf beiden Seiten ein CIDR haben.",
+        "groupInvalid": "Diese Gruppe existiert nicht mehr, wählen Sie eine andere",
         "protoInvalid": "Ungültiges Protokoll",
         "portInvalid": "Ungültiger Port. Verwenden Sie 80, 80,443 oder 8000:8100 (1 bis 65535).",
         "portNotAllowed": "Ein Port ist bei diesem Protokoll nicht erlaubt.",
@@ -14105,6 +14255,7 @@
         "exceptionTitle": "Diese Ausnahme löschen?",
         "zoneBody": "Die Zone wird aus dem Entwurf entfernt. Auf Proxmox ändert sich nichts, bis Sie anwenden.",
         "zoneBodyExceptions": "Die Zone und {count, plural, one {ihre Ausnahme} other {ihre # Ausnahmen}} werden aus dem Entwurf entfernt. Auf Proxmox ändert sich nichts, bis Sie anwenden.",
+        "zoneBodyRules": "{count, plural, one {Ihre Zuweisungsregel wird} other {Ihre # Zuweisungsregeln werden}} mit ihr entfernt.",
         "flowBody": "Der Fluss wird aus dem Entwurf entfernt. Auf Proxmox ändert sich nichts, bis Sie anwenden.",
         "exceptionBody": "Die Ausnahme wird aus dem Entwurf entfernt. Auf Proxmox ändert sich nichts, bis Sie anwenden.",
         "confirm": "Löschen"
@@ -14172,7 +14323,13 @@
         "partialSome": "Nur auf einem Teil der Cluster gespeichert; die anderen wurden nicht gespeichert: {error}",
         "willRemove": "Wird entfernt",
         "willRemoveHint": "Abgewählt: wird bei der nächsten Anwendung aus dieser Zone genommen. Erneut ankreuzen, um ihn zu behalten.",
-        "confirmChanges": "Speichern: {add, number} zuweisen, {remove, number} entfernen"
+        "confirmChanges": "Speichern: {add, number} zuweisen, {remove, number} entfernen",
+        "byRule": "Per Regel",
+        "byRuleHint": "Durch eine Zuweisungsregel in dieser Zone platziert. Das Abwählen schließt den Gast von den Regeln aus.",
+        "pendingExclusion": "Von Regeln ausgeschlossen",
+        "exclusionHint": "Vorgemerkt: Der Gast verlässt die Regeln bei der nächsten Anwendung. Wählen Sie ihn erneut aus, um ihn unter den Regeln zu behalten.",
+        "willExclude": "Wird von Regeln ausgeschlossen",
+        "willExcludeHint": "Abgewählt: bei der nächsten Anwendung von den Zuweisungsregeln ausgeschlossen. Wählen Sie ihn erneut aus, um ihn zu behalten."
       },
       "preflightButton": "Vorabprüfungen",
       "state": {
@@ -14207,9 +14364,9 @@
         "stateColumn": "Status",
         "actions": "Aktionen",
         "outside": "Außerhalb der Zonen",
+        "groups": "Gruppen",
         "addFlowInto": "Neuer Fluss nach {zone}",
         "addFlowShort": "Fluss",
-        "filter": "Nach Zone oder Dienst filtern",
         "noMatch": "Kein Fluss entspricht dem Filter.",
         "groupCount": "{count, plural, one {# Fluss} other {# Flüsse}}",
         "state": {
@@ -14298,7 +14455,19 @@
       "guestsUnread": "Die Gäste von {clusters} konnten nicht gelesen werden: Sie werden nicht aufgeführt.",
       "guestsUnreadSome": "Die Gäste einiger Cluster konnten nicht gelesen werden: Sie werden nicht aufgeführt.",
       "guestsUncounted": "Die Gäste von {clusters} konnten nicht gelesen werden: Sie werden nicht mitgezählt.",
-      "guestsUncountedSome": "Die Gäste einiger Cluster konnten nicht gelesen werden: Sie werden nicht mitgezählt."
+      "guestsUncountedSome": "Die Gäste einiger Cluster konnten nicht gelesen werden: Sie werden nicht mitgezählt.",
+      "sections": {
+        "label": "Richtlinienbereiche",
+        "zones": "Zonen",
+        "rules": "Zuweisungsregeln",
+        "groups": "Gruppen",
+        "flows": "Flüsse",
+        "changed": "Noch nicht angewendete Änderungen",
+        "search": "Suchen",
+        "searchLabel": "Zonen, Regeln, Gruppen und Flüsse durchsuchen",
+        "clearSearch": "Suche löschen"
+      },
+      "zonesNoMatch": "Keine Zone entspricht der Suche."
     },
     "plan": {
       "title": "Mikrosegmentierungsplan",
@@ -14378,7 +14547,8 @@
       },
       "firewallOffBlock": "Anwenden nicht möglich: Die Cluster-Firewall ist auf {names} ausgeschaltet.",
       "firewallOffRefused": "Es wurde nichts angewendet: Die Cluster-Firewall ist auf {names} ausgeschaltet, dort würde nichts gefiltert. Schalten Sie sie in Proxmox ein und planen Sie dann erneut.",
-      "firewallOffRefusedAny": "Es wurde nichts angewendet: Die Cluster-Firewall eines Clusters der Richtlinie ist ausgeschaltet, dort würde nichts gefiltert. Schalten Sie sie in Proxmox ein und planen Sie dann erneut."
+      "firewallOffRefusedAny": "Es wurde nichts angewendet: Die Cluster-Firewall eines Clusters der Richtlinie ist ausgeschaltet, dort würde nichts gefiltert. Schalten Sie sie in Proxmox ein und planen Sie dann erneut.",
+      "deferred": "{count, plural, one {# Gast wartet auf seinen OS-Typ oder seine Adressen und wird beim nächsten Durchlauf platziert: {names}} other {# Gäste warten auf ihren OS-Typ oder ihre Adressen und werden beim nächsten Durchlauf platziert: {names}}}"
     },
     "drifts": {
       "asOf": "Stand des letzten vollständigen Durchlaufs, {time}",
@@ -14536,6 +14706,10 @@
         "unzoned_same_network": {
           "title": "Gast außerhalb jeder Zone in einem gefilterten Netz",
           "detail": "{name} ist in keiner Zone und teilt {networks} mit {zones}: er wird nicht gefiltert."
+        },
+        "self_rule_skipped": {
+          "title": "Die VM von ProxCenter passt auf eine Zuweisungsregel",
+          "detail": "{name} ist die VM von ProxCenter selbst und passt auf eine Zuweisungsregel: Sie wird keiner Zone zugewiesen."
         }
       },
       "chip": {
@@ -14564,7 +14738,8 @@
         "ipfilter_no_address": "Keine Adresse zum Filtern",
         "ipfilter_address_held": "Adresse zurückgehalten",
         "ipfilter_manual": "Liste von Hand",
-        "unzoned_same_network": "Ungefilterter Nachbar"
+        "unzoned_same_network": "Ungefilterter Nachbar",
+        "self_rule_skipped": "ProxCenter-VM"
       },
       "zoneFilter": "Nur Zone {name}",
       "zoneFilterClear": "Alle Zonen anzeigen",
@@ -14594,7 +14769,8 @@
         "ipfilter_no_address": "Mangels Adresse nicht gefilterte Mitglieder ({count, number})",
         "ipfilter_address_held": "Vom IP-Filter zurückgehaltene Adressen ({count, number})",
         "ipfilter_manual": "Von Hand erstellte Listen des IP-Filters ({count, number})",
-        "unzoned_same_network": "Gäste außerhalb jeder Zone im Netz einer durchgesetzten Zone ({count, number})"
+        "unzoned_same_network": "Gäste außerhalb jeder Zone im Netz einer durchgesetzten Zone ({count, number})",
+        "self_rule_skipped": "ProxCenter-VM mit passender Zuweisungsregel ({count, number})"
       },
       "noneZone": "keine",
       "select": "{name} auswählen",
@@ -14626,7 +14802,8 @@
         "refused": "Ein Knoten mit eingeschalteter eigener Firewall lässt die Weboberfläche (8006) und SSH (22) nicht herein, daher blieb die Cluster-Firewall ausgeschaltet. Erlauben Sie sie in der Firewall dieses Knotens oder schalten Sie diese aus, und versuchen Sie es erneut.",
         "refusedTraffic": "Bleibt aus: Die Knoten-Firewalls würden den Verkehr zwischen den Knoten unterbrechen."
       },
-      "fixAllow": "Diese Adresse erlauben"
+      "fixAllow": "Diese Adresse erlauben",
+      "fixRules": "Zuweisungsregeln öffnen"
     },
     "observation": {
       "sampling": "Proxmox protokolliert standardmäßig höchstens eine Zeile pro Sekunde und Kette, daher können stark ausgelastete Flüsse zu niedrig gezählt werden.",
@@ -14903,7 +15080,9 @@
         "newIncoming": "Neuer eingehender Fluss",
         "newOutgoing": "Neuer ausgehender Fluss",
         "egressBlock": "Ausgang sperren",
-        "egressReopen": "Ausgang wieder öffnen"
+        "egressReopen": "Ausgang wieder öffnen",
+        "excludeMember": "Von Regeln ausschließen",
+        "keepInRules": "Unter den Regeln behalten"
       },
       "edgePanel": {
         "detailsTitle": "Flussdetails",
@@ -14915,6 +15094,7 @@
       },
       "partial": "Teilweise: Nur die ersten {count, number} ausstehenden Flüsse werden gezeichnet.",
       "hiddenClusters": "{count, plural, one {Die Gäste von # Cluster außerhalb Ihres Bereichs werden nicht angezeigt.} other {Die Gäste von # Clustern außerhalb Ihres Bereichs werden nicht angezeigt.}}",
+      "hiddenGroupFlows": "{count, plural, one {# Gruppenfluss nicht dargestellt} other {# Gruppenflüsse nicht dargestellt}}",
       "filters": {
         "title": "Flüsse:"
       },
@@ -15286,6 +15466,9 @@
         "notify_paused": "Engine pausiert",
         "notify_unprotected": "Ungeschützte Gäste",
         "notify_blocked": "Blockierte Flüsse",
+        "notify_zone_entered": "Automatischer Eintritt in eine blockierende Zone",
+        "notify_zone_left": "Zone ohne Klick verlassen",
+        "notify_group_joined": "Eintritt in eine Gruppe, die Zugriff öffnet",
         "ip_filter": "IP-Filter für Zonenmitglieder"
       },
       "hints": {
@@ -15892,6 +16075,192 @@
         "unzoned": "{count, plural, one {# Gast außerhalb jeder Zone teilt das Netz einer durchgesetzten Zone: er wird nicht gefiltert.} other {# Gäste außerhalb jeder Zone teilen das Netz einer durchgesetzten Zone: sie werden nicht gefiltert.}}",
         "seeDrifts": "Abweichungen ansehen"
       }
+    },
+    "rules": {
+      "title": "Zuweisungsregeln",
+      "add": "Regel hinzufügen",
+      "empty": "Noch keine Zuweisungsregel.",
+      "count": "{count, plural, one {# Gast} other {# Gäste}}",
+      "countHint": "Gäste, die diese Regel in ihre Zone legt, Stand der letzten Anwendung",
+      "countUnknown": "Die Gäste werden gezählt, sobald der Orchestrator das Inventar gelesen hat",
+      "ruleLabel": "Regel {position}",
+      "moveUp": "Regel nach oben",
+      "moveDown": "Regel nach unten",
+      "edit": "Regel bearbeiten",
+      "delete": "Regel löschen",
+      "showDetails": "Details von Regel {position} anzeigen",
+      "hideDetails": "Details von Regel {position} ausblenden",
+      "detailZone": "Zone",
+      "detailPosition": "Position",
+      "detailComment": "Kommentar",
+      "detailCriteria": "Kriterien",
+      "noComment": "Kein Kommentar",
+      "deletedZone": "Gelöschte Zone",
+      "moveFailed": "Die Regel konnte nicht verschoben werden.",
+      "deleteDialog": {
+        "title": "Regel {position} löschen?",
+        "body": "Die Gäste, die sie in der Zone platziert, fallen bei der nächsten Anwendung auf ihr Zonen-Tag oder auf keine Zone zurück.",
+        "confirm": "Löschen"
+      },
+      "dialog": {
+        "titleNew": "Neue Zuweisungsregel",
+        "titleEdit": "Zuweisungsregel bearbeiten",
+        "zone": "Zone",
+        "criteria": "Kriterien",
+        "comment": "Kommentar",
+        "commentPlaceholder": "Optional",
+        "save": "Speichern",
+        "close": "Schließen",
+        "noZones": "Legen Sie zuerst eine Zone an."
+      },
+      "preview": {
+        "loading": "Vorschau wird berechnet...",
+        "result": "{matches, plural, one {# Gast passt} other {# Gäste passen}}, {moves, plural, one {# wechselt die Zone} other {# wechseln die Zone}}",
+        "deferred": "{count, plural, one {# Gast kann noch nicht beurteilt werden (Adresse oder OS unbekannt)} other {# Gäste können noch nicht beurteilt werden (Adresse oder OS unbekannt)}}",
+        "selfUnknown": "Die eigenen Adressen von ProxCenter sind unbekannt: Prüfen Sie, dass keine Regel auf die ProxCenter-VM zutrifft",
+        "notComputed": "Die Vorschau ist verfügbar, sobald der Orchestrator das Inventar gelesen hat.",
+        "failed": "Die Vorschau konnte nicht berechnet werden.",
+        "incomplete": "Vervollständigen Sie die Kriterien, um die Vorschau zu sehen.",
+        "warning": "{count, number} Gäste gelangen in die Zone {zone}, die blockierend ist: Ihr Datenverkehr wird ab der nächsten Anwendung gefiltert.",
+        "partial": "{answered} von {total} Clustern haben geantwortet, die Zahlen sind unvollständig",
+        "from": "aus {zone}",
+        "fromNone": "bisher ohne Zone",
+        "to": "nach {zone}",
+        "toNone": "in keine Zone",
+        "leaving": "{count, plural, one {# Gast verlässt die Zone} other {# Gäste verlassen die Zone}}",
+        "none": "Kein Gast entspricht diesen Kriterien."
+      },
+      "editor": {
+        "addCriterion": "Kriterium hinzufügen",
+        "removeCriterion": "Kriterium {n} entfernen",
+        "field": "Feld von Kriterium {n}",
+        "op": "Operator von Kriterium {n}",
+        "value": "Wert von Kriterium {n}",
+        "valuePlaceholder": "Wert"
+      },
+      "field": {
+        "name": "Name",
+        "tag": "Tag",
+        "pool": "Pool",
+        "node": "Knoten",
+        "type": "Typ",
+        "os": "OS"
+      },
+      "op": {
+        "equals": "ist gleich",
+        "starts_with": "beginnt mit",
+        "contains": "enthält",
+        "regex": "entspricht (Regex)"
+      },
+      "osFamily": {
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "Andere"
+      },
+      "typeValue": {
+        "qemu": "Virtuelle Maschine",
+        "lxc": "Container"
+      },
+      "summary": {
+        "criterion": "{field} {op} {value}",
+        "and": "und",
+        "field": {
+          "name": "Name",
+          "tag": "Tag",
+          "pool": "Pool",
+          "node": "Knoten",
+          "type": "Typ",
+          "os": "OS"
+        },
+        "op": {
+          "equals": "=",
+          "starts_with": "beginnt mit",
+          "contains": "enthält",
+          "regex": "entspricht"
+        }
+      },
+      "errors": {
+        "valueRequired": "Geben Sie einen Wert ein.",
+        "valueTooLong": "Höchstens 128 Zeichen.",
+        "regexInvalid": "Dieser reguläre Ausdruck ist ungültig.",
+        "tagPrefix": "Ein Tag, das mit {prefix} beginnt, ist für die Zonen reserviert.",
+        "tooMany": "Höchstens 8 Kriterien.",
+        "none": "Fügen Sie mindestens ein Kriterium hinzu."
+      },
+      "noMatch": "Keine Regel entspricht der Suche."
+    },
+    "groups": {
+      "title": "Gruppen",
+      "add": "Gruppe hinzufügen",
+      "empty": "Noch keine Gruppe.",
+      "count": "{count, plural, one {# Mitglied} other {# Mitglieder}}",
+      "countHint": "Gäste der Gruppe in einer aktiven Zone, Stand der letzten Anwendung",
+      "countUnknown": "Die Mitglieder werden gezählt, sobald der Orchestrator das Inventar gelesen hat",
+      "rowLabel": "Gruppe {name}",
+      "edit": "Gruppe bearbeiten",
+      "delete": "Gruppe löschen",
+      "showDetails": "Details der Gruppe {name} anzeigen",
+      "hideDetails": "Details der Gruppe {name} ausblenden",
+      "detailName": "Gruppenname",
+      "detailLabel": "Bezeichnung",
+      "detailRules": "Regeln",
+      "detailGuests": "Gäste",
+      "noLabel": "Keine Bezeichnung",
+      "noRules": "Keine Regel",
+      "noGuests": "Kein Gast ausgewählt",
+      "or": "oder",
+      "guestsCount": "{count, plural, one {# Gast ausgewählt} other {# Gäste ausgewählt}}",
+      "deleteDialog": {
+        "title": "Gruppe {name} löschen?",
+        "body": "Die Gruppe verschwindet bei der nächsten Anwendung aus Proxmox. Ein Flow, der sie nennt, muss zuerst entfernt werden.",
+        "confirm": "Löschen",
+        "inUse": "Diese Gruppe wird von {count, plural, one {# Flow} other {# Flows}} verwendet. Entfernen Sie zuerst den Flow."
+      },
+      "dialog": {
+        "titleNew": "Neue Gruppe",
+        "titleEdit": "Gruppe bearbeiten",
+        "name": "Gruppenname",
+        "nameTip": "1 bis 14 Zeichen: ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern oder Bindestriche. Er lässt sich danach nicht mehr ändern.",
+        "nameInvalid": "Kleinbuchstaben, Ziffern und Bindestriche, mit einem Buchstaben beginnend, höchstens 14 Zeichen.",
+        "nameTaken": "Eine Gruppe trägt diesen Namen bereits.",
+        "label": "Bezeichnung",
+        "labelPlaceholder": "Freiwillig",
+        "color": "Farbe",
+        "rule": "Regel {n}",
+        "ruleTip": "Ein Gast gehört zur Gruppe, wenn er mindestens einer Regel entspricht. Alle Kriterien einer Regel müssen zutreffen.",
+        "removeRule": "Regel {n} entfernen",
+        "addRule": "Regel hinzufügen",
+        "rules": "Regeln",
+        "guests": "Gäste",
+        "guestsTip": "Von Hand hinzugefügte Gäste, unabhängig von den Regeln.",
+        "guestsPlaceholder": "Gäste auswählen",
+        "guestsLoading": "Gäste werden geladen...",
+        "guestsFailed": "Die Gäste konnten nicht gelesen werden.",
+        "guestsNone": "Kein Gast",
+        "guestsMore": "+{count} weitere",
+        "needOne": "Fügen Sie mindestens eine Regel oder einen Gast hinzu.",
+        "tooManyRules": "Höchstens {max} Regeln.",
+        "tooManyGuests": "Höchstens {max} ausgewählte Gäste.",
+        "save": "Speichern",
+        "close": "Schließen"
+      },
+      "preview": {
+        "incomplete": "Vervollständigen Sie die Regeln, um die Vorschau zu sehen.",
+        "loading": "Vorschau wird berechnet...",
+        "failed": "Die Vorschau konnte nicht berechnet werden.",
+        "notComputed": "Die Vorschau ist verfügbar, sobald der Orchestrator das Inventar gelesen hat.",
+        "members": "{count, plural, one {# Mitglied} other {# Mitglieder}}",
+        "noMembers": "Noch kein Gast ist Mitglied.",
+        "outside": "{count, plural, one {# Gast passt, außerhalb jeder aktiven Zone} other {# Gäste passen, außerhalb jeder aktiven Zone}}",
+        "noOutside": "Alle passenden Gäste befinden sich in einer aktiven Zone.",
+        "outsideHint": "Diese Gäste treten der Gruppe bei, sobald sie in einer Zone mit Beobachtung oder Blockierung platziert sind.",
+        "more": "{count, plural, one {# weiterer Gast} other {# weitere Gäste}}",
+        "unknown": "{count, plural, one {# Gast passt, sein Cluster ist noch nicht gelesen} other {# Gäste passen, ihr Cluster ist noch nicht gelesen}}",
+        "partial": "{answered} von {total} Clustern haben geantwortet, die Zahlen sind unvollständig"
+      },
+      "flowsCount": "{count, plural, one {# Fluss} other {# Flüsse}}",
+      "showFlows": "Flüsse von {name} anzeigen",
+      "noMatch": "Keine Gruppe entspricht der Suche."
     }
   },
   "bulkPower": {

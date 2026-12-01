@@ -18,6 +18,12 @@ vi.mock("../pve-tasks", () => ({
   getNodeSshEndpointForMigration: vi.fn(async () => ({ host: "10.0.0.7", port: 2201, source: "override" })),
 }))
 vi.mock("@/lib/db/prisma", () => ({ prisma: {} }))
+// The Proxmox HTTP proxy of the cluster (ui#1486): none unless a test sets one.
+const proxyRead = vi.fn(async (): Promise<{ url: string; display: string } | null> => null)
+vi.mock("../node-download-proxy", async (importActual) => ({
+  ...(await importActual<typeof import("../node-download-proxy")>()),
+  readNodeDownloadProxy: (...a: unknown[]) => proxyRead(...(a as [])),
+}))
 
 
 const ALL_PRESENT = [
@@ -29,6 +35,8 @@ const ALL_PRESENT = [
 
 beforeEach(() => {
   mockSSH.mockReset()
+  proxyRead.mockReset()
+  proxyRead.mockResolvedValue(null)
 })
 
 describe("buildOpenVddkInstallScript: runtime steps", () => {
@@ -175,6 +183,13 @@ describe("buildOpenVddkInstallScript (roadmap#177)", () => {
     expect(script).toContain(`for f in '/root/${OPENVDDK_KIT.file}' '/var/tmp/${OPENVDDK_KIT.file}'; do`)
     expect(script.indexOf('cp "$KIT_SRC" "$STAGE/kit.tar.gz"')).toBeLessThan(script.indexOf("curl -fsSL"))
     expect(script).toContain(`copy ${OPENVDDK_KIT.file} to /root/ on the node`)
+    expect(script).toContain("declare its proxy in Datacenter > Options > HTTP proxy")
+  })
+
+  it("downloads through the Proxmox HTTP proxy when the cluster declares one, for this script only (ui#1486)", () => {
+    const proxied = buildOpenVddkInstallScript({ proxy: { url: "http://u:p@10.42.0.239:3128", display: "http://10.42.0.239:3128" } })
+    expect(proxied).toBe(`export http_proxy=http://u:p@10.42.0.239:3128 https_proxy=http://u:p@10.42.0.239:3128; ${s()}`)
+    expect(buildOpenVddkInstallScript({ proxy: null })).toBe(s())
   })
 
   it("checks the pinned kit SHA-256 before extracting, whatever its source, then the kit's own SHA256SUMS", () => {
@@ -253,6 +268,17 @@ describe("provisionWarmNode", () => {
     mockSSH.mockResolvedValueOnce({ success: true, output: "" }).mockResolvedValueOnce({ success: true, output: ALL_PRESENT })
     await provisionWarmNode("conn", "pve1", "/usr/lib/openvddk/")
     expect(mockSSH.mock.calls[0][2]).toContain("/usr/lib/openvddk")
+  })
+
+  it("reads the cluster's proxy and says in the error which way the downloads went (ui#1486)", async () => {
+    proxyRead.mockResolvedValue({ url: "http://u:secret@10.42.0.239:3128", display: "http://10.42.0.239:3128" })
+    mockSSH.mockResolvedValueOnce({ success: false, error: "proxcenter: Could not download OpenVDDK." })
+    const err = await provisionWarmNode("conn", "pve1").catch((e: Error) => e)
+    expect(proxyRead).toHaveBeenCalledWith("conn")
+    expect(String(mockSSH.mock.calls[0][2]).startsWith("bash -c 'export http_proxy=http://u:secret@10.42.0.239:3128 https_proxy=http://u:secret@10.42.0.239:3128; set -eo pipefail\n")).toBe(true)
+    expect((err as Error).message).toBe(
+      "Warm-migration node provisioning failed on pve1 (10.0.0.7:2201): Could not download OpenVDDK. (downloads went through the Proxmox HTTP proxy http://10.42.0.239:3128)",
+    )
   })
 
   it("throws the script's own reason when it fails, not the apt noise", async () => {

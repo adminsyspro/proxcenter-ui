@@ -20,7 +20,7 @@ import type { DRSStatus } from '@/lib/orchestrator/client'
 
 import type { DashboardCluster, WidgetComponentProps } from '../types'
 import { mapTimeRange } from './timeRangeUtils'
-import { getGaugeColor, getScoreColor } from './widgetFormat'
+import { getGaugeColor } from './widgetFormat'
 import { CpuRamTooltip } from './WidgetParts'
 import FloatingTooltip from './FloatingTooltip'
 
@@ -74,7 +74,7 @@ return () => clearTimeout(t) }, [])
 
   return (
     <Box sx={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
-      <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
+      <svg aria-hidden="true" width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={c.surfaceSubtle} strokeWidth={strokeWidth} />
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={color} strokeWidth={strokeWidth}
           strokeDasharray={circumference} strokeDashoffset={offset} strokeLinecap="round"
@@ -107,7 +107,7 @@ return () => clearTimeout(t) }, [])
 
   return (
     <Box sx={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
-      <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
+      <svg aria-hidden="true" width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={c.surfaceSubtle} strokeWidth={strokeWidth} />
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={color} strokeWidth={strokeWidth}
           strokeDasharray={circumference} strokeDashoffset={offset} strokeLinecap="round"

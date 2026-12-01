@@ -75,7 +75,7 @@ export interface LogCollectionSettings {
 }
 
 export interface LogCollectionProblem {
-  code: 'ssh_unreachable' | 'host_key_unconfirmed' | 'sudo_missing' | 'systemd_unknown' | 'receiver_unreachable' | string
+  code: 'ssh_unreachable' | 'host_key_unconfirmed' | 'sudo_missing' | 'systemd_unknown' | 'receiver_unreachable' | (string & {})
   detail?: string
 }
 

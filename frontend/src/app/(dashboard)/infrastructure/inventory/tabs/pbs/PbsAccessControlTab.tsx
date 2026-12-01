@@ -55,7 +55,7 @@ type PbsRole = {
 
 type PbsAcl = {
   ugid?: string
-  ugid_type?: 'user' | 'group' | 'token' | string
+  ugid_type?: 'user' | 'group' | 'token' | (string & {})
   roleid?: string
   path?: string
   propagate?: boolean | number | string

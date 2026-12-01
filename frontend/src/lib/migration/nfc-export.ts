@@ -298,7 +298,7 @@ async function downloadDiskViaNfc(d: DiskDownload): Promise<void> {
     `header = ${cookieEsc}`,
     `output = ${curlConfigQuoted(localPath)}`,
     `url = ${curlConfigQuoted(device.url)}`,
-    `write-out = "http_code=%{http_code}\\nresponse_code=%{response_code}\\nsize_download=%{size_download}\\ntime_total=%{time_total}\\ncontent_type=%{content_type}\\nnum_connects=%{num_connects}\\nspeed_download=%{speed_download}\\n"`,
+    String.raw`write-out = "http_code=%{http_code}\nresponse_code=%{response_code}\nsize_download=%{size_download}\ntime_total=%{time_total}\ncontent_type=%{content_type}\nnum_connects=%{num_connects}\nspeed_download=%{speed_download}\n"`,
     "silent",
     "show-error",
     "fail",

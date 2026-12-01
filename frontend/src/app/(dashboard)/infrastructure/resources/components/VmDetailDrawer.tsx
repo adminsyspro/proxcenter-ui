@@ -10,7 +10,6 @@ import {
   IconButton,
   Stack,
   Typography,
-  useTheme,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
@@ -34,7 +33,6 @@ const TIMEFRAME_OPTIONS: { label: string; value: RrdTimeframe }[] = [
 ]
 
 export default function VmDetailDrawer({ vm, onClose }: Props) {
-  const theme = useTheme()
   const t = useTranslations()
   const [tf, setTf] = useState<RrdTimeframe>('hour')
   const [series, setSeries] = useState<SeriesPoint[]>([])

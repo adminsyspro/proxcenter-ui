@@ -88,7 +88,7 @@ async function handlePut(req: Request, ctx: Ctx) {
 
   const view = await withVdcLock(vdc.id, async () => {
     const saved = await replaceVdcGpuEntries(vdc.id, parsed.entries)
-    return quotaView(vdc, async () => saved)
+    return quotaView(vdc, () => Promise.resolve(saved))
   })
   return NextResponse.json({ data: view })
 }

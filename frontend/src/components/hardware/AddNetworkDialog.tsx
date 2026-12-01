@@ -138,7 +138,7 @@ export function AddNetworkDialog({ open, onClose, onSave, connId, node, vmid, vm
     const usedIndexes = existingNets
       .filter(n => n.startsWith('net'))
       .map(n => {
-        const match = n.match(/net(\d+)/)
+        const match = /net(\d+)/.exec(n)
 
 
 return match ? Number.parseInt(match[1]) : -1

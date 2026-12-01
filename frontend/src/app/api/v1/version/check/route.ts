@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 
-import { APP_VERSION, GIT_SHA, GITHUB_REPO } from '@/config/version'
+import { APP_VERSION, GITHUB_REPO } from '@/config/version'
 import { isOfflineMode } from '@/lib/offline'
 
 export const dynamic = 'force-dynamic'

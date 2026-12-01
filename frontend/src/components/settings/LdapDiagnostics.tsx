@@ -34,8 +34,8 @@ const KNOWN_CHECKS = new Set([
   'connect', 'bind', 'base_dn', 'user_filter', 'user_lookup', 'user_password', 'group_membership', 'role_mapping',
 ])
 
-/** What the connection test verified, and what it did not. */
-export function LdapTestChecks({ checks }: { checks: LdapTestCheck[] }) {
+/** What the connection test verified, and what it did not; nothing without checks (older orchestrator, network error). */
+export function LdapTestChecks({ checks }: { checks?: LdapTestCheck[] }) {
   const t = useTranslations()
   if (!checks?.length) return null
   const notChecked = checks.some(c => c.status === 'not_checked')

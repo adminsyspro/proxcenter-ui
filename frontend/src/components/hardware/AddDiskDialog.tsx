@@ -206,7 +206,7 @@ export function AddDiskDialog({ open, onClose, onSave, connId, node, vmid, exist
     const usedIndexes = existingDisks
       .filter(d => d.startsWith(prefix))
       .map(d => {
-        const match = d.slice(prefix.length).match(/^(\d+)$/)
+        const match = /^(\d+)$/.exec(d.slice(prefix.length))
 
 
 return match ? Number.parseInt(match[1]) : -1

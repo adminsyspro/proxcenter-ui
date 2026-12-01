@@ -7,6 +7,7 @@ import type { RuleFields } from '@/lib/firewall/publishOps'
 import type { MicrosegEvent, MicrosegSnapshot, ZoneState } from '@/lib/microseg/types'
 import { serviceLabel, serviceTitle } from '@/lib/network/serviceNames'
 
+import type { MembershipView } from '../microseg/zoneModel'
 import { ZONE_GROUP_PREFIX, groupMembers } from './shared/groupMembership'
 
 export type ScopeFilter = 'all' | 'cluster' | 'hosts' | 'vms'
@@ -24,6 +25,9 @@ export const showsCluster = (f: ScopeFilter) => f === 'all' || f === 'cluster'
 export const showsHosts = (f: ScopeFilter) => f === 'all' || f === 'hosts'
 export const showsGuests = (f: ScopeFilter) => f === 'all' || f === 'vms'
 
+/** Where the orchestrator placed the guests of a connection (see `groupMembers`). */
+type Placement = { membership: MembershipView | null | undefined; connectionId: string }
+
 /** A micro-segmentation zone group, read-only here: the engine writes it. */
 export type ZoneSection = {
   group: string
@@ -34,13 +38,13 @@ export type ZoneSection = {
   rules: SecurityGroup['rules']
 }
 
-export function zoneSections(groups: SecurityGroup[], deployed: MicrosegSnapshot | null, guests: VMFirewallInfo[]): ZoneSection[] {
+export function zoneSections(groups: SecurityGroup[], deployed: MicrosegSnapshot | null, guests: VMFirewallInfo[], placement?: Placement | null): ZoneSection[] {
   return groups
     .filter(g => g.group.startsWith(ZONE_GROUP_PREFIX))
     .map(g => {
       const zone = g.group.slice(ZONE_GROUP_PREFIX.length)
       const state = deployed?.zones.find(z => z.name === zone)?.state ?? null
-      const members = groupMembers(g.group, guests, deployed)
+      const members = groupMembers(g.group, guests, deployed, null, null, placement)
       return { group: g.group, zone, state, members: members.known ? members.members.length : null, rules: g.rules ?? [] }
     })
     .sort((a, b) => a.zone.localeCompare(b.zone))

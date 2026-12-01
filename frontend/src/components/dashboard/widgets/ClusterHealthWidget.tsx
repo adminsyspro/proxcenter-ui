@@ -31,7 +31,7 @@ return () => clearTimeout(t) }, [])
 
   return (
     <Box sx={{ position: 'relative', width: size, height: size }}>
-      <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
+      <svg aria-hidden="true" width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
         <circle
           cx={size / 2} cy={size / 2} r={radius}
           fill="none" stroke={trackColor} strokeWidth={strokeWidth}

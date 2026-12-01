@@ -124,7 +124,7 @@ async function cleanVmwareSource(job: { sourceVmId: string; logs: unknown }, con
 
   const session = await soapLogin(conn.baseUrl.replace(/\/$/, ""), username, password, conn.insecureTLS)
   try {
-    const removed = await sweepWarmSnapshots(session, job.sourceVmId, async msg => { lines.push({ msg, level: "warn" }) })
+    const removed = await sweepWarmSnapshots(session, job.sourceVmId, msg => { lines.push({ msg, level: "warn" }); return Promise.resolve() })
     if (removed === 0) lines.push({ msg: "No warm snapshot left on the source VM after the restart", level: "info" })
     // One probe, no wait: false means vSphere still flags a pending merge.
     if (!(await soapWaitForConsolidation(session, job.sourceVmId, 0, 0))) {
@@ -255,7 +255,7 @@ export async function cleanupOrphanedWarmSource(jobId: string, deps: WarmOrphanC
       if (!nodeIp) throw new Error(unreachable || `${job.targetNode} could not be reached`)
       await sweepOrphanReaders({
         connectionId: job.targetConnectionId, nodeIp, nodeName: job.targetNode, currentJobId: "",
-        log: async (msg, level) => { lines.push({ msg, level: level ?? "info" }) },
+        log: (msg, level) => { lines.push({ msg, level: level ?? "info" }); return Promise.resolve() },
         prisma,
       })
     } catch (e: any) {

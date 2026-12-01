@@ -49,9 +49,9 @@ export interface ParsedIpconfig0 {
 export function parseIpconfig0(cfg: string): ParsedIpconfig0 {
   const s = String(cfg ?? '')
   const useDhcp = /(?:^|,)\s*ip=dhcp\b/i.test(s)
-  const manualIpCidr = s.match(/(?:^|,)\s*ip=([0-9.]+\/\d+)/)?.[1] ?? ''
-  const manualGateway = s.match(/(?:^|,)\s*gw=([0-9.]+)/)?.[1] ?? ''
-  const host = s.match(/(?:^|,)\s*ip=([0-9.]+)(?:\/\d+)?/)?.[1] ?? ''
+  const manualIpCidr = /(?:^|,)\s*ip=([0-9.]+\/\d+)/.exec(s)?.[1] ?? ''
+  const manualGateway = /(?:^|,)\s*gw=([0-9.]+)/.exec(s)?.[1] ?? ''
+  const host = /(?:^|,)\s*ip=([0-9.]+)(?:\/\d+)?/.exec(s)?.[1] ?? ''
   return { useDhcp, manualIpCidr, manualGateway, host }
 }
 
@@ -62,7 +62,7 @@ export function buildDeployIpconfig0(input: DeployIpconfigInput): string {
   // prefix/gateway. The DHCP toggle is not offered here, so it is ignored.
   if (subnet) {
     if (!ipOverride) return ''
-    const prefix = subnet.cidr.match(/\/(\d+)$/)?.[1] ?? '24'
+    const prefix = /\/(\d+)$/.exec(subnet.cidr)?.[1] ?? '24'
     return `ip=${ipOverride}/${prefix},gw=${subnet.gateway}`
   }
 

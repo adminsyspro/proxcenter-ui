@@ -539,7 +539,7 @@ export async function countVnetAttachments(conn: any, pveName: string): Promise<
         const config = await pveFetch<any>(conn, `/nodes/${encodeURIComponent(res.node)}/${res.type}/${res.vmid}/config`)
         for (const key of Object.keys(config)) {
           if (!/^net\d+$/.test(key)) continue
-          const m = String(config[key] || '').match(/bridge=([^,]+)/)
+          const m = /bridge=([^,]+)/.exec(String(config[key] || ''))
           if (m && m[1] === pveName) count++
         }
       } catch {

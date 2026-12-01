@@ -312,7 +312,7 @@ export function UploadDialog({ open, onClose, onOpen, connId, node, storage, con
   initialContentType?: string
   onUploaded: () => void
 }) {
-  const { addTask, updateTask, registerOnRestore, unregisterOnRestore, registerOnCancel, unregisterOnCancel } = useProxCenterTasks()
+  const { addTask, updateTask, registerOnRestore, registerOnCancel, unregisterOnCancel } = useProxCenterTasks()
   const [mode, setMode] = useState<'file' | 'url'>('file')
   // The node fetches the URL itself: a vDC tenant may not have it download
   // anything (the route refuses it), only the provider and msp tenants may.
@@ -516,10 +516,6 @@ export function UploadDialog({ open, onClose, onOpen, connId, node, storage, con
     onClose()
   }
 
-  const handleRestore = () => {
-    setMinimized(false)
-    onOpen()
-  }
 
   if (uploadableTypes.length === 0) return null
 

@@ -114,7 +114,7 @@ function groupKeys(group: string): string[] {
   const trimmed = String(group).trim()
   if (!trimmed) return []
   const keys = [trimmed.toLowerCase().replace(/\s*,\s*/g, ",")]
-  const cn = trimmed.match(/^CN=([^,]+)/i)
+  const cn = /^CN=([^,]+)/i.exec(trimmed)
   if (cn) keys.push(cn[1].trim().toLowerCase())
   return keys
 }

@@ -34,12 +34,12 @@ type PbsDisk = {
   model?: string
   serial?: string
   size?: number
-  used?: 'filesystem' | 'partitions' | 'zfs' | 'lvm' | 'unused' | string
+  used?: 'filesystem' | 'partitions' | 'zfs' | 'lvm' | 'unused' | (string & {})
   health?: string
   wearout?: number | string
   vendor?: string
   rpm?: number
-  type?: 'hdd' | 'ssd' | 'nvme' | string
+  type?: 'hdd' | 'ssd' | 'nvme' | (string & {})
 }
 
 type PbsDirectory = {

@@ -97,7 +97,7 @@ export function buildOrphanReaderKillCmd(orphans: ReaderProcess[]): string | nul
   const files = jobs.map(j => `/tmp/proxcenter-${j}-*`).join(" ")
   return [
     // chk PID SOCK: the process is nbdkit and serves exactly SOCK.
-    `chk() { c=$(tr '\\0' ' ' 2>/dev/null < /proc/$1/cmdline) || return 1; case "$c" in "nbdkit "*" -U $2 "*) return 0;; esac; return 1; }`,
+    String.raw`chk() { c=$(tr '\0' ' ' 2>/dev/null < /proc/$1/cmdline) || return 1; case "$c" in "nbdkit "*" -U $2 "*) return 0;; esac; return 1; }`,
     ...targets.map(o => `chk ${o.pid} '${o.sock}' && kill ${o.pid} 2>/dev/null`),
     `sleep 1`,
     ...targets.map(o => `chk ${o.pid} '${o.sock}' && kill -9 ${o.pid} 2>/dev/null`),

@@ -14383,7 +14383,18 @@
       "applyingInline": "적용 중: {list}",
       "applyingNoCount": "변경 사항을 적용하는 중",
       "clusterAdded": "클러스터 {name} 추가 예정",
-      "clustersAdded": "{count, plural, other {클러스터 #개 추가 예정}}"
+      "clustersAdded": "{count, plural, other {클러스터 #개 추가 예정}}",
+      "rules": {
+        "added": "{count, plural, other {할당 규칙 #개 추가}}",
+        "changed": "{count, plural, other {할당 규칙 #개 변경}}",
+        "removed": "{count, plural, other {할당 규칙 #개 삭제}}",
+        "moved": "{count, plural, other {할당 규칙 #개 이동}}"
+      },
+      "groups": {
+        "added": "{count, plural, other {그룹 #개 추가}}",
+        "changed": "{count, plural, other {그룹 #개 변경}}",
+        "removed": "{count, plural, other {그룹 #개 삭제}}"
+      }
     },
     "firstRun": {
       "title": "마이크로 세분화 설정",
@@ -14522,7 +14533,13 @@
             "enforce": "정책의 플로우만 영역 밖으로 나갑니다"
           }
         },
-        "gatewayTip": "게이트웨이 {ip}"
+        "gatewayTip": "게이트웨이 {ip}",
+        "memberByRule": "규칙",
+        "memberByRuleN": "규칙 {position}",
+        "memberByRuleHint": "할당 규칙에 의해 이 영역에 배치되었습니다.",
+        "memberExcluded": "규칙에서 제외됨",
+        "memberExcludedHint": "대기 중: 다음 적용 시 게스트가 할당 규칙에서 제외됩니다.",
+        "excludeMember": "규칙에서 제외"
       },
       "flow": {
         "learned": "학습됨",
@@ -14614,6 +14631,10 @@
         "dstKind": "목적지 유형",
         "kindZone": "영역",
         "kindCidr": "CIDR",
+        "kindGroup": "그룹",
+        "srcGroup": "출발지 그룹",
+        "dstGroup": "목적지 그룹",
+        "noGroups": "아직 그룹이 없습니다: 그룹 섹션에서 만드세요",
         "srcZone": "출발지 영역",
         "dstZone": "목적지 영역",
         "srcCidr": "출발지 CIDR",
@@ -14638,6 +14659,7 @@
         "cidrInvalid": "잘못된 CIDR입니다. 예: 10.0.0.0/24",
         "cidrHostBits": "잘못된 CIDR: 호스트 비트가 설정되어 있습니다. {masked}을(를) 사용하세요",
         "cidrBoth": "플로우는 양쪽 모두 CIDR일 수 없습니다.",
+        "groupInvalid": "이 그룹은 더 이상 없습니다. 다른 그룹을 선택하세요",
         "protoInvalid": "잘못된 프로토콜",
         "portInvalid": "잘못된 포트입니다. 80, 80,443 또는 8000:8100 (1~65535)을 사용하세요.",
         "portNotAllowed": "이 프로토콜에서는 포트를 사용할 수 없습니다.",
@@ -14649,6 +14671,7 @@
         "exceptionTitle": "이 예외를 삭제할까요?",
         "zoneBody": "영역이 초안에서 제거됩니다. 적용하기 전에는 Proxmox에서 아무것도 바뀌지 않습니다.",
         "zoneBodyExceptions": "영역과 해당 예외 {count}개가 초안에서 제거됩니다. 적용하기 전에는 Proxmox에서 아무것도 바뀌지 않습니다.",
+        "zoneBodyRules": "해당 할당 규칙 {count, plural, other {#개}}도 함께 제거됩니다.",
         "flowBody": "플로우가 초안에서 제거됩니다. 적용하기 전에는 Proxmox에서 아무것도 바뀌지 않습니다.",
         "exceptionBody": "예외가 초안에서 제거됩니다. 적용하기 전에는 Proxmox에서 아무것도 바뀌지 않습니다.",
         "confirm": "삭제"
@@ -14716,7 +14739,13 @@
         "partialSome": "일부 클러스터에만 저장되었습니다. 나머지는 저장되지 않았습니다: {error}",
         "willRemove": "제거 예정",
         "willRemoveHint": "선택 해제됨: 다음 적용 시 이 영역에서 제외됩니다. 유지하려면 다시 선택하세요.",
-        "confirmChanges": "저장: 할당 {add, number}개, 제거 {remove, number}개"
+        "confirmChanges": "저장: 할당 {add, number}개, 제거 {remove, number}개",
+        "byRule": "규칙",
+        "byRuleHint": "할당 규칙에 의해 이 영역에 배치되었습니다. 선택을 해제하면 게스트가 규칙에서 제외됩니다.",
+        "pendingExclusion": "규칙에서 제외됨",
+        "exclusionHint": "대기 중: 다음 적용 시 게스트가 규칙에서 제외됩니다. 규칙을 유지하려면 다시 선택하세요.",
+        "willExclude": "규칙에서 제외 예정",
+        "willExcludeHint": "선택 해제됨: 다음 적용 시 할당 규칙에서 제외됩니다. 유지하려면 다시 선택하세요."
       },
       "preflightButton": "사전 점검",
       "state": {
@@ -14751,9 +14780,9 @@
         "stateColumn": "상태",
         "actions": "작업",
         "outside": "영역 외부",
+        "groups": "그룹",
         "addFlowInto": "{zone}(으)로 새 플로우",
         "addFlowShort": "플로우",
-        "filter": "영역 또는 서비스로 필터",
         "noMatch": "필터와 일치하는 플로우가 없습니다.",
         "groupCount": "{count, plural, other {플로우 #개}}",
         "state": {
@@ -14842,7 +14871,19 @@
       "guestsUnread": "{clusters}의 게스트를 읽을 수 없습니다. 목록에 표시되지 않습니다.",
       "guestsUnreadSome": "일부 클러스터의 게스트를 읽을 수 없습니다. 목록에 표시되지 않습니다.",
       "guestsUncounted": "{clusters}의 게스트를 읽을 수 없습니다: 집계에 포함되지 않습니다.",
-      "guestsUncountedSome": "일부 클러스터의 게스트를 읽을 수 없습니다: 집계에 포함되지 않습니다."
+      "guestsUncountedSome": "일부 클러스터의 게스트를 읽을 수 없습니다: 집계에 포함되지 않습니다.",
+      "sections": {
+        "label": "정책 섹션",
+        "zones": "영역",
+        "rules": "할당 규칙",
+        "groups": "그룹",
+        "flows": "플로우",
+        "changed": "아직 적용되지 않은 변경 사항",
+        "search": "검색",
+        "searchLabel": "영역, 규칙, 그룹 및 플로우 검색",
+        "clearSearch": "검색 지우기"
+      },
+      "zonesNoMatch": "검색과 일치하는 영역이 없습니다."
     },
     "plan": {
       "title": "마이크로 세분화 계획",
@@ -14922,7 +14963,8 @@
       },
       "firewallOffBlock": "적용할 수 없습니다: {names}의 클러스터 방화벽이 꺼져 있습니다.",
       "firewallOffRefused": "아무것도 적용되지 않았습니다: {names}의 클러스터 방화벽이 꺼져 있어 해당 클러스터에서는 아무것도 필터링되지 않습니다. Proxmox에서 방화벽을 켠 뒤 다시 계획하세요.",
-      "firewallOffRefusedAny": "아무것도 적용되지 않았습니다: 정책에 속한 한 클러스터의 방화벽이 꺼져 있어 해당 클러스터에서는 아무것도 필터링되지 않습니다. Proxmox에서 방화벽을 켠 뒤 다시 계획하세요."
+      "firewallOffRefusedAny": "아무것도 적용되지 않았습니다: 정책에 속한 한 클러스터의 방화벽이 꺼져 있어 해당 클러스터에서는 아무것도 필터링되지 않습니다. Proxmox에서 방화벽을 켠 뒤 다시 계획하세요.",
+      "deferred": "{count, plural, other {게스트 #개가 OS 유형 또는 주소를 기다리고 있으며 다음 실행에서 배치됩니다: {names}}}"
     },
     "drifts": {
       "asOf": "마지막 전체 실행 기준, {time}",
@@ -15080,6 +15122,10 @@
         "unzoned_same_network": {
           "title": "필터링되는 네트워크에 있는 영역 밖 게스트",
           "detail": "{name}은(는) 어떤 영역에도 속하지 않으며 {zones}와(과) {networks}을(를) 공유합니다: 필터링되지 않습니다."
+        },
+        "self_rule_skipped": {
+          "title": "ProxCenter VM이 할당 규칙과 일치합니다",
+          "detail": "{name}은(는) ProxCenter 자체의 VM이며 할당 규칙과 일치합니다: 영역에 배치되지 않습니다."
         }
       },
       "chip": {
@@ -15108,7 +15154,8 @@
         "ipfilter_no_address": "필터링할 주소 없음",
         "ipfilter_address_held": "주소 보류됨",
         "ipfilter_manual": "수동 목록",
-        "unzoned_same_network": "필터링되지 않는 이웃"
+        "unzoned_same_network": "필터링되지 않는 이웃",
+        "self_rule_skipped": "ProxCenter 자체 VM"
       },
       "zoneFilter": "영역 {name}만",
       "zoneFilterClear": "모든 영역 표시",
@@ -15138,7 +15185,8 @@
         "ipfilter_no_address": "주소가 없어 필터링되지 않는 멤버 ({count, number})",
         "ipfilter_address_held": "IP 필터가 보류한 주소 ({count, number})",
         "ipfilter_manual": "수동으로 작성된 IP 필터 목록 ({count, number})",
-        "unzoned_same_network": "차단 중인 영역의 네트워크에 있는 영역 밖 게스트 ({count, number})"
+        "unzoned_same_network": "차단 중인 영역의 네트워크에 있는 영역 밖 게스트 ({count, number})",
+        "self_rule_skipped": "할당 규칙과 일치하는 ProxCenter VM ({count, number})"
       },
       "noneZone": "없음",
       "select": "{name} 선택",
@@ -15170,7 +15218,8 @@
         "refused": "자체 방화벽이 켜진 노드가 웹 UI(8006)와 SSH(22)를 허용하지 않아 클러스터 방화벽을 꺼진 채로 두었습니다. 해당 노드의 방화벽에서 허용하거나 방화벽을 끈 다음 다시 시도하세요.",
         "refusedTraffic": "꺼진 상태 유지: 노드 방화벽이 노드 간 트래픽을 차단합니다."
       },
-      "fixAllow": "이 주소 허용"
+      "fixAllow": "이 주소 허용",
+      "fixRules": "할당 규칙 열기"
     },
     "observation": {
       "sampling": "Proxmox는 기본적으로 체인당 초당 최대 한 줄만 기록하므로 트래픽이 많은 흐름은 적게 집계될 수 있습니다.",
@@ -15447,7 +15496,9 @@
         "newIncoming": "새 수신 플로우",
         "newOutgoing": "새 송신 플로우",
         "egressBlock": "아웃바운드 차단",
-        "egressReopen": "아웃바운드 다시 열기"
+        "egressReopen": "아웃바운드 다시 열기",
+        "excludeMember": "규칙에서 제외",
+        "keepInRules": "규칙 유지"
       },
       "edgePanel": {
         "detailsTitle": "플로우 상세",
@@ -15459,6 +15510,7 @@
       },
       "partial": "일부만 표시: 대기 중인 처음 {count, number}개 플로우만 그려집니다.",
       "hiddenClusters": "{count, plural, other {권한 범위 밖 클러스터 #개의 게스트는 표시되지 않습니다.}}",
+      "hiddenGroupFlows": "{count, plural, other {그룹 플로우 #개가 표시되지 않습니다}}",
       "filters": {
         "title": "흐름:"
       },
@@ -16436,6 +16488,192 @@
         "unzoned": "{count, plural, other {어떤 영역에도 속하지 않은 게스트 #개가 차단 중인 영역의 네트워크를 공유합니다: 필터링되지 않습니다.}}",
         "seeDrifts": "편차 보기"
       }
+    },
+    "rules": {
+      "title": "할당 규칙",
+      "add": "규칙 추가",
+      "empty": "아직 할당 규칙이 없습니다.",
+      "count": "{count, plural, other {게스트 #개}}",
+      "countHint": "이 규칙이 해당 영역에 배치하는 게스트 (마지막 적용 기준)",
+      "countUnknown": "오케스트레이터가 인벤토리를 읽으면 게스트 수가 계산됩니다",
+      "ruleLabel": "규칙 {position}",
+      "moveUp": "규칙 위로 이동",
+      "moveDown": "규칙 아래로 이동",
+      "edit": "규칙 편집",
+      "delete": "규칙 삭제",
+      "showDetails": "규칙 {position} 세부 정보 표시",
+      "hideDetails": "규칙 {position} 세부 정보 숨기기",
+      "detailZone": "영역",
+      "detailPosition": "순서",
+      "detailComment": "설명",
+      "detailCriteria": "조건",
+      "noComment": "설명 없음",
+      "deletedZone": "삭제된 영역",
+      "moveFailed": "규칙을 이동할 수 없습니다.",
+      "deleteDialog": {
+        "title": "규칙 {position}을(를) 삭제하시겠습니까?",
+        "body": "이 규칙이 영역에 배치하던 게스트는 다음 적용 시 영역 태그로 돌아가거나 영역 없음 상태가 됩니다.",
+        "confirm": "삭제"
+      },
+      "dialog": {
+        "titleNew": "새 할당 규칙",
+        "titleEdit": "할당 규칙 편집",
+        "zone": "영역",
+        "criteria": "조건",
+        "comment": "설명",
+        "commentPlaceholder": "선택 사항",
+        "save": "저장",
+        "close": "닫기",
+        "noZones": "먼저 영역을 만드세요."
+      },
+      "preview": {
+        "loading": "미리보기를 계산하는 중...",
+        "result": "{matches, plural, other {게스트 #개 일치}}, {moves, plural, other {#개 영역 변경}}",
+        "deferred": "{count, plural, other {게스트 #개는 아직 판단할 수 없습니다 (주소 또는 OS를 알 수 없음)}}",
+        "selfUnknown": "ProxCenter 자체 주소를 알 수 없습니다: ProxCenter VM과 일치하는 규칙이 없는지 확인하세요",
+        "notComputed": "오케스트레이터가 인벤토리를 읽으면 미리보기를 사용할 수 있습니다.",
+        "failed": "미리보기를 계산할 수 없습니다.",
+        "incomplete": "미리보기를 보려면 조건을 완성하세요.",
+        "warning": "게스트 {count, number}개가 차단 중인 영역 {zone}에 들어갑니다. 다음 적용부터 해당 트래픽이 필터링됩니다.",
+        "partial": "클러스터 {total}개 중 {answered}개만 응답하여 집계가 일부만 반영되었습니다",
+        "from": "{zone}에서",
+        "fromNone": "이전 영역 없음",
+        "to": "{zone}(으)로",
+        "toNone": "영역 없음으로",
+        "leaving": "{count, plural, other {게스트 #개가 영역을 떠남}}",
+        "none": "이 조건과 일치하는 게스트가 없습니다."
+      },
+      "editor": {
+        "addCriterion": "조건 추가",
+        "removeCriterion": "조건 {n} 제거",
+        "field": "조건 {n}의 필드",
+        "op": "조건 {n}의 연산자",
+        "value": "조건 {n}의 값",
+        "valuePlaceholder": "값"
+      },
+      "field": {
+        "name": "이름",
+        "tag": "태그",
+        "pool": "풀",
+        "node": "노드",
+        "type": "유형",
+        "os": "OS"
+      },
+      "op": {
+        "equals": "같음",
+        "starts_with": "다음으로 시작",
+        "contains": "포함",
+        "regex": "일치 (정규식)"
+      },
+      "osFamily": {
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "기타"
+      },
+      "typeValue": {
+        "qemu": "가상 머신",
+        "lxc": "컨테이너"
+      },
+      "summary": {
+        "criterion": "{field} {op} {value}",
+        "and": "그리고",
+        "field": {
+          "name": "이름",
+          "tag": "태그",
+          "pool": "풀",
+          "node": "노드",
+          "type": "유형",
+          "os": "OS"
+        },
+        "op": {
+          "equals": "=",
+          "starts_with": "다음으로 시작",
+          "contains": "포함",
+          "regex": "일치"
+        }
+      },
+      "errors": {
+        "valueRequired": "값을 입력하세요.",
+        "valueTooLong": "최대 128자입니다.",
+        "regexInvalid": "이 정규식은 올바르지 않습니다.",
+        "tagPrefix": "{prefix}(으)로 시작하는 태그는 영역용으로 예약되어 있습니다.",
+        "tooMany": "조건은 최대 8개입니다.",
+        "none": "조건을 하나 이상 추가하세요."
+      },
+      "noMatch": "검색과 일치하는 규칙이 없습니다."
+    },
+    "groups": {
+      "title": "그룹",
+      "add": "그룹 추가",
+      "empty": "아직 그룹이 없습니다.",
+      "count": "{count, plural, other {구성원 #명}}",
+      "countHint": "활성 영역에 배치된 그룹의 게스트 (마지막 적용 기준)",
+      "countUnknown": "오케스트레이터가 인벤토리를 읽은 뒤에 구성원이 집계됩니다",
+      "rowLabel": "그룹 {name}",
+      "edit": "그룹 편집",
+      "delete": "그룹 삭제",
+      "showDetails": "그룹 {name} 상세 보기",
+      "hideDetails": "그룹 {name} 상세 숨기기",
+      "detailName": "이름",
+      "detailLabel": "레이블",
+      "detailRules": "규칙",
+      "detailGuests": "게스트",
+      "noLabel": "레이블 없음",
+      "noRules": "규칙 없음",
+      "noGuests": "선택한 게스트 없음",
+      "or": "또는",
+      "guestsCount": "{count, plural, other {선택한 게스트 #개}}",
+      "deleteDialog": {
+        "title": "그룹 {name}을(를) 삭제하시겠습니까?",
+        "body": "그룹은 다음 적용 때 Proxmox에서 사라집니다. 그룹을 지정한 플로우를 먼저 제거해야 합니다.",
+        "confirm": "삭제",
+        "inUse": "이 그룹은 {count, plural, other {플로우 #개}}에서 사용 중입니다. 먼저 플로우를 제거하세요."
+      },
+      "dialog": {
+        "titleNew": "새 그룹",
+        "titleEdit": "그룹 편집",
+        "name": "이름",
+        "nameTip": "1~14자: 소문자로 시작하고 소문자, 숫자, 하이픈을 사용할 수 있습니다. 이후에는 변경할 수 없습니다.",
+        "nameInvalid": "소문자, 숫자, 하이픈만 사용하며 문자로 시작해야 하고 최대 14자입니다.",
+        "nameTaken": "이미 이 이름의 그룹이 있습니다.",
+        "label": "레이블",
+        "labelPlaceholder": "선택 사항",
+        "color": "색상",
+        "rule": "규칙 {n}",
+        "ruleTip": "게스트가 규칙 하나 이상에 일치하면 그룹에 속합니다. 한 규칙의 조건은 모두 일치해야 합니다.",
+        "removeRule": "규칙 {n} 제거",
+        "addRule": "규칙 추가",
+        "rules": "규칙",
+        "guests": "게스트",
+        "guestsTip": "규칙과 관계없이 수동으로 추가한 게스트입니다.",
+        "guestsPlaceholder": "게스트 선택",
+        "guestsLoading": "게스트를 불러오는 중...",
+        "guestsFailed": "게스트를 읽을 수 없습니다.",
+        "guestsNone": "게스트 없음",
+        "guestsMore": "+{count}개 더",
+        "needOne": "규칙이나 게스트를 하나 이상 추가하세요.",
+        "tooManyRules": "규칙은 최대 {max}개입니다.",
+        "tooManyGuests": "선택한 게스트는 최대 {max}개입니다.",
+        "save": "저장",
+        "close": "닫기"
+      },
+      "preview": {
+        "incomplete": "미리 보려면 규칙을 완성하세요.",
+        "loading": "미리보기 계산 중...",
+        "failed": "미리보기를 계산할 수 없습니다.",
+        "notComputed": "오케스트레이터가 인벤토리를 읽은 뒤에 미리보기를 사용할 수 있습니다.",
+        "members": "{count, plural, other {구성원 #명}}",
+        "noMembers": "아직 구성원인 게스트가 없습니다.",
+        "outside": "{count, plural, other {일치하는 게스트 #개, 활성 영역 밖}}",
+        "noOutside": "일치하는 모든 게스트가 활성 영역에 있습니다.",
+        "outsideHint": "이 게스트들은 관찰 또는 차단 중인 영역에 배치되면 그룹에 합류합니다.",
+        "more": "{count, plural, other {게스트 #개 더}}",
+        "unknown": "{count, plural, other {일치하는 게스트 #개, 해당 클러스터를 아직 읽지 못함}}",
+        "partial": "클러스터 {total}개 중 {answered}개만 응답하여 집계가 일부만 반영되었습니다"
+      },
+      "flowsCount": "{count, plural, other {플로우 #개}}",
+      "showFlows": "{name}의 플로우 보기",
+      "noMatch": "검색과 일치하는 그룹이 없습니다."
     }
   },
   "bulkPower": {

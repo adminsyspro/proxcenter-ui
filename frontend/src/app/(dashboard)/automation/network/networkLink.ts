@@ -1,4 +1,4 @@
-import { isMicrosegSubTab, type MicrosegSubTab } from './components/microseg/microsegTabTypes'
+import { isMicrosegSubTab, isPolicySection, type MicrosegSubTab, type PolicySection } from './components/microseg/microsegTabTypes'
 
 /** The tabs of /automation/network as a link names them (`?tab=`), in the order of the page. */
 export const NETWORK_TABS = ['dashboard', 'microseg', 'firewalling', 'logging', 'groups', 'ipsets', 'aliases'] as const
@@ -6,12 +6,14 @@ export const NETWORK_TABS = ['dashboard', 'microseg', 'firewalling', 'logging', 
 export const TAB = Object.fromEntries(NETWORK_TABS.map((name, i) => [name, i])) as Record<(typeof NETWORK_TABS)[number], number>
 export const MICROSEG_TAB_INDEX = TAB.microseg
 
-/** What a link to the page asks: `?tab=`, `?connection=`, `?sub=` (Micro-segmentation) and `?vm=`. */
+/** What a link to the page asks: `?tab=`, `?connection=`, `?sub=` and `?section=` (Micro-segmentation) and `?vm=`. */
 export type NetworkLink = {
   /** Index of the tab, null when the link names none (or an unknown one). */
   tab: number | null
   /** The Micro-segmentation sub-tab to open on. */
   sub: MicrosegSubTab | null
+  /** The section of the Policy sub-tab to open on (`?section=`, with `sub=policy` only). */
+  section: PolicySection | null
   connection: string | null
   /** A VMID: the Micro-segmentation Overview targeted on that guest. */
   vm: number | null
@@ -27,14 +29,16 @@ export function parseNetworkLink(params: Pick<URLSearchParams, 'get'> | null): N
   const rawVm = text(params, 'vm')
   const vm = rawVm && /^\d+$/.test(rawVm) ? Number(rawVm) : null
   const connection = text(params, 'connection')
-  if (vm !== null) return { tab: MICROSEG_TAB_INDEX, sub: 'overview', connection, vm }
+  if (vm !== null) return { tab: MICROSEG_TAB_INDEX, sub: 'overview', section: null, connection, vm }
 
   // The Network flows tab is gone: its volumes are in the Dashboard, where an old link or bookmark lands.
   const asked = text(params, 'tab')
   const index = NETWORK_TABS.indexOf((asked === 'flows' ? 'dashboard' : asked) as (typeof NETWORK_TABS)[number])
   const tab = index >= 0 ? index : null
-  const sub = text(params, 'sub')
-  return { tab, sub: tab === MICROSEG_TAB_INDEX && isMicrosegSubTab(sub) ? sub : null, connection, vm: null }
+  const raw = text(params, 'sub')
+  const sub = tab === MICROSEG_TAB_INDEX && isMicrosegSubTab(raw) ? raw : null
+  const section = text(params, 'section')
+  return { tab, sub, section: sub === 'policy' && isPolicySection(section) ? section : null, connection, vm: null }
 }
 
 const CONNECTION_KEY = 'network.connection'

@@ -81,7 +81,7 @@ export function guestsByCluster(
   const out: Record<string, PostureGuest[]> = {}
   for (const id of scope.readIds) {
     const own = listed ? listed.filter(g => g.connectionId === id) : null
-    const guests = postureGuests(coverage[id]?.guests, own)
+    const guests = postureGuests(coverage[id]?.guests, own, id)
     out[id] = scope.shared ? guests.map(g => ({ ...g, key: clusterGuestKey(id, g.key) })) : guests
   }
   return out

@@ -54,7 +54,7 @@ describe('read-only user', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Review and apply' })).toBeTruthy())
 
     for (const name of WRITE_BUTTONS) {
-      const button = within(name.includes('zone') && name !== 'New zone' ? zoneRow : document.body).getAllByRole('button', { name })[0] as HTMLButtonElement
+      const button = within(name.includes('zone') && name !== 'New zone' ? zoneRow : document.body).getAllByRole('button', { name, hidden: true })[0] as HTMLButtonElement
       expect(button.disabled, name).toBe(true)
     }
     expect(screen.getAllByLabelText(READ_ONLY).length).toBeGreaterThanOrEqual(WRITE_BUTTONS.length)
@@ -107,7 +107,7 @@ describe('user with node.manage', () => {
     const zoneRow = await screen.findByRole('listitem', { name: 'web' })
     await waitFor(() => expect(screen.getByRole('button', { name: 'Review and apply' })).toBeTruthy())
     for (const name of WRITE_BUTTONS) {
-      const button = within(name.includes('zone') && name !== 'New zone' ? zoneRow : document.body).getAllByRole('button', { name })[0] as HTMLButtonElement
+      const button = within(name.includes('zone') && name !== 'New zone' ? zoneRow : document.body).getAllByRole('button', { name, hidden: true })[0] as HTMLButtonElement
       expect(button.disabled, name).toBe(false)
     }
     expect(screen.queryByLabelText(READ_ONLY)).toBeNull()

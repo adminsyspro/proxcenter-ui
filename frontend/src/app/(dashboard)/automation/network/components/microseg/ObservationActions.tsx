@@ -14,6 +14,7 @@ import { AggregateHint, ObservedKindGlyph, outboundZoneAcceptTip, usePrefixChoic
 import { MicrosegActionsSlot, WriteTip, useMicrosegClusterWrite, useMicrosegWrite } from './microsegAccess'
 import type { TrackedRun } from './microsegTabTypes'
 import { useGroupGuests } from './useGroupGuests'
+import { useMembership } from './useMembership'
 import { useZoneEdits } from './useZoneEdits'
 import { zoneMembers, type ZoneMember } from './zoneModel'
 
@@ -126,6 +127,7 @@ export type FlowException = { zoneId: string; draft: ExceptionDraft; members: Zo
 export function useFlowExceptions(connectionId: string, policy: MicrosegPolicy, clusterName?: (id: string) => string): (suggestion: MicrosegSuggestion) => FlowException | null {
   const { clusters, guestIds } = useExceptionScope(policy, connectionId, clusterName)
   const { guests } = useGroupGuests(guestIds)
+  const membership = useMembership(guestIds)
   const shared = !!clusters
 
   return useMemo(() => {
@@ -136,7 +138,7 @@ export function useFlowExceptions(connectionId: string, policy: MicrosegPolicy, 
       if (!zone) return null
       let members = membersByZone.get(zoneId)
       if (!members) {
-        members = zoneMembers(zone, policy.policy.tag_prefix, guests, policy.pending_members, policy.zones)
+        members = zoneMembers(zone, policy.policy.tag_prefix, guests, policy.pending_members, policy.zones, membership)
         membersByZone.set(zoneId, members)
       }
       return members
@@ -153,7 +155,7 @@ export function useFlowExceptions(connectionId: string, policy: MicrosegPolicy, 
 
       return { zoneId: suggestion.dst_zone_id, draft: cluster ? { ...draft, connectionId: cluster } : draft, members }
     }
-  }, [policy, guests, shared, connectionId])
+  }, [policy, guests, membership, shared, connectionId])
 }
 
 type FlowExceptionDialogProps = {
@@ -178,11 +180,12 @@ export function FlowExceptionDialog({ connectionId, policy, reloadPolicy, startR
   const edits = useZoneEdits({ connectionId, policy, reloadPolicy, startRun, clusterName })
   const { clusters, guestIds } = useExceptionScope(policy, connectionId, clusterName)
   const { guests } = useGroupGuests(guestIds)
+  const membership = useMembership(guestIds)
   // Every member of the zone: the dialog keeps those of the cluster it shows.
   const members = useMemo(() => {
     const zone = policy.zones.find(z => z.id === exception.zoneId)
-    return clusters && zone ? zoneMembers(zone, policy.policy.tag_prefix, guests, policy.pending_members, policy.zones) : exception.members
-  }, [clusters, policy, guests, exception])
+    return clusters && zone ? zoneMembers(zone, policy.policy.tag_prefix, guests, policy.pending_members, policy.zones, membership) : exception.members
+  }, [clusters, policy, guests, membership, exception])
   const save = async (draft: ExceptionDraft) => {
     await edits.saveException(exception.zoneId, draft)
     onSaved()

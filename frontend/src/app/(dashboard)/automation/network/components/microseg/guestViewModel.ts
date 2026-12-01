@@ -7,7 +7,7 @@ import { gatewayZones } from './gatewayNames'
 import type { Point } from './edgeGeometry'
 import {
   BOX_SHAPE, EXTERNAL_ID, NODE_H, NODE_W, OUTSIDE_ID, UNZONED_ID, addAllowedPairs, addPair, addressBook, bareIp, byGuestPair, cellCenters,
-  comparePairs, exceptionLinks, groupOf, isSharedMap, memberBook, outsideEgressOf, placeBoundary, placeGroup, placePairs, zoneNodeId,
+  comparePairs, exceptionLinks, groupOf, isSharedMap, memberBook, outsideEgressOf, placeBoundary, placeGroup, placePairs, zoneFlowsOf, zoneNodeId,
   type AddressBooks, type Cell, type ExceptionLink, type Group, type IpNodeData, type MapEdgeKind, type MapInput, type MapMember, type Pair,
   type Placement, type ZoneGraph, type ZoneNodeData,
 } from './zoneGraph'
@@ -288,11 +288,13 @@ export function buildZoneInside(input: GuestViewInput): ZoneGraph {
   return buildAround(input, true)
 }
 
-function buildAround({ zones, flows, suggestions, members = null, unzoned = null, unapplied = null, exceptions = null, clusters = null, networks = null, centre, externalAddresses = true, gauges = false }: GuestViewInput, inside: boolean): ZoneGraph {
+function buildAround(input: GuestViewInput, inside: boolean): ZoneGraph {
+  const { zones, suggestions, members = null, unzoned = null, unapplied = null, exceptions = null, clusters = null, networks = null, centre, externalAddresses = true, gauges = false } = input
+  const { flows, hiddenGroupFlows } = zoneFlowsOf(input)
   const sorted = [...zones].sort((a, b) => byText(a.name, b.name) || byText(a.id, b.id))
   const known = new Map(sorted.map(z => [z.id, z]))
   const zone = known.get(centre)
-  if (!zone) return { nodes: [], edges: [] }
+  if (!zone) return { nodes: [], edges: [], hiddenGroupFlows }
   const touches = (src: string, dst: string) => src === centre || dst === centre
   const links = exceptionLinks(exceptions, known, members, unzoned, isSharedMap({ clusters })).filter(l => touches(l.srcZone, l.exception.zone_id))
   const around: Around = {
@@ -357,5 +359,5 @@ function buildAround({ zones, flows, suggestions, members = null, unzoned = null
     else placeBoundary(out, cell.id, c, outsideEgress)
   }
 
-  return { nodes: out.nodes, edges: placePairs(ordered, out.endShapes, out.obstacles, unapplied, gauges) }
+  return { nodes: out.nodes, edges: placePairs(ordered, out.endShapes, out.obstacles, unapplied, gauges), hiddenGroupFlows }
 }

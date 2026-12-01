@@ -15,6 +15,7 @@ import { draftException, exceptionDraft, exceptionsOfZone, exceptionStatus, ofCl
 import { EXCEPTION_STATUS_COLOR } from './ExceptionLine'
 import ExceptionsTableDialog from './ExceptionsTableDialog'
 import { useGroupGuests } from './useGroupGuests'
+import { useMembership } from './useMembership'
 import { missingGatewayFlows, zoneStateChanges, type ExceptionCreated } from './useZoneEdits'
 import type { ZoneGate } from './zoneGate'
 import {
@@ -52,7 +53,7 @@ const HELPER_SX = { ...ONE_LINE_SX, mx: 0 } as const
 const TOGGLE_LABEL_SX = { m: 0, minWidth: 0, '& .MuiFormControlLabel-label': ONE_LINE_SX } as const
 const CAPTION_SX = { display: 'block', mt: 1 } as const
 
-function ColorPicker({ value, onChange, label }: { value: string; onChange: (color: string) => void; label: string }) {
+export function ColorPicker({ value, onChange, label }: { value: string; onChange: (color: string) => void; label: string }) {
   const colors: string[] = [...ZONE_COLORS]
   // A zone created elsewhere may carry a color outside the palette: keep it selectable.
   if (value && !colors.some(c => c.toLowerCase() === value.toLowerCase())) colors.push(value)
@@ -352,9 +353,10 @@ export default function ZoneDialog({ zone, connectionId, readyAfterHours, onSave
   const { guests, status, errors: guestErrors } = useGroupGuests(policy ? scope.guestIds : [])
   // A cluster whose guests could not be read: no status is said rather than a false one.
   const guestsStatus = status === 'ready' && Object.keys(guestErrors).length > 0 ? 'error' : status
+  const membership = useMembership(policy ? scope.guestIds : [])
   const members = useMemo(
-    () => (zone && policy ? zoneMembers(zone, policy.policy.tag_prefix, guests, policy.pending_members, policy.zones) : []),
-    [zone, policy, guests],
+    () => (zone && policy ? zoneMembers(zone, policy.policy.tag_prefix, guests, policy.pending_members, policy.zones, membership) : []),
+    [zone, policy, guests, membership],
   )
   const [loaded] = useState(() => (zone && policy ? exceptionsOfZone(zone.id, policy.exceptions).map(exceptionDraft) : []))
   // The stored exceptions the dialog has listed: the ones it opened with, and the ones a save of its own created

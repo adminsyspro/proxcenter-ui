@@ -1083,6 +1083,7 @@ describe('DashboardTab: a policy shared by several clusters', () => {
     expect(microsegUrls().filter(u => !u.includes('/events?') && !u.includes('/traffic?') && !u.includes('/volume?'))).toEqual([
       '/api/v1/firewall/microseg/conn-1/policy',
       '/api/v1/firewall/microseg/conn-1/suggestions?status=pending&limit=200',
+      '/api/v1/firewall/microseg/conn-1/membership',
     ])
     expect(fetchedUrls().some(u => u.startsWith('/api/v1/vms?'))).toBe(false)
     expect(screen.queryByTestId('conversation-peer-cluster')).toBeNull()
@@ -1102,6 +1103,7 @@ describe('DashboardTab: a policy shared by several clusters', () => {
     // The volume route answers sFlow's totals and history (no top talkers read: sFlow measures nothing here).
     expect(shown).toEqual([
       '/api/v1/firewall/coverage/conn-1',
+      '/api/v1/firewall/microseg/conn-1/membership',
       '/api/v1/firewall/microseg/conn-1/policy',
       '/api/v1/firewall/microseg/conn-1/suggestions?status=pending&limit=200',
       '/api/v1/firewall/microseg/conn-1/traffic',

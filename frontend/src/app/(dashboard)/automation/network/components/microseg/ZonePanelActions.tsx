@@ -27,7 +27,7 @@ import { ZoneStateMenu } from './ZoneRow'
 import { LIST_ROW_SX } from './PanelSection'
 import ZoneStateDialog from './ZoneStateDialog'
 import type { ZoneFormValues } from './zoneForm'
-import type { ZoneMember } from './zoneModel'
+import { EXCLUDE_FROM_RULES, placedByRule, type ZoneMember } from './zoneModel'
 
 /**
  * A compact write control: an icon with its tooltip, disabled (with the reason) without the right: the policy write of
@@ -173,7 +173,7 @@ export function ZoneHeaderActions({ zone, edits, onAssign, onDeleted, spread = f
       <MicrosegConfirmDialog
         open={open?.kind === 'delete'}
         title={tp('delete.zoneTitle', { name: zone.name })}
-        body={zoneDeleteBody(tp, zone.id, edits.policy.exceptions)}
+        body={zoneDeleteBody(tp, zone.id, edits.policy.exceptions, edits.policy.assignments)}
         confirmLabel={tp('delete.confirm')}
         color='error'
         busy={removal.busy}
@@ -194,6 +194,13 @@ export function MemberAction({ member, zoneId, edits }: { member: ZoneMember; zo
   const allowed = useMicrosegClusterWrite().canWriteOn(member.connectionId)
   if (member.change?.kind === 'removal') {
     return <WriteIcon label={t('keepMember')} icon='ri-arrow-go-back-line' disabled={edits.memberBusy} allowed={allowed} onClick={() => edits.keepMember(member.ref, member.connectionId)} />
+  }
+  if (member.change?.kind === 'exclusion') {
+    return <WriteIcon label={t('keepInRules')} icon='ri-arrow-go-back-line' disabled={edits.memberBusy} allowed={allowed} onClick={() => edits.keepMember(member.ref, member.connectionId)} />
+  }
+  // A guest an assignment rule placed has no tag to remove: the way out of the zone is to leave the rules.
+  if (placedByRule(member)) {
+    return <WriteIcon label={t('excludeMember')} icon='ri-forbid-2-line' disabled={edits.memberBusy} allowed={allowed} onClick={() => edits.changeMember(member.ref, EXCLUDE_FROM_RULES, member.connectionId)} />
   }
   return <WriteIcon label={t('removeMember')} icon='ri-close-line' disabled={edits.memberBusy} allowed={allowed} onClick={() => edits.changeMember(member.ref, '', member.connectionId)} />
 }
@@ -289,7 +296,7 @@ export function useFlowEditor(edits: ZoneEdits): FlowEditor {
 
   const dialogs = (
     <>
-      {editing && <FlowDialog flow={editing.flow} zones={edits.zones} initial={editing.initial} clusterIds={clusterIds} onSave={save} onClose={() => setEditing(null)} />}
+      {editing && <FlowDialog flow={editing.flow} zones={edits.zones} selections={edits.policy.selections} initial={editing.initial} clusterIds={clusterIds} onSave={save} onClose={() => setEditing(null)} />}
       <MicrosegConfirmDialog
         open={deleting !== null}
         title={tp('delete.flowTitle')}

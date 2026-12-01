@@ -14383,7 +14383,18 @@
       "applyingInline": "aplicación en curso: {list}",
       "applyingNoCount": "Aplicando los cambios",
       "clusterAdded": "se añadirá el clúster {name}",
-      "clustersAdded": "{count, plural, one {se añadirá # clúster} other {se añadirán # clústeres}}"
+      "clustersAdded": "{count, plural, one {se añadirá # clúster} other {se añadirán # clústeres}}",
+      "rules": {
+        "added": "{count, plural, one {# regla de asignación añadida} other {# reglas de asignación añadidas}}",
+        "changed": "{count, plural, one {# regla de asignación modificada} other {# reglas de asignación modificadas}}",
+        "removed": "{count, plural, one {# regla de asignación eliminada} other {# reglas de asignación eliminadas}}",
+        "moved": "{count, plural, one {# regla de asignación movida} other {# reglas de asignación movidas}}"
+      },
+      "groups": {
+        "added": "{count, plural, one {# grupo añadido} other {# grupos añadidos}}",
+        "changed": "{count, plural, one {# grupo modificado} other {# grupos modificados}}",
+        "removed": "{count, plural, one {# grupo eliminado} other {# grupos eliminados}}"
+      }
     },
     "firstRun": {
       "title": "Configurar la microsegmentación",
@@ -14522,7 +14533,13 @@
             "enforce": "Solo los flujos de la política salen de la zona"
           }
         },
-        "gatewayTip": "Puerta de enlace {ip}"
+        "gatewayTip": "Puerta de enlace {ip}",
+        "memberByRule": "Por regla",
+        "memberByRuleN": "Por la regla {position}",
+        "memberByRuleHint": "Colocado en esta zona por una regla de asignación.",
+        "memberExcluded": "Excluido de las reglas",
+        "memberExcludedHint": "En cola: el invitado sale de las reglas de asignación en la próxima aplicación.",
+        "excludeMember": "Excluir de las reglas"
       },
       "flow": {
         "learned": "Aprendido",
@@ -14614,6 +14631,10 @@
         "dstKind": "Tipo de destino",
         "kindZone": "Zona",
         "kindCidr": "CIDR",
+        "kindGroup": "Grupo",
+        "srcGroup": "Grupo de origen",
+        "dstGroup": "Grupo de destino",
+        "noGroups": "Aún no hay ningún grupo: cree uno en la sección Grupos",
         "srcZone": "Zona de origen",
         "dstZone": "Zona de destino",
         "srcCidr": "CIDR de origen",
@@ -14638,6 +14659,7 @@
         "cidrInvalid": "CIDR no válido, por ejemplo 10.0.0.0/24",
         "cidrHostBits": "CIDR no válido: los bits de host están activos, use {masked}",
         "cidrBoth": "Un flujo no puede tener un CIDR en ambos lados.",
+        "groupInvalid": "Este grupo ya no existe, elija otro",
         "protoInvalid": "Protocolo no válido",
         "portInvalid": "Puerto no válido. Use 80, 80,443 u 8000:8100 (de 1 a 65535).",
         "portNotAllowed": "No se permite un puerto con este protocolo.",
@@ -14649,6 +14671,7 @@
         "exceptionTitle": "¿Eliminar esta excepción?",
         "zoneBody": "La zona se quita del borrador. Nada cambia en Proxmox hasta que aplique.",
         "zoneBodyExceptions": "La zona y {count, plural, one {su excepción} other {sus # excepciones}} se quitan del borrador. Nada cambia en Proxmox hasta que aplique.",
+        "zoneBodyRules": "{count, plural, one {Su regla de asignación se quita} other {Sus # reglas de asignación se quitan}} con ella.",
         "flowBody": "El flujo se quita del borrador. Nada cambia en Proxmox hasta que aplique.",
         "exceptionBody": "La excepción se quita del borrador. Nada cambia en Proxmox hasta que aplique.",
         "confirm": "Eliminar"
@@ -14716,7 +14739,13 @@
         "partialSome": "Guardado solo en una parte de los clústeres; los demás no se guardaron: {error}",
         "willRemove": "Se retirará",
         "willRemoveHint": "Desmarcado: se saca de esta zona en la próxima aplicación. Márquelo de nuevo para conservarlo.",
-        "confirmChanges": "Guardar: {add, number} por asignar, {remove, number} por retirar"
+        "confirmChanges": "Guardar: {add, number} por asignar, {remove, number} por retirar",
+        "byRule": "Por regla",
+        "byRuleHint": "Colocado en esta zona por una regla de asignación. Desmarcarlo lo excluye de las reglas.",
+        "pendingExclusion": "Excluido de las reglas",
+        "exclusionHint": "En cola: el invitado sale de las reglas en la próxima aplicación. Selecciónelo de nuevo para mantenerlo bajo las reglas.",
+        "willExclude": "Se excluirá de las reglas",
+        "willExcludeHint": "Desmarcado: excluido de las reglas de asignación en la próxima aplicación. Márquelo de nuevo para mantenerlo."
       },
       "preflightButton": "Comprobaciones previas",
       "state": {
@@ -14751,9 +14780,9 @@
         "stateColumn": "Estado",
         "actions": "Acciones",
         "outside": "Fuera de las zonas",
+        "groups": "Grupos",
         "addFlowInto": "Nuevo flujo hacia {zone}",
         "addFlowShort": "Flujo",
-        "filter": "Filtrar por zona o servicio",
         "noMatch": "Ningún flujo coincide con el filtro.",
         "groupCount": "{count, plural, one {# flujo} other {# flujos}}",
         "state": {
@@ -14842,7 +14871,19 @@
       "guestsUnread": "No se pudieron leer los invitados de {clusters}: no aparecen en la lista.",
       "guestsUnreadSome": "No se pudieron leer los invitados de algunos clústeres: no aparecen en la lista.",
       "guestsUncounted": "No se pudieron leer los invitados de {clusters}: no se cuentan.",
-      "guestsUncountedSome": "No se pudieron leer los invitados de algunos clústeres: no se cuentan."
+      "guestsUncountedSome": "No se pudieron leer los invitados de algunos clústeres: no se cuentan.",
+      "sections": {
+        "label": "Secciones de la política",
+        "zones": "Zonas",
+        "rules": "Reglas de asignación",
+        "groups": "Grupos",
+        "flows": "Flujos",
+        "changed": "Cambios aún no aplicados",
+        "search": "Buscar",
+        "searchLabel": "Buscar en zonas, reglas, grupos y flujos",
+        "clearSearch": "Borrar la búsqueda"
+      },
+      "zonesNoMatch": "Ninguna zona coincide con la búsqueda."
     },
     "plan": {
       "title": "Plan de microsegmentación",
@@ -14922,7 +14963,8 @@
       },
       "firewallOffBlock": "No se puede aplicar: el cortafuegos del clúster está desactivado en {names}.",
       "firewallOffRefused": "No se aplicó nada: el cortafuegos del clúster está desactivado en {names}, allí no se filtraría nada. Actívelo en Proxmox y vuelva a planificar.",
-      "firewallOffRefusedAny": "No se aplicó nada: el cortafuegos de un clúster de la política está desactivado, allí no se filtraría nada. Actívelo en Proxmox y vuelva a planificar."
+      "firewallOffRefusedAny": "No se aplicó nada: el cortafuegos de un clúster de la política está desactivado, allí no se filtraría nada. Actívelo en Proxmox y vuelva a planificar.",
+      "deferred": "{count, plural, one {# invitado espera su tipo de SO o sus direcciones y se colocará en la próxima pasada: {names}} other {# invitados esperan su tipo de SO o sus direcciones y se colocarán en la próxima pasada: {names}}}"
     },
     "drifts": {
       "asOf": "Al último ciclo completo, {time}",
@@ -15080,6 +15122,10 @@
         "unzoned_same_network": {
           "title": "Máquina fuera de toda zona en una red filtrada",
           "detail": "{name} no está en ninguna zona y comparte {networks} con {zones}: no está filtrada."
+        },
+        "self_rule_skipped": {
+          "title": "La máquina de ProxCenter coincide con una regla de asignación",
+          "detail": "{name} es la máquina de ProxCenter y coincide con una regla de asignación: no se coloca en ninguna zona."
         }
       },
       "chip": {
@@ -15108,7 +15154,8 @@
         "ipfilter_no_address": "Sin dirección que filtrar",
         "ipfilter_address_held": "Dirección retenida",
         "ipfilter_manual": "Lista a mano",
-        "unzoned_same_network": "Vecina sin filtrar"
+        "unzoned_same_network": "Vecina sin filtrar",
+        "self_rule_skipped": "Máquina de ProxCenter"
       },
       "zoneFilter": "Solo zona {name}",
       "zoneFilterClear": "Mostrar todas las zonas",
@@ -15138,7 +15185,8 @@
         "ipfilter_no_address": "Miembros no filtrados por falta de dirección ({count, number})",
         "ipfilter_address_held": "Direcciones retenidas por el filtro IP ({count, number})",
         "ipfilter_manual": "Listas del filtro IP hechas a mano ({count, number})",
-        "unzoned_same_network": "Máquinas fuera de toda zona en la red de una zona en bloqueo ({count, number})"
+        "unzoned_same_network": "Máquinas fuera de toda zona en la red de una zona en bloqueo ({count, number})",
+        "self_rule_skipped": "Máquina de ProxCenter que coincide con una regla de asignación ({count, number})"
       },
       "noneZone": "ninguna",
       "select": "Seleccionar {name}",
@@ -15170,7 +15218,8 @@
         "refused": "Un nodo con su propio cortafuegos activo no deja entrar la interfaz web (8006) ni SSH (22), por lo que el cortafuegos del clúster sigue apagado. Permítalos en el cortafuegos de ese nodo, o apáguelo, y vuelva a intentarlo.",
         "refusedTraffic": "Sigue apagado: los cortafuegos de los nodos cortarían el tráfico entre los nodos."
       },
-      "fixAllow": "Permitir esta dirección"
+      "fixAllow": "Permitir esta dirección",
+      "fixRules": "Abrir las reglas de asignación"
     },
     "observation": {
       "sampling": "Por defecto Proxmox registra como máximo una línea por segundo y por cadena, por lo que los flujos muy activos pueden contarse de menos.",
@@ -15447,7 +15496,9 @@
         "newIncoming": "Nuevo flujo entrante",
         "newOutgoing": "Nuevo flujo saliente",
         "egressBlock": "Bloquear la salida",
-        "egressReopen": "Reabrir la salida"
+        "egressReopen": "Reabrir la salida",
+        "excludeMember": "Excluir de las reglas",
+        "keepInRules": "Mantener bajo las reglas"
       },
       "edgePanel": {
         "detailsTitle": "Detalles del flujo",
@@ -15459,6 +15510,7 @@
       },
       "partial": "Parcial: solo se dibujan los primeros {count, number} flujos pendientes.",
       "hiddenClusters": "{count, plural, one {Los invitados de # clúster fuera de su ámbito no se muestran.} other {Los invitados de # clústeres fuera de su ámbito no se muestran.}}",
+      "hiddenGroupFlows": "{count, plural, one {# flujo de grupo no representado} other {# flujos de grupo no representados}}",
       "filters": {
         "title": "Flujos:"
       },
@@ -16436,6 +16488,192 @@
         "unzoned": "{count, plural, one {# máquina fuera de toda zona comparte la red de una zona en bloqueo: no está filtrada.} other {# máquinas fuera de toda zona comparten la red de una zona en bloqueo: no están filtradas.}}",
         "seeDrifts": "Ver las desviaciones"
       }
+    },
+    "rules": {
+      "title": "Reglas de asignación",
+      "add": "Añadir una regla",
+      "empty": "Aún no hay ninguna regla de asignación.",
+      "count": "{count, plural, one {# invitado} other {# invitados}}",
+      "countHint": "Invitados que esta regla coloca en su zona, según la última aplicación",
+      "countUnknown": "Los invitados se cuentan cuando el orquestador ha leído el inventario",
+      "ruleLabel": "Regla {position}",
+      "moveUp": "Subir la regla",
+      "moveDown": "Bajar la regla",
+      "edit": "Editar la regla",
+      "delete": "Eliminar la regla",
+      "showDetails": "Mostrar los detalles de la regla {position}",
+      "hideDetails": "Ocultar los detalles de la regla {position}",
+      "detailZone": "Zona",
+      "detailPosition": "Posición",
+      "detailComment": "Comentario",
+      "detailCriteria": "Criterios",
+      "noComment": "Sin comentario",
+      "deletedZone": "Zona eliminada",
+      "moveFailed": "No se pudo mover la regla.",
+      "deleteDialog": {
+        "title": "¿Eliminar la regla {position}?",
+        "body": "Los invitados que coloca en la zona vuelven a su etiqueta de zona, o a ninguna zona, en la próxima aplicación.",
+        "confirm": "Eliminar"
+      },
+      "dialog": {
+        "titleNew": "Nueva regla de asignación",
+        "titleEdit": "Editar la regla de asignación",
+        "zone": "Zona",
+        "criteria": "Criterios",
+        "comment": "Comentario",
+        "commentPlaceholder": "Opcional",
+        "save": "Guardar",
+        "close": "Cerrar",
+        "noZones": "Cree primero una zona."
+      },
+      "preview": {
+        "loading": "Calculando la vista previa...",
+        "result": "{matches, plural, one {# invitado coincide} other {# invitados coinciden}}, {moves, plural, one {# cambia de zona} other {# cambian de zona}}",
+        "deferred": "{count, plural, one {# invitado aún no se puede evaluar (dirección u OS desconocidos)} other {# invitados aún no se pueden evaluar (dirección u OS desconocidos)}}",
+        "selfUnknown": "Las direcciones propias de ProxCenter son desconocidas: compruebe que ninguna regla coincide con la VM de ProxCenter",
+        "notComputed": "La vista previa estará disponible cuando el orquestador haya leído el inventario.",
+        "failed": "No se pudo calcular la vista previa.",
+        "incomplete": "Complete los criterios para ver la vista previa.",
+        "warning": "{count, number} invitados entran en la zona {zone}, que está en bloqueo: su tráfico se filtra desde la próxima aplicación.",
+        "partial": "{answered} de {total} clústeres respondieron, las cifras son parciales",
+        "from": "desde {zone}",
+        "fromNone": "sin zona antes",
+        "to": "hacia {zone}",
+        "toNone": "a ninguna zona",
+        "leaving": "{count, plural, one {# invitado sale de la zona} other {# invitados salen de la zona}}",
+        "none": "Ningún invitado coincide con estos criterios."
+      },
+      "editor": {
+        "addCriterion": "Añadir un criterio",
+        "removeCriterion": "Quitar el criterio {n}",
+        "field": "Campo del criterio {n}",
+        "op": "Operador del criterio {n}",
+        "value": "Valor del criterio {n}",
+        "valuePlaceholder": "Valor"
+      },
+      "field": {
+        "name": "Nombre",
+        "tag": "Etiqueta",
+        "pool": "Pool",
+        "node": "Nodo",
+        "type": "Tipo",
+        "os": "SO"
+      },
+      "op": {
+        "equals": "es igual a",
+        "starts_with": "empieza por",
+        "contains": "contiene",
+        "regex": "coincide con (regex)"
+      },
+      "osFamily": {
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "Otro"
+      },
+      "typeValue": {
+        "qemu": "Máquina virtual",
+        "lxc": "Contenedor"
+      },
+      "summary": {
+        "criterion": "{field} {op} {value}",
+        "and": "y",
+        "field": {
+          "name": "nombre",
+          "tag": "etiqueta",
+          "pool": "pool",
+          "node": "nodo",
+          "type": "tipo",
+          "os": "SO"
+        },
+        "op": {
+          "equals": "=",
+          "starts_with": "empieza por",
+          "contains": "contiene",
+          "regex": "coincide con"
+        }
+      },
+      "errors": {
+        "valueRequired": "Introduzca un valor.",
+        "valueTooLong": "Como máximo 128 caracteres.",
+        "regexInvalid": "Esta expresión regular no es válida.",
+        "tagPrefix": "Una etiqueta que empieza por {prefix} está reservada a las zonas.",
+        "tooMany": "Como máximo 8 criterios.",
+        "none": "Añada al menos un criterio."
+      },
+      "noMatch": "Ninguna regla coincide con la búsqueda."
+    },
+    "groups": {
+      "title": "Grupos",
+      "add": "Añadir un grupo",
+      "empty": "Aún no hay ningún grupo.",
+      "count": "{count, plural, one {# miembro} other {# miembros}}",
+      "countHint": "Invitados del grupo situados en una zona activa, según la última aplicación",
+      "countUnknown": "Los miembros se cuentan cuando el orquestador ha leído el inventario",
+      "rowLabel": "Grupo {name}",
+      "edit": "Editar el grupo",
+      "delete": "Eliminar el grupo",
+      "showDetails": "Mostrar el detalle del grupo {name}",
+      "hideDetails": "Ocultar el detalle del grupo {name}",
+      "detailName": "Nombre",
+      "detailLabel": "Etiqueta",
+      "detailRules": "Reglas",
+      "detailGuests": "Invitados",
+      "noLabel": "Sin etiqueta",
+      "noRules": "Ninguna regla",
+      "noGuests": "Ningún invitado elegido",
+      "or": "o",
+      "guestsCount": "{count, plural, one {# invitado elegido} other {# invitados elegidos}}",
+      "deleteDialog": {
+        "title": "¿Eliminar el grupo {name}?",
+        "body": "El grupo desaparece de Proxmox en la próxima aplicación. Un flujo que lo nombre debe retirarse antes.",
+        "confirm": "Eliminar",
+        "inUse": "Este grupo lo usan {count, plural, one {# flujo} other {# flujos}}. Retire primero el flujo."
+      },
+      "dialog": {
+        "titleNew": "Nuevo grupo",
+        "titleEdit": "Editar el grupo",
+        "name": "Nombre",
+        "nameTip": "De 1 a 14 caracteres: una letra minúscula, luego minúsculas, dígitos o guiones. No se puede cambiar después.",
+        "nameInvalid": "Minúsculas, dígitos y guiones, empezando por una letra, 14 caracteres como máximo.",
+        "nameTaken": "Ya hay un grupo con este nombre.",
+        "label": "Etiqueta",
+        "labelPlaceholder": "Opcional",
+        "color": "Color del grupo",
+        "rule": "Regla {n}",
+        "ruleTip": "Un invitado está en el grupo si cumple al menos una regla. Todos los criterios de una regla deben cumplirse.",
+        "removeRule": "Quitar la regla {n}",
+        "addRule": "Añadir una regla",
+        "rules": "Reglas",
+        "guests": "Invitados",
+        "guestsTip": "Invitados añadidos a mano, digan lo que digan las reglas.",
+        "guestsPlaceholder": "Elegir invitados",
+        "guestsLoading": "Cargando los invitados...",
+        "guestsFailed": "No se pudieron leer los invitados.",
+        "guestsNone": "Ningún invitado",
+        "guestsMore": "+{count} más",
+        "needOne": "Añada al menos una regla o un invitado.",
+        "tooManyRules": "Como máximo {max} reglas.",
+        "tooManyGuests": "Como máximo {max} invitados elegidos.",
+        "save": "Guardar",
+        "close": "Cerrar"
+      },
+      "preview": {
+        "incomplete": "Complete las reglas para ver la vista previa.",
+        "loading": "Calculando la vista previa...",
+        "failed": "No se pudo calcular la vista previa.",
+        "notComputed": "La vista previa está disponible cuando el orquestador ha leído el inventario.",
+        "members": "{count, plural, one {# miembro} other {# miembros}}",
+        "noMembers": "Todavía ningún invitado es miembro.",
+        "outside": "{count, plural, one {# invitado coincide, fuera de toda zona activa} other {# invitados coinciden, fuera de toda zona activa}}",
+        "noOutside": "Todos los invitados que coinciden están en una zona activa.",
+        "outsideHint": "Estos invitados se unen al grupo cuando se sitúan en una zona en observación o bloqueo.",
+        "more": "{count, plural, one {# invitado más} other {# invitados más}}",
+        "unknown": "{count, plural, one {# invitado coincide, su clúster aún no se ha leído} other {# invitados coinciden, su clúster aún no se ha leído}}",
+        "partial": "{answered} de {total} clústeres respondieron, las cifras son parciales"
+      },
+      "flowsCount": "{count, plural, one {# flujo} other {# flujos}}",
+      "showFlows": "Ver los flujos de {name}",
+      "noMatch": "Ningún grupo coincide con la búsqueda."
     }
   },
   "bulkPower": {

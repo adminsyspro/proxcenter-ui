@@ -7,7 +7,7 @@ import { flowService } from './microseg/FlowSummary'
 import { objectColour } from './microseg/objectColour'
 import { bareIp } from './microseg/zoneGraph'
 import { byText } from './microseg/zoneLayout'
-import { guestKey, type PolicyGuest } from './microseg/zoneModel'
+import { guestKey, zoneIdOf, type MembershipView, type PolicyGuest } from './microseg/zoneModel'
 
 /**
  * The "Posture" Dashboard of /automation/network (UA50), pure: the observed traffic of the pending flows (the
@@ -39,23 +39,37 @@ const vlanKey = (vlan: number) => `vlan:${vlan}`
 const nodeKey = (node: string) => `node:${node}`
 
 /** A guest as the Dashboard reads it: the coverage row (tags, node, VLANs) and, once read, its addresses. */
-export type PostureGuest = { key: string; node: string; tags: string[]; vlans: number[]; ips: string[] }
+export type PostureGuest = {
+  key: string
+  node: string
+  tags: string[]
+  vlans: number[]
+  ips: string[]
+  /** The cluster the guest was read from: the key into the orchestrator's membership (absent: its tags decide). */
+  connectionId?: string
+}
+
+/** The type and VMID in a guest key ("qemu/101", or "<cluster>|qemu/101" on a shared policy). */
+function refOfKey(key: string): { type: string; vmid: number } {
+  const [type, vmid] = key.slice(key.lastIndexOf('|') + 1).split('/')
+  return { type, vmid: Number(vmid) }
+}
 
 /**
  * The guests of the connection: the rows of the coverage route (node, tags, VLANs, no address) joined by type and
  * VMID with the guest list when it was read (its addresses put an observed flow on a guest). Either may be missing.
  */
-export function postureGuests(rows: FirewallCoverage['guests'] | undefined, guests: readonly PolicyGuest[] | null): PostureGuest[] {
+export function postureGuests(rows: FirewallCoverage['guests'] | undefined, guests: readonly PolicyGuest[] | null, connectionId?: string): PostureGuest[] {
   const byKey = new Map<string, PostureGuest>()
   for (const r of rows ?? []) {
     const key = guestKey({ type: r.type, vmid: Number(r.vmid) })
-    byKey.set(key, { key, node: r.node, tags: r.tags ?? [], vlans: r.vlans ?? [], ips: [] })
+    byKey.set(key, { key, node: r.node, tags: r.tags ?? [], vlans: r.vlans ?? [], ips: [], ...(connectionId ? { connectionId } : {}) })
   }
   for (const g of guests ?? []) {
     const key = guestKey(g)
     const known = byKey.get(key)
     if (known) known.ips = g.ips ?? []
-    else byKey.set(key, { key, node: g.node, tags: g.tags, vlans: [], ips: g.ips ?? [] })
+    else byKey.set(key, { key, node: g.node, tags: g.tags, vlans: [], ips: g.ips ?? [], ...(connectionId ? { connectionId } : {}) })
   }
   return [...byKey.values()]
 }
@@ -82,23 +96,22 @@ export type PostureChord = { source: string; target: string; hits: number; color
 
 type Lookup = {
   zonesById: ReadonlyMap<string, MicrosegZone>
-  /** The zone of a guest from its `<tag_prefix><zone name>` tag. */
+  /** The zone of a guest: the one the orchestrator placed it in, or its `<tag_prefix><zone name>` tag for a cluster without membership. */
   zoneOfGuest: (g: PostureGuest) => MicrosegZone | undefined
   /** The guest that carries an address, null when no guest list was read. */
   guestOf: ((ip: string) => PostureGuest | undefined) | null
 }
 
-function lookupOf(zones: readonly MicrosegZone[], tagPrefix: string, guests: readonly PostureGuest[], addresses: boolean): Lookup {
-  // PVE lowercases tags: the prefix and the zone names are compared the same way.
-  const zoneByTag = new Map(zones.map(z => [`${tagPrefix}${z.name}`.toLowerCase(), z]))
+function lookupOf(zones: readonly MicrosegZone[], tagPrefix: string, guests: readonly PostureGuest[], addresses: boolean, membership?: MembershipView | null): Lookup {
+  const zonesById = new Map(zones.map(z => [z.id, z]))
   const byIp = new Map<string, PostureGuest>()
   for (const g of guests) for (const ip of g.ips) {
     const bare = bareIp(ip)
     if (bare && !byIp.has(bare)) byIp.set(bare, g)
   }
   return {
-    zonesById: new Map(zones.map(z => [z.id, z])),
-    zoneOfGuest: g => g.tags.map(tag => zoneByTag.get(tag.toLowerCase())).find(Boolean),
+    zonesById,
+    zoneOfGuest: g => zonesById.get(zoneIdOf({ connectionId: g.connectionId, tags: g.tags, ...refOfKey(g.key) }, membership, tagPrefix, zones)),
     guestOf: addresses ? (ip: string) => byIp.get(bareIp(ip)) : null,
   }
 }
@@ -160,9 +173,11 @@ export function postureTraffic(input: {
   guests: readonly PostureGuest[]
   /** The guest list (addresses) was read: observed flows can be put on guests. */
   addresses: boolean
+  /** Where the orchestrator placed each guest; absent: the tags decide. */
+  membership?: MembershipView | null
 }): PostureTraffic {
   const { groupBy, zones, suggestions, guests } = input
-  const look = lookupOf(zones, input.tagPrefix, guests, input.addresses)
+  const look = lookupOf(zones, input.tagPrefix, guests, input.addresses, input.membership)
   const side = (s: MicrosegSuggestion, end: 'src' | 'dst') => {
     if (end === 'src') return groupOf(groupBy, s.src_zone_id, s.src_ip, look)
     const group = groupOf(groupBy, s.dst_zone_id, s.dst_ip, look)

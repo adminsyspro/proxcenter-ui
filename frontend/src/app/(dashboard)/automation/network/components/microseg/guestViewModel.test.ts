@@ -39,7 +39,7 @@ describe('the zone in the centre', () => {
   })
 
   it('draws nothing for a zone that is not in the draft', () => {
-    expect(view('gone')).toEqual({ nodes: [], edges: [] })
+    expect(view('gone')).toEqual({ nodes: [], edges: [], hiddenGroupFlows: 0 })
   })
 })
 
@@ -383,6 +383,6 @@ describe('inside a zone', () => {
     const g = buildZoneInside({ zones: demo.zones, flows: demo.flows, suggestions: demo.suggestions, centre: 'zd' })
     expect(g.nodes.filter(n => n.parentId)).toHaveLength(0)
     expect((g.nodes.find(n => n.id === 'zone:zd')!.data as unknown as ZoneNodeData).members).toBeNull()
-    expect(inside('gone')).toEqual({ nodes: [], edges: [] })
+    expect(inside('gone')).toEqual({ nodes: [], edges: [], hiddenGroupFlows: 0 })
   })
 })

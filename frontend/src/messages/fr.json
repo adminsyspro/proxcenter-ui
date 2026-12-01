@@ -14397,7 +14397,18 @@
       "applyingInline": "application en cours : {list}",
       "applyingNoCount": "Application des changements en cours",
       "clusterAdded": "cluster {name} ajouté",
-      "clustersAdded": "{count, plural, one {# cluster ajouté} other {# clusters ajoutés}}"
+      "clustersAdded": "{count, plural, one {# cluster ajouté} other {# clusters ajoutés}}",
+      "rules": {
+        "added": "{count, plural, one {# règle d'affectation ajoutée} other {# règles d'affectation ajoutées}}",
+        "changed": "{count, plural, one {# règle d'affectation modifiée} other {# règles d'affectation modifiées}}",
+        "removed": "{count, plural, one {# règle d'affectation supprimée} other {# règles d'affectation supprimées}}",
+        "moved": "{count, plural, one {# règle d'affectation déplacée} other {# règles d'affectation déplacées}}"
+      },
+      "groups": {
+        "added": "{count, plural, one {# groupe ajouté} other {# groupes ajoutés}}",
+        "changed": "{count, plural, one {# groupe modifié} other {# groupes modifiés}}",
+        "removed": "{count, plural, one {# groupe supprimé} other {# groupes supprimés}}"
+      }
     },
     "firstRun": {
       "title": "Mettre en place la micro-segmentation",
@@ -14536,7 +14547,13 @@
             "enforce": "Seuls les flux de la politique sortent de la zone"
           }
         },
-        "gatewayTip": "Passerelle {ip}"
+        "gatewayTip": "Passerelle {ip}",
+        "memberByRule": "Par règle",
+        "memberByRuleN": "Par la règle {position}",
+        "memberByRuleHint": "Placée dans cette zone par une règle d'affectation.",
+        "memberExcluded": "Exclue des règles",
+        "memberExcludedHint": "En attente : la VM sort des règles d'affectation à la prochaine application.",
+        "excludeMember": "Exclure des règles"
       },
       "flow": {
         "learned": "Appris",
@@ -14628,6 +14645,10 @@
         "dstKind": "Type de destination",
         "kindZone": "Zone",
         "kindCidr": "CIDR",
+        "kindGroup": "Groupe",
+        "srcGroup": "Groupe source",
+        "dstGroup": "Groupe de destination",
+        "noGroups": "Aucun groupe : créez-en un dans la section Groupes",
         "srcZone": "Zone source",
         "dstZone": "Zone de destination",
         "srcCidr": "CIDR source",
@@ -14652,6 +14673,7 @@
         "cidrInvalid": "CIDR invalide, par exemple 10.0.0.0/24",
         "cidrHostBits": "CIDR invalide : des bits d'hôte sont positionnés, utilisez {masked}",
         "cidrBoth": "Un flux ne peut pas avoir un CIDR des deux côtés.",
+        "groupInvalid": "Ce groupe n'existe plus, choisissez-en un autre",
         "protoInvalid": "Protocole invalide",
         "portInvalid": "Port invalide. Utilisez 80, 80,443 ou 8000:8100 (1 à 65535).",
         "portNotAllowed": "Un port n'est pas autorisé avec ce protocole.",
@@ -14663,6 +14685,7 @@
         "exceptionTitle": "Supprimer cette exception ?",
         "zoneBody": "La zone est retirée du brouillon. Rien ne change sur Proxmox avant l'application.",
         "zoneBodyExceptions": "La zone et {count, plural, one {son exception} other {ses # exceptions}} sont retirées du brouillon. Rien ne change sur Proxmox avant l'application.",
+        "zoneBodyRules": "{count, plural, one {Sa règle d'affectation part} other {Ses # règles d'affectation partent}} avec elle.",
         "flowBody": "Le flux est retiré du brouillon. Rien ne change sur Proxmox avant l'application.",
         "exceptionBody": "L'exception est retirée du brouillon. Rien ne change sur Proxmox avant l'application.",
         "confirm": "Supprimer"
@@ -14730,7 +14753,13 @@
         "partialSome": "Enregistré sur une partie des clusters seulement ; les autres n'ont pas été enregistrés : {error}",
         "willRemove": "Sera retiré",
         "willRemoveHint": "Décoché : retiré de cette zone à la prochaine application. Recochez-le pour le garder.",
-        "confirmChanges": "Enregistrer : {add, number} à assigner, {remove, number} à retirer"
+        "confirmChanges": "Enregistrer : {add, number} à assigner, {remove, number} à retirer",
+        "byRule": "Par règle",
+        "byRuleHint": "Placée dans cette zone par une règle d'affectation. La décocher l'exclut des règles.",
+        "pendingExclusion": "Exclue des règles",
+        "exclusionHint": "En attente : la VM sort des règles à la prochaine application. Sélectionnez-la à nouveau pour la garder sous les règles.",
+        "willExclude": "Sera exclue des règles",
+        "willExcludeHint": "Décochée : exclue des règles d'affectation à la prochaine application. Cochez-la à nouveau pour la garder."
       },
       "preflightButton": "Vérifications préalables",
       "state": {
@@ -14765,9 +14794,9 @@
         "stateColumn": "État",
         "actions": "Opérations",
         "outside": "Hors des zones",
+        "groups": "Groupes",
         "addFlowInto": "Nouveau flux vers {zone}",
         "addFlowShort": "Flux",
-        "filter": "Filtrer par zone ou service",
         "noMatch": "Aucun flux ne correspond au filtre.",
         "groupCount": "{count, plural, one {# flux} other {# flux}}",
         "state": {
@@ -14856,7 +14885,19 @@
       "guestsUnread": "Les invités de {clusters} n'ont pas pu être lus : ils ne sont pas listés.",
       "guestsUnreadSome": "Les invités de certains clusters n'ont pas pu être lus : ils ne sont pas listés.",
       "guestsUncounted": "Les invités de {clusters} n'ont pas pu être lus : ils ne sont pas comptés.",
-      "guestsUncountedSome": "Les invités de certains clusters n'ont pas pu être lus : ils ne sont pas comptés."
+      "guestsUncountedSome": "Les invités de certains clusters n'ont pas pu être lus : ils ne sont pas comptés.",
+      "sections": {
+        "label": "Sections de la politique",
+        "zones": "Zones",
+        "rules": "Règles d'affectation",
+        "groups": "Groupes",
+        "flows": "Flux",
+        "changed": "Modifications pas encore appliquées",
+        "search": "Rechercher",
+        "searchLabel": "Rechercher dans les zones, règles, groupes et flux",
+        "clearSearch": "Effacer la recherche"
+      },
+      "zonesNoMatch": "Aucune zone ne correspond à la recherche."
     },
     "plan": {
       "title": "Plan de micro-segmentation",
@@ -14936,7 +14977,8 @@
       },
       "firewallOffBlock": "Application impossible : le pare-feu du cluster est désactivé sur {names}.",
       "firewallOffRefused": "Rien n'a été appliqué : le pare-feu du cluster est désactivé sur {names}, rien n'y serait filtré. Activez-le dans Proxmox, puis planifiez à nouveau.",
-      "firewallOffRefusedAny": "Rien n'a été appliqué : le pare-feu d'un cluster de la politique est désactivé, rien n'y serait filtré. Activez-le dans Proxmox, puis planifiez à nouveau."
+      "firewallOffRefusedAny": "Rien n'a été appliqué : le pare-feu d'un cluster de la politique est désactivé, rien n'y serait filtré. Activez-le dans Proxmox, puis planifiez à nouveau.",
+      "deferred": "{count, plural, one {# VM attend son type d'OS ou ses adresses et sera placée au prochain passage : {names}} other {# VM attendent leur type d'OS ou leurs adresses et seront placées au prochain passage : {names}}}"
     },
     "drifts": {
       "asOf": "Au dernier passage complet, {time}",
@@ -15094,6 +15136,10 @@
         "unzoned_same_network": {
           "title": "VM hors de toute zone sur un réseau filtré",
           "detail": "{name} n'est dans aucune zone et partage {networks} avec {zones} : elle n'est pas filtrée."
+        },
+        "self_rule_skipped": {
+          "title": "La VM de ProxCenter correspond à une règle d'affectation",
+          "detail": "{name} est la VM de ProxCenter elle-même et correspond à une règle d'affectation : elle n'est pas placée dans une zone."
         }
       },
       "chip": {
@@ -15122,7 +15168,8 @@
         "ipfilter_no_address": "Sans adresse à filtrer",
         "ipfilter_address_held": "Adresse retenue",
         "ipfilter_manual": "Liste à la main",
-        "unzoned_same_network": "Voisine non filtrée"
+        "unzoned_same_network": "Voisine non filtrée",
+        "self_rule_skipped": "VM de ProxCenter"
       },
       "zoneFilter": "Zone {name} seulement",
       "zoneFilterClear": "Afficher toutes les zones",
@@ -15152,7 +15199,8 @@
         "ipfilter_no_address": "Membres non filtrés faute d'adresse ({count, number})",
         "ipfilter_address_held": "Adresses retenues par le filtre IP ({count, number})",
         "ipfilter_manual": "Listes du filtre IP faites à la main ({count, number})",
-        "unzoned_same_network": "VM hors de toute zone sur le réseau d'une zone en blocage ({count, number})"
+        "unzoned_same_network": "VM hors de toute zone sur le réseau d'une zone en blocage ({count, number})",
+        "self_rule_skipped": "VM de ProxCenter correspondant à une règle d'affectation ({count, number})"
       },
       "noneZone": "aucune",
       "select": "Sélectionner {name}",
@@ -15184,7 +15232,8 @@
         "refused": "Un nœud dont le pare-feu est actif ne laisse pas entrer l'interface web (8006) et SSH (22) : le pare-feu du cluster est resté coupé. Autorisez-les dans le pare-feu de ce nœud, ou coupez-le, puis réessayez.",
         "refusedTraffic": "Resté coupé : les pare-feux des nœuds couperaient le trafic entre les nœuds."
       },
-      "fixAllow": "Autoriser cette adresse"
+      "fixAllow": "Autoriser cette adresse",
+      "fixRules": "Ouvrir les règles d'affectation"
     },
     "observation": {
       "sampling": "Par défaut, Proxmox journalise au plus une ligne par seconde et par chaîne : les flux très actifs peuvent être sous-comptés.",
@@ -15461,7 +15510,9 @@
         "newIncoming": "Nouveau flux entrant",
         "newOutgoing": "Nouveau flux sortant",
         "egressBlock": "Bloquer la sortie",
-        "egressReopen": "Rouvrir la sortie"
+        "egressReopen": "Rouvrir la sortie",
+        "excludeMember": "Exclure des règles",
+        "keepInRules": "Garder sous les règles"
       },
       "edgePanel": {
         "detailsTitle": "Détails du flux",
@@ -15473,6 +15524,7 @@
       },
       "partial": "Partiel : seuls les {count, number} premiers flux en attente sont dessinés.",
       "hiddenClusters": "{count, plural, one {Les invités de # cluster hors de votre périmètre ne sont pas affichés.} other {Les invités de # clusters hors de votre périmètre ne sont pas affichés.}}",
+      "hiddenGroupFlows": "{count, plural, one {# flux de groupe non représenté} other {# flux de groupe non représentés}}",
       "filters": {
         "title": "Flux :"
       },
@@ -16450,6 +16502,192 @@
         "unzoned": "{count, plural, one {# VM hors de toute zone partage le réseau d'une zone en blocage : elle n'est pas filtrée.} other {# VM hors de toute zone partagent le réseau d'une zone en blocage : elles ne sont pas filtrées.}}",
         "seeDrifts": "Voir les écarts"
       }
+    },
+    "rules": {
+      "title": "Règles d'affectation",
+      "add": "Ajouter une règle",
+      "empty": "Aucune règle d'affectation pour l'instant.",
+      "count": "{count, plural, one {# VM} other {# VM}}",
+      "countHint": "VM que cette règle place dans sa zone, d'après la dernière application",
+      "countUnknown": "Les VM sont comptées dès que l'orchestrateur a lu l'inventaire",
+      "ruleLabel": "Règle {position}",
+      "moveUp": "Monter la règle",
+      "moveDown": "Descendre la règle",
+      "edit": "Modifier la règle",
+      "delete": "Supprimer la règle",
+      "showDetails": "Afficher le détail de la règle {position}",
+      "hideDetails": "Masquer le détail de la règle {position}",
+      "detailZone": "Zone",
+      "detailPosition": "Position",
+      "detailComment": "Commentaire",
+      "detailCriteria": "Critères",
+      "noComment": "Aucun commentaire",
+      "deletedZone": "Zone supprimée",
+      "moveFailed": "La règle n'a pas pu être déplacée.",
+      "deleteDialog": {
+        "title": "Supprimer la règle {position} ?",
+        "body": "Les VM qu'elle place dans la zone retrouvent leur tag de zone, ou aucune zone, à la prochaine application.",
+        "confirm": "Supprimer"
+      },
+      "dialog": {
+        "titleNew": "Nouvelle règle d'affectation",
+        "titleEdit": "Modifier la règle d'affectation",
+        "zone": "Zone",
+        "criteria": "Critères",
+        "comment": "Commentaire",
+        "commentPlaceholder": "Facultatif",
+        "save": "Enregistrer",
+        "close": "Fermer",
+        "noZones": "Créez d'abord une zone."
+      },
+      "preview": {
+        "loading": "Calcul de l'aperçu...",
+        "result": "{matches, plural, one {# VM correspond} other {# VM correspondent}}, {moves, plural, one {# change de zone} other {# changent de zone}}",
+        "deferred": "{count, plural, one {# VM ne peut pas encore être jugée (adresse ou OS inconnu)} other {# VM ne peuvent pas encore être jugées (adresse ou OS inconnu)}}",
+        "selfUnknown": "Les adresses de ProxCenter sont inconnues : vérifiez qu'aucune règle ne correspond à la VM de ProxCenter",
+        "notComputed": "L'aperçu est disponible dès que l'orchestrateur a lu l'inventaire.",
+        "failed": "L'aperçu n'a pas pu être calculé.",
+        "incomplete": "Complétez les critères pour voir l'aperçu.",
+        "warning": "{count, number} VM entrent dans la zone {zone}, qui est en blocage : leur trafic est filtré dès la prochaine application.",
+        "partial": "{answered, plural, one {# cluster sur {total} a répondu} other {# clusters sur {total} ont répondu}}, les chiffres sont partiels",
+        "from": "depuis {zone}",
+        "fromNone": "sans zone avant",
+        "to": "vers {zone}",
+        "toNone": "vers aucune zone",
+        "leaving": "{count, plural, one {# invité quitte la zone} other {# invités quittent la zone}}",
+        "none": "Aucun invité ne correspond à ces critères."
+      },
+      "editor": {
+        "addCriterion": "Ajouter un critère",
+        "removeCriterion": "Retirer le critère {n}",
+        "field": "Champ du critère {n}",
+        "op": "Opérateur du critère {n}",
+        "value": "Valeur du critère {n}",
+        "valuePlaceholder": "Valeur"
+      },
+      "field": {
+        "name": "Nom",
+        "tag": "Tag",
+        "pool": "Pool",
+        "node": "Nœud",
+        "type": "Type",
+        "os": "OS"
+      },
+      "op": {
+        "equals": "égal à",
+        "starts_with": "commence par",
+        "contains": "contient",
+        "regex": "correspond à (regex)"
+      },
+      "osFamily": {
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "Autre"
+      },
+      "typeValue": {
+        "qemu": "Machine virtuelle",
+        "lxc": "Conteneur"
+      },
+      "summary": {
+        "criterion": "{field} {op} {value}",
+        "and": "et",
+        "field": {
+          "name": "nom",
+          "tag": "tag",
+          "pool": "pool",
+          "node": "nœud",
+          "type": "type",
+          "os": "OS"
+        },
+        "op": {
+          "equals": "=",
+          "starts_with": "commence par",
+          "contains": "contient",
+          "regex": "correspond à"
+        }
+      },
+      "errors": {
+        "valueRequired": "Saisissez une valeur.",
+        "valueTooLong": "128 caractères au plus.",
+        "regexInvalid": "Cette expression régulière n'est pas valide.",
+        "tagPrefix": "Un tag qui commence par {prefix} est réservé aux zones.",
+        "tooMany": "8 critères au plus.",
+        "none": "Ajoutez au moins un critère."
+      },
+      "noMatch": "Aucune règle ne correspond à la recherche."
+    },
+    "groups": {
+      "title": "Groupes",
+      "add": "Ajouter un groupe",
+      "empty": "Aucun groupe pour l'instant.",
+      "count": "{count, plural, one {# membre} other {# membres}}",
+      "countHint": "VM du groupe placées dans une zone active, d'après la dernière application",
+      "countUnknown": "Les membres sont comptés une fois l'inventaire lu par l'orchestrateur",
+      "rowLabel": "Groupe {name}",
+      "edit": "Modifier le groupe",
+      "delete": "Supprimer le groupe",
+      "showDetails": "Afficher le détail du groupe {name}",
+      "hideDetails": "Masquer le détail du groupe {name}",
+      "detailName": "Nom",
+      "detailLabel": "Libellé",
+      "detailRules": "Règles",
+      "detailGuests": "VM",
+      "noLabel": "Aucun libellé",
+      "noRules": "Aucune règle",
+      "noGuests": "Aucune VM choisie",
+      "or": "ou",
+      "guestsCount": "{count, plural, one {# VM choisie} other {# VM choisies}}",
+      "deleteDialog": {
+        "title": "Supprimer le groupe {name} ?",
+        "body": "Le groupe disparaît de Proxmox à la prochaine application. Un flux qui le nomme doit d'abord être retiré.",
+        "confirm": "Supprimer",
+        "inUse": "Ce groupe est utilisé par {count, plural, one {# flux} other {# flux}}. Retirez d'abord le flux."
+      },
+      "dialog": {
+        "titleNew": "Nouveau groupe",
+        "titleEdit": "Modifier le groupe",
+        "name": "Nom",
+        "nameTip": "De 1 à 14 caractères : une lettre minuscule, puis des minuscules, chiffres ou tirets. Il ne peut plus être modifié ensuite.",
+        "nameInvalid": "Minuscules, chiffres et tirets, en commençant par une lettre, 14 caractères au plus.",
+        "nameTaken": "Un groupe porte déjà ce nom.",
+        "label": "Libellé",
+        "labelPlaceholder": "Facultatif",
+        "color": "Couleur",
+        "rule": "Règle {n}",
+        "ruleTip": "Une VM est dans le groupe si elle correspond à au moins une règle. Les critères d'une règle doivent tous correspondre.",
+        "removeRule": "Retirer la règle {n}",
+        "addRule": "Ajouter une règle",
+        "rules": "Règles",
+        "guests": "VM",
+        "guestsTip": "VM ajoutées à la main, quoi que disent les règles.",
+        "guestsPlaceholder": "Choisir des VM",
+        "guestsLoading": "Chargement des VM...",
+        "guestsFailed": "Les VM n'ont pas pu être lues.",
+        "guestsNone": "Aucune VM",
+        "guestsMore": "+{count} de plus",
+        "needOne": "Ajoutez au moins une règle ou une VM.",
+        "tooManyRules": "{max} règles au plus.",
+        "tooManyGuests": "{max} VM choisies au plus.",
+        "save": "Enregistrer",
+        "close": "Fermer"
+      },
+      "preview": {
+        "incomplete": "Complétez les règles pour voir l'aperçu.",
+        "loading": "Calcul de l'aperçu...",
+        "failed": "L'aperçu n'a pas pu être calculé.",
+        "notComputed": "L'aperçu est disponible une fois l'inventaire lu par l'orchestrateur.",
+        "members": "{count, plural, one {# membre} other {# membres}}",
+        "noMembers": "Aucune VM n'est membre pour l'instant.",
+        "outside": "{count, plural, one {# VM correspond, hors de toute zone active} other {# VM correspondent, hors de toute zone active}}",
+        "noOutside": "Toutes les VM qui correspondent sont dans une zone active.",
+        "outsideHint": "Ces VM rejoignent le groupe dès qu'elles sont placées dans une zone en observation ou en blocage.",
+        "more": "{count, plural, one {# VM de plus} other {# VM de plus}}",
+        "unknown": "{count, plural, one {# VM correspond, son cluster n'est pas encore lu} other {# VM correspondent, leur cluster n'est pas encore lu}}",
+        "partial": "{answered, plural, one {# cluster sur {total} a répondu} other {# clusters sur {total} ont répondu}}, les chiffres sont partiels"
+      },
+      "flowsCount": "{count, plural, one {# flux} other {# flux}}",
+      "showFlows": "Voir les flux de {name}",
+      "noMatch": "Aucun groupe ne correspond à la recherche."
     }
   },
   "bulkPower": {

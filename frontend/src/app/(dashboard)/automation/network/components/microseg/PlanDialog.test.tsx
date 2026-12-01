@@ -459,3 +459,20 @@ describe('a policy shared by several clusters', () => {
     })
   })
 })
+
+describe('the guests an assignment rule cannot judge yet', () => {
+  const member = (vmid: number, name: string, state: string) => ({ node: 'pve1', type: 'qemu', vmid, name, zone_id: '', origin: '', selections: [], state })
+
+  it('are listed on one line as waiting for the next pass, from the membership of the policy', async () => {
+    mock.routes['GET /membership'] = () => reply(200, { computed: true, guests: [member(7, 'late-1', 'deferred'), member(8, 'web-1', 'placed'), member(9, 'late-0', 'deferred')] })
+    const dialog = await openPlanDialog()
+    expect(await within(dialog).findByText('2 guests are waiting for their OS type or addresses and will be placed at the next pass: late-0, late-1')).toBeTruthy()
+  })
+
+  it('say nothing when none waits', async () => {
+    mock.routes['GET /membership'] = () => reply(200, { computed: true, guests: [member(8, 'web-1', 'placed')] })
+    const dialog = await openPlanDialog()
+    expect(await within(dialog).findByText('Cluster objects')).toBeTruthy()
+    expect(within(dialog).queryByText(/waiting for their OS type/)).toBeNull()
+  })
+})

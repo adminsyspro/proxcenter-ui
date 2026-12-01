@@ -4,7 +4,7 @@ import { placeBox } from './compactGraph'
 import { flowService } from './FlowSummary'
 import {
   EXTERNAL_ID, OUTSIDE_ID, UNZONED_ID, addAllowedPairs, addExceptionZonePairs, addPair, bareIp, comparePairs, exceptionLinks, isSharedMap, outsideEgressOf, placeBoundary, placePairs,
-  zoneColumns, zoneNodeId, type MapEdgeKind, type MapInput, type MapMember, type Pair, type Placement, type UnzonedNodeData, type ZoneGraph,
+  zoneColumns, zoneFlowsOf, zoneNodeId, type MapEdgeKind, type MapInput, type MapMember, type Pair, type Placement, type UnzonedNodeData, type ZoneGraph,
 } from './zoneGraph'
 
 /** The nodes are placed by the constellation itself: the graph only spaces them out, for the helpers it shares with the other renderings. */
@@ -34,7 +34,9 @@ const ipsOf = (members: readonly MapMember[]) => new Set(members.flatMap(m => m.
  * observed flows (unprotected, blocked) as their own edges. The same data as the compact rendering, read from the same
  * input: no request of its own. Pure and deterministic.
  */
-export function buildConstellationGraph({ zones, flows, suggestions, members = null, unzoned = null, unapplied = null, exceptions = null, clusters = null }: MapInput): ZoneGraph {
+export function buildConstellationGraph(input: MapInput): ZoneGraph {
+  const { zones, suggestions, members = null, unzoned = null, unapplied = null, exceptions = null, clusters = null } = input
+  const { flows, hiddenGroupFlows } = zoneFlowsOf(input)
   const { sorted, known } = zoneColumns(zones, flows)
   const unzonedList = members && unzoned && unzoned.length > 0 ? unzoned : null
   const pairs = new Map<string, Pair>()
@@ -60,5 +62,5 @@ export function buildConstellationGraph({ zones, flows, suggestions, members = n
   if (ordered.some(p => p.target === OUTSIDE_ID)) placeBoundary(out, OUTSIDE_ID, next(), outsideEgress)
 
   // No obstacle: the arcs are drawn on the sphere, the path the helper computes is not used.
-  return { nodes: out.nodes, edges: placePairs(ordered, out.endShapes, [], unapplied) }
+  return { nodes: out.nodes, edges: placePairs(ordered, out.endShapes, [], unapplied), hiddenGroupFlows }
 }

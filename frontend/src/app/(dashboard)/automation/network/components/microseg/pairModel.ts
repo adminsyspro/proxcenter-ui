@@ -1,4 +1,5 @@
 import type { MicrosegEvent, MicrosegFlow, MicrosegSuggestion, MicrosegZone } from '@/lib/microseg/types'
+import { isZoneFlow } from '@/lib/microseg/flowSide'
 
 import { onPair, type TrafficPair } from '../postureTimeline'
 import { EXTERNAL_ID, OUTSIDE_ID, UNZONED_ID } from './zoneGraph'
@@ -56,7 +57,7 @@ function sideMatches(end: PairEnd, zoneId: string, cidr: string): boolean | null
  * a CIDR for Outside), whatever the map filters show. Between other ends (unzoned guests, addresses) the edge's own.
  */
 export function pairFlows(flows: readonly MicrosegFlow[], src: PairEnd, dst: PairEnd, shown: readonly MicrosegFlow[]): MicrosegFlow[] {
-  const kept = flows.filter(f => sideMatches(src, f.src_zone_id, f.src_cidr) && sideMatches(dst, f.dst_zone_id, f.dst_cidr))
+  const kept = flows.filter(f => isZoneFlow(f) && sideMatches(src, f.src_zone_id, f.src_cidr) && sideMatches(dst, f.dst_zone_id, f.dst_cidr))
   const known = sideMatches(src, '', '') !== null && sideMatches(dst, '', '') !== null
   return [...(known ? kept : shown)].sort((a, b) => byText(a.id, b.id))
 }

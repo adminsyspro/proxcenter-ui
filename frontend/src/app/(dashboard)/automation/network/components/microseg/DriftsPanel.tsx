@@ -22,7 +22,8 @@ import MicrosegErrorAlert from './MicrosegErrorAlert'
 import type { MicrosegSubTabProps } from './microsegTabTypes'
 import PolicyPager, { usePaged } from './PolicyPager'
 import { useGroupGuests } from './useGroupGuests'
-import { guestId } from './zoneModel'
+import { useMembership } from './useMembership'
+import { guestId, zoneIdOf } from './zoneModel'
 import { formatWhen } from './summaryModel'
 
 const KNOWN_KINDS: readonly string[] = [...CLUSTER_DRIFT_KINDS, ...DRIFT_KINDS]
@@ -123,6 +124,7 @@ export default function DriftsPanel({ connectionId, policy, reloadPolicy, onOpen
   const tm = useTranslations('microsegPilot')
   const statuses = useMergedClusters(ids, useMicrosegStatus)
   const { guests } = useGroupGuests(ids)
+  const membership = useMembership(ids)
   // Each row is ignored on its own cluster (stored under it, plain key): the same set whichever cluster the page was opened from.
   const { isIgnored, ignore, restore } = useIgnoredClusterDrifts(ids)
   // The bulk assignment writes the members of each guest's cluster: the right on one cluster of the policy opens it.
@@ -146,9 +148,8 @@ export default function DriftsPanel({ connectionId, policy, reloadPolicy, onOpen
   const filterZone = driftsZone ? policy.zones.find(z => z.id === driftsZone) ?? null : null
   const memberIds = useMemo(() => {
     if (!filterZone) return null
-    const tag = `${policy.policy.tag_prefix}${filterZone.name}`.toLowerCase()
-    return new Set(guests.filter(g => g.tags.some(x => x.toLowerCase() === tag)).map(g => guestId(g)))
-  }, [filterZone, guests, policy.policy.tag_prefix])
+    return new Set(guests.filter(g => zoneIdOf(g, membership, policy.policy.tag_prefix, policy.zones) === filterZone.id).map(g => guestId(g)))
+  }, [filterZone, guests, membership, policy.policy.tag_prefix, policy.zones])
   const visible = useMemo(
     () => (drifts ?? []).filter(d => (showIgnored || !ignoredOf(d))
       && (!filterZone || zoneOfDrift(d, policy.zones)?.id === filterZone.id || (!!d.guest && !!memberIds?.has(driftGuestId(d)!)))),
@@ -185,6 +186,7 @@ export default function DriftsPanel({ connectionId, policy, reloadPolicy, onOpen
   const onFix = (drift: ClusterDrift, label: ReturnType<typeof driftLabel>, anchorEl: HTMLElement) => {
     if (label.fix === 'assign' && drift.guest) setMenu({ anchor: anchorEl, guests: [driftGuestId(drift)!] })
     else if (label.fix === 'allow') setAllowing(drift)
+    else if (label.fix === 'rules') goToSubTab('policy', { section: 'rules' })
     else onOpenPlan()
   }
 

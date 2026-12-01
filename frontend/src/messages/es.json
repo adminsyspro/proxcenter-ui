@@ -16805,10 +16805,86 @@
     "explorer": {
       "overview": {
         "title": "Vista general",
-        "node": "Nodos",
-        "namespace": "Espacios de nombres",
-        "deployment": "Deployments",
-        "pod": "Pods"
+        "status": {
+          "title": "Estado del clúster",
+          "nodes": "Nodos",
+          "conditions": "Condiciones de los nodos",
+          "pods": "Pods",
+          "podsByNamespace": "Pods por namespace",
+          "certificates": "Certificados",
+          "none": "Ninguno",
+          "loading": "Leyendo...",
+          "notRead": "No leídos",
+          "healthy": "Sano",
+          "active": "Condición activa",
+          "unknown": "Estado desconocido",
+          "notReady": "No todos los contenedores están listos",
+          "nsCounts": "{total} pods, {bad} con fallo, {warn} a vigilar",
+          "certExpired": "Caducado hace {days} días",
+          "certExpires": "Caduca en {days} días ({date})",
+          "cert": {
+            "apiserver": "Servidor de API",
+            "ca": "Autoridad de certificación",
+            "client": "Certificado de cliente de ProxCenter"
+          },
+          "count": {
+            "ok": "{count} sanos",
+            "warn": "{count} a vigilar",
+            "bad": "{count} con fallo",
+            "unknown": "{count} desconocidos"
+          }
+        },
+        "history": {
+          "title": "Uso de los nodos",
+          "metric": {
+            "cpu": "CPU",
+            "ram": "RAM",
+            "net": "Red",
+            "disk": "Disco"
+          },
+          "period": {
+            "hour": "1 h",
+            "day": "24 h",
+            "week": "7 d",
+            "month": "30 d",
+            "year": "1 a"
+          },
+          "none": "Ningún nodo de este clúster es una VM de Proxmox conocida.",
+          "error": "No se pudieron leer los nodos del clúster.",
+          "missing": "Historial no disponible",
+          "vmOf": "{connection} · {pveNode} · VM {vmid}",
+          "reason": {
+            "ambiguous": "Varias VM llevan este nombre",
+            "gone": "Su VM registrada ya no existe",
+            "no_match": "Ninguna VM de Proxmox con este nombre",
+            "no_visibility": "Sin acceso a la infraestructura Proxmox",
+            "forbidden": "No tiene acceso a su VM",
+            "connection_unavailable": "Su conexión de Proxmox no respondió"
+          }
+        },
+        "kpi": {
+          "nodes": "Nodos",
+          "pods": "Pods",
+          "workloads": "Cargas",
+          "cpu": "CPU",
+          "memory": "Memoria",
+          "nodesDetail": "Listos · {version}",
+          "cpuDetail": "{used} / {alloc} núcleos",
+          "memoryDetail": "{used} / {alloc}",
+          "noMetrics": "metrics-server no disponible",
+          "podsPending": "{count} pendientes",
+          "podsFailed": "{count} con fallo",
+          "podsCompleted": "{count} completados",
+          "podsAllRunning": "Todos en marcha",
+          "workloadsNotReady": "{count} no del todo listas",
+          "workloadsAllReady": "Todas las réplicas listas",
+          "notRead": "No leído",
+          "metricsForbidden": "Acceso denegado a la API de métricas",
+          "metricsError": "Métricas no disponibles"
+        },
+        "lists": {
+          "restarts": "{count} reinicios"
+        }
       },
       "group": {
         "cluster": "Clúster",
@@ -16907,25 +16983,13 @@
       "empty": "Sin recursos.",
       "allNamespaces": "Todos los espacios de nombres",
       "charts": {
-        "phaseTitle": "Fase de los pods",
-        "perNodeTitle": "Pods por nodo",
-        "unscheduled": "Sin asignar",
-        "moreNodes": "+{count} más",
         "restartsTitle": "Más reinicios",
         "noRestarts": "Ningún reinicio de pod",
         "warningsTitle": "Eventos de advertencia actuales",
         "noWarnings": "Ningún evento de advertencia",
         "forbidden": "Acceso denegado (el kubeconfig importado no tiene RBAC para los eventos).",
         "incomplete": "Datos incompletos (500 primeros pods).",
-        "noPods": "Ningún pod",
-        "utilizationTitle": "Uso de recursos",
-        "clusterCpu": "CPU del clúster",
-        "clusterMemory": "Memoria del clúster",
-        "perNode": "Por nodo",
-        "metricsUnavailable": "API de métricas no disponible, o metrics-server no está instalado o listo en este clúster.",
-        "metricsForbidden": "Acceso denegado (el kubeconfig importado no tiene RBAC para la API de métricas).",
-        "metricsError": "Métricas no disponibles.",
-        "nodesReporting": "{reporting} de {total} nodos informan"
+        "noPods": "Ningún pod"
       },
       "detail": {
         "truncated": "Se muestran los 100 primeros",
@@ -17996,6 +18060,59 @@
         "all": "Todo en TLS mutuo",
         "partial": "{pct} % en TLS mutuo",
         "none": "No cifrado por la malla"
+      },
+      "policy": {
+        "suggest": "Proponer una política de entrada",
+        "title": "Política de entrada sugerida para {workload}",
+        "intro": "Una NetworkPolicy de Kubernetes que solo deja entrar el tráfico visto hacia esta carga, cada origen en los puertos que usó. El tráfico bloqueado nunca se permite.",
+        "namespace": "Namespace",
+        "name": "Política",
+        "basis": "Basada en",
+        "basisHubble": "Hubble de {since} a {until}",
+        "basisIstio": "Istio en {window}",
+        "allowed": "Permitido ({count})",
+        "denyAll": "Ningún tráfico llegó a esta carga: la política rechazaría todo lo que entra.",
+        "outside": "Fuera del clúster",
+        "allPorts": "Todos los puertos (visto solo por Istio)",
+        "skipped": "No expresable en una NetworkPolicy ({count})",
+        "reason": {
+          "identity": "Un nodo, el servidor de API o una sonda de Cilium: Cilium deja que el nodo alcance sus pods sea cual sea la política.",
+          "noSelector": "Un pod suelto, o una carga cuyo selector no se puede reutilizar: escriba su regla a mano.",
+          "unmeshed": "Un cliente sin sidecar: imposible de identificar.",
+          "names": "Alcanzado solo por nombre DNS: ninguna dirección que permitir.",
+          "icmp": "Solo ICMP: una NetworkPolicy no lo filtra."
+        },
+        "warning": "Una vez aplicada, cualquier otro tráfico entrante hacia {workload} se rechaza. Un tráfico poco frecuente (tarea nocturna, copia de seguridad) ausente en este periodo quedaría cortado: revise los orígenes antes.",
+        "yaml": "YAML",
+        "confirm": "He revisado los orígenes permitidos",
+        "replaced": "Política {name} reemplazada.",
+        "created": "Política {name} aplicada.",
+        "copy": "Copiar el YAML",
+        "close": "Cerrar",
+        "apply": "Aplicar",
+        "error": {
+          "not_found": "No se vio tráfico hacia esta carga.",
+          "no_selector": "El selector de pods de la carga usa expresiones: escriba la política a mano.",
+          "foreign_policy": "Existe una política con ese nombre que ProxCenter no creó: se deja como está.",
+          "forbidden": "La credencial del clúster no puede leer las cargas ni escribir políticas de red.",
+          "unreachable": "El clúster no respondió.",
+          "system_workload": "Esta carga forma parte de la infraestructura del clúster (kube-system, istio-system): todos los pods dependen de ella, ProxCenter no sugiere una política para ella."
+        },
+        "keep": "Permitir {name}",
+        "refused": "Rechazado una vez aplicada",
+        "managed": "Política de ProxCenter",
+        "remove": "Retirar la política",
+        "removeOne": "Retirar la política {name}",
+        "removeTitle": "¿Retirar {name}?",
+        "removeText": "Los pods de {workload} ({namespace}) dejarán de estar aislados en entrada por esta política: el tráfico que rechazaba volverá a pasar, salvo que otra política los aísle.",
+        "cancel": "Cancelar",
+        "removeError": {
+          "not_found": "Esta política ya no existe.",
+          "foreign_policy": "Esta política no fue creada por ProxCenter: se deja tal cual.",
+          "conflict": "La política cambió durante la eliminación: vuelva a abrir el panel e inténtelo de nuevo.",
+          "forbidden": "La credencial del clúster no puede eliminar políticas de red.",
+          "unreachable": "El clúster no respondió."
+        }
       }
     },
     "podAccess": {

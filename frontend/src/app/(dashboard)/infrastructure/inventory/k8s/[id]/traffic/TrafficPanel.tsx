@@ -8,6 +8,8 @@ import { usePaginationLabels } from '../usePaginationLabels'
 import { KindIcon } from '../KindIcon'
 import { Line } from '../SummaryLine'
 import { isProtected, type Selection } from './TrafficGraph'
+import { PolicySuggestionDialog } from './PolicySuggestionDialog'
+import { RemovePolicyDialog } from './RemovePolicyDialog'
 import { EDGE_COLORS, STATUS_LOOK, mtlsState, nodeIcon, portsLabel } from './trafficUi'
 
 export const PANEL_WIDTH = 360
@@ -18,6 +20,11 @@ export interface PanelContext {
   nodes: Map<string, TrafficNode>
   edges: TrafficEdge[]
   coverage: boolean
+  clusterId: string
+  /** May apply a suggested policy or remove one ProxCenter applied (k8s.manage); anyone who sees the traffic may read the suggestion. */
+  canManage: boolean
+  /** A policy was applied or removed: read the traffic again. */
+  onApplied: () => void
   /** Istio's window, when Istio is a source. */
   window?: IstioWindow
   labelOf: (n: TrafficNode | undefined, id: string) => string
@@ -157,8 +164,30 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
-/** How a workload is isolated: per direction, the policies, or "not protected". */
-function Protection({ node }: { node: TrafficNode }) {
+/** A policy ProxCenter applied to the workload, with its removal for who may manage the cluster. */
+function ManagedPolicy({ policy, node, ctx }: { policy: string; node: TrafficNode; ctx: PanelContext }) {
+  const t = useTranslations('kubernetes.traffic')
+  const [open, setOpen] = useState(false)
+  const name = policy.slice(policy.indexOf('/') + 1)
+  return (
+    <Line icon="ri-file-shield-2-line" label={t('policy.managed')} labelWidth={LABEL_WIDTH}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+        <Typography variant="body2" noWrap title={policy} sx={{ flex: 1, minWidth: 0 }}>{name}</Typography>
+        {ctx.canManage && (
+          <Tooltip title={t('policy.remove')}>
+            <IconButton size="small" aria-label={t('policy.removeOne', { name })} onClick={() => setOpen(true)} sx={{ my: -0.5 }}>
+              <i className="ri-delete-bin-line" style={{ fontSize: 16 }} />
+            </IconButton>
+          </Tooltip>
+        )}
+      </Box>
+      {open && <RemovePolicyDialog clusterId={ctx.clusterId} policy={policy} workload={node.name} onClose={() => setOpen(false)} onRemoved={ctx.onApplied} />}
+    </Line>
+  )
+}
+
+/** How a workload is isolated: per direction, the policies, or "not protected"; then those ProxCenter applied. */
+function Protection({ node, ctx }: { node: TrafficNode; ctx: PanelContext }) {
   const t = useTranslations('kubernetes.traffic')
   if (!node.isolation) return null
   const line = (dir: 'ingress' | 'egress', icon: string) => {
@@ -175,6 +204,7 @@ function Protection({ node }: { node: TrafficNode }) {
     <>
       {line('ingress', 'ri-login-box-line')}
       {line('egress', 'ri-logout-box-r-line')}
+      {(node.isolation.managed ?? []).map(p => <ManagedPolicy key={p} policy={p} node={node} ctx={ctx} />)}
     </>
   )
 }
@@ -263,6 +293,36 @@ function PairDetail({ edge, ctx }: { edge: TrafficEdge; ctx: PanelContext }) {
   )
 }
 
+/** A policy is suggested for a workload that receives traffic, not for the cluster's own plumbing. */
+function suggestable(node: TrafficNode, ctx: PanelContext): boolean {
+  return node.kind === 'workload' && !!node.namespace && !node.system && ctx.edges.some(e => e.target === node.id)
+}
+
+/** The header action of a workload: suggest its ingress policy. */
+function SuggestAction({ node, ctx }: { node: TrafficNode; ctx: PanelContext }) {
+  const t = useTranslations('kubernetes.traffic')
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Tooltip title={t('policy.suggest')}>
+        <IconButton size="small" aria-label={t('policy.suggest')} onClick={() => setOpen(true)}><i className="ri-shield-check-line" /></IconButton>
+      </Tooltip>
+      {open && (
+        <PolicySuggestionDialog
+          clusterId={ctx.clusterId}
+          namespace={node.namespace!}
+          workload={node.name}
+          canManage={ctx.canManage}
+          nodes={ctx.nodes}
+          labelOf={ctx.labelOf}
+          onClose={() => setOpen(false)}
+          onApplied={ctx.onApplied}
+        />
+      )}
+    </>
+  )
+}
+
 function NodeDetail({ node, ctx }: { node: TrafficNode; ctx: PanelContext }) {
   const t = useTranslations('kubernetes.traffic')
   const incoming = ctx.edges.filter(e => e.target === node.id)
@@ -270,7 +330,7 @@ function NodeDetail({ node, ctx }: { node: TrafficNode; ctx: PanelContext }) {
   return (
     <>
       {node.namespace && <Line icon="ri-stack-line" label={t('panel.namespace')} labelWidth={LABEL_WIDTH}><Typography variant="body2">{node.namespace}</Typography></Line>}
-      <Protection node={node} />
+      <Protection node={node} ctx={ctx} />
       <Section title={t('panel.receivesFrom', { count: incoming.length })}><PairList pairs={incoming} peerOf={e => e.source} ctx={ctx} /></Section>
       <Section title={t('panel.sendsTo', { count: outgoing.length })}><PairList pairs={outgoing} peerOf={e => e.target} ctx={ctx} /></Section>
     </>
@@ -318,6 +378,7 @@ export function TrafficPanel({ selection, mergedPairs, ctx }: { selection: Selec
   } else if (selection.type === 'node') {
     const node = ctx.nodes.get(selection.id)
     title = node ? <Name node={node} label={ctx.labelOf(node, selection.id)} /> : selection.id
+    chip = node && suggestable(node, ctx) ? <SuggestAction node={node} ctx={ctx} /> : null
     body = node ? <NodeDetail node={node} ctx={ctx} /> : null
   } else {
     title = <Name node={{ kind: 'workload', workloadKind: 'Namespace' } as TrafficNode} label={selection.namespace} />

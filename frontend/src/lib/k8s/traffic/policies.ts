@@ -8,6 +8,10 @@
 
 export type PolicyKind = 'NetworkPolicy' | 'CiliumNetworkPolicy' | 'CiliumClusterwideNetworkPolicy'
 
+/** The label ProxCenter puts on the NetworkPolicies it writes: only those can be replaced or removed from it. */
+export const POLICY_LABEL = 'app.kubernetes.io/managed-by'
+export const MANAGED_BY = 'proxcenter'
+
 interface Requirement {
   key: string
   operator: 'In' | 'NotIn' | 'Exists' | 'DoesNotExist'
@@ -27,12 +31,16 @@ export interface IsolatingPolicy {
   selector: LabelSelector
   ingress: boolean
   egress: boolean
+  /** A NetworkPolicy ProxCenter wrote (its label says so). */
+  managed?: boolean
 }
 
 export interface Isolation {
   /** The policies isolating the workload, as "namespace/name" (or "name" for a clusterwide one). */
   ingress: string[]
   egress: string[]
+  /** Those of them ProxCenter wrote, as "namespace/name"; absent when none. */
+  managed?: string[]
 }
 
 /** "k8s:app" and "any:app" select the same label as "app": the source prefix of Cilium's labels is not compared. */
@@ -95,7 +103,8 @@ function networkPolicy(item: any): IsolatingPolicy | null {
   if (typeof name !== 'string' || typeof namespace !== 'string' || !spec || !selector) return null
   // Without policyTypes, a NetworkPolicy is for ingress, and for egress too when it has egress rules.
   const types: unknown[] = Array.isArray(spec.policyTypes) ? spec.policyTypes : ['Ingress', ...(spec.egress ? ['Egress'] : [])]
-  return { kind: 'NetworkPolicy', name, namespace, selector, ingress: types.includes('Ingress'), egress: types.includes('Egress') }
+  const managed = item?.metadata?.labels?.[POLICY_LABEL] === MANAGED_BY
+  return { kind: 'NetworkPolicy', name, namespace, selector, ingress: types.includes('Ingress'), egress: types.includes('Egress'), ...(managed ? { managed } : {}) }
 }
 
 /** A Cilium policy holds one rule in `spec` or several in `specs`: each with an endpoint selector. */
@@ -136,13 +145,16 @@ export function isolationOf(namespace: string, labels: Map<string, string>, poli
   const own = new Map(labels)
   own.set(NAMESPACE_LABEL, namespace)
   const out: Isolation = { ingress: [], egress: [] }
+  const managed = new Set<string>()
   for (const p of policies) {
     if (p.namespace !== null && p.namespace !== namespace) continue
     if (!matches(p.selector, own)) continue
     if (p.ingress) out.ingress.push(policyName(p))
     if (p.egress) out.egress.push(policyName(p))
+    if (p.managed) managed.add(policyName(p))
   }
   out.ingress.sort((a, b) => a.localeCompare(b))
   out.egress.sort((a, b) => a.localeCompare(b))
+  if (managed.size) out.managed = [...managed].sort((a, b) => a.localeCompare(b))
   return out
 }

@@ -66,7 +66,8 @@ function nodeIssues(nodes: ResourceListItem[]): Issue[] {
   return out
 }
 
-function podIssue(p: ResourceListItem): Issue | null {
+/** The problem a pod shows, if any: the overview colours its cell from it. */
+export function podIssue(p: ResourceListItem): Issue | null {
   const phase = p.summary?.['phase'] ?? ''
   if (phase === 'Succeeded') return null
   const reason = p.summary?.['reason'] ?? ''

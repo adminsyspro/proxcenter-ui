@@ -67,4 +67,13 @@ describe('network policies', () => {
     expect(isolationOf('other', labelMap(['k8s:app=db']), policies)).toEqual({ ingress: [], egress: [] })
     expect(isolationOf('prod', labelMap([]), policies)).toEqual({ ingress: ['prod-in'], egress: [] })
   })
+
+  it('tells the NetworkPolicies ProxCenter wrote from the others', () => {
+    const ours = { metadata: { name: 'pxc-db-ingress', namespace: 'shop', labels: { 'app.kubernetes.io/managed-by': 'proxcenter' } }, spec: { podSelector: { matchLabels: { app: 'db' } } } }
+    const helm = { metadata: { name: 'db-helm', namespace: 'shop', labels: { 'app.kubernetes.io/managed-by': 'Helm' } }, spec: { podSelector: {} } }
+    const policies = isolatingPolicies({ networkPolicies: [ours, helm] })
+    expect(policies.map(p => p.managed)).toEqual([true, undefined])
+    expect(isolationOf('shop', labelMap(['k8s:app=db']), policies)).toEqual({ ingress: ['shop/db-helm', 'shop/pxc-db-ingress'], egress: [], managed: ['shop/pxc-db-ingress'] })
+    expect(isolationOf('shop', labelMap(['k8s:app=web']), policies)).toEqual({ ingress: ['shop/db-helm'], egress: [] })
+  })
 })

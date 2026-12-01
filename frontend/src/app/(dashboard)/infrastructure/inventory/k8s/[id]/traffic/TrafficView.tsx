@@ -54,7 +54,7 @@ function NodeCell({ node, label, compact = false }: { node?: TrafficNode; label:
 }
 
 /** Who talks to whom in the cluster, from Hubble's latest flows, and which network policy covers it. */
-export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { clusterId: string; namespace: string; refreshTick?: number }) {
+export function TrafficView({ clusterId, namespace, refreshTick = 0, canManage = false }: { clusterId: string; namespace: string; refreshTick?: number; canManage?: boolean }) {
   const t = useTranslations('kubernetes.traffic')
   const locale = useLocale()
   const pager = usePaginationLabels()
@@ -69,11 +69,13 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
   // The last answer and the query it answers: loading while it answers another one.
   const [loaded, setLoaded] = useState<{ key: string; report: TrafficReport | null; error: string | null } | null>(null)
   const [window, setWindow] = useState<IstioWindow>('15m')
-  const queryKey = `${namespace}/${window}/${refreshTick}`
+  // Bumped when a policy is applied: the traffic and its coverage are read again.
+  const [appliedTick, setAppliedTick] = useState(0)
+  const queryKey = `${namespace}/${window}/${refreshTick}/${appliedTick}`
 
   useEffect(() => {
     const ac = new AbortController()
-    const key = `${namespace}/${window}/${refreshTick}`
+    const key = `${namespace}/${window}/${refreshTick}/${appliedTick}`
     const params = new URLSearchParams({ window })
     if (namespace) params.set('namespace', namespace)
     const q = `?${params}`
@@ -84,7 +86,7 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
       })
       .catch(err => { if ((err as Error).name !== 'AbortError') setLoaded({ key, report: null, error: 'unreachable' }) })
     return () => ac.abort()
-  }, [clusterId, namespace, window, refreshTick])
+  }, [clusterId, namespace, window, refreshTick, appliedTick])
 
   const setMode = (m: Mode) => {
     setModeState(m)
@@ -138,7 +140,10 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
     for (const e of all) c[e.kind] += 1
     return c
   }, [report, system, search])
-  const panelCtx: PanelContext = { nodes: byId, edges: report?.edges ?? [], coverage: !!report?.coverage, window: report?.window, labelOf, onSelect: setSelection }
+  const panelCtx: PanelContext = {
+    nodes: byId, edges: report?.edges ?? [], coverage: !!report?.coverage, window: report?.window, labelOf, onSelect: setSelection,
+    clusterId, canManage, onApplied: () => setAppliedTick(n => n + 1),
+  }
   const hubble = !!report?.sources.includes('hubble')
   const mesh = report?.window !== undefined
   const requests = useMemo(() => (report?.edges ?? []).reduce((n, e) => n + (e.mesh?.requests ?? 0), 0), [report])
@@ -205,7 +210,7 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0 }: { cluster
       {report && rows.length > 0 && (
         <Box sx={{ display: 'flex', gap: 1.5, flex: 1, minHeight: 0 }}>
           {mode !== 'list' && (
-            <Box sx={{ flex: 1, minWidth: 0, minHeight: 420, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
+            <Box sx={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 420, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
               <TrafficGraph
                 nodes={view.nodes}
                 edges={view.edges}

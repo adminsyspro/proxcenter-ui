@@ -16818,10 +16818,86 @@
     "explorer": {
       "overview": {
         "title": "Overview",
-        "node": "Nodes",
-        "namespace": "Namespaces",
-        "deployment": "Deployments",
-        "pod": "Pods"
+        "status": {
+          "title": "Cluster status",
+          "nodes": "Nodes",
+          "conditions": "Node conditions",
+          "pods": "Pods",
+          "podsByNamespace": "Pods by namespace",
+          "certificates": "Certificates",
+          "none": "None",
+          "loading": "Reading...",
+          "notRead": "Not read",
+          "healthy": "Healthy",
+          "active": "Condition active",
+          "unknown": "State unknown",
+          "notReady": "Not all containers ready",
+          "nsCounts": "{total} pods, {bad} failing, {warn} to watch",
+          "certExpired": "Expired {days} days ago",
+          "certExpires": "Expires in {days} days ({date})",
+          "cert": {
+            "apiserver": "API server",
+            "ca": "Certificate authority",
+            "client": "ProxCenter's client certificate"
+          },
+          "count": {
+            "ok": "{count} healthy",
+            "warn": "{count} to watch",
+            "bad": "{count} failing",
+            "unknown": "{count} unknown"
+          }
+        },
+        "history": {
+          "title": "Node usage",
+          "metric": {
+            "cpu": "CPU",
+            "ram": "RAM",
+            "net": "Network",
+            "disk": "Disk"
+          },
+          "period": {
+            "hour": "1 h",
+            "day": "24 h",
+            "week": "7 d",
+            "month": "30 d",
+            "year": "1 y"
+          },
+          "none": "No node of this cluster is a known Proxmox VM.",
+          "error": "The nodes of the cluster could not be read.",
+          "missing": "History unavailable",
+          "vmOf": "{connection} · {pveNode} · VM {vmid}",
+          "reason": {
+            "ambiguous": "Several VMs carry this name",
+            "gone": "Its recorded VM no longer exists",
+            "no_match": "No Proxmox VM of this name",
+            "no_visibility": "No access to the Proxmox infrastructure",
+            "forbidden": "You may not see its VM",
+            "connection_unavailable": "Its Proxmox connection did not answer"
+          }
+        },
+        "kpi": {
+          "nodes": "Nodes",
+          "pods": "Pods",
+          "workloads": "Workloads",
+          "cpu": "CPU",
+          "memory": "Memory",
+          "nodesDetail": "Ready · {version}",
+          "cpuDetail": "{used} / {alloc} cores",
+          "memoryDetail": "{used} / {alloc}",
+          "noMetrics": "metrics-server not available",
+          "podsPending": "{count} pending",
+          "podsFailed": "{count} failed",
+          "podsCompleted": "{count} completed",
+          "podsAllRunning": "All running",
+          "workloadsNotReady": "{count} not fully ready",
+          "workloadsAllReady": "All replicas ready",
+          "notRead": "Not read",
+          "metricsForbidden": "Access denied to the metrics API",
+          "metricsError": "Metrics unavailable"
+        },
+        "lists": {
+          "restarts": "{count} restarts"
+        }
       },
       "group": {
         "cluster": "Cluster",
@@ -16920,25 +16996,13 @@
       "empty": "No resources.",
       "allNamespaces": "All namespaces",
       "charts": {
-        "phaseTitle": "Pod phase",
-        "perNodeTitle": "Pods per node",
-        "unscheduled": "Unscheduled",
-        "moreNodes": "+{count} more",
         "restartsTitle": "Top restarts",
         "noRestarts": "No pod restarts",
         "warningsTitle": "Current warning events",
         "noWarnings": "No warning events",
         "forbidden": "Access denied (the imported kubeconfig lacks RBAC for events).",
         "incomplete": "Incomplete data (first 500 pods).",
-        "noPods": "No pods",
-        "utilizationTitle": "Resource utilization",
-        "clusterCpu": "Cluster CPU",
-        "clusterMemory": "Cluster memory",
-        "perNode": "Per node",
-        "metricsUnavailable": "Metrics API unavailable, or metrics-server is not installed or ready in this cluster.",
-        "metricsForbidden": "Access denied (the imported kubeconfig lacks RBAC for the metrics API).",
-        "metricsError": "Metrics unavailable.",
-        "nodesReporting": "{reporting} of {total} nodes reporting"
+        "noPods": "No pods"
       },
       "detail": {
         "truncated": "Showing first 100",
@@ -18009,6 +18073,59 @@
         "all": "All of it over mutual TLS",
         "partial": "{pct} % over mutual TLS",
         "none": "Not encrypted by the mesh"
+      },
+      "policy": {
+        "suggest": "Suggest an ingress policy",
+        "title": "Ingress policy suggested for {workload}",
+        "intro": "A Kubernetes NetworkPolicy that lets in only the traffic seen towards this workload, each source on the ports it used. Blocked traffic is never allowed.",
+        "namespace": "Namespace",
+        "name": "Policy",
+        "basis": "Based on",
+        "basisHubble": "Hubble from {since} to {until}",
+        "basisIstio": "Istio over {window}",
+        "allowed": "Allowed ({count})",
+        "denyAll": "No traffic got through to this workload: the policy would refuse everything coming in.",
+        "outside": "Outside the cluster",
+        "allPorts": "Every port (seen by Istio only)",
+        "skipped": "Not expressible in a NetworkPolicy ({count})",
+        "reason": {
+          "identity": "A node, the API server or a Cilium probe: Cilium lets the node reach its pods whatever the policy.",
+          "noSelector": "A bare pod, or a workload whose selector cannot be reused: write its rule by hand.",
+          "unmeshed": "A client without a sidecar: cannot be identified.",
+          "names": "Reached by DNS name only: no address to allow.",
+          "icmp": "ICMP only: a NetworkPolicy does not filter it."
+        },
+        "warning": "Once applied, any other traffic coming into {workload} is refused. Traffic that is rare (a nightly job, a backup) and did not happen in this period would be cut: check the sources first.",
+        "yaml": "YAML",
+        "confirm": "I checked the allowed sources",
+        "replaced": "Policy {name} replaced.",
+        "created": "Policy {name} applied.",
+        "copy": "Copy the YAML",
+        "close": "Close",
+        "apply": "Apply",
+        "error": {
+          "not_found": "No traffic towards this workload was seen.",
+          "no_selector": "The workload's pod selector uses expressions: write the policy by hand.",
+          "foreign_policy": "A policy of that name exists that ProxCenter did not create: it is left as it is.",
+          "forbidden": "The cluster credential may not read the workloads or write network policies.",
+          "unreachable": "The cluster did not answer.",
+          "system_workload": "This workload is part of the cluster's own plumbing (kube-system, istio-system): every pod depends on it, ProxCenter does not suggest a policy for it."
+        },
+        "keep": "Allow {name}",
+        "refused": "Refused once applied",
+        "managed": "ProxCenter policy",
+        "remove": "Remove the policy",
+        "removeOne": "Remove the policy {name}",
+        "removeTitle": "Remove {name}?",
+        "removeText": "The pods of {workload} ({namespace}) will no longer be isolated for ingress by this policy: the traffic it refused will get through again, unless another policy isolates them.",
+        "cancel": "Cancel",
+        "removeError": {
+          "not_found": "This policy no longer exists.",
+          "foreign_policy": "This policy was not created by ProxCenter: it is left as it is.",
+          "conflict": "The policy changed while it was being removed: open the panel again and retry.",
+          "forbidden": "The cluster's credential cannot delete network policies.",
+          "unreachable": "The cluster did not answer."
+        }
       }
     },
     "podAccess": {

@@ -669,6 +669,7 @@ export function ClusterExplorer({
               clusterId={clusterId}
               refreshTick={overviewTick}
               onOpenResource={(k, item) => { setView(k); setSelected(item) }}
+              onOpenNamespacePods={ns => { setNamespace(ns); setSelected(null); setView('pod') }}
             />
           )}
 
@@ -694,7 +695,7 @@ export function ClusterExplorer({
           )}
 
           {view === 'traffic' && integrations.traffic && (
-            <TrafficView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} />
+            <TrafficView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} canManage={canManage} />
           )}
 
           {view === 'costs' && integrations.opencost && (

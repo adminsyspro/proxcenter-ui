@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  MODERATE_UTIL, HIGH_UTIL, NODE_UTIL_LIMIT,
-  pct, clusterUtilization, perNodeUtilization, sortNodesByUsage, utilizationColor, utilizationGradientColor, UTIL_GRADIENT_CSS, formatCores, formatBytes,
+  MODERATE_UTIL, HIGH_UTIL,
+  pct, clusterUtilization, perNodeUtilization, utilizationColor, utilizationGradientColor, UTIL_GRADIENT_CSS, formatCores, formatBytes,
 } from './metrics'
 import type { NodeUtilization } from './types'
 
@@ -11,7 +11,7 @@ function n(name: string, cu: number, ca: number, mu: number, ma: number): NodeUt
 
 describe('constants', () => {
   it('are the agreed values', () => {
-    expect([MODERATE_UTIL, HIGH_UTIL, NODE_UTIL_LIMIT]).toEqual([70, 90, 12])
+    expect([MODERATE_UTIL, HIGH_UTIL]).toEqual([70, 90])
   })
 })
 
@@ -68,24 +68,6 @@ describe('utilizationColor', () => {
     expect(utilizationColor(70)).toBe('#ff9800')
     expect(utilizationColor(90)).toBe('#ff9800')
     expect(utilizationColor(91)).toBe('#f44336')
-  })
-})
-
-describe('sortNodesByUsage', () => {
-  it('orders by aggregate CPU%+RAM% descending, name breaks ties', () => {
-    const out = sortNodesByUsage([
-      { name: 'idle', cpuPct: 10, memPct: 10 },   // agg 20
-      { name: 'busy', cpuPct: 80, memPct: 70 },   // agg 150
-      { name: 'mid-b', cpuPct: 40, memPct: 40 },  // agg 80
-      { name: 'mid-a', cpuPct: 30, memPct: 50 },  // agg 80 (tie -> name)
-    ])
-    expect(out.map(b => b.name)).toEqual(['busy', 'mid-a', 'mid-b', 'idle'])
-  })
-  it('does not mutate the input array', () => {
-    const input = [{ name: 'a', cpuPct: 1, memPct: 1 }, { name: 'b', cpuPct: 9, memPct: 9 }]
-    const before = input.map(b => b.name)
-    sortNodesByUsage(input)
-    expect(input.map(b => b.name)).toEqual(before)
   })
 })
 

@@ -2,7 +2,6 @@ import type { NodeUtilization } from './types'
 
 export const MODERATE_UTIL = 70
 export const HIGH_UTIL = 90
-export const NODE_UTIL_LIMIT = 12 // cap rendered per-node rows (mirrors NODE_BARS_LIMIT); rest folded into "+N more" by the component
 
 export interface UtilBar { name: string; cpuPct: number; memPct: number }
 export interface ClusterUtil {
@@ -39,15 +38,6 @@ export function perNodeUtilization(nodes: NodeUtilization[]): UtilBar[] {
   return nodes
     .map(n => ({ name: n.name, cpuPct: pct(n.cpuUsedMilli, n.cpuAllocMilli), memPct: pct(n.memUsedBytes, n.memAllocBytes) }))
     .sort((a, b) => a.name.localeCompare(b.name))
-}
-
-// Order per-node bars by aggregate utilisation (CPU% + RAM%) descending, so the
-// busiest nodes surface first and survive the display cap. Name breaks ties for
-// a stable order. Returns a new array (does not mutate the input).
-export function sortNodesByUsage(bars: UtilBar[]): UtilBar[] {
-  return [...bars].sort(
-    (a, b) => (b.cpuPct + b.memPct) - (a.cpuPct + a.memPct) || a.name.localeCompare(b.name),
-  )
 }
 
 export function utilizationColor(p: number): string {

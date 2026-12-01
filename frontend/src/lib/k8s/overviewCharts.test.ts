@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  TOP_RESTARTS_LIMIT, WARNINGS_LIMIT, NODE_BARS_LIMIT,
-  podPhaseBreakdown, podPhaseColor, parseRestarts, podsPerNode, topRestarts, recentWarnings, relativeAge,
+  TOP_RESTARTS_LIMIT, WARNINGS_LIMIT,
+  podPhaseColor, parseRestarts, topRestarts, recentWarnings, relativeAge,
 } from './overviewCharts'
 import type { ResourceListItem, EventItem } from './types'
 
@@ -14,7 +14,7 @@ function ev(over: Partial<EventItem>): EventItem {
 
 describe('constants', () => {
   it('are the agreed values', () => {
-    expect([TOP_RESTARTS_LIMIT, WARNINGS_LIMIT, NODE_BARS_LIMIT]).toEqual([8, 10, 12])
+    expect([TOP_RESTARTS_LIMIT, WARNINGS_LIMIT]).toEqual([8, 10])
   })
 })
 
@@ -32,53 +32,12 @@ describe('podPhaseColor', () => {
   })
 })
 
-describe('podPhaseBreakdown', () => {
-  it('groups by phase in canonical order, only non-zero, with colours', () => {
-    const out = podPhaseBreakdown([
-      pod({ phase: 'Running' }), pod({ phase: 'Running' }), pod({ phase: 'Failed' }),
-    ])
-    expect(out).toEqual([
-      { phase: 'Running', count: 2, color: '#4caf50' },
-      { phase: 'Failed', count: 1, color: '#f44336' },
-    ])
-  })
-  it('defaults a missing phase to Unknown', () => {
-    expect(podPhaseBreakdown([pod({})])).toEqual([{ phase: 'Unknown', count: 1, color: '#9e9e9e' }])
-  })
-})
-
 describe('parseRestarts', () => {
   it('parses, and floors missing/non-numeric/negative to 0', () => {
     expect(parseRestarts('5')).toBe(5)
     expect(parseRestarts(undefined)).toBe(0)
     expect(parseRestarts('abc')).toBe(0)
     expect(parseRestarts('-3')).toBe(0)
-  })
-})
-
-describe('podsPerNode', () => {
-  it('zero-fills known nodes, counts pods, sorts desc, appends Unscheduled', () => {
-    const out = podsPerNode(
-      [pod({ node: 'n1' }), pod({ node: 'n1' }), pod({ node: 'n2' }), pod({})],
-      ['n1', 'n2', 'n3'],
-    )
-    expect(out).toEqual([
-      { node: 'n1', count: 2 },
-      { node: 'n2', count: 1 },
-      { node: 'n3', count: 0 },
-      { node: '', count: 1 }, // unscheduled
-    ])
-  })
-  it('omits the Unscheduled bucket when all pods are scheduled', () => {
-    const out = podsPerNode([pod({ node: 'n1' })], ['n1'])
-    expect(out).toEqual([{ node: 'n1', count: 1 }])
-  })
-  it('folds a pod on a node absent from the canonical list into Unscheduled (no phantom bar)', () => {
-    const out = podsPerNode([pod({ node: 'n1' }), pod({ node: 'ghost' })], ['n1'])
-    expect(out).toEqual([
-      { node: 'n1', count: 1 },
-      { node: '', count: 1 }, // 'ghost' is not in nodeNames → unscheduled, not its own bar
-    ])
   })
 })
 

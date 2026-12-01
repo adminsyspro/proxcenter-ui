@@ -219,6 +219,11 @@ export const K8S_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
       basis: COST_BASIS,
     },
   },
+  K8sTrafficPolicyRequest: {
+    type: "object",
+    required: ["namespace", "workload"],
+    properties: { namespace: { type: "string" }, workload: { type: "string", description: "Deployment, StatefulSet or DaemonSet name" } },
+  },
   K8sGitOpsActionRequest: {
     type: "object",
     required: ["action"],
@@ -518,6 +523,44 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
     properties: { requestedAt: { type: "string", format: "date-time", description: "Flux: the reconcile request, to compare with lastHandledReconcileAt" } },
   },
   K8sIntegrationsResponse: { type: "object", properties: { trivy: { type: "boolean", description: "Trivy Operator is installed" }, opencost: { type: "boolean", description: "OpenCost is installed" }, hubble: { type: "boolean", description: "Hubble Relay is installed" }, istio: { type: "boolean", description: "Istio is installed, with a Prometheus to read its metrics from" } } },
+  K8sNodeVmsResponse: {
+    type: "object",
+    properties: {
+      nodes: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            node: { type: "string" },
+            link: { type: "string", enum: ["recorded", "name", "none"] },
+            connectionId: { type: "string" },
+            connectionName: { type: "string" },
+            pveNode: { type: "string" },
+            vmid: { type: "integer" },
+            type: { type: "string", enum: ["qemu", "lxc"] },
+            reason: { type: "string", enum: ["ambiguous", "gone", "no_match", "no_visibility", "forbidden", "connection_unavailable"] },
+          },
+        },
+      },
+    },
+  },
+  K8sCertificatesResponse: {
+    type: "object",
+    properties: {
+      certificates: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            id: { type: "string", enum: ["apiserver", "ca", "client"] },
+            subject: { type: "string" },
+            notAfter: { type: "string", format: "date-time" },
+          },
+        },
+      },
+      apiServerError: { type: "string", enum: ["unreachable", "blocked"] },
+    },
+  },
   K8sVulnerabilitiesResponse: { type: "object", properties: { rows: { type: "array", items: VULN_ROW }, truncated: { type: "boolean" } } },
   K8sVulnerabilityReportResponse: {
     type: "object",
@@ -612,6 +655,24 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
         },
       },
     },
+  },
+  K8sTrafficPolicyResponse: {
+    type: "object",
+    properties: {
+      namespace: { type: "string" },
+      workload: { type: "string" },
+      name: { type: "string", description: "pxc-<workload>-ingress" },
+      policy: { type: "object", description: "The NetworkPolicy (networking.k8s.io/v1)" },
+      allowed: { type: "array", items: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, namespace: { type: "string" }, ports: { type: "array", items: { type: "string" }, description: "Empty: every port (only Istio saw the pair)" } } } },
+      skipped: { type: "array", items: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, reason: { type: "string", enum: ["identity", "noSelector", "unmeshed", "names", "icmp"] } } } },
+      since: { type: "integer" },
+      until: { type: "integer" },
+      window: { type: "string" },
+    },
+  },
+  K8sTrafficPolicyApplied: {
+    type: "object",
+    properties: { name: { type: "string" }, replaced: { type: "boolean" }, policy: { type: "object" } },
   },
   K8sCostsResponse: {
     type: "object",

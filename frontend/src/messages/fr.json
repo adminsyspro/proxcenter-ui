@@ -16819,10 +16819,86 @@
     "explorer": {
       "overview": {
         "title": "Vue d'ensemble",
-        "node": "Noeuds",
-        "namespace": "Namespaces",
-        "deployment": "Deployments",
-        "pod": "Pods"
+        "status": {
+          "title": "État du cluster",
+          "nodes": "Nœuds",
+          "conditions": "Conditions des nœuds",
+          "pods": "Pods",
+          "podsByNamespace": "Pods par namespace",
+          "certificates": "Certificats",
+          "none": "Aucun",
+          "loading": "Lecture...",
+          "notRead": "Non lus",
+          "healthy": "Sain",
+          "active": "Condition active",
+          "unknown": "État inconnu",
+          "notReady": "Tous les conteneurs ne sont pas prêts",
+          "nsCounts": "{total} pods, {bad} en échec, {warn} à surveiller",
+          "certExpired": "Expiré depuis {days} jours",
+          "certExpires": "Expire dans {days} jours ({date})",
+          "cert": {
+            "apiserver": "Serveur d'API",
+            "ca": "Autorité de certification",
+            "client": "Certificat client de ProxCenter"
+          },
+          "count": {
+            "ok": "{count} sains",
+            "warn": "{count} à surveiller",
+            "bad": "{count} en échec",
+            "unknown": "{count} inconnus"
+          }
+        },
+        "history": {
+          "title": "Utilisation des nœuds",
+          "metric": {
+            "cpu": "CPU",
+            "ram": "RAM",
+            "net": "Réseau",
+            "disk": "Disque"
+          },
+          "period": {
+            "hour": "1 h",
+            "day": "24 h",
+            "week": "7 j",
+            "month": "30 j",
+            "year": "1 an"
+          },
+          "none": "Aucun nœud de ce cluster n'est une VM Proxmox connue.",
+          "error": "Les nœuds du cluster n'ont pas pu être lus.",
+          "missing": "Historique indisponible",
+          "vmOf": "{connection} · {pveNode} · VM {vmid}",
+          "reason": {
+            "ambiguous": "Plusieurs VM portent ce nom",
+            "gone": "Sa VM enregistrée n'existe plus",
+            "no_match": "Aucune VM Proxmox de ce nom",
+            "no_visibility": "Pas d'accès à l'infrastructure Proxmox",
+            "forbidden": "Vous n'avez pas accès à sa VM",
+            "connection_unavailable": "Sa connexion Proxmox n'a pas répondu"
+          }
+        },
+        "kpi": {
+          "nodes": "Nœuds",
+          "pods": "Pods",
+          "workloads": "Charges",
+          "cpu": "CPU",
+          "memory": "Mémoire",
+          "nodesDetail": "Prêts · {version}",
+          "cpuDetail": "{used} / {alloc} cœurs",
+          "memoryDetail": "{used} / {alloc}",
+          "noMetrics": "metrics-server indisponible",
+          "podsPending": "{count} en attente",
+          "podsFailed": "{count} en échec",
+          "podsCompleted": "{count} terminés",
+          "podsAllRunning": "Tous en marche",
+          "workloadsNotReady": "{count} pas entièrement prêtes",
+          "workloadsAllReady": "Toutes les répliques prêtes",
+          "notRead": "Non lu",
+          "metricsForbidden": "Accès refusé à l'API des métriques",
+          "metricsError": "Métriques indisponibles"
+        },
+        "lists": {
+          "restarts": "{count} redémarrages"
+        }
       },
       "group": {
         "cluster": "Cluster",
@@ -16921,25 +16997,13 @@
       "empty": "Aucune ressource.",
       "allNamespaces": "Tous les namespaces",
       "charts": {
-        "phaseTitle": "Phase des pods",
-        "perNodeTitle": "Pods par nœud",
-        "unscheduled": "Non planifiés",
-        "moreNodes": "+{count} de plus",
         "restartsTitle": "Redémarrages les plus élevés",
         "noRestarts": "Aucun redémarrage de pod",
         "warningsTitle": "Événements d'avertissement actuels",
         "noWarnings": "Aucun événement d'avertissement",
         "forbidden": "Accès refusé (le kubeconfig importé n'a pas les droits RBAC sur les events).",
         "incomplete": "Données incomplètes (500 premiers pods).",
-        "noPods": "Aucun pod",
-        "utilizationTitle": "Utilisation des ressources",
-        "clusterCpu": "CPU du cluster",
-        "clusterMemory": "Mémoire du cluster",
-        "perNode": "Par nœud",
-        "metricsUnavailable": "API metrics indisponible, ou metrics-server n'est pas installé ou prêt dans ce cluster.",
-        "metricsForbidden": "Accès refusé (le kubeconfig importé n'a pas les droits RBAC pour l'API metrics).",
-        "metricsError": "Métriques indisponibles.",
-        "nodesReporting": "{reporting} nœuds sur {total} remontent des métriques"
+        "noPods": "Aucun pod"
       },
       "detail": {
         "truncated": "100 premiers affichés",
@@ -18010,6 +18074,59 @@
         "all": "Entièrement en TLS mutuel",
         "partial": "{pct} % en TLS mutuel",
         "none": "Non chiffré par le maillage"
+      },
+      "policy": {
+        "suggest": "Proposer une politique d'entrée",
+        "title": "Politique d'entrée suggérée pour {workload}",
+        "intro": "Une NetworkPolicy Kubernetes qui ne laisse entrer que le trafic vu vers cette charge, chaque source sur les ports qu'elle a utilisés. Le trafic bloqué n'est jamais autorisé.",
+        "namespace": "Namespace",
+        "name": "Politique",
+        "basis": "Basée sur",
+        "basisHubble": "Hubble de {since} à {until}",
+        "basisIstio": "Istio sur {window}",
+        "allowed": "Autorisé ({count})",
+        "denyAll": "Aucun trafic n'a atteint cette charge : la politique refuserait tout ce qui entre.",
+        "outside": "Hors du cluster",
+        "allPorts": "Tous les ports (vu par Istio seul)",
+        "skipped": "Non exprimable dans une NetworkPolicy ({count})",
+        "reason": {
+          "identity": "Un nœud, le serveur d'API ou une sonde Cilium : Cilium laisse le nœud joindre ses pods quelle que soit la politique.",
+          "noSelector": "Un pod nu, ou une charge dont le sélecteur n'est pas réutilisable : écrivez sa règle à la main.",
+          "unmeshed": "Un client sans sidecar : impossible à identifier.",
+          "names": "Joint seulement par nom DNS : aucune adresse à autoriser.",
+          "icmp": "ICMP seulement : une NetworkPolicy ne le filtre pas."
+        },
+        "warning": "Une fois appliquée, tout autre trafic entrant vers {workload} est refusé. Un trafic rare (tâche nocturne, sauvegarde) absent de cette période serait coupé : vérifiez les sources avant.",
+        "yaml": "YAML",
+        "confirm": "J'ai vérifié les sources autorisées",
+        "replaced": "Politique {name} remplacée.",
+        "created": "Politique {name} appliquée.",
+        "copy": "Copier le YAML",
+        "close": "Fermer",
+        "apply": "Appliquer",
+        "error": {
+          "not_found": "Aucun trafic vers cette charge n'a été vu.",
+          "no_selector": "Le sélecteur de pods de la charge utilise des expressions : écrivez la politique à la main.",
+          "foreign_policy": "Une politique de ce nom existe et n'a pas été créée par ProxCenter : elle est laissée telle quelle.",
+          "forbidden": "L'identifiant du cluster ne peut pas lire les charges ou écrire de politiques réseau.",
+          "unreachable": "Le cluster n'a pas répondu.",
+          "system_workload": "Cette charge fait partie de la plomberie du cluster (kube-system, istio-system) : tous les pods en dépendent, ProxCenter ne propose pas de politique pour elle."
+        },
+        "keep": "Autoriser {name}",
+        "refused": "Refusé une fois appliquée",
+        "managed": "Politique ProxCenter",
+        "remove": "Retirer la politique",
+        "removeOne": "Retirer la politique {name}",
+        "removeTitle": "Retirer {name} ?",
+        "removeText": "Les pods de {workload} ({namespace}) ne seront plus isolés en entrée par cette politique : le trafic qu'elle refusait passera de nouveau, sauf si une autre politique les isole.",
+        "cancel": "Annuler",
+        "removeError": {
+          "not_found": "Cette politique n'existe plus.",
+          "foreign_policy": "Cette politique n'a pas été créée par ProxCenter : elle est laissée telle quelle.",
+          "conflict": "La politique a changé pendant la suppression : rouvrez le panneau et réessayez.",
+          "forbidden": "L'identifiant du cluster ne peut pas supprimer de politiques réseau.",
+          "unreachable": "Le cluster n'a pas répondu."
+        }
       }
     },
     "podAccess": {

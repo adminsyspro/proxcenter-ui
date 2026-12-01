@@ -16389,10 +16389,86 @@
     "explorer": {
       "overview": {
         "title": "Übersicht",
-        "node": "Knoten",
-        "namespace": "Namespaces",
-        "deployment": "Deployments",
-        "pod": "Pods"
+        "status": {
+          "title": "Clusterstatus",
+          "nodes": "Knoten",
+          "conditions": "Knotenbedingungen",
+          "pods": "Pods",
+          "podsByNamespace": "Pods nach Namespace",
+          "certificates": "Zertifikate",
+          "none": "Keine",
+          "loading": "Wird gelesen...",
+          "notRead": "Nicht gelesen",
+          "healthy": "Gesund",
+          "active": "Bedingung aktiv",
+          "unknown": "Zustand unbekannt",
+          "notReady": "Nicht alle Container bereit",
+          "nsCounts": "{total} Pods, {bad} fehlerhaft, {warn} zu beobachten",
+          "certExpired": "Seit {days} Tagen abgelaufen",
+          "certExpires": "Läuft in {days} Tagen ab ({date})",
+          "cert": {
+            "apiserver": "API-Server",
+            "ca": "Zertifizierungsstelle",
+            "client": "Client-Zertifikat von ProxCenter"
+          },
+          "count": {
+            "ok": "{count} gesund",
+            "warn": "{count} zu beobachten",
+            "bad": "{count} fehlerhaft",
+            "unknown": "{count} unbekannt"
+          }
+        },
+        "history": {
+          "title": "Knotenauslastung",
+          "metric": {
+            "cpu": "CPU",
+            "ram": "RAM",
+            "net": "Netzwerk",
+            "disk": "Datenträger"
+          },
+          "period": {
+            "hour": "1 h",
+            "day": "24 h",
+            "week": "7 T",
+            "month": "30 T",
+            "year": "1 J"
+          },
+          "none": "Kein Knoten dieses Clusters ist eine bekannte Proxmox-VM.",
+          "error": "Die Knoten des Clusters konnten nicht gelesen werden.",
+          "missing": "Verlauf nicht verfügbar",
+          "vmOf": "{connection} · {pveNode} · VM {vmid}",
+          "reason": {
+            "ambiguous": "Mehrere VMs tragen diesen Namen",
+            "gone": "Die erfasste VM existiert nicht mehr",
+            "no_match": "Keine Proxmox-VM mit diesem Namen",
+            "no_visibility": "Kein Zugriff auf die Proxmox-Infrastruktur",
+            "forbidden": "Kein Zugriff auf seine VM",
+            "connection_unavailable": "Seine Proxmox-Verbindung hat nicht geantwortet"
+          }
+        },
+        "kpi": {
+          "nodes": "Knoten",
+          "pods": "Pods",
+          "workloads": "Workloads",
+          "cpu": "CPU",
+          "memory": "Arbeitsspeicher",
+          "nodesDetail": "Bereit · {version}",
+          "cpuDetail": "{used} / {alloc} Kerne",
+          "memoryDetail": "{used} / {alloc}",
+          "noMetrics": "metrics-server nicht verfügbar",
+          "podsPending": "{count} ausstehend",
+          "podsFailed": "{count} fehlgeschlagen",
+          "podsCompleted": "{count} abgeschlossen",
+          "podsAllRunning": "Alle laufen",
+          "workloadsNotReady": "{count} nicht vollständig bereit",
+          "workloadsAllReady": "Alle Replikate bereit",
+          "notRead": "Nicht gelesen",
+          "metricsForbidden": "Zugriff auf die Metrik-API verweigert",
+          "metricsError": "Metriken nicht verfügbar"
+        },
+        "lists": {
+          "restarts": "{count} Neustarts"
+        }
       },
       "group": {
         "cluster": "Cluster",
@@ -16491,25 +16567,13 @@
       "empty": "Keine Ressourcen.",
       "allNamespaces": "Alle Namespaces",
       "charts": {
-        "phaseTitle": "Pod-Phase",
-        "perNodeTitle": "Pods pro Knoten",
-        "unscheduled": "Nicht geplant",
-        "moreNodes": "+{count} weitere",
         "restartsTitle": "Top-Neustarts",
         "noRestarts": "Keine Pod-Neustarts",
         "warningsTitle": "Aktuelle Warnereignisse",
         "noWarnings": "Keine Warnereignisse",
         "forbidden": "Zugriff verweigert (das importierte Kubeconfig hat keine RBAC-Rechte für Events).",
         "incomplete": "Unvollständige Daten (erste 500 Pods).",
-        "noPods": "Keine Pods",
-        "utilizationTitle": "Ressourcennutzung",
-        "clusterCpu": "Cluster-CPU",
-        "clusterMemory": "Cluster-Arbeitsspeicher",
-        "perNode": "Pro Knoten",
-        "metricsUnavailable": "Metrics-API nicht verfügbar oder metrics-server ist in diesem Cluster nicht installiert oder bereit.",
-        "metricsForbidden": "Zugriff verweigert (das importierte kubeconfig hat keine RBAC-Rechte für die Metrics-API).",
-        "metricsError": "Metriken nicht verfügbar.",
-        "nodesReporting": "{reporting} von {total} Knoten melden Metriken"
+        "noPods": "Keine Pods"
       },
       "detail": {
         "truncated": "Erste 100 werden angezeigt",
@@ -17580,6 +17644,59 @@
         "all": "Vollständig über gegenseitiges TLS",
         "partial": "{pct} % über gegenseitiges TLS",
         "none": "Nicht vom Mesh verschlüsselt"
+      },
+      "policy": {
+        "suggest": "Eingangsrichtlinie vorschlagen",
+        "title": "Vorgeschlagene Eingangsrichtlinie für {workload}",
+        "intro": "Eine Kubernetes-NetworkPolicy, die nur den zu diesem Workload gesehenen Verkehr hereinlässt, jede Quelle auf den genutzten Ports. Blockierter Verkehr wird nie erlaubt.",
+        "namespace": "Namespace",
+        "name": "Richtlinie",
+        "basis": "Grundlage",
+        "basisHubble": "Hubble von {since} bis {until}",
+        "basisIstio": "Istio über {window}",
+        "allowed": "Erlaubt ({count})",
+        "denyAll": "Kein Verkehr hat diesen Workload erreicht: die Richtlinie würde alles Eingehende verweigern.",
+        "outside": "Außerhalb des Clusters",
+        "allPorts": "Alle Ports (nur von Istio gesehen)",
+        "skipped": "In einer NetworkPolicy nicht ausdrückbar ({count})",
+        "reason": {
+          "identity": "Ein Knoten, der API-Server oder eine Cilium-Sonde: Cilium lässt den Knoten seine Pods unabhängig von der Richtlinie erreichen.",
+          "noSelector": "Ein einzelner Pod oder ein Workload mit nicht wiederverwendbarem Selektor: Regel von Hand schreiben.",
+          "unmeshed": "Ein Client ohne Sidecar: nicht identifizierbar.",
+          "names": "Nur per DNS-Name erreicht: keine Adresse zu erlauben.",
+          "icmp": "Nur ICMP: eine NetworkPolicy filtert es nicht."
+        },
+        "warning": "Nach dem Anwenden wird jeder andere eingehende Verkehr zu {workload} verweigert. Seltener Verkehr (nächtlicher Job, Backup), der in diesem Zeitraum nicht auftrat, würde unterbrochen: Quellen vorher prüfen.",
+        "yaml": "YAML",
+        "confirm": "Ich habe die erlaubten Quellen geprüft",
+        "replaced": "Richtlinie {name} ersetzt.",
+        "created": "Richtlinie {name} angewendet.",
+        "copy": "YAML kopieren",
+        "close": "Schließen",
+        "apply": "Anwenden",
+        "error": {
+          "not_found": "Kein Verkehr zu diesem Workload gesehen.",
+          "no_selector": "Der Pod-Selektor des Workloads nutzt Ausdrücke: Richtlinie von Hand schreiben.",
+          "foreign_policy": "Eine Richtlinie dieses Namens existiert und wurde nicht von ProxCenter erstellt: sie bleibt unverändert.",
+          "forbidden": "Die Cluster-Anmeldedaten dürfen Workloads nicht lesen oder Netzwerkrichtlinien nicht schreiben.",
+          "unreachable": "Der Cluster hat nicht geantwortet.",
+          "system_workload": "Dieser Workload gehört zur Infrastruktur des Clusters (kube-system, istio-system): alle Pods hängen davon ab, ProxCenter schlägt dafür keine Richtlinie vor."
+        },
+        "keep": "{name} erlauben",
+        "refused": "Nach dem Anwenden verweigert",
+        "managed": "ProxCenter-Richtlinie",
+        "remove": "Richtlinie entfernen",
+        "removeOne": "Richtlinie {name} entfernen",
+        "removeTitle": "{name} entfernen?",
+        "removeText": "Die Pods von {workload} ({namespace}) werden durch diese Richtlinie nicht mehr für eingehenden Verkehr isoliert: Der Verkehr, den sie abgelehnt hat, kommt wieder durch, sofern keine andere Richtlinie sie isoliert.",
+        "cancel": "Abbrechen",
+        "removeError": {
+          "not_found": "Diese Richtlinie existiert nicht mehr.",
+          "foreign_policy": "Diese Richtlinie wurde nicht von ProxCenter erstellt: Sie bleibt unverändert.",
+          "conflict": "Die Richtlinie hat sich während des Entfernens geändert: Öffnen Sie das Panel erneut und versuchen Sie es noch einmal.",
+          "forbidden": "Die Zugangsdaten des Clusters dürfen keine Netzwerkrichtlinien löschen.",
+          "unreachable": "Der Cluster hat nicht geantwortet."
+        }
       }
     },
     "podAccess": {

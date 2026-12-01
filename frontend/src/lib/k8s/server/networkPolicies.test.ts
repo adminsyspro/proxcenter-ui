@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { getIsolatingPolicies, getWorkloadLabels, clearPolicyCache, POLICY_LIST_CAP } from './networkPolicies'
+import { getIsolatingPolicies, getWorkloadLabels, getWorkloads, clearPolicyCache, POLICY_LIST_CAP } from './networkPolicies'
 import { clearDiscoveryCache } from './discovery'
 
 const networking = { listNetworkPolicyForAllNamespaces: vi.fn() }
@@ -43,13 +43,15 @@ describe('getIsolatingPolicies', () => {
 describe('getWorkloadLabels', () => {
   it('reads the pod template labels of the workloads once a minute, null when a list fails', async () => {
     const apps: any = {
-      listDeploymentForAllNamespaces: vi.fn().mockResolvedValue({ items: [{ metadata: { namespace: 'b', name: 'api' }, spec: { template: { metadata: { labels: { app: 'api', tier: 'web' } } } } }] }),
-      listStatefulSetForAllNamespaces: vi.fn().mockResolvedValue({ items: [{ metadata: { namespace: 'b', name: 'db' }, spec: {} }] }),
+      listDeploymentForAllNamespaces: vi.fn().mockResolvedValue({ items: [{ metadata: { namespace: 'b', name: 'api' }, spec: { selector: { matchLabels: { app: 'api' } }, template: { metadata: { labels: { app: 'api', tier: 'web' } } } } }] }),
+      listStatefulSetForAllNamespaces: vi.fn().mockResolvedValue({ items: [{ metadata: { namespace: 'b', name: 'db' }, spec: { selector: { matchLabels: { app: 'db' }, matchExpressions: [{ key: 'x', operator: 'Exists' }] } } }] }),
       listDaemonSetForAllNamespaces: vi.fn().mockResolvedValue({ items: [{ metadata: {} }] }),
     }
     const labels = await getWorkloadLabels(input, apps)
     expect([...labels!]).toEqual([['b/api', ['k8s:app=api', 'k8s:tier=web']], ['b/db', []]])
     expect(apps.listDeploymentForAllNamespaces).toHaveBeenCalledWith({ limit: POLICY_LIST_CAP })
+    // A selector with expressions is not reused to write a policy.
+    expect([...(await getWorkloads(input, apps))!].map(([k, w]) => [k, w.selector])).toEqual([['b/api', { app: 'api' }], ['b/db', null]])
     await getWorkloadLabels(input, apps)
     expect(apps.listDeploymentForAllNamespaces).toHaveBeenCalledTimes(1)
     clearPolicyCache()

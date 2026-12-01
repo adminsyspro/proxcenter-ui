@@ -165,16 +165,36 @@ describe('TrafficPanel', () => {
   const onSelect = vi.fn()
   const ctx: PanelContext = {
     nodes: new Map(NODES.map(n => [n.id, n])), edges: EDGES, coverage: true, onSelect,
-    labelOf: (n, id) => (n ? n.name : id),
+    labelOf: (n, id) => (n ? n.name : id), clusterId: 'c1', canManage: true, onApplied: vi.fn(),
   }
 
-  it('shows how a workload is protected and the pairs it is part of', () => {
+  it('shows how a workload is protected and the pairs it is part of', async () => {
     renderWithProviders(<TrafficPanel selection={{ type: 'node', id: 'cart' }} ctx={ctx} />)
     expect(screen.getByText('shop/cart-in')).toBeTruthy()
     expect(screen.getByText('Not protected: everything may leave')).toBeTruthy()
     expect(screen.getByText('Receives from (2)')).toBeTruthy()
     fireEvent.click(screen.getByText('scanner').closest('tr')!)
     expect(onSelect).toHaveBeenCalledWith({ type: 'edge', id: 'scanner>cart' })
+    stub(() => ({ status: 404, body: { error: 'not_found' } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest an ingress policy' }))
+    expect(await screen.findByText('Ingress policy suggested for cart')).toBeTruthy()
+  })
+
+  it('offers to remove a policy ProxCenter applied, to who may manage the cluster only', async () => {
+    const catalog = node('catalog', { isolation: { ingress: ['shop/pxc-catalog-ingress'], egress: [], managed: ['shop/pxc-catalog-ingress'] } })
+    const withPolicy = { ...ctx, nodes: new Map([...ctx.nodes, ['catalog', catalog]]) }
+    const view = renderWithProviders(<TrafficPanel selection={{ type: 'node', id: 'catalog' }} ctx={{ ...withPolicy, canManage: false }} />)
+    expect(screen.getByText('ProxCenter policy')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Remove the policy pxc-catalog-ingress' })).toBeNull()
+    view.unmount()
+    renderWithProviders(<TrafficPanel selection={{ type: 'node', id: 'catalog' }} ctx={withPolicy} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the policy pxc-catalog-ingress' }))
+    expect(await screen.findByText('Remove pxc-catalog-ingress?')).toBeTruthy()
+  })
+
+  it('offers no suggestion for the cluster\'s plumbing', () => {
+    renderWithProviders(<TrafficPanel selection={{ type: 'node', id: 'coredns' }} ctx={ctx} />)
+    expect(screen.queryByRole('button', { name: 'Suggest an ingress policy' })).toBeNull()
   })
 
   it('shows a namespace: its protected workloads, the traffic in, out and inside', () => {

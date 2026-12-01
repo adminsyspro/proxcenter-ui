@@ -254,7 +254,7 @@ function GraphInner(props: TrafficGraphProps) {
 
   return (
     <Ctx.Provider value={ctx}>
-      <Box ref={box} sx={{ width: '100%', height: '100%', '& .react-flow': { '--xy-background-color': 'transparent', '--xy-background-color-default': 'transparent' } }}>
+      <Box ref={box} sx={{ position: 'absolute', inset: 0, '& .react-flow': { '--xy-background-color': 'transparent', '--xy-background-color-default': 'transparent' } }}>
       <ReactFlow
         nodes={flowNodes}
         edges={flowEdges}

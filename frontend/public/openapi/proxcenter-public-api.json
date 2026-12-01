@@ -4212,6 +4212,22 @@
           }
         }
       },
+      "K8sTrafficPolicyRequest": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "workload"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "workload": {
+            "type": "string",
+            "description": "Deployment, StatefulSet or DaemonSet name"
+          }
+        }
+      },
       "K8sGitOpsActionRequest": {
         "type": "object",
         "required": [
@@ -12482,6 +12498,95 @@
           }
         }
       },
+      "K8sNodeVmsResponse": {
+        "type": "object",
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string"
+                },
+                "link": {
+                  "type": "string",
+                  "enum": [
+                    "recorded",
+                    "name",
+                    "none"
+                  ]
+                },
+                "connectionId": {
+                  "type": "string"
+                },
+                "connectionName": {
+                  "type": "string"
+                },
+                "pveNode": {
+                  "type": "string"
+                },
+                "vmid": {
+                  "type": "integer"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "qemu",
+                    "lxc"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "ambiguous",
+                    "gone",
+                    "no_match",
+                    "no_visibility",
+                    "forbidden",
+                    "connection_unavailable"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "K8sCertificatesResponse": {
+        "type": "object",
+        "properties": {
+          "certificates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "apiserver",
+                    "ca",
+                    "client"
+                  ]
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "notAfter": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "apiServerError": {
+            "type": "string",
+            "enum": [
+              "unreachable",
+              "blocked"
+            ]
+          }
+        }
+      },
       "K8sVulnerabilitiesResponse": {
         "type": "object",
         "properties": {
@@ -12884,6 +12989,96 @@
                 }
               }
             }
+          }
+        }
+      },
+      "K8sTrafficPolicyResponse": {
+        "type": "object",
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "workload": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "pxc-<workload>-ingress"
+          },
+          "policy": {
+            "type": "object",
+            "description": "The NetworkPolicy (networking.k8s.io/v1)"
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "namespace": {
+                  "type": "string"
+                },
+                "ports": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Empty: every port (only Istio saw the pair)"
+                }
+              }
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "identity",
+                    "noSelector",
+                    "unmeshed",
+                    "names",
+                    "icmp"
+                  ]
+                }
+              }
+            }
+          },
+          "since": {
+            "type": "integer"
+          },
+          "until": {
+            "type": "integer"
+          },
+          "window": {
+            "type": "string"
+          }
+        }
+      },
+      "K8sTrafficPolicyApplied": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "replaced": {
+            "type": "boolean"
+          },
+          "policy": {
+            "type": "object"
           }
         }
       },
@@ -57354,6 +57549,321 @@
         }
       }
     },
+    "/api/v1/k8s/clusters/{id}/node-vms": {
+      "get": {
+        "operationId": "k8s-node-vms",
+        "summary": "Proxmox VM behind each node of a cluster",
+        "description": "For each node: the Proxmox VM it runs on (`connectionId`, Proxmox `pveNode`, `vmid`, `type`), linked by the mapping recorded when ProxCenter deployed the cluster (`recorded`) or by a VM of the same short name (`name`), among the VMs the caller may see (`vm.view` on the VM, and its vDC for an IaaS tenant): a VM out of sight is never named. `link: none` with a `reason`: `gone` (recorded VM no longer listed), `forbidden` (recorded VM out of sight), `connection_unavailable` (its Proxmox connection did not answer), `ambiguous` (several VMs share the name), `no_match`, `no_visibility`. Graph a VM with `POST /api/v1/connections/{id}/rrd/batch`. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "nodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "node": {
+                            "type": "string"
+                          },
+                          "link": {
+                            "type": "string",
+                            "enum": [
+                              "recorded",
+                              "name",
+                              "none"
+                            ]
+                          },
+                          "connectionId": {
+                            "type": "string"
+                          },
+                          "connectionName": {
+                            "type": "string"
+                          },
+                          "pveNode": {
+                            "type": "string"
+                          },
+                          "vmid": {
+                            "type": "integer"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "qemu",
+                              "lxc"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "ambiguous",
+                              "gone",
+                              "no_match",
+                              "no_visibility",
+                              "forbidden",
+                              "connection_unavailable"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/node-vms"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/certificates": {
+      "get": {
+        "operationId": "k8s-certificates",
+        "summary": "Expiry of a cluster's certificates",
+        "description": "The certificates the cluster depends on, each with its subject and `notAfter`: `apiserver` (read from the TLS handshake with the API server), `ca` (the authority ProxCenter trusts) and `client` (the certificate ProxCenter signs in with, when its credential is one). `apiServerError` (`unreachable`, `blocked`) when the handshake failed; the others are still listed. Kept an hour, a minute after a failure. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "certificates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "enum": [
+                              "apiserver",
+                              "ca",
+                              "client"
+                            ]
+                          },
+                          "subject": {
+                            "type": "string"
+                          },
+                          "notAfter": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "apiServerError": {
+                      "type": "string",
+                      "enum": [
+                        "unreachable",
+                        "blocked"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/certificates"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/k8s/clusters/{id}/vulnerabilities": {
       "get": {
         "operationId": "k8s-vulnerabilities",
@@ -58351,6 +58861,494 @@
                 "example": {
                   "error": "Method not allowed for this API token route",
                   "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/traffic/policy": {
+      "get": {
+        "operationId": "k8s-traffic-policy",
+        "summary": "Ingress NetworkPolicy suggested for a workload",
+        "description": "A Kubernetes NetworkPolicy that lets in only the traffic seen towards the workload (Hubble's latest flows, Istio's last 24 hours), each source on the ports it used; blocked pairs are never allowed. `allowed` lists the sources the policy names, `skipped` those a NetworkPolicy cannot name (the node, the API server, a bare pod, a client without a sidecar, DNS names). 422 when the workload's pod selector cannot be reused (match expressions) or the workload is the cluster's plumbing (kube-system, istio-system: every pod depends on it), 404 when no traffic towards it was seen. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The workload's namespace"
+          },
+          {
+            "name": "workload",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The Deployment, StatefulSet or DaemonSet name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "namespace": {
+                      "type": "string"
+                    },
+                    "workload": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "pxc-<workload>-ingress"
+                    },
+                    "policy": {
+                      "type": "object",
+                      "description": "The NetworkPolicy (networking.k8s.io/v1)"
+                    },
+                    "allowed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "namespace": {
+                            "type": "string"
+                          },
+                          "ports": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Empty: every port (only Istio saw the pair)"
+                          }
+                        }
+                      }
+                    },
+                    "skipped": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "identity",
+                              "noSelector",
+                              "unmeshed",
+                              "names",
+                              "icmp"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "since": {
+                      "type": "integer"
+                    },
+                    "until": {
+                      "type": "integer"
+                    },
+                    "window": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/traffic/policy"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "PUT"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "k8s-traffic-policy-apply",
+        "summary": "Apply the ingress NetworkPolicy suggested for a workload",
+        "description": "Computes the suggestion again on the server (the body only names the workload) and creates it as `pxc-<workload>-ingress`, or replaces the one ProxCenter wrote before. Every other ingress traffic to the workload is then refused. 409 when a policy of that name exists that ProxCenter did not create. A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "namespace",
+                  "workload"
+                ],
+                "properties": {
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "workload": {
+                    "type": "string",
+                    "description": "Deployment, StatefulSet or DaemonSet name"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "replaced": {
+                      "type": "boolean"
+                    },
+                    "policy": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/traffic/policy"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "PUT"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "k8s-traffic-policy-remove",
+        "summary": "Remove a NetworkPolicy ProxCenter applied",
+        "description": "Deletes the NetworkPolicy `name` of `namespace` when ProxCenter wrote it (label `app.kubernetes.io/managed-by: proxcenter`): the workload's pods are no longer isolated by it. 409 when the policy was not created by ProxCenter, or changed while it was being removed; 404 when it does not exist. A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The policy's namespace"
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The policy's name, such as pxc-<workload>-ingress"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/traffic/policy"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "PUT"
                 }
               }
             }

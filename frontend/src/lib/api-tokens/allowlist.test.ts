@@ -145,8 +145,13 @@ describe('shared canonical matcher', () => {
       'k8s-gitops-object': '/api/v1/k8s/clusters/c1/gitops/Application/argocd/guestbook',
       'k8s-gitops-action': '/api/v1/k8s/clusters/c1/gitops/Kustomization/flux-system/podinfo',
       'k8s-integrations': '/api/v1/k8s/clusters/c1/integrations',
+      'k8s-node-vms': '/api/v1/k8s/clusters/c1/node-vms',
+      'k8s-certificates': '/api/v1/k8s/clusters/c1/certificates',
       'k8s-costs': '/api/v1/k8s/clusters/c1/costs',
       'k8s-traffic': '/api/v1/k8s/clusters/c1/traffic',
+      'k8s-traffic-policy': '/api/v1/k8s/clusters/c1/traffic/policy',
+      'k8s-traffic-policy-apply': '/api/v1/k8s/clusters/c1/traffic/policy',
+      'k8s-traffic-policy-remove': '/api/v1/k8s/clusters/c1/traffic/policy',
       'k8s-cost-rates': '/api/v1/k8s/clusters/c1/costs/rates',
       'k8s-cost-rates-save': '/api/v1/k8s/clusters/c1/costs/rates',
       'k8s-cost-rates-reset': '/api/v1/k8s/clusters/c1/costs/rates',
@@ -494,5 +499,21 @@ describe('segmentEnum and encodedSlashSegment (synthetic entries)', () => {
     const entries = [entry({ id: 'z', method: 'GET', pattern: '/z/{a}' })]
     expect(_matchAgainst(entries, '/z/a%2Fb', 'GET').ok).toBe(false)
     expect(_matchAgainst(entries, '/z/a%5cb', 'GET').ok).toBe(false)
+  })
+})
+
+describe('Kubernetes cluster overview routes', () => {
+  it('lists the node-to-VM link as a read for every Kubernetes scope', () => {
+    const e = getAllowlistEntryById('k8s-node-vms')
+    expect(e?.method).toBe('GET')
+    expect(e?.requiredScopes).toEqual(['k8s:read', 'k8s:write', 'k8s:provision'])
+    expect(matchPublicApiPath('/api/v1/k8s/clusters/c1/node-vms', 'GET').entryId).toBe('k8s-node-vms')
+  })
+
+  it('lists the certificate expiry as a read for every Kubernetes scope', () => {
+    const e = getAllowlistEntryById('k8s-certificates')
+    expect(e?.method).toBe('GET')
+    expect(e?.requiredScopes).toEqual(['k8s:read', 'k8s:write', 'k8s:provision'])
+    expect(matchPublicApiPath('/api/v1/k8s/clusters/c1/certificates', 'GET').entryId).toBe('k8s-certificates')
   })
 })

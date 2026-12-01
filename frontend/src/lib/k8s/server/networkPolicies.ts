@@ -18,7 +18,7 @@ export const POLICY_LIST_CAP = 2000
 const CILIUM_GROUP = 'cilium.io'
 
 const cache = new Map<string, { policies: IsolatingPolicy[] | null; expiresAt: number }>()
-const labelCache = new Map<string, { labels: Map<string, string[]> | null; expiresAt: number }>()
+const labelCache = new Map<string, { workloads: Map<string, WorkloadInfo> | null; expiresAt: number }>()
 
 export function clearPolicyCache(): void {
   cache.clear()
@@ -77,24 +77,39 @@ function templateLabels(item: any): string[] {
   return labels && typeof labels === 'object' ? Object.entries(labels).filter(([, v]) => typeof v === 'string').map(([k, v]) => `k8s:${k}=${v}`) : []
 }
 
+/** The workload's pod selector (matchLabels only: a selector with expressions is not reused). */
+function podSelector(item: any): Record<string, string> | null {
+  const sel = item?.spec?.selector
+  if (!sel?.matchLabels || typeof sel.matchLabels !== 'object' || (Array.isArray(sel.matchExpressions) && sel.matchExpressions.length)) return null
+  const entries = Object.entries(sel.matchLabels).filter(([, v]) => typeof v === 'string') as [string, string][]
+  return entries.length ? Object.fromEntries(entries) : null
+}
+
+export interface WorkloadInfo {
+  /** The pod template's labels, as Hubble reports them. */
+  labels: string[]
+  selector: Record<string, string> | null
+}
+
 /**
- * The pod template labels of the cluster's Deployments, StatefulSets and DaemonSets by "namespace/name", for
- * the workloads only Istio saw (Hubble gives the labels of the rest). Kept a minute; null when unreadable.
+ * The cluster's Deployments, StatefulSets and DaemonSets by "namespace/name": their pod template labels (for
+ * the isolation of workloads only Istio saw) and their pod selector (to write a policy). Kept a minute; null
+ * when unreadable.
  */
-export async function getWorkloadLabels(input: BuildKubeClientInput, apps: AppsV1Api): Promise<Map<string, string[]> | null> {
+export async function getWorkloads(input: BuildKubeClientInput, apps: AppsV1Api): Promise<Map<string, WorkloadInfo> | null> {
   const key = `${input.clusterId}:${input.credentialVersion}`
   const hit = labelCache.get(key)
-  if (hit && hit.expiresAt > Date.now()) return hit.labels
-  const labels = await Promise.all([
+  if (hit && hit.expiresAt > Date.now()) return hit.workloads
+  const workloads = await Promise.all([
     withDeadline(apps.listDeploymentForAllNamespaces({ limit: POLICY_LIST_CAP })).then(items),
     withDeadline(apps.listStatefulSetForAllNamespaces({ limit: POLICY_LIST_CAP })).then(items),
     withDeadline(apps.listDaemonSetForAllNamespaces({ limit: POLICY_LIST_CAP })).then(items),
   ]).then(lists => {
-    const out = new Map<string, string[]>()
+    const out = new Map<string, WorkloadInfo>()
     for (const item of lists.flat()) {
       const ns = item?.metadata?.namespace
       const name = item?.metadata?.name
-      if (typeof ns === 'string' && typeof name === 'string') out.set(`${ns}/${name}`, templateLabels(item))
+      if (typeof ns === 'string' && typeof name === 'string') out.set(`${ns}/${name}`, { labels: templateLabels(item), selector: podSelector(item) })
     }
     return out
   }).catch(() => null)
@@ -102,6 +117,12 @@ export async function getWorkloadLabels(input: BuildKubeClientInput, apps: AppsV
     const oldest = labelCache.keys().next().value
     if (oldest !== undefined) labelCache.delete(oldest)
   }
-  labelCache.set(key, { labels, expiresAt: Date.now() + CACHE_TTL_MS })
-  return labels
+  labelCache.set(key, { workloads, expiresAt: Date.now() + CACHE_TTL_MS })
+  return workloads
+}
+
+/** The pod template labels of the workloads by "namespace/name" (see getWorkloads). */
+export async function getWorkloadLabels(input: BuildKubeClientInput, apps: AppsV1Api): Promise<Map<string, string[]> | null> {
+  const w = await getWorkloads(input, apps)
+  return w ? new Map([...w].map(([k, v]) => [k, v.labels])) : null
 }

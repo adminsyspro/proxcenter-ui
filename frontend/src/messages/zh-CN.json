@@ -16805,10 +16805,86 @@
     "explorer": {
       "overview": {
         "title": "概览",
-        "node": "节点",
-        "namespace": "命名空间",
-        "deployment": "Deployments",
-        "pod": "Pods"
+        "status": {
+          "title": "集群状态",
+          "nodes": "节点",
+          "conditions": "节点状况",
+          "pods": "Pod",
+          "podsByNamespace": "按命名空间的 Pod",
+          "certificates": "证书",
+          "none": "无",
+          "loading": "读取中...",
+          "notRead": "未读取",
+          "healthy": "正常",
+          "active": "状况已触发",
+          "unknown": "状态未知",
+          "notReady": "并非所有容器都已就绪",
+          "nsCounts": "{total} 个 Pod，{bad} 个失败，{warn} 个需关注",
+          "certExpired": "已过期 {days} 天",
+          "certExpires": "{days} 天后过期（{date}）",
+          "cert": {
+            "apiserver": "API 服务器",
+            "ca": "证书颁发机构",
+            "client": "ProxCenter 客户端证书"
+          },
+          "count": {
+            "ok": "{count} 个正常",
+            "warn": "{count} 个需关注",
+            "bad": "{count} 个失败",
+            "unknown": "{count} 个未知"
+          }
+        },
+        "history": {
+          "title": "节点使用情况",
+          "metric": {
+            "cpu": "CPU",
+            "ram": "内存",
+            "net": "网络",
+            "disk": "磁盘"
+          },
+          "period": {
+            "hour": "1 小时",
+            "day": "24 小时",
+            "week": "7 天",
+            "month": "30 天",
+            "year": "1 年"
+          },
+          "none": "此集群没有节点是已知的 Proxmox 虚拟机。",
+          "error": "无法读取集群的节点。",
+          "missing": "历史不可用",
+          "vmOf": "{connection} · {pveNode} · VM {vmid}",
+          "reason": {
+            "ambiguous": "多个虚拟机使用此名称",
+            "gone": "其记录的虚拟机已不存在",
+            "no_match": "没有此名称的 Proxmox 虚拟机",
+            "no_visibility": "无权访问 Proxmox 基础设施",
+            "forbidden": "您无权查看其虚拟机",
+            "connection_unavailable": "其 Proxmox 连接未响应"
+          }
+        },
+        "kpi": {
+          "nodes": "节点",
+          "pods": "Pod",
+          "workloads": "工作负载",
+          "cpu": "CPU",
+          "memory": "内存",
+          "nodesDetail": "就绪 · {version}",
+          "cpuDetail": "{used} / {alloc} 核",
+          "memoryDetail": "{used} / {alloc}",
+          "noMetrics": "metrics-server 不可用",
+          "podsPending": "{count} 个等待中",
+          "podsFailed": "{count} 个失败",
+          "podsCompleted": "{count} 个已完成",
+          "podsAllRunning": "全部运行中",
+          "workloadsNotReady": "{count} 个未完全就绪",
+          "workloadsAllReady": "所有副本已就绪",
+          "notRead": "未读取",
+          "metricsForbidden": "指标 API 访问被拒绝",
+          "metricsError": "指标不可用"
+        },
+        "lists": {
+          "restarts": "重启 {count} 次"
+        }
       },
       "group": {
         "cluster": "集群",
@@ -16907,25 +16983,13 @@
       "empty": "暂无资源。",
       "allNamespaces": "所有命名空间",
       "charts": {
-        "phaseTitle": "Pod 阶段",
-        "perNodeTitle": "每节点 Pod 数",
-        "unscheduled": "未调度",
-        "moreNodes": "其余 +{count}",
         "restartsTitle": "重启最多",
         "noRestarts": "无 Pod 重启",
         "warningsTitle": "当前告警事件",
         "noWarnings": "无告警事件",
         "forbidden": "访问被拒绝（导入的 kubeconfig 缺少事件的 RBAC 权限）。",
         "incomplete": "数据不完整（前 500 个 Pod）。",
-        "noPods": "无 Pod",
-        "utilizationTitle": "资源使用率",
-        "clusterCpu": "集群 CPU",
-        "clusterMemory": "集群内存",
-        "perNode": "按节点",
-        "metricsUnavailable": "Metrics API 不可用，或此集群未安装或未就绪 metrics-server。",
-        "metricsForbidden": "拒绝访问（导入的 kubeconfig 缺少 metrics API 的 RBAC 权限）。",
-        "metricsError": "指标不可用。",
-        "nodesReporting": "{total} 个节点中有 {reporting} 个在上报指标"
+        "noPods": "无 Pod"
       },
       "detail": {
         "truncated": "显示前 100 条",
@@ -17996,6 +18060,59 @@
         "all": "全部通过双向 TLS",
         "partial": "{pct}% 通过双向 TLS",
         "none": "未被网格加密"
+      },
+      "policy": {
+        "suggest": "建议入站策略",
+        "title": "为 {workload} 建议的入站策略",
+        "intro": "一个 Kubernetes NetworkPolicy，只允许进入已观察到的流向此工作负载的流量，每个来源仅限其使用过的端口。被阻止的流量绝不会被允许。",
+        "namespace": "命名空间",
+        "name": "策略",
+        "basis": "依据",
+        "basisHubble": "Hubble 从 {since} 到 {until}",
+        "basisIstio": "Istio {window}",
+        "allowed": "允许 ({count})",
+        "denyAll": "没有流量到达此工作负载：该策略将拒绝所有入站流量。",
+        "outside": "集群外部",
+        "allPorts": "所有端口（仅 Istio 观察到）",
+        "skipped": "无法在 NetworkPolicy 中表达 ({count})",
+        "reason": {
+          "identity": "节点、API 服务器或 Cilium 探针：无论策略如何，Cilium 都允许节点访问其 Pod。",
+          "noSelector": "单独的 Pod，或选择器无法复用的工作负载：请手动编写其规则。",
+          "unmeshed": "没有 sidecar 的客户端：无法识别。",
+          "names": "仅通过 DNS 名称访问：没有可允许的地址。",
+          "icmp": "仅 ICMP：NetworkPolicy 不过滤它。"
+        },
+        "warning": "应用后，进入 {workload} 的其他所有流量都将被拒绝。此期间未出现的少见流量（夜间任务、备份）将被切断：请先检查来源。",
+        "yaml": "YAML",
+        "confirm": "我已检查允许的来源",
+        "replaced": "策略 {name} 已替换。",
+        "created": "策略 {name} 已应用。",
+        "copy": "复制 YAML",
+        "close": "关闭",
+        "apply": "应用",
+        "error": {
+          "not_found": "未观察到流向此工作负载的流量。",
+          "no_selector": "工作负载的 Pod 选择器使用了表达式：请手动编写策略。",
+          "foreign_policy": "已存在同名策略且并非由 ProxCenter 创建：保持不变。",
+          "forbidden": "集群凭据无法读取工作负载或写入网络策略。",
+          "unreachable": "集群没有响应。",
+          "system_workload": "此工作负载属于集群自身的基础设施（kube-system、istio-system）：所有 Pod 都依赖它，ProxCenter 不为其建议策略。"
+        },
+        "keep": "允许 {name}",
+        "refused": "应用后将被拒绝",
+        "managed": "ProxCenter 策略",
+        "remove": "移除策略",
+        "removeOne": "移除策略 {name}",
+        "removeTitle": "移除 {name}？",
+        "removeText": "{workload}（{namespace}）的 Pod 将不再受此策略的入站隔离：除非有其他策略隔离它们，此前被拒绝的流量将再次放行。",
+        "cancel": "取消",
+        "removeError": {
+          "not_found": "该策略已不存在。",
+          "foreign_policy": "该策略并非由 ProxCenter 创建：保持原样。",
+          "conflict": "移除期间策略已更改：请重新打开面板后重试。",
+          "forbidden": "集群凭据无法删除网络策略。",
+          "unreachable": "集群未响应。"
+        }
       }
     },
     "podAccess": {

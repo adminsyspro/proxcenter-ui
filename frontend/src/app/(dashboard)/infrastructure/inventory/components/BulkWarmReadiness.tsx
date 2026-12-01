@@ -5,6 +5,10 @@ import { useTranslations } from 'next-intl'
 import { Alert, Box, Button, CircularProgress, Link, Stack, Typography } from '@mui/material'
 
 import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT } from '@/lib/migration/warm/vddk-library'
+import { COLD_NODE_DOWNLOADS, WARM_NODE_DOWNLOADS } from '@/lib/migration/node-download-catalog'
+import { scriptReasons } from '@/lib/migration/node-downloads'
+
+import NodeDownloadsHint from './NodeDownloadsHint'
 
 /**
  * Warm runtime of the nodes a batch lands on (roadmap#174).
@@ -47,7 +51,11 @@ export async function installGuestConversion(targetConnectionId: string, node: s
   }).then(r => r.json().catch(() => ({})))
   if (missing.some(m => !m.startsWith('the VirtIO drivers'))) {
     const d = await post('install')
-    if (d?.success === false) throw new Error(String(d.error || d.output || 'install failed').slice(-400))
+    if (d?.success === false) {
+      // The script's own reason when it gave one (ui#1486), not "exit status 1".
+      const reasons = scriptReasons(`${d.error || ''}\n${d.output || ''}`)
+      throw new Error(reasons.length > 0 ? reasons.join(' ') : String(d.error || d.output || 'install failed').slice(-400))
+    }
   }
   if (missing.some(m => m.startsWith('the VirtIO drivers'))) {
     await post('install-virtio-win')
@@ -283,9 +291,12 @@ function PrepareControls({ node, setup, readiness, verdict }: Readonly<{ node: s
   return (
     <>
       {setup?.phase === 'error' && (
-        <Typography variant="body2" color="error.main" sx={{ mb: 0.75 }}>
-          {t('warmSetupFailed', { error: setup.error || '' })}
-        </Typography>
+        <Box sx={{ mb: 0.75 }}>
+          <Typography variant="body2" color="error.main">
+            {t('warmSetupFailed', { error: setup.error || '' })}
+          </Typography>
+          <NodeDownloadsHint downloads={WARM_NODE_DOWNLOADS} testId={`bulk-warm-downloads-hint-${node}`} />
+        </Box>
       )}
       <Button size="small" color="warning" variant="contained" startIcon={<i className="ri-tools-line" />} onClick={() => readiness.askPrepare(node)} sx={{ textTransform: 'none', fontSize: 11, whiteSpace: 'nowrap' }}>
         {t('warmSetupAction')}
@@ -325,9 +336,12 @@ export default function BulkWarmReadinessAlert({ readiness }: Readonly<{ readine
                   <Typography variant="body2"><Box component="span" sx={{ fontWeight: 600 }}>{t('warmPrereqConversion')}</Box> · {t('warmPrereqMissing', { items: conversionMissing.join(', ') })}</Typography>
                   <Typography variant="caption" sx={{ display: 'block', opacity: 0.75 }}>{t('warmPrereqConversionHint')}</Typography>
                   {readiness.convByNode[node]?.error && (
-                    <Typography variant="caption" color="error.main" sx={{ display: 'block' }}>
-                      {t('convertGuestInstallFailed', { error: readiness.convByNode[node]?.error || '' })}
-                    </Typography>
+                    <>
+                      <Typography variant="caption" color="error.main" sx={{ display: 'block' }}>
+                        {t('convertGuestInstallFailed', { error: readiness.convByNode[node]?.error || '' })}
+                      </Typography>
+                      <NodeDownloadsHint downloads={COLD_NODE_DOWNLOADS} testId={`bulk-warm-conversion-downloads-hint-${node}`} />
+                    </>
                   )}
                 </Box>
                 <Button size="small" variant="outlined" color="warning" disabled={!!readiness.convByNode[node]?.running}

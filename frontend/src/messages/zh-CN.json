@@ -3074,7 +3074,11 @@
       "testConsole": "控制台",
       "testStop": "停止测试",
       "testBlocksCutover": "请在切换前停止正在运行的测试",
-      "testRowLabel": "测试"
+      "testRowLabel": "测试",
+      "nodeDownloadsToggle": "节点无法直接访问互联网？",
+      "nodeDownloadsBody": "在 Proxmox 的 数据中心 > 选项 > HTTP 代理 中设置代理：准备过程会像 apt 一样通过该代理下载。或者在另一台机器上下载以下文件，按所示位置复制到节点后重试。",
+      "nodeDownloadsCopy": "复制",
+      "nodeDownloadsCopied": "已复制"
     },
     "extDashboard": {
       "hosts": "主机",

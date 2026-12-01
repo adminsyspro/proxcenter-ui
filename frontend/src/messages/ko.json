@@ -3969,7 +3969,13 @@
           "sun": "일요일"
         }
       }
-    }
+    },
+    "deleteBackupTitle": "백업 삭제",
+    "deleteBackupLocation": "위치",
+    "deleteBackupWarning": "백업이 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+    "deleteBackupAction": "백업 삭제",
+    "deleteBackupProtected": "보호된 백업입니다. 삭제하기 전에 보호를 해제하세요.",
+    "deleteBackupPending": "삭제가 시작되었습니다. Proxmox에서 아직 처리 중입니다. 잠시 후 새로 고치세요."
   },
   "backup": {
     "notifAuto": "자동",

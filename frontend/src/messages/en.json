@@ -3982,7 +3982,13 @@
           "sun": "Sunday"
         }
       }
-    }
+    },
+    "deleteBackupTitle": "Delete backup",
+    "deleteBackupLocation": "Location",
+    "deleteBackupWarning": "The backup is permanently deleted. This cannot be undone.",
+    "deleteBackupAction": "Delete backup",
+    "deleteBackupProtected": "Protected backup: remove the protection before deleting it.",
+    "deleteBackupPending": "Deletion started: Proxmox is still running it. Refresh in a moment."
   },
   "backup": {
     "notifAuto": "Auto",

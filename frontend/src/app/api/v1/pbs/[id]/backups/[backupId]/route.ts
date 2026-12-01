@@ -11,7 +11,7 @@
 
 import { NextResponse } from 'next/server'
 
-import { pbsFetch } from '@/lib/proxmox/pbs-client'
+import { pbsErrorText, pbsFetch } from '@/lib/proxmox/pbs-client'
 import { getPbsConnectionById, getPbsConnectionByIdUnscoped } from '@/lib/connections/getConnection'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { assertVdcPbsAccess } from '@/lib/vdc/scope'
@@ -88,7 +88,8 @@ async function handler(
     return NextResponse.json({ success: true })
   } catch (e: any) {
     console.error('PBS snapshot delete error:', e)
-    return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
+    // PBS's own sentence ("cannot remove protected snapshot"), not `PBS 400 <path>: ...`.
+    return NextResponse.json({ error: pbsErrorText(e) }, { status: 500 })
   }
 }
 

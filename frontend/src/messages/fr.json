@@ -3982,7 +3982,13 @@
           "sun": "dimanche"
         }
       }
-    }
+    },
+    "deleteBackupTitle": "Supprimer la sauvegarde",
+    "deleteBackupLocation": "Emplacement",
+    "deleteBackupWarning": "La sauvegarde est supprimée définitivement. Cette action est irréversible.",
+    "deleteBackupAction": "Supprimer la sauvegarde",
+    "deleteBackupProtected": "Sauvegarde protégée : retirez la protection avant de la supprimer.",
+    "deleteBackupPending": "Suppression lancée : Proxmox la traite encore. Actualisez dans un instant."
   },
   "backup": {
     "notifAuto": "Auto",

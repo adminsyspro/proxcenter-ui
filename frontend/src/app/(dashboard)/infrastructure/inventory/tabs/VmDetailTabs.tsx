@@ -67,6 +67,7 @@ import { formatDateTime } from '@/lib/i18n/date'
 import VmFirewallTab from '@/components/VmFirewallTab'
 import RestoreVmDialog from '@/components/backup/RestoreVmDialog'
 import RestoreToGuestDialog from '@/components/backups/RestoreToGuestDialog'
+import DeleteBackupDialog, { backupDeleteRight, guestBackupDeleteTarget, type BackupDeleteTarget } from '@/components/backups/DeleteBackupDialog'
 import { isRestorableItemPath } from '@/lib/guestFileRestore/paths'
 import ChangeTrackingTab from './ChangeTrackingTab'
 import ReplicationJobDialog, { type ReplicationJobDialogState } from '../components/ReplicationJobDialog'
@@ -110,7 +111,7 @@ export default function VmDetailTabs(props: any) {
   const locale = useLocale()
   // Replication and HA are provider-scope operations (cluster-wide resource
   // planning, node failover policies) — hide their tabs from tenants.
-  const { isAdmin, hasPermission } = useRBAC()
+  const { isAdmin, hasPermission, hasPermissionOn } = useRBAC()
   const canConfig = hasPermission('vm.config')
   const canConfigMedia = hasPermission('vm.config.media')
   const canConfigNic = hasPermission('vm.config.nic')
@@ -214,6 +215,8 @@ export default function VmDetailTabs(props: any) {
   const [vmBackupNamespaceFilter, setVmBackupNamespaceFilter] = useState<string>('all')
   // Per-backup restore dialog (Backup tab). Null when closed.
   const [restoreDialog, setRestoreDialog] = useState<{ backup: any } | null>(null)
+  // Per-backup delete confirmation (Backup tab, issue #1495). Null when closed.
+  const [deleteBackupTarget, setDeleteBackupTarget] = useState<BackupDeleteTarget | null>(null)
   const [restoreToGuestItem, setRestoreToGuestItem] = useState<{ path: string; directory: boolean; size?: number; label?: string } | null>(null)
   const [bootOrderOpen, setBootOrderOpen] = useState(false)
   const [bootDevices, setBootDevices] = useState<Array<{ id: string; enabled: boolean }>>([])
@@ -278,6 +281,7 @@ export default function VmDetailTabs(props: any) {
     haState,
     loadBackupContent,
     loadBackupContentViaPbs,
+    loadBackups,
     loadHaConfig,
     loadNotes,
     loadTasks,
@@ -2824,10 +2828,10 @@ return (
                           </FormControl>
                         )}
                         {canBackup && (
-                        <Button
-                          variant="contained"
+                        <MuiTooltip title={t('inventory.newBackup')}>
+                        <IconButton
                           size="small"
-                          startIcon={<AddIcon />}
+                          color="primary"
                           onClick={() => {
                             if (selection?.type === 'vm') {
                               const { connId, node } = parseVmId(selection.id)
@@ -2845,8 +2849,9 @@ return (
                             setCreateBackupDialogOpen(true)
                           }}
                         >
-                          {t('inventory.newBackup')}
-                        </Button>
+                          <i className="ri-add-line" style={{ fontSize: 18 }} />
+                        </IconButton>
+                        </MuiTooltip>
                         )}
                       </Box>
                     </Box>
@@ -3043,11 +3048,13 @@ return (
                                           <i className="ri-checkbox-circle-fill" style={{ fontSize: 16, color: '#4caf50' }} />
                                         </MuiTooltip>
                                       ) : verifiedCount > 0 ? (
-                                        <MuiTooltip title={`${verifiedCount}/${groupBackups.length}`}>
+                                        <MuiTooltip title={t('inventory.pbsPartiallyVerified', { count: verifiedCount, total: groupBackups.length })}>
                                           <i className="ri-checkbox-circle-line" style={{ fontSize: 16, color: '#ff9800' }} />
                                         </MuiTooltip>
                                       ) : (
-                                        <i className="ri-checkbox-blank-circle-line" style={{ fontSize: 16, opacity: 0.3 }} />
+                                        <MuiTooltip title={t('inventory.pbsNotVerified')}>
+                                          <i className="ri-checkbox-blank-circle-line" style={{ fontSize: 16, opacity: 0.3 }} />
+                                        </MuiTooltip>
                                       )
                                     )}
                                     <Typography variant="body2" sx={{ opacity: 0.6, minWidth: 70, textAlign: 'right', fontFamily: 'monospace', fontSize: 12 }}>
@@ -3062,27 +3069,34 @@ return (
                                     {/* Column headers */}
                                     <Box sx={{
                                       display: 'grid',
-                                      gridTemplateColumns: '1fr 90px 70px 40px',
+                                      gridTemplateColumns: '1fr 90px 70px 24px 40px 32px 32px',
                                       gap: 1, px: 2, pl: 5.5, py: 0.5,
                                       borderBottom: '1px solid', borderColor: 'divider',
                                       bgcolor: 'background.paper',
                                     }}>
                                       <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('common.date')}</Typography>
                                       <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('common.size')}</Typography>
-                                      <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}>{t('common.status')}</Typography>
-                                      <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}></Typography>
+                                      <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}>{t('backups.verified')}</Typography>
+                                      <MuiTooltip title={t('backups.protected')}>
+                                        <Box sx={{ display: 'flex', justifyContent: 'center', opacity: 0.6 }}>
+                                          <i className="ri-lock-line" style={{ fontSize: 11 }} />
+                                        </Box>
+                                      </MuiTooltip>
                                     </Box>
                                     {groupBackups.map((backup: any, idx: number) => {
                                       // A vzdump archive cannot be browsed: the row is inert,
                                       // only its Restore button stays active.
                                       const isVzdump = backup.source === 'vzdump'
+                                      const backupWhen = backup.backupTime ? formatDateTime(backup.backupTime * 1000, locale) : '-'
+                                      const deleteTarget = guestBackupDeleteTarget(backup, vmConnId, backupWhen)
+                                      const canDeleteBackup = !!deleteTarget && hasPermissionOn(...backupDeleteRight(deleteTarget))
 
                                       return (
                                       <Box
                                         key={backup.id || idx}
                                         sx={{
                                           display: 'grid',
-                                          gridTemplateColumns: '1fr 90px 70px 40px 32px',
+                                          gridTemplateColumns: '1fr 90px 70px 24px 40px 32px 32px',
                                           gap: 1, px: 2, pl: 5.5, py: 0.25,
                                           borderBottom: idx < groupBackups.length - 1 ? '1px solid' : 'none',
                                           borderColor: 'divider',
@@ -3099,22 +3113,27 @@ return (
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                                           <i className="ri-time-line" style={{ fontSize: 13, opacity: 0.5 }} />
                                           <Typography variant="body2" sx={{ fontSize: 12 }}>
-                                            {backup.backupTime ? formatDateTime(backup.backupTime * 1000, locale) : '-'}
+                                            {backupWhen}
                                           </Typography>
                                         </Box>
                                         <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 12, opacity: 0.7 }}>
                                           {backup.sizeFormatted}
                                         </Typography>
                                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
+                                          {/* A vzdump archive is never verified: the cell stays empty. */}
                                           {backup.verified ? (
                                             <MuiTooltip title={t('backups.verified')}>
                                               <i className="ri-checkbox-circle-fill" style={{ fontSize: 15, color: '#4caf50' }} />
                                             </MuiTooltip>
                                           ) : isVzdump ? null : (
-                                            <i className="ri-checkbox-blank-circle-line" style={{ fontSize: 15, opacity: 0.3 }} />
+                                            <MuiTooltip title={t('backups.notVerified')}>
+                                              <i className="ri-subtract-line" style={{ fontSize: 14, opacity: 0.35 }} />
+                                            </MuiTooltip>
                                           )}
+                                        </Box>
+                                        <Box sx={{ display: 'flex', justifyContent: 'center' }}>
                                           {backup.protected && (
-                                            <MuiTooltip title={t('common.protected')}>
+                                            <MuiTooltip title={t('backups.protected')}>
                                               <i className="ri-lock-fill" style={{ fontSize: 14, color: '#ff9800' }} />
                                             </MuiTooltip>
                                           )}
@@ -3138,6 +3157,23 @@ return (
                                               <i className="ri-history-line" style={{ fontSize: 14 }} />
                                             </IconButton>
                                           </MuiTooltip>
+                                        </Box>
+                                        <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+                                          {canDeleteBackup && (
+                                            <MuiTooltip title={backup.protected ? t('backups.deleteBackupProtected') : t('backups.deleteBackupAction')}>
+                                              <span>
+                                                <IconButton
+                                                  size="small"
+                                                  aria-label={t('backups.deleteBackupAction')}
+                                                  disabled={!!backup.protected}
+                                                  sx={{ p: 0.25, '&:hover': { color: 'error.main' } }}
+                                                  onClick={(ev) => { ev.stopPropagation(); setDeleteBackupTarget(deleteTarget) }}
+                                                >
+                                                  <i className="ri-delete-bin-line" style={{ fontSize: 14 }} />
+                                                </IconButton>
+                                              </span>
+                                            </MuiTooltip>
+                                          )}
                                         </Box>
                                       </Box>
                                       )
@@ -4929,6 +4965,16 @@ return (
           />
         )
       })()}
+      <DeleteBackupDialog
+        target={deleteBackupTarget}
+        onClose={() => setDeleteBackupTarget(null)}
+        onDeleted={() => {
+          if (selection?.type !== 'vm') return
+          const { connId, node, type, vmid } = parseVmId(selection.id)
+
+          void loadBackups?.(vmid, type, connId, { node, scanVzdump: true })
+        }}
+      />
     </>
   )
 }

@@ -28,6 +28,7 @@ import StorageContentGroup from './StorageContentGroup'
 import { UploadDialog } from '@/components/storage/StorageContentBrowser'
 import TemplateDownloadDialog from '@/components/storage/TemplateDownloadDialog'
 import StorageTypeIcon, { isCephStorage } from '@/components/storage/StorageTypeIcon'
+import DeleteBackupDialog, { type BackupDeleteTarget } from '@/components/backups/DeleteBackupDialog'
 import type { PbsServerPanelHandle } from './PbsServerPanel'
 import type { InventorySelection, DetailsPayload, RrdTimeframe } from '../types'
 
@@ -108,6 +109,8 @@ export default function StorageDetailPanel({
   const theme = useTheme()
   // Content type of the section whose upload button opened the dialog.
   const [storageUploadType, setStorageUploadType] = React.useState<string | undefined>()
+  // PBS snapshot whose delete confirmation is open (issue #1495).
+  const [deleteBackupTarget, setDeleteBackupTarget] = React.useState<BackupDeleteTarget | null>(null)
   // Write controls follow the rights their routes enforce (#920), judged on
   // THIS storage: a storage-scoped grant opens the storages it names and no
   // other (#921).
@@ -565,7 +568,7 @@ export default function StorageDetailPanel({
                         <i className={isExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 16, opacity: 0.5 }} />
                         <i
                           className={isVm ? 'ri-computer-line' : isCt ? 'ri-instance-line' : 'ri-server-line'}
-                          style={{ fontSize: 14, color: isVm ? '#ff9800' : isCt ? '#9c27b0' : '#757575' }}
+                          style={{ fontSize: 14, opacity: 0.7 }}
                         />
                         <Typography variant="body2" fontWeight={600} noWrap sx={{ fontSize: 11, flex: 1, minWidth: 0 }}>
                           {vmName} <Typography component="span" sx={{ opacity: 0.4, fontSize: 9 }}>({groupId})</Typography>
@@ -599,7 +602,7 @@ export default function StorageDetailPanel({
                           {/* Column headers */}
                           <Box sx={{
                             display: 'grid',
-                            gridTemplateColumns: '1fr 80px 30px 80px 30px',
+                            gridTemplateColumns: '1fr 80px 30px 96px 30px',
                             gap: 0.25, px: 1.5, pl: 5, py: 0.3,
                             borderBottom: '1px solid', borderColor: 'divider',
                             bgcolor: 'background.paper',
@@ -627,7 +630,7 @@ export default function StorageDetailPanel({
                                 key={item.volid || idx}
                                 sx={{
                                   display: 'grid',
-                                  gridTemplateColumns: '1fr 80px 30px 80px 30px',
+                                  gridTemplateColumns: '1fr 80px 30px 96px 30px',
                                   gap: 0.25, px: 1.5, pl: 5, py: 0.15,
                                   borderBottom: idx < groupItems.length - 1 ? '1px solid' : 'none',
                                   borderColor: 'divider',
@@ -663,6 +666,29 @@ export default function StorageDetailPanel({
                                       <i className="ri-folder-open-line" style={{ fontSize: 13, color: '#ff9800' }} />
                                     </IconButton>
                                   </MuiTooltip>
+                                  {canDelete && (
+                                    <MuiTooltip title={item.protected ? t('backups.deleteBackupProtected') : t('backups.deleteBackupAction')}>
+                                      <span>
+                                        <IconButton
+                                          size="small"
+                                          aria-label={t('backups.deleteBackupAction')}
+                                          disabled={!!item.protected}
+                                          sx={{ p: 0.15, '&:hover': { color: 'error.main' } }}
+                                          onClick={() => setDeleteBackupTarget({
+                                            kind: 'pve',
+                                            connId: si.connId,
+                                            node: si.node,
+                                            storage: si.storage,
+                                            volid: String(item.volid),
+                                            when: dateStr,
+                                            location: `${si.node} / ${si.storage}`,
+                                          })}
+                                        >
+                                          <i className="ri-delete-bin-line" style={{ fontSize: 13 }} />
+                                        </IconButton>
+                                      </span>
+                                    </MuiTooltip>
+                                  )}
                                 </Box>
                                 <Box sx={{ textAlign: 'center' }}>
                                   {verifyOk ? (
@@ -751,6 +777,14 @@ export default function StorageDetailPanel({
           }}
         />
       )}
+
+      <DeleteBackupDialog
+        target={deleteBackupTarget}
+        onClose={() => setDeleteBackupTarget(null)}
+        onDeleted={() => {
+          if (selection) void fetchDetails(selection).then(d => { if (d) setData(d) })
+        }}
+      />
 
       {/* Template download dialog */}
       {canUpload && (si.content || []).includes('vztmpl') && (

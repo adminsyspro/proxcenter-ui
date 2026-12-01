@@ -3969,7 +3969,13 @@
           "sun": "周日"
         }
       }
-    }
+    },
+    "deleteBackupTitle": "删除备份",
+    "deleteBackupLocation": "位置",
+    "deleteBackupWarning": "备份将被永久删除，此操作无法撤销。",
+    "deleteBackupAction": "删除备份",
+    "deleteBackupProtected": "受保护的备份：请先取消保护再删除。",
+    "deleteBackupPending": "删除已开始：Proxmox 仍在处理中，请稍后刷新。"
   },
   "backup": {
     "notifAuto": "自动",

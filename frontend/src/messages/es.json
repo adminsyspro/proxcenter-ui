@@ -3969,7 +3969,13 @@
           "sun": "domingo"
         }
       }
-    }
+    },
+    "deleteBackupTitle": "Eliminar copia de seguridad",
+    "deleteBackupLocation": "Ubicación",
+    "deleteBackupWarning": "La copia de seguridad se elimina de forma permanente. Esta acción no se puede deshacer.",
+    "deleteBackupAction": "Eliminar copia de seguridad",
+    "deleteBackupProtected": "Copia de seguridad protegida: quite la protección antes de eliminarla.",
+    "deleteBackupPending": "Eliminación iniciada: Proxmox todavía la está procesando. Actualice en un momento."
   },
   "backup": {
     "notifAuto": "Auto",

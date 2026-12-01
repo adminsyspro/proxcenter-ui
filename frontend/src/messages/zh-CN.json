@@ -162,6 +162,21 @@
         "changes": "变更跟踪",
         "availability": "可用性历史"
       }
+    },
+    "supportBundle": {
+      "title": "支持包",
+      "description": "在 ProxCenter 主机上运行：收集日志和状态，屏蔽所有机密，并为 ProxCenter 支持团队加密归档。请将 .p7m 文件发送至 support@proxcenter.io。",
+      "descriptionHa": "在每个节点上运行：收集日志和状态，屏蔽所有机密，并为 ProxCenter 支持团队加密归档。请将各 .p7m 文件发送至 support@proxcenter.io。",
+      "logs": "日志",
+      "range": {
+        "24h": "最近 24 小时",
+        "72h": "最近 72 小时",
+        "7d": "最近 7 天"
+      },
+      "anonymize": "匿名化地址和名称",
+      "command": "命令",
+      "copy": "复制命令",
+      "copied": "已复制"
     }
   },
   "common": {

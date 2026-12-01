@@ -162,6 +162,21 @@
         "changes": "Seguimiento de cambios",
         "availability": "Historial de disponibilidad"
       }
+    },
+    "supportBundle": {
+      "title": "Paquete de soporte",
+      "description": "Ejecútelo en el host de ProxCenter: recopila registros y estado, oculta todos los secretos y cifra el archivo para el soporte de ProxCenter. Envíe el archivo .p7m a support@proxcenter.io.",
+      "descriptionHa": "Ejecútelo en cada nodo: recopila registros y estado, oculta todos los secretos y cifra el archivo para el soporte de ProxCenter. Envíe los archivos .p7m a support@proxcenter.io.",
+      "logs": "Registros",
+      "range": {
+        "24h": "Últimas 24 horas",
+        "72h": "Últimas 72 horas",
+        "7d": "Últimos 7 días"
+      },
+      "anonymize": "Anonimizar direcciones y nombres",
+      "command": "Comando",
+      "copy": "Copiar el comando",
+      "copied": "Copiado"
     }
   },
   "common": {

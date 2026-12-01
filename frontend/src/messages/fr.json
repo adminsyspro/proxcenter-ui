@@ -162,6 +162,21 @@
         "changes": "Suivi des changements",
         "availability": "Historique de disponibilité"
       }
+    },
+    "supportBundle": {
+      "title": "Bundle de support",
+      "description": "À lancer sur l'hôte ProxCenter : collecte journaux et état, masque tous les secrets et chiffre l'archive pour le support ProxCenter. Envoyez le fichier .p7m à support@proxcenter.io.",
+      "descriptionHa": "À lancer sur chaque nœud : collecte journaux et état, masque tous les secrets et chiffre l'archive pour le support ProxCenter. Envoyez les fichiers .p7m à support@proxcenter.io.",
+      "logs": "Journaux",
+      "range": {
+        "24h": "24 dernières heures",
+        "72h": "72 dernières heures",
+        "7d": "7 derniers jours"
+      },
+      "anonymize": "Anonymiser adresses et noms",
+      "command": "Commande",
+      "copy": "Copier la commande",
+      "copied": "Copiée"
     }
   },
   "common": {

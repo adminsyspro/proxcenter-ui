@@ -157,6 +157,18 @@ manifest_images() {
 # image_basename ghcr.io/adminsyspro/proxcenter-frontend:1.4.11 -> proxcenter-frontend:1.4.11
 image_basename() { echo "${1##*/}"; }
 
+# The support bundle tool, shipped in an Enterprise bundle and put next to
+# the compose file by install and upgrade.
+SUPPORT_TOOL="proxcenter-support-bundle.sh"
+install_support_tool() {
+    [ -f "$SCRIPT_DIR/$SUPPORT_TOOL" ] || return 0
+    if cp "$SCRIPT_DIR/$SUPPORT_TOOL" "$INSTALL_DIR/$SUPPORT_TOOL" && chmod 700 "$INSTALL_DIR/$SUPPORT_TOOL"; then
+        log_success "Support bundle tool: $INSTALL_DIR/$SUPPORT_TOOL"
+    else
+        log_warning "Could not copy $SUPPORT_TOOL to $INSTALL_DIR (optional)"
+    fi
+}
+
 # env_get KEY FILE: the value, with one pair of surrounding "..." or '...'
 # stripped (a hand-edited REGISTRY="harbor/x" must not reach docker tag quoted).
 env_get() {
@@ -365,6 +377,22 @@ cmd_bundle() {
     step 4 "Writing manifest, README and checksums"
     cp "$SCRIPT_PATH" "$stage/install-airgap.sh"
     chmod +x "$stage/install-airgap.sh"
+    # Enterprise: the support bundle tool travels with the bundle, from next
+    # to this script (a checkout, or the bundle it was extracted from), else
+    # from the tag. Optional: a tag that predates the tool has none.
+    local support_tool=""
+    if [ "$edition" = "enterprise" ]; then
+        if [ -f "$SCRIPT_DIR/$SUPPORT_TOOL" ]; then
+            cp "$SCRIPT_DIR/$SUPPORT_TOOL" "$stage/$SUPPORT_TOOL"
+        elif ! curl -fsSL --connect-timeout 15 --max-time 60 "$RAW_BASE/v$version/$SUPPORT_TOOL" -o "$stage/$SUPPORT_TOOL" 2>/dev/null; then
+            rm -f "$stage/$SUPPORT_TOOL"
+            log_warning "No $SUPPORT_TOOL at tag v$version: the bundle ships without it"
+        fi
+        if [ -f "$stage/$SUPPORT_TOOL" ]; then
+            chmod +x "$stage/$SUPPORT_TOOL"
+            support_tool="$SUPPORT_TOOL"
+        fi
+    fi
     {
         echo "{"
         echo "  \"schema\": 1,"
@@ -388,6 +416,10 @@ this bundle, then run before the HA conversion:
   sudo ./install-airgap.sh load        # verify and load the images only
 "
     fi
+    local support_line=""
+    if [ -n "$support_tool" ]; then
+        support_line="Support bundle (once installed): sudo /opt/proxcenter/$support_tool"
+    fi
     cat > "$stage/README.txt" <<README
 ProxCenter $edition $version, air-gapped bundle
 
@@ -402,8 +434,10 @@ On media without the exec bit (FAT, noexec mount), run the same commands as
 
 Verify before installing:   sha256sum -c SHA256SUMS
 Documentation:              https://docs.proxcenter.io/getting-started/air-gapped-installation
+$support_line
 README
-    (cd "$stage" && sha256sum install-airgap.sh docker-compose.yml images.tar manifest.json README.txt > SHA256SUMS)
+    # shellcheck disable=SC2086
+    (cd "$stage" && sha256sum install-airgap.sh docker-compose.yml images.tar manifest.json README.txt $support_tool > SHA256SUMS)
     log_success "manifest.json, README.txt, SHA256SUMS"
 
     step 5 "Packing $name.tar.gz"
@@ -752,6 +786,7 @@ cmd_install() {
     INSTALL_PHASE=configuring
     if [ ! -e "$INSTALL_DIR/docker-compose.yml" ]; then CREATED_FILES+=("$INSTALL_DIR/docker-compose.yml"); fi
     cp "$SCRIPT_DIR/docker-compose.yml" "$INSTALL_DIR/docker-compose.yml"
+    install_support_tool
     CREATED_FILES+=("$INSTALL_DIR/.env")
     write_env_file "$edition" "$version" "$(server_ip)"
     set_host_ips "$INSTALL_DIR/.env"
@@ -954,6 +989,7 @@ cmd_upgrade() {
     step 4 "Updating compose and .env"
     cp -p "$INSTALL_DIR/docker-compose.yml" "$INSTALL_DIR/docker-compose.yml.bak.$stamp"
     cp "$SCRIPT_DIR/docker-compose.yml" "$INSTALL_DIR/docker-compose.yml"
+    install_support_tool
     backfill_env "$edition"
     env_set VERSION "$version" "$INSTALL_DIR/.env"
     set_host_ips "$INSTALL_DIR/.env"

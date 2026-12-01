@@ -104,8 +104,55 @@ describe('ClusterSdnTab', () => {
     await screen.findByRole('dialog')
     fireEvent.click(screen.getAllByRole('button', { name: 'Apply' }).at(-1)!)
 
-    expect(await screen.findByText('SDN configuration applied on every node (2)', {}, { timeout: 12_000 })).toBeInTheDocument()
-  }, 20_000)
+    expect(await screen.findByText('SDN configuration applied on every node (2)', {}, { timeout: 25_000 })).toBeInTheDocument()
+  }, 40_000)
+
+  it('shows the apply progress node by node: reloads launched, then nodes confirmed', async () => {
+    let applied = false
+    let taskReads = 0
+    let statusReads = 0
+    const log = (nodes: string[]) => nodes.map((n, i) => ({ n: i + 1, t: `${n}: reloading network config` }))
+    server.use(
+      http.get(`*/api/v1/connections/${CONN_ID}/sdn/status`, () => {
+        if (applied) statusReads++
+        const nodes = !applied || statusReads < 4
+          ? [zoneNode('pve1', 'pending'), zoneNode('pve2', 'pending')]
+          : statusReads < 5
+            ? [zoneNode('pve1', 'ok'), zoneNode('pve2', 'pending')]
+            : [zoneNode('pve1', 'ok'), zoneNode('pve2', 'ok')]
+        return HttpResponse.json(statusBody(nodes))
+      }),
+      http.post(`*/api/v1/connections/${CONN_ID}/sdn/apply`, () => {
+        applied = true
+        return HttpResponse.json({ data: { upid: UPID } })
+      }),
+      http.get('*/api/v1/tasks/:conn/:node/:upid', () => {
+        taskReads++
+        if (taskReads === 1) return HttpResponse.json({ status: 'running', logs: log(['pve1']) })
+        if (taskReads === 2) return HttpResponse.json({ status: 'running', logs: log(['pve1', 'pve2']) })
+        return HttpResponse.json({ status: 'stopped', exitstatus: 'OK', logs: [...log(['pve1', 'pve2']), { n: 3, t: 'TASK OK' }] })
+      }),
+    )
+
+    renderWithProviders(<ClusterSdnTab connId={CONN_ID} />)
+
+    const apply = await screen.findByRole('button', { name: /Apply/ })
+    await waitFor(() => expect(apply).toBeEnabled())
+    fireEvent.click(apply)
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Apply' }).at(-1)!)
+
+    const bar = () => screen.getByRole('progressbar', { name: 'SDN apply progress' })
+    expect(await screen.findByText('Starting the SDN apply...')).toBeInTheDocument()
+    expect(await screen.findByText('Reloading the network on pve1 (1 of 2)', {}, { timeout: 8_000 })).toBeInTheDocument()
+    expect(bar()).toHaveAttribute('aria-valuenow', '25')
+    expect(await screen.findByText('Reloading the network on pve2 (2 of 2)', {}, { timeout: 8_000 })).toBeInTheDocument()
+    expect(await screen.findByText('Checking the nodes: 1 of 2 up to date', {}, { timeout: 10_000 })).toBeInTheDocument()
+    expect(screen.getByText('waiting for pve2')).toBeInTheDocument()
+    expect(bar()).toHaveAttribute('aria-valuenow', '75')
+    expect(await screen.findByText('SDN configuration applied on every node (2)', {}, { timeout: 15_000 })).toBeInTheDocument()
+    expect(screen.queryByRole('progressbar', { name: 'SDN apply progress' })).toBeNull()
+  }, 45_000)
 
   it('names the nodes still behind after the apply', async () => {
     server.use(
@@ -124,6 +171,6 @@ describe('ClusterSdnTab', () => {
     await screen.findByRole('dialog')
     fireEvent.click(screen.getAllByRole('button', { name: 'Apply' }).at(-1)!)
 
-    expect(await screen.findByText('SDN configuration applied, but it failed on pve2', {}, { timeout: 12_000 })).toBeInTheDocument()
-  }, 20_000)
+    expect(await screen.findByText('SDN configuration applied, but it failed on pve2', {}, { timeout: 25_000 })).toBeInTheDocument()
+  }, 40_000)
 })

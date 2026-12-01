@@ -12280,6 +12280,13 @@
       "tooltip": {
         "noPending": "Keine ausstehenden Änderungen",
         "noPermission": "Berechtigung connection.manage erforderlich"
+      },
+      "progress": {
+        "label": "Fortschritt der SDN-Anwendung",
+        "waiting": "warte auf {nodes}",
+        "starting": "SDN-Anwendung wird gestartet…",
+        "reloading": "Netzwerk wird auf {node} neu geladen ({index} von {total})",
+        "confirming": "Knoten werden geprüft: {done} von {total} aktuell"
       }
     },
     "state": {

@@ -12696,6 +12696,13 @@
       "tooltip": {
         "noPending": "No hay cambios pendientes",
         "noPermission": "Requiere permiso connection.manage"
+      },
+      "progress": {
+        "label": "Progreso de la aplicación SDN",
+        "waiting": "esperando a {nodes}",
+        "starting": "Iniciando la aplicación SDN…",
+        "reloading": "Recargando la red en {node} ({index} de {total})",
+        "confirming": "Comprobando los nodos: {done} de {total} al día"
       }
     },
     "state": {

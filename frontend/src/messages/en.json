@@ -12709,6 +12709,13 @@
       "tooltip": {
         "noPending": "No pending changes",
         "noPermission": "Requires connection.manage permission"
+      },
+      "progress": {
+        "label": "SDN apply progress",
+        "waiting": "waiting for {nodes}",
+        "starting": "Starting the SDN apply...",
+        "reloading": "Reloading the network on {node} ({index} of {total})",
+        "confirming": "Checking the nodes: {done} of {total} up to date"
       }
     },
     "state": {

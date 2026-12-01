@@ -12710,6 +12710,13 @@
       "tooltip": {
         "noPending": "Aucune modification en attente",
         "noPermission": "Requiert la permission connection.manage"
+      },
+      "progress": {
+        "label": "Progression de l’application SDN",
+        "waiting": "en attente de {nodes}",
+        "starting": "Démarrage de l’application SDN…",
+        "reloading": "Rechargement du réseau sur {node} ({index} sur {total})",
+        "confirming": "Vérification des nœuds : {done} sur {total} à jour"
       }
     },
     "state": {

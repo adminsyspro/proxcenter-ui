@@ -12696,6 +12696,13 @@
       "tooltip": {
         "noPending": "没有待处理的更改",
         "noPermission": "需要 connection.manage 权限"
+      },
+      "progress": {
+        "label": "SDN 应用进度",
+        "waiting": "等待 {nodes}",
+        "starting": "正在开始应用 SDN…",
+        "reloading": "正在 {node} 上重新加载网络(第 {index} 个,共 {total} 个)",
+        "confirming": "正在检查节点:{total} 个中已有 {done} 个为最新"
       }
     },
     "state": {

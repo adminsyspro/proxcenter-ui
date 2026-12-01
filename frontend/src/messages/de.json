@@ -12110,9 +12110,53 @@
         "type": "Typ",
         "nodes": "Knoten",
         "mtu": "MTU",
-        "ipam": "IPAM"
+        "ipam": "IPAM",
+        "state": "Status",
+        "nodeState": "Auf den Knoten"
       },
-      "empty": "Keine SDN-Zonen konfiguriert"
+      "empty": "Keine SDN-Zonen konfiguriert",
+      "add": "Zone hinzufügen",
+      "allNodes": "Alle Knoten",
+      "nodeStateOk": "{count, plural, one {Aktiv auf # Knoten} other {Aktiv auf # Knoten}}",
+      "nodeStatus": {
+        "pending": "nicht angewendet",
+        "error": "Fehler"
+      },
+      "managed": {
+        "vdc": "Vom vDC {name} verwaltet: im vDC ändern",
+        "vlanPool": "Trägt die VLAN-Netze der vDCs auf {name}: von ProxCenter verwaltet",
+        "evpn": "Gemeinsame EVPN-Zone {name}: unter Einstellungen > Virtuelle Rechenzentren > EVPN-Zonen ändern",
+        "sharedUplink": "Gemeinsamer Uplink des vDC {name}"
+      },
+      "notEditableType": "Dieser Zonentyp wird in Proxmox verwaltet",
+      "pendingDelete": "Löschung vorgemerkt: zum Abschließen anwenden",
+      "deleteTitle": "Zone löschen",
+      "deleteConfirm": "Zone „{zone}“ löschen? Die Löschung wird vorgemerkt und erreicht die Knoten beim nächsten Anwenden. Proxmox lehnt sie ab, solange ein VNet die Zone verwendet.",
+      "dialog": {
+        "createTitle": "SDN-Zone hinzufügen",
+        "editTitle": "Zone {zone} bearbeiten",
+        "id": "Zonen-ID",
+        "idHint": "2 bis 8 Kleinbuchstaben oder Ziffern",
+        "type": "Typ",
+        "nodes": "Knoten",
+        "allNodes": "Alle Knoten",
+        "mtu": "MTU",
+        "mtuDefault": "Proxmox-Standard",
+        "ipam": "IPAM",
+        "ipamNone": "Keines",
+        "dhcp": "DHCP (dnsmasq)",
+        "dhcpNeedsIpam": "DHCP erfordert ein IPAM",
+        "bridge": "Bridge",
+        "bridgeNotVlanAware": "Diese Bridge ist nicht VLAN-fähig: getaggter Verkehr kommt eventuell nicht durch",
+        "vlanAware": "VLAN-fähig",
+        "notVlanAware": "nicht VLAN-fähig",
+        "peers": "Peers",
+        "peersHint": "VXLAN-Endpunkte, durch Kommas getrennt",
+        "peersFromNodes": "Cluster-Knoten",
+        "optionsFailed": "Knoten und Bridges konnten nicht gelesen werden: {error}",
+        "stagedNotice": "Die Änderung wird in Proxmox vorgemerkt und erreicht die Knoten beim nächsten Anwenden.",
+        "nodesHint": "Leer lassen für alle Knoten des Clusters"
+      }
     },
     "vnets": {
       "title": "VNets",
@@ -12124,7 +12168,21 @@
         "vlanAware": "VLAN-fähig",
         "state": "Status"
       },
-      "empty": "Keine VNets konfiguriert"
+      "empty": "Keine VNets konfiguriert",
+      "add": "VNet hinzufügen",
+      "deleteTitle": "VNet löschen",
+      "deleteConfirm": "VNet „{vnet}“ löschen? Die Löschung wird vorgemerkt und erreicht die Knoten beim nächsten Anwenden. Proxmox lehnt sie ab, solange das VNet Subnetze oder Gäste hat.",
+      "dialog": {
+        "createTitle": "VNet hinzufügen",
+        "editTitle": "VNet {vnet} bearbeiten",
+        "id": "VNet-ID",
+        "zone": "Zone",
+        "alias": "Alias",
+        "vlanId": "VLAN-ID",
+        "vni": "VNI",
+        "vlanAware": "VLAN-fähig",
+        "noZone": "Legen Sie zuerst eine Zone an: Die von ProxCenter verwalteten Zonen nehmen hier keine VNets auf."
+      }
     },
     "options": {
       "controllers": {
@@ -12203,7 +12261,9 @@
       "loadFailed": "Laden fehlgeschlagen: {error}"
     },
     "banner": {
-      "pending": "Nicht angewendete SDN-Änderungen vorhanden. Klicken Sie auf Anwenden, um sie auf dem Netzwerk zu übernehmen."
+      "pending": "Nicht angewendete SDN-Änderungen vorhanden. Klicken Sie auf Anwenden, um sie auf dem Netzwerk zu übernehmen.",
+      "nodesPending": "SDN-Konfiguration auf {nodes} nicht angewendet. Anwenden überträgt sie auf alle Knoten.",
+      "nodesError": "SDN-Konfiguration auf {nodes} fehlerhaft. Prüfen Sie, dass /etc/network/interfaces auf diesen Knoten mit source /etc/network/interfaces.d/* endet, und wenden Sie sie erneut an."
     },
     "apply": {
       "button": "Anwenden",
@@ -12216,12 +12276,46 @@
       "toast": {
         "applying": "SDN-Konfiguration wird angewendet...",
         "success": "SDN-Konfiguration angewendet",
-        "failed": "Anwenden fehlgeschlagen: {error}"
+        "failed": "Anwenden fehlgeschlagen: {error}",
+        "successNodes": "SDN-Konfiguration auf allen Knoten angewendet ({count})",
+        "nodesPending": "SDN-Konfiguration angewendet, aber {nodes} laufen noch mit der vorherigen",
+        "nodesError": "SDN-Konfiguration angewendet, aber auf {nodes} fehlgeschlagen"
       },
       "tooltip": {
         "noPending": "Keine ausstehenden Änderungen",
         "noPermission": "Berechtigung connection.manage erforderlich"
+      },
+      "progress": {
+        "label": "Fortschritt der SDN-Anwendung",
+        "waiting": "warte auf {nodes}",
+        "starting": "SDN-Anwendung wird gestartet…",
+        "reloading": "Netzwerk wird auf {node} neu geladen ({index} von {total})",
+        "confirming": "Knoten werden geprüft: {done} von {total} aktuell"
       }
+    },
+    "state": {
+      "new": "Neu",
+      "changed": "Geändert",
+      "deleted": "Gelöscht"
+    },
+    "subnets": {
+      "button": "Subnetze",
+      "title": "Subnetze von {vnet}",
+      "empty": "Kein Subnetz in diesem VNet.",
+      "add": "Subnetz hinzufügen",
+      "addTitle": "Neues Subnetz",
+      "editTitle": "Subnetz {cidr} bearbeiten",
+      "cidr": "CIDR",
+      "gateway": "Gateway",
+      "dhcpRanges": "DHCP-Bereiche",
+      "dhcpRangesHint": "Ein Bereich pro Zeile, erste-letzte Adresse",
+      "dnsPrefix": "DNS-Zonenpräfix",
+      "gatewayValue": "Gateway {gateway}",
+      "dhcpValue": "DHCP {ranges}",
+      "dnsValue": "DNS {prefix}",
+      "notice": "Änderungen werden in Proxmox vorgemerkt und erreichen die Knoten beim nächsten Anwenden. DHCP-Bereiche werden bedient, wenn die Zone DHCP ausführt.",
+      "deleteTitle": "Subnetz löschen",
+      "deleteConfirm": "Subnetz {cidr} löschen? Die Löschung wird vorgemerkt und erreicht die Knoten beim nächsten Anwenden."
     }
   },
   "twoFactor": {

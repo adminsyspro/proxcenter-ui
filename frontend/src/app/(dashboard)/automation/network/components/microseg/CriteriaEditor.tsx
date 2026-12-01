@@ -11,6 +11,9 @@ import {
   CRITERION_FIELDS, CRITERION_OPS, criteriaListError, emptyCriterion, MAX_CRITERIA, MAX_CRITERION_VALUE, OS_FAMILIES, TYPE_VALUES, validateCriteria,
 } from './criteriaModel'
 
+/** The fields whose value is picked from a list, and that list. */
+const VALUE_CHOICES: Partial<Record<CriterionField, readonly string[]>> = { os: OS_FAMILIES, type: TYPE_VALUES }
+
 type Props = {
   value: Criterion[]
   onChange: (next: Criterion[]) => void
@@ -33,7 +36,7 @@ const ROW_SX = {
 function ValueField({ criterion, index, error, disabled, onChange }: { criterion: Criterion; index: number; error: boolean; disabled: boolean; onChange: (value: string) => void }) {
   const t = useTranslations('microsegPilot.rules')
   const label = t('editor.value', { n: index + 1 })
-  const options: readonly string[] = criterion.field === 'os' ? OS_FAMILIES : criterion.field === 'type' ? TYPE_VALUES : []
+  const options: readonly string[] = VALUE_CHOICES[criterion.field] ?? []
   const input = { 'aria-label': label, maxLength: MAX_CRITERION_VALUE + 16 }
   if (options.length === 0) {
     return (

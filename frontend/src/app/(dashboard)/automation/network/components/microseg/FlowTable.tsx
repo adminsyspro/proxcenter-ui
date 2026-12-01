@@ -142,7 +142,9 @@ function GroupRows({ group, open, onToggle, zonesById, uncovered, previousName, 
   const paged = usePaged(group.rows)
   const outside = group.key === OUTSIDE_GROUP
   const ofGroups = group.key === GROUPS_GROUP
-  const name = outside ? t('table.outside') : ofGroups ? t('table.groups') : (group.zone?.name ?? group.key)
+  let name = group.zone?.name ?? group.key
+  if (outside) name = t('table.outside')
+  else if (ofGroups) name = t('table.groups')
   const addable = !outside && !ofGroups && !group.zoneRemoved && !!group.zone
   const zoneId = addable ? group.key : null
   const uncoveredHits = zoneId && uncovered && group.zone ? uncoveredOf(uncovered, group.zone.name, previousName) : null

@@ -6,7 +6,7 @@ import { flowService } from './FlowSummary'
 import {
   EXTERNAL_ID, NODE_H, NODE_W, OUTSIDE_ID, addAllowedPairs, addExceptionZonePairs, addPair, cellCenters, comparePairs, exceptionLinks, isSharedMap, outsideEgressOf, placeBoundary,
   placePairs,
-  zoneColumns, zoneNodeId, type Cell, type MapEdgeKind, type MapInput, type Pair, type Placement, type ZoneGraph, type ZoneNodeData,
+  zoneColumns, zoneFlowsOf, zoneNodeId, type Cell, type MapEdgeKind, type MapInput, type Pair, type Placement, type ZoneGraph, type ZoneNodeData,
 } from './zoneGraph'
 import { foldColumns } from './zoneLayout'
 
@@ -64,7 +64,9 @@ export function placeBox(out: Placement, zone: MicrosegZone, members: number | n
  * green edge per ordered pair of zones with its ports grouped and the count of the exceptions between them, the observed flows (unprotected, blocked) as their own
  * edges zone to zone, External and Outside boxes when an edge needs them. Pure and deterministic.
  */
-export function buildCompactGraph({ zones, flows, suggestions, members = null, unzoned = null, unapplied = null, exceptions = null, clusters = null, gauges = false }: MapInput): ZoneGraph {
+export function buildCompactGraph(input: MapInput): ZoneGraph {
+  const { zones, suggestions, members = null, unzoned = null, unapplied = null, exceptions = null, clusters = null, gauges = false } = input
+  const { flows, hiddenGroupFlows } = zoneFlowsOf(input)
   const { known, columns } = zoneColumns(zones, flows)
   const pairs = new Map<string, Pair>()
   addAllowedPairs(pairs, flows, known)
@@ -85,5 +87,5 @@ export function buildCompactGraph({ zones, flows, suggestions, members = null, u
     else placeBoundary(out, cell.id, c, outsideEgress)
   }
 
-  return { nodes: out.nodes, edges: placePairs(ordered, out.endShapes, out.obstacles, unapplied, gauges) }
+  return { nodes: out.nodes, edges: placePairs(ordered, out.endShapes, out.obstacles, unapplied, gauges), hiddenGroupFlows }
 }

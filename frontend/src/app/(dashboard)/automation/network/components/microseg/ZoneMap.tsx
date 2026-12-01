@@ -33,6 +33,7 @@ import { pairEndOf } from './pairModel'
 import { buildMatrix, matrixEdge, type MatrixEnd } from './matrixModel'
 import type { MicrosegSubTabProps } from './microsegTabTypes'
 import { useGroupGuests, withUnreachable } from './useGroupGuests'
+import { useMembership } from './useMembership'
 import { useZoneEdits } from './useZoneEdits'
 import ZoneCanvas from './ZoneCanvas'
 import ZoneConstellation from './ZoneConstellation'
@@ -52,6 +53,7 @@ import {
   zoneNodeId,
   type MapCluster, type MapEdgeData, type MapInput, type MapMember, type MapNodeData, type PanelEdgeData,
 } from './zoneGraph'
+import { SelectionsProvider } from './selectionsContext'
 import { zoneMembers } from './zoneModel'
 import ZonePanel from './ZonePanel'
 import { ExternalSourcesContext, externalSources } from './externalSources'
@@ -81,7 +83,7 @@ function selectedNodeOf(selectedZone: { id: string } | null, selection: Selectio
 const clusterNames = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 const sameFlow = (a: MicrosegFlow, b: MicrosegFlow) => a.src_zone_id === b.src_zone_id && a.src_cidr === b.src_cidr
-  && a.dst_zone_id === b.dst_zone_id && a.dst_cidr === b.dst_cidr && a.proto === b.proto && a.dport === b.dport
+  && (a.src_selection_id ?? '') === (b.src_selection_id ?? '') && (a.dst_selection_id ?? '') === (b.dst_selection_id ?? '') && a.dst_zone_id === b.dst_zone_id && a.dst_cidr === b.dst_cidr && a.proto === b.proto && a.dport === b.dport
 
 /**
  * The Overview sub-tab: the draft as a map, in one of six renderings chosen in the toolbar (kept in the browser).
@@ -116,6 +118,8 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
   )
   const hiddenClusters = groupIds.length - readIds.length
   const { guests, status: guestsStatus, errors: readErrors } = useGroupGuests(readIds)
+  // Where the orchestrator places each guest (its rules or its tag), per cluster read.
+  const membership = useMembership(readIds)
   // The statuses the banner reads, from its cache (no request of their own): a cluster it says unreachable that lists
   // no guest is one whose guests are missing.
   const { byCluster: statuses } = useMergedClusters(shared ? readIds : [], useCachedMicrosegStatus)
@@ -162,8 +166,8 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
   const { zones, flows, exceptions, pending_members: pendingMembers } = policy
   const tagPrefix = policy.policy.tag_prefix
   const membersByZone = useMemo(
-    () => new Map(zones.map(z => [z.id, zoneMembers(z, tagPrefix, guests, pendingMembers, zones)])),
-    [zones, tagPrefix, guests, pendingMembers],
+    () => new Map(zones.map(z => [z.id, zoneMembers(z, tagPrefix, guests, pendingMembers, zones, membership)])),
+    [zones, tagPrefix, guests, pendingMembers, membership],
   )
   const membersKnown = guestsStatus === 'ready'
   const zonesById = useMemo(() => new Map(zones.map(z => [z.id, z])), [zones])
@@ -248,6 +252,8 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
   const drawn = useMemo(() => mapViewGraph(shown, shownInput, drawnCentre, addresses), [shown, shownInput, drawnCentre, addresses])
   // The circle of a Proxmox node counts the flows inside it for the kinds the checkboxes show.
   const graph = useMemo(() => (shown === 'nodes' ? applyInsideFilters(drawn, filters) : drawn), [shown, drawn, filters])
+  // The flows with a group at one end have no circle, row or column: every rendering leaves them out and says how many.
+  const hiddenGroupFlows = (shown === 'matrix' || shown === 'sankey' ? matrix?.hiddenGroupFlows : graph.hiddenGroupFlows) ?? 0
   const sankeyTarget = useMemo(
     () => (target && matrix && sankey ? targetSankey(matrix, filters, target) : null),
     [target, matrix, sankey, filters],
@@ -494,6 +500,7 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
   // Inside a zone every flow drawn is one of its own: the zone selected isolates nothing, so the map does not offer it.
   const insideCentreSelected = !!insideZone && selectedNode === zoneNodeId(insideZone.id)
   return (
+    <SelectionsProvider selections={policy.selections}>
     <Box sx={{ px: 3, pb: 3, flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1, flexWrap: 'wrap' }}>
         <Box sx={{ flex: '1 1 auto', minWidth: 0 }}>
@@ -528,6 +535,11 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
       {hiddenClusters > 0 && (
         <Typography noWrap variant='body2' color='text.secondary' data-testid='map-hidden-clusters' sx={{ mb: 1, minWidth: 0 }}>
           {t('hiddenClusters', { count: hiddenClusters })}
+        </Typography>
+      )}
+      {hiddenGroupFlows > 0 && (
+        <Typography noWrap variant='body2' color='text.secondary' data-testid='map-hidden-group-flows' sx={{ mb: 1, minWidth: 0 }}>
+          {t('hiddenGroupFlows', { count: hiddenGroupFlows })}
         </Typography>
       )}
       {suggestions.error && !suggestions.data && (
@@ -743,5 +755,6 @@ export default function ZoneMap({ connectionId, policy, reloadPolicy, goToSubTab
         />
       )}
     </Box>
+    </SelectionsProvider>
   )
 }

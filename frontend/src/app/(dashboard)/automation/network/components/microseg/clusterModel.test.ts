@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import type { GuestMembership } from '@/lib/microseg/types'
+
 import { zone } from './microsegTestKit'
 import { candidates, clusterNames, dissociationImpact, entryOf, selectionAfterDissociation, selectorEntries, sharedConnections } from './clusterModel'
 
@@ -39,14 +41,23 @@ describe('candidates', () => {
 
 describe('dissociationImpact', () => {
   const zones = [zone('web', { state: 'enforce' }), zone('db', { state: 'observe' }), zone('old', { state: 'disabled' })]
-  const guest = (connectionId: string, ...tags: string[]) => ({ connectionId, tags })
+  let vmid = 100
+  const guest = (connectionId: string, ...tags: string[]) => ({ connectionId, type: 'qemu', vmid: vmid++, tags })
 
   it('counts the members of active zones on the target and on the others', () => {
     const guests = [
       guest('c1', 'zone-web'), guest('c1', 'Zone-DB'), guest('c1', 'zone-old'), guest('c1'),
       guest('c2', 'zone-web'), guest('c3', 'zone-db', 'zone-web'),
     ]
-    expect(dissociationImpact(guests, zones, 'c1', 'zone-')).toEqual({ leaving: 2, staying: 2 })
+    // A guest whose tags name two zones is in none (ambiguous, as the engine reads it): it is not counted.
+    expect(dissociationImpact(guests, zones, 'c1', 'zone-')).toEqual({ leaving: 2, staying: 1 })
+  })
+
+  it('counts the guests the orchestrator placed in an active zone, not their tags', () => {
+    const guests = [{ connectionId: 'c1', type: 'qemu', vmid: 1, tags: [] }, { connectionId: 'c1', type: 'qemu', vmid: 2, tags: ['zone-web'] }, { connectionId: 'c2', type: 'qemu', vmid: 3, tags: [] }]
+    const placed = (v: number, zone_id: string, state: 'placed' | 'excluded'): [string, GuestMembership] => [`c${v === 3 ? 2 : 1}/qemu/${v}`, { node: 'n', type: 'qemu', vmid: v, name: `vm${v}`, zone_id, origin: 'r1', selections: [], state }]
+    const membership = { byGuest: new Map([placed(1, 'web', 'placed'), placed(2, '', 'excluded'), placed(3, 'db', 'placed')]), computed: true }
+    expect(dissociationImpact(guests, zones, 'c1', 'zone-', membership)).toEqual({ leaving: 1, staying: 1 })
   })
 
   it('is zero on both sides without members', () => {

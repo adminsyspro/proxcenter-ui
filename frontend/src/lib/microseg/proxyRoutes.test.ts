@@ -13,7 +13,7 @@ describe('matchMicrosegRoute', () => {
   it('knows the exact route table of the orchestrator', () => {
     const table = MICROSEG_ROUTES.map(r => `${r.method} ${r.pattern.source}`).sort()
 
-    expect(MICROSEG_ROUTES).toHaveLength(38)
+    expect(MICROSEG_ROUTES).toHaveLength(47)
     expect(table).toHaveLength(new Set(table).size)
 
     const cases: Array<[string, string[], boolean]> = [
@@ -51,6 +51,15 @@ describe('matchMicrosegRoute', () => {
       ['GET', ['events'], false],
       ['GET', ['traffic'], false],
       ['GET', ['volume'], false],
+      ['GET', ['membership'], false],
+      ['POST', ['membership', 'preview'], false],
+      ['POST', ['assignments'], true],
+      ['PUT', ['assignments', 'a1'], true],
+      ['DELETE', ['assignments', 'a1'], true],
+      ['POST', ['assignments', 'a1', 'move'], true],
+      ['POST', ['selections'], true],
+      ['PUT', ['selections', 's1'], true],
+      ['DELETE', ['selections', 's1'], true],
     ]
 
     for (const [method, path, write] of cases) {
@@ -93,6 +102,15 @@ describe('matchMicrosegRoute', () => {
     expect(owner('PUT', ['exceptions', 'e1'])).toBe('relay microseg.exception.update')
     expect(owner('DELETE', ['exceptions', 'e1'])).toBe('relay microseg.exception.delete')
     expect(owner('POST', ['members'])).toBe('relay microseg.members.set')
+    expect(owner('POST', ['assignments'])).toBe('relay microseg.assignment.create')
+    expect(owner('PUT', ['assignments', 'a1'])).toBe('relay microseg.assignment.update')
+    expect(owner('DELETE', ['assignments', 'a1'])).toBe('relay microseg.assignment.delete')
+    expect(owner('POST', ['assignments', 'a1', 'move'])).toBe('relay microseg.assignment.move')
+    expect(owner('POST', ['selections'])).toBe('relay microseg.selection.create')
+    expect(owner('PUT', ['selections', 's1'])).toBe('relay microseg.selection.update')
+    expect(owner('DELETE', ['selections', 's1'])).toBe('relay microseg.selection.delete')
+    expect(owner('GET', ['membership'])).toBe('none')
+    expect(owner('POST', ['membership', 'preview'])).toBe('none')
     expect(owner('POST', ['suggestions', 'resolve'])).toBe('relay microseg.suggestions.resolve')
     expect(owner('POST', ['confirm-writes'])).toBe('relay microseg.confirm_writes')
     expect(owner('POST', ['check'])).toBe('relay microseg.check')
@@ -169,6 +187,8 @@ describe('matchMicrosegRoute', () => {
       ['GET', ['volume']],
       ['GET', ['preflight']],
       ['GET', ['ipfilter']],
+      ['GET', ['membership']],
+      ['POST', ['membership', 'preview']],
       ['POST', ['check']],
       ['POST', ['cluster-firewall', 'enable']],
       ['POST', ['confirm-writes']],
@@ -191,6 +211,13 @@ describe('matchMicrosegRoute', () => {
       ['POST', ['flows']],
       ['PUT', ['flows', 'f1']],
       ['DELETE', ['flows', 'f1']],
+      ['POST', ['assignments']],
+      ['PUT', ['assignments', 'a1']],
+      ['DELETE', ['assignments', 'a1']],
+      ['POST', ['assignments', 'a1', 'move']],
+      ['POST', ['selections']],
+      ['PUT', ['selections', 's1']],
+      ['DELETE', ['selections', 's1']],
       ['POST', ['plan']],
       ['POST', ['apply']],
       ['GET', ['revisions']],

@@ -1,6 +1,8 @@
 import type { VMFirewallInfo } from '@/hooks/useVMFirewallRules'
 import type { MicrosegSnapshot } from '@/lib/microseg/types'
 
+import { zoneIdOf, type MembershipView } from '../../microseg/zoneModel'
+
 /** The security group the micro-segmentation engine attaches to the members of a zone (Go: microseg.ObjectName). */
 export const ZONE_GROUP_PREFIX = 'pcz-'
 
@@ -25,7 +27,9 @@ const names = (rules: VMFirewallInfo['rules'], group: string) => rules.some(r =>
  * that observes or enforces, the members are the guests tagged `<prefix><zone>`, as the zone map counts them: the
  * engine attaches the group to each of them and removes it from the others, so the tags are the list. `zoneTags`
  * gives those tags as the zone map reads them (read again after every run); the tags of `guests` come from the
- * inventory the app keeps, which can be minutes behind a move between zones.
+ * inventory the app keeps, which can be minutes behind a move between zones. With the orchestrator's `placement` of
+ * the connection, the members are the guests it placed in the zone (a rule counts, an exclusion does not), the tags
+ * deciding only for a cluster whose membership is not computed.
  */
 export function groupMembers(
   group: string,
@@ -33,6 +37,7 @@ export function groupMembers(
   deployed: MicrosegSnapshot | null | undefined,
   usage?: GroupUsageView | null,
   zoneTags?: Map<string, string[]> | null,
+  placement?: { membership: MembershipView | null | undefined; connectionId: string } | null,
 ): GroupMembers {
   const read = new Set((usage?.groups[group] ?? []).map(m => `${m.type}/${m.vmid}`))
   const carries = (guest: VMFirewallInfo) => (guest.rulesLoaded ? names(guest.rules, group) : read.has(`${guest.type}/${guest.vmid}`))
@@ -42,16 +47,14 @@ export function groupMembers(
 
   if (!zone || !deployed) return { members: guests.filter(carries), known: !!usage && !usage.partial }
 
-  // PVE lowercases tags; the prefix and the zone name are compared the same way.
-  const tag = `${deployed.tag_prefix}${zone.name}`.toLowerCase()
-
   const tagsOf = (g: VMFirewallInfo) => zoneTags?.get(`${g.type}/${g.vmid}`) ?? g.tags
+  const zoneOf = (g: VMFirewallInfo) => zoneIdOf({ connectionId: placement?.connectionId, type: g.type, vmid: g.vmid, tags: tagsOf(g) }, placement?.membership, deployed.tag_prefix, deployed.zones)
   // The rules read in this page still count (a group just attached by hand); the shared read does not, it can
   // predate the run that moved a guest to another zone.
   const attachedHere = (g: VMFirewallInfo) => g.rulesLoaded && names(g.rules, group)
 
   return {
-    members: guests.filter(g => attachedHere(g) || tagsOf(g).some(candidate => candidate.toLowerCase() === tag)),
+    members: guests.filter(g => attachedHere(g) || zoneOf(g) === zone.id),
     known: true,
   }
 }

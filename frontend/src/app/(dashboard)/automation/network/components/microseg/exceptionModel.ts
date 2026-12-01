@@ -2,7 +2,7 @@
 // compiles to, what state an exception is in, and how a list names it. Pure functions, no i18n: the callers
 // translate the service ids and the statuses.
 
-import type { ExceptionService, GuestRefLite, MicrosegCluster, MicrosegException, MicrosegSuggestion, MicrosegZone } from '@/lib/microseg/types'
+import type { ExceptionService, GuestRefLite, MicrosegAssignment, MicrosegCluster, MicrosegException, MicrosegSuggestion, MicrosegZone } from '@/lib/microseg/types'
 
 import type { NamedConnection } from './clusterModel'
 import { parseTypedService } from './zoneForm'
@@ -170,12 +170,20 @@ export function exceptionsOfZone(zoneId: string, exceptions: readonly MicrosegEx
 }
 
 /**
- * What the confirmation of a zone deletion says: the exceptions of the zone are deleted with it (the orchestrator
- * drops them in the same write), so their number is told when it has some. `t` reads `microsegPilot.policy`.
+ * What the confirmation of a zone deletion says: the exceptions and the assignment rules of the zone are deleted with
+ * it (the orchestrator drops them in the same write), so their numbers are told when it has some. `t` reads
+ * `microsegPilot.policy`.
  */
-export function zoneDeleteBody(t: (key: string, values?: Record<string, number>) => string, zoneId: string, exceptions: readonly MicrosegException[]): string {
+export function zoneDeleteBody(
+  t: (key: string, values?: Record<string, number>) => string,
+  zoneId: string,
+  exceptions: readonly MicrosegException[],
+  assignments: readonly Pick<MicrosegAssignment, 'zone_id'>[] = [],
+): string {
   const count = exceptionsOfZone(zoneId, exceptions).length
-  return count > 0 ? t('delete.zoneBodyExceptions', { count }) : t('delete.zoneBody')
+  const body = count > 0 ? t('delete.zoneBodyExceptions', { count }) : t('delete.zoneBody')
+  const rules = assignments.filter(a => a.zone_id === zoneId).length
+  return rules > 0 ? `${body} ${t('delete.zoneBodyRules', { count: rules })}` : body
 }
 
 /**

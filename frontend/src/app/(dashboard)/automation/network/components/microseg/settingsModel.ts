@@ -38,7 +38,10 @@ const DEFAULTS: Record<SettingNumberKey, number> = {
 export const RATE_UNITS = ['second', 'minute', 'hour', 'day'] as const
 export type RateUnit = (typeof RATE_UNITS)[number]
 
-export const NOTIFY_KEYS = ['notify_drift', 'notify_paused', 'notify_unprotected', 'notify_blocked'] as const
+export const NOTIFY_KEYS = [
+  'notify_drift', 'notify_paused', 'notify_unprotected', 'notify_blocked',
+  'notify_zone_entered', 'notify_zone_left', 'notify_group_joined',
+] as const
 export type NotifyKey = (typeof NOTIFY_KEYS)[number]
 
 export const MAX_SELF_IPS = 16

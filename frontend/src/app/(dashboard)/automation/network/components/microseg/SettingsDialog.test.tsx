@@ -91,7 +91,7 @@ describe('form', () => {
 describe('layout', () => {
   it('puts the checkboxes in the control column, flush left, under the same left edge as the fields', () => {
     open()
-    for (const name of ['Drifts', 'Engine paused', 'Unprotected guests', 'Blocked flows']) {
+    for (const name of ['Drifts', 'Engine paused', 'Unprotected guests', 'Blocked flows', 'Automatic entry into a blocking zone', 'Zone left without a click', 'Entry into a group that opens access']) {
       const box = screen.getByRole('checkbox', { name })
       const grid = box.closest('div[class*="MuiBox"]')?.parentElement?.parentElement as HTMLElement
       expect(grid.children).toHaveLength(2)
@@ -297,6 +297,18 @@ describe('advanced section', () => {
 })
 
 describe('saving', () => {
+  it('sends a membership alert box that was unchecked', async () => {
+    mock.routes['PUT /policy'] = () => reply(200, { version: 4, policy: policy().policy })
+    const { onClose } = open()
+
+    expect(screen.getByRole('checkbox', { name: 'Zone left without a click' })).toBeChecked()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Zone left without a click' }))
+    fireEvent.click(save())
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(body(put()[0][1])).toEqual({ version: 3, settings: { notify_zone_left: false } })
+  })
+
   it('sends only the changed fields with the draft version, reloads and closes', async () => {
     mock.routes['PUT /policy'] = () => reply(200, { version: 4, policy: policy().policy })
     const { reloadPolicy, onClose } = open()

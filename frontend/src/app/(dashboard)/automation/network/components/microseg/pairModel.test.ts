@@ -74,3 +74,13 @@ describe('pairFlows and newPairFlow', () => {
     expect(newPairFlow(end('external'), end('outside'))).toBeNull()
   })
 })
+
+describe('pairFlows and a flow with a group at one end', () => {
+  it('never belongs to the pair of two zones or of a zone and an address', () => {
+    const fromGroup = flowOf('g1', { src_zone_id: '', src_selection_id: 's1' })
+    const toGroup = flowOf('g2', { dst_zone_id: '', dst_selection_id: 's1' })
+    expect(pairFlows([fromGroup, toGroup, flowOf('f1')], end('zone:zw'), end('zone:zd'), []).map(f => f.id)).toEqual(['f1'])
+    expect(pairFlows([fromGroup, toGroup], end('external'), end('zone:zd'), []).map(f => f.id)).toEqual([])
+    expect(pairFlows([fromGroup, toGroup], end('zone:zw'), end('outside'), []).map(f => f.id)).toEqual([])
+  })
+})

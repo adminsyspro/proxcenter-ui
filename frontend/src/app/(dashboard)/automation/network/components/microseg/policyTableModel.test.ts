@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { policyDiff } from '@/lib/microseg/pendingChanges'
 import type { MicrosegFlow, MicrosegZone } from '@/lib/microseg/types'
 
-import { OUTSIDE_GROUP, flowGroups, flowState, matchesFilter, outboundFlowStatus } from './policyTableModel'
+import { GROUPS_GROUP, OUTSIDE_GROUP, endText, flowGroups, flowState, matchesFilter, outboundFlowStatus } from './policyTableModel'
 import { hitsWindow, uncoveredByZone, uncoveredOf, uncoveredSeriesByZone, uncoveredSeriesOf } from './useZoneUncovered'
 
 const zone = (id: string, name = id): MicrosegZone => ({
@@ -138,5 +138,34 @@ describe('uncovered traffic by direction', () => {
     expect(series.outByZone.get('db')).toEqual([0, 7, 0])
     expect(uncoveredSeriesOf(series, 'db', undefined, 'out')).toEqual([0, 7, 0])
     expect(uncoveredSeriesOf(series, 'db')).toEqual([5, 0, 0])
+  })
+})
+
+describe('a flow with a group at one end', () => {
+  const windows = { id: 's1', policy_id: 'p', name: 'windows', label: 'Windows servers', color: '#0078d4', rules: [], guests: [] }
+  const selections = new Map([[windows.id, windows]])
+  const fromGroup = flow('g1', { src_zone_id: '', src_selection_id: 's1', dst_zone_id: 'zd' })
+  const toGroup = flow('g2', { src_zone_id: 'zw', dst_zone_id: '', dst_selection_id: 's1', proto: 'udp', dport: '53' })
+
+  it('names its ends: the group by its label, a zone by its name', () => {
+    expect(endText(fromGroup, 'src', byId, selections)).toBe('Windows servers')
+    expect(endText(fromGroup, 'dst', byId, selections)).toBe('db')
+    expect(endText(fromGroup, 'src', byId)).toBe('s1')
+  })
+
+  it('is found by the label of its group', () => {
+    expect(matchesFilter(fromGroup, byId, 'windows servers', selections)).toBe(true)
+    expect(matchesFilter(toGroup, byId, 'db', selections)).toBe(false)
+  })
+
+  it('sits under the flows to a group when its destination is a group, under its zone otherwise', () => {
+    const groups = flowGroups({ zones: [web, db], flows: [fromGroup, toGroup], diff: null, filter: '', selections })
+    expect(groups.map(g => `${g.key}:${g.rows.length}`)).toEqual(['zw:0', 'zd:1', `${GROUPS_GROUP}:1`])
+    expect(groups.find(g => g.key === GROUPS_GROUP)!.rows.map(r => r.flow.id)).toEqual(['g2'])
+  })
+
+  it('has no outbound state to a CIDR when its source is a group', () => {
+    const toCidr = flow('g3', { src_zone_id: '', src_selection_id: 's1', dst_zone_id: '', dst_cidr: '10.0.0.0/8' })
+    expect(flowState(toCidr, null, byId)).toBe('unknown')
   })
 })

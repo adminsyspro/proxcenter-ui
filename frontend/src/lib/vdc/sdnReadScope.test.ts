@@ -11,7 +11,7 @@ vi.mock('@/lib/tenant/infraScope', async () => ({
   getTenantInfrastructureScope: getTenantInfrastructureScopeMock,
 }))
 
-import { keepOwnVnets, keepZonesOf, sdnOwnVnets } from './sdnReadScope'
+import { keepOwnVnets, keepZonesOf, sdnOwnNodes, sdnOwnVnets } from './sdnReadScope'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -48,6 +48,18 @@ describe('sdnOwnVnets', () => {
     const result = await sdnOwnVnets('conn-missing')
     expect(result).toEqual(new Set())
     expect(result).not.toBeNull()
+  })
+})
+
+describe('sdnOwnNodes', () => {
+  it('returns null for the provider, the iaas tenant nodes otherwise (#1491)', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'provider' })
+    await expect(sdnOwnNodes('conn-1')).resolves.toBeNull()
+
+    const nodes = new Set(['pve1'])
+    getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'iaas', vdcScope: { nodesByConnection: new Map([['conn-1', nodes]]) } })
+    await expect(sdnOwnNodes('conn-1')).resolves.toBe(nodes)
+    await expect(sdnOwnNodes('conn-2')).resolves.toEqual(new Set())
   })
 })
 

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Alert, Box, Tooltip, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
-import type { GuestRef, MicrosegRunResult } from '@/lib/microseg/types'
+import type { GuestMembership, GuestRef, MicrosegRunResult } from '@/lib/microseg/types'
 
 import { guestName } from './planGroups'
 import type { PolicyGuest } from './zoneModel'
@@ -50,4 +50,22 @@ export default function PlanNotices({ result, guests }: Props) {
       {ambiguous.length > 0 && <Notice severity='warning' text={t('ambiguous', { count: ambiguous.length, names: guestList(guests, ambiguous) })} />}
     </Box>
   )
+}
+
+/** The names of the guests an assignment rule cannot judge yet (their OS type or addresses are not known), in name order. */
+export function deferredNames(members: Iterable<GuestMembership>): string[] {
+  const names: string[] = []
+  for (const m of members) if (m.state === 'deferred') names.push(m.name)
+  return names.sort((a, b) => a.localeCompare(b))
+}
+
+/**
+ * The guests waiting for their OS type or addresses: no step of the plan names them, the next pass places them. One
+ * line for all of them, cut after the first fifty (the whole list is the tooltip), once for the whole policy.
+ */
+export function DeferredNotice({ names }: { names: string[] }) {
+  const t = useTranslations('microsegPilot.plan')
+  if (names.length === 0) return null
+  const shown = names.slice(0, MAX_NAMES_SHOWN).join(', ')
+  return <Notice severity='info' text={t('deferred', { count: names.length, names: names.length > MAX_NAMES_SHOWN ? `${shown}, ...` : shown })} />
 }

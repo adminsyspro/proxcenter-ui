@@ -12522,9 +12522,53 @@
         "type": "Tipo",
         "nodes": "Nodos",
         "mtu": "MTU",
-        "ipam": "IPAM"
+        "ipam": "IPAM",
+        "state": "Estado",
+        "nodeState": "En los nodos"
       },
-      "empty": "No hay zonas SDN configuradas"
+      "empty": "No hay zonas SDN configuradas",
+      "add": "Añadir zona",
+      "allNodes": "Todos los nodos",
+      "nodeStateOk": "{count, plural, one {Activa en # nodo} other {Activa en # nodos}}",
+      "nodeStatus": {
+        "pending": "sin aplicar",
+        "error": "error"
+      },
+      "managed": {
+        "vdc": "Gestionada por el vDC {name}: modifíquela desde el vDC",
+        "vlanPool": "Lleva las redes VLAN de los vDC en {name}: gestionada por ProxCenter",
+        "evpn": "Zona EVPN compartida {name}: modifíquela en Ajustes > Centros de datos virtuales > Zonas EVPN",
+        "sharedUplink": "Uplink compartido del vDC {name}"
+      },
+      "notEditableType": "Este tipo de zona se gestiona en Proxmox",
+      "pendingDelete": "Eliminación pendiente: aplique para completarla",
+      "deleteTitle": "Eliminar la zona",
+      "deleteConfirm": "¿Eliminar la zona «{zone}»? La eliminación queda pendiente y llega a los nodos en el próximo Aplicar. Proxmox la rechaza mientras una VNet use la zona.",
+      "dialog": {
+        "createTitle": "Añadir una zona SDN",
+        "editTitle": "Editar la zona {zone}",
+        "id": "ID de zona",
+        "idHint": "De 2 a 8 letras minúsculas o cifras",
+        "type": "Tipo",
+        "nodes": "Nodos",
+        "allNodes": "Todos los nodos",
+        "mtu": "MTU",
+        "mtuDefault": "Valor predeterminado de Proxmox",
+        "ipam": "IPAM",
+        "ipamNone": "Ninguno",
+        "dhcp": "DHCP (dnsmasq)",
+        "dhcpNeedsIpam": "El DHCP necesita un IPAM",
+        "bridge": "Bridge",
+        "bridgeNotVlanAware": "Este bridge no es VLAN aware: el tráfico etiquetado puede no pasar",
+        "vlanAware": "VLAN aware",
+        "notVlanAware": "no VLAN aware",
+        "peers": "Pares",
+        "peersHint": "Extremos VXLAN, separados por comas",
+        "peersFromNodes": "Nodos del clúster",
+        "optionsFailed": "No se pudieron leer los nodos y los bridges: {error}",
+        "stagedNotice": "El cambio queda pendiente en Proxmox y llega a los nodos en el próximo Aplicar.",
+        "nodesHint": "Déjelo vacío para todos los nodos del clúster"
+      }
     },
     "vnets": {
       "title": "VNets",
@@ -12536,7 +12580,21 @@
         "vlanAware": "Compatible con VLAN",
         "state": "Estado"
       },
-      "empty": "No hay VNets configuradas"
+      "empty": "No hay VNets configuradas",
+      "add": "Añadir VNet",
+      "deleteTitle": "Eliminar la VNet",
+      "deleteConfirm": "¿Eliminar la VNet «{vnet}»? La eliminación queda pendiente y llega a los nodos en el próximo Aplicar. Proxmox la rechaza mientras la VNet tenga subredes o invitados.",
+      "dialog": {
+        "createTitle": "Añadir una VNet",
+        "editTitle": "Editar la VNet {vnet}",
+        "id": "ID de VNet",
+        "zone": "Zona",
+        "alias": "Alias",
+        "vlanId": "ID de VLAN",
+        "vni": "VNI",
+        "vlanAware": "VLAN aware",
+        "noZone": "Añada primero una zona: las zonas que gestiona ProxCenter no admiten VNets desde aquí."
+      }
     },
     "options": {
       "controllers": {
@@ -12615,7 +12673,9 @@
       "loadFailed": "Error al cargar: {error}"
     },
     "banner": {
-      "pending": "Existen cambios SDN sin aplicar. Haz clic en Aplicar para confirmarlos en la red."
+      "pending": "Existen cambios SDN sin aplicar. Haz clic en Aplicar para confirmarlos en la red.",
+      "nodesPending": "Configuración SDN no aplicada en {nodes}. Aplicar la envía a todos los nodos.",
+      "nodesError": "Configuración SDN con error en {nodes}. Compruebe que /etc/network/interfaces de esos nodos termina con source /etc/network/interfaces.d/* y vuelva a aplicar."
     },
     "apply": {
       "button": "Aplicar",
@@ -12628,12 +12688,46 @@
       "toast": {
         "applying": "Aplicando configuración SDN...",
         "success": "Configuración SDN aplicada",
-        "failed": "Error al aplicar: {error}"
+        "failed": "Error al aplicar: {error}",
+        "successNodes": "Configuración SDN aplicada en todos los nodos ({count})",
+        "nodesPending": "Configuración SDN aplicada, pero {nodes} siguen con la anterior",
+        "nodesError": "Configuración SDN aplicada, pero falló en {nodes}"
       },
       "tooltip": {
         "noPending": "No hay cambios pendientes",
         "noPermission": "Requiere permiso connection.manage"
+      },
+      "progress": {
+        "label": "Progreso de la aplicación SDN",
+        "waiting": "esperando a {nodes}",
+        "starting": "Iniciando la aplicación SDN…",
+        "reloading": "Recargando la red en {node} ({index} de {total})",
+        "confirming": "Comprobando los nodos: {done} de {total} al día"
       }
+    },
+    "state": {
+      "new": "Nuevo",
+      "changed": "Modificado",
+      "deleted": "Eliminado"
+    },
+    "subnets": {
+      "button": "Subredes",
+      "title": "Subredes de {vnet}",
+      "empty": "Esta VNet no tiene subredes.",
+      "add": "Añadir subred",
+      "addTitle": "Nueva subred",
+      "editTitle": "Editar la subred {cidr}",
+      "cidr": "CIDR",
+      "gateway": "Puerta de enlace",
+      "dhcpRanges": "Rangos DHCP",
+      "dhcpRangesHint": "Un rango por línea, primera-última dirección",
+      "dnsPrefix": "Prefijo de zona DNS",
+      "gatewayValue": "puerta de enlace {gateway}",
+      "dhcpValue": "DHCP {ranges}",
+      "dnsValue": "DNS {prefix}",
+      "notice": "Los cambios quedan pendientes en Proxmox y llegan a los nodos en el próximo Aplicar. Los rangos DHCP se sirven cuando la zona ejecuta DHCP.",
+      "deleteTitle": "Eliminar la subred",
+      "deleteConfirm": "¿Eliminar la subred {cidr}? La eliminación queda pendiente y llega a los nodos en el próximo Aplicar."
     }
   },
   "twoFactor": {

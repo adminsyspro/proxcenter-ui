@@ -81,6 +81,74 @@ function PodAccessCard() {
   )
 }
 
+const EVENTS_API = '/api/v1/k8s/settings/events'
+const MIN_RETENTION = 1
+const MAX_RETENTION = 90
+
+/** How long the orchestrator keeps the events it collects for the cluster history. */
+function EventHistoryCard() {
+  const t = useTranslations('settings.kubernetes.eventHistory')
+  const [stored, setStored] = useState<number | null>(null)
+  const [value, setValue] = useState('')
+  const [error, setError] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    fetch(EVENTS_API, { cache: 'no-store' })
+      .then(async res => {
+        const body = await res.json().catch(() => null)
+        if (res.ok && Number.isInteger(body?.retentionDays)) {
+          setStored(body.retentionDays)
+          setValue(String(body.retentionDays))
+        } else setError(true)
+      })
+      .catch(() => setError(true))
+  }, [])
+
+  const days = Number(value)
+  const valid = /^\d+$/.test(value) && days >= MIN_RETENTION && days <= MAX_RETENTION
+
+  const save = async () => {
+    setSaving(true)
+    setError(false)
+    const res = await fetch(EVENTS_API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ retentionDays: days }) }).catch(() => null)
+    const body = res?.ok ? await res.json().catch(() => null) : null
+    setSaving(false)
+    if (Number.isInteger(body?.retentionDays)) setStored(body.retentionDays)
+    else setError(true)
+  }
+
+  return (
+    <Card variant='outlined'>
+      <CardContent>
+        <Stack spacing={1.5}>
+          <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
+          {error && <Alert severity='error'>{t('error')}</Alert>}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minHeight: 40 }}>
+            <Typography variant='body2' sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{t('label')}</Typography>
+            <Box sx={{ width: CONTROL_WIDTH, flexShrink: 0 }}>
+              {stored === null
+                ? !error && <CircularProgress size={18} />
+                : <TextField
+                    size='small' type='number' value={value} error={!valid} fullWidth
+                    onChange={e => setValue(e.target.value)}
+                    slotProps={{
+                      htmlInput: { min: MIN_RETENTION, max: MAX_RETENTION, 'aria-label': t('label') },
+                      input: { endAdornment: <InputAdornment position='end'>{t('days')}</InputAdornment> },
+                    }}
+                  />}
+            </Box>
+            <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0, flex: 1 }}>{t('hint', { min: MIN_RETENTION, max: MAX_RETENTION })}</Typography>
+            <Button size='small' variant='outlined' aria-label={t('saveAria')} disabled={!valid || saving || stored === null || days === stored} onClick={() => { void save() }} sx={{ flexShrink: 0 }}>
+              {t('save')}
+            </Button>
+          </Box>
+        </Stack>
+      </CardContent>
+    </Card>
+  )
+}
+
 /**
  * Kubernetes settings: how a cluster deployment uses Proxmox. Parallelism is
  * how many VMs OpenTofu creates or destroys at once (each one a disk import
@@ -198,6 +266,8 @@ export default function KubernetesSettingsTab() {
           </Stack>
         </CardContent>
       </Card>
+
+      <EventHistoryCard />
 
       <PodAccessCard />
     </Stack>

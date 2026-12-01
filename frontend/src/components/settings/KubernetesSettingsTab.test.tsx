@@ -21,6 +21,7 @@ function stub(put: { status: number; body: unknown } = { status: 200, body: sett
   const answer = (r: { status: number; body: unknown }) => ({ ok: r.status < 400, status: r.status, json: async () => r.body })
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.includes('pod-access')) return answer({ status: 200, body: { enabled: init?.method === 'PUT' ? JSON.parse(String(init.body)).enabled : true } })
+    if (url.includes('settings/events')) return answer({ status: 200, body: { retentionDays: init?.method === 'PUT' ? JSON.parse(String(init.body)).retentionDays : 14 } })
     return answer(init?.method === 'PUT' ? put : get)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -80,5 +81,22 @@ describe('Settings > Kubernetes', () => {
     await waitFor(() => expect(toggle.checked).toBe(false))
     const put = fetchMock.mock.calls.find(([u, i]) => String(u).includes('pod-access') && i?.method === 'PUT')!
     expect(JSON.parse(String(put[1]!.body))).toEqual({ enabled: false })
+  })
+
+  it('keeps the event history the number of days asked, 1 to 90', async () => {
+    const fetchMock = stub()
+    renderWithProviders(<KubernetesSettingsTab />)
+    const days = await screen.findByRole('spinbutton', { name: 'Event history retention' }) as HTMLInputElement
+    await waitFor(() => expect(days.value).toBe('14'))
+    const save = screen.getByRole('button', { name: 'Save retention' }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    fireEvent.change(days, { target: { value: '91' } })
+    expect(save.disabled).toBe(true)
+    fireEvent.change(days, { target: { value: '30' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u, i]) => String(u).includes('settings/events') && i?.method === 'PUT')).toBe(true))
+    const put = fetchMock.mock.calls.find(([u, i]) => String(u).includes('settings/events') && i?.method === 'PUT')!
+    expect(JSON.parse(String(put[1]!.body))).toEqual({ retentionDays: 30 })
+    await waitFor(() => expect(save.disabled).toBe(true))
   })
 })

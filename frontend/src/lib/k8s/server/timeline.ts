@@ -12,7 +12,7 @@ import { buildKubeClient, type BuildKubeClientInput } from './client'
 const PER_CALL_TIMEOUT_MS = 10_000
 /** Page size of each list call, the bound on what one history read costs the API server. */
 export const TIMELINE_LIST_LIMIT = 500
-export const TIMELINE_MAX_ENTRIES = 300
+export const TIMELINE_MAX_ENTRIES = 1000
 const REVISION_ANNOTATION = 'deployment.kubernetes.io/revision'
 const REVISION_HISTORY_ANNOTATION = 'deployment.kubernetes.io/revision-history'
 const RESTARTED_AT = 'kubectl.kubernetes.io/restartedAt'
@@ -22,7 +22,7 @@ export type RolloutChange = 'image' | 'restart' | 'config'
 
 interface Base { at: string; kind: string; namespace?: string; name: string }
 export type TimelineEntry =
-  | (Base & { source: 'event'; type: string; reason: string; message: string; count: number })
+  | (Base & { source: 'event'; uid?: string; firstAt?: string; type: string; reason: string; message: string; count: number })
   | (Base & { source: 'rollout'; revision: number; images: string[]; previousImages: string[]; change: RolloutChange })
   | (Base & { source: 'action'; action: string; status: string; user?: string; details?: Record<string, unknown> })
 
@@ -42,9 +42,14 @@ function withDeadline<T>(p: Promise<T>): Promise<T> {
 
 export function eventEntry(e: any): TimelineEntry {
   const obj = e.involvedObject ?? {}
+  const at = rfc3339(e.lastTimestamp ?? e.eventTime ?? e.metadata?.creationTimestamp)
+  const firstAt = rfc3339(e.firstTimestamp ?? e.eventTime)
   return {
     source: 'event',
-    at: rfc3339(e.lastTimestamp ?? e.eventTime ?? e.metadata?.creationTimestamp),
+    ...(e.metadata?.uid ? { uid: String(e.metadata.uid) } : {}),
+    at,
+    // A repeated event spans from its first sighting to its last.
+    ...(firstAt && firstAt < at ? { firstAt } : {}),
     kind: String(obj.kind ?? '').toLowerCase(),
     namespace: obj.namespace ?? e.metadata?.namespace ?? undefined,
     name: obj.name ?? '',
@@ -106,7 +111,7 @@ export function rolloutEntries(replicaSets: any[], controllerRevisions: any[]): 
   for (const rs of replicaSets) {
     const owner = ownerOf(rs)
     const revision = Number.parseInt(rs.metadata?.annotations?.[REVISION_ANNOTATION] ?? '', 10)
-    if (!owner || owner.kind !== 'deployment' || Number.isNaN(revision)) continue
+    if (owner?.kind !== 'deployment' || Number.isNaN(revision)) continue
     revs.push({ owner, namespace: rs.metadata?.namespace, revision, at: revisionTime(rs), images: imagesOf(rs.spec?.template), template: rs.spec?.template })
   }
   for (const cr of controllerRevisions) {
@@ -129,20 +134,46 @@ export function rolloutEntries(replicaSets: any[], controllerRevisions: any[]): 
 }
 
 /** Parses the resourceId the K8S routes audit with: cluster, cluster/node, cluster/ns/kind/name. */
+/** `cluster/namespace/name` ids carry no kind: the audit resource type names it (a pull secret is a Secret). */
+function kindOfAuditType(type: string | null): string {
+  const t = (type ?? '').replace(/^kubernetes/, '').toLowerCase()
+  return t === 'pullsecret' ? 'secret' : t
+}
+
 export function actionEntry(row: { timestamp: Date; action: string; status: string; resourceType: string | null; resourceId: string | null; resourceName: string | null; userEmail: string | null; details: unknown }): TimelineEntry {
   const parts = (row.resourceId ?? '').split('/')
   let base: Omit<Base, 'at'> = { kind: 'cluster', name: row.resourceName ?? '' }
   if (parts.length === 4) base = { kind: parts[2], namespace: parts[1], name: parts[3] }
+  else if (parts.length === 3) base = { kind: kindOfAuditType(row.resourceType), namespace: parts[1], name: parts[2] }
   else if (parts.length === 2) base = { kind: 'node', name: parts[1] }
   const details = row.details && typeof row.details === 'object' ? row.details as Record<string, unknown> : undefined
   return { source: 'action', at: rfc3339(row.timestamp), ...base, action: row.action, status: row.status, user: row.userEmail ?? undefined, details }
 }
 
-export function mergeTimeline(entries: TimelineEntry[], namespace?: string): TimelineEntry[] {
-  return entries
-    .filter(e => e.at && (!namespace || e.namespace === namespace))
+/**
+ * Newest first, capped: entries of the namespace (all when none), seen since `since` (ISO, all when none),
+ * one copy of an event read both live and from the store (the latest sighting).
+ */
+export function mergeTimeline(entries: TimelineEntry[], namespace?: string, since?: string): TimelineEntry[] {
+  return mergeTimelineCapped(entries, namespace, since).entries
+}
+
+/** mergeTimeline, saying whether the cap left entries out. */
+export function mergeTimelineCapped(entries: TimelineEntry[], namespace?: string, since?: string): { entries: TimelineEntry[]; truncated: boolean } {
+  const kept = entries
+    .filter(e => e.at && (!namespace || e.namespace === namespace) && (!since || e.at >= since))
     .sort((a, b) => b.at.localeCompare(a.at))
-    .slice(0, TIMELINE_MAX_ENTRIES)
+  const seen = new Set<string>()
+  const out: TimelineEntry[] = []
+  for (const e of kept) {
+    if (e.source === 'event' && e.uid) {
+      if (seen.has(e.uid)) continue
+      seen.add(e.uid)
+    }
+    if (out.length === TIMELINE_MAX_ENTRIES) return { entries: out, truncated: true }
+    out.push(e)
+  }
+  return { entries: out, truncated: false }
 }
 
 export async function readClusterHistory(

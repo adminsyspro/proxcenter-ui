@@ -4156,6 +4156,15 @@
         "unavailable": "Der Orchestrator ist nicht erreichbar.",
         "generic": "Die Einstellungen konnten nicht gespeichert werden."
       },
+      "eventHistory": {
+        "title": "Ereignisverlauf",
+        "label": "Aufbewahrung des Ereignisverlaufs",
+        "days": "Tage",
+        "save": "Speichern",
+        "saveAria": "Aufbewahrung speichern",
+        "hint": "{min} bis {max} Tage. Der Orchestrator liest die Ereignisse jedes Clusters alle 5 Minuten und löscht ältere.",
+        "error": "Die Einstellung konnte nicht gelesen oder gespeichert werden."
+      },
       "podAccess": {
         "title": "Terminal und Dateien der Pods",
         "label": "Terminal und Dateien erlauben",
@@ -16791,8 +16800,7 @@
         "rollout": "Rollouts",
         "action": "Aktionen"
       },
-      "warningsOnly": "Nur Warnungen",
-      "retention": "Kubernetes behält Ereignisse etwa eine Stunde; Rollouts und ProxCenter-Aktionen bleiben.",
+      "retention": "Ereignisse werden von ProxCenter gespeichert; die Aufbewahrung wird unter Einstellungen > Kubernetes festgelegt.",
       "empty": "Keine Einträge im Verlauf.",
       "partial": "Ein Teil des Verlaufs konnte nicht gelesen werden (der importierten kubeconfig fehlen RBAC-Rechte).",
       "error": "Der Verlauf konnte nicht gelesen werden.",
@@ -16811,7 +16819,37 @@
         "rollback": "Auf Revision {revision} zurückgesetzt"
       },
       "rolloutRestart": "Revision {revision}: Pods neu gestartet",
-      "rolloutConfig": "Revision {revision}: Pod-Einstellungen geändert, gleiche Images"
+      "rolloutConfig": "Revision {revision}: Pod-Einstellungen geändert, gleiche Images",
+      "period": {
+        "1h": "1 Std.",
+        "24h": "24 Std.",
+        "7d": "7 T.",
+        "30d": "30 T."
+      },
+      "periodLabel": "Zeitraum",
+      "mode": {
+        "list": "Liste",
+        "chart": "Zeitleiste"
+      },
+      "modeLabel": "Anzeige",
+      "auto": "Auto 30 s",
+      "search": "Verlauf durchsuchen",
+      "problemsOnly": "Nur Probleme",
+      "storedUnavailable": "Der gespeicherte Verlauf konnte nicht gelesen werden: Nur die Ereignisse, die Kubernetes noch hält (etwa eine Stunde), werden angezeigt.",
+      "density": "Aktivität im Zeitraum",
+      "slot": "{time}: {total, plural, one {# Eintrag} other {# Einträge}}, {problems, plural, =0 {kein Problem} one {# Problem} other {# Probleme}}",
+      "span": "{from} bis {to}",
+      "clearSpan": "Auswahl aufheben",
+      "spanHint": "Auf die Leiste klicken oder ziehen, um einen Zeitraum zu wählen.",
+      "resources": "Ressourcen",
+      "clusterWide": "Clusterweit",
+      "groupCount": "{count, plural, one {# Ressource} other {# Ressourcen}}",
+      "more": "+{count} weitere",
+      "filterCount": "{label} ({count})",
+      "thisCluster": "Dieser Cluster",
+      "liveUnavailable": "Der Cluster hat nicht geantwortet: Nur die gespeicherten Ereignisse und die ProxCenter-Aktionen werden angezeigt.",
+      "truncated": "Nur die neuesten Einträge des Zeitraums werden angezeigt; ältere fehlen (auf der Leiste abgeblendet). Mit einem Namespace oder einem kürzeren Zeitraum eingrenzen.",
+      "retentionDays": "Ereignisse werden {days} Tage von ProxCenter aufbewahrt (Einstellungen > Kubernetes)."
     },
     "provision": {
       "title": "Kubernetes-Cluster bereitstellen",

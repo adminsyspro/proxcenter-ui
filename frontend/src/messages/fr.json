@@ -4167,6 +4167,15 @@
         "unavailable": "L'orchestrateur est injoignable.",
         "generic": "Les réglages n'ont pas pu être enregistrés."
       },
+      "eventHistory": {
+        "title": "Historique des événements",
+        "label": "Rétention de l'historique des événements",
+        "days": "jours",
+        "save": "Enregistrer",
+        "saveAria": "Enregistrer la rétention",
+        "hint": "De {min} à {max} jours. L'orchestrateur relève les événements de chaque cluster toutes les 5 minutes et efface ceux qui sont plus anciens.",
+        "error": "Le réglage n'a pas pu être lu ou enregistré."
+      },
       "podAccess": {
         "title": "Terminal et fichiers des pods",
         "label": "Autoriser terminal et fichiers",
@@ -17221,8 +17230,7 @@
         "rollout": "Déploiements",
         "action": "Actions"
       },
-      "warningsOnly": "Avertissements seulement",
-      "retention": "Kubernetes garde les événements environ une heure ; les déploiements et les actions ProxCenter restent.",
+      "retention": "Événements conservés par ProxCenter ; leur durée se règle dans Réglages > Kubernetes.",
       "empty": "Rien dans l'historique.",
       "partial": "Une partie de l'historique n'a pas pu être lue (le kubeconfig importé n'a pas tous les droits RBAC nécessaires).",
       "error": "Impossible de lire l'historique.",
@@ -17241,7 +17249,37 @@
         "rollback": "Revenu à la révision {revision}"
       },
       "rolloutRestart": "Révision {revision} : pods redémarrés",
-      "rolloutConfig": "Révision {revision} : réglages des pods modifiés, mêmes images"
+      "rolloutConfig": "Révision {revision} : réglages des pods modifiés, mêmes images",
+      "period": {
+        "1h": "1 h",
+        "24h": "24 h",
+        "7d": "7 j",
+        "30d": "30 j"
+      },
+      "periodLabel": "Période",
+      "mode": {
+        "list": "Liste",
+        "chart": "Frise"
+      },
+      "modeLabel": "Affichage",
+      "auto": "Auto 30 s",
+      "search": "Rechercher dans l'historique",
+      "problemsOnly": "Problèmes seulement",
+      "storedUnavailable": "L'historique conservé n'a pas pu être lu : seuls les événements que Kubernetes garde encore (environ une heure) sont affichés.",
+      "density": "Activité sur la période",
+      "slot": "{time} : {total, plural, one {# entrée} other {# entrées}}, {problems, plural, =0 {aucun problème} one {# problème} other {# problèmes}}",
+      "span": "De {from} à {to}",
+      "clearSpan": "Effacer la sélection",
+      "spanHint": "Cliquez ou faites glisser sur la barre pour cibler une plage.",
+      "resources": "Ressources",
+      "clusterWide": "Niveau cluster",
+      "groupCount": "{count, plural, one {# ressource} other {# ressources}}",
+      "more": "+{count} autres",
+      "filterCount": "{label} ({count})",
+      "thisCluster": "Ce cluster",
+      "liveUnavailable": "Le cluster n'a pas répondu : seuls les événements conservés et les actions ProxCenter sont affichés.",
+      "truncated": "Seules les entrées les plus récentes de la période sont affichées ; les plus anciennes sont laissées de côté (estompées sur la barre). Réduisez avec un namespace ou une période plus courte.",
+      "retentionDays": "Événements conservés {days} jours par ProxCenter (Réglages > Kubernetes)."
     },
     "provision": {
       "title": "Déployer un cluster Kubernetes",

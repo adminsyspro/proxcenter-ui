@@ -4154,6 +4154,15 @@
         "unavailable": "오케스트레이터에 연결할 수 없습니다.",
         "generic": "설정을 저장할 수 없습니다."
       },
+      "eventHistory": {
+        "title": "이벤트 기록",
+        "label": "이벤트 기록 보존 기간",
+        "days": "일",
+        "save": "저장",
+        "saveAria": "보존 기간 저장",
+        "hint": "{min}~{max}일. 오케스트레이터가 5분마다 각 클러스터의 이벤트를 읽고 오래된 이벤트를 삭제합니다.",
+        "error": "설정을 읽거나 저장할 수 없습니다."
+      },
       "podAccess": {
         "title": "파드의 터미널과 파일",
         "label": "터미널과 파일 허용",
@@ -17207,8 +17216,7 @@
         "rollout": "롤아웃",
         "action": "작업"
       },
-      "warningsOnly": "경고만",
-      "retention": "Kubernetes는 이벤트를 약 1시간 동안 보관합니다. 롤아웃과 ProxCenter 작업은 유지됩니다.",
+      "retention": "이벤트는 ProxCenter가 보관하며, 보존 기간은 설정 > Kubernetes에서 정합니다.",
       "empty": "기록이 없습니다.",
       "partial": "기록의 일부를 읽을 수 없습니다(가져온 kubeconfig에 일부 RBAC 권한이 없습니다).",
       "error": "기록을 읽을 수 없습니다.",
@@ -17227,7 +17235,37 @@
         "rollback": "리비전 {revision}(으)로 롤백됨"
       },
       "rolloutRestart": "리비전 {revision}: 파드 재시작됨",
-      "rolloutConfig": "리비전 {revision}: 파드 설정 변경됨, 이미지 동일"
+      "rolloutConfig": "리비전 {revision}: 파드 설정 변경됨, 이미지 동일",
+      "period": {
+        "1h": "1시간",
+        "24h": "24시간",
+        "7d": "7일",
+        "30d": "30일"
+      },
+      "periodLabel": "기간",
+      "mode": {
+        "list": "목록",
+        "chart": "타임라인"
+      },
+      "modeLabel": "표시",
+      "auto": "자동 30초",
+      "search": "기록 검색",
+      "problemsOnly": "문제만",
+      "storedUnavailable": "보관된 기록을 읽을 수 없습니다. Kubernetes가 아직 보관 중인 이벤트(약 1시간)만 표시됩니다.",
+      "density": "기간 중 활동",
+      "slot": "{time}: 항목 {total}개, 문제 {problems}개",
+      "span": "{from} ~ {to}",
+      "clearSpan": "선택 해제",
+      "spanHint": "막대를 클릭하거나 끌어서 기간을 선택하세요.",
+      "resources": "리소스",
+      "clusterWide": "클러스터 전체",
+      "groupCount": "리소스 {count}개",
+      "more": "+{count}개 더",
+      "filterCount": "{label} ({count})",
+      "thisCluster": "이 클러스터",
+      "liveUnavailable": "클러스터가 응답하지 않았습니다. 보관된 이벤트와 ProxCenter 작업만 표시됩니다.",
+      "truncated": "기간 중 최신 항목만 표시되며 이전 항목은 제외됩니다(막대에서 흐리게 표시). 네임스페이스나 더 짧은 기간으로 좁히세요.",
+      "retentionDays": "이벤트는 ProxCenter가 {days}일 동안 보관합니다(설정 > Kubernetes)."
     },
     "provision": {
       "title": "Kubernetes 클러스터 배포",

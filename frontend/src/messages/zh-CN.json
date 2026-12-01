@@ -4154,6 +4154,15 @@
         "unavailable": "无法连接编排器。",
         "generic": "无法保存设置。"
       },
+      "eventHistory": {
+        "title": "事件历史",
+        "label": "事件历史保留期",
+        "days": "天",
+        "save": "保存",
+        "saveAria": "保存保留期",
+        "hint": "{min} 至 {max} 天。编排器每 5 分钟读取每个集群的事件，并删除更早的事件。",
+        "error": "无法读取或保存该设置。"
+      },
       "podAccess": {
         "title": "Pod 的终端和文件",
         "label": "允许终端和文件",
@@ -17207,8 +17216,7 @@
         "rollout": "发布",
         "action": "操作"
       },
-      "warningsOnly": "仅显示警告",
-      "retention": "Kubernetes 只保留约一小时的事件；发布记录和 ProxCenter 操作会保留。",
+      "retention": "事件由 ProxCenter 保存；保留期在 设置 > Kubernetes 中设置。",
       "empty": "历史中没有内容。",
       "partial": "部分历史无法读取（导入的 kubeconfig 缺少相应的 RBAC 权限）。",
       "error": "无法读取历史。",
@@ -17227,7 +17235,37 @@
         "rollback": "已回滚到修订版本 {revision}"
       },
       "rolloutRestart": "修订版本 {revision}：已重启 Pod",
-      "rolloutConfig": "修订版本 {revision}：Pod 设置已更改，镜像相同"
+      "rolloutConfig": "修订版本 {revision}：Pod 设置已更改，镜像相同",
+      "period": {
+        "1h": "1 小时",
+        "24h": "24 小时",
+        "7d": "7 天",
+        "30d": "30 天"
+      },
+      "periodLabel": "时间段",
+      "mode": {
+        "list": "列表",
+        "chart": "时间线"
+      },
+      "modeLabel": "显示",
+      "auto": "自动 30 秒",
+      "search": "搜索历史",
+      "problemsOnly": "仅问题",
+      "storedUnavailable": "无法读取已保存的历史：仅显示 Kubernetes 仍保留的事件（约一小时）。",
+      "density": "该时间段的活动",
+      "slot": "{time}：{total} 条记录，{problems} 个问题",
+      "span": "{from} 至 {to}",
+      "clearSpan": "清除选择",
+      "spanHint": "点击或拖动活动条以选择时间范围。",
+      "resources": "资源",
+      "clusterWide": "集群级",
+      "groupCount": "{count} 个资源",
+      "more": "另外 {count} 条",
+      "filterCount": "{label}（{count}）",
+      "thisCluster": "本集群",
+      "liveUnavailable": "集群未响应：仅显示已保存的事件和 ProxCenter 操作。",
+      "truncated": "仅显示该时间段内最新的条目，更早的条目未显示（在活动条上淡化）。请用命名空间或更短的时间段缩小范围。",
+      "retentionDays": "ProxCenter 将事件保留 {days} 天（设置 > Kubernetes）。"
     },
     "provision": {
       "title": "部署 Kubernetes 集群",

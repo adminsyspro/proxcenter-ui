@@ -4167,6 +4167,15 @@
         "unavailable": "The orchestrator is unreachable.",
         "generic": "The settings could not be saved."
       },
+      "eventHistory": {
+        "title": "Event history",
+        "label": "Event history retention",
+        "days": "days",
+        "save": "Save",
+        "saveAria": "Save retention",
+        "hint": "{min} to {max} days. The orchestrator reads the events of every cluster every 5 minutes and deletes older ones.",
+        "error": "The setting could not be read or saved."
+      },
       "podAccess": {
         "title": "Terminal and files of the pods",
         "label": "Allow terminal and files",
@@ -17220,8 +17229,7 @@
         "rollout": "Rollouts",
         "action": "Actions"
       },
-      "warningsOnly": "Warnings only",
-      "retention": "Kubernetes keeps events for about an hour; rollouts and ProxCenter actions stay.",
+      "retention": "Events are stored by ProxCenter; their retention is set in Settings > Kubernetes.",
       "empty": "Nothing in the history.",
       "partial": "Part of the history could not be read (the imported kubeconfig lacks RBAC for some of it).",
       "error": "The history could not be read.",
@@ -17240,7 +17248,37 @@
         "rollback": "Rolled back to revision {revision}"
       },
       "rolloutRestart": "Revision {revision}: pods restarted",
-      "rolloutConfig": "Revision {revision}: pod settings changed, same images"
+      "rolloutConfig": "Revision {revision}: pod settings changed, same images",
+      "period": {
+        "1h": "1 h",
+        "24h": "24 h",
+        "7d": "7 d",
+        "30d": "30 d"
+      },
+      "periodLabel": "Period",
+      "mode": {
+        "list": "List",
+        "chart": "Timeline"
+      },
+      "modeLabel": "Display",
+      "auto": "Auto 30 s",
+      "search": "Search the history",
+      "problemsOnly": "Problems only",
+      "storedUnavailable": "The stored history could not be read: only the events Kubernetes still keeps (about an hour) are shown.",
+      "density": "Activity over the period",
+      "slot": "{time}: {total, plural, one {# entry} other {# entries}}, {problems, plural, =0 {no problem} one {# problem} other {# problems}}",
+      "span": "{from} to {to}",
+      "clearSpan": "Clear the selection",
+      "spanHint": "Click or drag on the bar to keep a time span.",
+      "resources": "Resources",
+      "clusterWide": "Cluster-wide",
+      "groupCount": "{count, plural, one {# resource} other {# resources}}",
+      "more": "+{count} more",
+      "filterCount": "{label} ({count})",
+      "thisCluster": "This cluster",
+      "liveUnavailable": "The cluster did not answer: only the stored events and the ProxCenter actions are shown.",
+      "truncated": "Only the latest entries of the period are shown; earlier ones are left out (faded on the bar). Narrow it with a namespace or a shorter period.",
+      "retentionDays": "Events are kept {days} days by ProxCenter (Settings > Kubernetes)."
     },
     "provision": {
       "title": "Deploy Kubernetes cluster",

@@ -13,7 +13,7 @@ vi.mock('./client', () => ({
 }))
 
 import { CoreV1Api } from '@kubernetes/client-node'
-import { eventEntry, rolloutEntries, revisionTime, rolloutChange, actionEntry, mergeTimeline, readClusterHistory, TIMELINE_LIST_LIMIT, TIMELINE_MAX_ENTRIES } from './timeline'
+import { eventEntry, rolloutEntries, revisionTime, rolloutChange, actionEntry, mergeTimeline, mergeTimelineCapped, readClusterHistory, TIMELINE_LIST_LIMIT, TIMELINE_MAX_ENTRIES } from './timeline'
 
 const input: any = { clusterId: 'c1', credentialVersion: 1, server: 'https://k:6443', cred: { type: 'token', value: 't' } }
 const owner = (kind: string, name: string, uid: string) => [{ kind, name, uid, controller: true }]
@@ -38,8 +38,33 @@ describe('eventEntry', () => {
       involvedObject: { kind: 'Pod', name: 'web-1', namespace: 'shop' },
     })).toEqual({ source: 'event', at: '2026-11-27T08:00:00Z', kind: 'pod', namespace: 'shop', name: 'web-1', type: 'Warning', reason: 'BackOff', message: 'Back-off', count: 4 })
   })
+  it('keeps when a repeated event was first seen', () => {
+    expect(eventEntry({ firstTimestamp: new Date('2026-11-27T07:00:00Z'), lastTimestamp: new Date('2026-11-27T08:00:00Z'), count: 3, involvedObject: {} })).toMatchObject({ firstAt: '2026-11-27T07:00:00Z' })
+    expect('firstAt' in eventEntry({ firstTimestamp: new Date('2026-11-27T08:00:00Z'), lastTimestamp: new Date('2026-11-27T08:00:00Z'), involvedObject: {} })).toBe(false)
+  })
   it('falls back to eventTime when the event has no lastTimestamp', () => {
     expect(eventEntry({ eventTime: new Date('2026-11-27T09:00:00Z'), involvedObject: {} }).at).toBe('2026-11-27T09:00:00Z')
+  })
+})
+
+describe('stored history', () => {
+  it('keeps the uid of an event, to merge it with its stored copy', () => {
+    expect(eventEntry({ metadata: { uid: 'e1' }, involvedObject: {}, lastTimestamp: new Date('2026-11-27T08:00:00Z') })).toMatchObject({ uid: 'e1' })
+  })
+
+  it('keeps one copy of an event read live and stored, the latest, and drops what is before the period', () => {
+    const e = (uid: string, at: string, count: number) => ({ source: 'event' as const, uid, at, kind: 'pod', name: 'p', type: '', reason: '', message: '', count })
+    const out = mergeTimeline([e('a', '2026-01-01T10:00:00Z', 3), e('a', '2026-01-01T10:05:00Z', 4), e('b', '2026-01-01T08:00:00Z', 1), e('c', '2025-12-31T00:00:00Z', 1)], undefined, '2026-01-01T00:00:00Z')
+    expect(out.map(x => [(x as any).uid, x.at])).toEqual([['a', '2026-01-01T10:05:00Z'], ['b', '2026-01-01T08:00:00Z']])
+    expect(TIMELINE_MAX_ENTRIES).toBe(1000)
+  })
+
+  it('says when the cap left entries out', () => {
+    const e = (i: number) => ({ source: 'event' as const, uid: `u${i}`, at: `2026-01-01T00:${String(Math.floor(i / 60) % 60).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}Z`, kind: 'pod', name: 'p', type: '', reason: '', message: '', count: 1 })
+    expect(mergeTimelineCapped(Array.from({ length: TIMELINE_MAX_ENTRIES }, (_, i) => e(i))).truncated).toBe(false)
+    const over = mergeTimelineCapped(Array.from({ length: TIMELINE_MAX_ENTRIES + 1 }, (_, i) => e(i)))
+    expect(over.truncated).toBe(true)
+    expect(over.entries).toHaveLength(TIMELINE_MAX_ENTRIES)
   })
 })
 
@@ -92,6 +117,11 @@ describe('actionEntry', () => {
     expect(actionEntry({ ...row, resourceId: 'c1/shop/deployment/web' })).toMatchObject({ source: 'action', kind: 'deployment', namespace: 'shop', name: 'web', action: 'scale', user: 'a@b', details: { replicas: 2 } })
     expect(actionEntry({ ...row, resourceId: 'c1/n1' })).toMatchObject({ kind: 'node', name: 'n1' })
     expect(actionEntry({ ...row, resourceId: 'c1', resourceName: 'lab' })).toMatchObject({ kind: 'cluster', name: 'lab' })
+  })
+  it('reads a namespaced resource id without a kind segment from the audit resource type', () => {
+    expect(actionEntry({ ...row, resourceType: 'kubernetesHelmRelease', resourceId: 'c1/shop/legacy', resourceName: 'legacy' })).toMatchObject({ kind: 'helmrelease', namespace: 'shop', name: 'legacy' })
+    expect(actionEntry({ ...row, resourceType: 'kubernetesPullSecret', resourceId: 'c1/pxc-shop/x', resourceName: 'x' })).toMatchObject({ kind: 'secret', namespace: 'pxc-shop', name: 'x' })
+    expect(actionEntry({ ...row, resourceType: 'kubernetesNetworkPolicy', resourceId: 'c1/shop/deny-all', resourceName: 'deny-all' })).toMatchObject({ kind: 'networkpolicy', namespace: 'shop', name: 'deny-all' })
   })
   it('leaves the user out when it is not given', () => {
     expect(actionEntry({ ...row, resourceId: 'c1', userEmail: null }).source === 'action' && actionEntry({ ...row, resourceId: 'c1', userEmail: null })).toMatchObject({ user: undefined })

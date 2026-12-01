@@ -819,6 +819,9 @@ export function ClusterExplorer({
                   item={workloadDialog.item}
                   onClose={() => setWorkloadDialog(null)}
                   onDone={(message) => {
+                    // A deleted resource is gone: its drawer closes.
+                    const gone = workloadDialog.item
+                    if (workloadDialog.action === 'delete' && selected?.name === gone.name && selected?.namespace === gone.namespace) setSelected(null)
                     setWorkloadDialog(null)
                     setWorkloadNotice(message)
                     refresh()
@@ -839,6 +842,8 @@ export function ClusterExplorer({
                 onYamlOpenChange={setYamlOpen}
                 compareCandidates={items}
                 onPodAccess={openPodAccess}
+                onWorkloadAction={(action, it) => { setWorkloadNotice(null); setWorkloadDialog({ action, item: it }) }}
+                onOpenRelated={(k, it) => { setView(k); setSelected(it) }}
               />
 
               {podAccess?.mode === 'terminal' && (

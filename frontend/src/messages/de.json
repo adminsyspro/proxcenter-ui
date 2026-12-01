@@ -16595,7 +16595,34 @@
       "topology": {
         "title": "Topologie"
       },
-      "compareWith": "Vergleichen mit..."
+      "compareWith": "Vergleichen mit...",
+      "drawer": {
+        "copy": "{value} kopieren",
+        "refresh": "Aktualisieren",
+        "pods": "Pods",
+        "podsTruncated": "Nur die ersten {cap} Pods.",
+        "open": "{kind} {name} öffnen",
+        "issue": "{name}: {reason}",
+        "issueMessage": "{name}: {reason} ({message})",
+        "issueExit": "{name}: {reason} (Exit-Code {code})",
+        "init": "init",
+        "ready": "Bereit",
+        "notReady": "Nicht bereit",
+        "image": "Image",
+        "restarts": "Neustarts",
+        "waiting": "Wartet",
+        "lastExitLabel": "Letztes Ende",
+        "lastExit": "{reason} (Code {code})",
+        "lastExitAge": "{reason} (Code {code}), vor {age}",
+        "ports": "Ports",
+        "requests": "Requests",
+        "limits": "Limits",
+        "cpu": "CPU {value}",
+        "memory": "Speicher {value}",
+        "copied": "Kopiert",
+        "issueNotReady": "{name}: läuft, aber nicht bereit",
+        "completed": "Abgeschlossen"
+      }
     },
     "topology": {
       "title": "Topologie",

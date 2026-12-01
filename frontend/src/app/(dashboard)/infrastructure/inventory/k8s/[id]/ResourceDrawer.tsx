@@ -10,7 +10,12 @@ import { phaseColor, kindColor } from '@/lib/k8s/k8sTopologyColors'
 import { podListPreview } from '@/lib/k8s/nodeDrain'
 import { postNodeOp, NODE_OP_ICONS, type DrainRowState } from '@/lib/k8s/nodeOpsClient'
 import type { KindDef } from '@/lib/k8s/resourceKinds'
-import type { ResourceListItem, GetResourceResult, EventsResult, ContainerInfo } from '@/lib/k8s/types'
+import type { ContainerInfo, DetailTable, K8sResourceKind, OwnerRef, ResourceListItem, GetResourceResult, EventsResult } from '@/lib/k8s/types'
+import { actionsFor, WORKLOAD_ACTION_ICONS, type WorkloadAction } from '@/lib/k8s/workloadActions'
+import { containerIssue, podHeadline } from '@/lib/k8s/drawerStatus'
+import { ContainerCard } from './drawer/ContainerCard'
+import { CopyButton } from './drawer/CopyButton'
+import { RelatedPodsList } from './drawer/RelatedPodsList'
 import { PodLogsPanel } from './PodLogsPanel'
 import { KindIcon } from './KindIcon'
 import { CompareDialog } from './CompareDialog'
@@ -27,9 +32,6 @@ function httpErrorCode(status: number): 'forbidden' | 'not_found' | 'unreachable
   return 'unreachable'
 }
 
-function copy(text: string) {
-  try { navigator.clipboard?.writeText(text) } catch { /* clipboard unavailable */ }
-}
 
 /** Collapsible section with a chevron + optional icon + count, radar-style. */
 function DrawerSection({
@@ -39,8 +41,12 @@ function DrawerSection({
   return (
     <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 1, mt: 1 }}>
       <Box
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        sx={{ display: 'flex', alignItems: 'center', gap: 0.75, cursor: 'pointer', userSelect: 'none' }}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen((o) => !o) } }}
+        sx={{ display: 'flex', alignItems: 'center', gap: 0.75, cursor: 'pointer', userSelect: 'none', borderRadius: 0.5, '&:focus-visible': { outline: '1px solid', outlineColor: 'primary.main' } }}
       >
         <i className={open ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'} style={{ fontSize: 16, opacity: 0.5 }} />
         {icon && <i className={icon} style={{ fontSize: 14, opacity: 0.6 }} />}
@@ -56,46 +62,99 @@ function DrawerSection({
   )
 }
 
+/** Values worth copying (a node to SSH to, an IP to reach). */
+const COPYABLE = new Set(['Node', 'Pod IP', 'Host IP', 'Cluster IP', 'External IPs', 'Internal IP'])
+
+/** The kinds the explorer opens: an owner of one of them opens in the drawer. */
+const OPENABLE_OWNERS: Record<string, K8sResourceKind> = {
+  Deployment: 'deployment', StatefulSet: 'statefulset', DaemonSet: 'daemonset', Job: 'job', CronJob: 'cronjob', Node: 'node',
+}
+
+/** A detail section's table; rows keyed by their content (tables carry no ids). */
+function DetailTableView({ table, truncatedLabel }: { table: DetailTable; truncatedLabel: string }) {
+  return (
+    <Box sx={{ overflowX: 'auto' }}>
+      <Box component="table" sx={{ borderCollapse: 'collapse', width: '100%', fontSize: '0.78rem' }}>
+        <Box component="thead">
+          <Box component="tr">
+            {table.columns.map((c) => (
+              <Box component="th" key={c} sx={{ textAlign: 'left', opacity: 0.6, fontWeight: 600, p: 0.5, borderBottom: '1px solid', borderColor: 'divider' }}>{c}</Box>
+            ))}
+          </Box>
+        </Box>
+        <Box component="tbody">
+          {table.rows.map((r) => (
+            <Box component="tr" key={r.join('\u0001')}>
+              {r.map((cell, ci) => (
+                <Box component="td" key={table.columns[ci] ?? cell} sx={{ p: 0.5, borderBottom: '1px solid', borderColor: 'divider' }}>{cell}</Box>
+              ))}
+            </Box>
+          ))}
+        </Box>
+      </Box>
+      {table.truncated && <Box sx={{ fontSize: '0.72rem', opacity: 0.6, mt: 0.5 }}>{truncatedLabel}</Box>}
+    </Box>
+  )
+}
+
+/** The owners of a resource; one the explorer can open is a link. */
+function OwnersList({ owners, onOpen }: { owners: OwnerRef[]; onOpen?: (kind: K8sResourceKind, owner: OwnerRef) => void }) {
+  const t = useTranslations('kubernetes.explorer.drawer')
+  return (
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 2, rowGap: 0.3 }}>
+      {owners.map((o) => {
+        const target = OPENABLE_OWNERS[o.kind]
+        return (
+          <Fragment key={`${o.kind}/${o.name}`}>
+            <Box sx={{ fontSize: '0.8rem', opacity: 0.65 }}>{o.kind}</Box>
+            {target && onOpen ? (
+              <Box
+                component="button"
+                type="button"
+                aria-label={t('open', { kind: o.kind, name: o.name })}
+                onClick={() => onOpen(target, o)}
+                sx={{
+                  all: 'unset', fontSize: '0.8rem', cursor: 'pointer', textDecoration: 'underline dotted', textUnderlineOffset: 3, borderRadius: 0.5,
+                  '&:hover': { textDecoration: 'underline', color: 'primary.main' },
+                  '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+                }}
+              >
+                {o.name}
+              </Box>
+            ) : (
+              <Box sx={{ fontSize: '0.8rem', wordBreak: 'break-word' }}>{o.name}</Box>
+            )}
+          </Fragment>
+        )
+      })}
+    </Box>
+  )
+}
+
+/** The headline chip of the drawer: the pod's blocking reason, the node's readiness, a workload's ready count. */
+function statusChipOf(apiKind: string, summary: Record<string, string>, containers: ContainerInfo[], neutral: string): { label: string; color: string } | null {
+  if (apiKind === 'pod' && summary.phase) {
+    const head = podHeadline(summary.phase, containers, summary.reason || undefined)
+    return { label: head.label, color: { ok: OK, warn: WARN, bad: BAD }[head.tone] }
+  }
+  if (apiKind === 'node') return summary.ready === 'True' ? { label: 'Ready', color: OK } : { label: 'Not Ready', color: BAD }
+  if (summary.ready) return { label: summary.ready, color: neutral }
+  if (summary.phase) return { label: summary.phase, color: phaseColor(summary.phase) }
+  return null
+}
+
 function KVGrid({ entries }: { entries: Array<[string, string]> }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 2, rowGap: 0.3 }}>
       {entries.map(([k, v]) => (
         <Fragment key={k}>
           <Box sx={{ fontSize: '0.8rem', opacity: 0.65 }}>{k}</Box>
-          <Box sx={{ fontSize: '0.8rem', wordBreak: 'break-word' }}>{v}</Box>
+          <Box sx={{ fontSize: '0.8rem', wordBreak: 'break-word', display: 'flex', alignItems: 'center', gap: 0.25 }}>
+            {v}
+            {COPYABLE.has(k) && v && <CopyButton value={v} />}
+          </Box>
         </Fragment>
       ))}
-    </Box>
-  )
-}
-
-function ContainerCard({ c }: { c: ContainerInfo }) {
-  return (
-    <Box
-      sx={{
-        border: 1,
-        borderColor: c.ready ? 'divider' : BAD,
-        borderRadius: 1,
-        p: 1,
-        mb: 1,
-        bgcolor: c.ready ? 'transparent' : 'rgba(244,67,54,0.06)',
-      }}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.5, flexWrap: 'wrap' }}>
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.name}</Typography>
-        <Chip
-          size="small"
-          label={c.ready ? 'Ready' : 'Not ready'}
-          sx={{ height: 18, fontSize: '0.62rem', bgcolor: `${c.ready ? OK : BAD}26`, color: c.ready ? OK : BAD }}
-        />
-        {c.state && (
-          <Chip size="small" label={c.state} sx={{ height: 18, fontSize: '0.62rem' }} />
-        )}
-      </Box>
-      <Box sx={{ fontSize: '0.75rem', opacity: 0.85, wordBreak: 'break-all' }}>Image: {c.image}</Box>
-      <Box sx={{ fontSize: '0.75rem', color: c.restartCount > 0 ? BAD : 'inherit', opacity: c.restartCount > 0 ? 1 : 0.85 }}>
-        Restarts: {c.restartCount}
-      </Box>
     </Box>
   )
 }
@@ -240,6 +299,8 @@ export function ResourceDrawer({
   onYamlOpenChange,
   compareCandidates,
   onPodAccess,
+  onWorkloadAction,
+  onOpenRelated,
 }: {
   clusterId: string
   kind: KindDef
@@ -257,10 +318,16 @@ export function ResourceDrawer({
   compareCandidates?: ResourceListItem[]
   /** Open the pod's terminal or files (k8s.exec). */
   onPodAccess?: (mode: PodAccessMode, item: ResourceListItem) => void
+  /** Restart, scale, roll back or delete this resource (k8s.manage; the explorer opens the dialog). */
+  onWorkloadAction?: (action: WorkloadAction, item: ResourceListItem) => void
+  /** Open a related resource (an owner, a pod of this workload) in the drawer. */
+  onOpenRelated?: (kind: K8sResourceKind, item: ResourceListItem) => void
 }) {
   const t = useTranslations('kubernetes.explorer')
   const tOps = useTranslations('kubernetes.node.ops')
   const tPod = useTranslations('kubernetes.podAccess')
+  const tDrawer = useTranslations('kubernetes.explorer.drawer')
+  const tWorkload = useTranslations('kubernetes.workload')
   const theme = useTheme()
   const [tab, setTab] = useState(0)
   const [compareOpen, setCompareOpen] = useState(false)
@@ -284,41 +351,49 @@ export function ResourceDrawer({
     if (drainState?.result?.cordoned) setUnsched(true)
   }, [drainState])
 
+  // A node opened from a link has no list row: its scheduling state comes with its detail.
+  const detailUnsched = detail?.detail?.summary?.['unschedulable']
+  useEffect(() => {
+    if (detailUnsched) setUnsched(detailUnsched === 'true')
+  }, [detailUnsched])
+
   const handleNodeMutated = useCallback(() => {
     setOpTick((n) => n + 1)
     onNodeMutated?.()
   }, [onNodeMutated])
 
+  // The resource the shown detail belongs to: a refresh keeps it on screen until the new one arrives.
+  const shownKey = useRef('')
   useEffect(() => {
     if (!item) return
-    setDetail(null)
-    setEvents(null)
+    const key = `${kind.apiKind}/${item.namespace ?? ''}/${item.name}`
+    if (shownKey.current !== key) {
+      setDetail(null)
+      setEvents(null)
+      shownKey.current = key
+    }
+    // A response for a resource no longer shown (a quick click elsewhere) is dropped.
+    let current = true
 
     const qs = new URLSearchParams({ kind: kind.apiKind, name: item.name })
     if (item.namespace) qs.set('namespace', item.namespace)
     fetch(`/api/v1/k8s/clusters/${clusterId}/resources?${qs.toString()}`)
       .then(async res => {
-        if (!res.ok) {
-          const code = httpErrorCode(res.status)
-          setDetail({ detail: null, errorCode: code })
-        } else {
-          setDetail(await res.json())
-        }
+        const value: GetResourceResult = res.ok ? await res.json() : { detail: null, errorCode: httpErrorCode(res.status) }
+        if (current) setDetail(value)
       })
-      .catch(() => setDetail({ detail: null, errorCode: 'unreachable' }))
+      .catch(() => { if (current) setDetail({ detail: null, errorCode: 'unreachable' }) })
 
-    const eq = new URLSearchParams({ uid: item.uid })
+    // Events of this object: by uid, by name when it was opened from a link that carries none.
+    const eq = new URLSearchParams(item.uid ? { uid: item.uid } : { name: item.name })
     if (item.namespace) eq.set('namespace', item.namespace)
     fetch(`/api/v1/k8s/clusters/${clusterId}/events?${eq.toString()}`)
       .then(async res => {
-        if (!res.ok) {
-          const code = httpErrorCode(res.status)
-          setEvents({ items: [], errorCode: code })
-        } else {
-          setEvents(await res.json())
-        }
+        const value: EventsResult = res.ok ? await res.json() : { items: [], errorCode: httpErrorCode(res.status) }
+        if (current) setEvents(value)
       })
-      .catch(() => setEvents({ items: [], errorCode: 'unreachable' }))
+      .catch(() => { if (current) setEvents({ items: [], errorCode: 'unreachable' }) })
+    return () => { current = false }
   }, [item, kind.apiKind, clusterId, opTick])
 
   useEffect(() => {
@@ -333,7 +408,7 @@ export function ResourceDrawer({
   const d = detail?.detail
   // Merge: node detail carries an empty summary, so the list-row values (ready,
   // roles, unschedulable) must survive; fresher detail values (pod phase) win.
-  const summary = { ...(item?.summary ?? {}), ...(d?.summary ?? {}) }
+  const summary: Record<string, string> = { ...item?.summary, ...d?.summary }
   const containers = d?.containers ?? []
   const accent = kindColor(kind.apiKind)
 
@@ -344,14 +419,22 @@ export function ResourceDrawer({
   const showNodeOps = isNode && !!canManage && !!item && !!onOpenDrainDialog
 
   // Headline status chip
-  let statusChip: { label: string; color: string } | null = null
-  if (kind.apiKind === 'pod' && summary.phase) statusChip = { label: summary.phase, color: phaseColor(summary.phase) }
-  else if (kind.apiKind === 'node') statusChip = summary.ready === 'True' ? { label: 'Ready', color: OK } : { label: 'Not Ready', color: BAD }
-  else if (summary.ready) statusChip = { label: summary.ready, color: theme.palette.text.secondary }
-  else if (summary.phase) statusChip = { label: summary.phase, color: phaseColor(summary.phase) }
+  const statusChip = statusChipOf(kind.apiKind, summary, containers, theme.palette.text.secondary)
 
   // Issues detected (pods): containers with an unready status
-  const issues = isPod ? containers.filter((c) => !c.ready).map((c) => `${c.name}: ${c.state || 'not ready'}`) : []
+  const issues = isPod
+    ? containers.map(containerIssue).filter((i) => i !== null).map((i) => {
+      if (i.notReady) return tDrawer('issueNotReady', { name: i.name })
+      if (i.message) return tDrawer('issueMessage', { name: i.name, reason: i.reason, message: i.message })
+      if (i.exitCode !== undefined) return tDrawer('issueExit', { name: i.name, reason: i.reason, code: i.exitCode })
+      return tDrawer('issue', { name: i.name, reason: i.reason })
+    })
+    : []
+  const actions = canManage && onWorkloadAction ? actionsFor(kind.apiKind) : []
+  const openRelated = (k: K8sResourceKind, name: string, namespace: string | undefined, uid = '', seed: Record<string, string> = {}) => {
+    setTab(0)
+    onOpenRelated?.(k, { kind: k, name, namespace: k === 'node' ? undefined : namespace, uid, createdAt: '', summary: seed })
+  }
 
   return (
     <Drawer
@@ -392,6 +475,9 @@ export function ResourceDrawer({
               />
             )}
             <Box sx={{ flex: 1 }} />
+            <IconButton size="small" onClick={() => setOpTick((n) => n + 1)} aria-label={tDrawer('refresh')} title={tDrawer('refresh')}>
+              <i className="ri-refresh-line" style={{ fontSize: 17 }} />
+            </IconButton>
             <IconButton size="small" onClick={onClose} aria-label="Close">
               <i className="ri-close-line" style={{ fontSize: 18 }} />
             </IconButton>
@@ -400,22 +486,41 @@ export function ResourceDrawer({
           {/* Name + copy */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
             <Typography variant="h6" sx={{ wordBreak: 'break-all', lineHeight: 1.3 }}>{item.name}</Typography>
-            <IconButton size="small" onClick={() => copy(item.name)} aria-label="copy">
-              <i className="ri-file-copy-line" style={{ fontSize: 14, opacity: 0.55 }} />
-            </IconButton>
+            <CopyButton value={item.name} />
           </Box>
           {item.namespace && (
             <Typography variant="caption" color="text.secondary">{item.namespace}</Typography>
           )}
 
-          {isPod && onPodAccess && podIsRunning(item) && (
-            <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-              <Button size="small" variant="outlined" startIcon={<i className="ri-terminal-box-line" />} onClick={() => onPodAccess('terminal', item)}>
-                {tPod('terminal.action')}
-              </Button>
-              <Button size="small" variant="outlined" startIcon={<i className="ri-folder-open-line" />} onClick={() => onPodAccess('files', item)}>
-                {tPod('files.action')}
-              </Button>
+          {(isPod || actions.length > 0) && (
+            <Box sx={{ display: 'flex', gap: 1, mt: 1, flexWrap: 'wrap' }}>
+              {isPod && onPodAccess && podIsRunning({ ...item, summary }) && (
+                <>
+                  <Button size="small" variant="outlined" color="inherit" startIcon={<i className="ri-terminal-box-line" />} onClick={() => onPodAccess('terminal', item)}>
+                    {tPod('terminal.action')}
+                  </Button>
+                  <Button size="small" variant="outlined" color="inherit" startIcon={<i className="ri-folder-open-line" />} onClick={() => onPodAccess('files', item)}>
+                    {tPod('files.action')}
+                  </Button>
+                </>
+              )}
+              {isPod && (
+                <Button size="small" variant="outlined" color="inherit" startIcon={<i className="ri-file-list-3-line" />} onClick={() => setTab(3)}>
+                  {t('tab.logs')}
+                </Button>
+              )}
+              {actions.map((a) => (
+                <Button
+                  key={a}
+                  size="small"
+                  variant="outlined"
+                  color={a === 'delete' ? 'error' : 'inherit'}
+                  startIcon={<i className={WORKLOAD_ACTION_ICONS[a]} />}
+                  onClick={() => onWorkloadAction!(a, item)}
+                >
+                  {tWorkload(`action.${a}`)}
+                </Button>
+              ))}
             </Box>
           )}
 
@@ -478,42 +583,24 @@ export function ResourceDrawer({
 
               {/* Enrichment sections (structured detail) */}
               {d.sections?.map((section) => (
-                <DrawerSection key={section.title} title={t(`detail.section.${section.title}`)}>
+                <DrawerSection key={section.title} title={t(`detail.section.${section.title}`)} count={section.table?.rows.length} defaultOpen={section.title !== 'conditions'}>
                   {section.rows && section.rows.length > 0 && (
                     <KVGrid entries={section.rows.filter((r) => r.value !== '').map((r) => [r.label, r.value])} />
                   )}
-                  {section.table && (
-                    <Box sx={{ overflowX: 'auto' }}>
-                      <Box component="table" sx={{ borderCollapse: 'collapse', width: '100%', fontSize: '0.78rem' }}>
-                        <Box component="thead">
-                          <Box component="tr">
-                            {section.table.columns.map((c) => (
-                              <Box component="th" key={c} sx={{ textAlign: 'left', opacity: 0.6, fontWeight: 600, p: 0.5, borderBottom: '1px solid', borderColor: 'divider' }}>{c}</Box>
-                            ))}
-                          </Box>
-                        </Box>
-                        <Box component="tbody">
-                          {section.table.rows.map((r, ri) => (
-                            <Box component="tr" key={ri}>
-                              {r.map((cell, ci) => (
-                                <Box component="td" key={ci} sx={{ p: 0.5, borderBottom: '1px solid', borderColor: 'divider' }}>{cell}</Box>
-                              ))}
-                            </Box>
-                          ))}
-                        </Box>
-                      </Box>
-                      {section.table.truncated && (
-                        <Box sx={{ fontSize: '0.72rem', opacity: 0.6, mt: 0.5 }}>{t('detail.truncated')}</Box>
-                      )}
-                    </Box>
-                  )}
+                  {section.table && <DetailTableView table={section.table} truncatedLabel={t('detail.truncated')} />}
                 </DrawerSection>
               ))}
 
               {/* Owners */}
+              {d.pods && d.pods.length > 0 && (
+                <DrawerSection title={tDrawer('pods')} icon="ri-box-3-line" count={d.pods.length}>
+                  <RelatedPodsList pods={d.pods} truncated={d.podsTruncated} onOpen={(p) => openRelated('pod', p.name, p.namespace, p.uid, { phase: p.phase, ready: p.ready, ...(p.reason ? { reason: p.reason } : {}) })} />
+                </DrawerSection>
+              )}
+
               {d.owners && d.owners.length > 0 && (
                 <DrawerSection title={t('section.owners')} icon="ri-links-line" count={d.owners.length}>
-                  <KVGrid entries={d.owners.map((o) => [o.kind, o.name])} />
+                  <OwnersList owners={d.owners} onOpen={onOpenRelated ? (k, o) => openRelated(k, o.name, item.namespace, o.uid) : undefined} />
                 </DrawerSection>
               )}
 
@@ -559,8 +646,8 @@ export function ResourceDrawer({
               {(events?.items || []).length === 0 ? (
                 <Typography variant="body2" color="text.secondary">{t('events.empty')}</Typography>
               ) : (
-                (events?.items || []).map((e, i) => (
-                  <Typography key={i} variant="body2">
+                (events?.items || []).map((e) => (
+                  <Typography key={`${e.type}/${e.reason}/${e.firstSeen}/${e.message}`} variant="body2">
                     [{e.type}] {e.reason}: {e.message}
                   </Typography>
                 ))
@@ -570,6 +657,7 @@ export function ResourceDrawer({
 
           {isPod && tab === 3 && item.namespace && (
             <PodLogsPanel
+              key={opTick}
               clusterId={clusterId}
               namespace={item.namespace}
               pod={item.name}

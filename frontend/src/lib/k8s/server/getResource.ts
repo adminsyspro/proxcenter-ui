@@ -14,6 +14,7 @@ import type { K8sErrorCode } from './errors'
 import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
 import { buildDetailBase } from './detail'
+import { relatedPods } from './relatedPods'
 import { sanitizeToYaml } from './sanitize'
 
 // ── per-kind fetch dispatch ────────────────────────────────────────────────
@@ -81,6 +82,9 @@ const KIND_FETCH: Partial<Record<K8sResourceKind, FetchFn>> = {
     make(CoreV1Api).readPersistentVolume({ name }),
 }
 
+/** Kinds whose drawer lists their pods. */
+const WITH_PODS = new Set<K8sResourceKind>(['deployment', 'statefulset', 'daemonset', 'job'])
+
 // ── public API ─────────────────────────────────────────────────────────────
 
 export async function getResourceDetail(
@@ -104,6 +108,13 @@ export async function getResourceDetail(
 
   const detail = buildDetailBase(kind, obj)
   detail.yaml = sanitizeToYaml(obj)
+  if (WITH_PODS.has(kind) && namespace) {
+    const related = await relatedPods(built.makeApiClient(CoreV1Api), { kind, name, namespace }, obj?.spec?.selector)
+    if (related) {
+      detail.pods = related.pods
+      if (related.truncated) detail.podsTruncated = true
+    }
+  }
 
   return { ok: true, value: detail }
 }

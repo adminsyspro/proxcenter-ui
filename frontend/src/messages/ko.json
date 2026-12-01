@@ -17011,7 +17011,34 @@
       "topology": {
         "title": "토폴로지"
       },
-      "compareWith": "다른 리소스와 비교..."
+      "compareWith": "다른 리소스와 비교...",
+      "drawer": {
+        "copy": "{value} 복사",
+        "refresh": "새로 고침",
+        "pods": "파드",
+        "podsTruncated": "처음 {cap}개 파드만 표시합니다.",
+        "open": "{kind} {name} 열기",
+        "issue": "{name}: {reason}",
+        "issueMessage": "{name}: {reason} ({message})",
+        "issueExit": "{name}: {reason} (종료 코드 {code})",
+        "init": "init",
+        "ready": "준비됨",
+        "notReady": "준비 안 됨",
+        "image": "이미지",
+        "restarts": "재시작",
+        "waiting": "대기 중",
+        "lastExitLabel": "마지막 종료",
+        "lastExit": "{reason} (코드 {code})",
+        "lastExitAge": "{reason} (코드 {code}), {age} 전",
+        "ports": "포트",
+        "requests": "Requests",
+        "limits": "Limits",
+        "cpu": "CPU {value}",
+        "memory": "메모리 {value}",
+        "copied": "복사됨",
+        "issueNotReady": "{name}: 실행 중이지만 준비되지 않음",
+        "completed": "완료"
+      }
     },
     "topology": {
       "title": "토폴로지",

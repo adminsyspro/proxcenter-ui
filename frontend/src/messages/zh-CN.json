@@ -17011,7 +17011,34 @@
       "topology": {
         "title": "拓扑"
       },
-      "compareWith": "与...比较"
+      "compareWith": "与...比较",
+      "drawer": {
+        "copy": "复制 {value}",
+        "refresh": "刷新",
+        "pods": "Pod",
+        "podsTruncated": "仅前 {cap} 个 Pod。",
+        "open": "打开 {kind} {name}",
+        "issue": "{name}：{reason}",
+        "issueMessage": "{name}：{reason}（{message}）",
+        "issueExit": "{name}：{reason}（退出码 {code}）",
+        "init": "init",
+        "ready": "就绪",
+        "notReady": "未就绪",
+        "image": "镜像",
+        "restarts": "重启次数",
+        "waiting": "等待中",
+        "lastExitLabel": "上次退出",
+        "lastExit": "{reason}（代码 {code}）",
+        "lastExitAge": "{reason}（代码 {code}），{age}前",
+        "ports": "端口",
+        "requests": "Requests",
+        "limits": "Limits",
+        "cpu": "CPU {value}",
+        "memory": "内存 {value}",
+        "copied": "已复制",
+        "issueNotReady": "{name}：运行中但未就绪",
+        "completed": "已完成"
+      }
     },
     "topology": {
       "title": "拓扑",

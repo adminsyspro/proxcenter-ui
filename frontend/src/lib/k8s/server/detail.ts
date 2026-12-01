@@ -10,8 +10,11 @@ import type {
   DetailTable,
   OwnerRef,
   ContainerInfo,
+  ContainerResources,
   ResourceRef,
 } from '../types'
+import type { K8sResourceKind } from '../types'
+import { KIND_TABLE } from './resources'
 
 // ── constants ──────────────────────────────────────────────────────────────
 
@@ -21,7 +24,6 @@ const sectionInfo       = 'info'
 const sectionCapacity   = 'capacity'
 const sectionConditions = 'conditions'
 const sectionTaints     = 'taints'
-const sectionResources  = 'resources'
 const sectionVolumes    = 'volumes'
 const sectionSelector   = 'selector'
 const sectionPorts      = 'ports'
@@ -203,22 +205,6 @@ function volumeType(v: any): string {
   return 'Other'
 }
 
-function resourceRows(containers: any[], kind: string, out: string[][]): string[][] {
-  for (const c of containers) {
-    const req = c.resources?.requests ?? {}
-    const lim = c.resources?.limits ?? {}
-    out.push([
-      kind,
-      c.name ?? '',
-      quantityStr(req.cpu),
-      quantityStr(lim.cpu),
-      quantityStr(req.memory),
-      quantityStr(lim.memory),
-    ])
-  }
-  return out
-}
-
 export function detailPod(p: any): DetailSection[] {
   const secs: DetailSection[] = []
   secs.push(kvSection(sectionInfo,
@@ -230,12 +216,7 @@ export function detailPod(p: any): DetailSection[] {
     row('Priority Class', p.spec?.priorityClassName ?? ''),
   ))
 
-  let resRows: string[][] = []
-  resRows = resourceRows(p.spec?.initContainers ?? [], 'init', resRows)
-  resRows = resourceRows(p.spec?.containers ?? [], 'app', resRows)
-  resRows = resourceRows(p.spec?.ephemeralContainers ?? [], 'ephemeral', resRows)
-  const resSec = tableSection(sectionResources, ['type', 'container', 'cpuReq', 'cpuLim', 'memReq', 'memLim'], resRows)
-  if (resSec) secs.push(resSec)
+  // Requests and limits are shown on each container's card (buildDetailBase).
 
   const volRowsOut: string[][] = []
   for (const v of (p.spec?.volumes ?? [])) {
@@ -519,6 +500,56 @@ function containerState(s: any): string {
   return 'unknown'
 }
 
+function resources(r: any): ContainerResources | undefined {
+  const out: ContainerResources = {}
+  for (const [k, v] of Object.entries(r ?? {})) if (v != null) out[k] = quantityStr(String(v))
+  return Object.keys(out).length ? out : undefined
+}
+
+/** A container of a pod with what its drawer card shows: wait, last exit, ports, requests and limits. */
+function containerInfo(ctr: any, cs: any, init: boolean): ContainerInfo {
+  const waiting = cs.state?.waiting
+  // How it last ended: the previous run, else the run that just ended (a Job pod never restarted).
+  const last = cs.lastState?.terminated ?? cs.state?.terminated
+  const requests = resources(ctr.resources?.requests)
+  const limits = resources(ctr.resources?.limits)
+  return {
+    name: ctr.name ?? '',
+    image: ctr.image ?? '',
+    ready: cs.ready ?? false,
+    restartCount: cs.restartCount ?? 0,
+    state: containerState(cs.state),
+    ...(init ? { init: true } : {}),
+    ...(waiting ? { waiting: { reason: waiting.reason ?? '', ...(waiting.message ? { message: waiting.message } : {}) } } : {}),
+    ...(last ? { lastExit: { reason: last.reason ?? '', exitCode: last.exitCode ?? 0, ...(last.finishedAt ? { finishedAt: rfc3339(last.finishedAt) } : {}) } } : {}),
+    ports: (ctr.ports ?? []).map((p: any) => (p.name ? `${p.name} ` : '') + `${p.containerPort}/${p.protocol ?? 'TCP'}`),
+    ...(requests ? { requests } : {}),
+    ...(limits ? { limits } : {}),
+  }
+}
+
+/** The Deployment behind a pod's ReplicaSet: the ReplicaSet is "<deployment>-<pod-template-hash>". */
+function deploymentOfPod(pod: any): string | null {
+  const hash = pod.metadata?.labels?.['pod-template-hash']
+  const rs = (pod.metadata?.ownerReferences ?? []).find((o: any) => o.kind === 'ReplicaSet')?.name as string | undefined
+  if (!hash || !rs?.endsWith(`-${hash}`)) return null
+  return rs.slice(0, -hash.length - 1) || null
+}
+
+/** A label selector in the API's text form, or null when it selects nothing in particular. */
+export function labelSelectorString(sel: any): string | null {
+  const labels = (sel?.matchLabels ?? {}) as Record<string, string>
+  const parts: string[] = Object.entries(labels).map(([k, v]) => `${k}=${v}`)
+  for (const e of sel?.matchExpressions ?? []) {
+    const values = (e.values ?? []).join(',')
+    if (e.operator === 'In') parts.push(`${e.key} in (${values})`)
+    else if (e.operator === 'NotIn') parts.push(`${e.key} notin (${values})`)
+    else if (e.operator === 'Exists') parts.push(e.key)
+    else if (e.operator === 'DoesNotExist') parts.push(`!${e.key}`)
+  }
+  return parts.length ? parts.join(',') : null
+}
+
 // ── buildDetailBase ────────────────────────────────────────────────────────
 
 /**
@@ -538,7 +569,9 @@ export function buildDetailBase(kind: string, obj: any): ResourceDetail {
     createdAt: rfc3339(meta.creationTimestamp),
     labels: emptyIfNil(meta.labels),
     annotations: filterAnnotations(meta.annotations),
-    summary: {},
+    // The list row's own summary (ready, phase, reason...): the drawer reads the same values
+    // whether it was opened from the table or from a link with nothing but a name.
+    summary: { ...(KIND_TABLE[kind as K8sResourceKind]?.project(obj).summary ?? {}) },
     yaml: '',
   }
 
@@ -546,6 +579,7 @@ export function buildDetailBase(kind: string, obj: any): ResourceDetail {
     detail.owners = (meta.ownerReferences as any[]).map(o => ({
       kind: o.kind ?? '',
       name: o.name ?? '',
+      ...(o.uid ? { uid: o.uid } : {}),
     } as OwnerRef))
   }
 
@@ -558,28 +592,12 @@ export function buildDetailBase(kind: string, obj: any): ResourceDetail {
     for (const cs of (obj.status?.initContainerStatuses ?? [])) {
       initStatusByName[cs.name] = cs
     }
-    const containers: ContainerInfo[] = []
-    for (const ctr of (obj.spec?.initContainers ?? [])) {
-      const cs = initStatusByName[ctr.name] ?? {}
-      containers.push({
-        name: ctr.name ?? '',
-        image: ctr.image ?? '',
-        ready: cs.ready ?? false,
-        restartCount: cs.restartCount ?? 0,
-        state: containerState(cs.state),
-      })
-    }
-    for (const ctr of (obj.spec?.containers ?? [])) {
-      const cs = statusByName[ctr.name] ?? {}
-      containers.push({
-        name: ctr.name ?? '',
-        image: ctr.image ?? '',
-        ready: cs.ready ?? false,
-        restartCount: cs.restartCount ?? 0,
-        state: containerState(cs.state),
-      })
-    }
-    detail.containers = containers
+    detail.containers = [
+      ...(obj.spec?.initContainers ?? []).map((ctr: any) => containerInfo(ctr, initStatusByName[ctr.name] ?? {}, true)),
+      ...(obj.spec?.containers ?? []).map((ctr: any) => containerInfo(ctr, statusByName[ctr.name] ?? {}, false)),
+    ]
+    const deployment = deploymentOfPod(obj)
+    if (deployment) detail.owners = [...(detail.owners ?? []), { kind: 'Deployment', name: deployment }]
     detail.summary['phase'] = obj.status?.phase ?? ''
   }
 

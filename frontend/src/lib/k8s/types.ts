@@ -17,7 +17,10 @@ export interface ResourceListItem {
   summary: Record<string, string>
 }
 
-export interface OwnerRef { kind: string; name: string }
+export interface OwnerRef { kind: string; name: string; uid?: string }
+
+/** Requests or limits by resource name (cpu, memory, nvidia.com/gpu, ephemeral-storage...). */
+export type ContainerResources = Record<string, string>
 
 export interface ContainerInfo {
   name: string
@@ -25,6 +28,29 @@ export interface ContainerInfo {
   ready: boolean
   restartCount: number
   state: string
+  /** An init container. */
+  init?: boolean
+  /** Why the container waits now (CrashLoopBackOff, ImagePullBackOff...). */
+  waiting?: { reason: string; message?: string }
+  /** How it last ended, when it restarted. */
+  lastExit?: { reason: string; exitCode: number; finishedAt?: string }
+  /** "8080/TCP". */
+  ports?: string[]
+  requests?: ContainerResources
+  limits?: ContainerResources
+}
+
+/** A pod of a workload, listed in its drawer. */
+export interface RelatedPod {
+  name: string
+  namespace: string
+  uid: string
+  phase: string
+  /** "1/2". */
+  ready: string
+  restarts: number
+  /** Why it is not running well (CrashLoopBackOff...). */
+  reason?: string
 }
 
 export interface DetailRow { label: string; value: string }
@@ -40,6 +66,9 @@ export interface ResourceDetail {
   owners?: OwnerRef[]
   containers?: ContainerInfo[]
   sections?: DetailSection[]
+  /** The pods of a Deployment, StatefulSet, DaemonSet or Job (50 at most). */
+  pods?: RelatedPod[]
+  podsTruncated?: boolean
   yaml: string
 }
 

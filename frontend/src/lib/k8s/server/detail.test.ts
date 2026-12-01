@@ -12,6 +12,7 @@ import {
   selectorTable,
   DETAIL_TABLE_CAP,
   buildDetailBase,
+  labelSelectorString,
   detailNode,
   detailNamespace,
   detailPod,
@@ -366,17 +367,8 @@ describe('detailPod', () => {
     expect(info!.rows!.find(r => r.label === 'Node')!.value).toBe('node-1')
   })
 
-  it('includes resources table with container rows', () => {
-    const p = makePod()
-    const secs = detailPod(p)
-    const res = secs.find(s => s.title === 'resources')
-    expect(res).toBeDefined()
-    expect(res!.table!.columns).toEqual(['type', 'container', 'cpuReq', 'cpuLim', 'memReq', 'memLim'])
-    const appRow = res!.table!.rows.find(r => r[1] === 'nginx')!
-    expect(appRow[0]).toBe('app')    // column 0 = type label ('app' for regular containers)
-    expect(appRow[1]).toBe('nginx')  // column 1 = container name (distinct from type label)
-    expect(appRow[2]).toBe('100m')
-    expect(appRow[3]).toBe('500m')
+  it('leaves the requests and limits to the container cards: no resources table', () => {
+    expect(detailPod(makePod()).find(s => s.title === 'resources')).toBeUndefined()
   })
 
   it('includes volumes table with type only (no source detail)', () => {
@@ -394,27 +386,6 @@ describe('detailPod', () => {
       expect(row.join(' ')).not.toContain('my-secret')
       expect(row.join(' ')).not.toContain('my-config')
     }
-  })
-
-  it('includes init container type in resources', () => {
-    const p = makePod({
-      spec: {
-        initContainers: [
-          {
-            name: 'init-1',
-            image: 'busybox',
-            resources: {
-              requests: { cpu: '50m', memory: '64Mi' },
-              limits: {},
-            },
-          },
-        ],
-      },
-    })
-    const secs = detailPod(p)
-    const res = secs.find(s => s.title === 'resources')!
-    const initRow = res.table!.rows.find(r => r[1] === 'init-1')!
-    expect(initRow[0]).toBe('init')
   })
 })
 
@@ -657,7 +628,7 @@ describe('buildDetailBase', () => {
     }
     const detail = buildDetailBase('pod', obj)
     expect(detail.owners).toBeDefined()
-    expect(detail.owners![0]).toEqual({ kind: 'ReplicaSet', name: 'nginx-rs-abc' })
+    expect(detail.owners![0]).toEqual({ kind: 'ReplicaSet', name: 'nginx-rs-abc', uid: 'rs-uid' })
   })
 
   it('yaml is empty string (to be filled by Task 6)', () => {
@@ -793,5 +764,92 @@ describe('detailDaemonSet', () => {
     const info = secs.find(s => s.title === 'info')!
     expect(info.rows!.find(r => r.label === 'Desired')!.value).toBe('5')
     expect(info.rows!.find(r => r.label === 'Ready')!.value).toBe('4')
+  })
+})
+
+// ── drawer enrichment ──────────────────────────────────────────────────────
+
+describe('drawer enrichment', () => {
+  const crashing = {
+    metadata: makeMeta({
+      name: 'web-7d4b9c-x2k', labels: { 'pod-template-hash': '7d4b9c' },
+      ownerReferences: [{ kind: 'ReplicaSet', name: 'web-7d4b9c', uid: 'rs' }],
+    }),
+    spec: {
+      containers: [{
+        name: 'app', image: 'registry/team/web:1.2',
+        ports: [{ containerPort: 8080, protocol: 'TCP' }, { containerPort: 53, protocol: 'UDP' }, { containerPort: 9090 }],
+        resources: { requests: { cpu: '200m', memory: '512Mi' }, limits: { cpu: '1', memory: '2Gi' } },
+      }],
+      initContainers: [{ name: 'migrate', image: 'web:1.2' }],
+    },
+    status: {
+      phase: 'Running',
+      initContainerStatuses: [{ name: 'migrate', ready: true, restartCount: 0, state: { terminated: { reason: 'Completed', exitCode: 0 } } }],
+      containerStatuses: [{
+        name: 'app', ready: false, restartCount: 6618,
+        state: { waiting: { reason: 'CrashLoopBackOff', message: 'back-off 5m0s restarting failed container' } },
+        lastState: { terminated: { reason: 'Error', exitCode: 1, finishedAt: '2026-12-01T09:00:00Z' } },
+      }],
+    },
+  }
+
+  it('gives each container its wait, its last exit, its ports and its requests and limits', () => {
+    const app = buildDetailBase('pod', crashing).containers!.find(c => c.name === 'app')!
+    expect(app.waiting).toEqual({ reason: 'CrashLoopBackOff', message: 'back-off 5m0s restarting failed container' })
+    expect(app.lastExit).toEqual({ reason: 'Error', exitCode: 1, finishedAt: '2026-12-01T09:00:00Z' })
+    expect(app.ports).toEqual(['8080/TCP', '53/UDP', '9090/TCP'])
+    expect(app.requests).toEqual({ cpu: '200m', memory: '512Mi' })
+    expect(app.limits).toEqual({ cpu: '1', memory: '2Gi' })
+    expect(app.init).toBeUndefined()
+    const init = buildDetailBase('pod', crashing).containers!.find(c => c.name === 'migrate')!
+    expect(init.init).toBe(true)
+    expect(init.waiting).toBeUndefined()
+    expect(init.ports).toEqual([])
+  })
+
+  it('adds the Deployment behind the ReplicaSet that owns the pod', () => {
+    expect(buildDetailBase('pod', crashing).owners).toEqual([{ kind: 'ReplicaSet', name: 'web-7d4b9c', uid: 'rs' }, { kind: 'Deployment', name: 'web' }])
+    const bare = { ...crashing, metadata: makeMeta({ name: 'x', ownerReferences: [{ kind: 'ReplicaSet', name: 'other' }] }) }
+    expect(buildDetailBase('pod', bare).owners).toEqual([{ kind: 'ReplicaSet', name: 'other' }])
+  })
+
+  it('writes a label selector the API understands, or nothing for an empty one', () => {
+    expect(labelSelectorString({ matchLabels: { app: 'web', tier: 'front' } })).toBe('app=web,tier=front')
+    expect(labelSelectorString({
+      matchExpressions: [
+        { key: 'env', operator: 'In', values: ['dev', 'prod'] },
+        { key: 'canary', operator: 'NotIn', values: ['true'] },
+        { key: 'team', operator: 'Exists' },
+        { key: 'legacy', operator: 'DoesNotExist' },
+      ],
+    })).toBe('env in (dev,prod),canary notin (true),team,!legacy')
+    expect(labelSelectorString({})).toBeNull()
+    expect(labelSelectorString(undefined)).toBeNull()
+  })
+
+  it('carries the same summary as the list row: the pod reason and ready count, the node readiness', () => {
+    const pod = buildDetailBase('pod', crashing)
+    expect(pod.summary).toMatchObject({ phase: 'Running', ready: '0/1', reason: 'CrashLoopBackOff' })
+    const node = buildDetailBase('node', { metadata: makeMeta({ name: 'n1' }), spec: { unschedulable: true }, status: { conditions: [{ type: 'Ready', status: 'True' }] } })
+    expect(node.summary).toMatchObject({ ready: 'True', unschedulable: 'true' })
+    const dep = buildDetailBase('deployment', { metadata: makeMeta({ name: 'web' }), spec: { replicas: 3 }, status: { readyReplicas: 2 } })
+    expect(dep.summary.ready).toBe('2/3')
+  })
+
+  it('takes the exit of a container that ended and did not restart', () => {
+    const job = { ...crashing, status: { phase: 'Failed', containerStatuses: [{ name: 'app', ready: false, restartCount: 0, state: { terminated: { reason: 'Error', exitCode: 2, finishedAt: '2026-12-01T09:00:00Z' } } }] } }
+    expect(buildDetailBase('pod', job).containers!.find(c => c.name === 'app')!.lastExit).toEqual({ reason: 'Error', exitCode: 2, finishedAt: '2026-12-01T09:00:00Z' })
+  })
+
+  it('names a port and keeps every resource, not only CPU and memory', () => {
+    const gpu = { ...crashing, spec: { containers: [{ name: 'app', image: 'x', ports: [{ name: 'http', containerPort: 80 }], resources: { limits: { 'nvidia.com/gpu': '1', 'ephemeral-storage': '2Gi' } } }] } }
+    const app = buildDetailBase('pod', gpu).containers![0]
+    expect(app.ports).toEqual(['http 80/TCP'])
+    expect(app.limits).toEqual({ 'nvidia.com/gpu': '1', 'ephemeral-storage': '2Gi' })
+  })
+
+  it('keeps the uid of each owner, for its events', () => {
+    expect(buildDetailBase('pod', crashing).owners![0]).toEqual({ kind: 'ReplicaSet', name: 'web-7d4b9c', uid: 'rs' })
   })
 })

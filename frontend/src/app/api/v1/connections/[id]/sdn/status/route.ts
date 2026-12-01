@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
-import { keepOwnVnets, keepZonesOf, sdnOwnVnets } from "@/lib/vdc/sdnReadScope"
+import { keepOwnVnets, keepZonesOf, sdnOwnNodes, sdnOwnVnets } from "@/lib/vdc/sdnReadScope"
 import { sdnNodeStatuses, type SdnNodeStatus } from "@/lib/sdn/nodeStatus"
 
 export const runtime = "nodejs"
@@ -54,10 +54,13 @@ export async function GET(
 
     const configPending = (zones !== null && hasPending(zones)) || (vnets !== null && hasPending(vnets))
 
-    // A tenant is told about the nodes running its own zones only.
+    // A tenant is told about its own zones on its own vDCs' nodes only: a vDC
+    // zone spans every node of the cluster, the others are not its business.
     const visibleZones = own ? new Set<string>((zones ?? []).map((z: any) => String(z?.zone ?? ""))) : null
+    const visibleNodes = own ? await sdnOwnNodes(id) : null
     const nodes = resourcesRes.status === "fulfilled"
       ? sdnNodeStatuses(resourcesRes.value, visibleZones ? (z: string) => visibleZones.has(z) : undefined)
+        .filter((n: SdnNodeStatus) => !visibleNodes || visibleNodes.has(n.node))
       : []
     const pending = configPending || nodes.some((n: SdnNodeStatus) => n.status !== "ok")
 

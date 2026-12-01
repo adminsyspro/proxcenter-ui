@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
-  checkPermissionMock, getConnectionByIdMock, pveFetchMock, sdnOwnVnetsMock, auditMock,
+  checkPermissionMock, getConnectionByIdMock, pveFetchMock, sdnOwnVnetsMock, sdnOwnNodesMock, auditMock,
 } = vi.hoisted(() => ({
+  sdnOwnNodesMock: vi.fn(),
   checkPermissionMock: vi.fn(),
   getConnectionByIdMock: vi.fn(),
   pveFetchMock: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: pveFetchMock }))
 vi.mock('@/lib/vdc/sdnReadScope', async () => ({
   ...(await vi.importActual<typeof import('@/lib/vdc/sdnReadScope')>('@/lib/vdc/sdnReadScope')),
   sdnOwnVnets: sdnOwnVnetsMock,
+  sdnOwnNodes: sdnOwnNodesMock,
 }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 vi.mock('@/lib/audit/withAudit', () => ({
@@ -48,6 +50,7 @@ beforeEach(() => {
   checkPermissionMock.mockResolvedValue(null)
   getConnectionByIdMock.mockResolvedValue(CONN)
   sdnOwnVnetsMock.mockResolvedValue(null)
+  sdnOwnNodesMock.mockResolvedValue(null)
   auditMock.mockResolvedValue(undefined)
 })
 
@@ -254,6 +257,28 @@ describe('vDC tenant SDN reads are confined to owned VNets', () => {
         ipamBackends: [],
       },
     })
+  })
+
+  it('reports the node state of its own zones on its own nodes only', async () => {
+    sdnOwnNodesMock.mockResolvedValue(new Set(['pve1']))
+    pveFetchMock.mockImplementation((_conn: unknown, path: string) => {
+      if (path === '/version') return Promise.resolve({ release: '9.3.1' })
+      if (path === '/cluster/resources') {
+        return Promise.resolve([
+          { type: 'network', 'network-type': 'zone', network: 'zone-own', node: 'pve1', status: 'available' },
+          { type: 'network', 'network-type': 'zone', network: 'zone-own', node: 'pve2', status: 'pending' },
+          { type: 'network', 'network-type': 'zone', network: 'zone-own', node: 'pve3', status: 'available' },
+        ])
+      }
+      if (path.includes('/zones')) return Promise.resolve([{ zone: 'zone-own' }])
+      if (path.includes('/vnets')) return Promise.resolve([{ vnet: 'vnet-own', zone: 'zone-own' }])
+      return Promise.resolve([])
+    })
+
+    const body = await readJson<any>(await callRoute(getStatus, { params: { id: 'conn-1' } }))
+
+    expect(body.data.nodes).toEqual([{ node: 'pve1', status: 'ok', zones: [{ zone: 'zone-own', status: 'available' }] }])
+    expect(body.data.pending).toBe(false)
   })
 
   it('reports the node state of its own zones only', async () => {

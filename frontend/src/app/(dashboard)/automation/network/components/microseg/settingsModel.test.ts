@@ -166,6 +166,7 @@ describe('changed fields', () => {
     const empty = formFromSettings('zone-', {} as MicrosegSettings)
     expect(empty.light_interval_sec).toBe('300')
     expect(empty.notify_drift).toBe(true)
+    expect([empty.notify_zone_entered, empty.notify_zone_left, empty.notify_group_joined]).toEqual([true, true, true])
     expect(empty.selfIps).toBe('')
   })
 })

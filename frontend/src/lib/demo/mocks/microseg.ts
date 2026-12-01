@@ -206,6 +206,7 @@ function policy(now: number) {
         light_interval_sec: 300, ips_interval_sec: 900, full_interval_sec: 1800, log_interval_sec: 60, ready_after_hours: 24, write_cap: 50,
         observe_log_rate_limit: '10/second', original_log_rate_limit: '1/second',
         notify_drift: true, notify_paused: true, notify_unprotected: true, notify_blocked: true,
+        notify_zone_entered: true, notify_zone_left: true, notify_group_joined: true,
       },
       created_at: new Date(hourBucket(now) - 14 * DAY).toISOString(),
       updated_at: head.created_at,

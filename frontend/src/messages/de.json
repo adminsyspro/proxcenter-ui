@@ -15466,6 +15466,9 @@
         "notify_paused": "Engine pausiert",
         "notify_unprotected": "Ungeschützte Gäste",
         "notify_blocked": "Blockierte Flüsse",
+        "notify_zone_entered": "Automatischer Eintritt in eine blockierende Zone",
+        "notify_zone_left": "Zone ohne Klick verlassen",
+        "notify_group_joined": "Eintritt in eine Gruppe, die Zugriff öffnet",
         "ip_filter": "IP-Filter für Zonenmitglieder"
       },
       "hints": {

@@ -159,7 +159,9 @@ async function build() {
   await record("vddk-preflight", `${WARM}vddk-preflight.ts`, () => checkVddkPreflight("c1", NODE, "/opt/openvddk"))
   await record("conversion-preflight", `${WARM}guest-conversion-node.ts`, () => checkGuestConversionNode("c1", "pve1"))
   inline("v2v-support-probe", "lib/migration/v2v-preflight.ts", "probe(`${virtV2vSupportCommand()}; true`)", `${virtV2vSupportCommand()}; true`)
-  inline("openvddk-install", `${WARM}vddk-provision.ts`, "`bash -c ${shellEscape(buildOpenVddkInstallScript({ libdir }))}`", `bash -c ${q(buildOpenVddkInstallScript({}))}`)
+  inline("openvddk-install", `${WARM}vddk-provision.ts`, "`bash -c ${shellEscape(buildOpenVddkInstallScript({ libdir, proxy }))}`", `bash -c ${q(buildOpenVddkInstallScript({}))}`)
+  // ui#1486: the same script on a cluster that declares an HTTP proxy.
+  add("openvddk-install-proxied", `${WARM}vddk-provision.ts`, `bash -c ${q(buildOpenVddkInstallScript({ proxy: { url: "http://proxy.example.test:3128", display: "http://proxy.example.test:3128" } }))}`)
   await record("copy-reach-esxi", `${WARM}nfc-reachability.ts`, () => checkNfcReachability("c1", NODE, "10.0.0.21"))
   await record("copy-reach-vcenter-name", `${WARM}nfc-reachability.ts`, () => checkNfcReachability("c1", NODE, "10.0.0.21", [902], "vcenter.example.test"))
   await record("copy-reach-vcenter-ip", `${WARM}nfc-reachability.ts`, () => checkNfcReachability("c1", NODE, "esxi-1.example.test", [902], "10.0.0.20"))

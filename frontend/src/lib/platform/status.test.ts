@@ -202,6 +202,14 @@ describe('buildPlatformStatus', () => {
     expect(mocks.diskUsage).toHaveBeenCalledWith('data', expect.stringMatching(/data$/))
   })
 
+  it('tells the page whether the instance is air-gapped', async () => {
+    vi.stubEnv('PROXCENTER_OFFLINE', 'true')
+    expect((await buildPlatformStatus()).offline).toBe(true)
+    vi.stubEnv('PROXCENTER_OFFLINE', '')
+    expect((await buildPlatformStatus()).offline).toBe(false)
+    vi.unstubAllEnvs()
+  })
+
   it('never asks for an orchestrator on Community', async () => {
     mocks.orchestratorConfigured.mockReturnValue(false)
     const status = await buildPlatformStatus()

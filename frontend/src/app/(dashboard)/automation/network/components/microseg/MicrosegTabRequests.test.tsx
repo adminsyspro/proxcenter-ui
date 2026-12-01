@@ -49,6 +49,8 @@ describe('requests of the tab on load, one cluster', () => {
       `GET ${BASE}/status`,
       `GET ${BASE}/suggestions?status=pending&limit=200`,
       'GET /api/v1/vms?connId=c1',
+      // The orchestrator's placement of the guests (its memory, no Proxmox call), read once per cluster.
+      `GET ${BASE}/membership`,
     ]
     // Plus the sFlow volume totals of the map's period (the orchestrator's database, no Proxmox call).
     const volume = issued.filter(r => r.startsWith(`GET ${BASE}/volume?`))

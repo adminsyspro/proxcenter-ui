@@ -9,7 +9,7 @@ import { screen, fireEvent, waitFor } from '@/__tests__/setup/renderWithProvider
 import type { MicrosegFlow } from '@/lib/microseg/types'
 
 import { calls, flow, mock, reply, revisionWithSnapshot, zone } from './microsegTestKit'
-import { db, setup, installFreshMocks, vm, web } from './policyTestKit'
+import { db, openPolicySection, setup, installFreshMocks, vm, web } from './policyTestKit'
 
 installFreshMocks()
 
@@ -234,10 +234,12 @@ describe('flow list', () => {
     setup({ zones: [web(), db()], flows: [toCidr, toZone] })
 
     const pill = 'Not applied (outbound not controlled)'
+    await openPolicySection('Flows')
     const flows = await screen.findByRole('region', { name: 'Flows' })
     expect(within(flows).getAllByText('Not applied')).toHaveLength(1)
     expect(within(flows).getByText('10.0.0.0/8')).toBeTruthy()
 
+    await openPolicySection('Zones')
     fireEvent.click(within(screen.getByRole('listitem', { name: 'web' })).getByRole('button', { name: 'Show details of web' }))
     // Under the zone the chip says it short and never shrinks; the whole sentence is its tooltip.
     const details = await screen.findByRole('region', { name: 'Details of web' })
@@ -252,10 +254,12 @@ describe('flow list', () => {
   it('says "Outbound observed" for a flow to a CIDR while the source zone observes its outbound traffic, and nothing once it enforces it', async () => {
     const toCidr: MicrosegFlow = { ...flow('f1'), src_zone_id: 'zw', dst_zone_id: '', dst_cidr: '10.0.0.0/8', dport: '53', proto: 'udp' }
     setup({ zones: [{ ...web(), egress_state: 'observe' }, db()], flows: [toCidr] })
+    await openPolicySection('Flows')
     const flows = await screen.findByRole('region', { name: 'Flows' })
     expect(within(flows).getAllByText('Outbound observed')).toHaveLength(1)
     expect(within(flows).queryByText(/Not applied/)).toBeNull()
 
+    await openPolicySection('Zones')
     fireEvent.click(within(screen.getByRole('listitem', { name: 'web' })).getByRole('button', { name: 'Show details of web' }))
     const observed = within(await screen.findByRole('region', { name: 'Details of web' })).getByText('Outbound observed')
     expect(observed.closest('.MuiChip-root')).toHaveStyle({ flexShrink: '0' })
@@ -265,7 +269,7 @@ describe('flow list', () => {
 
   it('does not show the pill for a CIDR source', async () => {
     const fromCidr: MicrosegFlow = { ...flow('f1'), src_zone_id: '', src_cidr: '10.0.0.0/8', dst_zone_id: 'zw' }
-    setup({ zones: [web()], flows: [fromCidr] })
+    setup({ zones: [web()], flows: [fromCidr], section: 'flows' })
     const flows = await screen.findByRole('region', { name: 'Flows' })
     expect(within(flows).getByText('10.0.0.0/8')).toBeTruthy()
     expect(within(flows).queryByText(/Not applied/)).toBeNull()
@@ -273,7 +277,7 @@ describe('flow list', () => {
 
   it('paginates the flows', async () => {
     const flows = Array.from({ length: 11 }, (_, i) => ({ ...flow(`f${i}`), src_zone_id: 'zw', dst_zone_id: 'zd', dport: String(42000 + i) }))
-    setup({ zones: [web(), db()], flows })
+    setup({ zones: [web(), db()], flows, section: 'flows' })
     const region = await screen.findByRole('region', { name: 'Flows' })
     expect(within(region).getByText('tcp/42009')).toBeTruthy()
     expect(within(region).queryByText('tcp/42010')).toBeNull()
@@ -281,7 +285,7 @@ describe('flow list', () => {
     expect(await within(region).findByText('tcp/42010')).toBeTruthy()
 
     // A new filter starts the group again on its first page.
-    fireEvent.change(within(region).getByRole('textbox', { name: 'Filter by zone or service' }), { target: { value: 'tcp' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search zones, rules, groups and flows' }), { target: { value: 'tcp' } })
     expect(await within(region).findByText('tcp/42000')).toBeTruthy()
     expect(within(region).queryByText('tcp/42010')).toBeNull()
   })
@@ -299,8 +303,9 @@ describe('actions row', () => {
     // In the Zones region only the + of the title leads to a new zone (the labelled button sits on the row of the sub-tabs).
     const inRegion = within(await screen.findByRole('region', { name: 'Zones' })).getAllByRole('button', { name: 'New zone' })
     expect(inRegion).toEqual([screen.getByTestId('new-zone-button')])
-    expect(screen.getByText('Zones')).toBeTruthy()
-    expect(screen.getByText('Flows')).toBeTruthy()
+    // Each title is in its section and on the bar of the sections.
+    expect(screen.getAllByText('Zones')).toHaveLength(2)
+    expect(screen.getAllByText('Flows')).toHaveLength(2)
   })
 
   it('keeps the buttons working from the row', async () => {
@@ -319,6 +324,7 @@ describe('actions row', () => {
     )
     const zones = await screen.findByRole('region', { name: 'Zones' })
     expect(within(zones).getByTestId('new-zone-button')).toBeTruthy()
+    await openPolicySection('Flows')
     expect(within(screen.getByRole('region', { name: 'Flows' })).getByRole('button', { name: 'New flow' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Pre-flight checks' })).toBeTruthy()
   })

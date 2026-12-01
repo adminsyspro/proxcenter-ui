@@ -18,10 +18,10 @@ afterEach(() => {
 })
 
 const GUESTS = [
-  { connectionId: 'c2', tags: ['zone-web'] },
-  { connectionId: 'c2', tags: ['zone-web'] },
-  { connectionId: 'c2', tags: ['zone-web'] },
-  { connectionId: 'c1', tags: ['zone-web'] },
+  { connectionId: 'c2', type: 'qemu', vmid: 101, tags: ['zone-web'] },
+  { connectionId: 'c2', type: 'qemu', vmid: 102, tags: ['zone-web'] },
+  { connectionId: 'c2', type: 'qemu', vmid: 103, tags: ['zone-web'] },
+  { connectionId: 'c1', type: 'qemu', vmid: 104, tags: ['zone-web'] },
 ]
 
 function open(guests: typeof GUESTS | null = GUESTS) {

@@ -162,6 +162,21 @@
         "changes": "变更跟踪",
         "availability": "可用性历史"
       }
+    },
+    "supportBundle": {
+      "title": "支持包",
+      "description": "在 ProxCenter 主机上运行：收集日志和状态，屏蔽所有机密，并为 ProxCenter 支持团队加密归档。请将 .p7m 文件发送至 support@proxcenter.io。",
+      "descriptionHa": "在每个节点上运行：收集日志和状态，屏蔽所有机密，并为 ProxCenter 支持团队加密归档。请将各 .p7m 文件发送至 support@proxcenter.io。",
+      "logs": "日志",
+      "range": {
+        "24h": "最近 24 小时",
+        "72h": "最近 72 小时",
+        "7d": "最近 7 天"
+      },
+      "anonymize": "匿名化地址和名称",
+      "command": "命令",
+      "copy": "复制命令",
+      "copied": "已复制"
     }
   },
   "common": {
@@ -3074,7 +3089,11 @@
       "testConsole": "控制台",
       "testStop": "停止测试",
       "testBlocksCutover": "请在切换前停止正在运行的测试",
-      "testRowLabel": "测试"
+      "testRowLabel": "测试",
+      "nodeDownloadsToggle": "节点无法直接访问互联网？",
+      "nodeDownloadsBody": "在 Proxmox 的 数据中心 > 选项 > HTTP 代理 中设置代理：准备过程会像 apt 一样通过该代理下载。或者在另一台机器上下载以下文件，按所示位置复制到节点后重试。",
+      "nodeDownloadsCopy": "复制",
+      "nodeDownloadsCopied": "已复制"
     },
     "extDashboard": {
       "hosts": "主机",
@@ -12507,9 +12526,53 @@
         "type": "类型",
         "nodes": "节点",
         "mtu": "MTU",
-        "ipam": "IPAM"
+        "ipam": "IPAM",
+        "state": "状态",
+        "nodeState": "节点状态"
       },
-      "empty": "未配置 SDN 区域"
+      "empty": "未配置 SDN 区域",
+      "add": "添加区域",
+      "allNodes": "所有节点",
+      "nodeStateOk": "{count, plural, other {在 # 个节点上运行}}",
+      "nodeStatus": {
+        "pending": "未应用",
+        "error": "错误"
+      },
+      "managed": {
+        "vdc": "由 vDC {name} 管理:请在该 vDC 中修改",
+        "vlanPool": "承载 {name} 上各 vDC 的 VLAN 网络:由 ProxCenter 管理",
+        "evpn": "共享 EVPN 区域 {name}:请在 设置 > 虚拟数据中心 > EVPN 区域 中修改",
+        "sharedUplink": "vDC {name} 的共享上行链路"
+      },
+      "notEditableType": "此区域类型在 Proxmox 中管理",
+      "pendingDelete": "删除待处理:应用后完成",
+      "deleteTitle": "删除区域",
+      "deleteConfirm": "删除区域\"{zone}\"?删除操作将处于待处理状态,并在下次应用时生效。只要有 VNet 使用该区域,Proxmox 会拒绝删除。",
+      "dialog": {
+        "createTitle": "添加 SDN 区域",
+        "editTitle": "编辑区域 {zone}",
+        "id": "区域 ID",
+        "idHint": "2 到 8 个小写字母或数字",
+        "type": "类型",
+        "nodes": "节点",
+        "allNodes": "所有节点",
+        "mtu": "MTU",
+        "mtuDefault": "Proxmox 默认值",
+        "ipam": "IPAM",
+        "ipamNone": "无",
+        "dhcp": "DHCP (dnsmasq)",
+        "dhcpNeedsIpam": "DHCP 需要 IPAM",
+        "bridge": "网桥",
+        "bridgeNotVlanAware": "此网桥未启用 VLAN 感知:带标签的流量可能无法通过",
+        "vlanAware": "VLAN 感知",
+        "notVlanAware": "未启用 VLAN 感知",
+        "peers": "对等节点",
+        "peersHint": "VXLAN 端点,以逗号分隔",
+        "peersFromNodes": "集群节点",
+        "optionsFailed": "无法读取节点和网桥:{error}",
+        "stagedNotice": "更改已在 Proxmox 中暂存,将在下次应用时生效。",
+        "nodesHint": "留空表示集群的所有节点"
+      }
     },
     "vnets": {
       "title": "VNets",
@@ -12521,7 +12584,21 @@
         "vlanAware": "VLAN 感知",
         "state": "状态"
       },
-      "empty": "未配置 VNet"
+      "empty": "未配置 VNet",
+      "add": "添加 VNet",
+      "deleteTitle": "删除 VNet",
+      "deleteConfirm": "删除 VNet\"{vnet}\"?删除操作将处于待处理状态,并在下次应用时生效。只要该 VNet 还有子网或虚拟机,Proxmox 会拒绝删除。",
+      "dialog": {
+        "createTitle": "添加 VNet",
+        "editTitle": "编辑 VNet {vnet}",
+        "id": "VNet ID",
+        "zone": "区域",
+        "alias": "别名",
+        "vlanId": "VLAN ID",
+        "vni": "VNI",
+        "vlanAware": "VLAN 感知",
+        "noZone": "请先添加区域:ProxCenter 管理的区域不接受在此处添加 VNet。"
+      }
     },
     "options": {
       "controllers": {
@@ -12600,7 +12677,9 @@
       "loadFailed": "加载失败：{error}"
     },
     "banner": {
-      "pending": "存在未应用的 SDN 更改。单击应用以将其提交到网络。"
+      "pending": "存在未应用的 SDN 更改。单击应用以将其提交到网络。",
+      "nodesPending": "{nodes} 上尚未应用 SDN 配置。应用会将其推送到所有节点。",
+      "nodesError": "{nodes} 上的 SDN 配置出错。请检查这些节点的 /etc/network/interfaces 是否以 source /etc/network/interfaces.d/* 结尾,然后重新应用。"
     },
     "apply": {
       "button": "应用",
@@ -12613,12 +12692,46 @@
       "toast": {
         "applying": "正在应用 SDN 配置...",
         "success": "SDN 配置已应用",
-        "failed": "应用失败：{error}"
+        "failed": "应用失败：{error}",
+        "successNodes": "已在所有节点上应用 SDN 配置 ({count})",
+        "nodesPending": "SDN 配置已应用,但 {nodes} 仍在使用之前的配置",
+        "nodesError": "SDN 配置已应用,但在 {nodes} 上失败"
       },
       "tooltip": {
         "noPending": "没有待处理的更改",
         "noPermission": "需要 connection.manage 权限"
+      },
+      "progress": {
+        "label": "SDN 应用进度",
+        "waiting": "等待 {nodes}",
+        "starting": "正在开始应用 SDN…",
+        "reloading": "正在 {node} 上重新加载网络(第 {index} 个,共 {total} 个)",
+        "confirming": "正在检查节点:{total} 个中已有 {done} 个为最新"
       }
+    },
+    "state": {
+      "new": "新建",
+      "changed": "已修改",
+      "deleted": "已删除"
+    },
+    "subnets": {
+      "button": "子网",
+      "title": "{vnet} 的子网",
+      "empty": "此 VNet 没有子网。",
+      "add": "添加子网",
+      "addTitle": "新建子网",
+      "editTitle": "编辑子网 {cidr}",
+      "cidr": "CIDR",
+      "gateway": "网关",
+      "dhcpRanges": "DHCP 范围",
+      "dhcpRangesHint": "每行一个范围,起始-结束地址",
+      "dnsPrefix": "DNS 区域前缀",
+      "gatewayValue": "网关 {gateway}",
+      "dhcpValue": "DHCP {ranges}",
+      "dnsValue": "DNS {prefix}",
+      "notice": "更改已在 Proxmox 中暂存,将在下次应用时生效。区域启用 DHCP 时才会分配 DHCP 范围。",
+      "deleteTitle": "删除子网",
+      "deleteConfirm": "删除子网 {cidr}?删除操作将处于待处理状态,并在下次应用时生效。"
     }
   },
   "twoFactor": {
@@ -14270,7 +14383,18 @@
       "applyingInline": "正在应用：{list}",
       "applyingNoCount": "正在应用更改",
       "clusterAdded": "将添加集群 {name}",
-      "clustersAdded": "{count, plural, other {将添加 # 个集群}}"
+      "clustersAdded": "{count, plural, other {将添加 # 个集群}}",
+      "rules": {
+        "added": "{count, plural, other {新增 # 条分配规则}}",
+        "changed": "{count, plural, other {修改 # 条分配规则}}",
+        "removed": "{count, plural, other {删除 # 条分配规则}}",
+        "moved": "{count, plural, other {移动 # 条分配规则}}"
+      },
+      "groups": {
+        "added": "{count, plural, other {新增 # 个分组}}",
+        "changed": "{count, plural, other {修改 # 个分组}}",
+        "removed": "{count, plural, other {删除 # 个分组}}"
+      }
     },
     "firstRun": {
       "title": "设置微分段",
@@ -14409,7 +14533,13 @@
             "enforce": "只有策略中的流可以离开该区域"
           }
         },
-        "gatewayTip": "网关 {ip}"
+        "gatewayTip": "网关 {ip}",
+        "memberByRule": "按规则",
+        "memberByRuleN": "按规则 {position}",
+        "memberByRuleHint": "由分配规则放入此区域。",
+        "memberExcluded": "已从规则中排除",
+        "memberExcludedHint": "已排队：下次应用时该客户机将离开分配规则。",
+        "excludeMember": "从规则中排除"
       },
       "flow": {
         "learned": "已学习",
@@ -14501,6 +14631,10 @@
         "dstKind": "目标类型",
         "kindZone": "区域",
         "kindCidr": "CIDR",
+        "kindGroup": "分组",
+        "srcGroup": "源分组",
+        "dstGroup": "目标分组",
+        "noGroups": "还没有分组：请在分组部分创建",
         "srcZone": "源区域",
         "dstZone": "目标区域",
         "srcCidr": "源 CIDR",
@@ -14525,6 +14659,7 @@
         "cidrInvalid": "CIDR 无效，例如 10.0.0.0/24",
         "cidrHostBits": "CIDR 无效：设置了主机位，请使用 {masked}",
         "cidrBoth": "流量规则不能两侧都是 CIDR。",
+        "groupInvalid": "该分组已不存在，请选择其他分组",
         "protoInvalid": "协议无效",
         "portInvalid": "端口无效。请使用 80、80,443 或 8000:8100（1 到 65535）。",
         "portNotAllowed": "此协议不允许指定端口。",
@@ -14536,6 +14671,7 @@
         "exceptionTitle": "删除此例外？",
         "zoneBody": "该区域将从草稿中移除。在应用之前，Proxmox 上不会有任何变化。",
         "zoneBodyExceptions": "该区域及其 {count} 个例外将从草稿中移除。在应用之前，Proxmox 上不会有任何变化。",
+        "zoneBodyRules": "其 {count, plural, other {# 条}}分配规则也会一并移除。",
         "flowBody": "该流量规则将从草稿中移除。在应用之前，Proxmox 上不会有任何变化。",
         "exceptionBody": "该例外将从草稿中移除。在应用之前，Proxmox 上不会有任何变化。",
         "confirm": "删除"
@@ -14603,7 +14739,13 @@
         "partialSome": "仅在部分集群上保存；其余集群未保存：{error}",
         "willRemove": "将被移除",
         "willRemoveHint": "已取消勾选：下次应用时从该区域移出。重新勾选可保留。",
-        "confirmChanges": "保存：分配 {add, number} 个，移除 {remove, number} 个"
+        "confirmChanges": "保存：分配 {add, number} 个，移除 {remove, number} 个",
+        "byRule": "按规则",
+        "byRuleHint": "由分配规则放入此区域。取消勾选会将该客户机从规则中排除。",
+        "pendingExclusion": "已从规则中排除",
+        "exclusionHint": "已排队：下次应用时该客户机将离开规则。再次选中可保留在规则下。",
+        "willExclude": "将从规则中排除",
+        "willExcludeHint": "已取消勾选：下次应用时将从分配规则中排除。再次勾选可保留。"
       },
       "preflightButton": "预检",
       "state": {
@@ -14638,9 +14780,9 @@
         "stateColumn": "状态",
         "actions": "操作",
         "outside": "区域之外",
+        "groups": "分组",
         "addFlowInto": "新建流向 {zone} 的流量规则",
         "addFlowShort": "流量规则",
-        "filter": "按区域或服务筛选",
         "noMatch": "没有与筛选条件匹配的流量规则。",
         "groupCount": "{count, plural, other {# 条流量规则}}",
         "state": {
@@ -14729,7 +14871,19 @@
       "guestsUnread": "无法读取 {clusters} 的客户机：它们未列出。",
       "guestsUnreadSome": "无法读取部分集群的客户机：它们未列出。",
       "guestsUncounted": "无法读取 {clusters} 的客户机：未计入其中。",
-      "guestsUncountedSome": "无法读取部分集群的客户机：未计入其中。"
+      "guestsUncountedSome": "无法读取部分集群的客户机：未计入其中。",
+      "sections": {
+        "label": "策略分区",
+        "zones": "区域",
+        "rules": "分配规则",
+        "groups": "分组",
+        "flows": "流量规则",
+        "changed": "尚未应用的更改",
+        "search": "搜索",
+        "searchLabel": "搜索区域、规则、分组和流量规则",
+        "clearSearch": "清除搜索"
+      },
+      "zonesNoMatch": "没有与搜索匹配的区域。"
     },
     "plan": {
       "title": "微分段计划",
@@ -14809,7 +14963,8 @@
       },
       "firewallOffBlock": "无法应用：{names} 的集群防火墙已关闭。",
       "firewallOffRefused": "未应用任何内容：{names} 的集群防火墙已关闭，那里不会过滤任何流量。请在 Proxmox 中开启后重新规划。",
-      "firewallOffRefusedAny": "未应用任何内容：策略中某个集群的防火墙已关闭，那里不会过滤任何流量。请在 Proxmox 中开启后重新规划。"
+      "firewallOffRefusedAny": "未应用任何内容：策略中某个集群的防火墙已关闭，那里不会过滤任何流量。请在 Proxmox 中开启后重新规划。",
+      "deferred": "{count, plural, other {# 台客户机正在等待其操作系统类型或地址，将在下一轮放置：{names}}}"
     },
     "drifts": {
       "asOf": "截至最近一次完整运行，{time}",
@@ -14967,6 +15122,10 @@
         "unzoned_same_network": {
           "title": "位于受过滤网络上的区域外客户机",
           "detail": "{name} 不属于任何区域，并与 {zones} 共用 {networks}：它未被过滤。"
+        },
+        "self_rule_skipped": {
+          "title": "ProxCenter 的虚拟机匹配某条分配规则",
+          "detail": "{name} 是 ProxCenter 自身的虚拟机，并匹配某条分配规则：它不会被放入任何区域。"
         }
       },
       "chip": {
@@ -14995,7 +15154,8 @@
         "ipfilter_no_address": "无可过滤地址",
         "ipfilter_address_held": "地址被保留",
         "ipfilter_manual": "手动列表",
-        "unzoned_same_network": "未过滤的邻居"
+        "unzoned_same_network": "未过滤的邻居",
+        "self_rule_skipped": "ProxCenter 虚拟机"
       },
       "zoneFilter": "仅区域 {name}",
       "zoneFilterClear": "显示所有区域",
@@ -15025,7 +15185,8 @@
         "ipfilter_no_address": "因缺少地址而未过滤的成员 ({count, number})",
         "ipfilter_address_held": "被 IP 过滤保留的地址 ({count, number})",
         "ipfilter_manual": "手动创建的 IP 过滤列表 ({count, number})",
-        "unzoned_same_network": "位于阻断区域网络上的区域外客户机 ({count, number})"
+        "unzoned_same_network": "位于阻断区域网络上的区域外客户机 ({count, number})",
+        "self_rule_skipped": "匹配分配规则的 ProxCenter 虚拟机 ({count, number})"
       },
       "noneZone": "无",
       "select": "选择 {name}",
@@ -15057,7 +15218,8 @@
         "refused": "某个已开启自身防火墙的节点不允许 Web 界面（8006）和 SSH（22）进入，因此集群防火墙保持关闭。请在该节点的防火墙中放行，或将其关闭，然后重试。",
         "refusedTraffic": "保持关闭：节点防火墙会切断节点间流量。"
       },
-      "fixAllow": "允许此地址"
+      "fixAllow": "允许此地址",
+      "fixRules": "打开分配规则"
     },
     "observation": {
       "sampling": "Proxmox 默认每条链每秒最多记录一行日志，因此繁忙的流量可能被少计。",
@@ -15334,7 +15496,9 @@
         "newIncoming": "新建入站流量规则",
         "newOutgoing": "新建出站流量规则",
         "egressBlock": "阻断出站",
-        "egressReopen": "重新开放出站"
+        "egressReopen": "重新开放出站",
+        "excludeMember": "从规则中排除",
+        "keepInRules": "保留在规则下"
       },
       "edgePanel": {
         "detailsTitle": "流量详情",
@@ -15346,6 +15510,7 @@
       },
       "partial": "部分显示：仅绘制前 {count, number} 条待处理流量。",
       "hiddenClusters": "{count, plural, other {不显示您权限范围外 # 个集群的客户机。}}",
+      "hiddenGroupFlows": "{count, plural, other {有 # 条分组流量规则未显示}}",
       "filters": {
         "title": "流量："
       },
@@ -15717,6 +15882,9 @@
         "notify_paused": "引擎已暂停",
         "notify_unprotected": "未受保护的客户机",
         "notify_blocked": "被阻止的流量",
+        "notify_zone_entered": "自动进入阻断区域",
+        "notify_zone_left": "未经点击离开区域",
+        "notify_group_joined": "进入开放访问的组",
         "ip_filter": "区域成员的 IP 过滤"
       },
       "hints": {
@@ -16323,6 +16491,192 @@
         "unzoned": "{count, plural, other {# 个不属于任何区域的客户机与处于阻断的区域共用网络：它们未被过滤。}}",
         "seeDrifts": "查看偏差"
       }
+    },
+    "rules": {
+      "title": "分配规则",
+      "add": "添加规则",
+      "empty": "尚无分配规则。",
+      "count": "{count, plural, other {# 台客户机}}",
+      "countHint": "此规则放入其区域的客户机（以上次应用为准）",
+      "countUnknown": "编排器读取清单后才会统计客户机数量",
+      "ruleLabel": "规则 {position}",
+      "moveUp": "上移规则",
+      "moveDown": "下移规则",
+      "edit": "编辑规则",
+      "delete": "删除规则",
+      "showDetails": "显示规则 {position} 的详情",
+      "hideDetails": "隐藏规则 {position} 的详情",
+      "detailZone": "区域",
+      "detailPosition": "位置",
+      "detailComment": "备注",
+      "detailCriteria": "条件",
+      "noComment": "无备注",
+      "deletedZone": "已删除的区域",
+      "moveFailed": "无法移动该规则。",
+      "deleteDialog": {
+        "title": "删除规则 {position}？",
+        "body": "它放入该区域的客户机将在下次应用时恢复为各自的区域标签，或不属于任何区域。",
+        "confirm": "删除"
+      },
+      "dialog": {
+        "titleNew": "新建分配规则",
+        "titleEdit": "编辑分配规则",
+        "zone": "区域",
+        "criteria": "条件",
+        "comment": "备注",
+        "commentPlaceholder": "可选",
+        "save": "保存",
+        "close": "关闭",
+        "noZones": "请先创建区域。"
+      },
+      "preview": {
+        "loading": "正在计算预览...",
+        "result": "{matches, plural, other {# 台客户机匹配}}，{moves, plural, other {# 台更换区域}}",
+        "deferred": "{count, plural, other {# 台客户机暂时无法判断（地址或操作系统未知）}}",
+        "selfUnknown": "ProxCenter 自身的地址未知：请确认没有规则匹配 ProxCenter 虚拟机",
+        "notComputed": "编排器读取清单后即可使用预览。",
+        "failed": "无法计算预览。",
+        "incomplete": "请补全条件以查看预览。",
+        "warning": "{count, number} 台客户机将进入处于阻断状态的区域 {zone}：从下次应用起过滤其流量。",
+        "partial": "{total} 个集群中只有 {answered} 个作出响应,统计数据不完整",
+        "from": "来自 {zone}",
+        "fromNone": "之前不在任何区域",
+        "to": "移至 {zone}",
+        "toNone": "移出所有区域",
+        "leaving": "{count, plural, other {# 个虚拟机离开该区域}}",
+        "none": "没有符合这些条件的虚拟机。"
+      },
+      "editor": {
+        "addCriterion": "添加条件",
+        "removeCriterion": "移除条件 {n}",
+        "field": "条件 {n} 的字段",
+        "op": "条件 {n} 的运算符",
+        "value": "条件 {n} 的值",
+        "valuePlaceholder": "值"
+      },
+      "field": {
+        "name": "名称",
+        "tag": "标签",
+        "pool": "资源池",
+        "node": "节点",
+        "type": "类型",
+        "os": "操作系统"
+      },
+      "op": {
+        "equals": "等于",
+        "starts_with": "开头为",
+        "contains": "包含",
+        "regex": "匹配（正则）"
+      },
+      "osFamily": {
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "其他"
+      },
+      "typeValue": {
+        "qemu": "虚拟机",
+        "lxc": "容器"
+      },
+      "summary": {
+        "criterion": "{field} {op} {value}",
+        "and": "并且",
+        "field": {
+          "name": "名称",
+          "tag": "标签",
+          "pool": "资源池",
+          "node": "节点",
+          "type": "类型",
+          "os": "操作系统"
+        },
+        "op": {
+          "equals": "=",
+          "starts_with": "开头为",
+          "contains": "包含",
+          "regex": "匹配"
+        }
+      },
+      "errors": {
+        "valueRequired": "请输入值。",
+        "valueTooLong": "最多 128 个字符。",
+        "regexInvalid": "此正则表达式无效。",
+        "tagPrefix": "以 {prefix} 开头的标签保留给区域使用。",
+        "tooMany": "最多 8 个条件。",
+        "none": "请至少添加一个条件。"
+      },
+      "noMatch": "没有与搜索匹配的规则。"
+    },
+    "groups": {
+      "title": "分组",
+      "add": "添加分组",
+      "empty": "还没有分组。",
+      "count": "{count, plural, other {# 个成员}}",
+      "countHint": "分组中位于活动区域的访客（以上次应用为准）",
+      "countUnknown": "编排器读取清单后才会统计成员",
+      "rowLabel": "分组 {name}",
+      "edit": "编辑分组",
+      "delete": "删除分组",
+      "showDetails": "显示分组 {name} 的详情",
+      "hideDetails": "隐藏分组 {name} 的详情",
+      "detailName": "名称",
+      "detailLabel": "标签",
+      "detailRules": "规则",
+      "detailGuests": "访客",
+      "noLabel": "无标签",
+      "noRules": "无规则",
+      "noGuests": "未手动选择访客",
+      "or": "或",
+      "guestsCount": "{count, plural, other {已选 # 个访客}}",
+      "deleteDialog": {
+        "title": "删除分组 {name}?",
+        "body": "下次应用时,该分组会从 Proxmox 中消失。引用它的流量规则必须先移除。",
+        "confirm": "删除",
+        "inUse": "该分组被 {count, plural, other {# 条流量规则}}使用。请先移除这些流量规则。"
+      },
+      "dialog": {
+        "titleNew": "新建分组",
+        "titleEdit": "编辑分组",
+        "name": "名称",
+        "nameTip": "1 到 14 个字符:以小写字母开头,后接小写字母、数字或连字符。创建后不能更改。",
+        "nameInvalid": "仅限小写字母、数字和连字符,以字母开头,最多 14 个字符。",
+        "nameTaken": "已有同名分组。",
+        "label": "标签",
+        "labelPlaceholder": "可选",
+        "color": "颜色",
+        "rule": "规则 {n}",
+        "ruleTip": "访客匹配至少一条规则即属于该分组。一条规则的所有条件都必须匹配。",
+        "removeRule": "移除规则 {n}",
+        "addRule": "添加规则",
+        "rules": "规则",
+        "guests": "访客",
+        "guestsTip": "手动添加的访客,不受规则影响。",
+        "guestsPlaceholder": "选择访客",
+        "guestsLoading": "正在加载访客...",
+        "guestsFailed": "无法读取访客。",
+        "guestsNone": "无访客",
+        "guestsMore": "另外 {count} 个",
+        "needOne": "请至少添加一条规则或一个访客。",
+        "tooManyRules": "最多 {max} 条规则。",
+        "tooManyGuests": "最多选择 {max} 个访客。",
+        "save": "保存",
+        "close": "关闭"
+      },
+      "preview": {
+        "incomplete": "请完成规则以查看预览。",
+        "loading": "正在计算预览...",
+        "failed": "无法计算预览。",
+        "notComputed": "编排器读取清单后即可使用预览。",
+        "members": "{count, plural, other {# 个成员}}",
+        "noMembers": "暂时没有访客是成员。",
+        "outside": "{count, plural, other {# 个访客匹配,但不在任何活动区域}}",
+        "noOutside": "所有匹配的访客都在活动区域中。",
+        "outsideHint": "这些访客被放入观察或阻止中的区域后,会加入该分组。",
+        "more": "{count, plural, other {还有 # 个访客}}",
+        "unknown": "{count, plural, other {# 个访客匹配,但其集群尚未读取}}",
+        "partial": "{total} 个集群中只有 {answered} 个作出响应,统计数据不完整"
+      },
+      "flowsCount": "{count, plural, other {# 条流量规则}}",
+      "showFlows": "查看 {name} 的流量规则",
+      "noMatch": "没有与搜索匹配的分组。"
     }
   },
   "bulkPower": {

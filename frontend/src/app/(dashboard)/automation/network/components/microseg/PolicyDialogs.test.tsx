@@ -238,7 +238,7 @@ describe('flow dialog', () => {
   it('edits a flow through PUT, keeping its origin', async () => {
     const learned: MicrosegFlow = { ...flow('fl'), src_zone_id: 'zw', dst_zone_id: 'zd', origin: 'learned', dport: '443' }
     mock.routes['PUT /flows/fl'] = () => reply(200, { version: 4, flow: learned })
-    setup({ zones: [web(), db()], flows: [learned] })
+    setup({ zones: [web(), db()], flows: [learned], section: 'flows' })
     fireEvent.click(await screen.findByRole('button', { name: 'Edit flow' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Port(s)'), { target: { value: '8443' } })
@@ -249,7 +249,7 @@ describe('flow dialog', () => {
 
   it('deletes a flow after a confirmation', async () => {
     mock.routes['DELETE /flows/fl'] = () => reply(200, { version: 4 })
-    setup({ zones: [web(), db()], flows: [{ ...flow('fl'), src_zone_id: 'zw', dst_zone_id: 'zd' }] })
+    setup({ zones: [web(), db()], flows: [{ ...flow('fl'), src_zone_id: 'zw', dst_zone_id: 'zd' }], section: 'flows' })
     fireEvent.click(await screen.findByRole('button', { name: 'Delete flow' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))

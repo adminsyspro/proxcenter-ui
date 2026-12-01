@@ -26,6 +26,8 @@ export function getAlertIcon(alert: BellAlert): { icon: string; color: BellColor
 
   // Pending updates of the nodes of a cluster (node updates watcher).
   if (alert.type === 'node_updates') return { icon: 'ri-download-cloud-2-line', color }
+  // Micro-segmentation: membership changes without a click, drift, unprotected members.
+  if (alert.type?.startsWith('microseg_')) return { icon: 'ri-shield-keyhole-line', color }
   if (msg.includes('offline') || msg.includes('quorum')) return { icon: 'ri-server-line', color: 'error' }
   if (msg.includes('ceph')) return { icon: 'ri-database-2-line', color }
   if (msg.includes('pbs') || msg.includes('backup')) return { icon: 'ri-shield-check-line', color }

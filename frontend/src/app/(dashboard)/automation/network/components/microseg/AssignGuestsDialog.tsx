@@ -10,6 +10,7 @@ import { StatusIcon } from '@/app/(dashboard)/infrastructure/inventory/component
 import { microsegApi } from '@/lib/microseg/api'
 import type { MicrosegPolicy, MicrosegZone } from '@/lib/microseg/types'
 
+import { useMembership } from './useMembership'
 import { assignRows, chosenByCluster, filterRows, GUESTS_PAGE_SIZE, isRemovable, isSelectable, MAX_ASSIGN, membersBody, removalBodies, type AssignRow } from './assignModel'
 import ClusterChip from './ClusterChip'
 import { DialogErrorLine, isVersionConflict, ONE_LINE_SX, OneLine, useDialogAction, writeErrorMessage } from './dialogParts'
@@ -71,10 +72,20 @@ function GuestLine({ row, zoneName, checked, selectable, removing, onToggle, clu
       {cluster !== undefined && <ClusterChip connectionId={guest.connectionId} name={cluster} compact />}
       <TruncatedText text={guest.name} sx={{ flex: '0 1 auto' }} />
       <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{`${guest.vmid} · ${guest.node}`}</Typography>
-      {row.member === 'tag' && !row.change && !removing && <Chip size='small' variant='outlined' label={t('member')} sx={{ flexShrink: 0 }} />}
+      {row.member === 'tag' && !row.change && !removing && !row.byRule && <Chip size='small' variant='outlined' label={t('member')} sx={{ flexShrink: 0 }} />}
+      {row.member === 'tag' && !row.change && !removing && row.byRule && (
+        <Tooltip title={t('byRuleHint')}>
+          <Chip size='small' variant='outlined' label={t('byRule')} data-testid='assign-by-rule' sx={{ flexShrink: 0 }} />
+        </Tooltip>
+      )}
       {removing && (
-        <Tooltip title={t('willRemoveHint')}>
-          <Chip size='small' color='warning' variant='outlined' label={t('willRemove')} sx={{ flexShrink: 0 }} />
+        <Tooltip title={row.byRule ? t('willExcludeHint') : t('willRemoveHint')}>
+          <Chip size='small' color='warning' variant='outlined' label={row.byRule ? t('willExclude') : t('willRemove')} sx={{ flexShrink: 0 }} />
+        </Tooltip>
+      )}
+      {row.change?.kind === 'exclusion' && (
+        <Tooltip title={t('exclusionHint')}>
+          <Chip size='small' color='warning' variant='outlined' label={t('pendingExclusion')} sx={{ flexShrink: 0 }} />
         </Tooltip>
       )}
       {row.change?.kind === 'removal' && (
@@ -128,6 +139,7 @@ export default function AssignGuestsDialog({ open, connectionId, clusterIds, clu
   // Members are written on each guest's cluster: the guests of a cluster the user may not write are not offered.
   const { canWriteOn } = useMicrosegClusterWrite()
   const { guests, status, errors } = useGroupGuests(groupIds.filter(id => canWriteOn(id)))
+  const membership = useMembership(groupIds.filter(id => canWriteOn(id)))
   const { busy, error, run } = useDialogAction()
   // A save that went through on some clusters and not on the next one: said instead of the plain error.
   const [partial, setPartial] = useState<string | null>(null)
@@ -138,8 +150,8 @@ export default function AssignGuestsDialog({ open, connectionId, clusterIds, clu
   const [removed, setRemoved] = useState<Set<string>>(() => new Set())
 
   const rows = useMemo(
-    () => assignRows(zone, policy.zones, policy.policy.tag_prefix, guests, policy.pending_members, preselected),
-    [zone, policy.zones, policy.policy.tag_prefix, guests, policy.pending_members, preselected],
+    () => assignRows(zone, policy.zones, policy.policy.tag_prefix, guests, policy.pending_members, preselected, membership),
+    [zone, policy.zones, policy.policy.tag_prefix, guests, policy.pending_members, preselected, membership],
   )
   const filtered = useMemo(() => filterRows(rows, search), [rows, search])
   const paged = usePaged(filtered, GUESTS_PAGE_SIZE)

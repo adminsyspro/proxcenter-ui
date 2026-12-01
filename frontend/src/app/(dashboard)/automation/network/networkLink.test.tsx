@@ -12,19 +12,23 @@ describe('parseNetworkLink', () => {
   })
 
   it('sends a link to the former Network flows tab to the Dashboard, where the volumes are', () => {
-    expect(link('tab=flows&connection=dr')).toEqual({ tab: TAB.dashboard, sub: null, connection: 'dr', vm: null })
+    expect(link('tab=flows&connection=dr')).toEqual({ tab: TAB.dashboard, sub: null, section: null, connection: 'dr', vm: null })
   })
 
   it('reads the tab, the connection and the Micro-segmentation sub-tab', () => {
-    expect(link('tab=groups&connection=dr')).toEqual({ tab: TAB.groups, sub: null, connection: 'dr', vm: null })
-    expect(link('tab=microseg&sub=history')).toEqual({ tab: TAB.microseg, sub: 'history', connection: null, vm: null })
+    expect(link('tab=groups&connection=dr')).toEqual({ tab: TAB.groups, sub: null, section: null, connection: 'dr', vm: null })
+    expect(link('tab=microseg&sub=history')).toEqual({ tab: TAB.microseg, sub: 'history', section: null, connection: null, vm: null })
+    expect(link('tab=microseg&sub=policy&section=groups')).toEqual({ tab: TAB.microseg, sub: 'policy', section: 'groups', connection: null, vm: null })
+    // A section counts on the Policy sub-tab only, and only when it is one of the four.
+    expect(link('tab=microseg&sub=history&section=groups').section).toBeNull()
+    expect(link('tab=microseg&sub=policy&section=bogus').section).toBeNull()
     expect(link('tab=firewalling&sub=history').sub).toBeNull()
     expect(link('tab=nope').tab).toBeNull()
-    expect(parseNetworkLink(null)).toEqual({ tab: null, sub: null, connection: null, vm: null })
+    expect(parseNetworkLink(null)).toEqual({ tab: null, sub: null, section: null, connection: null, vm: null })
   })
 
   it('opens Micro-segmentation > Overview for a VMID, whatever tab and sub say; a VMID that is no number is ignored', () => {
-    expect(link('vm=98010&tab=aliases&sub=drifts')).toEqual({ tab: TAB.microseg, sub: 'overview', connection: null, vm: 98010 })
+    expect(link('vm=98010&tab=aliases&sub=drifts')).toEqual({ tab: TAB.microseg, sub: 'overview', section: null, connection: null, vm: 98010 })
     expect(link('vm=abc').vm).toBeNull()
     expect(link('vm=%20').vm).toBeNull()
   })

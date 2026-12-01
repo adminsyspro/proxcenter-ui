@@ -28,6 +28,7 @@ import {
   ofCluster,
   servicesToChoices,
   shownExceptionStatus,
+  zoneDeleteBody,
 } from './exceptionModel'
 import type { PolicyGuest, ZoneMember } from './zoneModel'
 
@@ -510,5 +511,21 @@ describe('exceptions of a policy shared by several clusters', () => {
     const e = exception({ connection_id: 'c2' })
     // On its own cluster, db-01 (201) is not in the inventory: the guest of c1 with that VMID is another VM.
     expect(exceptionStatus(e, zone(), ofCluster([member(db1)], 'c2'), ofCluster([...inventory, ...dr], 'c2'))).toBe('no_destination')
+  })
+})
+
+describe('the confirmation of a zone deletion', () => {
+  const t = (key: string, values?: Record<string, number>) => (values ? `${key}:${values.count}` : key)
+  const ex = { id: 'e1', zone_id: 'z1' } as MicrosegException
+  const rule = (id: string, zoneId: string) => ({ id, policy_id: 'p1', position: 0, zone_id: zoneId, match: [], comment: '' })
+
+  it('says the assignment rules of the zone go with it, with their number', () => {
+    expect(zoneDeleteBody(t, 'z1', [], [rule('a1', 'z1'), rule('a2', 'z2'), rule('a3', 'z1')])).toBe('delete.zoneBody delete.zoneBodyRules:2')
+    expect(zoneDeleteBody(t, 'z1', [ex], [rule('a1', 'z1')])).toBe('delete.zoneBodyExceptions:1 delete.zoneBodyRules:1')
+  })
+
+  it('says nothing of the rules when the zone has none', () => {
+    expect(zoneDeleteBody(t, 'z1', [ex], [rule('a2', 'z2')])).toBe('delete.zoneBodyExceptions:1')
+    expect(zoneDeleteBody(t, 'z1', [])).toBe('delete.zoneBody')
   })
 })

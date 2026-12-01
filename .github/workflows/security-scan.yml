@@ -75,7 +75,7 @@ jobs:
           vuln-type: 'os'
 
       - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: success() || (failure() && hashFiles('trivy-frontend.sarif') != '')
         with:
           sarif_file: 'trivy-frontend.sarif'
@@ -137,7 +137,7 @@ jobs:
           limit-severities-for-sarif: true
 
       - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: success() || (failure() && hashFiles('trivy-orchestrator.sarif') != '')
         with:
           sarif_file: 'trivy-orchestrator.sarif'
@@ -199,7 +199,7 @@ jobs:
           vuln-type: 'os'
 
       - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: success() || (failure() && hashFiles('trivy-weasyprint.sarif') != '')
         with:
           sarif_file: 'trivy-weasyprint.sarif'
@@ -260,7 +260,7 @@ jobs:
           limit-severities-for-sarif: true
 
       - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: success() || (failure() && hashFiles(format('trivy-{0}.sarif', matrix.image)) != '')
         with:
           sarif_file: trivy-${{ matrix.image }}.sarif
@@ -300,7 +300,7 @@ jobs:
           limit-severities-for-sarif: true
 
       - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: success() || (failure() && hashFiles(format('trivy-{0}.sarif', matrix.name)) != '')
         with:
           sarif_file: trivy-${{ matrix.name }}.sarif
@@ -333,7 +333,7 @@ jobs:
           limit-severities-for-sarif: true
 
       - name: Upload results to GitHub Security
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always()
         with:
           sarif_file: 'trivy-fs.sarif'
@@ -374,7 +374,7 @@ jobs:
           "$RUNNER_TEMP/zizmor" --format sarif --no-exit-codes .github/workflows > zizmor.sarif
 
       - name: Upload zizmor results to GitHub Security
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: success() || (failure() && hashFiles('zizmor.sarif') != '')
         with:
           sarif_file: 'zizmor.sarif'

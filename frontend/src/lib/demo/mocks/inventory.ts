@@ -519,7 +519,7 @@ function sdnVnets(connId: string): any[] {
 
 // Production return of /sdn/status for PVE 8.4.1 (version mock of the cluster).
 function sdnStatus(): any {
-  return { data: { version: { release: '8.4.1', repoid: '2a5fa54a8503f96d' }, pveMajor: 8, pending: false, ipamBackends: ['pve'] } }
+  return { data: { version: { release: '8.4.1', repoid: '2a5fa54a8503f96d' }, pveMajor: 8, pending: false, configPending: false, nodes: [], ipamBackends: ['pve'] } }
 }
 
 function ipamAllocations(connId: string): any[] {

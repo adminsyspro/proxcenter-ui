@@ -128,6 +128,7 @@ describe('uncovered traffic of a shared policy', () => {
 
   it('sums what each cluster logged into a zone, one history read per cluster, in the Policy table and the Observation banner', async () => {
     window.localStorage.setItem('microseg.subTab', 'policy')
+    window.localStorage.setItem('microseg.policySection', 'flows')
     mock.routes['GET /clusters'] = () => reply(200, { clusters: [link('c1'), link('c2')], max: 8 })
     mock.routes['GET /policy'] = () => reply(200, policy({ zones: [zone('zd', { name: 'db' }), zone('zw', { name: 'web' })], last_revision: REVISION_HEAD, clusters: [link('c1'), link('c2')] }))
     mock.routes['GET /api/v1/vms?connId=c2'] = () => reply(200, { data: { vms: [] } })
@@ -149,6 +150,7 @@ describe('uncovered traffic of a shared policy', () => {
 
   it('keeps the count of the clusters that answer when one history cannot be read', async () => {
     window.localStorage.setItem('microseg.subTab', 'policy')
+    window.localStorage.setItem('microseg.policySection', 'flows')
     mock.routes['GET /clusters'] = () => reply(200, { clusters: [link('c1'), link('c2')], max: 8 })
     mock.routes['GET /policy'] = () => reply(200, policy({ zones: [zone('zd', { name: 'db' })], last_revision: REVISION_HEAD, clusters: [link('c1'), link('c2')] }))
     mock.routes['GET /api/v1/vms?connId=c2'] = () => reply(200, { data: { vms: [] } })

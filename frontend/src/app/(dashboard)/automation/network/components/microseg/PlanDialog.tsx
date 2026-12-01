@@ -11,7 +11,7 @@ import type { GroupRun, MicrosegPolicy, MicrosegRun } from '@/lib/microseg/types
 import ApplyResult, { GroupApplyResult } from './ApplyResult'
 import ClusterRunRow, { shownClusterName, startErrorKey, unreachableKey, type ClusterRunStatus } from './ClusterRunRow'
 import MicrosegErrorAlert from './MicrosegErrorAlert'
-import PlanNotices, { Notice } from './PlanNotices'
+import PlanNotices, { DeferredNotice, Notice, deferredNames } from './PlanNotices'
 import PlanSteps from './PlanSteps'
 import { stepStates, stepsWithOutcome } from './planStepStates'
 import RunProgress from './RunProgress'
@@ -23,6 +23,7 @@ import { groupPlanState, planState, type ClusterPlanState } from './planState'
 import { firewallOffClusters, type FirewallFindings } from './preflightModel'
 import { startedRuns } from './runsInProgress'
 import { useGroupGuests } from './useGroupGuests'
+import { useMembership } from './useMembership'
 import { useGroupRunPoll, type PolledRun } from './useGroupRunPoll'
 import { usePlanPreflights } from './usePlanPreflight'
 import type { PolicyGuest } from './zoneModel'
@@ -117,6 +118,9 @@ function PlanBody({ connectionId, policy, reloadPolicy, startRun, onClose, clust
   // The guests of every cluster planned (the tab's connection alone until the plan answers): the steps name them.
   const clusterIds = useMemo(() => (planRuns ? planRuns.map(r => r.connection_id) : [connectionId]), [planRuns, connectionId])
   const { guests } = useGroupGuests(clusterIds)
+  // The guests no rule could judge yet, on every cluster of the policy: the plan does not carry them, the membership does.
+  const membership = useMembership(clusterIds)
+  const deferred = useMemo(() => deferredNames(membership.byGuest.values()), [membership.byGuest])
   // The firewall findings of each cluster of a shared policy: one read per cluster per plan (a single cluster too), through its own relay.
   const firewall = usePlanPreflights(clusterIds, attempt, !!planRuns)
 
@@ -180,6 +184,7 @@ function PlanBody({ connectionId, policy, reloadPolicy, startRun, onClose, clust
         {error instanceof MicrosegApiError && error.code === 'CLUSTER_FIREWALL_OFF'
           ? <FirewallOffRefusal error={error} nameOf={nameOf} />
           : !!error && <MicrosegErrorAlert error={error} onRetry={planRuns ? undefined : recompute} />}
+        {!applyRuns && <DeferredNotice names={deferred} />}
         {group
           ? (
             <GroupPlan

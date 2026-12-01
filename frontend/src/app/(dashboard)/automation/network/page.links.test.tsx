@@ -1,5 +1,5 @@
 /**
- * Deep links of /automation/network (recette D1): `?tab=`, `?connection=`, `?sub=` and `?vm=` decide the tab, the
+ * Deep links of /automation/network (recette D1): `?tab=`, `?connection=`, `?sub=` (with `?section=`) and `?vm=` decide the tab, the
  * connection and the Micro-segmentation sub-tab the page opens on, over what the browser remembers; `?vm=` alone opens
  * Micro-segmentation > Overview on the connection holding that guest, targeted on it. The connection last shown is
  * remembered for the next opening. This file mocks next/navigation itself (the shared render helper stubs it with an
@@ -64,8 +64,8 @@ vi.mock('./components/ObjectsTab', () => ({ default: ({ view }: { view: string }
 vi.mock('./components/rules/SecurityGroupsPanel', () => ({ default: () => <div>groups tab</div> }))
 vi.mock('./components/LoggingTab', () => ({ default: () => <div>logging tab</div> }))
 vi.mock('./components/microseg/MicrosegTab', () => ({
-  default: ({ connectionId, initialSubTab, targetVm, onDissociated }: { connectionId: string; initialSubTab?: string; targetVm?: string | null; onDissociated?: (left: string, remaining: string[]) => void }) => (
-    <div data-testid='microseg' data-connection={connectionId} data-subtab={initialSubTab ?? ''} data-vm={targetVm ?? ''}>
+  default: ({ connectionId, initialSubTab, initialPolicySection, targetVm, onDissociated }: { connectionId: string; initialSubTab?: string; initialPolicySection?: string; targetVm?: string | null; onDissociated?: (left: string, remaining: string[]) => void }) => (
+    <div data-testid='microseg' data-connection={connectionId} data-subtab={initialSubTab ?? ''} data-section={initialPolicySection ?? ''} data-vm={targetVm ?? ''}>
       microseg tab
       <button type='button' onClick={() => onDissociated?.(connectionId, ['dr', 'a5000'].filter(id => id !== connectionId))}>leave</button>
       <button type='button' onClick={() => onDissociated?.('gone', [connectionId])}>another leaves</button>
@@ -162,6 +162,14 @@ describe('?sub=', () => {
     cleanup()
     open('sub=drifts')
     expect(await screen.findByText('dashboard tab')).toBeInTheDocument()
+  })
+
+  it('opens the Policy sub-tab on the section of ?section=, and ignores it on another sub-tab', async () => {
+    open('tab=microseg&sub=policy&section=groups')
+    expect((await screen.findByTestId('microseg')).dataset.section).toBe('groups')
+    cleanup()
+    open('tab=microseg&sub=drifts&section=groups')
+    expect((await screen.findByTestId('microseg')).dataset.section).toBe('')
   })
 })
 

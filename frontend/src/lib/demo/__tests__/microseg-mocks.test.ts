@@ -70,11 +70,12 @@ describe('demo micro-segmentation', () => {
     const ids = new Set(policy.zones.map((z: any) => z.id))
 
     for (const f of policy.flows) {
-      expect(f.src_zone_id === '' ? f.src_cidr !== '' : ids.has(f.src_zone_id), f.id).toBe(true)
+      expect(f.src_zone_id === '' ? f.src_cidr !== '' || f.src_selection_id !== '' : ids.has(f.src_zone_id), f.id).toBe(true)
       expect(ids.has(f.dst_zone_id), f.id).toBe(true)
     }
 
     expect(policy.pending_changes).toBe(false)
+    expect(policy.legacy_connection_id).toBe(policy.policy.connection_id)
     expect(policy.pending_members).toEqual([])
     expect(policy.last_revision.version).toBe(policy.version)
     expect(policy.last_revision).not.toHaveProperty('snapshot')
@@ -392,5 +393,44 @@ describe('demo micro-segmentation, outbound', () => {
     expect(c.guests.find((g: any) => g.vmid === '153')).toMatchObject({ optionsEnabled: true, nicFirewall: false, enabled: false })
     // Same guests as the inventory the map reads.
     expect(c.guests.every((g: any) => vms.some((v: any) => String(v.vmid) === g.vmid))).toBe(true)
+  })
+
+  it('serves the assignment rules, the windows group and a membership that agrees with the zones', async () => {
+    const policy = await demoGet(`${BASE}/policy`)
+    const membership = await demoGet(`${BASE}/membership`)
+    const zoneIds = new Set(policy.zones.map((z: any) => z.id))
+
+    expect(policy.assignments).toHaveLength(2)
+    for (const a of policy.assignments) expect(zoneIds.has(a.zone_id)).toBe(true)
+    expect(policy.selections.map((s: any) => s.name)).toEqual(['windows'])
+    const windows = policy.selections[0]
+    const flow = policy.flows.find((f: any) => f.src_selection_id === windows.id)
+
+    expect(flow).toMatchObject({ proto: 'tcp', dport: '8530', src_zone_id: '' })
+    expect(zoneIds.has(flow.dst_zone_id)).toBe(true)
+    expect(policy.flows.every((f: any) => typeof f.src_selection_id === 'string' && typeof f.dst_selection_id === 'string')).toBe(true)
+
+    expect(membership.computed).toBe(true)
+    expect(membership.guests.length).toBeGreaterThan(0)
+    for (const g of membership.guests) {
+      if (g.state === 'placed') expect(zoneIds.has(g.zone_id)).toBe(true)
+      else expect(g.zone_id).toBe('')
+    }
+    expect(membership.guests.some((g: any) => g.origin !== 'tag' && g.origin !== '' && g.state === 'placed')).toBe(true)
+    expect(membership.guests.some((g: any) => g.selections.includes(windows.id))).toBe(true)
+  })
+
+  it('previews a rule as computed, and refuses every write with 403', async () => {
+    const preview = await demo(`${BASE}/membership/preview`, 'POST')
+
+    expect(preview.status).toBe(200)
+    expect(preview.body.computed).toBe(true)
+    expect(preview.body.matches.length).toBeGreaterThan(0)
+    expect(Array.isArray(preview.body.moves)).toBe(true)
+    expect(Array.isArray(preview.body.deferred)).toBe(true)
+    expect(preview.body.self_unknown).toBe(false)
+    for (const [method, path] of [['POST', 'assignments'], ['PUT', 'assignments/a1'], ['DELETE', 'assignments/a1'], ['POST', 'assignments/a1/move'], ['POST', 'selections'], ['PUT', 'selections/s1'], ['DELETE', 'selections/s1']]) {
+      expect((await demo(`${BASE}/${path}`, method)).status, `${method} ${path}`).toBe(403)
+    }
   })
 })

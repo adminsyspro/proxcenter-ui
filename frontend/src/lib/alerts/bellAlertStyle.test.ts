@@ -20,6 +20,14 @@ describe('getAlertIcon', () => {
     expect(getAlertIcon({ severity: 'warn', message: 'Node pve1: Storage warning' })).toEqual({ icon: 'ri-hard-drive-2-line', color: 'warning' })
   })
 
+  it('shows the micro-segmentation alerts as a shield, coloured by severity', () => {
+    for (const type of ['microseg_zone_entered', 'microseg_zone_left', 'microseg_group_joined', 'microseg_drift', 'microseg_unprotected']) {
+      expect(getAlertIcon({ type, severity: 'warn', message: 'web-01 (qemu/101) left the micro-segmentation zone web: now in no zone.' }))
+        .toEqual({ icon: 'ri-shield-keyhole-line', color: 'warning' })
+    }
+    expect(getAlertIcon({ type: 'microseg_zone_left', severity: 'info', message: 'x' })).toEqual({ icon: 'ri-shield-keyhole-line', color: 'info' })
+  })
+
   it('falls back on the severity', () => {
     expect(getAlertIcon({ severity: 'crit' })).toEqual({ icon: 'ri-error-warning-line', color: 'error' })
     expect(getAlertIcon({ severity: 'warn', message: 'x' })).toEqual({ icon: 'ri-alarm-warning-line', color: 'warning' })

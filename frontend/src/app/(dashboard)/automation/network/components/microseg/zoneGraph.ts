@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 
 import { MarkerType, type Edge, type Node } from '@xyflow/react'
 
+import { isZoneFlow, splitGroupFlows } from '@/lib/microseg/flowSide'
 import type { GuestRefLite, MicrosegException, MicrosegFlow, MicrosegSuggestion, MicrosegZone, ZoneState } from '@/lib/microseg/types'
 import type { VolumeFigure, VolumeRule } from '@/lib/microseg/volume'
 import { serviceLabelIn, serviceName, sharedServiceNames } from '@/lib/network/serviceNames'
@@ -222,12 +223,24 @@ export type MapInput = {
    * node view groups the nodes per cluster, in this order. Absent on a policy of one cluster.
    */
   clusters?: readonly MapCluster[] | null
+  /** Flows with a group at one end already taken out of `flows` (by the map filter): the graph adds its own to them. */
+  hiddenGroupFlows?: number
+}
+
+/**
+ * The flows the zone views draw, and how many flows with a group at one end are left out (those no view draws and those
+ * a filter already took out): a group is no zone and no address, so such a flow has no circle to start from.
+ */
+export function zoneFlowsOf(input: Pick<MapInput, 'flows' | 'hiddenGroupFlows'>): { flows: MicrosegFlow[]; hiddenGroupFlows: number } {
+  const split = splitGroupFlows(input.flows)
+  return { flows: split.flows, hiddenGroupFlows: split.hiddenGroupFlows + (input.hiddenGroupFlows ?? 0) }
 }
 
 /** The map draws a shared policy (see MapInput.clusters). */
 export const isSharedMap = (input: Pick<MapInput, 'clusters'>) => !!input.clusters
 
-export type ZoneGraph = { nodes: Node[]; edges: Edge[] }
+/** `hiddenGroupFlows`: the flows with a group at one end this view does not draw (the legend says how many). */
+export type ZoneGraph = { nodes: Node[]; edges: Edge[]; hiddenGroupFlows?: number }
 
 const KIND_RANK: Record<MapEdgeKind, number> = { allowed: 0, exception: 1, outside: 2, unprotected: 3, blocked: 4 }
 
@@ -404,6 +417,7 @@ function allowedEnd(cidr: string, zoneId: string, box: string, known: ReadonlyMa
 export function addAllowedPairs(pairs: Map<string, Pair>, flows: MicrosegFlow[], known: ReadonlyMap<string, MicrosegZone>, address?: (cidr: string) => string | undefined) {
   for (const f of flows) {
     if (f.src_cidr && f.dst_cidr) continue
+    if (!isZoneFlow(f)) continue
     const source = (f.src_cidr && address?.(f.src_cidr)) || allowedEnd(f.src_cidr, f.src_zone_id, EXTERNAL_ID, known)
     const target = (f.dst_cidr && address?.(f.dst_cidr)) || allowedEnd(f.dst_cidr, f.dst_zone_id, OUTSIDE_ID, known)
     if (!source || !target) continue
@@ -717,7 +731,9 @@ function toEdge(p: Pair, place: PlacedEdge, endShapes: Map<string, EdgeEnds>, un
  * to guest, resolved from their addresses (the circle when the address is no drawn guest's). Circles on a grid:
  * longest-path layer as the column, barycenter order as the row. Pure and deterministic.
  */
-export function buildZoneGraph({ zones, flows, suggestions, members = null, unzoned = null, unapplied = null, exceptions = null, clusters = null, gauges = false }: MapInput): ZoneGraph {
+export function buildZoneGraph(input: MapInput): ZoneGraph {
+  const { zones, suggestions, members = null, unzoned = null, unapplied = null, exceptions = null, clusters = null, gauges = false } = input
+  const { flows, hiddenGroupFlows } = zoneFlowsOf(input)
   const { sorted, known, columns } = zoneColumns(zones, flows)
   const { groups, books } = buildGroups(sorted, members, unzoned)
 
@@ -731,7 +747,7 @@ export function buildZoneGraph({ zones, flows, suggestions, members = null, unzo
   // Grid: longest-path layer as the column, barycenter order as the row; the columns of a map too tall to read are folded.
   const grid = foldColumns(buildGrid(columns, groups, ordered.some(p => p.source === EXTERNAL_ID), ordered.some(p => p.target === OUTSIDE_ID)), COL_GAP, ROW_GAP)
   const { nodes, obstacles, endShapes } = buildNodes(grid, cellCenters(grid), groups, outsideEgressOf(flows, known))
-  return { nodes, edges: placePairs(ordered, endShapes, obstacles, unapplied, gauges) }
+  return { nodes, edges: placePairs(ordered, endShapes, obstacles, unapplied, gauges), hiddenGroupFlows }
 }
 
 /**

@@ -1,16 +1,17 @@
 'use client'
 
+import { createContext, useContext } from 'react'
 import { Box, Button, Chip, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
 import { StatusIcon } from '@/app/(dashboard)/infrastructure/inventory/components/TreeIcons'
 import type { DiffKind } from '@/lib/microseg/pendingChanges'
-import type { GuestRef, MicrosegFlow, MicrosegZone, ZoneState } from '@/lib/microseg/types'
+import type { GuestRef, MicrosegAssignment, MicrosegFlow, MicrosegZone, ZoneState } from '@/lib/microseg/types'
 
 import DiffChip from './DiffChip'
 import FlowSummary from './FlowSummary'
 import PolicyPager, { usePaged } from './PolicyPager'
-import { flowsOfZone, memberId, type ZoneMember } from './zoneModel'
+import { flowsOfZone, memberId, placedByRule, type ZoneMember } from './zoneModel'
 import { WriteTip, useMicrosegClusterWrite, useMicrosegWrite } from './microsegAccess'
 import { STATE_VISUAL } from './ZoneStateChip'
 import TruncatedText from './TruncatedText'
@@ -33,7 +34,8 @@ export type ZoneRowProps = {
   onSetEgress?: (zone: MicrosegZone, action: 'block' | 'reopen') => void
   onAssign: (zone: MicrosegZone) => void
   /** Takes a member out of its zone, through its own cluster (`connectionId`). */
-  onRemoveMember: (ref: GuestRef, connectionId: string) => void
+  /** `exclude`: the member was placed by a rule, it is excluded from the rules instead of losing a tag. */
+  onRemoveMember: (ref: GuestRef, connectionId: string, exclude?: boolean) => void
   /** A member removal is in flight: the remove buttons wait. */
   removeBusy?: boolean
   /** How the zone differs from the applied revision, and each flow; null while the revision is read. */
@@ -81,6 +83,13 @@ export function MemberChangeChip({ member }: { member: ZoneMember }) {
       </Tooltip>
     )
   }
+  if (member.change?.kind === 'exclusion') {
+    return (
+      <Tooltip title={t('memberExcludedHint')}>
+        <Chip size='small' color='warning' variant='outlined' label={t('memberExcluded')} sx={{ flexShrink: 0 }} />
+      </Tooltip>
+    )
+  }
   if (member.change?.kind === 'move') {
     return (
       <Tooltip title={t('memberMoveHint', { zone: member.change.zoneName })}>
@@ -89,6 +98,28 @@ export function MemberChangeChip({ member }: { member: ZoneMember }) {
     )
   }
   return null
+}
+
+/** The mark of a member an assignment rule placed in its zone (a tagged one carries none). */
+/** The number (1 first) of each assignment rule of the draft, by id, in the order the rules are tried. */
+export function rulePositions(assignments: readonly Pick<MicrosegAssignment, 'id' | 'position'>[]): ReadonlyMap<string, number> {
+  return new Map([...assignments].sort((a, b) => a.position - b.position).map((a, i) => [a.id, i + 1]))
+}
+
+/** The rule numbers the origin of a member says (`rulePositions` of the draft): none until a screen provides them. */
+export const RulePositionsContext = createContext<ReadonlyMap<string, number>>(new Map())
+
+/** "By rule 2": the member was placed by an assignment rule, its number in the draft (just "By rule" for a rule it no longer has). */
+export function MemberOriginChip({ member, positions }: { member: ZoneMember; positions?: ReadonlyMap<string, number> }) {
+  const t = useTranslations('microsegPilot.policy.zone')
+  const provided = useContext(RulePositionsContext)
+  if (!placedByRule(member)) return null
+  const position = (positions ?? provided).get(member.origin ?? '')
+  return (
+    <Tooltip title={t('memberByRuleHint')}>
+      <Chip size='small' variant='outlined' label={position ? t('memberByRuleN', { position }) : t('memberByRule')} data-testid='member-by-rule' sx={{ flexShrink: 0 }} />
+    </Tooltip>
+  )
 }
 
 /** The three states of a zone, the current one disabled. */
@@ -106,13 +137,14 @@ export function ZoneStateMenu({ zone, anchor, onClose, onPick }: { zone: Microse
   )
 }
 
-function MemberLine({ member, busy, onRemove }: { member: ZoneMember; busy: boolean; onRemove: () => void }) {
+function MemberLine({ member, busy, onRemove }: { member: ZoneMember; busy: boolean; onRemove: (exclude: boolean) => void }) {
   const t = useTranslations('microsegPilot.policy.zone')
   // A member is written through its own cluster: the right on that cluster is enough.
   const canWrite = useMicrosegClusterWrite().canWriteOn(member.connectionId)
   const { guest, ref } = member
   const name = guest?.name ?? `${ref.type}/${ref.vmid}`
   const where = `${ref.vmid} · ${ref.node}`
+  const byRule = placedByRule(member)
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, minHeight: 28 }}>
       {guest
@@ -121,10 +153,11 @@ function MemberLine({ member, busy, onRemove }: { member: ZoneMember; busy: bool
       <TruncatedText text={name} sx={{ flex: '0 1 auto' }} />
       <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{where}</Typography>
       {member.pending && <Chip size='small' color='warning' variant='outlined' label={t('memberPending')} sx={{ flexShrink: 0 }} />}
+      <MemberOriginChip member={member} />
       <MemberChangeChip member={member} />
-      <WriteTip allowed={canWrite} title={t('removeMember')}>
-        <IconButton size='small' aria-label={t('removeMember')} disabled={!canWrite || busy || member.change?.kind === 'removal'} onClick={onRemove} sx={{ flexShrink: 0 }}>
-          <i className='ri-close-line' />
+      <WriteTip allowed={canWrite} title={byRule ? t('excludeMember') : t('removeMember')}>
+        <IconButton size='small' aria-label={byRule ? t('excludeMember') : t('removeMember')} disabled={!canWrite || busy || member.change?.kind === 'removal' || member.change?.kind === 'exclusion'} onClick={() => onRemove(byRule)} sx={{ flexShrink: 0 }}>
+          <i className={byRule ? 'ri-forbid-2-line' : 'ri-close-line'} />
         </IconButton>
       </WriteTip>
     </Box>
@@ -178,7 +211,7 @@ export function ZoneDetails({ zone, members, membersKnown, flows, zonesById, onA
         </Box>
         {membersKnown && members.length === 0 && <Typography variant='body2' color='text.disabled'>{t('noMembers')}</Typography>}
         {!membersKnown && <Typography variant='body2' color='text.disabled'>{t('membersUnknown')}</Typography>}
-        {paged.rows.map(m => <MemberLine key={memberId(m)} member={m} busy={!!removeBusy} onRemove={() => onRemoveMember(m.ref, m.connectionId)} />)}
+        {paged.rows.map(m => <MemberLine key={memberId(m)} member={m} busy={!!removeBusy} onRemove={exclude => onRemoveMember(m.ref, m.connectionId, exclude)} />)}
         <PolicyPager count={paged.count} page={paged.page} size={paged.size} onPage={paged.setPage} />
       </Box>
       <Box component='section' sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }} aria-label={t('flowsTitle')}>

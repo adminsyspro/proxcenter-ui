@@ -10,6 +10,7 @@ import type {
   K8sTopologyResource,
   K8sTopologyEdge,
 } from '../topologyTypes'
+import { linkPodSpecRefs, type RefWorkload } from './topologyRefs'
 
 // ---------------------------------------------------------------------------
 // Input type
@@ -28,6 +29,10 @@ export interface WorkloadInput {
   cronjobs: Record<string, unknown>[]
   replicasets: Record<string, unknown>[]
   configmaps: Record<string, unknown>[]
+  /** Read for the secrets, claims and autoscalers of the workloads (empty when unreadable). */
+  pvcs?: Record<string, unknown>[]
+  pvs?: Record<string, unknown>[]
+  hpas?: Record<string, unknown>[]
   /** Per-kind capped flags passed by the orchestrator. Key = lowercase kind name. */
   cappedKinds: Record<string, boolean>
 }
@@ -171,7 +176,7 @@ function resolveOwner(
     const rsRef = controllerRef(rsRefs)
     if (rsRef) {
       const deployNode = workloadByUid.get(rsRef.uid as string)
-      if (deployNode && deployNode.kind === 'deployment') {
+      if (deployNode?.kind === 'deployment') {
         return deployNode
       }
     }
@@ -200,7 +205,7 @@ function collectSyntheticRs(
     const ref = controllerRef(refs)
     if (ref) {
       const owner = workloadByUid.get(ref.uid as string)
-      if (owner && owner.kind === 'deployment') continue
+      if (owner?.kind === 'deployment') continue
     }
     // No Deployment owner: this RS is potentially synthetic
     synthetic.add(uid)
@@ -278,6 +283,31 @@ function groupOf(obj: Record<string, unknown>, mode: 'single' | 'all'): GroupRef
 // ConfigMap refs extraction from a pod template spec
 // ---------------------------------------------------------------------------
 
+/** The ConfigMaps a container names in envFrom[].configMapRef and env[].valueFrom.configMapKeyRef. */
+function scanContainerConfigMaps(c: Record<string, unknown>, found: Set<string>): void {
+  const envFrom = (c.envFrom as Array<Record<string, unknown>>) ?? []
+  for (const ef of envFrom) {
+    const ref = (ef.configMapRef as Record<string, unknown>)
+    if (ref?.name) found.add(ref.name as string)
+  }
+  const env = (c.env as Array<Record<string, unknown>>) ?? []
+  for (const e of env) {
+    const ckr = (e.valueFrom as Record<string, unknown> | undefined)?.configMapKeyRef as Record<string, unknown> | undefined
+    if (ckr?.name) found.add(ckr.name as string)
+  }
+}
+
+/** The ConfigMaps a volume names: configMap and projected.sources[].configMap. */
+function scanVolumeConfigMaps(vol: Record<string, unknown>, found: Set<string>): void {
+  const cm = vol.configMap as Record<string, unknown> | undefined
+  if (cm?.name) found.add(cm.name as string)
+  const sources = ((vol.projected as Record<string, unknown> | undefined)?.sources as Array<Record<string, unknown>>) ?? []
+  for (const src of sources) {
+    const srcCm = src.configMap as Record<string, unknown> | undefined
+    if (srcCm?.name) found.add(srcCm.name as string)
+  }
+}
+
 function collectConfigMapNamesFromPodSpec(
   podSpec: Record<string, unknown>,
   ns: string,
@@ -285,46 +315,14 @@ function collectConfigMapNamesFromPodSpec(
 ): Set<string> {
   const found = new Set<string>()
 
-  function scanContainer(c: Record<string, unknown>) {
-    // envFrom[].configMapRef
-    const envFrom = (c.envFrom as Array<Record<string, unknown>>) ?? []
-    for (const ef of envFrom) {
-      const ref = (ef.configMapRef as Record<string, unknown>)
-      if (ref?.name) found.add(ref.name as string)
-    }
-    // env[].valueFrom.configMapKeyRef
-    const env = (c.env as Array<Record<string, unknown>>) ?? []
-    for (const e of env) {
-      const valueFrom = (e.valueFrom as Record<string, unknown>)
-      if (valueFrom) {
-        const ckr = (valueFrom.configMapKeyRef as Record<string, unknown>)
-        if (ckr?.name) found.add(ckr.name as string)
-      }
-    }
-  }
-
   const containers = (podSpec.containers as Array<Record<string, unknown>>) ?? []
   const initContainers = (podSpec.initContainers as Array<Record<string, unknown>>) ?? []
   const ephemeralContainers = (podSpec.ephemeralContainers as Array<Record<string, unknown>>) ?? []
   for (const c of [...containers, ...initContainers, ...ephemeralContainers]) {
-    scanContainer(c)
+    scanContainerConfigMaps(c, found)
   }
 
-  // volumes: configMap + projected.sources[].configMap
-  const volumes = (podSpec.volumes as Array<Record<string, unknown>>) ?? []
-  for (const vol of volumes) {
-    const cm = (vol.configMap as Record<string, unknown>)
-    if (cm?.name) found.add(cm.name as string)
-
-    const projected = (vol.projected as Record<string, unknown>)
-    if (projected) {
-      const sources = (projected.sources as Array<Record<string, unknown>>) ?? []
-      for (const src of sources) {
-        const srcCm = (src.configMap as Record<string, unknown>)
-        if (srcCm?.name) found.add(srcCm.name as string)
-      }
-    }
-  }
+  for (const vol of (podSpec.volumes as Array<Record<string, unknown>>) ?? []) scanVolumeConfigMaps(vol, found)
 
   // Filter to only CMs that exist in the same namespace
   const result = new Set<string>()
@@ -871,8 +869,7 @@ export function resolveWorkloadGraph(input: WorkloadInput): WorkloadGraph {
     })
 
     for (const svcName of routedSvcNames) {
-      const targetSvc = services.find(s => nsOf(s) === ns && nameOf(s) === svcName)
-      if (!targetSvc) continue
+      if (!services.some(s => nsOf(s) === ns && nameOf(s) === svcName)) continue
       const targetId = makeId(ns, 'svc', svcName)
       const targetSvcGroupKey = svcGroupKeys.get(`${ns}/${svcName}`) ?? 'ungrouped'
       const crossGroup = ingGroupKey !== targetSvcGroupKey
@@ -902,6 +899,8 @@ export function resolveWorkloadGraph(input: WorkloadInput): WorkloadGraph {
   }
 
   const emittedCmUids = new Set<string>()
+  // Workloads with a pod template, for their secrets, claims and autoscaler (4.3).
+  const refWorkloads: RefWorkload[] = []
   // workload id -> set of cm names it references
   const workloadCmEdges = new Map<string, Set<string>>()
 
@@ -911,6 +910,7 @@ export function resolveWorkloadGraph(input: WorkloadInput): WorkloadGraph {
 
     const podTemplateSpec = getPodTemplateSpec(wNode)
     if (!podTemplateSpec) continue
+    refWorkloads.push({ id: makeId(wNode.namespace, wNode.kind, wNode.name), kind: wNode.kind, name: wNode.name, namespace: wNode.namespace, podSpec: podTemplateSpec })
 
     const cmNames = collectConfigMapNamesFromPodSpec(podTemplateSpec, wNode.namespace, configmapByNsName)
     if (cmNames.size === 0) continue
@@ -1001,6 +1001,20 @@ export function resolveWorkloadGraph(input: WorkloadInput): WorkloadGraph {
       edges.push({ source: cmId, target: wId, rel: 'configures', ...(crossGroup ? { crossGroup: true } : {}) })
     }
   }
+
+  // -------------------------------------------------------------------------
+  // 4.3 Secrets (by name), claims down to their volumes, autoscalers
+  // -------------------------------------------------------------------------
+
+  linkPodSpecRefs({
+    workloads: refWorkloads,
+    pods,
+    pvcs: input.pvcs ?? [],
+    pvs: input.pvs ?? [],
+    hpas: input.hpas ?? [],
+    resources,
+    edges,
+  })
 
   // -------------------------------------------------------------------------
   // 4.4 Build groups + detect shared bucket

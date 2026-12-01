@@ -17052,7 +17052,6 @@
     "topology": {
       "title": "Topología",
       "toolbar": {
-        "namespace": "Espacio de nombres",
         "noResults": "Ningún recurso coincide con los filtros seleccionados"
       },
       "bridge": {
@@ -17078,26 +17077,63 @@
         "shared": "compartido"
       },
       "card": {
-        "ready": "listo"
+        "ready": "listo",
+        "proxmoxStorage": "Almacenamiento Proxmox"
       },
       "kindPodGroup": "Grupo de pods",
       "kindReplicaset": "ReplicaSet",
       "apps": {
-        "title": "Aplicaciones",
-        "empty": "Ninguna aplicación",
-        "pods": "{healthy}/{total} pods",
         "external": "Fuera de Proxmox",
-        "backToApps": "Volver a las aplicaciones",
-        "tab": "Aplicaciones",
-        "health": {
-          "healthy": "Correcto",
-          "degraded": "Degradado",
-          "error": "Error"
+        "kind": {
+          "deployment": "{count, plural, one {# Deployment} other {# Deployments}}",
+          "statefulset": "{count, plural, one {# StatefulSet} other {# StatefulSets}}",
+          "daemonset": "{count, plural, one {# DaemonSet} other {# DaemonSets}}",
+          "job": "{count, plural, one {# Job} other {# Jobs}}",
+          "cronjob": "{count, plural, one {# CronJob} other {# CronJobs}}",
+          "replicaset": "{count, plural, one {# ReplicaSet} other {# ReplicaSets}}",
+          "service": "{count, plural, one {# Service} other {# Services}}",
+          "configmap": "{count, plural, one {# ConfigMap} other {# ConfigMaps}}",
+          "secret": "{count, plural, one {# Secret} other {# Secrets}}",
+          "podGroup": "{count, plural, one {# grupo de pods} other {# grupos de pods}}",
+          "pod": "{count, plural, one {# pod} other {# pods}}",
+          "ingress": "{count, plural, one {# Ingress} other {# Ingress}}",
+          "pvc": "{count, plural, one {# PVC} other {# PVC}}",
+          "pv": "{count, plural, one {# PV} other {# PV}}",
+          "hpa": "{count, plural, one {# autoescalador} other {# autoescaladores}}"
         }
       },
       "nodes": {
         "title": "Nodos",
         "tab": "Nodos"
+      },
+      "kindSecret": "Secrets",
+      "kindHpa": "Autoescaladores",
+      "badge": {
+        "secret": "Secret",
+        "pvc": "PVC",
+        "pv": "PV",
+        "hpa": "Autoescalador"
+      },
+      "tabCluster": "Clúster",
+      "view": {
+        "label": "Vista",
+        "resources": "Recursos",
+        "flow": "Flujo de red"
+      },
+      "groupBy": {
+        "label": "Agrupar por",
+        "namespace": "Namespace",
+        "app": "Aplicación",
+        "none": "Ninguno"
+      },
+      "search": "Buscar en la topología",
+      "kinds": "Tipos",
+      "foldAll": "Plegar todo",
+      "unfoldAll": "Desplegar todo",
+      "clusterWide": "Todo el clúster",
+      "allResources": "Todos los recursos",
+      "frame": {
+        "unhealthy": "{count} con problemas"
       }
     },
     "node": {

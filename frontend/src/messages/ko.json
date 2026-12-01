@@ -17052,7 +17052,6 @@
     "topology": {
       "title": "토폴로지",
       "toolbar": {
-        "namespace": "네임스페이스",
         "noResults": "선택한 필터와 일치하는 리소스가 없습니다"
       },
       "bridge": {
@@ -17078,26 +17077,63 @@
         "shared": "공유"
       },
       "card": {
-        "ready": "준비"
+        "ready": "준비",
+        "proxmoxStorage": "Proxmox 스토리지"
       },
       "kindPodGroup": "파드 그룹",
       "kindReplicaset": "레플리카셋",
       "apps": {
-        "title": "애플리케이션",
-        "empty": "애플리케이션 없음",
-        "pods": "파드 {healthy}/{total}",
         "external": "Proxmox 외부",
-        "backToApps": "애플리케이션으로 돌아가기",
-        "tab": "애플리케이션",
-        "health": {
-          "healthy": "정상",
-          "degraded": "성능 저하",
-          "error": "오류"
+        "kind": {
+          "deployment": "Deployment {count}개",
+          "statefulset": "StatefulSet {count}개",
+          "daemonset": "DaemonSet {count}개",
+          "job": "Job {count}개",
+          "cronjob": "CronJob {count}개",
+          "replicaset": "ReplicaSet {count}개",
+          "service": "Service {count}개",
+          "configmap": "ConfigMap {count}개",
+          "secret": "Secret {count}개",
+          "podGroup": "파드 그룹 {count}개",
+          "pod": "파드 {count}개",
+          "ingress": "Ingress {count}개",
+          "pvc": "PVC {count}개",
+          "pv": "PV {count}개",
+          "hpa": "오토스케일러 {count}개"
         }
       },
       "nodes": {
         "title": "노드",
         "tab": "노드"
+      },
+      "kindSecret": "시크릿",
+      "kindHpa": "오토스케일러",
+      "badge": {
+        "secret": "Secret",
+        "pvc": "PVC",
+        "pv": "PV",
+        "hpa": "Autoscaler"
+      },
+      "tabCluster": "클러스터",
+      "view": {
+        "label": "표시",
+        "resources": "리소스",
+        "flow": "네트워크 흐름"
+      },
+      "groupBy": {
+        "label": "그룹 기준",
+        "namespace": "네임스페이스",
+        "app": "애플리케이션",
+        "none": "없음"
+      },
+      "search": "토폴로지 검색",
+      "kinds": "유형",
+      "foldAll": "모두 접기",
+      "unfoldAll": "모두 펼치기",
+      "clusterWide": "클러스터 전체",
+      "allResources": "모든 리소스",
+      "frame": {
+        "unhealthy": "문제 {count}개"
       }
     },
     "node": {

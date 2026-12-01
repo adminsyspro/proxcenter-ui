@@ -1050,3 +1050,23 @@ describe('4.6 completeness', () => {
     expect(svcRes?.incomplete).toBe(true)
   })
 })
+
+describe('4.3 secrets, claims and autoscalers', () => {
+  it('links the secrets, the claims and the autoscaler of a workload in its app', () => {
+    const d = deployment({ spec: { selector: { matchLabels: { app: 'web' } }, template: { spec: {
+      containers: [{ name: 'app', envFrom: [{ secretRef: { name: 'web-env' } }] }],
+      volumes: [{ name: 'data', persistentVolumeClaim: { claimName: 'web-data' } }],
+    } } } })
+    const graph = resolveWorkloadGraph(baseInput({
+      deployments: [d],
+      pvcs: [{ metadata: { uid: 'c1', namespace: 'default', name: 'web-data' }, spec: { storageClassName: 'local-path' }, status: { phase: 'Pending' } }],
+      hpas: [{ metadata: { uid: 'h1', namespace: 'default', name: 'web' }, spec: { scaleTargetRef: { kind: 'Deployment', name: 'web' }, minReplicas: 1, maxReplicas: 4 }, status: { currentReplicas: 1 } }],
+    }))
+    const kinds = graph.resources.map(r => r.kind).sort()
+    expect(kinds).toEqual(['deployment', 'hpa', 'pvc', 'secret'])
+    const web = graph.groups.find(g => g.key === graph.resources.find(r => r.kind === 'deployment')!.groupKey)!
+    expect(web.count).toBe(4)
+    expect(graph.edges.map(e => e.rel).sort()).toEqual(['configures', 'mounts', 'scales'])
+  })
+})
+

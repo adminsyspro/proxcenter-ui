@@ -23,8 +23,18 @@ export type K8sResourceKind =
   | 'configmap'
   | 'podGroup'
   | 'pod'
+  | 'secret'
+  | 'pvc'
+  | 'pv'
+  | 'hpa'
 
-export type K8sEdgeRel = 'owns' | 'selects' | 'routes' | 'configures'
+export type K8sEdgeRel = 'owns' | 'selects' | 'routes' | 'configures' | 'mounts' | 'claims' | 'scales'
+
+/** Where a persistent volume lives; `proxmox` when the Proxmox CSI driver names the storage. */
+export interface K8sVolumeStorage {
+  driver: string
+  proxmox?: { region: string; node: string; storage: string; connectionId?: string }
+}
 
 export interface K8sTopologyGroup {
   key: string
@@ -53,6 +63,8 @@ export interface K8sTopologyResource {
   failed?: number
   active?: number
   nodePlacement?: string[]
+  /** Persistent volumes only. */
+  storage?: K8sVolumeStorage
 }
 
 export interface K8sTopologyEdge {
@@ -101,7 +113,8 @@ export interface K8sTopologyData {
   }
   meta: {
     truncated: boolean
-    perKind: Record<string, { listed: number; capped: boolean }>
+    /** unreadable: the list was refused (RBAC), the graph goes on without that kind. */
+    perKind: Record<string, { listed: number; capped: boolean; unreadable?: boolean }>
     correlation: {
       bridgeStatus: BridgeStatus
       attempted: number

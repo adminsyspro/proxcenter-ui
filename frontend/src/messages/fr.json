@@ -17066,7 +17066,6 @@
     "topology": {
       "title": "Topologie",
       "toolbar": {
-        "namespace": "Namespace",
         "noResults": "Aucune ressource ne correspond aux filtres sélectionnés"
       },
       "bridge": {
@@ -17092,26 +17091,63 @@
         "shared": "partagé"
       },
       "card": {
-        "ready": "prêt"
+        "ready": "prêt",
+        "proxmoxStorage": "Stockage Proxmox"
       },
       "kindPodGroup": "Groupe de pods",
       "kindReplicaset": "ReplicaSet",
       "apps": {
-        "title": "Applications",
-        "empty": "Aucune application",
-        "pods": "{healthy}/{total} pods",
         "external": "Externe à Proxmox",
-        "backToApps": "Retour aux apps",
-        "tab": "Apps",
-        "health": {
-          "healthy": "Sain",
-          "degraded": "Dégradé",
-          "error": "Erreur"
+        "kind": {
+          "deployment": "{count, plural, one {# Deployment} other {# Deployments}}",
+          "statefulset": "{count, plural, one {# StatefulSet} other {# StatefulSets}}",
+          "daemonset": "{count, plural, one {# DaemonSet} other {# DaemonSets}}",
+          "job": "{count, plural, one {# Job} other {# Jobs}}",
+          "cronjob": "{count, plural, one {# CronJob} other {# CronJobs}}",
+          "replicaset": "{count, plural, one {# ReplicaSet} other {# ReplicaSets}}",
+          "service": "{count, plural, one {# Service} other {# Services}}",
+          "configmap": "{count, plural, one {# ConfigMap} other {# ConfigMaps}}",
+          "secret": "{count, plural, one {# Secret} other {# Secrets}}",
+          "podGroup": "{count, plural, one {# groupe de pods} other {# groupes de pods}}",
+          "pod": "{count, plural, one {# pod} other {# pods}}",
+          "ingress": "{count, plural, one {# Ingress} other {# Ingress}}",
+          "pvc": "{count, plural, one {# PVC} other {# PVC}}",
+          "pv": "{count, plural, one {# PV} other {# PV}}",
+          "hpa": "{count, plural, one {# autoscaler} other {# autoscalers}}"
         }
       },
       "nodes": {
         "title": "Nœuds",
         "tab": "Nœuds"
+      },
+      "kindSecret": "Secrets",
+      "kindHpa": "Autoscalers",
+      "badge": {
+        "secret": "Secret",
+        "pvc": "PVC",
+        "pv": "PV",
+        "hpa": "Autoscaler"
+      },
+      "tabCluster": "Cluster",
+      "view": {
+        "label": "Affichage",
+        "resources": "Ressources",
+        "flow": "Flux réseau"
+      },
+      "groupBy": {
+        "label": "Regrouper par",
+        "namespace": "Namespace",
+        "app": "Application",
+        "none": "Aucun"
+      },
+      "search": "Rechercher dans la topologie",
+      "kinds": "Types",
+      "foldAll": "Tout replier",
+      "unfoldAll": "Tout déplier",
+      "clusterWide": "Niveau cluster",
+      "allResources": "Toutes les ressources",
+      "frame": {
+        "unhealthy": "{count} en anomalie"
       }
     },
     "node": {

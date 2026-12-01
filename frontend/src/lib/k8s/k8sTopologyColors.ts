@@ -12,6 +12,10 @@ export function kindColor(kind: string): string {
     case 'service': return '#00838f'
     case 'ingress': return '#6d4c41'
     case 'configmap': return '#546e7a'
+    case 'secret': return '#8d6e63'
+    case 'pvc': return '#00796b'
+    case 'pv': return '#00695c'
+    case 'hpa': return '#3949ab'
     default: return '#78909c'
   }
 }
@@ -30,19 +34,12 @@ export function kindIcon(kind: string): string {
     case 'service': return 'ri-router-line'
     case 'ingress': return 'ri-global-line'
     case 'configmap': return 'ri-file-list-2-line'
+    case 'secret': return 'ri-key-2-line'
+    case 'pvc': return 'ri-hard-drive-2-line'
+    case 'pv': return 'ri-database-line'
+    case 'hpa': return 'ri-expand-width-line'
     default: return 'ri-shapes-line'
   }
-}
-
-/** Deterministic accent color per app-group, for the group box header. */
-const GROUP_PALETTE = [
-  '#43a047', '#1976d2', '#8e24aa', '#00838f', '#ef6c00',
-  '#5c6bc0', '#c2185b', '#00897b', '#6d4c41', '#3949ab',
-]
-export function groupColor(key: string): string {
-  let h = 0
-  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0
-  return GROUP_PALETTE[h % GROUP_PALETTE.length]
 }
 
 /** Health color: red for unhealthy, orange for degraded, green for healthy */

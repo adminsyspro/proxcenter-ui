@@ -3,6 +3,7 @@ import {
   AppsV1Api,
   BatchV1Api,
   NetworkingV1Api,
+  AutoscalingV2Api,
 } from '@kubernetes/client-node'
 import { buildKubeClient } from './client'
 import { classifyK8sError } from './errors'
@@ -47,6 +48,95 @@ async function listBounded(listFn: () => Promise<{ items: any[]; metadata?: any 
   const items: Record<string, unknown>[] = result.items ?? []
   const capped = !!result.metadata?._continue
   return { items, capped }
+}
+
+/** A list the graph can go without: refused (RBAC) or failed, it is empty and marked unreadable. */
+async function listOptional(listFn: () => Promise<{ items: any[]; metadata?: any }>): Promise<ListResult & { unreadable: boolean }> {
+  try {
+    return { ...(await listBounded(listFn)), unreadable: false }
+  } catch {
+    return { items: [], capped: false, unreadable: true }
+  }
+}
+
+type MakeApiClient = NonNullable<ReturnType<typeof buildKubeClient>['makeApiClient']>
+
+/** Claims, volumes and autoscalers enrich the graph; one that cannot be read leaves it as it was. */
+async function readStorageAndScaling(make: MakeApiClient, ns: string | undefined) {
+  const [pvcs, pvs, hpas] = await Promise.all([
+    listOptional(() => ns
+      ? make(CoreV1Api).listNamespacedPersistentVolumeClaim({ namespace: ns, limit: LIST_CAP })
+      : make(CoreV1Api).listPersistentVolumeClaimForAllNamespaces({ limit: LIST_CAP })),
+    listOptional(() => make(CoreV1Api).listPersistentVolume({ limit: LIST_CAP })),
+    listOptional(() => ns
+      ? make(AutoscalingV2Api).listNamespacedHorizontalPodAutoscaler({ namespace: ns, limit: LIST_CAP })
+      : make(AutoscalingV2Api).listHorizontalPodAutoscalerForAllNamespaces({ limit: LIST_CAP })),
+  ])
+  return { pvcs, pvs, hpas }
+}
+
+/**
+ * The ProxCenter connection behind each Proxmox volume: the correlated host
+ * of that name when only one has it, else the connection the cluster runs on.
+ * Called only for a caller who sees the infrastructure.
+ */
+function nameVolumeConnections(resources: K8sTopologyData['resources'], hosts: K8sTopologyHost[], fallback: string | null | undefined): void {
+  const byHost = new Map<string, Set<string>>()
+  for (const h of hosts) {
+    if (h.connectionId) byHost.set(h.hostName, (byHost.get(h.hostName) ?? new Set()).add(h.connectionId))
+  }
+  for (const r of resources) {
+    const px = r.storage?.proxmox
+    if (!px) continue
+    const found = byHost.get(px.node)
+    const conn = found?.size === 1 ? [...found][0] : fallback
+    if (conn) px.connectionId = conn
+  }
+}
+
+/** What correlation needs of each Kubernetes node. */
+function nodeIdentitiesOf(items: Record<string, unknown>[]): K8sNodeIdentity[] {
+  return items.map((n: any) => {
+    const st = n.status ?? {}
+    const addresses: any[] = st.addresses ?? []
+    return {
+      name: n.metadata?.name ?? '',
+      systemUUID: st.nodeInfo?.systemUUID ?? '',
+      providerID: n.spec?.providerID ?? '',
+      internalIP: addresses.find((a: any) => a.type === 'InternalIP')?.address ?? '',
+    }
+  })
+}
+
+/** One box per (connection, host) a node matched, plus an « Unmapped » box when a node matched none. */
+function hostsOf(correlated: CorrelatedNode[]): K8sTopologyHost[] {
+  const hostMap = new Map<string, K8sTopologyHost>()
+  for (const c of correlated) {
+    if (!c.match) continue
+    const key = `${c.match.connectionId}/${c.match.host}`
+    if (!hostMap.has(key)) hostMap.set(key, { id: key, hostName: c.match.host, clusterName: c.match.clusterName, connectionId: c.match.connectionId })
+  }
+  if (correlated.some(c => !c.match)) hostMap.set('unmapped', { id: 'unmapped', hostName: 'Unmapped' })
+  return [...hostMap.values()]
+}
+
+/** How many nodes matched (by which key), stayed unmapped or were ambiguous. */
+function correlationStats(correlated: CorrelatedNode[]) {
+  let matched = 0
+  let unmapped = 0
+  let ambiguous = 0
+  const byKey: Partial<Record<K8sMatchKey, number>> = {}
+  for (const c of correlated) {
+    if (c.match) {
+      matched++
+      byKey[c.match.key] = (byKey[c.match.key] ?? 0) + 1
+    } else if (c.unmatchedReason === 'ambiguous') {
+      ambiguous++
+    } else {
+      unmapped++
+    }
+  }
+  return { matched, byKey, unmapped, ambiguous }
 }
 
 // ---------------------------------------------------------------------------
@@ -160,6 +250,8 @@ export async function getClusterTopology(
     return { ok: false, error: code }
   }
 
+  const { pvcs, pvs, hpas } = await readStorageAndScaling(make, ns)
+
   const cappedKinds: Record<string, boolean> = {
     pods: pods.capped,
     services: services.capped,
@@ -172,6 +264,9 @@ export async function getClusterTopology(
     replicasets: replicasets.capped,
     configmaps: configmaps.capped,
     nodes: nodes.capped,
+    pvcs: pvcs.capped,
+    pvs: pvs.capped,
+    hpas: hpas.capped,
   }
 
   // Step 2: resolve workload graph (pure).
@@ -188,6 +283,9 @@ export async function getClusterTopology(
     cronjobs: cronjobs.items,
     replicasets: replicasets.items,
     configmaps: configmaps.items,
+    pvcs: pvcs.items,
+    pvs: pvs.items,
+    hpas: hpas.items,
     cappedKinds,
   })
 
@@ -205,6 +303,9 @@ export async function getClusterTopology(
     replicasets: { listed: replicasets.items.length, capped: replicasets.capped },
     configmaps: { listed: configmaps.items.length, capped: configmaps.capped },
     nodes: { listed: nodes.items.length, capped: nodes.capped },
+    pvcs: { listed: pvcs.items.length, capped: pvcs.capped, ...(pvcs.unreadable ? { unreadable: true } : {}) },
+    pvs: { listed: pvs.items.length, capped: pvs.capped, ...(pvs.unreadable ? { unreadable: true } : {}) },
+    hpas: { listed: hpas.items.length, capped: hpas.capped, ...(hpas.unreadable ? { unreadable: true } : {}) },
   }
 
   // Step 3: bridge gate.
@@ -234,48 +335,14 @@ export async function getClusterTopology(
       bridgeStatus = 'scan_failed'
       correlationMeta.bridgeStatus = 'scan_failed'
     } else {
-      // Build K8sNodeIdentity[] from raw node objects.
-      const nodeIdentities: K8sNodeIdentity[] = nodes.items.map((n: any) => {
-        const st = n.status ?? {}
-        const addresses: any[] = st.addresses ?? []
-        const internalIP = addresses.find((a: any) => a.type === 'InternalIP')?.address ?? ''
-        return {
-          name: n.metadata?.name ?? '',
-          systemUUID: st.nodeInfo?.systemUUID ?? '',
-          providerID: n.spec?.providerID ?? '',
-          internalIP,
-        }
-      })
+      const nodeIdentities = nodeIdentitiesOf(nodes.items)
 
       const mapRows = await getNodeMapping(tenantId, clusterId)
       const authoritative = new Map(mapRows.map(r => [r.nodeName, { connectionId: r.connectionId, vmid: r.vmid }]))
 
       const correlated: CorrelatedNode[] = correlateNodes(nodeIdentities, vmResult.vms, authoritative)
 
-      // Build host map: one box per (connectionId, host).
-      const hostMap = new Map<string, K8sTopologyHost>()
-
-      for (const c of correlated) {
-        if (c.match) {
-          const key = `${c.match.connectionId}/${c.match.host}`
-          if (!hostMap.has(key)) {
-            hostMap.set(key, {
-              id: key,
-              hostName: c.match.host,
-              clusterName: c.match.clusterName,
-              connectionId: c.match.connectionId,
-            })
-          }
-        }
-      }
-
-      // Add unmapped pseudo-box if any node has no match.
-      const hasUnmapped = correlated.some(c => !c.match)
-      if (hasUnmapped) {
-        hostMap.set('unmapped', { id: 'unmapped', hostName: 'Unmapped' })
-      }
-
-      hosts = [...hostMap.values()]
+      hosts = hostsOf(correlated)
 
       // Build k8sNode entries aligned with the node list.
       k8sNodes = correlated.map((c, idx) => mapK8sNode(nodes.items[idx], {
@@ -286,29 +353,10 @@ export async function getClusterTopology(
 
       bridgeStatus = 'enabled'
 
-      // Correlation stats.
-      let matched = 0
-      let unmapped = 0
-      let ambiguous = 0
-      const byKey: Partial<Record<K8sMatchKey, number>> = {}
-
-      for (const c of correlated) {
-        if (c.match) {
-          matched++
-          byKey[c.match.key] = (byKey[c.match.key] ?? 0) + 1
-        } else {
-          if (c.unmatchedReason === 'ambiguous') ambiguous++
-          else unmapped++
-        }
-      }
-
       correlationMeta = {
         bridgeStatus: 'enabled',
         attempted: correlated.length,
-        matched,
-        byKey,
-        unmapped,
-        ambiguous,
+        ...correlationStats(correlated),
         skippedOutOfScope: 0,
         vmScanCapped: vmResult.capped,
         configFetchFailed: vmResult.configFetchFailed,
@@ -326,6 +374,12 @@ export async function getClusterTopology(
   // A cluster is External to Proxmox when it is not linked to a Proxmox
   // connection. This is the authoritative signal (not correlation success).
   const external = !proxmoxConnectionId
+
+  // The storage a volume names is the cluster's own data; the ProxCenter
+  // connection behind it is shown only to a caller who sees the infrastructure:
+  // the connection of the correlated host of that name when there is exactly
+  // one, else the connection the cluster was deployed on.
+  if (visibility.enabled) nameVolumeConnections(graph.resources, hosts, proxmoxConnectionId)
 
   const data: K8sTopologyData = {
     namespaceMode,

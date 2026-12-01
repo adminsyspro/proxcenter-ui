@@ -3,7 +3,6 @@ import { Box, Card, CardActionArea, Chip, Typography } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import { useTranslations } from 'next-intl'
 import type { DetailRef, K8sTopologyData, K8sTopologyK8sNode } from '@/lib/k8s/topologyTypes'
-import { isExternalToProxmox } from '@/lib/k8s/appGrid'
 import { K8sTopologyCanvas } from './K8sTopologyCanvas'
 
 interface NodesViewProps {
@@ -61,7 +60,7 @@ export function NodesView({ data, onDetailRef }: NodesViewProps) {
   const t = useTranslations('kubernetes.topology')
 
   if (data.infra.bridgeStatus !== 'enabled') {
-    const external = isExternalToProxmox(data)
+    const external = data.infra.external
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
         {external && (
@@ -78,8 +77,10 @@ export function NodesView({ data, onDetailRef }: NodesViewProps) {
     )
   }
 
+  // The Nodes tab draws the Proxmox hosts and their Kubernetes nodes: no application, not even its box.
   const canvasData: K8sTopologyData = {
     ...data,
+    groups: [],
     resources: [],
     edges: [],
   }

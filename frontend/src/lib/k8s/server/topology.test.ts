@@ -77,6 +77,11 @@ function makeMakeApiClient(overrides: Record<string, ReturnType<typeof makeListF
   const listNamespacedConfigMap = overrides.listNamespacedConfigMap ?? makeListFn()
   const listConfigMapForAllNamespaces = overrides.listConfigMapForAllNamespaces ?? makeListFn()
   const listNode = overrides.listNode ?? makeListFn()
+  const listNamespacedPersistentVolumeClaim = overrides.listNamespacedPersistentVolumeClaim ?? makeListFn()
+  const listPersistentVolumeClaimForAllNamespaces = overrides.listPersistentVolumeClaimForAllNamespaces ?? makeListFn()
+  const listPersistentVolume = overrides.listPersistentVolume ?? makeListFn()
+  const listNamespacedHorizontalPodAutoscaler = overrides.listNamespacedHorizontalPodAutoscaler ?? makeListFn()
+  const listHorizontalPodAutoscalerForAllNamespaces = overrides.listHorizontalPodAutoscalerForAllNamespaces ?? makeListFn()
 
   return vi.fn().mockImplementation((ApiClass: any) => {
     const name: string = ApiClass?.name ?? ''
@@ -89,6 +94,9 @@ function makeMakeApiClient(overrides: Record<string, ReturnType<typeof makeListF
         listNamespacedConfigMap,
         listConfigMapForAllNamespaces,
         listNode,
+        listNamespacedPersistentVolumeClaim,
+        listPersistentVolumeClaimForAllNamespaces,
+        listPersistentVolume,
       }
     }
     if (name === 'AppsV1Api' || name === 'ObjectAppsV1Api') {
@@ -110,6 +118,9 @@ function makeMakeApiClient(overrides: Record<string, ReturnType<typeof makeListF
         listNamespacedCronJob,
         listCronJobForAllNamespaces,
       }
+    }
+    if (name === 'AutoscalingV2Api' || name === 'ObjectAutoscalingV2Api') {
+      return { listNamespacedHorizontalPodAutoscaler, listHorizontalPodAutoscalerForAllNamespaces }
     }
     if (name === 'NetworkingV1Api' || name === 'ObjectNetworkingV1Api') {
       return {
@@ -224,6 +235,49 @@ describe('getClusterTopology', () => {
     expect(Array.isArray(wgInput.configmaps)).toBe(true)
     // Nodes are NOT part of WorkloadInput (they go to correlateNodes separately).
     expect(wgInput.nodes).toBeUndefined()
+  })
+
+  it('reads claims, volumes and autoscalers, and goes on without those it may not read', async () => {
+    const pvc = { metadata: { name: 'data', namespace: 'default', uid: 'c1' } }
+    const makeApiClient = makeMakeApiClient({
+      listNamespacedPersistentVolumeClaim: makeListFn([pvc]),
+      listNamespacedHorizontalPodAutoscaler: vi.fn().mockRejectedValue(Object.assign(new Error('forbidden'), { code: 403 })),
+    })
+    buildKubeClientMock.mockReturnValue({ ok: true, makeApiClient })
+    const { getClusterTopology } = await import('./topology')
+    const result = await getClusterTopology({ clusterId: 'c1', credentialVersion: 1, cred: fakeCred, tenantId: 't1', namespace: 'default', proxmoxConnectionId: 'conn-1' })
+    expect(result.ok).toBe(true)
+    const wgInput = resolveWorkloadGraphMock.mock.calls.at(-1)![0]
+    expect(wgInput.pvcs).toEqual([pvc])
+    expect(wgInput.hpas).toEqual([])
+    expect(result.value?.meta.perKind.hpas).toEqual({ listed: 0, capped: false, unreadable: true })
+  })
+
+  it('names the Proxmox connection of a volume only to a caller who sees the infrastructure', async () => {
+    const pv = { id: '/pv/pv-1', uid: 'v1', kind: 'pv', name: 'pv-1', groupKey: 'g', healthy: true, storage: { driver: 'csi.proxmox.sinextra.dev', proxmox: { region: 'lab', node: 'pve2', storage: 'local-lvm' } } }
+    const graphWithPv = () => ({ ...defaultWorkloadGraph, resources: [{ ...pv, storage: { ...pv.storage, proxmox: { ...pv.storage.proxmox } } }] })
+    buildKubeClientMock.mockReturnValue({ ok: true, makeApiClient: makeMakeApiClient() })
+    const { getClusterTopology } = await import('./topology')
+    resolveWorkloadGraphMock.mockReturnValue(graphWithPv())
+    const hidden = await getClusterTopology({ clusterId: 'c1', credentialVersion: 1, cred: fakeCred, tenantId: 't1', namespace: 'default', proxmoxConnectionId: 'conn-1' })
+    expect(hidden.value?.resources[0].storage?.proxmox?.connectionId).toBeUndefined()
+    resolveWorkloadGraphMock.mockReturnValue(graphWithPv())
+    resolveInfraVisibilityMock.mockResolvedValue({ enabled: true, connectionFilter: null })
+    buildVmIdentityMapMock.mockResolvedValue({ ok: false })
+    const seen = await getClusterTopology({ clusterId: 'c1', credentialVersion: 1, cred: fakeCred, tenantId: 't1', namespace: 'default', proxmoxConnectionId: 'conn-1' })
+    expect(seen.value?.resources[0].storage?.proxmox?.connectionId).toBe('conn-1')
+  })
+
+  it('names the connection of the Proxmox node a volume sits on, for an imported cluster too', async () => {
+    const input = inputWithNodes({ visibility: 'enabled', matched: true, proxmoxConnectionId: null })
+    buildKubeClientMock.mockReturnValue({ ok: true, makeApiClient: input.__makeApiClient })
+    resolveWorkloadGraphMock.mockReturnValue({ ...defaultWorkloadGraph, resources: [
+      { id: '/pv/a', uid: 'a', kind: 'pv', name: 'a', groupKey: 'g', healthy: true, storage: { driver: 'csi.proxmox.sinextra.dev', proxmox: { region: 'r', node: 'pve1', storage: 'local-lvm' } } },
+      { id: '/pv/b', uid: 'b', kind: 'pv', name: 'b', groupKey: 'g', healthy: true, storage: { driver: 'csi.proxmox.sinextra.dev', proxmox: { region: 'r', node: 'elsewhere', storage: 'local-lvm' } } },
+    ] })
+    const { getClusterTopology } = await import('./topology')
+    const r = await getClusterTopology({ ...input, namespace: null })
+    expect(r.value?.resources.map(x => x.storage?.proxmox?.connectionId)).toEqual(['conn-1', undefined])
   })
 
   it('namespace=null produces namespaceMode=all and calls all-namespaces list methods', async () => {

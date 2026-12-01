@@ -1,9 +1,9 @@
 'use client'
 import { Handle, Position } from '@xyflow/react'
-import { Box, Typography, useTheme } from '@mui/material'
+import { Box, Typography, alpha, useTheme } from '@mui/material'
 import { useTranslations } from 'next-intl'
-import { kindColor, healthColor, kindIcon } from '@/lib/k8s/k8sTopologyColors'
-import type { DetailRef } from '@/lib/k8s/topologyTypes'
+import { healthColor, kindColor, kindIcon } from '@/lib/k8s/k8sTopologyColors'
+import type { DetailRef, K8sVolumeStorage } from '@/lib/k8s/topologyTypes'
 
 interface WorkloadCardData {
   kind: string
@@ -19,6 +19,7 @@ interface WorkloadCardData {
   active?: number
   incomplete?: boolean
   synthetic?: boolean
+  storage?: K8sVolumeStorage
   width: number
   height: number
 }
@@ -26,15 +27,13 @@ interface WorkloadCardData {
 export function WorkloadCard({ data, selected }: { data: WorkloadCardData; selected?: boolean }) {
   const t = useTranslations('kubernetes.topology')
   const theme = useTheme()
-  const isDark = theme.palette.mode === 'dark'
-  const accent = kindColor(data.kind)
   const hColor = healthColor(data.healthy, data.reason)
-
-  const bgUnhealthy = isDark ? 'rgba(244,67,54,0.08)' : 'rgba(244,67,54,0.05)'
-  const borderUnhealthy = isDark ? 'rgba(244,67,54,0.4)' : 'rgba(244,67,54,0.3)'
-  const bgNormal = isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)'
-  const borderIdle = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.1)'
-  const borderNormal = selected ? theme.palette.primary.main : borderIdle
+  // Each kind its tint, so the cards read at a glance; a problem shows as an error border, the selection as the primary one.
+  const accent = kindColor(data.kind)
+  const tint = alpha(accent, theme.palette.mode === 'dark' ? 0.18 : 0.09)
+  let border = alpha(accent, 0.5)
+  if (selected) border = theme.palette.primary.main
+  else if (!data.healthy) border = theme.palette.error.main
 
   const podLine = typeof data.podCount === 'number'
     ? `${data.healthyCount ?? 0}/${data.podCount} ${t('card.ready')}`
@@ -45,10 +44,11 @@ export function WorkloadCard({ data, selected }: { data: WorkloadCardData; selec
       sx={{
         width: data.width,
         height: data.height,
-        border: '1.5px solid',
-        borderColor: data.healthy ? borderNormal : borderUnhealthy,
+        border: '1px solid',
+        borderColor: border,
         borderRadius: 1.5,
-        bgcolor: data.healthy ? bgNormal : bgUnhealthy,
+        bgcolor: tint,
+        '&:hover': { borderColor: 'primary.main' },
         p: 1,
         display: 'flex',
         flexDirection: 'column',
@@ -64,12 +64,9 @@ export function WorkloadCard({ data, selected }: { data: WorkloadCardData; selec
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}>
         <Box
           sx={{
-            bgcolor: `${accent}22`,
             color: accent,
-            px: 0.75,
-            py: 0.1,
             borderRadius: 0.75,
-            fontSize: '0.6rem',
+            fontSize: '0.7rem',
             fontWeight: 700,
             textTransform: 'uppercase',
             letterSpacing: 0.3,
@@ -81,7 +78,7 @@ export function WorkloadCard({ data, selected }: { data: WorkloadCardData; selec
           }}
         >
           <i className={kindIcon(data.kind)} style={{ fontSize: '0.75rem' }} />
-          {data.kind}
+          {t.has(`badge.${data.kind}`) ? t(`badge.${data.kind}`) : data.kind}
         </Box>
         <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: hColor, flexShrink: 0 }} />
       </Box>
@@ -89,26 +86,31 @@ export function WorkloadCard({ data, selected }: { data: WorkloadCardData; selec
       {/* Name */}
       <Typography
         variant="body2"
-        sx={{ fontWeight: 600, fontSize: '0.8rem', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+        sx={{ fontWeight: 600, fontSize: '0.875rem', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
       >
         {data.name}
       </Typography>
 
       {/* Subline or pod count */}
       {(data.subline || podLine) && (
-        <Typography
-          variant="caption"
-          sx={{ opacity: 0.6, fontSize: '0.7rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-        >
-          {data.subline ?? podLine}
-        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+          {data.storage?.proxmox && (
+            <Box component="i" className="ri-server-line" role="img" aria-label={t('card.proxmoxStorage')} title={t('card.proxmoxStorage')} sx={{ fontSize: '0.75rem', color: 'text.secondary', flexShrink: 0 }} />
+          )}
+          <Typography
+            variant="caption"
+            sx={{ color: 'text.secondary', fontSize: '0.75rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          >
+            {data.subline ?? podLine}
+          </Typography>
+        </Box>
       )}
 
       {/* Reason when unhealthy */}
       {!data.healthy && data.reason && (
         <Typography
           variant="caption"
-          sx={{ color: '#f44336', fontSize: '0.65rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          sx={{ color: 'error.main', fontSize: '0.75rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
         >
           {data.reason}
         </Typography>

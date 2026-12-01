@@ -17065,7 +17065,6 @@
     "topology": {
       "title": "Topology",
       "toolbar": {
-        "namespace": "Namespace",
         "noResults": "No resources match the selected filters"
       },
       "bridge": {
@@ -17091,26 +17090,63 @@
         "shared": "shared"
       },
       "card": {
-        "ready": "ready"
+        "ready": "ready",
+        "proxmoxStorage": "Proxmox storage"
       },
       "kindPodGroup": "Pod Group",
       "kindReplicaset": "ReplicaSet",
       "apps": {
-        "title": "Applications",
-        "empty": "No applications",
-        "pods": "{healthy}/{total} pods",
         "external": "External to Proxmox",
-        "backToApps": "Back to apps",
-        "tab": "Apps",
-        "health": {
-          "healthy": "Healthy",
-          "degraded": "Degraded",
-          "error": "Error"
+        "kind": {
+          "deployment": "{count, plural, one {# Deployment} other {# Deployments}}",
+          "statefulset": "{count, plural, one {# StatefulSet} other {# StatefulSets}}",
+          "daemonset": "{count, plural, one {# DaemonSet} other {# DaemonSets}}",
+          "job": "{count, plural, one {# Job} other {# Jobs}}",
+          "cronjob": "{count, plural, one {# CronJob} other {# CronJobs}}",
+          "replicaset": "{count, plural, one {# ReplicaSet} other {# ReplicaSets}}",
+          "service": "{count, plural, one {# Service} other {# Services}}",
+          "configmap": "{count, plural, one {# ConfigMap} other {# ConfigMaps}}",
+          "secret": "{count, plural, one {# Secret} other {# Secrets}}",
+          "podGroup": "{count, plural, one {# pod group} other {# pod groups}}",
+          "pod": "{count, plural, one {# pod} other {# pods}}",
+          "ingress": "{count, plural, one {# Ingress} other {# Ingresses}}",
+          "pvc": "{count, plural, one {# PVC} other {# PVCs}}",
+          "pv": "{count, plural, one {# PV} other {# PVs}}",
+          "hpa": "{count, plural, one {# autoscaler} other {# autoscalers}}"
         }
       },
       "nodes": {
         "title": "Nodes",
         "tab": "Nodes"
+      },
+      "kindSecret": "Secrets",
+      "kindHpa": "Autoscalers",
+      "badge": {
+        "secret": "Secret",
+        "pvc": "PVC",
+        "pv": "PV",
+        "hpa": "Autoscaler"
+      },
+      "tabCluster": "Cluster",
+      "view": {
+        "label": "Display",
+        "resources": "Resources",
+        "flow": "Network flow"
+      },
+      "groupBy": {
+        "label": "Group by",
+        "namespace": "Namespace",
+        "app": "Application",
+        "none": "None"
+      },
+      "search": "Search the topology",
+      "kinds": "Kinds",
+      "foldAll": "Fold all",
+      "unfoldAll": "Unfold all",
+      "clusterWide": "Cluster-wide",
+      "allResources": "All resources",
+      "frame": {
+        "unhealthy": "{count} in trouble"
       }
     },
     "node": {

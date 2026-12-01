@@ -17052,7 +17052,6 @@
     "topology": {
       "title": "拓扑",
       "toolbar": {
-        "namespace": "命名空间",
         "noResults": "没有资源符合所选筛选条件"
       },
       "bridge": {
@@ -17078,26 +17077,63 @@
         "shared": "共享"
       },
       "card": {
-        "ready": "就绪"
+        "ready": "就绪",
+        "proxmoxStorage": "Proxmox 存储"
       },
       "kindPodGroup": "Pod 组",
       "kindReplicaset": "ReplicaSet",
       "apps": {
-        "title": "应用程序",
-        "empty": "暂无应用程序",
-        "pods": "{healthy}/{total} 个 Pod",
         "external": "Proxmox 外部",
-        "backToApps": "返回应用列表",
-        "tab": "应用",
-        "health": {
-          "healthy": "健康",
-          "degraded": "降级",
-          "error": "错误"
+        "kind": {
+          "deployment": "{count} 个 Deployment",
+          "statefulset": "{count} 个 StatefulSet",
+          "daemonset": "{count} 个 DaemonSet",
+          "job": "{count} 个 Job",
+          "cronjob": "{count} 个 CronJob",
+          "replicaset": "{count} 个 ReplicaSet",
+          "service": "{count} 个 Service",
+          "configmap": "{count} 个 ConfigMap",
+          "secret": "{count} 个 Secret",
+          "podGroup": "{count} 个 Pod 组",
+          "pod": "{count} 个 Pod",
+          "ingress": "{count} 个 Ingress",
+          "pvc": "{count} 个 PVC",
+          "pv": "{count} 个 PV",
+          "hpa": "{count} 个自动伸缩器"
         }
       },
       "nodes": {
         "title": "节点",
         "tab": "节点"
+      },
+      "kindSecret": "Secret",
+      "kindHpa": "自动伸缩器",
+      "badge": {
+        "secret": "Secret",
+        "pvc": "PVC",
+        "pv": "PV",
+        "hpa": "Autoscaler"
+      },
+      "tabCluster": "集群",
+      "view": {
+        "label": "显示",
+        "resources": "资源",
+        "flow": "网络流"
+      },
+      "groupBy": {
+        "label": "分组方式",
+        "namespace": "命名空间",
+        "app": "应用",
+        "none": "无"
+      },
+      "search": "搜索拓扑",
+      "kinds": "类型",
+      "foldAll": "全部折叠",
+      "unfoldAll": "全部展开",
+      "clusterWide": "集群级",
+      "allResources": "所有资源",
+      "frame": {
+        "unhealthy": "{count} 个异常"
       }
     },
     "node": {

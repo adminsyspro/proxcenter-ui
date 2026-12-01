@@ -1,19 +1,25 @@
 'use client'
-import { useEffect, useState, useMemo } from 'react'
-import { Box, Alert, Button, Typography, CircularProgress } from '@mui/material'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Box, Alert, Typography, CircularProgress, ToggleButton, ToggleButtonGroup } from '@mui/material'
 import { useTranslations } from 'next-intl'
-import type { K8sTopologyData, K8sResourceKind, DetailRef } from '@/lib/k8s/topologyTypes'
+import type { K8sTopologyData, DetailRef } from '@/lib/k8s/topologyTypes'
 import type { ResourceListItem } from '@/lib/k8s/types'
 import type { KindDef } from '@/lib/k8s/resourceKinds'
 import { kindByApiKind } from '@/lib/k8s/resourceKinds'
-import { scopeToGroup } from '@/lib/k8s/appGrid'
+import { applyView, defaultCollapsed, regroup, searchMatches, type GroupMode } from '@/lib/k8s/topology/view'
+import type { BuildGraphOptions } from '@/lib/k8s/buildK8sTopologyGraph'
 import { K8sTopologyCanvas } from './K8sTopologyCanvas'
-import { K8sTopologyToolbar, type K8sTopologyViewMode } from './K8sTopologyToolbar'
+import { ClusterFilters } from './topologyNodes/ClusterFilters'
 import { ResourceDrawer } from './ResourceDrawer'
-import { AppGrid } from './AppGrid'
 import { NodesView } from './NodesView'
 
 type FetchStatus = 'idle' | 'loading' | 'ok' | 'forbidden' | 'unreachable'
+type Tab = 'cluster' | 'nodes'
+
+/** A search waits for the typing to pause before it reframes the view. */
+const SEARCH_DELAY_MS = 250
+
+const FRAME_ICON: Record<GroupMode, string> = { namespace: 'ri-folder-3-line', app: 'ri-apps-line', none: 'ri-git-branch-line' }
 
 interface K8sTopologyViewProps {
   clusterId: string
@@ -21,6 +27,12 @@ interface K8sTopologyViewProps {
   refreshTick: number
 }
 
+/**
+ * The cluster as a graph: one frame per namespace (or application, or none),
+ * the healthy frames folded to a summary, kinds and the network path to pick
+ * on the left, a search that opens and frames what it finds. The Nodes tab
+ * shows the Proxmox hosts and the Kubernetes nodes they run.
+ */
 export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopologyViewProps) {
   const t = useTranslations('kubernetes.topology')
 
@@ -28,17 +40,19 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
   const [status, setStatus] = useState<FetchStatus>('idle')
   const [drawerItem, setDrawerItem] = useState<ResourceListItem | null>(null)
   const [drawerKind, setDrawerKind] = useState<KindDef | null>(null)
-  const [enabledKinds, setEnabledKinds] = useState<Set<K8sResourceKind>>(() => new Set())
-  const [mode, setMode] = useState<K8sTopologyViewMode>('apps')
-  const [openGroupKey, setOpenGroupKey] = useState<string | null>(null)
+  const [tab, setTab] = useState<Tab>('cluster')
+  const [grouping, setGrouping] = useState<GroupMode>('namespace')
+  const [flow, setFlow] = useState(false)
+  const [kinds, setKinds] = useState<Set<string>>(() => new Set())
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
 
   useEffect(() => {
     const ac = new AbortController()
     setStatus('loading')
-    // Fix 5: reset stale drawer on each fetch
+    // A stale drawer closes on each read.
     setDrawerItem(null)
-    // Reset the app-graph drill-down so a cluster/namespace change returns to the grid
-    setOpenGroupKey(null)
     const ns = namespace || 'all'
     fetch(`/api/v1/k8s/clusters/${clusterId}/topology?namespace=${ns}`, { signal: ac.signal })
       .then(async (res) => {
@@ -47,9 +61,8 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
         if (!res.ok) { setStatus('unreachable'); return }
         const body = (await res.json()) as K8sTopologyData
         setData(body)
-        // Seed enabledKinds with all workload kinds present in the DTO
-        const presentKinds = new Set(body.resources.map((r) => r.kind))
-        setEnabledKinds(presentKinds)
+        // Every kind present starts ticked.
+        setKinds(new Set(body.resources.map((r) => r.kind)))
         setStatus('ok')
       })
       .catch(() => {
@@ -59,63 +72,57 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
     return () => ac.abort()
   }, [clusterId, namespace, refreshTick])
 
-  // Fix 1: guard - open no drawer for unknown kind
+  useEffect(() => {
+    const id = setTimeout(() => setQuery(search), SEARCH_DELAY_MS)
+    return () => clearTimeout(id)
+  }, [search])
+
+  const grouped = useMemo(() => (data ? regroup(data, grouping) : null), [data, grouping])
+  // A new read or another grouping starts with the healthy frames folded.
+  useEffect(() => { if (grouped) setCollapsed(defaultCollapsed(grouped)) }, [grouped])
+
+  const found = useMemo(() => (grouped && query.trim() ? searchMatches(grouped, query) : null), [grouped, query])
+  const view = useMemo(() => {
+    if (!grouped) return null
+    // The frames of what is searched open.
+    const folded = found ? new Set([...collapsed].filter(k => !found.groups.has(k))) : collapsed
+    return { ...applyView(grouped, { kinds, flow, collapsed: folded }), folded }
+  }, [grouped, kinds, flow, collapsed, found])
+
+  const kindCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const r of data?.resources ?? []) counts.set(r.kind, (counts.get(r.kind) ?? 0) + 1)
+    return [...counts.entries()]
+  }, [data])
+
+  const toggleGroup = useCallback((key: string) => {
+    setCollapsed(prev => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }, [])
+  const toggleKind = (kind: string) => setKinds(prev => {
+    const next = new Set(prev)
+    if (next.has(kind)) next.delete(kind)
+    else next.add(kind)
+    return next
+  })
+
+  const buildOptions: BuildGraphOptions | undefined = useMemo(() => (view
+    ? { withInfra: false, collapsed: view.folded, summaries: view.summaries, frameIcon: FRAME_ICON[grouping], onToggleGroup: toggleGroup }
+    : undefined), [view, grouping, toggleGroup])
+
   function handleDetailRef(ref: DetailRef, kindStr: string) {
     const kd = kindByApiKind(kindStr)
     if (!kd) return
-    const item: ResourceListItem = {
-      kind: ref.kind,
-      name: ref.name,
-      namespace: ref.namespace,
-      uid: ref.uid ?? '',
-      createdAt: '',
-      summary: {},
-    }
     setDrawerKind(kd)
-    setDrawerItem(item)
-  }
-
-  // Fix 2: filtered DTO for the canvas, reflows layout
-  const filteredData = useMemo<K8sTopologyData | null>(() => {
-    if (!data) return null
-    if (enabledKinds.size === 0) return null
-
-    const keptResources = data.resources.filter((r) => enabledKinds.has(r.kind))
-    const keptIds = new Set(keptResources.map((r) => r.id))
-    const keptEdges = data.edges.filter((e) => keptIds.has(e.source) && keptIds.has(e.target))
-    const usedGroupKeys = new Set(keptResources.map((r) => r.groupKey))
-    const keptGroups = data.groups.filter((g) => usedGroupKeys.has(g.key))
-
-    return {
-      ...data,
-      groups: keptGroups,
-      resources: keptResources,
-      edges: keptEdges,
-    }
-  }, [data, enabledKinds])
-
-  // Fix 3: memoize the drill-down scope so it's only recomputed when its inputs change
-  const scopedGroupData = useMemo<K8sTopologyData | null>(() => {
-    const source = filteredData ?? data
-    if (openGroupKey === null || !source) return null
-    return scopeToGroup(source, openGroupKey)
-  }, [filteredData, data, openGroupKey])
-
-  function handleToggleKind(kind: K8sResourceKind) {
-    setEnabledKinds((prev) => {
-      const next = new Set(prev)
-      if (next.has(kind)) {
-        next.delete(kind)
-      } else {
-        next.add(kind)
-      }
-      return next
-    })
+    setDrawerItem({ kind: ref.kind, name: ref.name, namespace: ref.namespace, uid: ref.uid ?? '', createdAt: '', summary: {} })
   }
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      {/* Status states */}
       {status === 'loading' && (
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, gap: 1.5 }}>
           <CircularProgress size={24} />
@@ -123,69 +130,51 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
         </Box>
       )}
 
-      {status === 'forbidden' && (
-        <Box sx={{ p: 2 }}>
-          <Alert severity="error">{t('status.forbidden')}</Alert>
-        </Box>
-      )}
+      {status === 'forbidden' && <Box sx={{ p: 2 }}><Alert severity="error">{t('status.forbidden')}</Alert></Box>}
+      {status === 'unreachable' && <Box sx={{ p: 2 }}><Alert severity="error">{t('status.unreachable')}</Alert></Box>}
 
-      {status === 'unreachable' && (
-        <Box sx={{ p: 2 }}>
-          <Alert severity="error">{t('status.unreachable')}</Alert>
-        </Box>
-      )}
-
-      {status === 'ok' && data && (
+      {status === 'ok' && data && view && (
         <>
-          {/* Toolbar (namespace picker is in the explorer header) */}
-          <K8sTopologyToolbar
-            data={data}
-            namespace={namespace}
-            enabledKinds={enabledKinds}
-            onToggleKind={handleToggleKind}
-            mode={mode}
-            onModeChange={setMode}
-            showKindFilters={mode === 'apps' && openGroupKey !== null}
-          />
-
-          {/* Meta notices */}
-          <Box sx={{ flexShrink: 0 }}>
-            {data.meta.truncated && (
-              <Alert severity="warning" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('meta.truncated')}</Alert>
-            )}
-            {Object.values(data.meta.perKind).some((v) => v.capped) && (
-              <Alert severity="info" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('meta.capped')}</Alert>
-            )}
-            {data.meta.correlation.ambiguous > 0 && (
-              <Alert severity="warning" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('meta.ambiguous')}</Alert>
-            )}
-            {data.infra.bridgeStatus !== 'enabled' && (
-              <Alert severity="info" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('bridge.disabled')}</Alert>
-            )}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}>
+            <ToggleButtonGroup size="small" exclusive value={tab} onChange={(_, v) => { if (v) setTab(v) }}>
+              <ToggleButton value="cluster" sx={{ textTransform: 'none', px: 1.5 }}>{t('tabCluster')}</ToggleButton>
+              <ToggleButton value="nodes" sx={{ textTransform: 'none', px: 1.5 }}>{t('nodes.tab')}</ToggleButton>
+            </ToggleButtonGroup>
           </Box>
 
-          {/* Apps grid / app graph / nodes view */}
-          <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-            {mode === 'nodes' && (
-              <NodesView data={data} onDetailRef={handleDetailRef} />
-            )}
+          <Box sx={{ flexShrink: 0 }}>
+            {data.meta.truncated && <Alert severity="warning" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('meta.truncated')}</Alert>}
+            {Object.values(data.meta.perKind).some((v) => v.capped) && <Alert severity="info" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('meta.capped')}</Alert>}
+            {data.meta.correlation.ambiguous > 0 && <Alert severity="warning" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('meta.ambiguous')}</Alert>}
+            {tab === 'nodes' && data.infra.bridgeStatus !== 'enabled' && <Alert severity="info" sx={{ mx: 2, mt: 1, py: 0.5 }}>{t('bridge.disabled')}</Alert>}
+          </Box>
 
-            {mode === 'apps' && openGroupKey === null && (
-              <AppGrid data={data} onOpen={setOpenGroupKey} />
-            )}
+          <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
+            {tab === 'nodes' && <Box sx={{ flex: 1, minWidth: 0 }}><NodesView data={data} onDetailRef={handleDetailRef} /></Box>}
 
-            {mode === 'apps' && openGroupKey !== null && (
+            {tab === 'cluster' && (
               <>
-                <Box sx={{ px: 1.5, py: 0.5, flexShrink: 0 }}>
-                  <Button size="small" onClick={() => setOpenGroupKey(null)}>
-                    {t('apps.backToApps')}
-                  </Button>
-                </Box>
-                <Box sx={{ flex: 1, minHeight: 0 }}>
-                  {scopedGroupData && scopedGroupData.resources.length > 0 ? (
+                <ClusterFilters
+                  flow={flow}
+                  onFlow={setFlow}
+                  grouping={grouping}
+                  onGrouping={setGrouping}
+                  search={search}
+                  onSearch={setSearch}
+                  kindCounts={kindCounts}
+                  kinds={kinds}
+                  onToggleKind={toggleKind}
+                  onFoldAll={() => setCollapsed(new Set(grouped?.groups.map(g => g.key) ?? []))}
+                  onUnfoldAll={() => setCollapsed(new Set())}
+                />
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  {view.data.groups.length > 0 ? (
                     <K8sTopologyCanvas
-                      data={scopedGroupData}
+                      data={view.data}
                       onDetailRef={handleDetailRef}
+                      buildOptions={buildOptions}
+                      highlight={found?.ids ?? null}
+                      fitKey={`${grouping}/${flow}/${refreshTick}/${data.resources.length}`}
                     />
                   ) : (
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
@@ -197,7 +186,6 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
             )}
           </Box>
 
-          {/* Resource drawer - only when drawer item is set */}
           {drawerItem && drawerKind && (
             <ResourceDrawer
               clusterId={clusterId}

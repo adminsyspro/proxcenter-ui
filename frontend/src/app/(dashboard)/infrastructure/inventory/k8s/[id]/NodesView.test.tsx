@@ -52,6 +52,21 @@ describe('NodesView', () => {
     expect(screen.queryByText(/External to Proxmox|Externe à Proxmox/)).not.toBeInTheDocument()
   })
 
+  it('draws the Proxmox hosts and their nodes only, not an empty box per application', () => {
+    const data: any = {
+      infra: { external: false, bridgeStatus: 'enabled', hosts: [{ id: 'conn/pve2', hostName: 'pve2', connectionId: 'conn' }], k8sNodes: [
+        { uid: 'n1', id: 'node/w1', name: 'w1', ready: true, version: 'v1', hostId: 'conn/pve2', detailRef: { kind: 'node', name: 'w1' } },
+      ] },
+      resources: [{ id: 'd1', uid: 'd1', kind: 'deployment', name: 'web', groupKey: 'ns1/web', healthy: true }],
+      edges: [],
+      groups: [{ key: 'ns1/web', label: 'web', namespace: 'ns1', count: 1 }, { key: 'ns1/api', label: 'api', namespace: 'ns1', count: 1 }],
+      meta: { correlation: {} }, namespaceMode: 'all', namespace: null,
+    }
+    renderWithProviders(<NodesView data={data} onDetailRef={() => {}} />)
+    expect(document.querySelectorAll('.react-flow__node-proxmoxHost')).toHaveLength(1)
+    expect(document.querySelectorAll('.react-flow__node-appGroup')).toHaveLength(0)
+  })
+
   it('renders the plain node grid (not the radar) for non-external, bridge-off clusters', () => {
     const data: any = {
       infra: { external: false, bridgeStatus: 'disabled_no_visibility', hosts: [], k8sNodes: [

@@ -92,18 +92,17 @@ ARG GIT_SHA=""
 
 WORKDIR /app
 
-# Patch Alpine OpenSSL libraries (libssl3 / libcrypto3) to clear the 2026
-# CVE round (CVE-2026-45447 PKCS7_verify use-after-free et al.). The
-# node:26-alpine base ships 3.5.6-r0; Alpine has published the fixed
-# 3.5.7-r0. Pulling the patched packages explicitly keeps the runtime
-# image clean regardless of the base image's rebuild cadence. Same for
-# zlib (CVE-2026-85091 heap overflow, fixed in 1.3.2-r1). Runs as root,
+# Upgrade every Alpine package to the fixes published since the
+# node:26-alpine base was built (OpenSSL, zlib, busybox...), so the
+# runtime image does not wait for the base image's rebuild cadence. A
+# fixed list of packages kept missing the next one (busybox
+# CVE-2026-140044), the HA images already upgrade them all. Runs as root,
 # before the USER switch further down.
 # PACKAGES_REFRESH (the UTC day, passed by the CI) is only there to change
 # the cache key: a layer restored from the build cache would otherwise keep
 # the packages of the day it was first built, whatever Alpine fixed since.
 ARG PACKAGES_REFRESH
-RUN apk upgrade --no-cache libssl3 libcrypto3 zlib
+RUN apk upgrade --no-cache
 
 # Remove npm/npx from the runtime image. The app never invokes them at
 # run time (docker-entrypoint.sh runs the Prisma CLI via `node

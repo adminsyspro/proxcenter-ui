@@ -87,7 +87,7 @@ import MigrationHistoryTab from '@/components/automation/drs/MigrationHistoryTab
 import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import { migrationProgressMessage } from '@/components/automation/drs/migrationProgress'
 import { drsReasonText } from '@/components/automation/drs/drsReason'
-import { clusterSpread, clusterStall } from '@/components/automation/drs/clusterBalance'
+import { clusterSpread, clusterStall, placementConstraintChip } from '@/components/automation/drs/clusterBalance'
 import { LoadSpreadChip, StallNote } from '@/components/automation/drs/ClusterBalanceBadges'
 import { excessRecommendations, firstRejections, keptRecommendations, staleRecommendations } from '@/components/automation/drs/recommendationPruning'
 import DrsActionNoticeDialog from '@/components/automation/drs/DrsActionNoticeDialog'
@@ -452,9 +452,6 @@ const ClusterCard = ({
 
     if (kinds.size === 0) return null
 
-    const network = kinds.has('network')
-    const storage = kinds.has('storage')
-
     // The guests outside the widest domain are the ones with fewer places to
     // go; the widest domain is where the free guests live.
     const widest = Math.max(...domains.map(d => d.nodes.length))
@@ -463,13 +460,7 @@ const ClusterCard = ({
     return {
       count: domains.length,
       restricted,
-      icon: network ? 'ri-git-branch-line' : 'ri-hard-drive-2-line',
-      labelKey:
-        network && storage
-          ? 'drsPage.placementConstrainedBoth'
-          : network
-            ? 'drsPage.placementConstrainedSdn'
-            : 'drsPage.placementConstrainedStorage'
+      ...placementConstraintChip(kinds)
     }
   }, [balancingDomains, clusterId])
   
@@ -1447,6 +1438,7 @@ return () => setPageInfo('', '', '')
       nodes,
       fromTag: r.fromTag || r.from_tag || false,
       fromPool: r.fromPool || r.from_pool || false,
+      fromProxmoxHA: r.fromProxmoxHA || r.from_proxmox_ha || false,
     }
   })
 

@@ -9635,7 +9635,7 @@
     "helpResourceWeightsDesc": "Auf 0 setzen, um eine Ressource zu ignorieren. Auf 2 für maximale Priorität. Beispiel: Memory=1 CPU=0.3 Storage=0 bedeutet, DRS konzentriert sich hauptsächlich auf Speicher-Balance.",
     "excludedFromDRS": "Vom DRS ausgeschlossen",
     "placementConstraints": "Platzierung der Gäste",
-    "placementConstraintsDesc": "Einige Gäste haben weniger Ziele als andere: eine Bridge, ein SDN-VNet oder ein Storage, den sie nutzen, existiert nur auf einem Teil der Knoten. Ein heterogener Cluster ist eine gültige Form und muss nicht korrigiert werden; die Last wird innerhalb jeder Knotengruppe ausgeglichen, und nur ein Gast ohne anderen Knoten verdient Aufmerksamkeit.",
+    "placementConstraintsDesc": "Einige Gäste haben weniger Ziele als andere: eine Bridge, ein SDN-VNet oder ein Storage, den sie nutzen, existiert nur auf einem Teil der Knoten, oder eine Proxmox-HA-Regel hält sie auf bestimmten Knoten. Ein heterogener Cluster ist eine gültige Form und muss nicht korrigiert werden; die Last wird innerhalb jeder Knotengruppe ausgeglichen, und nur ein Gast ohne anderen Knoten verdient Aufmerksamkeit.",
     "balancingDomainsTitle": "Ausgleichsdomänen",
     "domainGuests": "{count, plural, one {# Gast} other {# Gäste}}",
     "domainSpread": "Spanne {value} Pkt.",
@@ -9719,8 +9719,15 @@
     "pinnedReasons": {
       "noTarget": "Kein anderer Knoten stellt das Netzwerk oder den Speicher dieses Gasts bereit",
       "network": "Netzwerk {resource} auf Knoten {node} nicht verfügbar",
-      "storage": "Speicher {resource} auf Knoten {node} nicht verfügbar"
-    }
+      "storage": "Speicher {resource} auf Knoten {node} nicht verfügbar",
+      "haRule": "Proxmox-HA-Regel {resource} hält diesen Gast vom Knoten {node} fern"
+    },
+    "typeNodeAntiAffinity": "Knotenausschluss",
+    "sourceProxmoxHa": "Proxmox HA",
+    "rulesFromProxmoxHa": "<strong>{count}</strong> Regel(n) stammen aus Proxmox VE HA: DRS schlägt nie eine Verschiebung vor, die sie verbieten. Sie werden in Proxmox VE bearbeitet.",
+    "limitHaRuleShort": "HA-Regel {resource}",
+    "limitHaRule": "Proxmox-HA-Regel {resource} erlaubt {nodes}",
+    "placementConstrainedHa": "HA-Regeln"
   },
   "usersPage": {
     "currentRoles": "Aktuelle Rollen",

@@ -20,7 +20,7 @@ const RECOMMENDATION_REASONS = new Set([
 ])
 
 // Codes of a guest no other node can run (drsPage.pinnedReasons)
-const PINNED_REASONS = new Set(['noTarget', 'network', 'storage'])
+const PINNED_REASONS = new Set(['noTarget', 'network', 'storage', 'haRule'])
 
 // The English texts an orchestrator wrote before the codes, still in the
 // migration history: each fixed format maps back to its code and params.

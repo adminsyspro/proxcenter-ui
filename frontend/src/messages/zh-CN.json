@@ -9667,7 +9667,7 @@
     "helpResourceWeightsDesc": "设为 0 以忽略某种资源。设为 2 获得最高优先级。例如，内存=1 CPU=0.3 存储=0 意味着 DRS 主要关注内存平衡。",
     "excludedFromDRS": "已从 DRS 排除",
     "placementConstraints": "来宾放置",
-    "placementConstraintsDesc": "部分来宾的可用目标比其他来宾少：其使用的网桥、SDN VNet 或存储仅存在于部分节点上。异构集群是正常形态，无需纠正；负载在每组节点内部均衡，只有没有任何其他节点的来宾才值得关注。",
+    "placementConstraintsDesc": "部分来宾的可用目标比其他来宾少：其使用的网桥、SDN VNet 或存储仅存在于部分节点上，或 Proxmox HA 规则将其保留在某些节点上。异构集群是正常形态，无需纠正；负载在每组节点内部均衡，只有没有任何其他节点的来宾才值得关注。",
     "balancingDomainsTitle": "均衡域",
     "domainGuests": "{count, plural, other {# 个来宾}}",
     "domainSpread": "差值 {value} 分",
@@ -9751,8 +9751,15 @@
     "pinnedReasons": {
       "noTarget": "没有其他节点提供此虚拟机的网络或存储",
       "network": "网络 {resource} 在节点 {node} 上不可用",
-      "storage": "存储 {resource} 在节点 {node} 上不可用"
-    }
+      "storage": "存储 {resource} 在节点 {node} 上不可用",
+      "haRule": "Proxmox HA 规则 {resource} 使此虚拟机不在节点 {node} 上运行"
+    },
+    "typeNodeAntiAffinity": "节点排除",
+    "sourceProxmoxHa": "Proxmox HA",
+    "rulesFromProxmoxHa": "<strong>{count}</strong> 条规则来自 Proxmox VE HA：DRS 不会提出它们禁止的迁移。请在 Proxmox VE 中编辑这些规则。",
+    "limitHaRuleShort": "HA 规则 {resource}",
+    "limitHaRule": "Proxmox HA 规则 {resource} 允许 {nodes}",
+    "placementConstrainedHa": "HA 规则"
   },
   "usersPage": {
     "currentRoles": "当前角色",

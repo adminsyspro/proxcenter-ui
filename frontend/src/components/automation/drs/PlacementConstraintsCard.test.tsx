@@ -170,6 +170,22 @@ describe('PlacementConstraintsCard', () => {
     expect(within(row).getByText('drsPage.domainNoTarget')).toBeInTheDocument()
   })
 
+  it('names the Proxmox HA rule that narrows a guest (ui#1503)', () => {
+    render(
+      <PlacementConstraintsCard
+        pinnedGuests={[]}
+        balancingDomains={[]}
+        restrictedGuests={[
+          restricted({ vmid: 91503, nodes: ['pve2-dr'], node: 'pve2-dr', limits: [{ kind: 'haRule', resource: 'drs1503-pin', nodes: ['pve2-dr'] }] })
+        ]}
+        connectionNames={names}
+      />
+    )
+
+    expect(screen.getByText(/drsPage.limitHaRuleShort.*"resource":"drs1503-pin"/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/drsPage.limitHaRule .*"resource":"drs1503-pin".*"nodes":"pve2-dr"/)).toBeInTheDocument()
+  })
+
   it('renders a plain-bridge limit without a zone', () => {
     render(
       <PlacementConstraintsCard

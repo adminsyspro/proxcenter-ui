@@ -18,6 +18,9 @@ const plainKeys = [
   'placementConstrainedSdn',
   'placementConstrainedStorage',
   'placementConstrainedBoth',
+  'placementConstrainedHa',
+  'typeNodeAntiAffinity',
+  'sourceProxmoxHa',
   'domainNoTarget',
   'domainWholeCluster',
   'restrictedGuestsTitle',
@@ -37,6 +40,9 @@ const interpolated: Record<string, string> = {
   limitStorage: '{resource}',
   limitVnet: '{zone}',
   limitBridge: '{resource}',
+  limitHaRule: '{nodes}',
+  limitHaRuleShort: '{resource}',
+  rulesFromProxmoxHa: '{count}',
   excludedByTag: '{tag}',
   excludedLocalDisks: '{storages}'
 }

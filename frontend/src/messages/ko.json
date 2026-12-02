@@ -9667,7 +9667,7 @@
     "helpResourceWeightsDesc": "리소스를 무시하려면 0으로 설정하세요. 최대 우선순위는 2로 설정하세요. 예를 들어 메모리=1 CPU=0.3 스토리지=0은 DRS가 주로 메모리 균형에 집중함을 의미합니다.",
     "excludedFromDRS": "DRS에서 제외됨",
     "placementConstraints": "게스트 배치",
-    "placementConstraintsDesc": "일부 게스트는 다른 게스트보다 이동 가능한 대상이 적습니다. 사용 중인 브리지, SDN VNet 또는 스토리지가 일부 노드에만 존재하기 때문입니다. 이기종 클러스터는 정상적인 구성이며 수정할 필요가 없습니다. 부하는 각 노드 그룹 안에서 균형이 맞춰지며, 다른 노드가 전혀 없는 게스트만 주의가 필요합니다.",
+    "placementConstraintsDesc": "일부 게스트는 다른 게스트보다 이동 가능한 대상이 적습니다. 사용 중인 브리지, SDN VNet 또는 스토리지가 일부 노드에만 존재하거나 Proxmox HA 규칙이 특정 노드에 유지하기 때문입니다. 이기종 클러스터는 정상적인 구성이며 수정할 필요가 없습니다. 부하는 각 노드 그룹 안에서 균형이 맞춰지며, 다른 노드가 전혀 없는 게스트만 주의가 필요합니다.",
     "balancingDomainsTitle": "균형 도메인",
     "domainGuests": "{count, plural, other {게스트 #개}}",
     "domainSpread": "편차 {value} pts",
@@ -9751,8 +9751,15 @@
     "pinnedReasons": {
       "noTarget": "이 게스트의 네트워크나 스토리지를 제공하는 다른 노드가 없습니다",
       "network": "노드 {node}에서 네트워크 {resource}을(를) 사용할 수 없습니다",
-      "storage": "노드 {node}에서 스토리지 {resource}을(를) 사용할 수 없습니다"
-    }
+      "storage": "노드 {node}에서 스토리지 {resource}을(를) 사용할 수 없습니다",
+      "haRule": "Proxmox HA 규칙 {resource}이(가) 이 게스트를 노드 {node}에서 제외합니다"
+    },
+    "typeNodeAntiAffinity": "노드 제외",
+    "sourceProxmoxHa": "Proxmox HA",
+    "rulesFromProxmoxHa": "<strong>{count}</strong>개의 규칙이 Proxmox VE HA에서 왔습니다. DRS는 이 규칙이 금지하는 이동을 제안하지 않습니다. 규칙은 Proxmox VE에서 편집합니다.",
+    "limitHaRuleShort": "HA 규칙 {resource}",
+    "limitHaRule": "Proxmox HA 규칙 {resource}이(가) {nodes}을(를) 허용합니다",
+    "placementConstrainedHa": "HA 규칙"
   },
   "usersPage": {
     "currentRoles": "현재 역할",

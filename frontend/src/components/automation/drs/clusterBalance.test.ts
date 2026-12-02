@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clusterSpread, clusterStall, spreadTone } from './clusterBalance'
+import { clusterSpread, clusterStall, placementConstraintChip, spreadTone } from './clusterBalance'
 import type { BalancingDomain } from './PlacementConstraintsCard'
 
 const domain = (over: Partial<BalancingDomain> = {}): BalancingDomain => ({
@@ -84,5 +84,31 @@ describe('clusterStall', () => {
   it('answers null when no domain of the cluster is stalled', () => {
     expect(clusterStall([domain()], 'c1')).toBeNull()
     expect(clusterStall([domain({ connection_id: 'other', stall: { source_nodes: ['x'], reasons: { tag: 1 } } })], 'c1')).toBeNull()
+  })
+})
+
+describe('placementConstraintChip', () => {
+  it('names the Proxmox HA rules when they alone shape placement (ui#1503)', () => {
+    expect(placementConstraintChip(new Set(['haRule']))).toEqual({
+      icon: 'ri-shield-check-line',
+      labelKey: 'drsPage.placementConstrainedHa'
+    })
+  })
+
+  it('keeps the network or storage wording when one of them narrows placement too', () => {
+    expect(placementConstraintChip(new Set(['haRule', 'network'])).labelKey).toBe('drsPage.placementConstrainedSdn')
+    expect(placementConstraintChip(new Set(['haRule', 'storage'])).labelKey).toBe('drsPage.placementConstrainedStorage')
+  })
+
+  it('keeps the wording and icon of network and storage constraints', () => {
+    expect(placementConstraintChip(new Set(['network', 'storage']))).toEqual({
+      icon: 'ri-git-branch-line',
+      labelKey: 'drsPage.placementConstrainedBoth'
+    })
+    expect(placementConstraintChip(new Set(['network'])).icon).toBe('ri-git-branch-line')
+    expect(placementConstraintChip(new Set(['storage']))).toEqual({
+      icon: 'ri-hard-drive-2-line',
+      labelKey: 'drsPage.placementConstrainedStorage'
+    })
   })
 })

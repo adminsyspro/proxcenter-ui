@@ -9680,7 +9680,7 @@
     "helpResourceWeightsDesc": "Mettre à 0 pour ignorer une ressource. Mettre à 2 pour priorité maximale. Exemple : Mémoire=1 CPU=0.3 Stockage=0 signifie que DRS se concentre principalement sur l'équilibre mémoire.",
     "excludedFromDRS": "Exclu du DRS",
     "placementConstraints": "Placement des invités",
-    "placementConstraintsDesc": "Certains invités ont moins de destinations que d'autres : un bridge, un VNet SDN ou un stockage qu'ils utilisent n'existe que sur une partie des nœuds. Un cluster hétérogène est une forme valide qui n'a pas à être corrigée ; la charge est équilibrée à l'intérieur de chaque groupe de nœuds, et seul un invité sans autre nœud mérite attention.",
+    "placementConstraintsDesc": "Certains invités ont moins de destinations que d'autres : un bridge, un VNet SDN ou un stockage qu'ils utilisent n'existe que sur une partie des nœuds, ou une règle HA Proxmox les garde sur certains nœuds. Un cluster hétérogène est une forme valide qui n'a pas à être corrigée ; la charge est équilibrée à l'intérieur de chaque groupe de nœuds, et seul un invité sans autre nœud mérite attention.",
     "balancingDomainsTitle": "Domaines d'équilibrage",
     "domainGuests": "{count, plural, one {# invité} other {# invités}}",
     "domainSpread": "écart {value} pts",
@@ -9764,8 +9764,15 @@
     "pinnedReasons": {
       "noTarget": "Aucun autre nœud ne porte le réseau ou le stockage de cet invité",
       "network": "Réseau {resource} indisponible sur le nœud {node}",
-      "storage": "Stockage {resource} indisponible sur le nœud {node}"
-    }
+      "storage": "Stockage {resource} indisponible sur le nœud {node}",
+      "haRule": "La règle HA Proxmox {resource} écarte cet invité du nœud {node}"
+    },
+    "typeNodeAntiAffinity": "Exclusion de nœud",
+    "sourceProxmoxHa": "Proxmox HA",
+    "rulesFromProxmoxHa": "<strong>{count}</strong> règle(s) viennent de Proxmox VE HA : le DRS ne propose jamais un déplacement qu'elles interdisent. Elles se modifient dans Proxmox VE.",
+    "limitHaRuleShort": "Règle HA {resource}",
+    "limitHaRule": "la règle HA Proxmox {resource} autorise {nodes}",
+    "placementConstrainedHa": "Règles HA"
   },
   "usersPage": {
     "currentRoles": "Rôles actuels",

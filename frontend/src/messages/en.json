@@ -9680,7 +9680,7 @@
     "helpResourceWeightsDesc": "Set to 0 to ignore a resource. Set to 2 for maximum priority. For example, Memory=1 CPU=0.3 Storage=0 means DRS focuses primarily on memory balance.",
     "excludedFromDRS": "Excluded from DRS",
     "placementConstraints": "Guest placement",
-    "placementConstraintsDesc": "Some guests have fewer destinations than others: a bridge, an SDN VNet or a storage they use exists on part of the nodes. A heterogeneous cluster is a valid shape and does not need correcting; load is balanced inside each group of nodes, and only a guest with no other node is worth attention.",
+    "placementConstraintsDesc": "Some guests have fewer destinations than others: a bridge, an SDN VNet or a storage they use exists on part of the nodes, or a Proxmox HA rule keeps them on some nodes. A heterogeneous cluster is a valid shape and does not need correcting; load is balanced inside each group of nodes, and only a guest with no other node is worth attention.",
     "balancingDomainsTitle": "Balancing domains",
     "domainGuests": "{count, plural, one {# guest} other {# guests}}",
     "domainSpread": "spread {value} pts",
@@ -9764,8 +9764,15 @@
     "pinnedReasons": {
       "noTarget": "No other node carries this guest's network or storage",
       "network": "Network {resource} unavailable on node {node}",
-      "storage": "Storage {resource} unavailable on node {node}"
-    }
+      "storage": "Storage {resource} unavailable on node {node}",
+      "haRule": "Proxmox HA rule {resource} keeps this guest off node {node}"
+    },
+    "typeNodeAntiAffinity": "Node exclusion",
+    "sourceProxmoxHa": "Proxmox HA",
+    "rulesFromProxmoxHa": "<strong>{count}</strong> rule(s) come from Proxmox VE HA: DRS never proposes a move they forbid. They are edited in Proxmox VE.",
+    "limitHaRuleShort": "HA rule {resource}",
+    "limitHaRule": "Proxmox HA rule {resource} allows {nodes}",
+    "placementConstrainedHa": "HA rules"
   },
   "usersPage": {
     "currentRoles": "Current roles",

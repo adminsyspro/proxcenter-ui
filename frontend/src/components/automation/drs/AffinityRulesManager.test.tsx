@@ -54,3 +54,38 @@ describe('AffinityRulesManager rule source notices', () => {
     expect(count.parentElement?.textContent).toBe('1 rule(s) configured via pools')
   })
 })
+
+describe('AffinityRulesManager Proxmox HA rules (ui#1503)', () => {
+  const haRule = rule({
+    id: 'pve-ha-c1-drs1503-pin',
+    name: 'drs1503-pin',
+    type: 'node-affinity',
+    required: true,
+    nodes: ['pve2-dr'],
+    vmids: [91503],
+    fromProxmoxHA: true
+  })
+
+  it('lists them read-only, with their source and a notice', () => {
+    renderRules([haRule, rule({ id: 'm1', name: 'manual-rule' })])
+
+    const count = screen.getByText('1', { selector: 'strong' })
+
+    expect(count.parentElement?.textContent).toBe('1 rule(s) come from Proxmox VE HA: DRS never proposes a move they forbid. They are edited in Proxmox VE.')
+    expect(screen.getByText('Proxmox HA')).toBeInTheDocument()
+
+    const row = screen.getByText('drs1503-pin').closest('tr') as HTMLElement
+    const manualRow = screen.getByText('manual-rule').closest('tr') as HTMLElement
+
+    // No toggle, no edit, no delete, no enforcement: Proxmox owns the rule and its HA manager enforces it.
+    expect(row.querySelector('input[type="checkbox"]')).toBeDisabled()
+    expect(row.querySelectorAll('button')).toHaveLength(0)
+    expect(manualRow.querySelectorAll('button').length).toBeGreaterThan(0)
+  })
+
+  it('labels a negative node-affinity rule as a node exclusion', () => {
+    renderRules([{ ...haRule, id: 'pve-ha-c1-not-n3', name: 'not-n3', type: 'node-anti-affinity' }])
+
+    expect(screen.getByText('Node exclusion')).toBeInTheDocument()
+  })
+})

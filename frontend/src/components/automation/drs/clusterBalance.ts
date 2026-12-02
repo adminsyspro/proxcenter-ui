@@ -99,3 +99,29 @@ export function clusterStall(domains: BalancingDomain[], clusterId: string): Clu
 
   return { sourceNodes: [...nodes].sort((a, b) => a.localeCompare(b)), reasons }
 }
+
+export interface PlacementConstraintChip {
+  icon: string
+  labelKey: string
+}
+
+/**
+ * The icon and label of the cluster card chip that says what shapes
+ * placement on a cluster, from the constraint kinds of its balancing
+ * domains. Proxmox HA rules get their own wording only when nothing else
+ * narrows placement: a network or a storage limit, when there is one, is
+ * what the operator can act on in the cluster's own design.
+ */
+export function placementConstraintChip(kinds: Set<string>): PlacementConstraintChip {
+  const network = kinds.has('network')
+  const storage = kinds.has('storage')
+
+  if (!network && !storage && kinds.has('haRule')) {
+    return { icon: 'ri-shield-check-line', labelKey: 'drsPage.placementConstrainedHa' }
+  }
+
+  if (network && storage) return { icon: 'ri-git-branch-line', labelKey: 'drsPage.placementConstrainedBoth' }
+  if (network) return { icon: 'ri-git-branch-line', labelKey: 'drsPage.placementConstrainedSdn' }
+
+  return { icon: 'ri-hard-drive-2-line', labelKey: 'drsPage.placementConstrainedStorage' }
+}

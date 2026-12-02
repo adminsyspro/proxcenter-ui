@@ -18344,6 +18344,11 @@
         "job": "Job"
       },
       "listLabel": "Application list"
+    },
+    "tree": {
+      "clusters": "{count, plural, one {# cluster} other {# clusters}}",
+      "nodes": "{count, plural, one {# node} other {# nodes}}",
+      "pods": "{count, plural, one {# pod} other {# pods}}"
     }
   }
 }

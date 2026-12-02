@@ -14,7 +14,7 @@ const K8S_FILE = "src/app/api/v1/k8s/clusters"
 /** Reads: k8s:read, or a write scope (both carry k8s.view). */
 export const K8S_READ_SCOPES = ["k8s:read", "k8s:write", "k8s:provision"]
 /** Static siblings Next serves before /clusters/{id}. */
-const CLUSTER_ID_EXCLUDE = { id: ["provision", "validate"] } as const
+const CLUSTER_ID_EXCLUDE = { id: ["counts", "provision", "validate"] } as const
 
 type K8sEntry = Omit<AllowlistEntry, "tag" | "routeFile" | "pattern" | "perimeter"> & { file: string }
 

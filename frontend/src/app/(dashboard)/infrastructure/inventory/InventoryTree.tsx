@@ -88,6 +88,8 @@ import { podPhaseColor } from '@/lib/k8s/overviewCharts'
 import { distroLogo } from '@/lib/k8s/distros'
 import type { ListResourcesResult, ResourceListItem } from '@/lib/k8s/types'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { K8sSectionCounts } from './k8s/K8sSectionCounts'
+import type { ClusterCounts } from '@/lib/k8s/server/counts'
 
 // Node readiness → status-dot colour for the node rows.
 function nodeDotColor(ready?: string): string {
@@ -583,6 +585,8 @@ export default function InventoryTree({ selected, onSelect, onRefreshRef, onPool
   // Fetched separately from the PVE inventory stream (own REST endpoint),
   // re-fetched on tree refresh via the reloadTick dependency below.
   const [k8sClusters, setK8sClusters] = useState<K8sClusterRow[]>([])
+  // Nodes and pods per cluster for the section header; null until read.
+  const [k8sCounts, setK8sCounts] = useState<Record<string, ClusterCounts> | null>(null)
   // Per-cluster tree expansion: which clusters show their kind list, and which
   // of those have the Nodes group expanded to individual node rows.
   const [k8sExpanded, setK8sExpanded] = useState<Set<string>>(new Set())
@@ -897,6 +901,14 @@ return migratingVmIds.has(`${connId}:${vmid}`)
         }
       } catch {
         /* network error: leave the existing list untouched */
+      }
+      // The header's counts: two one-item lists per answering cluster, on load and refresh only.
+      try {
+        const res = await fetch('/api/v1/k8s/clusters/counts', { cache: 'no-store' })
+        const data = res.ok ? await res.json() : null
+        if (!cancelled && data?.counts) setK8sCounts(data.counts)
+      } catch {
+        /* network error: the header shows the clusters alone */
       }
     })()
     return () => { cancelled = true }
@@ -5174,11 +5186,7 @@ return (
             </Box>
             <img src="/images/kubernetes-logo.svg" alt="" width={14} height={14} style={{ opacity: 0.85 }} />
             <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('kubernetes.sectionTitle').toUpperCase()}</Typography>
-            {k8sClusters.length > 0 && (
-              <Typography variant="caption" sx={{ opacity: 0.5 }}>
-                ({k8sClusters.length})
-              </Typography>
-            )}
+            {k8sClusters.length > 0 && <K8sSectionCounts clusters={k8sClusters.length} counts={k8sCounts} />}
           </Box>
           <Collapse in={!collapsedSections.has('k8s')}>
             {k8sClusters.map(cluster => {

@@ -1,5 +1,6 @@
 import type { SanitizedCredential, ClusterHealth, ListResourcesResult, GetResourceResult, EventsResult, PodLogsResult, NodeMetricsResult, PodMetricsResult } from './types'
 import { getClusterHealth } from './server/health'
+import { getClusterCounts, type ClusterCounts } from './server/counts'
 import { invalidateClusterClients, type BuildKubeClientInput } from './server/client'
 import { listResources as _listResources } from './server/resources'
 import { getResourceDetail } from './server/getResource'
@@ -51,6 +52,11 @@ export async function fetchHealth(args: { clusterId: string; credentialVersion: 
   const r = await getClusterHealth(sanitizedToHealthInput(args.clusterId, args.credentialVersion, args.cred))
   if (r.ok) return { ok: true, value: r.value }
   return { ok: false, error: r.errorCode ?? 'health failed', value: r.value }
+}
+
+/** Nodes and pods of a cluster, for the inventory tree (two one-item lists, kept a minute). */
+export async function fetchCounts(args: { clusterId: string; credentialVersion: number; cred: SanitizedCredential }): Promise<ClusterCounts> {
+  return getClusterCounts(sanitizedToHealthInput(args.clusterId, args.credentialVersion, args.cred))
 }
 
 export async function invalidateClient(clusterId: string): Promise<void> {

@@ -17915,6 +17915,11 @@
         "job": "Job"
       },
       "listLabel": "Anwendungsliste"
+    },
+    "tree": {
+      "clusters": "{count, plural, one {# Cluster} other {# Cluster}}",
+      "nodes": "{count, plural, one {# Knoten} other {# Knoten}}",
+      "pods": "{count, plural, one {# Pod} other {# Pods}}"
     }
   }
 }

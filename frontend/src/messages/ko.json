@@ -18331,6 +18331,11 @@
         "job": "잡"
       },
       "listLabel": "애플리케이션 목록"
+    },
+    "tree": {
+      "clusters": "{count, plural, other {클러스터 #개}}",
+      "nodes": "{count, plural, other {노드 #개}}",
+      "pods": "{count, plural, other {파드 #개}}"
     }
   }
 }

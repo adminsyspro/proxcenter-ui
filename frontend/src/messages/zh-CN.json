@@ -18331,6 +18331,11 @@
         "job": "作业"
       },
       "listLabel": "应用列表"
+    },
+    "tree": {
+      "clusters": "{count, plural, other {# 个集群}}",
+      "nodes": "{count, plural, other {# 个节点}}",
+      "pods": "{count, plural, other {# 个 Pod}}"
     }
   }
 }

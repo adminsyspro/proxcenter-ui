@@ -5,6 +5,7 @@ import type { Application, AppInstance, AppWorkload } from '@/lib/k8s/applicatio
 import type { K8sResourceKind, ResourceListItem } from '@/lib/k8s/types'
 import { Line } from '../SummaryLine'
 import { HealthDot, SourceIcon, WorkloadIcon } from './applicationsUi'
+import { sidePanelSlots } from '../sidePanel'
 
 const LABEL_WIDTH = 120
 
@@ -77,7 +78,7 @@ export function ApplicationDrawer({ app, onClose, onOpenResource, onOpenView }: 
       anchor="right"
       open={!!app}
       onClose={onClose}
-      PaperProps={{ role: 'dialog', 'aria-label': app?.name ?? '', sx: { width: 520, p: 2, height: 'calc(100% - var(--taskbar-height, 0px))' } } as object}
+      slotProps={sidePanelSlots(520, { role: 'dialog', 'aria-label': app?.name ?? '' })}
     >
       {app && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>

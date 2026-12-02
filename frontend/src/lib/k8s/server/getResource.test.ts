@@ -13,6 +13,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { getResourceDetail } from './getResource'
+import { RESOURCE_KINDS } from '../resourceKinds'
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -105,7 +106,7 @@ describe('getResourceDetail - unit', () => {
       server: 'https://127.0.0.1:9999',
       cred: { type: 'token', value: 'tok' },
     }
-    const r = await getResourceDetail(input, 'event' as any, undefined, 'foo')
+    const r = await getResourceDetail(input, 'widget' as any, undefined, 'foo')
     expect(r.ok).toBe(false)
     expect(r.errorCode).toBe('not_found')
   })
@@ -228,6 +229,30 @@ describe('getResourceDetail - real client integration', () => {
     expect(detail.sections).toBeDefined()
     const dataKeys = detail.sections!.find(s => s.title === 'dataKeys')
     expect(dataKeys).toBeDefined()
+  })
+
+  it('reads every kind the explorer lists, events included', async () => {
+    const { caPem, certPem, keyPem, dir } = makeSelfSignedPem()
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+    const seen: string[] = []
+    const server = https.createServer({ key: keyPem, cert: certPem }, (req, res) => {
+      seen.push(req.url ?? '')
+      res.setHeader('Content-Type', 'application/json')
+      res.writeHead(200)
+      res.end(JSON.stringify({ apiVersion: 'v1', kind: 'Thing', metadata: { name: 'x1', namespace: 'demo', uid: 'u1' }, spec: {}, status: {} }))
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    cleanups.push(() => server.close())
+    const port = (server.address() as any).port
+    const input = {
+      clusterId: 'getres-all-kinds', credentialVersion: 1, server: `https://127.0.0.1:${port}`,
+      cred: { type: 'token', value: 'test-token' }, caData: caPem, skipCache: true, allowLoopbackForTest: true,
+    } as any
+    for (const k of RESOURCE_KINDS) {
+      const result = await getResourceDetail(input, k.apiKind, k.scope === 'namespaced' ? 'demo' : undefined, 'x1')
+      expect({ kind: k.apiKind, ok: result.ok, errorCode: result.errorCode }).toEqual({ kind: k.apiKind, ok: true, errorCode: undefined })
+    }
+    expect(seen).toContain('/api/v1/namespaces/demo/events/x1')
   })
 
   it('returns not_found errorCode on 404', async () => {

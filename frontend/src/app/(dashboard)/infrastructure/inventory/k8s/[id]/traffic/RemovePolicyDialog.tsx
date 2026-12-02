@@ -1,7 +1,8 @@
 'use client'
 import { useState } from 'react'
-import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material'
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const KNOWN_ERRORS = ['not_found', 'foreign_policy', 'conflict', 'forbidden']
 
@@ -49,7 +50,7 @@ export function RemovePolicyDialog({ clusterId, policy, workload, onClose, onRem
       </DialogContent>
       <DialogActions sx={{ px: 3 }}>
         <Button onClick={onClose} disabled={busy}>{t('cancel')}</Button>
-        <Button variant="contained" color="error" disabled={busy} onClick={() => void remove()} startIcon={busy ? <CircularProgress size={14} color="inherit" /> : undefined}>
+        <Button variant="contained" color="error" disabled={busy} onClick={() => void remove()} startIcon={busy ? <K8sSpinner size={14} /> : undefined}>
           {t('remove')}
         </Button>
       </DialogActions>

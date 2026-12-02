@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import {
-  Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Select, Stack, TextField, Typography,
+  Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Select, Stack, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import type { RegistryPublic } from '@/lib/k8s/registries/types'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import { FormRow, ICONS, IconLabel } from './FormRow'
 import { errorKey, suggestedSecretName } from './registryUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 type Props = {
   open: boolean
@@ -99,7 +100,7 @@ export default function PullSecretDialog({ open, registry, clusters, onClose }: 
             <Select
               size='small' fullWidth value={namespace} onChange={e => setNamespace(String(e.target.value))}
               disabled={busy || !!result || !namespaces?.length} sx={SMALL_SELECT_SX} inputProps={{ 'aria-label': t('namespace') }}
-              renderValue={v => (namespaces === null ? <CircularProgress size={14} /> : <IconLabel icon={ICONS.k8sNamespace} label={String(v)} />)}
+              renderValue={v => (namespaces === null ? <K8sSpinner size={14} /> : <IconLabel icon={ICONS.k8sNamespace} label={String(v)} />)}
               displayEmpty
             >
               {(namespaces ?? []).map(n => <MenuItem key={n} value={n}><IconLabel icon={ICONS.k8sNamespace} label={n} /></MenuItem>)}
@@ -138,7 +139,7 @@ export default function PullSecretDialog({ open, registry, clusters, onClose }: 
         {!result && (
           <Button
             variant='contained' onClick={() => { void write() }} disabled={busy || !ready}
-            startIcon={busy ? <CircularProgress size={16} color='inherit' /> : undefined}
+            startIcon={busy ? <K8sSpinner size={16} /> : undefined}
           >
             {t('write')}
           </Button>

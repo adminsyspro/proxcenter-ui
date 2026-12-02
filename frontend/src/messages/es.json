@@ -16774,14 +16774,6 @@
   "kubernetes": {
     "sectionTitle": "Kubernetes",
     "addCluster": "Añadir clúster",
-    "kpi": {
-      "clusters": "Clústeres",
-      "nodes": "Nodos",
-      "pods": "Pods",
-      "cpu": "CPU",
-      "ram": "RAM",
-      "status": "Estado"
-    },
     "importCluster": "Importar un clúster existente",
     "empty": "Todavía no hay clústeres de Kubernetes. Use el botón más para importar uno.",
     "health": {
@@ -16822,7 +16814,6 @@
           "podsByNamespace": "Pods por namespace",
           "certificates": "Certificados",
           "none": "Ninguno",
-          "loading": "Leyendo...",
           "notRead": "No leídos",
           "healthy": "Sano",
           "active": "Condición activa",
@@ -17047,6 +17038,10 @@
         "copied": "Copiado",
         "issueNotReady": "{name}: en marcha pero no listo",
         "completed": "Completado"
+      },
+      "nav": {
+        "collapse": "Contraer el menú",
+        "expand": "Expandir el menú"
       }
     },
     "topology": {
@@ -17214,7 +17209,6 @@
       "title": "Problemas",
       "counts": "{critical} críticos, {warning} advertencias",
       "empty": "No se ha detectado ningún problema.",
-      "loading": "Comprobando...",
       "severity": {
         "critical": "Crítico",
         "warning": "Advertencia"
@@ -18290,7 +18284,8 @@
         "source": "Origen",
         "env": "Entorno",
         "system": "Mostrar namespaces del sistema",
-        "clear": "Borrar los filtros"
+        "clear": "Borrar los filtros",
+        "title": "Filtros"
       },
       "noEnv": "Sin entorno",
       "search": "Buscar",
@@ -18334,7 +18329,8 @@
         "service": "Servicio",
         "worker": "Worker",
         "job": "Job"
-      }
+      },
+      "listLabel": "Lista de aplicaciones"
     }
   }
 }

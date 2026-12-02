@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  Alert, Box, Button, Checkbox, Chip, CircularProgress, FormControlLabel, InputAdornment, LinearProgress, Table, TableBody, TableCell,
+  Alert, Box, Button, Checkbox, Chip, FormControlLabel, InputAdornment, LinearProgress, Table, TableBody, TableCell,
   TableContainer, TableHead, TablePagination, TableRow, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -13,6 +13,7 @@ import type { K8sResourceKind, ResourceListItem } from '@/lib/k8s/types'
 import { usePaginationLabels } from '../usePaginationLabels'
 import { ApplicationDrawer } from './ApplicationDrawer'
 import { APPLICATIONS_ICON, HEALTH_COLOR, HEALTH_ORDER, HealthDot, SOURCE_ORDER, SourceIcon, WorkloadIcon } from './applicationsUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const PAGE_SIZE = 25
 /** The route's cap per list (APPLICATIONS_LIST_CAP, server side). */
@@ -138,7 +139,8 @@ export function ApplicationsView({ clusterId, namespace, refreshTick = 0, onOpen
   const workloadsText = (a: Application) => KINDS.filter(k => a.workloadCounts[k]).map(k => t(`workloads.${k}`, { count: a.workloadCounts[k]! })).join(' · ')
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
+    // The header and the filters stay put; only the list scrolls.
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, minHeight: 0, flex: 1 }}>
       <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, flexWrap: 'wrap' }}>
         <Box sx={{ flex: 1, minWidth: 240 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -154,16 +156,16 @@ export function ApplicationsView({ clusterId, namespace, refreshTick = 0, onOpen
       </Box>
       <HealthBar counts={counts.health} total={countable.length} />
 
-      {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>}
+      {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><K8sSpinner size={24} /></Box>}
       {loaded.state === 'error' && <Alert severity="error">{t('error')}</Alert>}
       {loaded.state === 'ready' && loaded.truncated.length > 0 && (
         <Alert severity="warning">{t('truncated', { kinds: loaded.truncated.map(kindLabel).join(', '), cap: LIST_CAP })}</Alert>
       )}
 
       {loaded.state === 'ready' && (
-        <Box sx={{ display: 'flex', gap: 2, alignItems: 'stretch', minWidth: 0, flex: 1 }}>
-          {/* The filters run down to the bottom, like the explorer's menu. */}
-          <Box sx={{ width: 210, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'stretch', minWidth: 0, minHeight: 0, flex: 1 }}>
+          {/* The filters run down to the bottom, like the explorer's menu, and scroll on their own if too tall. */}
+          <Box role="region" aria-label={t('filters.title')} sx={{ width: 210, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5, overflowY: 'auto' }}>
             <FacetSection title={t('filters.status')} icon="ri-heart-pulse-line">
               {HEALTH_ORDER.map(h => (
                 <FacetOption key={h} label={t(`health.${h}`)} count={counts.health[h] ?? 0} checked={checked('health', h)} onToggle={() => toggle('health', h)} lead={<HealthDot health={h} />} />
@@ -188,7 +190,7 @@ export function ApplicationsView({ clusterId, namespace, refreshTick = 0, onOpen
             )}
           </Box>
 
-          <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+          <Box role="region" aria-label={t('listLabel')} sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1, overflowY: 'auto' }}>
             <TextField
               size="small"
               placeholder={t('search')}

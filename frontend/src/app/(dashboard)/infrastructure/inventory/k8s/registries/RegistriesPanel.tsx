@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import {
-  Alert, Box, Button, Card, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
+  Alert, Box, Button, Card, Collapse, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
   IconButton, Stack, Tooltip, Typography,
 } from '@mui/material'
 import { useTooltipSlotProps } from '@/lib/ui/tooltipSlotProps'
@@ -13,6 +13,7 @@ import RegistryDialog from './RegistryDialog'
 import PullSecretDialog from './PullSecretDialog'
 import RegistryRepositories from './RegistryRepositories'
 import { KIND_ICON, errorKey } from './registryUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 function checkColor(ok: boolean | null): string {
   if (ok === true) return '#4caf50'
@@ -83,7 +84,7 @@ export default function RegistriesPanel({ registries, clusters, canManage, addOp
 
   return (
     <Box>
-      {registries === null && <CircularProgress size={20} />}
+      {registries === null && <K8sSpinner size={20} />}
       {registries?.length === 0 && (
         <Stack alignItems='center' spacing={1.5} sx={{ py: 6, textAlign: 'center' }}>
           <i className='ri-archive-stack-line' style={{ fontSize: 48, opacity: 0.5 }} />
@@ -128,7 +129,7 @@ export default function RegistriesPanel({ registries, clusters, canManage, addOp
                   {canManage && (
                     <Stack direction='row' spacing={0.25} sx={{ flexShrink: 0 }} onClick={e => e.stopPropagation()}>
                       <IconButton size='small' onClick={() => { void check(r.id) }} disabled={checking.has(r.id)} title={t('actions.check')} aria-label={t('actions.check')}>
-                        {checking.has(r.id) ? <CircularProgress size={14} /> : <i className='ri-refresh-line' style={{ fontSize: 16 }} />}
+                        {checking.has(r.id) ? <K8sSpinner size={14} /> : <i className='ri-refresh-line' style={{ fontSize: 16 }} />}
                       </IconButton>
                       <IconButton
                         size='small' onClick={() => setPullFor(r)} disabled={!r.hasSecret || !r.username || clusters.length === 0}
@@ -178,7 +179,7 @@ export default function RegistriesPanel({ registries, clusters, canManage, addOp
               <Button onClick={() => setDeleting(null)} disabled={deleteBusy}>{t('dialog.cancel')}</Button>
               <Button
                 color='error' variant='contained' onClick={() => { void remove() }} disabled={deleteBusy}
-                startIcon={deleteBusy ? <CircularProgress size={16} color='inherit' /> : undefined}
+                startIcon={deleteBusy ? <K8sSpinner size={16} /> : undefined}
               >
                 {t('actions.delete')}
               </Button>

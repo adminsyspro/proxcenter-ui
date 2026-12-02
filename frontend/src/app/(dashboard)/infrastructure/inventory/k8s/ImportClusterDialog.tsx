@@ -3,9 +3,9 @@
 import { useRef, useState } from 'react'
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
-  Button, TextField, MenuItem, Stack, Typography, Alert, Box, Chip, CircularProgress,
-} from '@mui/material'
+  Button, TextField, MenuItem, Stack, Typography, Alert, Box, Chip, } from '@mui/material'
 import { useTranslations } from 'next-intl'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 type Connectivity = {
   state?: string
@@ -191,7 +191,7 @@ export default function ImportClusterDialog({ open, onClose, onImported, replace
               size="small"
               disabled={!kubeconfig || validating}
               onClick={() => validate(false)}
-              startIcon={validating ? <CircularProgress size={16} /> : <i className="ri-check-line" />}
+              startIcon={validating ? <K8sSpinner size={16} /> : <i className="ri-check-line" />}
             >
               {t('common.confirm')}
             </Button>
@@ -274,7 +274,7 @@ export default function ImportClusterDialog({ open, onClose, onImported, replace
           variant="contained"
           onClick={submit}
           disabled={!canImport || submitting}
-          startIcon={submitting ? <CircularProgress size={16} /> : undefined}
+          startIcon={submitting ? <K8sSpinner size={16} /> : undefined}
         >
           {isReplace ? t('common.save') : t('common.import')}
         </Button>

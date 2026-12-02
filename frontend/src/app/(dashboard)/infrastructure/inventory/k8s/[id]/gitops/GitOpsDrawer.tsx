@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import {
-  Alert, Box, Button, Chip, CircularProgress, Drawer, IconButton, Tab, Table, TableBody, TableCell, TableHead,
+  Alert, Box, Button, Chip, Drawer, IconButton, Tab, Table, TableBody, TableCell, TableHead,
   TablePagination, TableRow, Tabs, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -13,6 +13,8 @@ import { healthColor, objectPath, readErrorKey, syncColor, type GitOpsAction, ty
 import { ToolLogo } from './ToolLogo'
 import { ACTION_ICON, GitOpsActionDialog } from './GitOpsActionDialog'
 import { Line } from '../SummaryLine'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { SIDE_PANEL_ACTIONS, sidePanelSlots } from '../sidePanel'
 
 const RESOURCE_PAGE = 25
 
@@ -48,7 +50,7 @@ export function GitOpsDrawer({
       anchor="right"
       open={!!row}
       onClose={onClose}
-      slotProps={{ paper: { sx: { width: 760, maxWidth: '100vw', p: 2, height: 'calc(100% - var(--taskbar-height, 0px))' } } }}
+      slotProps={sidePanelSlots(760)}
     >
       {row && <ObjectDetail key={`${row.kind}/${row.namespace}/${row.name}`} clusterId={clusterId} listed={row} canManage={canManage} onClose={onClose} onChanged={onChanged} />}
     </Drawer>
@@ -80,13 +82,17 @@ function ObjectDetail({ clusterId, listed, canManage, onClose, onChanged }: {
         {row.sync !== 'none' && <Chip size="small" variant="outlined" color={syncColor(row.sync)} label={t(`sync.${row.sync}`)} />}
         {row.health !== 'none' && <Chip size="small" variant="outlined" color={healthColor(row.health)} label={t(`health.${row.health}`)} />}
         <Box sx={{ flex: 1 }} />
-        {canManage && row.actions.map(a => (
-          <Button key={a} size="small" variant="outlined" startIcon={<i className={ACTION_ICON[a]} />} onClick={() => setAction(a)}>
-            {t(`action.${a}.button`)}
-          </Button>
-        ))}
         <IconButton size="small" onClick={onClose} aria-label={t('close')}><i className="ri-close-line" /></IconButton>
       </Box>
+      {canManage && row.actions.length > 0 && (
+        <Box data-actions sx={SIDE_PANEL_ACTIONS}>
+          {row.actions.map(a => (
+            <Button key={a} size="small" variant="outlined" startIcon={<i className={ACTION_ICON[a]} />} onClick={() => setAction(a)}>
+              {t(`action.${a}.button`)}
+            </Button>
+          ))}
+        </Box>
+      )}
 
       <Summary row={row} />
       {row.message && (
@@ -95,7 +101,7 @@ function ObjectDetail({ clusterId, listed, canManage, onClose, onChanged }: {
         </Alert>
       )}
 
-      {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress size={22} /></Box>}
+      {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={22} /></Box>}
       {loaded.state === 'error' && <Alert severity="error">{t(`error.${readErrorKey(loaded.code)}`)}</Alert>}
       {detail && <DetailTabs detail={detail} />}
 

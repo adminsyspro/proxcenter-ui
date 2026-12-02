@@ -5,8 +5,11 @@ import type { EventItem, ResourceListItem } from '@/lib/k8s/types'
 import { OverviewKpis } from './OverviewKpis'
 import { RestartsList } from './RestartsList'
 import { WarningsList } from './WarningsList'
+import { IssuesPanel } from '../IssuesPanel'
 
 afterEach(cleanup)
+
+const skeletons = (el: HTMLElement) => el.querySelectorAll('.MuiSkeleton-root').length
 
 const pod = (name: string, restarts: number): ResourceListItem =>
   ({ kind: 'pod', name, namespace: 'shop', uid: name, createdAt: '', summary: { phase: 'Running', ready: '1/1', restarts: String(restarts) } })
@@ -54,9 +57,14 @@ describe('OverviewKpis', () => {
     expect(within(screen.getByRole('group', { name: 'Pods' })).getByText('6 / 9')).toBeTruthy()
   })
 
-  it('waits for the lists before showing figures', () => {
+  it('draws grey bars in every card while the figures load, not dashes', () => {
     renderWithProviders(<OverviewKpis kpis={null} />)
-    expect(within(screen.getByRole('group', { name: 'Nodes' })).getByText('-')).toBeTruthy()
+    for (const name of ['Nodes', 'Pods', 'Workloads', 'CPU', 'Memory']) {
+      const card = screen.getByRole('group', { name })
+      expect(skeletons(card)).toBe(2)
+      expect(card.getAttribute('aria-busy')).toBe('true')
+      expect(within(card).queryByText('-')).toBeNull()
+    }
   })
 })
 
@@ -79,6 +87,18 @@ describe('RestartsList', () => {
     renderWithProviders(<RestartsList pods={[pod('calm', 0)]} onOpen={vi.fn()} />)
     expect(screen.getByText('No pod restarts')).toBeTruthy()
   })
+
+  it('draws grey rows while the pods load, and never claims no restart then', () => {
+    const { container } = renderWithProviders(<RestartsList pods={null} loading onOpen={vi.fn()} />)
+    expect(skeletons(container)).toBeGreaterThan(0)
+    expect(screen.queryByText('No pod restarts')).toBeNull()
+  })
+
+  it('says the pods could not be read rather than that none restarted', () => {
+    renderWithProviders(<RestartsList pods={null} onOpen={vi.fn()} />)
+    expect(screen.getByText('Not read')).toBeTruthy()
+    expect(screen.queryByText('No pod restarts')).toBeNull()
+  })
 })
 
 describe('WarningsList', () => {
@@ -99,5 +119,30 @@ describe('WarningsList', () => {
     cleanup()
     renderWithProviders(<WarningsList events={[]} />)
     expect(screen.getByText('No warning events')).toBeTruthy()
+    cleanup()
+    renderWithProviders(<WarningsList events={[]} error="unreachable" />)
+    expect(screen.getByText('Not read')).toBeTruthy()
+    expect(screen.queryByText('No warning events')).toBeNull()
+  })
+
+  it('draws grey rows while the events load', () => {
+    const { container } = renderWithProviders(<WarningsList events={[]} loading />)
+    expect(skeletons(container)).toBeGreaterThan(0)
+    expect(screen.queryByText('No warning events')).toBeNull()
+  })
+})
+
+describe('IssuesPanel', () => {
+  it('draws grey rows while it checks', () => {
+    const { container } = renderWithProviders(<IssuesPanel issues={[]} loading />)
+    expect(skeletons(container)).toBeGreaterThan(0)
+    expect(screen.queryByText('Checking...')).toBeNull()
+    expect(screen.queryByText('No problems detected.')).toBeNull()
+  })
+
+  it('does not claim the cluster is fine when a list could not be read', () => {
+    renderWithProviders(<IssuesPanel issues={[]} loading={false} unread />)
+    expect(screen.getByText('Not read')).toBeTruthy()
+    expect(screen.queryByText('No problems detected.')).toBeNull()
   })
 })

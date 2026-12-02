@@ -1,3 +1,5 @@
+import type { ResourceListItem } from '@/lib/k8s/types'
+
 export type Status = 'ok' | 'warn' | 'crit' | 'unknown'
 
 export type InventorySelection =
@@ -28,8 +30,9 @@ export type InventorySelection =
   | { type: 'migration-root'; id: 'migration-root' }
   | { type: 'kubernetes-root'; id: 'kubernetes-root' }
   /** id = KubernetesCluster.id. Optional `view` deep-links the cluster detail
-   *  pane to a resource kind (apiKind, e.g. 'node' | 'pod'); omit for overview. */
-  | { type: 'kubernetes-cluster'; id: string; view?: string }
+   *  pane to a resource kind (apiKind, e.g. 'node' | 'pod'); omit for overview.
+   *  Optional `item`: a resource of that kind whose side panel opens. */
+  | { type: 'kubernetes-cluster'; id: string; view?: string; item?: ResourceListItem }
 
 export type Kpi = { label: string; value: string; hint?: string }
 export type KV = { k: string; v: string }

@@ -38,6 +38,18 @@ function render(over: { namespace?: string } = {}) {
 }
 
 describe('ApplicationsView', () => {
+  it('scrolls the list alone: the filters stay in place beside it', async () => {
+    stub({ applications: APPS, truncated: [] })
+    render()
+    const row = await screen.findByRole('button', { name: /^broken/ })
+    const filters = screen.getByRole('region', { name: 'Filters' })
+    const list = screen.getByRole('region', { name: 'Application list' })
+    expect(list.contains(row)).toBe(true)
+    expect(list.contains(filters)).toBe(false)
+    expect(getComputedStyle(list).overflowY).toBe('auto')
+    expect(getComputedStyle(filters).overflowY).toBe('auto')
+  })
+
   it('counts the applications by health and lists them, system ones hidden', async () => {
     const fetchMock = stub({ applications: APPS, truncated: [] })
     render()

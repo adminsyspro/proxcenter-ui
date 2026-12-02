@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Chip, CircularProgress, IconButton, InputAdornment, Table, TableBody, TableCell, TableHead,
+  Alert, Box, Chip, IconButton, InputAdornment, Table, TableBody, TableCell, TableHead,
   TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -9,6 +9,7 @@ import { usePaginationLabels } from '../usePaginationLabels'
 import { relativeAge } from '@/lib/k8s/overviewCharts'
 import { HELM_ICON, PAGE_SIZES, chartLabel, filterReleases, readErrorKey, releaseKey, statusColor, type ReleaseRow } from './helmUi'
 import { HelmReleaseDrawer } from './HelmReleaseDrawer'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 /** The cluster's Helm releases, read from their release secrets. */
 export function HelmView({
@@ -49,7 +50,7 @@ export function HelmView({
   const open = (rows ?? []).find(r => releaseKey(r) === openKey) ?? null
 
   if (rows === null) {
-    return <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>
+    return <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><K8sSpinner size={24} /></Box>
   }
 
   return (

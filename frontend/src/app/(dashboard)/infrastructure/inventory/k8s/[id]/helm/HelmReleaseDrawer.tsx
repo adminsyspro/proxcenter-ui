@@ -1,11 +1,13 @@
 'use client'
 import { useCallback, useMemo, useState } from 'react'
-import { Alert, Box, Button, Chip, CircularProgress, Drawer, IconButton, Tab, Tabs, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, Drawer, IconButton, Tab, Tabs, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import { chartLabel, currentRevision, defaultComparison, HELM_ICON, readErrorKey, statusColor, type ReleaseRow } from './helmUi'
 import { useHistory, useRevisions } from './useRevision'
 import { ComparePane, HistoryPane, TextPane } from './HelmRevisionPanes'
 import { HelmActionDialog, type HelmAction } from './HelmActionDialog'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { SIDE_PANEL_ACTIONS, sidePanelSlots } from '../sidePanel'
 
 const TABS = ['history', 'values', 'manifest', 'notes', 'compare'] as const
 type TabName = (typeof TABS)[number]
@@ -25,7 +27,7 @@ export function HelmReleaseDrawer({
       anchor="right"
       open={!!release}
       onClose={onClose}
-      PaperProps={{ sx: { width: 760, maxWidth: '100vw', p: 2, height: 'calc(100% - var(--taskbar-height, 0px))' } }}
+      slotProps={sidePanelSlots(760)}
     >
       {release && (
         <ReleaseDetail key={`${release.namespace}/${release.name}`} clusterId={clusterId} release={release} canManage={canManage} onClose={onClose} onChanged={onChanged} />
@@ -76,23 +78,25 @@ function ReleaseDetail({ clusterId, release, canManage, onClose, onChanged }: {
         <Chip size="small" icon={<i className="ri-stack-line" />} label={release.namespace} />
         <Chip size="small" variant="outlined" color={statusColor(release.status)} label={t(`status.${release.status}`)} />
         <Box sx={{ flex: 1 }} />
-        {canManage && (
-          <Button size="small" color="error" variant="outlined" startIcon={<i className="ri-delete-bin-line" />} onClick={() => setAction({ kind: 'uninstall' })}>
-            {t('uninstall.button')}
-          </Button>
-        )}
         <IconButton size="small" onClick={onClose} aria-label={t('close')}><i className="ri-close-line" /></IconButton>
       </Box>
       <Typography variant="body2" color="text.secondary">
         {[chartLabel(release), release.appVersion ? t('appVersion', { version: release.appVersion }) : ''].filter(Boolean).join(' · ')}
       </Typography>
+      {canManage && (
+        <Box data-actions sx={SIDE_PANEL_ACTIONS}>
+          <Button size="small" color="error" variant="outlined" startIcon={<i className="ri-delete-bin-line" />} onClick={() => setAction({ kind: 'uninstall' })}>
+            {t('uninstall.button')}
+          </Button>
+        </Box>
+      )}
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ minHeight: 36, '& .MuiTab-root': { minHeight: 36 } }}>
         {TABS.map(name => <Tab key={name} value={name} label={t(`tab.${name}`)} disabled={name === 'compare' && revisions.length < 2} />)}
       </Tabs>
 
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
-        {history.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress size={22} /></Box>}
+        {history.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={22} /></Box>}
         {history.state === 'error' && <Alert severity="error">{t(`error.${readErrorKey(history.code)}`)}</Alert>}
         {history.state === 'ready' && tab === 'history' && (
           <HistoryPane revisions={revisions} current={current} canManage={canManage} onRollback={r => setAction({ kind: 'rollback', revision: r.revision, from: current })} />

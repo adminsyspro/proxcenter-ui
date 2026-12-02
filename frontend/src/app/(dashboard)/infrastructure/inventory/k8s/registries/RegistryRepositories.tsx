@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Chip, CircularProgress, Collapse, IconButton, InputAdornment, Stack, Table, TableBody, TableCell, TableHead,
+  Alert, Box, Chip, Collapse, IconButton, InputAdornment, Stack, Table, TableBody, TableCell, TableHead,
   TablePagination, TableRow, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -13,6 +13,7 @@ import { formatChecked } from '../ClusterCard'
 import { formatBytes } from '@/utils/format'
 import { ICONS, IconLabel, WORKLOAD_ICON } from './FormRow'
 import { clusterCount, errorKey, filterRepos, usesOf } from './registryUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const PAGE_SIZES = [25, 50, 100]
 /** Tags live inside an opened repository: a short page. */
@@ -71,7 +72,7 @@ function Tags({ registry, repo, useCount }: { registry: RegistryPublic; repo: Re
     return needle ? items.filter(tag => tag.name.toLowerCase().includes(needle)) : items
   }, [tags, useCount, q])
   if (error) return <Alert severity='error' sx={{ py: 0 }}>{t(`errors.${error}`)}</Alert>
-  if (!tags) return <CircularProgress size={16} />
+  if (!tags) return <K8sSpinner size={16} />
   if (!tags.items.length) return <Typography variant='body2' color='text.secondary'>{t('repos.noTags')}</Typography>
   const hasDigest = tags.items.some(tag => !!tag.digest)
   const hasSize = tags.items.some(tag => tag.size !== undefined)
@@ -216,7 +217,7 @@ export default function RegistryRepositories({ registry }: { registry: RegistryP
   })
 
   if (reposError) return <Alert severity='error'>{t(`errors.${reposError}`)}</Alert>
-  if (!repos) return <Box sx={{ py: 1 }}><CircularProgress size={18} /></Box>
+  if (!repos) return <Box sx={{ py: 1 }}><K8sSpinner size={18} /></Box>
 
   return (
     <Stack spacing={1}>
@@ -237,7 +238,7 @@ export default function RegistryRepositories({ registry }: { registry: RegistryP
           <Typography variant='caption' color='text.secondary'>{t('repos.usageRead', { ago: formatChecked(usage.readAt) || '0s' })}</Typography>
         )}
         <IconButton size='small' onClick={() => { void refreshUsage() }} disabled={usageLoading} title={t('repos.refreshUsage')} aria-label={t('repos.refreshUsage')}>
-          {usageLoading ? <CircularProgress size={14} /> : <i className='ri-refresh-line' style={{ fontSize: 16 }} />}
+          {usageLoading ? <K8sSpinner size={14} /> : <i className='ri-refresh-line' style={{ fontSize: 16 }} />}
         </IconButton>
       </Stack>
       {failed.length > 0 && (

@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Breadcrumbs, Button, CircularProgress, Dialog, DialogContent, DialogTitle, IconButton, Link, MenuItem, Select,
+  Alert, Box, Breadcrumbs, Button, Dialog, DialogContent, DialogTitle, IconButton, Link, MenuItem, Select,
   Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -11,6 +11,7 @@ import { formatBytes } from '@/utils/format'
 import type { FileEntry } from '@/lib/k8s/podAccess/files'
 import type { ResourceListItem } from '@/lib/k8s/types'
 import { ENTRY_ICON, FILE_PAGE_SIZES, breadcrumbs, opensAsDirectory, containersOf, filesQuery, joinPath, parentPath, podErrorKey } from './podAccessUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 type Listing = { state: 'loading' } | { state: 'error'; code: string } | { state: 'ready'; entries: FileEntry[]; truncated: boolean }
 
@@ -80,7 +81,7 @@ export function PodFilesDialog({ clusterId, pod, onClose }: { clusterId: string;
         </Box>
         <Typography variant="caption" color="text.secondary">{t('files.readOnly')}</Typography>
 
-        {listing.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={22} /></Box>}
+        {listing.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><K8sSpinner size={22} /></Box>}
         {listing.state === 'error' && <Alert severity="error">{t(`error.${listing.code}`)}</Alert>}
         {listing.state === 'ready' && listing.truncated && <Alert severity="warning">{t('files.truncated')}</Alert>}
         {listing.state === 'ready' && entries.length === 0 && <Typography color="text.secondary">{t('files.empty')}</Typography>}

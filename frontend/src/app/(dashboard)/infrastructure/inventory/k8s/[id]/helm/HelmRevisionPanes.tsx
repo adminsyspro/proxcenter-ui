@@ -1,7 +1,7 @@
 'use client'
 import { useMemo, useState } from 'react'
 import {
-  Alert, Box, Chip, CircularProgress, IconButton, MenuItem, Select, Table, TableBody, TableCell, TableHead, TableRow,
+  Alert, Box, Chip, IconButton, MenuItem, Select, Table, TableBody, TableCell, TableHead, TableRow,
   ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -11,11 +11,12 @@ import { diffLines } from '@/lib/k8s/yamlDiff'
 import { DiffGrid } from '../DiffGrid'
 import { aspectText, readErrorKey, statusColor, type CompareAspect, type RevisionDetail } from './helmUi'
 import type { Loaded } from './useRevision'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const PRE_SX = { fontFamily: 'monospace', fontSize: '0.8rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', m: 0, p: 1.5, borderRadius: 1, border: '1px solid', borderColor: 'divider', overflow: 'auto', flex: 1, minHeight: 0 } as const
 
 function Spinner() {
-  return <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress size={22} /></Box>
+  return <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={22} /></Box>
 }
 
 /** A revision's loading state as a spinner or an error, null once it is ready. */

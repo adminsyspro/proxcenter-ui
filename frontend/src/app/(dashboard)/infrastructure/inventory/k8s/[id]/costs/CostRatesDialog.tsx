@@ -1,13 +1,14 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, MenuItem, Select,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, MenuItem, Select,
   TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
 import { CURRENCIES, DEFAULT_CPU_SHARE, ratesFromServer, type Currency, type HostCapacity, type SavedRates, type ServerBasis } from '@/lib/k8s/costs/rates'
 import { Line } from '../SummaryLine'
 import { formatRate, parseDecimal, toInput } from './costsUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 type Mode = 'direct' | 'server'
 const LABEL_WIDTH = 230
@@ -129,7 +130,7 @@ export function CostRatesDialog({ clusterId, onClose, onSaved }: { clusterId: st
         {t('title')}
       </DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-        {!form && !error && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress size={22} /></Box>}
+        {!form && !error && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={22} /></Box>}
         {form && (
           <>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{t('intro')}</Typography>

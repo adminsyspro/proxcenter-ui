@@ -54,4 +54,14 @@ describe('GET resources', () => {
     const res = await callRoute(GET, { params: { id: 'c1' }, searchParams: { kind: 'pod' } })
     expect(res.status).toBe(502)
   })
+  it('says what went wrong with one object: 404 when gone, 403 when refused, 502 otherwise', async () => {
+    const GET = (await import('./route')).GET
+    const ask = () => callRoute(GET, { params: { id: 'c1' }, searchParams: { kind: 'event', namespace: 'demo', name: 'e1' } })
+    getMock.mockResolvedValue({ ok: false, error: 'not_found' })
+    expect((await ask()).status).toBe(404)
+    getMock.mockResolvedValue({ ok: false, error: 'forbidden' })
+    expect((await ask()).status).toBe(403)
+    getMock.mockResolvedValue({ ok: false, error: 'unreachable' })
+    expect((await ask()).status).toBe(502)
+  })
 })

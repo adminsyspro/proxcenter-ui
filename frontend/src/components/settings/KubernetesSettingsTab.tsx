@@ -1,11 +1,12 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Alert, Box, Button, Card, CardContent, CircularProgress, InputAdornment, MenuItem, Select, Stack, Switch, TextField, Typography,
+  Alert, Box, Button, Card, CardContent, InputAdornment, MenuItem, Select, Stack, Switch, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import type { ProvisionSettings, ProvisionTuning } from '@/lib/k8s/provisionOrchestrator'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const API = '/api/v1/k8s/settings'
 /** Label column: every control starts at the same place. */
@@ -70,7 +71,7 @@ function PodAccessCard() {
             <Typography variant='body2' sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{t('label')}</Typography>
             <Box sx={{ width: CONTROL_WIDTH, flexShrink: 0 }}>
               {enabled === null
-                ? !error && <CircularProgress size={18} />
+                ? !error && <K8sSpinner size={18} />
                 : <Switch checked={enabled} disabled={saving} onChange={e => { void toggle(e.target.checked) }} slotProps={{ input: { 'aria-label': t('label') } }} />}
             </Box>
             <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0 }}>{t('hint')}</Typography>
@@ -128,7 +129,7 @@ function EventHistoryCard() {
             <Typography variant='body2' sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{t('label')}</Typography>
             <Box sx={{ width: CONTROL_WIDTH, flexShrink: 0 }}>
               {stored === null
-                ? !error && <CircularProgress size={18} />
+                ? !error && <K8sSpinner size={18} />
                 : <TextField
                     size='small' type='number' value={value} error={!valid} fullWidth
                     onChange={e => setValue(e.target.value)}
@@ -227,7 +228,7 @@ export default function KubernetesSettingsTab() {
             {errorCode && <Alert severity='error'>{t(`errors.${errorCode}`)}</Alert>}
             {saved && <Alert severity='success'>{t('saved')}</Alert>}
             {!data || !form ? (
-              !errorCode && <CircularProgress size={20} />
+              !errorCode && <K8sSpinner size={20} />
             ) : (
               <>
                 <Row label={t('parallelism')} hint={t('parallelismHint', { default: data.defaults.parallelism })}>
@@ -256,7 +257,7 @@ export default function KubernetesSettingsTab() {
                 <Box sx={{ pl: `${LABEL_WIDTH}px`, ml: 2 }}>
                   <Button
                     variant='contained' onClick={() => { void save() }} disabled={!valid || saving}
-                    startIcon={saving ? <CircularProgress size={16} color='inherit' /> : undefined}
+                    startIcon={saving ? <K8sSpinner size={16} /> : undefined}
                   >
                     {saving ? t('saving') : t('save')}
                   </Button>

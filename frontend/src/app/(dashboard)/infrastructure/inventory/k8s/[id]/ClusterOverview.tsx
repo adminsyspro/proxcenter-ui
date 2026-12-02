@@ -67,6 +67,8 @@ export function ClusterOverview({ clusterId, refreshTick = 0, onOpenResource, on
   const [metrics, setMetrics] = useState<{ value: NodeMetricsResult | null; errorCode?: string }>({ value: null })
   const [issues, setIssues] = useState<Issue[]>([])
   const [issuesLoading, setIssuesLoading] = useState(true)
+  // A list the problem check reads could not be read: "no problem" would be a guess.
+  const [issuesUnread, setIssuesUnread] = useState(false)
 
   useEffect(() => {
     const ac = new AbortController()
@@ -90,10 +92,11 @@ export function ClusterOverview({ clusterId, refreshTick = 0, onOpenResource, on
         daemonsets: ds?.items, jobs: job?.items, pvcs: pvc?.items,
       }))
       setIssuesLoading(false)
+      setIssuesUnread([n, dep, pod, sts, ds, job, pvc].some(l => !l || !!l.errorCode))
       setLists({ node: readable(n), pod: readable(pod), deployment: readable(dep), statefulset: readable(sts), daemonset: readable(ds) })
       setPodsTruncated(pod?.truncated ?? false)
       setEvents(ev?.items ?? [])
-      setEventsError(ev?.errorCode)
+      setEventsError(ev ? ev.errorCode : 'unreachable')
       setMetrics(m)
     })()
     return () => ac.abort()
@@ -121,22 +124,21 @@ export function ClusterOverview({ clusterId, refreshTick = 0, onOpenResource, on
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, width: '100%' }}>
       <OverviewKpis kpis={kpis} />
-      {lists && (
-        <ClusterStatus
-          clusterId={clusterId}
-          nodes={lists.node}
-          pods={lists.pod}
-          podsTruncated={podsTruncated}
-          onOpen={open}
-          onOpenNamespace={ns => onOpenNamespacePods?.(ns)}
-        />
-      )}
+      <ClusterStatus
+        clusterId={clusterId}
+        loading={!lists}
+        nodes={lists?.node ?? null}
+        pods={lists?.pod ?? null}
+        podsTruncated={podsTruncated}
+        onOpen={open}
+        onOpenNamespace={ns => onOpenNamespacePods?.(ns)}
+      />
       <NodeHistory clusterId={clusterId} refreshTick={refreshTick} />
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 2 }}>
-        <IssuesPanel issues={issues} loading={issuesLoading} onOpen={onOpenResource} />
-        <RestartsList pods={lists?.pod ?? []} onOpen={open} />
+        <IssuesPanel issues={issues} loading={issuesLoading} unread={issuesUnread} onOpen={onOpenResource} />
+        <RestartsList pods={lists ? lists.pod : null} loading={!lists} onOpen={open} />
       </Box>
-      <WarningsList events={events} error={eventsError} />
+      <WarningsList events={events} error={eventsError} loading={!lists} />
     </Box>
   )
 }

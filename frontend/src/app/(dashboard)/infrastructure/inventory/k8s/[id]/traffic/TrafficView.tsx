@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Checkbox, Chip, CircularProgress, FormControlLabel, InputAdornment, MenuItem, Select, Switch, Table, TableBody, TableCell,
+  Alert, Box, Checkbox, Chip, FormControlLabel, InputAdornment, MenuItem, Select, Switch, Table, TableBody, TableCell,
   TableHead, TablePagination, TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
@@ -15,6 +15,7 @@ import { TrafficPanel, type PanelContext } from './TrafficPanel'
 import { viewGraph, type Rendering } from './trafficLayout'
 import { MtlsMark } from './TrafficPanel'
 import { EDGE_COLORS, FILTERED_KINDS, KNOWN_IDENTITIES, PAGE_SIZES, STATUS_LOOK, TRAFFIC_ICON, filterTraffic, nodeIcon, portsLabel, readErrorKey } from './trafficUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 type Mode = Rendering | 'list'
 const MODES: { mode: Mode; icon: string }[] = [
@@ -160,7 +161,7 @@ export function TrafficView({ clusterId, namespace, refreshTick = 0, canManage =
         <Typography variant="h6" sx={{ fontSize: '1rem' }}>{t('title')}</Typography>
         {report && hubble && <Chip size="small" variant="outlined" label={t('flowCount', { count: report.flows })} />}
         {report && !hubble && <Chip size="small" variant="outlined" label={t('requestCount', { count: requests })} />}
-        {loading && <CircularProgress size={16} />}
+        {loading && <K8sSpinner size={16} />}
         <Typography variant="body2" color="text.secondary" sx={{ ml: 1, whiteSpace: 'nowrap' }}>{t('flowsLabel')}</Typography>
         {FILTERED_KINDS.map(k => (
           <Tooltip key={k} title={t(`kind.${k}`)}>

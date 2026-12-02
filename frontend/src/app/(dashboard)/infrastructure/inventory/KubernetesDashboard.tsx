@@ -1,20 +1,21 @@
 'use client'
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
-import { Box, Typography, Stack, Button, IconButton, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, CircularProgress, Checkbox, FormControlLabel, Alert, Snackbar, Tabs, Tab } from '@mui/material'
+import { Box, Typography, Stack, Button, IconButton, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Checkbox, FormControlLabel, Alert, Snackbar, Tabs, Tab } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import { useRBAC } from '@/contexts/RBACContext'
 import { useLicense, Features } from '@/contexts/LicenseContext'
-import { clusterUtilization, pct, type ClusterUtil } from '@/lib/k8s/metrics'
+import { clusterUtilization, type ClusterUtil } from '@/lib/k8s/metrics'
 import { isIntegrating } from '@/lib/k8s/clusterHealthStatus'
 import type { NodeMetricsResult, ListResourcesResult } from '@/lib/k8s/types'
 import type { InventorySelection } from './types'
 import ClusterCard, { type K8sClusterRow } from './k8s/ClusterCard'
-import K8sSummaryPanel from './k8s/K8sSummaryPanel'
 import ImportClusterDialog from './k8s/ImportClusterDialog'
 import KubernetesDeployWizard from '@/components/k8s/KubernetesDeployWizard'
 import RegistriesPanel from './k8s/registries/RegistriesPanel'
+import PageBackdrop from './k8s/PageBackdrop'
 import type { RegistryPublic } from '@/lib/k8s/registries/types'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const AddIcon = () => <i className="ri-add-line" style={{ fontSize: 18 }} />
 const RocketIcon = () => <i className="ri-rocket-2-line" style={{ fontSize: 18 }} />
@@ -220,7 +221,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
   }, [t])
 
   // Enrich reachable clusters with live pods + CPU/RAM (one fetch pair per
-  // cluster). Feeds both the KPI blocks and each card's indicators.
+  // cluster). Feeds each card's indicators.
   useEffect(() => {
     const ids = clusters.filter(c => isReachable(c.healthState)).map(c => c.id)
     if (ids.length === 0) {
@@ -257,38 +258,6 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
     })()
     return () => ac.abort()
   }, [clusters])
-
-  const kpi = useMemo(() => {
-    let nodesReady = 0, nodesTotal = 0, pods = 0, podsTruncated = false, hasPods = false
-    let cpuUsed = 0, cpuAlloc = 0, memUsed = 0, memAlloc = 0
-    const health = { healthy: 0, degraded: 0, down: 0 }
-    for (const c of clusters) {
-      nodesReady += c.healthDetail?.nodesReady ?? 0
-      nodesTotal += c.healthDetail?.nodesTotal ?? 0
-      const e = enrichment[c.id]
-      if (e?.pods) {
-        pods += e.pods.count
-        podsTruncated = podsTruncated || e.pods.truncated
-        hasPods = true
-      }
-      if (e?.util) {
-        cpuUsed += e.util.cpuUsedMilli
-        cpuAlloc += e.util.cpuAllocMilli
-        memUsed += e.util.memUsedBytes
-        memAlloc += e.util.memAllocBytes
-      }
-      if (c.healthState === 'healthy') health.healthy++
-      else if (c.healthState === 'degraded' || c.healthState === 'stale') health.degraded++
-      else if (c.healthState === 'unreachable' || c.healthState === 'auth_failed') health.down++
-    }
-    return {
-      clusters: clusters.length,
-      nodesReady, nodesTotal, pods, podsTruncated, hasPods,
-      cpuPct: pct(cpuUsed, cpuAlloc), memPct: pct(memUsed, memAlloc), hasUtil: cpuAlloc > 0,
-      health,
-    }
-  }, [clusters, enrichment])
-
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -335,15 +304,20 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
         )}
       </Box>
       {tab === 'registries' && (
-        <RegistriesPanel
-          registries={registries}
-          clusters={clusterChoices}
-          canManage={canManage}
-          addOpen={registryAddOpen}
-          onAdd={() => setRegistryAddOpen(true)}
-          onAddClose={() => setRegistryAddOpen(false)}
-          onChanged={() => { void loadRegistries() }}
-        />
+        <Box sx={{ flex: 1, minHeight: 0, position: 'relative' }}>
+          {!!registries?.length && <PageBackdrop icon="ri-archive-stack-fill" />}
+          <Box sx={{ position: 'relative' }}>
+            <RegistriesPanel
+              registries={registries}
+              clusters={clusterChoices}
+              canManage={canManage}
+              addOpen={registryAddOpen}
+              onAdd={() => setRegistryAddOpen(true)}
+              onAddClose={() => setRegistryAddOpen(false)}
+              onChanged={() => { void loadRegistries() }}
+            />
+          </Box>
+        </Box>
       )}
       {tab === 'clusters' && (clusters.length === 0 ? (
         <Box
@@ -379,12 +353,9 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
           </Stack>
         </Box>
       ) : (
-        <>
-          {/* Aggregate summary across all clusters */}
-          <K8sSummaryPanel summary={kpi} />
-
-          <Box sx={{ mb: 1.5 }} />
-          <Stack spacing={1.5}>
+        <Box sx={{ flex: 1, minHeight: 0, position: 'relative' }}>
+          <PageBackdrop src="/images/kubernetes-logo.svg" />
+          <Stack spacing={1.5} sx={{ position: 'relative' }}>
             {clusters.map(c => {
               const e = enrichment[c.id]
               return (
@@ -403,7 +374,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
               )
             })}
           </Stack>
-        </>
+        </Box>
       ))}
 
       {canManage && (
@@ -464,7 +435,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
               variant="contained"
               onClick={handleDelete}
               disabled={deleting}
-              startIcon={deleting ? <CircularProgress size={16} /> : undefined}
+              startIcon={deleting ? <K8sSpinner size={16} /> : undefined}
             >
               {t('common.delete')}
             </Button>

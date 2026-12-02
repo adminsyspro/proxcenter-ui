@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Chip, CircularProgress, IconButton, InputAdornment, MenuItem, Select, Table, TableBody, TableCell, TableHead,
+  Alert, Box, Chip, IconButton, InputAdornment, MenuItem, Select, Table, TableBody, TableCell, TableHead,
   TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -14,6 +14,7 @@ import {
 } from './gitopsUi'
 import { GitOpsDrawer } from './GitOpsDrawer'
 import { ToolLogo } from './ToolLogo'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 /** The cluster's Argo CD and Flux objects, read from their custom resources. */
 export function GitOpsView({
@@ -57,7 +58,7 @@ export function GitOpsView({
   const open = rows.find(r => rowKey(r) === openKey) ?? null
 
   if (body === null) {
-    return <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>
+    return <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><K8sSpinner size={24} /></Box>
   }
   const installed = body.argocd || body.flux
 

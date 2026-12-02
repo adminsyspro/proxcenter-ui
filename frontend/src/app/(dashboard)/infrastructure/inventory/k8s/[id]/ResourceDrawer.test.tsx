@@ -77,6 +77,15 @@ function render(kind: 'pod' | 'deployment' | 'node', canManage = true, uid = 'u'
 }
 
 describe('ResourceDrawer', () => {
+  it('leaves the page behind in its own colours, the panel set off by a line', async () => {
+    stub(POD_DETAIL)
+    render('pod')
+    await screen.findAllByText('CrashLoopBackOff')
+    expect(document.querySelector('.MuiBackdrop-root')?.classList.contains('MuiBackdrop-invisible')).toBe(true)
+    const paper = document.querySelector<HTMLElement>('.MuiDrawer-paper')!
+    expect(getComputedStyle(paper).borderLeftStyle).toBe('solid')
+  })
+
   it('names what keeps the pod from running, in the header and the issues box', async () => {
     stub(POD_DETAIL)
     render('pod')
@@ -104,6 +113,19 @@ describe('ResourceDrawer', () => {
     expect(write).toHaveBeenCalledWith('k8s-lot1-w1')
     expect(screen.getByRole('button', { name: 'Copy 10.244.1.10' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Copy Burstable' })).toBeNull()
+  })
+
+  it('spreads its buttons over the whole width of the panel', async () => {
+    stub(POD_DETAIL)
+    render('pod')
+    const del = await screen.findByRole('button', { name: 'Delete' })
+    const row = del.parentElement!
+    expect(row.hasAttribute('data-actions')).toBe(true)
+    const buttons = row.querySelectorAll<HTMLElement>(':scope > .MuiButton-root')
+    expect(buttons.length).toBeGreaterThan(1)
+    for (const button of buttons) {
+      expect(getComputedStyle(button).flexGrow).toBe('1')
+    }
   })
 
   it('offers the actions of the kind to a manager, and the logs of a pod', async () => {

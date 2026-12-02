@@ -2,8 +2,7 @@
 import { useCallback, useEffect, useRef, useState, Fragment, type ReactNode } from 'react'
 import {
   Drawer, Tabs, Tab, Box, Typography, Alert, Chip, IconButton, Collapse, useTheme,
-  Button, LinearProgress,
-} from '@mui/material'
+  Button, } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import { panelMessage } from '@/lib/k8s/panelState'
 import { phaseColor, kindColor } from '@/lib/k8s/k8sTopologyColors'
@@ -20,6 +19,8 @@ import { PodLogsPanel } from './PodLogsPanel'
 import { KindIcon } from './KindIcon'
 import { CompareDialog } from './CompareDialog'
 import { podIsRunning, type PodAccessMode } from './podAccess/podAccessUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { SIDE_PANEL_ACTIONS, sidePanelSlots } from './sidePanel'
 
 const OK = '#4caf50'
 const BAD = '#f44336'
@@ -167,7 +168,7 @@ function NodeDrainStatus({ state }: { state: DrainRowState }) {
   if (state.phase === 'draining') {
     return (
       <Box sx={{ mt: 1 }}>
-        <LinearProgress sx={{ mb: 0.75 }} />
+        <K8sSpinner size={20} sx={{ mb: 0.75 }} />
         <Typography variant="body2">{t('draining', { count: r ? r.remaining.length : 0 })}</Typography>
         {r && r.blockedByPdb.length > 0 && (
           <Typography variant="body2" sx={{ color: WARN, mt: 0.5, wordBreak: 'break-word' }}>
@@ -267,7 +268,7 @@ function NodeOpsPanel({
 
   return (
     <>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mt: 1 }}>
+      <Box data-actions sx={{ ...SIDE_PANEL_ACTIONS, mt: 1 }}>
         <Button
           size="small" variant="outlined" disabled={busy} onClick={() => setCordon(!unschedulable)}
           startIcon={<i className={unschedulable ? NODE_OP_ICONS.uncordon : NODE_OP_ICONS.cordon} />}
@@ -441,7 +442,7 @@ export function ResourceDrawer({
       anchor="right"
       open={!!item}
       onClose={onClose}
-      PaperProps={{ sx: { width: 580, p: 2, height: 'calc(100% - var(--taskbar-height, 0px))' } }}
+      slotProps={sidePanelSlots(580)}
     >
       {item && (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
@@ -493,7 +494,7 @@ export function ResourceDrawer({
           )}
 
           {(isPod || actions.length > 0) && (
-            <Box sx={{ display: 'flex', gap: 1, mt: 1, flexWrap: 'wrap' }}>
+            <Box data-actions sx={{ ...SIDE_PANEL_ACTIONS, mt: 1 }}>
               {isPod && onPodAccess && podIsRunning({ ...item, summary }) && (
                 <>
                   <Button size="small" variant="outlined" color="inherit" startIcon={<i className="ri-terminal-box-line" />} onClick={() => onPodAccess('terminal', item)}>

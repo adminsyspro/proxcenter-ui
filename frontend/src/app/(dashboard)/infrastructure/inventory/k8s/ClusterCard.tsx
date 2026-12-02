@@ -1,10 +1,12 @@
 'use client'
 
-import { Card, CardActionArea, CardContent, Box, Typography, Chip, Stack, IconButton, CircularProgress, useTheme } from '@mui/material'
+import { Card, CardActionArea, CardContent, Box, Typography, Chip, Stack, IconButton, useTheme } from '@mui/material'
+import type { ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { UTIL_GRADIENT_CSS } from '@/lib/k8s/metrics'
 import { isIntegrating } from '@/lib/k8s/clusterHealthStatus'
 import { distroLogo } from '@/lib/k8s/distros'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 export type K8sHealthState = 'healthy' | 'degraded' | 'unreachable' | 'auth_failed' | 'stale' | 'unknown'
 
@@ -132,6 +134,25 @@ function MiniMeter({ icon, value }: { icon: string; value: number }) {
   )
 }
 
+/**
+ * Width of each column of the row, in pixels. Every column is drawn on every
+ * card, empty when its figure is unknown, so the cards of the list line up.
+ */
+const COL_WIDTH = { distro: 170, nodes: 44, pods: 44, cpu: 64, ram: 64, connection: 120, health: 112, checked: 30 } as const
+
+/** One column of the row: a fixed width, its content cut rather than pushed. */
+function Col({ col, end, children }: { col: keyof typeof COL_WIDTH; end?: boolean; children?: ReactNode }) {
+  return (
+    <Box
+      data-col={col}
+      style={{ width: COL_WIDTH[col] }}
+      sx={{ flexShrink: 0, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: end ? 'flex-end' : 'flex-start' }}
+    >
+      {children}
+    </Box>
+  )
+}
+
 export default function ClusterCard({ cluster, onClick, util, pods, onDelete, onRecheck, rechecking, onDownloadKubeconfig, connectionName }: Props) {
   const t = useTranslations()
   const theme = useTheme()
@@ -142,21 +163,19 @@ export default function ClusterCard({ cluster, onClick, util, pods, onDelete, on
   const distroVersion = [cluster.distro, cluster.version].filter(Boolean).join(' · ')
 
   const nodesColor = nodesReadyColor(ready, total)
+  const healthLabel = t(`kubernetes.health.${cluster.healthState ?? 'unknown'}`)
   return (
     <Card variant="outlined">
       <Box sx={{ display: 'flex', alignItems: 'center' }}>
       <CardActionArea onClick={onClick} sx={{ flex: 1, minWidth: 0 }}>
         <CardContent sx={{ py: 1.25, '&:last-child': { pb: 1.25 } }}>
           <Stack direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 0 }}>
-            <Box sx={{ position: 'relative', width: 18, height: 18, flexShrink: 0 }}>
-              <img src="/images/kubernetes-logo.svg" alt="" width={18} height={18} style={{ display: 'block' }} />
-              {isIntegrating(cluster) ? (
-                <CircularProgress
-                  size={9}
-                  thickness={6}
-                  sx={{ position: 'absolute', bottom: -2, right: -2, bgcolor: 'background.paper', borderRadius: '50%' }}
-                />
-              ) : (
+            {/* While its first health check runs, the cluster's own logo turns. */}
+            {isIntegrating(cluster) ? (
+              <K8sSpinner size={18} label={t('kubernetes.health.integrating')} />
+            ) : (
+              <Box sx={{ position: 'relative', width: 18, height: 18, flexShrink: 0 }}>
+                <img src="/images/kubernetes-logo.svg" alt="" width={18} height={18} style={{ display: 'block' }} />
                 <Box
                   sx={{
                     position: 'absolute', bottom: -1, right: -1, width: 8, height: 8, borderRadius: '50%',
@@ -165,8 +184,8 @@ export default function ClusterCard({ cluster, onClick, util, pods, onDelete, on
                     boxShadow: cluster.healthState === 'healthy' ? `0 0 4px ${healthDotColor(cluster.healthState)}` : 'none',
                   }}
                 />
-              )}
-            </Box>
+              </Box>
+            )}
             <Typography variant="subtitle1" sx={{ fontWeight: 600, flexShrink: 0 }} noWrap>
               {cluster.name}
             </Typography>
@@ -175,69 +194,78 @@ export default function ClusterCard({ cluster, onClick, util, pods, onDelete, on
                 {cluster.apiServerUrl}
               </Typography>
             )}
-            {distroVersion && (
-              <Stack direction="row" alignItems="center" spacing={0.5} sx={{ flexShrink: 0 }}>
-                {cluster.distro && (
-                  <img
-                    src={distroLogo(cluster.distro)}
-                    alt=""
-                    width={14}
-                    height={14}
-                    style={{ display: 'block', borderRadius: 2, objectFit: 'contain' }}
-                  />
-                )}
-                <Typography variant="caption" color="text.secondary" noWrap>
-                  {distroVersion}
+            <Col col="distro">
+              {distroVersion && (
+                <Stack direction="row" alignItems="center" spacing={0.5} sx={{ minWidth: 0 }} title={distroVersion}>
+                  {cluster.distro && (
+                    <img
+                      src={distroLogo(cluster.distro)}
+                      alt=""
+                      width={14}
+                      height={14}
+                      style={{ display: 'block', flexShrink: 0, borderRadius: 2, objectFit: 'contain' }}
+                    />
+                  )}
+                  <Typography variant="caption" color="text.secondary" noWrap>
+                    {distroVersion}
+                  </Typography>
+                </Stack>
+              )}
+            </Col>
+            <Col col="nodes">
+              {typeof total === 'number' && (
+                <MiniStat icon="ri-server-line" text={`${ready ?? 0}/${total}`} color={nodesColor} />
+              )}
+            </Col>
+            <Col col="pods">
+              {pods && (
+                <MiniStat icon="ri-box-3-line" text={`${pods.count}${pods.truncated ? '+' : ''}`} />
+              )}
+            </Col>
+            <Col col="cpu">{util && <MiniMeter icon="ri-cpu-line" value={util.cpuPct} />}</Col>
+            <Col col="ram">{util && <MiniMeter icon="ri-ram-line" value={util.memPct} />}</Col>
+            <Col col="connection">
+              {cluster.proxmoxConnectionId && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  icon={<i className="ri-server-line" style={{ fontSize: 14, marginLeft: 6 }} />}
+                  label={connectionName ?? cluster.proxmoxConnectionId}
+                  title={connectionName ?? cluster.proxmoxConnectionId}
+                  sx={{ borderColor: theme.palette.divider, maxWidth: '100%' }}
+                />
+              )}
+            </Col>
+            <Col col="health">
+              {rechecking || isIntegrating(cluster) ? (
+                <Stack direction="row" spacing={0.75} alignItems="center" sx={{ minWidth: 0 }}>
+                  {rechecking && <K8sSpinner size={14} />}
+                  <Typography variant="caption" color="text.secondary" noWrap>
+                    {t(`kubernetes.health.${rechecking ? 'checking' : 'integrating'}`)}
+                  </Typography>
+                </Stack>
+              ) : (
+                <Chip
+                  size="small"
+                  color={healthChipColor(cluster.healthState)}
+                  label={healthLabel}
+                  title={healthLabel}
+                  sx={{ maxWidth: '100%' }}
+                />
+              )}
+            </Col>
+            <Col col="checked" end>
+              {checked && !rechecking && (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  title={t('kubernetes.health.lastChecked', { ago: checked })}
+                  sx={{ opacity: 0.8 }}
+                >
+                  {checked}
                 </Typography>
-              </Stack>
-            )}
-            {typeof total === 'number' && (
-              <MiniStat icon="ri-server-line" text={`${ready ?? 0}/${total}`} color={nodesColor} />
-            )}
-            {pods && (
-              <MiniStat icon="ri-box-3-line" text={`${pods.count}${pods.truncated ? '+' : ''}`} />
-            )}
-            {util && (
-              <MiniMeter icon="ri-cpu-line" value={util.cpuPct} />
-            )}
-            {util && (
-              <MiniMeter icon="ri-ram-line" value={util.memPct} />
-            )}
-            {cluster.proxmoxConnectionId && (
-              <Chip
-                size="small"
-                variant="outlined"
-                icon={<i className="ri-server-line" style={{ fontSize: 14, marginLeft: 6 }} />}
-                label={connectionName ?? cluster.proxmoxConnectionId}
-                title={cluster.proxmoxConnectionId ?? undefined}
-                sx={{ borderColor: theme.palette.divider, flexShrink: 0, maxWidth: 180 }}
-              />
-            )}
-            {rechecking || isIntegrating(cluster) ? (
-              <Stack direction="row" spacing={0.75} alignItems="center" sx={{ flexShrink: 0 }}>
-                <CircularProgress size={14} />
-                <Typography variant="caption" color="text.secondary">
-                  {t(`kubernetes.health.${rechecking ? 'checking' : 'integrating'}`)}
-                </Typography>
-              </Stack>
-            ) : (
-              <Chip
-                size="small"
-                color={healthChipColor(cluster.healthState)}
-                label={t(`kubernetes.health.${cluster.healthState ?? 'unknown'}`)}
-                sx={{ flexShrink: 0 }}
-              />
-            )}
-            {checked && !rechecking && (
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                title={t('kubernetes.health.lastChecked', { ago: checked })}
-                sx={{ opacity: 0.8, flexShrink: 0 }}
-              >
-                {checked}
-              </Typography>
-            )}
+              )}
+            </Col>
           </Stack>
         </CardContent>
       </CardActionArea>

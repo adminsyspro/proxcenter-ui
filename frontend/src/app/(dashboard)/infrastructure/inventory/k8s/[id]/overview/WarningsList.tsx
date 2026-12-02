@@ -5,23 +5,27 @@ import { useTranslations } from 'next-intl'
 import type { EventItem } from '@/lib/k8s/types'
 import { recentWarnings, relativeAge } from '@/lib/k8s/overviewCharts'
 import { Panel } from './Panel'
+import { SkeletonRows } from './Skeletons'
 
 const PAGE_SIZE = 8
 
-/** The cluster's warning events, latest first, a page at a time. */
-export function WarningsList({ events, error }: { events: EventItem[]; error?: string }) {
+/** The cluster's warning events, latest first, a page at a time; grey rows while they load. */
+export function WarningsList({ events, error, loading = false }: { events: EventItem[]; error?: string; loading?: boolean }) {
   const t = useTranslations('kubernetes.explorer.charts')
+  const tStatus = useTranslations('kubernetes.explorer.overview.status')
   const rows = useMemo(() => recentWarnings(events, Infinity), [events])
   const [page, setPage] = useState(1)
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   useEffect(() => { if (page > pages) setPage(1) }, [page, pages])
 
   let empty: string | null = null
-  if (error) empty = error === 'forbidden' ? t('forbidden') : t('noWarnings')
+  if (loading) empty = null
+  else if (error) empty = error === 'forbidden' ? t('forbidden') : tStatus('notRead')
   else if (rows.length === 0) empty = t('noWarnings')
 
   return (
     <Panel title={t('warningsTitle')} aside={rows.length > 0 ? <Typography variant="caption" color="text.secondary">({rows.length})</Typography> : undefined}>
+      {loading && <SkeletonRows />}
       {empty && <Typography variant="body2" color="text.secondary">{empty}</Typography>}
       <Box component="ul" aria-label={t('warningsTitle')} sx={{ listStyle: 'none', m: 0, p: 0 }}>
         {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(e => (

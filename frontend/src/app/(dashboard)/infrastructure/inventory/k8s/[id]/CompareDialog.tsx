@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle,
   FormControlLabel, MenuItem, Select, Switch, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -9,6 +9,7 @@ import type { KindDef } from '@/lib/k8s/resourceKinds'
 import type { ResourceListItem } from '@/lib/k8s/types'
 import { diffLines, normalizeForCompare } from '@/lib/k8s/yamlDiff'
 import { DiffGrid } from './DiffGrid'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const itemKey = (i: ResourceListItem) => `${i.namespace ?? ''}/${i.name}`
 
@@ -76,7 +77,7 @@ export function CompareDialog({
 
         {others.length === 0 && <Typography color="text.secondary">{t('noOther')}</Typography>}
         {error && <Alert severity="error">{t('error')}</Alert>}
-        {others.length > 0 && !error && !diff && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress size={24} /></Box>}
+        {others.length > 0 && !error && !diff && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={24} /></Box>}
 
         {diff && (
           <>

@@ -1,5 +1,5 @@
 'use client'
-import { Box, Typography, useTheme } from '@mui/material'
+import { Box, Skeleton, Typography, useTheme } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import CircularGauge from '@/components/dashboard/widgets/CircularGauge'
 import { widgetColors } from '@/components/dashboard/widgets/themeColors'
@@ -15,8 +15,8 @@ function gaugePct(value: number, max?: number): number {
   return max > 0 ? (value / max) * 100 : 0
 }
 
-/** One card on the dashboard's model: gauge, uppercase label, value, one line of detail. */
-function Card({ label, icon, gauge, max, color, value, detail }: {
+/** One card on the dashboard's model: gauge, uppercase label, value, one line of detail; grey bars while it loads. */
+function Card({ label, icon, gauge, max, color, value, detail, loading = false }: {
   label: string
   icon: string
   gauge: number
@@ -24,6 +24,7 @@ function Card({ label, icon, gauge, max, color, value, detail }: {
   color: string
   value: string
   detail: string
+  loading?: boolean
 }) {
   const theme = useTheme()
   const c = widgetColors(theme.palette.mode === 'dark')
@@ -31,6 +32,7 @@ function Card({ label, icon, gauge, max, color, value, detail }: {
     <Box
       role="group"
       aria-label={label}
+      aria-busy={loading || undefined}
       sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 'var(--proxcenter-card-radius)', bgcolor: 'background.paper', p: 1.5, display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}
     >
       <CircularGauge value={gaugePct(gauge, max)} color={color} trackColor={c.surfaceSubtle} size="4em">
@@ -38,8 +40,17 @@ function Card({ label, icon, gauge, max, color, value, detail }: {
       </CircularGauge>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography noWrap sx={{ fontSize: '0.7143rem', opacity: 0.65, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</Typography>
-        <Typography noWrap sx={{ fontSize: '1.2857rem', fontWeight: 800, lineHeight: 1.2, fontFamily: '"JetBrains Mono", monospace' }}>{value}</Typography>
-        <Typography noWrap title={detail} sx={{ fontSize: '0.7143rem', opacity: 0.6 }}>{detail}</Typography>
+        {loading ? (
+          <>
+            <Skeleton variant="text" sx={{ fontSize: '1.2857rem', lineHeight: 1.2, width: '55%' }} />
+            <Skeleton variant="text" sx={{ fontSize: '0.7143rem', width: '80%' }} />
+          </>
+        ) : (
+          <>
+            <Typography noWrap sx={{ fontSize: '1.2857rem', fontWeight: 800, lineHeight: 1.2, fontFamily: '"JetBrains Mono", monospace' }}>{value}</Typography>
+            <Typography noWrap title={detail} sx={{ fontSize: '0.7143rem', opacity: 0.6 }}>{detail}</Typography>
+          </>
+        )}
       </Box>
     </Box>
   )
@@ -48,9 +59,9 @@ function Card({ label, icon, gauge, max, color, value, detail }: {
 type CardProps = Omit<Parameters<typeof Card>[0], 'label' | 'icon'>
 type T = (key: string, values?: Record<string, string | number>) => string
 
-/** The card of a figure that could not be read, or that is still loading. */
+/** The card of a figure that could not be read, or that is still loading (drawn grey). */
 function missing(t: T, loading: boolean): CardProps {
-  return { gauge: 0, color: GREY, value: '-', detail: loading ? '' : t('notRead') }
+  return { gauge: 0, color: GREY, value: '-', detail: loading ? '' : t('notRead'), loading }
 }
 
 function countCard(ready: number, total: number, detail: string): CardProps {

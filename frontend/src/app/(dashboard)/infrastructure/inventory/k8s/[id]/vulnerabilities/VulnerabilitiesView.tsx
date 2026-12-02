@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Chip, CircularProgress, IconButton, InputAdornment, Table, TableBody, TableCell, TableHead,
+  Alert, Box, Chip, IconButton, InputAdornment, Table, TableBody, TableCell, TableHead,
   TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -12,6 +12,7 @@ import { totals } from '@/lib/k8s/vulnerabilities/model'
 import { KindIcon } from '../KindIcon'
 import { COUNT_KEYS, PAGE_SIZES, VULN_ICON, filterRows, readErrorKey, rowKey, severityColor, type VulnRow } from './vulnUi'
 import { VulnReportDrawer } from './VulnReportDrawer'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 /** A count of one severity: a coloured chip when there are findings, a muted zero otherwise. */
 export function CountCell({ value, severity }: { value: number | undefined; severity: (typeof COUNT_KEYS)[number] }) {
@@ -70,7 +71,7 @@ export function VulnerabilitiesView({
   const open = (rows ?? []).find(r => rowKey(r) === openKey) ?? null
 
   if (rows === null) {
-    return <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>
+    return <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><K8sSpinner size={24} /></Box>
   }
 
   return (

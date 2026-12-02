@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Chip, CircularProgress, IconButton, InputAdornment, LinearProgress, MenuItem, Select, Table, TableBody, TableCell,
+  Alert, Box, Chip, IconButton, InputAdornment, LinearProgress, MenuItem, Select, Table, TableBody, TableCell,
   TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
@@ -12,6 +12,7 @@ import { KindIcon } from '../KindIcon'
 import { COSTS_ICON, PAGE_SIZES, efficiencyColor, filterCostRows, formatAmount, formatMoney, formatRate, readErrorKey, rowIcon } from './costsUi'
 import { CostRatesDialog } from './CostRatesDialog'
 import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const CELL_SX = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const
 
@@ -83,7 +84,7 @@ export function CostsView({ clusterId, namespace, refreshTick = 0, canManage = f
             </IconButton>
           </Tooltip>
         )}
-        {loading && <CircularProgress size={16} />}
+        {loading && <K8sSpinner size={16} />}
         <Box sx={{ flex: 1 }} />
         <Select
           size="small"

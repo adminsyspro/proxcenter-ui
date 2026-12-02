@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import {
-  Alert, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
+  Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
   MenuItem, Select, Stack, Switch, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -10,6 +10,7 @@ import type { RegistryPublic } from '@/lib/k8s/registries/types'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import { FormRow, ICONS } from './FormRow'
 import { KIND_ICON, KIND_ORDER, EMPTY_FORM, bodyOf, errorKey, fieldsOf, formOf, formReady, type RegistryForm } from './registryUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 type Props = {
   open: boolean
@@ -124,7 +125,7 @@ export default function RegistryDialog({ open, editing, onClose, onSaved }: Prop
         <Button onClick={onClose} disabled={saving}>{t('dialog.cancel')}</Button>
         <Button
           variant='contained' onClick={() => { void save() }} disabled={saving || !formReady(form, editing)}
-          startIcon={saving ? <CircularProgress size={16} color='inherit' /> : undefined}
+          startIcon={saving ? <K8sSpinner size={16} /> : undefined}
         >
           {t('dialog.save')}
         </Button>

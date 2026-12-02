@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Box, CircularProgress, ToggleButton, ToggleButtonGroup, Typography, useTheme } from '@mui/material'
+import { Alert, Box, Skeleton, ToggleButton, ToggleButtonGroup, Typography, useTheme } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
 import { AreaChart, Area, CartesianGrid, Tooltip as RTooltip, XAxis, YAxis } from 'recharts'
 import ChartContainer from '@/components/ChartContainer'
@@ -126,14 +126,14 @@ export function NodeHistory({ clusterId, refreshTick = 0 }: { clusterId: string;
         </ToggleButtonGroup>
       </Box>
 
-      {links.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={22} /></Box>}
+      {links.state === 'loading' && <Skeleton variant="rounded" height={240} aria-busy="true" />}
       {links.state === 'error' && <Alert severity="warning">{t('error')}</Alert>}
       {links.state === 'ready' && linked.length === 0 && <Typography variant="body2" color="text.secondary">{t('none')}</Typography>}
 
       {linked.length > 0 && (
         <Box sx={{ height: 240, width: '100%' }}>
           {series === null
-            ? <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><CircularProgress size={22} /></Box>
+            ? <Skeleton variant="rounded" height="100%" aria-busy="true" />
             : (
               <ChartContainer>
                 <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>

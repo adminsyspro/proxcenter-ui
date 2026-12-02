@@ -2,11 +2,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
-  Alert, Box, Button, Checkbox, FormControlLabel, LinearProgress, Typography,
+  Alert, Box, Button, Checkbox, FormControlLabel, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import { postNodeOp } from '@/lib/k8s/nodeOpsClient'
 import { podListPreview, type DrainResult } from '@/lib/k8s/nodeDrain'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const WARN = '#ff9800'
 
@@ -68,7 +69,7 @@ export function NodeDrainDialog({
           </Alert>
         )}
 
-        {previewing && <LinearProgress sx={{ mb: 1 }} />}
+        {previewing && <K8sSpinner size={20} sx={{ mb: 1 }} />}
         {previewError && <Alert severity="warning" sx={{ mb: 1 }}>{previewError}</Alert>}
         {preview && (
           <Box sx={{ mb: 1 }}>

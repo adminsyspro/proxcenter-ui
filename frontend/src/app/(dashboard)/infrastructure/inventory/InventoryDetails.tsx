@@ -3022,6 +3022,7 @@ return vm?.isCluster ?? false
         <ClusterExplorer
           clusterId={selection.id}
           initialView={selection.view}
+          initialItem={selection.item}
           onBack={() => onSelect?.({ type: 'kubernetes-root', id: 'kubernetes-root' })}
         />
       </Box>

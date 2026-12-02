@@ -16774,14 +16774,6 @@
   "kubernetes": {
     "sectionTitle": "Kubernetes",
     "addCluster": "添加集群",
-    "kpi": {
-      "clusters": "集群",
-      "nodes": "节点",
-      "pods": "Pod",
-      "cpu": "CPU",
-      "ram": "RAM",
-      "status": "状态"
-    },
     "importCluster": "导入现有集群",
     "empty": "暂无 Kubernetes 集群。请使用加号按钮导入一个集群。",
     "health": {
@@ -16822,7 +16814,6 @@
           "podsByNamespace": "按命名空间的 Pod",
           "certificates": "证书",
           "none": "无",
-          "loading": "读取中...",
           "notRead": "未读取",
           "healthy": "正常",
           "active": "状况已触发",
@@ -17047,6 +17038,10 @@
         "copied": "已复制",
         "issueNotReady": "{name}：运行中但未就绪",
         "completed": "已完成"
+      },
+      "nav": {
+        "collapse": "收起菜单",
+        "expand": "展开菜单"
       }
     },
     "topology": {
@@ -17214,7 +17209,6 @@
       "title": "问题",
       "counts": "{critical} 个严重，{warning} 个警告",
       "empty": "未检测到问题。",
-      "loading": "检查中...",
       "severity": {
         "critical": "严重",
         "warning": "警告"
@@ -18290,7 +18284,8 @@
         "source": "来源",
         "env": "环境",
         "system": "显示系统命名空间",
-        "clear": "清除筛选"
+        "clear": "清除筛选",
+        "title": "筛选"
       },
       "noEnv": "无环境",
       "search": "搜索",
@@ -18334,7 +18329,8 @@
         "service": "服务",
         "worker": "工作进程",
         "job": "作业"
-      }
+      },
+      "listLabel": "应用列表"
     }
   }
 }

@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
-  Box, List, ListItemButton, ListItemIcon, ListItemText, ListSubheader,
+  Box,
   Select, MenuItem, IconButton, Typography, Alert, Stack,
   Dialog, DialogTitle, DialogActions, Button, Tooltip,
 } from '@mui/material'
@@ -43,6 +43,8 @@ import { K8sTopologyView } from './K8sTopologyView'
 import { HistoryView } from './HistoryView'
 import { AddWorkersDialog, RemoveWorkerDialog, WorkerChangeBanner, useWorkerChange } from './WorkerChange'
 import { UpgradeDialog } from './UpgradeCluster'
+import { ExplorerNav } from './ExplorerNav'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 /** How often the Nodes/Pods tables reload usage (metrics-server samples every 15-60 s). */
 const METRICS_POLL_MS = 30_000
@@ -64,6 +66,7 @@ export function ClusterExplorer({
   clusterId,
   clusterName,
   initialView,
+  initialItem,
   onBack,
 }: {
   clusterId: string
@@ -71,6 +74,9 @@ export function ClusterExplorer({
   /** Deep-link the pane to a resource kind (apiKind, e.g. 'node' | 'pod') on
    *  mount and whenever it changes; undefined shows the overview. */
   initialView?: string
+  /** A resource of that kind picked in the tree: its side panel opens. A new
+   *  object per pick, so picking the same one again reopens it. */
+  initialItem?: ResourceListItem
   onBack?: () => void
 }) {
   const t = useTranslations('kubernetes.explorer')
@@ -120,14 +126,14 @@ export function ClusterExplorer({
   // Node names with a drain loop in flight - prevents a second concurrent loop.
   const drainingRef = useRef<Set<string>>(new Set())
   // Follow tree-driven deep-links: reset to the requested kind (or overview)
-  // and close any open drawer/YAML when the incoming selection changes (the
-  // previous `selected` item belongs to the old kind). Runs only on
-  // initialView changes, so manual in-pane navigation is preserved.
+  // and open the picked resource, or close any open drawer/YAML (the previous
+  // `selected` item belongs to the old kind). Runs only when the tree picks
+  // again, so manual in-pane navigation is preserved.
   useEffect(() => {
     setView(initialView ?? 'overview')
-    setSelected(null)
+    setSelected(initialItem ?? null)
     setYamlOpen(false)
-  }, [initialView])
+  }, [initialView, initialItem])
   const [docHidden, setDocHidden] = useState(false)
   const [overviewTick, setOverviewTick] = useState(0)
   // Optional components (Trivy Operator, OpenCost): their views appear only when installed.
@@ -521,161 +527,34 @@ export function ClusterExplorer({
 
       {/* Body row: kind-nav + content */}
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
-        {/* Left nav */}
-        <Box
-          sx={{
-            width: 220,
-            flexShrink: 0,
-            borderRight: 1,
-            borderColor: 'divider',
-            overflow: 'auto',
-          }}
-        >
-          <List dense disablePadding>
-            <ListItemButton
-              selected={view === 'overview'}
-              onClick={() => { setView('overview'); setSelected(null) }}
-            >
-              <ListItemIcon sx={{ minWidth: 30 }}>
-                <i className={OVERVIEW_ICON} style={{ fontSize: 17 }} />
-              </ListItemIcon>
-              <ListItemText primary={t('overview.title')} />
-            </ListItemButton>
-
-            <ListItemButton
-              selected={view === 'applications'}
-              onClick={() => { setView('applications'); setSelected(null) }}
-            >
-              <ListItemIcon sx={{ minWidth: 30 }}>
-                <i className={APPLICATIONS_ICON} style={{ fontSize: 17 }} />
-              </ListItemIcon>
-              <ListItemText primary={tApps('title')} />
-            </ListItemButton>
-
-            <ListItemButton
-              selected={view === 'topology'}
-              onClick={() => { setView('topology'); setSelected(null) }}
-            >
-              <ListItemIcon sx={{ minWidth: 30 }}>
-                <i className="ri-git-branch-line" style={{ fontSize: 17 }} />
-              </ListItemIcon>
-              <ListItemText primary={t('topology.title')} />
-            </ListItemButton>
-
-            <ListItemButton
-              selected={view === 'history'}
-              onClick={() => { setView('history'); setSelected(null) }}
-            >
-              <ListItemIcon sx={{ minWidth: 30 }}>
-                <i className="ri-time-line" style={{ fontSize: 17 }} />
-              </ListItemIcon>
-              <ListItemText primary={tHistory('title')} />
-            </ListItemButton>
-
-            <ListItemButton
-              selected={view === 'helm'}
-              onClick={() => { setView('helm'); setSelected(null) }}
-            >
-              <ListItemIcon sx={{ minWidth: 30 }}>
-                <i className={HELM_ICON} style={{ fontSize: 16 }} />
-              </ListItemIcon>
-              <ListItemText primary={tHelm('title')} />
-            </ListItemButton>
-
-            <ListItemButton
-              selected={view === 'gitops'}
-              onClick={() => { setView('gitops'); setSelected(null) }}
-            >
-              <ListItemIcon sx={{ minWidth: 30 }}>
-                <i className={GITOPS_ICON} style={{ fontSize: 17 }} />
-              </ListItemIcon>
-              <ListItemText primary={tGitOps('title')} />
-            </ListItemButton>
-
-            {integrations.trivy && (
-              <ListItemButton
-                selected={view === 'vulnerabilities'}
-                onClick={() => { setView('vulnerabilities'); setSelected(null) }}
-              >
-                <ListItemIcon sx={{ minWidth: 30 }}>
-                  <i className={VULN_ICON} style={{ fontSize: 17 }} />
-                </ListItemIcon>
-                <ListItemText primary={tVuln('title')} />
-              </ListItemButton>
-            )}
-
-            {integrations.traffic && (
-              <ListItemButton
-                selected={view === 'traffic'}
-                onClick={() => { setView('traffic'); setSelected(null) }}
-              >
-                <ListItemIcon sx={{ minWidth: 30 }}>
-                  <i className={TRAFFIC_ICON} style={{ fontSize: 17 }} />
-                </ListItemIcon>
-                <ListItemText primary={tTraffic('title')} />
-              </ListItemButton>
-            )}
-
-            {integrations.opencost && (
-              <ListItemButton
-                selected={view === 'costs'}
-                onClick={() => { setView('costs'); setSelected(null) }}
-              >
-                <ListItemIcon sx={{ minWidth: 30 }}>
-                  <i className={COSTS_ICON} style={{ fontSize: 17 }} />
-                </ListItemIcon>
-                <ListItemText primary={tCosts('title')} />
-              </ListItemButton>
-            )}
-
-            {canAudit && (
-              <ListItemButton component="a" href={`/security/compliance?cluster=${encodeURIComponent(clusterId)}`}>
-                <ListItemIcon sx={{ minWidth: 30 }}>
-                  <i className="ri-shield-check-line" style={{ fontSize: 17 }} />
-                </ListItemIcon>
-                <ListItemText primary={tExplorerAudit('nav')} />
-              </ListItemButton>
-            )}
-
-            {NAV_GROUPS.map(g => (
-              <li key={g.group}>
-                <ul style={{ padding: 0, listStyle: 'none', margin: 0 }}>
-                  <ListSubheader
-                    disableSticky
-                    sx={{
-                      lineHeight: '2rem',
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      letterSpacing: 0.4,
-                      borderTop: '1px solid',
-                      borderColor: 'divider',
-                      mt: 0.5,
-                    }}
-                  >
-                    {t(`group.${g.group}`)}
-                  </ListSubheader>
-                  {g.kinds.map(k => (
-                    <ListItemButton
-                      key={k}
-                      selected={view === k}
-                      onClick={() => { setView(k); setSelected(null) }}
-                      sx={{ pl: 2.5 }}
-                    >
-                      <ListItemIcon sx={{ minWidth: 30 }}>
-                        <KindIcon icon={kindByApiKind(k)?.icon ?? 'ri-circle-line'} iconImg={kindByApiKind(k)?.iconImg} size={16} />
-                      </ListItemIcon>
-                      <ListItemText primary={t(`kind.${k}`)} />
-                    </ListItemButton>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </List>
-        </Box>
+        <ExplorerNav
+          view={view}
+          onPick={id => { setView(id); setSelected(null) }}
+          top={[
+            { id: 'overview', label: t('overview.title'), icon: <i className={OVERVIEW_ICON} style={{ fontSize: 17 }} /> },
+            { id: 'applications', label: tApps('title'), icon: <i className={APPLICATIONS_ICON} style={{ fontSize: 17 }} /> },
+            { id: 'topology', label: t('topology.title'), icon: <i className="ri-git-branch-line" style={{ fontSize: 17 }} /> },
+            { id: 'history', label: tHistory('title'), icon: <i className="ri-time-line" style={{ fontSize: 17 }} /> },
+            { id: 'helm', label: tHelm('title'), icon: <i className={HELM_ICON} style={{ fontSize: 16 }} /> },
+            { id: 'gitops', label: tGitOps('title'), icon: <i className={GITOPS_ICON} style={{ fontSize: 17 }} /> },
+            ...(integrations.trivy ? [{ id: 'vulnerabilities', label: tVuln('title'), icon: <i className={VULN_ICON} style={{ fontSize: 17 }} /> }] : []),
+            ...(integrations.traffic ? [{ id: 'traffic', label: tTraffic('title'), icon: <i className={TRAFFIC_ICON} style={{ fontSize: 17 }} /> }] : []),
+            ...(integrations.opencost ? [{ id: 'costs', label: tCosts('title'), icon: <i className={COSTS_ICON} style={{ fontSize: 17 }} /> }] : []),
+            ...(canAudit ? [{ id: 'audit', label: tExplorerAudit('nav'), icon: <i className="ri-shield-check-line" style={{ fontSize: 17 }} />, href: `/security/compliance?cluster=${encodeURIComponent(clusterId)}` }] : []),
+          ]}
+          groups={NAV_GROUPS.map(g => ({
+            id: g.group,
+            title: t(`group.${g.group}`),
+            entries: g.kinds.map(k => ({
+              id: k,
+              label: t(`kind.${k}`),
+              icon: <KindIcon icon={kindByApiKind(k)?.icon ?? 'ri-circle-line'} iconImg={kindByApiKind(k)?.iconImg} size={16} />,
+            })),
+          }))}
+        />
 
         {/* Main content */}
-        <Box sx={{ flex: 1, p: view === 'topology' ? 0 : 2, overflow: view === 'topology' || view === 'traffic' ? 'hidden' : 'auto', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <Box sx={{ flex: 1, p: view === 'topology' ? 0 : 2, overflow: view === 'topology' || view === 'traffic' || view === 'applications' ? 'hidden' : 'auto', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           {/* Overview */}
           {view === 'overview' && (
             <ClusterOverview
@@ -745,9 +624,12 @@ export function ClusterExplorer({
               )}
 
               {status === 'loading' && (
-                <Typography variant="body2" color="text.secondary">
-                  {t('loading')}
-                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <K8sSpinner size={18} />
+                  <Typography variant="body2" color="text.secondary">
+                    {t('loading')}
+                  </Typography>
+                </Box>
               )}
 
               {status === 'ok' && items.length === 0 && (

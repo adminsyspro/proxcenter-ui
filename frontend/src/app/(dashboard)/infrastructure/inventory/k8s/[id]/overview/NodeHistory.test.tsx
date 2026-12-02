@@ -27,6 +27,13 @@ function stub(nodes: unknown[], withData: string[] = ['/nodes/pve1/qemu/101']) {
 const batchCalls = (m: ReturnType<typeof vi.fn>) => m.mock.calls.filter(c => String(c[0]).includes('/rrd/batch'))
 
 describe('NodeHistory', () => {
+  it('draws a grey chart while it finds the VMs, not a spinner', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    const { container } = renderWithProviders(<NodeHistory clusterId="c1" refreshTick={0} />)
+    expect(container.querySelectorAll('.MuiSkeleton-root').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('progressbar')).toBeNull()
+  })
+
   it('graphs the VM behind each node through the Proxmox history route', async () => {
     const fetchMock = stub([LINKED])
     renderWithProviders(<NodeHistory clusterId="k1" />)

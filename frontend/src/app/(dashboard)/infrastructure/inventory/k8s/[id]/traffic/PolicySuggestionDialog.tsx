@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Button, Checkbox, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Typography,
+  Alert, Box, Button, Checkbox, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Typography,
 } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
 import { stringify } from 'yaml'
@@ -10,6 +10,7 @@ import type { TrafficNode } from '@/lib/k8s/traffic/model'
 import { KindIcon } from '../KindIcon'
 import { Line } from '../SummaryLine'
 import { nodeIcon } from './trafficUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const LABEL_WIDTH = 150
 /** Both lists on one grid: the control, the source, its ports (or why it is left out). */
@@ -129,7 +130,7 @@ export function PolicySuggestionDialog({ clusterId, namespace, workload, canMana
         {t('title', { workload })}
       </DialogTitle>
       <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress size={22} /></Box>}
+        {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={22} /></Box>}
         {loaded.state === 'error' && <Alert severity="error">{t(`error.${errorKey(loaded.code)}`)}</Alert>}
         {s && (
           <>

@@ -16774,14 +16774,6 @@
   "kubernetes": {
     "sectionTitle": "Kubernetes",
     "addCluster": "클러스터 추가",
-    "kpi": {
-      "clusters": "클러스터",
-      "nodes": "노드",
-      "pods": "파드",
-      "cpu": "CPU",
-      "ram": "RAM",
-      "status": "상태"
-    },
     "importCluster": "기존 클러스터 가져오기",
     "empty": "아직 Kubernetes 클러스터가 없습니다. 더하기 버튼으로 클러스터를 가져오세요.",
     "health": {
@@ -16822,7 +16814,6 @@
           "podsByNamespace": "네임스페이스별 파드",
           "certificates": "인증서",
           "none": "없음",
-          "loading": "읽는 중...",
           "notRead": "읽지 못함",
           "healthy": "정상",
           "active": "조건 활성",
@@ -17047,6 +17038,10 @@
         "copied": "복사됨",
         "issueNotReady": "{name}: 실행 중이지만 준비되지 않음",
         "completed": "완료"
+      },
+      "nav": {
+        "collapse": "메뉴 접기",
+        "expand": "메뉴 펼치기"
       }
     },
     "topology": {
@@ -17214,7 +17209,6 @@
       "title": "문제",
       "counts": "심각 {critical}개, 경고 {warning}개",
       "empty": "감지된 문제가 없습니다.",
-      "loading": "확인 중...",
       "severity": {
         "critical": "심각",
         "warning": "경고"
@@ -18290,7 +18284,8 @@
         "source": "출처",
         "env": "환경",
         "system": "시스템 네임스페이스 표시",
-        "clear": "필터 지우기"
+        "clear": "필터 지우기",
+        "title": "필터"
       },
       "noEnv": "환경 없음",
       "search": "검색",
@@ -18334,7 +18329,8 @@
         "service": "서비스",
         "worker": "워커",
         "job": "잡"
-      }
+      },
+      "listLabel": "애플리케이션 목록"
     }
   }
 }

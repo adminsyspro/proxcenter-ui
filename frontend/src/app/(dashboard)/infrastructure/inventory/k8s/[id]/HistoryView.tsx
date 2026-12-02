@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Chip, CircularProgress, FormControlLabel, InputAdornment, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  Alert, Box, Chip, FormControlLabel, InputAdornment, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import { kindByApiKind } from '@/lib/k8s/resourceKinds'
@@ -14,6 +14,7 @@ import { ActivityBar } from './timeline/ActivityBar'
 import { HistoryList } from './timeline/HistoryList'
 import { LANE_LABEL_WIDTH, TimelineLanes } from './timeline/TimelineLanes'
 import { useTimeFormat } from './timeline/useEntryText'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const PAGE_SIZE = 25
 const AUTO_MS = 30_000
@@ -204,7 +205,7 @@ export function HistoryView({
       {data?.truncated && <Alert severity="info">{t('truncated')}</Alert>}
       {data?.partial && <Alert severity="warning">{t('partial')}</Alert>}
       {error && <Alert severity="error">{t('error')}</Alert>}
-      {data === null && !error && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress size={24} /></Box>}
+      {data === null && !error && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={24} /></Box>}
 
       {data !== null && data.until > 0 && (
         <ActivityBar

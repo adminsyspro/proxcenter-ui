@@ -7,7 +7,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   Collapse,
   LinearProgress,
   Stack,
@@ -16,6 +15,7 @@ import {
 
 import { integrationState, pollClusterHealthUntilResolved } from '@/lib/k8s/clusterHealthStatus'
 import { deriveProvisionSteps, type ProvisionStepState } from '@/lib/k8s/provisionSteps'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 interface ProvisionProgressProps {
   runId: string
@@ -83,7 +83,7 @@ function logColor(level: string): string {
 
 /** One marker in the deployment checklist. Theme-aware so it reads on light and dark. */
 function StepMarker({ state }: { state: ProvisionStepState }) {
-  if (state === 'active') return <CircularProgress size={15} thickness={5} />
+  if (state === 'active') return <K8sSpinner size={15} />
   const spec: Record<Exclude<ProvisionStepState, 'active'>, { cls: string; color: string }> = {
     done: { cls: 'ri-checkbox-circle-fill', color: 'success.main' },
     failed: { cls: 'ri-close-circle-fill', color: 'error.main' },
@@ -390,7 +390,7 @@ export default function ProvisionProgress({ runId, clusterName, connectionId, on
           <Box sx={{ width: 20, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
             {clusterId
               ? <Box component="i" className="ri-checkbox-circle-fill" sx={{ fontSize: 20, color: 'success.main' }} />
-              : <CircularProgress size={16} />}
+              : <K8sSpinner size={16} />}
           </Box>
           <Box sx={{ flex: 1, minWidth: 200 }}>
             <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -398,7 +398,7 @@ export default function ProvisionProgress({ runId, clusterName, connectionId, on
             </Typography>
             {clusterId && (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                {integrating && <CircularProgress size={11} thickness={6} />}
+                {integrating && <K8sSpinner size={11} />}
                 <Typography variant="caption" color="text.secondary">
                   {integrating ? tHealth('integrating') : t('integrated')}
                 </Typography>

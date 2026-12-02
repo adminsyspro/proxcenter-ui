@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import {
   FOLLOW_MAX_MS, FOLLOW_POLL_MS, actionErrorKey, followDone, healthColor, objectPath, syncColor,
@@ -8,6 +8,7 @@ import {
 } from './gitopsUi'
 import { ToolLogo } from './ToolLogo'
 import { Line } from '../SummaryLine'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 export const ACTION_ICON: Record<GitOpsAction, string> = {
   sync: 'ri-refresh-line',
@@ -100,7 +101,7 @@ export function GitOpsActionDialog({
         <Alert severity="info" sx={{ mt: 1 }}>{t(`action.${action}.explain.${row.tool}`)}</Alert>
         {busy && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 1 }}>
-            <CircularProgress size={18} />
+            <K8sSpinner size={18} />
             <Typography variant="body2">{t(`action.${action}.running`)}</Typography>
           </Box>
         )}

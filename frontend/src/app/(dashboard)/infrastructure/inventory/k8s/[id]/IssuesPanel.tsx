@@ -6,6 +6,7 @@ import { kindByApiKind } from '@/lib/k8s/resourceKinds'
 import type { Issue } from '@/lib/k8s/issues'
 import type { K8sResourceKind, ResourceListItem } from '@/lib/k8s/types'
 import { KindIcon } from './KindIcon'
+import { SkeletonRows } from './overview/Skeletons'
 
 const PAGE_SIZE = 8
 
@@ -14,15 +15,18 @@ const SEVERITY_ICON = {
   warning: { icon: 'ri-error-warning-fill', color: 'warning.main' },
 } as const
 
-/** Ranked list of what is broken in the cluster; a row opens the resource. */
+/** Ranked list of what is broken in the cluster; a row opens the resource. Grey rows while it checks. */
 export function IssuesPanel({
-  issues, loading, onOpen,
+  issues, loading, unread = false, onOpen,
 }: {
   issues: Issue[]
   loading: boolean
+  /** A list the check needs could not be read: no problem found does not mean none. */
+  unread?: boolean
   onOpen?: (kind: K8sResourceKind, item: ResourceListItem) => void
 }) {
   const t = useTranslations('kubernetes.issues')
+  const tStatus = useTranslations('kubernetes.explorer.overview.status')
   const tKind = useTranslations('kubernetes.explorer.kind')
   const [page, setPage] = useState(1)
   const pages = Math.max(1, Math.ceil(issues.length / PAGE_SIZE))
@@ -43,13 +47,16 @@ export function IssuesPanel({
         )}
       </Box>
 
-      {!loading && issues.length === 0 && (
+      {!loading && issues.length === 0 && unread && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{tStatus('notRead')}</Typography>
+      )}
+      {!loading && issues.length === 0 && !unread && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
           <Box component="i" className="ri-checkbox-circle-fill" sx={{ color: 'success.main', fontSize: 18 }} />
           <Typography variant="body2" color="text.secondary">{t('empty')}</Typography>
         </Box>
       )}
-      {loading && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{t('loading')}</Typography>}
+      {loading && <Box sx={{ mt: 1 }}><SkeletonRows /></Box>}
 
       {shown.map(issue => {
         const sev = SEVERITY_ICON[issue.severity]

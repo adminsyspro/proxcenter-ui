@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
   Radio, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -9,6 +9,7 @@ import type { ResourceListItem } from '@/lib/k8s/types'
 import type { WorkloadAction } from '@/lib/k8s/workloadActions'
 import { MAX_REPLICAS } from '@/lib/k8s/workloadActions'
 import { relativeAge } from '@/lib/k8s/overviewCharts'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 interface Revision { revision: number; createdAt: string; images: string[]; replicas: number; current: boolean }
 
@@ -122,7 +123,7 @@ export function WorkloadActionDialog({
         )}
 
         {action === 'rollback' && revisions === null && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><CircularProgress size={22} /></Box>
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><K8sSpinner size={22} /></Box>
         )}
         {action === 'rollback' && noRevision && (
           <DialogContentText>{t('noRevision')}</DialogContentText>
@@ -159,7 +160,7 @@ export function WorkloadActionDialog({
           color={action === 'delete' ? 'error' : 'primary'}
           onClick={submit}
           disabled={!canSubmit}
-          startIcon={busy ? <CircularProgress size={16} /> : undefined}
+          startIcon={busy ? <K8sSpinner size={16} /> : undefined}
         >
           {t(`action.${action}`)}
         </Button>

@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Alert, Typography, CircularProgress, ToggleButton, ToggleButtonGroup } from '@mui/material'
+import { Box, Alert, Typography, ToggleButton, ToggleButtonGroup } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import type { K8sTopologyData, DetailRef } from '@/lib/k8s/topologyTypes'
 import type { ResourceListItem } from '@/lib/k8s/types'
@@ -12,6 +12,7 @@ import { K8sTopologyCanvas } from './K8sTopologyCanvas'
 import { ClusterFilters } from './topologyNodes/ClusterFilters'
 import { ResourceDrawer } from './ResourceDrawer'
 import { NodesView } from './NodesView'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 type FetchStatus = 'idle' | 'loading' | 'ok' | 'forbidden' | 'unreachable'
 type Tab = 'cluster' | 'nodes'
@@ -141,7 +142,7 @@ export function K8sTopologyView({ clusterId, namespace, refreshTick }: K8sTopolo
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       {status === 'loading' && (
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, gap: 1.5 }}>
-          <CircularProgress size={24} />
+          <K8sSpinner size={24} />
           <Typography variant="body2" color="text.secondary">{t('status.loading')}</Typography>
         </Box>
       )}

@@ -6,7 +6,6 @@ vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: (p: 
 vi.mock('@/contexts/LicenseContext', () => ({ useLicense: () => ({ hasFeature: () => true }), Features: { KUBERNETES: 'kubernetes' } }))
 vi.mock('@/components/k8s/KubernetesDeployWizard', () => ({ default: () => null }))
 vi.mock('./k8s/ImportClusterDialog', () => ({ default: () => null }))
-vi.mock('./k8s/K8sSummaryPanel', () => ({ default: () => <div>summary</div> }))
 vi.mock('./k8s/ClusterCard', async importOriginal => ({
   ...(await importOriginal<typeof import('./k8s/ClusterCard')>()),
   default: ({ cluster }: { cluster: { name: string } }) => <div>card {cluster.name}</div>,
@@ -48,5 +47,28 @@ describe('KubernetesDashboard tabs', () => {
     expect(screen.queryByText('card lab-k3s')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Add registry' }))
     await waitFor(() => expect(screen.getByText('panel 2 registries, 1 clusters, add true')).toBeTruthy())
+  })
+
+  it('lays a faded Kubernetes logo behind the cluster list, out of reach of the pointer and of screen readers', async () => {
+    stub()
+    const { container } = renderWithProviders(<KubernetesDashboard />)
+    await screen.findByText('card lab-k3s')
+    const logo = container.querySelector<HTMLImageElement>('img[data-backdrop]')
+    expect(logo?.getAttribute('src')).toBe('/images/kubernetes-logo.svg')
+    expect(logo?.getAttribute('alt')).toBe('')
+    expect(getComputedStyle(logo!).pointerEvents).toBe('none')
+    expect(Number(getComputedStyle(logo!).opacity)).toBeLessThan(0.2)
+  })
+
+  it('lays a faded registry icon behind the registries, and no Kubernetes logo there', async () => {
+    stub()
+    const { container } = renderWithProviders(<KubernetesDashboard />)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Registries (2)' }))
+    const icon = container.querySelector<HTMLElement>('[data-backdrop]')
+    expect(icon?.tagName).toBe('I')
+    expect(icon?.className).toContain('ri-archive-stack-fill')
+    expect(icon?.getAttribute('aria-hidden')).toBe('true')
+    expect(getComputedStyle(icon!).pointerEvents).toBe('none')
+    expect(container.querySelector('img[data-backdrop]')).toBeNull()
   })
 })

@@ -1,12 +1,13 @@
 'use client'
 import { useEffect, useState } from 'react'
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Select, TextField, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Select, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import type { WorkerLayout } from '@/lib/k8s/provisionOrchestrator'
 import { nextMinor, upgradeRefusal } from '@/lib/k8s/upgrade'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 /** Label column of the dialog: every line starts its value there. */
 const LABEL_WIDTH = 160
@@ -37,7 +38,7 @@ function TargetField({ t, current, options, target, onChange }: {
   target: string
   onChange: (v: string) => void
 }) {
-  if (!options) return <CircularProgress size={18} sx={{ mt: 1 }} />
+  if (!options) return <K8sSpinner size={18} sx={{ mt: 1 }} />
   if (options.candidates?.length === 0) return <Typography sx={{ pt: 1 }} color="text.secondary">{t('upToDate')}</Typography>
   if (options.candidates) {
     return (
@@ -152,7 +153,7 @@ export function UpgradeDialog({
         <Button onClick={onClose} disabled={busy}>{t('cancel')}</Button>
         <Button
           variant="contained" onClick={() => { void submit() }} disabled={!canStart}
-          startIcon={busy ? <CircularProgress size={14} /> : <i className="ri-arrow-up-circle-line" />}
+          startIcon={busy ? <K8sSpinner size={14} /> : <i className="ri-arrow-up-circle-line" />}
         >
           {t('start')}
         </Button>

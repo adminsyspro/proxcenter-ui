@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle,
   LinearProgress, MenuItem, Select, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -10,6 +10,7 @@ import { MAX_WORKERS_PER_CHANGE, nextWorkerNames, proposeAddresses } from '@/lib
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import { SizeSlider, CORES_MARKS, MEMORY_MARKS, DISK_MARKS, formatCores, formatMemory, formatDisk } from '@/components/k8s/SizeSlider'
 import { MIN_CORES, MIN_MEMORY, MIN_DISK } from '@/lib/k8s/provision/types'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 export interface WorkerChangeState {
   status: string
@@ -65,7 +66,7 @@ export function WorkerChangeBanner({ state, onDismissError }: { state: WorkerCha
     return (
       <Box sx={{ mb: 1.5, p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <CircularProgress size={14} />
+          <K8sSpinner size={14} />
           <Typography variant="body2" sx={{ fontWeight: 600 }}>{upgrade ? tUpgrade('running') : t('changing')}</Typography>
           <Box sx={{ flex: 1 }} />
           <Typography variant="body2" color="text.secondary">{state.progress}%</Typography>
@@ -168,7 +169,7 @@ export function AddWorkersDialog({
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>{t('cancel')}</Button>
-        <Button variant="contained" onClick={() => { void submit() }} disabled={busy || rows.length !== count} startIcon={busy ? <CircularProgress size={14} /> : <i className="ri-add-line" />}>
+        <Button variant="contained" onClick={() => { void submit() }} disabled={busy || rows.length !== count} startIcon={busy ? <K8sSpinner size={14} /> : <i className="ri-add-line" />}>
           {t('add', { count })}
         </Button>
       </DialogActions>
@@ -221,7 +222,7 @@ export function RemoveWorkerDialog({
         <Alert severity="warning" sx={{ mt: 1.5 }}>{t('removeWarning')}</Alert>
         {busy && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
-            <CircularProgress size={14} />
+            <K8sSpinner size={14} />
             <Typography variant="body2">{step === 'draining' ? t('draining') : t('removing')}</Typography>
           </Box>
         )}

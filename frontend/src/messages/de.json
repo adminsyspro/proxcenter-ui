@@ -16358,14 +16358,6 @@
   "kubernetes": {
     "sectionTitle": "Kubernetes",
     "addCluster": "Cluster hinzufügen",
-    "kpi": {
-      "clusters": "Cluster",
-      "nodes": "Knoten",
-      "pods": "Pods",
-      "cpu": "CPU",
-      "ram": "RAM",
-      "status": "Status"
-    },
     "importCluster": "Vorhandenen Cluster importieren",
     "empty": "Noch keine Kubernetes-Cluster vorhanden. Verwenden Sie die Plus-Schaltfläche, um einen zu importieren.",
     "health": {
@@ -16406,7 +16398,6 @@
           "podsByNamespace": "Pods nach Namespace",
           "certificates": "Zertifikate",
           "none": "Keine",
-          "loading": "Wird gelesen...",
           "notRead": "Nicht gelesen",
           "healthy": "Gesund",
           "active": "Bedingung aktiv",
@@ -16631,6 +16622,10 @@
         "copied": "Kopiert",
         "issueNotReady": "{name}: läuft, aber nicht bereit",
         "completed": "Abgeschlossen"
+      },
+      "nav": {
+        "collapse": "Menü einklappen",
+        "expand": "Menü ausklappen"
       }
     },
     "topology": {
@@ -16798,7 +16793,6 @@
       "title": "Probleme",
       "counts": "{critical} kritisch, {warning} Warnungen",
       "empty": "Keine Probleme erkannt.",
-      "loading": "Wird geprüft...",
       "severity": {
         "critical": "Kritisch",
         "warning": "Warnung"
@@ -17874,7 +17868,8 @@
         "source": "Quelle",
         "env": "Umgebung",
         "system": "System-Namespaces anzeigen",
-        "clear": "Filter zurücksetzen"
+        "clear": "Filter zurücksetzen",
+        "title": "Filter"
       },
       "noEnv": "Ohne Umgebung",
       "search": "Suchen",
@@ -17918,7 +17913,8 @@
         "service": "Dienst",
         "worker": "Worker",
         "job": "Job"
-      }
+      },
+      "listLabel": "Anwendungsliste"
     }
   }
 }

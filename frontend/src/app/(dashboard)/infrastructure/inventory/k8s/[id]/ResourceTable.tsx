@@ -2,7 +2,6 @@
 import { useMemo, useState } from 'react'
 import {
   Box,
-  CircularProgress,
   IconButton,
   Table,
   TableBody,
@@ -27,6 +26,7 @@ import { podListPreview } from '@/lib/k8s/nodeDrain'
 import { useTooltipSlotProps } from '@/lib/ui/tooltipSlotProps'
 import { actionsFor, WORKLOAD_ACTION_ICONS, type WorkloadAction } from '@/lib/k8s/workloadActions'
 import { podIsRunning, type PodAccessMode } from './podAccess/podAccessUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 /** Rows per page of a resource table; the pager shows past the first size. */
 const PAGE_SIZES = [25, 50, 100]
@@ -127,7 +127,7 @@ function NodeStatusIcons({ item, drainState }: { item: ResourceListItem; drainSt
   if (drainState?.phase === 'draining') {
     return (
       <Tooltip title={t('draining', { count: drainState.result?.remaining.length ?? 0 })} arrow slotProps={slotProps}>
-        <CircularProgress size={14} color="warning" sx={{ ml: 0.25 }} />
+        <K8sSpinner size={14} sx={{ ml: 0.25 }} />
       </Tooltip>
     )
   }

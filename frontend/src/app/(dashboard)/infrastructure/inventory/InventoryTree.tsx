@@ -87,6 +87,7 @@ import { healthDotColor, type K8sClusterRow } from './k8s/ClusterCard'
 import { podPhaseColor } from '@/lib/k8s/overviewCharts'
 import { distroLogo } from '@/lib/k8s/distros'
 import type { ListResourcesResult, ResourceListItem } from '@/lib/k8s/types'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 // Node readiness → status-dot colour for the node rows.
 function nodeDotColor(ready?: string): string {
@@ -129,7 +130,7 @@ export type InventorySelection =
   | { type: 'kubernetes-root'; id: 'kubernetes-root' }
   // id = KubernetesCluster.id; optional `view` = resource apiKind to deep-link
   // the cluster detail pane to (e.g. 'node' | 'pod'), omitted for overview.
-  | { type: 'kubernetes-cluster'; id: string; view?: string }
+  | { type: 'kubernetes-cluster'; id: string; view?: string; item?: ResourceListItem }
 
 export type ViewMode = 'tree' | 'vms' | 'hosts' | 'pools' | 'tags' | 'templates' | 'favorites'
 
@@ -5212,26 +5213,23 @@ return (
                     >
                       <i className={expanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 13, opacity: 0.7 }} />
                     </Box>
-                    <Box sx={{ position: 'relative', width: 14, height: 14, flexShrink: 0 }}>
-                      <img src="/images/kubernetes-logo.svg" alt="" width={14} height={14} style={{ opacity: 0.9, display: 'block' }} />
-                      {isIntegrating(cluster) ? (
-                        <Tooltip
-                          title={t('kubernetes.health.integrating')}
-                          enterDelay={1000} enterNextDelay={1000} placement="right" slotProps={tooltipSlotProps}
-                        >
-                          <CircularProgress
-                            size={10}
-                            thickness={5}
-                            sx={{ position: 'absolute', bottom: -2, right: -2, bgcolor: 'background.paper', borderRadius: '50%' }}
-                          />
-                        </Tooltip>
-                      ) : (
+                    {/* While its first health check runs, the cluster's own logo turns. */}
+                    {isIntegrating(cluster) ? (
+                      <Tooltip
+                        title={t('kubernetes.health.integrating')}
+                        enterDelay={1000} enterNextDelay={1000} placement="right" slotProps={tooltipSlotProps}
+                      >
+                        <K8sSpinner size={14} label={t('kubernetes.health.integrating')} />
+                      </Tooltip>
+                    ) : (
+                      <Box sx={{ position: 'relative', width: 14, height: 14, flexShrink: 0 }}>
+                        <img src="/images/kubernetes-logo.svg" alt="" width={14} height={14} style={{ opacity: 0.9, display: 'block' }} />
                         <Box sx={{
                           position: 'absolute', bottom: -1, right: -1, width: 6, height: 6,
                           borderRadius: '50%', bgcolor: dotColor, border: '1.5px solid', borderColor: 'background.paper',
                         }} />
-                      )}
-                    </Box>
+                      </Box>
+                    )}
                     <span style={{ fontSize: 13 }}>{cluster.name}</span>
                   </Box>
 
@@ -5241,7 +5239,7 @@ return (
                   <Collapse in={expanded} unmountOnExit>
                     {nodeState?.loading && (
                       <Box sx={{ display: 'flex', alignItems: 'center', pl: 5.5, py: 0.4 }}>
-                        <CircularProgress size={12} thickness={5} />
+                        <K8sSpinner size={12} />
                       </Box>
                     )}
                     {nodeState?.error && (
@@ -5261,7 +5259,8 @@ return (
                         <Box key={n.uid}>
                           {/* Node row: caret + server icon (ready pastille) + name */}
                           <Box
-                            onClick={() => onSelect({ type: 'kubernetes-cluster', id: cluster.id, view: 'node' })}
+                            // A copy per click: picking the same node again reopens its panel.
+                            onClick={() => onSelect({ type: 'kubernetes-cluster', id: cluster.id, view: 'node', item: { ...n } })}
                             sx={{
                               display: 'flex', alignItems: 'center', gap: 0.75,
                               pl: 5.5, pr: 1.5, py: 0.4, cursor: 'pointer',
@@ -5295,7 +5294,7 @@ return (
                           <Collapse in={nExpanded} unmountOnExit>
                             {podState?.loading && (
                               <Box sx={{ display: 'flex', alignItems: 'center', pl: 11, py: 0.35 }}>
-                                <CircularProgress size={11} thickness={5} />
+                                <K8sSpinner size={11} />
                               </Box>
                             )}
                             {podState?.error && (
@@ -5309,7 +5308,7 @@ return (
                             {podsHere.map(p => (
                               <Box
                                 key={p.uid}
-                                onClick={() => onSelect({ type: 'kubernetes-cluster', id: cluster.id, view: 'pod' })}
+                                onClick={() => onSelect({ type: 'kubernetes-cluster', id: cluster.id, view: 'pod', item: { ...p } })}
                                 sx={{
                                   display: 'flex', alignItems: 'center', gap: 0.75,
                                   pl: 11, pr: 1.5, py: 0.3, cursor: 'pointer', minWidth: 0,

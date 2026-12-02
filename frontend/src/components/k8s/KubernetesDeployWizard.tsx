@@ -16,7 +16,6 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -47,6 +46,7 @@ import { buildProvisionRequest } from '@/lib/k8s/provision/buildRequest'
 import { defaultRanges, effectiveRanges, rangeErrors, rangesConfigurable } from '@/lib/k8s/provision/networks'
 import ProvisionProgress from '@/components/k8s/ProvisionProgress'
 import { SizeSlider, CORES_MARKS, MEMORY_MARKS, DISK_MARKS, formatCores, formatMemory, formatDisk } from '@/components/k8s/SizeSlider'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 interface KubernetesDeployWizardProps {
   open: boolean
@@ -1300,7 +1300,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
               color="success"
               onClick={handleDeploy}
               disabled={deploying || !canProceed}
-              startIcon={deploying ? <CircularProgress size={18} /> : <i className="ri-rocket-2-line" style={{ fontSize: 16 }} />}
+              startIcon={deploying ? <K8sSpinner size={18} /> : <i className="ri-rocket-2-line" style={{ fontSize: 16 }} />}
             >
               {t('kubernetes.provision.review.deployNow')}
             </Button>

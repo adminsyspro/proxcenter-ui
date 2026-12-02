@@ -8,15 +8,24 @@ import { RESTART_THRESHOLD } from '@/lib/k8s/issues'
 import { kindByApiKind } from '@/lib/k8s/resourceKinds'
 import { KindIcon } from '../KindIcon'
 import { Panel } from './Panel'
+import { SkeletonRows } from './Skeletons'
 
 const PAGE_SIZE = 8
 
-/** The pods that restarted most, a page at a time; a row opens the pod. */
-export function RestartsList({ pods, onOpen }: { pods: ResourceListItem[]; onOpen: (kind: 'pod', item: ResourceListItem) => void }) {
+/**
+ * The pods that restarted most, a page at a time; a row opens the pod. Grey rows
+ * while the pods load; `pods` null once loaded means the list could not be read.
+ */
+export function RestartsList({ pods, loading = false, onOpen }: {
+  pods: ResourceListItem[] | null
+  loading?: boolean
+  onOpen: (kind: 'pod', item: ResourceListItem) => void
+}) {
   const t = useTranslations('kubernetes.explorer.charts')
   const tl = useTranslations('kubernetes.explorer.overview.lists')
-  const rows = useMemo(() => topRestarts(pods, Infinity), [pods])
-  const byKey = useMemo(() => new Map(pods.map(p => [`${p.namespace ?? ''}/${p.name}`, p])), [pods])
+  const tStatus = useTranslations('kubernetes.explorer.overview.status')
+  const rows = useMemo(() => topRestarts(pods ?? [], Infinity), [pods])
+  const byKey = useMemo(() => new Map((pods ?? []).map(p => [`${p.namespace ?? ''}/${p.name}`, p])), [pods])
   const [page, setPage] = useState(1)
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   useEffect(() => { if (page > pages) setPage(1) }, [page, pages])
@@ -24,7 +33,9 @@ export function RestartsList({ pods, onOpen }: { pods: ResourceListItem[]; onOpe
 
   return (
     <Panel title={t('restartsTitle')} aside={rows.length > 0 ? <Typography variant="caption" color="text.secondary">({rows.length})</Typography> : undefined}>
-      {rows.length === 0 && <Typography variant="body2" color="text.secondary">{t('noRestarts')}</Typography>}
+      {loading && <SkeletonRows />}
+      {!loading && !pods && <Typography variant="body2" color="text.secondary">{tStatus('notRead')}</Typography>}
+      {!loading && pods && rows.length === 0 && <Typography variant="body2" color="text.secondary">{t('noRestarts')}</Typography>}
       {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(r => {
         const item = byKey.get(`${r.namespace}/${r.name}`)
         const open = () => { if (item) onOpen('pod', item) }

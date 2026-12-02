@@ -63,4 +63,30 @@ describe('ClusterOverview', () => {
     expect(within(screen.getByRole('group', { name: 'Nodes' })).getByText('-')).toBeTruthy()
     expect(screen.queryByText('All running')).toBeNull()
   })
+
+  it('keeps every block in place with grey shapes while the cluster is read', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    const { container } = renderWithProviders(<ClusterOverview clusterId="c1" />)
+    const status = screen.getByRole('region', { name: 'Cluster status' })
+    expect(status.querySelectorAll('.MuiSkeleton-root').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(screen.queryByText('No pod restarts')).toBeNull()
+    expect(screen.queryByText('No warning events')).toBeNull()
+    expect(screen.queryByText('Checking...')).toBeNull()
+    expect(container.querySelectorAll('.MuiSkeleton-root').length).toBeGreaterThan(10)
+  })
+
+  it('says the pods and events could not be read rather than that all is quiet', async () => {
+    stub([], ['pod'])
+    const fetchMock = vi.mocked(fetch)
+    const base = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url: string | URL | Request, init?: RequestInit) =>
+      String(url).endsWith('/events') ? ({ ok: false, status: 502, json: async () => ({}) } as Response) : base(url as string, init))
+    renderWithProviders(<ClusterOverview clusterId="c1" />)
+    expect(await screen.findByRole('group', { name: 'Nodes' })).toBeTruthy()
+    await within(screen.getByRole('group', { name: 'Nodes' })).findByText('1 / 1')
+    expect(screen.queryByText('No pod restarts')).toBeNull()
+    expect(screen.queryByText('No warning events')).toBeNull()
+    expect(screen.queryByText('No problems detected.')).toBeNull()
+  })
 })

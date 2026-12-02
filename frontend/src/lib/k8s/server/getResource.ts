@@ -80,6 +80,9 @@ const KIND_FETCH: Partial<Record<K8sResourceKind, FetchFn>> = {
 
   pv: (make, _ns, name) =>
     make(CoreV1Api).readPersistentVolume({ name }),
+
+  event: (make, ns, name) =>
+    make(CoreV1Api).readNamespacedEvent({ name, namespace: ns! }),
 }
 
 /** Kinds whose drawer lists their pods. */

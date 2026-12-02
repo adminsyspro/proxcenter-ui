@@ -8,15 +8,17 @@ import {
   certCells, conditionCells, nodeCells, podCells, toneCounts, type Cell, type Tone,
 } from '@/lib/k8s/overview/honeycomb'
 import { Honeycomb, TONE_COLOR, TONE_ICON } from './Honeycomb'
+import { HoneycombSkeleton } from './Skeletons'
 
 const ISSUE_REASONS = new Set(['nodeNotReady', 'nodeCordoned', 'nodePressure', 'crashLoop', 'imagePull', 'oomKilled', 'configError', 'podFailed', 'evicted', 'unschedulable', 'pending', 'restarting'])
 const COUNT_ORDER: Tone[] = ['ok', 'warn', 'bad', 'unknown']
 
 type Certs = { state: 'loading' } | { state: 'error' } | { state: 'ready'; certificates: CertInfo[]; apiServerError?: string }
 
-/** One group of the honeycomb: its title, the count of each state, the cells. */
-function Group({ title, cells, empty, note, labelOf, tooltipOf, onOpen, wide = false }: {
+/** One group of the honeycomb: its title, the count of each state, the cells; grey hexagons while they load. */
+function Group({ title, cells, empty, note, labelOf, tooltipOf, onOpen, wide = false, loading = false }: {
   title: string
+  loading?: boolean
   /** A caption under the cells. */
   note?: string
   cells: Cell[]
@@ -52,17 +54,20 @@ function Group({ title, cells, empty, note, labelOf, tooltipOf, onOpen, wide = f
           </Box>
         ))}
       </Box>
-      {cells.length > 0
+      {loading && <HoneycombSkeleton />}
+      {!loading && (cells.length > 0
         ? <Honeycomb cells={cells} labelOf={labelOf} tooltipOf={tooltipOf} onOpen={onOpen} />
-        : <Typography variant="body2" color="text.secondary">{empty}</Typography>}
+        : <Typography variant="body2" color="text.secondary">{empty}</Typography>)}
       {note && <Typography variant="caption" color="text.secondary">{note}</Typography>}
     </Box>
   )
 }
 
 /** "Cluster status": nodes, their conditions, pods and certificates as honeycombs. */
-export function ClusterStatus({ clusterId, nodes, pods, podsTruncated = false, onOpen, onOpenNamespace }: {
+export function ClusterStatus({ clusterId, nodes, pods, podsTruncated = false, loading = false, onOpen, onOpenNamespace }: {
   clusterId: string
+  /** The node and pod lists are still being read: their groups are drawn grey. */
+  loading?: boolean
   /** Null when the list could not be read. */
   nodes: ResourceListItem[] | null
   pods: ResourceListItem[] | null
@@ -128,17 +133,17 @@ export function ClusterStatus({ clusterId, nodes, pods, podsTruncated = false, o
     if (item) onOpen(c.target.kind, item)
   }
 
-  const certEmpty = certs.state === 'loading' ? t('loading') : t('notRead')
+  const certEmpty = t('notRead')
   const nodesEmpty = nodes ? t('none') : t('notRead')
   const podsEmpty = pods ? t('none') : t('notRead')
   return (
-    <Box>
+    <Box role="region" aria-label={t('title')}>
       <Typography sx={{ fontSize: '0.8125rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, opacity: 0.8, mb: 1 }}>{t('title')}</Typography>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(5, minmax(0, 1fr))' }, gap: 2 }}>
-        <Group title={t('nodes')} cells={nodeList} empty={nodesEmpty} labelOf={labelOf} tooltipOf={tooltipOf} onOpen={open} />
-        <Group title={t('conditions')} cells={conditions} empty={nodesEmpty} labelOf={labelOf} tooltipOf={tooltipOf} onOpen={open} />
-        <Group title={podGroup.grouped ? t('podsByNamespace') : t('pods')} cells={podGroup.cells} empty={podsEmpty} note={podsTruncated ? tCharts('incomplete') : undefined} labelOf={labelOf} tooltipOf={tooltipOf} onOpen={open} wide />
-        <Group title={t('certificates')} cells={certList} empty={certEmpty} labelOf={labelOf} tooltipOf={tooltipOf} />
+        <Group title={t('nodes')} loading={loading} cells={nodeList} empty={nodesEmpty} labelOf={labelOf} tooltipOf={tooltipOf} onOpen={open} />
+        <Group title={t('conditions')} loading={loading} cells={conditions} empty={nodesEmpty} labelOf={labelOf} tooltipOf={tooltipOf} onOpen={open} />
+        <Group title={podGroup.grouped ? t('podsByNamespace') : t('pods')} loading={loading} cells={podGroup.cells} empty={podsEmpty} note={podsTruncated ? tCharts('incomplete') : undefined} labelOf={labelOf} tooltipOf={tooltipOf} onOpen={open} wide />
+        <Group title={t('certificates')} loading={certs.state === 'loading'} cells={certList} empty={certEmpty} labelOf={labelOf} tooltipOf={tooltipOf} />
       </Box>
     </Box>
   )

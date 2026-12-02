@@ -16787,14 +16787,6 @@
   "kubernetes": {
     "sectionTitle": "Kubernetes",
     "addCluster": "Add cluster",
-    "kpi": {
-      "clusters": "Clusters",
-      "nodes": "Nodes",
-      "pods": "Pods",
-      "cpu": "CPU",
-      "ram": "RAM",
-      "status": "Status"
-    },
     "importCluster": "Import existing cluster",
     "empty": "No Kubernetes clusters yet. Use the plus button to import one.",
     "health": {
@@ -16835,7 +16827,6 @@
           "podsByNamespace": "Pods by namespace",
           "certificates": "Certificates",
           "none": "None",
-          "loading": "Reading...",
           "notRead": "Not read",
           "healthy": "Healthy",
           "active": "Condition active",
@@ -17060,6 +17051,10 @@
         "copied": "Copied",
         "issueNotReady": "{name}: running but not ready",
         "completed": "Completed"
+      },
+      "nav": {
+        "collapse": "Collapse menu",
+        "expand": "Expand menu"
       }
     },
     "topology": {
@@ -17227,7 +17222,6 @@
       "title": "Problems",
       "counts": "{critical} critical, {warning} warning",
       "empty": "No problems detected.",
-      "loading": "Checking...",
       "severity": {
         "critical": "Critical",
         "warning": "Warning"
@@ -18303,7 +18297,8 @@
         "source": "Source",
         "env": "Environment",
         "system": "Show system namespaces",
-        "clear": "Clear the filters"
+        "clear": "Clear the filters",
+        "title": "Filters"
       },
       "noEnv": "No environment",
       "search": "Search",
@@ -18347,7 +18342,8 @@
         "service": "Service",
         "worker": "Worker",
         "job": "Job"
-      }
+      },
+      "listLabel": "Application list"
     }
   }
 }

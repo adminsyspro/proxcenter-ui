@@ -8,8 +8,8 @@ export const TONE_ICON: Record<Tone, string> = { ok: 'ri-check-line', warn: 'ri-
 
 const GAP = 4
 /** Pointy-top hexagon: 2/sqrt(3) as high as it is wide; rows overlap by a quarter. */
-const HEIGHT_RATIO = 1.1547
-const HEX = 'polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)'
+export const HEIGHT_RATIO = 1.1547
+export const HEX = 'polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)'
 
 /** Cells laid out as a honeycomb that wraps to the width it is given. */
 export function Honeycomb({ cells, labelOf, tooltipOf, onOpen }: {

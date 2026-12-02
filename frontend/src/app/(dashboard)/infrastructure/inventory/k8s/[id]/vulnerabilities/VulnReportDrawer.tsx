@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Chip, CircularProgress, Drawer, FormControlLabel, IconButton, InputAdornment, Link, MenuItem, Select, Switch,
+  Alert, Box, Chip, Drawer, FormControlLabel, IconButton, InputAdornment, Link, MenuItem, Select, Switch,
   Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -12,6 +12,8 @@ import { SEVERITIES } from '@/lib/k8s/vulnerabilities/model'
 import { KindIcon } from '../KindIcon'
 import { Line } from '../SummaryLine'
 import { COUNT_KEYS, filterFindings, readErrorKey, reportPath, severityColor, type VulnDetail, type VulnRow } from './vulnUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { sidePanelSlots } from '../sidePanel'
 
 const FINDINGS_PAGE = 25
 
@@ -24,7 +26,7 @@ export function VulnReportDrawer({ clusterId, row, onClose }: { clusterId: strin
       anchor="right"
       open={!!row}
       onClose={onClose}
-      slotProps={{ paper: { sx: { width: 900, maxWidth: '100vw', p: 2, height: 'calc(100% - var(--taskbar-height, 0px))' } } }}
+      slotProps={sidePanelSlots(900)}
     >
       {row && <ReportDetail key={`${row.namespace}/${row.name}`} clusterId={clusterId} row={row} onClose={onClose} />}
     </Drawer>
@@ -85,7 +87,7 @@ function ReportDetail({ clusterId, row, onClose }: { clusterId: string; row: Vul
         )}
       </Box>
 
-      {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress size={22} /></Box>}
+      {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={22} /></Box>}
       {loaded.state === 'error' && <Alert severity="error">{t(`error.${readErrorKey(loaded.code)}`)}</Alert>}
       {detail && detail.vulnerabilities.length === 0 && <Alert severity="success">{t('clean')}</Alert>}
 

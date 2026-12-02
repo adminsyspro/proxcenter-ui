@@ -1,10 +1,11 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Switch, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Switch, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import { HELM_ICON, OPERATION_POLL_MS, releasePath, type HelmOperation } from './helmUi'
+import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 export type HelmAction =
   | { kind: 'rollback'; revision: number; from: number | null }
@@ -116,7 +117,7 @@ export function HelmActionDialog({
         </Alert>
         {running && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 1 }}>
-            <CircularProgress size={18} />
+            <K8sSpinner size={18} />
             <Typography variant="body2">{t(`${kind}.running`)}</Typography>
           </Box>
         )}

@@ -65,12 +65,19 @@ sed -e 's#address: ":8080"#address: "127.0.0.1:8080"#' \
     config.yaml.example > "$STAGE/orchestrator.yaml"
 
 echo "== reporting"
+# Python is embedded, like Node: one package then runs on every supported
+# Debian release whatever its python3 version (3.11 on 12, 3.13 on 13).
+PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz"
+PY_SHA256=74476ed07c13f985dec8d55715c71154c1b2e88c9bcd0ef3c3ed39e8e14fef0c
 R=/usr/lib/proxcenter/reporting
 rm -rf "$R"
-mkdir -p "$R"
-python3 -m venv "$R/venv"
-"$R/venv/bin/pip" install --no-cache-dir --only-binary :all: --require-hashes -r "$UI/weasyprint/requirements.txt"
-"$R/venv/bin/pip" uninstall -y pip
+mkdir -p "$R/python"
+curl -fsSL "$PY_URL" -o "$STAGE/python.tar.gz"
+echo "$PY_SHA256  $STAGE/python.tar.gz" | sha256sum -c --quiet -
+tar xzf "$STAGE/python.tar.gz" -C "$R/python" --strip-components=1 --no-same-owner
+rm "$STAGE/python.tar.gz"
+"$R/python/bin/python3" -m pip install --no-cache-dir --only-binary :all: --require-hashes -r "$UI/weasyprint/requirements.txt"
+"$R/python/bin/python3" -m pip uninstall -y pip
 cp "$UI/weasyprint/server.py" "$R/"
 mkdir -p "$STAGE/reporting"
 cp -a "$R/." "$STAGE/reporting/"

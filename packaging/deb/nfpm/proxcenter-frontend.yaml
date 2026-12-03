@@ -17,6 +17,9 @@ depends:
   - adduser
   - openssl
   - ca-certificates
+  - libatomic1
+  - libstdc++6
+  - libgcc-s1
 contents:
   - src: ${STAGE}/frontend
     dst: /usr/lib/proxcenter/frontend

@@ -12,7 +12,6 @@ homepage: https://proxcenter.io
 license: Commercial
 depends:
   - proxcenter-frontend (= ${VERSION})
-  - python3.13
   - libpango-1.0-0
   - libpangoft2-1.0-0
   - libpangocairo-1.0-0

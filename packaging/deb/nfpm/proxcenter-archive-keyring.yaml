@@ -2,6 +2,9 @@ name: proxcenter-archive-keyring
 arch: all
 platform: linux
 version: ${KEYRING_VERSION}
+# Fixed date: every build of one keyring version gives the same bytes, which
+# the repository requires of a version it already published.
+mtime: "${KEYRING_MTIME}"
 section: misc
 priority: optional
 maintainer: ProxCenter <support@proxcenter.io>
@@ -17,3 +20,4 @@ contents:
     dst: /usr/share/keyrings/proxcenter-archive-keyring.gpg
     file_info:
       mode: 0644
+      mtime: "${KEYRING_MTIME}"

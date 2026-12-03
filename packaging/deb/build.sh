@@ -103,6 +103,7 @@ echo "== keyring"
 # ProxCenter master key.
 ARCHIVE_FINGERPRINT=897BFBFF7ED69816EB1226D9900FB4A8CF396CBF
 KEYRING_VERSION=2026.12.3
+KEYRING_MTIME=2026-12-03T00:00:00Z
 GNUPGHOME="$(mktemp -d)"; export GNUPGHOME
 # Exactly one certificate, the master key: a second one appended to the file
 # would be trusted by every host.
@@ -114,7 +115,7 @@ if [ "$certs" != 1 ] || [ "$fpr" != "$ARCHIVE_FINGERPRINT" ]; then
 fi
 gpg --dearmor < "$HERE/keyring/proxcenter-archive-keyring.asc" > "$STAGE/proxcenter-archive-keyring.gpg"
 rm -rf "$GNUPGHOME"; unset GNUPGHOME
-sed -e "s#\${STAGE}#$STAGE#g" -e "s#\${KEYRING_VERSION}#$KEYRING_VERSION#g" \
+sed -e "s#\${STAGE}#$STAGE#g" -e "s#\${KEYRING_VERSION}#$KEYRING_VERSION#g" -e "s#\${KEYRING_MTIME}#$KEYRING_MTIME#g" \
   nfpm/proxcenter-archive-keyring.yaml > "$STAGE/proxcenter-archive-keyring.nfpm.yaml"
 "$TOOLS/nfpm" package --config "$STAGE/proxcenter-archive-keyring.nfpm.yaml" --packager deb --target "$OUT/"
 ls -la "$OUT"

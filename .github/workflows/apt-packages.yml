@@ -63,6 +63,7 @@ jobs:
       suite: ${{ steps.v.outputs.suite }}
       backend_ref: ${{ steps.v.outputs.backend_ref }}
       sign: ${{ steps.v.outputs.sign }}
+      target: ${{ steps.v.outputs.target }}
     steps:
       - name: Resolve
         id: v
@@ -80,14 +81,14 @@ jobs:
           fi
           case "$GH_EVENT" in
             branch)
-              version="0.0.0~ci${RUN}"; suite=rc; sign=true
+              version="0.0.0~ci${RUN}"; suite=rc; sign=true; target=staging
               backend_ref=main ;;
             push)
               if ! [[ "$GH_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
                 echo "::error::$GH_REF_NAME is not a release tag vX.Y.Z"
                 exit 1
               fi
-              version="${BASH_REMATCH[1]}"; suite=stable; sign=true
+              version="${BASH_REMATCH[1]}"; suite=stable; sign=true; target=production
               # A release builds the orchestrator from its own tag, never from main.
               status=$(curl -sS -o /dev/null -w '%{http_code}' \
                 -H "Authorization: Bearer ${PAT}" -H "Accept: application/vnd.github+json" \
@@ -102,10 +103,10 @@ jobs:
                 echo "::error::version must be X.Y.Z-rcN, got '$INPUT_VERSION'"
                 exit 1
               fi
-              version="${BASH_REMATCH[1]}~rc${BASH_REMATCH[2]}"; suite=rc; sign=true
+              version="${BASH_REMATCH[1]}~rc${BASH_REMATCH[2]}"; suite=rc; sign=true; target=production
               backend_ref=main ;;
             *)
-              version="0.0.0~ci${RUN}"; suite=none; sign=false
+              version="0.0.0~ci${RUN}"; suite=none; sign=false; target=none
               backend_ref=main ;;
           esac
           {
@@ -113,8 +114,9 @@ jobs:
             echo "suite=$suite"
             echo "backend_ref=$backend_ref"
             echo "sign=$sign"
+            echo "target=$target"
           } >> "$GITHUB_OUTPUT"
-          echo "### Packages $version (suite $suite, backend $backend_ref)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Packages $version (suite $suite, backend $backend_ref, published to $target)" >> "$GITHUB_STEP_SUMMARY"
 
   # ========================================
   # Build on Debian 12
@@ -254,11 +256,24 @@ jobs:
     env:
       # Signing subkey of the archive key 897BFBFF7ED69816EB1226D9900FB4A8CF396CBF.
       SIGNING_KEY_ID: 01BC8D1CB9D056FAE2DEAE52DED8CCAE9E6F9F10!
+      # A push to the packaging branch publishes to the staging buckets
+      # (download-staging and enterprise-staging.proxcenter.io). Written this
+      # way round on purpose: `a && '' || b` always gives b.
+      SUFFIX: ${{ needs.resolve.outputs.target != 'production' && '-staging' || '' }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
     steps:
       - name: Repository tools
         run: |
           apt-get update -q
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends apt-utils gnupg xz-utils
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends apt-utils ca-certificates curl gnupg xz-utils
+
+      - name: rclone (pinned by SHA-256)
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-linux-amd64.deb -o /tmp/rclone.deb
+          echo "9db7ee9b725bce7cdd195b9183449a4c6fb93cad3e6578e70b87c0bc7f6062e9  /tmp/rclone.deb" | sha256sum -c --quiet -
+          dpkg -i /tmp/rclone.deb >/dev/null
+          rm /tmp/rclone.deb
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -296,6 +311,20 @@ jobs:
           echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
           echo "GPG_PASSPHRASE_FILE=$GNUPGHOME/passphrase" >> "$GITHUB_ENV"
 
+      # The published index is the base of the new one: it is taken only
+      # when the archive key signed it (publish.sh).
+      - name: Fetch the published indexes
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          case "$SUFFIX" in ''|-staging) ;; *) echo "::error::unexpected bucket suffix"; exit 1 ;; esac
+          gpg --dearmor < packaging/deb/keyring/proxcenter-archive-keyring.asc > "$RUNNER_TEMP/archive.gpg"
+          for edition in community enterprise; do
+            bash packaging/deb/publish.sh fetch "proxcenter-linux-$edition$SUFFIX" "repos/$edition" "$RUNNER_TEMP/archive.gpg"
+          done
+
       - name: Build and sign the repositories
         run: |
           set -euo pipefail
@@ -306,7 +335,6 @@ jobs:
       - name: Check the signatures against the published key
         run: |
           set -euo pipefail
-          gpg --dearmor < packaging/deb/keyring/proxcenter-archive-keyring.asc > "$RUNNER_TEMP/archive.gpg"
           for r in repos/*/dists/*; do
             gpgv --keyring "$RUNNER_TEMP/archive.gpg" "$r/InRelease"
             gpgv --keyring "$RUNNER_TEMP/archive.gpg" "$r/Release.gpg" "$r/Release"
@@ -315,6 +343,31 @@ jobs:
       - name: Forget the signing subkey
         if: always()
         run: rm -rf "$RUNNER_TEMP/gnupg"
+
+      - name: apt reads the new indexes
+        run: |
+          set -euo pipefail
+          for edition in community enterprise; do
+            for suite in stable rc; do
+              rm -rf /var/lib/apt/lists/*
+              echo "deb [signed-by=$RUNNER_TEMP/archive.gpg] file:$PWD/repos/$edition $suite main" > "$RUNNER_TEMP/check.list"
+              # This source alone, not the Debian mirrors of the container.
+              apt-get update -q -o APT::Update::Error-Mode=any \
+                -o Dir::Etc::SourceList="$RUNNER_TEMP/check.list" -o Dir::Etc::SourceParts=- >/dev/null
+            done
+          done
+
+      - name: Publish
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          for edition in community enterprise; do
+            bash packaging/deb/publish.sh push "proxcenter-linux-$edition$SUFFIX" "repos/$edition"
+          done
+          # The key a new host downloads before it trusts the repositories.
+          bash packaging/deb/publish.sh file "proxcenter-linux-community$SUFFIX" "$RUNNER_TEMP/archive.gpg" proxcenter-archive-keyring.gpg
 
       - name: Seal the repositories
         env:
@@ -387,16 +440,18 @@ jobs:
                 > /etc/apt/sources.list.d/proxcenter.list
               apt-get update -q -o APT::Update::Error-Mode=any
               meta=proxcenter; [ "$edition" = enterprise ] && meta=proxcenter-enterprise
-              candidate=$(candidate "$meta")
               if [ "$edition" = community ] && [ "$(candidate proxcenter-orchestrator)" != "(none)" ]; then
                 echo "::error::the Community repository carries the orchestrator"
                 exit 1
               fi
-              expected="$VERSION"
-              if [ "$suite" = stable ] && [ "$SUITE" = rc ]; then expected="(none)"; fi
-              echo "$edition $suite: $meta candidate $candidate"
-              if [ "$candidate" != "$expected" ]; then
-                echo "::error::$edition $suite offers $meta $candidate, expected $expected"
+              # The suite must offer this version, among the older ones the
+              # repository keeps; a release candidate stays out of stable.
+              versions=$(apt-cache madison "$meta" 2>/dev/null | awk '{print $3}')
+              offered=no; if grep -qxF "$VERSION" <<<"$versions"; then offered=yes; fi
+              expected=yes; if [ "$suite" = stable ] && [ "$SUITE" = rc ]; then expected=no; fi
+              echo "$edition $suite: $meta candidate $(candidate "$meta"), $VERSION offered: $offered"
+              if [ "$offered" != "$expected" ]; then
+                echo "::error::$edition $suite: $meta $VERSION offered=$offered, expected=$expected"
                 exit 1
               fi
             done

@@ -76,7 +76,7 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     file: "[id]/resources",
     requiredScopes: K8S_READ_SCOPES,
     summary: "Resources of a cluster",
-    description: `The resources of one kind (node, namespace, pod, deployment, statefulset, daemonset, job, cronjob, service, ingress, configmap, pvc, pv, event), as summaries; with \`name\`, the one resource in full. Secrets are never served. ${CLUSTER_404}`,
+    description: `The resources of one kind (node, namespace, pod, deployment, statefulset, daemonset, job, cronjob, service, ingress, configmap, pvc, pv, event, serviceaccount, role, clusterrole, rolebinding, clusterrolebinding, resourcequota, limitrange), as summaries; with \`name\`, the one resource in full. Secrets are never served. ${CLUSTER_404}`,
     queryParams: [
       { name: "kind", description: "Kind of the resources", required: true },
       { name: "namespace", description: "Only this namespace (namespaced kinds)" },

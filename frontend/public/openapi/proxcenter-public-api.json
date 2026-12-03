@@ -54282,7 +54282,7 @@
       "get": {
         "operationId": "k8s-cluster-resources",
         "summary": "Resources of a cluster",
-        "description": "The resources of one kind (node, namespace, pod, deployment, statefulset, daemonset, job, cronjob, service, ingress, configmap, pvc, pv, event), as summaries; with `name`, the one resource in full. Secrets are never served. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "description": "The resources of one kind (node, namespace, pod, deployment, statefulset, daemonset, job, cronjob, service, ingress, configmap, pvc, pv, event, serviceaccount, role, clusterrole, rolebinding, clusterrolebinding, resourcequota, limitrange), as summaries; with `name`, the one resource in full. Secrets are never served. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
         "tags": [
           "Kubernetes"
         ],

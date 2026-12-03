@@ -114,6 +114,7 @@ const K8S_CHECK_CROSSWALK: Record<string, Entry> = {
   k8s_cluster_admin_bindings:  { c80053: ['AC-6', 'AC-3'],          c800171r2: ['3.1.5', '3.1.6'],           c800171r3: ['03.01.05', '03.01.06'],             c27001: ['A.8.2', 'A.5.15'],  cCIS: ['5.4', '6.8'],   rationale: 'cluster-admin grants every right on the cluster.' },
   k8s_rbac_wildcards:          { c80053: ['AC-6', 'AC-3'],          c800171r2: ['3.1.5'],                    c800171r3: ['03.01.05'],                         c27001: ['A.5.15', 'A.8.2'],  cCIS: ['6.8'],          rationale: 'Wildcard verbs or resources grant more than the role needs, including what is added later.' },
   k8s_network_policies:        { c80053: ['SC-7', 'AC-4'],          c800171r2: ['3.13.1', '3.13.6', '3.1.3'], c800171r3: ['03.13.01', '03.13.06', '03.01.03'], c27001: ['A.8.20', 'A.8.22'], cCIS: ['12.2', '13.4'], rationale: 'Without a NetworkPolicy every pod may reach every other.' },
+  k8s_node_restriction:        { c80053: ['AC-6', 'AC-3'],          c800171r2: ['3.1.5', '3.1.6'],           c800171r3: ['03.01.05', '03.01.06'],             c27001: ['A.8.2', 'A.5.15'],  cCIS: ['5.4', '6.8'],   rationale: 'Without NodeRestriction a kubelet credential may modify other nodes and read any secret.' },
   k8s_pod_security_admission:  { c80053: ['CM-6', 'CM-7'],          c800171r2: ['3.4.2', '3.4.6'],           c800171r3: ['03.04.02', '03.04.06'],             c27001: ['A.8.9'],            cCIS: ['4.1'],          rationale: 'Pod Security Admission enforces a security baseline on every new pod.' },
 }
 

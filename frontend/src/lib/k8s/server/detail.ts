@@ -12,9 +12,10 @@ import type {
   ContainerInfo,
   ContainerResources,
   ResourceRef,
+  K8sResourceKind,
 } from '../types'
-import type { K8sResourceKind } from '../types'
 import { KIND_TABLE } from './resources'
+import { detailRole, detailServiceAccount, detailResourceQuota, detailLimitRange, accessLinks } from './accessDetail'
 
 // ── constants ──────────────────────────────────────────────────────────────
 
@@ -482,6 +483,11 @@ export const KIND_SECTION_BUILDERS: Record<string, SectionBuilder> = {
   configmap:   detailConfigMap,
   pvc:         detailPVC,
   pv:          detailPV,
+  role:          detailRole,
+  clusterrole:   detailRole,
+  serviceaccount: detailServiceAccount,
+  resourcequota: detailResourceQuota,
+  limitrange:    detailLimitRange,
 }
 
 function detailSections(kind: string, obj: any): DetailSection[] | undefined {
@@ -602,5 +608,6 @@ export function buildDetailBase(kind: string, obj: any): ResourceDetail {
   }
 
   detail.sections = detailSections(kind, obj)
+  accessLinks(kind, obj, detail)
   return detail
 }

@@ -229,4 +229,32 @@ describe('ResourceDrawer', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Copy k8s-lot1-w1' }))
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy()
   })
+
+  it('draws a quota as bars, names the role of a binding and opens the rights of its subjects', async () => {
+    const onOpenRelated = vi.fn()
+    const onOpenAccess = vi.fn()
+    stub({
+      ref: { kind: 'rolebinding', namespace: 'shop', name: 'deployer', uid: 'b1' },
+      createdAt: '', labels: {}, annotations: {}, summary: {}, yaml: '',
+      sections: [{ title: 'quota', bars: [{ label: 'pods', used: '2', hard: '4', ratio: 0.5 }] }],
+      roleRef: { kind: 'ClusterRole', name: 'edit' },
+      subjects: [{ kind: 'ServiceAccount', name: 'ci', namespace: 'shop', key: 'sa:shop/ci' }],
+    })
+    renderWithProviders(
+      <ResourceDrawer
+        clusterId="c1"
+        kind={kindByApiKind('rolebinding')!}
+        item={item('rolebinding', 'deployer')}
+        onClose={vi.fn()}
+        onOpenRelated={onOpenRelated}
+        onOpenAccess={onOpenAccess}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('2 / 4')).toBeInTheDocument())
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
+    fireEvent.click(screen.getByRole('button', { name: /ClusterRole\/edit/ }))
+    expect(onOpenRelated).toHaveBeenCalledWith('clusterrole', expect.objectContaining({ kind: 'clusterrole', name: 'edit' }))
+    fireEvent.click(screen.getByRole('button', { name: /view rights/i }))
+    expect(onOpenAccess).toHaveBeenCalledWith('sa:shop/ci')
+  })
 })

@@ -41,6 +41,7 @@ import { ApplicationsView } from './applications/ApplicationsView'
 import { APPLICATIONS_ICON } from './applications/applicationsUi'
 import { K8sTopologyView } from './K8sTopologyView'
 import { HistoryView } from './HistoryView'
+import { AccessView, ACCESS_ICON } from './access/AccessView'
 import { AddWorkersDialog, RemoveWorkerDialog, WorkerChangeBanner, useWorkerChange } from './WorkerChange'
 import { UpgradeDialog } from './UpgradeCluster'
 import { ExplorerNav } from './ExplorerNav'
@@ -83,6 +84,7 @@ export function ClusterExplorer({
   const tc = useTranslations('common')
   const tNodeOps = useTranslations('kubernetes.node.ops')
   const tHistory = useTranslations('kubernetes.history')
+  const tAccess = useTranslations('kubernetes.access')
   const tHelm = useTranslations('kubernetes.helm')
   const tApps = useTranslations('kubernetes.applications')
   const tGitOps = useTranslations('kubernetes.gitops')
@@ -105,6 +107,8 @@ export function ClusterExplorer({
   const openPodAccess = podAccessOpener(canExec, setPodAccess)
 
   const [view, setView] = useState<string>(initialView ?? 'overview') // 'overview' | apiKind
+  // The subject the access view opens with (from a binding's or a service account's drawer).
+  const [accessSubject, setAccessSubject] = useState<string | undefined>(undefined)
   const [namespace, setNamespace] = useState('')
   const [selected, setSelected] = useState<ResourceListItem | null>(null)
   // The node whose drain-confirm dialog is open (from a table icon or the drawer).
@@ -529,11 +533,12 @@ export function ClusterExplorer({
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <ExplorerNav
           view={view}
-          onPick={id => { setView(id); setSelected(null) }}
+          onPick={id => { setView(id); setSelected(null); setAccessSubject(undefined) }}
           top={[
             { id: 'overview', label: t('overview.title'), icon: <i className={OVERVIEW_ICON} style={{ fontSize: 17 }} /> },
             { id: 'applications', label: tApps('title'), icon: <i className={APPLICATIONS_ICON} style={{ fontSize: 17 }} /> },
             { id: 'topology', label: t('topology.title'), icon: <i className="ri-git-branch-line" style={{ fontSize: 17 }} /> },
+            { id: 'access', label: tAccess('title'), icon: <i className={ACCESS_ICON} style={{ fontSize: 17 }} /> },
             { id: 'history', label: tHistory('title'), icon: <i className="ri-time-line" style={{ fontSize: 17 }} /> },
             { id: 'helm', label: tHelm('title'), icon: <i className={HELM_ICON} style={{ fontSize: 16 }} /> },
             { id: 'gitops', label: tGitOps('title'), icon: <i className={GITOPS_ICON} style={{ fontSize: 17 }} /> },
@@ -610,6 +615,19 @@ export function ClusterExplorer({
               clusterId={clusterId}
               namespace={namespace}
               refreshTick={overviewTick}
+            />
+          )}
+
+          {view === 'access' && (
+            <AccessView
+              clusterId={clusterId}
+              initialSubject={accessSubject}
+              refreshTick={overviewTick}
+              onOpenRole={role => {
+                const k = role.kind === 'Role' ? 'role' : 'clusterrole'
+                setView(k)
+                setSelected({ kind: k, name: role.name, namespace: role.namespace, uid: '', createdAt: '', summary: {} })
+              }}
             />
           )}
 
@@ -726,6 +744,7 @@ export function ClusterExplorer({
                 onPodAccess={openPodAccess}
                 onWorkloadAction={(action, it) => { setWorkloadNotice(null); setWorkloadDialog({ action, item: it }) }}
                 onOpenRelated={(k, it) => { setView(k); setSelected(it) }}
+                onOpenAccess={key => { setSelected(null); setAccessSubject(key); setView('access') }}
               />
 
               {podAccess?.mode === 'terminal' && (

@@ -4242,6 +4242,12 @@
         "save": "Save",
         "saveAria": "Save monitoring",
         "error": "The settings could not be read or saved."
+      },
+      "audit": {
+        "title": "Kubernetes audit",
+        "label": "Active NodeRestriction test",
+        "hint": "Impersonates a node of the cluster. Intrusion detection tools (Falco, cloud detectors) may report it. Requires the stored credential to be allowed to impersonate. Used only where the API server options cannot be read (k3s, managed clusters).",
+        "error": "The audit setting could not be read or saved."
       }
     },
     "licenseTab": {
@@ -11563,9 +11569,26 @@
           "name": "Pod Security Admission not enforced",
           "description": "Without an enforced Pod Security level, nothing stops a privileged pod from being created in the namespace.",
           "remediation": "Label the namespace with pod-security.kubernetes.io/enforce=baseline, or restricted."
+        },
+        "k8s_node_restriction": {
+          "name": "NodeRestriction admission plugin",
+          "description": "The NodeRestriction admission plugin limits what a kubelet credential may change: its own Node and the pods bound to it. Without it, whoever takes over one node can modify the other nodes and read any secret of the cluster.",
+          "remediation": "Add NodeRestriction to --enable-admission-plugins of the API server (k3s, RKE2 and kubeadm enable it at install). When the active test is enabled in Settings > Kubernetes, ProxCenter impersonates a node and creates a Node in dry run: nothing is created, and the attempt shows in the cluster's audit log under ProxCenter's credential, the node as impersonatedUser."
         }
       },
-      "group": "Kubernetes clusters"
+      "group": "Kubernetes clusters",
+      "notEvaluated": "Not evaluated",
+      "skipReason": {
+        "no_apiserver_pod": "The API server does not run in a pod ProxCenter can read (k3s, managed cluster). Enable the active test in Settings > Kubernetes to evaluate it.",
+        "impersonation_denied": "The stored credential may not impersonate a node, so the active test could not run.",
+        "not_authorized": "The cluster refused the impersonated node outright (no Node authorization): NodeRestriction could not be observed.",
+        "no_node": "The cluster has no node to impersonate.",
+        "error": "The API server options could not be read and the active test did not answer."
+      },
+      "nodeRestrictionSource": {
+        "flags": "API server options",
+        "probe": "Active test"
+      }
     },
     "proxmoxGroup": "Proxmox VE connections"
   },
@@ -17575,7 +17598,8 @@
         "network": "Network",
         "config": "Config",
         "storage": "Storage",
-        "events": "Events"
+        "events": "Events",
+        "access": "Access"
       },
       "kind": {
         "node": "Nodes",
@@ -17591,7 +17615,14 @@
         "configmap": "ConfigMaps",
         "pvc": "PersistentVolumeClaims",
         "pv": "PersistentVolumes",
-        "event": "Events"
+        "event": "Events",
+        "serviceaccount": "ServiceAccounts",
+        "role": "Roles",
+        "clusterrole": "ClusterRoles",
+        "rolebinding": "RoleBindings",
+        "clusterrolebinding": "ClusterRoleBindings",
+        "resourcequota": "ResourceQuotas",
+        "limitrange": "LimitRanges"
       },
       "col": {
         "name": "Name",
@@ -17629,7 +17660,19 @@
         "count": "Count",
         "pods": "Pods",
         "actions": "Actions",
-        "lastSeen": "Last seen"
+        "lastSeen": "Last seen",
+        "rules": "Rules",
+        "wildcard": "Wildcard",
+        "aggregated": "Aggregated",
+        "role": "Role",
+        "subjects": "Subjects",
+        "automount": "Token mounted",
+        "top": "Most used",
+        "topRatio": "Usage",
+        "types": "Types",
+        "defaultCpu": "Default CPU",
+        "defaultMemory": "Default memory",
+        "quota": "Quota"
       },
       "tab": {
         "summary": "Summary",
@@ -17688,7 +17731,11 @@
           "ports": "Ports",
           "rules": "Rules",
           "tls": "TLS",
-          "dataKeys": "Data keys"
+          "dataKeys": "Data keys",
+          "selectors": "Aggregation selectors",
+          "quota": "Quotas",
+          "limits": "Limits",
+          "pullSecrets": "Image pull secrets"
         }
       },
       "topology": {
@@ -17720,11 +17767,24 @@
         "memory": "memory {value}",
         "copied": "Copied",
         "issueNotReady": "{name}: running but not ready",
-        "completed": "Completed"
+        "completed": "Completed",
+        "role": "Role",
+        "subjects": "Subjects",
+        "viewRights": "View rights",
+        "subjectKind": {
+          "User": "User",
+          "Group": "Group",
+          "ServiceAccount": "Service account"
+        }
       },
       "nav": {
         "collapse": "Collapse menu",
         "expand": "Expand menu"
+      },
+      "value": {
+        "yes": "Yes",
+        "no": "No",
+        "none": "None"
       }
     },
     "topology": {
@@ -19076,6 +19136,52 @@
         "clusterUnreachable": "Unreachable",
         "certExpiring": "Certificate expiring"
       }
+    },
+    "access": {
+      "title": "Permissions",
+      "subtitle": "The rights of every user, group and service account of the cluster",
+      "limits": "Computed from RBAC roles and bindings. Rights granted outside RBAC (system:masters group, Node authorization, webhooks) and a user's groups from authentication are not shown.",
+      "search": "Search a subject",
+      "type": "Type",
+      "typeAll": "All",
+      "typeUser": "Users",
+      "typeGroup": "Groups",
+      "typeServiceAccount": "Service accounts",
+      "system": "System accounts ({count})",
+      "total": "Subjects",
+      "clusterAdmin": "cluster-admin",
+      "sensitive": "Sensitive",
+      "bindings": "{count, plural, =0 {no RBAC binding} one {# binding} other {# bindings}}",
+      "refused": "The cluster refused these lists: {lists}. The rights they grant are missing.",
+      "truncated": "Computation incomplete: these lists hold more than {cap} objects: {lists}.",
+      "error": "The access of this cluster could not be read.",
+      "empty": "No subject matches.",
+      "listLabel": "Subjects",
+      "col": {
+        "subject": "Subject",
+        "type": "Type",
+        "bindings": "Bindings",
+        "flags": "Flags"
+      },
+      "kind": {
+        "User": "User",
+        "Group": "Group",
+        "ServiceAccount": "Service account"
+      },
+      "panel": {
+        "close": "Close",
+        "wholeCluster": "Whole cluster",
+        "namespace": "Namespace {namespace}",
+        "via": "through the group {group}",
+        "roleMissing": "role not found",
+        "sensitiveRule": "Sensitive rule",
+        "noRights": "No right granted by RBAC.",
+        "error": "The rights of this subject could not be read.",
+        "roleUnknown": "role not readable",
+        "noRightsIncomplete": "No right found in the lists that could be read."
+      },
+      "failed": "These lists could not be read: {lists}. The rights they grant are missing.",
+      "about": "About this view"
     }
   }
 }

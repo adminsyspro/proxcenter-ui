@@ -28,6 +28,8 @@ export interface K8sAuditCheck extends HardeningCheck {
   findings: AuditFinding[]
   /** A list the check reads was cut at its cap. */
   incomplete?: boolean
+  /** Why a skipped check could not be judged (a code the UI translates). */
+  reason?: string
 }
 
 type Scoring = 'ratio' | 'binary'
@@ -41,6 +43,8 @@ interface CheckDef {
   /** Inventory lists the check reads (for `incomplete`). */
   sources: string[]
   run: (inv: ClusterInventory) => { total: number; failing: Map<string, AuditFinding[]> }
+  /** Why the check could not be judged, when it says so. */
+  reason?: (inv: ClusterInventory) => string | undefined
 }
 
 const WORKLOAD_SOURCES = ['deployments', 'statefulsets', 'daemonsets', 'cronjobs', 'jobs', 'pods']
@@ -217,6 +221,21 @@ function rbacWildcards(inv: ClusterInventory) {
 
 const notBatch = (w: AuditWorkload) => w.kind !== 'Job' && w.kind !== 'CronJob'
 
+/** NodeRestriction: one API server judged, failing when it lets a kubelet touch other nodes. */
+function nodeRestriction(inv: ClusterInventory): { total: number; failing: Map<string, AuditFinding[]> } {
+  const r = inv.nodeRestriction
+  if (!r || r.state === 'unknown') return { total: 0, failing: new Map() }
+  const failing = new Map<string, AuditFinding[]>()
+  if (r.state === 'disabled') failing.set('kube-apiserver', [{ kind: 'APIServer', name: 'kube-apiserver', detail: r.source }])
+  return { total: 1, failing }
+}
+
+const nodeRestrictionReason = (inv: ClusterInventory) => {
+  const r = inv.nodeRestriction
+  if (!r) return 'error'
+  return r.state === 'unknown' ? r.reason : undefined
+}
+
 export const CHECKS: CheckDef[] = [
   { id: 'k8s_privileged_containers', category: 'workloads', severity: 'critical', maxPoints: 15, scoring: 'ratio', sources: WORKLOAD_SOURCES, run: perContainer(c => (c.securityContext?.privileged === true ? '' : false)) },
   { id: 'k8s_host_namespaces', category: 'workloads', severity: 'high', maxPoints: 10, scoring: 'ratio', sources: WORKLOAD_SOURCES, run: perWorkload(hostNamespacesProblem) },
@@ -235,6 +254,7 @@ export const CHECKS: CheckDef[] = [
   { id: 'k8s_cluster_admin_bindings', category: 'rbac', severity: 'high', maxPoints: 10, scoring: 'binary', sources: ['clusterrolebindings', 'rolebindings'], run: clusterAdminBindings },
   { id: 'k8s_rbac_wildcards', category: 'rbac', severity: 'high', maxPoints: 10, scoring: 'binary', sources: ['clusterroles', 'roles'], run: rbacWildcards },
   { id: 'k8s_network_policies', category: 'network', severity: 'high', maxPoints: 10, scoring: 'ratio', sources: ['namespaces', 'networkpolicies'], run: perNamespace((ns, inv) => (inv.networkPolicyNamespaces.includes(ns.name) ? false : '')) },
+  { id: 'k8s_node_restriction', category: 'cluster', severity: 'high', maxPoints: 10, scoring: 'binary', sources: [], run: nodeRestriction, reason: nodeRestrictionReason },
   { id: 'k8s_pod_security_admission', category: 'cluster', severity: 'high', maxPoints: 10, scoring: 'ratio', sources: ['namespaces'], run: perNamespace(ns => {
     const level = ns.labels['pod-security.kubernetes.io/enforce']
     return ENFORCED_LEVELS.has(level) ? false : level ?? 'not set'
@@ -262,18 +282,21 @@ export function runK8sAudit(inv: ClusterInventory): K8sAuditCheck[] {
     const affected = failing.size
     const findings = [...failing.values()].flat().slice(0, MAX_FINDINGS)
     const incomplete = def.sources.some(s => inv.truncated.includes(s))
+    const status = statusOf(def, affected, total)
+    const reason = status === 'skip' ? def.reason?.(inv) : undefined
     return {
       id: def.id,
       name: def.id,
       category: def.category,
       severity: def.severity,
       maxPoints: def.maxPoints,
-      status: statusOf(def, affected, total),
+      status,
       earned: earnedOf(def, affected, total),
       total,
       affected,
       findings,
       ...(incomplete ? { incomplete } : {}),
+      ...(reason ? { reason } : {}),
     }
   })
 }

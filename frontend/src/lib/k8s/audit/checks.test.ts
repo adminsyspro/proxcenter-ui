@@ -22,6 +22,7 @@ const inv = (over: Partial<ClusterInventory> = {}): ClusterInventory => ({
   roles: [{ kind: 'ClusterRole', name: 'cluster-admin', rules: [{ verbs: ['*'], resources: ['*'] }] }, { kind: 'ClusterRole', name: 'system:controller:x', rules: [{ verbs: ['*'], resources: ['*'] }] }],
   bindings: [{ kind: 'ClusterRoleBinding', name: 'cluster-admin', roleRef: { kind: 'ClusterRole', name: 'cluster-admin' }, subjects: [{ kind: 'Group', name: 'system:masters' }] }],
   truncated: [],
+  nodeRestriction: { state: 'enabled', source: 'flags' },
   ...over,
 })
 const byId = (i: ClusterInventory) => Object.fromEntries(runK8sAudit(i).map(c => [c.id, c]))
@@ -120,5 +121,21 @@ describe('runK8sAudit', () => {
   it('references every check, and only known capabilities count as dangerous', () => {
     expect(Object.keys(CHECK_REFERENCES).sort()).toEqual([...K8S_CHECK_IDS].sort())
     expect(DANGEROUS_CAPABILITIES.has('CHOWN')).toBe(false)
+  })
+})
+
+describe('k8s_node_restriction', () => {
+  const check = (nodeRestriction: ClusterInventory['nodeRestriction']) => runK8sAudit(inv({ nodeRestriction })).find(c => c.id === 'k8s_node_restriction')!
+
+  it('passes when NodeRestriction is on, fails when it is off, naming the source', () => {
+    expect(check({ state: 'enabled', source: 'flags' })).toMatchObject({ status: 'pass', earned: 10, maxPoints: 10, severity: 'high', category: 'cluster' })
+    const failed = check({ state: 'disabled', source: 'probe' })
+    expect(failed).toMatchObject({ status: 'fail', earned: 0, affected: 1 })
+    expect(failed.findings).toEqual([{ kind: 'APIServer', name: 'kube-apiserver', detail: 'probe' }])
+  })
+
+  it('is not evaluated, with its reason, when the cluster could not tell', () => {
+    expect(check({ state: 'unknown', reason: 'no_apiserver_pod' })).toMatchObject({ status: 'skip', reason: 'no_apiserver_pod', findings: [] })
+    expect(check(undefined)).toMatchObject({ status: 'skip', reason: 'error' })
   })
 })

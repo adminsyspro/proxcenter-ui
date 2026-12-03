@@ -90,3 +90,14 @@ describe('KubernetesAuditPanel', () => {
     expect(await screen.findByText(/may not read everything the audit needs/)).toBeTruthy()
   })
 })
+
+describe('a check that could not be judged', () => {
+  it('says why, and names the source of a failed NodeRestriction', async () => {
+    stub({ 'GET /api/v1/compliance/kubernetes/c1': { body: { ...view, checks: [
+      check({ id: 'k8s_node_restriction', category: 'cluster', severity: 'high', status: 'skip', earned: 10, maxPoints: 10, total: 0, reason: 'no_apiserver_pod' }),
+    ] } } })
+    renderWithProviders(<KubernetesAuditPanel clusterId="c1" />)
+    fireEvent.click(await screen.findByText('NodeRestriction admission plugin'))
+    expect(await screen.findByText(/API server does not run in a pod/)).toBeTruthy()
+  })
+})

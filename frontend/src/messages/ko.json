@@ -4229,6 +4229,12 @@
         "save": "저장",
         "saveAria": "모니터링 저장",
         "error": "설정을 읽거나 저장할 수 없습니다."
+      },
+      "audit": {
+        "title": "Kubernetes 감사",
+        "label": "NodeRestriction 능동 테스트",
+        "hint": "클러스터의 노드로 가장합니다. 침입 탐지 도구(Falco, 클라우드 탐지기)가 이를 보고할 수 있습니다. 저장된 자격 증명에 가장(impersonation) 권한이 필요합니다. API 서버 옵션을 읽을 수 없는 경우(k3s, 관리형 클러스터)에만 사용됩니다.",
+        "error": "감사 설정을 읽거나 저장할 수 없습니다."
       }
     },
     "licenseTab": {
@@ -11550,9 +11556,26 @@
           "name": "Pod Security Admission 미적용",
           "description": "Pod Security 수준이 강제되지 않으면 네임스페이스에 특권 파드를 만드는 것을 막을 수 없습니다.",
           "remediation": "네임스페이스에 pod-security.kubernetes.io/enforce=baseline 또는 restricted 레이블을 붙이세요."
+        },
+        "k8s_node_restriction": {
+          "name": "NodeRestriction 승인 플러그인",
+          "description": "NodeRestriction 승인 플러그인은 kubelet 자격 증명이 변경할 수 있는 범위를 자신의 Node와 그 Node에 배치된 파드로 제한합니다. 이 플러그인이 없으면 노드 하나를 장악한 사람이 다른 노드를 수정하고 클러스터의 모든 시크릿을 읽을 수 있습니다.",
+          "remediation": "API 서버의 --enable-admission-plugins에 NodeRestriction을 추가하세요(k3s, RKE2, kubeadm은 설치 시 활성화합니다). 설정 > Kubernetes에서 능동 테스트를 켜면 ProxCenter가 노드로 가장해 Node를 드라이런으로 생성합니다. 실제로 생성되는 것은 없으며, 이 시도는 클러스터 감사 로그에 ProxCenter 자격 증명으로, 노드는 impersonatedUser로 기록됩니다."
         }
       },
-      "group": "Kubernetes 클러스터"
+      "group": "Kubernetes 클러스터",
+      "notEvaluated": "평가되지 않음",
+      "skipReason": {
+        "no_apiserver_pod": "API 서버가 ProxCenter가 읽을 수 있는 파드에서 실행되지 않습니다(k3s, 관리형 클러스터). 평가하려면 설정 > Kubernetes에서 능동 테스트를 켜세요.",
+        "impersonation_denied": "저장된 자격 증명은 노드로 가장할 권한이 없어 능동 테스트를 실행할 수 없었습니다.",
+        "not_authorized": "클러스터가 가장된 노드를 곧바로 거부했습니다(Node 인가 없음). NodeRestriction을 관찰할 수 없었습니다.",
+        "no_node": "클러스터에 가장할 노드가 없습니다.",
+        "error": "API 서버 옵션을 읽을 수 없었고 능동 테스트도 응답하지 않았습니다."
+      },
+      "nodeRestrictionSource": {
+        "flags": "API 서버 옵션",
+        "probe": "능동 테스트"
+      }
     },
     "proxmoxGroup": "Proxmox VE 연결"
   },
@@ -17562,7 +17585,8 @@
         "network": "네트워크",
         "config": "구성",
         "storage": "스토리지",
-        "events": "이벤트"
+        "events": "이벤트",
+        "access": "접근"
       },
       "kind": {
         "node": "노드",
@@ -17578,7 +17602,14 @@
         "configmap": "컨피그맵",
         "pvc": "퍼시스턴트 볼륨 클레임",
         "pv": "퍼시스턴트 볼륨",
-        "event": "이벤트"
+        "event": "이벤트",
+        "serviceaccount": "ServiceAccounts",
+        "role": "Roles",
+        "clusterrole": "ClusterRoles",
+        "rolebinding": "RoleBindings",
+        "clusterrolebinding": "ClusterRoleBindings",
+        "resourcequota": "ResourceQuotas",
+        "limitrange": "LimitRanges"
       },
       "col": {
         "name": "이름",
@@ -17616,7 +17647,19 @@
         "count": "횟수",
         "pods": "파드",
         "actions": "작업",
-        "lastSeen": "마지막 발생"
+        "lastSeen": "마지막 발생",
+        "rules": "규칙",
+        "wildcard": "와일드카드",
+        "aggregated": "집계됨",
+        "role": "역할",
+        "subjects": "주체",
+        "automount": "토큰 마운트",
+        "top": "최다 사용",
+        "topRatio": "사용률",
+        "types": "유형",
+        "defaultCpu": "기본 CPU",
+        "defaultMemory": "기본 메모리",
+        "quota": "할당량"
       },
       "tab": {
         "summary": "요약",
@@ -17675,7 +17718,11 @@
           "ports": "포트",
           "rules": "규칙",
           "tls": "TLS",
-          "dataKeys": "데이터 키"
+          "dataKeys": "데이터 키",
+          "selectors": "집계 선택기",
+          "quota": "할당량",
+          "limits": "제한",
+          "pullSecrets": "이미지 풀 시크릿"
         }
       },
       "topology": {
@@ -17707,11 +17754,24 @@
         "memory": "메모리 {value}",
         "copied": "복사됨",
         "issueNotReady": "{name}: 실행 중이지만 준비되지 않음",
-        "completed": "완료"
+        "completed": "완료",
+        "role": "역할",
+        "subjects": "주체",
+        "viewRights": "권한 보기",
+        "subjectKind": {
+          "User": "사용자",
+          "Group": "그룹",
+          "ServiceAccount": "서비스 계정"
+        }
       },
       "nav": {
         "collapse": "메뉴 접기",
         "expand": "메뉴 펼치기"
+      },
+      "value": {
+        "yes": "예",
+        "no": "아니요",
+        "none": "없음"
       }
     },
     "topology": {
@@ -19063,6 +19123,52 @@
         "clusterUnreachable": "연결 불가",
         "certExpiring": "인증서 만료 임박"
       }
+    },
+    "access": {
+      "title": "권한",
+      "subtitle": "클러스터의 모든 사용자, 그룹, 서비스 계정의 권한",
+      "limits": "RBAC 역할과 바인딩으로 계산합니다. RBAC 밖에서 부여된 권한(system:masters 그룹, Node 인가, 웹훅)과 인증에서 오는 사용자의 그룹은 표시되지 않습니다.",
+      "search": "주체 검색",
+      "type": "유형",
+      "typeAll": "전체",
+      "typeUser": "사용자",
+      "typeGroup": "그룹",
+      "typeServiceAccount": "서비스 계정",
+      "system": "시스템 계정 ({count})",
+      "total": "주체",
+      "clusterAdmin": "cluster-admin",
+      "sensitive": "민감",
+      "bindings": "{count, plural, =0 {RBAC 바인딩 없음} other {바인딩 #개}}",
+      "refused": "클러스터가 다음 목록을 거부했습니다: {lists}. 이 목록이 부여하는 권한이 빠져 있습니다.",
+      "truncated": "계산이 불완전합니다: 다음 목록은 {cap}개를 넘습니다: {lists}.",
+      "error": "이 클러스터의 접근 정보를 읽을 수 없습니다.",
+      "empty": "일치하는 주체가 없습니다.",
+      "listLabel": "주체",
+      "col": {
+        "subject": "주체",
+        "type": "유형",
+        "bindings": "바인딩",
+        "flags": "표시"
+      },
+      "kind": {
+        "User": "사용자",
+        "Group": "그룹",
+        "ServiceAccount": "서비스 계정"
+      },
+      "panel": {
+        "close": "닫기",
+        "wholeCluster": "클러스터 전체",
+        "namespace": "네임스페이스 {namespace}",
+        "via": "그룹 {group}을 통해",
+        "roleMissing": "역할을 찾을 수 없음",
+        "sensitiveRule": "민감한 규칙",
+        "noRights": "RBAC로 부여된 권한이 없습니다.",
+        "error": "이 주체의 권한을 읽을 수 없습니다.",
+        "roleUnknown": "역할을 읽을 수 없음",
+        "noRightsIncomplete": "읽을 수 있었던 목록에서 권한을 찾지 못했습니다."
+      },
+      "failed": "다음 목록을 읽을 수 없습니다: {lists}. 이 목록이 부여하는 권한이 빠져 있습니다.",
+      "about": "이 보기 정보"
     }
   }
 }

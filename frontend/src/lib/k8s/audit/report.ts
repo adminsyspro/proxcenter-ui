@@ -12,6 +12,7 @@ import { frameworkAssessment, type Cached } from './service'
 import type { K8sAuditCheck } from './checks'
 
 const CHECK_NAMES = (en as { compliance: { kubernetes: { checks: Record<string, { name: string }> } } }).compliance.kubernetes.checks
+const SKIP_REASONS = (en as { compliance: { kubernetes: { skipReason: Record<string, string> } } }).compliance.kubernetes.skipReason
 
 /** A check's English name, as the report prints it. */
 export function k8sCheckName(id: string): string {
@@ -20,6 +21,7 @@ export function k8sCheckName(id: string): string {
 
 /** What the report's detail column says of a check that does not pass: how many resources fail. */
 export function k8sCheckDetail(check: K8sAuditCheck): string | undefined {
+  if (check.status === 'skip' && check.reason) return SKIP_REASONS[check.reason] ?? check.details
   if (check.status === 'pass' || check.status === 'skip' || check.affected === 0) return check.details
   const found = check.category === 'rbac' ? `${check.affected} found` : `${check.affected} of ${check.total} resources fail`
   return check.incomplete ? `${found} (lists cut at their cap)` : found

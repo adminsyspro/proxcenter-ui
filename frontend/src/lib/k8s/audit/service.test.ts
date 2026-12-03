@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const { collectMock, db } = vi.hoisted(() => ({ collectMock: vi.fn(), db: { findMany: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() } }))
 vi.mock('../server/auditCollect', () => ({ collectClusterInventory: (...a: any[]) => collectMock(...a) }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: { kubernetesRiskAcceptance: db } }))
+const { settingMock } = vi.hoisted(() => ({ settingMock: vi.fn() }))
+vi.mock('@/lib/db/settings', () => ({ getSetting: (...a: any[]) => settingMock(...a) }))
 
 import { auditCluster, auditView, frameworkAssessments, frameworkAssessment, clearAuditCache, checkRefs, listClusterAcceptances, acceptClusterRisk, revokeClusterRisk, AUDIT_TTL_MS, REFRESH_FLOOR_MS } from './service'
 import { K8S_CHECK_IDS } from './checks'
@@ -13,10 +15,37 @@ const inventory = { workloads: [], namespaces: [{ name: 'web', labels: {} }], ne
 beforeEach(() => {
   clearAuditCache()
   collectMock.mockReset().mockResolvedValue({ ok: true, value: inventory })
+  settingMock.mockReset().mockResolvedValue(null)
   for (const fn of Object.values(db)) fn.mockReset()
 })
 
 describe('auditCluster', () => {
+  it('does not cache a collection judged before the cache was cleared (the setting changed meanwhile)', async () => {
+    let finish!: (v: unknown) => void
+    collectMock.mockImplementationOnce(() => new Promise(r => { finish = r }))
+    const first = auditCluster('t1', input)
+    await vi.waitFor(() => expect(collectMock).toHaveBeenCalledTimes(1))
+    clearAuditCache()
+    finish({ ok: true, value: inventory })
+    await first
+    await auditCluster('t1', input)
+    expect(collectMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs the active NodeRestriction test only when the provider allowed it', async () => {
+    await auditCluster('t1', input)
+    expect(collectMock).toHaveBeenLastCalledWith(input, { activeProbe: false })
+    expect(settingMock).toHaveBeenCalledWith('k8s.audit.nodeRestrictionProbe')
+    clearAuditCache()
+    settingMock.mockResolvedValue(true)
+    await auditCluster('t1', input)
+    expect(collectMock).toHaveBeenLastCalledWith(input, { activeProbe: true })
+    clearAuditCache()
+    settingMock.mockRejectedValue(new Error('db down'))
+    await auditCluster('t1', input)
+    expect(collectMock).toHaveBeenLastCalledWith(input, { activeProbe: false })
+  })
+
   it('collects once, serves the cache 5 min, rereads on refresh past 30 s', async () => {
     const a = await auditCluster('t1', input, false, 1_000)
     expect('checks' in a && a.checks).toHaveLength(K8S_CHECK_IDS.length)

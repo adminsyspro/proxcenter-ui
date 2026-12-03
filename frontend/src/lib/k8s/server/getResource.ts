@@ -8,14 +8,16 @@ import {
   AppsV1Api,
   BatchV1Api,
   NetworkingV1Api,
+  RbacAuthorizationV1Api,
 } from '@kubernetes/client-node'
 import type { ResourceDetail, K8sResourceKind } from '../types'
 import type { K8sErrorCode } from './errors'
 import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
-import { buildDetailBase } from './detail'
+import { buildDetailBase, tableSection } from './detail'
 import { relatedPods } from './relatedPods'
 import { sanitizeToYaml } from './sanitize'
+import { quotaBars, limitRows, LIMIT_COLUMNS } from './accessDetail'
 
 // ── per-kind fetch dispatch ────────────────────────────────────────────────
 //
@@ -83,6 +85,44 @@ const KIND_FETCH: Partial<Record<K8sResourceKind, FetchFn>> = {
 
   event: (make, ns, name) =>
     make(CoreV1Api).readNamespacedEvent({ name, namespace: ns! }),
+
+  serviceaccount: (make, ns, name) =>
+    make(CoreV1Api).readNamespacedServiceAccount({ name, namespace: ns! }),
+
+  role: (make, ns, name) =>
+    make(RbacAuthorizationV1Api).readNamespacedRole({ name, namespace: ns! }),
+
+  clusterrole: (make, _ns, name) =>
+    make(RbacAuthorizationV1Api).readClusterRole({ name }),
+
+  rolebinding: (make, ns, name) =>
+    make(RbacAuthorizationV1Api).readNamespacedRoleBinding({ name, namespace: ns! }),
+
+  clusterrolebinding: (make, _ns, name) =>
+    make(RbacAuthorizationV1Api).readClusterRoleBinding({ name }),
+
+  resourcequota: (make, ns, name) =>
+    make(CoreV1Api).readNamespacedResourceQuota({ name, namespace: ns! }),
+
+  limitrange: (make, ns, name) =>
+    make(CoreV1Api).readNamespacedLimitRange({ name, namespace: ns! }),
+}
+
+/**
+ * The quotas and LimitRanges of a namespace, read when its drawer opens (two
+ * lists). A refused or failed read leaves its section out.
+ */
+async function addNamespacePolicies(core: CoreV1Api, namespace: string, detail: ResourceDetail): Promise<void> {
+  const [quotas, limits] = await Promise.all([
+    core.listNamespacedResourceQuota({ namespace }).then(r => r.items, () => null),
+    core.listNamespacedLimitRange({ namespace }).then(r => r.items, () => null),
+  ])
+  const sections = detail.sections ?? []
+  const bars = (quotas ?? []).flatMap((q: any) => quotaBars(q, String(q?.metadata?.name ?? '')))
+  if (bars.length) sections.push({ title: 'quota', bars })
+  const limitSection = tableSection('limits', LIMIT_COLUMNS, (limits ?? []).flatMap((l: any) => limitRows(l)))
+  if (limitSection) sections.push(limitSection)
+  if (sections.length) detail.sections = sections
 }
 
 /** Kinds whose drawer lists their pods. */
@@ -111,6 +151,7 @@ export async function getResourceDetail(
 
   const detail = buildDetailBase(kind, obj)
   detail.yaml = sanitizeToYaml(obj)
+  if (kind === 'namespace') await addNamespacePolicies(built.makeApiClient(CoreV1Api), name, detail)
   if (WITH_PODS.has(kind) && namespace) {
     const related = await relatedPods(built.makeApiClient(CoreV1Api), { kind, name, namespace }, obj?.spec?.selector)
     if (related) {

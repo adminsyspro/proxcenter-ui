@@ -32,10 +32,18 @@ import K8sSpinner from '@/components/k8s/K8sSpinner'
 const PAGE_SIZES = [25, 50, 100]
 
 /** Renders a 0-100 percentage summary value as a compact usage bar. */
-function ProgressCell({ value }: { value: string }) {
+/** The colour of a gauge: the column's own thresholds when it sets them, the utilization ones otherwise. */
+export function progressColor(n: number, thresholds?: ColumnDef['thresholds']): string {
+  if (!thresholds) return utilizationColor(n)
+  if (n >= thresholds.crit) return utilizationColor(100)
+  if (n >= thresholds.warn) return utilizationColor(80)
+  return utilizationColor(0)
+}
+
+function ProgressCell({ value, thresholds }: { value: string; thresholds?: ColumnDef['thresholds'] }) {
   const n = parseFloat(value)
   if (!Number.isFinite(n)) return <Box component="span" sx={{ opacity: 0.4 }}>n/a</Box>
-  const color = utilizationColor(n)
+  const color = progressColor(n, thresholds)
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 120 }}>
       <Box sx={{ flex: 1, height: 6, borderRadius: 3, bgcolor: 'action.hover', overflow: 'hidden' }}>
@@ -280,7 +288,12 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
         </Box>
       )
     }
-    if (col.type === 'progress') return <ProgressCell value={cellValue(item, col)} />
+    // A yes/no flag, or a gauge with nothing to measure ("none"), reads in the user's language;
+    // other values are the API's own words.
+    if ((col.type === 'badge' || col.type === 'progress') && t.has(`value.${cellValue(item, col)}`)) {
+      return <Box component="span" sx={{ opacity: col.type === 'progress' ? 0.6 : 1 }}>{t(`value.${cellValue(item, col)}`)}</Box>
+    }
+    if (col.type === 'progress') return <ProgressCell value={cellValue(item, col)} thresholds={col.thresholds} />
     if (col.type === 'bytes') return formatGiB(cellValue(item, col))
     if (col.type === 'age') return <span title={cellValue(item, col)}>{relativeAge(cellValue(item, col))}</span>
 

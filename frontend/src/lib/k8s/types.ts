@@ -1,3 +1,5 @@
+import type { AccessSubjectRef } from './access/subjectKey'
+
 export type K8sCredentialKind = 'token' | 'client_cert'
 
 // ── Slice 2a: K8s read-only explorer types ─────────────────────────────────
@@ -5,6 +7,8 @@ export type K8sCredentialKind = 'token' | 'client_cert'
 export type K8sResourceKind =
   | 'node' | 'namespace' | 'pod' | 'deployment' | 'statefulset' | 'daemonset'
   | 'job' | 'cronjob' | 'service' | 'ingress' | 'configmap' | 'pvc' | 'pv' | 'event'
+  | 'serviceaccount' | 'role' | 'clusterrole' | 'rolebinding' | 'clusterrolebinding'
+  | 'resourcequota' | 'limitrange'
 
 export interface ResourceRef { kind: string; namespace?: string; name: string; uid: string }
 
@@ -55,7 +59,9 @@ export interface RelatedPod {
 
 export interface DetailRow { label: string; value: string }
 export interface DetailTable { columns: string[]; rows: string[][]; truncated?: boolean }
-export interface DetailSection { title: string; rows?: DetailRow[]; table?: DetailTable }
+/** A bar of a quota: how much of `hard` is `used`; ratio null when it cannot be told. */
+export interface DetailBar { label: string; used: string; hard: string; ratio: number | null }
+export interface DetailSection { title: string; rows?: DetailRow[]; table?: DetailTable; bars?: DetailBar[] }
 
 export interface ResourceDetail {
   ref: ResourceRef
@@ -69,6 +75,10 @@ export interface ResourceDetail {
   /** The pods of a Deployment, StatefulSet, DaemonSet or Job (50 at most). */
   pods?: RelatedPod[]
   podsTruncated?: boolean
+  /** The subjects a binding names, or a service account itself: each opens its rights. */
+  subjects?: AccessSubjectRef[]
+  /** The role a binding grants. */
+  roleRef?: { kind: 'Role' | 'ClusterRole'; name: string; namespace?: string }
   yaml: string
 }
 

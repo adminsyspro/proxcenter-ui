@@ -32,4 +32,6 @@ export const CHECK_REFERENCES: Record<string, CheckReference> = {
   k8s_rbac_wildcards: { cis: '5.1.3', nsa: 'authorization' },
   k8s_network_policies: { cis: '5.3.2', nsa: 'networkSeparation' },
   k8s_pod_security_admission: { cis: '5.2.1', nsa: 'podSecurity' },
+  // NodeRestriction sits in CIS section 1.2, which the CIS catalogue leaves out (sections 1 to 4).
+  k8s_node_restriction: { nsa: 'authorization' },
 }

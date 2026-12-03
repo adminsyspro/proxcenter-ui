@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
-import { renderWithProviders, screen } from '@/__tests__/setup/renderWithProviders'
+import { fireEvent, renderWithProviders, screen } from '@/__tests__/setup/renderWithProviders'
 import type { ResourceListItem } from '@/lib/k8s/types'
 
 vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: () => true }) }))
@@ -20,8 +20,17 @@ vi.mock('./WorkerChange', () => ({
   useWorkerChange: () => ({ state: null, start: () => {} }),
 }))
 vi.mock('./ResourceDrawer', () => ({
-  ResourceDrawer: ({ item, kind }: { item: ResourceListItem | null; kind: { apiKind: string } | null }) =>
-    (item ? <div>drawer {kind?.apiKind} {item.namespace}/{item.name}</div> : null),
+  ResourceDrawer: ({ item, kind, onOpenAccess }: { item: ResourceListItem | null; kind: { apiKind: string } | null; onOpenAccess?: (key: string) => void }) =>
+    (item ? (
+      <div>
+        drawer {kind?.apiKind} {item.namespace}/{item.name}
+        {onOpenAccess && <button onClick={() => onOpenAccess('sa:ci/deployer')}>open rights</button>}
+      </div>
+    ) : null),
+}))
+vi.mock('./access/AccessView', () => ({
+  ACCESS_ICON: 'ri-user-search-line',
+  AccessView: ({ initialSubject }: { initialSubject?: string }) => <div>access view {initialSubject ?? 'none'}</div>,
 }))
 
 import { ClusterExplorer } from './ClusterExplorer'
@@ -61,5 +70,18 @@ describe('ClusterExplorer deep-links from the tree', () => {
     // A fresh pick of the first pod (the tree hands a new object per click) opens it again.
     rerender(<ClusterExplorer clusterId="c1" initialView="pod" initialItem={{ ...pod }} />)
     expect(await screen.findByText('drawer pod shop/web-1')).toBeTruthy()
+  })
+})
+
+describe('ClusterExplorer access view', () => {
+  it('opens the rights of a binding subject from its drawer, and the menu opens the view without a subject', async () => {
+    stubFetch()
+    const binding: ResourceListItem = { kind: 'rolebinding', name: 'deployer-edit', namespace: 'ci', uid: 'b1', createdAt: '', summary: {} }
+    renderWithProviders(<ClusterExplorer clusterId="c1" initialView="rolebinding" initialItem={binding} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'open rights' }))
+    expect(await screen.findByText('access view sa:ci/deployer')).toBeTruthy()
+    fireEvent.click(screen.getAllByText('Overview')[0])
+    fireEvent.click(screen.getAllByText('Permissions')[0])
+    expect(await screen.findByText('access view none')).toBeTruthy()
   })
 })

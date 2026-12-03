@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { RESOURCE_KINDS, kindByApiKind, NAV_GROUPS } from './resourceKinds'
 
 describe('resourceKinds catalogue', () => {
-  const expected = ['node','namespace','pod','deployment','statefulset','daemonset','job','cronjob','service','ingress','configmap','pvc','pv','event']
+  const expected = ['node','namespace','pod','deployment','statefulset','daemonset','job','cronjob','service','ingress','configmap','pvc','pv','event','serviceaccount','role','clusterrole','rolebinding','clusterrolebinding','resourcequota','limitrange']
 
   it('covers exactly the Standard allowlist', () => {
     expect(RESOURCE_KINDS.map(k => k.apiKind).sort()).toEqual([...expected].sort())
@@ -21,9 +21,9 @@ describe('resourceKinds catalogue', () => {
     }
   })
 
-  it('cluster-scoped kinds are node/namespace/pv only', () => {
+  it('cluster-scoped kinds are node/namespace/pv and the cluster-wide RBAC kinds only', () => {
     const cluster = RESOURCE_KINDS.filter(k => k.scope === 'cluster').map(k => k.apiKind).sort()
-    expect(cluster).toEqual(['namespace', 'node', 'pv'])
+    expect(cluster).toEqual(['clusterrole', 'clusterrolebinding', 'namespace', 'node', 'pv'])
   })
 
   it('kindByApiKind resolves and rejects', () => {

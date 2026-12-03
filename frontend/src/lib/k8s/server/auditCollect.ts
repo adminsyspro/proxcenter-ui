@@ -3,11 +3,13 @@
 // written; a list the credential may not read fails the whole collection
 // (an audit that silently skips RBAC would read as compliant).
 
-import { AppsV1Api, BatchV1Api, CoreV1Api, NetworkingV1Api, RbacAuthorizationV1Api } from '@kubernetes/client-node'
+import { AppsV1Api, BatchV1Api, CoreV1Api, NetworkingV1Api, RbacAuthorizationV1Api, type KubeConfig } from '@kubernetes/client-node'
 import type { K8sErrorCode } from './errors'
 import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
-import type { AuditBinding, AuditRole, AuditWorkload, ClusterInventory } from '../audit/inventory'
+import type { AuditBinding, AuditRole, AuditWorkload, ClusterInventory, NodeRestrictionResult } from '../audit/inventory'
+import { nodeRestrictionFromPods } from '../audit/nodeRestriction'
+import { probeNodeRestriction } from './nodeProbe'
 
 export const AUDIT_LIST_CAP = 500
 const PER_CALL_TIMEOUT_MS = 15_000
@@ -28,7 +30,37 @@ function withDeadline<T>(p: Promise<T>, ms = PER_CALL_TIMEOUT_MS): Promise<T> {
 const ownedByCronJob = (o: any) => (o?.metadata?.ownerReferences ?? []).some((r: any) => r?.kind === 'CronJob')
 const meta = (o: any) => ({ namespace: String(o?.metadata?.namespace ?? ''), name: String(o?.metadata?.name ?? '') })
 
-export async function collectClusterInventory(input: BuildKubeClientInput): Promise<OpResult<ClusterInventory>> {
+/** kubeadm and RKE2 label the API server pod component=kube-apiserver, some others k8s-app=kube-apiserver. */
+const API_SERVER_SELECTORS = ['component=kube-apiserver', 'k8s-app=kube-apiserver']
+
+async function apiServerFlags(core: CoreV1Api): Promise<NodeRestrictionResult | null> {
+  for (const labelSelector of API_SERVER_SELECTORS) {
+    const pods = await withDeadline(core.listNamespacedPod({ namespace: 'kube-system', labelSelector, limit: 20 }))
+    const found = nodeRestrictionFromPods(pods?.items ?? [])
+    if (found) return found
+  }
+  return null
+}
+
+/**
+ * NodeRestriction: the API server's options when it runs as a pod in kube-system,
+ * else the active test when the provider allowed it. Never fails the audit.
+ */
+async function readNodeRestriction(core: CoreV1Api, kc: KubeConfig | undefined, activeProbe: boolean): Promise<NodeRestrictionResult> {
+  try {
+    const fromFlags = await apiServerFlags(core)
+    if (fromFlags) return fromFlags
+    if (!activeProbe) return { state: 'unknown', reason: 'no_apiserver_pod' }
+    const node = (await withDeadline(core.listNode({ limit: 1 })))?.items?.[0]?.metadata?.name
+    if (!node) return { state: 'unknown', reason: 'no_node' }
+    if (!kc) return { state: 'unknown', reason: 'error' }
+    return await withDeadline(probeNodeRestriction(kc, node))
+  } catch {
+    return { state: 'unknown', reason: 'error' }
+  }
+}
+
+export async function collectClusterInventory(input: BuildKubeClientInput, opts: { activeProbe?: boolean } = {}): Promise<OpResult<ClusterInventory>> {
   const built = buildKubeClient(input)
   if (!built.ok || !built.makeApiClient) return { ok: false, errorCode: 'config' }
   const core = built.makeApiClient(CoreV1Api)
@@ -54,7 +86,10 @@ export async function collectClusterInventory(input: BuildKubeClientInput): Prom
   }
   try {
     const names = Object.keys(calls)
-    const lists = await Promise.all(names.map(n => withDeadline(calls[n]())))
+    const [lists, nodeRestriction] = await Promise.all([
+      Promise.all(names.map(n => withDeadline(calls[n]()))),
+      readNodeRestriction(core, built.kc, opts.activeProbe === true),
+    ])
     const by: Record<string, any[]> = {}
     const truncated: string[] = []
     names.forEach((n, i) => {
@@ -91,6 +126,7 @@ export async function collectClusterInventory(input: BuildKubeClientInput): Prom
         roles,
         bindings: [...by.clusterrolebindings.map(o => binding('ClusterRoleBinding', o)), ...by.rolebindings.map(o => binding('RoleBinding', o))],
         truncated,
+        nodeRestriction,
       },
     }
   } catch (e) {

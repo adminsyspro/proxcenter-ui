@@ -14,6 +14,8 @@ export interface AuditCheck {
   affected: number
   findings: AuditFinding[]
   incomplete?: boolean
+  /** Why a skipped check could not be judged. */
+  reason?: string
   acceptance?: { justification: string; acceptedBy: string; acceptedAt: string; expiresAt: string | null }
 }
 

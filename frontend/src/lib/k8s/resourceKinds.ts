@@ -10,7 +10,12 @@ export interface ColumnDef {
   type: ColumnType
   /** Defaults to key when omitted */
   sortKey?: string
+  /** For a progress column: the percents where the bar turns amber and red (utilization thresholds otherwise). */
+  thresholds?: { warn: number; crit: number }
 }
+
+/** A quota's gauge: amber from 80 %, red when used up, like the quota bars of the drawer. */
+const QUOTA_THRESHOLDS = { warn: 80, crit: 100 }
 
 export interface KindDef {
   apiKind: K8sResourceKind
@@ -71,6 +76,7 @@ export const RESOURCE_KINDS: KindDef[] = [
     columns: [
       NAME,
       { key: 'phase', header: 'phase', type: 'badge' },
+      { key: 'quota', header: 'quota', type: 'progress', thresholds: QUOTA_THRESHOLDS },
       AGE,
     ],
   },
@@ -237,6 +243,75 @@ export const RESOURCE_KINDS: KindDef[] = [
     ],
   },
   {
+    apiKind: 'resourcequota',
+    label: 'ResourceQuotas',
+    scope: 'namespaced',
+    navGroup: 'config',
+    icon: 'ri-pie-chart-2-line',
+    columns: [NAME, NS, { key: 'top', header: 'top', type: 'text' }, { key: 'topRatio', header: 'topRatio', type: 'progress', thresholds: QUOTA_THRESHOLDS }, AGE],
+  },
+  {
+    apiKind: 'limitrange',
+    label: 'LimitRanges',
+    scope: 'namespaced',
+    navGroup: 'config',
+    icon: 'ri-ruler-line',
+    columns: [
+      NAME,
+      NS,
+      { key: 'types', header: 'types', type: 'text' },
+      { key: 'defaultCpu', header: 'defaultCpu', type: 'text' },
+      { key: 'defaultMemory', header: 'defaultMemory', type: 'text' },
+      AGE,
+    ],
+  },
+  {
+    apiKind: 'serviceaccount',
+    label: 'ServiceAccounts',
+    scope: 'namespaced',
+    navGroup: 'access',
+    icon: 'ri-user-settings-line',
+    columns: [NAME, NS, { key: 'automount', header: 'automount', type: 'badge' }, AGE],
+  },
+  {
+    apiKind: 'role',
+    label: 'Roles',
+    scope: 'namespaced',
+    navGroup: 'access',
+    icon: 'ri-shield-user-line',
+    columns: [NAME, NS, { key: 'rules', header: 'rules', type: 'number' }, { key: 'wildcard', header: 'wildcard', type: 'badge' }, AGE],
+  },
+  {
+    apiKind: 'clusterrole',
+    label: 'ClusterRoles',
+    scope: 'cluster',
+    navGroup: 'access',
+    icon: 'ri-shield-user-line',
+    columns: [
+      NAME,
+      { key: 'rules', header: 'rules', type: 'number' },
+      { key: 'wildcard', header: 'wildcard', type: 'badge' },
+      { key: 'aggregated', header: 'aggregated', type: 'badge' },
+      AGE,
+    ],
+  },
+  {
+    apiKind: 'rolebinding',
+    label: 'RoleBindings',
+    scope: 'namespaced',
+    navGroup: 'access',
+    icon: 'ri-links-line',
+    columns: [NAME, NS, { key: 'role', header: 'role', type: 'text' }, { key: 'subjects', header: 'subjects', type: 'text' }, AGE],
+  },
+  {
+    apiKind: 'clusterrolebinding',
+    label: 'ClusterRoleBindings',
+    scope: 'cluster',
+    navGroup: 'access',
+    icon: 'ri-links-line',
+    columns: [NAME, { key: 'role', header: 'role', type: 'text' }, { key: 'subjects', header: 'subjects', type: 'text' }, AGE],
+  },
+  {
     apiKind: 'event',
     label: 'Events',
     scope: 'namespaced',
@@ -268,7 +343,8 @@ export const NAV_GROUPS: { group: string; kinds: K8sResourceKind[] }[] = [
   { group: 'cluster',   kinds: ['node', 'namespace'] },
   { group: 'workloads', kinds: ['deployment', 'statefulset', 'daemonset', 'job', 'cronjob', 'pod'] },
   { group: 'network',   kinds: ['service', 'ingress'] },
-  { group: 'config',    kinds: ['configmap'] },
+  { group: 'config',    kinds: ['configmap', 'resourcequota', 'limitrange'] },
+  { group: 'access',    kinds: ['serviceaccount', 'role', 'clusterrole', 'rolebinding', 'clusterrolebinding'] },
   { group: 'storage',   kinds: ['pvc', 'pv'] },
   { group: 'events',    kinds: ['event'] },
 ]

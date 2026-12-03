@@ -318,4 +318,42 @@ describe('getResourceDetail - real client integration', () => {
     expect(result.ok).toBe(false)
     expect(result.errorCode).toBe('forbidden')
   })
+
+  it('namespace: adds its quotas and limits; a refused read leaves the drawer without that section', async () => {
+    const { caPem, certPem, keyPem, dir } = makeSelfSignedPem()
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+    const seen: string[] = []
+    const server = https.createServer({ key: keyPem, cert: certPem }, (req, res) => {
+      res.setHeader('Content-Type', 'application/json')
+      const url = req.url ?? ''
+      seen.push(url)
+      if (url.startsWith('/api/v1/namespaces/team/resourcequotas')) {
+        res.writeHead(200)
+        res.end(JSON.stringify({ kind: 'ResourceQuotaList', items: [{ metadata: { name: 'q', namespace: 'team' }, status: { hard: { pods: '20' }, used: { pods: '5' } } }] }))
+      } else if (url.startsWith('/api/v1/namespaces/team/limitranges')) {
+        res.writeHead(403)
+        res.end(JSON.stringify({ kind: 'Status', code: 403, message: 'forbidden' }))
+      } else if (url.startsWith('/api/v1/namespaces/team')) {
+        res.writeHead(200)
+        res.end(JSON.stringify({ apiVersion: 'v1', kind: 'Namespace', metadata: { name: 'team', uid: 'ns-1', creationTimestamp: '2024-06-01T00:00:00Z' }, status: { phase: 'Active' } }))
+      } else {
+        res.writeHead(404)
+        res.end(JSON.stringify({ kind: 'Status', code: 404, message: 'not found' }))
+      }
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    cleanups.push(() => server.close())
+    const port = (server.address() as any).port
+    const result = await getResourceDetail(
+      { clusterId: 'getres-ns-quota', credentialVersion: 1, server: `https://127.0.0.1:${port}`, cred: { type: 'token', value: 't' }, caData: caPem, skipCache: true, allowLoopbackForTest: true } as any,
+      'namespace',
+      undefined,
+      'team',
+    )
+    expect(result.ok).toBe(true)
+    const quota = result.value!.sections?.find(s => s.title === 'quota')
+    expect(quota?.bars).toEqual([{ label: 'q: pods', used: '5', hard: '20', ratio: 0.25 }])
+    expect(result.value!.sections?.find(s => s.title === 'limits')).toBeUndefined()
+    expect(seen.some(u => u.startsWith('/api/v1/namespaces/team/limitranges'))).toBe(true)
+  })
 })

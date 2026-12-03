@@ -9,7 +9,7 @@ import { phaseColor, kindColor } from '@/lib/k8s/k8sTopologyColors'
 import { podListPreview } from '@/lib/k8s/nodeDrain'
 import { postNodeOp, NODE_OP_ICONS, type DrainRowState } from '@/lib/k8s/nodeOpsClient'
 import type { KindDef } from '@/lib/k8s/resourceKinds'
-import type { ContainerInfo, DetailTable, K8sResourceKind, OwnerRef, ResourceListItem, GetResourceResult, EventsResult } from '@/lib/k8s/types'
+import type { ContainerInfo, DetailTable, ResourceDetail, K8sResourceKind, OwnerRef, ResourceListItem, GetResourceResult, EventsResult } from '@/lib/k8s/types'
 import { actionsFor, WORKLOAD_ACTION_ICONS, type WorkloadAction } from '@/lib/k8s/workloadActions'
 import { containerIssue, podHeadline } from '@/lib/k8s/drawerStatus'
 import { ContainerCard } from './drawer/ContainerCard'
@@ -21,6 +21,8 @@ import { CompareDialog } from './CompareDialog'
 import { podIsRunning, type PodAccessMode } from './podAccess/podAccessUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 import { SIDE_PANEL_ACTIONS, sidePanelSlots } from './sidePanel'
+import { QuotaBars } from './drawer/QuotaBars'
+import { SubjectList } from './drawer/SubjectList'
 
 const OK = '#4caf50'
 const BAD = '#f44336'
@@ -69,6 +71,17 @@ const COPYABLE = new Set(['Node', 'Pod IP', 'Host IP', 'Cluster IP', 'External I
 /** The kinds the explorer opens: an owner of one of them opens in the drawer. */
 const OPENABLE_OWNERS: Record<string, K8sResourceKind> = {
   Deployment: 'deployment', StatefulSet: 'statefulset', DaemonSet: 'daemonset', Job: 'job', CronJob: 'cronjob', Node: 'node',
+}
+
+/** The role a binding grants, opened in the drawer when the explorer allows it. */
+function RoleLink({ roleRef, onOpen }: { roleRef: NonNullable<ResourceDetail['roleRef']>; onOpen?: () => void }) {
+  const label = `${roleRef.kind}/${roleRef.name}`
+  if (!onOpen) return <Typography variant="body2" sx={{ fontSize: '0.8rem' }}>{label}</Typography>
+  return (
+    <Button size="small" onClick={onOpen} startIcon={<i className="ri-shield-user-line" />} sx={{ textTransform: 'none', justifyContent: 'flex-start' }}>
+      {label}
+    </Button>
+  )
 }
 
 /** A detail section's table; rows keyed by their content (tables carry no ids). */
@@ -302,6 +315,7 @@ export function ResourceDrawer({
   onPodAccess,
   onWorkloadAction,
   onOpenRelated,
+  onOpenAccess,
 }: {
   clusterId: string
   kind: KindDef
@@ -323,6 +337,8 @@ export function ResourceDrawer({
   onWorkloadAction?: (action: WorkloadAction, item: ResourceListItem) => void
   /** Open a related resource (an owner, a pod of this workload) in the drawer. */
   onOpenRelated?: (kind: K8sResourceKind, item: ResourceListItem) => void
+  /** Open the rights of a subject in the explorer's access view. */
+  onOpenAccess?: (subjectKey: string) => void
 }) {
   const t = useTranslations('kubernetes.explorer')
   const tOps = useTranslations('kubernetes.node.ops')
@@ -589,8 +605,21 @@ export function ResourceDrawer({
                     <KVGrid entries={section.rows.filter((r) => r.value !== '').map((r) => [r.label, r.value])} />
                   )}
                   {section.table && <DetailTableView table={section.table} truncatedLabel={t('detail.truncated')} />}
+                  {section.bars && section.bars.length > 0 && <QuotaBars bars={section.bars} />}
                 </DrawerSection>
               ))}
+
+              {d.roleRef && (
+                <DrawerSection title={tDrawer('role')} icon="ri-shield-user-line">
+                  <RoleLink roleRef={d.roleRef} onOpen={onOpenRelated ? () => openRelated(d.roleRef!.kind === 'Role' ? 'role' : 'clusterrole', d.roleRef!.name, d.roleRef!.namespace, '') : undefined} />
+                </DrawerSection>
+              )}
+
+              {d.subjects && d.subjects.length > 0 && (
+                <DrawerSection title={tDrawer('subjects')} icon="ri-user-line" count={d.ref.kind === 'serviceaccount' ? undefined : d.subjects.length}>
+                  <SubjectList subjects={d.subjects} onOpenAccess={onOpenAccess} />
+                </DrawerSection>
+              )}
 
               {/* Owners */}
               {d.pods && d.pods.length > 0 && (

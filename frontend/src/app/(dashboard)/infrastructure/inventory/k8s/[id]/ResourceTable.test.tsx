@@ -50,3 +50,18 @@ describe('ResourceTable', () => {
     expect(shown()[0]).toBe('pod-026')
   })
 })
+
+describe('progressColor', () => {
+  it('uses the quota thresholds of a column that sets them, like the quota bars', async () => {
+    const { progressColor } = await import('./ResourceTable')
+    const { kindByApiKind } = await import('@/lib/k8s/resourceKinds')
+    const quota = kindByApiKind('namespace')!.columns.find(c => c.key === 'quota')!
+    expect(quota.thresholds).toEqual({ warn: 80, crit: 100 })
+    expect(kindByApiKind('resourcequota')!.columns.find(c => c.key === 'topRatio')!.thresholds).toEqual({ warn: 80, crit: 100 })
+    expect(progressColor(75, quota.thresholds)).toBe(progressColor(10, quota.thresholds))
+    expect(progressColor(85, quota.thresholds)).not.toBe(progressColor(75, quota.thresholds))
+    expect(progressColor(100, quota.thresholds)).not.toBe(progressColor(85, quota.thresholds))
+    expect(progressColor(75)).not.toBe(progressColor(10))
+  })
+})
+

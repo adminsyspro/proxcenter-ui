@@ -49,7 +49,16 @@ export interface ClusterInventory {
   bindings: AuditBinding[]
   /** Lists cut at their cap: the checks reading them say they are incomplete. */
   truncated: string[]
+  /** Whether the API server enforces NodeRestriction (absent: not read). */
+  nodeRestriction?: NodeRestrictionResult
 }
+
+/** Why NodeRestriction could not be told. */
+export type NodeRestrictionUnknown = 'no_apiserver_pod' | 'impersonation_denied' | 'not_authorized' | 'no_node' | 'error'
+
+export type NodeRestrictionResult =
+  | { state: 'enabled' | 'disabled'; source: 'flags' | 'probe' }
+  | { state: 'unknown'; reason: NodeRestrictionUnknown }
 
 /** Namespaces of the control plane and add-ons the distributions install: not judged. */
 export const SYSTEM_NAMESPACES = new Set(['kube-system', 'kube-public', 'kube-node-lease'])

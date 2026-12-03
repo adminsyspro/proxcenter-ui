@@ -9,29 +9,14 @@ import type { K8sErrorCode } from './errors'
 import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
 import { parseCpuMillis, parseMemBytes } from './metrics'
+import { base, rfc3339 } from './listItemBase'
+import { ACCESS_KIND_TABLE, projectResourceQuota } from './accessResources'
+
+export { projectRole, projectBinding, projectServiceAccount, projectResourceQuota, projectLimitRange } from './accessResources'
 
 const LIST_CAP = 500
 
 type ListResourcesInput = BuildKubeClientInput
-
-function rfc3339(ts: Date | string | undefined): string {
-  if (!ts) return ''
-  const d = typeof ts === 'string' ? new Date(ts) : ts
-  if (isNaN(d.getTime())) return ''
-  return d.toISOString().replace(/\.\d{3}Z$/, 'Z')
-}
-
-function base(kind: string, obj: any): ResourceListItem {
-  const meta = obj.metadata ?? {}
-  return {
-    kind,
-    namespace: meta.namespace ?? undefined,
-    name: meta.name ?? '',
-    uid: meta.uid ?? '',
-    createdAt: rfc3339(meta.creationTimestamp),
-    summary: {},
-  }
-}
 
 function derefI32(n: number | undefined | null): number {
   return n ?? 0
@@ -234,10 +219,36 @@ function projectPv(p: any): ResourceListItem {
   return it
 }
 
+/** Where a namespace row keeps its quota usage between the read and the projection. */
+const QUOTA_FIELD = '__pxcQuota'
+
 function projectNamespace(n: any): ResourceListItem {
   const it = base('namespace', n)
   it.summary['phase'] = n.status?.phase ?? ''
+  it.summary['quota'] = typeof n?.[QUOTA_FIELD] === 'string' ? n[QUOTA_FIELD] : ''
   return it
+}
+
+/**
+ * The namespaces, each with the highest usage of its quotas in percent ('none'
+ * without quota). The quotas are one more list; when it fails the column stays empty.
+ */
+async function namespacesWithQuota(core: CoreV1Api): Promise<any[]> {
+  const [namespaces, quotas] = await Promise.all([
+    core.listNamespace().then(r => r.items),
+    core.listResourceQuotaForAllNamespaces().then(r => r.items, () => null),
+  ])
+  if (!quotas) return namespaces
+  const top = new Map<string, number>()
+  for (const q of quotas as any[]) {
+    const ns = String(q?.metadata?.namespace ?? '')
+    const ratio = Number(projectResourceQuota(q).summary['topRatio'] || 0)
+    top.set(ns, Math.max(top.get(ns) ?? 0, ratio))
+  }
+  return namespaces.map((n: any) => {
+    const ratio = top.get(String(n?.metadata?.name ?? ''))
+    return { ...n, [QUOTA_FIELD]: ratio === undefined ? 'none' : String(ratio) }
+  })
 }
 
 // ── dispatch table ─────────────────────────────────────────────────────────
@@ -268,7 +279,7 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
   },
   namespace: {
     scope: 'cluster',
-    fetch: (make) => make(CoreV1Api).listNamespace().then(r => r.items),
+    fetch: (make) => namespacesWithQuota(make(CoreV1Api)),
     project: projectNamespace,
   },
   deployment: {
@@ -378,6 +389,7 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
     fetch: (make) => make(CoreV1Api).listPersistentVolume().then(r => r.items),
     project: projectPv,
   },
+  ...ACCESS_KIND_TABLE,
 }
 
 // ── public API ─────────────────────────────────────────────────────────────

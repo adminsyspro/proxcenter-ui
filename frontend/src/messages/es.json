@@ -4229,6 +4229,12 @@
         "save": "Guardar",
         "saveAria": "Guardar la supervisión",
         "error": "No se pudieron leer ni guardar los ajustes."
+      },
+      "audit": {
+        "title": "Auditoría de Kubernetes",
+        "label": "Prueba activa de NodeRestriction",
+        "hint": "Se hace pasar por un nodo del clúster. Las herramientas de detección de intrusiones (Falco, detectores de la nube) pueden señalarlo. Requiere que la credencial guardada pueda suplantar identidades. Solo se usa donde no se pueden leer las opciones del API server (k3s, clústeres gestionados).",
+        "error": "No se pudo leer ni guardar el ajuste de la auditoría."
       }
     },
     "licenseTab": {
@@ -11550,9 +11556,26 @@
           "name": "Pod Security Admission no impuesto",
           "description": "Sin un nivel de Pod Security impuesto, nada impide crear un pod privilegiado en el namespace.",
           "remediation": "Etiquetar el namespace con pod-security.kubernetes.io/enforce=baseline, o restricted."
+        },
+        "k8s_node_restriction": {
+          "name": "Plugin de admisión NodeRestriction",
+          "description": "El plugin de admisión NodeRestriction limita lo que puede modificar la credencial de un kubelet: su propio Node y los pods asignados a él. Sin él, quien tome un nodo puede modificar los demás nodos y leer cualquier secreto del clúster.",
+          "remediation": "Añada NodeRestriction a --enable-admission-plugins del API server (k3s, RKE2 y kubeadm lo activan al instalar). Cuando la prueba activa está activada en Ajustes > Kubernetes, ProxCenter se hace pasar por un nodo y crea un Node en simulación: no se crea nada, y el intento aparece en el registro de auditoría del clúster con la credencial de ProxCenter, el nodo como impersonatedUser."
         }
       },
-      "group": "Clústeres Kubernetes"
+      "group": "Clústeres Kubernetes",
+      "notEvaluated": "No evaluado",
+      "skipReason": {
+        "no_apiserver_pod": "El API server no se ejecuta en un pod que ProxCenter pueda leer (k3s, clúster gestionado). Active la prueba activa en Ajustes > Kubernetes para evaluarlo.",
+        "impersonation_denied": "La credencial guardada no puede hacerse pasar por un nodo, así que la prueba activa no pudo ejecutarse.",
+        "not_authorized": "El clúster rechazó de entrada el nodo suplantado (sin autorización Node): no se pudo observar NodeRestriction.",
+        "no_node": "El clúster no tiene ningún nodo cuya identidad tomar.",
+        "error": "No se pudieron leer las opciones del API server y la prueba activa no respondió."
+      },
+      "nodeRestrictionSource": {
+        "flags": "Opciones del API server",
+        "probe": "Prueba activa"
+      }
     },
     "proxmoxGroup": "Conexiones Proxmox VE"
   },
@@ -17562,7 +17585,8 @@
         "network": "Red",
         "config": "Configuración",
         "storage": "Almacenamiento",
-        "events": "Eventos"
+        "events": "Eventos",
+        "access": "Acceso"
       },
       "kind": {
         "node": "Nodos",
@@ -17578,7 +17602,14 @@
         "configmap": "ConfigMaps",
         "pvc": "PersistentVolumeClaims",
         "pv": "PersistentVolumes",
-        "event": "Eventos"
+        "event": "Eventos",
+        "serviceaccount": "ServiceAccounts",
+        "role": "Roles",
+        "clusterrole": "ClusterRoles",
+        "rolebinding": "RoleBindings",
+        "clusterrolebinding": "ClusterRoleBindings",
+        "resourcequota": "ResourceQuotas",
+        "limitrange": "LimitRanges"
       },
       "col": {
         "name": "Nombre",
@@ -17616,7 +17647,19 @@
         "count": "Número",
         "pods": "Pods",
         "actions": "Acciones",
-        "lastSeen": "Última aparición"
+        "lastSeen": "Última aparición",
+        "rules": "Reglas",
+        "wildcard": "Comodín",
+        "aggregated": "Agregado",
+        "role": "Rol",
+        "subjects": "Sujetos",
+        "automount": "Token montado",
+        "top": "Más usado",
+        "topRatio": "Uso",
+        "types": "Tipos",
+        "defaultCpu": "CPU por defecto",
+        "defaultMemory": "Memoria por defecto",
+        "quota": "Cuota"
       },
       "tab": {
         "summary": "Resumen",
@@ -17675,7 +17718,11 @@
           "ports": "Puertos",
           "rules": "Reglas",
           "tls": "TLS",
-          "dataKeys": "Claves de datos"
+          "dataKeys": "Claves de datos",
+          "selectors": "Selectores de agregación",
+          "quota": "Cuotas",
+          "limits": "Límites",
+          "pullSecrets": "Secretos de descarga de imágenes"
         }
       },
       "topology": {
@@ -17707,11 +17754,24 @@
         "memory": "memoria {value}",
         "copied": "Copiado",
         "issueNotReady": "{name}: en marcha pero no listo",
-        "completed": "Completado"
+        "completed": "Completado",
+        "role": "Rol",
+        "subjects": "Sujetos",
+        "viewRights": "Ver derechos",
+        "subjectKind": {
+          "User": "Usuario",
+          "Group": "Grupo",
+          "ServiceAccount": "Cuenta de servicio"
+        }
       },
       "nav": {
         "collapse": "Contraer el menú",
         "expand": "Expandir el menú"
+      },
+      "value": {
+        "yes": "Sí",
+        "no": "No",
+        "none": "Ninguna"
       }
     },
     "topology": {
@@ -19063,6 +19123,52 @@
         "clusterUnreachable": "Inaccesible",
         "certExpiring": "Certificado por caducar"
       }
+    },
+    "access": {
+      "title": "Permisos",
+      "subtitle": "Los derechos de cada usuario, grupo y cuenta de servicio del clúster",
+      "limits": "Calculado a partir de los roles y vínculos RBAC. Los derechos concedidos fuera de RBAC (grupo system:masters, autorización Node, webhooks) y los grupos de un usuario procedentes de la autenticación no se muestran.",
+      "search": "Buscar un sujeto",
+      "type": "Tipo",
+      "typeAll": "Todos",
+      "typeUser": "Usuarios",
+      "typeGroup": "Grupos",
+      "typeServiceAccount": "Cuentas de servicio",
+      "system": "Cuentas del sistema ({count})",
+      "total": "Sujetos",
+      "clusterAdmin": "cluster-admin",
+      "sensitive": "Sensible",
+      "bindings": "{count, plural, =0 {ningún vínculo RBAC} one {# vínculo} other {# vínculos}}",
+      "refused": "El clúster rechazó estas listas: {lists}. Faltan los derechos que conceden.",
+      "truncated": "Cálculo incompleto: estas listas superan {cap} objetos: {lists}.",
+      "error": "No se pudieron leer los accesos de este clúster.",
+      "empty": "Ningún sujeto coincide.",
+      "listLabel": "Sujetos",
+      "col": {
+        "subject": "Sujeto",
+        "type": "Tipo",
+        "bindings": "Vínculos",
+        "flags": "Indicadores"
+      },
+      "kind": {
+        "User": "Usuario",
+        "Group": "Grupo",
+        "ServiceAccount": "Cuenta de servicio"
+      },
+      "panel": {
+        "close": "Cerrar",
+        "wholeCluster": "Todo el clúster",
+        "namespace": "Namespace {namespace}",
+        "via": "a través del grupo {group}",
+        "roleMissing": "rol no encontrado",
+        "sensitiveRule": "Regla sensible",
+        "noRights": "Ningún derecho concedido por RBAC.",
+        "error": "No se pudieron leer los derechos de este sujeto.",
+        "roleUnknown": "rol no legible",
+        "noRightsIncomplete": "No se encontró ningún derecho en las listas que se pudieron leer."
+      },
+      "failed": "No se pudieron leer estas listas: {lists}. Faltan los derechos que conceden.",
+      "about": "Acerca de esta vista"
     }
   }
 }

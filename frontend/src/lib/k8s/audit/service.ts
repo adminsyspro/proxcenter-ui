@@ -7,6 +7,8 @@ import { assessFramework, type FrameworkAssessment } from '@/lib/compliance/fram
 import type { BuildKubeClientInput } from '../server/client'
 import type { K8sErrorCode } from '../server/errors'
 import { collectClusterInventory } from '../server/auditCollect'
+import { NODE_PROBE_SETTING_KEY } from '../server/nodeProbe'
+import { getSetting } from '@/lib/db/settings'
 import { runK8sAudit, K8S_CHECK_IDS, type K8sAuditCheck } from './checks'
 import { CHECK_REFERENCES, type CheckReference } from './references'
 
@@ -19,19 +21,29 @@ export const REFRESH_FLOOR_MS = 30_000
 const MAX_CACHED = 50
 
 export interface Cached { checks: K8sAuditCheck[]; truncated: string[]; collectedAt: number }
-type Store = { entries: Map<string, Cached>; inFlight: Map<string, Promise<Cached | { errorCode: K8sErrorCode }>> }
+type Store = { entries: Map<string, Cached>; inFlight: Map<string, Promise<Cached | { errorCode: K8sErrorCode }>>; generation: number }
 const g = globalThis as typeof globalThis & { __pxcK8sAudit?: Store }
-const store: Store = (g.__pxcK8sAudit ??= { entries: new Map(), inFlight: new Map() })
+const store: Store = (g.__pxcK8sAudit ??= { entries: new Map(), inFlight: new Map(), generation: 0 })
+store.generation ??= 0
 
 export function clearAuditCache(): void {
   store.entries.clear()
   store.inFlight.clear()
+  // A collection running now was judged with what the clear invalidates: it must not be cached.
+  store.generation += 1
+}
+
+/** Whether the provider allowed the active NodeRestriction test (off by default, off when unreadable). */
+async function activeProbeAllowed(): Promise<boolean> {
+  return (await getSetting<boolean>(NODE_PROBE_SETTING_KEY).catch(() => null)) === true
 }
 
 async function collect(key: string, input: BuildKubeClientInput, now: number): Promise<Cached | { errorCode: K8sErrorCode }> {
-  const r = await collectClusterInventory(input)
+  const generation = store.generation
+  const r = await collectClusterInventory(input, { activeProbe: await activeProbeAllowed() })
   if (!r.ok || !r.value) return { errorCode: r.errorCode ?? 'unreachable' }
   const entry = { checks: runK8sAudit(r.value), truncated: r.value.truncated, collectedAt: now }
+  if (generation !== store.generation) return entry
   if (store.entries.size >= MAX_CACHED) {
     const oldest = store.entries.keys().next().value
     if (oldest !== undefined) store.entries.delete(oldest)

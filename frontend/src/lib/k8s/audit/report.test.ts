@@ -45,5 +45,6 @@ describe('Kubernetes framework report', () => {
     expect(k8sCheckDetail({ ...base, category: 'rbac' })).toBe('3 found')
     expect(k8sCheckDetail({ ...base, status: 'pass', affected: 0 })).toBeUndefined()
     expect(k8sCheckDetail({ ...base, status: 'skip', details: 'no workload' })).toBe('no workload')
+    expect(k8sCheckDetail({ ...base, status: 'skip', reason: 'no_apiserver_pod' })).toMatch(/API server does not run in a pod/)
   })
 })

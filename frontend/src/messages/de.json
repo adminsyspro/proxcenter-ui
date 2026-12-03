@@ -4231,6 +4231,12 @@
         "save": "Speichern",
         "saveAria": "Überwachung speichern",
         "error": "Die Einstellungen konnten nicht gelesen oder gespeichert werden."
+      },
+      "audit": {
+        "title": "Kubernetes-Audit",
+        "label": "Aktiver NodeRestriction-Test",
+        "hint": "Gibt sich als Node des Clusters aus. Werkzeuge zur Angriffserkennung (Falco, Cloud-Detektoren) können das melden. Die gespeicherten Anmeldedaten müssen Impersonation erlauben. Nur dort verwendet, wo die Optionen des API-Servers nicht lesbar sind (k3s, verwaltete Cluster).",
+        "error": "Die Audit-Einstellung konnte nicht gelesen oder gespeichert werden."
       }
     },
     "licenseTab": {
@@ -11510,9 +11516,26 @@
           "name": "Pod Security Admission nicht erzwungen",
           "description": "Ohne erzwungenes Pod-Security-Level hindert nichts daran, im Namespace einen privilegierten Pod zu erstellen.",
           "remediation": "Den Namespace mit pod-security.kubernetes.io/enforce=baseline oder restricted versehen."
+        },
+        "k8s_node_restriction": {
+          "name": "Admission-Plugin NodeRestriction",
+          "description": "Das Admission-Plugin NodeRestriction begrenzt, was die Anmeldedaten eines Kubelets ändern dürfen: den eigenen Node und die ihm zugewiesenen Pods. Ohne es kann, wer einen Node übernimmt, die anderen Nodes ändern und jedes Secret des Clusters lesen.",
+          "remediation": "Fügen Sie NodeRestriction zu --enable-admission-plugins des API-Servers hinzu (k3s, RKE2 und kubeadm aktivieren es bei der Installation). Ist der aktive Test unter Einstellungen > Kubernetes aktiviert, gibt sich ProxCenter als Node aus und erstellt einen Node im Probelauf: Nichts wird erstellt, und der Versuch erscheint im Audit-Log des Clusters unter den Anmeldedaten von ProxCenter, der Node als impersonatedUser."
         }
       },
-      "group": "Kubernetes-Cluster"
+      "group": "Kubernetes-Cluster",
+      "notEvaluated": "Nicht bewertet",
+      "skipReason": {
+        "no_apiserver_pod": "Der API-Server läuft nicht in einem für ProxCenter lesbaren Pod (k3s, verwalteter Cluster). Aktivieren Sie den aktiven Test unter Einstellungen > Kubernetes, um ihn zu bewerten.",
+        "impersonation_denied": "Die gespeicherten Anmeldedaten dürfen sich nicht als Node ausgeben, daher konnte der aktive Test nicht laufen.",
+        "not_authorized": "Der Cluster hat den imitierten Node sofort abgelehnt (keine Node-Autorisierung): NodeRestriction ließ sich nicht beobachten.",
+        "no_node": "Der Cluster hat keinen Node, dessen Identität angenommen werden kann.",
+        "error": "Die Optionen des API-Servers konnten nicht gelesen werden und der aktive Test hat nicht geantwortet."
+      },
+      "nodeRestrictionSource": {
+        "flags": "Optionen des API-Servers",
+        "probe": "Aktiver Test"
+      }
     },
     "proxmoxGroup": "Proxmox-VE-Verbindungen"
   },
@@ -17146,7 +17169,8 @@
         "network": "Netzwerk",
         "config": "Konfiguration",
         "storage": "Speicher",
-        "events": "Ereignisse"
+        "events": "Ereignisse",
+        "access": "Zugriff"
       },
       "kind": {
         "node": "Knoten",
@@ -17162,7 +17186,14 @@
         "configmap": "ConfigMaps",
         "pvc": "PersistentVolumeClaims",
         "pv": "PersistentVolumes",
-        "event": "Ereignisse"
+        "event": "Ereignisse",
+        "serviceaccount": "ServiceAccounts",
+        "role": "Roles",
+        "clusterrole": "ClusterRoles",
+        "rolebinding": "RoleBindings",
+        "clusterrolebinding": "ClusterRoleBindings",
+        "resourcequota": "ResourceQuotas",
+        "limitrange": "LimitRanges"
       },
       "col": {
         "name": "Name",
@@ -17200,7 +17231,19 @@
         "count": "Anzahl",
         "pods": "Pods",
         "actions": "Aktionen",
-        "lastSeen": "Zuletzt gesehen"
+        "lastSeen": "Zuletzt gesehen",
+        "rules": "Regeln",
+        "wildcard": "Platzhalter",
+        "aggregated": "Aggregiert",
+        "role": "Rolle",
+        "subjects": "Subjekte",
+        "automount": "Token eingebunden",
+        "top": "Am stärksten genutzt",
+        "topRatio": "Auslastung",
+        "types": "Typen",
+        "defaultCpu": "Standard-CPU",
+        "defaultMemory": "Standardspeicher",
+        "quota": "Kontingent"
       },
       "tab": {
         "summary": "Zusammenfassung",
@@ -17259,7 +17302,11 @@
           "ports": "Ports",
           "rules": "Regeln",
           "tls": "TLS",
-          "dataKeys": "Datenschlüssel"
+          "dataKeys": "Datenschlüssel",
+          "selectors": "Aggregationsselektoren",
+          "quota": "Kontingente",
+          "limits": "Grenzen",
+          "pullSecrets": "Image-Pull-Secrets"
         }
       },
       "topology": {
@@ -17291,11 +17338,24 @@
         "memory": "Speicher {value}",
         "copied": "Kopiert",
         "issueNotReady": "{name}: läuft, aber nicht bereit",
-        "completed": "Abgeschlossen"
+        "completed": "Abgeschlossen",
+        "role": "Rolle",
+        "subjects": "Subjekte",
+        "viewRights": "Rechte anzeigen",
+        "subjectKind": {
+          "User": "Benutzer",
+          "Group": "Gruppe",
+          "ServiceAccount": "Dienstkonto"
+        }
       },
       "nav": {
         "collapse": "Menü einklappen",
         "expand": "Menü ausklappen"
+      },
+      "value": {
+        "yes": "Ja",
+        "no": "Nein",
+        "none": "Keins"
       }
     },
     "topology": {
@@ -18647,6 +18707,52 @@
         "clusterUnreachable": "Nicht erreichbar",
         "certExpiring": "Zertifikat läuft ab"
       }
+    },
+    "access": {
+      "title": "Berechtigungen",
+      "subtitle": "Die Rechte aller Benutzer, Gruppen und Dienstkonten des Clusters",
+      "limits": "Berechnet aus RBAC-Rollen und -Bindungen. Rechte außerhalb von RBAC (Gruppe system:masters, Node-Autorisierung, Webhooks) und die Gruppen eines Benutzers aus der Authentifizierung werden nicht angezeigt.",
+      "search": "Subjekt suchen",
+      "type": "Typ",
+      "typeAll": "Alle",
+      "typeUser": "Benutzer",
+      "typeGroup": "Gruppen",
+      "typeServiceAccount": "Dienstkonten",
+      "system": "Systemkonten ({count})",
+      "total": "Subjekte",
+      "clusterAdmin": "cluster-admin",
+      "sensitive": "Sensibel",
+      "bindings": "{count, plural, =0 {keine RBAC-Bindung} one {# Bindung} other {# Bindungen}}",
+      "refused": "Der Cluster hat diese Listen verweigert: {lists}. Die Rechte, die sie gewähren, fehlen.",
+      "truncated": "Berechnung unvollständig: Diese Listen enthalten mehr als {cap} Objekte: {lists}.",
+      "error": "Die Zugriffe dieses Clusters konnten nicht gelesen werden.",
+      "empty": "Kein Subjekt passt.",
+      "listLabel": "Subjekte",
+      "col": {
+        "subject": "Subjekt",
+        "type": "Typ",
+        "bindings": "Bindungen",
+        "flags": "Hinweise"
+      },
+      "kind": {
+        "User": "Benutzer",
+        "Group": "Gruppe",
+        "ServiceAccount": "Dienstkonto"
+      },
+      "panel": {
+        "close": "Schließen",
+        "wholeCluster": "Gesamter Cluster",
+        "namespace": "Namespace {namespace}",
+        "via": "über die Gruppe {group}",
+        "roleMissing": "Rolle nicht gefunden",
+        "sensitiveRule": "Sensible Regel",
+        "noRights": "Kein Recht durch RBAC gewährt.",
+        "error": "Die Rechte dieses Subjekts konnten nicht gelesen werden.",
+        "roleUnknown": "Rolle nicht lesbar",
+        "noRightsIncomplete": "Kein Recht in den lesbaren Listen gefunden."
+      },
+      "failed": "Diese Listen konnten nicht gelesen werden: {lists}. Die Rechte, die sie gewähren, fehlen.",
+      "about": "Über diese Ansicht"
     }
   }
 }

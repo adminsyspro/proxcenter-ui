@@ -51,6 +51,12 @@ export function AuditCheckDetail({ check, refs, canAccept, onAccept }: {
         ))}
       </Box>
 
+      {check.status === 'skip' && check.reason && t.has(`skipReason.${check.reason}`) && (
+        <Section icon="ri-indeterminate-circle-line" title={t('notEvaluated')}>
+          <Typography variant="body2">{t(`skipReason.${check.reason}`)}</Typography>
+        </Section>
+      )}
+
       {failing && (
         <Section icon="ri-tools-line" title={t('remediation')}>
           <Typography variant="body2">{t(`checks.${check.id}.remediation`)}</Typography>
@@ -81,7 +87,7 @@ export function AuditCheckDetail({ check, refs, canAccept, onAccept }: {
                   <TableCell>{f.namespace ?? ''}</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>{f.name}</TableCell>
                   <TableCell>{f.container ?? ''}</TableCell>
-                  <TableCell>{f.detail ?? ''}</TableCell>
+                  <TableCell>{check.id === 'k8s_node_restriction' && f.detail && t.has(`nodeRestrictionSource.${f.detail}`) ? t(`nodeRestrictionSource.${f.detail}`) : (f.detail ?? '')}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

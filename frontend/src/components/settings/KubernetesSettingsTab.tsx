@@ -260,6 +260,59 @@ function MonitoringCard() {
   )
 }
 
+const AUDIT_API = '/api/v1/k8s/settings/audit'
+
+/** The active NodeRestriction test of the audit: off by default, saved as soon as it is flipped. */
+function AuditProbeCard() {
+  const t = useTranslations('settings.kubernetes.audit')
+  const [enabled, setEnabled] = useState<boolean | null>(null)
+  const [hidden, setHidden] = useState(false)
+  const [error, setError] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    fetch(AUDIT_API, { cache: 'no-store' })
+      .then(async res => {
+        if (res.status === 404 || res.status === 403) { setHidden(true); return }
+        const body = await res.json().catch(() => null)
+        if (res.ok && typeof body?.nodeRestrictionProbe === 'boolean') setEnabled(body.nodeRestrictionProbe)
+        else setError(true)
+      })
+      .catch(() => setError(true))
+  }, [])
+
+  if (hidden) return null
+
+  const toggle = async (next: boolean) => {
+    setSaving(true)
+    setError(false)
+    const res = await fetch(AUDIT_API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nodeRestrictionProbe: next }) }).catch(() => null)
+    setSaving(false)
+    if (res?.ok) setEnabled(next)
+    else setError(true)
+  }
+
+  return (
+    <Card variant='outlined'>
+      <CardContent>
+        <Stack spacing={1.5}>
+          <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
+          {error && <Alert severity='error'>{t('error')}</Alert>}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minHeight: 40 }}>
+            <Typography variant='body2' sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{t('label')}</Typography>
+            <Box sx={{ width: CONTROL_WIDTH, flexShrink: 0 }}>
+              {enabled === null
+                ? !error && <K8sSpinner size={18} />
+                : <Switch checked={enabled} disabled={saving} onChange={e => { void toggle(e.target.checked) }} slotProps={{ input: { role: 'switch', 'aria-label': t('label') } }} />}
+            </Box>
+            <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0 }}>{t('hint')}</Typography>
+          </Box>
+        </Stack>
+      </CardContent>
+    </Card>
+  )
+}
+
 /**
  * Kubernetes settings: how a cluster deployment uses Proxmox. Parallelism is
  * how many VMs OpenTofu creates or destroys at once (each one a disk import
@@ -381,6 +434,8 @@ export default function KubernetesSettingsTab() {
       <EventHistoryCard />
 
       <MonitoringCard />
+
+      <AuditProbeCard />
 
       <PodAccessCard />
     </Stack>

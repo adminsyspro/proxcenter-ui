@@ -24,6 +24,7 @@ function stub(put: { status: number; body: unknown } = { status: 200, body: sett
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.includes('pod-access')) return answer({ status: 200, body: { enabled: init?.method === 'PUT' ? JSON.parse(String(init.body)).enabled : true } })
     if (url.includes('settings/monitoring')) return answer({ status: monitoringStatus, body: init?.method === 'PUT' ? JSON.parse(String(init.body)) : MONITORING })
+    if (url.includes('settings/audit')) return answer({ status: 200, body: { nodeRestrictionProbe: init?.method === 'PUT' ? JSON.parse(String(init.body)).nodeRestrictionProbe : false } })
     if (url.includes('settings/events')) return answer({ status: 200, body: { retentionDays: init?.method === 'PUT' ? JSON.parse(String(init.body)).retentionDays : 14 } })
     return answer(init?.method === 'PUT' ? put : get)
   })
@@ -134,5 +135,18 @@ describe('Settings > Kubernetes', () => {
     await screen.findByText('VMs created or destroyed at once')
     await new Promise(r => setTimeout(r, 50))
     expect(screen.queryByText('Cluster monitoring')).toBeNull()
+  })
+
+  it('offers the active NodeRestriction test off, warns about it, and saves it', async () => {
+    const fetchMock = stub()
+    renderWithProviders(<KubernetesSettingsTab />)
+    const toggle = await screen.findByRole('switch', { name: /Active NodeRestriction test/ })
+    expect((toggle as HTMLInputElement).checked).toBe(false)
+    expect(screen.getByText(/Intrusion detection tools/)).toBeTruthy()
+    fireEvent.click(toggle)
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u, i]) => String(u).includes('settings/audit') && (i as RequestInit)?.method === 'PUT')).toBe(true))
+    const put = fetchMock.mock.calls.find(([u, i]) => String(u).includes('settings/audit') && (i as RequestInit)?.method === 'PUT')!
+    expect(JSON.parse(String((put[1] as RequestInit).body))).toEqual({ nodeRestrictionProbe: true })
+    await waitFor(() => expect((screen.getByRole('switch', { name: /Active NodeRestriction test/ }) as HTMLInputElement).checked).toBe(true))
   })
 })

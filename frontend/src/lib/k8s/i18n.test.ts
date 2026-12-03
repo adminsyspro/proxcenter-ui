@@ -138,3 +138,26 @@ describe('kubernetes audit i18n parity', () => {
     })
   }
 })
+
+describe('kubernetes access and quotas i18n (lot 7)', () => {
+  const kinds = ['serviceaccount', 'role', 'clusterrole', 'rolebinding', 'clusterrolebinding', 'resourcequota', 'limitrange']
+  const cols = ['rules', 'wildcard', 'aggregated', 'role', 'subjects', 'automount', 'top', 'topRatio', 'types', 'defaultCpu', 'defaultMemory', 'quota']
+  const keys = [
+    ...kinds.map(k => `kubernetes.explorer.kind.${k}`),
+    ...cols.map(c => `kubernetes.explorer.col.${c}`),
+    'kubernetes.explorer.group.access',
+    ...['rules', 'selectors', 'quota', 'limits', 'pullSecrets'].map(k => `kubernetes.explorer.detail.section.${k}`),
+    ...['role', 'subjects', 'viewRights', 'subjectKind.User', 'subjectKind.Group', 'subjectKind.ServiceAccount'].map(k => `kubernetes.explorer.drawer.${k}`),
+    ...leaves((en as any).kubernetes.explorer.value, 'kubernetes.explorer.value'),
+    ...leaves((en as any).kubernetes.access, 'kubernetes.access'),
+    ...leaves((en as any).settings.kubernetes.audit, 'settings.kubernetes.audit'),
+  ]
+  for (const [name, messages] of [['en', en], ['fr', fr], ['de', de], ['zh-CN', zh], ['es', es], ['ko', ko]] as const) {
+    it(`${name} has every message of the lot, without em-dash`, () => {
+      for (const key of keys) {
+        expect(typeof get(messages, key), key).toBe('string')
+        expect(get(messages, key)).not.toContain(String.fromCharCode(0x2014))
+      }
+    })
+  }
+})

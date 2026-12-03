@@ -9,7 +9,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
-import { listResources, KIND_TABLE, projectNode, podReason } from './resources'
+import { listResources, KIND_TABLE, projectNode, podReason, projectRole, projectBinding, projectServiceAccount, projectResourceQuota, projectLimitRange } from './resources'
+import { NAV_GROUPS, kindByApiKind } from '../resourceKinds'
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -473,5 +474,93 @@ describe('projectNode pressure', () => {
   })
   it('has no pressure entry on a healthy node', () => {
     expect(projectNode({ metadata: { name: 'n' }, status: { conditions: [{ type: 'Ready', status: 'True' }] } }).summary['pressure']).toBeUndefined()
+  })
+})
+
+describe('access and policy kinds', () => {
+  it('counts the rules of a role and flags wildcards and aggregation', () => {
+    const role = projectRole({ metadata: makeMeta({ name: 'r', namespace: 'ci' }), rules: [{ verbs: ['get'], resources: ['pods'] }, { verbs: ['*'], resources: ['secrets'] }] })
+    expect(role.kind).toBe('role')
+    expect(role.summary).toEqual({ rules: '2', wildcard: 'yes', aggregated: '' })
+    const agg = projectRole({ metadata: makeMeta({ name: 'admin', namespace: undefined }), rules: [{ verbs: ['get'], resources: ['*'] }], aggregationRule: { clusterRoleSelectors: [{ matchLabels: { a: 'b' } }] } }, 'clusterrole')
+    expect(agg.kind).toBe('clusterrole')
+    expect(agg.summary).toEqual({ rules: '1', wildcard: 'yes', aggregated: 'yes' })
+    expect(projectRole({ metadata: makeMeta(), rules: [{ verbs: ['get'], resources: ['pods'] }] }).summary.wildcard).toBe('')
+  })
+
+  it('names the role a binding grants and its first subjects', () => {
+    const b = projectBinding({
+      metadata: makeMeta({ name: 'b', namespace: 'ci' }),
+      roleRef: { kind: 'ClusterRole', name: 'edit' },
+      subjects: [{ kind: 'ServiceAccount', name: 'a', namespace: 'ci' }, { kind: 'User', name: 'u' }, { kind: 'Group', name: 'g' }],
+    })
+    expect(b.kind).toBe('rolebinding')
+    expect(b.summary).toEqual({ role: 'ClusterRole/edit', subjects: 'ci/a, u +1' })
+    expect(projectBinding({ metadata: makeMeta(), roleRef: { kind: 'ClusterRole', name: 'view' } }, 'clusterrolebinding').summary.subjects).toBe('')
+  })
+
+  it('says whether a service account mounts its token', () => {
+    expect(projectServiceAccount({ metadata: makeMeta(), automountServiceAccountToken: false }).summary.automount).toBe('no')
+    expect(projectServiceAccount({ metadata: makeMeta() }).summary.automount).toBe('yes')
+  })
+
+  it('shows the most consumed resource of a quota', () => {
+    const q = projectResourceQuota({ metadata: makeMeta({ name: 'q', namespace: 't' }), status: { hard: { pods: '20', 'requests.cpu': '4' }, used: { pods: '20', 'requests.cpu': '1' } } })
+    expect(q.summary).toEqual({ top: 'pods 20/20', topRatio: '100' })
+    expect(projectResourceQuota({ metadata: makeMeta(), status: {} }).summary).toEqual({ top: '', topRatio: '' })
+  })
+
+  it('reads the container defaults the client stores as _default (default is a reserved word)', () => {
+    const l = projectLimitRange({ metadata: makeMeta(), spec: { limits: [{ type: 'Container', _default: { cpu: '500m', memory: '256Mi' } }] } })
+    expect(l.summary).toMatchObject({ defaultCpu: '500m', defaultMemory: '256Mi' })
+  })
+
+  it('shows a service account named as a user the way the API names it in a binding', () => {
+    const b = projectBinding({ metadata: makeMeta(), roleRef: { kind: 'ClusterRole', name: 'edit' }, subjects: [{ kind: 'User', name: 'system:serviceaccount:ci:deployer' }] })
+    expect(b.summary.subjects).toBe('ci/deployer')
+  })
+
+  it('lists the types and container defaults of a LimitRange', () => {
+    const l = projectLimitRange({ metadata: makeMeta({ name: 'l', namespace: 't' }), spec: { limits: [{ type: 'Container', default: { cpu: '500m', memory: '256Mi' } }, { type: 'PersistentVolumeClaim', max: { storage: '10Gi' } }] } })
+    expect(l.summary).toEqual({ types: 'Container, PersistentVolumeClaim', defaultCpu: '500m', defaultMemory: '256Mi' })
+  })
+
+  it('files the access kinds under their own menu group, after config', () => {
+    const groups = NAV_GROUPS.map(g => g.group)
+    expect(groups.indexOf('access')).toBe(groups.indexOf('config') + 1)
+    expect(NAV_GROUPS.find(g => g.group === 'access')?.kinds).toEqual(['serviceaccount', 'role', 'clusterrole', 'rolebinding', 'clusterrolebinding'])
+    expect(NAV_GROUPS.find(g => g.group === 'config')?.kinds).toEqual(['configmap', 'resourcequota', 'limitrange'])
+    for (const k of ['serviceaccount', 'role', 'clusterrole', 'rolebinding', 'clusterrolebinding', 'resourcequota', 'limitrange']) {
+      expect(kindByApiKind(k), k).toBeDefined()
+      expect(KIND_TABLE[k as keyof typeof KIND_TABLE], k).toBeDefined()
+    }
+    expect(KIND_TABLE.clusterrole?.scope).toBe('cluster')
+    expect(KIND_TABLE.rolebinding?.scope).toBe('namespaced')
+  })
+})
+
+describe('namespaces table: quota column', () => {
+  const nsList = { items: [{ metadata: { name: 'a' } }, { metadata: { name: 'b' } }] }
+  const make = (quotas: () => Promise<any>) => ((() => ({
+    listNamespace: async () => nsList,
+    listResourceQuotaForAllNamespaces: quotas,
+  })) as any)
+
+  it('shows the highest quota usage of each namespace, none without quota', async () => {
+    const entry = KIND_TABLE.namespace!
+    const raw = await entry.fetch(make(async () => ({ items: [
+      { metadata: { name: 'q1', namespace: 'a' }, status: { hard: { pods: '10' }, used: { pods: '5' } } },
+      { metadata: { name: 'q2', namespace: 'a' }, status: { hard: { 'requests.cpu': '2' }, used: { 'requests.cpu': '2' } } },
+    ] })))
+    const rows = raw.map(entry.project)
+    expect(rows.find(r => r.name === 'a')?.summary.quota).toBe('100')
+    expect(rows.find(r => r.name === 'b')?.summary.quota).toBe('none')
+  })
+
+  it('still lists the namespaces when the quotas cannot be read', async () => {
+    const entry = KIND_TABLE.namespace!
+    const rows = (await entry.fetch(make(async () => { throw Object.assign(new Error('x'), { code: 403 }) }))).map(entry.project)
+    expect(rows.map(r => r.name)).toEqual(['a', 'b'])
+    expect(rows[0].summary.quota).toBe('')
   })
 })

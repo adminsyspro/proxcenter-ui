@@ -4229,6 +4229,12 @@
         "save": "保存",
         "saveAria": "保存监控设置",
         "error": "无法读取或保存设置。"
+      },
+      "audit": {
+        "title": "Kubernetes 审计",
+        "label": "NodeRestriction 主动测试",
+        "hint": "冒充集群中的一个节点。入侵检测工具（Falco、云检测器）可能会报告此行为。需要已保存的凭据具备冒充权限。仅在无法读取 API server 选项时使用（k3s、托管集群）。",
+        "error": "无法读取或保存审计设置。"
       }
     },
     "licenseTab": {
@@ -11550,9 +11556,26 @@
           "name": "未强制 Pod Security Admission",
           "description": "没有强制的 Pod Security 级别时，无法阻止在该命名空间中创建特权 Pod。",
           "remediation": "为命名空间添加标签 pod-security.kubernetes.io/enforce=baseline 或 restricted。"
+        },
+        "k8s_node_restriction": {
+          "name": "NodeRestriction 准入插件",
+          "description": "NodeRestriction 准入插件限制 kubelet 凭据可以修改的内容：只能修改它自己的 Node 以及调度到该节点的 Pod。没有它，控制了一个节点的人就可以修改其他节点并读取集群的任何 Secret。",
+          "remediation": "在 API server 的 --enable-admission-plugins 中加入 NodeRestriction（k3s、RKE2 和 kubeadm 安装时已启用）。在 设置 > Kubernetes 中启用主动测试后，ProxCenter 会冒充一个节点并以试运行方式创建 Node：不会真正创建任何对象，此次尝试会以 ProxCenter 的凭据记录在集群审计日志中，节点记为 impersonatedUser。"
         }
       },
-      "group": "Kubernetes 集群"
+      "group": "Kubernetes 集群",
+      "notEvaluated": "未评估",
+      "skipReason": {
+        "no_apiserver_pod": "API server 未运行在 ProxCenter 可读取的 Pod 中（k3s、托管集群）。请在 设置 > Kubernetes 中启用主动测试以进行评估。",
+        "impersonation_denied": "已保存的凭据无权冒充节点，因此主动测试无法运行。",
+        "not_authorized": "集群直接拒绝了被冒充的节点（未启用 Node 授权）：无法观察到 NodeRestriction。",
+        "no_node": "集群中没有可冒充的节点。",
+        "error": "无法读取 API server 的选项，主动测试也没有响应。"
+      },
+      "nodeRestrictionSource": {
+        "flags": "API server 选项",
+        "probe": "主动测试"
+      }
     },
     "proxmoxGroup": "Proxmox VE 连接"
   },
@@ -17562,7 +17585,8 @@
         "network": "网络",
         "config": "配置",
         "storage": "存储",
-        "events": "事件"
+        "events": "事件",
+        "access": "访问"
       },
       "kind": {
         "node": "节点",
@@ -17578,7 +17602,14 @@
         "configmap": "ConfigMaps",
         "pvc": "持久卷声明",
         "pv": "持久卷",
-        "event": "事件"
+        "event": "事件",
+        "serviceaccount": "ServiceAccounts",
+        "role": "Roles",
+        "clusterrole": "ClusterRoles",
+        "rolebinding": "RoleBindings",
+        "clusterrolebinding": "ClusterRoleBindings",
+        "resourcequota": "ResourceQuotas",
+        "limitrange": "LimitRanges"
       },
       "col": {
         "name": "名称",
@@ -17616,7 +17647,19 @@
         "count": "数量",
         "pods": "Pods",
         "actions": "操作",
-        "lastSeen": "最近出现"
+        "lastSeen": "最近出现",
+        "rules": "规则",
+        "wildcard": "通配符",
+        "aggregated": "聚合",
+        "role": "角色",
+        "subjects": "主体",
+        "automount": "挂载令牌",
+        "top": "用量最高",
+        "topRatio": "用量",
+        "types": "类型",
+        "defaultCpu": "默认 CPU",
+        "defaultMemory": "默认内存",
+        "quota": "配额"
       },
       "tab": {
         "summary": "概要",
@@ -17675,7 +17718,11 @@
           "ports": "端口",
           "rules": "规则",
           "tls": "TLS",
-          "dataKeys": "数据键"
+          "dataKeys": "数据键",
+          "selectors": "聚合选择器",
+          "quota": "配额",
+          "limits": "限制",
+          "pullSecrets": "镜像拉取密钥"
         }
       },
       "topology": {
@@ -17707,11 +17754,24 @@
         "memory": "内存 {value}",
         "copied": "已复制",
         "issueNotReady": "{name}：运行中但未就绪",
-        "completed": "已完成"
+        "completed": "已完成",
+        "role": "角色",
+        "subjects": "主体",
+        "viewRights": "查看权限",
+        "subjectKind": {
+          "User": "用户",
+          "Group": "组",
+          "ServiceAccount": "服务账户"
+        }
       },
       "nav": {
         "collapse": "收起菜单",
         "expand": "展开菜单"
+      },
+      "value": {
+        "yes": "是",
+        "no": "否",
+        "none": "无"
       }
     },
     "topology": {
@@ -19063,6 +19123,52 @@
         "clusterUnreachable": "无法访问",
         "certExpiring": "证书即将过期"
       }
+    },
+    "access": {
+      "title": "权限",
+      "subtitle": "集群中每个用户、组和服务账户的权限",
+      "limits": "根据 RBAC 角色和绑定计算。RBAC 之外授予的权限（system:masters 组、Node 授权、Webhook）以及来自身份认证的用户组不会显示。",
+      "search": "搜索主体",
+      "type": "类型",
+      "typeAll": "全部",
+      "typeUser": "用户",
+      "typeGroup": "组",
+      "typeServiceAccount": "服务账户",
+      "system": "系统账户（{count}）",
+      "total": "主体",
+      "clusterAdmin": "cluster-admin",
+      "sensitive": "敏感",
+      "bindings": "{count, plural, =0 {无 RBAC 绑定} other {# 个绑定}}",
+      "refused": "集群拒绝了以下列表：{lists}。它们授予的权限缺失。",
+      "truncated": "计算不完整：以下列表超过 {cap} 个对象：{lists}。",
+      "error": "无法读取此集群的访问信息。",
+      "empty": "没有匹配的主体。",
+      "listLabel": "主体",
+      "col": {
+        "subject": "主体",
+        "type": "类型",
+        "bindings": "绑定",
+        "flags": "标记"
+      },
+      "kind": {
+        "User": "用户",
+        "Group": "组",
+        "ServiceAccount": "服务账户"
+      },
+      "panel": {
+        "close": "关闭",
+        "wholeCluster": "整个集群",
+        "namespace": "命名空间 {namespace}",
+        "via": "通过组 {group}",
+        "roleMissing": "找不到角色",
+        "sensitiveRule": "敏感规则",
+        "noRights": "RBAC 未授予任何权限。",
+        "error": "无法读取此主体的权限。",
+        "roleUnknown": "无法读取角色",
+        "noRightsIncomplete": "在可读取的列表中未找到任何权限。"
+      },
+      "failed": "无法读取以下列表：{lists}。它们授予的权限缺失。",
+      "about": "关于此视图"
     }
   }
 }

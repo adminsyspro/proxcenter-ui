@@ -1,0 +1,36 @@
+[Unit]
+Description=ProxCenter web interface
+Documentation=https://docs.proxcenter.io
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=proxcenter
+Group=proxcenter
+WorkingDirectory=/usr/lib/proxcenter/frontend
+Environment=PATH=/usr/lib/proxcenter/node/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 TLS_PORT=8443
+Environment=PROXCENTER_REPORTING_URL=http://127.0.0.1:5000
+EnvironmentFile=/etc/proxcenter/proxcenter.env
+EnvironmentFile=/etc/proxcenter/frontend.env
+EnvironmentFile=-/etc/proxcenter/enterprise.env
+ExecStartPre=/usr/lib/proxcenter/frontend/bin/prestart
+ExecStart=/usr/lib/proxcenter/node/bin/node start.js
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=300
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+StateDirectory=proxcenter/frontend proxcenter/frontend/data
+StateDirectoryMode=0750
+CacheDirectory=proxcenter/frontend
+CacheDirectoryMode=0750
+
+[Install]
+WantedBy=multi-user.target

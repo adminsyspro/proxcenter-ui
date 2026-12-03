@@ -1,0 +1,92 @@
+#!/bin/bash
+# Builds the ProxCenter Debian packages on a Debian amd64 host.
+# Usage: build.sh <version> <ui-src> <backend-src> <out-dir>
+set -euo pipefail
+
+VERSION="$1"; UI="$2"; BE="$3"; OUT="$4"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+TOOLS="${TOOLS:-/opt/tools}"
+NODE_DIR="$TOOLS/node"
+export PATH="$NODE_DIR/bin:$TOOLS/go/bin:$PATH"
+STAGE="${STAGE:-/var/tmp/proxcenter-stage}"
+mkdir -p "$OUT"
+
+# PACKAGE_ONLY=1 reuses the staged build and only runs nfpm.
+if [ "${PACKAGE_ONLY:-0}" != "1" ]; then
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
+
+echo "== frontend"
+cd "$UI/frontend"
+npm ci --legacy-peer-deps --ignore-scripts
+npm run build:icons
+npx prisma generate
+NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production NEXT_PUBLIC_APP_VERSION="$VERSION" \
+  PROXCENTER_SKIP_TYPECHECK="${PROXCENTER_SKIP_TYPECHECK:-0}" \
+  NODE_OPTIONS=--max-old-space-size=4096 npm run build
+npx esbuild prisma/seed.ts --bundle --platform=node --target=node22 --format=cjs \
+  --outfile=prisma/seed.js --external:@prisma/client --external:@prisma/adapter-pg
+npm prune --omit=dev --legacy-peer-deps --ignore-scripts
+rm -rf node_modules/next node_modules/@next node_modules/@swc
+
+F="$STAGE/frontend"
+mkdir -p "$F/src/lib/db" "$F/scripts" "$F/.next"
+cp -a node_modules "$F/"
+cp -a .next/standalone/. "$F/"
+cp -a .next/static "$F/.next/static"
+cp -a public prisma prisma.config.ts start.js ws-proxy.js package.json "$F/"
+cp -a scripts/migrate-with-lock.js "$F/scripts/"
+cp -a src/lib/db/connectionConfig.ts "$F/src/lib/db/"
+rm -rf "$F/data" "$F/.next/cache"
+
+N="$STAGE/node"
+mkdir -p "$N/bin"
+cp "$NODE_DIR/bin/node" "$N/bin/node"
+cp "$NODE_DIR/LICENSE" "$N/LICENSE"
+
+echo "== orchestrator"
+cd "$BE"
+O="$STAGE/orchestrator"
+mkdir -p "$O/assets"
+cp -a assets/. "$O/assets/" 2>/dev/null || true
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+  -ldflags "-s -w -X main.Version=$VERSION" -o "$O/assets/pxc-logfwd" ./cmd/pxc-logfwd
+LOGFWD_SHA256="$(sha256sum "$O/assets/pxc-logfwd" | cut -d' ' -f1)"
+CGO_ENABLED=1 GOOS=linux go build -trimpath \
+  -ldflags "-s -w -X main.Version=$VERSION -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+  -X github.com/proxcenter/orchestrator/internal/logfwd/deploy.BinarySHA256=$LOGFWD_SHA256" \
+  -o "$O/orchestrator" ./cmd/orchestrator
+cp config.yaml.example "$O/config.yaml.example"
+sed -e 's#address: ":8080"#address: "127.0.0.1:8080"#' \
+    -e 's#^\(  dsn: \).*#\1""#' \
+    -e 's#^\(  app_secret: \).*#\1""#' \
+    -e 's#/app/shared_data#/var/lib/proxcenter/frontend#' \
+    -e 's#http://reporting:5000#http://127.0.0.1:5000#' \
+    config.yaml.example > "$STAGE/orchestrator.yaml"
+
+echo "== reporting"
+R=/usr/lib/proxcenter/reporting
+rm -rf "$R"
+mkdir -p "$R"
+python3 -m venv "$R/venv"
+"$R/venv/bin/pip" install --no-cache-dir --only-binary :all: --require-hashes -r "$UI/weasyprint/requirements.txt"
+"$R/venv/bin/pip" uninstall -y pip
+cp "$UI/weasyprint/server.py" "$R/"
+mkdir -p "$STAGE/reporting"
+cp -a "$R/." "$STAGE/reporting/"
+rm -rf "$R"
+
+fi
+
+echo "== packages"
+cd "$HERE"
+for s in scripts/*.sh; do
+  sed "s/@VERSION@/$VERSION/g" "$s" > "$STAGE/$(basename "$s")"
+  chmod 0755 "$STAGE/$(basename "$s")"
+done
+for p in proxcenter-frontend proxcenter-orchestrator proxcenter-reporting proxcenter proxcenter-enterprise; do
+  sed -e "s#\${STAGE}#$STAGE#g" -e "s#\${HERE}#$HERE#g" -e "s#\${VERSION}#$VERSION#g" \
+    "nfpm/$p.yaml" > "$STAGE/$p.nfpm.yaml"
+  "$TOOLS/nfpm" package --config "$STAGE/$p.nfpm.yaml" --packager deb --target "$OUT/"
+done
+ls -la "$OUT"

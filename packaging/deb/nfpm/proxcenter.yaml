@@ -1,0 +1,16 @@
+name: proxcenter
+arch: all
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: ProxCenter <support@proxcenter.io>
+description: |
+  ProxCenter Community edition (metapackage).
+vendor: ProxCenter
+homepage: https://proxcenter.io
+license: Commercial
+depends:
+  - proxcenter-frontend (= ${VERSION})
+scripts:
+  preinstall: ${STAGE}/preinst.sh

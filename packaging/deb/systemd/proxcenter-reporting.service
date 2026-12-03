@@ -1,0 +1,21 @@
+[Unit]
+Description=ProxCenter PDF report renderer
+Documentation=https://docs.proxcenter.io
+After=network.target
+
+[Service]
+Type=simple
+User=proxcenter
+Group=proxcenter
+WorkingDirectory=/usr/lib/proxcenter/reporting
+ExecStart=/usr/lib/proxcenter/reporting/venv/bin/gunicorn --bind 127.0.0.1:5000 --workers 2 --timeout 120 --no-control-socket server:app
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,37 @@
+name: proxcenter-reporting
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: ProxCenter <support@proxcenter.io>
+description: |
+  ProxCenter PDF report renderer (WeasyPrint).
+vendor: ProxCenter
+homepage: https://proxcenter.io
+license: Commercial
+depends:
+  - proxcenter-frontend (= ${VERSION})
+  - python3.13
+  - libpango-1.0-0
+  - libpangoft2-1.0-0
+  - libpangocairo-1.0-0
+  - libgdk-pixbuf-2.0-0
+  - libharfbuzz-subset0
+  - libffi8
+  - shared-mime-info
+  - fonts-inter
+  - fonts-dejavu-core
+  - fonts-liberation
+  - fonts-wqy-microhei
+contents:
+  - src: ${STAGE}/reporting
+    dst: /usr/lib/proxcenter/reporting
+    type: tree
+  - src: ${HERE}/systemd/proxcenter-reporting.service
+    dst: /usr/lib/systemd/system/proxcenter-reporting.service
+scripts:
+  preinstall: ${STAGE}/preinst.sh
+  postinstall: ${STAGE}/reporting-postinst.sh
+  preremove: ${STAGE}/reporting-prerm.sh
+  postremove: ${STAGE}/reporting-postrm.sh

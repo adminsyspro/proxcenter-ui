@@ -1,0 +1,24 @@
+#!/bin/sh
+# Runs before the web interface starts: the same steps as the container
+# entrypoint (migrations under an advisory lock, idempotent seed, secret
+# checks), with the environment systemd loaded from /etc/proxcenter.
+set -e
+cd /usr/lib/proxcenter/frontend
+
+if [ -z "$DATABASE_URL" ]; then
+  echo "proxcenter: DATABASE_URL is not set in /etc/proxcenter/proxcenter.env" >&2
+  exit 1
+fi
+
+for var in NEXTAUTH_SECRET APP_SECRET; do
+  eval value="\$$var"
+  case "$value" in
+    "" | your-* | build-time-placeholder)
+      echo "proxcenter: $var is empty or a placeholder in /etc/proxcenter" >&2
+      exit 1
+      ;;
+  esac
+done
+
+/usr/lib/proxcenter/node/bin/node scripts/migrate-with-lock.js
+/usr/lib/proxcenter/node/bin/node prisma/seed.js

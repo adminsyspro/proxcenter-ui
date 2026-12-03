@@ -19184,6 +19184,96 @@
       },
       "failed": "无法读取以下列表：{lists}。它们授予的权限缺失。",
       "about": "关于此视图"
+    },
+    "metrics": {
+      "tab": "指标",
+      "cpu": "CPU",
+      "memory": "内存",
+      "total": "合计",
+      "byPod": "按 Pod",
+      "others": "其他",
+      "period": {
+        "1h": "1 小时",
+        "6h": "6 小时",
+        "24h": "24 小时",
+        "7d": "7 天"
+      },
+      "line": {
+        "both": "{container}：请求 {request}，限制 {limit}",
+        "noLimit": "{container}：请求 {request}，无限制",
+        "noRequest": "{container}：无请求，限制 {limit}",
+        "none": "{container}：无请求，无限制"
+      },
+      "requestedTotal": "总请求 {value}",
+      "noRequestTotal": "未设置请求",
+      "restarts": "{count, plural, other {# 次重启}}",
+      "ooms": "{count, plural, other {# 次内存不足终止}}",
+      "markRestart": "{container} 重启（{pod}）",
+      "markOom": "{container} 内存不足终止（{pod}）",
+      "olderRevisions": "未统计旧版本的 Pod：Deployment 已不再保留其 ReplicaSet。",
+      "empty": "此时间段内没有数据。",
+      "noPods": "此工作负载没有可测量的 Pod：可能已缩容到零。",
+      "shared": "外部 Prometheus 未设置标签选择器：可能混入其他集群的序列。",
+      "sourceButton": "来源",
+      "openHelm": "Helm 视图",
+      "error": {
+        "no_prometheus": "在此集群中未找到 Prometheus。可在 Helm 视图中安装，或在“来源”中指定现有的 Prometheus。",
+        "no_cadvisor": "此 Prometheus 未采集容器指标（cAdvisor）。",
+        "unreachable": "无法连接 Prometheus。",
+        "forbidden": "Prometheus 拒绝访问：请检查其权限或令牌。",
+        "timeout": "Prometheus 未及时响应。",
+        "bad_answer": "无法读取 Prometheus 的响应。",
+        "config": "无法使用集群的凭据。",
+        "not_found": "此资源已不存在。",
+        "generic": "无法读取指标。",
+        "tls": "无法验证 Prometheus 的证书：请添加其证书颁发机构，或关闭验证。",
+        "blocked": "不允许使用此地址。",
+        "too_large": "Prometheus 返回的数据过多：请缩小标签选择器或时间段。"
+      },
+      "source": {
+        "title": "指标来源",
+        "mode": {
+          "auto": "自动：集群自身的 Prometheus",
+          "service": "集群中的服务",
+          "external": "外部 Prometheus"
+        },
+        "service": "服务",
+        "other": "其他服务",
+        "namespace": "命名空间",
+        "name": "名称",
+        "port": "端口",
+        "noCandidates": "在集群中未找到 Prometheus 服务。",
+        "url": "地址（HTTPS）",
+        "token": "Bearer 令牌",
+        "tokenKept": "保留已存储的令牌",
+        "clearToken": "删除已存储的令牌",
+        "ca": "证书颁发机构（PEM）",
+        "insecure": "不验证证书",
+        "matchers": "标签选择器",
+        "matchersHelp": "添加到每个查询中，用于多个集群共享的 Prometheus：cluster=\"prod\"",
+        "test": "测试",
+        "save": "保存",
+        "cancel": "取消",
+        "tested": "{count, plural, other {找到 # 个容器序列}}",
+        "updated": "由 {by} 修改，{at}",
+        "saveError": "无法保存来源。",
+        "invalid": "请检查字段：{field}无效。",
+        "field": {
+          "invalid_mode": "模式",
+          "invalid_matchers": "标签选择器",
+          "invalid_service": "服务",
+          "invalid_port": "端口",
+          "invalid_url": "地址",
+          "invalid_ca": "证书颁发机构",
+          "invalid_token": "令牌"
+        }
+      },
+      "top": {
+        "title": "资源占用最高的 Pod",
+        "cpu": "CPU（核）",
+        "memory": "内存",
+        "empty": "没有测量到 Pod。"
+      }
     }
   }
 }

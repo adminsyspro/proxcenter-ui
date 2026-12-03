@@ -19184,6 +19184,96 @@
       },
       "failed": "No se pudieron leer estas listas: {lists}. Faltan los derechos que conceden.",
       "about": "Acerca de esta vista"
+    },
+    "metrics": {
+      "tab": "Métricas",
+      "cpu": "CPU",
+      "memory": "Memoria",
+      "total": "Total",
+      "byPod": "Por pod",
+      "others": "otros",
+      "period": {
+        "1h": "1 h",
+        "6h": "6 h",
+        "24h": "24 h",
+        "7d": "7 d"
+      },
+      "line": {
+        "both": "{container}: solicitud {request}, límite {limit}",
+        "noLimit": "{container}: solicitud {request}, sin límite",
+        "noRequest": "{container}: sin solicitud, límite {limit}",
+        "none": "{container}: sin solicitud, sin límite"
+      },
+      "requestedTotal": "solicitado en total {value}",
+      "noRequestTotal": "ninguna solicitud definida",
+      "restarts": "{count, plural, one {# reinicio} other {# reinicios}}",
+      "ooms": "{count, plural, one {# parada por falta de memoria} other {# paradas por falta de memoria}}",
+      "markRestart": "Reinicio de {container} ({pod})",
+      "markOom": "Parada por falta de memoria de {container} ({pod})",
+      "olderRevisions": "No se cuentan los pods de revisiones anteriores: el Deployment ya no conserva sus ReplicaSets.",
+      "empty": "Sin datos en este período.",
+      "noPods": "Esta carga no tiene ningún pod que medir: quizá está a cero.",
+      "shared": "Prometheus externo sin selector de etiquetas: pueden mezclarse series de otros clústeres.",
+      "sourceButton": "Origen",
+      "openHelm": "Vista Helm",
+      "error": {
+        "no_prometheus": "No se encontró ningún Prometheus en este clúster. Instale uno desde la vista Helm o indique uno existente en Origen.",
+        "no_cadvisor": "Este Prometheus no recoge las métricas de los contenedores (cAdvisor).",
+        "unreachable": "No se puede contactar con Prometheus.",
+        "forbidden": "Prometheus denegó el acceso: compruebe sus permisos o el token.",
+        "timeout": "Prometheus no respondió a tiempo.",
+        "bad_answer": "Prometheus dio una respuesta ilegible.",
+        "config": "Las credenciales del clúster no se pueden usar.",
+        "not_found": "Este recurso ya no existe.",
+        "generic": "No se pudieron leer las métricas.",
+        "tls": "No se pudo verificar el certificado de Prometheus: añada su autoridad de certificación o desactive la verificación.",
+        "blocked": "Esta dirección no está permitida.",
+        "too_large": "Prometheus devolvió demasiados datos: restrinja el selector de etiquetas o el período."
+      },
+      "source": {
+        "title": "Origen de las métricas",
+        "mode": {
+          "auto": "Automático: el Prometheus del clúster",
+          "service": "Un servicio del clúster",
+          "external": "Un Prometheus externo"
+        },
+        "service": "Servicio",
+        "other": "Otro servicio",
+        "namespace": "Namespace",
+        "name": "Nombre",
+        "port": "Puerto",
+        "noCandidates": "No se encontró ningún servicio Prometheus en el clúster.",
+        "url": "Dirección (HTTPS)",
+        "token": "Token Bearer",
+        "tokenKept": "Se conserva el token guardado",
+        "clearToken": "Borrar el token guardado",
+        "ca": "Autoridad de certificación (PEM)",
+        "insecure": "No verificar el certificado",
+        "matchers": "Selector de etiquetas",
+        "matchersHelp": "Se añade a cada consulta, para un Prometheus compartido por varios clústeres: cluster=\"prod\"",
+        "test": "Probar",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "tested": "{count, plural, one {# serie de contenedor encontrada} other {# series de contenedores encontradas}}",
+        "updated": "Modificado por {by}, {at}",
+        "saveError": "No se pudo guardar el origen.",
+        "invalid": "Revise los campos: {field} no es válido.",
+        "field": {
+          "invalid_mode": "el modo",
+          "invalid_matchers": "el selector de etiquetas",
+          "invalid_service": "el servicio",
+          "invalid_port": "el puerto",
+          "invalid_url": "la dirección",
+          "invalid_ca": "la autoridad de certificación",
+          "invalid_token": "el token"
+        }
+      },
+      "top": {
+        "title": "Pods que más consumen",
+        "cpu": "CPU (núcleos)",
+        "memory": "Memoria",
+        "empty": "Ningún pod medido."
+      }
     }
   }
 }

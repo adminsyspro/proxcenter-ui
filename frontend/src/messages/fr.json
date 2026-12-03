@@ -19198,6 +19198,96 @@
       },
       "failed": "Ces listes n'ont pas pu être lues : {lists}. Les droits qu'elles accordent manquent.",
       "about": "À propos de cette vue"
+    },
+    "metrics": {
+      "tab": "Métriques",
+      "cpu": "CPU",
+      "memory": "Mémoire",
+      "total": "Total",
+      "byPod": "Par pod",
+      "others": "autres",
+      "period": {
+        "1h": "1 h",
+        "6h": "6 h",
+        "24h": "24 h",
+        "7d": "7 j"
+      },
+      "line": {
+        "both": "{container} : requête {request}, limite {limit}",
+        "noLimit": "{container} : requête {request}, sans limite",
+        "noRequest": "{container} : sans requête, limite {limit}",
+        "none": "{container} : sans requête, sans limite"
+      },
+      "requestedTotal": "demandé au total {value}",
+      "noRequestTotal": "aucune requête définie",
+      "restarts": "{count, plural, one {# redémarrage} other {# redémarrages}}",
+      "ooms": "{count, plural, one {# arrêt pour manque de mémoire} other {# arrêts pour manque de mémoire}}",
+      "markRestart": "Redémarrage de {container} ({pod})",
+      "markOom": "Arrêt pour manque de mémoire de {container} ({pod})",
+      "olderRevisions": "Les pods des révisions plus anciennes ne sont pas comptés : le Deployment ne garde plus leurs ReplicaSets.",
+      "empty": "Aucune donnée sur cette période.",
+      "noPods": "Cette charge n'a aucun pod à mesurer : elle est peut-être à zéro.",
+      "shared": "Prometheus externe sans sélecteur d'étiquettes : des séries d'autres clusters peuvent s'y mêler.",
+      "sourceButton": "Source",
+      "openHelm": "Vue Helm",
+      "error": {
+        "no_prometheus": "Aucun Prometheus trouvé dans ce cluster. Installez-en un depuis la vue Helm, ou désignez-en un existant avec Source.",
+        "no_cadvisor": "Ce Prometheus ne collecte pas les métriques des conteneurs (cAdvisor).",
+        "unreachable": "Prometheus est injoignable.",
+        "forbidden": "Prometheus a refusé l'accès : vérifiez ses droits ou le jeton.",
+        "timeout": "Prometheus n'a pas répondu à temps.",
+        "bad_answer": "Prometheus a donné une réponse illisible.",
+        "config": "Les identifiants du cluster sont inutilisables.",
+        "not_found": "Cette ressource n'existe plus.",
+        "generic": "Les métriques n'ont pas pu être lues.",
+        "tls": "Le certificat de Prometheus n'a pas pu être vérifié : ajoutez son autorité de certification, ou désactivez la vérification.",
+        "blocked": "Cette adresse n'est pas autorisée.",
+        "too_large": "Prometheus a renvoyé trop de données : restreignez le sélecteur d'étiquettes ou la période."
+      },
+      "source": {
+        "title": "Source des métriques",
+        "mode": {
+          "auto": "Automatique : le Prometheus du cluster",
+          "service": "Un service du cluster",
+          "external": "Un Prometheus externe"
+        },
+        "service": "Service",
+        "other": "Autre service",
+        "namespace": "Namespace",
+        "name": "Nom",
+        "port": "Port",
+        "noCandidates": "Aucun service Prometheus trouvé dans le cluster.",
+        "url": "Adresse (HTTPS)",
+        "token": "Jeton Bearer",
+        "tokenKept": "Jeton enregistré conservé",
+        "clearToken": "Effacer le jeton enregistré",
+        "ca": "Autorité de certification (PEM)",
+        "insecure": "Ne pas vérifier le certificat",
+        "matchers": "Sélecteur d'étiquettes",
+        "matchersHelp": "Ajouté à chaque requête, pour un Prometheus partagé par plusieurs clusters : cluster=\"prod\"",
+        "test": "Tester",
+        "save": "Enregistrer",
+        "cancel": "Annuler",
+        "tested": "{count, plural, one {# série de conteneur trouvée} other {# séries de conteneurs trouvées}}",
+        "updated": "Modifié par {by}, {at}",
+        "saveError": "La source n'a pas pu être enregistrée.",
+        "invalid": "Vérifiez les champs : {field} n'est pas valide.",
+        "field": {
+          "invalid_mode": "le mode",
+          "invalid_matchers": "le sélecteur d'étiquettes",
+          "invalid_service": "le service",
+          "invalid_port": "le port",
+          "invalid_url": "l'adresse",
+          "invalid_ca": "l'autorité de certification",
+          "invalid_token": "le jeton"
+        }
+      },
+      "top": {
+        "title": "Pods les plus gourmands",
+        "cpu": "CPU (cœurs)",
+        "memory": "Mémoire",
+        "empty": "Aucun pod mesuré."
+      }
     }
   }
 }

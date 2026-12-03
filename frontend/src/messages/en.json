@@ -19197,6 +19197,96 @@
       },
       "failed": "These lists could not be read: {lists}. The rights they grant are missing.",
       "about": "About this view"
+    },
+    "metrics": {
+      "tab": "Metrics",
+      "cpu": "CPU",
+      "memory": "Memory",
+      "total": "Total",
+      "byPod": "By pod",
+      "others": "others",
+      "period": {
+        "1h": "1 h",
+        "6h": "6 h",
+        "24h": "24 h",
+        "7d": "7 d"
+      },
+      "line": {
+        "both": "{container}: request {request}, limit {limit}",
+        "noLimit": "{container}: request {request}, no limit",
+        "noRequest": "{container}: no request, limit {limit}",
+        "none": "{container}: no request, no limit"
+      },
+      "requestedTotal": "requested in total {value}",
+      "noRequestTotal": "no request set",
+      "restarts": "{count, plural, one {# restart} other {# restarts}}",
+      "ooms": "{count, plural, one {# out-of-memory kill} other {# out-of-memory kills}}",
+      "markRestart": "Restart of {container} ({pod})",
+      "markOom": "Out-of-memory kill of {container} ({pod})",
+      "olderRevisions": "Pods of older revisions are not counted: the Deployment no longer keeps their ReplicaSets.",
+      "empty": "No data over this period.",
+      "noPods": "This workload has no pod to measure: it may be scaled to zero.",
+      "shared": "External Prometheus without label matchers: series of other clusters may be mixed in.",
+      "sourceButton": "Source",
+      "openHelm": "Helm view",
+      "error": {
+        "no_prometheus": "No Prometheus was found in this cluster. Install one from the Helm view, or point to an existing one with Source.",
+        "no_cadvisor": "This Prometheus does not collect the containers' metrics (cAdvisor).",
+        "unreachable": "Prometheus could not be reached.",
+        "forbidden": "Prometheus refused access: check its rights or the token.",
+        "timeout": "Prometheus did not answer in time.",
+        "bad_answer": "Prometheus gave an answer that could not be read.",
+        "config": "The cluster's credentials could not be used.",
+        "not_found": "This resource no longer exists.",
+        "generic": "The metrics could not be read.",
+        "tls": "The certificate of Prometheus could not be verified: add its certificate authority, or turn the check off.",
+        "blocked": "This address is not allowed.",
+        "too_large": "Prometheus answered with too much data: narrow the label matchers or the period."
+      },
+      "source": {
+        "title": "Metrics source",
+        "mode": {
+          "auto": "Automatic: the cluster's own Prometheus",
+          "service": "A service of the cluster",
+          "external": "An external Prometheus"
+        },
+        "service": "Service",
+        "other": "Other service",
+        "namespace": "Namespace",
+        "name": "Name",
+        "port": "Port",
+        "noCandidates": "No Prometheus service was found in the cluster.",
+        "url": "Address (HTTPS)",
+        "token": "Bearer token",
+        "tokenKept": "Stored token kept",
+        "clearToken": "Remove the stored token",
+        "ca": "Certificate authority (PEM)",
+        "insecure": "Do not verify the certificate",
+        "matchers": "Label matchers",
+        "matchersHelp": "Added to every query, for a Prometheus shared by several clusters: cluster=\"prod\"",
+        "test": "Test",
+        "save": "Save",
+        "cancel": "Cancel",
+        "tested": "{count, plural, one {# container series found} other {# container series found}}",
+        "updated": "Changed by {by}, {at}",
+        "saveError": "The source could not be saved.",
+        "invalid": "Check the fields: {field} is not valid.",
+        "field": {
+          "invalid_mode": "the mode",
+          "invalid_matchers": "the label matchers",
+          "invalid_service": "the service",
+          "invalid_port": "the port",
+          "invalid_url": "the address",
+          "invalid_ca": "the certificate authority",
+          "invalid_token": "the token"
+        }
+      },
+      "top": {
+        "title": "Hungriest pods",
+        "cpu": "CPU (cores)",
+        "memory": "Memory",
+        "empty": "No pod measured."
+      }
     }
   }
 }

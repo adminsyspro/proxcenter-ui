@@ -2192,6 +2192,7 @@ model KubernetesCluster {
   updatedAt             DateTime @updatedAt @map("updated_at")
   riskAcceptances       KubernetesRiskAcceptance[]
   costRates             KubernetesCostRates?
+  metricsSource         KubernetesMetricsSource?
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -2218,6 +2219,29 @@ model KubernetesCostRates {
 
   @@index([tenantId])
   @@map("k8s_cost_rates")
+}
+
+/// Where a cluster's metrics are read: absent, the cluster's own Prometheus
+/// found by its labels; else a Service of the cluster, or an external URL with
+/// an encrypted token. One row per cluster, dropped with the cluster.
+model KubernetesMetricsSource {
+  clusterId             String            @id @map("cluster_id")
+  tenantId              String            @default("default") @map("tenant_id")
+  cluster               KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  mode                  String
+  serviceNamespace      String?           @map("service_namespace")
+  serviceName           String?           @map("service_name")
+  servicePort           Int?              @map("service_port")
+  externalUrl           String?           @map("external_url")
+  tokenEnc              String?           @map("token_enc")
+  caDataPem             String?           @map("ca_data_pem")
+  insecureSkipTlsVerify Boolean           @default(false) @map("insecure_skip_tls_verify")
+  matchers              String?
+  updatedBy             String            @map("updated_by")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@map("k8s_metrics_sources")
 }
 
 /// An accepted risk of the Kubernetes audit: one check of one cluster, with

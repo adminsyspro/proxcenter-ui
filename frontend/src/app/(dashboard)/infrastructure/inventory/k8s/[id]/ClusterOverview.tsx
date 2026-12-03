@@ -7,6 +7,7 @@ import { IssuesPanel } from './IssuesPanel'
 import { OverviewKpis } from './overview/OverviewKpis'
 import { ClusterStatus } from './overview/ClusterStatus'
 import { NodeHistory } from './overview/NodeHistory'
+import { TopPodsCard } from './metrics/TopPodsCard'
 import { RestartsList } from './overview/RestartsList'
 import { WarningsList } from './overview/WarningsList'
 import { detectIssues, type Issue } from '@/lib/k8s/issues'
@@ -134,6 +135,7 @@ export function ClusterOverview({ clusterId, refreshTick = 0, onOpenResource, on
         onOpenNamespace={ns => onOpenNamespacePods?.(ns)}
       />
       <NodeHistory clusterId={clusterId} refreshTick={refreshTick} />
+      <TopPodsCard clusterId={clusterId} refreshTick={refreshTick} onOpen={open} />
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 2 }}>
         <IssuesPanel issues={issues} loading={issuesLoading} unread={issuesUnread} onOpen={onOpenResource} />
         <RestartsList pods={lists ? lists.pod : null} loading={!lists} onOpen={open} />

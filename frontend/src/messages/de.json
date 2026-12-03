@@ -18768,6 +18768,96 @@
       },
       "failed": "Diese Listen konnten nicht gelesen werden: {lists}. Die Rechte, die sie gewähren, fehlen.",
       "about": "Über diese Ansicht"
+    },
+    "metrics": {
+      "tab": "Metriken",
+      "cpu": "CPU",
+      "memory": "Speicher",
+      "total": "Gesamt",
+      "byPod": "Pro Pod",
+      "others": "andere",
+      "period": {
+        "1h": "1 Std.",
+        "6h": "6 Std.",
+        "24h": "24 Std.",
+        "7d": "7 T."
+      },
+      "line": {
+        "both": "{container}: Anforderung {request}, Limit {limit}",
+        "noLimit": "{container}: Anforderung {request}, kein Limit",
+        "noRequest": "{container}: keine Anforderung, Limit {limit}",
+        "none": "{container}: keine Anforderung, kein Limit"
+      },
+      "requestedTotal": "insgesamt angefordert {value}",
+      "noRequestTotal": "keine Anforderung gesetzt",
+      "restarts": "{count, plural, one {# Neustart} other {# Neustarts}}",
+      "ooms": "{count, plural, one {# Abbruch wegen Speichermangel} other {# Abbrüche wegen Speichermangel}}",
+      "markRestart": "Neustart von {container} ({pod})",
+      "markOom": "Abbruch wegen Speichermangel von {container} ({pod})",
+      "olderRevisions": "Pods älterer Revisionen werden nicht gezählt: das Deployment behält ihre ReplicaSets nicht mehr.",
+      "empty": "Keine Daten in diesem Zeitraum.",
+      "noPods": "Diese Workload hat keinen messbaren Pod: sie ist vielleicht auf null skaliert.",
+      "shared": "Externer Prometheus ohne Label-Selektor: Serien anderer Cluster können sich mischen.",
+      "sourceButton": "Quelle",
+      "openHelm": "Helm-Ansicht",
+      "error": {
+        "no_prometheus": "In diesem Cluster wurde kein Prometheus gefunden. Installieren Sie einen über die Helm-Ansicht oder geben Sie einen vorhandenen unter Quelle an.",
+        "no_cadvisor": "Dieser Prometheus erfasst keine Container-Metriken (cAdvisor).",
+        "unreachable": "Prometheus ist nicht erreichbar.",
+        "forbidden": "Prometheus hat den Zugriff verweigert: prüfen Sie seine Rechte oder das Token.",
+        "timeout": "Prometheus hat nicht rechtzeitig geantwortet.",
+        "bad_answer": "Prometheus hat eine unlesbare Antwort gegeben.",
+        "config": "Die Zugangsdaten des Clusters sind nicht verwendbar.",
+        "not_found": "Diese Ressource existiert nicht mehr.",
+        "generic": "Die Metriken konnten nicht gelesen werden.",
+        "tls": "Das Zertifikat von Prometheus konnte nicht geprüft werden: fügen Sie seine Zertifizierungsstelle hinzu oder schalten Sie die Prüfung ab.",
+        "blocked": "Diese Adresse ist nicht erlaubt.",
+        "too_large": "Prometheus hat zu viele Daten geliefert: schränken Sie den Label-Selektor oder den Zeitraum ein."
+      },
+      "source": {
+        "title": "Metrikquelle",
+        "mode": {
+          "auto": "Automatisch: der Prometheus des Clusters",
+          "service": "Ein Service des Clusters",
+          "external": "Ein externer Prometheus"
+        },
+        "service": "Service",
+        "other": "Anderer Service",
+        "namespace": "Namespace",
+        "name": "Name",
+        "port": "Port",
+        "noCandidates": "Im Cluster wurde kein Prometheus-Service gefunden.",
+        "url": "Adresse (HTTPS)",
+        "token": "Bearer-Token",
+        "tokenKept": "Gespeichertes Token bleibt",
+        "clearToken": "Gespeichertes Token entfernen",
+        "ca": "Zertifizierungsstelle (PEM)",
+        "insecure": "Zertifikat nicht prüfen",
+        "matchers": "Label-Selektor",
+        "matchersHelp": "Wird jeder Abfrage hinzugefügt, für einen von mehreren Clustern geteilten Prometheus: cluster=\"prod\"",
+        "test": "Testen",
+        "save": "Speichern",
+        "cancel": "Abbrechen",
+        "tested": "{count, plural, one {# Container-Serie gefunden} other {# Container-Serien gefunden}}",
+        "updated": "Geändert von {by}, {at}",
+        "saveError": "Die Quelle konnte nicht gespeichert werden.",
+        "invalid": "Prüfen Sie die Felder: {field} ist ungültig.",
+        "field": {
+          "invalid_mode": "der Modus",
+          "invalid_matchers": "der Label-Selektor",
+          "invalid_service": "der Service",
+          "invalid_port": "der Port",
+          "invalid_url": "die Adresse",
+          "invalid_ca": "die Zertifizierungsstelle",
+          "invalid_token": "das Token"
+        }
+      },
+      "top": {
+        "title": "Pods mit dem höchsten Verbrauch",
+        "cpu": "CPU (Kerne)",
+        "memory": "Speicher",
+        "empty": "Kein Pod gemessen."
+      }
     }
   }
 }

@@ -23,6 +23,11 @@ import K8sSpinner from '@/components/k8s/K8sSpinner'
 import { SIDE_PANEL_ACTIONS, sidePanelSlots } from './sidePanel'
 import { QuotaBars } from './drawer/QuotaBars'
 import { SubjectList } from './drawer/SubjectList'
+import { MetricsTab } from './metrics/MetricsTab'
+import type { WorkloadKind } from '@/lib/k8s/metrics/promql'
+
+/** Kinds whose CPU and memory the Metrics tab can draw. */
+const METRIC_KINDS = new Set(['pod', 'deployment', 'statefulset', 'daemonset', 'job', 'cronjob'])
 
 const OK = '#4caf50'
 const BAD = '#f44336'
@@ -316,6 +321,7 @@ export function ResourceDrawer({
   onWorkloadAction,
   onOpenRelated,
   onOpenAccess,
+  onOpenHelm,
 }: {
   clusterId: string
   kind: KindDef
@@ -339,12 +345,15 @@ export function ResourceDrawer({
   onOpenRelated?: (kind: K8sResourceKind, item: ResourceListItem) => void
   /** Open the rights of a subject in the explorer's access view. */
   onOpenAccess?: (subjectKey: string) => void
+  /** Open the cluster's Helm view (the Metrics tab offers it when no Prometheus was found). */
+  onOpenHelm?: () => void
 }) {
   const t = useTranslations('kubernetes.explorer')
   const tOps = useTranslations('kubernetes.node.ops')
   const tPod = useTranslations('kubernetes.podAccess')
   const tDrawer = useTranslations('kubernetes.explorer.drawer')
   const tWorkload = useTranslations('kubernetes.workload')
+  const tMetrics = useTranslations('kubernetes.metrics')
   const theme = useTheme()
   const [tab, setTab] = useState(0)
   const [compareOpen, setCompareOpen] = useState(false)
@@ -418,6 +427,8 @@ export function ResourceDrawer({
   }, [item, tab, onYamlOpenChange])
 
   const isPod = kind.apiKind === 'pod'
+  const metricsKind = METRIC_KINDS.has(kind.apiKind) ? (kind.apiKind as 'pod' | WorkloadKind) : null
+  const metricsTab = isPod ? 4 : 3
   const detMsg = detail
     ? panelMessage({ status: detail.errorCode ? 'error' : 'ok', errorCode: detail.errorCode })
     : null
@@ -559,6 +570,7 @@ export function ResourceDrawer({
             <Tab label={t('tab.yaml')} />
             <Tab label={t('tab.events')} />
             {isPod && <Tab label={t('tab.logs')} />}
+            {metricsKind && <Tab label={tMetrics('tab')} />}
           </Tabs>
 
           {detMsg && (
@@ -574,7 +586,7 @@ export function ResourceDrawer({
               mt: 1,
               display: 'flex',
               flexDirection: 'column',
-              overflow: tab === 3 ? 'hidden' : 'auto',
+              overflow: isPod && tab === 3 ? 'hidden' : 'auto',
             }}
           >
           {tab === 0 && d && (
@@ -693,6 +705,10 @@ export function ResourceDrawer({
               pod={item.name}
               containers={containers}
             />
+          )}
+
+          {metricsKind && tab === metricsTab && item.namespace && (
+            <MetricsTab clusterId={clusterId} kind={metricsKind} namespace={item.namespace} name={item.name} canManage={canManage} onOpenHelm={onOpenHelm} />
           )}
           </Box>
         </Box>

@@ -745,6 +745,7 @@ export function ClusterExplorer({
                 onWorkloadAction={(action, it) => { setWorkloadNotice(null); setWorkloadDialog({ action, item: it }) }}
                 onOpenRelated={(k, it) => { setView(k); setSelected(it) }}
                 onOpenAccess={key => { setSelected(null); setAccessSubject(key); setView('access') }}
+                onOpenHelm={() => { setSelected(null); setView('helm') }}
               />
 
               {podAccess?.mode === 'terminal' && (

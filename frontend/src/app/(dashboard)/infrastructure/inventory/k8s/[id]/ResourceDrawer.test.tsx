@@ -77,6 +77,18 @@ function render(kind: 'pod' | 'deployment' | 'node', canManage = true, uid = 'u'
 }
 
 describe('ResourceDrawer', () => {
+  it('offers a Metrics tab on pods and workloads, not on nodes', async () => {
+    const f = stub(DEPLOY_DETAIL)
+    render('deployment')
+    fireEvent.click(await screen.findByRole('tab', { name: 'Metrics' }))
+    await waitFor(() => expect(f.mock.calls.some(c => String(c[0]).includes('/metrics/series?kind=deployment&namespace=shop&name=web&period=1h'))).toBe(true))
+    cleanup()
+    stub(POD_DETAIL)
+    render('node')
+    await screen.findByRole('tab', { name: 'Events' })
+    expect(screen.queryByRole('tab', { name: 'Metrics' })).toBeNull()
+  })
+
   it('leaves the page behind in its own colours, the panel set off by a line', async () => {
     stub(POD_DETAIL)
     render('pod')

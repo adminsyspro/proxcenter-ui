@@ -43,6 +43,8 @@ export interface RegistryRequest {
   method?: 'GET' | 'POST' | 'HEAD'
   headers?: Record<string, string>
   body?: string
+  /** Idle timeout of the socket; REGISTRY_TIMEOUT_MS by default. */
+  timeoutMs?: number
 }
 
 /** One guarded agent per registry and per call chain: its custom CA is added to the public ones, since a token realm can live elsewhere. */
@@ -90,7 +92,7 @@ export function registryRequest(agent: https.Agent, rawUrl: string, req: Registr
         method: req.method ?? 'GET',
         agent,
         headers: { 'User-Agent': 'ProxCenter', ...req.headers },
-        timeout: REGISTRY_TIMEOUT_MS,
+        timeout: req.timeoutMs ?? REGISTRY_TIMEOUT_MS,
       },
       res => {
         const chunks: Buffer[] = []

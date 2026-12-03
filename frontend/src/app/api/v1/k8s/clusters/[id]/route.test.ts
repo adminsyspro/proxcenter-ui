@@ -38,6 +38,13 @@ vi.mock('@/lib/k8s/repository', () => ({
 }))
 vi.mock('@/lib/k8s/orchestrator', () => ({ fetchHealth: (...a: any[]) => fetchHealthMock(...a), invalidateClient: (...a: any[]) => invalidateMock(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
+const csiVolumesMock = vi.fn()
+const cleanupMock = vi.fn()
+vi.mock('@/lib/k8s/infra/cleanup', () => ({ clusterCsiVolumes: (...a: any[]) => csiVolumesMock(...a), cleanupClusterInfra: (...a: any[]) => cleanupMock(...a) }))
+beforeEach(() => {
+  csiVolumesMock.mockReset().mockResolvedValue([])
+  cleanupMock.mockReset().mockResolvedValue({ items: [], commands: [] })
+})
 
 const cred = { apiServerUrl: 'https://10.0.0.1:6443', insecureSkipTlsVerify: false, credentialType: 'token', credential: 't', contextName: 'ctx' }
 
@@ -189,5 +196,37 @@ describe('DELETE with the VMs of a deployed cluster', () => {
     expect(requireK8sProvisionMock).not.toHaveBeenCalled()
     expect(destroyClusterNodesMock).not.toHaveBeenCalled()
     expect(destroyRunMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('DELETE and the bricks\' Proxmox leftovers', () => {
+  const deployed = { row: { id: 'c1', name: 'dev', credentialVersion: 1, source: 'deployed', provisioningRunId: 'run-7' }, credential: cred }
+  const vol = { pv: 'p', namespace: 'shop', claim: 'db', size: '1Gi', region: 'r', zone: 'pve2', storage: 's', volume: 'vm-9999-p' }
+
+  it('reads the CSI volumes before the VMs go, and deletes them only when asked', async () => {
+    getWithCredMock.mockResolvedValue(deployed)
+    csiVolumesMock.mockResolvedValue([vol])
+    const res = await callRoute((await import('./route')).DELETE, { params, searchParams: { destroyNodes: 'true', deleteVolumes: 'true' } })
+    expect(res.status).toBe(200)
+    expect(cleanupMock).toHaveBeenCalledWith({ tenantId: 't1', clusterId: 'c1', destroyedVms: true, deleteVolumes: true, volumes: [vol] })
+    expect(csiVolumesMock.mock.invocationCallOrder[0]).toBeLessThan(destroyClusterNodesMock.mock.invocationCallOrder.at(-1)!)
+  })
+
+  it('answers with what is left in Proxmox, and still deletes the cluster', async () => {
+    getWithCredMock.mockResolvedValue(deployed)
+    cleanupMock.mockResolvedValue({ items: ['user pxc-csi-dev@pve'], commands: ['pveum user delete pxc-csi-dev@pve'] })
+    const res = await callRoute((await import('./route')).DELETE, { params, searchParams: { destroyNodes: 'true' } })
+    expect(await readJson(res)).toEqual({ ok: true, leftovers: { items: ['user pxc-csi-dev@pve'], commands: ['pveum user delete pxc-csi-dev@pve'] } })
+    expect(deleteClusterMock).toHaveBeenCalledWith('t1', 'c1')
+    cleanupMock.mockRejectedValue(new Error('pve down'))
+    expect(await readJson(await callRoute((await import('./route')).DELETE, { params, searchParams: { destroyNodes: 'true' } }))).toMatchObject({ ok: true, leftovers: { items: ['cleanup_failed'] } })
+  })
+
+  it('an unregistered cluster keeps running: no volume read, the identity kept', async () => {
+    const res = await callRoute((await import('./route')).DELETE, { params })
+    expect(res.status).toBe(200)
+    // The reader is told the VMs stay, and reads nothing.
+    expect(csiVolumesMock).toHaveBeenCalledWith(expect.anything(), expect.anything(), false)
+    expect(cleanupMock).toHaveBeenCalledWith(expect.objectContaining({ destroyedVms: false }))
   })
 })

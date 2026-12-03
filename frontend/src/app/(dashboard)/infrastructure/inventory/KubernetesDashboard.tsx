@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
-import { Box, Typography, Stack, Button, IconButton, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Checkbox, FormControlLabel, Alert, Snackbar, Tabs, Tab } from '@mui/material'
+import { Box, Typography, Stack, Button, IconButton, Alert, Snackbar, Tabs, Tab } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import { useRBAC } from '@/contexts/RBACContext'
 import { useLicense, Features } from '@/contexts/LicenseContext'
@@ -14,12 +14,12 @@ import ImportClusterDialog from './k8s/ImportClusterDialog'
 import KubernetesDeployWizard from '@/components/k8s/KubernetesDeployWizard'
 import RegistriesPanel from './k8s/registries/RegistriesPanel'
 import PageBackdrop from './k8s/PageBackdrop'
+import DeleteClusterDialog from './k8s/DeleteClusterDialog'
 import { FleetProblems } from './k8s/fleet/FleetProblems'
 import { FleetSearch } from './k8s/fleet/FleetSearch'
 import { useFleet } from './k8s/fleet/useFleet'
 import type { FleetObject, FleetProblem } from '@/lib/k8s/fleet'
 import type { RegistryPublic } from '@/lib/k8s/registries/types'
-import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const AddIcon = () => <i className="ri-add-line" style={{ fontSize: 18 }} />
 const RocketIcon = () => <i className="ri-rocket-2-line" style={{ fontSize: 18 }} />
@@ -60,10 +60,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
   const [enrichment, setEnrichment] = useState<Record<string, Enrichment>>({})
   const [importOpen, setImportOpen] = useState(false)
   const [deployOpen, setDeployOpen] = useState(false)
-  const [destroyNodes, setDestroyNodes] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
-  const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const [rechecking, setRechecking] = useState<Set<string>>(new Set())
   const [tab, setTab] = useState<'clusters' | 'problems' | 'registries'>('clusters')
@@ -178,44 +175,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
     })()
   }, [clusters, recheck])
 
-  // Clear any prior error whenever the delete target changes (dialog opened,
-  // switched to another cluster, or closed) so nothing carries over.
-  useEffect(() => {
-    setDestroyNodes(false)
-    setDeleteError(null)
-  }, [deleteId])
-
   const deleteTarget = deleteId ? clusters.find(c => c.id === deleteId) : undefined
-
-  const handleDelete = useCallback(async () => {
-    if (!deleteId) return
-    setDeleting(true)
-    setDeleteError(null)
-    try {
-      const qs = destroyNodes ? '?destroyNodes=true' : ''
-      const res = await fetch(`/api/v1/k8s/clusters/${deleteId}${qs}`, { method: 'DELETE' })
-      if (res.ok) {
-        setDeleteId(null)
-        load()
-        notifyChanged(onClustersChanged)
-      } else if (res.status === 409) {
-        // The server kept the cluster and its node mapping so the destroy can
-        // be retried; name the VMs that failed. When a VM was refused before
-        // anything was touched, the others are reported as kept.
-        const body = await res.json().catch(() => null)
-        const results: { status?: string; vmid: number }[] = Array.isArray(body?.results) ? body.results : []
-        const failed = results.filter(r => r?.status === 'error').map(r => r.vmid)
-        const key = results.some(r => r?.status === 'kept') ? 'kubernetes.delete.destroyRefused' : 'kubernetes.delete.destroyFailed'
-        setDeleteError(t(key) + (failed.length > 0 ? ` (VMID: ${failed.join(', ')})` : ''))
-      } else {
-        setDeleteError(t('common.error'))
-      }
-    } catch {
-      setDeleteError(t('common.error'))
-    } finally {
-      setDeleting(false)
-    }
-  }, [deleteId, destroyNodes, load, onClustersChanged, t])
 
   // Fetch the cluster's kubeconfig (rebuilt server-side from the stored
   // credential) and trigger a browser download. Available for any cluster the
@@ -434,41 +394,15 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
         />
       )}
       {canManage && (
-        <Dialog open={!!deleteId} onClose={() => { if (!deleting) setDeleteId(null) }} maxWidth="xs" fullWidth>
-          <DialogTitle>{t('common.delete')}</DialogTitle>
-          <DialogContent>
-            <DialogContentText>{t('kubernetes.delete.confirm')}</DialogContentText>
-            {deleteTarget?.source === 'deployed' && canProvision && (
-              <>
-                <FormControlLabel
-                  sx={{ mt: 1.5, mr: 0 }}
-                  control={<Checkbox checked={destroyNodes} onChange={e => setDestroyNodes(e.target.checked)} disabled={deleting} />}
-                  label={t('kubernetes.delete.destroyNodes', { count: 0 })}
-                />
-                {destroyNodes && (
-                  <Alert severity="warning" sx={{ mt: 1 }}>{t('kubernetes.delete.destroyNodesWarn')}</Alert>
-                )}
-              </>
-            )}
-            {deleteError && (
-              <Alert severity="error" sx={{ mt: 1.5 }}>
-                {deleteError}
-              </Alert>
-            )}
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setDeleteId(null)} disabled={deleting}>{t('common.cancel')}</Button>
-            <Button
-              color="error"
-              variant="contained"
-              onClick={handleDelete}
-              disabled={deleting}
-              startIcon={deleting ? <K8sSpinner size={16} /> : undefined}
-            >
-              {t('common.delete')}
-            </Button>
-          </DialogActions>
-        </Dialog>
+        deleteTarget && (
+          <DeleteClusterDialog
+            key={deleteTarget.id}
+            cluster={deleteTarget}
+            canProvision={canProvision}
+            onClose={() => setDeleteId(null)}
+            onDeleted={() => { load(); notifyChanged(onClustersChanged) }}
+          />
+        )
       )}
 
       <Snackbar

@@ -9,12 +9,16 @@ export type HelmOperationStatus = 'running' | 'succeeded' | 'failed'
 
 export interface HelmOperation {
   id: string
-  kind: 'rollback' | 'uninstall'
+  kind: 'rollback' | 'uninstall' | 'install'
   clusterId: string
   namespace: string
   release: string
   revision?: number
   keepHistory?: boolean
+  /** The infrastructure brick an install operation installs (proxmox-csi, metallb). */
+  brick?: string
+  /** The chart version a brick install puts in place. */
+  version?: string
   status: HelmOperationStatus
   error?: string
   startedAt: string
@@ -58,6 +62,21 @@ export function startHelmRollback(clusterId: string, cred: SanitizedCredential, 
 
 export function startHelmUninstall(clusterId: string, cred: SanitizedCredential, namespace: string, release: string, keepHistory: boolean): Promise<HelmCallResult> {
   return call('/k8s/helm/uninstall', { cluster: accessOf(clusterId, cred), namespace, release, keepHistory })
+}
+
+/** Installs or upgrades an infrastructure brick from the orchestrator's embedded chart, then applies manifests. */
+export function startHelmInstall(clusterId: string, cred: SanitizedCredential, brick: string, values: Record<string, unknown>, manifests: string[]): Promise<HelmCallResult> {
+  return call('/k8s/helm/install', { cluster: accessOf(clusterId, cred), brick, values, manifests })
+}
+
+/** The bricks the orchestrator embeds and their chart versions; empty when it cannot say. */
+export async function listHelmBricks(): Promise<Record<string, string>> {
+  try {
+    const r = await orchestratorFetch<{ bricks?: { name: string; chartVersion: string }[] }>('/k8s/helm/bricks')
+    return Object.fromEntries((r.bricks ?? []).map(b => [b.name, b.chartVersion]))
+  } catch {
+    return {}
+  }
 }
 
 export function getHelmOperation(id: string): Promise<HelmCallResult> {

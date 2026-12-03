@@ -51,6 +51,11 @@ export interface ProvisionRequest {
   kubeadmVersion?: string
   cni?: string
   controlPlaneVip?: string
+  // k3s only: leave out ServiceLB and local-path when MetalLB or the Proxmox CSI driver replace them.
+  disableServiceLB?: boolean
+  disableLocalStorage?: boolean
+  /** The infrastructure bricks ticked in the wizard; kept by ProxCenter, never sent to the orchestrator. */
+  bricks?: { csi?: { storages: string[]; defaultStorage?: string }; metallb?: { range: string } }
   // Pod and service ranges; empty means the distribution's own default. The
   // orchestrator refuses ranges that overlap each other or the node network.
   podCIDR?: string

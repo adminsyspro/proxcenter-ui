@@ -9,6 +9,16 @@ export interface WizardNodeAddr {
   vmid: number
 }
 
+/** The infrastructure bricks ticked in the wizard (lot 5): installed once the cluster is registered. */
+export interface WizardBricks {
+  csi: boolean
+  csiStorages: string[]
+  /** The storage whose class becomes the default; empty: none. */
+  csiDefault: string
+  metallb: boolean
+  metallbRange: string
+}
+
 export interface WizardState {
   clusterName: string
   connectionId: string
@@ -43,6 +53,7 @@ export interface WizardState {
   kubeadmVersion: string
   cni: string
   controlPlaneVip: string
+  bricks?: WizardBricks
   // Pod and service ranges; empty means the distribution's default
   // (see ./networks). Not sent for Talos, which keeps its own.
   podCIDR: string
@@ -125,6 +136,7 @@ export function defaultWizardState(): WizardState {
     kubeadmVersion: DEFAULT_KUBEADM_VERSION,
     cni: DEFAULT_CNI,
     controlPlaneVip: '',
+    bricks: { csi: true, csiStorages: [], csiDefault: '', metallb: false, metallbRange: '' },
     podCIDR: '',
     serviceCIDR: '',
     controlPlane: [{ ip: '', vmid: 0 }],

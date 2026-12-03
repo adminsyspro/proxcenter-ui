@@ -17493,7 +17493,11 @@
       "destroyNodes": "{count, plural, =0 {同时销毁 Proxmox 上的节点 VM} other {同时销毁 Proxmox 上的 # 个节点 VM}}",
       "destroyNodesWarn": "这将永久删除该集群在 Proxmox 上的虚拟机及其磁盘，无法撤销。",
       "destroyFailed": "部分节点虚拟机无法销毁；集群已保留。请检查节点后重试。",
-      "destroyRefused": "未销毁任何虚拟机：这些虚拟机已不再是部署此集群时的节点（已重命名或 VMID 被重用）。集群已保留。"
+      "destroyRefused": "未销毁任何虚拟机：这些虚拟机已不再是部署此集群时的节点（已重命名或 VMID 被重用）。集群已保留。",
+      "volumes": "{count, plural, other {CSI 驱动的 # 个卷}}保留在存储上：",
+      "deleteVolumes": "同时删除这些卷",
+      "leftovers": "Proxmox 中的残留，使用以下命令删除：",
+      "volumesUnknown": "无法列出 CSI 驱动的卷：部分卷可能仍留在存储上。"
     },
     "explore": "探索集群",
     "explorer": {
@@ -18041,7 +18045,8 @@
         "topology": "拓扑",
         "network": "网络",
         "review": "确认",
-        "progress": "进度"
+        "progress": "进度",
+        "bricks": "组件"
       },
       "target": {
         "clusterName": "集群名称",
@@ -18108,7 +18113,8 @@
         "vipHelp": "与节点同处一个子网内的空闲未占用 IP。kube-vip 通过 ARP 在所有控制平面前公告该 IP；kubeconfig 指向此 IP。",
         "podCidr": "Pod 网络",
         "serviceCidr": "Service 网络",
-        "cidrHelp": "集群内部使用的地址范围。它们彼此之间以及与节点网络之间都不能重叠。"
+        "cidrHelp": "集群内部使用的地址范围。它们彼此之间以及与节点网络之间都不能重叠。",
+        "vipPlaceholder": "10.0.0.100"
       },
       "review": {
         "summary": "部署前请检查集群配置",
@@ -18144,7 +18150,8 @@
         "hideLogs": "隐藏日志",
         "waitingForLogs": "等待日志...",
         "nameTaken": "已有同名集群注册，请换一个名称。",
-        "integrated": "所有节点已就绪"
+        "integrated": "所有节点已就绪",
+        "bricks": "组件：已启动 {started} 个，{failed} 个需在基础设施卡片中重试。"
       },
       "error": {
         "connection_busy": "此 Proxmox 集群上已有一个 Kubernetes 部署正在进行。请等待其完成。",
@@ -18159,7 +18166,8 @@
         "cidrOverlapEach": "Pod 和 Service 的范围重叠。",
         "cluster_name_taken": "已有同名集群注册，请换一个名称。",
         "snippet_storage_shared": "Snippets 存储为共享存储：挂载它的任何机器都能读取集群的加入令牌。请选择节点本地存储。",
-        "snippet_storage_missing": "该 Snippets 存储在此节点上不存在或不接受 Snippets。"
+        "snippet_storage_missing": "该 Snippets 存储在此节点上不存在或不接受 Snippets。",
+        "connection_manage_required": "Proxmox CSI 驱动会用此连接的账号创建 Proxmox 身份，这需要管理该连接的权限：请取消勾选，或联系管理员。"
       },
       "validation": {
         "snippetRequired": "必须选择 Snippet 存储",
@@ -18204,7 +18212,26 @@
         "podCidrInvalid": "Pod 网络必须是有效的 IPv4 范围（例如 10.244.0.0/16）",
         "serviceCidrInvalid": "Service 网络必须是有效的 IPv4 范围（例如 10.96.0.0/16）",
         "podCidrOverlapNodes": "Pod 网络 {cidr} 与节点网络 {nodes} 重叠",
-        "serviceCidrOverlapNodes": "Service 网络 {cidr} 与节点网络 {nodes} 重叠"
+        "serviceCidrOverlapNodes": "Service 网络 {cidr} 与节点网络 {nodes} 重叠",
+        "csiStorageRequired": "请为 Proxmox CSI 驱动选择存储。",
+        "metallbRangeRequired": "请输入 MetalLB 可使用的地址范围。",
+        "metallbRangeInvalid": "MetalLB 范围必须为 起始-结束 或 CIDR 格式的 IPv4，最多 256 个地址。",
+        "metallbRangeConflict": "MetalLB 范围必须位于节点子网内，且不得包含节点、API 或网关地址。"
+      },
+      "bricks": {
+        "csi": "Proxmox CSI 驱动",
+        "csiHelp": "以 Proxmox 磁盘形式提供持久卷。",
+        "storages": "存储",
+        "storagesHelp": "未选择时使用虚拟机的存储。",
+        "defaultClass": "默认存储类",
+        "none": "无",
+        "metallb": "MetalLB",
+        "metallbHelp": "从节点子网的预留范围为 LoadBalancer 服务分配地址。",
+        "range": "地址范围",
+        "rangeHelp": "起始-结束或 CIDR，最多 256 个地址",
+        "k3sNote": "不使用 k3s 的 ServiceLB 和 local-path 存储。",
+        "vipNeeded": "有多台服务器时，API 地址可在其中一台宕机时保持集群可访问。",
+        "review": "组件"
       }
     },
     "workers": {
@@ -19274,6 +19301,106 @@
         "memory": "内存",
         "empty": "没有测量到 Pod。"
       }
+    },
+    "infra": {
+      "title": "基础设施",
+      "brick": {
+        "csi": "Proxmox CSI 驱动",
+        "metallb": "MetalLB"
+      },
+      "desc": {
+        "csi": "在所选存储上以 Proxmox 磁盘形式提供持久卷。",
+        "metallb": "从预留范围为 LoadBalancer 服务分配地址。"
+      },
+      "status": {
+        "absent": "未安装",
+        "pending": "待安装",
+        "installing": "正在安装",
+        "installed": "已安装",
+        "failed": "失败",
+        "foreign": "在 ProxCenter 之外安装",
+        "uninstalling": "正在卸载"
+      },
+      "version": "chart {version}",
+      "newer": "{version} 可用",
+      "action": {
+        "install": "安装",
+        "retry": "重试",
+        "upgrade": "更新",
+        "uninstall": "卸载",
+        "sync": "更新权限"
+      },
+      "vdcCsi": "vDC 集群不提供：驱动的令牌可能访问其他客户的磁盘。",
+      "unlinked": "部分节点不在 ProxCenter 已知的 Proxmox 虚拟机上运行：{nodes}。",
+      "severalConnections": "节点运行在多个 Proxmox 连接上。",
+      "load": "空闲时驱动每小时约查询 Proxmox 90 次。",
+      "tokenLimit": "其令牌可以删除所选存储上的任何磁盘。",
+      "drift": "节点虚拟机已变化：需要更新驱动的权限。",
+      "manual": "手动管理的 Proxmox 身份（{user}）。",
+      "synced": "权限和区域已是最新。",
+      "unreachable": "无法读取集群。",
+      "error": {
+        "vdc_tenant": "vDC 集群不可用。",
+        "present_foreign": "已在 ProxCenter 之外安装。",
+        "nodes_unlinked": "部分节点不是 ProxCenter 已知的 Proxmox 虚拟机：{nodes}。",
+        "several_connections": "节点运行在多个 Proxmox 连接上。",
+        "no_storages": "请至少选择一个存储。",
+        "pve_rights": "连接的账户无法创建驱动的 Proxmox 身份（{missing}）。",
+        "servicelb": "k3s 正在运行自己的 ServiceLB：请先使用 --disable servicelb 启动集群。",
+        "other_lb": "已安装其他负载均衡器（{lb}）。",
+        "invalid_range": "范围无效：起始-结束或 CIDR，IPv4，最多 256 个地址。",
+        "range_conflict": "该范围超出节点子网或包含已使用的地址（{address}）。",
+        "outside_vdc": "该范围不在您的任何 vDC 网络中。",
+        "volumes_exist": "请先删除驱动的卷。",
+        "not_installed": "不是由 ProxCenter 安装的。",
+        "unreachable": "无法连接集群。",
+        "orchestrator_unavailable": "无法连接编排器。",
+        "release_busy": "此组件上的操作仍在进行中。",
+        "helm_busy": "正在进行的操作过多，请稍后重试。",
+        "invalid_request": "请求无效。",
+        "operation_lost": "安装期间编排器已重启：请重试。",
+        "generic": "操作失败。",
+        "no_nodes": "集群还没有节点：请稍后重试。",
+        "connection_manage_required": "创建驱动的 Proxmox 身份需要管理此连接的权限：请粘贴手动创建的令牌，或联系管理员。",
+        "pve_error": "Proxmox 返回错误：{detail}",
+        "invalid_storage": "这些存储在集群的 Proxmox 节点上不存放虚拟机磁盘：{storages}。",
+        "uninstall_failed": "卸载未完成：保留驱动及其身份。"
+      },
+      "dialog": {
+        "titleCsi": "安装 Proxmox CSI 驱动",
+        "titleMetallb": "安装 MetalLB",
+        "storages": "存储",
+        "defaultStorage": "默认存储类",
+        "none": "无",
+        "makeDefault": "替换当前默认存储类（{name}）",
+        "localNote": "节点本地存储上的卷无法跟随 Pod 迁移到其他节点。",
+        "range": "地址范围",
+        "rangeHelp": "起始-结束或 CIDR，最多 256 个地址",
+        "cidr": "节点子网",
+        "gateway": "网关（可选）",
+        "commands": "请在 Proxmox 节点上运行以下命令，然后在下方粘贴令牌。",
+        "copy": "复制",
+        "usePasted": "使用手动创建的令牌",
+        "tokenId": "令牌 ID（用户@域!名称）",
+        "tokenSecret": "令牌密钥",
+        "install": "安装",
+        "cancel": "取消",
+        "grant": "使用以下命令为令牌授予权限：",
+        "cidrPlaceholder": "10.42.0.0/24",
+        "gatewayPlaceholder": "10.42.0.1",
+        "partial": "已在 Proxmox 中创建：{items}。"
+      },
+      "uninstall": {
+        "title": "卸载 {brick}？",
+        "csi": "驱动及其存储类连同其 Proxmox 身份将被删除。必须先删除现有卷。",
+        "metallb": "LoadBalancer 类型的服务将失去地址。",
+        "volumes": "请先删除这些卷：",
+        "confirm": "卸载",
+        "leftovers": "Proxmox 中的残留，使用以下命令删除："
+      },
+      "driftLabels": "某个节点的虚拟机已迁移到另一个 Proxmox 节点：需要更新其区域。",
+      "syncUnresolved": "暂时无法将部分节点与其虚拟机对应（{nodes}）：保留其权限。",
+      "syncCommands": "请在 Proxmox 节点上运行以下命令，为驱动授予权限："
     }
   }
 }

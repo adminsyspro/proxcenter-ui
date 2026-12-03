@@ -2193,6 +2193,8 @@ model KubernetesCluster {
   riskAcceptances       KubernetesRiskAcceptance[]
   costRates             KubernetesCostRates?
   metricsSource         KubernetesMetricsSource?
+  infraBricks           KubernetesInfraBrick[]
+  csiIdentity           KubernetesCsiIdentity?
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -2311,4 +2313,48 @@ model ContainerRegistry {
   @@unique([tenantId, name])
   @@index([tenantId])
   @@map("container_registries")
+}
+
+/// An infrastructure brick (Proxmox CSI, MetalLB) of a cluster: chosen in the
+/// deploy wizard (kept by run until the cluster is registered) or installed
+/// later from the cluster's Infrastructure card.
+model KubernetesInfraBrick {
+  id          String             @id @default(cuid())
+  tenantId    String             @default("default") @map("tenant_id")
+  clusterId   String?            @map("cluster_id")
+  cluster     KubernetesCluster? @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  runId       String?            @map("run_id")
+  brick       String
+  status      String
+  options     Json               @default("{}")
+  operationId String?            @map("operation_id")
+  version     String?
+  error       String?
+  updatedBy   String             @map("updated_by")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  @@unique([clusterId, brick])
+  @@index([runId])
+  @@index([tenantId])
+  @@map("k8s_infra_bricks")
+}
+
+/// The Proxmox identity the CSI driver of a cluster uses: a user, a role, a
+/// token (stored encrypted) and its ACLs on the chosen storages and the node
+/// VMs. managed=false: the token was pasted, ProxCenter only gives commands.
+model KubernetesCsiIdentity {
+  clusterId    String            @id @map("cluster_id")
+  tenantId     String            @default("default") @map("tenant_id")
+  cluster      KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  connectionId String            @map("connection_id")
+  pveUser      String            @map("pve_user")
+  tokenId      String            @map("token_id")
+  tokenEnc     String?           @map("token_enc")
+  managed      Boolean           @default(true)
+  storages     String[]          @default([])
+  vmids        Int[]             @default([])
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@map("k8s_csi_identities")
 }

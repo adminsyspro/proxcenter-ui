@@ -8,6 +8,7 @@ import { OverviewKpis } from './overview/OverviewKpis'
 import { ClusterStatus } from './overview/ClusterStatus'
 import { NodeHistory } from './overview/NodeHistory'
 import { TopPodsCard } from './metrics/TopPodsCard'
+import { InfraCard } from './infra/InfraCard'
 import { RestartsList } from './overview/RestartsList'
 import { WarningsList } from './overview/WarningsList'
 import { detectIssues, type Issue } from '@/lib/k8s/issues'
@@ -52,9 +53,11 @@ async function fetchMetrics(clusterId: string, signal: AbortSignal): Promise<{ v
   }
 }
 
-export function ClusterOverview({ clusterId, refreshTick = 0, onOpenResource, onOpenNamespacePods }: {
+export function ClusterOverview({ clusterId, refreshTick = 0, onOpenResource, onOpenNamespacePods, canManage = false }: {
   clusterId: string
   refreshTick?: number
+  /** k8s.manage: the Infrastructure card offers its actions. */
+  canManage?: boolean
   /** Open a resource from the problems list, a cell or a list row (switches the explorer to its kind). */
   onOpenResource?: (kind: K8sResourceKind, item: ResourceListItem) => void
   /** Pods grouped by namespace in the honeycomb: show the pods of one. */
@@ -136,6 +139,7 @@ export function ClusterOverview({ clusterId, refreshTick = 0, onOpenResource, on
       />
       <NodeHistory clusterId={clusterId} refreshTick={refreshTick} />
       <TopPodsCard clusterId={clusterId} refreshTick={refreshTick} onOpen={open} />
+      <InfraCard clusterId={clusterId} canManage={canManage} />
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 2 }}>
         <IssuesPanel issues={issues} loading={issuesLoading} unread={issuesUnread} onOpen={onOpenResource} />
         <RestartsList pods={lists ? lists.pod : null} loading={!lists} onOpen={open} />

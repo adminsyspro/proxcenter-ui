@@ -11,6 +11,8 @@ import { listClusters, createCluster, recordNodeMapping } from '@/lib/k8s/reposi
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
+import { installRunBricks } from '@/lib/k8s/infra/runBricks'
+import { actorName } from '@/lib/k8s/infra/actor'
 
 type Ctx = { params: Promise<{ runId: string }> }
 
@@ -130,6 +132,14 @@ async function handlePost(_req: Request, ctx: Ctx) {
 
   await recordNodeMapping(clusterId, nodes.map(n => ({ name: n.name, vmid: n.vmid, connectionId })))
 
+  // The bricks ticked in the wizard start now, on the server. A brick that
+  // cannot start is marked failed on the cluster's card; the cluster is
+  // registered whatever happens to them.
+  const bricks = await installRunBricks(tenant.tenantId, clusterId, runId, await actorName()).catch((e: unknown) => {
+    console.error(`[k8s-bricks] the bricks of cluster ${clusterId} did not start:`, e instanceof Error ? e.message : 'unknown error')
+    return { started: [], failed: [] }
+  })
+
   await audit({
     action: 'create',
     category: 'k8s',
@@ -139,7 +149,7 @@ async function handlePost(_req: Request, ctx: Ctx) {
     status: 'success',
   })
 
-  return NextResponse.json({ clusterId }, { status: 201 })
+  return NextResponse.json({ clusterId, ...(bricks.started.length || bricks.failed.length ? { bricks } : {}) }, { status: 201 })
 }
 
 export const POST = withAudit({ category: 'k8s', resourceType: 'kubernetesCluster' }, withPublicApiGuard("k8s-provision-register", handlePost))

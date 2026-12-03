@@ -105,6 +105,8 @@ export default function ProvisionProgress({ runId, clusterName, connectionId, on
   const [autoScroll, setAutoScroll] = useState(true)
 
   const [registering, setRegistering] = useState(false)
+  // The bricks ticked in the wizard, as the registration started them.
+  const [bricks, setBricks] = useState<{ started: string[]; failed: string[] } | null>(null)
   const [clusterId, setClusterId] = useState<string | null>(null)
   const [registerError, setRegisterError] = useState<string | null>(null)
   const [integrating, setIntegrating] = useState(false)
@@ -211,6 +213,7 @@ export default function ProvisionProgress({ runId, clusterName, connectionId, on
 
         if (res.ok) {
           setRegistering(false)
+          if (body.bricks) setBricks(body.bricks)
           setClusterId(body.clusterId)
           onDone?.(body.clusterId)
           return
@@ -403,6 +406,11 @@ export default function ProvisionProgress({ runId, clusterName, connectionId, on
                   {integrating ? tHealth('integrating') : t('integrated')}
                 </Typography>
               </Box>
+            )}
+            {clusterId && bricks && (
+              <Typography variant="caption" color={bricks.failed.length ? 'warning.main' : 'text.secondary'} sx={{ display: 'block' }}>
+                {t('bricks', { started: bricks.started.length, failed: bricks.failed.length })}
+              </Typography>
             )}
           </Box>
           <Stack direction="row" spacing={1}>

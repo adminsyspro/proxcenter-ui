@@ -11,6 +11,29 @@ import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestrat
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
+import { parseDeployBricks, type DeployBricks } from '@/lib/k8s/infra/deployBricks'
+import { recordRunBricks } from '@/lib/k8s/infra/repo'
+import { actorName } from '@/lib/k8s/infra/actor'
+import { PERMISSIONS, checkPermission } from '@/lib/rbac'
+
+/**
+ * Why the deployment cannot take its bricks, before any VM exists: a brick
+ * that does not hold (400), or the CSI driver, which makes a Proxmox identity
+ * with the connection's account, without connection.manage on it (403).
+ */
+async function bricksRefused(deploy: DeployBricks, connectionId: string): Promise<Response | null> {
+  if (!deploy.ok) {
+    return NextResponse.json({ error: deploy.error, ...(deploy.reason ? { reason: deploy.reason } : {}), ...(deploy.address ? { address: deploy.address } : {}) }, { status: 400 })
+  }
+  if (!(deploy.bricks ?? []).some(b => b.brick === 'csi')) return null
+  const denied = await checkPermission(PERMISSIONS.CONNECTION_MANAGE, 'connection', connectionId)
+  return denied ? NextResponse.json({ error: 'connection_manage_required' }, { status: 403 }) : null
+}
+
+/** Keeps the bricks by run, to install once the cluster is registered. */
+async function recordDeployBricks(tenantId: string, runId: string, bricks: NonNullable<Extract<DeployBricks, { ok: true }>['bricks']>) {
+  if (bricks.length) await recordRunBricks(tenantId, runId, bricks, await actorName())
+}
 
 async function handlePost(req: Request) {
   const denied = await requireK8sProvision()
@@ -53,12 +76,21 @@ async function handlePost(req: Request) {
     if (verdict === 'missing') return NextResponse.json({ error: 'snippet_storage_missing' }, { status: 400 })
   }
 
+  // The infrastructure bricks ticked in the wizard: checked now (a MetalLB
+  // range that would break the network is refused before any VM exists),
+  // kept by run, installed once the cluster is registered.
+  const deploy = parseDeployBricks(body)
+  const refused = await bricksRefused(deploy, connectionId)
+  if (refused) return refused
+  const { bricks: _bricks, ...fields } = body
+  const request = { ...fields, ...deploy.flags } as ProvisionRequest
+
   // One key per click of Deploy, sent by the wizard: a retry of the same
   // request (double click, reload) finds its run instead of starting another.
   const sent = req.headers.get('X-Idempotency-Key')
   const idempotencyKey = sent && /^[A-Za-z0-9-]{8,64}$/.test(sent) ? sent : crypto.randomUUID()
 
-  const r = await startProvision(body as ProvisionRequest, idempotencyKey)
+  const r = await startProvision(request, idempotencyKey)
 
   await audit({
     action: 'provision',
@@ -72,6 +104,8 @@ async function handlePost(req: Request) {
     const failure = orchestratorFailure(r.error)
     return NextResponse.json(failureBody(failure), { status: failure.status })
   }
+
+  await recordDeployBricks(tenant.tenantId, r.value!.runId, deploy.bricks ?? [])
 
   return NextResponse.json({ runId: r.value!.runId, status: r.value!.status }, { status: 202 })
 }

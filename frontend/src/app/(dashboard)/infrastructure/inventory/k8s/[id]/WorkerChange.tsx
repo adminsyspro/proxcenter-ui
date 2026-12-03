@@ -34,6 +34,8 @@ export function useWorkerChange(clusterId: string, onSettled?: () => void) {
   const settledRef = useRef(onSettled)
   settledRef.current = onSettled
   const runningRef = useRef(false)
+  // The commands a sync gives back (a token pasted by hand, rights Proxmox refused), for the screen to show.
+  const [csiCommands, setCsiCommands] = useState<string[] | null>(null)
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/v1/k8s/clusters/${clusterId}/workers`, { cache: 'no-store' }).catch(() => null)
@@ -41,7 +43,17 @@ export function useWorkerChange(clusterId: string, onSettled?: () => void) {
     const body = (await res.json().catch(() => null)) as WorkerChangeState | null
     setState(body)
     const running = body?.status === 'scaling'
-    if (runningRef.current && !running) settledRef.current?.()
+    if (runningRef.current && !running) {
+      // New or removed node VMs: the Proxmox CSI driver's rights and zones follow (404 without the driver).
+      void fetch(`/api/v1/k8s/clusters/${clusterId}/infra/sync`, { method: 'POST' })
+        .then(r => r.json())
+        .then((sync: { acl?: { commands?: unknown } } | null) => {
+          const commands = Array.isArray(sync?.acl?.commands) ? sync.acl.commands.map(String) : []
+          if (commands.length) setCsiCommands(commands)
+        })
+        .catch(() => undefined)
+      settledRef.current?.()
+    }
     runningRef.current = running
     return body
   }, [clusterId])
@@ -53,7 +65,7 @@ export function useWorkerChange(clusterId: string, onSettled?: () => void) {
     return () => clearInterval(timer)
   }, [state?.status, load])
 
-  return { state, reload: load }
+  return { state, reload: load, csiCommands, dismissCsiCommands: () => setCsiCommands(null) }
 }
 
 /** Progress or outcome of a worker change or an upgrade, above the node table. */

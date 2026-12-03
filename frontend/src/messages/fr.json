@@ -17507,7 +17507,11 @@
       "destroyNodes": "{count, plural, =0 {Détruire aussi les VM des nœuds sur Proxmox} one {Détruire aussi la VM du nœud sur Proxmox} other {Détruire aussi les # VM des nœuds sur Proxmox}}",
       "destroyNodesWarn": "Ceci supprime définitivement les VM du cluster et leurs disques sur Proxmox. Action irréversible.",
       "destroyFailed": "Certaines VM de nœuds n'ont pas pu être détruites ; le cluster a été conservé. Vérifiez les nœuds et réessayez.",
-      "destroyRefused": "Aucune VM n'a été détruite : ces VM ne sont plus les nœuds avec lesquels ce cluster a été déployé (renommées ou VMID réutilisé). Le cluster est conservé."
+      "destroyRefused": "Aucune VM n'a été détruite : ces VM ne sont plus les nœuds avec lesquels ce cluster a été déployé (renommées ou VMID réutilisé). Le cluster est conservé.",
+      "volumes": "{count, plural, one {# volume du pilote CSI reste} other {# volumes du pilote CSI restent}} sur le stockage :",
+      "deleteVolumes": "Supprimer aussi ces volumes",
+      "leftovers": "Reste dans Proxmox, à retirer avec :",
+      "volumesUnknown": "Les volumes du pilote CSI n'ont pas pu être listés : certains peuvent rester sur les stockages."
     },
     "explore": "Explorer le cluster",
     "explorer": {
@@ -18055,7 +18059,8 @@
         "topology": "Topologie",
         "network": "Réseau",
         "review": "Vérification",
-        "progress": "Progression"
+        "progress": "Progression",
+        "bricks": "Briques"
       },
       "target": {
         "clusterName": "Nom du cluster",
@@ -18122,7 +18127,8 @@
         "vipHelp": "Une IP libre et inutilisée dans le même sous-réseau que les noeuds. kube-vip l'annonce (ARP) devant tous les plans de contrôle ; le kubeconfig cible cette IP.",
         "podCidr": "Réseau des pods",
         "serviceCidr": "Réseau des services",
-        "cidrHelp": "Plages d'adresses utilisées à l'intérieur du cluster. Elles ne doivent se chevaucher ni entre elles ni avec le réseau des nœuds."
+        "cidrHelp": "Plages d'adresses utilisées à l'intérieur du cluster. Elles ne doivent se chevaucher ni entre elles ni avec le réseau des nœuds.",
+        "vipPlaceholder": "10.0.0.100"
       },
       "review": {
         "summary": "Vérifiez la configuration du cluster avant de déployer",
@@ -18158,7 +18164,8 @@
         "hideLogs": "Masquer les logs",
         "waitingForLogs": "En attente des logs...",
         "nameTaken": "Un cluster porte déjà ce nom : choisissez-en un autre.",
-        "integrated": "Tous les nœuds sont prêts"
+        "integrated": "Tous les nœuds sont prêts",
+        "bricks": "Briques : {started} lancées, {failed} à relancer depuis la carte Infrastructure."
       },
       "error": {
         "connection_busy": "Un autre déploiement Kubernetes est en cours sur ce cluster Proxmox. Attendez qu'il se termine.",
@@ -18173,7 +18180,8 @@
         "cidrOverlapEach": "Les plages des pods et des services se chevauchent.",
         "cluster_name_taken": "Un cluster porte déjà ce nom : choisissez-en un autre.",
         "snippet_storage_shared": "Le stockage des snippets est partagé : les jetons de jonction du cluster seraient lisibles depuis toute machine qui le monte. Choisissez un stockage local au nœud.",
-        "snippet_storage_missing": "Le stockage des snippets n'existe pas sur ce nœud ou n'accepte pas les snippets."
+        "snippet_storage_missing": "Le stockage des snippets n'existe pas sur ce nœud ou n'accepte pas les snippets.",
+        "connection_manage_required": "Le pilote CSI Proxmox crée une identité Proxmox avec le compte de cette connexion, ce qui demande le droit de gérer la connexion : décochez-le, ou demandez à un administrateur."
       },
       "validation": {
         "snippetRequired": "Le stockage des snippets est obligatoire",
@@ -18218,7 +18226,26 @@
         "podCidrInvalid": "Le réseau des pods doit être une plage IPv4 valide (par exemple 10.244.0.0/16)",
         "serviceCidrInvalid": "Le réseau des services doit être une plage IPv4 valide (par exemple 10.96.0.0/16)",
         "podCidrOverlapNodes": "Le réseau des pods {cidr} chevauche le réseau des nœuds {nodes}",
-        "serviceCidrOverlapNodes": "Le réseau des services {cidr} chevauche le réseau des nœuds {nodes}"
+        "serviceCidrOverlapNodes": "Le réseau des services {cidr} chevauche le réseau des nœuds {nodes}",
+        "csiStorageRequired": "Choisissez un stockage pour le pilote CSI Proxmox.",
+        "metallbRangeRequired": "Saisissez la plage d'adresses que MetalLB peut utiliser.",
+        "metallbRangeInvalid": "La plage MetalLB doit être de la forme début-fin ou un CIDR, IPv4, 256 adresses au plus.",
+        "metallbRangeConflict": "La plage MetalLB doit rester dans le sous-réseau des nœuds et ne contenir aucune adresse de nœud, de l'API ni la passerelle."
+      },
+      "bricks": {
+        "csi": "Pilote CSI Proxmox",
+        "csiHelp": "Volumes persistants sous forme de disques Proxmox.",
+        "storages": "Stockages",
+        "storagesHelp": "Aucun choisi : le stockage des VM.",
+        "defaultClass": "Classe par défaut",
+        "none": "Aucune",
+        "metallb": "MetalLB",
+        "metallbHelp": "Adresses des Services LoadBalancer, prises dans une plage réservée du sous-réseau des nœuds.",
+        "range": "Plage d'adresses",
+        "rangeHelp": "début-fin ou CIDR, 256 adresses au plus",
+        "k3sNote": "Le ServiceLB et le stockage local-path de k3s sont laissés de côté.",
+        "vipNeeded": "Avec plusieurs serveurs, l'adresse de l'API garde le cluster joignable quand l'un d'eux tombe.",
+        "review": "Briques"
       }
     },
     "workers": {
@@ -19288,6 +19315,106 @@
         "memory": "Mémoire",
         "empty": "Aucun pod mesuré."
       }
+    },
+    "infra": {
+      "title": "Infrastructure",
+      "brick": {
+        "csi": "Pilote CSI Proxmox",
+        "metallb": "MetalLB"
+      },
+      "desc": {
+        "csi": "Volumes persistants sous forme de disques Proxmox sur les stockages choisis.",
+        "metallb": "Adresses des Services LoadBalancer, prises dans une plage réservée."
+      },
+      "status": {
+        "absent": "Non installé",
+        "pending": "À installer",
+        "installing": "Installation en cours",
+        "installed": "Installé",
+        "failed": "En échec",
+        "foreign": "Installé hors de ProxCenter",
+        "uninstalling": "Désinstallation"
+      },
+      "version": "chart {version}",
+      "newer": "{version} disponible",
+      "action": {
+        "install": "Installer",
+        "retry": "Réessayer",
+        "upgrade": "Mettre à jour",
+        "uninstall": "Désinstaller",
+        "sync": "Mettre à jour les droits"
+      },
+      "vdcCsi": "Non proposé sur un cluster de vDC : le jeton du pilote pourrait atteindre les disques d'autres clients.",
+      "unlinked": "Certains nœuds ne tournent pas sur une VM Proxmox connue de ProxCenter : {nodes}.",
+      "severalConnections": "Les nœuds tournent sur plusieurs connexions Proxmox.",
+      "load": "Au repos, le pilote interroge Proxmox environ 90 fois par heure.",
+      "tokenLimit": "Son jeton peut supprimer n'importe quel disque des stockages choisis.",
+      "drift": "Les VM des nœuds ont changé : les droits du pilote sont à mettre à jour.",
+      "manual": "Identité Proxmox gérée à la main ({user}).",
+      "synced": "Droits et zones à jour.",
+      "unreachable": "Le cluster n'a pas pu être lu.",
+      "error": {
+        "vdc_tenant": "Non disponible pour un cluster de vDC.",
+        "present_foreign": "Déjà installé hors de ProxCenter.",
+        "nodes_unlinked": "Certains nœuds ne sont pas des VM Proxmox connues de ProxCenter : {nodes}.",
+        "several_connections": "Les nœuds tournent sur plusieurs connexions Proxmox.",
+        "no_storages": "Choisissez au moins un stockage.",
+        "pve_rights": "Le compte de la connexion ne peut pas créer l'identité Proxmox du pilote ({missing}).",
+        "servicelb": "k3s fait tourner son propre ServiceLB : lancez d'abord le cluster avec --disable servicelb.",
+        "other_lb": "Un autre répartiteur de charge est installé ({lb}).",
+        "invalid_range": "Plage invalide : début-fin ou CIDR, IPv4, 256 adresses au plus.",
+        "range_conflict": "Cette plage sort du sous-réseau des nœuds ou contient une adresse utilisée ({address}).",
+        "outside_vdc": "Cette plage n'est dans aucun de vos réseaux vDC.",
+        "volumes_exist": "Supprimez d'abord les volumes du pilote.",
+        "not_installed": "Non installé par ProxCenter.",
+        "unreachable": "Le cluster est injoignable.",
+        "orchestrator_unavailable": "L'orchestrateur est injoignable.",
+        "release_busy": "Une opération sur cette brique est encore en cours.",
+        "helm_busy": "Trop d'opérations en cours, réessayez dans un instant.",
+        "invalid_request": "La demande n'est pas valide.",
+        "operation_lost": "L'orchestrateur a redémarré pendant l'installation : réessayez.",
+        "generic": "L'opération a échoué.",
+        "no_nodes": "Le cluster n'a encore aucun nœud : réessayez dans un instant.",
+        "connection_manage_required": "Créer l'identité Proxmox du pilote demande le droit de gérer cette connexion : collez un jeton créé à la main, ou demandez à un administrateur.",
+        "pve_error": "Proxmox a répondu par une erreur : {detail}",
+        "invalid_storage": "Ces stockages ne portent pas de disques de VM sur les nœuds Proxmox du cluster : {storages}.",
+        "uninstall_failed": "La désinstallation n'a pas abouti : le pilote et son identité sont conservés."
+      },
+      "dialog": {
+        "titleCsi": "Installer le pilote CSI Proxmox",
+        "titleMetallb": "Installer MetalLB",
+        "storages": "Stockages",
+        "defaultStorage": "Classe par défaut",
+        "none": "Aucune",
+        "makeDefault": "Remplacer la classe par défaut actuelle ({name})",
+        "localNote": "Un volume sur un stockage local à un nœud ne peut pas suivre un pod sur un autre nœud.",
+        "range": "Plage d'adresses",
+        "rangeHelp": "début-fin ou CIDR, 256 adresses au plus",
+        "cidr": "Sous-réseau des nœuds",
+        "gateway": "Passerelle (facultatif)",
+        "commands": "Lancez ces commandes sur un nœud Proxmox, puis collez le jeton ci-dessous.",
+        "copy": "Copier",
+        "usePasted": "Utiliser un jeton créé à la main",
+        "tokenId": "Identifiant du jeton (utilisateur@royaume!nom)",
+        "tokenSecret": "Secret du jeton",
+        "install": "Installer",
+        "cancel": "Annuler",
+        "grant": "Donnez ses droits au jeton avec ces commandes :",
+        "cidrPlaceholder": "10.42.0.0/24",
+        "gatewayPlaceholder": "10.42.0.1",
+        "partial": "Déjà créé dans Proxmox : {items}."
+      },
+      "uninstall": {
+        "title": "Désinstaller {brick} ?",
+        "csi": "Le pilote et ses classes sont retirés, avec son identité Proxmox. Les volumes existants doivent être supprimés avant.",
+        "metallb": "Les Services de type LoadBalancer perdent leur adresse.",
+        "volumes": "Supprimez d'abord ces volumes :",
+        "confirm": "Désinstaller",
+        "leftovers": "Reste dans Proxmox, à retirer avec :"
+      },
+      "driftLabels": "La VM d'un nœud a changé de nœud Proxmox : sa zone doit être mise à jour.",
+      "syncUnresolved": "Certains nœuds n'ont pas pu être rapprochés de leur VM pour l'instant ({nodes}) : leurs droits sont conservés.",
+      "syncCommands": "Lancez ces commandes sur un nœud Proxmox pour donner ses droits au pilote :"
     }
   }
 }

@@ -48,6 +48,7 @@ import ProvisionProgress from '@/components/k8s/ProvisionProgress'
 import { SizeSlider, CORES_MARKS, MEMORY_MARKS, DISK_MARKS, formatCores, formatMemory, formatDisk } from '@/components/k8s/SizeSlider'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 import { isLocalSnippetStorage } from '@/lib/k8s/provision/snippetStoragePick'
+import { BricksStep } from '@/components/k8s/provision/BricksStep'
 
 interface KubernetesDeployWizardProps {
   open: boolean
@@ -61,17 +62,22 @@ const STEP_TARGET = 0
 const STEP_DISTRO = 1
 const STEP_TOPOLOGY = 2
 const STEP_NETWORK = 3
-const STEP_REVIEW = 4
-const STEP_PROGRESS = 5
+const STEP_BRICKS = 4
+const STEP_REVIEW = 5
+const STEP_PROGRESS = 6
 
 const STEP_LABELS = [
   'kubernetes.provision.steps.target',
   'kubernetes.provision.steps.distro',
   'kubernetes.provision.steps.topology',
   'kubernetes.provision.steps.network',
+  'kubernetes.provision.steps.bricks',
   'kubernetes.provision.steps.review',
   'kubernetes.provision.steps.progress',
 ] as const
+
+/** The validation issues the Bricks step answers for. */
+const BRICK_ISSUES = new Set(['csiStorageRequired', 'metallbRangeRequired', 'metallbRangeInvalid', 'metallbRangeConflict'])
 
 interface Connection {
   id: string
@@ -482,6 +488,8 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
     return t('kubernetes.provision.error.cidrOverlapEach')
   }
 
+  // kubeadm always serves its API on the VIP; the others need one once there are several servers.
+  const needsVip = state.distro === 'kubeadm' || state.controlPlane.length >= 2
   const canProceed = useMemo(() => {
     switch (activeStep) {
       case STEP_TARGET:
@@ -519,7 +527,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
         return cpCount === 1 || (cpCount >= 3 && cpCount % 2 === 1)
       }
       case STEP_NETWORK: {
-        if (state.distro === 'kubeadm' && !state.controlPlaneVip) return false
+        if (needsVip && !state.controlPlaneVip) return false
         if (!state.gateway || state.dns.length === 0) return false
         if (networkRangeErrors.length > 0) return false
         const allNodes = [...state.controlPlane, ...state.workers]
@@ -532,12 +540,14 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
         }
         return true
       }
+      case STEP_BRICKS:
+        return !validationErrors.some(i => BRICK_ISSUES.has(i.key))
       case STEP_REVIEW:
         return validationErrors.length === 0
       default:
         return false
     }
-  }, [activeStep, state, validationErrors, networkRangeErrors])
+  }, [activeStep, state, validationErrors, networkRangeErrors, needsVip])
 
   // ---- Step renderers ------------------------------------------------
 
@@ -1074,18 +1084,16 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
           <Alert severity="error">{rangeErrorText('pod') ?? rangeErrorText('service')}</Alert>
         )
       )}
-      {state.distro === 'kubeadm' && (
-        <TextField
-          size="small"
-          fullWidth
-          required
-          label={t('kubernetes.provision.network.vip')}
-          value={state.controlPlaneVip}
-          onChange={e => setField('controlPlaneVip', e.target.value.trim())}
-          placeholder="10.0.0.100"
-          helperText={t('kubernetes.provision.network.vipHelp')}
-        />
-      )}
+      <TextField
+        size="small"
+        fullWidth
+        required={needsVip}
+        label={t('kubernetes.provision.network.vip')}
+        value={state.controlPlaneVip}
+        onChange={e => setField('controlPlaneVip', e.target.value.trim())}
+        placeholder={t('kubernetes.provision.network.vipPlaceholder')}
+        helperText={state.distro === 'kubeadm' ? t('kubernetes.provision.network.vipHelp') : t('kubernetes.provision.bricks.vipNeeded')}
+      />
       <TextField
         size="small"
         fullWidth
@@ -1144,6 +1152,32 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
     </Stack>
   )
 
+  const bricks = state.bricks ?? defaultWizardState().bricks!
+  const bricksSummary = [
+    ...(bricks.csi ? [`${t('kubernetes.provision.bricks.csi')} (${(bricks.csiStorages.length ? bricks.csiStorages : [state.vmDatastore]).join(', ')})`] : []),
+    ...(bricks.metallb ? [`${t('kubernetes.provision.bricks.metallb')} (${bricks.metallbRange})`] : []),
+  ].join(', ') || t('kubernetes.provision.bricks.none')
+
+  const renderBricksStep = () => {
+    const brickIssues = validationErrors.filter(i => BRICK_ISSUES.has(i.key))
+    return (
+      <Stack spacing={2}>
+        <BricksStep
+          bricks={bricks}
+          onChange={next => setField('bricks', next)}
+          storages={vmDatastores.map(s => s.storage)}
+          vmDatastore={state.vmDatastore}
+          distro={state.distro}
+        />
+        {brickIssues.length > 0 && (
+          <Alert severity="warning">
+            {brickIssues.map(i => <Typography key={i.key} variant="body2">{t(`kubernetes.provision.validation.${i.key}`, i.values)}</Typography>)}
+          </Alert>
+        )}
+      </Stack>
+    )
+  }
+
   const renderReviewStep = () => {
     const ranges = effectiveRanges(state)
     const connectionName = connections.find(c => c.id === state.connectionId)?.name ?? state.connectionId
@@ -1169,7 +1203,8 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
         ? [[t('kubernetes.provision.topology.workerSizing'), sizing(state.workerCores, state.workerMemory, state.workerDisk)] as [string, string]]
         : []),
       [`${t('kubernetes.provision.network.podCidr')} / ${t('kubernetes.provision.network.serviceCidr')}`, `${ranges.pod} / ${ranges.service}`],
-      ...(state.distro === 'kubeadm' ? [[t('kubernetes.provision.network.vip'), state.controlPlaneVip] as [string, string]] : []),
+      ...(state.controlPlaneVip ? [[t('kubernetes.provision.network.vip'), state.controlPlaneVip] as [string, string]] : []),
+      [t('kubernetes.provision.bricks.review'), bricksSummary],
     ]
     const nodes = [
       ...state.controlPlane.map((n, i) => ({ name: nodeName('cp', i), ...n })),
@@ -1252,6 +1287,9 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
       break
     case STEP_NETWORK:
       stepContent = renderNetworkStep()
+      break
+    case STEP_BRICKS:
+      stepContent = renderBricksStep()
       break
     case STEP_REVIEW:
       stepContent = renderReviewStep()

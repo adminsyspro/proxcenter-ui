@@ -32,6 +32,10 @@ vi.mock('@/lib/k8s/kubeconfig', () => ({
 }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
 vi.mock('@/lib/auth/principal', () => ({ getPrincipal: (...a: any[]) => getPrincipalMock(...a) }))
+const installRunBricksMock = vi.fn()
+vi.mock('@/lib/k8s/infra/runBricks', () => ({ installRunBricks: (...a: any[]) => installRunBricksMock(...a) }))
+vi.mock('@/lib/k8s/infra/actor', () => ({ actorName: async () => 'a@b' }))
+beforeEach(() => { installRunBricksMock.mockReset().mockResolvedValue({ started: [], failed: [] }) })
 
 const completedRun = {
   run: { id: 'run-1', status: 'completed', phase: 'done', progress: 100, distro: 'talos', clusterName: 'demo', connectionId: 'conn-1' },
@@ -100,6 +104,22 @@ describe('POST /api/v1/k8s/clusters/provision/[runId]/register', () => {
     expect(res.status).toBe(201)
     expect(createClusterMock).toHaveBeenCalledWith('t1', expect.objectContaining({ name: 'demo', proxmoxConnectionId: 'conn-1', provisioningRunId: 'run-1' }))
     expect(recordNodeMappingMock).toHaveBeenCalledWith('new-cluster-id', expect.arrayContaining([expect.objectContaining({ connectionId: 'conn-1' })]))
+  })
+
+  it('starts the bricks ticked in the wizard on the server, and registers whatever happens to them', async () => {
+    const POST = (await import('./route')).POST
+    installRunBricksMock.mockResolvedValue({ started: ['metallb'], failed: ['csi'] })
+    const res = await callRoute(POST, { params: { runId: 'run-1' } })
+    expect(res.status).toBe(201)
+    expect(installRunBricksMock).toHaveBeenCalledWith('t1', 'new-cluster-id', 'run-1', 'a@b')
+    expect(await readJson(res)).toEqual({ clusterId: 'new-cluster-id', bricks: { started: ['metallb'], failed: ['csi'] } })
+    installRunBricksMock.mockRejectedValue(new Error('boom'))
+    createClusterMock.mockResolvedValue('second-id')
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect((await callRoute(POST, { params: { runId: 'run-1' } })).status).toBe(201)
+    // The failure is written down, not swallowed.
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('second-id'), 'boom')
+    log.mockRestore()
   })
 
   it('idempotent: the cluster already registered for the run short-circuits to 200', async () => {

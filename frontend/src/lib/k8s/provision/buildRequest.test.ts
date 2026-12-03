@@ -193,3 +193,22 @@ describe('buildProvisionRequest', () => {
     expect('podCIDR' in talos || 'serviceCIDR' in talos).toBe(false)
   })
 })
+
+describe('API address and bricks on the wire (lot 5)', () => {
+  it('sends the API address for every distribution, and the ticked bricks', () => {
+    const req = buildProvisionRequest(baseState({ distro: 'k3s', controlPlaneVip: '10.0.0.250', bricks: { csi: true, csiStorages: ['local-lvm', 'ceph'], csiDefault: 'ceph', metallb: true, metallbRange: '10.0.0.200-10.0.0.210' } }))
+    expect(req.controlPlaneVip).toBe('10.0.0.250')
+    expect(req.bricks).toEqual({ csi: { storages: ['local-lvm', 'ceph'], defaultStorage: 'ceph' }, metallb: { range: '10.0.0.200-10.0.0.210' } })
+  })
+
+  it('uses the VMs\' storage for the CSI driver when none is picked', () => {
+    const req = buildProvisionRequest(baseState({ bricks: { csi: true, csiStorages: [], csiDefault: '', metallb: false, metallbRange: '' } }))
+    expect(req.bricks).toEqual({ csi: { storages: [baseState().vmDatastore] } })
+  })
+
+  it('sends nothing for bricks left unticked, and no empty API address', () => {
+    const req = buildProvisionRequest(baseState({ distro: 'talos', controlPlaneVip: '', bricks: { csi: false, csiStorages: ['x'], csiDefault: '', metallb: false, metallbRange: 'x' } }))
+    expect(req.bricks).toBeUndefined()
+    expect(req.controlPlaneVip).toBeUndefined()
+  })
+})

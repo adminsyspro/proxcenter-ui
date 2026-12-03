@@ -17506,7 +17506,11 @@
       "destroyNodes": "{count, plural, =0 {Also destroy the node VMs on Proxmox} one {Also destroy the # node VM on Proxmox} other {Also destroy the # node VMs on Proxmox}}",
       "destroyNodesWarn": "This permanently deletes the cluster VMs and their disks on Proxmox. This cannot be undone.",
       "destroyFailed": "Some node VMs could not be destroyed; the cluster was kept. Check the nodes and retry.",
-      "destroyRefused": "No VM was destroyed: these VMs are no longer the nodes this cluster was deployed with (renamed or reused VMID). The cluster was kept."
+      "destroyRefused": "No VM was destroyed: these VMs are no longer the nodes this cluster was deployed with (renamed or reused VMID). The cluster was kept.",
+      "volumes": "{count, plural, one {# volume of the CSI driver stays} other {# volumes of the CSI driver stay}} on the storage:",
+      "deleteVolumes": "Delete these volumes too",
+      "leftovers": "Left in Proxmox, remove with:",
+      "volumesUnknown": "The volumes of the CSI driver could not be listed: some may remain on the storages."
     },
     "explore": "Explore cluster",
     "explorer": {
@@ -18054,7 +18058,8 @@
         "topology": "Topology",
         "network": "Network",
         "review": "Review",
-        "progress": "Progress"
+        "progress": "Progress",
+        "bricks": "Bricks"
       },
       "target": {
         "clusterName": "Cluster name",
@@ -18121,7 +18126,8 @@
         "vipHelp": "A free, unused IP in the same subnet as the nodes. kube-vip advertises it (ARP) in front of all control planes; the kubeconfig targets this IP.",
         "podCidr": "Pod network",
         "serviceCidr": "Service network",
-        "cidrHelp": "Address ranges the cluster uses internally. They must not overlap each other or the network of the nodes."
+        "cidrHelp": "Address ranges the cluster uses internally. They must not overlap each other or the network of the nodes.",
+        "vipPlaceholder": "10.0.0.100"
       },
       "review": {
         "summary": "Review the cluster configuration before deploying",
@@ -18157,7 +18163,8 @@
         "hideLogs": "Hide logs",
         "waitingForLogs": "Waiting for logs...",
         "nameTaken": "A cluster with this name is already registered: choose another name.",
-        "integrated": "All nodes ready"
+        "integrated": "All nodes ready",
+        "bricks": "Bricks: {started} started, {failed} to retry from the Infrastructure card."
       },
       "error": {
         "connection_busy": "Another Kubernetes deployment is in progress on this Proxmox cluster. Wait for it to finish.",
@@ -18172,7 +18179,8 @@
         "cidrOverlapEach": "The pod and service ranges overlap.",
         "cluster_name_taken": "A cluster with this name is already registered: choose another name.",
         "snippet_storage_shared": "The snippet datastore is shared: the cluster join tokens would be readable from every machine that mounts it. Choose a node-local datastore.",
-        "snippet_storage_missing": "The snippet datastore does not exist on this node or does not take snippets."
+        "snippet_storage_missing": "The snippet datastore does not exist on this node or does not take snippets.",
+        "connection_manage_required": "The Proxmox CSI driver makes a Proxmox identity with this connection's account, which takes the right to manage the connection: untick it, or ask an administrator."
       },
       "validation": {
         "snippetRequired": "Snippet datastore is required",
@@ -18217,7 +18225,26 @@
         "podCidrInvalid": "Pod network CIDR must be a valid IPv4 CIDR (e.g. 10.244.0.0/16)",
         "serviceCidrInvalid": "Service network CIDR must be a valid IPv4 CIDR (e.g. 10.244.0.0/16)",
         "podCidrOverlapNodes": "Pod network {cidr} overlaps the node network {nodes}",
-        "serviceCidrOverlapNodes": "Service network {cidr} overlaps the node network {nodes}"
+        "serviceCidrOverlapNodes": "Service network {cidr} overlaps the node network {nodes}",
+        "csiStorageRequired": "Pick a storage for the Proxmox CSI driver.",
+        "metallbRangeRequired": "Enter the address range MetalLB may use.",
+        "metallbRangeInvalid": "The MetalLB range must be first-last or a CIDR, IPv4, at most 256 addresses.",
+        "metallbRangeConflict": "The MetalLB range must stay in the node subnet and hold no node, API or gateway address."
+      },
+      "bricks": {
+        "csi": "Proxmox CSI driver",
+        "csiHelp": "Persistent volumes as Proxmox disks.",
+        "storages": "Storages",
+        "storagesHelp": "None picked: the VMs' storage.",
+        "defaultClass": "Default class",
+        "none": "None",
+        "metallb": "MetalLB",
+        "metallbHelp": "Addresses for LoadBalancer Services, from a reserved range of the node subnet.",
+        "range": "Address range",
+        "rangeHelp": "first-last or CIDR, at most 256 addresses",
+        "k3sNote": "k3s's ServiceLB and local-path storage are left out.",
+        "vipNeeded": "With several servers, the API address keeps the cluster reachable when one is down.",
+        "review": "Bricks"
       }
     },
     "workers": {
@@ -19287,6 +19314,106 @@
         "memory": "Memory",
         "empty": "No pod measured."
       }
+    },
+    "infra": {
+      "title": "Infrastructure",
+      "brick": {
+        "csi": "Proxmox CSI driver",
+        "metallb": "MetalLB"
+      },
+      "desc": {
+        "csi": "Persistent volumes as Proxmox disks on the chosen storages.",
+        "metallb": "Addresses for LoadBalancer Services, from a reserved range."
+      },
+      "status": {
+        "absent": "Not installed",
+        "pending": "To install",
+        "installing": "Installing",
+        "installed": "Installed",
+        "failed": "Failed",
+        "foreign": "Installed outside ProxCenter",
+        "uninstalling": "Uninstalling"
+      },
+      "version": "chart {version}",
+      "newer": "{version} available",
+      "action": {
+        "install": "Install",
+        "retry": "Retry",
+        "upgrade": "Update",
+        "uninstall": "Uninstall",
+        "sync": "Update the rights"
+      },
+      "vdcCsi": "Not offered on a vDC cluster: the driver's token could reach other clients' disks.",
+      "unlinked": "Some nodes do not run on a Proxmox VM ProxCenter knows: {nodes}.",
+      "severalConnections": "The nodes run on several Proxmox connections.",
+      "load": "At rest the driver queries Proxmox about 90 times an hour.",
+      "tokenLimit": "Its token can delete any disk of the chosen storages.",
+      "drift": "The node VMs changed: the driver's rights need an update.",
+      "manual": "Proxmox identity managed by hand ({user}).",
+      "synced": "Rights and zones are up to date.",
+      "unreachable": "The cluster could not be read.",
+      "error": {
+        "vdc_tenant": "Not available for a vDC cluster.",
+        "present_foreign": "Already installed outside ProxCenter.",
+        "nodes_unlinked": "Some nodes are not Proxmox VMs ProxCenter knows: {nodes}.",
+        "several_connections": "The nodes run on several Proxmox connections.",
+        "no_storages": "Pick at least one storage.",
+        "pve_rights": "The connection's account may not create the driver's Proxmox identity ({missing}).",
+        "servicelb": "k3s runs its own ServiceLB: start the cluster with --disable servicelb first.",
+        "other_lb": "Another load balancer is installed ({lb}).",
+        "invalid_range": "This range is not valid: first-last or CIDR, IPv4, at most 256 addresses.",
+        "range_conflict": "This range leaves the node subnet or holds a used address ({address}).",
+        "outside_vdc": "This range is not in one of your vDC networks.",
+        "volumes_exist": "Delete the volumes of the driver first.",
+        "not_installed": "Not installed by ProxCenter.",
+        "unreachable": "The cluster could not be reached.",
+        "orchestrator_unavailable": "The orchestrator could not be reached.",
+        "release_busy": "An operation on this brick is still running.",
+        "helm_busy": "Too many operations are running, try again shortly.",
+        "invalid_request": "The request is not valid.",
+        "operation_lost": "The orchestrator restarted during the install: retry.",
+        "generic": "The operation failed.",
+        "no_nodes": "The cluster has no node yet: try again in a moment.",
+        "connection_manage_required": "Making the driver's Proxmox identity takes the right to manage this connection: paste a token made by hand, or ask an administrator.",
+        "pve_error": "Proxmox answered with an error: {detail}",
+        "invalid_storage": "These storages do not hold VM disks on the cluster's Proxmox nodes: {storages}.",
+        "uninstall_failed": "The uninstall did not finish: the driver and its identity are kept."
+      },
+      "dialog": {
+        "titleCsi": "Install the Proxmox CSI driver",
+        "titleMetallb": "Install MetalLB",
+        "storages": "Storages",
+        "defaultStorage": "Default class",
+        "none": "None",
+        "makeDefault": "Replace the current default class ({name})",
+        "localNote": "A volume on a node-local storage cannot follow a pod to another node.",
+        "range": "Address range",
+        "rangeHelp": "first-last or CIDR, at most 256 addresses",
+        "cidr": "Node subnet",
+        "gateway": "Gateway (optional)",
+        "commands": "Run these commands on a Proxmox node, then paste the token below.",
+        "copy": "Copy",
+        "usePasted": "Use a token made by hand",
+        "tokenId": "Token ID (user@realm!name)",
+        "tokenSecret": "Token secret",
+        "install": "Install",
+        "cancel": "Cancel",
+        "grant": "Give the token its rights with these commands:",
+        "cidrPlaceholder": "10.42.0.0/24",
+        "gatewayPlaceholder": "10.42.0.1",
+        "partial": "Already made in Proxmox: {items}."
+      },
+      "uninstall": {
+        "title": "Uninstall {brick}?",
+        "csi": "The driver and its classes are removed, with its Proxmox identity. Existing volumes must be deleted first.",
+        "metallb": "Services of type LoadBalancer lose their address.",
+        "volumes": "Delete these volumes first:",
+        "confirm": "Uninstall",
+        "leftovers": "Left in Proxmox, remove with:"
+      },
+      "driftLabels": "A node VM moved to another Proxmox node: its zone needs an update.",
+      "syncUnresolved": "Some nodes could not be matched to their VM now ({nodes}): their rights are kept.",
+      "syncCommands": "Run these commands on a Proxmox node to give the driver its rights:"
     }
   }
 }

@@ -152,7 +152,10 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     secondaryPermissions: ["k8s.provision", "vm.delete"],
     summary: "Remove a cluster",
     description: `Removes the cluster from ProxCenter (k8s:write). With \`destroyNodes=true\`, a cluster ProxCenter deployed also has its Proxmox VMs destroyed, which needs k8s:provision and vms:delete as well. ${CLUSTER_404}`,
-    queryParams: [{ name: "destroyNodes", description: "true destroys the VMs of a deployed cluster" }],
+    queryParams: [
+      { name: "destroyNodes", description: "true destroys the VMs of a deployed cluster" },
+      { name: "deleteVolumes", description: "With destroyNodes, true also deletes the volumes the Proxmox CSI driver made (they outlive the VMs otherwise)" },
+    ],
     responseSchemaRef: "K8sOkResponse",
   }),
   clusterEntry({
@@ -490,9 +493,11 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     method: "POST",
     file: "provision",
     requiredScopes: ["k8s:provision"],
+    // Ticking the Proxmox CSI driver makes a Proxmox identity with the connection's account.
+    secondaryPermissions: ["connection.manage"],
     summary: "Deploy a Kubernetes cluster onto Proxmox",
     description:
-      "Creates the VMs of a Talos, k3s, RKE2 or kubeadm cluster on a Proxmox connection with OpenTofu, in the background. Answers at once with a `runId`: follow it with GET .../provision/{runId} until `status` is `completed` or `failed`, then register the cluster with POST .../provision/{runId}/register. One deployment runs at a time per connection.",
+      "Creates the VMs of a Talos, k3s, RKE2 or kubeadm cluster on a Proxmox connection with OpenTofu, in the background. Answers at once with a `runId`: follow it with GET .../provision/{runId} until `status` is `completed` or `failed`, then register the cluster with POST .../provision/{runId}/register. One deployment runs at a time per connection. Asking for the Proxmox CSI driver in `bricks` also needs `connection.manage` on the connection (403 `connection_manage_required`).",
     requestSchemaRef: "K8sProvisionCreateRequest",
     responseSchemaRef: "K8sProvisionStartedResponse",
   }),

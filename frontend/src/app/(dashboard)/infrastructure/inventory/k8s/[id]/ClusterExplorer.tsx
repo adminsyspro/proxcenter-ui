@@ -22,6 +22,7 @@ import { ResourceTable } from './ResourceTable'
 import { KindIcon } from './KindIcon'
 import { ResourceDrawer } from './ResourceDrawer'
 import { ClusterOverview } from './ClusterOverview'
+import { CommandsBlock } from '@/components/k8s/CommandsBlock'
 import { HelmView } from './helm/HelmView'
 import { GitOpsView } from './gitops/GitOpsView'
 import { GITOPS_ICON } from './gitops/gitopsUi'
@@ -83,6 +84,7 @@ export function ClusterExplorer({
   const t = useTranslations('kubernetes.explorer')
   const tc = useTranslations('common')
   const tNodeOps = useTranslations('kubernetes.node.ops')
+  const tInfra = useTranslations('kubernetes.infra')
   const tHistory = useTranslations('kubernetes.history')
   const tAccess = useTranslations('kubernetes.access')
   const tHelm = useTranslations('kubernetes.helm')
@@ -565,6 +567,7 @@ export function ClusterExplorer({
             <ClusterOverview
               clusterId={clusterId}
               refreshTick={overviewTick}
+              canManage={canManage}
               onOpenResource={(k, item) => { setView(k); setSelected(item) }}
               onOpenNamespacePods={ns => { setNamespace(ns); setSelected(null); setView('pod') }}
             />
@@ -665,6 +668,12 @@ export function ClusterExplorer({
 
               {view === 'node' && (
                 <WorkerChangeBanner state={workerState} onDismissError={() => setWorkerErrorHidden(workerChange.state?.error ?? null)} />
+              )}
+              {workerChange.csiCommands && (
+                <Alert severity="warning" sx={{ mb: 1 }} onClose={workerChange.dismissCsiCommands}>
+                  <Typography variant="body2" sx={{ mb: 1 }}>{tInfra('syncCommands')}</Typography>
+                  <CommandsBlock commands={workerChange.csiCommands} />
+                </Alert>
               )}
 
               {status === 'ok' && items.length > 0 && (

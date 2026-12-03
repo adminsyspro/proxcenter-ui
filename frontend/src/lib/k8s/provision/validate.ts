@@ -19,6 +19,7 @@
 import type { WizardState } from './types'
 import { rangeErrors } from './networks'
 import { DEFAULT_CP_CORES, DEFAULT_CP_MEMORY, DEFAULT_CP_DISK, MIN_CORES, MIN_MEMORY, MIN_DISK } from './types'
+import { checkMetallbRange, parseMetallbRange } from '@/lib/k8s/infra/bricks'
 
 const DNS_1123_LABEL_RE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/
 
@@ -114,11 +115,6 @@ export function validateProvision(state: WizardState): ValidationIssue[] {
     if (state.cni && state.cni !== 'calico' && state.cni !== 'cilium') {
       errors.push(issue('cniInvalid'))
     }
-    if (!state.controlPlaneVip) {
-      errors.push(issue('vipRequired'))
-    } else if (!isValidIPv4(state.controlPlaneVip)) {
-      errors.push(issue('vipInvalid'))
-    }
     errors.push(...cloudImageErrors(state))
   } else {
     errors.push(issue('distroRequired'))
@@ -189,17 +185,49 @@ export function validateProvision(state: WizardState): ValidationIssue[] {
   if (duplicateIps.size > 0) errors.push(issue('nodeIpDuplicate'))
   if (duplicateVmids.size > 0) errors.push(issue('vmidDuplicate'))
 
-  // kubeadm only: the VIP must be a FREE address. Same safe subset as the
-  // node-IP checks above (no CIDR-containment math): not the gateway, not
-  // any node IP. Well-formedness is already checked in the distro branch.
-  if (state.distro === 'kubeadm' && state.controlPlaneVip) {
-    if (state.gateway && state.controlPlaneVip === state.gateway) {
-      errors.push(issue('vipGateway'))
-    }
-    if (allNodes.some(n => n.ip === state.controlPlaneVip)) {
-      errors.push(issue('vipNodeIp'))
-    }
-  }
-
+  const nodeIps = allNodes.map(n => n.ip)
+  errors.push(...vipErrors(state, cpCount, nodeIps), ...brickErrors(state, nodeIps))
   return errors
+}
+
+/**
+ * The API address: kubeadm always needs one, the other distributions from
+ * two servers on (kube-vip, or Talos's own VIP). It must be a FREE address:
+ * not the gateway, not any node IP.
+ */
+function vipErrors(state: WizardState, cpCount: number, nodeIps: string[]): ValidationIssue[] {
+  const vip = state.controlPlaneVip
+  if (!vip) return state.distro === 'kubeadm' || cpCount >= 2 ? [issue('vipRequired')] : []
+  if (!isValidIPv4(vip)) return [issue('vipInvalid')]
+  const out: ValidationIssue[] = []
+  if (state.gateway && vip === state.gateway) out.push(issue('vipGateway'))
+  if (nodeIps.includes(vip)) out.push(issue('vipNodeIp'))
+  return out
+}
+
+/** The bricks ticked: a storage for the CSI driver, a usable MetalLB range. */
+function brickErrors(state: WizardState, nodeIps: string[]): ValidationIssue[] {
+  const b = state.bricks
+  if (!b) return []
+  const out: ValidationIssue[] = []
+  // No storage picked means the VMs' own storage.
+  if (b.csi && b.csiStorages.length === 0 && !state.vmDatastore) out.push(issue('csiStorageRequired'))
+  if (b.metallb) {
+    if (!b.metallbRange.trim()) return [...out, issue('metallbRangeRequired')]
+    const range = parseMetallbRange(b.metallbRange)
+    if (!range.ok) return [...out, issue('metallbRangeInvalid')]
+    const prefix = Number(state.subnetPrefix)
+    const cidr = state.gateway && prefix ? subnetOf(state.gateway, prefix) : null
+    const reserved = [...nodeIps, state.gateway, state.controlPlaneVip].filter(Boolean)
+    const fits = cidr ? checkMetallbRange(range, { cidr, reserved }) : { ok: true as const }
+    if (!fits.ok) out.push(issue('metallbRangeConflict'))
+  }
+  return out
+}
+
+function subnetOf(gateway: string, prefix: number): string {
+  const n = gateway.split('.').map(Number).reduce((a, x) => (a << 8) + x, 0) >>> 0
+  const size = 2 ** (32 - prefix)
+  const net = Math.floor(n / size) * size
+  return `${[net >>> 24, (net >>> 16) & 255, (net >>> 8) & 255, net & 255].join('.')}/${prefix}`
 }

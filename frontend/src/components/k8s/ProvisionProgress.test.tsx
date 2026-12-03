@@ -1,0 +1,22 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup } from '@testing-library/react'
+import { renderWithProviders, screen } from '@/__tests__/setup/renderWithProviders'
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
+
+import ProvisionProgress from './ProvisionProgress'
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+describe('ProvisionProgress and the bricks', () => {
+  it('says how the bricks ticked in the wizard started once the cluster is registered', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/register')) return { ok: true, status: 201, json: async () => ({ clusterId: 'c9', bricks: { started: ['metallb'], failed: ['csi'] } }) }
+      if (url.includes('/logs')) return { ok: true, status: 200, json: async () => ({ logs: [] }) }
+      if (url.includes('/provision/run-1')) return { ok: true, status: 200, json: async () => ({ run: { id: 'run-1', status: 'completed', phase: 'ready', progress: 100, distro: 'k3s' }, outputs: { nodes: [{ name: 'cp', vmid: 1 }] } }) }
+      return { ok: true, status: 200, json: async () => ({ health: { state: 'healthy', nodesReady: 1, nodesTotal: 1 }, cluster: { healthState: 'healthy' } }) }
+    }))
+    renderWithProviders(<ProvisionProgress runId="run-1" clusterName="lab" connectionId="k" />)
+    expect(await screen.findByText('Bricks: 1 started, 1 to retry from the Infrastructure card.')).toBeTruthy()
+  })
+})

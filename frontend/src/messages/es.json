@@ -17493,7 +17493,11 @@
       "destroyNodes": "{count, plural, =0 {Destruir también las VM de los nodos en Proxmox} one {Destruir también la VM del nodo en Proxmox} other {Destruir también las # VM de los nodos en Proxmox}}",
       "destroyNodesWarn": "Esto elimina de forma permanente las VM del clúster y sus discos en Proxmox. No se puede deshacer.",
       "destroyFailed": "No se han podido destruir algunas VM de nodos; el clúster se ha conservado. Compruebe los nodos y vuelva a intentarlo.",
-      "destroyRefused": "No se destruyó ninguna VM: estas VM ya no son los nodos con los que se desplegó el clúster (renombradas o VMID reutilizado). El clúster se conserva."
+      "destroyRefused": "No se destruyó ninguna VM: estas VM ya no son los nodos con los que se desplegó el clúster (renombradas o VMID reutilizado). El clúster se conserva.",
+      "volumes": "{count, plural, one {# volumen del controlador CSI queda} other {# volúmenes del controlador CSI quedan}} en el almacenamiento:",
+      "deleteVolumes": "Eliminar también estos volúmenes",
+      "leftovers": "Queda en Proxmox, eliminar con:",
+      "volumesUnknown": "No se pudieron listar los volúmenes del controlador CSI: algunos pueden quedar en los almacenamientos."
     },
     "explore": "Explorar el clúster",
     "explorer": {
@@ -18041,7 +18045,8 @@
         "topology": "Topología",
         "network": "Red",
         "review": "Revisión",
-        "progress": "Progreso"
+        "progress": "Progreso",
+        "bricks": "Componentes"
       },
       "target": {
         "clusterName": "Nombre del clúster",
@@ -18108,7 +18113,8 @@
         "vipHelp": "Una IP libre, sin usar, en la misma subred que los nodos. kube-vip la anuncia (ARP) delante de todos los planos de control; el kubeconfig apunta a esta IP.",
         "podCidr": "Red de pods",
         "serviceCidr": "Red de servicios",
-        "cidrHelp": "Rangos de direcciones que el clúster usa internamente. No deben solaparse entre sí ni con la red de los nodos."
+        "cidrHelp": "Rangos de direcciones que el clúster usa internamente. No deben solaparse entre sí ni con la red de los nodos.",
+        "vipPlaceholder": "10.0.0.100"
       },
       "review": {
         "summary": "Revise la configuración del clúster antes de desplegar",
@@ -18144,7 +18150,8 @@
         "hideLogs": "Ocultar los registros",
         "waitingForLogs": "Esperando los registros...",
         "nameTaken": "Ya hay un clúster registrado con este nombre: elija otro.",
-        "integrated": "Todos los nodos están listos"
+        "integrated": "Todos los nodos están listos",
+        "bricks": "Componentes: {started} iniciados, {failed} por reintentar desde la tarjeta Infraestructura."
       },
       "error": {
         "connection_busy": "Ya hay otro despliegue de Kubernetes en curso en este clúster de Proxmox. Espere a que termine.",
@@ -18159,7 +18166,8 @@
         "cidrOverlapEach": "Los rangos de pods y de servicios se solapan.",
         "cluster_name_taken": "Ya hay un clúster registrado con este nombre: elija otro.",
         "snippet_storage_shared": "El almacenamiento de snippets es compartido: los tokens de unión del clúster serían legibles desde cualquier máquina que lo monte. Elija un almacenamiento local del nodo.",
-        "snippet_storage_missing": "El almacenamiento de snippets no existe en este nodo o no acepta snippets."
+        "snippet_storage_missing": "El almacenamiento de snippets no existe en este nodo o no acepta snippets.",
+        "connection_manage_required": "El controlador CSI de Proxmox crea una identidad Proxmox con la cuenta de esta conexión, lo que requiere el derecho de gestionar la conexión: desmárquelo o pida ayuda a un administrador."
       },
       "validation": {
         "snippetRequired": "El almacén de snippets es obligatorio",
@@ -18204,7 +18212,26 @@
         "podCidrInvalid": "La red de pods debe ser un rango IPv4 válido (por ejemplo 10.244.0.0/16)",
         "serviceCidrInvalid": "La red de servicios debe ser un rango IPv4 válido (por ejemplo 10.96.0.0/16)",
         "podCidrOverlapNodes": "La red de pods {cidr} se solapa con la red de los nodos {nodes}",
-        "serviceCidrOverlapNodes": "La red de servicios {cidr} se solapa con la red de los nodos {nodes}"
+        "serviceCidrOverlapNodes": "La red de servicios {cidr} se solapa con la red de los nodos {nodes}",
+        "csiStorageRequired": "Elija un almacenamiento para el controlador CSI de Proxmox.",
+        "metallbRangeRequired": "Indique el rango de direcciones que MetalLB puede usar.",
+        "metallbRangeInvalid": "El rango de MetalLB debe ser inicio-fin o un CIDR, IPv4, 256 direcciones como máximo.",
+        "metallbRangeConflict": "El rango de MetalLB debe estar en la subred de los nodos y no contener direcciones de nodo, de la API ni la puerta de enlace."
+      },
+      "bricks": {
+        "csi": "Controlador CSI de Proxmox",
+        "csiHelp": "Volúmenes persistentes como discos de Proxmox.",
+        "storages": "Almacenamientos",
+        "storagesHelp": "Ninguno elegido: el almacenamiento de las VM.",
+        "defaultClass": "Clase predeterminada",
+        "none": "Ninguna",
+        "metallb": "MetalLB",
+        "metallbHelp": "Direcciones para Services LoadBalancer, de un rango reservado de la subred de los nodos.",
+        "range": "Rango de direcciones",
+        "rangeHelp": "inicio-fin o CIDR, 256 direcciones como máximo",
+        "k3sNote": "Se omiten el ServiceLB y el almacenamiento local-path de k3s.",
+        "vipNeeded": "Con varios servidores, la dirección de la API mantiene el clúster accesible si uno cae.",
+        "review": "Componentes"
       }
     },
     "workers": {
@@ -19274,6 +19301,106 @@
         "memory": "Memoria",
         "empty": "Ningún pod medido."
       }
+    },
+    "infra": {
+      "title": "Infraestructura",
+      "brick": {
+        "csi": "Controlador CSI de Proxmox",
+        "metallb": "MetalLB"
+      },
+      "desc": {
+        "csi": "Volúmenes persistentes como discos de Proxmox en los almacenamientos elegidos.",
+        "metallb": "Direcciones para Services LoadBalancer, de un rango reservado."
+      },
+      "status": {
+        "absent": "No instalado",
+        "pending": "Por instalar",
+        "installing": "Instalando",
+        "installed": "Instalado",
+        "failed": "Error",
+        "foreign": "Instalado fuera de ProxCenter",
+        "uninstalling": "Desinstalando"
+      },
+      "version": "chart {version}",
+      "newer": "{version} disponible",
+      "action": {
+        "install": "Instalar",
+        "retry": "Reintentar",
+        "upgrade": "Actualizar",
+        "uninstall": "Desinstalar",
+        "sync": "Actualizar los permisos"
+      },
+      "vdcCsi": "No se ofrece en un clúster de vDC: el token del controlador podría alcanzar discos de otros clientes.",
+      "unlinked": "Algunos nodos no se ejecutan en una VM de Proxmox conocida por ProxCenter: {nodes}.",
+      "severalConnections": "Los nodos se ejecutan en varias conexiones de Proxmox.",
+      "load": "En reposo, el controlador consulta Proxmox unas 90 veces por hora.",
+      "tokenLimit": "Su token puede eliminar cualquier disco de los almacenamientos elegidos.",
+      "drift": "Las VM de los nodos cambiaron: hay que actualizar los permisos del controlador.",
+      "manual": "Identidad de Proxmox gestionada a mano ({user}).",
+      "synced": "Permisos y zonas al día.",
+      "unreachable": "No se pudo leer el clúster.",
+      "error": {
+        "vdc_tenant": "No disponible para un clúster de vDC.",
+        "present_foreign": "Ya instalado fuera de ProxCenter.",
+        "nodes_unlinked": "Algunos nodos no son VM de Proxmox conocidas por ProxCenter: {nodes}.",
+        "several_connections": "Los nodos se ejecutan en varias conexiones de Proxmox.",
+        "no_storages": "Elija al menos un almacenamiento.",
+        "pve_rights": "La cuenta de la conexión no puede crear la identidad de Proxmox del controlador ({missing}).",
+        "servicelb": "k3s ejecuta su propio ServiceLB: inicie primero el clúster con --disable servicelb.",
+        "other_lb": "Hay otro balanceador de carga instalado ({lb}).",
+        "invalid_range": "Rango no válido: inicio-fin o CIDR, IPv4, 256 direcciones como máximo.",
+        "range_conflict": "Este rango sale de la subred de los nodos o contiene una dirección usada ({address}).",
+        "outside_vdc": "Este rango no está en ninguna de sus redes vDC.",
+        "volumes_exist": "Elimine primero los volúmenes del controlador.",
+        "not_installed": "No instalado por ProxCenter.",
+        "unreachable": "No se puede contactar con el clúster.",
+        "orchestrator_unavailable": "No se puede contactar con el orquestador.",
+        "release_busy": "Hay una operación en curso sobre este componente.",
+        "helm_busy": "Demasiadas operaciones en curso, inténtelo de nuevo en un momento.",
+        "invalid_request": "La solicitud no es válida.",
+        "operation_lost": "El orquestador se reinició durante la instalación: reintente.",
+        "generic": "La operación falló.",
+        "no_nodes": "El clúster aún no tiene ningún nodo: vuelva a intentarlo en un momento.",
+        "connection_manage_required": "Crear la identidad Proxmox del controlador requiere el derecho de gestionar esta conexión: pegue un token creado a mano o pida ayuda a un administrador.",
+        "pve_error": "Proxmox respondió con un error: {detail}",
+        "invalid_storage": "Estos almacenamientos no contienen discos de VM en los nodos Proxmox del clúster: {storages}.",
+        "uninstall_failed": "La desinstalación no terminó: se conservan el controlador y su identidad."
+      },
+      "dialog": {
+        "titleCsi": "Instalar el controlador CSI de Proxmox",
+        "titleMetallb": "Instalar MetalLB",
+        "storages": "Almacenamientos",
+        "defaultStorage": "Clase predeterminada",
+        "none": "Ninguna",
+        "makeDefault": "Reemplazar la clase predeterminada actual ({name})",
+        "localNote": "Un volumen en un almacenamiento local de un nodo no puede seguir a un pod a otro nodo.",
+        "range": "Rango de direcciones",
+        "rangeHelp": "inicio-fin o CIDR, 256 direcciones como máximo",
+        "cidr": "Subred de los nodos",
+        "gateway": "Puerta de enlace (opcional)",
+        "commands": "Ejecute estos comandos en un nodo de Proxmox y pegue el token abajo.",
+        "copy": "Copiar",
+        "usePasted": "Usar un token creado a mano",
+        "tokenId": "ID del token (usuario@reino!nombre)",
+        "tokenSecret": "Secreto del token",
+        "install": "Instalar",
+        "cancel": "Cancelar",
+        "grant": "Dé sus permisos al token con estos comandos:",
+        "cidrPlaceholder": "10.42.0.0/24",
+        "gatewayPlaceholder": "10.42.0.1",
+        "partial": "Ya creado en Proxmox: {items}."
+      },
+      "uninstall": {
+        "title": "¿Desinstalar {brick}?",
+        "csi": "Se eliminan el controlador y sus clases, con su identidad de Proxmox. Los volúmenes existentes deben eliminarse antes.",
+        "metallb": "Los Services de tipo LoadBalancer pierden su dirección.",
+        "volumes": "Elimine primero estos volúmenes:",
+        "confirm": "Desinstalar",
+        "leftovers": "Queda en Proxmox, eliminar con:"
+      },
+      "driftLabels": "La VM de un nodo se movió a otro nodo Proxmox: su zona debe actualizarse.",
+      "syncUnresolved": "Algunos nodos no se pudieron asociar a su VM por ahora ({nodes}): se conservan sus derechos.",
+      "syncCommands": "Ejecute estos comandos en un nodo Proxmox para dar sus derechos al controlador:"
     }
   }
 }

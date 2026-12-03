@@ -17493,7 +17493,11 @@
       "destroyNodes": "{count, plural, =0 {Proxmox의 노드 VM도 삭제} other {Proxmox의 노드 VM #개도 삭제}}",
       "destroyNodesWarn": "Proxmox에서 클러스터 VM과 디스크가 영구적으로 삭제됩니다. 되돌릴 수 없습니다.",
       "destroyFailed": "일부 노드 VM을 삭제하지 못해 클러스터를 유지했습니다. 노드를 확인한 후 다시 시도하세요.",
-      "destroyRefused": "VM을 삭제하지 않았습니다. 이 VM들은 더 이상 클러스터를 배포할 때의 노드가 아닙니다(이름 변경 또는 VMID 재사용). 클러스터는 유지됩니다."
+      "destroyRefused": "VM을 삭제하지 않았습니다. 이 VM들은 더 이상 클러스터를 배포할 때의 노드가 아닙니다(이름 변경 또는 VMID 재사용). 클러스터는 유지됩니다.",
+      "volumes": "{count, plural, other {CSI 드라이버 볼륨 #개가}} 스토리지에 남습니다:",
+      "deleteVolumes": "이 볼륨도 삭제",
+      "leftovers": "Proxmox에 남은 항목, 다음으로 제거:",
+      "volumesUnknown": "CSI 드라이버의 볼륨을 나열할 수 없습니다. 일부가 스토리지에 남아 있을 수 있습니다."
     },
     "explore": "클러스터 탐색",
     "explorer": {
@@ -18041,7 +18045,8 @@
         "topology": "토폴로지",
         "network": "네트워크",
         "review": "검토",
-        "progress": "진행 상황"
+        "progress": "진행 상황",
+        "bricks": "구성 요소"
       },
       "target": {
         "clusterName": "클러스터 이름",
@@ -18108,7 +18113,8 @@
         "vipHelp": "노드와 같은 서브넷에 있는 사용되지 않는 여유 IP. kube-vip가 모든 컨트롤 플레인 앞에서 이 IP를 ARP로 알리며, kubeconfig는 이 IP를 대상으로 합니다.",
         "podCidr": "파드 네트워크",
         "serviceCidr": "서비스 네트워크",
-        "cidrHelp": "클러스터가 내부적으로 사용하는 주소 범위입니다. 서로 겹치거나 노드 네트워크와 겹치면 안 됩니다."
+        "cidrHelp": "클러스터가 내부적으로 사용하는 주소 범위입니다. 서로 겹치거나 노드 네트워크와 겹치면 안 됩니다.",
+        "vipPlaceholder": "10.0.0.100"
       },
       "review": {
         "summary": "배포하기 전에 클러스터 구성을 검토하세요",
@@ -18144,7 +18150,8 @@
         "hideLogs": "로그 숨기기",
         "waitingForLogs": "로그를 기다리는 중...",
         "nameTaken": "이 이름의 클러스터가 이미 등록되어 있습니다. 다른 이름을 선택하세요.",
-        "integrated": "모든 노드 준비 완료"
+        "integrated": "모든 노드 준비 완료",
+        "bricks": "구성 요소: {started}개 시작, {failed}개는 인프라 카드에서 다시 시도."
       },
       "error": {
         "connection_busy": "이 Proxmox 클러스터에서 다른 Kubernetes 배포가 진행 중입니다. 완료될 때까지 기다리세요.",
@@ -18159,7 +18166,8 @@
         "cidrOverlapEach": "파드와 서비스 범위가 겹칩니다.",
         "cluster_name_taken": "이 이름의 클러스터가 이미 등록되어 있습니다. 다른 이름을 선택하세요.",
         "snippet_storage_shared": "Snippets 스토리지가 공유 스토리지입니다: 이를 마운트하는 모든 머신에서 클러스터 가입 토큰을 읽을 수 있습니다. 노드 로컬 스토리지를 선택하세요.",
-        "snippet_storage_missing": "이 노드에 Snippets 스토리지가 없거나 Snippets를 받지 않습니다."
+        "snippet_storage_missing": "이 노드에 Snippets 스토리지가 없거나 Snippets를 받지 않습니다.",
+        "connection_manage_required": "Proxmox CSI 드라이버는 이 연결의 계정으로 Proxmox ID를 만들며, 이를 위해 연결 관리 권한이 필요합니다. 선택을 해제하거나 관리자에게 문의하세요."
       },
       "validation": {
         "snippetRequired": "스니펫 데이터스토어가 필요합니다",
@@ -18204,7 +18212,26 @@
         "podCidrInvalid": "파드 네트워크는 유효한 IPv4 범위여야 합니다(예: 10.244.0.0/16)",
         "serviceCidrInvalid": "서비스 네트워크는 유효한 IPv4 범위여야 합니다(예: 10.96.0.0/16)",
         "podCidrOverlapNodes": "파드 네트워크 {cidr}이(가) 노드 네트워크 {nodes}와 겹칩니다",
-        "serviceCidrOverlapNodes": "서비스 네트워크 {cidr}이(가) 노드 네트워크 {nodes}와 겹칩니다"
+        "serviceCidrOverlapNodes": "서비스 네트워크 {cidr}이(가) 노드 네트워크 {nodes}와 겹칩니다",
+        "csiStorageRequired": "Proxmox CSI 드라이버용 스토리지를 선택하세요.",
+        "metallbRangeRequired": "MetalLB가 사용할 주소 범위를 입력하세요.",
+        "metallbRangeInvalid": "MetalLB 범위는 시작-끝 또는 CIDR 형식의 IPv4여야 하며 최대 256개 주소입니다.",
+        "metallbRangeConflict": "MetalLB 범위는 노드 서브넷 안에 있어야 하며 노드, API, 게이트웨이 주소를 포함할 수 없습니다."
+      },
+      "bricks": {
+        "csi": "Proxmox CSI 드라이버",
+        "csiHelp": "Proxmox 디스크로 만드는 영구 볼륨.",
+        "storages": "스토리지",
+        "storagesHelp": "선택하지 않으면 VM의 스토리지를 사용합니다.",
+        "defaultClass": "기본 클래스",
+        "none": "없음",
+        "metallb": "MetalLB",
+        "metallbHelp": "노드 서브넷의 예약된 범위에서 LoadBalancer 서비스 주소를 할당합니다.",
+        "range": "주소 범위",
+        "rangeHelp": "시작-끝 또는 CIDR, 최대 256개 주소",
+        "k3sNote": "k3s의 ServiceLB와 local-path 스토리지는 제외됩니다.",
+        "vipNeeded": "서버가 여러 대이면 API 주소가 한 대가 중단되어도 클러스터에 접근할 수 있게 합니다.",
+        "review": "구성 요소"
       }
     },
     "workers": {
@@ -19274,6 +19301,106 @@
         "memory": "메모리",
         "empty": "측정된 파드가 없습니다."
       }
+    },
+    "infra": {
+      "title": "인프라",
+      "brick": {
+        "csi": "Proxmox CSI 드라이버",
+        "metallb": "MetalLB"
+      },
+      "desc": {
+        "csi": "선택한 스토리지에 Proxmox 디스크로 만드는 영구 볼륨.",
+        "metallb": "예약된 범위에서 LoadBalancer 서비스의 주소를 할당합니다."
+      },
+      "status": {
+        "absent": "설치 안 됨",
+        "pending": "설치 예정",
+        "installing": "설치 중",
+        "installed": "설치됨",
+        "failed": "실패",
+        "foreign": "ProxCenter 외부에서 설치됨",
+        "uninstalling": "제거 중"
+      },
+      "version": "차트 {version}",
+      "newer": "{version} 사용 가능",
+      "action": {
+        "install": "설치",
+        "retry": "다시 시도",
+        "upgrade": "업데이트",
+        "uninstall": "제거",
+        "sync": "권한 업데이트"
+      },
+      "vdcCsi": "vDC 클러스터에서는 제공되지 않습니다: 드라이버 토큰이 다른 고객의 디스크에 접근할 수 있습니다.",
+      "unlinked": "일부 노드가 ProxCenter가 아는 Proxmox VM에서 실행되지 않습니다: {nodes}.",
+      "severalConnections": "노드가 여러 Proxmox 연결에서 실행됩니다.",
+      "load": "유휴 상태에서 드라이버는 Proxmox를 시간당 약 90회 조회합니다.",
+      "tokenLimit": "토큰은 선택한 스토리지의 모든 디스크를 삭제할 수 있습니다.",
+      "drift": "노드 VM이 변경되었습니다: 드라이버 권한을 업데이트해야 합니다.",
+      "manual": "수동으로 관리하는 Proxmox ID ({user}).",
+      "synced": "권한과 영역이 최신입니다.",
+      "unreachable": "클러스터를 읽을 수 없습니다.",
+      "error": {
+        "vdc_tenant": "vDC 클러스터에서는 사용할 수 없습니다.",
+        "present_foreign": "이미 ProxCenter 외부에서 설치되었습니다.",
+        "nodes_unlinked": "일부 노드가 ProxCenter가 아는 Proxmox VM이 아닙니다: {nodes}.",
+        "several_connections": "노드가 여러 Proxmox 연결에서 실행됩니다.",
+        "no_storages": "스토리지를 하나 이상 선택하세요.",
+        "pve_rights": "연결 계정이 드라이버의 Proxmox ID를 만들 수 없습니다 ({missing}).",
+        "servicelb": "k3s가 자체 ServiceLB를 실행 중입니다: 먼저 --disable servicelb로 클러스터를 시작하세요.",
+        "other_lb": "다른 로드 밸런서가 설치되어 있습니다 ({lb}).",
+        "invalid_range": "잘못된 범위: 시작-끝 또는 CIDR, IPv4, 최대 256개 주소.",
+        "range_conflict": "이 범위는 노드 서브넷을 벗어나거나 사용 중인 주소를 포함합니다 ({address}).",
+        "outside_vdc": "이 범위는 어떤 vDC 네트워크에도 없습니다.",
+        "volumes_exist": "먼저 드라이버의 볼륨을 삭제하세요.",
+        "not_installed": "ProxCenter가 설치하지 않았습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "orchestrator_unavailable": "오케스트레이터에 연결할 수 없습니다.",
+        "release_busy": "이 구성 요소에 대한 작업이 아직 진행 중입니다.",
+        "helm_busy": "진행 중인 작업이 너무 많습니다. 잠시 후 다시 시도하세요.",
+        "invalid_request": "요청이 올바르지 않습니다.",
+        "operation_lost": "설치 중 오케스트레이터가 다시 시작되었습니다: 다시 시도하세요.",
+        "generic": "작업이 실패했습니다.",
+        "no_nodes": "클러스터에 아직 노드가 없습니다. 잠시 후 다시 시도하세요.",
+        "connection_manage_required": "드라이버의 Proxmox ID를 만들려면 이 연결을 관리할 권한이 필요합니다. 직접 만든 토큰을 붙여넣거나 관리자에게 문의하세요.",
+        "pve_error": "Proxmox가 오류로 응답했습니다: {detail}",
+        "invalid_storage": "다음 스토리지는 클러스터의 Proxmox 노드에서 VM 디스크를 담지 않습니다: {storages}.",
+        "uninstall_failed": "제거가 완료되지 않았습니다. 드라이버와 해당 ID는 유지됩니다."
+      },
+      "dialog": {
+        "titleCsi": "Proxmox CSI 드라이버 설치",
+        "titleMetallb": "MetalLB 설치",
+        "storages": "스토리지",
+        "defaultStorage": "기본 클래스",
+        "none": "없음",
+        "makeDefault": "현재 기본 클래스 바꾸기 ({name})",
+        "localNote": "노드 로컬 스토리지의 볼륨은 다른 노드로 이동하는 파드를 따라갈 수 없습니다.",
+        "range": "주소 범위",
+        "rangeHelp": "시작-끝 또는 CIDR, 최대 256개 주소",
+        "cidr": "노드 서브넷",
+        "gateway": "게이트웨이 (선택)",
+        "commands": "Proxmox 노드에서 다음 명령을 실행한 후 아래에 토큰을 붙여 넣으세요.",
+        "copy": "복사",
+        "usePasted": "직접 만든 토큰 사용",
+        "tokenId": "토큰 ID (사용자@영역!이름)",
+        "tokenSecret": "토큰 시크릿",
+        "install": "설치",
+        "cancel": "취소",
+        "grant": "다음 명령으로 토큰에 권한을 부여하세요:",
+        "cidrPlaceholder": "10.42.0.0/24",
+        "gatewayPlaceholder": "10.42.0.1",
+        "partial": "Proxmox에 이미 만들어진 항목: {items}."
+      },
+      "uninstall": {
+        "title": "{brick}을(를) 제거할까요?",
+        "csi": "드라이버와 클래스가 Proxmox ID와 함께 제거됩니다. 기존 볼륨은 먼저 삭제해야 합니다.",
+        "metallb": "LoadBalancer 유형의 서비스가 주소를 잃습니다.",
+        "volumes": "먼저 다음 볼륨을 삭제하세요:",
+        "confirm": "제거",
+        "leftovers": "Proxmox에 남은 항목, 다음으로 제거:"
+      },
+      "driftLabels": "노드 VM이 다른 Proxmox 노드로 이동했습니다. 영역을 업데이트해야 합니다.",
+      "syncUnresolved": "일부 노드를 지금은 VM과 연결할 수 없습니다 ({nodes}). 해당 권한은 유지됩니다.",
+      "syncCommands": "드라이버에 권한을 부여하려면 Proxmox 노드에서 다음 명령을 실행하세요:"
     }
   }
 }

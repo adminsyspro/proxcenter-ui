@@ -16,6 +16,7 @@ import { destroyProvisionRun } from '@/lib/k8s/provisionOrchestrator'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
+import { cleanupClusterInfra, clusterCsiVolumes, type Leftovers } from '@/lib/k8s/infra/cleanup'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -65,6 +66,16 @@ async function handlePatch(req: Request, ctx: Ctx) {
   return NextResponse.json({ ok: true }, { status: 200 })
 }
 
+/** What the audit keeps of a deletion: the volumes count only with the VMs. */
+function deleteDetails(destroyedNodes: boolean, runTornDown: boolean | undefined, deleteVolumes: boolean) {
+  return { destroyedNodes, runTornDown, ...(destroyedNodes && deleteVolumes ? { deletedVolumes: true } : {}) }
+}
+
+/** The answer of a deletion: what was left in Proxmox, when anything was. */
+function deleteBody(leftovers: Leftovers) {
+  return { ok: true, ...(leftovers.items.length ? { leftovers } : {}) }
+}
+
 async function handleDelete(req: Request, ctx: Ctx) {
   const denied = await requireK8sPermission(PERMISSIONS.K8S_MANAGE); if (denied) return denied
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
@@ -78,6 +89,10 @@ async function handleDelete(req: Request, ctx: Ctx) {
   // that created them; an imported cluster has no such VMs and ignores it.
   const destroyNodes = new URL(req.url).searchParams.get('destroyNodes') === 'true'
   const destroyingVms = destroyNodes && existing.row.source === 'deployed'
+  // ?deleteVolumes=true also deletes the volumes the Proxmox CSI driver made:
+  // they belong to VMID 9999 and survive the node VMs. Read before the VMs go.
+  const deleteVolumes = new URL(req.url).searchParams.get('deleteVolumes') === 'true'
+  const volumes = await clusterCsiVolumes(tenant.tenantId, id, destroyingVms)
   if (destroyingVms) {
     const refused = await requireK8sProvision(); if (refused) return refused
     // vm.delete on every Proxmox connection the cluster's VMs live on.
@@ -92,6 +107,11 @@ async function handleDelete(req: Request, ctx: Ctx) {
     }
   }
 
+  // The bricks' Proxmox leftovers (CSI identity, volumes): never a reason to
+  // keep the cluster, listed with the commands that remove them.
+  const leftovers: Leftovers = await cleanupClusterInfra({ tenantId: tenant.tenantId, clusterId: id, destroyedVms: destroyingVms, deleteVolumes, volumes })
+    .catch(() => ({ items: ['cleanup_failed'], commands: [] }))
+
   // Always drop the node-mapping rows: kubernetes_cluster_nodes has no FK
   // cascade from the cluster row, so skipping this orphans them.
   await deleteClusterNodes(id)
@@ -104,8 +124,8 @@ async function handleDelete(req: Request, ctx: Ctx) {
   if (destroyingVms && existing.row.provisioningRunId) {
     runTornDown = (await destroyProvisionRun(existing.row.provisioningRunId)).ok
   }
-  await audit({ action: 'delete', category: 'k8s', resourceType: 'kubernetesCluster', resourceId: id, resourceName: existing.row.name, status: 'success', details: { destroyedNodes: destroyingVms, runTornDown } })
-  return NextResponse.json({ ok: true }, { status: 200 })
+  await audit({ action: 'delete', category: 'k8s', resourceType: 'kubernetesCluster', resourceId: id, resourceName: existing.row.name, status: 'success', details: deleteDetails(destroyingVms, runTornDown, deleteVolumes) })
+  return NextResponse.json(deleteBody(leftovers), { status: 200 })
 }
 
 export const PATCH = withAudit({ category: 'k8s', resourceType: 'kubernetesCluster', resourceParam: 'id' }, handlePatch)

@@ -54183,6 +54183,15 @@
               "type": "string"
             },
             "description": "true destroys the VMs of a deployed cluster"
+          },
+          {
+            "name": "deleteVolumes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "With destroyNodes, true also deletes the volumes the Proxmox CSI driver made (they outlive the VMs otherwise)"
           }
         ],
         "responses": {
@@ -62183,7 +62192,7 @@
       "post": {
         "operationId": "k8s-provision-create",
         "summary": "Deploy a Kubernetes cluster onto Proxmox",
-        "description": "Creates the VMs of a Talos, k3s, RKE2 or kubeadm cluster on a Proxmox connection with OpenTofu, in the background. Answers at once with a `runId`: follow it with GET .../provision/{runId} until `status` is `completed` or `failed`, then register the cluster with POST .../provision/{runId}/register. One deployment runs at a time per connection.\n\nRequired scope: `k8s:provision`",
+        "description": "Creates the VMs of a Talos, k3s, RKE2 or kubeadm cluster on a Proxmox connection with OpenTofu, in the background. Answers at once with a `runId`: follow it with GET .../provision/{runId} until `status` is `completed` or `failed`, then register the cluster with POST .../provision/{runId}/register. One deployment runs at a time per connection. Asking for the Proxmox CSI driver in `bricks` also needs `connection.manage` on the connection (403 `connection_manage_required`).\n\nRequired scope: `k8s:provision`",
         "tags": [
           "Kubernetes"
         ],

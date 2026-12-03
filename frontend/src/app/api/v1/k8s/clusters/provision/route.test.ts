@@ -18,6 +18,11 @@ vi.mock('@/lib/k8s/repository', () => ({ listClusters: (...a: any[]) => listClus
 vi.mock('@/lib/k8s/provisionAccess', () => ({ requireProvisionTarget: (...a: any[]) => provisionTargetMock(...a) }))
 const snippetCheckMock = vi.fn()
 vi.mock('@/lib/k8s/provision/snippetStorage', () => ({ checkSnippetStorage: (...a: any[]) => snippetCheckMock(...a) }))
+const recordBricksMock = vi.fn()
+vi.mock('@/lib/k8s/infra/repo', () => ({ recordRunBricks: (...a: any[]) => recordBricksMock(...a) }))
+vi.mock('@/lib/k8s/infra/actor', () => ({ actorName: async () => 'a@b' }))
+const permMock = vi.fn()
+vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { CONNECTION_MANAGE: 'connection.manage' }, checkPermission: (...a: any[]) => permMock(...a) }))
 
 const validBody = {
   clusterName: 'demo',
@@ -45,6 +50,7 @@ const validBody = {
 }
 
 beforeEach(() => {
+  permMock.mockReset().mockResolvedValue(null)
   listClustersMock.mockReset().mockResolvedValue([{ id: 'x', name: 'other' }])
   provisionTargetMock.mockReset().mockResolvedValue(null)
   requireK8sProvisionMock.mockReset().mockResolvedValue(null)
@@ -279,5 +285,42 @@ describe('POST /api/v1/k8s/clusters/provision', () => {
     await callRoute(POST as any, { method: 'POST', body: validBody })
     expect(snippetCheckMock).not.toHaveBeenCalled()
     expect(startProvisionMock).toHaveBeenCalled()
+  })
+})
+
+describe('POST provision with infrastructure bricks', () => {
+  const k3s = { ...validBody, distro: 'k3s', k3sVersion: 'v1.33.1+k3s1', osImageUrl: 'https://x/img', osImageChecksum: 'a'.repeat(64), snippetDatastore: 'local', workers: [{ name: 'w-1', ip: '10.0.0.11', vmid: 101 }] }
+
+  it('keeps the bricks by run, switches k3s\'s own parts off, and never sends the bricks to the orchestrator', async () => {
+    recordBricksMock.mockReset().mockResolvedValue(undefined)
+    const res = await callRoute((await import('./route')).POST, { method: 'POST', body: { ...k3s, bricks: { csi: { storages: ['local-lvm'], defaultStorage: 'local-lvm' }, metallb: { range: '10.0.0.200-10.0.0.210' } } } })
+    expect(res.status).toBe(202)
+    const sent = startProvisionMock.mock.calls[0][0]
+    expect(sent.bricks).toBeUndefined()
+    expect(sent).toMatchObject({ disableServiceLB: true, disableLocalStorage: true })
+    expect(recordBricksMock.mock.calls[0].slice(0, 2)).toEqual(['t1', 'run-1'])
+    expect(recordBricksMock.mock.calls[0][2].map((b: any) => b.brick)).toEqual(['csi', 'metallb'])
+  })
+
+  it('needs connection.manage on the connection to tick the CSI driver, which makes a Proxmox identity', async () => {
+    permMock.mockReset().mockResolvedValue(new Response(null, { status: 403 }))
+    startProvisionMock.mockClear()
+    const res = await callRoute((await import('./route')).POST, { method: 'POST', body: { ...k3s, bricks: { csi: { storages: ['local-lvm'] } } } })
+    expect(res.status).toBe(403)
+    expect(await readJson(res)).toEqual({ error: 'connection_manage_required' })
+    expect(permMock).toHaveBeenCalledWith('connection.manage', 'connection', k3s.connectionId)
+    expect(startProvisionMock).not.toHaveBeenCalled()
+    // MetalLB alone makes nothing in Proxmox.
+    permMock.mockClear()
+    await callRoute((await import('./route')).POST, { method: 'POST', body: { ...k3s, bricks: { metallb: { range: '10.0.0.200-10.0.0.210' } } } })
+    expect(permMock).not.toHaveBeenCalled()
+    permMock.mockReset().mockResolvedValue(null)
+  })
+
+  it('refuses a MetalLB range on a node address before deploying anything', async () => {
+    const res = await callRoute((await import('./route')).POST, { method: 'POST', body: { ...k3s, bricks: { metallb: { range: '10.0.0.9-10.0.0.12' } } } })
+    expect(res.status).toBe(400)
+    expect(await readJson(res)).toEqual({ error: 'range_conflict', reason: 'reserved', address: '10.0.0.10' })
+    expect(startProvisionMock).not.toHaveBeenCalled()
   })
 })

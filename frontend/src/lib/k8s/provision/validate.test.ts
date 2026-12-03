@@ -34,7 +34,7 @@ function validState(overrides: Partial<WizardState> = {}): WizardState {
     rke2Version: 'v1.35.6+rke2r1',
     kubeadmVersion: '1.34.9',
     cni: 'calico',
-    controlPlaneVip: '',
+    controlPlaneVip: '10.0.0.250',
     podCIDR: '',
     serviceCIDR: '',
     controlPlane: [
@@ -457,5 +457,34 @@ describe('validateProvision: kubeadm', () => {
       controlPlane: nodes(['10.0.0.5', 9001], ['10.0.0.6', 9002]),
     })
     expect(errs.some(e => /control-plane/i.test(e) && /odd/i.test(e))).toBe(true)
+  })
+})
+
+describe('API address and infrastructure bricks (lot 5)', () => {
+  it('asks every distribution for an API address from two servers on, and checks it like kubeadm\'s', () => {
+    for (const distro of ['talos', 'k3s', 'rke2']) {
+      const codes = (o: Partial<WizardState>) => validateIssues(validState({ distro, ...o })).map(e => e.key)
+      expect(codes({ controlPlaneVip: '' }), distro).toContain('vipRequired')
+      expect(codes({ controlPlaneVip: '', controlPlane: [{ ip: '10.0.0.10', vmid: 100 }] }), distro).not.toContain('vipRequired')
+      expect(codes({ controlPlaneVip: '10.0.0.1' }), distro).toContain('vipGateway')
+      expect(codes({ controlPlaneVip: '10.0.0.20' }), distro).toContain('vipNodeIp')
+      expect(codes({ controlPlaneVip: 'nope' }), distro).toContain('vipInvalid')
+    }
+  })
+
+  it('needs a storage for the CSI driver and a usable range for MetalLB', () => {
+    const codes = (bricks: Partial<NonNullable<WizardState['bricks']>>, o: Partial<WizardState> = {}) => validateIssues(validState({ ...o, bricks: { ...defaultWizardState().bricks!, ...bricks } })).map(e => e.key)
+    // No storage picked means the VMs' own; without one, there is nothing to use.
+    expect(codes({ csi: true, csiStorages: [] })).not.toContain('csiStorageRequired')
+    expect(codes({ csi: true, csiStorages: [] }, { vmDatastore: '' })).toContain('csiStorageRequired')
+    expect(codes({ csi: true, csiStorages: ['local-lvm'] })).not.toContain('csiStorageRequired')
+    expect(codes({ metallb: true, metallbRange: '' })).toContain('metallbRangeRequired')
+    expect(codes({ metallb: true, metallbRange: '10.0.0.30-10.0.0.20' })).toContain('metallbRangeInvalid')
+    expect(codes({ metallb: true, metallbRange: '10.0.0.15-10.0.0.25' })).toContain('metallbRangeConflict')
+    expect(codes({ metallb: true, metallbRange: '10.0.0.200-10.0.0.210' })).toEqual([])
+  })
+
+  it('ticks the CSI driver by default, MetalLB off', () => {
+    expect(defaultWizardState().bricks).toEqual({ csi: true, csiStorages: [], csiDefault: '', metallb: false, metallbRange: '' })
   })
 })

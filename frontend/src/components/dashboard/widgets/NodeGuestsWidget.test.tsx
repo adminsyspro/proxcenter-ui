@@ -3,6 +3,7 @@ import { cleanup } from '@testing-library/react'
 import { renderWithProviders, screen, fireEvent, within } from '@/__tests__/setup/renderWithProviders'
 
 import NodeGuestsWidget from './NodeGuestsWidget'
+import type { DashboardData, DashboardGuest, DashboardNode, WidgetSettings } from '../types'
 
 /**
  * #856: a cluster > node > guest tree where every guest shows its name, CPU
@@ -14,16 +15,14 @@ import NodeGuestsWidget from './NodeGuestsWidget'
 // This project does not enable Vitest globals, so RTL's auto-cleanup is off.
 afterEach(cleanup)
 
-type Row = Record<string, unknown>
-
-const node = (over: Row = {}): Row => ({
+const node = (over: Partial<DashboardNode> = {}): DashboardNode => ({
   connId: 'c1', node: 'pve-1', name: 'pve-1', connection: 'cluster-1', connectionId: 'c1',
   status: 'online', cpuPct: 12.5, memPct: 40,
   _cpuCores: 8, _cpuUsage: 0.125, _memUsed: 4, _memMax: 10,
   ...over,
 })
 
-const guest = (over: Row = {}): Row => ({
+const guest = (over: Partial<DashboardGuest> = {}): DashboardGuest => ({
   id: 'c1-pve-1-100', vmid: 100, name: 'web-01', node: 'pve-1', connId: 'c1', connName: 'cluster-1',
   type: 'qemu', status: 'running', cpu: 0.25, mem: 2048, maxmem: 4096, template: false,
   ...over,
@@ -53,7 +52,7 @@ const ALL_KEYS = ['c1', 'c1:pve-1', 'c1:pve-2', 'c1:pve-3']
 const ALL_OPEN = { expanded: ALL_KEYS }
 const CLUSTER_OPEN = { expanded: ['c1'] }
 
-const render = (d: unknown, settings: Row = {}, onUpdateSettings = vi.fn()) => {
+const render = (d: DashboardData, settings: WidgetSettings = {}, onUpdateSettings = vi.fn()) => {
   renderWithProviders(
     <NodeGuestsWidget data={d} loading={false} config={{ settings }} onUpdateSettings={onUpdateSettings} />,
   )

@@ -16,19 +16,23 @@ export const NODE_COLORS: string[] = [
 export function widgetColors(isDark: boolean) {
   return {
     // Text
+    textStrong: isDark ? '#fff' : 'rgba(0,0,0,0.87)',
     textPrimary: isDark ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.55)',
     textSecondary: isDark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.45)',
     textMuted: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.35)',
     textFaint: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.2)',
+    textDim: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.45)',
 
     // Surfaces
     surfaceHover: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
     surfaceActive: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
     surfaceSubtle: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
     surfaceHighlight: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.1)',
+    surfaceEmpty: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)',
 
     // Borders
     border: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)',
+    borderEmpty: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
     borderLight: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
     borderHover: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.12)',
 

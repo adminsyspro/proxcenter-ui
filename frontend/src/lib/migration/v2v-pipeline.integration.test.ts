@@ -72,6 +72,19 @@ vi.mock("@/lib/hyperv/client", () => ({
   },
 }))
 
+// Nutanix source without diskPaths: the pipeline downloads each disk image with curl.
+const nutanixFake = vi.hoisted(() => ({ deleteImage: [] as string[] }))
+vi.mock("@/lib/nutanix/client", () => ({
+  NutanixClient: class {
+    async listDisks() { return [{ uuid: "disk-a", sizeBytes: 1073741824 }] }
+    async createDiskImage() { return { imageUuid: "img-a", taskUuid: "" } }
+    async waitForTask() {}
+    getDiskDownloadUrl(uuid: string) { return `https://prism.example:9440/api/nutanix/v3/images/${uuid}/file` }
+    getAuthHeader() { return "Basic eDp5" }
+    async deleteImage(uuid: string) { nutanixFake.deleteImage.push(uuid) }
+  },
+}))
+
 import { executeSSH } from "@/lib/ssh/exec"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
@@ -82,7 +95,9 @@ import { pveSetVmConfig, destroyPveVm } from "./pve-vm-config"
 import { audit } from "@/lib/audit"
 import { soapLogin, soapLogout, soapGetVmConfig, parseVmConfig } from "@/lib/vmware/soap"
 import { runVcenterNfcExport } from "./nfc-export"
+import { stopProcessGroupCommand } from "./remote-commands"
 import {
+  __setCancelledForTest,
   runV2vMigrationPipeline,
   requestV2vRootChoice,
   V2V_AWAITING_ROOT_CHOICE_STEP,
@@ -140,8 +155,11 @@ virt-v2v: error: inspection could not detect the source guest (or physical machi
 // ── SSH command router ──
 
 interface ScriptedRun {
-  exit: number
+  /** null = virt-v2v never writes its exit marker: still running. */
+  exit: number | null
   log: string
+  /** Arm the cancel of this job the first time the exit marker is read (roadmap#217). */
+  cancelJobId?: string
 }
 
 const PVE_CONN = { id: "conn-target", baseUrl: "https://pve.example:8006", apiToken: "root@pam!t=x", insecureDev: true }
@@ -183,14 +201,23 @@ const NODE_SSH = { host: "203.0.113.10", port: 2202, source: "override" as const
 async function sshRouter(_connId: string, _host: string, command: string) {
   if (command.startsWith("nohup bash -c ")) {
     const tail = " > /dev/null 2>&1 & echo $!"
-    const inner = unescapeSingleQuoted(command.slice("nohup bash -c ".length, command.lastIndexOf(tail)))
+    let inner = unescapeSingleQuoted(command.slice("nohup bash -c ".length, command.lastIndexOf(tail)))
+    // virt-v2v leads a process group of its own (roadmap#217): one more level.
+    const grouped = "exec setsid bash -c "
+    if (inner.startsWith(grouped)) inner = unescapeSingleQuoted(inner.slice(grouped.length))
     v2vLaunches.push(inner)
     currentRun = scriptedRuns.shift() ?? { exit: 0, log: "" }
     return ok("4242") // fake pid
   }
   if (command.startsWith("which ")) return ok("/usr/bin/virt-v2v")
   if (command.startsWith("virt-v2v --help")) return ok("yes") // --block-driver probe
-  if (command.startsWith("cat ") && command.includes("/v2v.exit")) return ok(String(currentRun?.exit ?? 0))
+  if (command.startsWith("cat ") && command.includes("/v2v.exit")) {
+    if (currentRun?.exit === null) {
+      if (currentRun.cancelJobId) __setCancelledForTest(currentRun.cancelJobId, true)
+      return ok("RUNNING")
+    }
+    return ok(String(currentRun?.exit ?? 0))
+  }
   if ((command.startsWith("tail -c 4000 ") || command.startsWith("cat ")) && command.includes("/v2v.log")) {
     return ok(currentRun?.log ?? "")
   }
@@ -908,5 +935,108 @@ describe("runV2vMigrationPipeline Hyper-V disks (#1255)", () => {
     expect(prisma.row.status).toBe("failed")
     expect(String(prisma.row.error)).toContain('Hyper-V VM "TestVM01" has no virtual hard disk attached.')
     expect(v2vLaunches).toHaveLength(0)
+  })
+})
+
+describe("runV2vMigrationPipeline stops the whole virt-v2v process group (roadmap#217)", () => {
+  const sshCommands = () => vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
+  const RUNNING_LOG = "[   1.5] Opening the source\n[ 136.0] Copying disk 1/1\n"
+
+  it("launches virt-v2v as the leader of its own process group", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+
+    await runPipelineToEnd("v2v-it-group", makeConfig())
+
+    const launch = sshCommands().find(c => c.startsWith("nohup bash -c "))!
+    expect(launch).toMatch(/^nohup bash -c 'exec setsid bash -c /)
+    expect(v2vLaunches[0]).toMatch(/^stdbuf -oL virt-v2v /)
+  })
+
+  it("on cancel stops the group before the cleanup, and the job stays cancelled", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: null, log: RUNNING_LOG, cancelJobId: "v2v-it-cancel" }])
+
+    await runPipelineToEnd("v2v-it-cancel", makeConfig())
+
+    const commands = sshCommands()
+    const stop = commands.indexOf(stopProcessGroupCommand("4242"))
+    expect(stop).toBeGreaterThan(-1)
+    // The bash wrapper alone used to be signalled: virt-v2v went on running.
+    expect(commands).not.toContain("kill 4242 2>/dev/null")
+    // virt-v2v is gone before its directory is removed under it.
+    const rmOutput = commands.findIndex(c => /^rm -rf '[^']*\/v2v-v2v-it-cancel'$/.test(c))
+    expect(rmOutput).toBeGreaterThan(stop)
+    expect(prisma.row.status).toBe("cancelled")
+  })
+
+  it("stops the group when virt-v2v stalls", { timeout: 15000 }, async () => {
+    const previous = process.env.V2V_STALL_TIMEOUT_MS
+    process.env.V2V_STALL_TIMEOUT_MS = "30000"
+    try {
+      queueV2vRuns([{ exit: null, log: RUNNING_LOG }])
+
+      await runPipelineToEnd("v2v-it-stall", makeConfig())
+
+      expect(sshCommands()).toContain(stopProcessGroupCommand("4242"))
+      expect(sshCommands().some(c => c.startsWith("kill -9 "))).toBe(false)
+      expect(prisma.row.status).toBe("failed")
+      expect(String(prisma.row.error)).toContain("stalled")
+    } finally {
+      if (previous === undefined) delete process.env.V2V_STALL_TIMEOUT_MS
+      else process.env.V2V_STALL_TIMEOUT_MS = previous
+    }
+  })
+  it("stops the group when virt-v2v runs past the global timeout", { timeout: 15000 }, async () => {
+    const previous = process.env.V2V_GLOBAL_TIMEOUT_MS
+    process.env.V2V_GLOBAL_TIMEOUT_MS = "20000"
+    try {
+      queueV2vRuns([{ exit: null, log: RUNNING_LOG }])
+
+      await runPipelineToEnd("v2v-it-global", makeConfig())
+
+      expect(sshCommands()).toContain(stopProcessGroupCommand("4242"))
+      expect(sshCommands().some(c => c.startsWith("kill -9 "))).toBe(false)
+      expect(prisma.row.status).toBe("failed")
+    } finally {
+      if (previous === undefined) delete process.env.V2V_GLOBAL_TIMEOUT_MS
+      else process.env.V2V_GLOBAL_TIMEOUT_MS = previous
+    }
+  })
+})
+
+describe("runV2vMigrationPipeline Nutanix download stop (roadmap#217)", () => {
+  it("stops the curl download on cancel instead of leaving it writing into the removed directory", { timeout: 15000 }, async () => {
+    const jobId = "v2v-it-ntx-cancel"
+    nutanixFake.deleteImage.length = 0
+    prisma.connection.findUnique.mockResolvedValue({ baseUrl: "https://prism.example:9440", apiTokenEnc: "enc", insecureTLS: true } as any)
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => {
+      // The cancel arrives while the first download is polled.
+      if (String(a[2]).startsWith("test -f ")) __setCancelledForTest(jobId, true)
+      return (sshRouter as any)(...a)
+    }) as any)
+
+    await runPipelineToEnd(jobId, makeConfig({ sourceType: "nutanix", diskPaths: undefined }))
+
+    const commands = vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
+    const launch = commands.find(c => c.startsWith("nohup bash -c ") && c.includes("curl -K"))!
+    expect(launch).toMatch(/^nohup bash -c 'exec setsid bash -c /)
+    const stop = commands.indexOf(stopProcessGroupCommand("4242", 5))
+    expect(stop).toBeGreaterThan(-1)
+    const rmDownloads = commands.findIndex(c => /^rm -rf '[^']*\/nutanix-v2v-it-ntx-cancel'$/.test(c))
+    expect(rmDownloads).toBeGreaterThan(stop)
+    expect(nutanixFake.deleteImage).toEqual(["img-a"])
+    expect(prisma.row.status).toBe("cancelled")
+  })
+
+  it("stops the curl download when it stalls", { timeout: 15000 }, async () => {
+    const jobId = "v2v-it-ntx-stall"
+    nutanixFake.deleteImage.length = 0
+    prisma.connection.findUnique.mockResolvedValue({ baseUrl: "https://prism.example:9440", apiTokenEnc: "enc", insecureTLS: true } as any)
+
+    await runPipelineToEnd(jobId, makeConfig({ sourceType: "nutanix", diskPaths: undefined }))
+
+    const commands = vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
+    expect(commands).toContain(stopProcessGroupCommand("4242", 5))
+    expect(prisma.row.status).toBe("failed")
+    expect(String(prisma.row.error)).toContain("download stalled")
   })
 })

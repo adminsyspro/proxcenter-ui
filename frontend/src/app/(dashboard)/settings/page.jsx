@@ -55,6 +55,8 @@ import { findCountry } from '@/lib/utils/countries'
 import LicenseTab from '@/components/settings/license/LicenseTab'
 import LlmModelLabel from '@/components/settings/LlmModelLabel'
 import SettingsNav from '@/components/settings/SettingsNav'
+import { useSettings } from '@core/hooks/useSettings'
+import { getThemeTokens } from '@configs/globalThemeTokens'
 import SshSudoCell, { sudoMode } from '@/components/settings/SshSudoCell'
 import { useConnectionsManagement } from '@/hooks/useConnectionsManagement'
 import { useAISettings } from '@/hooks/useAISettings'
@@ -2565,6 +2567,10 @@ export default function SettingsPage() {
   const isProviderTenant = currentTenantId === 'default'
 
   const { setPageInfo } = usePageTitle()
+  const { settings: uiSettings } = useSettings()
+
+  // Themes with a panel gap show the menu and the content as two panels
+  const panelGap = getThemeTokens(uiSettings.globalTheme)?.panelGap || 0
 
   // Mode onboarding : l'utilisateur doit configurer une connexion
   const isOnboarding = searchParams.get('onboarding') === 'true'
@@ -2658,6 +2664,18 @@ export default function SettingsPage() {
     router.replace(`/settings?${params.toString()}`, { scroll: false })
   }
 
+  const panelsHeight = isOnboarding ? 'calc(100vh - 220px)' : 'calc(100vh - 145px)'
+
+  const tabContent = tabs.map((tab, idx) => {
+    if (mainTab !== idx) return null
+    const TabComponent = tab.component
+    return (
+      <Box key={tabNames[idx]}>
+        <TabComponent />
+      </Box>
+    )
+  })
+
   return (
     <Box sx={{ p: 0 }}>
       {/* Onboarding Banner */}
@@ -2680,24 +2698,27 @@ export default function SettingsPage() {
         </Alert>
       )}
 
-      <Card variant='outlined' sx={{ height: isOnboarding ? 'calc(100vh - 220px)' : 'calc(100vh - 145px)' }}>
-        <CardContent sx={{ height: '100%', display: 'flex', flexDirection: { xs: 'column', md: 'row' }, p: 0, '&:last-child': { pb: 0 } }}>
-          <SettingsNav tabs={tabs} value={mainTab} onChange={handleTabChange} />
+      {panelGap > 0 ? (
+        <Box sx={{ height: panelsHeight, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: `${panelGap}px` }}>
+          <Card variant='outlined' sx={{ flexShrink: 0, display: 'flex', overflow: 'hidden' }}>
+            <SettingsNav tabs={tabs} value={mainTab} onChange={handleTabChange} bordered={false} />
+          </Card>
+          <Card variant='outlined' sx={{ flex: 1, minWidth: 0, overflow: 'auto', p: 3 }}>
+            {tabContent}
+          </Card>
+        </Box>
+      ) : (
+        <Card variant='outlined' sx={{ height: panelsHeight }}>
+          <CardContent sx={{ height: '100%', display: 'flex', flexDirection: { xs: 'column', md: 'row' }, p: 0, '&:last-child': { pb: 0 } }}>
+            <SettingsNav tabs={tabs} value={mainTab} onChange={handleTabChange} />
 
-          {/* Tab Content */}
-          <Box sx={{ flex: 1, minWidth: 0, overflow: 'auto', p: 3 }}>
-            {tabs.map((tab, idx) => {
-              if (mainTab !== idx) return null
-              const TabComponent = tab.component
-              return (
-                <Box key={tabNames[idx]}>
-                  <TabComponent />
-                </Box>
-              )
-            })}
-          </Box>
-        </CardContent>
-      </Card>
+            {/* Tab Content */}
+            <Box sx={{ flex: 1, minWidth: 0, overflow: 'auto', p: 3 }}>
+              {tabContent}
+            </Box>
+          </CardContent>
+        </Card>
+      )}
     </Box>
   )
 }

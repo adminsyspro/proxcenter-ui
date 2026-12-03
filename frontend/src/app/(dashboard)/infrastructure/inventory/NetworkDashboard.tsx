@@ -133,7 +133,6 @@ function NetworkKpi({
   /** Optional sub-line shown under the count (e.g. "of 5"). */
   hint?: string
 }) {
-  const theme = useTheme()
   const hasRatio = typeof total === 'number' && total > 0
   const pct = hasRatio ? Math.min(100, Math.round((count / (total as number)) * 100)) : 0
   const size = 92
@@ -155,7 +154,7 @@ function NetworkKpi({
       <CardContent sx={{ py: 1.75, px: 2, '&:last-child': { pb: 1.75 } }}>
         <Stack direction="row" alignItems="center" spacing={1.5}>
           <Box sx={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
-            <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
+            <svg aria-hidden="true" width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
               <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={alpha(accent, 0.15)} strokeWidth={strokeWidth} />
               <circle
                 cx={size / 2} cy={size / 2} r={r} fill="none"
@@ -274,11 +273,10 @@ export default function NetworkDashboard({ connectionIds, connectionNames, hosts
   )
   const nodeStatus = useCallback<NodeStatusOf>((connId, node) => nodeStatusByKey.get(`${connId}:${node}`), [nodeStatusByKey])
   const openGuest = useCallback((guest: AttachedGuest) => onSelect?.({ type: 'vm', id: guest.key }), [onSelect])
-  const { currentTenant, isFullClusterView } = useTenant()
+  const { isFullClusterView } = useTenant()
   // Provider tenant (and MSP) keeps the legacy bridge-centric dashboard;
   // non-provider vDC tenants get the VNet/IPAM-focused KPIs and skip the
   // bridges table entirely. Detection key matches useRBACScopeProfile.
-  const isProviderTenant = currentTenant?.id === 'default' || !currentTenant
   const [loading, setLoading] = useState(false)
   const [networkData, setNetworkData] = useState<VmNetData[]>([])
   const [hostBridges, setHostBridges] = useState<HostBridgeItem[]>([])

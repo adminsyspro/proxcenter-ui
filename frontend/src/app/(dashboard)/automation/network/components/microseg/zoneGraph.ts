@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 
 import { MarkerType, type Edge, type Node } from '@xyflow/react'
 
+import { isZoneFlow, splitGroupFlows } from '@/lib/microseg/flowSide'
 import type { GuestRefLite, MicrosegException, MicrosegFlow, MicrosegSuggestion, MicrosegZone, ZoneState } from '@/lib/microseg/types'
 import type { VolumeFigure, VolumeRule } from '@/lib/microseg/volume'
 import { serviceLabelIn, serviceName, sharedServiceNames } from '@/lib/network/serviceNames'
@@ -13,6 +14,7 @@ import type { Point } from './edgeGeometry'
 import { guestId, guestKey } from './zoneModel'
 import { GLYPH_Y, GUEST_H, GUEST_R, GUEST_W, byText, circleRadius, foldColumns, layerZones, memberSlots, orderLayers, slotPositions } from './zoneLayout'
 import type { NamedNetwork } from '@/lib/microseg/namedNetworks'
+import { beforeFirst, withoutPrefixLength } from '@/utils/string'
 
 /** Size of the External and Outside boxes. */
 export const NODE_W = 200
@@ -221,23 +223,36 @@ export type MapInput = {
    * node view groups the nodes per cluster, in this order. Absent on a policy of one cluster.
    */
   clusters?: readonly MapCluster[] | null
+  /** Flows with a group at one end already taken out of `flows` (by the map filter): the graph adds its own to them. */
+  hiddenGroupFlows?: number
+}
+
+/**
+ * The flows the zone views draw, and how many flows with a group at one end are left out (those no view draws and those
+ * a filter already took out): a group is no zone and no address, so such a flow has no circle to start from.
+ */
+export function zoneFlowsOf(input: Pick<MapInput, 'flows' | 'hiddenGroupFlows'>): { flows: MicrosegFlow[]; hiddenGroupFlows: number } {
+  const split = splitGroupFlows(input.flows)
+  return { flows: split.flows, hiddenGroupFlows: split.hiddenGroupFlows + (input.hiddenGroupFlows ?? 0) }
 }
 
 /** The map draws a shared policy (see MapInput.clusters). */
 export const isSharedMap = (input: Pick<MapInput, 'clusters'>) => !!input.clusters
 
-export type ZoneGraph = { nodes: Node[]; edges: Edge[] }
+/** `hiddenGroupFlows`: the flows with a group at one end this view does not draw (the legend says how many). */
+export type ZoneGraph = { nodes: Node[]; edges: Edge[]; hiddenGroupFlows?: number }
 
 const KIND_RANK: Record<MapEdgeKind, number> = { allowed: 0, exception: 1, outside: 2, unprotected: 3, blocked: 4 }
 
 /** The 8 groups of an IPv6 address, or null when it is not one. An IPv4 tail ("::ffff:10.0.0.5") counts for two. */
 function ipv6Groups(text: string): number[] | null {
-  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text)
+  const tailAt = text.lastIndexOf(':') + 1
+  const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text.slice(tailAt))
   let hexText = text
   if (v4) {
     const b = v4.slice(1).map(Number)
     if (b.some(n => n > 255)) return null
-    hexText = `${text.slice(0, v4.index)}${(b[0] * 256 + b[1]).toString(16)}:${(b[2] * 256 + b[3]).toString(16)}`
+    hexText = `${text.slice(0, tailAt)}${(b[0] * 256 + b[1]).toString(16)}:${(b[2] * 256 + b[3]).toString(16)}`
   }
   const hexGroup = (g: string) => (/^[0-9a-f]{1,4}$/.test(g) ? Number.parseInt(g, 16) : Number.NaN)
   const parse = (part: string) => (part === '' ? [] : part.split(':').map(hexGroup))
@@ -272,7 +287,7 @@ function ipv6Text(groups: number[]): string {
  * ("::ffff:10.0.0.5") is its IPv4 address. Anything else is only trimmed and lowercased.
  */
 export function bareIp(ip: string): string {
-  const text = ip.trim().replace(/\/\d+$/, '').replace(/%.*$/, '').toLowerCase()
+  const text = beforeFirst(withoutPrefixLength(ip.trim()), '%').toLowerCase()
   if (!text.includes(':')) return text
   const groups = ipv6Groups(text)
   if (!groups) return text
@@ -402,6 +417,7 @@ function allowedEnd(cidr: string, zoneId: string, box: string, known: ReadonlyMa
 export function addAllowedPairs(pairs: Map<string, Pair>, flows: MicrosegFlow[], known: ReadonlyMap<string, MicrosegZone>, address?: (cidr: string) => string | undefined) {
   for (const f of flows) {
     if (f.src_cidr && f.dst_cidr) continue
+    if (!isZoneFlow(f)) continue
     const source = (f.src_cidr && address?.(f.src_cidr)) || allowedEnd(f.src_cidr, f.src_zone_id, EXTERNAL_ID, known)
     const target = (f.dst_cidr && address?.(f.dst_cidr)) || allowedEnd(f.dst_cidr, f.dst_zone_id, OUTSIDE_ID, known)
     if (!source || !target) continue
@@ -715,7 +731,9 @@ function toEdge(p: Pair, place: PlacedEdge, endShapes: Map<string, EdgeEnds>, un
  * to guest, resolved from their addresses (the circle when the address is no drawn guest's). Circles on a grid:
  * longest-path layer as the column, barycenter order as the row. Pure and deterministic.
  */
-export function buildZoneGraph({ zones, flows, suggestions, members = null, unzoned = null, unapplied = null, exceptions = null, clusters = null, gauges = false }: MapInput): ZoneGraph {
+export function buildZoneGraph(input: MapInput): ZoneGraph {
+  const { zones, suggestions, members = null, unzoned = null, unapplied = null, exceptions = null, clusters = null, gauges = false } = input
+  const { flows, hiddenGroupFlows } = zoneFlowsOf(input)
   const { sorted, known, columns } = zoneColumns(zones, flows)
   const { groups, books } = buildGroups(sorted, members, unzoned)
 
@@ -729,7 +747,7 @@ export function buildZoneGraph({ zones, flows, suggestions, members = null, unzo
   // Grid: longest-path layer as the column, barycenter order as the row; the columns of a map too tall to read are folded.
   const grid = foldColumns(buildGrid(columns, groups, ordered.some(p => p.source === EXTERNAL_ID), ordered.some(p => p.target === OUTSIDE_ID)), COL_GAP, ROW_GAP)
   const { nodes, obstacles, endShapes } = buildNodes(grid, cellCenters(grid), groups, outsideEgressOf(flows, known))
-  return { nodes, edges: placePairs(ordered, endShapes, obstacles, unapplied, gauges) }
+  return { nodes, edges: placePairs(ordered, endShapes, obstacles, unapplied, gauges), hiddenGroupFlows }
 }
 
 /**

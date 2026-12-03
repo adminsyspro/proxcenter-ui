@@ -16,7 +16,7 @@ export function decodeConsentText(stored: unknown): string {
   const compact = stored.trim()
   if (compact.length % 4 !== 0 || !BASE64.test(compact)) return stored
   try {
-    const bytes = Uint8Array.from(atob(compact), c => c.charCodeAt(0))
+    const bytes = Uint8Array.from(atob(compact), c => c.codePointAt(0) ?? 0)
 
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
@@ -28,7 +28,7 @@ export function decodeConsentText(stored: unknown): string {
 export function encodeConsentText(text: string): string {
   if (!text) return ''
   let binary = ''
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte)
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCodePoint(byte)
 
   return btoa(binary)
 }

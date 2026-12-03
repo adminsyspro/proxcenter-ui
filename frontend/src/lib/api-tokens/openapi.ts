@@ -141,9 +141,11 @@ function operation(entry: AllowlistEntry, refusedMethod: HttpMethod, schemas: Sc
   return op
 }
 
+const DEFAULT_SCHEMAS: SchemaSets = { request: REQUEST_SCHEMAS, response: RESPONSE_SCHEMAS }
+
 export function buildOpenApiDocument(
   entries: AllowlistEntry[] = PUBLIC_API_ALLOWLIST,
-  schemas: SchemaSets = { request: REQUEST_SCHEMAS, response: RESPONSE_SCHEMAS },
+  schemas: SchemaSets = DEFAULT_SCHEMAS,
 ): Record<string, unknown> {
   const declared = new Map<string, Set<HttpMethod>>()
   for (const entry of entries) {

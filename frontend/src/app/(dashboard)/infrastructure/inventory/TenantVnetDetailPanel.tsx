@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import {
   Box, Card, CardContent, Chip, CircularProgress, IconButton, InputAdornment, LinearProgress, Stack,
@@ -301,7 +301,6 @@ export default function TenantVnetDetailPanel({ selectionId }: Props) {
                           // The IPAM route enriches each allocation from
                           // /cluster/resources; null when that read failed.
                           const vm = a.vm
-                          const orphaned = a.vmid != null && !vm
                           return (
                             <TableRow key={a.id} sx={{ '&:last-child td': { border: 0 } }}>
                               <TableCell sx={{ fontSize: 12, py: 0.75 }}>

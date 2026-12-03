@@ -229,8 +229,8 @@ export function cefHeaderEscape(value: string): string {
 export function cefExtensionEscape(value: string): string {
   return value
     .replace(/\\/g, '\\\\')
-    .replace(/=/g, '\\=')
-    .replace(/\r?\n/g, '\\n')
+    .replace(/=/g, String.raw`\=`)
+    .replace(/\r?\n/g, String.raw`\n`)
     .replace(/[\x00-\x09\x0b-\x1f\x7f]/g, ' ')
 }
 

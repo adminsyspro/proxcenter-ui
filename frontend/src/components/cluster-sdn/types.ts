@@ -1,6 +1,10 @@
 // TypeScript mirrors of Proxmox VE SDN response shapes.
 // Fields kept in PVE-native naming to stay aligned with upstream docs.
 
+import type { SdnNodeStatus } from '@/lib/sdn/nodeStatus'
+
+export type { SdnNodeStatus }
+
 export interface SdnVersion {
   release: string
   repoid?: string
@@ -10,11 +14,21 @@ export interface SdnVersion {
 export interface SdnStatusResponse {
   version: SdnVersion
   pveMajor: number
+  /** Config staged but not applied, or a node running an outdated one. */
   pending: boolean
+  /** Zones or VNets staged in the cluster configuration. */
+  configPending?: boolean
+  nodes?: SdnNodeStatus[]
   ipamBackends: string[]
 }
 
 export type SdnZoneType = 'simple' | 'vlan' | 'qinq' | 'vxlan' | 'evpn'
+
+/** Who manages a zone or VNet when ProxCenter does it from another screen (lib/sdn/managed). */
+export interface SdnManagedBy {
+  kind: 'vdc' | 'vlanPool' | 'evpn' | 'sharedUplink'
+  name: string
+}
 
 export interface SdnZone {
   zone: string
@@ -24,6 +38,7 @@ export interface SdnZone {
   ipam?: string
   pending?: string | Record<string, unknown>
   state?: 'new' | 'changed' | 'deleted'
+  managedBy?: SdnManagedBy
   [extra: string]: unknown
 }
 
@@ -35,6 +50,7 @@ export interface SdnVNet {
   vlanaware?: number | boolean
   state?: 'new' | 'changed' | 'deleted'
   pending?: string | Record<string, unknown>
+  managedBy?: SdnManagedBy
   [extra: string]: unknown
 }
 

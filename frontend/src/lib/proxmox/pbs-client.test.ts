@@ -8,7 +8,7 @@ vi.mock("undici", async (importOriginal) => {
 })
 
 const { Agent } = await import("undici")
-const { pbsFetch, getPbsAgent, PBS_DEFAULT_TIMEOUT_MS, PBS_SLOW_READ_TIMEOUT_MS } = await import("./pbs-client")
+const { pbsFetch, pbsErrorText, getPbsAgent, PBS_DEFAULT_TIMEOUT_MS, PBS_SLOW_READ_TIMEOUT_MS } = await import("./pbs-client")
 
 // undici keeps the constructor options behind a private symbol; that is the
 // only way to read `allowH2` back from an Agent instance.
@@ -138,5 +138,23 @@ describe("pbsFetch budgets", () => {
     await expect(
       pbsFetch(conn, "/admin/datastore", { signal: AbortSignal.timeout(60_000) }, { timeoutMs: 20 })
     ).rejects.toThrow("PBS timeout after 20ms")
+  })
+})
+
+describe("pbsErrorText", () => {
+  it("keeps the plain-text refusal of PBS, without status and path", () => {
+    expect(pbsErrorText(new Error('PBS 400 /admin/datastore/ds/snapshots?backup-type=vm&ns=a%2Fb: failed to delete snapshot - "cannot remove protected snapshot"')))
+      .toBe('failed to delete snapshot - "cannot remove protected snapshot"')
+  })
+
+  it("reads the message of a JSON body", () => {
+    expect(pbsErrorText(new Error('PBS 403 /admin/datastore/ds/snapshots: {"data":null,"message":"permission check failed\\n"}')))
+      .toBe("permission check failed")
+  })
+
+  it("keeps a JSON body without message, and any other error as is", () => {
+    expect(pbsErrorText(new Error('PBS 500 /x: {"data":null}'))).toBe('{"data":null}')
+    expect(pbsErrorText(new Error("PBS timeout after 8000ms /x"))).toBe("PBS timeout after 8000ms /x")
+    expect(pbsErrorText("boom")).toBe("boom")
   })
 })

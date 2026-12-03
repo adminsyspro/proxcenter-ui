@@ -195,6 +195,7 @@ export default function ZoneSankey({ model, filters, selectedCell, selectedZone,
         {/* A named figure, not an image: its ribbons and zones are buttons that assistive technology must reach. */}
         <Box component='figure' aria-label={t('sankey.label')} sx={{ m: 0 }}>
           <svg
+            aria-label={t('sankey.label')}
             viewBox={`0 0 ${layout.width} ${height}`}
             width={layout.fill ? layout.width : '100%'}
             height={layout.fill ? height : undefined}

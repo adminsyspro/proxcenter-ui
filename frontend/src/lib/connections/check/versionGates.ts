@@ -40,12 +40,12 @@ export interface ParsedPveVersion {
 /** `9.2.11` or `pve-manager/9.2.11/abcdef` to `{ major: 9, minor: 2 }`. */
 export function parsePveVersion(raw: unknown): ParsedPveVersion | null {
   if (typeof raw !== 'string') return null
-  const match = /(\d+)\.(\d+)/.exec(raw)
+  const match = /(?<!\d)(\d+)\.(\d+)/.exec(raw)
   if (!match) return null
   return { major: Number(match[1]), minor: Number(match[2]) }
 }
 
-export function isAtLeast(version: ParsedPveVersion, min: [number, number]): boolean {
+export function isAtLeast(version: ParsedPveVersion, min: readonly [number, number]): boolean {
   if (version.major !== min[0]) return version.major > min[0]
   return version.minor >= min[1]
 }

@@ -31,7 +31,7 @@ export function resolveSudo(cmd: string, useSudo: boolean): string {
   return cmd.split(MARK).join(useSudo ? 'sudo -n ' : '')
 }
 
-export const SUDO_PROFILES = ['node-ops', 'site-recovery', 'migrations', 'pbs-ops', 'log-forwarder'] as const
+export const SUDO_PROFILES = ['node-ops', 'site-recovery', 'migrations', 'pbs-ops', 'log-forwarder', 'ceph-provisioning'] as const
 export type SudoProfile = (typeof SUDO_PROFILES)[number]
 
 /** The profile of a Proxmox Backup Server account, the only one it is checked against. */
@@ -45,8 +45,19 @@ export const PBS_SUDO_PROFILE: SudoProfile = 'pbs-ops'
  */
 export const LOG_FORWARDER_SUDO_PROFILE: SudoProfile = 'log-forwarder'
 
+/**
+ * The profile that installs the Ceph packages and creates or destroys OSDs
+ * (ui#1450): PVE refuses OSD creation and destruction to an API token, and has
+ * no API to install the packages, so `pveceph` runs over SSH. Granted on
+ * purpose like the log forwarder: Test SSH does not ask for it, each dialog
+ * checks the exact command on the node before it runs anything.
+ */
+export const CEPH_PROVISIONING_SUDO_PROFILE: SudoProfile = 'ceph-provisioning'
+
 /** The profiles the nodes of a Proxmox VE cluster are checked against by Test SSH. */
-export const PVE_SUDO_PROFILES: SudoProfile[] = SUDO_PROFILES.filter(p => p !== PBS_SUDO_PROFILE && p !== LOG_FORWARDER_SUDO_PROFILE)
+export const PVE_SUDO_PROFILES: SudoProfile[] = SUDO_PROFILES.filter(
+  p => p !== PBS_SUDO_PROFILE && p !== LOG_FORWARDER_SUDO_PROFILE && p !== CEPH_PROVISIONING_SUDO_PROFILE,
+)
 
 /** The profiles a connection of this type is checked against by Test SSH. */
 export function sudoProfilesFor(connectionType: string | undefined): SudoProfile[] {
@@ -60,6 +71,7 @@ export const SUDO_PROFILE_I18N: Record<SudoProfile, string> = {
   migrations: 'migrations',
   'pbs-ops': 'pbsOps',
   'log-forwarder': 'logForwarder',
+  'ceph-provisioning': 'cephProvisioning',
 }
 
 /**
@@ -98,6 +110,13 @@ export interface SudoRule {
 const NODE = '[A-Za-z0-9][A-Za-z0-9.-]*'
 const VMID = '[0-9]+'
 const CONF = `/etc/pve/nodes/${NODE}/(qemu-server|lxc)/${VMID}\\.conf`
+
+// A block device of the node, as /nodes/{n}/disks/list names it: no dot, so no `..`.
+const BLOCK_DEV = '/dev/[A-Za-z0-9][A-Za-z0-9/_-]*'
+const GIB_SIZE = '[1-9][0-9]*'
+
+/** The arguments `pveceph osd create` may take, in the order osdCreateArgv (lib/ceph/pvecephCommands) writes them. */
+export const PVECEPH_OSD_CREATE_ARGS = `^osd create ${BLOCK_DEV}( --db_dev ${BLOCK_DEV}( --db_dev_size ${GIB_SIZE})?)?( --wal_dev ${BLOCK_DEV}( --wal_dev_size ${GIB_SIZE})?)?( --encrypted 1)?( --crush-device-class [a-z0-9_-]+)?$`
 
 const APT_DIST_UPGRADE_ARGS = '-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade'
 
@@ -155,15 +174,18 @@ export const FRONTEND_SUDO_RULES: SudoRule[] = [
   { id: 'ui-node-reboot', profile: 'node-ops', path: '/usr/sbin/reboot', args: '', usedBy: 'Infrastructure > Node > Reboot, Upgrade with reboot' , example: '' },
   { id: 'ui-node-apt-update', profile: 'node-ops', path: '/usr/bin/apt-get', args: '^update$', usedBy: 'Infrastructure > Node > Upgrade' , example: 'update' },
   { id: 'ui-node-apt-upgrade', profile: 'node-ops', path: '/usr/bin/env', args: `^DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get ${APT_DIST_UPGRADE_ARGS}$`, usedBy: 'Infrastructure > Node > Upgrade' , example: `DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get ${APT_DIST_UPGRADE_ARGS}` },
-  { id: 'ui-node-upgrade-files', profile: 'node-ops', path: '/usr/bin/tee', args: '^(-a )?/var/log/proxcenter-upgrade\\.(status|log)$', usedBy: 'Infrastructure > Node > Upgrade (status and log files)' , example: '-a /var/log/proxcenter-upgrade.log' },
-  { id: 'ui-node-upgrade-log-reset', profile: 'node-ops', path: '/usr/bin/rm', args: '^-f /var/log/proxcenter-upgrade\\.log$', usedBy: 'Infrastructure > Node > Upgrade (status and log files)' , example: '-f /var/log/proxcenter-upgrade.log' },
+  { id: 'ui-node-upgrade-files', profile: 'node-ops', path: '/usr/bin/tee', args: String.raw`^(-a )?/var/log/proxcenter-upgrade\.(status|log)$`, usedBy: 'Infrastructure > Node > Upgrade (status and log files)' , example: '-a /var/log/proxcenter-upgrade.log' },
+  { id: 'ui-node-upgrade-log-reset', profile: 'node-ops', path: '/usr/bin/rm', args: String.raw`^-f /var/log/proxcenter-upgrade\.log$`, usedBy: 'Infrastructure > Node > Upgrade (status and log files)' , example: '-f /var/log/proxcenter-upgrade.log' },
   { id: 'ui-sflow-guest-macs', profile: 'node-ops', path: '/usr/bin/grep', args: `^-H \\^net( (${CONF}|/etc/pve/nodes/\\*/(qemu-server|lxc)/\\*\\.conf))+$`, usedBy: 'Network Flows > Agents > Guest MAC map' , example: '-H ^net /etc/pve/nodes/probe/qemu-server/100.conf' },
   { id: 'ui-sflow-read', profile: 'node-ops', path: '/usr/bin/ovs-vsctl', args: '^(list-br|--version|list sflow)$', usedBy: 'Network Flows > Agents, drift probe' , example: 'list-br' },
   { id: 'ui-sflow-configure', profile: 'node-ops', path: '/usr/bin/ovs-vsctl', args: sflowConfigureArgs(SFLOW_ANY_TARGET), usedBy: 'Network Flows > Configure sFlow' , example: sflowConfigureExample(SFLOW_EXAMPLE_TARGET), sensitive: true, why: 'No sFlow collector is saved in Network Flows yet, so the rule admits any address: the first 128 bytes of the sampled guest packets could leave the cluster. Configure sFlow once, then regenerate this file to pin the collector.' },
   { id: 'ui-cis-sshd', profile: 'node-ops', path: '/usr/sbin/sshd', args: '^-T$', usedBy: 'Compliance > CIS hardening (effective sshd configuration)' , example: '-T' },
   { id: 'ui-cis-apparmor', profile: 'node-ops', path: '/usr/sbin/aa-status', args: '^--json$', usedBy: 'Compliance > CIS hardening (AppArmor)' , example: '--json' },
   { id: 'ui-cis-fail2ban', profile: 'node-ops', path: '/usr/bin/fail2ban-client', args: '^status$', usedBy: 'Compliance > CIS hardening (fail2ban)' , example: 'status' },
-  { id: 'ui-cis-find', profile: 'node-ops', path: '/usr/bin/find', args: '^/ -xdev -type f (\\( -perm -4000 -o -perm -2000 \\)|-perm -0002 ! -path /proc/\\* ! -path /sys/\\* ! -path /tmp/\\* ! -path /var/tmp/\\*) -print$', usedBy: 'Compliance > CIS hardening (SUID and world-writable files)' , example: '/ -xdev -type f ( -perm -4000 -o -perm -2000 ) -print' },
+  { id: 'ui-ceph-install', profile: 'ceph-provisioning', path: '/usr/bin/pveceph', args: '^install --version (squid|tentacle) --repository (enterprise|no-subscription|manual)$', usedBy: 'Ceph > Deploy Ceph (package install)', example: 'install --version tentacle --repository no-subscription', sensitive: true, why: 'Installs the Ceph packages from a Proxmox repository and writes its apt source: a stolen key could install them on a node that should not run Ceph.' },
+  { id: 'ui-ceph-osd-create', profile: 'ceph-provisioning', path: '/usr/bin/pveceph', args: PVECEPH_OSD_CREATE_ARGS, usedBy: 'Ceph > OSD > Create OSD', example: 'osd create /dev/sdb', sensitive: true, why: 'Creating an OSD wipes the disk it is given: a stolen key could erase any unused disk of the node.' },
+  { id: 'ui-ceph-osd-destroy', profile: 'ceph-provisioning', path: '/usr/bin/pveceph', args: '^osd destroy [0-9]+( --cleanup 1)?$', usedBy: 'Ceph > OSD > Destroy OSD', example: 'osd destroy 3 --cleanup 1', sensitive: true, why: 'Destroying an OSD removes it and its data from the cluster: a stolen key could take OSDs away, down to data loss once fewer copies remain than min_size.' },
+  { id: 'ui-cis-find', profile: 'node-ops', path: '/usr/bin/find', args: String.raw`^/ -xdev -type f (\( -perm -4000 -o -perm -2000 \)|-perm -0002 ! -path /proc/\* ! -path /sys/\* ! -path /tmp/\* ! -path /var/tmp/\*) -print$`, usedBy: 'Compliance > CIS hardening (SUID and world-writable files)' , example: '/ -xdev -type f ( -perm -4000 -o -perm -2000 ) -print' },
 ]
 
 // -------- sudoers check (Test SSH) --------
@@ -179,7 +201,7 @@ const ENV_KEEP_ID = 'pxc-env-keep'
 const MIGRATIONS_PROBE = ['/bin/sh', '-c', 'true']
 
 function shellWord(word: string): string {
-  return `'${word.replaceAll("'", `'\\''`)}'`
+  return `'${word.replaceAll("'", String.raw`'\''`)}'`
 }
 
 /**
@@ -227,7 +249,7 @@ export interface SudoCheck {
 }
 
 function versionTooOld(version: string): boolean {
-  const m = /(\d+)\.(\d+)\.(\d+)/.exec(version)
+  const m = /(?<!\d)(\d+)\.(\d+)\.(\d+)/.exec(version)
 
   if (!m) return false
   const v = [Number(m[1]), Number(m[2]), Number(m[3])]
@@ -301,7 +323,9 @@ function tokenize(s: string): Token[] {
     quoted = false
   }
 
-  for (let i = 0; i < s.length; i++) {
+  let i = 0
+
+  while (i < s.length) {
     const c = s[i]
 
     if (c === "'") {
@@ -314,9 +338,10 @@ function tokenize(s: string): Token[] {
       i = end
     } else if (c === '"') {
       i++
-      for (; i < s.length && s[i] !== '"'; i++) {
+      while (i < s.length && s[i] !== '"') {
         if (s[i] === '\\' && i + 1 < s.length && '"\\$`'.includes(s[i + 1])) i++
         cur += s[i]
+        i++
       }
       inWord = true
       quoted = true
@@ -356,6 +381,7 @@ function tokenize(s: string): Token[] {
       cur += c
       inWord = true
     }
+    i++
   }
 
   flush()
@@ -368,22 +394,26 @@ export function sudoSegments(cmd: string): string[][] {
   const out: string[][] = []
   const tokens = tokenize(cmd)
 
-  for (let i = 0; i < tokens.length; i++) {
+  let i = 0
+
+  while (i < tokens.length) {
     const t = tokens[i]
 
+    i++
     if (t.op) continue
     if (t.quoted && t.text.includes('sudo -n ')) {
       out.push(...sudoSegments(t.text))
       continue
     }
-    if (t.text !== 'sudo' || tokens[i + 1]?.op !== false || tokens[i + 1]?.text !== '-n') continue
+    // i is already past `sudo`: tokens[i] is its first argument.
+    if (t.text !== 'sudo' || tokens[i]?.op !== false || tokens[i]?.text !== '-n') continue
 
     const argv: string[] = []
-    let j = i + 2
+    let j = i + 1
 
     for (; j < tokens.length && !tokens[j].op; j++) argv.push(tokens[j].text)
     out.push(argv)
-    i = j - 1
+    i = j
   }
 
   return out

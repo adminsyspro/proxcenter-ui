@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { FirewallCoverage } from '@/hooks/useZeroTrust'
-import type { MicrosegFlow, MicrosegSuggestion, MicrosegZone } from '@/lib/microseg/types'
+import type { GuestMembership, MicrosegFlow, MicrosegSuggestion, MicrosegZone } from '@/lib/microseg/types'
 
 import {
   MAX_CHORDS, MAX_SLICES, arcPath, chordPath, polar, postureDistribution, postureGuests, postureTraffic, observedTokens, topServices,
@@ -50,6 +50,30 @@ describe('postureGuests', () => {
     expect(joined.find(g => g.key === 'qemu/101')).toEqual({ key: 'qemu/101', node: 'pve1', tags: ['zone-web'], vlans: [10], ips: ['10.0.0.1/24'] })
     expect(postureGuests(ROWS, null).every(g => g.ips.length === 0)).toBe(true)
     expect(postureGuests(undefined, [guest(9, 'pve3', [], ['10.9.9.9'])])).toEqual([{ key: 'qemu/9', node: 'pve3', tags: [], vlans: [], ips: ['10.9.9.9'] }])
+  })
+})
+
+describe('postureTraffic: membership from the orchestrator', () => {
+  const entry = (vmid: number, zoneId: string, state: 'placed' | 'excluded' = 'placed'): [string, GuestMembership] => [`c1/qemu/${vmid}`, {
+    node: 'pve1', type: 'qemu', vmid, name: `vm${vmid}`, zone_id: state === 'placed' ? zoneId : '', origin: 'r1', selections: [], state,
+  }]
+  const guests = postureGuests(ROWS, GUESTS, 'c1')
+  const count = (membership: Parameters<typeof postureTraffic>[0]['membership'], key: string) => postureTraffic(input({ guests, membership })).slices.find(s => s.key === key)?.members
+
+  it('counts a guest with no tag that a rule placed in its zone', () => {
+    const membership = { byGuest: new Map([entry(101, 'zweb'), entry(104, 'zweb')]), computed: true }
+    expect(count(undefined, 'zone:zweb')).toBe(1)
+    expect(count(membership, 'zone:zweb')).toBe(2)
+    expect(count(membership, 'unzoned')).toBe(2)
+  })
+
+  it('does not count a tagged guest the orchestrator excluded', () => {
+    const membership = { byGuest: new Map([entry(101, 'zweb', 'excluded')]), computed: true }
+    expect(count(membership, 'zone:zweb')).toBe(0)
+  })
+
+  it('reads the tags of a membership that is not computed', () => {
+    expect(count({ byGuest: new Map(), computed: false }, 'zone:zweb')).toBe(1)
   })
 })
 

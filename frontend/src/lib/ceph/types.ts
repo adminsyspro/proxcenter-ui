@@ -2,12 +2,12 @@ export type { CephLive } from './live'
 
 export interface CephHealthIssue {
   name: string
-  severity: 'HEALTH_ERR' | 'HEALTH_WARN' | string
+  severity: 'HEALTH_ERR' | 'HEALTH_WARN' | (string & {})
   summary: string
   detail: { message: string }[]
 }
 
-export type CockpitTab = 'overview' | 'osd' | 'pools' | 'crush' | 'services' | 'perf'
+export type CockpitTab = 'overview' | 'osd' | 'pools' | 'crush' | 'services' | 'perf' | 'logs'
 
 export type CockpitItem =
   | { kind: 'osd'; id: number }

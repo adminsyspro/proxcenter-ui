@@ -11,6 +11,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { APP_VERSION, GIT_SHA } from '@/config/version'
 import { isOrchestratorConfigured } from '@/lib/auth/communitySuperAdmin'
 import { orchestratorFetch } from '@/lib/orchestrator/client'
+import { isOfflineMode } from '@/lib/offline'
 
 import { readDatabase } from './database'
 import { haOverall, isClusterConverted, toHaInfo, type HaClusterAnswer, type HaConfigAnswer } from './ha'
@@ -222,6 +223,7 @@ export async function buildPlatformStatus(): Promise<PlatformStatus> {
     disks,
     database,
     orchestrator,
-    ha
+    ha,
+    offline: isOfflineMode()
   }
 }

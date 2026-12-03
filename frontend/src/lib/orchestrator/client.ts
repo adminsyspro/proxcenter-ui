@@ -288,7 +288,7 @@ export interface DRSMigration {
 export interface AffinityRule {
   id: string
   name: string
-  type: 'affinity' | 'anti-affinity' | 'node-affinity'
+  type: 'affinity' | 'anti-affinity' | 'node-affinity' | 'node-anti-affinity'
   connection_id: string
   enabled: boolean
   required: boolean
@@ -296,6 +296,8 @@ export interface AffinityRule {
   nodes?: string[]
   from_tag?: boolean
   from_pool?: boolean
+  /** A read-only copy of a Proxmox VE HA rule (ui#1503). */
+  from_proxmox_ha?: boolean
 }
 
 export interface ClusterMetrics {

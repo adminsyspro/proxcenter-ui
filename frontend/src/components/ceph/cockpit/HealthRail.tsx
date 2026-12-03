@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 
-import { Box, ButtonBase, Card, Collapse, IconButton, Link, Typography } from '@mui/material'
+import { Box, ButtonBase, Card, Collapse, IconButton, Link, Tooltip, Typography } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import { useTranslations } from 'next-intl'
 
@@ -19,8 +19,18 @@ import { Eyebrow, healthDot, softColor, targetLabel } from './ui'
    Health rail of the cockpit, on every tab: the global state, the checks grouped
    errors first, each one with its detail folded and a link to the object it is
    about, and the OSD flags at the foot. On HEALTH_OK only the state and the
-   flags remain.
+   flags remain. Wide, it opens with a summary of the daemons and the
+   placement groups under the state, and folds into a strip that keeps the
+   state and the number of checks (folded by default, ui#1450).
 */
+
+/** The summary under the state of the opened rail. */
+export interface RailFacts {
+  monitors: { inQuorum: number; total: number }
+  managers: { active: boolean; standbys: number }
+  osds: { up: number; in: number; total: number }
+  pgs: { clean: number; total: number }
+}
 
 type RailFlags = Pick<CephOsdFlagsState, 'flags' | 'hostFlags' | 'osdFlags' | 'forbidden' | 'loading'>
 
@@ -35,6 +45,11 @@ export interface HealthRailProps {
   flagsPulse?: number
   /** Wide screens: the card takes the height of its slot, the checks scroll inside and the flags foot stays at the bottom. */
   fill?: boolean
+  /** Wide screens: the rail is a strip with the state and the number of checks. */
+  folded?: boolean
+  /** Wide screens: folds or opens the rail; without it the rail cannot fold. */
+  onFold?: (folded: boolean) => void
+  facts?: RailFacts | null
 }
 
 const STATE_ICON: Record<string, string> = {
@@ -147,6 +162,48 @@ function CheckRow({ check, onNavigate }: { check: CephHealthIssue; onNavigate: (
   )
 }
 
+type FactState = 'ok' | 'warn' | 'error'
+
+function Fact({ label, value, state }: { label: string; value: string; state: FactState }) {
+  return (
+    <Box data-testid='rail-fact' data-state={state} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5 }}>
+      <Box component='span' aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', flex: 'none', bgcolor: `${STATE_COLOR[state]}.main` }} />
+      <Typography variant='body2' color='text.secondary' sx={{ flex: 1, minWidth: 0 }}>{label}</Typography>
+      <Typography variant='body2' sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{value}</Typography>
+    </Box>
+  )
+}
+
+function FactsBlock({ facts }: { facts: RailFacts }) {
+  const t = useTranslations('cephCockpit.rail.facts')
+  const { monitors, managers, osds, pgs } = facts
+  const cleanPct = pgs.total > 0 ? Math.floor((pgs.clean / pgs.total) * 100) : 100
+  let monState: FactState = 'ok'
+  if (monitors.inQuorum < monitors.total) monState = monitors.inQuorum * 2 > monitors.total ? 'warn' : 'error'
+
+  return (
+    <Box data-testid='rail-facts' sx={{ px: 2, pb: 1.25, flex: 'none' }}>
+      <Fact label={t('monitors')} value={t('monitorsValue', { inQuorum: monitors.inQuorum, total: monitors.total })} state={monState} />
+      <Fact label={t('managers')} value={t('managersValue', { active: managers.active ? 1 : 0, standbys: managers.standbys })} state={managers.active ? 'ok' : 'error'} />
+      <Fact label={t('osds')} value={t('osdsValue', { up: osds.up, in: osds.in, total: osds.total })} state={osds.up < osds.total || osds.in < osds.total ? 'warn' : 'ok'} />
+      <Fact label={t('pgs')} value={t('pgsValue', { pct: cleanPct })} state={pgs.clean < pgs.total ? 'warn' : 'ok'} />
+    </Box>
+  )
+}
+
+function CountBadge({ testId, count, color }: { testId: string; count: number; color: 'error' | 'warning' }) {
+  const theme = useTheme()
+  if (count === 0) return null
+  return (
+    <Box
+      data-testid={testId}
+      sx={{ minWidth: 24, px: 0.75, py: '1px', borderRadius: 1, textAlign: 'center', fontSize: 12, fontWeight: 700, bgcolor: softColor(theme, color, 0.14), color: `${color}.main` }}
+    >
+      {count}
+    </Box>
+  )
+}
+
 function Group({ title, checks, onNavigate }: { title: string; checks: CephHealthIssue[]; onNavigate: (target: HealthTarget) => void }) {
   if (checks.length === 0) return null
 
@@ -209,7 +266,7 @@ function FlagsFoot({ flags, onEditFlags, pulse }: { flags: RailFlags; onEditFlag
   )
 }
 
-export default function HealthRail({ health, flags, onNavigate, onEditFlags, collapsible = false, flagsPulse, fill = false }: HealthRailProps) {
+export default function HealthRail({ health, flags, onNavigate, onEditFlags, collapsible = false, flagsPulse, fill = false, folded = false, onFold, facts }: HealthRailProps) {
   const t = useTranslations('cephCockpit')
   const theme = useTheme()
   const [open, setOpen] = useState(false)
@@ -226,10 +283,40 @@ export default function HealthRail({ health, flags, onNavigate, onEditFlags, col
   }, [health])
 
   const hasChecks = errors.length + warnings.length > 0
+  const anyFlags = flags.flags.length > 0 || Object.keys(flags.hostFlags).length > 0 || Object.keys(flags.osdFlags).length > 0
 
   const stateLabel = health?.status && ['HEALTH_OK', 'HEALTH_WARN', 'HEALTH_ERR'].includes(health.status)
     ? t(`health.${health.status}`)
     : t('health.unknown')
+
+  if (fill && folded && onFold) {
+    return (
+      <Card variant='outlined' data-testid='health-rail' sx={{ height: '100%', overflow: 'hidden' }}>
+        <Box data-testid='rail-folded' sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5, py: 1.25 }}>
+          <Tooltip title={t('rail.unfold')} placement='right'>
+            <IconButton size='small' aria-label={t('rail.unfold')} onClick={() => onFold(false)} sx={{ color: 'text.secondary' }}>
+              <i className='ri-arrow-right-double-line' style={{ fontSize: 18 }} aria-hidden />
+            </IconButton>
+          </Tooltip>
+          <img src='/images/ceph-logo.svg' alt='' width={20} height={20} data-testid='rail-logo' />
+          <Tooltip title={stateLabel} placement='right'>
+            <Box component='span' role='img' aria-label={stateLabel} sx={{ display: 'inline-flex', color: state === 'muted' ? 'text.secondary' : `${stateColor}.main` }}>
+              <i className={STATE_ICON[state]} aria-hidden style={{ fontSize: 22 }} />
+            </Box>
+          </Tooltip>
+          <CountBadge testId='rail-count-err' count={errors.length} color='error' />
+          <CountBadge testId='rail-count-warn' count={warnings.length} color='warning' />
+          {anyFlags && (
+            <Tooltip title={t('rail.flags')} placement='right'>
+              <Box component='span' role='img' aria-label={t('rail.flags')} sx={{ display: 'inline-flex', color: 'warning.main' }}>
+                <i className='ri-flag-fill' aria-hidden style={{ fontSize: 18 }} />
+              </Box>
+            </Tooltip>
+          )}
+        </Box>
+      </Card>
+    )
+  }
 
   const top = (
     <Box
@@ -258,6 +345,13 @@ export default function HealthRail({ health, flags, onNavigate, onEditFlags, col
             <Box component='i' className={open ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'} aria-hidden sx={{ fontSize: 20, color: 'text.secondary' }} />
           )}
         </Box>
+        {fill && onFold && (
+          <Tooltip title={t('rail.fold')}>
+            <IconButton size='small' aria-label={t('rail.fold')} onClick={() => onFold(true)} sx={{ color: 'text.secondary', mr: -0.75 }}>
+              <i className='ri-arrow-left-double-line' style={{ fontSize: 18 }} aria-hidden />
+            </IconButton>
+          </Tooltip>
+        )}
       </Box>
     </Box>
   )
@@ -281,6 +375,7 @@ export default function HealthRail({ health, flags, onNavigate, onEditFlags, col
           {top}
         </ButtonBase>
       ) : top}
+      {fill && facts && <FactsBlock facts={facts} />}
       {collapsible ? <Collapse in={open} unmountOnExit>{groups}</Collapse> : groups}
       <FlagsFoot flags={flags} onEditFlags={onEditFlags} pulse={flagsPulse} />
     </Card>

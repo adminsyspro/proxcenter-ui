@@ -123,3 +123,22 @@ export async function pbsFetch<T>(
 
   return json.data as T
 }
+
+/**
+ * The readable part of a PBS refusal. pbsFetch throws `PBS <status> <path>: <body>`,
+ * the body being PBS's JSON (`{"message":"..."}`) or plain text; the path and the
+ * status are noise for the user.
+ */
+export function pbsErrorText(e: unknown): string {
+  const raw = e instanceof Error ? e.message : String(e)
+  const m = /^PBS \d{3} [^:]*: ([\s\S]*)$/.exec(raw)
+  if (!m) return raw
+  const body = m[1].trim()
+  try {
+    const parsed = JSON.parse(body)
+    if (typeof parsed?.message === 'string' && parsed.message.trim()) return parsed.message.trim()
+  } catch {
+    // plain text body
+  }
+  return body || raw
+}

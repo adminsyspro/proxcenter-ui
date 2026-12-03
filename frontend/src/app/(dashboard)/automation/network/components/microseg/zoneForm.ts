@@ -123,6 +123,9 @@ export type FlowFormValues = {
   src_cidr?: string
   dst_zone_id?: string
   dst_cidr?: string
+  /** A group at the end instead of a zone or a CIDR. */
+  src_selection_id?: string
+  dst_selection_id?: string
   proto: string
   dport: string
 }
@@ -132,7 +135,7 @@ type Prefix = { groups: number[]; width: 8 | 16; length: number }
 function parseV4(addr: string): number[] | null {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(addr)
   if (!m) return null
-  const octets = m.slice(1).map(o => (o.length > 1 && o.startsWith('0') ? NaN : Number(o)))
+  const octets = m.slice(1).map(o => (o.length > 1 && o.startsWith('0') ? Number.NaN : Number(o)))
   return octets.every(o => o >= 0 && o <= 255) ? octets : null
 }
 
@@ -146,7 +149,7 @@ function parseV6(addr: string): number[] | null {
   const all = [...head, ...tail]
   if (!all.every(g => /^[0-9a-f]{1,4}$/i.test(g))) return null
   if (halves.length === 1 ? head.length !== 8 : all.length > 7) return null
-  const zeros = halves.length === 2 ? Array(8 - all.length).fill(0) : []
+  const zeros = halves.length === 2 ? new Array(8 - all.length).fill(0) : []
   return [...head, ...zeros, ...tail].map(g => (typeof g === 'number' ? g : Number.parseInt(g, 16)))
 }
 
@@ -218,9 +221,11 @@ export function singleHost(value: string): string | null {
   return v6 ? formatV6(v6) : null
 }
 
-function validateSide(zoneId: string, cidr: string): string | null {
-  if (!zoneId && !cidr) return `${V}.sideRequired`
-  if (zoneId && cidr) return `${V}.sideBoth`
+function validateSide(zoneId: string, cidr: string, groupId: string, groups: ReadonlySet<string> | null): string | null {
+  const set = [zoneId, cidr, groupId].filter(Boolean).length
+  if (set === 0) return `${V}.sideRequired`
+  if (set > 1) return `${V}.sideBoth`
+  if (groupId) return groups && !groups.has(groupId) ? `${V}.groupInvalid` : null
   if (!cidr) return null
   if (!parsePrefix(cidr)) return `${V}.cidrInvalid`
   return maskedCidr(cidr) ? `${V}.cidrHostBits` : null
@@ -235,10 +240,15 @@ function validPorts(spec: string): boolean {
   })
 }
 
-export function validateFlowForm(v: FlowFormValues): Record<string, string> {
+/**
+ * A side is a zone, a group or a CIDR; a group may be at both ends, two CIDR may not. `groupIds` (the groups of the
+ * policy) lets a group that is gone be refused; without it any group id is taken.
+ */
+export function validateFlowForm(v: FlowFormValues, groupIds?: readonly string[]): Record<string, string> {
   const errors: Record<string, string> = {}
-  const src = validateSide(v.src_zone_id ?? '', v.src_cidr ?? '')
-  const dst = validateSide(v.dst_zone_id ?? '', v.dst_cidr ?? '')
+  const groups = groupIds ? new Set(groupIds) : null
+  const src = validateSide(v.src_zone_id ?? '', v.src_cidr ?? '', v.src_selection_id ?? '', groups)
+  const dst = validateSide(v.dst_zone_id ?? '', v.dst_cidr ?? '', v.dst_selection_id ?? '', groups)
   if (src) errors.src = src
   if (dst) errors.dst = dst
   if (!errors.src && !errors.dst && v.src_cidr && v.dst_cidr) errors.dst = `${V}.cidrBoth`

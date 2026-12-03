@@ -59,7 +59,10 @@ export function formatTime(payload: ReadonlyArray<{ payload?: TimedPoint }> | nu
 return `${dd}/${mm} ${hh}:${min}`
 }
 
-export function sliceToRange<T extends TimedPoint>(data: T[] | null | undefined, range: string): T[] | null | undefined {
+/** An array in gives an array out: only a missing series comes back missing. */
+export function sliceToRange<T extends TimedPoint>(data: T[], range: string | null | undefined): T[]
+export function sliceToRange<T extends TimedPoint>(data: T[] | null | undefined, range: string | null | undefined): T[] | null | undefined
+export function sliceToRange<T extends TimedPoint>(data: T[] | null | undefined, range: string | null | undefined): T[] | null | undefined {
   if (!data?.length) return data
   const { hours } = mapTimeRange(range)
 

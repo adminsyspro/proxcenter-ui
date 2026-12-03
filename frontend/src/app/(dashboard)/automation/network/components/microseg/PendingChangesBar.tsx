@@ -3,8 +3,9 @@
 import { Alert, Box, Button, CircularProgress } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
+import { flowSide, flowSideLabel } from '@/lib/microseg/flowSide'
 import type { DiffKind, PolicyDiff } from '@/lib/microseg/pendingChanges'
-import type { MicrosegPolicy } from '@/lib/microseg/types'
+import type { MicrosegFlow, MicrosegPolicy } from '@/lib/microseg/types'
 import { serviceTokenLabel } from '@/lib/network/serviceNames'
 
 import DiscardDraft from './DiscardDraft'
@@ -31,7 +32,7 @@ export const NAMED_MAX = 2
 
 type Values = Record<string, string | number>
 /** What names the changes: the zones, the flows and the guests queued of the draft. */
-type Draft = Pick<MicrosegPolicy, 'zones' | 'flows' | 'pending_members'>
+type Draft = Pick<MicrosegPolicy, 'zones' | 'flows' | 'pending_members'> & Partial<Pick<MicrosegPolicy, 'selections'>>
 
 function tally(kinds: ReadonlyMap<string, DiffKind>): Record<DiffKind, number> {
   const out: Record<DiffKind, number> = { added: 0, changed: 0, removed: 0 }
@@ -56,9 +57,15 @@ function flowPart(diff: PolicyDiff, kind: DiffKind, count: number, draft: Draft 
   if (draft && count === 1) {
     const flow = kind === 'removed' ? diff.removedFlows[0] : draft.flows.find(f => f.id === idsOf(diff.flows, kind)[0])
     const zoneName = new Map([...draft.zones, ...diff.removedZones].map(z => [z.id, z.name]))
-    const end = (zoneId: string, cidr: string) => zoneName.get(zoneId) ?? cidr
-    const from = flow ? end(flow.src_zone_id, flow.src_cidr) : ''
-    const to = flow ? end(flow.dst_zone_id, flow.dst_cidr) : ''
+    const groups = new Map((draft.selections ?? []).map(s => [s.id, s]))
+    // A zone or a group that is gone leaves no name: the bar then counts the flows instead.
+    const end = (f: MicrosegFlow, which: 'src' | 'dst') => {
+      const side = flowSide(f, which)
+      if (side.kind === 'zone') return zoneName.get(side.id) ?? ''
+      return side.kind === 'group' && !groups.has(side.id) ? '' : flowSideLabel(side, [], groups)
+    }
+    const from = flow ? end(flow, 'src') : ''
+    const to = flow ? end(flow, 'dst') : ''
     if (flow && from && to) return t(`microsegPilot.pending.flowsNamed.${kind}`, { flow: `${from} → ${to} ${serviceTokenLabel(flowService(flow))}` })
   }
   return t(`microsegPilot.pending.flows.${kind}`, { count })
@@ -78,7 +85,7 @@ function memberParts(diff: PolicyDiff, draft: Draft | undefined, t: (key: string
 }
 
 /**
- * The parts of what is not applied yet: zones, flows then exceptions added, changed, removed, the member changes, the
+ * The parts of what is not applied yet: zones, flows, exceptions, assignment rules (and the ones moved) then groups added, changed, removed, the member changes, the
  * tag prefix.
  * With the draft, the few things that change are named instead of counted: "zone lt04 changed", "flow web → db
  * PostgreSQL added", "1 guest to lt04".
@@ -91,6 +98,9 @@ export function diffParts(diff: PolicyDiff, t: (key: string, values?: Values) =>
     ...KINDS.filter(k => zones[k] > 0).map(k => zonePart(diff, k, zones[k], draft, t)),
     ...KINDS.filter(k => flows[k] > 0).map(k => flowPart(diff, k, flows[k], draft, t)),
     ...KINDS.filter(k => exceptions[k] > 0).map(k => t(`microsegPilot.pending.exceptions.${k}`, { count: exceptions[k] })),
+    ...KINDS.filter(k => diff.assignments[k].length > 0).map(k => t(`microsegPilot.pending.rules.${k}`, { count: diff.assignments[k].length })),
+    ...(diff.assignments.moved.length > 0 ? [t('microsegPilot.pending.rules.moved', { count: diff.assignments.moved.length })] : []),
+    ...KINDS.filter(k => diff.selections[k].length > 0).map(k => t(`microsegPilot.pending.groups.${k}`, { count: diff.selections[k].length })),
     ...memberParts(diff, draft, t),
   ]
   if (diff.prefix) parts.push(t('microsegPilot.pending.tagPrefix'))

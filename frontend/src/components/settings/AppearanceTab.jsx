@@ -76,7 +76,7 @@ function ThemePreviewCard({ themeConfig, selected, onSelect, t }) {
       <Box sx={{ height: 80, background: themeConfig.preview.cardBg, position: 'relative', p: 1, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
         <Box sx={{ flex: 1, borderRadius: `${styles.card.borderRadius}px`, background: styles.card.background === 'var(--mui-palette-background-paper)' ? 'rgba(255,255,255,0.1)' : styles.card.background, backdropFilter: styles.card.backdropFilter !== 'none' ? styles.card.backdropFilter : undefined, border: styles.card.border !== 'none' ? styles.card.border : '1px solid rgba(255,255,255,0.1)', boxShadow: styles.card.boxShadow, p: 0.75, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-            <Box sx={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: themeConfig.preview.accent }} />
+            <Box sx={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: 'primary.main' }} />
             <Box sx={{ height: 4, flex: 1, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 1 }} />
           </Box>
           <Box sx={{ height: 3, width: '80%', backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 1 }} />
@@ -84,11 +84,11 @@ function ThemePreviewCard({ themeConfig, selected, onSelect, t }) {
         </Box>
 
         <Box sx={{ display: 'flex', gap: 0.75 }}>
-          <Box sx={{ height: 16, px: 1, borderRadius: `${styles.button.borderRadius}px`, backgroundColor: themeConfig.preview.accent, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Typography sx={{ fontSize: 7, color: '#fff', fontWeight: styles.button.fontWeight, textTransform: styles.button.textTransform }}>Button</Typography>
+          <Box sx={{ height: 16, px: 1, borderRadius: `${styles.button.borderRadius}px`, backgroundColor: 'primary.main', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Typography sx={{ fontSize: 7, color: 'primary.contrastText', fontWeight: styles.button.fontWeight, textTransform: styles.button.textTransform }}>Button</Typography>
           </Box>
-          <Box sx={{ height: 16, px: 1, borderRadius: `${styles.button.borderRadius}px`, border: `1px solid ${themeConfig.preview.accent}`, display: 'flex', alignItems: 'center' }}>
-            <Typography sx={{ fontSize: 7, color: themeConfig.preview.accent, fontWeight: styles.button.fontWeight, textTransform: styles.button.textTransform }}>Outlined</Typography>
+          <Box sx={{ height: 16, px: 1, borderRadius: `${styles.button.borderRadius}px`, border: 1, borderColor: 'primary.main', display: 'flex', alignItems: 'center' }}>
+            <Typography sx={{ fontSize: 7, color: 'primary.main', fontWeight: styles.button.fontWeight, textTransform: styles.button.textTransform }}>Outlined</Typography>
           </Box>
         </Box>
       </Box>
@@ -309,7 +309,8 @@ return globalThemesConfig.filter(t => t.category === selectedCategory)
         </CardContent>
       </Card>
 
-      {/* Section: Teinte du fond */}
+      {/* Section: Teinte du fond (ProxCenter theme only: the other themes bring their own background) */}
+      {(settings.globalTheme || 'default') === 'default' && (
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
           <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -337,6 +338,7 @@ return (
           </Box>
         </CardContent>
       </Card>
+      )}
 
       {/* Section: Style visuel */}
       <Card variant='outlined' sx={{ mb: 3 }}>

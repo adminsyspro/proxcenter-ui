@@ -18,6 +18,17 @@ export async function sdnOwnVnets(connectionId: string): Promise<Set<string> | n
   return scope.vnetsByConnection.get(connectionId) ?? new Set<string>()
 }
 
+/**
+ * Nodes of a connection a vDC tenant may be told about (its vDCs' nodes), or
+ * null for the provider and an msp tenant, who see the whole cluster.
+ */
+export async function sdnOwnNodes(connectionId: string): Promise<Set<string> | null> {
+  const infra = await getTenantInfrastructureScope(await getCurrentTenantId(), { ignoreVdcContext: true })
+  const scope = maskingScope(infra)
+  if (!scope) return null
+  return scope.nodesByConnection.get(connectionId) ?? new Set<string>()
+}
+
 /** `vnets` restricted to `own`; null keeps the full list. */
 export function keepOwnVnets<T extends { vnet?: unknown }>(vnets: T[], own: Set<string> | null): T[] {
   if (!own) return vnets

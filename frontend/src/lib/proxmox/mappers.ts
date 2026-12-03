@@ -9,7 +9,7 @@ function parseVmid(r: any): string | null {
   const rid = String(r.id ?? "")
 
   // capture ".../7050" à la fin
-  const m = rid.match(/\/(\d+)$/)
+  const m = /\/(\d+)$/.exec(rid)
 
   
 return m ? m[1] : null

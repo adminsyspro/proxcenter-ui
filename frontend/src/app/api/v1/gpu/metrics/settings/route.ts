@@ -46,8 +46,8 @@ export async function GET() {
   }
 }
 
-const int = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : NaN)
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN)
+const int = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : Number.NaN)
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Number.NaN)
 
 /** Shape check only; the orchestrator validates the ranges and answers a code. */
 function parseBody(body: any): GpuMetricsSettings | null {

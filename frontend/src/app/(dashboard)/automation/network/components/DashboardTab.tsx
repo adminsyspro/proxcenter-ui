@@ -34,9 +34,10 @@ import { useStoredChoice } from './microseg/useStoredChoice'
 import type { MicrosegSubTab, ObservationFocus } from './microseg/microsegTabTypes'
 import { shownClusterName } from './microseg/ClusterRunRow'
 import { useGroupGuests } from './microseg/useGroupGuests'
+import { useMembership } from './microseg/useMembership'
 import { useZoneGuests } from './microseg/useZoneGuests'
 import { useZoneVolume } from './microseg/useZoneVolume'
-import type { PolicyGuest } from './microseg/zoneModel'
+import type { MembershipView, PolicyGuest } from './microseg/zoneModel'
 import { TAB } from '../networkLink'
 
 /** The guest filter Firewalling > VMs can open with. */
@@ -85,7 +86,7 @@ function microsegPhase(reads: { data?: unknown; error?: unknown }[]): BlockPhase
 }
 
 /** The figures of the observed traffic blocks, from the policy, the pending flows and the guests. */
-function usePostureFigures(policy: MicrosegPolicy | undefined, suggestions: MicrosegSuggestion[] | undefined, guests: PostureGuest[], addresses: boolean, groupBy: GroupBy) {
+function usePostureFigures(policy: MicrosegPolicy | undefined, suggestions: MicrosegSuggestion[] | undefined, guests: PostureGuest[], addresses: boolean, groupBy: GroupBy, membership: MembershipView) {
   return useMemo(() => {
     const zones = policy?.zones ?? []
     const tagPrefix = policy?.policy.tag_prefix ?? ''
@@ -93,12 +94,12 @@ function usePostureFigures(policy: MicrosegPolicy | undefined, suggestions: Micr
     const seen = suggestions ?? []
     return {
       guests,
-      traffic: postureTraffic({ groupBy, zones, tagPrefix, suggestions: seen, guests, addresses }),
+      traffic: postureTraffic({ groupBy, zones, tagPrefix, suggestions: seen, guests, addresses, membership }),
       distribution: postureDistribution({ zones, tagPrefix, flows, suggestions: seen, guests, addresses }),
       services: topServices(seen, flows),
       servicesTotal: topServices(seen, flows, Number.POSITIVE_INFINITY).length,
     }
-  }, [policy, suggestions, guests, addresses, groupBy])
+  }, [policy, suggestions, guests, addresses, groupBy, membership])
 }
 
 const NO_ZONES: MicrosegZone[] = []
@@ -139,7 +140,7 @@ function useGuestNames(guests: readonly PolicyGuest[] | null): (ip: string) => s
  * with its zone and its cluster. A cluster the user cannot see is never read: an address in a zone that no guest read
  * carries is then on "another cluster". Nothing is read for a policy of one cluster.
  */
-function useRemotePeers(connection: string | null, policy: MicrosegPolicy | undefined, scope: PolicyScope, connections: readonly { id: string; name: string }[], connectionName: string | undefined) {
+function useRemotePeers(connection: string | null, policy: MicrosegPolicy | undefined, scope: PolicyScope, connections: readonly { id: string; name: string }[], connectionName: string | undefined, membership: MembershipView) {
   const tc = useTranslations('microsegPilot.plan.cluster')
   const readIds = scope.shared ? scope.readIds : NO_IDS
   const group = useGroupGuests(readIds)
@@ -149,8 +150,8 @@ function useRemotePeers(connection: string | null, policy: MicrosegPolicy | unde
   const tagPrefix = policy?.policy.tag_prefix ?? ''
   const hidden = scope.hidden > 0
   const peerOf = useMemo(() => (scope.shared && connection
-    ? policyPeerOf({ fallback: connection, guests: group.guests, zones, tagPrefix, hiddenClusters: hidden })
-    : undefined), [scope.shared, connection, group.guests, zones, tagPrefix, hidden])
+    ? policyPeerOf({ fallback: connection, guests: group.guests, zones, tagPrefix, hiddenClusters: hidden, membership })
+    : undefined), [scope.shared, connection, group.guests, zones, tagPrefix, hidden, membership])
   const peerCluster = useMemo(() => {
     const names = new Map(connections.map(c => [c.id, c.name]))
     const nameOf = (id: string) => names.get(id) ?? (id === connection && connectionName ? connectionName : id)
@@ -254,7 +255,9 @@ export default function DashboardTab({
   const shown = useMemo(() => (shownKey ? shownKey.split('|') : NO_IDS), [shownKey])
   // Read once per cluster when the tab shows (this component mounts with it), computed and cached on the server (UA44).
   const coverage = usePolicyCoverage(scope.readIds)
-  const remote = useRemotePeers(connection, policy, scope, connections, connectionName)
+  // Where the orchestrator places each guest (its rules or its tag): the zone of a guest is never read from its tags alone.
+  const membership = useMembership(policy ? scope.readIds : NO_IDS)
+  const remote = useRemotePeers(connection, policy, scope, connections, connectionName, membership)
   // One read of the observed flows for the whole policy (a shared policy answers every cluster's rows, each with its
   // cluster): the shown clusters' rows are kept, a cluster the user cannot see is left out.
   const pending = useMicrosegSuggestions(connection, PENDING_OBSERVED)
@@ -273,7 +276,7 @@ export default function DashboardTab({
   const distributionPhase = listsPhase === 'ready' && addresses && guestsPending ? 'loading' : listsPhase
   const byCluster = useMemo(() => guestsByCluster(scope, coverage.byCluster, addresses ? guestList.guests : null), [scope, coverage.byCluster, addresses, guestList.guests])
   const guests = useMemo(() => (guestsPending ? NO_GUESTS : guestsOf(byCluster, shown)), [guestsPending, byCluster, shown])
-  const posture = usePostureFigures(policy, observed, guests, addresses, groupBy)
+  const posture = usePostureFigures(policy, observed, guests, addresses, groupBy, membership)
   const { timeline, volume, answer, rangeLock, missing: timelineMissing, pending: timelinePending } = useTimelineFigures(
     connection, policy, posture, guests, { groupBy, verdict, addresses, range }, scope, shown,
   )

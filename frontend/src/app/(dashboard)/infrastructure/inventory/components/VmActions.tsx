@@ -64,7 +64,6 @@ function VmActions({
 }) {
   const t = useTranslations()
   const isRunning = vmStatus === 'running'
-  const isStopped = vmStatus === 'stopped' || vmStatus === 'unknown'
 
   return (
     <Stack direction="row" spacing={0.25} alignItems="center" sx={{ ml: 'auto' }}>

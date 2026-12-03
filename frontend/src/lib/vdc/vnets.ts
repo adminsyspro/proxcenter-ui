@@ -568,7 +568,7 @@ const MAX_VLAN_IDS = 4094
 function parseVlanIdList(raw: string): number[] {
   const out: number[] = []
   for (const part of raw.split(/[;,]/)) {
-    const m = part.trim().match(/^(\d+)(?:-(\d+))?$/)
+    const m = /^(\d+)(?:-(\d+))?$/.exec(part.trim())
     if (!m) return [Number.NaN]
     const a = Number(m[1]); const b = m[2] ? Number(m[2]) : a
     if (b < a) return [Number.NaN]
@@ -662,7 +662,7 @@ export function validateNetAgainstScope(
 
 /** Parse bridge= from a PVE net config string */
 export function parseBridgeFromNet(netStr: string): string | null {
-  const m = String(netStr || '').match(/bridge=([^,]+)/)
+  const m = /bridge=([^,]+)/.exec(String(netStr || ''))
   return m ? m[1] : null
 }
 

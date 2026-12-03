@@ -14,6 +14,7 @@ describe('isRunAffectedKey', () => {
     expect(matches(`${base}/revisions?limit=100`)).toBe(true)
     expect(matches(`${base}/revisions?limit=1#rev-2`)).toBe(true)
     expect(matches('/api/v1/vms?connId=c%201')).toBe(true)
+    expect(matches(`${base}/membership`)).toBe(true)
   })
 
   it('leaves the other keys and the other connections alone', () => {
@@ -56,6 +57,12 @@ describe('the zone members after a run', () => {
       expect(read[0](`${'/api/v1/firewall/microseg/c1'}/status`)).toBe(false)
       await vi.advanceTimersByTimeAsync(GUEST_LIST_SETTLE_MS)
       expect(read).toHaveLength(2)
+      // The later read takes the placement of the guests too: a pass after the run may have placed a rule's guests.
+      expect(read[1]('/api/v1/firewall/microseg/c1/membership')).toBe(true)
+      expect(read[1]('/api/v1/firewall/microseg/c%202/membership')).toBe(true)
+      expect(read[1]('/api/v1/vms?connId=c1')).toBe(true)
+      expect(read[1]('/api/v1/firewall/microseg/c3/membership')).toBe(false)
+      expect(read[1]('/api/v1/firewall/microseg/c1/status')).toBe(false)
     } finally {
       vi.useRealTimers()
     }

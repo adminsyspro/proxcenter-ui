@@ -96,7 +96,7 @@ function detectOsType(xmlLower: string, nameLower: string): string {
   // The slash in "win/10" means text.includes('win10') misses it, so we look
   // for the full URL shape first. Do this BEFORE the text-substring checks
   // because libosinfo is the most authoritative signal.
-  const libosWin = text.match(/microsoft\.com\/win\/(2k\d+|\d+)/)
+  const libosWin = /microsoft\.com\/win\/(2k\d+|\d+)/.exec(text)
   if (libosWin) {
     const v = libosWin[1]
     if (v === '11' || v === '2k22' || v === '2022' || v === '2k25' || v === '2025') return 'win11'
@@ -161,20 +161,20 @@ function detectOsType(xmlLower: string, nameLower: string): string {
  */
 export function parseV2vXml(xmlString: string): V2vVmConfig {
   // --- Name ---
-  const nameMatch = xmlString.match(/<name>([^<]+)<\/name>/)
+  const nameMatch = /<name>([^<]+)<\/name>/.exec(xmlString)
   const rawName = nameMatch ? nameMatch[1].trim() : 'vm'
 
   // --- Memory ---
-  const memMatch = xmlString.match(/<memory([^>]*)>(\d+)<\/memory>/)
+  const memMatch = /<memory([^>]*)>(\d+)<\/memory>/.exec(xmlString)
   let memoryMB = 1024 // default fallback
   if (memMatch) {
-    const unitAttr = memMatch[1].match(/unit\s*=\s*["']([^"']+)["']/)
+    const unitAttr = /unit\s*=\s*["']([^"']+)["']/.exec(memMatch[1])
     const unit = unitAttr ? unitAttr[1] : 'KiB'
     memoryMB = convertMemoryToMB(Number.parseInt(memMatch[2], 10), unit)
   }
 
   // --- vCPU ---
-  const vcpuMatch = xmlString.match(/<vcpu[^>]*>(\d+)<\/vcpu>/)
+  const vcpuMatch = /<vcpu[^>]*>(\d+)<\/vcpu>/.exec(xmlString)
   const cores = vcpuMatch ? Number.parseInt(vcpuMatch[1], 10) : 1
 
   // --- Firmware ---
@@ -201,12 +201,12 @@ export function parseV2vXml(xmlString: string): V2vVmConfig {
   let ifMatch: RegExpExecArray | null
   while ((ifMatch = interfaceRegex.exec(xmlString)) !== null) {
     const block = ifMatch[0]
-    const modelMatch = block.match(/<model\s+type\s*=\s*["']([^"']+)["']/)
-    const macMatch = block.match(/<mac\s+address\s*=\s*["']([^"']+)["']/)
+    const modelMatch = /<model\s+type\s*=\s*["']([^"']+)["']/.exec(block)
+    const macMatch = /<mac\s+address\s*=\s*["']([^"']+)["']/.exec(block)
     // virt-v2v keeps the source network name (the vSphere port group) on
     // `<source network=... />` or `<source bridge=... />`: the bulk network
     // table (ui#1333) maps it.
-    const sourceMatch = block.match(/<source\s+(?:network|bridge)\s*=\s*["']([^"']+)["']/)
+    const sourceMatch = /<source\s+(?:network|bridge)\s*=\s*["']([^"']+)["']/.exec(block)
     const model = modelMatch ? modelMatch[1] : 'virtio'
     const nic: V2vVmConfig['nics'][number] = { model }
     if (macMatch) {
@@ -222,9 +222,9 @@ export function parseV2vXml(xmlString: string): V2vVmConfig {
   let diskMatch: RegExpExecArray | null
   while ((diskMatch = diskRegex.exec(xmlString)) !== null) {
     const block = diskMatch[0]
-    const sourceMatch = block.match(/<source\s+file\s*=\s*["']([^"']+)["']/)
-    const driverMatch = block.match(/<driver[^>]+type\s*=\s*["']([^"']+)["']/)
-    const targetMatch = block.match(/<target\s+dev\s*=\s*["']([^"']+)["']/)
+    const sourceMatch = /<source\s+file\s*=\s*["']([^"']+)["']/.exec(block)
+    const driverMatch = /<driver[^>]+type\s*=\s*["']([^"']+)["']/.exec(block)
+    const targetMatch = /<target\s+dev\s*=\s*["']([^"']+)["']/.exec(block)
 
     if (sourceMatch) {
       disks.push({

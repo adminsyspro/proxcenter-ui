@@ -4,7 +4,7 @@ import {
   forgetSharedReads, isPlanStale, MicrosegApiError, MicrosegConflictError, microsegApi, microsegErrorKey, microsegErrorKeyOf,
   RUN_READ_SHARE_MS,
 } from './api'
-import { isAggregateDst, zoneEgress } from './types'
+import { isAggregateDst, zoneEgress, type Criterion } from './types'
 
 const fetchMock = vi.fn()
 const reply = (status: number, body?: unknown) => ({
@@ -406,5 +406,93 @@ describe('microsegApi clusters', () => {
 
   it.each(['CLUSTER_NOT_EMPTY', 'TOO_MANY_CLUSTERS', 'CLUSTER_UNREADABLE'])('has a message for %s', (code) => {
     expect(microsegErrorKey(code)).toBe(`microsegPilot.errors.${code}`)
+  })
+})
+
+describe('microsegApi assignment rules and groups', () => {
+  const rule: Criterion[] = [{ field: 'name', op: 'starts_with', value: 'win-' }]
+
+  it('creates, edits, deletes and moves a rule: the version in the body, the id in the path', async () => {
+    const api = microsegApi('c1')
+
+    fetchMock.mockResolvedValue(reply(200, { version: 5, assignment: { id: 'a1' } }))
+    await api.saveAssignment({ version: 4, zone_id: 'z1', match: rule, comment: 'c' })
+    expect(lastCall()).toEqual({ url: '/api/v1/firewall/microseg/c1/assignments', method: 'POST', body: { version: 4, zone_id: 'z1', match: rule, comment: 'c' } })
+    await api.saveAssignment({ id: 'a 1', version: 5, zone_id: 'z1', match: rule })
+    expect(lastCall()).toEqual({ url: '/api/v1/firewall/microseg/c1/assignments/a%201', method: 'PUT', body: { version: 5, zone_id: 'z1', match: rule } })
+    await api.deleteAssignment('a1', 6)
+    expect(lastCall()).toEqual({ url: '/api/v1/firewall/microseg/c1/assignments/a1', method: 'DELETE', body: { version: 6 } })
+    await api.moveAssignment('a1', 2, 7)
+    expect(lastCall()).toEqual({ url: '/api/v1/firewall/microseg/c1/assignments/a1/move', method: 'POST', body: { position: 2, expected_version: 7 } })
+  })
+
+  it('creates, edits and deletes a group', async () => {
+    const api = microsegApi('c1')
+
+    fetchMock.mockResolvedValue(reply(200, { version: 5 }))
+    await api.saveSelection({ version: 4, name: 'windows', rules: [rule], guests: [] })
+    expect(lastCall()).toEqual({ url: '/api/v1/firewall/microseg/c1/selections', method: 'POST', body: { version: 4, name: 'windows', rules: [rule], guests: [] } })
+    await api.saveSelection({ id: 's1', version: 5, name: 'windows', rules: [], guests: [] })
+    expect(lastCall()).toMatchObject({ url: '/api/v1/firewall/microseg/c1/selections/s1', method: 'PUT' })
+    await api.deleteSelection('s1', 6)
+    expect(lastCall()).toEqual({ url: '/api/v1/firewall/microseg/c1/selections/s1', method: 'DELETE', body: { version: 6 } })
+  })
+
+  it('reads a policy without assignments, selections or flow selection ids (an older orchestrator) as empty lists', async () => {
+    fetchMock.mockResolvedValue(reply(200, { zones: [], flows: [{ id: 'f1' }], selections: [{ id: 's1', rules: null, guests: null }, { id: 's2', rules: [[]], guests: [{ vmid: 1 }] }], assignments: null }))
+    const policy = await microsegApi('c1').getPolicy()
+
+    expect(policy.assignments).toEqual([])
+    expect(policy.selections).toEqual([
+      { id: 's1', rules: [], guests: [] },
+      { id: 's2', rules: [[]], guests: [{ vmid: 1 }] },
+    ])
+    expect(policy.flows[0]).toMatchObject({ id: 'f1', src_selection_id: '', dst_selection_id: '' })
+  })
+
+  it('reads the cluster of the rows saved without one, the policy cluster when not sent', async () => {
+    const api = microsegApi('c2')
+    fetchMock.mockResolvedValue(reply(200, { policy: { connection_id: 'c2' }, zones: [], flows: [], legacy_connection_id: 'c1' }))
+    expect((await api.getPolicy()).legacy_connection_id).toBe('c1')
+    fetchMock.mockResolvedValue(reply(200, { policy: { connection_id: 'c2' }, zones: [], flows: [], legacy_connection_id: '' }))
+    expect((await api.getPolicy()).legacy_connection_id).toBe('')
+    fetchMock.mockResolvedValue(reply(200, { policy: { connection_id: 'c2' }, zones: [], flows: [] }))
+    expect((await api.getPolicy()).legacy_connection_id).toBe('c2')
+  })
+
+  it('reads the snapshot of a revision with the lists of its rules and groups always set', async () => {
+    fetchMock.mockResolvedValue(reply(200, { revisions: [
+      { id: 'r2', snapshot: { zones: [], flows: [], selections: [{ id: 's1', rules: null, guests: null }], assignments: [{ id: 'a1', match: null }] } },
+      { id: 'r1', snapshot: { zones: [], flows: [] } },
+      { id: 'r0' },
+    ] }))
+    const [withLists, older, bare] = await microsegApi('c1').listRevisions(3)
+
+    expect(withLists.snapshot?.selections).toEqual([{ id: 's1', rules: [], guests: [] }])
+    expect(withLists.snapshot?.assignments).toEqual([{ id: 'a1', match: [] }])
+    expect(older.snapshot).toEqual({ zones: [], flows: [] })
+    expect(bare).toEqual({ id: 'r0' })
+  })
+
+  it('reads the membership and fills what an answer leaves out', async () => {
+    fetchMock.mockResolvedValue(reply(200, { computed: true, guests: [{ vmid: 1, selections: null }, { vmid: 2, selections: ['s1'] }] }))
+    const api = microsegApi('c1')
+
+    expect(await api.membership()).toEqual({ computed: true, guests: [{ vmid: 1, selections: [] }, { vmid: 2, selections: ['s1'] }] })
+    expect(lastCall()).toMatchObject({ url: '/api/v1/firewall/microseg/c1/membership', method: 'GET' })
+    fetchMock.mockResolvedValue(reply(200, { computed: false }))
+    expect(await api.membership()).toEqual({ computed: false, guests: [] })
+  })
+
+  it('previews a rule and fills matches, moves and deferred', async () => {
+    const api = microsegApi('c1')
+
+    fetchMock.mockResolvedValue(reply(200, { computed: true, matches: null, moves: [{ ref: { vmid: 1 } }] }))
+    expect(await api.previewMembership({ match: rule, zone_id: 'z1' })).toEqual({ computed: true, matches: [], moves: [{ ref: { vmid: 1 } }], deferred: [], self_unknown: false })
+    expect(lastCall()).toEqual({ url: '/api/v1/firewall/microseg/c1/membership/preview', method: 'POST', body: { match: rule, zone_id: 'z1' } })
+    fetchMock.mockResolvedValue(reply(200, null))
+    expect(await api.previewMembership({ rules: [rule] })).toEqual({ computed: false, matches: [], moves: [], deferred: [], self_unknown: false })
+    fetchMock.mockResolvedValue(reply(200, { computed: true, matches: [], moves: [], deferred: [], self_unknown: true }))
+    expect((await api.previewMembership({ match: rule })).self_unknown).toBe(true)
   })
 })

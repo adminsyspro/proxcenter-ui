@@ -8,18 +8,15 @@ import {
   Alert,
   Box,
   Button,
-  Checkbox,
   CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
-  FormControl,
   List,
   ListItemButton,
   ListItemIcon,
   ListItemText,
   FormControlLabel,
-  Select,
   Stack,
   Switch,
   TextField,
@@ -33,7 +30,7 @@ const SaveIcon = (props: any) => <i className="ri-save-line" style={{ fontSize: 
 type HaGroupDialogProps = {
   open: boolean
   onClose: () => void
-  group: any | null // null = création, sinon = édition
+  group: any // null = création, sinon = édition
   connId: string
   availableNodes: string[]
   onSaved: () => void

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useTranslations, useLocale } from 'next-intl'
@@ -24,10 +24,14 @@ import {
   ThemeProvider,
   useTheme
 } from '@mui/material'
+import type { ThemeOptions } from '@mui/material/styles'
 import { DataGrid, GridColDef } from '@mui/x-data-grid'
 
 import { useTaskEvents } from '@/hooks/useTaskEvents'
-import { useProxCenterTasks, type PCTask } from '@/contexts/ProxCenterTasksContext'
+import { SettingsContext } from '@core/contexts/settingsContext'
+import { getThemeTokens } from '@configs/globalThemeTokens'
+import { alwaysDarkSurface } from '@/lib/theme/globalThemePalette'
+import { useProxCenterTasks } from '@/contexts/ProxCenterTasksContext'
 import { useSharedTasks } from '@/hooks/useSharedTasks'
 import { useJobs } from '@/hooks/useJobs'
 import { useRefreshInterval } from '@/hooks/useRefreshInterval'
@@ -223,6 +227,8 @@ export default function TasksFooter({
   maxHeight = 250
 }: TasksFooterProps) {
   const theme = useTheme()
+  // Read without useSettings: the taskbar also renders outside a SettingsProvider
+  const globalThemeId = useContext(SettingsContext)?.settings.globalTheme
   const t = useTranslations()
   const locale = useLocale()
   const dateLocale = getDateLocale(locale)
@@ -694,15 +700,19 @@ export default function TasksFooter({
 
   // Always-dark theme for the taskbar (must stay dark even in light mode)
   // Inherit typography from the current theme so fonts match the rest of the app
+  const bar = useMemo(() => alwaysDarkSurface(getThemeTokens(globalThemeId)), [globalThemeId])
+
   const darkTaskbarTheme = useMemo(() => createTheme({
     palette: {
       mode: 'dark',
-      background: { paper: '#1e1e2d', default: '#151521' },
-      text: { primary: 'rgba(231,227,252,0.9)', secondary: 'rgba(231,227,252,0.7)' },
-      divider: 'rgba(231,227,252,0.12)',
-    },
+      background: { paper: bar.solid, default: bar.solidBg },
+      text: { primary: bar.ink(0.9), secondary: bar.ink(0.7) },
+      divider: bar.ink(0.12),
+      // The data grid paints its rows from this colour: transparent on a glass bar
+      ...(bar.backdrop && { DataGrid: { bg: 'transparent' } }),
+    } as ThemeOptions['palette'],
     typography: theme.typography,
-  }), [theme.typography])
+  }), [theme.typography, bar])
 
   // Columns
   const columns: GridColDef[] = [
@@ -945,10 +955,11 @@ export default function TasksFooter({
           right: 0,
           zIndex: 1200, // Above sidebar (1100)
           borderRadius: 0,
-          borderTop: '1px solid #2a2a3c',
-          bgcolor: '#1e1e2d',
+          borderTop: `1px solid ${bar.line}`,
+          bgcolor: bar.paper,
+          backdropFilter: bar.backdrop,
           backgroundImage: 'none',
-          color: 'rgba(231,227,252,0.9)',
+          color: bar.ink(0.9),
           colorScheme: 'dark',
         }}
       >
@@ -1000,9 +1011,9 @@ export default function TasksFooter({
             px: 2,
             py: 0.75,
             cursor: 'pointer',
-            bgcolor: '#151521',
+            bgcolor: bar.bg,
             borderBottom: expanded ? '1px solid' : 'none',
-            borderColor: 'rgba(231,227,252,0.12)',
+            borderColor: bar.ink(0.12),
             '&:hover': {
               bgcolor: '#1a1a2e'
             }
@@ -1014,12 +1025,12 @@ export default function TasksFooter({
               style={{ fontSize: 18, opacity: 0.7 }}
             />
             {/* Tab toggle */}
-            <Box sx={{ display: 'flex', gap: 0, borderRadius: 1, overflow: 'hidden', border: '1px solid rgba(231,227,252,0.15)' }}>
+            <Box sx={{ display: 'flex', gap: 0, borderRadius: 1, overflow: 'hidden', border: `1px solid ${bar.ink(0.15)}` }}>
               <Box
                 onClick={(e) => { e.stopPropagation(); setActiveTab('proxmox') }}
                 sx={{
                   px: 1.25, py: 0.25, cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600,
-                  bgcolor: activeTab === 'proxmox' ? 'rgba(231,227,252,0.12)' : 'transparent',
+                  bgcolor: activeTab === 'proxmox' ? bar.ink(0.12) : 'transparent',
                   opacity: activeTab === 'proxmox' ? 1 : 0.5,
                   '&:hover': { opacity: 1 },
                   display: 'flex', alignItems: 'center', gap: 0.5,
@@ -1032,11 +1043,11 @@ export default function TasksFooter({
                 onClick={(e) => { e.stopPropagation(); setActiveTab('proxcenter') }}
                 sx={{
                   px: 1.25, py: 0.25, cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600,
-                  bgcolor: activeTab === 'proxcenter' ? 'rgba(231,227,252,0.12)' : 'transparent',
+                  bgcolor: activeTab === 'proxcenter' ? bar.ink(0.12) : 'transparent',
                   opacity: activeTab === 'proxcenter' ? 1 : 0.5,
                   '&:hover': { opacity: 1 },
                   display: 'flex', alignItems: 'center', gap: 0.5,
-                  borderLeft: '1px solid rgba(231,227,252,0.15)',
+                  borderLeft: `1px solid ${bar.ink(0.15)}`,
                 }}
               >
                 <img src="/images/proxcenter-logo-dark.svg" alt="" style={{ height: 14, width: 'auto' }} />
@@ -1092,9 +1103,9 @@ export default function TasksFooter({
                 fontSize: '0.75rem',
                 color: 'inherit',
                 borderRadius: 1,
-                border: '1px solid rgba(231,227,252,0.15)',
-                bgcolor: 'rgba(231,227,252,0.04)',
-                '&.Mui-focused': { borderColor: 'rgba(231,227,252,0.4)' },
+                border: `1px solid ${bar.ink(0.15)}`,
+                bgcolor: bar.ink(0.04),
+                '&.Mui-focused': { borderColor: bar.ink(0.4) },
               }}
             />
             {activeTab === 'proxmox' && (
@@ -1194,7 +1205,7 @@ export default function TasksFooter({
         <Collapse in={expanded}>
           {/* ProxCenter tasks tab */}
           {activeTab === 'proxcenter' && (
-            <Box sx={{ height: panelHeight, overflow: 'auto', bgcolor: '#1e1e2d' }}>
+            <Box sx={{ height: panelHeight, overflow: 'auto', bgcolor: bar.panel }}>
               {mergedPcTasks.length === 0 ? (
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', opacity: 0.4 }}>
                   <Typography variant="body2">No ProxCenter tasks</Typography>
@@ -1210,10 +1221,10 @@ export default function TasksFooter({
                         // Same row height as the compact DataGrid of the
                         // Proxmox tab (36px), so both tabs read as one list.
                         px: 2, py: 0, minHeight: 36,
-                        borderBottom: '1px solid rgba(231,227,252,0.08)',
+                        borderBottom: `1px solid ${bar.ink(0.08)}`,
                         display: 'flex', alignItems: 'center', gap: 2,
                         cursor: 'pointer',
-                        '&:hover': { bgcolor: 'rgba(231,227,252,0.06)' },
+                        '&:hover': { bgcolor: bar.ink(0.06) },
                       }}
                     >
                       {/* Icon */}
@@ -1306,7 +1317,7 @@ export default function TasksFooter({
             </Box>
           )}
           {/* Proxmox tasks tab */}
-          <Box sx={{ height: panelHeight, display: activeTab === 'proxmox' ? 'block' : 'none', bgcolor: '#1e1e2d' }}>
+          <Box sx={{ height: panelHeight, display: activeTab === 'proxmox' ? 'block' : 'none', bgcolor: bar.panel }}>
             {loading ? (
               <Box sx={{ p: 2 }}>
                 {[...new Array(5)].map((_, i) => (
@@ -1330,11 +1341,11 @@ return ''
                 }}
                 sx={{
                   border: 'none',
-                  '--DataGrid-rowBorderColor': 'rgba(231,227,252,0.08)',
-                  '--DataGrid-containerBackground': '#1e1e2d',
+                  '--DataGrid-rowBorderColor': bar.ink(0.08),
+                  '--DataGrid-containerBackground': bar.panel,
                   '& .MuiDataGrid-columnHeaders': {
-                    bgcolor: '#151521',
-                    borderBottom: '1px solid rgba(231,227,252,0.08)',
+                    bgcolor: bar.bg,
+                    borderBottom: `1px solid ${bar.ink(0.08)}`,
                     minHeight: '36px !important',
                     maxHeight: '36px !important',
                   },
@@ -1354,7 +1365,7 @@ return ''
                   '& .MuiDataGrid-cell': {
                     py: 0.5,
                     borderTop: 'none',
-                    borderBottom: '1px solid rgba(231,227,252,0.08)',
+                    borderBottom: `1px solid ${bar.ink(0.08)}`,
                   },
                   '& .MuiDataGrid-filler > div': {
                     borderTop: 'none',

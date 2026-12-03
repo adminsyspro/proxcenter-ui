@@ -112,17 +112,23 @@ describe('drain', () => {
   })
 
   it('resolves at once for a stream already ended or destroyed', async () => {
+    // Each resolves without waiting on an event: no `end` listener is added.
+    const drainsAtOnce = async (s: Readable) => {
+      const before = s.listenerCount('end')
+      await expect(drain(s)).resolves.toBeUndefined()
+      expect(s.listenerCount('end')).toBe(before)
+    }
     const ended = Readable.from([])
     await readAll(ended)
-    await drain(ended)
+    await drainsAtOnce(ended)
     const destroyed = new PassThrough()
     destroyed.destroy()
-    await drain(destroyed)
+    await drainsAtOnce(destroyed)
     // readable-stream based streams lack `readableEnded`: only the internal state says so.
     const legacy = new PassThrough() as any
     Object.defineProperty(legacy, 'readableEnded', { value: undefined })
     legacy._readableState.endEmitted = true
-    await drain(legacy)
+    await drainsAtOnce(legacy)
   })
 
   it('resolves when the stream errors', async () => {
@@ -148,22 +154,29 @@ describe('abortPromise', () => {
     await expect(abortPromise(ac.signal).promise).rejects.toThrow('Cancelled')
   })
 
-  it('dispose detaches the listener so a later abort is ignored', () => {
+  it('dispose detaches the listener so a later abort is ignored', async () => {
     const ac = new AbortController()
-    const { dispose } = abortPromise(ac.signal)
+    const { promise, dispose } = abortPromise(ac.signal)
+    const settled = vi.fn()
+    promise.then(settled, settled)
     dispose()
     ac.abort()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(settled).not.toHaveBeenCalled()
   })
 })
 
 describe('sleep', () => {
   it('resolves after the delay', async () => {
-    await sleep(1)
+    await expect(sleep(1)).resolves.toBeUndefined()
   })
 
   it('resolves without a signal-bound listener left behind', async () => {
     const ac = new AbortController()
-    await sleep(1, ac.signal)
+    const added = vi.spyOn(ac.signal, 'addEventListener')
+    const removed = vi.spyOn(ac.signal, 'removeEventListener')
+    await expect(sleep(1, ac.signal)).resolves.toBeUndefined()
+    expect(removed).toHaveBeenCalledWith('abort', added.mock.calls[0][1])
     ac.abort()
   })
 

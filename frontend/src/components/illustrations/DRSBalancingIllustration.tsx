@@ -8,7 +8,7 @@ export default function DRSBalancingIllustration() {
   const muted = theme.palette.text.secondary
 
   return (
-    <svg width="240" height="160" viewBox="0 0 240 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <svg aria-hidden="true" width="240" height="160" viewBox="0 0 240 160" fill="none" xmlns="http://www.w3.org/2000/svg">
       {/* Node 1 — left */}
       <rect x="16" y="30" width="52" height="64" rx="6" fill={muted} fillOpacity={0.07} stroke={muted} strokeOpacity={0.18} strokeWidth="1.5" />
       <rect x="24" y="42" width="8" height="8" rx="1.5" fill={primary} fillOpacity={0.6} />

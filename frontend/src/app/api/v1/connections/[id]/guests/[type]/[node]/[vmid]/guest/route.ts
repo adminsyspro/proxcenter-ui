@@ -105,7 +105,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
       // lacks or refuses does not start the mute.
       const [ipResult, osInfoResult, fsInfoResult] = await Promise.allSettled([
         // IP
-        (async () => {
+        Promise.resolve().then(() => {
           try {
             const agentData = interfaces.answer
             
@@ -129,7 +129,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
 
 
 return undefined
-        })(),
+        }),
 
         // OS Info
         (async (): Promise<OsInfo | undefined> => {

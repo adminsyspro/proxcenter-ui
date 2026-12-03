@@ -10,7 +10,7 @@ import { screen, fireEvent, waitFor } from '@/__tests__/setup/renderWithProvider
 import type { MicrosegFlow, MicrosegTrafficBucket } from '@/lib/microseg/types'
 
 import { BASE, calls, fetchMock, flow, mock, policy, renderTab, reply, revisionWithSnapshot, zone } from './microsegTestKit'
-import { db, setup, installFreshMocks, web } from './policyTestKit'
+import { db, openPolicySection, setup, installFreshMocks, web } from './policyTestKit'
 
 installFreshMocks()
 
@@ -30,7 +30,7 @@ describe('flow table: groups and filter', () => {
   ]
 
   it('groups the flows by destination zone, in the order of the zones, the CIDR destinations last', async () => {
-    setup({ zones: [web(), db()], flows })
+    setup({ section: 'flows', zones: [web(), db()], flows })
     const t = await table()
     const names = within(t).getAllByRole('rowgroup').map(g => g.getAttribute('aria-label')).filter(Boolean)
     expect(names).toEqual(['web', 'db', 'Outside the zones'])
@@ -44,7 +44,7 @@ describe('flow table: groups and filter', () => {
   })
 
   it('folds a group under its chevron and adds a flow into its zone from its header', async () => {
-    setup({ zones: [web(), db()], flows })
+    setup({ section: 'flows', zones: [web(), db()], flows })
     const dbGroup = group(await table(), 'db')
     fireEvent.click(within(dbGroup).getByRole('button', { name: 'Hide details' }))
     expect(rowsOf(dbGroup)).toHaveLength(0)
@@ -57,9 +57,9 @@ describe('flow table: groups and filter', () => {
   })
 
   it('filters on a zone or a service, and says so when nothing is left', async () => {
-    setup({ zones: [web(), db()], flows })
+    setup({ section: 'flows', zones: [web(), db()], flows })
     const t = await table()
-    const filter = screen.getByRole('textbox', { name: 'Filter by zone or service' })
+    const filter = screen.getByRole('textbox', { name: 'Search zones, rules, groups and flows' })
 
     fireEvent.change(filter, { target: { value: 'ssh' } })
     await waitFor(() => expect(within(t).queryByRole('rowgroup', { name: 'Outside the zones' })).toBeNull())
@@ -79,7 +79,7 @@ describe('flow table: groups and filter', () => {
 
   it('sorts the rows of a group by source', async () => {
     const app = zone('za', { name: 'app' })
-    setup({ zones: [web(), db(), app], flows: [f('f1', { src_zone_id: 'zd', dst_zone_id: 'zw' }), f('f2', { src_zone_id: 'za', dst_zone_id: 'zw' })] })
+    setup({ section: 'flows', zones: [web(), db(), app], flows: [f('f1', { src_zone_id: 'zd', dst_zone_id: 'zw' }), f('f2', { src_zone_id: 'za', dst_zone_id: 'zw' })] })
     const t = await table()
     expect(rowsOf(group(t, 'web')).map(r => r.cells[0].textContent)).toEqual(['app', 'db'])
     expect(screen.queryByRole('combobox', { name: 'Sort by' })).toBeNull()
@@ -94,7 +94,7 @@ describe('flow table: state against the applied revision, diff badges', () => {
     mock.routes['GET /revisions?limit=1'] = () => reply(200, { revisions: [revisionWithSnapshot([web(), db()], [kept, { ...changed, dport: '2222' }, removed])] })
     const added = f('f3', { src_zone_id: 'zd', dst_zone_id: 'zw', dport: '8080' })
     const toCidr = f('f5', { src_zone_id: 'zw', dst_zone_id: '', dst_cidr: '192.0.2.0/24', proto: 'udp', dport: '53' })
-    setup({ zones: [web(), db()], flows: [kept, changed, added, toCidr], pending_changes: true })
+    setup({ section: 'flows', zones: [web(), db()], flows: [kept, changed, added, toCidr], pending_changes: true })
 
     const t = await table()
     const stateOf = (g: string, service: string) => rowsOf(group(t, g)).find(r => r.cells[2].textContent?.includes(service))!
@@ -128,6 +128,7 @@ describe('flow table: state against the applied revision, diff badges', () => {
     expect(within(gone).queryByRole('button')).toBeNull()
 
     // The flow into the removed zone stays in its (removed) group, struck through.
+    await openPolicySection('Flows')
     const t = await table()
     const oldGroup = group(t, 'old')
     expect(within(oldGroup).getByText('Removed')).toBeTruthy()
@@ -138,6 +139,7 @@ describe('flow table: state against the applied revision, diff badges', () => {
 
   it('marks every flow pending add when nothing was applied yet', async () => {
     window.localStorage.setItem('microseg.subTab', 'policy')
+    window.localStorage.setItem('microseg.policySection', 'flows')
     mock.routes['GET /policy'] = () => reply(200, policy({ zones: [web(), db()], flows: [f('f1', { src_zone_id: 'zw', dst_zone_id: 'zd' })], last_revision: null, pending_changes: true }))
     renderTab()
     const t = await table()
@@ -158,7 +160,7 @@ describe('flow table: uncovered traffic of each zone', () => {
       step: 3600, from: '', to: '',
       buckets: [bucket('web', 'db', 5), bucket('', 'DB', 2, 'blocked'), bucket('db', 'other', 9)],
     })
-    setup({ zones: [web(), db()], flows })
+    setup({ section: 'flows', zones: [web(), db()], flows })
     const t = await table()
     const dbChip = await within(group(t, 'db')).findByRole('button', { name: 'Uncovered 24 h: 7 hits' })
     expect(dbChip.classList.contains('MuiChip-colorWarning')).toBe(true)
@@ -180,7 +182,7 @@ describe('flow table: uncovered traffic of each zone', () => {
   it('opens the Observation sub-tab filtered on the zone', async () => {
     mock.routes['GET /traffic*'] = () => reply(200, { step: 3600, from: '', to: '', buckets: [bucket('web', 'db', 5)] })
     mock.routes['GET /suggestions*'] = () => reply(200, { suggestions: [], limit: 26, offset: 0 })
-    setup({ zones: [web(), db()], flows })
+    setup({ section: 'flows', zones: [web(), db()], flows })
     fireEvent.click(await within(group(await table(), 'db')).findByRole('button', { name: 'Uncovered 24 h: 5 hits' }))
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Observation' }).getAttribute('aria-selected')).toBe('true'))
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith(`${BASE}/suggestions?`) && new URL(String(u), 'http://x').searchParams.get('zone') === 'zd')).toBe(true))
@@ -191,7 +193,7 @@ describe('flow table: uncovered traffic of each zone', () => {
 
   it('keeps the group of a zone no flow goes into, with its count and its new flow, until a filter is typed', async () => {
     mock.routes['GET /traffic*'] = () => reply(200, { step: 3600, from: '', to: '', buckets: [bucket('', 'web', 4)] })
-    setup({ zones: [web(), db()], flows: [f('f1', { src_zone_id: 'zw', dst_zone_id: 'zd' })] })
+    setup({ section: 'flows', zones: [web(), db()], flows: [f('f1', { src_zone_id: 'zw', dst_zone_id: 'zd' })] })
     const t = await table()
     const webGroup = group(t, 'web')
     expect(within(webGroup).getByText('No flow into this zone')).toBeTruthy()
@@ -199,22 +201,23 @@ describe('flow table: uncovered traffic of each zone', () => {
     expect(await within(webGroup).findByRole('button', { name: 'Uncovered 24 h: 4 hits' })).toBeTruthy()
     expect(within(webGroup).getByRole('button', { name: 'New flow into web' })).toBeTruthy()
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Filter by zone or service' }), { target: { value: 'https' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search zones, rules, groups and flows' }), { target: { value: 'https' } })
     await waitFor(() => expect(within(t).queryByRole('rowgroup', { name: 'web' })).toBeNull())
   })
 
   it('also counts the hits logged under the name a renamed zone had in the applied revision', async () => {
     mock.routes['GET /revisions?limit=1'] = () => reply(200, { revisions: [revisionWithSnapshot([web(), db({ name: 'olddb' })], [])] })
     mock.routes['GET /traffic*'] = () => reply(200, { step: 3600, from: '', to: '', buckets: [bucket('web', 'olddb', 3), bucket('web', 'db', 2)] })
-    setup({ zones: [web(), db()], flows: [f('f1', { src_zone_id: 'zw', dst_zone_id: 'zd' })], pending_changes: true })
+    setup({ section: 'flows', zones: [web(), db()], flows: [f('f1', { src_zone_id: 'zw', dst_zone_id: 'zd' })], pending_changes: true })
     const t = await table()
     expect(await within(group(t, 'db')).findByRole('button', { name: 'Uncovered 24 h: 5 hits' })).toBeTruthy()
+    await openPolicySection('Zones')
     expect(within(screen.getByRole('listitem', { name: 'db' })).getByText('Changed')).toBeTruthy()
   })
 
   it('shows no count when the history cannot be read, and never asks Proxmox', async () => {
     mock.routes['GET /traffic*'] = () => reply(503, { code: 'ORCHESTRATOR_UNAVAILABLE', error: 'down' })
-    setup({ zones: [web(), db()], flows })
+    setup({ section: 'flows', zones: [web(), db()], flows })
     const t = await table()
     await waitFor(() => expect(trafficReads()).toHaveLength(1))
     expect(within(t).queryByText(/Uncovered/)).toBeNull()

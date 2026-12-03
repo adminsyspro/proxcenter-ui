@@ -195,7 +195,7 @@ function StepVerifyCode({ enrollData, onNext, onBack, onRestart, forced }: StepV
         label={t('twoFactor.wizardCodeLabel')}
         value={code}
         onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-        inputProps={{ inputMode: 'numeric', pattern: '\\d{6}', maxLength: 6 }}
+        inputProps={{ inputMode: 'numeric', pattern: String.raw`\d{6}`, maxLength: 6 }}
         onKeyDown={e => { if (e.key === 'Enter' && code.length === 6) void handleVerify() }}
         autoFocus
       />

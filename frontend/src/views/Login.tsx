@@ -12,9 +12,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  TextField,
-  Typography
-} from '@mui/material'
+  TextField} from '@mui/material'
 import LoginShell from '@components/login/LoginShell'
 import { useBranding } from '@/contexts/BrandingContext'
 import { safeCallbackUrl } from '@/lib/auth/safeCallbackUrl'

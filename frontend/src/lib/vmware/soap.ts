@@ -40,15 +40,15 @@ export async function soapRetrieveServiceContent(
 
   const result = await soapRequest(baseUrl, body, "", insecureTLS)
   if (result.text.includes("faultstring") && !result.text.includes("returnval")) {
-    const fault = result.text.match(/<faultstring>([^<]*)<\/faultstring>/)?.[1] || "Unknown error"
+    const fault = /<faultstring>([^<]*)<\/faultstring>/.exec(result.text)?.[1] || "Unknown error"
     throw new Error(`RetrieveServiceContent failed: ${fault}`)
   }
 
-  const sessionManager = result.text.match(/<sessionManager[^>]*>([^<]+)<\/sessionManager>/)?.[1] || "ha-sessionmgr"
-  const propertyCollector = result.text.match(/<propertyCollector[^>]*>([^<]+)<\/propertyCollector>/)?.[1] || "ha-property-collector"
-  const rootFolder = result.text.match(/<rootFolder[^>]*>([^<]+)<\/rootFolder>/)?.[1] || "ha-folder-root"
-  const apiType = result.text.match(/<apiType>([^<]+)<\/apiType>/)?.[1] || "HostAgent"
-  const apiVersion = result.text.match(/<version>([^<]+)<\/version>/)?.[1] || ""
+  const sessionManager = /<sessionManager[^>]*>([^<]+)<\/sessionManager>/.exec(result.text)?.[1] || "ha-sessionmgr"
+  const propertyCollector = /<propertyCollector[^>]*>([^<]+)<\/propertyCollector>/.exec(result.text)?.[1] || "ha-property-collector"
+  const rootFolder = /<rootFolder[^>]*>([^<]+)<\/rootFolder>/.exec(result.text)?.[1] || "ha-folder-root"
+  const apiType = /<apiType>([^<]+)<\/apiType>/.exec(result.text)?.[1] || "HostAgent"
+  const apiVersion = /<version>([^<]+)<\/version>/.exec(result.text)?.[1] || ""
   const isVcenter = apiType === "VirtualCenter"
 
   return { sessionManager, propertyCollector, rootFolder, isVcenter, apiVersion }
@@ -81,8 +81,8 @@ export async function soapRetrieveServiceContent(
  * rather than the wrapper around it. Null when the payload holds no fault.
  */
 export function describeSoapFault(xml: string): string | null {
-  const faultstring = xml.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1]?.trim()
-  const detail = xml.match(/<detail>([\s\S]*?)<\/detail>/)?.[1]
+  const faultstring = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(xml)?.[1]?.trim()
+  const detail = /<detail>([\s\S]*?)<\/detail>/.exec(xml)?.[1]
   if (!faultstring && !detail) return null
 
   const parts: string[] = []
@@ -94,8 +94,8 @@ export function describeSoapFault(xml: string): string | null {
     // prefix stripped and reads the same as the API reference.
     // `[\s/>]` so a self-closing `<NotSupported/>` is recognised too, which is how
     // vSphere writes most faults that carry no extra fields.
-    const type = detail.match(/<(?:\w+:)?(\w+)[\s/>]/)?.[1]
-    const localized = detail.match(/<localizedMessage>([\s\S]*?)<\/localizedMessage>/)?.[1]?.trim()
+    const type = /<(?:\w+:)?(\w+)[\s/>]/.exec(detail)?.[1]
+    const localized = /<localizedMessage>([\s\S]*?)<\/localizedMessage>/.exec(detail)?.[1]?.trim()
     if (type && !["faultcause", "localizedmessage"].includes(type.toLowerCase())) parts.push(`fault type: ${type}`)
     if (localized && localized !== faultstring) parts.push(localized)
   }
@@ -173,7 +173,7 @@ export async function soapLogin(
 
   const result = await soapRequest(baseUrl, loginBody, "", insecureTLS)
   if (result.text.includes("InvalidLogin") || (result.text.includes("faultstring") && !result.text.includes("returnval"))) {
-    const fault = result.text.match(/<faultstring>([^<]*)<\/faultstring>/)?.[1] || "Authentication failed"
+    const fault = /<faultstring>([^<]*)<\/faultstring>/.exec(result.text)?.[1] || "Authentication failed"
     throw new Error(`VMware login failed: ${fault}`)
   }
   return {
@@ -291,7 +291,7 @@ export async function soapPowerOffVm(session: SoapSession, vmid: string): Promis
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring") && !result.text.includes("InvalidPowerState")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || result.text.substring(0, 500)
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || result.text.substring(0, 500)
     throw new Error(`Failed to power off VM: ${fault}`)
   }
 
@@ -442,12 +442,12 @@ export async function soapCreateSnapshot(session: SoapSession, vmid: string, nam
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || result.text.substring(0, 500)
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || result.text.substring(0, 500)
     throw new Error(`Failed to create snapshot: ${fault}`)
   }
 
   // Extract task MOR and wait for completion
-  const taskMor = result.text.match(/<returnval type="Task">([^<]+)<\/returnval>/)?.[1]
+  const taskMor = /<returnval type="Task">([^<]+)<\/returnval>/.exec(result.text)?.[1]
   if (!taskMor) throw new Error("No task returned from CreateSnapshot_Task")
 
   const status = await waitForSoapTask(session, taskMor, {
@@ -458,9 +458,9 @@ export async function soapCreateSnapshot(session: SoapSession, vmid: string, nam
   })
   if (status.text.includes("success")) {
     // Extract snapshot MOR from result
-    return status.text.match(/<val[^>]*type="VirtualMachineSnapshot"[^>]*>([^<]+)<\/val>/)?.[1] || ""
+    return (/<val[^>]*type="VirtualMachineSnapshot"[^>]*>([^<]+)<\/val>/.exec(status.text))?.[1] || ""
   }
-  const fault = status.text.match(/<localizedMessage>([^<]*)<\/localizedMessage>/)?.[1] || "Unknown error"
+  const fault = /<localizedMessage>([^<]*)<\/localizedMessage>/.exec(status.text)?.[1] || "Unknown error"
   throw new Error(`Snapshot creation failed: ${fault}`)
 }
 
@@ -485,12 +485,12 @@ export async function soapRemoveAllSnapshots(session: SoapSession, vmid: string,
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || ""
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || ""
     throw new Error(`Failed to remove snapshots: ${fault}`)
   }
 
   // Wait for task completion
-  const taskMor = result.text.match(/<returnval type="Task">([^<]+)<\/returnval>/)?.[1]
+  const taskMor = /<returnval type="Task">([^<]+)<\/returnval>/.exec(result.text)?.[1]
   if (!taskMor) return
 
   await waitForSoapTask(session, taskMor, {
@@ -557,13 +557,13 @@ export async function soapRemoveSnapshot(session: SoapSession, snapshotMor: stri
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || ""
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || ""
     throw new Error(`Failed to remove snapshot ${snapshotMor}: ${fault}`)
   }
 
   // Wait for task completion: merging a multi-terabyte delta takes hours, not
   // the 2 min this used to allow before returning as if it had worked.
-  const taskMor = result.text.match(/<returnval type="Task">([^<]+)<\/returnval>/)?.[1]
+  const taskMor = /<returnval type="Task">([^<]+)<\/returnval>/.exec(result.text)?.[1]
   if (!taskMor) return
 
   await waitForSoapTask(session, taskMor, {
@@ -666,10 +666,10 @@ export async function soapStartConsolidateVmDisks(session: SoapSession, vmid: st
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || ""
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || ""
     throw new Error(`Failed to consolidate the disks of ${vmid}: ${fault}`)
   }
-  return result.text.match(/<returnval type="Task">([^<]+)<\/returnval>/)?.[1]
+  return (/<returnval type="Task">([^<]+)<\/returnval>/.exec(result.text))?.[1]
 }
 
 /**
@@ -757,10 +757,10 @@ export async function soapExportVm(session: SoapSession, vmid: string): Promise<
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || result.text.substring(0, 500)
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || result.text.substring(0, 500)
     throw new Error(`ExportVm failed: ${fault}`)
   }
-  const leaseMor = result.text.match(/<returnval type="HttpNfcLease">([^<]+)<\/returnval>/)?.[1]
+  const leaseMor = /<returnval type="HttpNfcLease">([^<]+)<\/returnval>/.exec(result.text)?.[1]
   if (!leaseMor) throw new Error("ExportVm did not return an NFC lease")
   return leaseMor
 }
@@ -784,10 +784,10 @@ export async function soapExportSnapshot(session: SoapSession, snapshotMor: stri
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || result.text.substring(0, 500)
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || result.text.substring(0, 500)
     throw new Error(`ExportSnapshot failed: ${fault}`)
   }
-  const leaseMor = result.text.match(/<returnval type="HttpNfcLease">([^<]+)<\/returnval>/)?.[1]
+  const leaseMor = /<returnval type="HttpNfcLease">([^<]+)<\/returnval>/.exec(result.text)?.[1]
   if (!leaseMor) throw new Error("ExportSnapshot did not return an NFC lease")
   return leaseMor
 }
@@ -821,11 +821,11 @@ export async function soapWaitForNfcLease(session: SoapSession, leaseMor: string
 </soapenv:Envelope>`
 
     const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
-    const stateMatch = result.text.match(/<name>state<\/name>\s*<val[^>]*>([^<]+)<\/val>/)
+    const stateMatch = /<name>state<\/name>\s*<val[^>]*>([^<]+)<\/val>/.exec(result.text)
     const state = stateMatch?.[1] || ""
 
     if (state === "error") {
-      const errorMsg = result.text.match(/<localizedMessage>([^<]*)<\/localizedMessage>/)?.[1] || "Unknown lease error"
+      const errorMsg = /<localizedMessage>([^<]*)<\/localizedMessage>/.exec(result.text)?.[1] || "Unknown lease error"
       throw new Error(`NFC lease error: ${errorMsg}`)
     }
 
@@ -934,10 +934,10 @@ export interface EsxiDiskInfo {
 /** Extract CBT-relevant fields from one <VirtualDisk> block of config.hardware.device. */
 export function parseDiskCbtFields(d: string): { deviceKey: number; diskMode: string; sharing: string; changeId: string } {
   return {
-    deviceKey: Number.parseInt(d.match(/<key>(\d+)<\/key>/)?.[1] || "0", 10),
-    diskMode: d.match(/<diskMode>([^<]*)<\/diskMode>/)?.[1] || "",
-    sharing: d.match(/<sharing>([^<]*)<\/sharing>/)?.[1] || "",
-    changeId: d.match(/<changeId>([^<]*)<\/changeId>/)?.[1] || "",
+    deviceKey: Number.parseInt(/<key>(\d+)<\/key>/.exec(d)?.[1] || "0", 10),
+    diskMode: /<diskMode>([^<]*)<\/diskMode>/.exec(d)?.[1] || "",
+    sharing: /<sharing>([^<]*)<\/sharing>/.exec(d)?.[1] || "",
+    changeId: /<changeId>([^<]*)<\/changeId>/.exec(d)?.[1] || "",
   }
 }
 
@@ -1159,7 +1159,7 @@ export function parseVmConfig(xml: string): EsxiVmConfig {
 
   // Storage
   const storageXml = extractProp(xml, "storage.perDatastoreUsage")
-  const committedMatch = storageXml.match(/<committed>(\d+)<\/committed>/)
+  const committedMatch = /<committed>(\d+)<\/committed>/.exec(storageXml)
   const committed = committedMatch ? Number.parseInt(committedMatch[1], 10) : 0
 
   // Disks
@@ -1197,7 +1197,7 @@ export function parseVmConfig(xml: string): EsxiVmConfig {
     const thinProvisioned = d.includes("<thinProvisioned>true</thinProvisioned>")
 
     // Parse "[datastoreName] relative/path.vmdk"
-    const dsMatch = fileName.match(/^\[([^\]]+)\]\s+(\S.*)$/)
+    const dsMatch = /^\[([^\]]+)\]\s+(\S.*)$/.exec(fileName)
     const datastoreName = dsMatch?.[1] || ""
     const relativePath = dsMatch?.[2] || ""
 
@@ -1473,7 +1473,7 @@ export async function soapListVMs(
 </soapenv:Envelope>`
 
   const viewResult = await soapRequest(session.baseUrl, createViewBody, session.cookie, session.insecureTLS)
-  const viewRef = viewResult.text.match(/<returnval type="ContainerView">([^<]+)<\/returnval>/)?.[1]
+  const viewRef = /<returnval type="ContainerView">([^<]+)<\/returnval>/.exec(viewResult.text)?.[1]
   if (!viewRef) return []
 
   // Step 2: RetrievePropertiesEx with TraversalSpec through the ContainerView
@@ -1544,7 +1544,7 @@ export async function soapListVMs(
 
   while ((match = objRegex.exec(propsResult.text)) !== null) {
     const block = match[1]
-    const moId = block.match(/<obj type="VirtualMachine">([^<]+)<\/obj>/)?.[1] || ""
+    const moId = /<obj type="VirtualMachine">([^<]+)<\/obj>/.exec(block)?.[1] || ""
     if (!moId) continue
 
     let name = ""
@@ -1576,8 +1576,8 @@ export async function soapListVMs(
         case "config.hardware.memoryMB": memoryMB = Number.parseInt(propVal, 10) || 0; break
         case "config.template": template = propVal === "true"; break
         case "storage.perDatastoreUsage": {
-          const c = propVal.match(/<committed>(\d+)<\/committed>/)
-          const u = propVal.match(/<uncommitted>(\d+)<\/uncommitted>/)
+          const c = /<committed>(\d+)<\/committed>/.exec(propVal)
+          const u = /<uncommitted>(\d+)<\/uncommitted>/.exec(propVal)
           if (c) committedStorage += Number.parseInt(c[1], 10) || 0
           if (u) uncommittedStorage += Number.parseInt(u[1], 10) || 0
           break
@@ -1686,7 +1686,7 @@ async function soapBatchProps(
   // request specifies a base type (this is how we detect ClusterComputeResource).
   for (const objBlock of result.text.matchAll(/<objects>([\s\S]*?)<\/objects>/g)) {
     const block = objBlock[1]
-    const morMatch = block.match(/<obj\b[^>]*>([^<]+)<\/obj>/)
+    const morMatch = /<obj\b[^>]*>([^<]+)<\/obj>/.exec(block)
     if (!morMatch) continue
     const mor = morMatch[1].trim()
 
@@ -1698,7 +1698,7 @@ async function soapBatchProps(
       // ManagedObjectReference vals carry BOTH xsi:type="ManagedObjectReference"
       // (the schema type) and type="HostSystem" (the MOR target type). We want the
       // latter, so the lookbehind skips colon-prefixed attribute names like xsi:type.
-      const typeAttr = attrs.match(/(?<![\w:])type=(?:"([^"]*)"|'([^']*)')/)
+      const typeAttr = /(?<![\w:])type=(?:"([^"]*)"|'([^']*)')/.exec(attrs)
       props[name] = { value, refType: typeAttr ? (typeAttr[1] || typeAttr[2]) : undefined }
     }
     out.set(mor, props)
@@ -1804,7 +1804,7 @@ export async function soapResolveHostInventoryPaths(
     // values are documented in vSphere's vim API reference.
     const connectionState = hp?.["runtime.connectionState"]?.value
     const powerState = hp?.["runtime.powerState"]?.value
-    let status: "ok" | "warn" | "crit" | "unknown" = "unknown"
+    let status: "ok" | "warn" | "crit" | "unknown"
     if (!connectionState && !powerState) {
       status = "unknown"
     } else if (connectionState === "disconnected" || powerState === "poweredOff") {

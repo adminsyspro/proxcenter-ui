@@ -45,6 +45,6 @@ export async function injectVdcNodeScope(
   const allowedNodes = vdcScope?.nodesByConnection.get(body.connection_id)
   if (!allowedNodes || allowedNodes.size === 0) return
 
-  const escaped = [...allowedNodes].map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const escaped = [...allowedNodes].map(n => n.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`))
   body.node_pattern = `^(${escaped.join('|')})$`
 }

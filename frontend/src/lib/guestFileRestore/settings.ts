@@ -44,7 +44,7 @@ export const guestFileRestoreSettingsSchema = z.object({
     .min(1)
     .max(1024)
     .refine(v => /^[A-Za-z]:[\\/]/.test(v), { message: 'Must start with a drive letter, e.g. C:\\' })
-    .default('C:\\ProxCenter-Restore'),
+    .default(String.raw`C:\ProxCenter-Restore`),
   sshConnectTimeoutSec: z.number().int().min(5).max(120).default(20),
   maxConcurrentJobs: z.number().int().min(1).max(20).default(3),
   jobRetentionDays: z.number().int().min(1).max(365).default(30),

@@ -110,7 +110,7 @@ export function esxiHostKeyFailure(endpoint: string, ...outputs: (string | undef
  * The leading `ssh -i` matches the orchestrator allowlist.
  */
 export function esxiHostKeyProbeCommand(file: string, user: string, host: string, port: number): string {
-  const login = `${user}@${host}`.replaceAll("'", `'\\''`)
+  const login = `${user}@${host}`.replaceAll("'", String.raw`'\''`)
 
   return `ssh -i /dev/null -o IdentitiesOnly=yes -o BatchMode=yes -o PreferredAuthentications=publickey ${esxiStrictSshOptions(file)} ` +
     `-o ConnectTimeout=15 -o HostKeyAlgorithms=+ssh-rsa -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 ` +

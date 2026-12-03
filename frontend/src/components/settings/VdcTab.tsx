@@ -16,7 +16,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   FormControl,
   FormControlLabel,
   IconButton,
@@ -981,7 +980,7 @@ export default function VdcTab() {
       .replaceAll(/[^a-z0-9]+/g, '-')
       .replaceAll(/^-|-$/g, '')
 
-  const computeVdcSlug = (tenant: any | null, connectionId: string): string => {
+  const computeVdcSlug = (tenant: any, connectionId: string): string => {
     if (!tenant) return ''
     const tSlug = sluggify(tenant.slug || tenant.name || tenant.id || '')
     const conn = connections.find((c) => c.id === connectionId)
@@ -991,7 +990,7 @@ export default function VdcTab() {
 
   // Display name mirrors the slug derivation: with multi-vDC tenants, a
   // bare tenant name would make the vDCs indistinguishable in every list.
-  const computeVdcName = (tenant: any | null, connectionId: string): string => {
+  const computeVdcName = (tenant: any, connectionId: string): string => {
     if (!tenant) return ''
     const base = tenant.name || tenant.id || ''
     const conn = connections.find((c) => c.id === connectionId)

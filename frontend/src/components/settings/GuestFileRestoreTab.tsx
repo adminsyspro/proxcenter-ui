@@ -73,7 +73,7 @@ const DEFAULTS: GuestFileRestoreSettings = {
   defaultConflict: 'keep',
   restoredPrefix: 'RESTORED-',
   defaultCustomDirLinux: '~/proxcenter-restore',
-  defaultCustomDirWindows: 'C:\\ProxCenter-Restore',
+  defaultCustomDirWindows: String.raw`C:\ProxCenter-Restore`,
   sshConnectTimeoutSec: 20,
   maxConcurrentJobs: 3,
   jobRetentionDays: 30,

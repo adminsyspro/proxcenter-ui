@@ -5,7 +5,7 @@
 import { afterEach, vi } from 'vitest'
 
 import { screen } from '@/__tests__/setup/renderWithProviders'
-import type { MicrosegException, MicrosegFlow, MicrosegSuggestion, MicrosegZone, PendingMember } from '@/lib/microseg/types'
+import type { MicrosegException, MicrosegFlow, MicrosegSelection, MicrosegSuggestion, MicrosegZone, PendingMember } from '@/lib/microseg/types'
 
 import MicrosegTab from './MicrosegTab'
 import { flow, mock, policy, renderTab, reply, GUESTS_ROUTE, REVISION_HEAD } from './microsegTestKit'
@@ -28,6 +28,7 @@ export function setup(opts: {
   suggestions?: MicrosegSuggestion[] | 'error'
   vms?: unknown[]
   pending_members?: PendingMember[]
+  selections?: MicrosegSelection[]
   pending_changes?: boolean
   last_revision?: typeof REVISION_HEAD | null
   /** The nodes of the connection, as the firewall page hands them. */
@@ -36,7 +37,7 @@ export function setup(opts: {
 } = {}) {
   window.localStorage.setItem('microseg.subTab', 'overview')
   mock.routes['GET /policy'] = () => reply(200, policy({
-    zones: opts.zones ?? [web(), db()], flows: opts.flows ?? [], exceptions: opts.exceptions ?? [], pending_members: opts.pending_members ?? [],
+    zones: opts.zones ?? [web(), db()], flows: opts.flows ?? [], exceptions: opts.exceptions ?? [], pending_members: opts.pending_members ?? [], selections: opts.selections ?? [],
     pending_changes: opts.pending_changes ?? false, last_revision: opts.last_revision === undefined ? REVISION_HEAD : opts.last_revision,
   }))
   mock.routes[`GET ${GUESTS_ROUTE}`] = () => reply(200, { data: { vms: opts.vms ?? [] } })

@@ -92,6 +92,18 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     responseSchemaRef: "StorageScanResponse",
   }),
   storageEntry({
+    id: "storage-san-luns",
+    method: "GET",
+    file: "connections/[id]/nodes/[node]/san-luns",
+    pattern: `${CONN}/nodes/{node}/san-luns`,
+    requiredScopes: STORAGE_READ_SCOPES,
+    clusterObject: true,
+    summary: "SAN LUNs of an iSCSI storage seen from a node",
+    description:
+      "The LUNs {node} reaches through the target of the iSCSI storage `?storage=`, with their WWID, path health (`state`, `pathsActive`, `pathsTotal`) and what they already hold (`usage`: unused, lvm, partitions, other). Read from the SAN view of Proxmox VE 9.3; `data` is null on an older release. Needs connection.manage. Not available to a vDC tenant token.",
+    responseSchemaRef: "StorageSanLunsResponse",
+  }),
+  storageEntry({
     id: "storage-content-delete",
     method: "DELETE",
     file: `${NODE_STORAGE_FILE}/content/[volid]`,
@@ -100,7 +112,7 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     encodedSlashSegment: "volid",
     summary: "Delete a storage volume",
     description:
-      "Deletes the volume {volid} (e.g. `local:iso/debian.iso`) from {storage} on {node}, URL-encoded as a single segment (`/` as %2F). A vDC tenant token only deletes the ISO and import files of its own tenant on its writable storages. Irreversible.",
+      "Deletes the volume {volid} (e.g. `local:iso/debian.iso`) from {storage} on {node}, URL-encoded as a single segment (`/` as %2F). A vDC tenant token only deletes the ISO and import files of its own tenant on its writable storages. Waits up to 20 s for the Proxmox deletion task: a failed task is returned as an error; a task still running then answers `pending: true` with its `upid`. Irreversible.",
     responseSchemaRef: "SuccessResponse",
   }),
   storageEntry({

@@ -454,7 +454,6 @@ function AssignmentDialog({ open, onClose, roles, users, assignments = [], tenan
   // (issue #383). The admin can still pick an explicit override.
   const [scopeType, setScopeType] = useState('inherit')
   const [selectedTargets, setSelectedTargets] = useState<string[]>([])
-  const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [searchFilter, setSearchFilter] = useState('')

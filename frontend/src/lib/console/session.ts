@@ -33,7 +33,7 @@ export function putSingleUse(data: any, ttlMs: number = DEFAULT_TTL_MS): string 
 }
 
 /** Single-use read: deletes the entry, returns null if missing/expired. */
-export function takeSingleUse(id: string): any | null {
+export function takeSingleUse(id: string): any {
   const entry = store.get(id)
   if (!entry) return null
   store.delete(id)
@@ -53,7 +53,7 @@ export function putMultiUse(data: any, ttlMs: number = DEFAULT_TTL_MS): string {
 }
 
 /** Multi-read: returns the data without deleting, null if missing/expired. */
-export function readMultiUse(id: string): any | null {
+export function readMultiUse(id: string): any {
   const entry = store.get(id)
   if (!isAlive(entry)) {
     if (entry) store.delete(id)

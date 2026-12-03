@@ -2,7 +2,7 @@
 
 import { useMemo, type ReactNode } from 'react'
 
-import { Box, ButtonBase, Link, Skeleton, Typography } from '@mui/material'
+import { Box, ButtonBase, Link, Typography } from '@mui/material'
 import { useTheme, type Theme } from '@mui/material/styles'
 import { useFormatter, useTranslations } from 'next-intl'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'

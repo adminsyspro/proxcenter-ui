@@ -17,30 +17,16 @@ import { SimpleTreeView, TreeItem } from '@mui/x-tree-view'
 import { 
   Alert,
   Box,
-  Button,
-  Checkbox,
-  Chip,
   CircularProgress,
   Collapse,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
   Divider,
-  FormControl,
   IconButton, 
   InputAdornment,
-  InputLabel,
   ListItemIcon,
   ListItemText,
   Menu,
   MenuItem,
-  Select,
-  FormControlLabel,
   LinearProgress,
-  Snackbar,
-  Switch,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -57,7 +43,6 @@ const StopIcon = (props: any) => <i className="ri-stop-fill" style={{ fontSize: 
 const PowerSettingsNewIcon = (props: any) => <i className="ri-shut-down-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 /* PauseIcon, TerminalIcon, MoveUpIcon, ContentCopyIcon, DescriptionIcon → ./components/TreeDialogs */
 
-import EntityTagManager from './components/EntityTagManager'
 import { resolveVmPowerAction } from './helpers'
 import { applyInventoryEvents } from './applyInventoryEvents'
 import { GuestSortContext, sortClusterGuests } from './guestSort'
@@ -72,9 +57,7 @@ import { useTaskTracker } from '@/hooks/useTaskTracker'
 import { useMyVdcs } from '@/hooks/useMyVdcs'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
 import { describeVmLoadFailure, describeVmLoadTimeout, externalVmFetchTimeoutMs } from '@/lib/inventory/externalVmFetch'
-import { MigrateVmDialog, CrossClusterMigrateParams } from '@/components/MigrateVmDialog'
-import { CloneVmDialog } from '@/components/hardware/CloneVmDialog'
-import { StatusIcon, NodeIcon, ClusterIcon, getVmIcon } from './components/TreeIcons'
+import { StatusIcon, NodeIcon, ClusterIcon } from './components/TreeIcons'
 import { VmItem } from './components/VmItem'
 import TreeDialogs from './components/TreeDialogs'
 import { ContextMenuHeader, contextMenuPaperSx, MenuIcon } from './components/contextMenuParts'
@@ -345,9 +328,10 @@ const tooltipSlotProps = {
 
 function TooltipHeader({ icon, iconElement, label, color }: { icon?: string; iconElement?: React.ReactNode; label: string; color: string }) {
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.75, bgcolor: color }}>
-      {iconElement || <i className={icon} style={{ fontSize: 14, color: '#fff' }} />}
-      <Typography variant="caption" sx={{ fontWeight: 600, fontSize: 12, color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+    // Header in the colours of the theme; the icon carries the kind
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.75, bgcolor: 'action.hover', borderBottom: 1, borderColor: 'divider' }}>
+      {iconElement || <Box component='i' className={icon} sx={{ fontSize: 14, color }} />}
+      <Typography variant="caption" sx={{ fontWeight: 600, fontSize: 12, color: 'text.primary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {label}
       </Typography>
     </Box>
@@ -397,7 +381,7 @@ function NodeTooltipContent({ name, status, cpu, mem, maxmem, maintenance }: {
     <Box>
       <TooltipHeader
         iconElement={<img src={logoSrc} alt="" style={{ width: 14, height: 14 }} />}
-        label={name} color="#5b6abf"
+        label={name} color="primary.main"
       />
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, px: 1.5, py: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -424,7 +408,7 @@ function ClusterTooltipContent({ name, nodes }: {
 
   return (
     <Box>
-      <TooltipHeader icon="ri-server-fill" label={name} color="#2e7d6f" />
+      <TooltipHeader icon="ri-server-fill" label={name} color="info.main" />
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, px: 1.5, py: 1 }}>
         <TooltipRow icon="ri-node-tree">{onlineCount}/{nodes.length} nodes online</TooltipRow>
         {avgCpu > 0 && <UsageBar value={avgCpu} label="CPU" icon="ri-cpu-line" />}
@@ -1141,7 +1125,7 @@ return migratingVmIds.has(`${connId}:${vmid}`)
   }, [templateTarget, onRefresh, trackTask, t])
 
   // Node shell dialog state
-  const [shellDialog, setShellDialog] = useState<{ open: boolean; connId: string; node: string; loading: boolean; data: any | null; error: string | null }>({ open: false, connId: '', node: '', loading: false, data: null, error: null })
+  const [shellDialog, setShellDialog] = useState<{ open: boolean; connId: string; node: string; loading: boolean; data: any; error: string | null }>({ open: false, connId: '', node: '', loading: false, data: null, error: null })
 
   const handleOpenShell = async (connId: string, node: string) => {
     setShellDialog({ open: true, connId, node, loading: true, data: null, error: null })
@@ -1218,7 +1202,7 @@ return migratingVmIds.has(`${connId}:${vmid}`)
   const handleUnlock = async () => {
     if (!contextMenu) return
     
-    const { connId, node, type, vmid, name } = contextMenu
+    const { connId, node, type, vmid } = contextMenu
     
     setUnlocking(true)
     setActionBusy(true)
@@ -1622,10 +1606,6 @@ return migratingVmIds.has(`${connId}:${vmid}`)
   }
 
   // Actions non implémentées (placeholder)
-  const handleNotImplemented = (action: string) => {
-    alert(`${action}: ${t('common.notAvailable')}`)
-    handleCloseContextMenu()
-  }
 
   // Charger les favoris (mode local seulement)
   const loadFavorites = async () => {
@@ -4369,12 +4349,6 @@ return (
               if (type === 'zfspool' || type === 'zfs') return '#2ecc71'
               if (type === 'lvm' || type === 'lvmthin') return '#e67e22'
               return '#95a5a6'
-            }
-            const formatSize = (bytes: number) => {
-              if (bytes >= 1099511627776) return `${(bytes / 1099511627776).toFixed(1)}T`
-              if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(0)}G`
-              if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(0)}M`
-              return `${bytes}B`
             }
             const storageLabel = (s: TreeStorageItem) => (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, width: '100%' }}>

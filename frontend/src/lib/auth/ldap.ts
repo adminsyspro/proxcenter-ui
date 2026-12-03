@@ -256,7 +256,7 @@ export function matchLdapRoleEntry(groups: string[], mapping: GroupRoleEntry[] |
     const group = String(rawGroup).trim()
     if (!group) continue
     claimed.add(group)
-    const cnMatch = group.match(/^CN=([^,]+)/i)
+    const cnMatch = /^CN=([^,]+)/i.exec(group)
     const cn = cnMatch ? cnMatch[1].trim() : ""
     if (cn) claimed.add(cn)
   }

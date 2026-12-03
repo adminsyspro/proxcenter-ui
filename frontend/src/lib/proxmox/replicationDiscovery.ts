@@ -37,7 +37,7 @@ interface DiscoveryContext {
 // Sharing the permission and PVE reads keeps both discovery endpoints consistent.
 export async function replicationDiscovery(
   ctx: { params: Promise<{ id: string }> },
-  discover: (context: DiscoveryContext) => unknown | Promise<unknown>,
+  discover: (context: DiscoveryContext) => unknown,
 ) {
   try {
     const { id } = await ctx.params

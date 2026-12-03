@@ -15,7 +15,6 @@ import {
   Box,
   Button,
   Card,
-  CardContent,
   Chip,
   CircularProgress,
   Dialog,
@@ -29,7 +28,6 @@ import {
   Menu,
   MenuItem,
   Select,
-  Slider,
   Stack,
   Switch,
   TextField,
@@ -401,35 +399,6 @@ return true
     showToast(t('alerts.batchFailed', { failed: counts.failed, total, error: counts.firstError || '' }), 'error')
   }
 
-  const handleClearAll = () => {
-    if (!isEnterprise) return
-
-    const activeCount = filteredAlerts.filter(a => a.status === 'active').length
-
-    setConfirmDialog({
-      open: true,
-      title: t('alerts.resolveAll'),
-      message: t('alerts.resolveConfirm', { count: activeCount }),
-      onConfirm: async () => {
-        try {
-          // DELETE /api/v1/orchestrator/alerts/clear résout les alertes du
-          // périmètre de l'appelant (provider = fleet entière, tenant =
-          // uniquement ses propres connexions). Le DELETE brut sur
-          // /orchestrator/alerts exige désormais un connection_id pour un
-          // tenant (défense en profondeur pour les appels API directs) —
-          // /clear reste l'endpoint utilisé par cette page, sans sélecteur
-          // de connexion nécessaire.
-          await requireOk('/api/v1/orchestrator/alerts/clear', jsonInit('DELETE'))
-          showToast(t('common.success'), 'success')
-          revalidateAll()
-        } catch (e) {
-          showToast(errorText(e), 'error')
-        }
-
-        setConfirmDialog(d => ({ ...d, open: false }))
-      }
-    })
-  }
 
   const openNewRuleDialog = () => {
     setEditingRule(null)
@@ -515,17 +484,6 @@ return true
     }
   }
 
-  const handleResolveSingle = async (id: string) => {
-    if (!isEnterprise) return
-
-    try {
-      await requireOk(`/api/v1/orchestrator/alerts/${id}/resolve`, jsonInit('POST'))
-      showToast(t('common.success'), 'success')
-      revalidateAll()
-    } catch (e) {
-      showToast(errorText(e), 'error')
-    }
-  }
 
   const handleDeleteAlerts = async (ids: string[]) => {
     if (!isEnterprise || ids.length === 0) return
@@ -774,8 +732,11 @@ return true
         return null
   }
 
+  // Rule writes need alerts.manage (roadmap#278): without it the rules are read-only.
+  const canManageRules = hasPermission('alerts.manage')
+
   const ruleColumns: GridColDef[] = [
-    { field: 'enabled', headerName: t('common.active'), width: 80, renderCell: (p) => <Switch size="small" checked={p.value} onChange={() => handleToggleRule(p.row.id)} /> },
+    { field: 'enabled', headerName: t('common.active'), width: 80, renderCell: (p) => <Switch size="small" checked={p.value} disabled={!canManageRules} onChange={() => handleToggleRule(p.row.id)} /> },
     { field: 'name', headerName: t('common.name'), width: 200, flex: 1 },
     { field: 'category', headerName: t('alerts.category'), width: 100, renderCell: (p) => {
       const labels: Record<string, string> = { task: t('alerts.tasksOnly'), log: 'Log', all: t('common.all') }
@@ -792,12 +753,12 @@ return <Chip size="small" label={labels[p.value] || p.value} color={colors[p.val
     }},
     { field: 'severity', headerName: t('alerts.alertSeverity'), width: 120, renderCell: (p) => <SeverityChip severity={p.value} t={t} /> },
     { field: 'notify_email', headerName: 'Email', width: 80, renderCell: (p) => p.value ? <i className="ri-mail-check-line" style={{ color: 'var(--mui-palette-success-main)' }} /> : <i className="ri-mail-close-line" style={{ opacity: 0.3 }} /> },
-    { field: 'actions', headerName: t('common.actions'), width: 120, sortable: false, renderCell: (p) => (
+    ...(canManageRules ? [{ field: 'actions', headerName: t('common.actions'), width: 120, sortable: false, renderCell: (p) => (
       <Box sx={{ display: 'flex', gap: 0.5 }}>
         <Tooltip title={t('common.edit')}><Button size="small" onClick={() => openEditRuleDialog(p.row)}><i className="ri-edit-line" /></Button></Tooltip>
         <Tooltip title={t('common.delete')}><Button size="small" color="error" onClick={() => handleDeleteRule(p.row.id)}><i className="ri-delete-bin-line" /></Button></Tooltip>
       </Box>
-    )}
+    ) } as GridColDef] : []),
   ]
 
   // Attendre le montage côté client pour éviter les erreurs d'hydratation
@@ -936,7 +897,7 @@ return <Chip size="small" label={labels[p.value] || p.value} color={colors[p.val
           <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, p: 2 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
               <Typography variant="body2" sx={{ opacity: 0.7 }}>{t('alerts.rulesDescription')}</Typography>
-              <Button variant="contained" size="small" onClick={openNewRuleDialog} startIcon={<i className="ri-add-line" />}>{t('common.add')}</Button>
+              {canManageRules && <Button variant="contained" size="small" onClick={openNewRuleDialog} startIcon={<i className="ri-add-line" />}>{t('common.add')}</Button>}
             </Box>
             <Box sx={{ flex: 1, minHeight: 0 }}>
               <DataGrid

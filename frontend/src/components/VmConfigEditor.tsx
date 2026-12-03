@@ -32,10 +32,8 @@ import {
   Tab,
   Tabs,
   TextField,
-  Tooltip,
   Typography,
   Alert,
-  useTheme,
 } from '@mui/material'
 // RemixIcon replacements for @mui/icons-material
 const CloseIcon = (props: any) => <i className="ri-close-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
@@ -333,7 +331,6 @@ export default function VmConfigEditor({
   vmName,
   onSaved,
 }: VmConfigEditorProps) {
-  const theme = useTheme()
   const t = useTranslations()
   const nicPermissions = useNicIdentityPermissions()
   const { canEditMac, canEditVlan } = nicPermissions
@@ -354,8 +351,6 @@ export default function VmConfigEditor({
   const [networks, setNetworks] = useState<NetworkInfo[]>([])
   
   // Available options
-  const [cpuTypes, setCpuTypes] = useState<string[]>(['host', 'kvm64', 'qemu64', 'max'])
-  const [machineTypes, setMachineTypes] = useState<string[]>(['pc', 'q35'])
   
   // Max resources (from node)
   const [maxCores, setMaxCores] = useState(128)

@@ -42,7 +42,7 @@ function sumNewDiskStorageMb(body: Record<string, any>): number {
     if (typeof raw !== 'string') continue
     if (/\bmedia=cdrom\b/.test(raw)) continue
     const [head] = raw.split(',')
-    const m = head.match(sizeRe)
+    const m = sizeRe.exec(head)
     if (!m) continue
     const gb = Number.parseFloat(m[1])
     if (Number.isFinite(gb) && gb > 0) totalMb += Math.round(gb * 1024)
@@ -320,7 +320,7 @@ async function handler(
     let injectedDns: string[] = []
     if (type === 'qemu') {
       for (const key of Object.keys(body || {})) {
-        const m = key.match(/^net(\d+)$/)
+        const m = /^net(\d+)$/.exec(key)
         if (!m) continue
         const idx = m[1]
         const ipconfigKey = `ipconfig${idx}`
@@ -338,7 +338,7 @@ async function handler(
         // it and a future re-create of the same VM with the same MAC
         // reuses the same IP. PVE accepts both "<model>=MAC,bridge=…" and
         // "<model>,bridge=…,macaddr=…" syntaxes; we normalise to the first.
-        const existingMacMatch = netStr.match(/(?:^|=)(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}/)
+        const existingMacMatch = /(?:^|=)(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}/.exec(netStr)
         let mac = existingMacMatch ? existingMacMatch[0].replace(/^=/, '').toUpperCase() : null
         if (!mac) {
           mac = generatePveMacAddress()

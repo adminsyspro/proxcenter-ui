@@ -35,6 +35,15 @@ export interface BalancingDomain {
   spread: number
   /** What segmented this domain: 'network' (bridge or SDN VNet), 'storage'. */
   constraints?: string[]
+  /**
+   * Set when the spread is above max_load_spread and the last evaluation found
+   * no guest to move: the nodes that would have to give guests away, and their
+   * running guests counted by reason code (local_disks, too_large...).
+   */
+  stall?: {
+    source_nodes: string[]
+    reasons: Record<string, number>
+  }
 }
 
 /** One resource that narrows where a guest can run, and where it exists. */
@@ -200,6 +209,7 @@ const PlacementConstraintsCard = ({
   const hasPinned = clusters.some(c => c.pinnedCount > 0)
 
   const limitShort = (limit: PlacementLimit) => {
+    if (limit.kind === 'haRule') return t('drsPage.limitHaRuleShort', { resource: limit.resource })
     if (limit.kind === 'storage') return t('drsPage.limitStorageShort', { resource: limit.resource })
     if (limit.zone) return t('drsPage.limitVnetShort', { resource: limit.resource, zone: limit.zone })
 
@@ -210,11 +220,15 @@ const PlacementConstraintsCard = ({
   const limitText = (limit: PlacementLimit) => {
     const nodes = limit.nodes.join(', ')
 
+    if (limit.kind === 'haRule') return t('drsPage.limitHaRule', { resource: limit.resource, nodes })
     if (limit.kind === 'storage') return t('drsPage.limitStorage', { resource: limit.resource, nodes })
     if (limit.zone) return t('drsPage.limitVnet', { resource: limit.resource, zone: limit.zone, nodes })
 
     return t('drsPage.limitBridge', { resource: limit.resource, nodes })
   }
+
+  const limitIcon = (kind: string) =>
+    kind === 'haRule' ? 'ri-shield-check-line' : kind === 'storage' ? 'ri-hard-drive-2-line' : 'ri-git-branch-line'
 
   const exclusionShort = (guest: ExcludedGuest) => {
     if (guest.reason === 'tag') return t('drsPage.excludedTagShort', { tag: guest.detail || 'pxc_ignore' })
@@ -355,7 +369,7 @@ const PlacementConstraintsCard = ({
                           {cell(g.limits.map(limit => (
                             <Tooltip key={`${limit.kind}-${limit.resource}`} title={limitText(limit)} arrow>
                               <Typography variant='body2' color='text.secondary' noWrap sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-                                <i className={limit.kind === 'storage' ? 'ri-hard-drive-2-line' : 'ri-git-branch-line'} style={{ fontSize: 14 }} />
+                                <i className={limitIcon(limit.kind)} style={{ fontSize: 14 }} />
                                 {limitShort(limit)}
                               </Typography>
                             </Tooltip>

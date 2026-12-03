@@ -66,6 +66,18 @@ export const MICROSEG_ROUTES: MicrosegRoute[] = [
   { method: 'PUT', pattern: /^flows\/[^/]+$/, write: true, audit: 'relay', auditAction: 'microseg.flow.update', scope: 'policy' },
   { method: 'DELETE', pattern: /^flows\/[^/]+$/, write: true, audit: 'relay', auditAction: 'microseg.flow.delete', scope: 'policy' },
   // The exceptions of a zone are draft writes like the flows; they are read with GET /policy.
+  // The assignment rules and the groups are draft writes on the shared policy, like zones and flows.
+  { method: 'POST', pattern: /^assignments$/, write: true, audit: 'relay', auditAction: 'microseg.assignment.create', scope: 'policy' },
+  { method: 'PUT', pattern: /^assignments\/[^/]+$/, write: true, audit: 'relay', auditAction: 'microseg.assignment.update', scope: 'policy' },
+  { method: 'DELETE', pattern: /^assignments\/[^/]+$/, write: true, audit: 'relay', auditAction: 'microseg.assignment.delete', scope: 'policy' },
+  { method: 'POST', pattern: /^assignments\/[^/]+\/move$/, write: true, audit: 'relay', auditAction: 'microseg.assignment.move', scope: 'policy' },
+  { method: 'POST', pattern: /^selections$/, write: true, audit: 'relay', auditAction: 'microseg.selection.create', scope: 'policy' },
+  { method: 'PUT', pattern: /^selections\/[^/]+$/, write: true, audit: 'relay', auditAction: 'microseg.selection.update', scope: 'policy' },
+  { method: 'DELETE', pattern: /^selections\/[^/]+$/, write: true, audit: 'relay', auditAction: 'microseg.selection.delete', scope: 'policy' },
+  // Where each guest sits as the last revision places it: the engine's memory of the URL cluster, no Proxmox call.
+  read(/^membership$/, 'cluster'),
+  // A dry run of a rule or a group: it POSTs a body but changes nothing, so it needs the read right and leaves no audit row.
+  { method: 'POST', pattern: /^membership\/preview$/, write: false, audit: 'none', scope: 'cluster' },
   { method: 'POST', pattern: /^exceptions$/, write: true, audit: 'relay', auditAction: 'microseg.exception.create', scope: 'cluster' },
   { method: 'PUT', pattern: /^exceptions\/[^/]+$/, write: true, audit: 'relay', auditAction: 'microseg.exception.update', scope: 'cluster' },
   { method: 'DELETE', pattern: /^exceptions\/[^/]+$/, write: true, audit: 'relay', auditAction: 'microseg.exception.delete', scope: 'cluster' },

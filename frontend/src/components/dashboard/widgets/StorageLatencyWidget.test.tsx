@@ -13,6 +13,7 @@ vi.mock('@/hooks/useDiskLatency', () => ({ useDiskLatency: () => latencyMock() }
 vi.mock('@/hooks/useAlerts', () => ({ useAlertThresholds: () => thresholdsMock() }))
 
 import StorageLatencyWidget, { latencySeverity, selectStorageRows } from './StorageLatencyWidget'
+import type { DashboardData } from '../types'
 
 /**
  * #881: the dashboard's Storage tab gets one line per PVE storage with the
@@ -45,11 +46,12 @@ const index = {
   available: true,
 }
 
-const data = {
+// connId mirrors connectionId, as in the real payload.
+const data: DashboardData = {
   clusters: [{ id: 'c1', name: 'PVE-PROD' }, { id: 'c2', name: 'PVE-DR' }, { id: 'c9', name: 'Leaked' }],
   nodes: [
-    { name: 'pve1', connectionId: 'c1', connection: 'PVE-PROD' },
-    { name: 'pve1-dr', connectionId: 'c2', connection: 'PVE-DR' },
+    { name: 'pve1', node: 'pve1', connectionId: 'c1', connId: 'c1', connection: 'PVE-PROD' },
+    { name: 'pve1-dr', node: 'pve1-dr', connectionId: 'c2', connId: 'c2', connection: 'PVE-DR' },
   ],
 }
 

@@ -11,9 +11,12 @@
  *    per-OSD latency and activity curves when asked;
  *  - the ceph-exporter readings and the OSD precheck (`ok-to-stop`);
  *  - `crushTree` / `crushRules` of the inventory and the raw `/ceph/status`
- *    read by the Ceph tab of the inventory.
+ *    read by the Ceph tab of the inventory;
+ *  - `/ceph/log` : the last lines of the cluster log of a node (Logs tab,
+ *    ui#1450), the pgmap of the inventory every 2 s, its health checks.
  */
 
+import { CEPH_LOG_LINES, parseCephLogLine, type CephLogEntry } from '@/lib/ceph/cephLog'
 import { parseCrushMap } from '@/lib/ceph/crushRules'
 import type { ExporterFailure } from '@/lib/ceph/exporterFailure'
 import type { OkToStopPayload } from '@/lib/ceph/okToStop'
@@ -511,4 +514,44 @@ export function demoCephStatus(inv: CephInventory, atMs: number) {
       healthChecks: inv.health.checks.map(c => ({ name: c.name, severity: c.severity, summary: c.summary, detail: c.detail })),
     },
   }
+}
+
+/** One line of the demo cluster log every 2 s, as the active manager writes its pgmap. */
+const DEMO_LOG_STEP_MS = 2000
+
+/** `2026-11-02T10:00:00.000000+0000`, as Ceph writes its time. */
+const cephLogTime = (ms: number) => new Date(ms).toISOString().replace('Z', '000+0000')
+
+/**
+ * The last lines of the Ceph cluster log of `node` at `nowMs`, numbered as the
+ * lines of the file: mostly the pgmap of the inventory (DBG), the commands run
+ * against the cluster (audit), a scrub now and then, and each health check of
+ * the inventory repeated (WRN), as the monitors log them.
+ */
+export function demoCephLog(inv: CephInventory, node: string, nowMs: number): { total: number; entries: CephLogEntry[] } {
+  const total = 20_000 + (Math.floor(nowMs / DEMO_LOG_STEP_MS) % 100_000)
+  const mgr = inv.managers.active?.name ?? node
+  const mon = inv.monitors.list[0]?.name ?? node
+  const states = inv.pgs.states.map(st => `${st.count} ${st.state_name}`).join(', ')
+  const warnings = inv.health.checks.filter(c => c.severity !== 'HEALTH_OK')
+  const osds = inv.osds.list
+  const entries: CephLogEntry[] = []
+
+  for (let n = Math.max(1, total - CEPH_LOG_LINES + 1); n <= total; n++) {
+    const time = cephLogTime(nowMs - (total - n) * DEMO_LOG_STEP_MS)
+    let line: string
+    if (warnings.length > 0 && n % 30 === 0) {
+      const c = warnings[(n / 30) % warnings.length]
+      line = `${time} mon.${mon} (mon.0) ${n} : cluster [WRN] Health check update: ${c.summary} (${c.name})`
+    } else if (n % 13 === 0) {
+      line = `${time} mon.${mon} (mon.0) ${n} : audit [INF] from='client.? ' entity='client.admin' cmd=[{"prefix":"status","format":"json"}]: dispatch`
+    } else if (osds.length > 0 && n % 97 === 0) {
+      const o = osds[n % osds.length]
+      line = `${time} osd.${o.id} (osd.${o.id}) ${n} : cluster [DBG] 1.${(n % 64).toString(16)} scrub ok`
+    } else {
+      line = `${time} mgr.${mgr} (mgr.4108) ${n} : cluster [DBG] pgmap v${n}: ${inv.pgs.total} pgs: ${states}; ${(inv.capacity?.usedFormatted ?? '0 B')} used`
+    }
+    entries.push(parseCephLogLine(n, line))
+  }
+  return { total, entries }
 }

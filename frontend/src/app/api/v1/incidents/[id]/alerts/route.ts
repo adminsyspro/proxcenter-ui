@@ -3,7 +3,6 @@
 // An alert outside the caller's perimeter is a 404 not_found, like the alert
 // routes. The author is the session's.
 
-import { NextResponse } from 'next/server'
 
 import { withAudit } from '@/lib/audit/withAudit'
 import { codeResponse } from '@/lib/availability/orchestrator'

@@ -33,7 +33,7 @@ export interface ReportMeta {
 function cssString(value: string): string {
   return value
     .replace(/[\\"]/g, m => `\\${m}`)
-    .replace(/</g, '\\3c ')
+    .replace(/</g, String.raw`\3c `)
     .replace(/[\r\n]+/g, ' ')
 }
 

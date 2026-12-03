@@ -497,7 +497,7 @@ const DISK_FORMAT_SUFFIXES = new Set(['raw', 'qcow2', 'vmdk', 'subvol'])
  */
 export function parseDiskFormat(diskStr: string | undefined | null): string {
   const value = String(diskStr ?? '')
-  const explicit = value.match(/(?:^|,)format=(\w+)/)
+  const explicit = /(?:^|,)format=(\w+)/.exec(value)
 
   if (explicit) return explicit[1]
 
@@ -1605,7 +1605,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
         }
 
         Object.keys(config).forEach(key => {
-          if (key.match(/^(scsi|ide|sata|virtio)\d+$/) || key === 'rootfs' || key.match(/^mp\d+$/)) {
+          if (/^(scsi|ide|sata|virtio)\d+$/.exec(key) || key === 'rootfs' || /^mp\d+$/.exec(key)) {
             const diskStr = config[key]
 
             const parts = String(diskStr).split(',')
@@ -1618,7 +1618,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
             // real `vm-<vmid>-cloudinit` volume, so it is not a CD-ROM at all and
             // must not be offered the ISO editor (issue #735 recette).
             const isCloudInit = /vm-\d+-cloudinit(\.\w+)?$/.test(parts[0])
-            const isMountpoint = key === 'rootfs' || key.match(/^mp\d+$/)
+            const isMountpoint = key === 'rootfs' || /^mp\d+$/.exec(key)
             const mountpointMatch = isMountpoint ? diskStr.match(/mp=([^,]+)/) : null
 
             disksInfo.push({
@@ -1650,7 +1650,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
         })
 
         Object.keys(config).forEach(key => {
-          if (key.match(/^net\d+$/)) {
+          if (/^net\d+$/.exec(key)) {
             const netInfoItem = parseGuestNic(key, config[key])
 
             networkInfo.push(netInfoItem)
@@ -1659,7 +1659,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
 
         // Parse unused disks (unused0, unused1, ...)
         Object.keys(config).forEach(key => {
-          if (key.match(/^unused\d+$/)) {
+          if (/^unused\d+$/.exec(key)) {
             disksInfo.push({
               id: key,
               storage: String(config[key]).split(':')[0] || 'unknown',
@@ -1676,7 +1676,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
           const val = String(config[key])
           if (/^efidisk\d+$/.test(key)) {
             const storagePart = val.split(',')[0].split(':')
-            const sizeMatch = val.match(/(?:^|,)size=(\d+(?:\.\d+)?[KMGT]?)/i)
+            const sizeMatch = /(?:^|,)size=(\d+(?:\.\d+)?[KMGT]?)/i.exec(val)
             disksInfo.push({
               id: key,
               storage: storagePart[0] || 'unknown',
@@ -1688,7 +1688,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
             })
           } else if (/^tpmstate\d+$/.test(key)) {
             const storagePart = val.split(',')[0].split(':')
-            const versionMatch = val.match(/version=v(\d+\.\d+)/)
+            const versionMatch = /version=v(\d+\.\d+)/.exec(val)
             disksInfo.push({
               id: key,
               storage: storagePart[0] || 'unknown',
@@ -1726,8 +1726,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
               rawValue: val,
             })
           } else if (/^audio\d+$/.test(key)) {
-            const deviceMatch = val.match(/device=([^,]+)/)
-            const driverMatch = val.match(/driver=([^,]+)/)
+            const deviceMatch = /device=([^,]+)/.exec(val)
             otherHardwareInfo.push({
               id: key,
               type: 'audio',

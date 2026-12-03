@@ -83,7 +83,7 @@ export function isLdapGroupAllowed(
       const userGroup = String(rawUser).trim()
       if (!userGroup) return false
       if (userGroup === allowedGroup) return true
-      const cnMatch = userGroup.match(/^CN=([^,]+)/i)
+      const cnMatch = /^CN=([^,]+)/i.exec(userGroup)
       return cnMatch ? cnMatch[1].trim() === allowedGroup : false
     })
   })

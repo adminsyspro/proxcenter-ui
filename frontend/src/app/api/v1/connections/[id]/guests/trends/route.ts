@@ -9,7 +9,7 @@ import { sessionGuestVisibility } from "@/lib/vdc/guestGuard"
 export const runtime = "nodejs"
 
 type TrendRequestItem = {
-  type: "qemu" | "lxc" | string
+  type: "qemu" | "lxc" | (string & {})
   node: string
   vmid: string | number
 }

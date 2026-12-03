@@ -180,7 +180,7 @@ export function buildScopedTokenId(args: {
 
 /** Whether a `pbs:` storage holds a token this code minted. */
 export function isProxCenterToken(username: unknown): boolean {
-  const m = String(username ?? '').match(/!([^!]+)$/)
+  const m = /!([^!]+)$/.exec(String(username ?? ''))
 
   return !!m && m[1].startsWith(PXC_TOKEN_PREFIX)
 }

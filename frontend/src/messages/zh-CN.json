@@ -162,6 +162,21 @@
         "changes": "变更跟踪",
         "availability": "可用性历史"
       }
+    },
+    "supportBundle": {
+      "title": "支持包",
+      "description": "在 ProxCenter 主机上运行：收集日志和状态，屏蔽所有机密，并为 ProxCenter 支持团队加密归档。请将 .p7m 文件发送至 support@proxcenter.io。",
+      "descriptionHa": "在每个节点上运行：收集日志和状态，屏蔽所有机密，并为 ProxCenter 支持团队加密归档。请将各 .p7m 文件发送至 support@proxcenter.io。",
+      "logs": "日志",
+      "range": {
+        "24h": "最近 24 小时",
+        "72h": "最近 72 小时",
+        "7d": "最近 7 天"
+      },
+      "anonymize": "匿名化地址和名称",
+      "command": "命令",
+      "copy": "复制命令",
+      "copied": "已复制"
     }
   },
   "common": {
@@ -409,6 +424,7 @@
     "language": "语言",
     "documentation": "文档",
     "theme": "主题",
+    "themeColor": "主题颜色",
     "aiAssistant": "AI 助手",
     "notifications": "通知",
     "profile": "个人资料",
@@ -1162,6 +1178,8 @@
     "deleteVmConfirmHint": "请输入虚拟机的 ID 或名称以确认：",
     "deleteVmLockedError": "虚拟机被锁定在 「{lock}」 状态。请右键点击树中的虚拟机并选择解锁以释放锁（需要在连接上启用 SSH）。",
     "deleteVmRunningError": "删除前必须先停止虚拟机。请先停止虚拟机。",
+    "deleteVmKeptSharedVolumes": "已保留 {volumes}：另一个集群在同一存储上有使用此 VMID 的客户机，可能正在使用它。",
+    "deleteVmUnreferencedKept": "已在共享存储上保留未引用的磁盘：它们可能属于另一个集群中具有相同 VMID 的客户机。",
     "vmRunningWarning": "请先停止虚拟机再删除",
     "health": {
       "label": "健康状况",
@@ -3072,7 +3090,11 @@
       "testConsole": "控制台",
       "testStop": "停止测试",
       "testBlocksCutover": "请在切换前停止正在运行的测试",
-      "testRowLabel": "测试"
+      "testRowLabel": "测试",
+      "nodeDownloadsToggle": "节点无法直接访问互联网？",
+      "nodeDownloadsBody": "在 Proxmox 的 数据中心 > 选项 > HTTP 代理 中设置代理：准备过程会像 apt 一样通过该代理下载。或者在另一台机器上下载以下文件，按所示位置复制到节点后重试。",
+      "nodeDownloadsCopy": "复制",
+      "nodeDownloadsCopied": "已复制"
     },
     "extDashboard": {
       "hosts": "主机",
@@ -3226,7 +3248,8 @@
         "sparse": "精简配置",
         "nowritecache": "禁用写缓存",
         "path": "目录",
-        "is_mountpoint": "该目录是挂载点"
+        "is_mountpoint": "该目录是挂载点",
+        "managed-multipath": "由 Proxmox 管理多路径"
       },
       "contentTypes": {
         "images": "磁盘映像",
@@ -3244,7 +3267,15 @@
         "restore": "恢复",
         "clone": "克隆",
         "move": "磁盘移动"
-      }
+      },
+      "multipathManual": "此目标在 {count} 个门户上应答。若未在每个节点上配置多路径，基于其 LUN 创建的 LVM 将保持非活动状态：LVM 会忽略重复的路径。请先在节点上配置 multipath-tools（Proxmox VE 9.3 可自行管理）。",
+      "iscsiZeroHint": "iSCSI 存储始终显示 0 B：Proxmox 不为其计算容量。其 LUN 可直接用作虚拟机磁盘（内容：磁盘映像），或保留（内容：无）用于在其中一个 LUN 上创建 LVM，容量随后显示在该 LVM 上。",
+      "lvmMultipathHint": "通过多条路径访问的 LUN 需要在每个节点上启用多路径（在 Proxmox VE 9.3 中为 iSCSI 存储的“由 Proxmox 管理多路径”选项），否则 LVM 将保持非活动状态。",
+      "lunPaths": "{active}/{total} 条路径",
+      "lunInUse": "已使用（{usage}）",
+      "inactiveAfterAdd": "存储已添加，但 Proxmox 报告其在以下节点上未激活：{nodes}。",
+      "inactiveLvmMultipath": "在通过多条路径访问的 LUN 上的 LVM，在节点运行多路径之前将保持非活动状态。",
+      "unverifiedAfterAdd": "存储已添加；无法读取其在以下节点上的状态：{nodes}。"
     }
   },
   "backups": {
@@ -3939,7 +3970,13 @@
           "sun": "周日"
         }
       }
-    }
+    },
+    "deleteBackupTitle": "删除备份",
+    "deleteBackupLocation": "位置",
+    "deleteBackupWarning": "备份将被永久删除，此操作无法撤销。",
+    "deleteBackupAction": "删除备份",
+    "deleteBackupProtected": "受保护的备份：请先取消保护再删除。",
+    "deleteBackupPending": "删除已开始：Proxmox 仍在处理中，请稍后刷新。"
   },
   "backup": {
     "notifAuto": "自动",
@@ -5400,6 +5437,10 @@
         "logForwarder": {
           "label": "防火墙日志转发",
           "features": "转发模式下的微分段：在节点上安装和移除日志转发器（等同于 root）"
+        },
+        "cephProvisioning": {
+          "label": "Ceph 部署",
+          "features": "Ceph 驾驶舱：在节点上安装 Ceph 软件包，在空闲磁盘上创建 OSD，并销毁 OSD（Proxmox 不允许 API 令牌执行的 pveceph 操作）"
         }
       }
     },
@@ -8664,6 +8705,7 @@
           "notPortable": "绑定到其节点：{keys}",
           "isoDetached": "{isos} 将被弹出",
           "poolNotCarried": "离开池 {pool}，在目标上不加入任何池",
+          "vmidReusable": "{vmid} 在源集群上重新空闲，源集群从 {lower} 到 {last} 分配新 ID",
           "storageFormat": "{sourceType} 磁盘无法离线复制到 {targetType}（{storage}）"
         }
       },
@@ -9442,7 +9484,22 @@
     "balanced": "已平衡",
     "toOptimize": "待优化",
     "unbalanced": "不平衡",
-    "memorySpreadBetweenNodes": "节点间内存分布：{pct}%",
+    "loadSpreadTooltip": "节点间负载差：{spread}（阈值 {threshold}）。负载是 DRS 用于均衡的 CPU、内存和存储加权分数。",
+    "loadSpreadTooltipDomains": "{domains} 个均衡域中最大的负载差：{spread}（阈值 {threshold}）。负载是 DRS 用于均衡的 CPU、内存和存储加权分数。",
+    "stallSummary": "{nodes} 上没有可迁出的来宾：{reasons}",
+    "stallLocalDisks": "{count, plural, other {# 个来宾位于本地存储}}",
+    "stallTooLarge": "{count, plural, other {# 个对任何目标都过大}}",
+    "stallSmallGain": "{count, plural, other {# 个收益过小}}",
+    "stallAffinity": "{count, plural, other {# 个受亲和性规则限制}}",
+    "stallPlacement": "{count, plural, other {# 个没有可运行它的节点}}",
+    "stallCooldown": "{count, plural, other {# 个最近已迁移}}",
+    "stallRecentStart": "{count, plural, other {# 个最近刚启动}}",
+    "stallNoLoad": "{count, plural, other {# 个没有测得负载}}",
+    "stallPinned": "{count, plural, other {# 个绑定在其节点上}}",
+    "stallStorageUnread": "{count, plural, other {# 个存储无法读取}}",
+    "stallTag": "{count, plural, other {# 个带有 pxc_ignore 标签}}",
+    "stallGuestType": "{count, plural, other {# 个属于不均衡的类型}}",
+    "stallOther": "{count, plural, other {# 个因其他原因保留}}",
     "sourceToUnload": "源（需减载）",
     "targetCanReceive": "目标（可接收）",
     "maintenance": "维护",
@@ -9682,7 +9739,7 @@
     "helpResourceWeightsDesc": "设为 0 以忽略某种资源。设为 2 获得最高优先级。例如，内存=1 CPU=0.3 存储=0 意味着 DRS 主要关注内存平衡。",
     "excludedFromDRS": "已从 DRS 排除",
     "placementConstraints": "来宾放置",
-    "placementConstraintsDesc": "部分来宾的可用目标比其他来宾少：其使用的网桥、SDN VNet 或存储仅存在于部分节点上。异构集群是正常形态，无需纠正；负载在每组节点内部均衡，只有没有任何其他节点的来宾才值得关注。",
+    "placementConstraintsDesc": "部分来宾的可用目标比其他来宾少：其使用的网桥、SDN VNet 或存储仅存在于部分节点上，或 Proxmox HA 规则将其保留在某些节点上。异构集群是正常形态，无需纠正；负载在每组节点内部均衡，只有没有任何其他节点的来宾才值得关注。",
     "balancingDomainsTitle": "均衡域",
     "domainGuests": "{count, plural, other {# 个来宾}}",
     "domainSpread": "差值 {value} 分",
@@ -9766,8 +9823,15 @@
     "pinnedReasons": {
       "noTarget": "没有其他节点提供此虚拟机的网络或存储",
       "network": "网络 {resource} 在节点 {node} 上不可用",
-      "storage": "存储 {resource} 在节点 {node} 上不可用"
-    }
+      "storage": "存储 {resource} 在节点 {node} 上不可用",
+      "haRule": "Proxmox HA 规则 {resource} 使此虚拟机不在节点 {node} 上运行"
+    },
+    "typeNodeAntiAffinity": "节点排除",
+    "sourceProxmoxHa": "Proxmox HA",
+    "rulesFromProxmoxHa": "<strong>{count}</strong> 条规则来自 Proxmox VE HA：DRS 不会提出它们禁止的迁移。请在 Proxmox VE 中编辑这些规则。",
+    "limitHaRuleShort": "HA 规则 {resource}",
+    "limitHaRule": "Proxmox HA 规则 {resource} 允许 {nodes}",
+    "placementConstrainedHa": "HA 规则"
   },
   "usersPage": {
     "currentRoles": "当前角色",
@@ -10776,6 +10840,7 @@
     "dateRange": "日期范围",
     "dateFrom": "起始日期",
     "dateTo": "截止日期",
+    "generatedBy": "创建者",
     "sections": "包含的章节",
     "allSections": "所有章节",
     "generating": "正在生成...",
@@ -12694,9 +12759,53 @@
         "type": "类型",
         "nodes": "节点",
         "mtu": "MTU",
-        "ipam": "IPAM"
+        "ipam": "IPAM",
+        "state": "状态",
+        "nodeState": "节点状态"
       },
-      "empty": "未配置 SDN 区域"
+      "empty": "未配置 SDN 区域",
+      "add": "添加区域",
+      "allNodes": "所有节点",
+      "nodeStateOk": "{count, plural, other {在 # 个节点上运行}}",
+      "nodeStatus": {
+        "pending": "未应用",
+        "error": "错误"
+      },
+      "managed": {
+        "vdc": "由 vDC {name} 管理:请在该 vDC 中修改",
+        "vlanPool": "承载 {name} 上各 vDC 的 VLAN 网络:由 ProxCenter 管理",
+        "evpn": "共享 EVPN 区域 {name}:请在 设置 > 虚拟数据中心 > EVPN 区域 中修改",
+        "sharedUplink": "vDC {name} 的共享上行链路"
+      },
+      "notEditableType": "此区域类型在 Proxmox 中管理",
+      "pendingDelete": "删除待处理:应用后完成",
+      "deleteTitle": "删除区域",
+      "deleteConfirm": "删除区域\"{zone}\"?删除操作将处于待处理状态,并在下次应用时生效。只要有 VNet 使用该区域,Proxmox 会拒绝删除。",
+      "dialog": {
+        "createTitle": "添加 SDN 区域",
+        "editTitle": "编辑区域 {zone}",
+        "id": "区域 ID",
+        "idHint": "2 到 8 个小写字母或数字",
+        "type": "类型",
+        "nodes": "节点",
+        "allNodes": "所有节点",
+        "mtu": "MTU",
+        "mtuDefault": "Proxmox 默认值",
+        "ipam": "IPAM",
+        "ipamNone": "无",
+        "dhcp": "DHCP (dnsmasq)",
+        "dhcpNeedsIpam": "DHCP 需要 IPAM",
+        "bridge": "网桥",
+        "bridgeNotVlanAware": "此网桥未启用 VLAN 感知:带标签的流量可能无法通过",
+        "vlanAware": "VLAN 感知",
+        "notVlanAware": "未启用 VLAN 感知",
+        "peers": "对等节点",
+        "peersHint": "VXLAN 端点,以逗号分隔",
+        "peersFromNodes": "集群节点",
+        "optionsFailed": "无法读取节点和网桥:{error}",
+        "stagedNotice": "更改已在 Proxmox 中暂存,将在下次应用时生效。",
+        "nodesHint": "留空表示集群的所有节点"
+      }
     },
     "vnets": {
       "title": "VNets",
@@ -12708,7 +12817,21 @@
         "vlanAware": "VLAN 感知",
         "state": "状态"
       },
-      "empty": "未配置 VNet"
+      "empty": "未配置 VNet",
+      "add": "添加 VNet",
+      "deleteTitle": "删除 VNet",
+      "deleteConfirm": "删除 VNet\"{vnet}\"?删除操作将处于待处理状态,并在下次应用时生效。只要该 VNet 还有子网或虚拟机,Proxmox 会拒绝删除。",
+      "dialog": {
+        "createTitle": "添加 VNet",
+        "editTitle": "编辑 VNet {vnet}",
+        "id": "VNet ID",
+        "zone": "区域",
+        "alias": "别名",
+        "vlanId": "VLAN ID",
+        "vni": "VNI",
+        "vlanAware": "VLAN 感知",
+        "noZone": "请先添加区域:ProxCenter 管理的区域不接受在此处添加 VNet。"
+      }
     },
     "options": {
       "controllers": {
@@ -12787,7 +12910,9 @@
       "loadFailed": "加载失败：{error}"
     },
     "banner": {
-      "pending": "存在未应用的 SDN 更改。单击应用以将其提交到网络。"
+      "pending": "存在未应用的 SDN 更改。单击应用以将其提交到网络。",
+      "nodesPending": "{nodes} 上尚未应用 SDN 配置。应用会将其推送到所有节点。",
+      "nodesError": "{nodes} 上的 SDN 配置出错。请检查这些节点的 /etc/network/interfaces 是否以 source /etc/network/interfaces.d/* 结尾,然后重新应用。"
     },
     "apply": {
       "button": "应用",
@@ -12800,12 +12925,46 @@
       "toast": {
         "applying": "正在应用 SDN 配置...",
         "success": "SDN 配置已应用",
-        "failed": "应用失败：{error}"
+        "failed": "应用失败：{error}",
+        "successNodes": "已在所有节点上应用 SDN 配置 ({count})",
+        "nodesPending": "SDN 配置已应用,但 {nodes} 仍在使用之前的配置",
+        "nodesError": "SDN 配置已应用,但在 {nodes} 上失败"
       },
       "tooltip": {
         "noPending": "没有待处理的更改",
         "noPermission": "需要 connection.manage 权限"
+      },
+      "progress": {
+        "label": "SDN 应用进度",
+        "waiting": "等待 {nodes}",
+        "starting": "正在开始应用 SDN…",
+        "reloading": "正在 {node} 上重新加载网络(第 {index} 个,共 {total} 个)",
+        "confirming": "正在检查节点:{total} 个中已有 {done} 个为最新"
       }
+    },
+    "state": {
+      "new": "新建",
+      "changed": "已修改",
+      "deleted": "已删除"
+    },
+    "subnets": {
+      "button": "子网",
+      "title": "{vnet} 的子网",
+      "empty": "此 VNet 没有子网。",
+      "add": "添加子网",
+      "addTitle": "新建子网",
+      "editTitle": "编辑子网 {cidr}",
+      "cidr": "CIDR",
+      "gateway": "网关",
+      "dhcpRanges": "DHCP 范围",
+      "dhcpRangesHint": "每行一个范围,起始-结束地址",
+      "dnsPrefix": "DNS 区域前缀",
+      "gatewayValue": "网关 {gateway}",
+      "dhcpValue": "DHCP {ranges}",
+      "dnsValue": "DNS {prefix}",
+      "notice": "更改已在 Proxmox 中暂存,将在下次应用时生效。区域启用 DHCP 时才会分配 DHCP 范围。",
+      "deleteTitle": "删除子网",
+      "deleteConfirm": "删除子网 {cidr}?删除操作将处于待处理状态,并在下次应用时生效。"
     }
   },
   "twoFactor": {
@@ -12841,11 +13000,10 @@
     "newCodesTitle": "新的恢复码",
     "newCodesWarning": "新代码已替换之前的代码。旧代码不再有效。",
     "reauthTitle": "确认您的身份",
-    "reauthDesc": "请重新输入密码或身份验证器当前的 6 位数字代码以继续。",
-    "reauthModePassword": "密码",
-    "reauthModeTotp": "TOTP 代码",
+    "reauthDesc": "请输入密码以及身份验证器应用中的当前代码（或未使用的恢复代码）以继续。",
+    "reauthDescCodeOnly": "请输入身份验证器应用中的当前代码（或未使用的恢复代码）以继续。",
     "reauthPasswordLabel": "密码",
-    "reauthTotpLabel": "当前 6 位数字代码",
+    "reauthTotpLabel": "验证器代码或恢复代码",
     "reauthConfirm": "确认",
     "disableReauthTitle": "确认禁用 2FA",
     "regenReauthTitle": "确认重新生成恢复码",
@@ -13567,7 +13725,8 @@
       "pools": "存储池",
       "crush": "CRUSH",
       "services": "服务",
-      "perf": "性能"
+      "perf": "性能",
+      "logs": "日志"
     },
     "header": {
       "cluster": "Ceph 集群",
@@ -13607,7 +13766,19 @@
       "flagsNone": "OSD 标志：无",
       "editFlags": "编辑",
       "showChecks": "显示告警",
-      "hideChecks": "隐藏告警"
+      "hideChecks": "隐藏告警",
+      "fold": "折叠健康面板",
+      "unfold": "打开健康面板",
+      "facts": {
+        "monitors": "监视器",
+        "monitorsValue": "{inQuorum}/{total} 在仲裁中",
+        "managers": "管理器",
+        "managersValue": "{active} 个活动 · {standbys} 个备用",
+        "osds": "OSD",
+        "osdsValue": "{up} up · {in} in · 共 {total}",
+        "pgs": "归置组",
+        "pgsValue": "{pct}% active+clean"
+      }
     },
     "target": {
       "flags": "标志"
@@ -14095,6 +14266,240 @@
         "openSlow": "打开 OSD {id}，较慢",
         "slow": "较慢"
       }
+    },
+    "provision": {
+      "task": {
+        "following": "正在等待 Proxmox 任务…",
+        "failed": "Proxmox 任务失败：{reason}",
+        "failedBare": "Proxmox 任务失败。",
+        "timeout": "Proxmox 任务仍在运行。请在任务中心查看，任务结束后驾驶舱会自动更新。"
+      },
+      "pool": {
+        "create": "创建存储池",
+        "edit": "编辑",
+        "delete": "删除",
+        "createTitle": "创建 Ceph 存储池",
+        "editTitle": "编辑存储池 {name}",
+        "name": "名称",
+        "size": "副本数",
+        "minSize": "最小副本数",
+        "singleCopy": "允许仅在一个副本上写入",
+        "rule": "CRUSH 规则",
+        "ruleDefault": "默认规则",
+        "autoscale": "PG 自动伸缩",
+        "autoscaleModes": {
+          "on": "开启",
+          "warn": "仅警告",
+          "off": "关闭"
+        },
+        "target": "自动伸缩目标",
+        "targetKinds": {
+          "none": "无",
+          "ratio": "占集群比例",
+          "size": "预期大小"
+        },
+        "targetRatio": "目标比例（0 到 1）",
+        "targetSize": "目标大小",
+        "application": "应用",
+        "addStorage": "添加为 Proxmox VE 存储",
+        "pgNote": "存储池以 32 个归置组起步，自动伸缩会按数据量调整。",
+        "created": "存储池 {name} 已创建",
+        "updated": "存储池 {name} 已更新",
+        "deleted": "存储池 {name} 已删除",
+        "deleteTitle": "删除存储池 {name}",
+        "deleteData": "数据",
+        "deleteDataValue": "已用 {used}，{objects} 个对象",
+        "deleteStorages": "Proxmox VE 存储",
+        "deleteNoStorage": "无",
+        "deleteRemoveStorages": "同时移除此存储池的 PVE 存储",
+        "deleteConfirm": "输入 {name} 以确认",
+        "deleteExternal": "不会检查将此存储池用作外部 RBD 存储的其他集群。",
+        "hasGuests": "这些客户机磁盘仍在存储池上：请先迁移或删除它们。",
+        "guestsUnknown": "无法读取这些存储的内容，因此不删除存储池："
+      },
+      "osd": {
+        "create": "创建 OSD",
+        "createTitle": "创建 OSD",
+        "node": "节点",
+        "disk": "磁盘",
+        "noFreeDisk": "此节点没有空闲磁盘。",
+        "advanced": "高级选项",
+        "none": "无",
+        "dbDevice": "DB 设备",
+        "dbSize": "DB 大小",
+        "dbSizeAuto": "不指定大小时，Ceph 自行确定 DB 大小（默认为 OSD 磁盘的 10%）。",
+        "walDevice": "WAL 设备",
+        "walSize": "WAL 大小",
+        "deviceClass": "设备类别",
+        "deviceClassAuto": "自动",
+        "encrypted": "加密 OSD",
+        "wipeNote": "磁盘将被擦除，上面的所有数据都会丢失。",
+        "created": "已在 {node} 上创建 OSD（{dev}）",
+        "pending": "已在 {node} 上开始创建 OSD：Proxmox 显示后驾驶舱会更新。",
+        "destroy": "销毁",
+        "destroyAction": "销毁 OSD",
+        "destroyHint": "要销毁此 OSD：先将其标记为 out，等待集群恢复健康，然后停止它。",
+        "destroyTitle": "销毁 {node} 上的 {name}",
+        "destroyHelp": "OSD 将永久离开集群。如果它已标记为 out 且集群健康，其数据已迁移完毕。",
+        "cleanup": "擦除磁盘（cleanup）",
+        "destroyConfirm": "输入 {name} 以确认",
+        "destroyed": "{name} 已销毁",
+        "destroyPending": "已开始销毁 {name}：Proxmox 显示后驾驶舱会更新。",
+        "notSafe": "Ceph 拒绝：仍有 {count} 个归置组需要 {name}。请等待集群恢复健康。",
+        "notSafeBare": "Ceph 尚未确认销毁 {name} 是安全的。请等待集群恢复健康。",
+        "cancel": "取消"
+      },
+      "ssh": {
+        "missingRule": "SSH 账户无权在此节点上运行 pveceph。请在以下位置为其授予 Ceph 部署配置文件：",
+        "missingRuleLink": "设置 > SSH 命令",
+        "disabled": "此连接未启用 SSH：请在以下位置启用：",
+        "disabledLink": "设置 > 连接",
+        "unreachable": "无法通过 SSH 访问该节点。",
+        "pvecephFailed": "pveceph 失败："
+      },
+      "deploy": {
+        "title": "部署 Ceph",
+        "titleOn": "在 {cluster} 上部署 Ceph",
+        "candidates": "以下 Proxmox VE 集群尚未运行 Ceph：",
+        "cluster": "集群",
+        "steps": {
+          "preflight": "检查",
+          "install": "安装",
+          "config": "配置",
+          "monitors": "监视器",
+          "done": "完成",
+          "osd": "OSD",
+          "pool": "存储池"
+        },
+        "preflight": {
+          "loading": "正在读取节点…",
+          "node": "节点",
+          "version": "Proxmox VE",
+          "ceph": "Ceph",
+          "ssh": "SSH（pveceph）",
+          "states": {
+            "absent": "未安装",
+            "installed": "已安装",
+            "initialized": "已初始化",
+            "unknown": "未知"
+          },
+          "sshStates": {
+            "ok": "允许",
+            "missing-rule": "缺少 sudo 规则",
+            "ssh-disabled": "SSH 未启用",
+            "unreachable": "无法访问"
+          },
+          "offline": "离线",
+          "offlineLeftOut": "离线节点将被跳过：稍后请在 Proxmox VE 界面中为其安装 Ceph。",
+          "alreadyInitialized": "此集群已初始化 Ceph：请改为在 设置 > 连接 中执行“重新检测 Ceph”。",
+          "unknownState": "无法读取某个节点上的 Ceph 状态：请先在 Proxmox VE 界面中检查。",
+          "noNode": "集群中没有在线节点。",
+          "fewNodes": "{count} 个节点：Ceph 默认在 3 台不同主机上保留 3 份副本，因此节点少于 3 个时存储池不会达到健康状态。",
+          "unreadable": "无法读取此集群的节点。",
+          "title": "检查节点",
+          "help": "对每个节点：Proxmox VE 版本、是否已安装 Ceph，以及 SSH 账户能否运行 pveceph。"
+        },
+        "install": {
+          "help": "pveceph 将通过 SSH 在下方 {count} 个节点上同时安装 Ceph。每个节点都必须能访问所选的软件源。",
+          "version": "Ceph 版本",
+          "repository": "软件源",
+          "repositories": {
+            "enterprise": "Enterprise（订阅）",
+            "no-subscription": "No-subscription",
+            "manual": "手动（已配置）"
+          },
+          "start": "安装",
+          "retry": "重试",
+          "log": "日志",
+          "status": {
+            "waiting": "等待中",
+            "RUNNING": "正在安装…",
+            "UNKNOWN": "正在安装…",
+            "COMPLETED": "已安装",
+            "FAILED": "失败",
+            "STARTING": "正在启动…"
+          },
+          "reposHint": "apt 无法安装软件包。请检查节点的软件源（没有订阅的 enterprise 软件源会返回 401），或选择“手动”并使用镜像，然后重试。",
+          "noLog": "安装未在节点上留下任何日志：它没有启动。请重试，或检查此节点上的 SSH 账户。",
+          "column": "安装",
+          "title": "安装 Ceph 软件包"
+        },
+        "config": {
+          "help": "为整个集群写入 /etc/pve/ceph.conf，然后在所选节点上创建第一个监视器和管理器。",
+          "monNode": "第一个监视器",
+          "network": "公共网络",
+          "clusterNetwork": "集群网络",
+          "clusterNetworkNone": "与公共网络相同",
+          "size": "默认副本数",
+          "minSize": "默认最小副本数",
+          "init": "初始化",
+          "fewNodes": "少于 3 个节点：副本数为 3 的存储池不会达到健康状态。",
+          "title": "配置集群",
+          "clusterNetworkSame": "与公共网络相同"
+        },
+        "monitors": {
+          "help": "再增加两个监视器，可在某个节点宕机时保持法定人数。",
+          "none": "没有其他在线节点：稍后请在“服务”选项卡中添加监视器。",
+          "create": "创建监视器",
+          "skip": "跳过",
+          "done": "已创建",
+          "created": "已在 {node} 上创建监视器和管理器",
+          "title": "添加监视器"
+        },
+        "done": {
+          "title": "Ceph 已在 {cluster} 上运行。",
+          "next": "下一步：在每个节点上创建一个 OSD，然后创建存储池。",
+          "open": "在驾驶舱中打开",
+          "osdsLabel": "OSD",
+          "osdsValue": "{nodes} 个节点上的 {count} 个 OSD",
+          "poolLabel": "存储池",
+          "storageLabel": "Proxmox VE 存储"
+        },
+        "deploy": "部署 Ceph",
+        "finishOn": "完成 {cluster} 上的 Ceph 配置",
+        "osd": {
+          "help": "Ceph 将数据存储在 OSD 上，每块磁盘一个。所有空闲磁盘均已勾选；此处列出的磁盘没有分区、LVM 或文件系统。",
+          "create": "创建 {count} 个 OSD",
+          "creating": "正在创建…",
+          "created": "已创建",
+          "failed": "失败",
+          "title": "创建 OSD",
+          "dbToggle": "独立 DB 设备",
+          "dbHelp": "一块更快的磁盘（SSD、NVMe），用于保存此节点 OSD 的元数据（RocksDB），可加快机械硬盘上的 OSD。它本身不存储数据，一旦损坏，使用它的所有 OSD 都会丢失。"
+        },
+        "pool": {
+          "help": "用于虚拟机和容器磁盘的副本 RBD 存储池。",
+          "create": "创建存储池",
+          "fewHosts": "{count} 台主机上有 OSD：大小为 {size} 的存储池需要 {size} 台主机都有 OSD 才能恢复健康。",
+          "title": "创建第一个存储池"
+        },
+        "finish": {
+          "osd": "此集群已初始化 Ceph，但还没有 OSD：无法存储任何数据。",
+          "pool": "Ceph 已有 OSD 但没有存储池：虚拟机无法使用。",
+          "action": "完成配置"
+        },
+        "notDeployed": "未部署 Ceph",
+        "notDeployedTitle": "{cluster} 上未部署 Ceph",
+        "notDeployedHelp": "向导会安装软件包、初始化 Ceph，然后创建监视器、在每块空闲磁盘上创建 OSD 以及第一个存储池。"
+      }
+    },
+    "logs": {
+      "node": "节点",
+      "search": "搜索日志",
+      "levels": {
+        "warn": "警告",
+        "all": "全部",
+        "debug": "调试"
+      },
+      "count": "最近 {read} 行中的 {shown} 行（文件共 {total} 行）",
+      "error": "无法读取 Ceph 日志。",
+      "empty": "没有匹配的行。",
+      "columns": {
+        "time": "时间",
+        "level": "级别",
+        "daemon": "守护进程",
+        "message": "消息"
+      }
     }
   },
   "microsegPilot": {
@@ -14211,7 +14616,18 @@
       "applyingInline": "正在应用：{list}",
       "applyingNoCount": "正在应用更改",
       "clusterAdded": "将添加集群 {name}",
-      "clustersAdded": "{count, plural, other {将添加 # 个集群}}"
+      "clustersAdded": "{count, plural, other {将添加 # 个集群}}",
+      "rules": {
+        "added": "{count, plural, other {新增 # 条分配规则}}",
+        "changed": "{count, plural, other {修改 # 条分配规则}}",
+        "removed": "{count, plural, other {删除 # 条分配规则}}",
+        "moved": "{count, plural, other {移动 # 条分配规则}}"
+      },
+      "groups": {
+        "added": "{count, plural, other {新增 # 个分组}}",
+        "changed": "{count, plural, other {修改 # 个分组}}",
+        "removed": "{count, plural, other {删除 # 个分组}}"
+      }
     },
     "firstRun": {
       "title": "设置微分段",
@@ -14350,7 +14766,13 @@
             "enforce": "只有策略中的流可以离开该区域"
           }
         },
-        "gatewayTip": "网关 {ip}"
+        "gatewayTip": "网关 {ip}",
+        "memberByRule": "按规则",
+        "memberByRuleN": "按规则 {position}",
+        "memberByRuleHint": "由分配规则放入此区域。",
+        "memberExcluded": "已从规则中排除",
+        "memberExcludedHint": "已排队：下次应用时该客户机将离开分配规则。",
+        "excludeMember": "从规则中排除"
       },
       "flow": {
         "learned": "已学习",
@@ -14442,6 +14864,10 @@
         "dstKind": "目标类型",
         "kindZone": "区域",
         "kindCidr": "CIDR",
+        "kindGroup": "分组",
+        "srcGroup": "源分组",
+        "dstGroup": "目标分组",
+        "noGroups": "还没有分组：请在分组部分创建",
         "srcZone": "源区域",
         "dstZone": "目标区域",
         "srcCidr": "源 CIDR",
@@ -14466,6 +14892,7 @@
         "cidrInvalid": "CIDR 无效，例如 10.0.0.0/24",
         "cidrHostBits": "CIDR 无效：设置了主机位，请使用 {masked}",
         "cidrBoth": "流量规则不能两侧都是 CIDR。",
+        "groupInvalid": "该分组已不存在，请选择其他分组",
         "protoInvalid": "协议无效",
         "portInvalid": "端口无效。请使用 80、80,443 或 8000:8100（1 到 65535）。",
         "portNotAllowed": "此协议不允许指定端口。",
@@ -14477,6 +14904,7 @@
         "exceptionTitle": "删除此例外？",
         "zoneBody": "该区域将从草稿中移除。在应用之前，Proxmox 上不会有任何变化。",
         "zoneBodyExceptions": "该区域及其 {count} 个例外将从草稿中移除。在应用之前，Proxmox 上不会有任何变化。",
+        "zoneBodyRules": "其 {count, plural, other {# 条}}分配规则也会一并移除。",
         "flowBody": "该流量规则将从草稿中移除。在应用之前，Proxmox 上不会有任何变化。",
         "exceptionBody": "该例外将从草稿中移除。在应用之前，Proxmox 上不会有任何变化。",
         "confirm": "删除"
@@ -14544,7 +14972,13 @@
         "partialSome": "仅在部分集群上保存；其余集群未保存：{error}",
         "willRemove": "将被移除",
         "willRemoveHint": "已取消勾选：下次应用时从该区域移出。重新勾选可保留。",
-        "confirmChanges": "保存：分配 {add, number} 个，移除 {remove, number} 个"
+        "confirmChanges": "保存：分配 {add, number} 个，移除 {remove, number} 个",
+        "byRule": "按规则",
+        "byRuleHint": "由分配规则放入此区域。取消勾选会将该客户机从规则中排除。",
+        "pendingExclusion": "已从规则中排除",
+        "exclusionHint": "已排队：下次应用时该客户机将离开规则。再次选中可保留在规则下。",
+        "willExclude": "将从规则中排除",
+        "willExcludeHint": "已取消勾选：下次应用时将从分配规则中排除。再次勾选可保留。"
       },
       "preflightButton": "预检",
       "state": {
@@ -14579,9 +15013,9 @@
         "stateColumn": "状态",
         "actions": "操作",
         "outside": "区域之外",
+        "groups": "分组",
         "addFlowInto": "新建流向 {zone} 的流量规则",
         "addFlowShort": "流量规则",
-        "filter": "按区域或服务筛选",
         "noMatch": "没有与筛选条件匹配的流量规则。",
         "groupCount": "{count, plural, other {# 条流量规则}}",
         "state": {
@@ -14670,7 +15104,19 @@
       "guestsUnread": "无法读取 {clusters} 的客户机：它们未列出。",
       "guestsUnreadSome": "无法读取部分集群的客户机：它们未列出。",
       "guestsUncounted": "无法读取 {clusters} 的客户机：未计入其中。",
-      "guestsUncountedSome": "无法读取部分集群的客户机：未计入其中。"
+      "guestsUncountedSome": "无法读取部分集群的客户机：未计入其中。",
+      "sections": {
+        "label": "策略分区",
+        "zones": "区域",
+        "rules": "分配规则",
+        "groups": "分组",
+        "flows": "流量规则",
+        "changed": "尚未应用的更改",
+        "search": "搜索",
+        "searchLabel": "搜索区域、规则、分组和流量规则",
+        "clearSearch": "清除搜索"
+      },
+      "zonesNoMatch": "没有与搜索匹配的区域。"
     },
     "plan": {
       "title": "微分段计划",
@@ -14750,7 +15196,8 @@
       },
       "firewallOffBlock": "无法应用：{names} 的集群防火墙已关闭。",
       "firewallOffRefused": "未应用任何内容：{names} 的集群防火墙已关闭，那里不会过滤任何流量。请在 Proxmox 中开启后重新规划。",
-      "firewallOffRefusedAny": "未应用任何内容：策略中某个集群的防火墙已关闭，那里不会过滤任何流量。请在 Proxmox 中开启后重新规划。"
+      "firewallOffRefusedAny": "未应用任何内容：策略中某个集群的防火墙已关闭，那里不会过滤任何流量。请在 Proxmox 中开启后重新规划。",
+      "deferred": "{count, plural, other {# 台客户机正在等待其操作系统类型或地址，将在下一轮放置：{names}}}"
     },
     "drifts": {
       "asOf": "截至最近一次完整运行，{time}",
@@ -14908,6 +15355,10 @@
         "unzoned_same_network": {
           "title": "位于受过滤网络上的区域外客户机",
           "detail": "{name} 不属于任何区域，并与 {zones} 共用 {networks}：它未被过滤。"
+        },
+        "self_rule_skipped": {
+          "title": "ProxCenter 的虚拟机匹配某条分配规则",
+          "detail": "{name} 是 ProxCenter 自身的虚拟机，并匹配某条分配规则：它不会被放入任何区域。"
         }
       },
       "chip": {
@@ -14936,7 +15387,8 @@
         "ipfilter_no_address": "无可过滤地址",
         "ipfilter_address_held": "地址被保留",
         "ipfilter_manual": "手动列表",
-        "unzoned_same_network": "未过滤的邻居"
+        "unzoned_same_network": "未过滤的邻居",
+        "self_rule_skipped": "ProxCenter 虚拟机"
       },
       "zoneFilter": "仅区域 {name}",
       "zoneFilterClear": "显示所有区域",
@@ -14966,7 +15418,8 @@
         "ipfilter_no_address": "因缺少地址而未过滤的成员 ({count, number})",
         "ipfilter_address_held": "被 IP 过滤保留的地址 ({count, number})",
         "ipfilter_manual": "手动创建的 IP 过滤列表 ({count, number})",
-        "unzoned_same_network": "位于阻断区域网络上的区域外客户机 ({count, number})"
+        "unzoned_same_network": "位于阻断区域网络上的区域外客户机 ({count, number})",
+        "self_rule_skipped": "匹配分配规则的 ProxCenter 虚拟机 ({count, number})"
       },
       "noneZone": "无",
       "select": "选择 {name}",
@@ -14998,7 +15451,8 @@
         "refused": "某个已开启自身防火墙的节点不允许 Web 界面（8006）和 SSH（22）进入，因此集群防火墙保持关闭。请在该节点的防火墙中放行，或将其关闭，然后重试。",
         "refusedTraffic": "保持关闭：节点防火墙会切断节点间流量。"
       },
-      "fixAllow": "允许此地址"
+      "fixAllow": "允许此地址",
+      "fixRules": "打开分配规则"
     },
     "observation": {
       "sampling": "Proxmox 默认每条链每秒最多记录一行日志，因此繁忙的流量可能被少计。",
@@ -15275,7 +15729,9 @@
         "newIncoming": "新建入站流量规则",
         "newOutgoing": "新建出站流量规则",
         "egressBlock": "阻断出站",
-        "egressReopen": "重新开放出站"
+        "egressReopen": "重新开放出站",
+        "excludeMember": "从规则中排除",
+        "keepInRules": "保留在规则下"
       },
       "edgePanel": {
         "detailsTitle": "流量详情",
@@ -15287,6 +15743,7 @@
       },
       "partial": "部分显示：仅绘制前 {count, number} 条待处理流量。",
       "hiddenClusters": "{count, plural, other {不显示您权限范围外 # 个集群的客户机。}}",
+      "hiddenGroupFlows": "{count, plural, other {有 # 条分组流量规则未显示}}",
       "filters": {
         "title": "流量："
       },
@@ -15658,6 +16115,9 @@
         "notify_paused": "引擎已暂停",
         "notify_unprotected": "未受保护的客户机",
         "notify_blocked": "被阻止的流量",
+        "notify_zone_entered": "自动进入阻断区域",
+        "notify_zone_left": "未经点击离开区域",
+        "notify_group_joined": "进入开放访问的组",
         "ip_filter": "区域成员的 IP 过滤"
       },
       "hints": {
@@ -16264,6 +16724,192 @@
         "unzoned": "{count, plural, other {# 个不属于任何区域的客户机与处于阻断的区域共用网络：它们未被过滤。}}",
         "seeDrifts": "查看偏差"
       }
+    },
+    "rules": {
+      "title": "分配规则",
+      "add": "添加规则",
+      "empty": "尚无分配规则。",
+      "count": "{count, plural, other {# 台客户机}}",
+      "countHint": "此规则放入其区域的客户机（以上次应用为准）",
+      "countUnknown": "编排器读取清单后才会统计客户机数量",
+      "ruleLabel": "规则 {position}",
+      "moveUp": "上移规则",
+      "moveDown": "下移规则",
+      "edit": "编辑规则",
+      "delete": "删除规则",
+      "showDetails": "显示规则 {position} 的详情",
+      "hideDetails": "隐藏规则 {position} 的详情",
+      "detailZone": "区域",
+      "detailPosition": "位置",
+      "detailComment": "备注",
+      "detailCriteria": "条件",
+      "noComment": "无备注",
+      "deletedZone": "已删除的区域",
+      "moveFailed": "无法移动该规则。",
+      "deleteDialog": {
+        "title": "删除规则 {position}？",
+        "body": "它放入该区域的客户机将在下次应用时恢复为各自的区域标签，或不属于任何区域。",
+        "confirm": "删除"
+      },
+      "dialog": {
+        "titleNew": "新建分配规则",
+        "titleEdit": "编辑分配规则",
+        "zone": "区域",
+        "criteria": "条件",
+        "comment": "备注",
+        "commentPlaceholder": "可选",
+        "save": "保存",
+        "close": "关闭",
+        "noZones": "请先创建区域。"
+      },
+      "preview": {
+        "loading": "正在计算预览...",
+        "result": "{matches, plural, other {# 台客户机匹配}}，{moves, plural, other {# 台更换区域}}",
+        "deferred": "{count, plural, other {# 台客户机暂时无法判断（地址或操作系统未知）}}",
+        "selfUnknown": "ProxCenter 自身的地址未知：请确认没有规则匹配 ProxCenter 虚拟机",
+        "notComputed": "编排器读取清单后即可使用预览。",
+        "failed": "无法计算预览。",
+        "incomplete": "请补全条件以查看预览。",
+        "warning": "{count, number} 台客户机将进入处于阻断状态的区域 {zone}：从下次应用起过滤其流量。",
+        "partial": "{total} 个集群中只有 {answered} 个作出响应,统计数据不完整",
+        "from": "来自 {zone}",
+        "fromNone": "之前不在任何区域",
+        "to": "移至 {zone}",
+        "toNone": "移出所有区域",
+        "leaving": "{count, plural, other {# 个虚拟机离开该区域}}",
+        "none": "没有符合这些条件的虚拟机。"
+      },
+      "editor": {
+        "addCriterion": "添加条件",
+        "removeCriterion": "移除条件 {n}",
+        "field": "条件 {n} 的字段",
+        "op": "条件 {n} 的运算符",
+        "value": "条件 {n} 的值",
+        "valuePlaceholder": "值"
+      },
+      "field": {
+        "name": "名称",
+        "tag": "标签",
+        "pool": "资源池",
+        "node": "节点",
+        "type": "类型",
+        "os": "操作系统"
+      },
+      "op": {
+        "equals": "等于",
+        "starts_with": "开头为",
+        "contains": "包含",
+        "regex": "匹配（正则）"
+      },
+      "osFamily": {
+        "windows": "Windows",
+        "linux": "Linux",
+        "other": "其他"
+      },
+      "typeValue": {
+        "qemu": "虚拟机",
+        "lxc": "容器"
+      },
+      "summary": {
+        "criterion": "{field} {op} {value}",
+        "and": "并且",
+        "field": {
+          "name": "名称",
+          "tag": "标签",
+          "pool": "资源池",
+          "node": "节点",
+          "type": "类型",
+          "os": "操作系统"
+        },
+        "op": {
+          "equals": "=",
+          "starts_with": "开头为",
+          "contains": "包含",
+          "regex": "匹配"
+        }
+      },
+      "errors": {
+        "valueRequired": "请输入值。",
+        "valueTooLong": "最多 128 个字符。",
+        "regexInvalid": "此正则表达式无效。",
+        "tagPrefix": "以 {prefix} 开头的标签保留给区域使用。",
+        "tooMany": "最多 8 个条件。",
+        "none": "请至少添加一个条件。"
+      },
+      "noMatch": "没有与搜索匹配的规则。"
+    },
+    "groups": {
+      "title": "分组",
+      "add": "添加分组",
+      "empty": "还没有分组。",
+      "count": "{count, plural, other {# 个成员}}",
+      "countHint": "分组中位于活动区域的访客（以上次应用为准）",
+      "countUnknown": "编排器读取清单后才会统计成员",
+      "rowLabel": "分组 {name}",
+      "edit": "编辑分组",
+      "delete": "删除分组",
+      "showDetails": "显示分组 {name} 的详情",
+      "hideDetails": "隐藏分组 {name} 的详情",
+      "detailName": "名称",
+      "detailLabel": "标签",
+      "detailRules": "规则",
+      "detailGuests": "访客",
+      "noLabel": "无标签",
+      "noRules": "无规则",
+      "noGuests": "未手动选择访客",
+      "or": "或",
+      "guestsCount": "{count, plural, other {已选 # 个访客}}",
+      "deleteDialog": {
+        "title": "删除分组 {name}?",
+        "body": "下次应用时,该分组会从 Proxmox 中消失。引用它的流量规则必须先移除。",
+        "confirm": "删除",
+        "inUse": "该分组被 {count, plural, other {# 条流量规则}}使用。请先移除这些流量规则。"
+      },
+      "dialog": {
+        "titleNew": "新建分组",
+        "titleEdit": "编辑分组",
+        "name": "名称",
+        "nameTip": "1 到 14 个字符:以小写字母开头,后接小写字母、数字或连字符。创建后不能更改。",
+        "nameInvalid": "仅限小写字母、数字和连字符,以字母开头,最多 14 个字符。",
+        "nameTaken": "已有同名分组。",
+        "label": "标签",
+        "labelPlaceholder": "可选",
+        "color": "颜色",
+        "rule": "规则 {n}",
+        "ruleTip": "访客匹配至少一条规则即属于该分组。一条规则的所有条件都必须匹配。",
+        "removeRule": "移除规则 {n}",
+        "addRule": "添加规则",
+        "rules": "规则",
+        "guests": "访客",
+        "guestsTip": "手动添加的访客,不受规则影响。",
+        "guestsPlaceholder": "选择访客",
+        "guestsLoading": "正在加载访客...",
+        "guestsFailed": "无法读取访客。",
+        "guestsNone": "无访客",
+        "guestsMore": "另外 {count} 个",
+        "needOne": "请至少添加一条规则或一个访客。",
+        "tooManyRules": "最多 {max} 条规则。",
+        "tooManyGuests": "最多选择 {max} 个访客。",
+        "save": "保存",
+        "close": "关闭"
+      },
+      "preview": {
+        "incomplete": "请完成规则以查看预览。",
+        "loading": "正在计算预览...",
+        "failed": "无法计算预览。",
+        "notComputed": "编排器读取清单后即可使用预览。",
+        "members": "{count, plural, other {# 个成员}}",
+        "noMembers": "暂时没有访客是成员。",
+        "outside": "{count, plural, other {# 个访客匹配,但不在任何活动区域}}",
+        "noOutside": "所有匹配的访客都在活动区域中。",
+        "outsideHint": "这些访客被放入观察或阻止中的区域后,会加入该分组。",
+        "more": "{count, plural, other {还有 # 个访客}}",
+        "unknown": "{count, plural, other {# 个访客匹配,但其集群尚未读取}}",
+        "partial": "{total} 个集群中只有 {answered} 个作出响应,统计数据不完整"
+      },
+      "flowsCount": "{count, plural, other {# 条流量规则}}",
+      "showFlows": "查看 {name} 的流量规则",
+      "noMatch": "没有与搜索匹配的分组。"
     }
   },
   "bulkPower": {

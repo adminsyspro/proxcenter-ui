@@ -30,19 +30,52 @@ export type DispatchedCopy =
   | { state: 'not-started' }
   | { state: 'unknown' }
 
+/** Where the copy goes: the tunnel a remote migration opens names them. */
+export interface CopyTarget {
+  node: string
+  vmid: number
+}
+
+/** How long after its dispatch a copy may start: an offline move shuts its guest down first. */
+export const COPY_START_WINDOW_SEC = 15 * 60
+
+// First line of a remote migration log, written once the target answered:
+// remote: started tunnel worker 'UPID:pve3-dr:00135ED0:10E44CDD:6B111AF2:qmtunnel:98708:root@pam!root:'
+const TUNNEL_RE = /remote: started tunnel worker 'UPID:([^:']+):[^']*?:qmtunnel:(\d+):/
+
 /**
- * Look for the qmigrate task of `vmid` on `node` started at or after
- * `sinceEpoch` (seconds). `attempts` reads, `delayMs` apart: the task can
- * show up a moment after the POST it answers.
+ * Whether the qmigrate task `upid` is the copy to `target`. A migration
+ * inside the cluster is a qmigrate of the same guest too: only the tunnel
+ * line of a remote migration to the move's own target proves it is ours.
+ */
+async function isCopyTo(conn: ProxmoxClientOptions, node: string, upid: string, target: CopyTarget): Promise<'yes' | 'no' | 'unknown'> {
+  const lines = await pveFetch<{ t?: string }[]>(
+    conn,
+    `/nodes/${encodeURIComponent(node)}/tasks/${encodeURIComponent(upid)}/log?start=0&limit=10`,
+  )
+  const text = (lines || []).map((l) => String(l?.t ?? '')).filter((t) => t !== 'no content')
+  const tunnel = text.map((t) => TUNNEL_RE.exec(t)).find((m) => m !== null)
+  if (tunnel) return tunnel[1] === target.node && Number(tunnel[2]) === target.vmid ? 'yes' : 'no'
+
+  // Nothing logged yet: the remote side may not have answered. Anything else
+  // logged first (a migration to another node of the cluster) is not ours.
+  return text.length === 0 ? 'unknown' : 'no'
+}
+
+/**
+ * Look for the copy of `vmid` from `node` to `target`, started in the
+ * window after `sinceEpoch` (seconds). `attempts` reads, `delayMs` apart:
+ * the task, then its tunnel line, show up a moment after the POST.
  */
 export async function findDispatchedCopy(
   conn: ProxmoxClientOptions,
   node: string,
   vmid: number,
+  target: CopyTarget,
   sinceEpoch: number,
   { attempts = 3, delayMs = 2_000 }: { attempts?: number; delayMs?: number } = {},
 ): Promise<DispatchedCopy> {
-  let listed = false
+  let settled = false
   for (let i = 0; i < attempts; i++) {
     if (i > 0) await new Promise((r) => setTimeout(r, delayMs))
     try {
@@ -50,15 +83,25 @@ export async function findDispatchedCopy(
         conn,
         `/nodes/${encodeURIComponent(node)}/tasks?vmid=${vmid}&typefilter=qmigrate&source=all&since=${sinceEpoch}&limit=20`,
       )
-      listed = true
-      const hit = (tasks || [])
-        .filter((t) => t?.type === 'qmigrate' && String(t?.id) === String(vmid) && typeof t?.upid === 'string' && Number(t?.starttime ?? 0) >= sinceEpoch)
-        .sort((a, b) => Number(b.starttime ?? 0) - Number(a.starttime ?? 0))[0]
-      if (hit) return { state: 'started', upid: hit.upid }
+      const candidates = (tasks || [])
+        .filter((t) => {
+          const started = Number(t?.starttime ?? 0)
+
+          return t?.type === 'qmigrate' && String(t?.id) === String(vmid) && typeof t?.upid === 'string'
+            && started >= sinceEpoch && started <= sinceEpoch + COPY_START_WINDOW_SEC
+        })
+        .sort((a, b) => Number(b.starttime ?? 0) - Number(a.starttime ?? 0))
+      let pending = false
+      for (const task of candidates) {
+        const verdict = await isCopyTo(conn, node, task.upid, target)
+        if (verdict === 'yes') return { state: 'started', upid: task.upid }
+        if (verdict === 'unknown') pending = true
+      }
+      if (!pending) settled = true
     } catch {
       // Not readable now: an answer for this read is unknown, not "none".
     }
   }
 
-  return listed ? { state: 'not-started' } : { state: 'unknown' }
+  return settled ? { state: 'not-started' } : { state: 'unknown' }
 }

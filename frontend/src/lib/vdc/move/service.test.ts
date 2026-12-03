@@ -412,6 +412,7 @@ describe('startMove', () => {
     defaultPve({
       'conn-a /nodes/pve1/qemu/105/remote_migrate': new Error('The operation was aborted due to timeout'),
       'conn-a /nodes/pve1/tasks?vmid=105': [{ type: 'qmigrate', id: '105', upid: 'UPID:pve1:late:qmigrate:105:root@pam:', starttime: started }],
+      [`conn-a /nodes/pve1/tasks/${encodeURIComponent('UPID:pve1:late:qmigrate:105:root@pam:')}/log`]: [{ n: 1, t: "remote: started tunnel worker 'UPID:pve1-dr:1:2:3:qmtunnel:105:root@pam!root:'" }],
     })
     const { plan } = await planMove(TENANT, 'conn-a', 'pve1', 105, REQUEST)
     const onCopying = vi.fn()

@@ -499,7 +499,7 @@ async function launchCopy(moveId: string, plan: MovePlan, actor: MoveActor, stop
     return upid
   } catch (e: any) {
     if (dispatchedAt !== null && !isPveRefusal(e)) {
-      const copy = await findDispatchedCopy(source.conn, source.node, source.vmid, dispatchedAt)
+      const copy = await findDispatchedCopy(source.conn, source.node, source.vmid, { node: plan.targetNode, vmid: plan.targetVmid }, dispatchedAt)
       if (copy.state === 'started') {
         await prisma.vdcMove.update({ where: { id: moveId }, data: { status: 'copying', upid: copy.upid, heartbeatAt: new Date() } })
 

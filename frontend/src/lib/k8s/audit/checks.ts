@@ -270,7 +270,9 @@ function statusOf(def: CheckDef, affected: number, total: number): HardeningChec
 }
 
 function earnedOf(def: CheckDef, affected: number, total: number): number {
-  if (total === 0 || affected === 0) return def.maxPoints
+  // Nothing judged (skip): nothing earned, as a skipped Proxmox check; the score leaves it out.
+  if (total === 0) return 0
+  if (affected === 0) return def.maxPoints
   if (def.scoring === 'binary') return 0
   return Math.floor(def.maxPoints * (1 - affected / total))
 }

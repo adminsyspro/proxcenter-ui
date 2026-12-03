@@ -67,7 +67,8 @@ describe('runK8sAudit', () => {
   it('leaves the system namespaces out, skips a check with nothing to judge', () => {
     const r = byId(inv({ workloads: [wl({ namespace: 'kube-system' }, { containers: [{ name: 'x', securityContext: { privileged: true } }] })] }))
     expect(r.k8s_privileged_containers.status).toBe('skip')
-    expect(r.k8s_privileged_containers.earned).toBe(15)
+    // Nothing judged, nothing earned: shown 0 points, as a skipped Proxmox check (the score leaves it out).
+    expect(r.k8s_privileged_containers.earned).toBe(0)
   })
 
   it('reads probes only on long-running workloads, digests as pinned images, pod-level settings for containers', () => {

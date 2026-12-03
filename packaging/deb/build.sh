@@ -96,4 +96,25 @@ for p in proxcenter-frontend proxcenter-orchestrator proxcenter-reporting proxce
     "nfpm/$p.yaml" > "$STAGE/$p.nfpm.yaml"
   "$TOOLS/nfpm" package --config "$STAGE/$p.nfpm.yaml" --packager deb --target "$OUT/"
 done
+
+echo "== keyring"
+# The archive key ships in a package of its own, versioned by the date of
+# the key set it carries. The build stops if the committed key is not the
+# ProxCenter master key.
+ARCHIVE_FINGERPRINT=897BFBFF7ED69816EB1226D9900FB4A8CF396CBF
+KEYRING_VERSION=2026.12.3
+GNUPGHOME="$(mktemp -d)"; export GNUPGHOME
+# Exactly one certificate, the master key: a second one appended to the file
+# would be trusted by every host.
+certs="$(gpg --show-keys --with-colons "$HERE/keyring/proxcenter-archive-keyring.asc" | awk -F: '$1=="pub"{n++} END{print n+0}')"
+fpr="$(gpg --show-keys --with-colons "$HERE/keyring/proxcenter-archive-keyring.asc" | awk -F: '$1=="fpr"{print $10; exit}')"
+if [ "$certs" != 1 ] || [ "$fpr" != "$ARCHIVE_FINGERPRINT" ]; then
+  echo "keyring/proxcenter-archive-keyring.asc must hold the archive key alone (got $certs certificates, first ${fpr:-none})" >&2
+  exit 1
+fi
+gpg --dearmor < "$HERE/keyring/proxcenter-archive-keyring.asc" > "$STAGE/proxcenter-archive-keyring.gpg"
+rm -rf "$GNUPGHOME"; unset GNUPGHOME
+sed -e "s#\${STAGE}#$STAGE#g" -e "s#\${KEYRING_VERSION}#$KEYRING_VERSION#g" \
+  nfpm/proxcenter-archive-keyring.yaml > "$STAGE/proxcenter-archive-keyring.nfpm.yaml"
+"$TOOLS/nfpm" package --config "$STAGE/proxcenter-archive-keyring.nfpm.yaml" --packager deb --target "$OUT/"
 ls -la "$OUT"

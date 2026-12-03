@@ -1,0 +1,19 @@
+name: proxcenter-archive-keyring
+arch: all
+platform: linux
+version: ${KEYRING_VERSION}
+section: misc
+priority: optional
+maintainer: ProxCenter <support@proxcenter.io>
+description: |
+  OpenPGP key that signs the ProxCenter APT repositories.
+  Installs it under /usr/share/keyrings for the signed-by option of the
+  ProxCenter source entries.
+vendor: ProxCenter
+homepage: https://proxcenter.io
+license: Commercial
+contents:
+  - src: ${STAGE}/proxcenter-archive-keyring.gpg
+    dst: /usr/share/keyrings/proxcenter-archive-keyring.gpg
+    file_info:
+      mode: 0644

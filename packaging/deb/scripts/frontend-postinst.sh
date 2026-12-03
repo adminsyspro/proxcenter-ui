@@ -57,7 +57,15 @@ case "$1" in
     . "$ETC/proxcenter.env"
     case "$POSTGRES_HOST" in
       127.0.0.1|localhost|::1)
-        if ! sql -c "SELECT 1" >/dev/null 2>&1; then
+        # A cluster just installed, or stopped by its administrator, may not
+        # answer yet: start it and give it 30 s.
+        pg_up=0
+        for i in $(seq 1 30); do
+          if sql -c "SELECT 1" >/dev/null 2>&1; then pg_up=1; break; fi
+          if [ "$i" = 1 ]; then systemctl start postgresql.service >/dev/null 2>&1 || true; fi
+          sleep 1
+        done
+        if [ "$pg_up" != 1 ]; then
           echo "proxcenter: the local PostgreSQL does not answer, start it then run: dpkg-reconfigure proxcenter-frontend" >&2
         else
           if [ "$(sql -c "SELECT 1 FROM pg_roles WHERE rolname = '$POSTGRES_USER'")" != "1" ]; then

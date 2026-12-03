@@ -6,6 +6,7 @@ import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { requireProvisionTarget } from '@/lib/k8s/provisionAccess'
 import { listClusters } from '@/lib/k8s/repository'
 import { startProvision, type ProvisionRequest } from '@/lib/k8s/provisionOrchestrator'
+import { checkSnippetStorage } from '@/lib/k8s/provision/snippetStorage'
 import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestratorStatus'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
@@ -42,6 +43,14 @@ async function handlePost(req: Request) {
   // Only distros the wizard can provision today (each has a backend module).
   if (distro !== 'talos' && distro !== 'k3s' && distro !== 'rke2' && distro !== 'kubeadm') {
     return NextResponse.json({ error: 'distro must be "talos", "k3s", "rke2", or "kubeadm"' }, { status: 400 })
+  }
+
+  // The snippets carry the join tokens: a shared storage would expose them.
+  // Unreachable Proxmox is left to the deployment, which fails on its own.
+  if (distro !== 'talos' && typeof body?.snippetDatastore === 'string' && body.snippetDatastore) {
+    const verdict = await checkSnippetStorage(connectionId, String(body?.pveNode ?? ''), body.snippetDatastore)
+    if (verdict === 'shared') return NextResponse.json({ error: 'snippet_storage_shared' }, { status: 400 })
+    if (verdict === 'missing') return NextResponse.json({ error: 'snippet_storage_missing' }, { status: 400 })
   }
 
   // One key per click of Deploy, sent by the wizard: a retry of the same

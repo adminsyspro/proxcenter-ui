@@ -17380,8 +17380,8 @@
         "osImageUrl": "Ubuntu image URL",
         "osImageChecksum": "Image checksum (SHA-256)",
         "snippetDatastore": "Snippet datastore",
-        "snippetDatastoreHelp": "Datastore with the Proxmox Snippets content type enabled, used to deliver the cloud-init configuration",
-        "noSnippetDatastore": "No datastore on this node has the Snippets content type enabled. Enable Snippets on a datastore (Datacenter > Storage) to deploy k3s.",
+        "snippetDatastoreHelp": "Node-local datastore with the Proxmox Snippets content type, used to deliver the cloud-init configuration. It holds the cluster join tokens, so shared datastores are not offered.",
+        "noSnippetDatastore": "No node-local datastore on this node has the Snippets content type enabled. Enable Snippets on a node-local datastore (Datacenter > Storage > local > Content) to deploy. Shared datastores are not offered: the cloud-init configuration holds the cluster join tokens.",
         "k3sHaNote": "The generated kubeconfig and the node join address point at the first control-plane node. With 3 servers, etcd is highly available, but the API endpoint is not: if the first server is down, the downloaded kubeconfig stops working.",
         "rke2HaNote": "The API endpoint is the first server node. Highly available etcd, single API endpoint in this version (a virtual IP is planned).",
         "kubeadm": "Vanilla (kubeadm)",
@@ -17464,7 +17464,9 @@
         "cidrInvalid": "{cidr} is not a valid range (expected form: 10.244.0.0/16).",
         "cidrOverlapNodes": "The range {cidr} overlaps the network of the nodes ({nodes}). Choose another range.",
         "cidrOverlapEach": "The pod and service ranges overlap.",
-        "cluster_name_taken": "A cluster with this name is already registered: choose another name."
+        "cluster_name_taken": "A cluster with this name is already registered: choose another name.",
+        "snippet_storage_shared": "The snippet datastore is shared: the cluster join tokens would be readable from every machine that mounts it. Choose a node-local datastore.",
+        "snippet_storage_missing": "The snippet datastore does not exist on this node or does not take snippets."
       },
       "validation": {
         "snippetRequired": "Snippet datastore is required",

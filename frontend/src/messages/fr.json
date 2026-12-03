@@ -17381,8 +17381,8 @@
         "osImageUrl": "URL de l'image Ubuntu",
         "osImageChecksum": "Somme de contrôle de l'image (SHA-256)",
         "snippetDatastore": "Datastore de snippets",
-        "snippetDatastoreHelp": "Datastore avec le type de contenu Snippets de Proxmox activé, utilisé pour livrer la configuration cloud-init",
-        "noSnippetDatastore": "Aucun datastore de ce noeud n'a le type de contenu Snippets activé. Activez Snippets sur un datastore (Datacenter > Stockage) pour déployer k3s.",
+        "snippetDatastoreHelp": "Stockage local au nœud avec le contenu Proxmox Snippets, qui porte la configuration cloud-init. Il contient les jetons de jonction du cluster : les stockages partagés ne sont pas proposés.",
+        "noSnippetDatastore": "Aucun stockage local de ce nœud n'a le contenu Snippets. Activez Snippets sur un stockage local au nœud (Centre de données > Stockage > local > Contenu) pour déployer. Les stockages partagés ne sont pas proposés : la configuration cloud-init contient les jetons de jonction du cluster.",
         "k3sHaNote": "Le kubeconfig généré et l'adresse de jonction des noeuds pointent vers le premier noeud du plan de contrôle. Avec 3 serveurs, etcd est hautement disponible, mais pas le point d'accès API : si le premier serveur tombe, le kubeconfig téléchargé cesse de fonctionner.",
         "rke2HaNote": "Le point d'accès API est le premier noeud serveur. etcd est hautement disponible, mais le point d'accès API est unique dans cette version (une IP virtuelle est prévue).",
         "kubeadm": "Vanilla (kubeadm)",
@@ -17465,7 +17465,9 @@
         "cidrInvalid": "{cidr} n'est pas une plage valide (forme attendue : 10.244.0.0/16).",
         "cidrOverlapNodes": "La plage {cidr} chevauche le réseau des nœuds ({nodes}). Choisissez une autre plage.",
         "cidrOverlapEach": "Les plages des pods et des services se chevauchent.",
-        "cluster_name_taken": "Un cluster porte déjà ce nom : choisissez-en un autre."
+        "cluster_name_taken": "Un cluster porte déjà ce nom : choisissez-en un autre.",
+        "snippet_storage_shared": "Le stockage des snippets est partagé : les jetons de jonction du cluster seraient lisibles depuis toute machine qui le monte. Choisissez un stockage local au nœud.",
+        "snippet_storage_missing": "Le stockage des snippets n'existe pas sur ce nœud ou n'accepte pas les snippets."
       },
       "validation": {
         "snippetRequired": "Le stockage des snippets est obligatoire",

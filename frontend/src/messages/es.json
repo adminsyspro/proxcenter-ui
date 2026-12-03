@@ -17367,8 +17367,8 @@
         "osImageUrl": "URL de la imagen de Ubuntu",
         "osImageChecksum": "Suma de comprobación de la imagen (SHA-256)",
         "snippetDatastore": "Almacén de snippets",
-        "snippetDatastoreHelp": "Almacén con el tipo de contenido Snippets de Proxmox activado, usado para entregar la configuración de cloud-init",
-        "noSnippetDatastore": "Ningún almacén de este nodo tiene activado el tipo de contenido Snippets. Active Snippets en un almacén (Centro de datos > Almacenamiento) para desplegar k3s.",
+        "snippetDatastoreHelp": "Almacenamiento local del nodo con el tipo de contenido Snippets de Proxmox, que entrega la configuración cloud-init. Contiene los tokens de unión del clúster, por lo que no se ofrecen almacenamientos compartidos.",
+        "noSnippetDatastore": "Ningún almacenamiento local de este nodo tiene el contenido Snippets. Active Snippets en un almacenamiento local del nodo (Centro de datos > Almacenamiento > local > Contenido) para desplegar. No se ofrecen almacenamientos compartidos: la configuración cloud-init contiene los tokens de unión del clúster.",
         "k3sHaNote": "El kubeconfig generado y la dirección de unión de los nodos apuntan al primer nodo del plano de control. Con 3 servidores, etcd tiene alta disponibilidad, pero el punto de acceso de la API no: si el primer servidor cae, el kubeconfig descargado deja de funcionar.",
         "rke2HaNote": "El punto de acceso de la API es el primer nodo servidor. etcd con alta disponibilidad, un único punto de acceso de la API en esta versión (está prevista una IP virtual).",
         "kubeadm": "Vanilla (kubeadm)",
@@ -17451,7 +17451,9 @@
         "cidrInvalid": "{cidr} no es un rango válido (forma esperada: 10.244.0.0/16).",
         "cidrOverlapNodes": "El rango {cidr} se solapa con la red de los nodos ({nodes}). Elija otro rango.",
         "cidrOverlapEach": "Los rangos de pods y de servicios se solapan.",
-        "cluster_name_taken": "Ya hay un clúster registrado con este nombre: elija otro."
+        "cluster_name_taken": "Ya hay un clúster registrado con este nombre: elija otro.",
+        "snippet_storage_shared": "El almacenamiento de snippets es compartido: los tokens de unión del clúster serían legibles desde cualquier máquina que lo monte. Elija un almacenamiento local del nodo.",
+        "snippet_storage_missing": "El almacenamiento de snippets no existe en este nodo o no acepta snippets."
       },
       "validation": {
         "snippetRequired": "El almacén de snippets es obligatorio",

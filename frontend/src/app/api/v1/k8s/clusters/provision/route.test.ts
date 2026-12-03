@@ -16,6 +16,8 @@ const provisionTargetMock = vi.fn()
 const listClustersMock = vi.fn()
 vi.mock('@/lib/k8s/repository', () => ({ listClusters: (...a: any[]) => listClustersMock(...a) }))
 vi.mock('@/lib/k8s/provisionAccess', () => ({ requireProvisionTarget: (...a: any[]) => provisionTargetMock(...a) }))
+const snippetCheckMock = vi.fn()
+vi.mock('@/lib/k8s/provision/snippetStorage', () => ({ checkSnippetStorage: (...a: any[]) => snippetCheckMock(...a) }))
 
 const validBody = {
   clusterName: 'demo',
@@ -49,6 +51,7 @@ beforeEach(() => {
   resolveStrictTenantMock.mockReset().mockResolvedValue({ ok: true, tenantId: 't1' })
   startProvisionMock.mockReset().mockResolvedValue({ ok: true, value: { runId: 'run-1', status: 'queued' } })
   auditMock.mockReset().mockResolvedValue('a1')
+  snippetCheckMock.mockReset().mockResolvedValue('ok')
 })
 
 describe('POST /api/v1/k8s/clusters/provision', () => {
@@ -256,5 +259,25 @@ describe('POST /api/v1/k8s/clusters/provision', () => {
     expect(res.status).toBe(409)
     expect(await readJson(res)).toEqual({ error: 'cluster_name_taken' })
     expect(startProvisionMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses a shared snippet storage before anything is built: the join tokens would be readable from it', async () => {
+    const k3s = { ...validBody, distro: 'k3s', snippetDatastore: 'nfs-shared', k3sVersion: 'v1.37.2+k3s1' }
+    snippetCheckMock.mockResolvedValue('shared')
+    const POST = (await import('./route')).POST
+    const res = await callRoute(POST as any, { method: 'POST', body: k3s })
+    expect(res.status).toBe(400)
+    expect(await readJson(res)).toEqual({ error: 'snippet_storage_shared' })
+    expect(snippetCheckMock).toHaveBeenCalledWith('conn-1', 'pve1', 'nfs-shared')
+    expect(startProvisionMock).not.toHaveBeenCalled()
+    snippetCheckMock.mockResolvedValue('missing')
+    expect(await readJson(await callRoute(POST as any, { method: 'POST', body: k3s }))).toEqual({ error: 'snippet_storage_missing' })
+  })
+
+  it('does not check snippets for Talos, which has none', async () => {
+    const POST = (await import('./route')).POST
+    await callRoute(POST as any, { method: 'POST', body: validBody })
+    expect(snippetCheckMock).not.toHaveBeenCalled()
+    expect(startProvisionMock).toHaveBeenCalled()
   })
 })

@@ -17367,8 +17367,8 @@
         "osImageUrl": "Ubuntu 镜像 URL",
         "osImageChecksum": "镜像校验和 (SHA-256)",
         "snippetDatastore": "Snippets 数据存储",
-        "snippetDatastoreHelp": "已启用 Proxmox Snippets 内容类型的数据存储，用于下发 cloud-init 配置",
-        "noSnippetDatastore": "此节点上没有启用 Snippets 内容类型的数据存储。请在 Proxmox（数据中心 > 存储）中为某个数据存储启用 Snippets 后再部署 k3s。",
+        "snippetDatastoreHelp": "节点本地且启用了 Proxmox Snippets 内容类型的存储，用于传递 cloud-init 配置。它包含集群的加入令牌，因此不提供共享存储。",
+        "noSnippetDatastore": "此节点没有启用 Snippets 内容类型的节点本地存储。请在节点本地存储上启用 Snippets（数据中心 > 存储 > local > 内容）后再部署。不提供共享存储：cloud-init 配置包含集群的加入令牌。",
         "k3sHaNote": "生成的 kubeconfig 和节点加入地址都指向第一个控制平面节点。使用 3 台服务器时 etcd 具备高可用性，但 API 端点不具备：第一台服务器宕机后，下载的 kubeconfig 将无法使用。",
         "rke2HaNote": "API 端点为第一个服务器节点。本版本中 etcd 高可用，但 API 端点唯一（虚拟 IP 支持已在计划中）。",
         "kubeadm": "原生（kubeadm）",
@@ -17451,7 +17451,9 @@
         "cidrInvalid": "{cidr} 不是有效的范围（应为 10.244.0.0/16 的形式）。",
         "cidrOverlapNodes": "范围 {cidr} 与节点网络（{nodes}）重叠。请选择其他范围。",
         "cidrOverlapEach": "Pod 和 Service 的范围重叠。",
-        "cluster_name_taken": "已有同名集群注册，请换一个名称。"
+        "cluster_name_taken": "已有同名集群注册，请换一个名称。",
+        "snippet_storage_shared": "Snippets 存储为共享存储：挂载它的任何机器都能读取集群的加入令牌。请选择节点本地存储。",
+        "snippet_storage_missing": "该 Snippets 存储在此节点上不存在或不接受 Snippets。"
       },
       "validation": {
         "snippetRequired": "必须选择 Snippet 存储",

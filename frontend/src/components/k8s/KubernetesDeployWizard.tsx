@@ -47,6 +47,7 @@ import { defaultRanges, effectiveRanges, rangeErrors, rangesConfigurable } from 
 import ProvisionProgress from '@/components/k8s/ProvisionProgress'
 import { SizeSlider, CORES_MARKS, MEMORY_MARKS, DISK_MARKS, formatCores, formatMemory, formatDisk } from '@/components/k8s/SizeSlider'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { isLocalSnippetStorage } from '@/lib/k8s/provision/snippetStoragePick'
 
 interface KubernetesDeployWizardProps {
   open: boolean
@@ -92,6 +93,7 @@ interface StorageInfo {
   content?: string
   type: string
   enabled?: number
+  shared?: number
   total?: number
   used?: number
   avail?: number
@@ -348,9 +350,10 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
         setVmDatastores(vmDisks)
         if (vmDisks.length === 1) setField('vmDatastore', vmDisks[0].storage)
 
-        // k3s cloud-init user-data is delivered via a datastore with the
-        // Proxmox "snippets" content type (spike O1).
-        const snippets = all.filter(s => s.enabled !== 0 && s.content?.includes('snippets'))
+        // The cloud-init user-data (join tokens included) goes to a datastore
+        // with the "snippets" content type, node-local only: on a shared one
+        // any machine that mounts it could read the tokens.
+        const snippets = all.filter(isLocalSnippetStorage)
         setSnippetDatastores(snippets)
         if (snippets.length === 1) setField('snippetDatastore', snippets[0].storage)
       })

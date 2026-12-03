@@ -16951,8 +16951,8 @@
         "osImageUrl": "Ubuntu-Image-URL",
         "osImageChecksum": "Image-Prüfsumme (SHA-256)",
         "snippetDatastore": "Snippet-Datastore",
-        "snippetDatastoreHelp": "Datastore mit aktiviertem Proxmox-Inhaltstyp Snippets, wird zur Auslieferung der Cloud-Init-Konfiguration verwendet",
-        "noSnippetDatastore": "Kein Datastore auf diesem Node hat den Inhaltstyp Snippets aktiviert. Aktivieren Sie Snippets auf einem Datastore (Datacenter > Storage), um k3s bereitzustellen.",
+        "snippetDatastoreHelp": "Knotenlokaler Speicher mit dem Proxmox-Inhaltstyp Snippets, der die cloud-init-Konfiguration liefert. Er enthält die Beitritts-Token des Clusters, daher werden gemeinsame Speicher nicht angeboten.",
+        "noSnippetDatastore": "Kein knotenlokaler Speicher dieses Knotens hat den Inhaltstyp Snippets. Aktivieren Sie Snippets auf einem knotenlokalen Speicher (Rechenzentrum > Speicher > local > Inhalt), um bereitzustellen. Gemeinsame Speicher werden nicht angeboten: Die cloud-init-Konfiguration enthält die Beitritts-Token des Clusters.",
         "k3sHaNote": "Die erzeugte kubeconfig und die Join-Adresse der Nodes zeigen auf den ersten Control-Plane-Node. Mit 3 Servern ist etcd hochverfügbar, der API-Endpunkt jedoch nicht: Fällt der erste Server aus, funktioniert die heruntergeladene kubeconfig nicht mehr.",
         "rke2HaNote": "Der API-Endpunkt ist der erste Server-Node. etcd ist hochverfügbar, in dieser Version gibt es jedoch nur einen einzelnen API-Endpunkt (eine virtuelle IP ist geplant).",
         "kubeadm": "Vanilla (kubeadm)",
@@ -17035,7 +17035,9 @@
         "cidrInvalid": "{cidr} ist kein gültiger Bereich (erwartete Form: 10.244.0.0/16).",
         "cidrOverlapNodes": "Der Bereich {cidr} überschneidet sich mit dem Netzwerk der Nodes ({nodes}). Wählen Sie einen anderen Bereich.",
         "cidrOverlapEach": "Die Bereiche für Pods und Services überschneiden sich.",
-        "cluster_name_taken": "Ein Cluster mit diesem Namen ist bereits registriert: Wählen Sie einen anderen Namen."
+        "cluster_name_taken": "Ein Cluster mit diesem Namen ist bereits registriert: Wählen Sie einen anderen Namen.",
+        "snippet_storage_shared": "Der Snippet-Speicher ist gemeinsam genutzt: Die Beitritts-Token des Clusters wären von jedem Rechner lesbar, der ihn einbindet. Wählen Sie einen knotenlokalen Speicher.",
+        "snippet_storage_missing": "Der Snippet-Speicher existiert auf diesem Knoten nicht oder nimmt keine Snippets an."
       },
       "validation": {
         "snippetRequired": "Snippet-Datenspeicher ist erforderlich",

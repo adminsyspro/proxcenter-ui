@@ -31,6 +31,10 @@ case "$EDITION" in
 esac
 : "${SIGNING_KEY_ID:?SIGNING_KEY_ID is required}"
 
+# The packages are read after the cd below: make their paths absolute.
+debs=()
+for deb in "$@"; do debs+=("$(realpath "$deb")"); done
+
 mkdir -p "$REPO"
 cd "$REPO"
 # Every file of the tree is world-readable: apt reads indexes as _apt.
@@ -60,7 +64,7 @@ else
 fi
 
 rm -rf pool
-for deb in "$@"; do
+for deb in "${debs[@]}"; do
   name="$(dpkg-deb -f "$deb" Package)"
   case " $ALLOWED " in
     *" $name "*) ;;

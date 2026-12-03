@@ -14,5 +14,8 @@ depends:
   - proxcenter-frontend (= ${VERSION})
   - proxcenter-orchestrator (= ${VERSION})
   - proxcenter-reporting (= ${VERSION})
+  # The archive key comes with every edition: a new signing subkey or key
+  # then reaches the hosts with apt upgrade, before the repositories use it.
+  - proxcenter-archive-keyring
 scripts:
   preinstall: ${STAGE}/preinst.sh

@@ -14,12 +14,13 @@ NODE=/usr/lib/proxcenter/node/bin/node
 
 case "$EDITION" in
   community)
-    debs=("$DEBS"/proxcenter-frontend_*.deb "$DEBS"/proxcenter_*_all.deb)
+    debs=("$DEBS"/proxcenter-frontend_*.deb "$DEBS"/proxcenter_*_all.deb "$DEBS"/proxcenter-archive-keyring_*_all.deb)
     pkgs="proxcenter proxcenter-frontend"
     units="proxcenter-frontend" ;;
   enterprise)
     debs=("$DEBS"/proxcenter-frontend_*.deb "$DEBS"/proxcenter-orchestrator_*.deb
-          "$DEBS"/proxcenter-reporting_*.deb "$DEBS"/proxcenter-enterprise_*_all.deb)
+          "$DEBS"/proxcenter-reporting_*.deb "$DEBS"/proxcenter-enterprise_*_all.deb
+          "$DEBS"/proxcenter-archive-keyring_*_all.deb)
     pkgs="proxcenter-enterprise proxcenter-reporting proxcenter-orchestrator proxcenter-frontend"
     units="proxcenter-frontend proxcenter-orchestrator proxcenter-reporting" ;;
   *) echo "edition must be community or enterprise" >&2; exit 2 ;;
@@ -89,7 +90,9 @@ echo "== purge"
 # shellcheck disable=SC2086
 apt-get purge -y -q $pkgs
 # dpkg -l exits 1 once no package matches, which is the expected outcome.
-left="$( (dpkg -l 'proxcenter*' 2>/dev/null || true) | awk '$1 ~ /^[a-z][a-z]$/ && $1 !~ /^[pu]n$/ {print $1, $2}')"
+# The archive keyring stays, like debian-archive-keyring: it is not removed
+# with the editions that pulled it in.
+left="$( (dpkg -l 'proxcenter*' 2>/dev/null || true) | awk '$1 ~ /^[a-z][a-z]$/ && $1 !~ /^[pu]n$/ && $2 != "proxcenter-archive-keyring" {print $1, $2}')"
 if [ -n "$left" ]; then echo "still known to dpkg: $left" >&2; exit 1; fi
 # The database stays, and with it proxcenter.env: its APP_SECRET decrypts the
 # secrets the database holds and its password opens the role. Every other
@@ -97,5 +100,6 @@ if [ -n "$left" ]; then echo "still known to dpkg: $left" >&2; exit 1; fi
 leftover="$(find /etc/proxcenter -name '*.env' ! -name proxcenter.env 2>/dev/null || true)"
 if [ -n "$leftover" ]; then echo "left after purge: $leftover" >&2; exit 1; fi
 test -s /etc/proxcenter/proxcenter.env
-echo "purged, database credentials kept in /etc/proxcenter/proxcenter.env"
+test -s /usr/share/keyrings/proxcenter-archive-keyring.gpg
+echo "purged, database credentials kept in /etc/proxcenter/proxcenter.env, archive keyring kept"
 echo "== $EDITION OK"

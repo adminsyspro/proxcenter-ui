@@ -8,8 +8,9 @@ name: APT packages
 #   dispatch version X.Y.Z-rcN     -> suite rc, as version X.Y.Z~rcN
 #   pull request on packaging/deb  -> build and install tests, nothing signed
 #
-# Signing runs in the apt-publish environment: it waits for an approval, and
-# only main, the v* tags and the packaging branch may use it. Packages and
+# Signing runs in the "Linux packages" environment, shared with any other
+# package format: it waits for an approval, and only main, the v* tags and
+# the packaging branch may use it. Packages and
 # repositories travel between jobs encrypted with the APT_ARTIFACT_KEY
 # secret: the artifacts of this public repository are readable by anyone.
 
@@ -247,7 +248,7 @@ jobs:
     needs: [resolve, install-test]
     if: needs.resolve.outputs.sign == 'true'
     runs-on: ubuntu-latest
-    environment: apt-publish
+    environment: Linux packages
     container:
       image: debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
     env:

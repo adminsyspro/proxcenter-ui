@@ -18,6 +18,7 @@ import { tryAcquireLease, releaseLease } from '@/lib/scheduler/lease'
 import { runWithBackgroundTenant } from '@/lib/tenant/background'
 import { parseDriveString } from '@/lib/vdc/drives'
 import { connectionOwnerTenant, loadPveConnection, loadVdcById, policyCapsFor, type MoveVdc } from './context'
+import { findDispatchedCopy, type DispatchedCopy } from './dispatched'
 import { restampDriveForTarget } from './plan'
 
 export const MOVE_POLL_INTERVAL_MS = 5_000
@@ -286,10 +287,22 @@ export function followMoveInBackground(moveId: string, tenantId: string): void {
   void runWithBackgroundTenant(tenantId, () => followMove(moveId)).catch(() => {})
 }
 
+/** The copy of a queued move, looked for since the move was recorded. */
+async function findQueuedCopy(move: { sourceConnectionId: string; sourceNode: string; vmid: number; createdAt: Date }): Promise<DispatchedCopy> {
+  try {
+    const conn = await loadPveConnection(move.sourceConnectionId)
+
+    return await findDispatchedCopy(conn, move.sourceNode, move.vmid, Math.floor(move.createdAt.getTime() / 1000) - 30, { attempts: 1 })
+  } catch {
+    return { state: 'unknown' }
+  }
+}
+
 /**
  * Moves whose follower went silent: claim each one (a conditional update on
  * the stale heartbeat, so two replicas cannot both take it) and follow it
- * again. A `queued` move never reached Proxmox: nothing was copied, close it.
+ * again. A `queued` move is followed when Proxmox started its copy, closed when
+ * it did not, and left for the next pass when the source cannot be read.
  */
 export async function reconcileMoves(now: Date = new Date()): Promise<number> {
   const staleBefore = new Date(now.getTime() - MOVE_STALE_AFTER_MS)
@@ -298,14 +311,28 @@ export async function reconcileMoves(now: Date = new Date()): Promise<number> {
       status: { in: ['queued', 'copying', 'finalizing'] },
       OR: [{ heartbeatAt: null }, { heartbeatAt: { lt: staleBefore } }],
     },
-    select: { id: true, status: true, tenantId: true, heartbeatAt: true },
+    select: { id: true, status: true, tenantId: true, heartbeatAt: true, sourceConnectionId: true, sourceNode: true, vmid: true, createdAt: true },
     take: 20,
   })
   const holder = resolveInstanceId()
   let taken = 0
   for (const move of stale) {
     if (move.status === 'queued') {
-      await fail(move.id, 'Interrupted before the copy started; the VM was not moved')
+      // Proxmox may have started the copy whose answer was lost (a crash or
+      // a timeout between the POST and the row update): follow it if so.
+      const copy = await findQueuedCopy(move)
+      if (copy.state === 'unknown') continue
+      if (copy.state === 'not-started') {
+        await fail(move.id, 'Interrupted before the copy started; the VM was not moved')
+        continue
+      }
+      const { count } = await prisma.vdcMove.updateMany({
+        where: { id: move.id, status: 'queued', heartbeatAt: move.heartbeatAt },
+        data: { status: 'copying', upid: copy.upid, holder, heartbeatAt: now },
+      })
+      if (count !== 1) continue
+      taken++
+      followMoveInBackground(move.id, move.tenantId)
       continue
     }
     const { count } = await prisma.vdcMove.updateMany({

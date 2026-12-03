@@ -407,6 +407,50 @@ describe('startMove', () => {
     expect(providerErr.message).toContain('10.42.0.111')
   })
 
+  it('follows the copy Proxmox started when its answer came too late (lab, 03/12)', async () => {
+    const started = Math.floor(Date.now() / 1000)
+    defaultPve({
+      'conn-a /nodes/pve1/qemu/105/remote_migrate': new Error('The operation was aborted due to timeout'),
+      'conn-a /nodes/pve1/tasks?vmid=105': [{ type: 'qmigrate', id: '105', upid: 'UPID:pve1:late:qmigrate:105:root@pam:', starttime: started }],
+    })
+    const { plan } = await planMove(TENANT, 'conn-a', 'pve1', 105, REQUEST)
+    const onCopying = vi.fn()
+    const { moveId, upid } = await startMove(plan!, TENANT, 'tenant', onCopying)
+
+    expect(upid).toBe('UPID:pve1:late:qmigrate:105:root@pam:')
+    expect(h.vdcMoveUpdate).toHaveBeenCalledWith({ where: { id: moveId }, data: expect.objectContaining({ status: 'copying', upid }) })
+    expect(h.vdcMoveUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'failed' }) }))
+    expect(onCopying).toHaveBeenCalledWith(moveId)
+    const post = h.pveFetch.mock.calls.find((c) => String(c[1]).endsWith('/remote_migrate'))!
+    expect(post[3]).toEqual({ timeoutMs: 30_000 })
+  })
+
+  it('neither fails nor follows a copy it cannot confirm, and says so', async () => {
+    vi.useFakeTimers()
+    defaultPve({
+      'conn-a /nodes/pve1/qemu/105/remote_migrate': new Error('read ECONNRESET'),
+      'conn-a /nodes/pve1/tasks?vmid=105': new Error('connect ETIMEDOUT'),
+    })
+    const { plan } = await planMove(TENANT, 'conn-a', 'pve1', 105, REQUEST)
+    const pending = startMove(plan!, TENANT).catch((e) => e)
+    await vi.advanceTimersByTimeAsync(10_000)
+    vi.useRealTimers()
+    const err = await pending
+
+    expect(err).toMatchObject({ status: 502, code: 'MOVE_START_UNCONFIRMED' })
+    expect(h.vdcMoveUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'failed' }) }))
+  })
+
+  it('fails the move at once when Proxmox refuses the copy', async () => {
+    defaultPve({ 'conn-a /nodes/pve1/qemu/105/remote_migrate': Object.assign(new Error('PVE 400 remote_migrate: bad mapping'), { statusCode: 400 }) })
+    const { plan } = await planMove(TENANT, 'conn-a', 'pve1', 105, REQUEST)
+    const err = await startMove(plan!, TENANT).catch((e) => e)
+
+    expect(err).toMatchObject({ status: 502, code: 'MOVE_START_FAILED' })
+    expect(h.vdcMoveUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'failed' }) }))
+    expect(h.pveFetch.mock.calls.some((c) => String(c[1]).includes('/tasks?vmid='))).toBe(false)
+  })
+
   it('refuses to copy a guest whose NICs changed after the checks', async () => {
     const { plan } = await planMove(TENANT, 'conn-a', 'pve1', 105, REQUEST)
     // A NIC on a bridge of no target vDC: PVE would keep its name on the target.

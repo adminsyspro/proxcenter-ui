@@ -235,7 +235,7 @@ describe('reconcileMoves', () => {
     const now = new Date('2026-11-10T20:00:00Z')
     const stale = new Date('2026-11-10T19:50:00Z')
     h.moveFindMany.mockResolvedValue([
-      { id: 'q1', status: 'queued', tenantId: 'acme', heartbeatAt: stale },
+      { id: 'q1', status: 'queued', tenantId: 'acme', heartbeatAt: stale, sourceConnectionId: 'conn-a', sourceNode: 'pve1', vmid: 105, createdAt: stale },
       { id: 'c1', status: 'copying', tenantId: 'acme', heartbeatAt: stale },
       { id: 'c2', status: 'copying', tenantId: 'acme', heartbeatAt: stale },
     ])
@@ -250,6 +250,36 @@ describe('reconcileMoves', () => {
     expect(h.moveFindMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { status: { in: ['queued', 'copying', 'finalizing'] }, OR: [{ heartbeatAt: null }, { heartbeatAt: { lt: new Date('2026-11-10T19:58:00Z') } }] },
     }))
+  })
+})
+
+describe('reconcileMoves on a queued move', () => {
+  const now = new Date('2026-11-10T20:00:00Z')
+  const stale = new Date('2026-11-10T19:50:00Z')
+  const queued = { id: 'q1', status: 'queued', tenantId: 'acme', heartbeatAt: stale, sourceConnectionId: 'conn-a', sourceNode: 'pve1', vmid: 105, createdAt: stale }
+
+  it('follows the copy Proxmox started although the move never recorded it (lab, 03/12)', async () => {
+    h.moveFindMany.mockResolvedValue([queued])
+    h.pveFetch.mockResolvedValue([{ type: 'qmigrate', id: '105', upid: 'UPID:pve1:x:qmigrate:105:root@pam:', starttime: stale.getTime() / 1000 }])
+    h.moveUpdateMany.mockResolvedValue({ count: 1 })
+    h.moveFindUnique.mockResolvedValue(null)
+
+    expect(await reconcileMoves(now)).toBe(1)
+    expect(h.moveUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'q1', status: 'queued', heartbeatAt: stale },
+      data: { status: 'copying', upid: 'UPID:pve1:x:qmigrate:105:root@pam:', holder: 'replica-b', heartbeatAt: now },
+    })
+    expect(h.moveUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'failed' }) }))
+    expect(String(h.pveFetch.mock.calls[0][1])).toBe(`/nodes/pve1/tasks?vmid=105&typefilter=qmigrate&source=all&since=${stale.getTime() / 1000 - 30}&limit=20`)
+  })
+
+  it('leaves the move for the next pass while the source cluster cannot be read', async () => {
+    h.moveFindMany.mockResolvedValue([queued])
+    h.pveFetch.mockRejectedValue(new Error('connect ETIMEDOUT'))
+
+    expect(await reconcileMoves(now)).toBe(0)
+    expect(h.moveUpdate).not.toHaveBeenCalled()
+    expect(h.moveUpdateMany).not.toHaveBeenCalled()
   })
 })
 

@@ -21,7 +21,7 @@ export interface HelmOperation {
   finishedAt?: string
 }
 
-export type HelmCallResult = { ok: true; value: HelmOperation } | { ok: false; status: number; code: string; error: string }
+export type HelmCallResult = { ok: true; value: HelmOperation; status?: undefined; code?: undefined; error?: undefined } | { ok: false; status: number; code: string; error: string; value?: undefined }
 
 function accessOf(clusterId: string, cred: SanitizedCredential) {
   return {

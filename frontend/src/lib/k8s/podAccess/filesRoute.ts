@@ -3,7 +3,7 @@ import { parseContainerPath, parsePodTarget, type PodTarget } from './target'
 import type { FilesError } from './files'
 
 /** Target and path from the query string, or the 400 answer. */
-export function filesQuery(req: Request): { ok: true; target: PodTarget; path: string } | { ok: false; response: Response } {
+export function filesQuery(req: Request): { ok: true; target: PodTarget; path: string; response?: undefined } | { ok: false; response: Response; target?: undefined; path?: undefined } {
   const sp = new URL(req.url).searchParams
   const target = parsePodTarget({ namespace: sp.get('namespace'), pod: sp.get('pod'), container: sp.get('container') })
   const path = parseContainerPath(sp.get('path') ?? '/')

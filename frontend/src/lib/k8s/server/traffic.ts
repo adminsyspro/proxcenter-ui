@@ -98,7 +98,7 @@ async function readIstio(kc: KubeConfig, target: ProxyTarget, window: IstioWindo
   return istioPairs({ requests, latency, tcp })
 }
 
-type Read<T> = { ok: true; value: T } | { ok: false; error: TrafficErrorCode } | null
+type Read<T> = { ok: true; value: T; error?: undefined } | { ok: false; error: TrafficErrorCode; value?: undefined } | null
 
 const settle = <T>(p: Promise<T>, failure: (e: unknown) => TrafficErrorCode): Promise<Read<T>> =>
   p.then(value => ({ ok: true as const, value }), e => ({ ok: false as const, error: failure(e) }))

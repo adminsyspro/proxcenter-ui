@@ -9,8 +9,8 @@ import type { SanitizedCredential } from '@/lib/k8s/types'
 import { isPodAccessEnabled } from './settings'
 
 export type PodAccess =
-  | { ok: true; tenantId: string; clusterId: string; clusterName: string; credential: SanitizedCredential; input: BuildKubeClientInput }
-  | { ok: false; response: Response }
+  | { ok: true; tenantId: string; clusterId: string; clusterName: string; credential: SanitizedCredential; input: BuildKubeClientInput; response?: undefined }
+  | { ok: false; response: Response; tenantId?: undefined; clusterId?: undefined; clusterName?: undefined; credential?: undefined; input?: undefined }
 
 /** k8s.exec, the platform switch, then the tenant's cluster: what the terminal and the files need. */
 export async function requirePodAccess(id: string): Promise<PodAccess> {

@@ -5,7 +5,7 @@ import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { listClusters } from '@/lib/k8s/repository'
 
-export async function tenantClusters(): Promise<{ ok: true; ids: string[]; names: Map<string, string> } | { ok: false; response: Response }> {
+export async function tenantClusters(): Promise<{ ok: true; ids: string[]; names: Map<string, string>; response?: undefined } | { ok: false; response: Response; ids?: undefined; names?: undefined }> {
   const denied = await requireK8sPermission(PERMISSIONS.K8S_VIEW)
   if (denied) return { ok: false, response: denied }
   const tenant = await resolveStrictTenant()

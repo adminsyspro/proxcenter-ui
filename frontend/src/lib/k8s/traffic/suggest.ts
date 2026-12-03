@@ -134,7 +134,7 @@ function sourcesOf(edges: TrafficEdge[], byId: Map<string, TrafficNode>, namespa
  */
 export function suggestPolicy(
   report: TrafficReport, namespace: string, workload: string, selectors: Map<string, Selector>, exclude: ReadonlySet<string> = new Set(),
-): { ok: true; value: PolicySuggestion } | { ok: false; error: SuggestError } {
+): { ok: true; value: PolicySuggestion; error?: undefined } | { ok: false; error: SuggestError; value?: undefined } {
   const target = report.nodes.find(n => n.kind === 'workload' && n.namespace === namespace && n.name === workload)
   if (!target) return { ok: false, error: 'not_found' }
   // The cluster's own plumbing (DNS, Istio's control plane) serves every pod: a policy built from a few

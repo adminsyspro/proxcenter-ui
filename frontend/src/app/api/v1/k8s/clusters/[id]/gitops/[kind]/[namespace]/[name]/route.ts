@@ -14,7 +14,7 @@ type Ctx = { params: Promise<Params> }
 
 const ACTION_STATUS: Record<string, number> = { not_allowed: 409, busy: 409, conflict: 409 }
 
-function target(p: Params): { ok: true; kind: GitOpsKind } | { ok: false; response: Response } {
+function target(p: Params): { ok: true; kind: GitOpsKind; response?: undefined } | { ok: false; response: Response; kind?: undefined } {
   if (!isGitOpsKind(p.kind) || !isNamespaceName(p.namespace) || !isObjectName(p.name)) {
     return { ok: false, response: NextResponse.json({ error: 'invalid_target' }, { status: 400 }) }
   }

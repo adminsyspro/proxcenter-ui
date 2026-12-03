@@ -19,7 +19,7 @@ export interface PinnedEndpoint {
   basePath: string
 }
 
-export type PinResult = { ok: true; value: PinnedEndpoint } | { ok: false; error: 'invalid_server' | 'blocked' | 'unresolved' }
+export type PinResult = { ok: true; value: PinnedEndpoint; error?: undefined } | { ok: false; error: 'invalid_server' | 'blocked' | 'unresolved'; value?: undefined }
 
 export async function pinApiServer(server: string, tlsServerName?: string | null): Promise<PinResult> {
   if (!validateServerUrl(server).ok) return { ok: false, error: 'invalid_server' }

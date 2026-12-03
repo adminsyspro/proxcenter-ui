@@ -21,7 +21,7 @@ const TAG_PAGE_SIZES = [10, 25, 50]
 
 type Usage = { uses: Record<string, ImageUse[]>; clusters: ClusterScan[]; readAt: string }
 
-async function getJson<T>(url: string): Promise<{ ok: true; body: T } | { ok: false; error: string }> {
+async function getJson<T>(url: string): Promise<{ ok: true; body: T; error?: undefined } | { ok: false; error: string; body?: undefined }> {
   const res = await fetch(url, { cache: 'no-store' }).catch(() => null)
   const body = await res?.json().catch(() => null)
   if (res?.ok && body) return { ok: true, body: body as T }

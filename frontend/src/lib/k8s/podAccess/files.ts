@@ -73,14 +73,14 @@ function failureOf(o: { exitCode: number; failure?: string }, refusedCode: Files
   return 'failed'
 }
 
-export async function listDirectory(cred: SanitizedCredential, target: PodTarget, path: string): Promise<{ ok: true; entries: FileEntry[]; truncated: boolean } | { ok: false; error: FilesError }> {
+export async function listDirectory(cred: SanitizedCredential, target: PodTarget, path: string): Promise<{ ok: true; entries: FileEntry[]; truncated: boolean; error?: undefined } | { ok: false; error: FilesError; entries?: undefined; truncated?: undefined }> {
   const o = await runInPod(cred, target, ['sh', '-c', LIST_SCRIPT, 'sh', path], { maxBytes: LIST_OUTPUT_BYTES })
   if (o.exitCode !== 0) return { ok: false, error: failureOf(o, 'not_a_directory') }
   const entries = o.stdout.toString('utf8').split('\n').map(parseStatLine).filter((e): e is FileEntry => e !== null)
   return { ok: true, entries: sortEntries(entries.slice(0, MAX_ENTRIES)), truncated: entries.length > MAX_ENTRIES || o.truncated }
 }
 
-export async function readFile(cred: SanitizedCredential, target: PodTarget, path: string): Promise<{ ok: true; content: Buffer } | { ok: false; error: FilesError }> {
+export async function readFile(cred: SanitizedCredential, target: PodTarget, path: string): Promise<{ ok: true; content: Buffer; error?: undefined } | { ok: false; error: FilesError; content?: undefined }> {
   const o = await runInPod(cred, target, ['sh', '-c', READ_SCRIPT, 'sh', path], { maxBytes: MAX_DOWNLOAD_BYTES + 1, timeoutMs: 60_000 })
   if (o.truncated) return { ok: false, error: 'too_large' }
   if (o.exitCode !== 0) return { ok: false, error: failureOf(o, 'not_a_file') }

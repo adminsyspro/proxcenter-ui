@@ -11,8 +11,8 @@ import { isNamespace, isReleaseName } from './release'
 type Permission = typeof PERMISSIONS.K8S_VIEW | typeof PERMISSIONS.K8S_MANAGE
 
 export type HelmAccess =
-  | { ok: true; tenantId: string; clusterId: string; clusterName: string; credential: SanitizedCredential; input: BuildKubeClientInput }
-  | { ok: false; response: Response }
+  | { ok: true; tenantId: string; clusterId: string; clusterName: string; credential: SanitizedCredential; input: BuildKubeClientInput; response?: undefined }
+  | { ok: false; response: Response; tenantId?: undefined; clusterId?: undefined; clusterName?: undefined; credential?: undefined; input?: undefined }
 
 /** The permission, the tenant and its cluster, as every Helm route needs them. */
 export async function requireHelmCluster(id: string, permission: Permission): Promise<HelmAccess> {
@@ -33,7 +33,7 @@ export async function requireHelmCluster(id: string, permission: Permission): Pr
 }
 
 /** The namespace and release of the path, or the 400 answer. */
-export function releaseTarget(namespace: string, name: string): { ok: true } | { ok: false; response: Response } {
+export function releaseTarget(namespace: string, name: string): { ok: true; response?: undefined } | { ok: false; response: Response } {
   if (!isNamespace(namespace) || !isReleaseName(name)) {
     return { ok: false, response: NextResponse.json({ error: 'invalid_release' }, { status: 400 }) }
   }

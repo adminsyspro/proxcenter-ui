@@ -76,7 +76,7 @@ function parseBasis(raw: any): ServerBasis | null {
  * The rates to save from a request: `{ currency, basis }` derives them from a
  * server, `{ currency, cpu, ram, storage }` takes them as entered.
  */
-export function parseRatesInput(body: any): { ok: true; rates: Rates; basis?: ServerBasis } | { ok: false; error: string } {
+export function parseRatesInput(body: any): { ok: true; rates: Rates; basis?: ServerBasis; error?: undefined } | { ok: false; error: string; rates?: undefined; basis?: undefined } {
   if (!body || typeof body !== 'object') return { ok: false, error: 'invalid_body' }
   if (!isCurrency(body.currency)) return { ok: false, error: 'invalid_currency' }
   if (body.basis !== undefined && body.basis !== null) {

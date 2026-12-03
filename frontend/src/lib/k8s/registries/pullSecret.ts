@@ -16,7 +16,7 @@ export interface PullSecretRequest {
   serviceAccount: string | null
 }
 
-export function parsePullSecretRequest(body: unknown): { ok: true; value: PullSecretRequest } | { ok: false; error: string } {
+export function parsePullSecretRequest(body: unknown): { ok: true; value: PullSecretRequest; error?: undefined } | { ok: false; error: string; value?: undefined } {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
   const s = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
   const registryId = s(b.registryId)

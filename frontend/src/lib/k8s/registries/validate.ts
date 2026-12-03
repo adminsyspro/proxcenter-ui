@@ -64,7 +64,7 @@ function namespaceField(kind: RegistryKind, raw: string): string | null | Regist
   return SIMPLE_NS.test(ns) ? ns : 'invalid_namespace'
 }
 
-type Parsed<T> = { ok: true; value: T } | { ok: false; error: RegistryInputError }
+type Parsed<T> = { ok: true; value: T; error?: undefined } | { ok: false; error: RegistryInputError; value?: undefined }
 type Opts = { update?: boolean; hadSecret?: boolean }
 
 /** User and secret: an empty secret keeps the stored one on an update, `clearSecret` removes it. */
@@ -104,8 +104,8 @@ export function parseRegistryInput(body: unknown, opts: Opts = {}): Parsed<Regis
   const namespace = namespaceField(kind, str(b.namespace))
   if (namespace === 'invalid_namespace') return { ok: false, error: namespace }
   const cred = credentials(b, kind, opts)
-  if (!cred.ok) return cred
+  if (!cred.ok) return { ok: false, error: cred.error }
   const tls = tlsFields(b, kind, opts)
-  if (!tls.ok) return tls
+  if (!tls.ok) return { ok: false, error: tls.error }
   return { ok: true, value: { name, kind, ...ep, namespace, ...cred.value, ...tls.value } }
 }

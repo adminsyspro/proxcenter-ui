@@ -13,7 +13,7 @@ const DELAY_MS = 300
 /** The kinds the sweep indexes, in the explorer's names. */
 const KINDS = ['pod', 'deployment', 'statefulset', 'daemonset', 'job', 'cronjob', 'service', 'ingress', 'configmap', 'pvc', 'node', 'namespace']
 
-type Found = { objects: FleetObject[]; more: boolean } | null
+type Found = { objects: FleetObject[]; more: boolean; incomplete: string[] } | null
 
 /** Find an object by name in every cluster of the tenant, from the sweep's index; a result opens it. */
 export function FleetSearch({ onOpen }: { onOpen: (o: FleetObject) => void }) {
@@ -35,7 +35,7 @@ export function FleetSearch({ onOpen }: { onOpen: (o: FleetObject) => void }) {
       const p = new URLSearchParams({ q: query, ...(kind ? { kind } : {}), limit: String(FETCH_LIMIT) })
       fetch(`/api/v1/k8s/fleet/search?${p.toString()}`, { signal: ac.signal })
         .then(r => (r.ok ? r.json() : null))
-        .then(b => { setAnswer({ q: query, found: b ? { objects: b.objects ?? [], more: !!b.more } : { objects: [], more: false } }); setPage(1); setOpen(true) })
+        .then(b => { setAnswer({ q: query, found: b ? { objects: b.objects ?? [], more: !!b.more, incomplete: Array.isArray(b.incomplete) ? b.incomplete : [] } : { objects: [], more: false, incomplete: [] } }); setPage(1); setOpen(true) })
         .catch(() => {})
     }, DELAY_MS)
     return () => { clearTimeout(id); ac.abort() }
@@ -43,6 +43,8 @@ export function FleetSearch({ onOpen }: { onOpen: (o: FleetObject) => void }) {
 
   const found = q.trim().length >= 2 ? answer.found : null
   const kindLabel = (k: string) => (tKind.has(k) ? tKind(k) : k)
+  // One object of a kind: "Deployment", not the explorer's "Deployments".
+  const kindOne = (k: string) => (t.has(`kindOne.${k}`) ? t(`kindOne.${k}`) : kindLabel(k))
   const objects = found?.objects ?? []
   const pages = Math.max(1, Math.ceil(objects.length / PAGE_SIZE))
 
@@ -68,19 +70,20 @@ export function FleetSearch({ onOpen }: { onOpen: (o: FleetObject) => void }) {
                 <Box
                   key={`${o.clusterId}/${o.kind}/${o.namespace ?? ''}/${o.name}`}
                   role="button" tabIndex={0}
-                  aria-label={`${o.name}, ${kindLabel(o.kind)}, ${o.clusterName ?? o.clusterId}`}
+                  aria-label={`${o.name}, ${kindOne(o.kind)}, ${o.clusterName ?? o.clusterId}`}
                   onClick={() => { setOpen(false); onOpen(o) }}
                   onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(false); onOpen(o) } }}
                   sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, py: 0.5, borderRadius: 1, cursor: 'pointer', minWidth: 0, '&:hover, &:focus-visible': { bgcolor: 'action.hover', outline: 'none' } }}
                 >
                   <Box sx={{ display: 'flex', flexShrink: 0, color: 'text.secondary' }}><KindIcon icon={kd?.icon ?? 'ri-circle-line'} iconImg={kd?.iconImg} size={15} /></Box>
                   <Typography variant="body2" noWrap sx={{ fontWeight: 600, minWidth: 0 }}>{o.name}</Typography>
-                  <Typography variant="caption" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>{[o.namespace, kindLabel(o.kind)].filter(Boolean).join(' · ')}</Typography>
+                  <Typography variant="caption" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>{[o.namespace, kindOne(o.kind)].filter(Boolean).join(' · ')}</Typography>
                   <Typography variant="caption" noWrap sx={{ flexShrink: 0 }}>{o.clusterName ?? o.clusterId}</Typography>
                 </Box>
               )
             })}
             {found?.more && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 1, pt: 0.5 }}>{t('searchMore')}</Typography>}
+            {!!found?.incomplete.length && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 1, pt: 0.5 }}>{t('searchIncomplete', { clusters: found.incomplete.join(', ') })}</Typography>}
             {pages > 1 && <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: 0.5 }}><Pagination size="small" count={pages} page={page} onChange={(_, n) => setPage(n)} /></Box>}
           </Paper>
         </Popper>

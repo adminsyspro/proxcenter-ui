@@ -19135,6 +19135,21 @@
         "pvcPending": "Claim pending",
         "clusterUnreachable": "Unreachable",
         "certExpiring": "Certificate expiring"
+      },
+      "searchIncomplete": "These clusters could not be read in full at the last sweep, results may be missing: {clusters}",
+      "kindOne": {
+        "pod": "Pod",
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "job": "Job",
+        "cronjob": "CronJob",
+        "service": "Service",
+        "ingress": "Ingress",
+        "configmap": "ConfigMap",
+        "pvc": "PersistentVolumeClaim",
+        "node": "Node",
+        "namespace": "Namespace"
       }
     },
     "access": {

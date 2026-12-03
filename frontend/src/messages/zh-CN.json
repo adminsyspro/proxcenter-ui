@@ -19122,6 +19122,21 @@
         "pvcPending": "卷声明等待中",
         "clusterUnreachable": "无法访问",
         "certExpiring": "证书即将过期"
+      },
+      "searchIncomplete": "这些集群在上次巡检中未能完整读取，结果可能缺失：{clusters}",
+      "kindOne": {
+        "pod": "Pod",
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "job": "Job",
+        "cronjob": "CronJob",
+        "service": "Service",
+        "ingress": "Ingress",
+        "configmap": "ConfigMap",
+        "pvc": "PersistentVolumeClaim",
+        "node": "节点",
+        "namespace": "Namespace"
       }
     },
     "access": {

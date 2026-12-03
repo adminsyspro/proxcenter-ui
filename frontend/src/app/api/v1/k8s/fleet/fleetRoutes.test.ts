@@ -65,7 +65,7 @@ describe('fleet routes', () => {
     const res = await get('search', { q: 'web', kind: 'pod', limit: '20' })
     expect(res.status).toBe(200)
     expect(searchMock).toHaveBeenCalledWith(['a', 'b'], 'web', 'pod', 20)
-    expect(await readJson(res)).toEqual({ objects: [{ clusterId: 'a', name: 'web-1', clusterName: 'lab' }], more: false })
+    expect(await readJson(res)).toEqual({ objects: [{ clusterId: 'a', name: 'web-1', clusterName: 'lab' }], more: false, incomplete: [] })
   })
 
   it('answers empty without asking when the tenant has no cluster', async () => {

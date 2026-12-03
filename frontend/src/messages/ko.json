@@ -19122,6 +19122,21 @@
         "pvcPending": "볼륨 클레임 대기",
         "clusterUnreachable": "연결 불가",
         "certExpiring": "인증서 만료 임박"
+      },
+      "searchIncomplete": "다음 클러스터는 마지막 점검에서 전부 읽지 못해 결과가 빠졌을 수 있습니다: {clusters}",
+      "kindOne": {
+        "pod": "Pod",
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "job": "Job",
+        "cronjob": "CronJob",
+        "service": "Service",
+        "ingress": "Ingress",
+        "configmap": "ConfigMap",
+        "pvc": "PersistentVolumeClaim",
+        "node": "노드",
+        "namespace": "Namespace"
       }
     },
     "access": {

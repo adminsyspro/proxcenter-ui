@@ -8,8 +8,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function stub(objects: unknown[], more = false) {
-  const f = vi.fn(async (_url: string) => ({ ok: true, status: 200, json: async () => ({ objects, more }) }))
+function stub(objects: unknown[], more = false, incomplete: string[] = []) {
+  const f = vi.fn(async (_url: string) => ({ ok: true, status: 200, json: async () => ({ objects, more, incomplete }) }))
   vi.stubGlobal('fetch', f)
   return f
 }
@@ -48,4 +48,14 @@ describe('FleetSearch', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Search all clusters' }), { target: { value: 'pod' } })
     await waitFor(() => expect(screen.getAllByRole('button', { name: /^pod-/ })).toHaveLength(10))
   })
+
+  it("names each result's kind in the singular and says which clusters could not be read in full", async () => {
+    stub([{ clusterId: 'c1', clusterName: 'lab', kind: 'deployment', namespace: 'shop', name: 'web', uid: 'u1', status: '' }], false, ['prod'])
+    renderWithProviders(<FleetSearch onOpen={vi.fn()} />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search all clusters' }), { target: { value: 'web' } })
+    expect(await screen.findByText('shop · Deployment')).toBeTruthy()
+    expect(screen.queryByText(/Deployments/)).toBeNull()
+    expect(screen.getByText(/could not be read in full.*prod/)).toBeTruthy()
+  })
 })
+

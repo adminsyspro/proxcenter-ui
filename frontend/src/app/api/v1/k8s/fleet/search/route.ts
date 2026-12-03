@@ -15,8 +15,8 @@ export async function GET(req: Request) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) return NextResponse.json({ error: 'invalid_limit' }, { status: 400 })
   const t = await tenantClusters()
   if (!t.ok) return t.response
-  if (t.ids.length === 0) return NextResponse.json({ objects: [], more: false })
+  if (t.ids.length === 0) return NextResponse.json({ objects: [], more: false, incomplete: [] })
   const r = await searchFleet(t.ids, q, sp.get('kind') || undefined, limit)
   if (!r.ok) return unavailable()
-  return NextResponse.json({ objects: named(r.objects, t.names), more: r.more })
+  return NextResponse.json({ objects: named(r.objects, t.names), more: r.more, incomplete: (r.incomplete ?? []).map(id => t.names.get(id) ?? id) })
 }

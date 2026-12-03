@@ -19136,6 +19136,21 @@
         "pvcPending": "Demande en attente",
         "clusterUnreachable": "Injoignable",
         "certExpiring": "Certificat expirant"
+      },
+      "searchIncomplete": "Ces clusters n'ont pas pu être lus en entier au dernier relevé, des résultats peuvent manquer : {clusters}",
+      "kindOne": {
+        "pod": "Pod",
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "job": "Job",
+        "cronjob": "CronJob",
+        "service": "Service",
+        "ingress": "Ingress",
+        "configmap": "ConfigMap",
+        "pvc": "PersistentVolumeClaim",
+        "node": "Nœud",
+        "namespace": "Namespace"
       }
     },
     "access": {

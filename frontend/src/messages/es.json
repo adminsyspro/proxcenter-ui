@@ -19122,6 +19122,21 @@
         "pvcPending": "Reclamación pendiente",
         "clusterUnreachable": "Inaccesible",
         "certExpiring": "Certificado por caducar"
+      },
+      "searchIncomplete": "Estos clústeres no se pudieron leer por completo en el último barrido, pueden faltar resultados: {clusters}",
+      "kindOne": {
+        "pod": "Pod",
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "job": "Job",
+        "cronjob": "CronJob",
+        "service": "Service",
+        "ingress": "Ingress",
+        "configmap": "ConfigMap",
+        "pvc": "PersistentVolumeClaim",
+        "node": "Nodo",
+        "namespace": "Namespace"
       }
     },
     "access": {

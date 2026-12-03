@@ -79,21 +79,24 @@ export async function fetchFleetSummary(ids: string[]): Promise<{ ok: boolean; c
   return { ok: r.ok, clusters: r.rows }
 }
 
-export async function searchFleet(ids: string[], q: string, kind?: string, limit = 50): Promise<{ ok: boolean; objects: FleetObject[]; more: boolean }> {
-  if (ids.length === 0) return { ok: true, objects: [], more: false }
+/** Objects whose name holds q; `incomplete` lists the clusters whose index may miss some (sweep failed, cut, or not run yet). */
+export async function searchFleet(ids: string[], q: string, kind?: string, limit = 50): Promise<{ ok: boolean; objects: FleetObject[]; more: boolean; incomplete: string[] }> {
+  if (ids.length === 0) return { ok: true, objects: [], more: false, incomplete: [] }
   try {
     let more = false
+    const incomplete: string[] = []
     const parts = await Promise.all(chunks(ids).map(async c => {
       const p = new URLSearchParams({ clusters: c.join(','), q, limit: String(limit) })
       if (kind) p.set('kind', kind)
-      const b = await orchestratorFetch<{ objects: FleetObject[]; more: boolean }>(`/k8s/fleet/search?${p.toString()}`, { timeout: TIMEOUT_MS })
+      const b = await orchestratorFetch<{ objects: FleetObject[]; more: boolean; incomplete?: string[] }>(`/k8s/fleet/search?${p.toString()}`, { timeout: TIMEOUT_MS })
       more = more || !!b?.more
+      incomplete.push(...(b?.incomplete ?? []))
       return b?.objects ?? []
     }))
     const objects = parts.flat()
-    return { ok: true, objects: objects.slice(0, limit), more: more || objects.length > limit }
+    return { ok: true, objects: objects.slice(0, limit), more: more || objects.length > limit, incomplete }
   } catch {
-    return { ok: false, objects: [], more: false }
+    return { ok: false, objects: [], more: false, incomplete: [] }
   }
 }
 

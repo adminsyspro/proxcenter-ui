@@ -93,6 +93,8 @@ type Props = {
   onDownloadKubeconfig?: (id: string) => void
   /** Resolved Proxmox connection name (falls back to the raw id when unresolved). */
   connectionName?: string | null
+  /** Problems the fleet sweep found on the cluster; null until read. */
+  problems?: { critical: number; warning: number } | null
 }
 
 /** Compact stat: icon + short text; optional coloured icon for state/perf. */
@@ -138,7 +140,7 @@ function MiniMeter({ icon, value }: { icon: string; value: number }) {
  * Width of each column of the row, in pixels. Every column is drawn on every
  * card, empty when its figure is unknown, so the cards of the list line up.
  */
-const COL_WIDTH = { distro: 170, nodes: 44, pods: 44, cpu: 64, ram: 64, connection: 120, health: 112, checked: 30 } as const
+const COL_WIDTH = { distro: 170, nodes: 44, problems: 40, pods: 44, cpu: 64, ram: 64, connection: 120, health: 112, checked: 30 } as const
 
 /** One column of the row: a fixed width, its content cut rather than pushed. */
 function Col({ col, end, children }: { col: keyof typeof COL_WIDTH; end?: boolean; children?: ReactNode }) {
@@ -153,7 +155,7 @@ function Col({ col, end, children }: { col: keyof typeof COL_WIDTH; end?: boolea
   )
 }
 
-export default function ClusterCard({ cluster, onClick, util, pods, onDelete, onRecheck, rechecking, onDownloadKubeconfig, connectionName }: Props) {
+export default function ClusterCard({ cluster, onClick, util, pods, onDelete, onRecheck, rechecking, onDownloadKubeconfig, connectionName, problems }: Props) {
   const t = useTranslations()
   const theme = useTheme()
 
@@ -215,6 +217,22 @@ export default function ClusterCard({ cluster, onClick, util, pods, onDelete, on
             <Col col="nodes">
               {typeof total === 'number' && (
                 <MiniStat icon="ri-server-line" text={`${ready ?? 0}/${total}`} color={nodesColor} />
+              )}
+            </Col>
+            <Col col="problems">
+              {problems && problems.critical + problems.warning > 0 && (
+                <Box
+                  component="span"
+                  data-severity={problems.critical > 0 ? 'critical' : 'warning'}
+                  title={t('kubernetes.fleet.counter', { critical: problems.critical, warning: problems.warning })}
+                  sx={{
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 22, height: 18, px: 0.75, borderRadius: 9,
+                    fontSize: '0.7rem', fontWeight: 700, color: 'common.white',
+                    bgcolor: problems.critical > 0 ? 'error.main' : 'warning.main',
+                  }}
+                >
+                  {problems.critical + problems.warning}
+                </Box>
               )}
             </Col>
             <Col col="pods">

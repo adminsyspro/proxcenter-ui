@@ -17,10 +17,13 @@ const settings = (over: Record<string, number> = {}) => ({
   max: { parallelism: 5, applyTimeoutMinutes: 240, destroyTimeoutMinutes: 120 },
 })
 
-function stub(put: { status: number; body: unknown } = { status: 200, body: settings({ parallelism: 3, applyTimeoutMinutes: 90 }) }, get: { status: number; body: unknown } = { status: 200, body: settings() }) {
+const MONITORING = { enabled: true, intervalMinutes: 2, alertsEnabled: true, minSeverity: 'warning', waitMinutes: 10, certWarnDays: 30, certCritDays: 7 }
+
+function stub(put: { status: number; body: unknown } = { status: 200, body: settings({ parallelism: 3, applyTimeoutMinutes: 90 }) }, get: { status: number; body: unknown } = { status: 200, body: settings() }, monitoringStatus = 200) {
   const answer = (r: { status: number; body: unknown }) => ({ ok: r.status < 400, status: r.status, json: async () => r.body })
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.includes('pod-access')) return answer({ status: 200, body: { enabled: init?.method === 'PUT' ? JSON.parse(String(init.body)).enabled : true } })
+    if (url.includes('settings/monitoring')) return answer({ status: monitoringStatus, body: init?.method === 'PUT' ? JSON.parse(String(init.body)) : MONITORING })
     if (url.includes('settings/events')) return answer({ status: 200, body: { retentionDays: init?.method === 'PUT' ? JSON.parse(String(init.body)).retentionDays : 14 } })
     return answer(init?.method === 'PUT' ? put : get)
   })
@@ -98,5 +101,38 @@ describe('Settings > Kubernetes', () => {
     const put = fetchMock.mock.calls.find(([u, i]) => String(u).includes('settings/events') && i?.method === 'PUT')!
     expect(JSON.parse(String(put[1]!.body))).toEqual({ retentionDays: 30 })
     await waitFor(() => expect(save.disabled).toBe(true))
+  })
+
+  it('reads the sweep and alert settings, and saves a change', async () => {
+    const fetchMock = stub()
+    renderWithProviders(<KubernetesSettingsTab />)
+    await screen.findByText('Cluster monitoring')
+    const interval = screen.getByRole('spinbutton', { name: 'Sweep every' }) as HTMLInputElement
+    expect(interval.value).toBe('2')
+    fireEvent.change(interval, { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('switch', { name: 'Kubernetes alerts' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save monitoring' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u, i]) => String(u).includes('settings/monitoring') && (i as RequestInit)?.method === 'PUT')).toBe(true))
+    const put = fetchMock.mock.calls.find(([u, i]) => String(u).includes('settings/monitoring') && (i as RequestInit)?.method === 'PUT')!
+    expect(JSON.parse(String((put[1] as RequestInit).body))).toEqual({ ...MONITORING, intervalMinutes: 5, alertsEnabled: false })
+  })
+
+  it('keeps the monitoring Save off while a value is outside its bounds', async () => {
+    stub()
+    renderWithProviders(<KubernetesSettingsTab />)
+    await screen.findByText('Cluster monitoring')
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Sweep every' }), { target: { value: '20' } })
+    expect((screen.getByRole('button', { name: 'Save monitoring' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Sweep every' }), { target: { value: '3' } })
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Critical before expiry' }), { target: { value: '40' } })
+    expect((screen.getByRole('button', { name: 'Save monitoring' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('hides the monitoring card from a tenant other than the provider', async () => {
+    stub(undefined, undefined, 404)
+    renderWithProviders(<KubernetesSettingsTab />)
+    await screen.findByText('VMs created or destroyed at once')
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByText('Cluster monitoring')).toBeNull()
   })
 })

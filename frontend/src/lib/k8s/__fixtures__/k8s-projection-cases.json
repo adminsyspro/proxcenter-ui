@@ -1,0 +1,784 @@
+[
+  {
+    "name": "pod running ready",
+    "kind": "pod",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "web-a",
+        "namespace": "shop",
+        "uid": "u-web-a"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "c0",
+            "image": "x"
+          }
+        ],
+        "nodeName": "n1"
+      },
+      "status": {
+        "phase": "Running",
+        "containerStatuses": [
+          {
+            "name": "c0",
+            "ready": true,
+            "restartCount": 0,
+            "image": "x",
+            "imageID": "",
+            "state": {
+              "running": {}
+            }
+          }
+        ]
+      }
+    },
+    "summary": {
+      "phase": "Running",
+      "ready": "1/1",
+      "restarts": "0"
+    }
+  },
+  {
+    "name": "pod crashloop",
+    "kind": "pod",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "web-b",
+        "namespace": "shop",
+        "uid": "u-web-b"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "c0",
+            "image": "x"
+          }
+        ],
+        "nodeName": "n1"
+      },
+      "status": {
+        "phase": "Running",
+        "containerStatuses": [
+          {
+            "name": "c0",
+            "ready": false,
+            "restartCount": 7,
+            "image": "x",
+            "imageID": "",
+            "state": {
+              "waiting": {
+                "reason": "CrashLoopBackOff"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "summary": {
+      "phase": "Running",
+      "ready": "0/1",
+      "restarts": "7",
+      "reason": "CrashLoopBackOff"
+    }
+  },
+  {
+    "name": "pod image pull backoff",
+    "kind": "pod",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "web-c",
+        "namespace": "shop",
+        "uid": "u-web-c"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "c0",
+            "image": "x"
+          }
+        ],
+        "nodeName": "n1"
+      },
+      "status": {
+        "phase": "Pending",
+        "containerStatuses": [
+          {
+            "name": "c0",
+            "ready": false,
+            "restartCount": 0,
+            "image": "x",
+            "imageID": "",
+            "state": {
+              "waiting": {
+                "reason": "ImagePullBackOff"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "summary": {
+      "phase": "Pending",
+      "ready": "0/1",
+      "restarts": "0",
+      "reason": "ImagePullBackOff"
+    }
+  },
+  {
+    "name": "pod oomkilled restarting",
+    "kind": "pod",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "web-d",
+        "namespace": "shop",
+        "uid": "u-web-d"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "c0",
+            "image": "x"
+          }
+        ],
+        "nodeName": "n1"
+      },
+      "status": {
+        "phase": "Running",
+        "containerStatuses": [
+          {
+            "name": "c0",
+            "ready": false,
+            "restartCount": 3,
+            "image": "x",
+            "imageID": "",
+            "state": {
+              "waiting": {
+                "reason": "CrashLoopBackOff"
+              }
+            },
+            "lastState": {
+              "terminated": {
+                "reason": "OOMKilled",
+                "exitCode": 137
+              }
+            }
+          }
+        ]
+      }
+    },
+    "summary": {
+      "phase": "Running",
+      "ready": "0/1",
+      "restarts": "3",
+      "reason": "OOMKilled"
+    }
+  },
+  {
+    "name": "pod unschedulable",
+    "kind": "pod",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "web-e",
+        "namespace": "shop",
+        "uid": "u-web-e"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "c0",
+            "image": "x"
+          }
+        ],
+        "nodeName": "n1"
+      },
+      "status": {
+        "phase": "Pending",
+        "containerStatuses": [],
+        "conditions": [
+          {
+            "type": "PodScheduled",
+            "status": "False",
+            "reason": "Unschedulable"
+          }
+        ]
+      }
+    },
+    "summary": {
+      "phase": "Pending",
+      "ready": "0/1",
+      "restarts": "0",
+      "reason": "Unschedulable"
+    }
+  },
+  {
+    "name": "pod evicted",
+    "kind": "pod",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "web-f",
+        "namespace": "shop",
+        "uid": "u-web-f"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "c0",
+            "image": "x"
+          }
+        ],
+        "nodeName": "n1"
+      },
+      "status": {
+        "phase": "Failed",
+        "containerStatuses": [],
+        "reason": "Evicted"
+      }
+    },
+    "summary": {
+      "phase": "Failed",
+      "ready": "0/1",
+      "restarts": "0",
+      "reason": "Evicted"
+    }
+  },
+  {
+    "name": "pod failed terminated error",
+    "kind": "pod",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "web-g",
+        "namespace": "shop",
+        "uid": "u-web-g"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "c0",
+            "image": "x"
+          }
+        ],
+        "nodeName": "n1"
+      },
+      "status": {
+        "phase": "Failed",
+        "containerStatuses": [
+          {
+            "name": "c0",
+            "ready": false,
+            "restartCount": 0,
+            "image": "x",
+            "imageID": "",
+            "state": {
+              "terminated": {
+                "reason": "Error",
+                "exitCode": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    "summary": {
+      "phase": "Failed",
+      "ready": "0/1",
+      "restarts": "0",
+      "reason": "Error"
+    }
+  },
+  {
+    "name": "pod init container config error",
+    "kind": "pod",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "web-h",
+        "namespace": "shop",
+        "uid": "u-web-h"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "c0",
+            "image": "x"
+          }
+        ],
+        "nodeName": "n1"
+      },
+      "status": {
+        "phase": "Pending",
+        "containerStatuses": [
+          {
+            "name": "c0",
+            "ready": false,
+            "restartCount": 0,
+            "image": "x",
+            "imageID": "",
+            "state": {
+              "running": {}
+            }
+          }
+        ],
+        "initContainerStatuses": [
+          {
+            "name": "init",
+            "ready": false,
+            "restartCount": 0,
+            "image": "x",
+            "imageID": "",
+            "state": {
+              "waiting": {
+                "reason": "CreateContainerConfigError"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "summary": {
+      "phase": "Pending",
+      "ready": "0/1",
+      "restarts": "0",
+      "reason": "CreateContainerConfigError"
+    }
+  },
+  {
+    "name": "pod running ready with restarts",
+    "kind": "pod",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "web-i",
+        "namespace": "shop",
+        "uid": "u-web-i"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "c0",
+            "image": "x"
+          },
+          {
+            "name": "c1",
+            "image": "x"
+          }
+        ],
+        "nodeName": "n1"
+      },
+      "status": {
+        "phase": "Running",
+        "containerStatuses": [
+          {
+            "name": "c0",
+            "ready": true,
+            "restartCount": 4,
+            "image": "x",
+            "imageID": "",
+            "state": {
+              "running": {}
+            }
+          },
+          {
+            "name": "c1",
+            "ready": true,
+            "restartCount": 3,
+            "image": "x",
+            "imageID": "",
+            "state": {
+              "running": {}
+            }
+          }
+        ]
+      }
+    },
+    "summary": {
+      "phase": "Running",
+      "ready": "2/2",
+      "restarts": "7"
+    }
+  },
+  {
+    "name": "pod container creating",
+    "kind": "pod",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "web-j",
+        "namespace": "shop",
+        "uid": "u-web-j"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "c0",
+            "image": "x"
+          }
+        ],
+        "nodeName": "n1"
+      },
+      "status": {
+        "phase": "Pending",
+        "containerStatuses": [
+          {
+            "name": "c0",
+            "ready": false,
+            "restartCount": 0,
+            "image": "x",
+            "imageID": "",
+            "state": {
+              "waiting": {
+                "reason": "ContainerCreating"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "summary": {
+      "phase": "Pending",
+      "ready": "0/1",
+      "restarts": "0"
+    }
+  },
+  {
+    "name": "pod succeeded completed",
+    "kind": "pod",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "job-a-x",
+        "namespace": "shop",
+        "uid": "u-job-a-x"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "c0",
+            "image": "x"
+          }
+        ],
+        "nodeName": "n1"
+      },
+      "status": {
+        "phase": "Succeeded",
+        "containerStatuses": [
+          {
+            "name": "c0",
+            "ready": false,
+            "restartCount": 0,
+            "image": "x",
+            "imageID": "",
+            "state": {
+              "terminated": {
+                "reason": "Completed",
+                "exitCode": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    "summary": {
+      "phase": "Succeeded",
+      "ready": "0/1",
+      "restarts": "0"
+    }
+  },
+  {
+    "name": "node ready",
+    "kind": "node",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Node",
+      "metadata": {
+        "name": "n1",
+        "uid": "u-n1"
+      },
+      "spec": {},
+      "status": {
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False"
+          }
+        ]
+      }
+    },
+    "summary": {
+      "ready": "True",
+      "unschedulable": "false"
+    }
+  },
+  {
+    "name": "node not ready",
+    "kind": "node",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Node",
+      "metadata": {
+        "name": "n2",
+        "uid": "u-n2"
+      },
+      "spec": {},
+      "status": {
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "False"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False"
+          }
+        ]
+      }
+    },
+    "summary": {
+      "ready": "False",
+      "unschedulable": "false"
+    }
+  },
+  {
+    "name": "node memory pressure",
+    "kind": "node",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Node",
+      "metadata": {
+        "name": "n3",
+        "uid": "u-n3"
+      },
+      "spec": {},
+      "status": {
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True"
+          },
+          {
+            "type": "MemoryPressure",
+            "status": "True"
+          },
+          {
+            "type": "PIDPressure",
+            "status": "True"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False"
+          }
+        ]
+      }
+    },
+    "summary": {
+      "ready": "True",
+      "unschedulable": "false",
+      "pressure": "MemoryPressure,PIDPressure"
+    }
+  },
+  {
+    "name": "node cordoned",
+    "kind": "node",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Node",
+      "metadata": {
+        "name": "n4",
+        "uid": "u-n4"
+      },
+      "spec": {
+        "unschedulable": true
+      },
+      "status": {
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False"
+          }
+        ]
+      }
+    },
+    "summary": {
+      "ready": "True",
+      "unschedulable": "true"
+    }
+  },
+  {
+    "name": "deployment degraded",
+    "kind": "deployment",
+    "object": {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "web",
+        "namespace": "shop",
+        "uid": "u-web"
+      },
+      "spec": {
+        "replicas": 3
+      },
+      "status": {
+        "readyReplicas": 2
+      }
+    },
+    "summary": {
+      "ready": "2/3"
+    }
+  },
+  {
+    "name": "deployment no ready field",
+    "kind": "deployment",
+    "object": {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "api",
+        "namespace": "shop",
+        "uid": "u-api"
+      },
+      "spec": {
+        "replicas": 2
+      },
+      "status": {}
+    },
+    "summary": {
+      "ready": "0/2"
+    }
+  },
+  {
+    "name": "statefulset ready",
+    "kind": "statefulset",
+    "object": {
+      "apiVersion": "apps/v1",
+      "kind": "StatefulSet",
+      "metadata": {
+        "name": "db",
+        "namespace": "shop",
+        "uid": "u-db"
+      },
+      "spec": {
+        "replicas": 1
+      },
+      "status": {
+        "readyReplicas": 1
+      }
+    },
+    "summary": {
+      "ready": "1/1"
+    }
+  },
+  {
+    "name": "daemonset partly ready",
+    "kind": "daemonset",
+    "object": {
+      "apiVersion": "apps/v1",
+      "kind": "DaemonSet",
+      "metadata": {
+        "name": "agent",
+        "namespace": "kube-system",
+        "uid": "u-agent"
+      },
+      "spec": {},
+      "status": {
+        "numberReady": 1,
+        "desiredNumberScheduled": 2
+      }
+    },
+    "summary": {
+      "ready": "1/2"
+    }
+  },
+  {
+    "name": "job failed",
+    "kind": "job",
+    "object": {
+      "apiVersion": "batch/v1",
+      "kind": "Job",
+      "metadata": {
+        "name": "migrate",
+        "namespace": "shop",
+        "uid": "u-m"
+      },
+      "spec": {
+        "completions": 1
+      },
+      "status": {
+        "failed": 2
+      }
+    },
+    "summary": {
+      "status": "Failed"
+    }
+  },
+  {
+    "name": "job complete",
+    "kind": "job",
+    "object": {
+      "apiVersion": "batch/v1",
+      "kind": "Job",
+      "metadata": {
+        "name": "seed",
+        "namespace": "shop",
+        "uid": "u-s"
+      },
+      "spec": {
+        "completions": 1
+      },
+      "status": {
+        "succeeded": 1,
+        "completionTime": "2026-12-01T10:00:00Z"
+      }
+    },
+    "summary": {
+      "status": "Complete"
+    }
+  },
+  {
+    "name": "pvc pending",
+    "kind": "pvc",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "PersistentVolumeClaim",
+      "metadata": {
+        "name": "data",
+        "namespace": "shop",
+        "uid": "u-d"
+      },
+      "spec": {
+        "storageClassName": "local"
+      },
+      "status": {
+        "phase": "Pending"
+      }
+    },
+    "summary": {
+      "status": "Pending"
+    }
+  }
+]

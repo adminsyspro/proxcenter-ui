@@ -8,7 +8,8 @@ vi.mock('@/components/k8s/KubernetesDeployWizard', () => ({ default: () => null 
 vi.mock('./k8s/ImportClusterDialog', () => ({ default: () => null }))
 vi.mock('./k8s/ClusterCard', async importOriginal => ({
   ...(await importOriginal<typeof import('./k8s/ClusterCard')>()),
-  default: ({ cluster }: { cluster: { name: string } }) => <div>card {cluster.name}</div>,
+  default: ({ cluster, problems }: { cluster: { name: string }; problems?: { critical: number; warning: number } | null }) =>
+    <div>card {cluster.name}{problems ? ` problems ${problems.critical}/${problems.warning}` : ''}</div>,
 }))
 vi.mock('./k8s/registries/RegistriesPanel', () => ({
   default: (p: { registries: unknown[] | null; clusters: unknown[]; addOpen: boolean }) => (
@@ -29,6 +30,10 @@ function stub() {
       '/api/v1/k8s/clusters': { clusters: [{ id: 'c1', name: 'lab-k3s', healthState: 'healthy', lastHealthAt: new Date().toISOString() }] },
       '/api/v1/k8s/registries': { registries: [{ id: 'g1' }, { id: 'g2' }] },
       '/api/v1/connections': { data: [] },
+      '/api/v1/k8s/fleet/problems': { problems: [
+        { clusterId: 'c1', clusterName: 'lab-k3s', key: 'deployment/shop/web', kind: 'deployment', namespace: 'shop', name: 'web', reason: 'workloadDown', reasons: ['workloadDown'], detail: '0/3', severity: 'critical', pods: 0, firstSeen: new Date().toISOString(), lastSeen: new Date().toISOString(), alerted: true },
+      ] },
+      '/api/v1/k8s/fleet/summary': { clusters: [{ clusterId: 'c1', clusterName: 'lab-k3s', critical: 1, warning: 0, sweptAt: new Date().toISOString(), ok: true, truncated: [] }] },
     }
     const body = answers[url] ?? {}
     return { ok: true, status: 200, json: async () => body }
@@ -70,5 +75,18 @@ describe('KubernetesDashboard tabs', () => {
     expect(icon?.getAttribute('aria-hidden')).toBe('true')
     expect(getComputedStyle(icon!).pointerEvents).toBe('none')
     expect(container.querySelector('img[data-backdrop]')).toBeNull()
+  })
+
+  it('counts the problems of the fleet on their tab and on each card, and opens one in its cluster', async () => {
+    stub()
+    const onClusterClick = vi.fn()
+    renderWithProviders(<KubernetesDashboard onClusterClick={onClusterClick} />)
+    expect(await screen.findByText('card lab-k3s problems 1/0')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('tab', { name: 'Problems (1)' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^web, lab-k3s/ }))
+    expect(onClusterClick).toHaveBeenCalledWith({
+      type: 'kubernetes-cluster', id: 'c1', view: 'deployment',
+      item: { kind: 'deployment', name: 'web', namespace: 'shop', uid: '', createdAt: '', summary: {} },
+    })
   })
 })

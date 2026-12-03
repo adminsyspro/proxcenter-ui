@@ -5,7 +5,7 @@ import ClusterCard, { type K8sClusterRow } from './ClusterCard'
 
 afterEach(cleanup)
 
-const COLUMNS = ['distro', 'nodes', 'pods', 'cpu', 'ram', 'connection', 'health', 'checked']
+const COLUMNS = ['distro', 'nodes', 'problems', 'pods', 'cpu', 'ram', 'connection', 'health', 'checked']
 
 const columnsOf = (card: HTMLElement) =>
   [...card.querySelectorAll<HTMLElement>('[data-col]')].map(el => ({ col: el.dataset.col, width: el.style.width || getComputedStyle(el).width }))
@@ -33,5 +33,17 @@ describe('ClusterCard columns', () => {
   it('names a cut health label in its tooltip', () => {
     renderWithProviders(<ClusterCard cluster={{ id: 'c', name: 'x', healthState: 'auth_failed', lastHealthAt: new Date().toISOString() }} />)
     expect(screen.getByTitle('Authentication failed')).toBeTruthy()
+  })
+
+  it('counts the problems of the cluster, red when one is critical, empty column at zero', () => {
+    const c: K8sClusterRow = { id: 'a', name: 'lab', healthState: 'healthy', lastHealthAt: new Date().toISOString() }
+    renderWithProviders(<div data-testid="crit"><ClusterCard cluster={c} problems={{ critical: 1, warning: 2 }} /></div>)
+    const badge = screen.getByTitle('1 critical, 2 warnings')
+    expect(badge.textContent).toBe('3')
+    expect(badge.getAttribute('data-severity')).toBe('critical')
+    cleanup()
+    renderWithProviders(<div data-testid="none"><ClusterCard cluster={c} problems={{ critical: 0, warning: 0 }} /></div>)
+    const col = screen.getByTestId('none').querySelector('[data-col=problems]')!
+    expect(col.textContent).toBe('')
   })
 })

@@ -14,6 +14,10 @@ import ImportClusterDialog from './k8s/ImportClusterDialog'
 import KubernetesDeployWizard from '@/components/k8s/KubernetesDeployWizard'
 import RegistriesPanel from './k8s/registries/RegistriesPanel'
 import PageBackdrop from './k8s/PageBackdrop'
+import { FleetProblems } from './k8s/fleet/FleetProblems'
+import { FleetSearch } from './k8s/fleet/FleetSearch'
+import { useFleet } from './k8s/fleet/useFleet'
+import type { FleetObject, FleetProblem } from '@/lib/k8s/fleet'
 import type { RegistryPublic } from '@/lib/k8s/registries/types'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 
@@ -62,7 +66,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const [rechecking, setRechecking] = useState<Set<string>>(new Set())
-  const [tab, setTab] = useState<'clusters' | 'registries'>('clusters')
+  const [tab, setTab] = useState<'clusters' | 'problems' | 'registries'>('clusters')
   const [registries, setRegistries] = useState<RegistryPublic[] | null>(null)
   const [registryAddOpen, setRegistryAddOpen] = useState(false)
   // Ref mirror of `rechecking` so recheck() can dedupe re-entrant calls
@@ -73,6 +77,22 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
   const autoProbed = useRef<Set<string>>(new Set())
 
   const clusterChoices = useMemo(() => clusters.map(c => ({ id: c.id, name: c.name })), [clusters])
+
+  // What the orchestrator's sweep found on every cluster: the Problems tab and each card's counter.
+  const fleet = useFleet(clusters.length > 0)
+  const problemsOf = useMemo(() => new Map((fleet.summary ?? []).map(s => [s.clusterId, { critical: s.critical, warning: s.warning }])), [fleet.summary])
+  // A problem or a search result opens its cluster on the object, in its side panel; the cluster
+  // itself and its certificates open the cluster's overview.
+  const openObject = useCallback((o: { clusterId: string; kind: string; name: string; namespace?: string; uid?: string }) => {
+    if (o.kind === 'cluster' || o.kind === 'cert') {
+      onClusterClick?.({ type: 'kubernetes-cluster', id: o.clusterId })
+      return
+    }
+    onClusterClick?.({
+      type: 'kubernetes-cluster', id: o.clusterId, view: o.kind,
+      item: { kind: o.kind, name: o.name, namespace: o.namespace, uid: o.uid ?? '', createdAt: '', summary: {} },
+    })
+  }, [onClusterClick])
 
   // The tenant's registries: their count on the tab, their rows in the panel.
   const loadRegistries = useCallback(async () => setRegistries(await fetchRegistries()), [])
@@ -267,6 +287,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
           sx={{ flex: 1, minHeight: 38, '& .MuiTab-root': { minHeight: 38, py: 0.5, textTransform: 'none' } }}
         >
           <Tab value="clusters" label={t('kubernetes.registries.tabs.clusters', { count: clusters.length })} />
+          <Tab value="problems" label={t('kubernetes.fleet.tabProblems', { count: fleet.problems?.length ?? 0 })} />
           <Tab value="registries" label={t('kubernetes.registries.tabs.registries', { count: registries?.length ?? 0 })} />
         </Tabs>
         {tab === 'clusters' && clusters.length > 0 && canManage && (
@@ -291,6 +312,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
             <RocketIcon />
           </IconButton>
         )}
+        {clusters.length > 0 && tab !== 'registries' && <FleetSearch onOpen={(o: FleetObject) => openObject(o)} />}
         {tab === 'registries' && canManage && !!registries?.length && (
           <IconButton
             size="small"
@@ -303,6 +325,11 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
           </IconButton>
         )}
       </Box>
+      {tab === 'problems' && (
+        <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+          <FleetProblems problems={fleet.problems} summary={fleet.summary} error={fleet.error} onOpen={(p: FleetProblem) => openObject(p)} />
+        </Box>
+      )}
       {tab === 'registries' && (
         <Box sx={{ flex: 1, minHeight: 0, position: 'relative' }}>
           {!!registries?.length && <PageBackdrop icon="ri-archive-stack-fill" />}
@@ -365,6 +392,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
                   util={e?.util ? { cpuPct: e.util.cpuPct, memPct: e.util.memPct } : null}
                   pods={e?.pods ?? null}
                   connectionName={c.proxmoxConnectionId ? (connectionNames[c.proxmoxConnectionId] ?? null) : null}
+                  problems={fleet.summary ? (problemsOf.get(c.id) ?? { critical: 0, warning: 0 }) : null}
                   onClick={() => onClusterClick?.({ type: 'kubernetes-cluster', id: c.id })}
                   onDelete={canManage ? () => setDeleteId(c.id) : undefined}
                   onRecheck={recheck}

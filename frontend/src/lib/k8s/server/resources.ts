@@ -39,7 +39,7 @@ function derefI32(n: number | undefined | null): number {
 
 // ── per-kind projectors ────────────────────────────────────────────────────
 
-function projectPod(p: any): ResourceListItem {
+export function projectPod(p: any): ResourceListItem {
   const it = base('pod', p)
   const containers: any[] = p.spec?.containers ?? []
   const statuses: any[] = p.status?.containerStatuses ?? []
@@ -125,7 +125,7 @@ export function projectNode(n: any): ResourceListItem {
   return it
 }
 
-function projectDeployment(d: any): ResourceListItem {
+export function projectDeployment(d: any): ResourceListItem {
   const it = base('deployment', d)
   it.summary['ready'] = `${d.status?.readyReplicas ?? 0}/${derefI32(d.spec?.replicas)}`
   it.summary['upToDate'] = String(d.status?.updatedReplicas ?? 0)
@@ -133,19 +133,19 @@ function projectDeployment(d: any): ResourceListItem {
   return it
 }
 
-function projectStatefulSet(s: any): ResourceListItem {
+export function projectStatefulSet(s: any): ResourceListItem {
   const it = base('statefulset', s)
   it.summary['ready'] = `${s.status?.readyReplicas ?? 0}/${derefI32(s.spec?.replicas)}`
   return it
 }
 
-function projectDaemonSet(d: any): ResourceListItem {
+export function projectDaemonSet(d: any): ResourceListItem {
   const it = base('daemonset', d)
   it.summary['ready'] = `${d.status?.numberReady ?? 0}/${d.status?.desiredNumberScheduled ?? 0}`
   return it
 }
 
-function projectJob(j: any): ResourceListItem {
+export function projectJob(j: any): ResourceListItem {
   const it = base('job', j)
   it.summary['completions'] = `${j.status?.succeeded ?? 0}/${derefI32(j.spec?.completions)}`
   if (j.status?.completionTime != null) {
@@ -218,7 +218,7 @@ function projectEventRow(e: any): ResourceListItem {
   return it
 }
 
-function projectPvc(p: any): ResourceListItem {
+export function projectPvc(p: any): ResourceListItem {
   const it = base('pvc', p)
   it.summary['status'] = p.status?.phase ?? ''
   it.summary['storageClass'] = p.spec?.storageClassName ?? ''

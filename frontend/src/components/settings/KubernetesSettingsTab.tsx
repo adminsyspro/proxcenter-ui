@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl'
 import type { ProvisionSettings, ProvisionTuning } from '@/lib/k8s/provisionOrchestrator'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { MONITORING_BOUNDS, validMonitoringSettings, type MonitoringSettings } from '@/lib/k8s/monitoringSettings'
 
 const API = '/api/v1/k8s/settings'
 /** Label column: every control starts at the same place. */
@@ -150,6 +151,115 @@ function EventHistoryCard() {
   )
 }
 
+const MONITORING_API = '/api/v1/k8s/settings/monitoring'
+
+type MonitoringForm = Omit<MonitoringSettings, 'intervalMinutes' | 'waitMinutes' | 'certWarnDays' | 'certCritDays'> & {
+  intervalMinutes: string; waitMinutes: string; certWarnDays: string; certCritDays: string
+}
+
+const toMonitoringForm = (s: MonitoringSettings): MonitoringForm => ({
+  ...s, intervalMinutes: String(s.intervalMinutes), waitMinutes: String(s.waitMinutes), certWarnDays: String(s.certWarnDays), certCritDays: String(s.certCritDays),
+})
+
+function fromMonitoringForm(f: MonitoringForm): MonitoringSettings {
+  const n = (v: string) => (/^\d+$/.test(v) ? Number(v) : Number.NaN)
+  return { ...f, intervalMinutes: n(f.intervalMinutes), waitMinutes: n(f.waitMinutes), certWarnDays: n(f.certWarnDays), certCritDays: n(f.certCritDays) }
+}
+
+/**
+ * The orchestrator's sweep of every cluster (Problems tab, search) and the
+ * Kubernetes alerts it raises. Provider only: another tenant gets a 404 and
+ * the card stays hidden.
+ */
+function MonitoringCard() {
+  const t = useTranslations('settings.kubernetes.monitoring')
+  const [stored, setStored] = useState<MonitoringSettings | null>(null)
+  const [form, setForm] = useState<MonitoringForm | null>(null)
+  const [hidden, setHidden] = useState(false)
+  const [error, setError] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    fetch(MONITORING_API, { cache: 'no-store' })
+      .then(async res => {
+        if (res.status === 404 || res.status === 403) { setHidden(true); return }
+        const body = await res.json().catch(() => null)
+        if (res.ok && validMonitoringSettings(body)) { setStored(body); setForm(toMonitoringForm(body)) } else setError(true)
+      })
+      .catch(() => setError(true))
+  }, [])
+
+  if (hidden) return null
+  const next = form ? fromMonitoringForm(form) : null
+  const valid = !!next && validMonitoringSettings(next)
+  const changed = !!next && !!stored && JSON.stringify(next) !== JSON.stringify(stored)
+  const set = (patch: Partial<MonitoringForm>) => setForm(f => (f ? { ...f, ...patch } : f))
+
+  const save = async () => {
+    if (!next) return
+    setSaving(true)
+    setError(false)
+    const res = await fetch(MONITORING_API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next) }).catch(() => null)
+    const body = res?.ok ? await res.json().catch(() => null) : null
+    setSaving(false)
+    if (validMonitoringSettings(body)) { setStored(body); setForm(toMonitoringForm(body)) } else setError(true)
+  }
+
+  const number = (key: 'intervalMinutes' | 'waitMinutes' | 'certWarnDays' | 'certCritDays', label: string, unit: string) => {
+    const [min, max] = MONITORING_BOUNDS[key]
+    const v = form ? Number(form[key]) : Number.NaN
+    const ok = !!form && /^\d+$/.test(form[key]) && v >= min && v <= max
+    return (
+      <TextField
+        size='small' type='number' fullWidth value={form?.[key] ?? ''} error={!ok} onChange={e => set({ [key]: e.target.value })}
+        slotProps={{ htmlInput: { min, max, 'aria-label': label }, input: { endAdornment: <InputAdornment position='end'>{unit}</InputAdornment> } }}
+      />
+    )
+  }
+
+  return (
+    <Card variant='outlined'>
+      <CardContent>
+        <Stack spacing={1}>
+          <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
+          {error && <Alert severity='error'>{t('error')}</Alert>}
+          {!form ? (!error && <K8sSpinner size={18} />) : (
+            <>
+              <Row label={t('enabled')} hint={t('enabledHint')}>
+                <Switch checked={form.enabled} onChange={e => set({ enabled: e.target.checked })} slotProps={{ input: { role: 'switch', 'aria-label': t('enabled') } }} />
+              </Row>
+              <Row label={t('interval')} hint={t('intervalHint', { min: MONITORING_BOUNDS.intervalMinutes[0], max: MONITORING_BOUNDS.intervalMinutes[1] })}>
+                {number('intervalMinutes', t('interval'), t('minutes'))}
+              </Row>
+              <Row label={t('alerts')} hint={t('alertsHint')}>
+                <Switch checked={form.alertsEnabled} onChange={e => set({ alertsEnabled: e.target.checked })} slotProps={{ input: { role: 'switch', 'aria-label': t('alerts') } }} />
+              </Row>
+              <Row label={t('minSeverity')} hint={t('minSeverityHint')}>
+                <Select size='small' fullWidth value={form.minSeverity} onChange={e => set({ minSeverity: e.target.value as MonitoringSettings['minSeverity'] })} inputProps={{ 'aria-label': t('minSeverity') }} sx={SMALL_SELECT_SX}>
+                  <MenuItem value='warning'>{t('warning')}</MenuItem>
+                  <MenuItem value='critical'>{t('critical')}</MenuItem>
+                </Select>
+              </Row>
+              <Row label={t('wait')} hint={t('waitHint', { min: MONITORING_BOUNDS.waitMinutes[0], max: MONITORING_BOUNDS.waitMinutes[1] })}>
+                {number('waitMinutes', t('wait'), t('minutes'))}
+              </Row>
+              <Row label={t('certWarn')} hint={t('certWarnHint', { min: MONITORING_BOUNDS.certWarnDays[0], max: MONITORING_BOUNDS.certWarnDays[1] })}>
+                {number('certWarnDays', t('certWarn'), t('days'))}
+              </Row>
+              <Row label={t('certCrit')} hint={t('certCritHint', { min: MONITORING_BOUNDS.certCritDays[0], max: MONITORING_BOUNDS.certCritDays[1] })}>
+                {number('certCritDays', t('certCrit'), t('days'))}
+              </Row>
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <Button size='small' variant='outlined' aria-label={t('saveAria')} disabled={!valid || !changed || saving} onClick={() => { void save() }}>{t('save')}</Button>
+              </Box>
+            </>
+          )}
+        </Stack>
+      </CardContent>
+    </Card>
+  )
+}
+
 /**
  * Kubernetes settings: how a cluster deployment uses Proxmox. Parallelism is
  * how many VMs OpenTofu creates or destroys at once (each one a disk import
@@ -269,6 +379,8 @@ export default function KubernetesSettingsTab() {
       </Card>
 
       <EventHistoryCard />
+
+      <MonitoringCard />
 
       <PodAccessCard />
     </Stack>

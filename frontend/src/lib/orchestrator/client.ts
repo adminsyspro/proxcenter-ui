@@ -2,11 +2,11 @@ import type { Drill, DrillEvent, DrillRequest, DrillSettings, Preflight, Schedul
 import type { CleanupStarted, RecoveryExecutionEvent, ReplicationJob, ReplicationCheckRequest, ReplicationHealthStatus, SnapshotIdentity, SSHConnectivityResult } from './site-recovery.types'
 import { actorHeaders } from './actor'
 import { assertOrchestratorPath, OrchestratorPathError, orchestratorPath, orchestratorSegment } from './path'
+import { ORCHESTRATOR_URL } from '@/lib/orchestrator/url'
 
 // src/lib/orchestrator/client.ts
 // Client pour communiquer avec le backend Go d'orchestration
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || 'http://localhost:8080'
 // DRS metrics and recommendations live in the memory of the single leader
 // orchestrator. In HA, ORCHESTRATOR_LEADER_URL points at an HAProxy frontend
 // that forwards to whichever node currently holds leadership, so the DRS page

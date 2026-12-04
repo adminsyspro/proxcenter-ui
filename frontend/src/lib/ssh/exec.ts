@@ -8,8 +8,7 @@ import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { hostKeyAlgorithms, makeHostVerifier, type HostKeyRefusal } from "@/lib/ssh/host-key-store"
 import { resolveSshTargetPort, sshTargetHost, type SshTarget } from "@/lib/ssh/node-endpoint-core"
 import { hasSudoMark, resolveSudo } from "@/lib/ssh/sudo"
-
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 // Dispatcher for /ssh/exec with undici's own headers/body timeouts turned off.
 // Their default is 300s, so any remote command running longer than five minutes

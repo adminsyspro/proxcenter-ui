@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
-
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 type ForwardLicenseActionOptions = {
   keepUpstreamStatus?: boolean

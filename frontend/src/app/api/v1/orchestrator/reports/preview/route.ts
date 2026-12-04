@@ -8,8 +8,8 @@ import {
   DEFAULT_REPORT_TEMPLATE,
   normalizeReportTemplate,
 } from '@/lib/reports/templateSettings'
+import { ORCHESTRATOR_URL } from '@/lib/orchestrator/url'
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || 'http://localhost:8080'
 const ORCHESTRATOR_API_KEY = process.env.ORCHESTRATOR_API_KEY || ''
 
 // WeasyPrint takes a few seconds on a sample report; leave headroom over the

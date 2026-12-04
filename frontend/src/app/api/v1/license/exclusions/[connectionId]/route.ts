@@ -4,10 +4,10 @@ import { requireProviderTenant } from "@/lib/tenant"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { invalidateLicenseExclusionCache } from "@/lib/license/exclusions"
 import { withAudit } from "@/lib/audit/withAudit"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 // PUT /api/v1/license/exclusions/{connectionId} {"excluded": boolean}
 // Declares a cluster outside the license, or counts it again (roadmap#58).

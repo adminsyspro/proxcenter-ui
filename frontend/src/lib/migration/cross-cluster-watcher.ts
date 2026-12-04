@@ -13,8 +13,7 @@ import { safeLog } from '@/lib/log/sanitize'
 import { forgetCachedGuest } from '@/lib/cache/inventoryCache'
 import { refreshCachedGuests } from '@/lib/cache/guestSetRefresh'
 import { orchestratorHeaders } from '@/lib/orchestrator/headers'
-
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || 'http://proxcenter-orchestrator:8080'
+import { ORCHESTRATOR_URL } from '@/lib/orchestrator/url'
 
 const POLL_INTERVAL_MS = 2_000
 const MAX_POLL_ATTEMPTS = 10_800 // ~6h, enough for multi-TB cross-cluster transfers

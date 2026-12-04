@@ -14,6 +14,7 @@
 import { NextResponse } from 'next/server'
 
 import { orchestratorHeaders } from './headers'
+import { orchestratorUrl } from './url'
 
 // Node/undici `cause.code` values meaning "the orchestrator was reached, then
 // the exchange was cut or timed out". Measured on Node 26: a peer closing the
@@ -62,7 +63,7 @@ export function orchestratorFailure(cause: unknown): OrchestratorFailure {
 }
 
 export function orchestratorBaseUrl(): string {
-  return process.env.ORCHESTRATOR_URL || 'http://localhost:8080'
+  return orchestratorUrl()
 }
 
 export interface HaProxyOptions {

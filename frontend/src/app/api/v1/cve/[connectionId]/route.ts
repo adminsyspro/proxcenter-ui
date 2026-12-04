@@ -3,11 +3,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { PERMISSIONS } from "@/lib/rbac"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { guardProviderInfra } from '@/lib/firewall/providerInfraGuard'
+import { ORCHESTRATOR_URL } from '@/lib/orchestrator/url'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || 'http://localhost:8080'
 
 // GET /api/v1/cve/{connectionId}?node=xxx — proxy to orchestrator
 export async function GET(

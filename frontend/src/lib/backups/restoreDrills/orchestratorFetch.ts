@@ -7,8 +7,8 @@
 import { NextResponse } from 'next/server'
 
 import { orchestratorHeaders } from '@/lib/orchestrator/headers'
+import { ORCHESTRATOR_URL } from '@/lib/orchestrator/url'
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || 'http://localhost:8080'
 const DEFAULT_TIMEOUT_MS = 30_000
 
 export type DrillResourceFetch = { res: Response } | { response: Response }

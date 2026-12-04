@@ -1,0 +1,12 @@
+# Blank Debian that boots systemd, for the installation tests: no build
+# tools, no HTTP client, only what a minimal server carries.
+ARG BASE
+FROM ${BASE}
+# The Debian images forbid services to start from maintainer scripts
+# (policy-rc.d exits 101); a real host has no such policy.
+RUN rm -f /usr/sbin/policy-rc.d \
+ && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv \
+ && rm -rf /var/lib/apt/lists/*
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

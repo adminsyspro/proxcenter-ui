@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
 
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 // Default community features when orchestrator is unavailable
 const DEFAULT_COMMUNITY_FEATURES = {

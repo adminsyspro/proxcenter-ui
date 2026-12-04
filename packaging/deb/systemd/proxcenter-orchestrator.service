@@ -1,0 +1,32 @@
+[Unit]
+Description=ProxCenter Enterprise orchestrator
+Documentation=https://docs.proxcenter.io
+After=network-online.target postgresql.service proxcenter-frontend.service proxcenter-reporting.service
+Wants=network-online.target postgresql.service proxcenter-frontend.service
+
+[Service]
+Type=simple
+User=proxcenter
+Group=proxcenter
+WorkingDirectory=/usr/lib/proxcenter/orchestrator
+Environment=LOG_LEVEL=info LOG_FORMAT=json PROXCENTER_DATABASE_DRIVER=postgres PROXCENTER_SFLOW_ENABLED=true PROXCENTER_SFLOW_LISTEN_ADDRESS=0.0.0.0:6343
+Environment=PROXCENTER_REPORTING_URL=http://127.0.0.1:@REPORTING_PORT@
+EnvironmentFile=/etc/proxcenter/proxcenter.env
+EnvironmentFile=/etc/proxcenter/orchestrator.env
+ExecStart=/usr/lib/proxcenter/orchestrator/orchestrator -config /etc/proxcenter/orchestrator.yaml
+Restart=on-failure
+RestartSec=5
+# Its API listens on a loopback port below 1024 (orchestrator.yaml): the web
+# interface sends it the API key and the SSH credentials of the nodes, and
+# no other account of the host can take that port while it is down.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+StateDirectory=proxcenter/orchestrator proxcenter/orchestrator/data
+StateDirectoryMode=0750
+
+[Install]
+WantedBy=multi-user.target

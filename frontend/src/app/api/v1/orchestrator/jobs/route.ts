@@ -11,10 +11,10 @@ import { replicationJobStatus } from "@/lib/tasks/replicationJobStatus"
 import { hostDrainJobRows } from "@/lib/tasks/hostDrainRows"
 import { rollingUpdateNeutralDetail } from "@/lib/tasks/rollingUpdateDetail"
 import { filterViewableDrains } from "@/lib/hostDrain/access"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 /**
  * How many DRS migrations may be asked for their real progress in one poll.

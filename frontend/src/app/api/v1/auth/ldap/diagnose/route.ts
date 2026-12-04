@@ -7,10 +7,10 @@ import { prisma } from "@/lib/db/prisma"
 import { bindPasswordOrSaved } from "@/lib/auth/ldap"
 import { normalizeGroupRoleEntries } from "@/lib/auth/groupMapping"
 import { evaluateLdapLookup, type LdapLookupResult } from "@/lib/auth/ldapDiagnostic"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 const ORCHESTRATOR_API_KEY = process.env.ORCHESTRATOR_API_KEY || ""
 
 /**

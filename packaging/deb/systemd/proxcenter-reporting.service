@@ -1,0 +1,27 @@
+[Unit]
+Description=ProxCenter PDF report renderer
+Documentation=https://docs.proxcenter.io
+After=network.target
+
+[Service]
+Type=simple
+# The renderer parses documents built from tenant data and needs nothing of
+# ProxCenter: it runs under an account of its own, without the secrets, the
+# database password or the state of the other services.
+DynamicUser=yes
+InaccessiblePaths=-/etc/proxcenter -/var/lib/proxcenter -/var/cache/proxcenter
+WorkingDirectory=/usr/lib/proxcenter/reporting
+ExecStart=/usr/lib/proxcenter/reporting/python/bin/gunicorn --bind 127.0.0.1:@REPORTING_PORT@ --workers 2 --timeout 120 --no-control-socket server:app
+Restart=on-failure
+RestartSec=5
+# A loopback port below 1024, like the orchestrator: reports go there.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target

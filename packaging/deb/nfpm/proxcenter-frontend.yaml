@@ -1,0 +1,46 @@
+name: proxcenter-frontend
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: ProxCenter <support@proxcenter.io>
+description: |
+  ProxCenter web interface for Proxmox VE.
+  Next.js application, WebSocket proxy and database migrations, with the
+  Node.js runtime it needs.
+vendor: ProxCenter
+homepage: https://proxcenter.io
+license: Commercial
+depends:
+  - postgresql (>= 15)
+  - adduser
+  - openssl
+  - iproute2
+  - ca-certificates
+  - libatomic1
+  - libstdc++6
+  - libgcc-s1
+contents:
+  - src: ${STAGE}/frontend
+    dst: /usr/lib/proxcenter/frontend
+    type: tree
+  - src: ${STAGE}/node
+    dst: /usr/lib/proxcenter/node
+    type: tree
+  - src: ${HERE}/bin/frontend-prestart
+    dst: /usr/lib/proxcenter/frontend/bin/prestart
+    file_info: {mode: 0755}
+  - src: /var/lib/proxcenter/frontend/data
+    dst: /usr/lib/proxcenter/frontend/data
+    type: symlink
+  - src: /var/cache/proxcenter/frontend
+    dst: /usr/lib/proxcenter/frontend/.next/cache
+    type: symlink
+  - src: ${STAGE}/proxcenter-frontend.service
+    dst: /usr/lib/systemd/system/proxcenter-frontend.service
+scripts:
+  preinstall: ${STAGE}/preinst.sh
+  postinstall: ${STAGE}/frontend-postinst.sh
+  preremove: ${STAGE}/frontend-prerm.sh
+  postremove: ${STAGE}/frontend-postrm.sh

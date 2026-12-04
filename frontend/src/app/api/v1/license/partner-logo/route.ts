@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
 
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 const LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"])
 
 // The logo of the partner that delivered the connected license (License tab).

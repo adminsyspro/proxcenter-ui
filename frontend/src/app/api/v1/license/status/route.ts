@@ -4,11 +4,11 @@ import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { isOfflineMode } from "@/lib/offline"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { requireProviderTenant } from "@/lib/tenant"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 // Default community license status when orchestrator is unavailable
 const DEFAULT_COMMUNITY_STATUS = {

@@ -8,10 +8,10 @@ import { DrainConfigError, sanitizeDrainConfig } from "@/lib/hostDrain/config"
 import { drainCluster, DrainTargetDenied, restrictDrainTargets } from "@/lib/hostDrain/access"
 import { checkScopePermission, parseDrainScope, scopeError, scopeNode, scopeNodes } from "@/lib/hostDrain/scope"
 import { isConnectionNotFoundError } from "@/lib/connections/getConnection"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 // POST /api/v1/orchestrator/host-drains/plan  { connection_id, node, config }
 // Dry run: the guests of the node, where each one would go and which ones the

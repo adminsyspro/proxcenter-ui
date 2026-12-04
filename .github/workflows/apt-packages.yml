@@ -16,20 +16,15 @@ name: APT packages
 # refused.
 #
 # Signing runs in the "Linux packages" environment, shared with any other
-# package format: it waits for an approval, and only main, the v* tags and
-# the packaging branch may use it. Packages and
-# repositories travel between jobs encrypted with the APT_ARTIFACT_KEY
-# secret: the artifacts of this public repository are readable by anyone.
+# package format: it waits for an approval, and only main and the v* tags
+# may use it. Packages and repositories travel between jobs encrypted with
+# the APT_ARTIFACT_KEY secret: the artifacts of this public repository are
+# readable by anyone.
 
 on:
   push:
     tags:
       - 'v*'
-    # Temporary, while the packaging branch is built: a push runs the whole
-    # chain, signing included, as version 0.0.0~ciN in the rc suite of the
-    # staging buckets ([apt-bootstrap] in the commit message starts them empty).
-    branches:
-      - 'AdminSys/APT'
   pull_request:
     branches:
       - main
@@ -95,7 +90,6 @@ jobs:
           GH_SHA: ${{ github.sha }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_TARGET: ${{ inputs.target }}
           INPUT_BOOTSTRAP: ${{ inputs.bootstrap }}
@@ -106,15 +100,8 @@ jobs:
           api() {
             curl -sS --fail-with-body -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: $2" "https://api.github.com/repos/${GH_REPO}/$1"
           }
-          if [ "$GH_EVENT" = push ] && [ "$GH_REF" = refs/heads/AdminSys/APT ]; then
-            GH_EVENT=branch
-          fi
           bootstrap=false
           case "$GH_EVENT" in
-            branch)
-              version="0.0.0~ci${RUN}"; suite=rc; sign=true; target=staging
-              case "$HEAD_MESSAGE" in *'[apt-bootstrap]'*) bootstrap=true ;; esac
-              backend_ref=main ;;
             push)
               if ! [[ "$GH_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
                 echo "::error::$GH_REF_NAME is not a release tag vX.Y.Z"
@@ -332,7 +319,7 @@ jobs:
     env:
       # Signing subkey of the archive key 897BFBFF7ED69816EB1226D9900FB4A8CF396CBF.
       SIGNING_KEY_ID: 01BC8D1CB9D056FAE2DEAE52DED8CCAE9E6F9F10!
-      # A push to the packaging branch publishes to the staging buckets
+      # target=staging publishes to the staging buckets
       # (download-staging and enterprise-staging.proxcenter.io). Written this
       # way round on purpose: `a && '' || b` always gives b.
       SUFFIX: ${{ needs.resolve.outputs.target != 'production' && '-staging' || '' }}

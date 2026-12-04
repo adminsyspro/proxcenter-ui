@@ -36,6 +36,18 @@ const SECTION_DELIM = '###CIS_SECTION:'
 // open otherwise.
 const SUID_FIND = asRoot(String.raw`find / -xdev -type f \( -perm -4000 -o -perm -2000 \) -print`)
 const WORLD_WRITABLE_FIND = asRoot('find / -xdev -type f -perm -0002 ! -path "/proc/*" ! -path "/sys/*" ! -path "/tmp/*" ! -path "/var/tmp/*" -print')
+// sysctl lives in /usr/sbin, which Debian leaves out of the PATH of an account
+// other than root: without this line every kernel parameter of a dedicated
+// SSH account read UNKNOWN. Reading them needs no root. An empty PATH must not
+// leave a leading empty entry, which the shell reads as the current directory.
+const SBIN_PATH = 'PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/sbin:/sbin"'
+
+// `head` exits 0 even when it reads nothing, so `cmd | head -5 || echo X` never
+// prints X: a node with nothing configured read as configured. The trailing
+// `grep .` fails on an empty stream and lets the marker through.
+export function firstLinesOr(cmd: string, lines: number, marker: string): string {
+  return `${cmd} | head -${lines} | grep . || echo "${marker}"`
+}
 
 export function buildSSHAuditCommand(): string {
   const sections: Array<{ key: string; cmd: string }> = [
@@ -168,7 +180,7 @@ grep -E "^Compress=" /etc/systemd/journald.conf 2>/dev/null || echo "NOT_SET"`,
     },
     {
       key: 'syslog_forwarding',
-      cmd: `grep -E "^[^#]*@@?" /etc/rsyslog.conf /etc/rsyslog.d/*.conf 2>/dev/null | head -5 || echo "NO_FORWARDING"`,
+      cmd: firstLinesOr('grep -E "^[^#]*@@?" /etc/rsyslog.conf /etc/rsyslog.d/*.conf 2>/dev/null', 5, 'NO_FORWARDING'),
     },
     {
       key: 'log_perms',
@@ -178,7 +190,7 @@ find /var/log -maxdepth 1 -type f -perm -o+r 2>/dev/null | head -10 | wc -l`,
     // --- Access ---
     {
       key: 'pam_faillock',
-      cmd: `grep -rE "pam_faillock|pam_tally2" /etc/pam.d/ 2>/dev/null | head -5 || echo "NOT_CONFIGURED"`,
+      cmd: firstLinesOr('grep -rE "pam_faillock|pam_tally2" /etc/pam.d/ 2>/dev/null', 5, 'NOT_CONFIGURED'),
     },
     {
       key: 'password_aging',
@@ -190,11 +202,11 @@ grep -E "^PASS_WARN_AGE" /etc/login.defs 2>/dev/null || echo "NOT_SET"`,
     {
       key: 'pw_quality',
       cmd: `dpkg -l libpam-pwquality 2>/dev/null | grep -q "^ii" && echo "INSTALLED" || echo "NOT_INSTALLED"
-grep -rE "pam_pwquality|pam_cracklib" /etc/pam.d/ 2>/dev/null | head -3 || echo "NOT_CONFIGURED"`,
+${firstLinesOr('grep -rE "pam_pwquality|pam_cracklib" /etc/pam.d/ 2>/dev/null', 3, 'NOT_CONFIGURED')}`,
     },
     {
       key: 'shell_timeout',
-      cmd: `grep -rE "^(readonly )?TMOUT=" /etc/profile /etc/profile.d/*.sh /etc/bash.bashrc 2>/dev/null | head -3 || echo "NOT_SET"`,
+      cmd: firstLinesOr('grep -rE "^(readonly )?TMOUT=" /etc/profile /etc/profile.d/*.sh /etc/bash.bashrc 2>/dev/null', 3, 'NOT_SET'),
     },
     {
       key: 'login_banner',
@@ -209,10 +221,11 @@ find /etc/ssh -name "ssh_host_*_key" -exec stat -c "%a %n" {} \\; 2>/dev/null ||
     },
   ]
 
-  const lines = sections.map(
-    (s) => `echo "${SECTION_DELIM}${s.key}###"\n${s.cmd}`
-  )
-  return lines.join('\n')
+  // The orchestrator accepts a command by its first words, and `echo ` is on
+  // its allowlist: the PATH line goes right after the first marker.
+  return sections
+    .map((s, i) => [`echo "${SECTION_DELIM}${s.key}###"`, ...(i === 0 ? [SBIN_PATH] : []), s.cmd].join('\n'))
+    .join('\n')
 }
 
 /* ------------------------------------------------------------------ */

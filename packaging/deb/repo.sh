@@ -21,6 +21,10 @@
 #
 # SIGNING_KEY_ID names the signing subkey (fingerprint followed by !), and
 # GNUPGHOME holds it. GPG_PASSPHRASE_FILE, if set, unlocks it.
+#
+# REPO_TARGET is production or staging. One key signs both, so a staging
+# repository says so in its Label: apt refuses a source whose Label changed,
+# and publish.sh refuses to build a repository on the index of the other.
 set -euo pipefail
 
 REPO="$1"; EDITION="$2"; shift 2
@@ -28,6 +32,11 @@ case "$EDITION" in
   community)  ALLOWED="proxcenter proxcenter-frontend proxcenter-archive-keyring"; LABEL="ProxCenter Community" ;;
   enterprise) ALLOWED="proxcenter proxcenter-frontend proxcenter-orchestrator proxcenter-reporting proxcenter-enterprise proxcenter-archive-keyring"; LABEL="ProxCenter Enterprise" ;;
   *) echo "edition must be community or enterprise" >&2; exit 2 ;;
+esac
+case "${REPO_TARGET:?REPO_TARGET is required}" in
+  production) ;;
+  staging) LABEL="$LABEL staging" ;;
+  *) echo "REPO_TARGET must be production or staging" >&2; exit 2 ;;
 esac
 : "${SIGNING_KEY_ID:?SIGNING_KEY_ID is required}"
 
@@ -58,7 +67,10 @@ published=dists/rc/main/binary-amd64/Packages
 declare -A known=()
 if [ -s "$published" ]; then
   cp "$published" "$work/published"
-  while IFS=$'\t' read -r f h; do known["$f"]="$h"; done < <(entries "$work/published")
+  # Through a file: a failure of entries stops the script here, where a
+  # process substitution would leave the list of published files short.
+  entries "$work/published" > "$work/entries"
+  while IFS=$'\t' read -r f h; do known["$f"]="$h"; done < "$work/entries"
 else
   : > "$work/published"
 fi

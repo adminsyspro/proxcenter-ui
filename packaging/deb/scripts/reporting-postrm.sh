@@ -1,4 +1,5 @@
 #!/bin/sh
 set -e
-systemctl daemon-reload >/dev/null 2>&1 || true
+@SERVICE_FUNCTIONS@
+service_removed "$1" proxcenter-reporting.service
 exit 0

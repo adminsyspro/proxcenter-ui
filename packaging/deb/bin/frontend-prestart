@@ -5,6 +5,11 @@
 set -e
 cd /usr/lib/proxcenter/frontend
 
+# Spooled files of a run that was cut.
+if [ -n "${TMPDIR:-}" ] && [ -d "$TMPDIR" ]; then
+  find "$TMPDIR" -mindepth 1 -delete 2>/dev/null || true
+fi
+
 if [ -z "$DATABASE_URL" ]; then
   echo "proxcenter: DATABASE_URL is not set in /etc/proxcenter/proxcenter.env" >&2
   exit 1

@@ -16,6 +16,7 @@ depends:
   - postgresql (>= 15)
   - adduser
   - openssl
+  - iproute2
   - ca-certificates
   - libatomic1
   - libstdc++6
@@ -36,7 +37,7 @@ contents:
   - src: /var/cache/proxcenter/frontend
     dst: /usr/lib/proxcenter/frontend/.next/cache
     type: symlink
-  - src: ${HERE}/systemd/proxcenter-frontend.service
+  - src: ${STAGE}/proxcenter-frontend.service
     dst: /usr/lib/systemd/system/proxcenter-frontend.service
 scripts:
   preinstall: ${STAGE}/preinst.sh

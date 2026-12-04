@@ -11,7 +11,9 @@ Group=proxcenter
 WorkingDirectory=/usr/lib/proxcenter/frontend
 Environment=PATH=/usr/lib/proxcenter/node/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 TLS_PORT=8443
-Environment=PROXCENTER_REPORTING_URL=http://127.0.0.1:5000
+# Uploads and restored guest files are spooled on disk: /tmp is memory on
+# Debian 13.
+Environment=TMPDIR=/var/cache/proxcenter/frontend-tmp
 EnvironmentFile=/etc/proxcenter/proxcenter.env
 EnvironmentFile=/etc/proxcenter/frontend.env
 EnvironmentFile=-/etc/proxcenter/enterprise.env
@@ -29,7 +31,7 @@ PrivateTmp=yes
 PrivateDevices=yes
 StateDirectory=proxcenter/frontend proxcenter/frontend/data
 StateDirectoryMode=0750
-CacheDirectory=proxcenter/frontend
+CacheDirectory=proxcenter/frontend proxcenter/frontend-tmp
 CacheDirectoryMode=0750
 
 [Install]

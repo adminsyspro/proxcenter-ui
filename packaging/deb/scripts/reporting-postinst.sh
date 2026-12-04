@@ -1,8 +1,9 @@
 #!/bin/sh
 set -e
+@SERVICE_FUNCTIONS@
 if [ "$1" = "configure" ]; then
-  systemctl daemon-reload >/dev/null 2>&1 || true
-  systemctl enable proxcenter-reporting.service >/dev/null 2>&1 || true
-  systemctl restart proxcenter-reporting.service || true
+  service_enable proxcenter-reporting.service
+  service_start proxcenter-reporting.service "$2" || \
+    echo "proxcenter: the PDF renderer did not start, see: journalctl -u proxcenter-reporting" >&2
 fi
 exit 0

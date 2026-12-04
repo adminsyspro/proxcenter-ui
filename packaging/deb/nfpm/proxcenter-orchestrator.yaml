@@ -26,7 +26,7 @@ contents:
     dst: /etc/proxcenter/orchestrator.yaml
     type: config|noreplace
     file_info: {mode: 0640}
-  - src: ${HERE}/systemd/proxcenter-orchestrator.service
+  - src: ${STAGE}/proxcenter-orchestrator.service
     dst: /usr/lib/systemd/system/proxcenter-orchestrator.service
 scripts:
   preinstall: ${STAGE}/preinst.sh

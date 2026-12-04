@@ -4,9 +4,10 @@
 # proxcenter.env stays too: its APP_SECRET decrypts the secrets stored in the
 # database and its password opens the role, which a reinstall reuses.
 set -e
+@SERVICE_FUNCTIONS@
 if [ "$1" = "purge" ]; then
   rm -f /etc/proxcenter/frontend.env
-  rm -rf /var/lib/proxcenter/frontend /var/cache/proxcenter/frontend
+  rm -rf /var/lib/proxcenter/frontend /var/cache/proxcenter/frontend /var/cache/proxcenter/frontend-tmp
 fi
-systemctl daemon-reload >/dev/null 2>&1 || true
+service_removed "$1" proxcenter-frontend.service
 exit 0

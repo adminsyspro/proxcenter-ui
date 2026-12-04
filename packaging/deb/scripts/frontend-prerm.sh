@@ -1,6 +1,7 @@
 #!/bin/sh
 set -e
+@SERVICE_FUNCTIONS@
 if [ "$1" = "remove" ]; then
-  systemctl disable --now proxcenter-frontend.service >/dev/null 2>&1 || true
+  service_stop proxcenter-frontend.service
 fi
 exit 0

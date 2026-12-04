@@ -1,10 +1,13 @@
 #!/bin/sh
 set -e
+@SERVICE_FUNCTIONS@
 if [ "$1" = "remove" ]; then
-  systemctl disable --now proxcenter-orchestrator.service >/dev/null 2>&1 || true
+  service_stop proxcenter-orchestrator.service
   # Back to the Community edition: the web interface stops asking for an
   # orchestrator that is going away.
   rm -f /etc/proxcenter/enterprise.env
-  systemctl restart proxcenter-frontend.service >/dev/null 2>&1 || true
+  if [ -d /run/systemd/system ]; then
+    deb-systemd-invoke try-restart proxcenter-frontend.service >/dev/null 2>&1 || true
+  fi
 fi
 exit 0

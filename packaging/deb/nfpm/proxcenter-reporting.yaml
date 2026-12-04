@@ -27,7 +27,7 @@ contents:
   - src: ${STAGE}/reporting
     dst: /usr/lib/proxcenter/reporting
     type: tree
-  - src: ${HERE}/systemd/proxcenter-reporting.service
+  - src: ${STAGE}/proxcenter-reporting.service
     dst: /usr/lib/systemd/system/proxcenter-reporting.service
 scripts:
   preinstall: ${STAGE}/preinst.sh

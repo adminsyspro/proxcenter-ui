@@ -10,6 +10,13 @@ NODE_DIR="$TOOLS/node"
 export PATH="$NODE_DIR/bin:$TOOLS/go/bin:$PATH"
 STAGE="${STAGE:-/var/tmp/proxcenter-stage}"
 mkdir -p "$OUT"
+# The pinned Go builds the orchestrator: never one go.mod would download.
+export GOTOOLCHAIN=local
+# Loopback ports of the orchestrator API and of the PDF renderer. Below 1024
+# on purpose: no unprivileged account of the host can listen there in their
+# place, and they are not the 8080 and 5000 so many programs take.
+ORCHESTRATOR_PORT=980
+REPORTING_PORT=981
 
 # PACKAGE_ONLY=1 reuses the staged build and only runs nfpm.
 if [ "${PACKAGE_ONLY:-0}" != "1" ]; then
@@ -57,12 +64,20 @@ CGO_ENABLED=1 GOOS=linux go build -trimpath \
   -X github.com/proxcenter/orchestrator/internal/logfwd/deploy.BinarySHA256=$LOGFWD_SHA256" \
   -o "$O/orchestrator" ./cmd/orchestrator
 cp config.yaml.example "$O/config.yaml.example"
-sed -e 's#address: ":8080"#address: "127.0.0.1:8080"#' \
+sed -e "s#address: \":8080\"#address: \"127.0.0.1:$ORCHESTRATOR_PORT\"#" \
     -e 's#^\(  dsn: \).*#\1""#' \
     -e 's#^\(  app_secret: \).*#\1""#' \
     -e 's#/app/shared_data#/var/lib/proxcenter/frontend#' \
-    -e 's#http://reporting:5000#http://127.0.0.1:5000#' \
+    -e "s#http://reporting:5000#http://127.0.0.1:$REPORTING_PORT#" \
     config.yaml.example > "$STAGE/orchestrator.yaml"
+# The example file of the backend may change its wording: an address the sed
+# missed would ship the API on every interface.
+grep -q "address: \"127.0.0.1:$ORCHESTRATOR_PORT\"" "$STAGE/orchestrator.yaml"
+grep -q "http://127.0.0.1:$REPORTING_PORT" "$STAGE/orchestrator.yaml"
+if grep -n '":8080"\|reporting:5000' "$STAGE/orchestrator.yaml"; then
+  echo "orchestrator.yaml still names a container address" >&2
+  exit 1
+fi
 
 echo "== reporting"
 # Python is embedded, like Node: one package then runs on every supported
@@ -87,9 +102,24 @@ fi
 
 echo "== packages"
 cd "$HERE"
+# scripts/service.sh is not a maintainer script: it is inlined in each of
+# them, a package script cannot rely on a file of another package.
 for s in scripts/*.sh; do
-  sed "s/@VERSION@/$VERSION/g" "$s" > "$STAGE/$(basename "$s")"
+  [ "$s" = scripts/service.sh ] && continue
+  sed -e '/^@SERVICE_FUNCTIONS@$/{r scripts/service.sh' -e 'd}' \
+      -e "s/@VERSION@/$VERSION/g" \
+      -e "s/@ORCHESTRATOR_PORT@/$ORCHESTRATOR_PORT/g" -e "s/@REPORTING_PORT@/$REPORTING_PORT/g" \
+      "$s" > "$STAGE/$(basename "$s")"
   chmod 0755 "$STAGE/$(basename "$s")"
+  sh -n "$STAGE/$(basename "$s")"
+  if grep -n '@[A-Z_]*@' "$STAGE/$(basename "$s")"; then
+    echo "$s: a placeholder was not replaced" >&2
+    exit 1
+  fi
+done
+for u in systemd/*.service; do
+  sed -e "s/@ORCHESTRATOR_PORT@/$ORCHESTRATOR_PORT/g" -e "s/@REPORTING_PORT@/$REPORTING_PORT/g" \
+    "$u" > "$STAGE/$(basename "$u")"
 done
 for p in proxcenter-frontend proxcenter-orchestrator proxcenter-reporting proxcenter proxcenter-enterprise; do
   sed -e "s#\${STAGE}#$STAGE#g" -e "s#\${HERE}#$HERE#g" -e "s#\${VERSION}#$VERSION#g" \
@@ -101,6 +131,16 @@ echo "== keyring"
 # The archive key ships in a package of its own, versioned by the date of
 # the key set it carries. The build stops if the committed key is not the
 # ProxCenter master key.
+#
+# A published version never changes, and this package is rebuilt by every
+# run: its bytes must stay the same for a given KEYRING_VERSION. So:
+#   - any change to the .asc (a new subkey, a later expiry), to its nfpm
+#     file or to the nfpm release comes with a new KEYRING_VERSION and
+#     KEYRING_MTIME, or the publication is refused as "already published
+#     with other contents";
+#   - a subkey that signed the published indexes stays in the .asc for the
+#     release that introduces its successor: the run that publishes it
+#     verifies the previous index with it.
 ARCHIVE_FINGERPRINT=897BFBFF7ED69816EB1226D9900FB4A8CF396CBF
 KEYRING_VERSION=2026.12.3
 KEYRING_MTIME=2026-12-03T00:00:00Z

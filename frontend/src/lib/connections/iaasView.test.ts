@@ -42,10 +42,8 @@ describe("node views", () => {
       mem: 1, maxmem: 2, disk: 3, maxdisk: 4, uptime: 5, ip: "10.0.0.2", ipVerified: true, ssl_fingerprint: "AA",
       sshAddress: "10.0.0.2", sshPort: 22, hostId: "h1", pveversion: "9.2", bridges: { native: ["vmbr0"] }, level: "c",
     })
-    expect(view).toEqual({
-      node: "pve2", id: "node/pve2", type: "node", status: "online", hastate: "maintenance", cpu: 0.1, maxcpu: 8,
-      mem: 1, maxmem: 2, disk: 3, maxdisk: 4, uptime: 5,
-    })
+    // Availability only: no capacity nor load of the provider host.
+    expect(view).toEqual({ node: "pve2", id: "node/pve2", type: "node", status: "online", hastate: "maintenance" })
   })
 
   it("a node status keeps the CPU topology only", () => {
@@ -115,6 +113,15 @@ describe("SDN zones and inventory", () => {
 
   it("an inventory node loses its addresses, certificate and SSH endpoint, keeps the rest", () => {
     expect(iaasInventoryNodeView({ node: "pve2", status: "online", cpu: 0.2, ip: "10.0.0.2", ips: ["10.0.0.2"], ipVerified: true, ssl_fingerprint: "AA", sshAddress: "x", sshPort: 22, hostId: "h", pveVersion: "9.2" }))
-      .toEqual({ node: "pve2", status: "online", cpu: 0.2, pveVersion: "9.2" })
+      .toEqual({ node: "pve2", status: "online" })
+  })
+
+  it("an inventory node keeps its availability and its guests, never the size, load or software of the host", () => {
+    const view = iaasInventoryNodeView({
+      node: "pve2", status: "online", maintenance: "maintenance", guests: [{ vmid: 100 }],
+      cpu: 0.2, maxcpu: 32, mem: 1, maxmem: 2, disk: 3, maxdisk: 4, uptime: 5, loadavg: [1, 2, 3], iowait: 0.1,
+      swapUsed: 1, swapTotal: 2, rootfsUsed: 3, rootfsTotal: 4, cores: 32, pveVersion: "9.2", kernel: "6.8",
+    })
+    expect(view).toEqual({ node: "pve2", status: "online", maintenance: "maintenance", guests: [{ vmid: 100 }] })
   })
 })

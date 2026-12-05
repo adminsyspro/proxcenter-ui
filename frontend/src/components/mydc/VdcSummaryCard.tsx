@@ -113,7 +113,6 @@ export default function VdcSummaryCard({ vdc, isContext, onOpen }: Props) {
   const health = vdcHealth(rows.map(r => quotaTone(r.used, r.max)))
 
   const facts = [
-    { icon: 'ri-server-line', text: t('myVdc.grid.nodes', { count: (vdc.nodes || []).length }) },
     { icon: 'ri-database-2-line', text: t('myVdc.grid.storages', { count: (vdc.storages || []).length }) },
     { icon: 'ri-git-branch-line', text: t('myVdc.grid.networks', { count: (vdc.vnets || []).length }) },
     { icon: 'ri-archive-line', text: t('myVdc.grid.backups', { count: usage.usedBackups || 0 }) },

@@ -18,6 +18,7 @@ import { checkMigrationTunnel } from '@/lib/migration/tunnelVersion'
 import { resolveInstanceId } from '@/lib/migration/orphan-sweep'
 import { PVE_DEFAULT_CPU_MODEL, validateCpuAgainstPolicy } from '@/lib/vdc/computePolicy'
 import { checkVdcQuota, getVdcStorageUsedMb } from '@/lib/vdc/quota'
+import { QuotaUnverifiableError } from '@/lib/vdc/quotaErrors'
 import {
   diskStoragesOf,
   findVdcByPool,
@@ -381,7 +382,10 @@ async function targetBlockers(source: MoveSource, target: MoveVdc, mapping: Move
       addStorageMb: source.inspected.totalDiskMb,
       addVms: 1,
       addStorageMbByStorage: byStorage,
-    }, quotaPoliciesOf(target), targetNode)
+    }, quotaPoliciesOf(target), targetNode).catch((e: unknown) => {
+      if (e instanceof QuotaUnverifiableError) throw new MoveRequestError(503, e.code, e.message)
+      throw e
+    })
     if (!quota.allowed) blockers.push({ code: 'QUOTA_EXCEEDED', details: quota.violations })
   }
 

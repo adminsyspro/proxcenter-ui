@@ -12,7 +12,10 @@ import { prisma } from '@/lib/db/prisma'
 import { withVdcLock } from '@/lib/gpu/vdcLock'
 
 import { normalizeComputePolicyInput, type VdcComputePolicy } from './computePolicy'
+import { QuotaUnverifiableError } from './quotaErrors'
 import { pendingVdcQuota, quotaPoolKey, reserveVdcQuota, type PendingQuota, type QuotaAmounts } from './quotaPending'
+
+export { QuotaUnverifiableError } from './quotaErrors'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -160,8 +163,8 @@ export async function resolveVdcForTenant(
 }
 
 /** Volumes (images/rootdir) of the vDC's pool members on one storage, in MB.
- *  Returns null when the listing fails: the caller treats that as "cannot
- *  meter" and allows (same fail-open stance as the pool fetch above). */
+ *  Returns null when the listing fails: checkVdcQuota then refuses an
+ *  operation that draws on that tier (QuotaUnverifiableError). */
 export async function getVdcStorageUsedMb(
   conn: any,
   node: string,
@@ -265,11 +268,12 @@ export async function checkVdcQuota(
     )
     members = poolData?.members || []
   } catch (err: any) {
-    // Pool doesn't exist yet (race condition) or unreachable - treat as 0 usage
+    // Unreachable, or missing (the pool is created with the vDC, so its
+    // absence is an anomaly): the usage is unknown, refuse rather than count 0.
     console.warn(
       `[vdc/quota] Failed to fetch pool "${poolName}" from PVE: ${err?.message}`
     )
-    members = []
+    throw new QuotaUnverifiableError()
   }
 
   // 5. Filter to qemu/lxc types only
@@ -390,7 +394,7 @@ export async function checkVdcQuota(
       const policy = policyList.find(p => p.storageId === storage)
       if (!policy || policy.quotaMb === null) continue
       const listedMb = await getVdcStorageUsedMb(conn, meterNode, storage, poolVmids)
-      if (listedMb === null) continue
+      if (listedMb === null) throw new QuotaUnverifiableError()
       const usedMb = listedMb + pending.reduce((acc, p) => acc + (p.storageMbByStorage?.[storage] ?? 0), 0)
       if (usedMb + addMb > policy.quotaMb) {
         violations.push(

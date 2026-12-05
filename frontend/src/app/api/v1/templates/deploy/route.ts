@@ -41,6 +41,7 @@ import { dataDiskKey, firmwareCreateParams } from "@/lib/templates/deployHardwar
 import { cicustomValue } from "@/lib/templates/cloudInitCustomFile"
 import { customFileRefusal } from "@/lib/templates/cloudInitCustomFileGuard"
 import { haPermissionDenied, nonSharedStorages, registerHaResource, HA_LOCAL_STORAGE_ERROR } from "@/lib/proxmox/haRegistration"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
 
 export const runtime = "nodejs"
 
@@ -851,6 +852,8 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     // Return immediately — the pipeline runs in after()
     return NextResponse.json({ data: { deploymentId: deployment.id, status: "pending", vmid: body.vmid } })
   } catch (e: any) {
+    const unverifiable = quotaUnverifiableResponse(e)
+    if (unverifiable) return unverifiable
     if (e instanceof SourceVolumeError) return NextResponse.json({ error: e.message }, { status: e.status })
     if (e instanceof NicConfigError) return NextResponse.json({ error: e.message }, { status: 400 })
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })

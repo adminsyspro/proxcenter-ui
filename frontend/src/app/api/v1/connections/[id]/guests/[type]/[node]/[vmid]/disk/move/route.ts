@@ -14,6 +14,7 @@ import { waitForTask } from "@/lib/proxmox/tasks"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
 
 export const runtime = "nodejs"
 
@@ -188,6 +189,8 @@ async function handler(
       message: `Move of disk ${disk} to ${storage} started`
     })
   } catch (e: any) {
+    const unverifiable = quotaUnverifiableResponse(e)
+    if (unverifiable) return unverifiable
     const excluded = licenseExcludedResponse(e)
     if (excluded) return excluded
     console.error('Error moving disk:', e)

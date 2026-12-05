@@ -323,6 +323,22 @@ describe('POST guests create: tenant LXC is forced unprivileged', () => {
     vi.mocked(quota.checkVdcQuota).mockResolvedValue({ ok: true } as any)
   }
 
+  it('503 with its code when the vDC quota cannot be verified, nothing created', async () => {
+    await withVdc()
+    const quota = await import('@/lib/vdc/quota')
+    const { QuotaUnverifiableError } = await import('@/lib/vdc/quotaErrors')
+    vi.mocked(quota.checkAndReserveVdcQuota).mockRejectedValue(new QuotaUnverifiableError())
+
+    const res = await callRoute(await loadPost(), {
+      params: { ...baseParams, type: 'lxc' },
+      body: { vmid: 191, ostemplate: 'local:vztmpl/x.tar.zst', rootfs: 'ceph:2' },
+    })
+
+    expect(res.status).toBe(503)
+    expect((await readJson<{ code: string }>(res))?.code).toBe('VDC_QUOTA_UNVERIFIABLE')
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+  })
+
   it('refuses an explicitly privileged container', async () => {
     await withVdc()
     const res = await callRoute(await loadPost(), {

@@ -11994,6 +11994,7 @@
     }
   },
   "vdc": {
+    "standardStorage": "Standardspeicher",
     "catalogGrantTitle": "Katalog",
     "catalogGrantHint": "Benutzerdefinierte Images und Blueprints des Anbieters für dieses vDC freigeben. Der Mandant sieht sie in seinem Katalog und kann sie nur in diesem vDC bereitstellen; für alle Mandanten freigegebene Einträge werden zur Information aufgeführt.",
     "catalogGrantImages": "Benutzerdefinierte Images",

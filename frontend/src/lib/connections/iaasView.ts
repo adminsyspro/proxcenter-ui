@@ -52,9 +52,19 @@ export function iaasClusterOptionsView(options: Row | null | undefined): Row {
 /** Storage backend addressing that is the provider's business, blanked for an IaaS tenant. */
 const STORAGE_BACKEND_FIELDS = ["path", "server", "export", "monhost", "fingerprint"] as const
 
+/**
+ * The capacity of the provider storage, never sent to an IaaS tenant: it
+ * sees its storage policies and its own quota (/api/v1/vdcs), as in a cloud.
+ */
+const STORAGE_CAPACITY_FIELDS = [
+  "total", "used", "avail", "used_fraction", "disk", "maxdisk",
+  "usedFormatted", "totalFormatted", "usedPct", "free", "freeFormatted",
+] as const
+
 export function iaasStorageView(row: Row): Row {
   const out: Row = { ...row }
   for (const k of STORAGE_BACKEND_FIELDS) out[k] = null
+  for (const k of STORAGE_CAPACITY_FIELDS) delete out[k]
   return out
 }
 

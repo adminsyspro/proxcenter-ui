@@ -33,6 +33,8 @@ import AppDialogTitle from '@/components/ui/AppDialogTitle'
 import NumericTextField from '@/components/ui/NumericTextField'
 import type { Storage } from './utils'
 import { IsoUploadControls, type IsoStorageRow } from './IsoUploadControls'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
+import { tenantStorageLabel } from '@/lib/vdc/tenantStorageLabel'
 
 // Renders a QoS cap for a disabled, policy-driven field: empty for "no limit
 // on that axis" rather than "0", so a null cap doesn't read as a zero limit.
@@ -51,6 +53,11 @@ type AddDiskDialogProps = {
 
 export function AddDiskDialog({ open, onClose, onSave, connId, node, vmid, existingDisks }: AddDiskDialogProps) {
   const t = useTranslations()
+  // A vDC tenant reads the storage policy, never the provider storage id nor
+  // its capacity (lib/vdc/tenantStorageLabel); the id stays the value sent.
+  const isVdcTenant = useIsVdcTenant()
+  const storageName = (s: { storage: string; policy?: { name?: string | null } | null }) =>
+    isVdcTenant ? tenantStorageLabel(s, t) : s.storage
   const [tab, setTab] = useState(0)  // 0 = Disk, 1 = Bandwidth
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -365,8 +372,8 @@ return match ? Number.parseInt(match[1]) : -1
                     {storages.map((s) => (
                       <MenuItem key={s.storage} value={s.storage}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 2 }}>
-                          <span>{s.storage}</span>
-                          <Typography variant="caption" sx={{ opacity: 0.7 }}>{s.type} • {formatBytes(s.avail)} free</Typography>
+                          <span>{storageName(s)}</span>
+                          <Typography variant="caption" sx={{ opacity: 0.7 }}>{s.type}{isVdcTenant ? '' : ` • ${formatBytes(s.avail)} free`}</Typography>
                         </Box>
                       </MenuItem>
                     ))}
@@ -391,8 +398,8 @@ return match ? Number.parseInt(match[1]) : -1
                     {storages.map((s) => (
                       <MenuItem key={s.storage} value={s.storage}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 2 }}>
-                          <span>{s.storage}</span>
-                          <Typography variant="caption" sx={{ opacity: 0.7 }}>{s.type} • {formatBytes(s.avail)} free</Typography>
+                          <span>{storageName(s)}</span>
+                          <Typography variant="caption" sx={{ opacity: 0.7 }}>{s.type}{isVdcTenant ? '' : ` • ${formatBytes(s.avail)} free`}</Typography>
                         </Box>
                       </MenuItem>
                     ))}
@@ -514,11 +521,11 @@ return match ? Number.parseInt(match[1]) : -1
                   <MenuItem key={s.storage} value={s.storage}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 2 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <span>{s.storage}</span>
-                        {s.policy && <Chip size="small" label={s.policy.name} />}
+                        <span>{storageName(s)}</span>
+                        {!isVdcTenant && s.policy && <Chip size="small" label={s.policy.name} />}
                       </Box>
                       <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                        {s.type} • {formatBytes(s.avail)} free / {formatBytes(s.total)}
+                        {s.type}{isVdcTenant ? '' : ` • ${formatBytes(s.avail)} free / ${formatBytes(s.total)}`}
                       </Typography>
                     </Box>
                   </MenuItem>

@@ -56,6 +56,7 @@ import { formatBytes } from '@/utils/format'
 import { AllVmItem } from './InventoryTree'
 import CpuFlagsSelector, { cpuWithFlags, type CpuFlags } from './components/CpuFlagsSelector'
 import type { QemuMachineVersion } from '@/lib/inventory/qemuMachines'
+import { tenantStorageLabel } from '@/lib/vdc/tenantStorageLabel'
 
 type DiskConfig = {
   bus: string
@@ -214,6 +215,10 @@ function CreateVmDialog({
   const { currentTenant, loading: tenantLoading, isFullClusterView } = useTenant()
   const { canEditMac, canEditVlan } = useNicIdentityPermissions()
   const hideNodePicker = !tenantLoading && !!currentTenant && !isFullClusterView
+  // A disk storage as the caller reads it: a vDC tenant sees its policy name
+  // (lib/vdc/tenantStorageLabel), the provider the storage id and its node.
+  const diskStorageName = (s: any): string =>
+    hideNodePicker ? tenantStorageLabel(s, t) : `${s.storage}${!s.shared && s.node ? ` — ${s.node}` : ''}`
 
   // MSP tenant VMID range (null when no enforcement applies)
   const tenantVmidRange = useMemo(() => {
@@ -1762,7 +1767,7 @@ return
                           </FormControl>
                           <FormControl size="small">
                             <InputLabel>{t('inventory.createVm.storage')} ({t('inventory.createVm.target')})</InputLabel>
-                            <Select value={disk.storage} onChange={(e) => updateDisk(diskIdx, { storage: e.target.value })} label={`${t('inventory.createVm.storage')} (${t('inventory.createVm.target')})`} renderValue={(val) => { const s = diskStoragesList.find(x => x.storage === val); return s ? `${s.storage}${!hideNodePicker && !s.shared && s.node ? ` — ${s.node}` : ''}` : String(val) }}>
+                            <Select value={disk.storage} onChange={(e) => updateDisk(diskIdx, { storage: e.target.value })} label={`${t('inventory.createVm.storage')} (${t('inventory.createVm.target')})`} renderValue={(val) => { const s = diskStoragesList.find(x => x.storage === val); return s ? diskStorageName(s) : String(val) }}>
                               {diskStoragesList.map(s => {
                                 const total = s.total || 0
                                 const used = s.used || 0
@@ -1773,7 +1778,7 @@ return
                                   <MenuItem key={s.id || s.storage} value={s.storage}>
                                     <Box sx={{ width: '100%' }}>
                                       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-                                        <Typography variant="body2" fontSize={13}>{s.storage}{!hideNodePicker && !s.shared && s.node ? ` — ${s.node}` : ''}</Typography>
+                                        <Typography variant="body2" fontSize={13}>{diskStorageName(s)}</Typography>
                                         {total > 0 && <Typography variant="caption" color="text.secondary">{formatBytes(avail)} free / {formatBytes(total)}</Typography>}
                                       </Box>
                                       {total > 0 && <LinearProgress variant="determinate" value={usagePct} color={usageColor as any} sx={{ height: 4, borderRadius: 1 }} />}
@@ -1844,7 +1849,7 @@ return
                           </FormControl>
                           <FormControl size="small" error={diskStoragesList.length === 0}>
                             <InputLabel>{t('inventory.createVm.storage')}</InputLabel>
-                            <Select value={disk.storage} onChange={(e) => updateDisk(diskIdx, { storage: e.target.value })} label={t('inventory.createVm.storage')} disabled={diskStoragesList.length === 0} renderValue={(val) => { const s = diskStoragesList.find(x => x.storage === val); return s ? `${s.storage}${!hideNodePicker && !s.shared && s.node ? ` — ${s.node}` : ''}` : String(val) }}>
+                            <Select value={disk.storage} onChange={(e) => updateDisk(diskIdx, { storage: e.target.value })} label={t('inventory.createVm.storage')} disabled={diskStoragesList.length === 0} renderValue={(val) => { const s = diskStoragesList.find(x => x.storage === val); return s ? diskStorageName(s) : String(val) }}>
                               {diskStoragesList.length === 0 ? (
                                 <MenuItem value="" disabled>
                                   {storages.length === 0
@@ -1862,7 +1867,7 @@ return
                                     <MenuItem key={s.id || s.storage} value={s.storage}>
                                       <Box sx={{ width: '100%' }}>
                                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-                                          <Typography variant="body2" fontSize={13}>{s.storage}{!hideNodePicker && !s.shared && s.node ? ` — ${s.node}` : ''}</Typography>
+                                          <Typography variant="body2" fontSize={13}>{diskStorageName(s)}</Typography>
                                           {total > 0 && <Typography variant="caption" color="text.secondary">{formatBytes(avail)} free / {formatBytes(total)}</Typography>}
                                         </Box>
                                         {total > 0 && <LinearProgress variant="determinate" value={usagePct} color={usageColor as any} sx={{ height: 4, borderRadius: 1 }} />}

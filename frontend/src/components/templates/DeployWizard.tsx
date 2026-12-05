@@ -62,6 +62,7 @@ import { useNicIdentityPermissions } from '@/hooks/useNicIdentityPermissions'
 import VdcQuotaBanner from '@/components/inventory/VdcQuotaBanner'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
 import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
+import { tenantStorageLabel } from '@/lib/vdc/tenantStorageLabel'
 
 interface DeployWizardProps {
   open: boolean
@@ -1290,8 +1291,8 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
                   <MenuItem key={s.storage} value={s.storage}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%', flexWrap: 'wrap' }}>
                       <StorageTypeIcon type={s.type} />
-                      <Typography variant="body2">{s.storage}</Typography>
-                      {(policy?.name || s.policy?.name) && <Chip size="small" label={policy?.name || s.policy?.name} />}
+                      {/* The policy name, never the provider storage id (still the value sent). */}
+                      <Typography variant="body2">{tenantStorageLabel(s, t, policy?.name)}</Typography>
                       <Typography variant="caption" sx={{ ml: 'auto', color: 'text.secondary' }}>{quotaLabel}</Typography>
                     </Box>
                   </MenuItem>

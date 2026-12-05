@@ -40,6 +40,8 @@ import { DetachConfirmDialog } from './DetachConfirmDialog'
 import { useDiskSnapshotGuard } from './DiskSnapshotRefsAlert'
 import { IsoUploadControls, type IsoStorageRow } from './IsoUploadControls'
 import type { StoragePolicyCaps } from './utils'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
+import { tenantStorageLabel } from '@/lib/vdc/tenantStorageLabel'
 
 // Renders a QoS cap for a disabled, policy-driven field: empty for "no limit
 // on that axis" rather than "0", so a null cap doesn't read as a zero limit.
@@ -124,6 +126,11 @@ function TooltipTab({ tooltip, ...tabProps }: Readonly<{ tooltip: string } & Tab
 
 export function EditDiskDialog({ open, onClose, onSave, onDelete, canEditHardware, canChangeMedia, onResize, onMoveStorage, connId, node, guestType, vmid, canDeleteSnapshots = false, disk, existingDisks, controller, availableStorages, initialTab, guestRunning = false }: Readonly<EditDiskDialogProps>) {
   const t = useTranslations()
+  // A vDC tenant reads the storage policy, never the provider storage id
+  // (lib/vdc/tenantStorageLabel); it gets no storage capacity either.
+  const isVdcTenant = useIsVdcTenant()
+  const storageName = (s: { storage: string; policy?: { name?: string | null } | null }) =>
+    isVdcTenant ? tenantStorageLabel(s, t) : s.storage
   const [tab, setTab] = useState(initialTab ?? 0)
 
   useEffect(() => {
@@ -983,7 +990,7 @@ return
                               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                   <i className="ri-hard-drive-2-line" style={{ fontSize: 16, opacity: 0.7 }} />
-                                  <Typography variant="body2" fontWeight={500}>{s.storage}</Typography>
+                                  <Typography variant="body2" fontWeight={500}>{storageName(s)}</Typography>
                                 </Box>
                                 {total > 0 && (
                                   <Typography variant="caption" color="text.secondary">

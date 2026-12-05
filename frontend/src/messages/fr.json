@@ -11795,6 +11795,7 @@
     "groupByZone": "Zone"
   },
   "vdc": {
+    "standardStorage": "Stockage standard",
     "catalogGrantTitle": "Catalogue",
     "catalogGrantHint": "Accorder des images personnalisées et des blueprints du fournisseur à ce vDC. Le tenant les voit dans son catalogue et ne peut les déployer que dans ce vDC ; les entrées partagées avec tous les tenants sont listées pour information.",
     "catalogGrantImages": "Images personnalisées",

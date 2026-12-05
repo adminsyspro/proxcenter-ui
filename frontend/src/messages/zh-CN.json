@@ -12051,6 +12051,7 @@
     "deleteSharedVnetHint": "该网络仅从此 vDC 移除，并保留在您的其他 vDC 上。它会随最后一个 vDC 一起删除。"
   },
   "vdc": {
+    "standardStorage": "标准存储",
     "catalogGrantTitle": "目录",
     "catalogGrantHint": "将服务提供方的自定义镜像和蓝图授权给此 vDC。租户会在其目录中看到它们，且只能在此 vDC 中部署；已共享给所有租户的条目仅供参考列出。",
     "catalogGrantImages": "自定义镜像",

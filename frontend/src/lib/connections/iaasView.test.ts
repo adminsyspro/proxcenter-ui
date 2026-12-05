@@ -80,8 +80,16 @@ describe("datacenter options, pools and storages", () => {
       export: "/exp", monhost: "10.0.0.1", fingerprint: "AA",
     })
     expect(view).toEqual({
-      storage: "pbs1", type: "pbs", datastore: "ds", used: 1, total: 2, path: null, server: null, export: null, monhost: null, fingerprint: null,
+      storage: "pbs1", type: "pbs", datastore: "ds", path: null, server: null, export: null, monhost: null, fingerprint: null,
     })
+  })
+
+  it("storage rows never carry the capacity of the provider storage", () => {
+    const view = iaasStorageView({
+      storage: "ceph", type: "rbd", total: 9, used: 4, avail: 5, used_fraction: 0.4, disk: 4, maxdisk: 9,
+      usedFormatted: "4 B", totalFormatted: "9 B", usedPct: 44, free: 5, freeFormatted: "5 B",
+    })
+    expect(view).toEqual({ storage: "ceph", type: "rbd", path: null, server: null, export: null, monhost: null, fingerprint: null })
   })
 })
 

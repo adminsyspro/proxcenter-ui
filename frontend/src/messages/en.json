@@ -11794,6 +11794,7 @@
     "groupByZone": "Zone"
   },
   "vdc": {
+    "standardStorage": "Standard storage",
     "catalogGrantTitle": "Catalogue",
     "catalogGrantHint": "Grant provider custom images and blueprints to this vDC. The tenant sees them in its catalogue and may deploy them in this vDC only; entries shared with all tenants are listed for reference.",
     "catalogGrantImages": "Custom images",

@@ -165,7 +165,9 @@ describe('CreateVmDialog - vDC tenant blank VMs (#1171)', () => {
     expect(screen.getAllByRole('combobox')[0].textContent).toBe('lib (dir)')
 
     fireEvent.click(screen.getByRole('tab', { name: 'Disks' }))
-    await waitFor(() => expect(screen.getByText('ceph')).toBeInTheDocument())
+    // The vDC primary storage reads as the neutral name, never its provider id.
+    await waitFor(() => expect(screen.getByText('Standard storage')).toBeInTheDocument())
+    expect(screen.queryByText('ceph')).not.toBeInTheDocument()
     expect(screen.queryByText('lib')).not.toBeInTheDocument()
     expect(clusterStorageCalls).toBe(0)
   })

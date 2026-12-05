@@ -75,8 +75,11 @@ describe('DeployWizard tenant target storage', () => {
     await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled', 'true'))
     await userEvent.click(select)
     const options = within(await screen.findByRole('listbox'))
-    expect(await options.findByRole('option', { name: /fast.*Gold.*80.0 GB quota remaining/ })).toBeInTheDocument()
-    expect(options.getByRole('option', { name: /archive.*Archive.*No storage quota/ })).toBeInTheDocument()
+    // The tenant reads the policy name and its quota, never the provider storage id.
+    expect(await options.findByRole('option', { name: /^Gold.*80.0 GB quota remaining/ })).toBeInTheDocument()
+    expect(options.getByRole('option', { name: /^Archive.*No storage quota/ })).toBeInTheDocument()
+    expect(options.queryByText('fast')).toBeNull()
+    expect(options.queryByText('archive')).toBeNull()
     expect(options.queryByRole('option', { name: /iso-library|ct-only|offline|disabled/ })).toBeNull()
   })
 
@@ -84,11 +87,11 @@ describe('DeployWizard tenant target storage', () => {
     seed()
     const view = renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
     await target()
-    await chooseStorage(/archive/)
+    await chooseStorage(/^Archive/)
     view.rerender(<DeployWizard open={false} image={image} onClose={() => {}} />)
     view.rerender(<DeployWizard open image={image} onClose={() => {}} />)
     const select = await target()
-    await waitFor(() => expect(select).toHaveTextContent('archive'))
+    await waitFor(() => expect(select).toHaveTextContent('Archive'))
     await userEvent.type(screen.getByLabelText('VM Name'), 'tenant-storage-test')
     for (let step = 0; step < 3; step++) {
       const next = screen.getByRole('button', { name: 'Next' })
@@ -105,7 +108,7 @@ describe('DeployWizard tenant target storage', () => {
     seed()
     renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
     await target()
-    await chooseStorage(/archive/)
+    await chooseStorage(/^Archive/)
     await userEvent.type(screen.getByLabelText('VM Name'), 'placed-vm')
     for (let step = 0; step < 3; step++) {
       const next = screen.getByRole('button', { name: 'Next' })
@@ -143,7 +146,7 @@ describe('DeployWizard tenant target storage', () => {
     seed({ disks: () => fail ? new HttpResponse(null, { status: 503 }) : HttpResponse.json({ data: diskStorages }) })
     const view = renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
     await target()
-    await chooseStorage(/archive/)
+    await chooseStorage(/^Archive/)
     fail = true
     view.rerender(<DeployWizard open={false} image={image} onClose={() => {}} />)
     view.rerender(<DeployWizard open image={image} onClose={() => {}} />)
@@ -153,7 +156,7 @@ describe('DeployWizard tenant target storage', () => {
     await screen.findByText('The storage list could not be loaded. Retry, or contact your provider.')
     expect(screen.queryByText('No writable VM disk storage is available in this vDC.')).toBeNull()
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
-    expect(screen.getByRole('combobox', { name: 'Storage' })).not.toHaveTextContent('archive')
+    expect(screen.getByRole('combobox', { name: 'Storage' })).not.toHaveTextContent('Archive')
   })
 
   it('offers only the storages the selected vDC grants when several vDCs share the connection', async () => {
@@ -166,8 +169,8 @@ describe('DeployWizard tenant target storage', () => {
     await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled', 'true'))
     await userEvent.click(select)
     const options = within(await screen.findByRole('listbox'))
-    expect(await options.findByRole('option', { name: /fast/ })).toBeInTheDocument()
-    expect(options.getByRole('option', { name: /archive/ })).toBeInTheDocument()
+    expect(await options.findByRole('option', { name: /^Gold/ })).toBeInTheDocument()
+    expect(options.getByRole('option', { name: /^Archive/ })).toBeInTheDocument()
     expect(options.queryByRole('option', { name: /other|Bronze/ })).toBeNull()
   })
 

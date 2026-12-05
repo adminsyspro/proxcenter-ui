@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 const { pveFetchMock } = vi.hoisted(() => ({ pveFetchMock: vi.fn() }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (...a: unknown[]) => pveFetchMock(...a) }))
 
-import { isPlacementNodeUsable, pickPlacementNode, readPlacementNodes, vdcPlacementRefusal, type PlacementNode } from './placement'
+import { isPlacementNodeUsable, pickPlacementNode, readPlacementNodes, readStorageNodes, vdcPlacementRefusal, type PlacementNode } from './placement'
 
 const n = (node: string, cpu: number, memPct: number, extra: Partial<PlacementNode> = {}): PlacementNode =>
   ({ node, status: 'online', cpu, maxcpu: 8, mem: memPct, maxmem: 100, ...extra })
@@ -98,5 +98,28 @@ describe('vdcPlacementRefusal', () => {
 
     pveFetchMock.mockResolvedValueOnce('UPID:x')
     expect((await vdcPlacementRefusal({ id: 'c' }, 'pve1'))?.status).toBe(503)
+  })
+})
+
+describe('placement on a node that holds the vDC storage', () => {
+  it('skips a least loaded node that does not hold the storage', () => {
+    const nodes = [n('new', 0, 0), n('old', 0.5, 50)]
+
+    expect(pickPlacementNode(nodes, ALL, new Set(['old']))).toBe('old')
+  })
+
+  it('returns null when no usable node holds the storage', () => {
+    expect(pickPlacementNode([n('new', 0, 0)], ALL, new Set())).toBeNull()
+  })
+
+  it('reads the nodes where a storage is available, in one call', async () => {
+    pveFetchMock.mockReset().mockResolvedValue([
+      { type: 'storage', storage: 'ceph', node: 'pve1', status: 'available' },
+      { type: 'storage', storage: 'ceph', node: 'pve2', status: 'unknown' },
+      { type: 'storage', storage: 'local', node: 'pve3', status: 'available' },
+    ])
+
+    expect(await readStorageNodes({ id: 'c' }, 'ceph')).toEqual(new Set(['pve1']))
+    expect(pveFetchMock).toHaveBeenCalledWith({ id: 'c' }, '/cluster/resources?type=storage')
   })
 })

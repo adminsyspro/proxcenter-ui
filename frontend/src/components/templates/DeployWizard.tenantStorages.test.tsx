@@ -33,6 +33,8 @@ const diskStorages = [
 let posted: any = null
 let nodesCalls = 0
 let placedNode = 'pve1'
+let placementCalls = 0
+let deployRefusesPlacement = false
 function seed(options: { vdcs?: any[]; disks?: (connection: string) => Response | Promise<Response> } = {}) {
   const vdcs = options.vdcs ?? [vdcA]
   server.use(
@@ -42,7 +44,9 @@ function seed(options: { vdcs?: any[]; disks?: (connection: string) => Response 
       nodesCalls++
       return HttpResponse.json({ data: [{ node: 'pve1', status: 'online', cpu: 0.1, maxcpu: 4, mem: 1, maxmem: 10 }] })
     }),
-    http.get('*/api/v1/connections/:id/vdc-placement', () => HttpResponse.json({ data: { node: placedNode } })),
+    http.get('*/api/v1/connections/:id/vdc-placement', () => (placementCalls++, placedNode)
+      ? HttpResponse.json({ data: { node: placedNode } })
+      : HttpResponse.json({ error: 'No host', code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 })),
     http.get('*/api/v1/connections/:id/cluster/nextid', () => HttpResponse.json({ data: 101 })),
     http.get('*/api/v1/connections/:id/network-choices', () => HttpResponse.json({ data: [{ name: 'tenant-net', kind: 'vnet', displayName: 'Tenant network' }] })),
     http.get('*/api/v1/connections/:id/nodes/:node/storages', ({ request, params }) => {
@@ -51,6 +55,9 @@ function seed(options: { vdcs?: any[]; disks?: (connection: string) => Response 
     }),
     http.post('*/api/v1/templates/deploy', async ({ request }) => {
       posted = await request.json()
+      if (deployRefusesPlacement) {
+        return HttpResponse.json({ error: 'No host of this virtual datacenter can take a new guest right now.', code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 })
+      }
       return HttpResponse.json({ data: { id: 'deployment-15', vmid: 101 } })
     }),
   )
@@ -64,7 +71,7 @@ async function chooseStorage(name: RegExp) {
   await userEvent.click(screen.getByRole('combobox', { name: 'Storage' }))
   await userEvent.click(await screen.findByRole('option', { name }))
 }
-beforeEach(() => { posted = null; nodesCalls = 0; placedNode = 'pve1'; document.cookie = 'pc_vdc_context=; Max-Age=0; path=/' })
+beforeEach(() => { posted = null; nodesCalls = 0; placedNode = 'pve1'; placementCalls = 0; deployRefusesPlacement = false; document.cookie = 'pc_vdc_context=; Max-Age=0; path=/' })
 afterEach(cleanup)
 
 describe('DeployWizard tenant target storage', () => {
@@ -101,6 +108,34 @@ describe('DeployWizard tenant target storage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Deploy Now' }))
     await waitFor(() => expect(posted?.storage).toBe('archive'))
     expect(posted.connectionId).toBe('conn-a')
+  })
+
+  it('asks the server for another host when the deploy is refused for its host', async () => {
+    deployRefusesPlacement = true
+    seed()
+    renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
+    await target()
+    await chooseStorage(/^Archive/)
+    await userEvent.type(screen.getByLabelText('VM Name'), 'replaced-vm')
+    for (let step = 0; step < 3; step++) {
+      const next = screen.getByRole('button', { name: 'Next' })
+      await waitFor(() => expect(next).toBeEnabled())
+      await userEvent.click(next)
+    }
+    const before = placementCalls
+    await userEvent.click(screen.getByRole('button', { name: 'Deploy Now' }))
+
+    expect(await screen.findByText(/No host of this virtual datacenter/)).toBeInTheDocument()
+    await waitFor(() => expect(placementCalls).toBe(before + 1))
+  })
+
+  it('says so when no host of the vDC can take the VM', async () => {
+    placedNode = ''
+    seed()
+    renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+    expect(await screen.findByText(/No node of this vDC is available/)).toBeInTheDocument()
   })
 
   it('deploys on the node the server picks, without loading the node list', async () => {

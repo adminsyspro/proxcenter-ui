@@ -63,6 +63,7 @@ import VdcQuotaBanner from '@/components/inventory/VdcQuotaBanner'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
 import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { tenantStorageLabel } from '@/lib/vdc/tenantStorageLabel'
+import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
 
 interface DeployWizardProps {
   open: boolean
@@ -133,6 +134,10 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
   const { canEditVlan } = useNicIdentityPermissions()
   const hideInfra = !tenantLoading && !!currentTenant && currentTenant.id !== 'default'
   const isVdcTenant = useIsVdcTenant()
+  // vDC tenant: no host of the vDC could take the VM (vdc-placement 503).
+  const [placementFailed, setPlacementFailed] = useState(false)
+  // Bumped when a deploy is refused for its host: asks the server again.
+  const [placementRound, setPlacementRound] = useState(0)
   // Full cluster view = provider OR MSP tenant (mirrors CreateVmDialog). In
   // that mode the bridge picker exposes the whole PVE bridge list and the
   // VLAN Tag field is live; the SDN-VNet-only lock below is for vDC tenants.
@@ -621,8 +626,9 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
           const placed = typeof res?.data?.node === 'string' ? res.data.node : ''
           setNodes(placed ? [{ node: placed, status: 'online' } as NodeInfo] : [])
           setNode(placed)
+          setPlacementFailed(!placed)
         })
-        .catch(() => { if (!cancelled) { setNodes([]); setNode('') } })
+        .catch(() => { if (!cancelled) { setNodes([]); setNode(''); setPlacementFailed(true) } })
       return () => { cancelled = true }
     }
     fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/nodes`)
@@ -656,7 +662,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       })
       .catch(() => { if (!cancelled) { setNodes([]); setNode('') } })
     return () => { cancelled = true }
-  }, [open, connectionId, hideInfra, isVdcTenant, currentTenant?.id, targetNodesKey])
+  }, [open, connectionId, hideInfra, isVdcTenant, currentTenant?.id, targetNodesKey, placementRound])
 
   // Snippets on the node, for the custom cloud-init file (roadmap#289): the
   // storages holding snippets, then their files. Read when the node changes,
@@ -1081,7 +1087,9 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
         return
       }
       if (data.error) {
-        // Validation / permission errors from the sync part
+        // Validation / permission errors from the sync part. A host that can
+        // no longer take the VM: ask the server for another one, the form stays.
+        if (isPlacementUnavailable(data)) setPlacementRound(r => r + 1)
         setDeployError(data.error)
         setDeploying(false)
         return
@@ -1304,6 +1312,9 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             <Alert severity={storagesError ? 'error' : 'warning'} variant="outlined">
               {t(storagesError ? 'templates.deploy.target.storagesLoadError' : 'templates.deploy.target.noWritableStorage')}
             </Alert>
+          )}
+          {isVdcTenant && placementFailed && (
+            <Alert severity="warning" variant="outlined">{t('inventory.createVm.noVdcNode')}</Alert>
           )}
           {isoBlocker}
           {imageClusterBlocker}

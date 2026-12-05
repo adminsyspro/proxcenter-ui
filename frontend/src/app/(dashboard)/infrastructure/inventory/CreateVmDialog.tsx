@@ -57,6 +57,7 @@ import { AllVmItem } from './InventoryTree'
 import CpuFlagsSelector, { cpuWithFlags, type CpuFlags } from './components/CpuFlagsSelector'
 import type { QemuMachineVersion } from '@/lib/inventory/qemuMachines'
 import { tenantStorageLabel } from '@/lib/vdc/tenantStorageLabel'
+import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
 
 type DiskConfig = {
   bus: string
@@ -1172,6 +1173,11 @@ return
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
+
+        // The host can no longer take the VM: ask the server for another one;
+        // the form stays as typed for the next attempt.
+        const vdc = blankVdcs.find(v => v.id === tenantVdcId)
+        if (isPlacementUnavailable(err) && vdc) void placeInVdc(vdc)
 
         throw new Error(err?.error || `HTTP ${res.status}`)
       }

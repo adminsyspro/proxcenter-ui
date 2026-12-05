@@ -36,6 +36,7 @@ import { useTaskTracker } from '@/hooks/useTaskTracker'
 import { checkRestoredTagsOmitted, restoredTagsCheckMessage } from '@/lib/backups/restoreTags'
 import { gpuContingentMessage } from '@/lib/gpu/contingentErrors'
 import RestoreTagsSwitch from '@/components/backup/RestoreTagsSwitch'
+import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
 
 interface BackupRef {
   /** Full PVE volid, e.g. `pbs:backup/vm/100/2025-04-01T10:00:00Z`.
@@ -241,6 +242,8 @@ export default function RestoreVmDialog({
   // vDC tenant: neither sees nor chooses the hosts. The server places the
   // restored guest (GET vdc-placement); no host available disables the submit.
   const [placementFailed, setPlacementFailed] = useState(false)
+  // Bumped when a restore is refused for its host: asks the server again.
+  const [placementRound, setPlacementRound] = useState(0)
   useEffect(() => {
     if (!open || !isVdcTenant || callerLocksNode || !connectionId) return
     let cancelled = false
@@ -256,7 +259,7 @@ export default function RestoreVmDialog({
       setPlacementFailed(!placed)
     })()
     return () => { cancelled = true }
-  }, [open, isVdcTenant, callerLocksNode, connectionId])
+  }, [open, isVdcTenant, callerLocksNode, connectionId, placementRound])
 
   // Load nodes when a connection is known and the caller didn't lock the node
   // (provider and MSP only: a vDC tenant never loads the node list).
@@ -460,6 +463,9 @@ export default function RestoreVmDialog({
           setOtherGuestBackup(true)
           return
         }
+        // The host can no longer take the guest: ask the server for another
+        // one; the form stays as filled for the next attempt.
+        if (isPlacementUnavailable(j)) setPlacementRound(n => n + 1)
         setError(gpuContingentMessage(t, j) || j?.error || `HTTP ${r.status}`)
         return
       }

@@ -41,10 +41,18 @@ function score(n: PlacementNode): number {
   return cpuPct + 1.5 * memPct
 }
 
-/** The least loaded usable node among `nodes` (an empty `allowed` set is the whole cluster), or null. */
-export function pickPlacementNode(nodes: readonly PlacementNode[], allowed: ReadonlySet<string>): string | null {
+/**
+ * The least loaded usable node among `nodes` (an empty `allowed` set is the
+ * whole cluster), or null. With `storageNodes`, only a node that holds the
+ * vDC storage qualifies: a node that joined the cluster may not have it yet.
+ */
+export function pickPlacementNode(
+  nodes: readonly PlacementNode[],
+  allowed: ReadonlySet<string>,
+  storageNodes?: ReadonlySet<string>,
+): string | null {
   const ranked = nodes
-    .filter(n => usable(n, allowed))
+    .filter(n => usable(n, allowed) && (storageNodes === undefined || storageNodes.has(n.node)))
     .map(n => ({ node: n.node, score: score(n) }))
     .sort((a, b) => a.score - b.score || a.node.localeCompare(b.node))
 
@@ -72,6 +80,18 @@ export async function readPlacementNodes(conn: unknown): Promise<PlacementNode[]
       maxmem: r.maxmem,
       hastate: r.hastate,
     }))
+}
+
+/** The nodes where `storage` is available, from one /cluster/resources read. */
+export async function readStorageNodes(conn: unknown, storage: string): Promise<Set<string>> {
+  const rows = await pveFetch<any[]>(conn as any, '/cluster/resources?type=storage')
+  if (!Array.isArray(rows)) throw new Error('unexpected /cluster/resources answer')
+
+  return new Set(
+    rows
+      .filter(r => r?.storage === storage && r?.status === 'available' && typeof r?.node === 'string')
+      .map(r => r.node as string),
+  )
 }
 
 /** 503 VDC_PLACEMENT_UNAVAILABLE, the answer when no host can take the guest. */

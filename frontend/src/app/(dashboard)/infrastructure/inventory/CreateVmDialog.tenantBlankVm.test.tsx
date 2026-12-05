@@ -50,6 +50,7 @@ let nextidCalls: number
 let nodesCalls: number
 // What GET vdc-placement answers, call after call (the last one repeats).
 let placements: Array<string | null>
+let placementCalls: number
 let bridgeNodes: string[]
 let clusterStorageCalls: number
 
@@ -62,6 +63,7 @@ function seed(vdcs: unknown[]) {
       return HttpResponse.json({ data: TWO_NODES })
     }),
     http.get(`*/api/v1/connections/${CONN_ID}/vdc-placement`, () => {
+      placementCalls++
       const node = placements.length > 1 ? placements.shift() : placements[0]
 
       return node
@@ -98,6 +100,7 @@ const props = () => ({ open: true, onClose: vi.fn(), allVms: [] })
 beforeEach(() => {
   nextidCalls = 0
   nodesCalls = 0
+  placementCalls = 0
   placements = ['pve1']
   bridgeNodes = []
   clusterStorageCalls = 0
@@ -143,6 +146,26 @@ describe('CreateVmDialog - vDC tenant blank VMs (#1171)', () => {
 
     await waitFor(() => expect(bridgeNodes).toContain('pve2'))
     await waitFor(() => expect(screen.getByLabelText('Select vDC').textContent).toContain('Beta'))
+  })
+
+  it('asks the server for another host when the creation is refused for its host, and keeps the form', async () => {
+    placements = ['pve1', 'pve2']
+    seed([vdc({})])
+    server.use(
+      http.post(`*/api/v1/connections/${CONN_ID}/guests/qemu/:node`, () =>
+        HttpResponse.json({ error: 'No host of this virtual datacenter can take a new guest right now.', code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 })),
+    )
+    renderWithProviders(<CreateVmDialog {...props()} />)
+    await waitFor(() => expect(nextidCalls).toBe(1))
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Confirm' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /create/i })).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: /create/i }))
+
+    expect(await screen.findByText(/No host of this virtual datacenter/)).toBeInTheDocument()
+    await waitFor(() => expect(placementCalls).toBe(2))
+    await waitFor(() => expect(bridgeNodes).toContain('pve2'))
+    expect(screen.getByTestId('create-vm-summary')).toBeInTheDocument()
   })
 
   it('warns when no host of the vDC can take the VM', async () => {

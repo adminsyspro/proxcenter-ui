@@ -1049,6 +1049,28 @@ describe('CreateLxcDialog - vDC tenant placement', () => {
     expect(nodesCalls).toBe(0)
   })
 
+  it('asks the server for another host when the creation is refused for its host', async () => {
+    let placementCalls = 0
+    server.use(
+      http.get(`*/api/v1/connections/${CONN_ID}/vdc-placement`, () => {
+        placementCalls++
+        return HttpResponse.json({ data: { node: placementCalls === 1 ? 'pve1' : 'pve2' } })
+      }),
+      http.post(`*/api/v1/connections/${CONN_ID}/guests/lxc/:node`, () =>
+        HttpResponse.json({ error: 'No host of this virtual datacenter can take a new guest right now.', code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 })),
+    )
+
+    renderWithProviders(<CreateLxcDialog {...makeProps({ allVms: [{ vmid: '101', connId: CONN_ID, node: NODE_NAME } as any] })} />)
+    await waitFor(() => expect(bridgeNodes).toContain('pve1'))
+    fireEvent.click(screen.getByRole('tab', { name: 'Confirm' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /create/i })).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: /create/i }))
+
+    expect(await screen.findByText(/No host of this virtual datacenter/)).toBeInTheDocument()
+    await waitFor(() => expect(placementCalls).toBe(2))
+    await waitFor(() => expect(bridgeNodes).toContain('pve2'))
+  })
+
   it('stays without a node when no host of the vDC can take the container', async () => {
     server.use(http.get(`*/api/v1/connections/${CONN_ID}/vdc-placement`, () =>
       HttpResponse.json({ error: 'No host', code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 })))

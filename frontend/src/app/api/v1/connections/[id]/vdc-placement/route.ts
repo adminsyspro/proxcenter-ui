@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server"
 
 import { getConnectionById } from "@/lib/connections/getConnection"
+import { prisma } from "@/lib/db/prisma"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { resolveCallerInfraScope } from "@/lib/tenant/iaasGuard"
 import { maskingScope } from "@/lib/tenant/infraScope"
-import { pickPlacementNode, placementUnavailableResponse, readPlacementNodes } from "@/lib/vdc/placement"
+import { pickPlacementNode, placementUnavailableResponse, readPlacementNodes, readStorageNodes } from "@/lib/vdc/placement"
 
 export const runtime = "nodejs"
 
@@ -31,7 +32,17 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 
   try {
     const conn = await getConnectionById(id)
-    const node = pickPlacementNode(await readPlacementNodes(conn), scope.nodesByConnection.get(id) ?? new Set<string>())
+    // A node that joined the cluster may not hold the vDC primary storage yet:
+    // only a node where it is available can take the guest.
+    const vdc = await prisma.vdc.findFirst({
+      where: { tenantId: caller.tenantId, connectionId: id, enabled: true },
+      select: { primaryStorage: true },
+    })
+    const [nodes, storageNodes] = await Promise.all([
+      readPlacementNodes(conn),
+      vdc?.primaryStorage ? readStorageNodes(conn, vdc.primaryStorage) : Promise.resolve(undefined),
+    ])
+    const node = pickPlacementNode(nodes, scope.nodesByConnection.get(id) ?? new Set<string>(), storageNodes)
     if (node === null) return placementUnavailableResponse()
 
     return NextResponse.json({ data: { node } })

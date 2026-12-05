@@ -42,6 +42,7 @@ import { usedVmidsOnConnection } from '@/components/hardware/utils'
 import BridgePicker from '@/components/hardware/BridgePicker'
 import { FALLBACK_BRIDGES, bridgeEntryOption, toBridgeEntries, type BridgeEntry } from '@/components/hardware/bridgeChoices'
 import { AllVmItem } from './InventoryTree'
+import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
 
 function CreateLxcDialog({
   open,
@@ -92,6 +93,25 @@ function CreateLxcDialog({
   const [loadingData, setLoadingData] = useState(false)
   // vDC tenant: no host of the vDC could take the container (vdc-placement 503).
   const [placementFailed, setPlacementFailed] = useState(false)
+
+  // vDC tenant: the host is the server's pick (GET vdc-placement), asked when
+  // the dialog loads and again when a creation is refused for its host.
+  const placeContainer = async (connId: string) => {
+    let node = ''
+    if (connId) {
+      try {
+        const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/vdc-placement`)
+        const json = res.ok ? await res.json() : null
+        node = typeof json?.data?.node === 'string' ? json.data.node : ''
+      } catch {
+        node = ''
+      }
+    }
+    setSelectedConnection(connId)
+    setSelectedNodeValue(node)
+    setResolvedNode(node)
+    setPlacementFailed(!node)
+  }
 
   // Formulaire - Général
   const [selectedConnection, setSelectedConnection] = useState('')
@@ -295,21 +315,7 @@ return
 
       if (hideNodePicker) {
         // The hinted cluster, else the first one the tenant reaches.
-        const connId = defaultConnId || connectionsList[0]?.id || ''
-        let node = ''
-        if (connId) {
-          try {
-            const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/vdc-placement`)
-            const json = res.ok ? await res.json() : null
-            node = typeof json?.data?.node === 'string' ? json.data.node : ''
-          } catch {
-            node = ''
-          }
-        }
-        setSelectedConnection(connId)
-        setSelectedNodeValue(node)
-        setResolvedNode(node)
-        setPlacementFailed(!node)
+        await placeContainer(defaultConnId || connectionsList[0]?.id || '')
       } else if (allNodes.length > 0) {
         if (defaultConnId && defaultNode) {
           const match = allNodes.find((n: any) => n.connId === defaultConnId && n.node === defaultNode)
@@ -690,6 +696,10 @@ return
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
+
+        // The host can no longer take the container: ask for another one; the
+        // form stays as typed for the next attempt.
+        if (hideNodePicker && isPlacementUnavailable(err)) void placeContainer(selectedConnection)
 
         throw new Error(err?.error || `HTTP ${res.status}`)
       }

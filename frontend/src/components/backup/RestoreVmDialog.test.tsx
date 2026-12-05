@@ -848,6 +848,30 @@ describe('RestoreVmDialog - vDC context (Task 8)', () => {
     expect(storagesRequests).not.toContain(`${VDC_B_CONN}/${VDC_B_NODE}`)
   })
 
+  it('asks the server for another host when the restore is refused for its host', async () => {
+    document.cookie = 'pc_vdc_context=vdc-b; path=/'
+    let placementCalls = 0
+    server.use(
+      http.get('*/api/v1/connections/:connId/vdc-placement', () => {
+        placementCalls++
+        return HttpResponse.json({ data: { node: placementCalls === 1 ? VDC_B_NODE : 'pve-other-b' } })
+      }),
+      http.get('*/api/v1/connections/:connId/cluster/nextid', () => HttpResponse.json({ data: 4242 })),
+      http.post('*/api/v1/connections/:connId/nodes/:node/restore', () =>
+        HttpResponse.json({ error: 'No host of this virtual datacenter can take a new guest right now.', code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 })),
+    )
+
+    renderWithProviders(<RestoreVmDialog {...makeVdcProps()} />)
+    await waitFor(() => expect(findSubmitButton()).not.toBeDisabled())
+    fireEvent.click(findSubmitButton()!)
+    // Restoring over the source VM asks to confirm the overwrite first.
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm overwrite' }))
+
+    expect(await screen.findByText(/No host of this virtual datacenter/)).toBeInTheDocument()
+    await waitFor(() => expect(placementCalls).toBe(2))
+    await waitFor(() => expect(storagesRequests).toContain(`${VDC_B_CONN}/pve-other-b`))
+  })
+
   it('cannot be submitted when no host of the vDC can take the guest', async () => {
     document.cookie = 'pc_vdc_context=vdc-b; path=/'
     delete placedByConn[VDC_B_CONN]

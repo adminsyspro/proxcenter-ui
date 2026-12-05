@@ -7,7 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { callRoute, readJson } from '@/__tests__/setup/route-test'
 
-const { checkPermissionMock, resolveCallerMock, getConnectionByIdMock, pveFetchMock } = vi.hoisted(() => ({
+const { checkPermissionMock, resolveCallerMock, getConnectionByIdMock, pveFetchMock, vdcFindFirstMock } = vi.hoisted(() => ({
+  vdcFindFirstMock: vi.fn(),
   checkPermissionMock: vi.fn(),
   resolveCallerMock: vi.fn(),
   getConnectionByIdMock: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock('@/lib/tenant/infraScope', () => ({
 }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: (...a: unknown[]) => getConnectionByIdMock(...a) }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (...a: unknown[]) => pveFetchMock(...a) }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: { vdc: { findFirst: (...a: unknown[]) => vdcFindFirstMock(...a) } } }))
 
 const iaas = (nodes: string[]) => ({
   ok: true,
@@ -47,7 +49,11 @@ beforeEach(() => {
   checkPermissionMock.mockReset().mockResolvedValue(null)
   resolveCallerMock.mockReset().mockResolvedValue(iaas(['pve1', 'pve2']))
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: 'conn-1' })
-  pveFetchMock.mockReset().mockResolvedValue(ROWS)
+  vdcFindFirstMock.mockReset().mockResolvedValue({ primaryStorage: 'ceph' })
+  pveFetchMock.mockReset().mockImplementation(async (_c: unknown, path: string) =>
+    path === '/cluster/resources?type=storage'
+      ? ['pve1', 'pve2', 'pve3'].map(node => ({ type: 'storage', storage: 'ceph', node, status: 'available' }))
+      : ROWS)
 })
 
 describe('GET vdc-placement', () => {
@@ -57,6 +63,18 @@ describe('GET vdc-placement', () => {
     expect(status).toBe(200)
     expect(body).toEqual({ data: { node: 'pve2' } })
     expect(pveFetchMock).toHaveBeenCalledWith({ id: 'conn-1' }, '/cluster/resources?type=node')
+  })
+
+  it('skips the least loaded node when it does not hold the vDC primary storage', async () => {
+    pveFetchMock.mockImplementation(async (_c: unknown, path: string) =>
+      path === '/cluster/resources?type=storage'
+        ? [{ type: 'storage', storage: 'ceph', node: 'pve1', status: 'available' }]
+        : ROWS)
+
+    const { body } = await get()
+
+    expect(body).toEqual({ data: { node: 'pve1' } })
+    expect(vdcFindFirstMock.mock.calls[0][0].where).toMatchObject({ tenantId: 'tenant-a', connectionId: 'conn-1', enabled: true })
   })
 
   it('403 for the provider or an MSP tenant, without reading the cluster', async () => {
@@ -76,7 +94,8 @@ describe('GET vdc-placement', () => {
   })
 
   it('503 with its code when no node of the vDC can take a guest', async () => {
-    pveFetchMock.mockResolvedValue(ROWS.map(r => ({ ...r, status: 'offline' })))
+    pveFetchMock.mockImplementation(async (_c: unknown, path: string) =>
+      path === '/cluster/resources?type=storage' ? [] : ROWS.map(r => ({ ...r, status: 'offline' })))
 
     const { status, body } = await get()
 

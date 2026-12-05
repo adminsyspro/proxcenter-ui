@@ -1012,3 +1012,50 @@ describe('CreateLxcDialog - clearable numeric fields', () => {
     expect(cpuUnits.value).toBe('2048')
   })
 })
+
+// ------------------------------------------------------------------ //
+// vDC tenant: the host is the server's pick (lib/vdc/placement)
+// ------------------------------------------------------------------ //
+
+describe('CreateLxcDialog - vDC tenant placement', () => {
+  let nodesCalls: number
+  let bridgeNodes: string[]
+
+  beforeEach(() => {
+    nodesCalls = 0
+    bridgeNodes = []
+    seedAllHandlers()
+    useTenantMock.mockReturnValue({ currentTenant: { id: 't1', name: 'Acme' }, loading: false, isFullClusterView: false })
+    server.use(
+      http.get(`*/api/v1/connections/${CONN_ID}/nodes`, () => {
+        nodesCalls++
+
+        return HttpResponse.json({ data: nodes })
+      }),
+      http.get(`*/api/v1/connections/${CONN_ID}/network-choices`, ({ request }) => {
+        bridgeNodes.push(new URL(request.url).searchParams.get('node') ?? '')
+
+        return HttpResponse.json({ data: networkChoices })
+      }),
+    )
+  })
+
+  it('uses the node the server picks and never loads the node list', async () => {
+    server.use(http.get(`*/api/v1/connections/${CONN_ID}/vdc-placement`, () => HttpResponse.json({ data: { node: 'pve-placed' } })))
+
+    renderWithProviders(<CreateLxcDialog {...makeProps()} />)
+
+    await waitFor(() => expect(bridgeNodes).toContain('pve-placed'))
+    expect(nodesCalls).toBe(0)
+  })
+
+  it('stays without a node when no host of the vDC can take the container', async () => {
+    server.use(http.get(`*/api/v1/connections/${CONN_ID}/vdc-placement`, () =>
+      HttpResponse.json({ error: 'No host', code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 })))
+
+    renderWithProviders(<CreateLxcDialog {...makeProps()} />)
+
+    expect(await screen.findByText(/No node of this vDC is available/)).toBeInTheDocument()
+    expect(bridgeNodes.filter(Boolean)).toEqual([])
+  })
+})

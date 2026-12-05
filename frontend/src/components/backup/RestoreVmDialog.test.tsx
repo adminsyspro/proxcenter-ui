@@ -769,11 +769,20 @@ describe('RestoreVmDialog - vDC context (Task 8)', () => {
 
   let storagesRequests: string[] = []
   let resourcesRequests: string[] = []
+  // The node GET vdc-placement answers, per connection (lib/vdc/placement).
+  let placedByConn: Record<string, string> = {}
 
   function seedVdcTenantHandlers() {
     storagesRequests = []
     resourcesRequests = []
+    placedByConn = { [VDC_A_CONN]: VDC_A_NODE, [VDC_B_CONN]: VDC_B_NODE }
     server.use(
+      http.get('*/api/v1/connections/:connId/vdc-placement', ({ params }) => {
+        const node = placedByConn[String(params.connId)]
+        return node
+          ? HttpResponse.json({ data: { node } })
+          : HttpResponse.json({ error: 'No host', code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 })
+      }),
       http.get('*/api/v1/vdcs', () => HttpResponse.json({ data: [vdcA, vdcB] })),
       http.get('*/api/v1/connections', ({ request }) => {
         const url = new URL(request.url)
@@ -827,6 +836,26 @@ describe('RestoreVmDialog - vDC context (Task 8)', () => {
   afterEach(() => {
     // jsdom's document persists across tests in this file -- always clear.
     document.cookie = 'pc_vdc_context=; max-age=0'
+  })
+
+  it('restores on the node the server picks, not the first node the vDC lists', async () => {
+    document.cookie = 'pc_vdc_context=vdc-b; path=/'
+    placedByConn[VDC_B_CONN] = 'pve-placed-b'
+
+    renderWithProviders(<RestoreVmDialog {...makeVdcProps()} />)
+
+    await waitFor(() => expect(storagesRequests).toContain(`${VDC_B_CONN}/pve-placed-b`))
+    expect(storagesRequests).not.toContain(`${VDC_B_CONN}/${VDC_B_NODE}`)
+  })
+
+  it('cannot be submitted when no host of the vDC can take the guest', async () => {
+    document.cookie = 'pc_vdc_context=vdc-b; path=/'
+    delete placedByConn[VDC_B_CONN]
+
+    renderWithProviders(<RestoreVmDialog {...makeVdcProps()} />)
+
+    expect(await screen.findByText(/No node of this vDC is available/)).toBeInTheDocument()
+    expect(findSubmitButton()).toBeDisabled()
   })
 
   it('defaults to the context vDC and hides the selector when pc_vdc_context is set', async () => {

@@ -170,32 +170,6 @@ export function guestOsSummaryLabel(type: string, version: string, presetId: str
   return preset && preset.type === type && preset.version === version ? `${preset.label} · ${versionLabel}` : versionLabel
 }
 
-// Least-loaded online node. Score = cpuPct + 1.5*memPct, RAM weighted higher
-// because it's the harder constraint at provisioning time. Falls back to the
-// first online node, then to the first node.
-const pickBestNode = (pool: any[]): any => {
-  if (pool.length === 0) return null
-  const online = pool.filter(n => n.status === 'online')
-  const candidates = online.length > 0 ? online : pool
-  const scored = candidates.map(n => ({
-    node: n,
-    score: (n.cpuPct ?? 0) + 1.5 * (n.memPct ?? 0),
-  }))
-  scored.sort((a, b) => a.score - b.score)
-  return scored[0].node
-}
-
-/** Nodes of `vdc` among the loaded nodes: its connection, and its node list
- *  when the vDC pins one. */
-export function vdcNodePool(vdc: any, nodes: any[]): any[] {
-  const connId = vdc.connectionId ?? vdc.connection_id
-  const pinned = new Set<string>(Array.isArray(vdc.nodes) ? vdc.nodes : [])
-  return nodes.filter(n => n.connId === connId && (pinned.size === 0 || pinned.has(n.node)))
-}
-
-/** Storage rows for a vDC tenant on one node: the node route scopes them to
- *  the vDC (the cluster route drops the shared primary storage), and its iso
- *  listing adds the ISO libraries, kept out of the disk pickers. */
 export async function loadTenantNodeStorages(connId: string, node: string): Promise<any[]> {
   const base = `/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/storages`
   const read = async (url: string): Promise<any[]> => {
@@ -789,11 +763,13 @@ return
 
       setConnections(connectionsList)
 
-      // 2. Charger les nodes de toutes les connexions en parallèle
+      // 2. Charger les nodes de toutes les connexions en parallèle. A vDC
+      // tenant neither sees nor chooses the hosts: the server places its VM
+      // (GET vdc-placement), so it never loads the node list.
       const allNodes: any[] = []
 
       await Promise.all(
-        connectionsList.map(async (conn: any) => {
+        (hideNodePicker ? [] : connectionsList).map(async (conn: any) => {
           try {
             const nodesRes = await fetch(`/api/v1/connections/${encodeURIComponent(conn.id)}/nodes`)
             const nodesJson = await nodesRes.json()
@@ -819,10 +795,10 @@ return
 
       setNodes(allNodes)
 
-      // 3. Sélectionner le node par défaut. For tenants we always go through
-      // pickBestNode (auto-placement, picker is hidden). The provider keeps
-      // the legacy precedence (defaultNode/defaultConnId/first).
-      if (allNodes.length > 0) {
+      // 3. Sélectionner le node par défaut. A tenant's node comes from the
+      // server (placeInVdc, picker hidden). The provider keeps the legacy
+      // precedence (defaultNode/defaultConnId/first).
+      if (hideNodePicker || allNodes.length > 0) {
         if (hideNodePicker) {
           // Tenant: the VM goes in one of its vDCs open to blank VMs (#1171),
           // the context vDC or the hinted cluster's first, on its least-loaded
@@ -832,7 +808,7 @@ return
           const eligible = blankVmVdcs(Array.isArray(vdcsJson?.data) ? vdcsJson.data : [], readVdcContextCookie())
           setBlankVdcs(eligible)
           const target = (defaultConnId && eligible.find(v => (v.connectionId ?? v.connection_id) === defaultConnId)) || eligible[0]
-          if (target) placeInVdc(target, allNodes)
+          if (target) await placeInVdc(target)
         } else if (defaultConnId && defaultNode) {
           const match = allNodes.find((n: any) => n.connId === defaultConnId && n.node === defaultNode)
           const target = match || allNodes[0]
@@ -867,20 +843,24 @@ return
     }
   }
 
-  // vDC tenant (#1171): the VM goes in the picked vDC, on its least-loaded node.
-  const placeInVdc = (vdc: any, pool: any[]) => {
+  // vDC tenant (#1171): the VM goes in the picked vDC, on the host the server
+  // picks for it (lib/vdc/placement). No host available leaves the wizard
+  // without a node, which the warning below explains.
+  const placeInVdc = async (vdc: any) => {
+    const connId = vdc.connectionId ?? vdc.connection_id ?? ''
     setTenantVdcId(vdc.id)
-    const target = pickBestNode(vdcNodePool(vdc, pool))
-    if (!target) {
-      setSelectedNodeValue('')
-      setResolvedNode('')
-      setSelectedConnection(vdc.connectionId ?? vdc.connection_id ?? '')
-      return
+    setSelectedConnection(connId)
+    let node = ''
+    try {
+      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/vdc-placement`)
+      const json = res.ok ? await res.json() : null
+      node = typeof json?.data?.node === 'string' ? json.data.node : ''
+    } catch {
+      node = ''
     }
-    setSelectedNodeValue(target.node)
-    setResolvedNode(target.node)
-    setSelectedConnection(target.connId)
-    void loadNextVmid(target.connId)
+    setSelectedNodeValue(node)
+    setResolvedNode(node)
+    if (node) void loadNextVmid(connId)
   }
 
   const handleTenantVdcChange = (vdcId: string) => {
@@ -891,7 +871,7 @@ return
     setNics([createDefaultNic()])
     setIsoStorage('')
     setIsoImage('')
-    placeInVdc(vdc, nodes)
+    void placeInVdc(vdc)
   }
 
   // Grouper les nodes par cluster avec stats agrégées

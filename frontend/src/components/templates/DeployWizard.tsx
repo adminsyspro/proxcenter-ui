@@ -61,6 +61,7 @@ import { useTenant } from '@/contexts/TenantContext'
 import { useNicIdentityPermissions } from '@/hooks/useNicIdentityPermissions'
 import VdcQuotaBanner from '@/components/inventory/VdcQuotaBanner'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 
 interface DeployWizardProps {
   open: boolean
@@ -130,6 +131,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
   const { currentTenant, loading: tenantLoading, isFullClusterView } = useTenant()
   const { canEditVlan } = useNicIdentityPermissions()
   const hideInfra = !tenantLoading && !!currentTenant && currentTenant.id !== 'default'
+  const isVdcTenant = useIsVdcTenant()
   // Full cluster view = provider OR MSP tenant (mirrors CreateVmDialog). In
   // that mode the bridge picker exposes the whole PVE bridge list and the
   // VLAN Tag field is live; the SDN-VNet-only lock below is for vDC tenants.
@@ -604,10 +606,24 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
     }
   }, [targetVdc, connectionId])
 
-  // Fetch nodes when connection changes
+  // Fetch nodes when connection changes. A vDC tenant neither sees nor
+  // chooses the hosts: the server places its VM (GET vdc-placement), so it
+  // never loads the node list.
   useEffect(() => {
     if (!open || !connectionId) { setNodes([]); setNode(''); return }
     let cancelled = false
+    if (isVdcTenant && !targetNodesKey) {
+      fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/vdc-placement`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(res => {
+          if (cancelled) return
+          const placed = typeof res?.data?.node === 'string' ? res.data.node : ''
+          setNodes(placed ? [{ node: placed, status: 'online' } as NodeInfo] : [])
+          setNode(placed)
+        })
+        .catch(() => { if (!cancelled) { setNodes([]); setNode('') } })
+      return () => { cancelled = true }
+    }
     fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/nodes`)
       .then(r => r.json())
       .then(res => {
@@ -639,7 +655,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       })
       .catch(() => { if (!cancelled) { setNodes([]); setNode('') } })
     return () => { cancelled = true }
-  }, [open, connectionId, hideInfra, currentTenant?.id, targetNodesKey])
+  }, [open, connectionId, hideInfra, isVdcTenant, currentTenant?.id, targetNodesKey])
 
   // Snippets on the node, for the custom cloud-init file (roadmap#289): the
   // storages holding snippets, then their files. Read when the node changes,

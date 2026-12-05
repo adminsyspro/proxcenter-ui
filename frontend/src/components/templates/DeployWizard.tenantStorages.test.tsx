@@ -31,12 +31,18 @@ const diskStorages = [
   { storage: 'disabled', type: 'nfs', content: 'images', active: 1, enabled: false },
 ]
 let posted: any = null
+let nodesCalls = 0
+let placedNode = 'pve1'
 function seed(options: { vdcs?: any[]; disks?: (connection: string) => Response | Promise<Response> } = {}) {
   const vdcs = options.vdcs ?? [vdcA]
   server.use(
     http.get('*/api/v1/connections', () => HttpResponse.json({ data: vdcs.map(v => ({ id: v.connectionId, name: v.name })) })),
     http.get('*/api/v1/vdcs', () => HttpResponse.json({ data: vdcs })),
-    http.get('*/api/v1/connections/:id/nodes', () => HttpResponse.json({ data: [{ node: 'pve1', status: 'online', cpu: 0.1, maxcpu: 4, mem: 1, maxmem: 10 }] })),
+    http.get('*/api/v1/connections/:id/nodes', () => {
+      nodesCalls++
+      return HttpResponse.json({ data: [{ node: 'pve1', status: 'online', cpu: 0.1, maxcpu: 4, mem: 1, maxmem: 10 }] })
+    }),
+    http.get('*/api/v1/connections/:id/vdc-placement', () => HttpResponse.json({ data: { node: placedNode } })),
     http.get('*/api/v1/connections/:id/cluster/nextid', () => HttpResponse.json({ data: 101 })),
     http.get('*/api/v1/connections/:id/network-choices', () => HttpResponse.json({ data: [{ name: 'tenant-net', kind: 'vnet', displayName: 'Tenant network' }] })),
     http.get('*/api/v1/connections/:id/nodes/:node/storages', ({ request, params }) => {
@@ -58,7 +64,7 @@ async function chooseStorage(name: RegExp) {
   await userEvent.click(screen.getByRole('combobox', { name: 'Storage' }))
   await userEvent.click(await screen.findByRole('option', { name }))
 }
-beforeEach(() => { posted = null; document.cookie = 'pc_vdc_context=; Max-Age=0; path=/' })
+beforeEach(() => { posted = null; nodesCalls = 0; placedNode = 'pve1'; document.cookie = 'pc_vdc_context=; Max-Age=0; path=/' })
 afterEach(cleanup)
 
 describe('DeployWizard tenant target storage', () => {
@@ -92,6 +98,23 @@ describe('DeployWizard tenant target storage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Deploy Now' }))
     await waitFor(() => expect(posted?.storage).toBe('archive'))
     expect(posted.connectionId).toBe('conn-a')
+  })
+
+  it('deploys on the node the server picks, without loading the node list', async () => {
+    placedNode = 'pve-placed'
+    seed()
+    renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
+    await target()
+    await chooseStorage(/archive/)
+    await userEvent.type(screen.getByLabelText('VM Name'), 'placed-vm')
+    for (let step = 0; step < 3; step++) {
+      const next = screen.getByRole('button', { name: 'Next' })
+      await waitFor(() => expect(next).toBeEnabled())
+      await userEvent.click(next)
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Deploy Now' }))
+    await waitFor(() => expect(posted?.node).toBe('pve-placed'))
+    expect(nodesCalls).toBe(0)
   })
 
   it('rejects a late storage response from the previously selected vDC and uses the new vDC quota', async () => {

@@ -31,6 +31,8 @@
     #status-dot.connecting { background: #f59e0b; }
     #status-dot.error { background: #ef4444; }
     #vm-info { color: #fff; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    /* In a window of the dashboard: the window's title bar shows the label (src/lib/console/embed.ts). */
+    .console-embedded #vm-info { display: none; }
     /* Le texte de statut cède avant le nom: la pastille dit déjà l'état. */
     #status-text { color: #999; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 100; }
     #toolbar .vm-actions { display: flex; gap: 4px; margin: 0 8px; flex-shrink: 0; }
@@ -191,6 +193,8 @@ node bundle-novnc.js
     const type = params.get('type');
     const node = params.get('node');
     const vmid = params.get('vmid');
+    // Framed by the dashboard (task bar consoles): talk to it, see src/lib/console/embed.ts.
+    const embed = ConsoleUI.createEmbedBridge(window);
     
     let rfb = null;
     let vmStatus = 'unknown';  // running, stopped, paused
@@ -220,6 +224,8 @@ node bundle-novnc.js
     // Toute interaction avec la barre d'outils vole le clavier à l'invité, il
     // faut le lui rendre à chaque fois.
     function focusCanvas() {
+      // A minimized window must not take the keyboard: keys would reach a guest nobody sees.
+      if (!embed.isVisible()) return;
       const canvas = screen.querySelector('canvas');
 
       if (!canvas) return;
@@ -376,6 +382,7 @@ node bundle-novnc.js
         if (res.ok) {
           const json = await res.json();
           vmStatus = ConsoleUI.parseVmStatus(json?.data?.status);
+          embed.post({ type: 'status', name: json?.data?.name || undefined, status: vmStatus });
 
           const name = json?.data?.name;
 
@@ -402,6 +409,7 @@ node bundle-novnc.js
     
     function scheduleReconnect() {
       if (userDisconnected || reconnectTimer) return;
+      embed.post({ type: 'failed' });
       setInputControlsEnabled(false);
       if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
         setStatus('error', 'Connection lost');
@@ -510,6 +518,7 @@ node bundle-novnc.js
         rfb.addEventListener('connect', () => {
           if (attempt !== connectionAttempt || userDisconnected) return;
           console.log('VNC connected');
+          embed.post({ type: 'connected' });
           loading.style.display = 'none';
           setStatus('connected', 'Connected');
           reconnectAttempts = 0;
@@ -560,6 +569,7 @@ node bundle-novnc.js
         });
         
         rfb.addEventListener('securityfailure', (e) => {
+          embed.post({ type: 'failed' });
           showError(`Security: ${e.detail.reason}`);
         });
         
@@ -579,7 +589,7 @@ node bundle-novnc.js
         rfb.sendCtrlAltDel();
         setTimeout(() => {
           const canvas = screen.querySelector('canvas');
-          if (canvas) canvas.focus();
+          if (canvas && embed.isVisible()) canvas.focus();
         }, 50);
       }
     });
@@ -648,15 +658,19 @@ node bundle-novnc.js
       loading.style.display = 'block';
       loadingText.textContent = 'Disconnected';
       loadingSubtext.textContent = 'Click Reconnect to resume';
-      window.close();
+      if (embed.embedded) embed.post({ type: 'close' });
+      else window.close();
     });
     screen.addEventListener('click', () => {
       const canvas = screen.querySelector('canvas');
-      if (canvas) canvas.focus();
+      if (canvas && embed.isVisible()) canvas.focus();
     });
     
     function init() {
       loadingText.textContent = 'Loading noVNC...';
+      // Shown again (restored from the task bar): the guest gets the keyboard back.
+      embed.onVisibilityChange(function(visible) { if (visible) focusCanvas(); });
+      embed.post({ type: 'ready' });
       
       // Charger le status de la VM
       fetchVmStatus();

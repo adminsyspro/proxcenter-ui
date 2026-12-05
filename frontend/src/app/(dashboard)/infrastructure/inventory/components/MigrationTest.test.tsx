@@ -8,6 +8,8 @@ import { act, cleanup, within } from '@testing-library/react'
 import { fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/setup/renderWithProviders'
 import { HttpResponse, http, server } from '@/__tests__/setup/msw-server'
 
+import { ConsoleWindowsProvider } from '@/components/console-windows/ConsoleWindowsProvider'
+
 import MigrationTestBanner, { formatTestClock, formatTestDuration } from './MigrationTestBanner'
 import MigrationTestButton from './MigrationTestButton'
 
@@ -141,11 +143,13 @@ describe('MigrationTestBanner', () => {
     expect(screen.queryByTestId('migration-test-screen')).not.toBeInTheDocument()
   })
 
-  it('opens the console of the test VM', () => {
+  it('opens the console of the test VM in a window of the page', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
-    renderWithProviders(<MigrationTestBanner job={running} />)
+    renderWithProviders(<ConsoleWindowsProvider><MigrationTestBanner job={running} /></ConsoleWindowsProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'Console' }))
-    expect(open).toHaveBeenCalledWith('/novnc/console.html?connId=tc&type=qemu&node=pve1&vmid=9001', 'console-9001', expect.any(String))
+    const frame = screen.getByTestId('console-window-tc:qemu:9001').querySelector('iframe')
+    expect(frame).toHaveAttribute('src', '/novnc/console.html?connId=tc&type=qemu&node=pve1&vmid=9001&embedded=1')
+    expect(open).not.toHaveBeenCalled()
   })
 
   it('asks the engine to stop the test', async () => {

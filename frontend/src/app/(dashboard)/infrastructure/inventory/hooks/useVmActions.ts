@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
+import { guestType } from '@/lib/console/windows'
 
 import type { NodeRow, BulkAction } from '@/components/NodesTable'
 import type { VmRow } from '@/components/VmsTable'
@@ -117,6 +119,7 @@ export function useVmActions({
   setConfirmActionLoading,
   setActionBusy,
 }: UseVmActionsParams) {
+  const openConsole = useOpenConsole()
 
   // Keep a ref to latest data/setData so closures always see current values
   const dataRef = useRef(data)
@@ -727,9 +730,7 @@ export function useVmActions({
     }
 
     if (action === 'console') {
-      const url = `/console/${encodeURIComponent(vm.type)}/${encodeURIComponent(vm.node)}/${encodeURIComponent(vm.vmid)}?connId=${encodeURIComponent(vm.connId)}`
-
-      window.open(url, '_blank')
+      openConsole({ connId: vm.connId, type: guestType(vm.type), node: vm.node, vmid: String(vm.vmid), name: vm.name || undefined })
 
       return
     }
@@ -835,7 +836,7 @@ export function useVmActions({
       const errorMsg = e?.message || e
       toast.error(`${t('common.error')} (${apiAction}) ${vm.name}: ${errorMsg}`)
     }
-  }, [onSelect, t, toast, trackTask, setConfirmAction, setConfirmActionLoading])
+  }, [onSelect, t, toast, trackTask, setConfirmAction, setConfirmActionLoading, openConsole])
 
   // ── Convenience wrappers ────────────────────────────────────────────
 

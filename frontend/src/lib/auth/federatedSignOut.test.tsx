@@ -94,4 +94,13 @@ describe('federatedSignOut', () => {
     await federatedSignOut()
     expect(signOutMock).toHaveBeenCalledWith({ callbackUrl: '/login' })
   })
+
+  it('forgets the console windows of this tab before signing out', async () => {
+    stubLocation()
+    vi.stubGlobal('fetch', respond({ url: null }))
+    window.sessionStorage.setItem('proxcenter.consoleWindows.v1', '{"v":1}')
+
+    await federatedSignOut()
+    expect(window.sessionStorage.getItem('proxcenter.consoleWindows.v1')).toBeNull()
+  })
 })

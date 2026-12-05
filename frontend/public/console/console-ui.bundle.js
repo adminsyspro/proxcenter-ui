@@ -32,6 +32,7 @@ var ConsoleUI = (() => {
     VM_ACTIONS: () => VM_ACTIONS,
     computeFitScale: () => computeFitScale,
     computeGuestResolution: () => computeGuestResolution,
+    createEmbedBridge: () => createEmbedBridge,
     debounce: () => debounce,
     findKeyCombo: () => findKeyCombo,
     fullscreenElement: () => fullscreenElement,
@@ -586,6 +587,37 @@ var ConsoleUI = (() => {
         doc.removeEventListener("keydown", onKey);
         button.remove();
         panel.remove();
+      }
+    };
+  }
+
+  // src/lib/console/embed.ts
+  var CONSOLE_SOURCE = "proxcenter-console";
+  var HOST_SOURCE = "proxcenter-console-host";
+  function createEmbedBridge(win = window) {
+    const framed = win.parent !== win;
+    const embedded = framed && new URLSearchParams(win.location.search).get("embedded") === "1";
+    const origin = win.location.origin;
+    const listeners = [];
+    let visible = true;
+    if (embedded) {
+      win.document.documentElement.classList.add("console-embedded");
+      win.addEventListener("message", (e) => {
+        if (e.source !== win.parent || e.origin !== origin) return;
+        const data = e.data;
+        if (data?.source !== HOST_SOURCE || data.type !== "visibility" || typeof data.visible !== "boolean") return;
+        visible = data.visible;
+        listeners.forEach((l) => l(visible));
+      });
+    }
+    return {
+      embedded,
+      post(m) {
+        if (embedded) win.parent.postMessage({ source: CONSOLE_SOURCE, ...m }, origin);
+      },
+      isVisible: () => visible,
+      onVisibilityChange(cb) {
+        listeners.push(cb);
       }
     };
   }

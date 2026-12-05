@@ -8202,6 +8202,18 @@
     "serialConsole": "串行控制台",
     "noGraphicalPreview": "无图形预览"
   },
+  "consoleWindows": {
+    "bar": "已打开的控制台",
+    "overview": "显示所有控制台",
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "还原",
+    "openInTab": "在新窗口中打开",
+    "close": "关闭",
+    "reconnect": "已断开，点击重新连接",
+    "closeAll": "关闭所有控制台",
+    "demoScreen": "模拟控制台（演示模式）"
+  },
   "errors": {
     "serverError": "服务器错误",
     "loadingError": "加载错误",

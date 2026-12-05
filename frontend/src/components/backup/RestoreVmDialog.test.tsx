@@ -848,6 +848,26 @@ describe('RestoreVmDialog - vDC context (Task 8)', () => {
     expect(storagesRequests).not.toContain(`${VDC_B_CONN}/${VDC_B_NODE}`)
   })
 
+  it('overwrites the VM on the node it lives on, not on the node placed for a new guest', async () => {
+    document.cookie = 'pc_vdc_context=vdc-b; path=/'
+    let restoredOn = ''
+    server.use(
+      http.get('*/api/v1/connections/:connId/resources', () =>
+        HttpResponse.json({ data: [{ vmid: SOURCE_VMID, node: 'pve-home', type: 'qemu' }] })),
+      http.post('*/api/v1/connections/:connId/nodes/:node/restore', ({ params }) => {
+        restoredOn = String(params.node)
+        return HttpResponse.json({ data: 'UPID:x' })
+      }),
+    )
+
+    renderWithProviders(<RestoreVmDialog {...makeVdcProps()} />)
+    await waitFor(() => expect(findSubmitButton()).not.toBeDisabled())
+    fireEvent.click(findSubmitButton()!)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm overwrite' }))
+
+    await waitFor(() => expect(restoredOn).toBe('pve-home'))
+  })
+
   it('asks the server for another host when the restore is refused for its host', async () => {
     document.cookie = 'pc_vdc_context=vdc-b; path=/'
     let placementCalls = 0

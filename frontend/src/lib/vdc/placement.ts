@@ -82,16 +82,66 @@ export async function readPlacementNodes(conn: unknown): Promise<PlacementNode[]
     }))
 }
 
-/** The nodes where `storage` is available, from one /cluster/resources read. */
-export async function readStorageNodes(conn: unknown, storage: string): Promise<Set<string>> {
+/** Where each storage of the cluster is available, and its type: one /cluster/resources read. */
+export async function readStorageMap(conn: unknown): Promise<Map<string, { type: string; nodes: Set<string> }>> {
   const rows = await pveFetch<any[]>(conn as any, '/cluster/resources?type=storage')
   if (!Array.isArray(rows)) throw new Error('unexpected /cluster/resources answer')
 
-  return new Set(
-    rows
-      .filter(r => r?.storage === storage && r?.status === 'available' && typeof r?.node === 'string')
-      .map(r => r.node as string),
-  )
+  const map = new Map<string, { type: string; nodes: Set<string> }>()
+  for (const r of rows) {
+    if (typeof r?.storage !== 'string' || typeof r?.node !== 'string') continue
+    const entry = map.get(r.storage) ?? { type: String(r.plugintype ?? ''), nodes: new Set<string>() }
+    if (r.status === 'available') entry.nodes.add(r.node)
+    map.set(r.storage, entry)
+  }
+
+  return map
+}
+
+/**
+ * The nodes whose address is a peer of the vDC VXLAN zone. The peers of a
+ * zone are written when it is created: a node that joined the cluster since
+ * is not one of them, and a guest placed on it would be cut from the tenant
+ * network. Undefined when it does not apply or cannot be told (no zone, a
+ * zone of another type, an unreadable cluster); empty when no node address
+ * matches (peers on a dedicated transport network).
+ */
+export async function readZonePeerNodes(conn: unknown, zoneName: string | null | undefined): Promise<Set<string> | undefined> {
+  if (!zoneName) return undefined
+  try {
+    const zone = await pveFetch<any>(conn as any, `/cluster/sdn/zones/${encodeURIComponent(zoneName)}`)
+    if (zone?.type !== 'vxlan') return undefined
+    const peers = new Set(String(zone.peers ?? '').split(',').map(p => p.trim()).filter(Boolean))
+    const status = await pveFetch<any[]>(conn as any, '/cluster/status')
+
+    return new Set(
+      (Array.isArray(status) ? status : [])
+        .filter(e => e?.type === 'node' && typeof e?.name === 'string' && peers.has(String(e?.ip ?? '')))
+        .map(e => e.name as string),
+    )
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * `base` narrowed by what else the vDC needs on its host (its backup
+ * storage, its network zone). These are preferences: a constraint that could
+ * not be determined (undefined or empty), or that would leave no node, is
+ * ignored rather than block every creation of the tenant.
+ */
+export function narrowNodes(
+  base: ReadonlySet<string> | undefined,
+  preferred: ReadonlyArray<ReadonlySet<string> | undefined>,
+): Set<string> | undefined {
+  let current: Set<string> | undefined = base ? new Set(base) : undefined
+  for (const set of preferred) {
+    if (!set || set.size === 0) continue
+    const kept: Set<string> = current ? new Set([...current].filter(n => set.has(n))) : new Set(set)
+    if (kept.size > 0) current = kept
+  }
+
+  return current
 }
 
 /** 503 VDC_PLACEMENT_UNAVAILABLE, the answer when no host can take the guest. */

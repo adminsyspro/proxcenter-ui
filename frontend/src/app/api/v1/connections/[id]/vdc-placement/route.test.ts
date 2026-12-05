@@ -30,14 +30,30 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: { vdc: { findFirst: (...a: unknown[]
 const iaas = (nodes: string[]) => ({
   ok: true,
   tenantId: 'tenant-a',
-  infra: { kind: 'iaas', vdcScope: { connectionIds: new Set(['conn-1']), nodesByConnection: new Map([['conn-1', new Set(nodes)]]) } },
+  infra: {
+    kind: 'iaas',
+    vdcScope: {
+      connectionIds: new Set(['conn-1']),
+      nodesByConnection: new Map([['conn-1', new Set(nodes)]]),
+      storagesByConnection: new Map([['conn-1', new Set(['ceph', 'pbs-t'])]]),
+    },
+  },
 })
+
+// What the cluster answers, per path: node load, storages, the vDC zone, node addresses.
+let storageRows: unknown[]
+let zone: unknown
+const STATUS = ['pve1', 'pve2', 'pve3'].map((name, i) => ({ type: 'node', name, ip: `10.0.0.${i + 1}` }))
+const everywhere = (storage: string, plugintype: string) =>
+  ['pve1', 'pve2', 'pve3'].map(node => ({ type: 'storage', storage, node, status: 'available', plugintype }))
 
 const ROWS = [
   { node: 'pve1', status: 'online', cpu: 0.6, maxcpu: 8, mem: 60, maxmem: 100 },
   { node: 'pve2', status: 'online', cpu: 0.1, maxcpu: 8, mem: 10, maxmem: 100 },
   { node: 'pve3', status: 'online', cpu: 0, maxcpu: 8, mem: 0, maxmem: 100 },
 ]
+
+let nodeRows: unknown[]
 
 async function get(id = 'conn-1') {
   const { GET } = await import('./route')
@@ -49,11 +65,16 @@ beforeEach(() => {
   checkPermissionMock.mockReset().mockResolvedValue(null)
   resolveCallerMock.mockReset().mockResolvedValue(iaas(['pve1', 'pve2']))
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: 'conn-1' })
-  vdcFindFirstMock.mockReset().mockResolvedValue({ primaryStorage: 'ceph' })
-  pveFetchMock.mockReset().mockImplementation(async (_c: unknown, path: string) =>
-    path === '/cluster/resources?type=storage'
-      ? ['pve1', 'pve2', 'pve3'].map(node => ({ type: 'storage', storage: 'ceph', node, status: 'available' }))
-      : ROWS)
+  vdcFindFirstMock.mockReset().mockResolvedValue({ primaryStorage: 'ceph', sdnZoneName: 'zvdc' })
+  storageRows = [...everywhere('ceph', 'rbd'), ...everywhere('pbs-t', 'pbs')]
+  zone = { type: 'vxlan', peers: '10.0.0.1,10.0.0.2,10.0.0.3' }
+  nodeRows = ROWS
+  pveFetchMock.mockReset().mockImplementation(async (_c: unknown, path: string) => {
+    if (path === '/cluster/resources?type=storage') return storageRows
+    if (path.startsWith('/cluster/sdn/zones/')) return zone
+    if (path === '/cluster/status') return STATUS
+    return nodeRows
+  })
 })
 
 describe('GET vdc-placement', () => {
@@ -66,15 +87,32 @@ describe('GET vdc-placement', () => {
   })
 
   it('skips the least loaded node when it does not hold the vDC primary storage', async () => {
-    pveFetchMock.mockImplementation(async (_c: unknown, path: string) =>
-      path === '/cluster/resources?type=storage'
-        ? [{ type: 'storage', storage: 'ceph', node: 'pve1', status: 'available' }]
-        : ROWS)
+    storageRows = [{ type: 'storage', storage: 'ceph', node: 'pve1', status: 'available', plugintype: 'rbd' }]
 
     const { body } = await get()
 
     expect(body).toEqual({ data: { node: 'pve1' } })
     expect(vdcFindFirstMock.mock.calls[0][0].where).toMatchObject({ tenantId: 'tenant-a', connectionId: 'conn-1', enabled: true })
+  })
+
+  it('skips a node that joined the cluster after the vDC zone was written (not a VXLAN peer)', async () => {
+    // pve2 is the least loaded of the vDC nodes, but only pve1 is a peer.
+    zone = { type: 'vxlan', peers: '10.0.0.1' }
+
+    expect((await get()).body).toEqual({ data: { node: 'pve1' } })
+  })
+
+  it('skips a node that does not hold the backup storage of the vDC', async () => {
+    storageRows = [...everywhere('ceph', 'rbd'), { type: 'storage', storage: 'pbs-t', node: 'pve1', status: 'available', plugintype: 'pbs' }]
+
+    expect((await get()).body).toEqual({ data: { node: 'pve1' } })
+  })
+
+  it('still places when the backup server is down everywhere, or the peers are on a transport network', async () => {
+    storageRows = [...everywhere('ceph', 'rbd'), ...everywhere('pbs-t', 'pbs').map(r => ({ ...r, status: 'unknown' }))]
+    zone = { type: 'vxlan', peers: '172.16.0.1,172.16.0.2' }
+
+    expect((await get()).body).toEqual({ data: { node: 'pve2' } })
   })
 
   it('403 for the provider or an MSP tenant, without reading the cluster', async () => {
@@ -94,8 +132,7 @@ describe('GET vdc-placement', () => {
   })
 
   it('503 with its code when no node of the vDC can take a guest', async () => {
-    pveFetchMock.mockImplementation(async (_c: unknown, path: string) =>
-      path === '/cluster/resources?type=storage' ? [] : ROWS.map(r => ({ ...r, status: 'offline' })))
+    nodeRows = ROWS.map(r => ({ ...r, status: 'offline' }))
 
     const { status, body } = await get()
 
@@ -107,7 +144,7 @@ describe('GET vdc-placement', () => {
   })
 
   it('503 with the same code when the cluster cannot be read', async () => {
-    pveFetchMock.mockRejectedValue(new Error('timeout 10.42.0.101'))
+    pveFetchMock.mockReset().mockRejectedValue(new Error('timeout 10.42.0.101'))
 
     const { status, body } = await get()
 

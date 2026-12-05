@@ -118,6 +118,8 @@ export default function RestoreVmDialog({
   const [storage, setStorage] = useState('')
   const [storages, setStorages] = useState<StorageOption[]>([])
   const [usedVmIds, setUsedVmIds] = useState<Set<number>>(new Set())
+  // Where each guest of the connection lives: an overwrite goes to that node.
+  const [guestNodes, setGuestNodes] = useState<Map<number, string>>(new Map())
   const [unique, setUnique] = useState(false)
   const [start, setStart] = useState(false)
   const [live, setLive] = useState(false)
@@ -308,6 +310,11 @@ export default function RestoreVmDialog({
               .filter((n: number) => Number.isFinite(n)),
           )
           setUsedVmIds(ids)
+          setGuestNodes(new Map(
+            (Array.isArray(j?.data) ? j.data : [])
+              .filter((x: any) => Number.isFinite(Number(x?.vmid)) && typeof x?.node === 'string')
+              .map((x: any) => [Number(x.vmid), x.node as string]),
+          ))
         }
       } catch { /* ignore */ }
     })()
@@ -449,8 +456,21 @@ export default function RestoreVmDialog({
       if (wantName && name) body.name = name
       if (!restoreTags) body.restoreTags = false
 
+      // A vDC tenant's node is the one placed for a NEW guest. Overwriting an
+      // existing VM has to happen on the node it lives on, or PVE refuses.
+      let overwriteNode: string | undefined
+      if (isVdcTenant && overwriting && !callerLocksNode) {
+        overwriteNode = guestNodes.get(overwriteVmid)
+        // The guest list may not have landed yet when the submit comes early.
+        if (!overwriteNode) {
+          const rr = await fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/resources`, { cache: 'no-store' }).catch(() => null)
+          const rj = rr?.ok ? await rr.json().catch(() => null) : null
+          const found = (Array.isArray(rj?.data) ? rj.data : []).find((x: any) => Number(x?.vmid) === overwriteVmid)
+          if (typeof found?.node === 'string') overwriteNode = found.node
+        }
+      }
       const r = await fetch(
-        `/api/v1/connections/${encodeURIComponent(connectionId)}/nodes/${encodeURIComponent(node)}/restore`,
+        `/api/v1/connections/${encodeURIComponent(connectionId)}/nodes/${encodeURIComponent(overwriteNode ?? node)}/restore`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

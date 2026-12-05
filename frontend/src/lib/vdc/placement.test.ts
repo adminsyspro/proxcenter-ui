@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 const { pveFetchMock } = vi.hoisted(() => ({ pveFetchMock: vi.fn() }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (...a: unknown[]) => pveFetchMock(...a) }))
 
-import { isPlacementNodeUsable, pickPlacementNode, readPlacementNodes, readStorageNodes, vdcPlacementRefusal, type PlacementNode } from './placement'
+import { isPlacementNodeUsable, narrowNodes, pickPlacementNode, readPlacementNodes, readStorageMap, readZonePeerNodes, vdcPlacementRefusal, type PlacementNode } from './placement'
 
 const n = (node: string, cpu: number, memPct: number, extra: Partial<PlacementNode> = {}): PlacementNode =>
   ({ node, status: 'online', cpu, maxcpu: 8, mem: memPct, maxmem: 100, ...extra })
@@ -112,14 +112,77 @@ describe('placement on a node that holds the vDC storage', () => {
     expect(pickPlacementNode([n('new', 0, 0)], ALL, new Set())).toBeNull()
   })
 
-  it('reads the nodes where a storage is available, in one call', async () => {
+  it('reads where each storage is available, and its type, in one call', async () => {
     pveFetchMock.mockReset().mockResolvedValue([
-      { type: 'storage', storage: 'ceph', node: 'pve1', status: 'available' },
-      { type: 'storage', storage: 'ceph', node: 'pve2', status: 'unknown' },
-      { type: 'storage', storage: 'local', node: 'pve3', status: 'available' },
+      { type: 'storage', storage: 'ceph', node: 'pve1', status: 'available', plugintype: 'rbd' },
+      { type: 'storage', storage: 'ceph', node: 'pve2', status: 'unknown', plugintype: 'rbd' },
+      { type: 'storage', storage: 'pbs-t', node: 'pve3', status: 'available', plugintype: 'pbs' },
     ])
 
-    expect(await readStorageNodes({ id: 'c' }, 'ceph')).toEqual(new Set(['pve1']))
+    const map = await readStorageMap({ id: 'c' })
+
+    expect(map.get('ceph')).toEqual({ type: 'rbd', nodes: new Set(['pve1']) })
+    expect(map.get('pbs-t')).toEqual({ type: 'pbs', nodes: new Set(['pve3']) })
     expect(pveFetchMock).toHaveBeenCalledWith({ id: 'c' }, '/cluster/resources?type=storage')
+  })
+})
+
+describe('narrowNodes: what a vDC needs on its host beyond the primary storage', () => {
+  const base = new Set(['old1', 'old2', 'new'])
+
+  it('keeps the nodes every constraint names', () => {
+    expect(narrowNodes(base, [new Set(['old1', 'old2']), new Set(['old2', 'new'])])).toEqual(new Set(['old2']))
+  })
+
+  it('ignores a constraint that could not be determined (undefined or empty)', () => {
+    expect(narrowNodes(base, [undefined, new Set()])).toEqual(base)
+  })
+
+  it('ignores a constraint that would leave no node, rather than block every creation', () => {
+    expect(narrowNodes(base, [new Set(['elsewhere']), new Set(['old1'])])).toEqual(new Set(['old1']))
+  })
+
+  it('starts from the constraints when there is no base', () => {
+    expect(narrowNodes(undefined, [new Set(['old1'])])).toEqual(new Set(['old1']))
+    expect(narrowNodes(undefined, [])).toBeUndefined()
+  })
+})
+
+describe('readZonePeerNodes', () => {
+  const wire = (zone: unknown, status: unknown) => pveFetchMock.mockReset().mockImplementation(async (_c: unknown, path: string) => {
+    if (path.startsWith('/cluster/sdn/zones/')) {
+      if (zone instanceof Error) throw zone
+      return zone
+    }
+    return status
+  })
+  const STATUS = [
+    { type: 'cluster', name: 'c' },
+    { type: 'node', name: 'pve1', ip: '10.0.0.1' },
+    { type: 'node', name: 'pve2', ip: '10.0.0.2' },
+    { type: 'node', name: 'pve4', ip: '10.0.0.4' },
+  ]
+
+  it('names the nodes whose address is a peer of the VXLAN zone', async () => {
+    wire({ type: 'vxlan', peers: '10.0.0.1, 10.0.0.2' }, STATUS)
+
+    expect(await readZonePeerNodes({ id: 'c' }, 'zvdc')).toEqual(new Set(['pve1', 'pve2']))
+    expect(pveFetchMock).toHaveBeenCalledWith({ id: 'c' }, '/cluster/sdn/zones/zvdc')
+  })
+
+  it('is undefined for a zone that is not VXLAN, has no zone name, or cannot be read', async () => {
+    wire({ type: 'vlan', bridge: 'vmbr0' }, STATUS)
+    expect(await readZonePeerNodes({ id: 'c' }, 'zvlan')).toBeUndefined()
+
+    expect(await readZonePeerNodes({ id: 'c' }, null)).toBeUndefined()
+
+    wire(new Error('timeout'), STATUS)
+    expect(await readZonePeerNodes({ id: 'c' }, 'zvdc')).toBeUndefined()
+  })
+
+  it('is empty when the peers are on a dedicated transport network (no node address matches)', async () => {
+    wire({ type: 'vxlan', peers: '172.16.0.1,172.16.0.2' }, STATUS)
+
+    expect(await readZonePeerNodes({ id: 'c' }, 'zvdc')).toEqual(new Set())
   })
 })

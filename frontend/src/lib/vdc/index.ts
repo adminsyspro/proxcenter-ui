@@ -4,14 +4,13 @@
 import { randomUUID } from 'crypto'
 
 import { pveFetch } from '@/lib/proxmox/client'
-import { pbsFetch } from '@/lib/proxmox/pbs-client'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { prisma } from '@/lib/db/prisma'
-import { decryptSecret } from '@/lib/crypto/secret'
 import { DEFAULT_TENANT_ID } from '@/lib/tenant'
 
 import { generateZoneName, isZoneNameTaken, createZone, deleteZone, deleteVnetPve, applySdn, updateZone, listClusterNodeIps } from './sdn'
 import { clearVdcScopeCache } from './scope'
+import { countVdcBackups } from './backupUsage'
 import { forgetVdcNodeSync } from './nodeSync'
 import { validateVlanPoolsInput, assertNoCrossVdcOverlap, assertPoolShrinkSafe, type VlanPoolInput } from './vlan'
 import { getVdcStorageUsedMb } from './quota'
@@ -1178,7 +1177,6 @@ export async function refreshVdcUsage(vdcId: string, options: RefreshVdcUsageOpt
   let usedStorageMb = 0
   const usedVms = vmMembers.length
   let usedSnapshots = 0
-  let usedBackups = 0
 
   // #938: every disk of every member, from its config. `maxdisk` is the boot
   // disk alone, 0 for a VM whose boot order names no disk.
@@ -1220,56 +1218,10 @@ export async function refreshVdcUsage(vdcId: string, options: RefreshVdcUsageOpt
     }
   }
 
-  // 7. Count backups across the vDC's PBS bindings.
+  // 7. Count backups across the vDC's PBS bindings (shared with the backup
+  // quota check; an incomplete count is still stored, as before).
   const vmidSet = new Set(vmMembers.map(vm => String(vm.vmid)))
-  if (vmidSet.size > 0) {
-    const bindings = await prisma.vdcPbsNamespace.findMany({
-      where: { vdcId },
-      select: { pbsConnectionId: true, datastore: true, namespace: true },
-    })
-
-    // Group by PBS connection so we authenticate / decrypt once per PBS
-    // instead of per binding.
-    const byPbs = new Map<string, Array<{ datastore: string; namespace: string }>>()
-    for (const b of bindings) {
-      const list = byPbs.get(b.pbsConnectionId) || []
-      list.push({ datastore: b.datastore, namespace: b.namespace })
-      byPbs.set(b.pbsConnectionId, list)
-    }
-
-    for (const [pbsId, locations] of byPbs.entries()) {
-      try {
-        const pbsConn = await prisma.connection.findUnique({
-          where: { id: pbsId },
-          select: { baseUrl: true, apiTokenEnc: true, insecureTLS: true },
-        })
-        if (!pbsConn?.apiTokenEnc || !pbsConn?.baseUrl) continue
-        const pbsCreds = {
-          baseUrl: pbsConn.baseUrl,
-          apiToken: decryptSecret(pbsConn.apiTokenEnc),
-          insecureDev: !!pbsConn.insecureTLS,
-        }
-        for (const loc of locations) {
-          try {
-            const nsParam = loc.namespace ? `?ns=${encodeURIComponent(loc.namespace)}` : ''
-            const snaps = await pbsFetch<any[]>(
-              pbsCreds,
-              `/admin/datastore/${encodeURIComponent(loc.datastore)}/snapshots${nsParam}`,
-            )
-            if (!Array.isArray(snaps)) continue
-            for (const snap of snaps) {
-              const backupId = String(snap?.['backup-id'] ?? '')
-              if (vmidSet.has(backupId)) usedBackups += 1
-            }
-          } catch (err: any) {
-            console.warn(`[vdc] PBS snapshot list failed for ${pbsId}/${loc.datastore} ns="${loc.namespace}": ${err?.message ?? err}`)
-          }
-        }
-      } catch (err: any) {
-        console.warn(`[vdc] PBS connection ${pbsId} skipped during usage refresh: ${err?.message ?? err}`)
-      }
-    }
-  }
+  const usedBackups = (await countVdcBackups(vdcId, vmidSet)).count
 
   // 8. Upsert into vdc_usage_cache
   const now = new Date()

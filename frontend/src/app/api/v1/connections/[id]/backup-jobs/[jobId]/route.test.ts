@@ -33,7 +33,10 @@ vi.mock('@/lib/rbac', () => ({
     BACKUP_JOB_DELETE: 'backup_job.delete',
   },
 }))
-vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'default' }))
+let currentTenant = 'default'
+vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => currentTenant }))
+const backupRefusalMock = vi.fn<(...args: any[]) => Promise<Response | null>>()
+vi.mock('@/lib/vdc/backupUsage', () => ({ vdcBackupQuotaRefusal: (...a: any[]) => backupRefusalMock(...a) }))
 vi.mock('@/lib/tenant/infraScope', () => ({
   getTenantInfrastructureScope: async () => null,
   maskingScope: maskingScopeMock,
@@ -64,6 +67,7 @@ function wirePveFetch() {
   pveFetchMock.mockImplementation(async (_conn: any, path: string, init?: any) => {
     if (path.startsWith('/cluster/backup/')) return job
     if (path === '/nodes') return NODES
+    if (path.startsWith('/pools/')) return { members: [{ vmid: 105 }, { vmid: 200 }, { vmid: 300 }] }
     if (path.startsWith('/cluster/resources')) return RESOURCES
     if (path.startsWith('/nodes/') && path.endsWith('/vzdump')) {
       const node = path.split('/')[2]
@@ -85,6 +89,8 @@ async function run(jobId = 'backup-1') {
 }
 
 beforeEach(() => {
+  currentTenant = 'default'
+  backupRefusalMock.mockReset().mockResolvedValue(null)
   vzdumpCalls = []
   pveFetchMock.mockReset()
   checkPermissionMock.mockReset().mockResolvedValue(null)
@@ -203,5 +209,49 @@ describe('storage scope on one job (#921)', () => {
     expect(res.status).toBe(200)
     expect(checkPermissionMock).toHaveBeenCalledWith('backup_job.edit', 'storage', 'conn-1:PBS2')
     expect(checkPermissionMock).toHaveBeenCalledWith('backup_job.edit', 'storage', 'conn-1:local')
+  })
+})
+
+describe('run now: vDC backup quota (maxBackups)', () => {
+  beforeEach(() => {
+    currentTenant = 'tenant-a'
+    maskingScopeMock.mockReturnValue({ poolsByConnection: new Map([['conn-1', new Set(['vdc-pool'])]]) })
+    job = { id: 'backup-1', storage: 'PBS', vmid: '105,200', mode: 'snapshot', compress: 'zstd' }
+  })
+
+  it('counts the guests of the run and starts nothing past the quota', async () => {
+    const { NextResponse } = await import('next/server')
+    backupRefusalMock.mockResolvedValue(NextResponse.json({ error: 'Quota exceeded', violations: ['Backups: 9/10 used, +2 requested exceeds quota'] }, { status: 409 }))
+
+    const { status, body } = await run()
+
+    expect(status).toBe(409)
+    expect(body.violations).toEqual(['Backups: 9/10 used, +2 requested exceeds quota'])
+    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-a', 'conn-1', { id: 'conn-1', apiToken: 't' }, 2)
+    expect(vzdumpCalls).toEqual([])
+  })
+
+  it('runs when the quota lets it through', async () => {
+    const { status } = await run()
+
+    expect(status).toBe(200)
+    expect(vzdumpCalls).toHaveLength(2)
+  })
+
+  it('counts the pool members of a pool job pinned to a node', async () => {
+    job = { id: 'backup-1', storage: 'PBS', pool: 'vdc-pool', node: 'pve-r240', mode: 'snapshot' }
+
+    await run()
+
+    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-a', 'conn-1', { id: 'conn-1', apiToken: 't' }, 3)
+  })
+
+  it('does not meter a provider run', async () => {
+    currentTenant = 'default'
+    maskingScopeMock.mockReturnValue(null)
+
+    await run()
+
+    expect(backupRefusalMock).not.toHaveBeenCalled()
   })
 })

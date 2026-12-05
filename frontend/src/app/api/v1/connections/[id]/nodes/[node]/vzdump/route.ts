@@ -9,6 +9,7 @@ import { writableStoragesFor, readOnlyLibraryError } from "@/lib/vdc/scope"
 import { checkTenantGuestsScope } from "@/lib/vdc/guestScope"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { vdcBackupQuotaRefusal } from "@/lib/vdc/backupUsage"
 
 export const runtime = "nodejs"
 
@@ -71,6 +72,9 @@ async function handler(
         const vmids = String(vmid).split(',').map(s => s.trim()).filter(Boolean)
         const guestDenied = await checkTenantGuestsScope(tenantId, conn, id, null, null, vmids, true, infra)
         if (guestDenied) return guestDenied
+        // Backup quota of the vDC (maxBackups): one backup per guest named.
+        const quotaDenied = await vdcBackupQuotaRefusal(tenantId, id, conn, vmids.length)
+        if (quotaDenied) return quotaDenied
       }
     }
 

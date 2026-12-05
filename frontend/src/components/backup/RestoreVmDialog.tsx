@@ -244,7 +244,6 @@ export default function RestoreVmDialog({
   useEffect(() => {
     if (!open || !isVdcTenant || callerLocksNode || !connectionId) return
     let cancelled = false
-    setPlacementFailed(false)
     void (async () => {
       let placed = ''
       try {

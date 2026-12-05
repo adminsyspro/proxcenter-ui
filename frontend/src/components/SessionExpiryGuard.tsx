@@ -4,6 +4,8 @@ import { useEffect, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter, usePathname } from 'next/navigation'
 
+import { clearConsoleWindows } from '@/lib/console/windowsStorage'
+
 import type { ReactNode } from 'react'
 
 // How long to wait before checking again when the session could not be
@@ -70,6 +72,7 @@ export default function SessionExpiryGuard({ children }: { children: ReactNode }
         // replace(), not push(): the dead page must not stay in history. No
         // signOut() — the cookie is already cleared server-side, so it would
         // only be a redundant round trip.
+        clearConsoleWindows()
         router.replace(`/login?callbackUrl=${encodeURIComponent(pathname)}`)
         return
       }

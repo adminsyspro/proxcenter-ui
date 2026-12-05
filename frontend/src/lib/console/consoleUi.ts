@@ -5,3 +5,4 @@
 export * from './viewport'
 export { EMPTY_MEDIA, listOpticalDrives, slotLabel } from './media'
 export { mountMediaMenu } from './mediaMenu'
+export { createEmbedBridge } from './embed'

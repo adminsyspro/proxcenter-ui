@@ -8202,6 +8202,18 @@
     "serialConsole": "Consola serie",
     "noGraphicalPreview": "Sin vista previa gráfica"
   },
+  "consoleWindows": {
+    "bar": "Consolas abiertas",
+    "overview": "Mostrar todas las consolas",
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "openInTab": "Abrir en una ventana nueva",
+    "close": "Cerrar",
+    "reconnect": "Desconectada, haga clic para reconectar",
+    "closeAll": "Cerrar todas las consolas",
+    "demoScreen": "Consola simulada (modo demo)"
+  },
   "errors": {
     "serverError": "Error del servidor",
     "loadingError": "Error al cargar",

@@ -8215,6 +8215,18 @@
     "serialConsole": "Serial console",
     "noGraphicalPreview": "No graphical preview"
   },
+  "consoleWindows": {
+    "bar": "Open consoles",
+    "overview": "Show all consoles",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "openInTab": "Open in a new window",
+    "close": "Close",
+    "reconnect": "Disconnected, click to reconnect",
+    "closeAll": "Close all consoles",
+    "demoScreen": "Simulated console (demo mode)"
+  },
   "errors": {
     "serverError": "Server error",
     "loadingError": "Error loading",

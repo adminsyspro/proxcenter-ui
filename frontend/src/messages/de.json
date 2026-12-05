@@ -8196,6 +8196,18 @@
     "serialConsole": "Serielle Konsole",
     "noGraphicalPreview": "Keine grafische Vorschau"
   },
+  "consoleWindows": {
+    "bar": "Geöffnete Konsolen",
+    "overview": "Alle Konsolen anzeigen",
+    "minimize": "Minimieren",
+    "maximize": "Maximieren",
+    "restore": "Wiederherstellen",
+    "openInTab": "In neuem Fenster öffnen",
+    "close": "Schließen",
+    "reconnect": "Getrennt, zum erneuten Verbinden klicken",
+    "closeAll": "Alle Konsolen schließen",
+    "demoScreen": "Simulierte Konsole (Demomodus)"
+  },
   "errors": {
     "serverError": "Server Fehler",
     "loadingError": "Fehler laden",

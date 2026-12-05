@@ -52,6 +52,17 @@ describe('SessionExpiryGuard', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({ cache: 'no-store' }))
   })
 
+  it('forgets the console windows of this tab when the session is gone', async () => {
+    useSessionMock.mockReturnValue({ status: 'unauthenticated', update: updateMock })
+    fetchMock.mockImplementation(signedOut)
+    window.sessionStorage.setItem('proxcenter.consoleWindows.v1', '{"v":1}')
+
+    render(<SessionExpiryGuard><div>content</div></SessionExpiryGuard>)
+
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledTimes(1))
+    expect(window.sessionStorage.getItem('proxcenter.consoleWindows.v1')).toBeNull()
+  })
+
   it('stays on the page when the session check fails on the network', async () => {
     useSessionMock.mockReturnValue({ status: 'unauthenticated', update: updateMock })
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))

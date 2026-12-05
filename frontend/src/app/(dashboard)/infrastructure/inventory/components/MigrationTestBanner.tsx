@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
+import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
 
 import { Alert, Box, Button, CircularProgress, LinearProgress, Typography } from '@mui/material'
 
@@ -62,6 +63,7 @@ function useSecondTick(on: boolean): number {
  */
 export default function MigrationTestBanner({ job }: Readonly<{ job: BannerJob }>) {
   const t = useTranslations()
+  const openConsoleWindow = useOpenConsole()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -109,8 +111,7 @@ export default function MigrationTestBanner({ job }: Readonly<{ job: BannerJob }
   }
 
   const openConsole = () => {
-    const url = `/novnc/console.html?connId=${encodeURIComponent(job.targetConnectionId || '')}&type=qemu&node=${encodeURIComponent(job.targetNode || '')}&vmid=${encodeURIComponent(String(runningVmid))}`
-    window.open(url, `console-${runningVmid}`, 'width=1024,height=768,menubar=no,toolbar=no,location=no,status=no')
+    openConsoleWindow({ connId: job.targetConnectionId || '', type: 'qemu', node: job.targetNode || '', vmid: String(runningVmid) })
   }
 
   const stop = async () => {

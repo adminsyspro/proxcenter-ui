@@ -8202,6 +8202,18 @@
     "serialConsole": "시리얼 콘솔",
     "noGraphicalPreview": "그래픽 미리보기 없음"
   },
+  "consoleWindows": {
+    "bar": "열린 콘솔",
+    "overview": "모든 콘솔 보기",
+    "minimize": "최소화",
+    "maximize": "최대화",
+    "restore": "복원",
+    "openInTab": "새 창에서 열기",
+    "close": "닫기",
+    "reconnect": "연결 끊김, 클릭하여 다시 연결",
+    "closeAll": "모든 콘솔 닫기",
+    "demoScreen": "시뮬레이션 콘솔 (데모 모드)"
+  },
   "errors": {
     "serverError": "서버 오류",
     "loadingError": "로드 오류",

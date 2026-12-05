@@ -72,6 +72,7 @@ import {
   type VxlanTransportMode,
 } from '@/lib/vdc/transport'
 import { EDGE_MODELS, type VdcEdgeModel } from '@/lib/vdc/types'
+import { mergeNodeLists } from '@/lib/vdc/mergeNodeLists'
 
 const KNOWN_CPU_TYPES = listKnownCpuTypes()
 
@@ -1172,7 +1173,12 @@ export default function VdcTab() {
       const liveNodes = (availableResources?.nodes || [])
         .map((n: any) => n.name)
         .filter(Boolean)
-      const nodesPayload = (editingVdc ? form.nodes : (form.nodes.length > 0 ? form.nodes : liveNodes))
+      // On edit, keep the stored nodes and add the ones that joined the
+      // cluster since the vDC was created: re-sending the old list would
+      // drop them again and hide the guests placed there (lib/vdc/nodeSync).
+      const nodesPayload = (editingVdc
+        ? mergeNodeLists(form.nodes, liveNodes)
+        : (form.nodes.length > 0 ? form.nodes : liveNodes))
 
       if (!form.primaryStorage) {
         throw new Error(t('vdc.primaryStorageRequired'))

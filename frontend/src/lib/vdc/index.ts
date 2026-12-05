@@ -12,6 +12,7 @@ import { DEFAULT_TENANT_ID } from '@/lib/tenant'
 
 import { generateZoneName, isZoneNameTaken, createZone, deleteZone, deleteVnetPve, applySdn, updateZone, listClusterNodeIps } from './sdn'
 import { clearVdcScopeCache } from './scope'
+import { forgetVdcNodeSync } from './nodeSync'
 import { validateVlanPoolsInput, assertNoCrossVdcOverlap, assertPoolShrinkSafe, type VlanPoolInput } from './vlan'
 import { getVdcStorageUsedMb } from './quota'
 import { readGuestDiskBytes } from '@/lib/inventory/guestDiskTotals'
@@ -697,6 +698,9 @@ export async function createVdc(input: CreateVdcInput, createdBy: string | null)
   }
 
   clearVdcScopeCache(input.tenantId)
+  // Nodes the creation form missed (offline, slow read) join at the next
+  // inventory read instead of after the recheck delay.
+  forgetVdcNodeSync(input.connectionId)
 
   return (await getVdcById(id))!
 }
@@ -910,6 +914,9 @@ export async function updateVdc(id: string, input: UpdateVdcInput): Promise<VdcW
   }
 
   clearVdcScopeCache(existing.tenantId)
+  // An edit may have rewritten the node list: the next inventory read
+  // completes it again with the nodes of the cluster (lib/vdc/nodeSync).
+  forgetVdcNodeSync(existing.connectionId)
 
   return (await getVdcById(id))!
 }

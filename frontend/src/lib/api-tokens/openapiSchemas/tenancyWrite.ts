@@ -13,7 +13,7 @@ const NULLABLE_INT = { type: ["integer", "null"] }
 const VDC_SETTINGS = {
   name: { type: "string" },
   description: { type: ["string", "null"] },
-  nodes: { ...STRINGS, description: "Proxmox nodes the vDC may run guests on; not empty" },
+  nodes: { ...STRINGS, description: "Proxmox nodes of the vDC. Optional: defaults to every node of the cluster. The list follows the cluster: nodes that join it are added automatically, and a subset is not kept." },
   primaryStorage: { type: "string", description: "A shared storage of the cluster advertising content=images" },
   sharedBridges: { ...OPEN_LIST, description: "Uplink bridges the vDC may attach guests to" },
   vlanPools: { ...OPEN_LIST, description: "VLAN ranges a VLAN network of the vDC is taken from" },
@@ -150,7 +150,7 @@ export const TENANCY_WRITE_REQUEST_SCHEMAS: Record<string, Record<string, unknow
   },
   AdminVdcCreateRequest: {
     type: "object",
-    required: ["tenantId", "connectionId", "name", "slug", "nodes", "primaryStorage"],
+    required: ["tenantId", "connectionId", "name", "slug", "primaryStorage"],
     properties: {
       tenantId: { type: "string" },
       connectionId: { type: "string", description: "The provider cluster the vDC lives on" },

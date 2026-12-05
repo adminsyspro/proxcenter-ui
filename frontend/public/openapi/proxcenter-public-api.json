@@ -3076,7 +3076,6 @@
           "connectionId",
           "name",
           "slug",
-          "nodes",
           "primaryStorage"
         ],
         "properties": {
@@ -3105,7 +3104,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Proxmox nodes the vDC may run guests on; not empty"
+            "description": "Proxmox nodes of the vDC. Optional: defaults to every node of the cluster. The list follows the cluster: nodes that join it are added automatically, and a subset is not kept."
           },
           "primaryStorage": {
             "type": "string",
@@ -3261,7 +3260,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Proxmox nodes the vDC may run guests on; not empty"
+            "description": "Proxmox nodes of the vDC. Optional: defaults to every node of the cluster. The list follows the cluster: nodes that join it are added automatically, and a subset is not kept."
           },
           "primaryStorage": {
             "type": "string",
@@ -40135,7 +40134,6 @@
                   "connectionId",
                   "name",
                   "slug",
-                  "nodes",
                   "primaryStorage"
                 ],
                 "properties": {
@@ -40164,7 +40162,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Proxmox nodes the vDC may run guests on; not empty"
+                    "description": "Proxmox nodes of the vDC. Optional: defaults to every node of the cluster. The list follows the cluster: nodes that join it are added automatically, and a subset is not kept."
                   },
                   "primaryStorage": {
                     "type": "string",
@@ -41025,7 +41023,7 @@
       "put": {
         "operationId": "admin-vdc-update",
         "summary": "Update a vDC",
-        "description": "Changes the given fields of the vDC {id}: nodes, storages, bridges, quotas, transport, EVPN zone. A transport change re-applies the SDN configuration and re-syncs the networks the vDC stretches to other clusters. 404 when it does not exist. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
+        "description": "Changes the given fields of the vDC {id}: nodes, storages, bridges, quotas, transport, EVPN zone. The node list follows the cluster: nodes that join it are added automatically, and a subset is not kept. A transport change re-applies the SDN configuration and re-syncs the networks the vDC stretches to other clusters. 404 when it does not exist. Needs admin.settings.vdcs (scope vdcs:write). Provider tenant only: another tenant's token gets 403. A token restricted to some connections gets 403.\n\nRequired scope: `vdcs:write`",
         "tags": [
           "vDCs"
         ],
@@ -41065,7 +41063,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Proxmox nodes the vDC may run guests on; not empty"
+                    "description": "Proxmox nodes of the vDC. Optional: defaults to every node of the cluster. The list follows the cluster: nodes that join it are added automatically, and a subset is not kept."
                   },
                   "primaryStorage": {
                     "type": "string",

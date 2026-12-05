@@ -10,7 +10,5 @@ export function tenantStorageLabel(
   t: Translate,
   tierName?: string | null,
 ): string {
-  const name = tierName || s.policy?.name
-
-  return name ? name : t('vdc.standardStorage')
+  return tierName || s.policy?.name || t('vdc.standardStorage')
 }

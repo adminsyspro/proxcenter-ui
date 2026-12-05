@@ -217,8 +217,12 @@ function CreateVmDialog({
   const hideNodePicker = !tenantLoading && !!currentTenant && !isFullClusterView
   // A disk storage as the caller reads it: a vDC tenant sees its policy name
   // (lib/vdc/tenantStorageLabel), the provider the storage id and its node.
-  const diskStorageName = (s: any): string =>
-    hideNodePicker ? tenantStorageLabel(s, t) : `${s.storage}${!s.shared && s.node ? ` — ${s.node}` : ''}`
+  const diskStorageName = (s: any): string => {
+    if (hideNodePicker) return tenantStorageLabel(s, t)
+    const local = !s.shared && s.node
+
+    return local ? `${s.storage} — ${s.node}` : s.storage
+  }
 
   // MSP tenant VMID range (null when no enforcement applies)
   const tenantVmidRange = useMemo(() => {

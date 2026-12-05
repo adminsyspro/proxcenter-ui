@@ -83,6 +83,8 @@ vi.mock("@/lib/tenant/infraScope", async (io) => ({
   ...(await io<typeof import("@/lib/tenant/infraScope")>()),
   getTenantInfrastructureScope: (...a: any[]) => getInfraMock(...a),
 }))
+const { placementRefusalMock } = vi.hoisted(() => ({ placementRefusalMock: vi.fn() }))
+vi.mock("@/lib/vdc/placement", () => ({ vdcPlacementRefusal: (...a: any[]) => placementRefusalMock(...a) }))
 vi.mock("@/lib/vdc/quota", () => ({
   resolveVdcForTenant: (...a: any[]) => resolveVdcForTenantMock(...a),
 }))
@@ -133,6 +135,7 @@ beforeEach(() => {
   getCurrentTenantIdMock.mockReset().mockResolvedValue("default")
   getInfraMock.mockReset().mockResolvedValue({ kind: "provider" })
   resolveVdcForTenantMock.mockReset().mockResolvedValue(null)
+  placementRefusalMock.mockReset().mockResolvedValue(null)
   pveFetchMock.mockReset().mockResolvedValue("UPID:pve-1:00000000:00000000:00000000:qmrestore:111:root@pam:")
   waitForTaskMock.mockReset().mockResolvedValue(undefined)
   syncIpamForVmConfigMock.mockReset().mockResolvedValue({ bodyOverrides: {}, rollback: vi.fn() })
@@ -289,6 +292,26 @@ describe("POST /api/v1/connections/[id]/nodes/[node]/restore -- post-restore QoS
     expect(putCall).toBeTruthy()
     const patch = new URLSearchParams(String(putCall?.[2]?.body))
     expect(patch.get("scsi0")).toBe("ceph-nvme:vm-111-disk-0,size=32G,iops_rd=5000,iops_wr=4000,mbps_rd=500")
+  })
+
+  it("iaas: 503 before any Proxmox write when the vDC node cannot take the guest", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("tenant-x")
+    getInfraMock.mockResolvedValue(iaasScope(["ceph-nvme"]))
+    resolveVdcForTenantMock.mockResolvedValue({ vdcId: "vdc-1", poolName: "pool-1", quota: null })
+    const { NextResponse } = await import("next/server")
+    placementRefusalMock.mockResolvedValue(NextResponse.json({ code: "VDC_PLACEMENT_UNAVAILABLE" }, { status: 503 }))
+    pveFetchMock.mockResolvedValue({})
+
+    const { POST } = await import("./route")
+    const res = await callRoute(POST, {
+      method: "POST",
+      params: { id: "pve-1", node: "node1" },
+      body: { vmid: 111, archive: "ceph-nvme:backup/vzdump-qemu-111-2026_08_11-15_51_33.vma.zst", type: "qemu" },
+    })
+
+    expect(res.status).toBe(503)
+    expect(placementRefusalMock).toHaveBeenCalledWith(expect.anything(), "node1")
+    expect(pveFetchMock.mock.calls.some((c) => c[2]?.method === "POST" || c[2]?.method === "DELETE")).toBe(false)
   })
 
   it("no policies on the connection: no restamp PUT", async () => {

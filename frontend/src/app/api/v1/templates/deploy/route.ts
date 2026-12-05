@@ -42,6 +42,7 @@ import { cicustomValue } from "@/lib/templates/cloudInitCustomFile"
 import { customFileRefusal } from "@/lib/templates/cloudInitCustomFileGuard"
 import { haPermissionDenied, nonSharedStorages, registerHaResource, HA_LOCAL_STORAGE_ERROR } from "@/lib/proxmox/haRegistration"
 import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { vdcPlacementRefusal } from "@/lib/vdc/placement"
 
 export const runtime = "nodejs"
 
@@ -389,6 +390,14 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     }
 
     const conn = await getConnectionById(body.connectionId)
+
+    // A vDC tenant does not choose its host (lib/vdc/placement): the node it
+    // sends must still be able to take the guest. A provider deploying into a
+    // vDC chooses its node.
+    if (isTenant && !target) {
+      const placementDenied = await vdcPlacementRefusal(conn, body.node)
+      if (placementDenied) return placementDenied
+    }
 
     // HA at creation (#181): same rights as the HA tab, and only on shared
     // storage, checked before anything is created.

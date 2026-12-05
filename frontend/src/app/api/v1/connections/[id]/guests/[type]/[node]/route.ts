@@ -23,6 +23,7 @@ import { cicustomRefusal, foreignVolumeRefusal } from "@/lib/proxmox/volumeOwner
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
 import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { vdcPlacementRefusal } from "@/lib/vdc/placement"
 
 export const runtime = "nodejs"
 
@@ -263,6 +264,12 @@ async function handler(
           const gpuRefused = gpuAddRefusal(await tenantAddsGpu(id, node, hostpciEntries(body), {}))
           if (gpuRefused) return gpuRefused
         }
+
+        // A vDC tenant does not choose its host (lib/vdc/placement): the node
+        // it sends must still be able to take the guest. Checked before the
+        // quota reserves anything.
+        const placementDenied = await vdcPlacementRefusal(conn, node)
+        if (placementDenied) return placementDenied
 
         // Estimate resources from body
         const vcpus = Number.parseInt(body.cores || '1') * Number.parseInt(body.sockets || '1')

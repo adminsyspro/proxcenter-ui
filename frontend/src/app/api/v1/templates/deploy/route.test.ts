@@ -86,6 +86,8 @@ vi.mock('@/lib/templates/catalogGrants', async (io) => {
 const resolveVdcForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const checkVdcQuotaMock = vi.fn<(...args: any[]) => Promise<any>>()
 const releaseQuotaMock = vi.fn()
+const { placementRefusalMock } = vi.hoisted(() => ({ placementRefusalMock: vi.fn() }))
+vi.mock('@/lib/vdc/placement', () => ({ vdcPlacementRefusal: (...a: any[]) => placementRefusalMock(...a) }))
 vi.mock('@/lib/vdc/quota', () => ({
   resolveVdcForTenant: resolveVdcForTenantMock,
   checkVdcQuota: checkVdcQuotaMock,
@@ -166,6 +168,7 @@ beforeEach(async () => {
   getImageBySlugMock.mockReset().mockReturnValue(undefined)
   isBuiltInCatalogHiddenMock.mockReset().mockResolvedValue(false)
   resolveVdcForTenantMock.mockReset().mockResolvedValue(null)
+  placementRefusalMock.mockReset().mockResolvedValue(null)
   checkVdcQuotaMock.mockReset().mockResolvedValue({ allowed: true })
   releaseQuotaMock.mockReset()
   guardPrincipal.value = undefined
@@ -465,6 +468,30 @@ describe('POST templates/deploy: storage-policy QoS stamping on deployed disks',
   }
 
   beforeEach(() => { stubPveFetchForDeploy() })
+
+  it('a tenant deploy is refused with 503 when its node cannot take the guest, nothing deployed', async () => {
+    reachDeployPipeline()
+    getImageBySlugMock.mockReturnValue({ slug: 'ubuntu-22.04', format: 'qcow2', downloadUrl: 'https://img.test/u.qcow2' })
+    const { NextResponse } = await import('next/server')
+    placementRefusalMock.mockResolvedValue(NextResponse.json({ code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 }))
+
+    const res = await callRoute(await loadPost(), { body: baseBody })
+
+    expect(res.status).toBe(503)
+    expect(placementRefusalMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve1')
+    expect(afterCbs).toHaveLength(0)
+    expect(releaseQuotaMock).toHaveBeenCalled()
+  })
+
+  it('a tenant deploy on a usable node goes through the placement check', async () => {
+    reachDeployPipeline()
+    getImageBySlugMock.mockReturnValue({ slug: 'ubuntu-22.04', format: 'qcow2', downloadUrl: 'https://img.test/u.qcow2' })
+
+    const res = await callRoute(await loadPost(), { body: baseBody })
+
+    expect(res.status).toBe(200)
+    expect(placementRefusalMock).toHaveBeenCalledTimes(1)
+  })
 
   it('cloud-image branch: scsi0 carries the policy QoS suffix, ide2 stays plain', async () => {
     reachDeployPipeline()

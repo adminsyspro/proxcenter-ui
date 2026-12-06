@@ -1,0 +1,125 @@
+/**
+ * roadmap#285: who gets which desktop. Entitled by user or by IdP group (case
+ * ignored, LDAP DNs are), a persistent desktop is kept for good, and two
+ * callers racing for the last free desktop never both get it.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
+
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+
+const { entitledPools } = await import('./entitlements')
+const { assignDesktop, ensureDesktopAccess } = await import('./assign')
+
+const alice = { vdiUserId: 'alice', tenantId: 't1', realmId: 'r1', groups: ['CN=VDI-Sales,OU=Groups,DC=lab'] }
+const bob = { vdiUserId: 'bob', tenantId: 't1', realmId: 'r1', groups: [] as string[] }
+const carol = { vdiUserId: 'carol', tenantId: 't1', realmId: 'r1', groups: [] as string[] }
+
+async function seed() {
+  if (!(await prismaTest.connection.findUnique({ where: { id: 'c1' } }))) {
+    await prismaTest.$transaction([
+      prismaTest.connection.create({ data: { id: 'c1', name: 'PVE', type: 'pve', baseUrl: 'https://pve:8006', apiTokenEnc: 'x' } }),
+      prismaTest.providerConnection.create({ data: { connectionId: 'c1' } }),
+    ])
+  }
+  await prismaTest.vdiRealm.create({ data: { id: 'r1', tenantId: 't1', kind: 'ldap', name: 'corp' } })
+  await prismaTest.vdiRealm.create({ data: { id: 'r2', tenantId: 't1', kind: 'oidc', name: 'sso' } })
+  for (const u of ['alice', 'bob', 'carol']) await prismaTest.vdiUser.create({ data: { id: u, realmId: 'r1', tenantId: 't1', subject: u, email: `${u}@x` } })
+  const pool = (id: string, tenantId = 't1', enabled = true) => prismaTest.vdiPool.create({
+    data: { id, tenantId, connectionId: 'c1', name: id, templateVmid: 28600, templateNode: 'pve1', namePattern: `${id}-{n}`, minSize: 1, maxSize: 3, spareCount: 1, enabled },
+  })
+  await pool('sales'); await pool('dev'); await pool('off', 't1', false); await pool('other', 't2')
+  await prismaTest.vdiEntitlement.createMany({ data: [
+    { id: 'e1', poolId: 'sales', realmId: 'r1', groupRef: 'cn=vdi-sales,ou=groups,dc=lab' },
+    { id: 'e2', poolId: 'dev', vdiUserId: 'bob' },
+    { id: 'e3', poolId: 'off', vdiUserId: 'alice' },
+    { id: 'e4', poolId: 'other', vdiUserId: 'alice' },
+  ] })
+}
+
+const desktop = (id: string, poolId: string, vmid: number, state = 'ready', assignedVdiUserId: string | null = null) =>
+  prismaTest.vdiDesktop.create({ data: { id, poolId, vmid, node: 'pve1', name: id, state, assignedVdiUserId } })
+
+beforeEach(async () => {
+  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms'])
+  await seed()
+})
+
+describe('entitledPools', () => {
+  it('matches a group entitlement whatever the case of the DN', async () => {
+    expect((await entitledPools(alice)).map(p => p.id)).toEqual(['sales'])
+  })
+
+  it('binds a group entitlement to its realm: the same group name in another realm gives nothing', async () => {
+    await prismaTest.vdiEntitlement.create({ data: { id: 'e9', poolId: 'dev', realmId: 'r1', groupRef: 'admins' } })
+    expect((await entitledPools({ ...carol, realmId: 'r2', groups: ['admins'] })).map(p => p.id)).toEqual([])
+    expect((await entitledPools({ ...carol, realmId: 'r1', groups: ['ADMINS'] })).map(p => p.id)).toEqual(['dev'])
+  })
+
+  it('matches the groups of the principal, not those stored on the VdiUser row', async () => {
+    await prismaTest.vdiUser.update({ where: { id: 'bob' }, data: { groups: ['cn=vdi-sales,ou=groups,dc=lab'] } })
+    expect((await entitledPools(bob)).map(p => p.id)).toEqual(['dev'])
+    expect((await entitledPools({ ...bob, groups: ['CN=VDI-SALES,OU=GROUPS,DC=LAB'] })).map(p => p.id)).toEqual(['dev', 'sales'])
+  })
+
+  it('matches a user entitlement, never a disabled pool or a pool of another tenant', async () => {
+    expect((await entitledPools(bob)).map(p => p.id)).toEqual(['dev'])
+  })
+})
+
+describe('assignDesktop', () => {
+  it('gives a ready desktop at the first connection and the same one afterwards', async () => {
+    await desktop('d1', 'sales', 28611)
+    await desktop('d2', 'sales', 28612)
+    const first = await assignDesktop(alice, 'sales')
+    expect(first.ok).toBe(true)
+    const again = await assignDesktop(alice, 'sales')
+    expect(again.ok === true && first.ok === true && again.desktop.id === first.desktop.id).toBe(true)
+    // Only the first call hands the desktop out (the route audits it once).
+    expect(first.ok === true && first.fresh).toBe(true)
+    expect(again.ok === true && again.fresh).toBe(false)
+    expect(await prismaTest.vdiDesktop.count({ where: { assignedVdiUserId: 'alice' } })).toBe(1)
+  })
+
+  it('does not hand a new desktop to a user whose own desktop is in error', async () => {
+    await desktop('d1', 'sales', 28611, 'error', 'alice')
+    await desktop('d2', 'sales', 28612)
+    expect(await assignDesktop(alice, 'sales')).toEqual({ ok: false, reason: 'desktop_unavailable' })
+    expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd2' } }))?.assignedVdiUserId).toBeNull()
+  })
+
+  it('refuses a pool the user is not entitled to', async () => {
+    await desktop('d1', 'dev', 28611)
+    expect(await assignDesktop(alice, 'dev')).toEqual({ ok: false, reason: 'not_entitled' })
+  })
+
+  it('says none_available when no desktop is ready', async () => {
+    await desktop('d1', 'sales', 28611, 'provisioning')
+    expect(await assignDesktop(alice, 'sales')).toEqual({ ok: false, reason: 'none_available' })
+  })
+
+  it('hands the last free desktop to one of two racing users only', async () => {
+    await prismaTest.vdiEntitlement.create({ data: { id: 'e5', poolId: 'dev', vdiUserId: 'carol' } })
+    await desktop('d1', 'dev', 28611)
+    const [a, b] = await Promise.all([assignDesktop(bob, 'dev'), assignDesktop(carol, 'dev')])
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1)
+    expect([a, b].find(r => r.ok === false)).toEqual({ ok: false, reason: 'none_available' })
+  })
+
+  it('never gives one user two desktops when the same user connects twice at once', async () => {
+    await desktop('d1', 'sales', 28611)
+    await desktop('d2', 'sales', 28612)
+    await Promise.all([assignDesktop(alice, 'sales'), assignDesktop(alice, 'sales')])
+    expect(await prismaTest.vdiDesktop.count({ where: { assignedVdiUserId: 'alice' } })).toBe(1)
+    expect(await prismaTest.vdiDesktop.count({ where: { state: 'ready', assignedVdiUserId: null } })).toBe(1)
+  })
+})
+
+describe('ensureDesktopAccess', () => {
+  it('finds the desktop of its user only', async () => {
+    await desktop('d1', 'dev', 28611, 'assigned', 'bob')
+    expect((await ensureDesktopAccess(bob, 'd1'))?.id).toBe('d1')
+    expect(await ensureDesktopAccess(alice, 'd1')).toBeNull()
+  })
+})

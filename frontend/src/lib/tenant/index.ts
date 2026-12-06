@@ -206,8 +206,13 @@ export async function userHasAccessToTenant(userId: string, tenantId: string): P
 /**
  * Create a tenant-scoped Prisma client using $extends.
  * Automatically filters all queries by tenantId and sets tenantId on creates.
+ *
+ * Typed as the base client: the extension only adds query hooks, so the API is
+ * the same. Left to inference, TypeScript compares the two client types model
+ * by model and gives up once the schema is deep enough ("excessive stack
+ * depth"), which makes `cond ? prisma : getTenantPrisma(t)` uncallable.
  */
-export function getTenantPrisma(tenantId: string) {
+export function getTenantPrisma(tenantId: string): typeof prisma {
   return prisma.$extends({
     query: {
       $allModels: {
@@ -315,7 +320,7 @@ export function getTenantPrisma(tenantId: string) {
         },
       },
     },
-  })
+  }) as unknown as typeof prisma
 }
 
 /**

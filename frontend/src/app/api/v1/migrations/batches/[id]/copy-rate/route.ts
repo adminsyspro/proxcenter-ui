@@ -55,7 +55,7 @@ async function handlePost(req: Request, { params }: Params) {
     if (!canSetBatchCopyRate(access.batch)) return NextResponse.json({ error: COPY_RATE_BATCH_ERROR }, { status: 409 })
     if (!(await hasServerFeature(Features.VMWARE_MIGRATION))) return NextResponse.json({ error: COPY_RATE_FEATURE_ERROR }, { status: 403 })
 
-    await access.prisma.migrationBatch.update({ where: { id }, data: { copyRateLimit: requested ?? Prisma.DbNull } })
+    await access.prisma.migrationBatch.update({ where: { id }, data: { copyRateLimit: requested === null ? Prisma.DbNull : (requested as unknown as Prisma.InputJsonValue) } })
     await audit({
       category: "migration", action: "update", resourceType: "batch", resourceId: id, status: "success",
       details: { operation: "copy-rate", copyRateLimit: requested },

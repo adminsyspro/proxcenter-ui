@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "predev": "prisma generate && node scripts/ensure-internal-token.js",
-    "dev": "concurrently \"next dev --turbopack\" \"node ws-proxy.js\"",
+    "dev": "concurrently \"next dev --turbopack\" \"node ws-proxy.js\" \"node broker-listener.js\"",
     "build": "next build",
     "prestart": "node scripts/ensure-internal-token.js",
     "start": "concurrently \"next start\" \"node ws-proxy.js\"",

@@ -25,6 +25,15 @@ services:
       # themselves: 443 on a fresh install, which is what makes HTTPS work out
       # of the box, and 8443 on an upgrade when nothing else holds it.
       - "${HTTPS_BIND:-}:${TLS_PORT:-8443}"
+      # VDI broker listener (portal API). Closed by default: the listener only
+      # starts when VDI_BROKER_PORT is set below. Like HTTPS, it has NO fixed
+      # host port by default: unset, VDI_BROKER_BIND gives "127.0.0.1::8643",
+      # a free loopback port Docker picks, so an upgrade never fails on a host
+      # where 8643 is taken. To serve portals, set VDI_BROKER_BIND to the
+      # address and port they call (for example 0.0.0.0:8643, 10.0.0.5:8643,
+      # or 127.0.0.1:8643 for a portal on this host). The container side is
+      # fixed at 8643; `docker compose port frontend 8643` shows the host side.
+      - "${VDI_BROKER_BIND:-127.0.0.1:}:8643"
     environment:
       - NODE_ENV=production
       # ProxCenter speaks Postgres only since the SQLite cutover. The
@@ -40,6 +49,13 @@ services:
       # truth.
       - TLS_PORT=${TLS_PORT:-8443}
       - TLS_ENABLED=${TLS_ENABLED:-false}
+      # VDI broker listener. Empty keeps it stopped. To enable it, set it to
+      # 8643, the container port published above: any other value is not
+      # reachable through the mapping.
+      - VDI_BROKER_PORT=${VDI_BROKER_PORT:-}
+      # Bind address INSIDE the container. All interfaces on purpose: the
+      # host-side publication above (loopback by default) is the lock.
+      - VDI_BROKER_HOST=0.0.0.0
       # Identity this instance stamps on the migration jobs it runs, so a boot
       # can fail the ones its previous incarnation left behind (#608). Fixed on
       # purpose: the container id changes on every image upgrade, which would

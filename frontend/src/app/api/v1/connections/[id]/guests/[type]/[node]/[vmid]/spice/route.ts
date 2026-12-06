@@ -1,12 +1,11 @@
 // .../spice/route.ts
 import { NextResponse } from "next/server"
 
-import { pveFetch } from "@/lib/proxmox/client"
 import { licenseExcludedResponse } from "@/lib/api/response"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
-import { putMultiUse, readMultiUse } from "@/lib/console/session"
-import { parseSpiceConfig } from "@/lib/console/spiceConfig"
+import { readMultiUse } from "@/lib/console/session"
+import { openSpiceSession } from "@/lib/console/open"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { withAudit } from "@/lib/audit/withAudit"
 
@@ -40,35 +39,13 @@ async function handlePost(
   if (scopeDenied) return scopeDenied
 
   try {
-    // Proxmox: POST .../spiceproxy -> remote-viewer config. We omit the
-    // `proxy` param so Proxmox fills it with the node address it serves
-    // 3128 on. The browser does the SPICE ticket auth client-side, so the
-    // password is returned; the proxyticket/ca/host-subject stay server-side.
-    const cfg = await pveFetch<any>(
-      conn,
-      `/nodes/${encodeURIComponent(node)}/qemu/${encodeURIComponent(vmid)}/spiceproxy`,
-      { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "" }
-    )
-
-    const parsed = parseSpiceConfig(cfg, conn.baseUrl)
-
-    const sessionId = putMultiUse({
-      proxyticket: parsed.proxyticket,
-      proxyHost: parsed.proxyHost,
-      proxyPort: parsed.proxyPort,
-      tlsPort: parsed.tlsPort,
-      ca: parsed.ca,
-      hostSubject: parsed.hostSubject,
-      insecure: conn.insecureDev,
-      node,
-      vmid,
-    })
+    const session = await openSpiceSession(conn, { node, vmid })
 
     return NextResponse.json({
       data: {
-        sessionId,
-        wsUrl: `/ws/spice/${sessionId}`,
-        password: parsed.password,
+        sessionId: session.sessionId,
+        wsUrl: session.wsUrl,
+        password: session.password,
       },
     })
   } catch (e: any) {

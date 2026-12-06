@@ -108,6 +108,8 @@ export const ALL_PERMISSIONS: Permission[] = [
   { id: "sdn.vnet.edit", name: "sdn.vnet.edit", category: "sdn", description: "Edit VNet metadata and firewall toggle" },
   { id: "sdn.vnet.delete", name: "sdn.vnet.delete", category: "sdn", description: "Delete VNets that have no NIC attached", isDangerous: true },
   { id: "sdn.vnet.firewall", name: "sdn.vnet.firewall", category: "sdn", description: "CRUD firewall rules, ipsets, aliases per VNet", isDangerous: true },
+  // VDI (roadmap#285)
+  { id: "vdi.manage", name: "vdi.manage", category: "vdi", description: "Manage VDI pools, their desktops, entitlements and sessions", isDangerous: true },
 ]
 
 export interface RoleSeed {
@@ -220,6 +222,8 @@ export const ROLES: RoleSeed[] = [
       "events.view", "tasks.view",
       "reports.view", "reports.manage",
       "sdn.vnet.view", "sdn.vnet.create", "sdn.vnet.edit", "sdn.vnet.delete", "sdn.vnet.firewall",
+      // roadmap#285: the VDI pools of the tenant's vDCs.
+      "vdi.manage",
     ],
   },
   {

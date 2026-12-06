@@ -368,6 +368,15 @@ HTTPS_BIND=443
 TLS_PORT=8443
 TLS_ENABLED=true
 
+# VDI broker listener (portal API), closed by default. To enable it, set
+# VDI_BROKER_PORT=8643 and VDI_BROKER_BIND to the address and port the portal
+# calls (0.0.0.0:8643, <host IP>:8643, or 127.0.0.1:8643 for a portal on this
+# host). Unset, the broker is published on a loopback port Docker picks.
+# VDI_BROKER_PORT=
+# VDI_BROKER_BIND=127.0.0.1:8643
+# HA twin only: VDI_BROKER_HOST=<VIP or 0.0.0.0> to expose the listener (default 127.0.0.1)
+# VDI_BROKER_HOST=
+
 # Postgres
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 

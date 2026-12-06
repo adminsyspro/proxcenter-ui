@@ -73,6 +73,7 @@ export const AUDIT_CATEGORIES = [
   'automation',
   'replication',
   'alerts',
+  'vdi',
 ] as const satisfies readonly AuditCategory[]
 
 export const syslogTlsSchema = z.object({

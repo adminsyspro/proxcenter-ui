@@ -120,4 +120,12 @@ describe('registry and edition mapping invariants', () => {
     expect(effectiveHasFeature({ licensed: true, edition: 'community' }, 'gpu_management')).toBe(false)
     expect(effectiveHasFeature(enterprise, 'gpu_management')).toBe(true)
   })
+
+  it('grants VDI to both enterprise tiers and not to community (roadmap#285)', () => {
+    expect(Features.VDI).toBe('vdi')
+    expect(EDITION_FEATURES.enterprise).toContain('vdi')
+    expect(EDITION_FEATURES.enterprise_plus).toContain('vdi')
+    expect(effectiveHasFeature({ licensed: true, edition: 'community' }, 'vdi')).toBe(false)
+    expect(effectiveHasFeature(enterprise, 'vdi')).toBe(true)
+  })
 })

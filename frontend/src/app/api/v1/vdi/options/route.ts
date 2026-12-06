@@ -1,0 +1,76 @@
+// What the pool dialog and the entitlement picker offer (roadmap#285): the
+// connections (or, for a vDC tenant, its vDCs), the templates the tenant may
+// clone, its desktop users (VdiUser, with their realm), its realms and the IdP
+// groups its users brought through the portal, by realm. A vDC tenant
+// only sees the templates of its vDC pools, and no provider connection name.
+import { NextResponse } from "next/server"
+
+import { prisma } from "@/lib/db/prisma"
+import { DEFAULT_TENANT_ID } from "@/lib/tenant"
+import { requireVdiManage, type VdiUser } from "@/lib/vdi/guard"
+import { readGuests } from "@/lib/vdi/reconcilerRuntime"
+import { readTemplateDisplay, type TemplateDisplay } from "@/lib/vdi/templateDisplay"
+
+export const runtime = "nodejs"
+
+export async function GET() {
+  const access = await requireVdiManage()
+  if (access.denied) return access.denied
+  const user = access.user as VdiUser
+
+  const tenant = user.tenantId === DEFAULT_TENANT_ID
+    ? null
+    : await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { operatingModel: true } })
+  const iaas = tenant?.operatingModel === "iaas"
+
+  const vdcs = iaas
+    ? await prisma.vdc.findMany({ where: { tenantId: user.tenantId }, select: { id: true, name: true, connectionId: true, pvePoolName: true }, orderBy: { name: "asc" } })
+    : []
+  const connections = iaas
+    ? []
+    : await prisma.connection.findMany({ where: { tenantId: user.tenantId, type: "pve" }, select: { id: true, name: true }, orderBy: { name: "asc" } })
+
+  const templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; display: TemplateDisplay | null }> = []
+  const connectionIds = iaas ? [...new Set(vdcs.map(v => v.connectionId))] : connections.map(c => c.id)
+  for (const connectionId of connectionIds) {
+    const guests = await readGuests(connectionId).catch(() => null)
+    for (const [vmid, g] of guests ?? []) {
+      if (!g.template || (g.type && g.type !== "qemu")) continue
+      if (iaas) {
+        const vdc = vdcs.find(v => v.connectionId === connectionId && v.pvePoolName === g.pool)
+        if (!vdc) continue
+        templates.push({ connectionId, vdcId: vdc.id, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, display: null })
+      } else {
+        templates.push({ connectionId, vdcId: null, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, display: null })
+      }
+    }
+  }
+  templates.sort((a, b) => a.vmid - b.vmid)
+  // Display and sound of each template (read-only PVE config, cached), for the SPICE hints of the pool dialog.
+  await Promise.all(templates.map(async tpl => { tpl.display = await readTemplateDisplay(tpl.connectionId, tpl.node, tpl.vmid) }))
+
+  const rows = await prisma.vdiUser.findMany({
+    where: { tenantId: user.tenantId, disabled: false, realm: { enabled: true } },
+    select: { id: true, email: true, displayName: true, groups: true, realmId: true, realm: { select: { name: true, kind: true } } },
+    orderBy: { email: "asc" },
+  })
+  const byRealm = new Map<string, Set<string>>()
+  for (const u of rows) {
+    const set = byRealm.get(u.realmId) ?? new Set<string>()
+    u.groups.forEach(g => set.add(g))
+    byRealm.set(u.realmId, set)
+  }
+  const groupsByRealm = Object.fromEntries([...byRealm].map(([id, set]) => [id, [...set].sort((a, b) => a.localeCompare(b))]))
+  const realms = await prisma.vdiRealm.findMany({ where: { tenantId: user.tenantId }, select: { id: true, name: true, kind: true }, orderBy: { name: "asc" } })
+
+  return NextResponse.json({
+    data: {
+      connections,
+      vdcs: vdcs.map(({ pvePoolName: _pool, ...v }) => v),
+      templates,
+      vdiUsers: rows.map(u => ({ id: u.id, email: u.email, displayName: u.displayName, realmName: u.realm.name, realmKind: u.realm.kind })),
+      realms,
+      groupsByRealm,
+    },
+  })
+}

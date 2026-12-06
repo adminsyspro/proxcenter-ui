@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server"
 
-import { pveFetch } from "@/lib/proxmox/client"
 import { licenseExcludedResponse } from "@/lib/api/response"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
-import { putSingleUse, takeSingleUse } from "@/lib/console/session"
+import { takeSingleUse } from "@/lib/console/session"
+import { openVncSession } from "@/lib/console/open"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -53,20 +53,11 @@ async function handlePost(
     return scopeDenied
   }
 
-  // Proxmox: POST .../vncproxy (option websocket=1)
-  let responseBaseUrl = conn.baseUrl
-  let data: any
+  // Proxmox: POST .../vncproxy (option websocket=1), then the ticket goes
+  // into the console store (lib/console/open).
+  let session: Awaited<ReturnType<typeof openVncSession>>
   try {
-    data = await pveFetch<any>(
-      conn,
-      `/nodes/${encodeURIComponent(node)}/${encodeURIComponent(type)}/${encodeURIComponent(vmid)}/vncproxy`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: "websocket=1",
-      },
-      { onResponse: url => { responseBaseUrl = url } }
-    )
+    session = await openVncSession(conn, { node, type, vmid })
   } catch (e: any) {
     const message = e?.message || String(e)
     await auditConsole("failure", { connectionName: conn.name }, message)
@@ -76,33 +67,20 @@ async function handlePost(
 
   // Only the UPID is kept: the ticket, port and certificate are session
   // secrets and must never reach the journal or the SIEM forwarder.
-  await auditConsole("success", { connectionName: conn.name, upid: data?.upid ?? null })
+  await auditConsole("success", { connectionName: conn.name, upid: session.upid })
 
-  const expiresAt = Date.now() + 30_000
-  const sessionId = putSingleUse({
-    baseUrl: responseBaseUrl,
-    apiToken: conn.apiToken,
-    insecure: conn.insecureDev,
-    node,
-    type,
-    vmid,
-    port: data.port,
-    ticket: data.ticket,
-    expiresAt,
-  })
-
-  const baseUrl = new URL(responseBaseUrl)
+  const baseUrl = new URL(session.baseUrl)
   const novncUrl = `${baseUrl.origin}/?console=${type}&novnc=1&vmid=${vmid}&vmname=VM${vmid}&node=${node}&resize=off&cmd=`
 
   return NextResponse.json({
     data: {
-      sessionId,
-      wsUrl: `/ws/console/${sessionId}`,
-      password: data.ticket,
-      expiresAt,
+      sessionId: session.sessionId,
+      wsUrl: session.wsUrl,
+      password: session.password,
+      expiresAt: session.expiresAt,
       novncUrl,
-      port: data.port,
-      ticket: data.ticket,
+      port: session.port,
+      ticket: session.ticket,
     },
   })
 }

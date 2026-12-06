@@ -131,6 +131,123 @@ function createBoundedQueue(maxBytes) {
  * Handle an incoming WebSocket connection.
  * Called by the unified server (start.js) or standalone wss.
  */
+/**
+ * VDI streams (roadmap#285). A console opened for a VDI desktop carries a
+ * vdiSessionId. SPICE opens one socket per channel, so the sockets of a
+ * session are kept together and its end is reported once, when the last one
+ * closes. The sessions still open are reported alive on a heartbeat: when this
+ * process dies the heartbeat stops and the reconciler closes them as lost.
+ *
+ * One console per desktop (lot 1a): the broker ends a session replaced (a new
+ * connect) or disconnected (the portal's "Disconnect") and asks for its
+ * streams to be closed with code 4409, every socket of it, browser and PVE
+ * side. In this process it calls closeVdiStreams through the global registry
+ * below; a stream held by another replica is closed when the heartbeat answer
+ * lists its session in `ended` (60 s at most). The portal reads 4409 as "taken
+ * over elsewhere" and does not reconnect, so a session ended for any other
+ * reason (lost while Next was unreachable, ...) is closed in 1012 (service
+ * restart) instead: the portal reconnects and gets a new ticket.
+ */
+const VDI_CLOSE_CODE = 4409
+const VDI_RECONNECT_CODE = 1012
+const VDI_TAKEOVER_REASONS = new Set(['replaced', 'disconnected'])
+const VDI_STREAMS_KEY = Symbol.for('proxcenter.vdi.streams')
+
+function createVdiTracker({ post, heartbeatMs }) {
+  // vdiSessionId -> Set of sockets, each { close(code, reason) }.
+  const open = new Map()
+  const send = (body) => {
+    try {
+      const p = post(body)
+      if (p && typeof p.then === 'function') return p.then((r) => r, () => null)
+    } catch { /* a throwing post counts as no answer, like a rejected one */ }
+    return Promise.resolve(null)
+  }
+
+  function closeStreams(id, code, reason) {
+    const sockets = open.get(id)
+    if (!sockets) return 0
+    let closed = 0
+    for (const socket of [...sockets]) {
+      try {
+        socket.close(code, reason)
+        closed++
+      } catch (err) {
+        console.error(`[WS] VDI stream ${id} could not be closed:`, err && err.message ? err.message : err)
+      }
+    }
+    return closed
+  }
+
+  /** Close every socket of `id` in 4409 (taken over or disconnected). */
+  function closeVdiStreams(id, reason) {
+    return closeStreams(id, VDI_CLOSE_CODE, reason)
+  }
+
+  let timer = null
+  if (heartbeatMs > 0) {
+    timer = setInterval(() => {
+      if (open.size === 0) return
+      send({ action: 'heartbeat', vdiSessionIds: [...open.keys()] }).then((res) => {
+        const ended = res && Array.isArray(res.ended) ? res.ended : []
+        for (const e of ended) {
+          if (!e || typeof e.id !== 'string' || typeof e.reason !== 'string') continue
+          const reason = e.reason.slice(0, 64)
+          closeStreams(e.id, VDI_TAKEOVER_REASONS.has(reason) ? VDI_CLOSE_CODE : VDI_RECONNECT_CODE, reason)
+        }
+      })
+    }, heartbeatMs)
+    if (typeof timer.unref === 'function') timer.unref()
+  }
+  return {
+    /**
+     * Count one more socket of `id`; `close(code, reason)` closes it (both
+     * sides) when the broker asks. The returned release is idempotent.
+     */
+    open(id, close) {
+      const socket = { close: typeof close === 'function' ? close : () => {} }
+      if (!open.has(id)) open.set(id, new Set())
+      open.get(id).add(socket)
+      let released = false
+      return () => {
+        if (released) return
+        released = true
+        const sockets = open.get(id)
+        if (!sockets) return
+        sockets.delete(socket)
+        if (sockets.size > 0) return
+        open.delete(id)
+        send({ action: 'end', vdiSessionId: id, reason: 'closed' })
+      }
+    },
+    closeVdiStreams,
+    stop() {
+      if (timer) clearInterval(timer)
+    },
+  }
+}
+
+let vdiTracker = null
+function vdi() {
+  if (!vdiTracker) {
+    vdiTracker = createVdiTracker({
+      heartbeatMs: 60_000,
+      post: (body) => fetch(`${INTERNAL_API_URL}/api/internal/vdi/session`, {
+        method: 'POST',
+        headers: INTERNAL_HEADERS,
+        body: JSON.stringify(body),
+      }).then((r) => (r.ok ? r.json() : null)),
+    })
+  }
+  return vdiTracker
+}
+
+// Next shares this process with ws-proxy (start.js): the broker routes find
+// the tracker here, without a network hop.
+globalThis[VDI_STREAMS_KEY] = {
+  closeVdiStreams: (id, reason) => vdi().closeVdiStreams(id, reason),
+}
+
 async function handleWsConnection(clientWs, req) {
   // ws emits 'error' on the client socket when a frame exceeds maxPayload (or
   // the peer misbehaves), and an EventEmitter with no 'error' listener turns
@@ -311,7 +428,9 @@ async function handleWsConnection(clientWs, req) {
     let tcp = null
     const clientBuf = createBoundedQueue(SPICE_PREAUTH_BUFFER_MAX_BYTES)
 
+    let releaseVdi = () => {}
     const closeAll = (code, reason) => {
+      releaseVdi()
       try { if (clientWs.readyState === WebSocket.OPEN) clientWs.close(code || 1000, reason || '') } catch {}
       try { upstream && upstream.destroy() } catch {}
       try { tcp && tcp.destroy() } catch {}
@@ -350,6 +469,10 @@ async function handleWsConnection(clientWs, req) {
       clientWs.close(4004, 'Internal error')
       return
     }
+
+    // A VDI channel counts as soon as its session resolved, unless the
+    // browser already went away during the consume call.
+    if (session.vdiSessionId && clientWs.readyState === WebSocket.OPEN) releaseVdi = vdi().open(session.vdiSessionId, closeAll)
 
     const { proxyticket, proxyHost, proxyPort, tlsPort, ca, hostSubject, insecure } = session
     if (!proxyticket || !proxyHost || !tlsPort) {
@@ -467,6 +590,18 @@ async function handleWsConnection(clientWs, req) {
 
       const session = await sessionRes.json()
       const { baseUrl, port, ticket, node, apiToken, insecure } = session
+      // The browser may have gone during the consume call: its 'close' has
+      // fired already, so nothing would ever close the PVE socket or end the
+      // VDI session. Stop here.
+      if (clientWs.readyState !== WebSocket.OPEN) return
+      // pveWs is set below; until then closing the browser socket is enough.
+      let pveWs = null
+      const closeVdi = (code, reason) => {
+        try { if (clientWs.readyState === WebSocket.OPEN) clientWs.close(code, reason) } catch { /* already closing */ }
+        try { if (pveWs) pveWs.close() } catch { /* already closing */ }
+      }
+      const releaseVdi = session.vdiSessionId ? vdi().open(session.vdiSessionId, closeVdi) : () => {}
+      clientWs.on('close', releaseVdi)
 
       if (!baseUrl || !port || !ticket) {
         console.error('[WS] Invalid session data:', redactSession(session))
@@ -498,7 +633,7 @@ async function handleWsConnection(clientWs, req) {
       }
 
       // Se connecter à Proxmox
-      const pveWs = new WebSocket(pveWsUrl, ['binary'], {
+      pveWs = new WebSocket(pveWsUrl, ['binary'], {
         rejectUnauthorized,
         headers: wsHeaders
       })
@@ -515,6 +650,7 @@ async function handleWsConnection(clientWs, req) {
       })
 
       pveWs.on('close', (code, reason) => {
+        releaseVdi()
         console.log(`[WS] Proxmox connection closed: ${code} ${reason}`)
         if (clientWs.readyState === WebSocket.OPEN) {
           clientWs.close()
@@ -570,6 +706,7 @@ module.exports = {
   redactSession,
   frameByteLength,
   createBoundedQueue,
+  createVdiTracker,
 }
 
 // Standalone mode (for debugging): node ws-proxy.js

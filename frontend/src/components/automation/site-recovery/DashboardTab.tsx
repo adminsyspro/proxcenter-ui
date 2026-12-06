@@ -51,7 +51,7 @@ function timeAgo(dateStr: string): string {
 
 // ── Sub-components ─────────────────────────────────────────────────────
 
-const KPICard = ({ icon, label, value, subtitle, color = 'default' }: {
+export const KPICard = ({ icon, label, value, subtitle, color = 'default' }: {
   icon: string; label: string; value: string | number; subtitle?: string
   color?: 'default' | 'primary' | 'success' | 'error' | 'warning'
 }) => {

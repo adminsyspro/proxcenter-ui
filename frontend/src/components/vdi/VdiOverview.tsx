@@ -1,0 +1,94 @@
+'use client'
+
+import { useRef } from 'react'
+
+import { useTranslations } from 'next-intl'
+import { Box, Typography } from '@mui/material'
+
+import { KPICard } from '@/components/automation/site-recovery/DashboardTab'
+
+import type { VdiOverviewData } from './types'
+import { LoadChart } from './overview/LoadChart'
+import { SessionsCurve, StateRing } from './overview/Charts'
+import { AlertsCard, NodeRows, PoolRows, RecentSessions } from './overview/Panels'
+import { Panel, STATE_ORDER } from './overview/shared'
+
+/** Where a click on the overview leads; the pool id selects the pool of the Desktops tab. */
+export type VdiOverviewTarget = 'desktops' | 'sessions' | 'realms'
+export type VdiOverviewNavigate = (target: VdiOverviewTarget, poolId?: string) => void
+
+/** A KPI tile that can be clicked (and reached with the keyboard) when it leads somewhere. */
+function Clickable({ id, onClick, children }: { id: string; onClick?: () => void; children: React.ReactNode }) {
+  return (
+    <Box
+      data-testid={`vdi-tile-${id}`}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={onClick ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } } : undefined}
+      sx={{ cursor: onClick ? 'pointer' : 'default', '&:hover .MuiCard-root': onClick ? { borderColor: 'primary.main' } : {}, '& .MuiCard-root': { height: '100%' } }}
+    >
+      {children}
+    </Box>
+  )
+}
+
+/** At-a-glance state of the tenant's VDI: tiles, charts, pools and latest sessions (roadmap#285). */
+export default function VdiOverview({ overview, onNavigate, onOpenSession }: { overview: VdiOverviewData; onNavigate?: VdiOverviewNavigate; onOpenSession?: (sessionId: string) => void }) {
+  const t = useTranslations('vdi')
+  const alertsRef = useRef<HTMLDivElement | null>(null)
+  const { desktops, resources } = overview
+  const totalDesktops = Object.values(desktops).reduce((a, b) => a + b, 0)
+  const breakdown = STATE_ORDER.filter(s => desktops[s] > 0).map(s => `${desktops[s]} ${t(`overview.states.${s}`)}`).join(' · ')
+  const go = (target: VdiOverviewTarget) => (onNavigate ? () => onNavigate(target) : undefined)
+  const alertCount = overview.alerts.length
+  const hasError = overview.alerts.some(a => a.kind !== 'portal_never_seen')
+  const firstAlert = overview.alerts[0]
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid='vdi-overview'>
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' } }}>
+        <Clickable id='desktops' onClick={go('desktops')}>
+          <KPICard icon='ri-computer-line' label={t('overview.desktops')} value={totalDesktops} subtitle={breakdown || undefined} color='primary' />
+        </Clickable>
+        <Clickable id='sessions' onClick={go('sessions')}>
+          <KPICard icon='ri-history-line' label={t('overview.openSessions')} value={`${overview.openSessions} / ${totalDesktops}`} subtitle={t('overview.peak', { count: overview.peakSessions24h })} color='success' />
+        </Clickable>
+        <Clickable id='users' onClick={go('realms')}>
+          <KPICard icon='ri-user-line' label={t('overview.users')} value={overview.vdiUsers} subtitle={`${overview.usersByKind.ldap} LDAP · ${overview.usersByKind.oidc} OIDC`} />
+        </Clickable>
+        <Clickable id='alerts' onClick={() => alertsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}>
+          <KPICard
+            icon='ri-alarm-warning-line'
+            label={t('overview.alerts')}
+            value={alertCount}
+            subtitle={firstAlert ? t(`overview.alert.${firstAlert.kind}`, { name: firstAlert.name }) : t('overview.allClear')}
+            color={alertCount === 0 ? 'default' : hasError ? 'error' : 'warning'}
+          />
+        </Clickable>
+      </Box>
+
+      <LoadChart />
+
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: '1fr 2fr' } }}>
+        <StateRing desktops={desktops} />
+        <SessionsCurve points={overview.sessions24h} peak={overview.peakSessions24h} />
+      </Box>
+
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: overview.portals !== null ? '2fr 1fr' : '1fr' } }}>
+        {/* The node capacity is the provider's infrastructure: a tenant does not get this card (portals is null for it). */}
+        {overview.portals !== null && (
+          <Panel title={t('overview.nodeLoad')}>
+            {overview.nodes.length > 0
+              ? <NodeRows nodes={overview.nodes} />
+              : <Typography variant='body2' sx={{ color: 'text.secondary' }}>{resources ? t('overview.nodesEmpty') : t('overview.resourcesUnavailable')}</Typography>}
+          </Panel>
+        )}
+        <AlertsCard ref={alertsRef} alerts={overview.alerts} />
+      </Box>
+
+      <PoolRows pools={overview.pools} onOpen={onNavigate ? id => onNavigate('desktops', id) : undefined} />
+      <RecentSessions sessions={overview.recentSessions} showPortal={overview.portals !== null} onOpen={onOpenSession} />
+    </Box>
+  )
+}

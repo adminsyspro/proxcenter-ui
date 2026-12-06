@@ -19,6 +19,8 @@ vi.mock('@/lib/db/vdcPbsBindings', () => ({ sealLegacyPbsTokenSecrets: sealPbsSe
 
 vi.mock('@/lib/vdc/usageHistory/sampler', () => ({ startVdcUsageSampler: startSamplerMock }))
 vi.mock('@/lib/gpu/billing/sampler', () => ({ startGpuUsageSampler: vi.fn() }))
+const startVdiReconcilerMock = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ startVdiReconciler: startVdiReconcilerMock }))
 
 vi.mock('@/lib/migration/orphan-sweep', () => ({
   sweepOrphanedMigrationJobs: sweepMock,
@@ -222,5 +224,15 @@ describe('instrumentation register (bulk migration batches)', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     await expect(register()).resolves.toBeUndefined()
     expect(err).toHaveBeenCalled()
+  })
+})
+
+describe('instrumentation register (VDI reconciler, roadmap#285)', () => {
+  it('starts the VDI reconciler on the nodejs runtime', async () => {
+    startVdiReconcilerMock.mockReset()
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs')
+    await register()
+    expect(startVdiReconcilerMock).toHaveBeenCalledTimes(1)
+    vi.unstubAllEnvs()
   })
 })

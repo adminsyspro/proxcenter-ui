@@ -52,6 +52,14 @@ export const menuData = (t: (key: string) => string = key => key): MenuDataItem[
         requires: { notVdcTenant: true }
       },
       {
+        // VDI pools (roadmap#285): provider, MSP and vDC tenants alike, each in its scope.
+        label: t('navigation.vdi'),
+        icon: 'ri-computer-line',
+        href: '/infrastructure/vdi',
+        permissions: ['vdi.manage'],
+        requiredFeature: 'vdi'
+      },
+      {
         label: t('navigation.storage'),
         icon: 'ri-database-2-fill',
         href: '/storage/overview',

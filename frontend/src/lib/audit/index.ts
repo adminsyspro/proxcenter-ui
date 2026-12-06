@@ -39,6 +39,7 @@ export type AuditCategory =
   | "automation"     // DRS, rolling updates, host drains
   | "replication"    // Replication jobs and site recovery
   | "alerts"         // Alerts, notifications, reports
+  | "vdi"            // VDI pools, desktops, entitlements and sessions (roadmap#285)
 
 export type AuditAction =
 
@@ -227,6 +228,33 @@ export type AuditAction =
   | "microseg.cluster_firewall.enable"
   // Firewalling draft published in one call (app/api/v1/firewall/publish)
   | "firewall.publish"
+  // VDI (roadmap#285)
+  | "vdi.pool.create"
+  | "vdi.pool.update"
+  | "vdi.pool.delete"
+  | "vdi.entitlement.create"
+  | "vdi.entitlement.delete"
+  | "vdi.desktop.assign"
+  | "vdi.desktop.unassign"
+  | "vdi.desktop.retry"
+  | "vdi.desktop.delete"
+  | "vdi.desktop.power"
+  | "vdi.desktop.provision"
+  | "vdi.session.start"
+  | "vdi.session.end"
+  | "vdi.session.disconnect"
+  | "vdi.portal.login"
+  | "vdi.portal.login_failed"
+  | "vdi.portal.logout"
+  | "vdi.portal.create"
+  | "vdi.portal.update"
+  | "vdi.portal.delete"
+  | "vdi.realm.create"
+  | "vdi.realm.update"
+  | "vdi.realm.delete"
+  | "vdi.user.disable"
+  | "vdi.user.enable"
+  | "vdi.user.update"
 
 export type AuditStatus = "success" | "failure" | "warning"
 
@@ -249,6 +277,11 @@ export interface AuditLogEntry {
   /** Tenant of the row when the caller knows it better than the ambient
    * request (a token refused before its principal resolves). */
   tenantId?: string
+  /** Where the row comes from. 'vdi-portal': the actor is a VDI portal user,
+   * given whole by the caller (userEmail, ipAddress, userAgent from the
+   * portal's signed claims); the ambient admin session and request headers are
+   * never consulted. Default 'app'. */
+  source?: 'app' | 'vdi-portal'
 }
 
 /**
@@ -289,7 +322,9 @@ export async function audit(entry: AuditLogEntry, tx?: Prisma.TransactionClient)
 
   let apiTokenId = entry.apiTokenId
 
-  if (!userId || !userEmail) {
+  const fromPortal = entry.source === 'vdi-portal'
+
+  if (!fromPortal && (!userId || !userEmail)) {
     try {
       const tokenCtx = await getTokenPrincipalContext()
       if (tokenCtx.principal) {
@@ -311,7 +346,7 @@ export async function audit(entry: AuditLogEntry, tx?: Prisma.TransactionClient)
   // A row written for a service account's token, a refusal included, also
   // names the account (issue #1404): it keeps saying who acted once the
   // token is deleted.
-  if (apiTokenId && !userId) {
+  if (!fromPortal && apiTokenId && !userId) {
     try {
       const token = await prisma.apiToken.findUnique({
         where: { id: apiTokenId },
@@ -326,7 +361,7 @@ export async function audit(entry: AuditLogEntry, tx?: Prisma.TransactionClient)
     }
   }
 
-  if (!ipAddress || !userAgent) {
+  if (!fromPortal && (!ipAddress || !userAgent)) {
     try {
       const headersList = await headers()
 
@@ -371,7 +406,7 @@ export async function audit(entry: AuditLogEntry, tx?: Prisma.TransactionClient)
       // Rows written by the Go orchestrator carry 'orchestrator' (#1105) and
       // reach syslog through lib/syslog/orchestratorRelay.ts; everything
       // written here is forwarded below and must never be relayed twice.
-      source: "app",
+      source: entry.source ?? "app",
     },
   })
 

@@ -1,0 +1,49 @@
+// POST /broker/v1/me/resolve (roadmap#285): a portal signed a user in. The
+// identity is the usr claim (realm, sub), never the email; the body carries
+// the IdP profile. The VdiUser is created or refreshed (email, name, groups,
+// last sign-in) only when it is entitled to at least one pool of the realm's
+// tenant: otherwise 403 not_entitled and nothing is written.
+import { prisma } from '@/lib/db/prisma'
+import { auditVdiPortal } from '@/lib/vdi/broker/audit'
+import { isGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
+import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
+import { MAX_GROUPS, ResolveRequest } from '@/lib/vdi/broker/schemas'
+import { entitledPools } from '@/lib/vdi/entitlements'
+
+export const runtime = 'nodejs'
+
+/** Trimmed, distinct, the first 500 (the portal sends them so already). */
+function cleanGroups(groups: string[]): string[] {
+  return [...new Set(groups.map(g => g.trim()).filter(g => g.length > 0))].slice(0, MAX_GROUPS)
+}
+
+export async function POST(req: Request) {
+  const res = await requireBrokerCall(req, { user: false })
+  if (!isGranted(res)) return res.denied
+  const { call } = res
+  if (!call.usr) return brokerError('not_resolved', 401)
+
+  const realm = await prisma.vdiRealm.findUnique({ where: { id: call.usr.realm }, select: { id: true, tenantId: true, enabled: true } })
+  if (!realm) return brokerError('not_resolved', 401)
+  if (!realm.enabled) return brokerError('user_disabled', 403)
+  const known = await prisma.vdiUser.findUnique({ where: { realmId_subject: { realmId: realm.id, subject: call.usr.sub } } })
+  if (known?.disabled) return brokerError('user_disabled', 403)
+
+  const body = await readBody(req, ResolveRequest)
+  if (!body) return brokerError('invalid_input', 400)
+  const groups = cleanGroups(body.groups)
+
+  const vdiUserId = known?.id ?? crypto.randomUUID()
+  const pools = await entitledPools({ vdiUserId, tenantId: realm.tenantId, realmId: realm.id, groups })
+  if (pools.length === 0) return brokerError('not_entitled', 403)
+
+  const profile = { email: body.email, displayName: body.name || null, groups, lastLoginAt: new Date() }
+  const vdiUser = await prisma.vdiUser.upsert({
+    where: { realmId_subject: { realmId: realm.id, subject: call.usr.sub } },
+    create: { id: vdiUserId, realmId: realm.id, tenantId: realm.tenantId, subject: call.usr.sub, ...profile },
+    update: profile,
+  })
+
+  await auditVdiPortal({ action: 'vdi.portal.login', resourceType: 'vdi_user', resourceId: vdiUser.id, resourceName: vdiUser.email, details: { entitledPools: pools.length } }, call, vdiUser)
+  return brokerData({ vdiUserId: vdiUser.id, tenantId: vdiUser.tenantId, entitledPools: pools.length })
+}

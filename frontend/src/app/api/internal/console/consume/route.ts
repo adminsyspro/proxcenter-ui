@@ -30,5 +30,7 @@ export async function POST(req: Request) {
     node: s.node,
     type: s.type,
     vmid: s.vmid,
+    // A VDI stream (roadmap#285): ws-proxy reports its end.
+    ...(s.vdiSessionId ? { vdiSessionId: s.vdiSessionId } : {}),
   })
 }

@@ -38,7 +38,10 @@ export function useMyVdcs() {
   return {
     vdcs,
     hasVdc: vdcs.length > 0,
-    loading: isLoading,
+    // SWR reports isLoading again on every retry while it holds no data: a
+    // user without vdc.view (403) looked "loading" each time, and the menu
+    // showed every entry for a moment. Loading means "no answer yet".
+    loading: isLoading && !error,
     error,
     mutate,
   }

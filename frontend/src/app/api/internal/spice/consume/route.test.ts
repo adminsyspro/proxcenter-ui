@@ -56,4 +56,10 @@ describe('POST /api/internal/spice/consume', () => {
     const body = await res.json()
     expect(body).toMatchObject({ proxyticket: 'pt', proxyHost: '10.0.0.5', tlsPort: 61000 })
   })
+
+  it('hands ws-proxy the VDI session id when the session carries one (roadmap#285)', async () => {
+    consumeSpiceSessionMock.mockReturnValueOnce({ proxyticket: 'pt', proxyHost: 'h', proxyPort: 3128, tlsPort: 1, node: 'n', vmid: '1', vdiSessionId: 'vs-2' })
+    const res = await POST(req({ sessionId: 'abc' }))
+    expect((await res.json()).vdiSessionId).toBe('vs-2')
+  })
 })

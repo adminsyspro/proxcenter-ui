@@ -15,6 +15,8 @@ const http = require('http')
 const https = require('https')
 const { WebSocketServer } = require('ws')
 
+const crypto = require('crypto')
+
 const dir = path.join(__dirname)
 
 process.env.NODE_ENV = 'production'
@@ -32,6 +34,14 @@ if (
   keepAliveTimeout = undefined
 }
 
+// VDI broker (roadmap#285): with a broker port, the listener below vouches for
+// each verified request with this per-boot secret, and src/proxy.ts refuses
+// /api/broker/ without it. It must exist before Next handles anything.
+const BROKER_PORT = Number.parseInt(process.env.VDI_BROKER_PORT, 10) || 0
+if (BROKER_PORT) {
+  process.env.VDI_BROKER_INTERNAL_TOKEN ||= crypto.randomBytes(32).toString('base64url')
+}
+
 // Load Next.js config from standalone build
 const nextConfig = require('./.next/required-server-files.json').config
 process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = JSON.stringify(nextConfig)
@@ -41,6 +51,7 @@ const { getRequestHandlers } = require('next/dist/server/lib/start-server')
 
 // Import ws-proxy handler and its frame size cap
 const { handleWsConnection, WS_MAX_PAYLOAD_BYTES } = require('./ws-proxy')
+const { createBrokerListener, internalApi } = require('./broker-listener')
 
 async function main() {
   // Get Next.js request & upgrade handlers
@@ -341,6 +352,24 @@ async function main() {
     printBanner()
   })
 
+  // VDI broker listener: its own HTTPS port, verified requests go straight to
+  // the Next handler and console upgrades to ws-proxy. A failure here must not
+  // take the main server down.
+  let brokerListener = null
+  if (BROKER_PORT) {
+    const api = internalApi(PORT, process.env.APP_SECRET || '')
+
+    brokerListener = createBrokerListener({
+      port: BROKER_PORT,
+      getConfig: api.getConfig,
+      dispatch: (req, res) => nextRequestHandler(req, res),
+      handleWs: handleWsConnection,
+      checkOwner: api.checkOwner,
+      maxPayload: WS_MAX_PAYLOAD_BYTES,
+    })
+    brokerListener.start().catch((err) => console.error('[start] broker listener failed to start:', err))
+  }
+
   // Graceful shutdown
   const shutdown = async (signal) => {
     console.log(`\n[start] ${signal} received, shutting down...`)
@@ -356,7 +385,11 @@ async function main() {
     // still running on the other socket. closeServerBounded caps each side at
     // CLOSE_GRACE_MS, so an open console still cannot hold the process.
     try {
-      await Promise.all([closeServerBounded(server), ...(httpsServer ? [closeServerBounded(httpsServer)] : [])])
+      await Promise.all([
+        closeServerBounded(server),
+        ...(httpsServer ? [closeServerBounded(httpsServer)] : []),
+        ...(brokerListener ? [brokerListener.stop()] : []),
+      ])
       console.log('[start] Server closed')
     } catch (err) {
       console.error('[start] error while draining listeners:', err)

@@ -1,0 +1,79 @@
+// VDI pools of the caller's tenant (roadmap#285): list and create.
+// Enterprise (vdi), vdi.manage, session only (lib/vdi/guard).
+import { randomUUID } from "node:crypto"
+
+import { NextResponse } from "next/server"
+
+import { audit } from "@/lib/audit"
+import { withAudit } from "@/lib/audit/withAudit"
+import { prisma } from "@/lib/db/prisma"
+import { checkPoolScope, poolCreateSchema } from "@/lib/vdi/api"
+import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { poolView } from "@/lib/vdi/poolView"
+import { readGuests } from "@/lib/vdi/reconcilerRuntime"
+
+export const runtime = "nodejs"
+
+export async function GET() {
+  const access = await requireVdiManage()
+  if (access.denied) return access.denied
+  const user = access.user as VdiUser
+
+  const pools = await prisma.vdiPool.findMany({
+    where: { tenantId: user.tenantId },
+    include: { desktops: { select: { state: true } } },
+    orderBy: { name: "asc" },
+  })
+  return NextResponse.json({ data: pools.map(({ desktops, ...p }) => poolView(p, desktops)) })
+}
+
+async function handlePost(req: Request) {
+  const access = await requireVdiManage()
+  if (access.denied) return access.denied
+  const user = access.user as VdiUser
+
+  const parsed = poolCreateSchema.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: "invalid_input", details: parsed.error.flatten() }, { status: 400 })
+  const input = parsed.data
+
+  const guests = await readGuests(input.connectionId).catch(() => null)
+  const scope = await checkPoolScope(user, input, guests)
+  if (scope.ok === false) return vdiCode(scope.code, scope.status)
+
+  if (await prisma.vdiPool.findFirst({ where: { tenantId: user.tenantId, name: input.name }, select: { id: true } })) {
+    return vdiCode("name_taken", 409)
+  }
+
+  let pool
+  try {
+    pool = await prisma.vdiPool.create({
+      data: {
+        id: randomUUID(),
+        tenantId: user.tenantId,
+        vdcId: scope.vdcId,
+        connectionId: input.connectionId,
+        name: input.name,
+        templateVmid: input.templateVmid,
+        templateNode: input.templateNode,
+        namePattern: input.namePattern,
+        minSize: input.minSize,
+        maxSize: input.maxSize,
+        spareCount: input.spareCount,
+        maxConcurrentPerNode: input.maxConcurrentPerNode,
+        protocols: input.protocols,
+        enabled: input.enabled,
+      },
+    })
+  } catch (e: any) {
+    if (e?.code === "P2002") return vdiCode("name_taken", 409)
+    throw e
+  }
+
+  await audit({
+    action: "vdi.pool.create", category: "vdi", resourceType: "vdi_pool", resourceId: pool.id, resourceName: pool.name,
+    details: { connectionId: pool.connectionId, vdcId: pool.vdcId, templateVmid: pool.templateVmid, minSize: pool.minSize, maxSize: pool.maxSize, spareCount: pool.spareCount, protocols: pool.protocols },
+  })
+  return NextResponse.json({ data: poolView(pool, []) }, { status: 201 })
+}
+
+export const POST = withAudit({ category: "vdi", resourceType: "vdi_pool", action: "vdi.pool.create", resourceNameBodyField: "name" }, handlePost)

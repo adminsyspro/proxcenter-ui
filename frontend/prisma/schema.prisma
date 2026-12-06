@@ -96,6 +96,7 @@ model Connection {
   licenseMapping     LicenseMapping?
   sdnVlanZones       SdnVlanZone[]
   sdnEvpnZoneMembers SdnEvpnZoneMember[]
+  vdiPools           VdiPool[]
 }
 
 model ManagedHost {
@@ -1082,6 +1083,7 @@ model Vdc {
   isoLibraries       VdcIsoLibrary[]
   tenantNetworkMembers TenantNetworkMember[]
   catalogGrants      CatalogGrant[]
+  vdiPools             VdiPool[]
 
   @@unique([tenantId, connectionId])
   @@unique([tenantId, slug])
@@ -2126,4 +2128,193 @@ model GpuUsageHour {
   @@index([hour])
   @@index([tenantId, hour])
   @@map("gpu_usage_hours")
+}
+
+// ── VDI (roadmap#285) ────────────────────────────────────────────────────
+// A pool of desktops cloned from a PVE template, on one connection, owned by
+// a tenant and optionally placed in one of its vDCs (VMID range, PVE pool and
+// quotas of the vDC apply). Lot 1 runs persistent pools only; `type` already
+// carries non_persistent for lot 3.
+model VdiPool {
+  id                   String     @id
+  tenantId             String     @default("default") @map("tenant_id")
+  vdcId                String?    @map("vdc_id")
+  vdc                  Vdc?       @relation(fields: [vdcId], references: [id], onDelete: Cascade)
+  connectionId         String     @map("connection_id")
+  connection           Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  name                 String
+  type                 String     @default("persistent")
+  protocols            String[]   @default(["novnc", "spice"])
+  templateVmid         Int        @map("template_vmid")
+  templateNode         String     @map("template_node")
+  // `{n}` is replaced by the desktop number: vdi-sales-{n} -> vdi-sales-3.
+  namePattern          String     @map("name_pattern")
+  minSize              Int        @map("min_size")
+  maxSize              Int        @map("max_size")
+  spareCount           Int        @map("spare_count")
+  targetNode           String?    @map("target_node")
+  targetStorage        String?    @map("target_storage")
+  // PVE writes of this pool in flight per node (measured: 2 keeps a node
+  // responsive, a burst of 50 failed 8 % of clones).
+  maxConcurrentPerNode Int        @default(2) @map("max_concurrent_per_node")
+  enabled              Boolean    @default(true)
+  // Why the reconciler could not provision the pool at its last pass.
+  lastError            String?    @map("last_error")
+  // Set by a pool deletion: the reconciler destroys its desktops through the
+  // capped queue, then removes the pool.
+  deletingAt           DateTime?  @map("deleting_at")
+  createdAt            DateTime   @default(now()) @map("created_at")
+  updatedAt            DateTime   @default(now()) @updatedAt @map("updated_at")
+
+  desktops     VdiDesktop[]
+  entitlements VdiEntitlement[]
+
+  @@unique([tenantId, name])
+  @@index([connectionId])
+  @@map("vdi_pools")
+}
+
+// One VM of a pool. state: provisioning, ready, assigned, in_use, deleting, error.
+model VdiDesktop {
+  id                String    @id
+  poolId            String    @map("pool_id")
+  pool              VdiPool   @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  vmid              Int
+  node              String
+  name              String
+  state             String    @default("provisioning")
+  assignedVdiUserId String?   @map("assigned_vdi_user_id")
+  assignedVdiUser   VdiUser?  @relation(fields: [assignedVdiUserId], references: [id], onDelete: SetNull)
+  lastSessionEndAt  DateTime? @map("last_session_end_at")
+  error             String?
+  attempts          Int       @default(0)
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  sessions VdiSession[]
+
+  @@unique([poolId, vmid])
+  @@index([assignedVdiUserId])
+  @@map("vdi_desktops")
+}
+
+// Who may get a desktop of a pool: one VDI user, or every member of a group
+// (exactly one of the two, CHECK in the migration).
+model VdiEntitlement {
+  id        String    @id
+  poolId    String    @map("pool_id")
+  pool      VdiPool   @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  vdiUserId String?   @map("vdi_user_id")
+  vdiUser   VdiUser?  @relation(fields: [vdiUserId], references: [id], onDelete: Cascade)
+  // A group entitlement is bound to the realm that owns the group; a user entitlement has no realm.
+  realmId   String?   @map("realm_id")
+  realm     VdiRealm? @relation(fields: [realmId], references: [id], onDelete: Cascade)
+  groupRef  String?   @map("group_ref")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@unique([poolId, vdiUserId])
+  @@unique([poolId, realmId, groupRef])
+  @@map("vdi_entitlements")
+}
+
+// A console stream on a desktop, opened through ws-proxy. lastSeenAt is the
+// heartbeat of the ws-proxy holding it: a session it stopped reporting is
+// closed as `lost` by the reconciler.
+model VdiSession {
+  id          String     @id
+  desktopId   String     @map("desktop_id")
+  desktop     VdiDesktop @relation(fields: [desktopId], references: [id], onDelete: Cascade)
+  vdiUserId   String     @map("vdi_user_id")
+  vdiUser     VdiUser    @relation(fields: [vdiUserId], references: [id], onDelete: Cascade)
+  // The portal that opened the console (VdiPortal.id, kept as a plain value so
+  // a deleted portal does not erase the history).
+  portalId    String?    @map("portal_id")
+  protocol    String
+  startedAt   DateTime   @default(now()) @map("started_at")
+  lastSeenAt  DateTime   @default(now()) @map("last_seen_at")
+  endedAt     DateTime?  @map("ended_at")
+  clientIp    String?    @map("client_ip")
+  closeReason String?    @map("close_reason")
+
+  @@index([desktopId, endedAt])
+  @@index([vdiUserId, startedAt])
+  // The reconciler's lost-session scan, every pass.
+  @@index([endedAt, lastSeenAt])
+  @@map("vdi_sessions")
+}
+
+// A directory of desktop users (LDAP or OIDC) owned by a tenant. Users of the
+// VDI portal are not app users: they have no ProxCenter account.
+model VdiRealm {
+  id        String   @id
+  tenantId  String   @default("default") @map("tenant_id")
+  kind      String
+  name      String
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  users        VdiUser[]
+  entitlements VdiEntitlement[]
+
+  @@unique([tenantId, name])
+  @@map("vdi_realms")
+}
+
+// A desktop user, matched by (realm, subject), never by email. Created at the
+// first sign-in through a portal; groups are those the IdP sent last.
+model VdiUser {
+  id          String    @id
+  realmId     String    @map("realm_id")
+  realm       VdiRealm  @relation(fields: [realmId], references: [id], onDelete: Cascade)
+  tenantId    String    @map("tenant_id")
+  subject     String
+  email       String
+  displayName String?   @map("display_name")
+  groups      String[]  @default([])
+  // Portal `Preferences` object (version 1, 4 KiB max); null = defaults.
+  preferences Json?
+  lastLoginAt DateTime? @map("last_login_at")
+  disabled    Boolean   @default(false)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  desktops     VdiDesktop[]
+  entitlements VdiEntitlement[]
+  sessions     VdiSession[]
+
+  @@unique([realmId, subject])
+  @@index([tenantId])
+  @@map("vdi_users")
+}
+
+// A paired VDI portal: ProxCenter keeps only its Ed25519 public key.
+model VdiPortal {
+  id           String    @id
+  name         String    @unique
+  publicKey    String    @map("public_key")
+  allowedCidrs String[]  @default([]) @map("allowed_cidrs")
+  enabled      Boolean   @default(true)
+  lastSeenAt   DateTime? @map("last_seen_at")
+  lastVersion  String?   @map("last_version")
+  // Shown by the portal on its sign-in page (broker status): an admin message
+  // (multiline, 1000 chars max) and a support contact (text 200, https URL).
+  loginMessage String?   @map("login_message")
+  supportText  String?   @map("support_text")
+  supportUrl   String?   @map("support_url")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  @@map("vdi_portals")
+}
+
+// The broker's TLS identity (single row), pinned by the portals.
+model VdiBrokerIdentity {
+  id          String   @id @default("default")
+  certPem     String   @map("cert_pem")
+  keyEnc      String   @map("key_enc")
+  fingerprint String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("vdi_broker_identity")
 }

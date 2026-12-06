@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { ROLES } from '../../../prisma/roleCatalogue'
+import { ALL_PERMISSIONS, ROLES } from '../../../prisma/roleCatalogue'
 
 /**
  * Regression guard for issue #378 — "RBAC Scoping issue".
@@ -115,5 +115,33 @@ describe('system roles keep the backup actions the routes now check (API tokens 
     expect(role(id).permissions).not.toContain('backup.delete')
     expect(role(id).permissions).not.toContain('vm.backup')
     expect(role(id).permissions).not.toContain('backup.job.run')
+  })
+})
+
+// roadmap#285: VDI rights. Desktop users live in the VDI portal, not in the app:
+// only vdi.manage exists, and it runs the pools.
+describe('VDI permissions (roadmap#285)', () => {
+  const role = (id: string) => ROLES.find(r => r.id === id)!
+
+  it('declares vdi.manage flagged dangerous and no vdi.use', () => {
+    expect(ALL_PERMISSIONS.find(p => p.id === 'vdi.manage')).toMatchObject({ category: 'vdi', isDangerous: true })
+    expect(ALL_PERMISSIONS.find(p => p.id === 'vdi.use')).toBeUndefined()
+  })
+
+  it('has no role_vdi_user and no role carrying vdi.use', () => {
+    expect(ROLES.find(r => r.id === 'role_vdi_user')).toBeUndefined()
+    expect(ROLES.filter(r => r.permissions.includes('vdi.use'))).toEqual([])
+  })
+
+  it.each(['role_super_admin', 'role_provider_admin'])('%s holds vdi.manage through the wildcard', (id) => {
+    expect(role(id).permissions).toContain('*')
+  })
+
+  it('role_tenant_admin holds vdi.manage', () => {
+    expect(role('role_tenant_admin').permissions).toContain('vdi.manage')
+  })
+
+  it.each(['role_operator', 'role_vm_admin', 'role_viewer', 'role_vm_user', 'role_tenant_operator', 'role_tenant_viewer'])('%s holds no VDI right', (id) => {
+    expect(role(id).permissions.filter(p => p.startsWith('vdi.'))).toEqual([])
   })
 })

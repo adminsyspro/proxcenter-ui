@@ -162,6 +162,10 @@ COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/src/lib/db/connectio
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/start.js ./start.js
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/ws-proxy.js ./ws-proxy.js
 
+# VDI broker listener (roadmap#285), required by start.js.
+COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/broker-listener.js ./broker-listener.js
+COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/broker ./broker
+
 # Package metadata (used by the startup banner for the version label).
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/package.json ./package.json
 

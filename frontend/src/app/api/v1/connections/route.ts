@@ -117,11 +117,8 @@ export async function GET(req: Request) {
       hosts: { id: string; node: string; ip: string | null; enabled: boolean }[]
     }
 
-    // Delegate to globalPrisma for the type signature (both clients share the
-    // same schema); the union assignability check itself hits TS2589, so we
-    // suppress it here. The cast is safe: both union members are PrismaClient
-    // instances with identical connection model signatures.
-    // @ts-expect-error TS2589: union assignability exceeds TS instantiation depth
+    // Both clients are typed as the base PrismaClient (getTenantPrisma says
+    // why), so the tenant client is assignable as is.
     const typedPrisma: typeof globalPrisma = prisma
     const connections: ConnectionRow[] = await typedPrisma.connection.findMany({
       where: Object.keys(where).length > 0 ? where : undefined,

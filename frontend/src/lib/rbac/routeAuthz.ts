@@ -32,13 +32,29 @@ const PUBLIC_SIGN_IN = 'Public: read by the sign-in page before any session exis
 const OWN_ACCOUNT = "Self-service: reads or changes only the caller's own account, keyed by the session user"
 const OWN_PREFERENCES = "Self-service: the caller's own preferences, keyed by the session user"
 const EVERY_USER = 'Every signed-in user:'
+/** Reason of every /broker/v1 route: a portal, not a ProxCenter session, calls it; routeAuthzCoverage.test.ts checks each handler calls requireBrokerCall. */
+export const BROKER_ROUTE_REASON = 'broker: portal-signed request, requireBrokerCall'
+const BROKER = BROKER_ROUTE_REASON
 
 export const ROUTES_WITHOUT_PERMISSION_CHECK: Readonly<Record<string, string>> = {
   'acme/challenge/[token]': 'Public: the certificate authority fetches the HTTP-01 challenge without credentials',
   'auth/[...nextauth]': 'Public: the NextAuth sign-in handler',
+  'broker/v1/audit': BROKER,
+  'broker/v1/me/desktops': BROKER,
+  'broker/v1/me/desktops/[desktopId]/power': BROKER,
+  'broker/v1/me/desktops/[desktopId]/screenshot': BROKER,
+  'broker/v1/me/pools/[poolId]/connect': BROKER,
+  'broker/v1/me/preferences': BROKER,
+  'broker/v1/me/sessions': BROKER,
+  'broker/v1/me/sessions/[sessionId]/disconnect': BROKER,
+  'broker/v1/me/resolve': BROKER,
+  'broker/v1/status': BROKER,
   health: 'Public: readiness probe',
   'health/live': 'Public: liveness probe',
   'internal/alert-config': 'Internal: authenticated by the orchestrator API key, compared in constant time',
+  'internal/vdi/broker-config': 'Internal: the broker listener pulls its certificate and portals, authenticated by APP_SECRET (requireInternalCaller)',
+  'internal/vdi/console-owner': 'Internal: the broker listener asks whether a console belongs to a portal user, authenticated by APP_SECRET (requireInternalCaller)',
+  'internal/vdi/session': 'Internal: ws-proxy reports VDI stream heartbeats and ends, authenticated by APP_SECRET (requireInternalCaller)',
   'v1/app/status': PUBLIC_SIGN_IN,
   'v1/auth/providers': PUBLIC_SIGN_IN,
   'v1/auth/setup': 'Public by design: first-run setup, gated by the setup token and refused once a user exists',

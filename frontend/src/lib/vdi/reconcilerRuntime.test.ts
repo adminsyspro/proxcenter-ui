@@ -1,0 +1,213 @@
+/**
+ * roadmap#285: the real dependencies of the VDI reconciler, PVE and the
+ * inventory cache mocked at their module boundary.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const m = vi.hoisted(() => ({
+  pveFetch: vi.fn<(...a: any[]) => Promise<any>>(),
+  waitForTask: vi.fn<(...a: any[]) => Promise<void>>(),
+  waitForTaskStopped: vi.fn<(...a: any[]) => Promise<any>>(),
+  noteRecent: vi.fn(),
+  cloneGuestCore: vi.fn<(...a: any[]) => Promise<any>>(),
+  resolveTenantVmidRange: vi.fn<(...a: any[]) => Promise<any>>(),
+  getUsedVmidsForTenant: vi.fn<(...a: any[]) => Promise<any>>(),
+  forgetCachedGuest: vi.fn(),
+  getInventorySWR: vi.fn<(...a: any[]) => Promise<any>>(),
+  tryAcquireLease: vi.fn<(...a: any[]) => Promise<boolean>>(),
+  releaseLease: vi.fn<(...a: any[]) => Promise<void>>(),
+  runVdiPass: vi.fn<(...a: any[]) => Promise<any>>(),
+}))
+
+vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
+vi.mock('@/lib/proxmox/tasks', () => ({ waitForTask: m.waitForTask, waitForTaskStopped: m.waitForTaskStopped }))
+vi.mock('@/lib/guests/cloneCore', () => ({ cloneGuestCore: m.cloneGuestCore }))
+vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id: string) => ({ id }) }))
+vi.mock('@/lib/tenant/vmidRange', async (io) => ({
+  ...(await io<typeof import('@/lib/tenant/vmidRange')>()),
+  resolveTenantVmidRange: m.resolveTenantVmidRange,
+  getUsedVmidsForTenant: m.getUsedVmidsForTenant,
+  noteRecentVmidAllocation: m.noteRecent,
+}))
+vi.mock('@/lib/cache/inventoryCache', () => ({ forgetCachedGuest: m.forgetCachedGuest }))
+vi.mock('@/lib/tenant/infraScope', () => ({ getTenantInfrastructureScope: async () => ({ kind: 'provider' }) }))
+vi.mock('@/lib/inventory/fetchRawInventory', () => ({ getInventorySWR: m.getInventorySWR }))
+vi.mock('@/lib/scheduler/lease', () => ({ tryAcquireLease: m.tryAcquireLease, releaseLease: m.releaseLease }))
+vi.mock('@/lib/tenant', () => ({ DEFAULT_TENANT_ID: 'default' }))
+vi.mock('./reconciler', async (io) => ({ ...(await io<typeof import('./reconciler')>()), runVdiPass: m.runVdiPass }))
+
+import { VdiRefusal } from './reconciler'
+import { defaultVdiDeps, readNodeCapacities, startVdiReconciler } from './reconcilerRuntime'
+
+const pool = { id: 'p1', tenantId: 't1', connectionId: 'c1', templateVmid: 28600, templateNode: 'pve1', targetNode: null } as any
+
+beforeEach(() => {
+  Object.values(m).forEach(f => f.mockReset())
+  m.resolveTenantVmidRange.mockResolvedValue(null)
+  m.waitForTask.mockResolvedValue(undefined)
+  m.waitForTaskStopped.mockResolvedValue({ stopped: true, exitstatus: 'OK' })
+  m.releaseLease.mockResolvedValue(undefined)
+})
+
+describe('nextVmid', () => {
+  it('asks PVE for the next id and skips the ones this pass already took', async () => {
+    m.pveFetch.mockResolvedValue('28610')
+    expect(await defaultVdiDeps('h').nextVmid(pool, new Set([28610, 28611]))).toBe(28612)
+  })
+
+  it('picks in the tenant range, scanning the tenant once per pass', async () => {
+    m.resolveTenantVmidRange.mockResolvedValue({ start: 500, end: 503 })
+    m.getUsedVmidsForTenant.mockResolvedValue({ used: new Set([500]), unreachable: [] })
+    const deps = defaultVdiDeps('h')
+    expect(await deps.nextVmid(pool, new Set([501]))).toBe(502)
+    expect(m.noteRecent).toHaveBeenCalledWith('t1', 502)
+    expect(await deps.nextVmid(pool, new Set([501, 502]))).toBe(503)
+    expect(await deps.nextVmid(pool, new Set([501, 502, 503]))).toBeNull()
+    expect(m.getUsedVmidsForTenant).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails closed when a cluster of the tenant could not be scanned', async () => {
+    m.resolveTenantVmidRange.mockResolvedValue({ start: 500, end: 503 })
+    m.getUsedVmidsForTenant.mockResolvedValue({ used: new Set(), unreachable: ['PVE-DR'] })
+    await expect(defaultVdiDeps('h').nextVmid(pool, new Set())).rejects.toThrow('vmid_scan_failed')
+  })
+})
+
+describe('cloneDesktop', () => {
+  it('asks for a linked clone without storage and waits for the task on the source node', async () => {
+    m.cloneGuestCore.mockResolvedValue({ ok: true, upid: 'UPID:pve1:x', result: 'UPID:pve1:x' })
+    await defaultVdiDeps('h').cloneDesktop({ ...pool, targetNode: 'pve2', targetStorage: 'ceph' }, 28610, 'vdi-sales-1')
+    const input = m.cloneGuestCore.mock.calls[0][0]
+    expect(input).toMatchObject({ connectionId: 'c1', type: 'qemu', node: 'pve1', vmid: '28600', tenantId: 't1', body: { newid: 28610, name: 'vdi-sales-1', full: 0 } })
+    expect(input.body).not.toHaveProperty('storage')
+    expect(input.body).not.toHaveProperty('target')
+    expect(m.waitForTaskStopped).toHaveBeenCalledWith({ id: 'c1' }, 'pve1', 'UPID:pve1:x', expect.objectContaining({ timeoutMs: expect.any(Number) }))
+  })
+
+  it('reports the exit status of a clone task that failed, and a clone that never ended', async () => {
+    m.cloneGuestCore.mockResolvedValue({ ok: true, upid: 'UPID:pve1:x', result: 'UPID:pve1:x' })
+    m.waitForTaskStopped.mockResolvedValueOnce({ stopped: true, exitstatus: "can't lock file '/var/lock/x' - got timeout" })
+    await expect(defaultVdiDeps('h').cloneDesktop(pool, 28610, 'x')).rejects.toThrow('got timeout')
+    m.waitForTaskStopped.mockResolvedValueOnce({ stopped: false })
+    await expect(defaultVdiDeps('h').cloneDesktop(pool, 28610, 'x')).rejects.toThrow('clone_timeout')
+  })
+
+  it('takes a clone that already exists under our VMID and name as done (a retry after a dropped answer)', async () => {
+    m.cloneGuestCore.mockRejectedValue(new Error("unable to create VM 28610: config file already exists"))
+    m.pveFetch.mockResolvedValue({ name: 'vdi-sales-1' })
+    await expect(defaultVdiDeps('h').cloneDesktop(pool, 28610, 'vdi-sales-1')).resolves.toBeUndefined()
+    m.pveFetch.mockResolvedValue({ name: 'someone-else' })
+    await expect(defaultVdiDeps('h').cloneDesktop(pool, 28610, 'vdi-sales-1')).rejects.toThrow('already exists')
+  })
+
+  it('turns a refusal of the clone into a VdiRefusal carrying its reason', async () => {
+    m.cloneGuestCore.mockResolvedValue({ ok: false, response: Response.json({ error: 'Quota exceeded', violations: ['VMs: 6/6 used'] }, { status: 409 }) })
+    const err = await defaultVdiDeps('h').cloneDesktop(pool, 28610, 'x').catch(e => e)
+    expect(err).toBeInstanceOf(VdiRefusal)
+    expect(err.message).toBe('Quota exceeded: VMs: 6/6 used')
+    expect(m.waitForTask).not.toHaveBeenCalled()
+  })
+})
+
+describe('destroyDesktop', () => {
+  it('stops then destroys with its parameters in the URL', async () => {
+    m.pveFetch.mockResolvedValueOnce('UPID:stop').mockResolvedValueOnce('UPID:del')
+    await defaultVdiDeps('h').destroyDesktop(pool, { vmid: 28610, node: 'pve1', name: 'x' })
+    expect(m.pveFetch.mock.calls[0][1]).toBe('/nodes/pve1/qemu/28610/status/stop')
+    expect(m.pveFetch.mock.calls[1][1]).toBe('/nodes/pve1/qemu/28610?purge=1&destroy-unreferenced-disks=1')
+    expect(m.pveFetch.mock.calls[1][2]).toEqual({ method: 'DELETE' })
+    expect(m.forgetCachedGuest).toHaveBeenCalledWith('c1', 'qemu', 28610)
+  })
+
+  it('accepts a VM that is already gone', async () => {
+    m.pveFetch.mockRejectedValue(new Error("Configuration file 'nodes/pve1/qemu-server/28610.conf' does not exist"))
+    await expect(defaultVdiDeps('h').destroyDesktop(pool, { vmid: 28610, node: 'pve1', name: 'x' })).resolves.toBeUndefined()
+  })
+
+  it('reports any other failure', async () => {
+    m.pveFetch.mockRejectedValue(new Error("can't lock file - got timeout"))
+    await expect(defaultVdiDeps('h').destroyDesktop(pool, { vmid: 28610, node: 'pve1', name: 'x' })).rejects.toThrow('got timeout')
+  })
+})
+
+describe('guestOnPve', () => {
+  const rows = [{ vmid: 28610, node: 'pve2', name: 'vdi-1', type: 'qemu' }, { vmid: 28611, node: 'pve1', name: 'ct', type: 'lxc' }]
+
+  it('reads the cluster, not the cache, and returns the node and name', async () => {
+    m.pveFetch.mockResolvedValue(rows)
+    await expect(defaultVdiDeps('h').guestOnPve(pool, 28610)).resolves.toEqual({ node: 'pve2', name: 'vdi-1' })
+    expect(m.pveFetch.mock.calls[0][1]).toBe('/cluster/resources?type=vm')
+  })
+
+  it('answers null for a VMID that is not a qemu VM of the cluster', async () => {
+    m.pveFetch.mockResolvedValue(rows)
+    await expect(defaultVdiDeps('h').guestOnPve(pool, 28611)).resolves.toBeNull()
+    await expect(defaultVdiDeps('h').guestOnPve(pool, 99999)).resolves.toBeNull()
+  })
+
+  it('throws on an answer that is not a list instead of reading it as no such VM', async () => {
+    for (const odd of [null, undefined, '', { data: [] }]) {
+      m.pveFetch.mockResolvedValue(odd)
+      await expect(defaultVdiDeps('h').guestOnPve(pool, 28610)).rejects.toThrow('cluster_resources_unreadable')
+    }
+  })
+
+  it('throws when the cluster cannot be read', async () => {
+    m.pveFetch.mockRejectedValue(new Error('ECONNREFUSED'))
+    await expect(defaultVdiDeps('h').guestOnPve(pool, 28610)).rejects.toThrow('ECONNREFUSED')
+  })
+})
+
+describe('readGuests', () => {
+  const inventory = (status: string) => ({ raw: { clusters: [{ id: 'c1', status, nodes: [{ node: 'pve1', guests: [
+    { vmid: '28600', node: 'pve1', status: 'stopped', template: 1, type: 'qemu' },
+    { vmid: 28610, node: 'pve1', status: 'running', type: 'qemu' },
+  ] }] }] }, cached: true })
+
+  it('maps the guests of the connection from the inventory cache', async () => {
+    m.getInventorySWR.mockResolvedValue(inventory('online'))
+    const g = await defaultVdiDeps('h').readGuests('c1')
+    expect(g?.get(28600)).toEqual({ node: 'pve1', status: 'stopped', template: true, type: 'qemu', pool: null, name: undefined, cpu: undefined, maxcpu: undefined, mem: undefined, maxmem: undefined, uptime: undefined })
+    expect(g?.get(28610)).toEqual({ node: 'pve1', status: 'running', template: false, type: 'qemu', pool: null, name: undefined, cpu: undefined, maxcpu: undefined, mem: undefined, maxmem: undefined, uptime: undefined })
+  })
+
+  it('judges nothing on an offline or unknown connection', async () => {
+    m.getInventorySWR.mockResolvedValue(inventory('offline'))
+    expect(await defaultVdiDeps('h').readGuests('c1')).toBeNull()
+    expect(await defaultVdiDeps('h').readGuests('c-unknown')).toBeNull()
+  })
+})
+
+describe('startVdiReconciler', () => {
+  it('runs a first pass after the delay, then one per tick, and gives the lease back on stop', async () => {
+    vi.useFakeTimers()
+    m.runVdiPass.mockResolvedValue({ leader: true })
+    const stop = startVdiReconciler({ initialDelayMs: 100, tickMs: 1000 })
+    await vi.advanceTimersByTimeAsync(99)
+    expect(m.runVdiPass).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(m.runVdiPass).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(m.runVdiPass).toHaveBeenCalledTimes(2)
+    stop()
+    expect(m.releaseLease).toHaveBeenCalledWith('vdi-reconciler', expect.any(String))
+    vi.useRealTimers()
+  })
+})
+
+describe('readNodeCapacities', () => {
+  const inventory = (status: string) => ({ raw: { clusters: [{ id: 'c1', status, nodes: [{ node: 'pve1', maxcpu: 16, maxmem: 64000, guests: [] }, { node: 'pve2', guests: [] }] }] }, cached: true })
+
+  it('reads the cores and memory of each node from the inventory cache', async () => {
+    m.getInventorySWR.mockResolvedValue(inventory('online'))
+    const c = await readNodeCapacities('c1')
+    expect(c?.get('pve1')).toEqual({ cpu: 16, mem: 64000 })
+    expect(c?.get('pve2')).toEqual({ cpu: null, mem: null })
+  })
+
+  it('says nothing for an offline or unknown connection', async () => {
+    m.getInventorySWR.mockResolvedValue(inventory('offline'))
+    expect(await readNodeCapacities('c1')).toBeNull()
+    expect(await readNodeCapacities('c-unknown')).toBeNull()
+  })
+})

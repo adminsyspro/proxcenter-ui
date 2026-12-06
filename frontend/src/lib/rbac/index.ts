@@ -620,6 +620,9 @@ export const PERMISSIONS = {
   ADMIN_IDENTITY: "admin.identity",
 
   // SDN / VNet
+  // VDI (roadmap#285)
+  VDI_MANAGE: "vdi.manage",
+
   SDN_VNET_VIEW: "sdn.vnet.view",
   SDN_VNET_CREATE: "sdn.vnet.create",
   SDN_VNET_EDIT: "sdn.vnet.edit",

@@ -15,7 +15,9 @@ import { getToken } from "next-auth/jwt"
 import { allowHeaderForPath, matchPublicApiPath } from "@/lib/api-tokens/allowlist"
 import { sessionCookieName } from "@/lib/auth/cookies"
 import { isPastAbsoluteCap } from "@/lib/auth/durations"
+import { constantTimeStringEqual } from "@/lib/crypto/constantTime"
 import { declaresBodyOver } from "@/lib/http/requestBodyLimit"
+import { brokerInternalToken } from "@/lib/vdi/broker/internalToken"
 
 const AUTH_SECRET = process.env.NEXTAUTH_SECRET || ""
 
@@ -205,6 +207,32 @@ export async function proxy(request: NextRequest) {
   }
 
   const { pathname } = request.nextUrl
+
+  // The VDI broker API (roadmap#285) is reachable only through the broker
+  // listener, which verified the portal's signature and vouches with the
+  // per-boot token. Anyone else, from any port, sees a path that does not
+  // exist. No user session applies: the routes authorize from the identity
+  // the listener forwarded.
+  if (pathname === '/api/broker' || pathname.startsWith('/api/broker/')) {
+    const expected = brokerInternalToken()
+    const provided = request.headers.get('x-pxc-broker-token') || ''
+
+    if (!expected || !provided || !constantTimeStringEqual(provided, expected)) {
+      return new NextResponse(null, { status: 404 })
+    }
+
+    // Same rule as everywhere: no inbound x-pxc-* header survives, except the
+    // two this derogation has just authenticated.
+    const identity = request.headers.get('x-pxc-broker-identity')
+    const brokerHeaders = new Headers(request.headers)
+
+    stripPxcHeaders(brokerHeaders)
+    brokerHeaders.set('x-pxc-broker-token', provided)
+    if (identity) brokerHeaders.set('x-pxc-broker-identity', identity)
+
+    return NextResponse.next({ request: { headers: brokerHeaders } })
+  }
+
   const isDemoMode = process.env.DEMO_MODE === 'true'
 
   // === DEMO MODE: bypass auth, mock API routes ===

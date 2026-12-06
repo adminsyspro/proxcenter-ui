@@ -601,6 +601,18 @@ const getGlobalThemeStyles = (globalTheme, mode, customBorderRadius, blurIntensi
       })
     },
 
+    // A button group (split button) keeps its inner corners square: the rule
+    // above would otherwise round every button and the group would look like
+    // separate buttons side by side.
+    '.MuiButtonGroup-root .MuiButtonGroup-firstButton, .MuiButtonGroup-root .MuiButtonGroup-middleButton': {
+      borderTopRightRadius: '0 !important',
+      borderBottomRightRadius: '0 !important'
+    },
+    '.MuiButtonGroup-root .MuiButtonGroup-lastButton, .MuiButtonGroup-root .MuiButtonGroup-middleButton': {
+      borderTopLeftRadius: '0 !important',
+      borderBottomLeftRadius: '0 !important'
+    },
+
     // Apply input styles
     '.MuiOutlinedInput-root, .MuiFilledInput-root': {
       borderRadius: 'var(--proxcenter-input-radius) !important',

@@ -1,0 +1,701 @@
+/**
+ * roadmap#285: admin routes of the VDI pools. The caller is injected through
+ * the guard (its own tests cover the licence, the session and the right):
+ * what is checked here is the tenant scope, the validation and what each
+ * action does to the rows.
+ */
+import { generateKeyPairSync } from 'node:crypto'
+
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { prismaTest } from '@/__tests__/setup/prisma-test'
+import { callRoute } from '@/__tests__/setup/route-test'
+
+import { access, desktop, guests, pool, resetVdi } from './vdiFixtures'
+
+const auditMock = vi.hoisted(() => vi.fn(async () => 'a'))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/audit', () => ({ audit: auditMock }))
+vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, h: unknown) => h }))
+vi.mock('@/lib/vdi/guard', async (io) => {
+  const real = await io<typeof import('@/lib/vdi/guard')>()
+  const gate = async () => (access.denied ? { denied: access.denied } : { denied: null, user: access.user })
+  return { ...real, requireVdiManage: gate }
+})
+vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests, readNodeCapacities: async () => null }))
+const loadHistory = vi.hoisted(() => vi.fn(async (_u: unknown, timeframe: string) => ({ timeframe, points: [], desktops: 0, missing: 0 })))
+vi.mock('@/lib/vdi/loadHistory', async (io) => ({ ...(await io<typeof import('@/lib/vdi/loadHistory')>()), vdiLoadHistory: loadHistory }))
+const displays = vi.hoisted(() => new Map<number, { vga: string | null; audio0: string | null } | null>())
+vi.mock('@/lib/vdi/templateDisplay', () => ({ readTemplateDisplay: async (_c: string, _n: string, vmid: number) => displays.get(vmid) ?? null }))
+
+const pools = await import('../pools/route')
+const onePool = await import('../pools/[poolId]/route')
+const entitlements = await import('../pools/[poolId]/entitlements/route')
+const desktops = await import('../pools/[poolId]/desktops/route')
+const sessions = await import('../sessions/route')
+const oneSession = await import('../sessions/[sessionId]/route')
+const disconnect = await import('../sessions/[sessionId]/disconnect/route')
+const overview = await import('../overview/route')
+const load = await import('../overview/load/route')
+const options = await import('../options/route')
+const portals = await import('../portals/route')
+const onePortal = await import('../portals/[portalId]/route')
+const broker = await import('../broker/route')
+const realms = await import('../realms/route')
+const oneRealm = await import('../realms/[realmId]/route')
+const vdiUsers = await import('../vdi-users/[vdiUserId]/route')
+const { markBrokerConfigSeen } = await import('@/lib/vdi/broker/listenerState')
+
+const body = { name: 'sales', connectionId: 'c1', templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-sales-{n}', minSize: 2, maxSize: 4, spareCount: 1, protocols: ['novnc', 'spice'] }
+
+beforeEach(async () => {
+  auditMock.mockClear()
+  loadHistory.mockClear()
+  await resetVdi()
+  await prismaTest.vdiPortal.deleteMany({})
+})
+
+describe('POST /api/v1/vdi/pools', () => {
+  it('creates a provider pool and journals it', async () => {
+    const res = await callRoute(pools.POST as any, { body })
+    expect(res.status).toBe(201)
+    const { data } = await res.json()
+    expect(data).toMatchObject({ name: 'sales', tenantId: 'default', vdcId: null, maxConcurrentPerNode: 2, enabled: true })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.pool.create', category: 'vdi', resourceId: data.id }))
+  })
+
+  it.each([
+    [{ minSize: 5, maxSize: 2 }],
+    [{ namePattern: 'vdi-sales' }],
+    [{ namePattern: 'vdi {n}' }],
+    [{ protocols: ['rdp'] }],
+    [{ protocols: [] }],
+    [{ maxConcurrentPerNode: 10 }],
+    [{ targetNode: 'pve9' }],
+  ])('refuses %j', async (over) => {
+    expect((await callRoute(pools.POST as any, { body: { ...body, ...over } })).status).toBe(400)
+  })
+
+  it('refuses a template that does not exist, is not a template or sits on another node', async () => {
+    for (const over of [{ templateVmid: 99999 }, { templateNode: 'pve2' }]) {
+      const res = await callRoute(pools.POST as any, { body: { ...body, ...over } })
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'template_not_found' })
+    }
+  })
+
+  it('refuses a name already taken in the tenant', async () => {
+    await pool()
+    expect((await callRoute(pools.POST as any, { body })).status).toBe(409)
+  })
+
+  it('makes a vDC tenant build its pool in its own vDC, from a template of that vDC', async () => {
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    expect((await callRoute(pools.POST as any, { body })).status).toBe(400)
+    const outside = await callRoute(pools.POST as any, { body: { ...body, vdcId: 'vdc-msp' } })
+    expect(outside.status).toBe(404)
+    expect(await outside.json()).toEqual({ error: 'template_not_found' })
+    const ok = await callRoute(pools.POST as any, { body: { ...body, vdcId: 'vdc-msp', templateVmid: 28700 } })
+    expect(ok.status).toBe(201)
+    expect((await ok.json()).data).toMatchObject({ tenantId: 'msp', vdcId: 'vdc-msp' })
+  })
+
+  it('answers a bare 404 for a vDC of another tenant', async () => {
+    access.user = { id: 'admin', tenantId: 'default' }
+    const res = await callRoute(pools.POST as any, { body: { ...body, vdcId: 'vdc-msp', templateVmid: 28700 } })
+    expect(res.status).toBe(404)
+    expect(JSON.stringify(await res.json())).not.toMatch(/MSP|vdc-msp-pool/)
+  })
+
+  it('hands back the guard refusal', async () => {
+    access.denied = Response.json({ error: 'feature_required' }, { status: 403 })
+    expect((await callRoute(pools.POST as any, { body })).status).toBe(403)
+    expect(await prismaTest.vdiPool.count()).toBe(0)
+  })
+})
+
+describe('GET /api/v1/vdi/pools', () => {
+  it('lists the pools of the tenant only, with their desktop counts', async () => {
+    await pool()
+    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    await desktop('d2', 28602, 'ready')
+    await prismaTest.vdiPool.create({ data: { id: 'p2', tenantId: 'msp', vdcId: 'vdc-msp', connectionId: 'c1', name: 'msp-pool', templateVmid: 28700, templateNode: 'pve1', namePattern: 'm-{n}', minSize: 1, maxSize: 1, spareCount: 0 } })
+    const { data } = await (await callRoute(pools.GET as any)).json()
+    expect(data.map((p: any) => p.id)).toEqual(['p1'])
+    expect(data[0].counts).toMatchObject({ total: 2, ready: 1, assigned: 1 })
+  })
+})
+
+describe('PATCH and DELETE /api/v1/vdi/pools/[poolId]', () => {
+  it('checks min <= max against the stored values', async () => {
+    await pool({ maxSize: 3 })
+    expect((await callRoute(onePool.PATCH as any, { params: { poolId: 'p1' }, method: 'PATCH', body: { minSize: 4 } })).status).toBe(400)
+    const ok = await callRoute(onePool.PATCH as any, { params: { poolId: 'p1' }, method: 'PATCH', body: { minSize: 3, enabled: false } })
+    expect(ok.status).toBe(200)
+    expect(await prismaTest.vdiPool.findUnique({ where: { id: 'p1' } })).toMatchObject({ minSize: 3, enabled: false })
+  })
+
+  it('refuses to move a pool to another template or node', async () => {
+    await pool()
+    expect((await callRoute(onePool.PATCH as any, { params: { poolId: 'p1' }, method: 'PATCH', body: { templateVmid: 28700 } })).status).toBe(400)
+    expect((await callRoute(onePool.PATCH as any, { params: { poolId: 'p1' }, method: 'PATCH', body: { targetNode: 'pve9' } })).status).toBe(400)
+  })
+
+  it('answers 404 for the pool of another tenant', async () => {
+    await pool({ tenantId: 'msp', vdcId: 'vdc-msp' })
+    expect((await callRoute(onePool.PATCH as any, { params: { poolId: 'p1' }, method: 'PATCH', body: { minSize: 1 } })).status).toBe(404)
+    expect((await callRoute(onePool.DELETE as any, { params: { poolId: 'p1' }, method: 'DELETE' })).status).toBe(404)
+  })
+
+  it('deletes through the reconciler: desktops to destroy, pool disabled', async () => {
+    await pool()
+    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    const res = await callRoute(onePool.DELETE as any, { params: { poolId: 'p1' }, method: 'DELETE' })
+    expect(res.status).toBe(202)
+    expect(await prismaTest.vdiPool.findUnique({ where: { id: 'p1' } })).toMatchObject({ enabled: false, deletingAt: expect.any(Date) })
+    expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))?.state).toBe('deleting')
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.pool.delete' }))
+  })
+})
+
+describe('entitlements', () => {
+  it('grants a user of the tenant and an IdP group, and refuses a duplicate', async () => {
+    await pool()
+    const post = (b: unknown) => callRoute(entitlements.POST as any, { params: { poolId: 'p1' }, body: b as any })
+    expect((await post({ vdiUserId: 'alice' })).status).toBe(201)
+    expect((await post({ realmId: 'r-default', groupRef: 'CN=VDI-Sales,OU=Groups' })).status).toBe(201)
+    expect((await post({ vdiUserId: 'alice' })).status).toBe(409)
+    expect((await post({ realmId: 'r-default', groupRef: 'CN=VDI-Sales,OU=Groups' })).status).toBe(409)
+    expect((await post({ vdiUserId: 'alice', groupRef: 'x' })).status).toBe(400)
+    expect((await post({ vdiUserId: 'alice', realmId: 'r-default' })).status).toBe(400)
+    const { data } = await (await callRoute(entitlements.GET as any, { params: { poolId: 'p1' } })).json()
+    expect(data.map((e: any) => e.vdiUserEmail ?? e.groupRef).sort()).toEqual(['CN=VDI-Sales,OU=Groups', 'alice@x.test'])
+    // A user entitlement carries the realm of the user, like a group does.
+    expect(data.find((e: any) => e.vdiUserId === 'alice')).toMatchObject({ realmName: 'corp', realmKind: 'ldap' })
+  })
+
+  it('binds a group to a realm: refuses a group without realm, a realm of another tenant, accepts the same group in two realms', async () => {
+    await pool()
+    await prismaTest.vdiRealm.create({ data: { id: 'r-sso', tenantId: 'default', kind: 'oidc', name: 'sso' } })
+    const post = (b: unknown) => callRoute(entitlements.POST as any, { params: { poolId: 'p1' }, body: b as any })
+    const bare = await post({ groupRef: 'g' })
+    expect([bare.status, (await bare.json()).error]).toEqual([400, 'invalid_input'])
+    const foreign = await post({ realmId: 'r-msp', groupRef: 'g' })
+    expect([foreign.status, await foreign.json()]).toEqual([404, { error: 'realm_not_found' }])
+    const first = await post({ realmId: 'r-default', groupRef: 'g' })
+    expect(first.status).toBe(201)
+    expect((await first.json()).data.realmId).toBe('r-default')
+    expect((await post({ realmId: 'r-sso', groupRef: 'g' })).status).toBe(201)
+    const { data } = await (await callRoute(entitlements.GET as any, { params: { poolId: 'p1' } })).json()
+    expect(data.map((e: any) => [e.realmName, e.realmKind, e.groupRef]).sort()).toEqual([['corp', 'ldap', 'g'], ['sso', 'oidc', 'g']])
+  })
+
+  it('refuses a user of another tenant without naming it', async () => {
+    await pool()
+    const res = await callRoute(entitlements.POST as any, { params: { poolId: 'p1' }, body: { vdiUserId: 'mspuser' } })
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'user_not_found' })
+  })
+
+  it('answers 404 for a VdiUser that does not exist at all, same code', async () => {
+    await pool()
+    const res = await callRoute(entitlements.POST as any, { params: { poolId: 'p1' }, body: { vdiUserId: 'ghost' } })
+    expect([res.status, await res.json()]).toEqual([404, { error: 'user_not_found' }])
+  })
+
+  it('removes an entitlement of this pool only', async () => {
+    await pool()
+    await prismaTest.vdiEntitlement.create({ data: { id: 'e1', poolId: 'p1', vdiUserId: 'alice' } })
+    expect((await callRoute(entitlements.DELETE as any, { params: { poolId: 'p1' }, method: 'DELETE', searchParams: { id: 'e1' } })).status).toBe(200)
+    expect(await prismaTest.vdiEntitlement.count()).toBe(0)
+    expect((await callRoute(entitlements.DELETE as any, { params: { poolId: 'p1' }, method: 'DELETE', searchParams: { id: 'e1' } })).status).toBe(404)
+  })
+})
+
+describe('desktops', () => {
+  const act = (b: unknown) => callRoute(desktops.POST as any, { params: { poolId: 'p1' }, body: b as any })
+
+  it('lists the desktops with their power state from the inventory and their user', async () => {
+    await pool()
+    guests.set(28601, { node: 'pve1', status: 'running', template: false })
+    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    const { data } = await (await callRoute(desktops.GET as any, { params: { poolId: 'p1' } })).json()
+    expect(data[0]).toMatchObject({ id: 'd1', power: 'running', assignedVdiUser: { email: 'alice@x.test', name: 'ALICE', realmName: 'corp', realmKind: 'ldap' } })
+  })
+
+  it('gives each desktop the portal of its open session, none when closed, hidden from tenants', async () => {
+    await pool()
+    await prismaTest.vdiPortal.create({ data: { id: 'portal1', name: 'hq-portal', publicKey: spki, allowedCidrs: [] } })
+    await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+    await desktop('d2', 28602, 'assigned', { assignedVdiUserId: 'bob' })
+    await desktop('d3', 28603, 'ready')
+    await prismaTest.vdiSession.create({ data: { id: 'so', desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal1', protocol: 'spice' } })
+    await prismaTest.vdiSession.create({ data: { id: 'sc', desktopId: 'd2', vdiUserId: 'bob', portalId: 'portal1', protocol: 'novnc', endedAt: new Date() } })
+    const { data } = await (await callRoute(desktops.GET as any, { params: { poolId: 'p1' } })).json()
+    const by = (id: string) => data.find((d: any) => d.id === id)
+    expect(by('d1').portalName).toBe('hq-portal')
+    expect(by('d2').portalName).toBeNull()
+    expect(by('d3').portalName).toBeNull()
+  })
+
+  it('never names the portal to a tenant that is not the provider', async () => {
+    await pool({ id: 'pm', tenantId: 'msp', name: 'msp-pool' })
+    await prismaTest.vdiPortal.create({ data: { id: 'portal1', name: 'hq-portal', publicKey: spki, allowedCidrs: [] } })
+    await prismaTest.vdiDesktop.create({ data: { id: 'dm', poolId: 'pm', vmid: 28701, node: 'pve1', name: 'm1', state: 'in_use', assignedVdiUserId: 'mspuser' } })
+    await prismaTest.vdiSession.create({ data: { id: 'sm', desktopId: 'dm', vdiUserId: 'mspuser', portalId: 'portal1', protocol: 'spice' } })
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    const { data } = await (await callRoute(desktops.GET as any, { params: { poolId: 'pm' } })).json()
+    expect(data[0].portalName).toBeNull()
+  })
+
+  it('assigns a ready desktop to a user of the tenant, once per pool', async () => {
+    await pool()
+    await desktop('d1', 28601); await desktop('d2', 28602)
+    expect((await act({ action: 'assign', desktopId: 'd1', vdiUserId: 'alice' })).status).toBe(200)
+    expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))).toMatchObject({ state: 'assigned', assignedVdiUserId: 'alice' })
+    expect((await act({ action: 'assign', desktopId: 'd2', vdiUserId: 'alice' })).status).toBe(409)
+    expect((await act({ action: 'assign', desktopId: 'd2', vdiUserId: 'mspuser' })).status).toBe(404)
+  })
+
+  it('refuses to assign a desktop to a VdiUser of another tenant, naming nothing', async () => {
+    await pool()
+    await desktop('d1', 28601)
+    const res = await act({ action: 'assign', desktopId: 'd1', vdiUserId: 'mspuser' })
+    expect(res.status).toBe(404)
+    const text = JSON.stringify(await res.json())
+    expect(text).toBe('{"error":"user_not_found"}')
+    expect(text).not.toMatch(/msp/i)
+    expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toMatchObject({ state: 'ready', assignedVdiUserId: null })
+  })
+
+  it('refuses to assign a desktop to a disabled VdiUser', async () => {
+    await pool()
+    await desktop('d1', 28601)
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { disabled: true } })
+    expect((await act({ action: 'assign', desktopId: 'd1', vdiUserId: 'alice' })).status).toBe(404)
+  })
+
+  it('frees an assigned desktop by resetting it, refuses one in use or not assigned', async () => {
+    await pool()
+    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    await desktop('d2', 28602, 'in_use', { assignedVdiUserId: 'bob' })
+    await desktop('d3', 28603, 'ready')
+    expect((await act({ action: 'unassign', desktopId: 'd1' })).status).toBe(200)
+    expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toMatchObject({ state: 'deleting', assignedVdiUserId: null })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.desktop.unassign', resourceId: 'd1', details: expect.objectContaining({ reset: true, vdiUserId: 'alice' }) }))
+    const inUse = await act({ action: 'unassign', desktopId: 'd2' })
+    expect(inUse.status).toBe(409)
+    expect(await inUse.json()).toEqual({ error: 'in_use' })
+    expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd2' } })).toMatchObject({ state: 'in_use', assignedVdiUserId: 'bob' })
+    const ready = await act({ action: 'unassign', desktopId: 'd3' })
+    expect(ready.status).toBe(409)
+    expect(await ready.json()).toEqual({ error: 'not_assigned' })
+    expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd3' } })).toMatchObject({ state: 'ready' })
+  })
+
+  it('retries a desktop in error and deletes any desktop through the reconciler', async () => {
+    await pool()
+    await desktop('d1', 28601, 'error', { error: 'vm_missing' })
+    await desktop('d2', 28602, 'ready')
+    expect((await act({ action: 'retry', desktopId: 'd2' })).status).toBe(409)
+    expect((await act({ action: 'retry', desktopId: 'd1' })).status).toBe(200)
+    expect((await act({ action: 'delete', desktopId: 'd2' })).status).toBe(200)
+    const states = (await prismaTest.vdiDesktop.findMany({ orderBy: { id: 'asc' } })).map(d => d.state)
+    expect(states).toEqual(['deleting', 'deleting'])
+  })
+
+  it('answers 404 for a desktop of another pool', async () => {
+    await pool()
+    expect((await act({ action: 'delete', desktopId: 'nope' })).status).toBe(404)
+  })
+})
+
+describe('GET /api/v1/vdi/sessions', () => {
+  it('lists the sessions of the tenant pools, newest first, paginated and filtered', async () => {
+    await pool()
+    await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+    for (let i = 0; i < 3; i++) {
+      await prismaTest.vdiSession.create({ data: { id: `s${i}`, desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal1', protocol: 'novnc', startedAt: new Date(Date.UTC(2026, 11, 1, i)), endedAt: i < 2 ? new Date(Date.UTC(2026, 11, 1, i, 30)) : null } })
+    }
+    await prismaTest.vdiPortal.create({ data: { id: 'portal1', name: 'hq-portal', publicKey: spki, allowedCidrs: [] } })
+    const page = await (await callRoute(sessions.GET as any, { searchParams: { pageSize: '2' } })).json()
+    expect(page.total).toBe(3)
+    expect(page.data.map((s: any) => s.id)).toEqual(['s2', 's1'])
+    expect(page.data[0]).toMatchObject({ desktopName: 'vdi-sales-1', poolName: 'sales', vdiUserId: 'alice', vdiUserEmail: 'alice@x.test', vdiUserName: 'ALICE', portalId: 'portal1', portalName: 'hq-portal', vdiUserRealm: 'corp' })
+    const mine = await (await callRoute(sessions.GET as any, { searchParams: { vdiUserId: 'bob' } })).json()
+    expect(mine.total).toBe(0)
+    const open = await (await callRoute(sessions.GET as any, { searchParams: { open: '1' } })).json()
+    expect(open.data.map((s: any) => s.id)).toEqual(['s2'])
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    expect((await (await callRoute(sessions.GET as any)).json()).total).toBe(0)
+  })
+})
+
+describe('GET /api/v1/vdi/sessions/{sessionId}', () => {
+  it('returns the detail of a session of the tenant, 404 for another tenant', async () => {
+    await pool()
+    await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+    await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd1', vdiUserId: 'alice', protocol: 'novnc', clientIp: '10.1.1.1' } })
+    const res = await callRoute(oneSession.GET as any, { params: { sessionId: 's1' } })
+    expect(res.status).toBe(200)
+    const { data } = await res.json()
+    expect(data.session).toMatchObject({ id: 's1', desktopName: 'vdi-sales-1', closeReason: null })
+    expect(data.desktop).toMatchObject({ id: 'd1', poolName: 'sales', vmid: 28601 })
+    expect(data.user).toMatchObject({ email: 'alice@x.test', realmKind: 'ldap' })
+    expect(data.client).toMatchObject({ ip: '10.1.1.1', browser: null })
+    expect(Array.isArray(data.timeline)).toBe(true)
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    const other = await callRoute(oneSession.GET as any, { params: { sessionId: 's1' } })
+    expect(other.status).toBe(404)
+    expect(await other.json()).toEqual({ error: 'not_found' })
+  })
+})
+
+describe('POST /api/v1/vdi/sessions/{sessionId}/disconnect', () => {
+  it('closes an open session as disconnected, keeps the desktop assigned and journals by admin', async () => {
+    await pool()
+    await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+    await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd1', vdiUserId: 'alice', protocol: 'novnc' } })
+    auditMock.mockClear()
+    const res = await callRoute(disconnect.POST as any, { params: { sessionId: 's1' }, method: 'POST' })
+    expect(res.status).toBe(200)
+    expect(await prismaTest.vdiSession.findUnique({ where: { id: 's1' } })).toMatchObject({ closeReason: 'disconnected' })
+    expect((await prismaTest.vdiSession.findUnique({ where: { id: 's1' } }))!.endedAt).not.toBeNull()
+    expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toMatchObject({ state: 'assigned', assignedVdiUserId: 'alice' })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'vdi.session.disconnect', category: 'vdi', resourceId: 'd1',
+      details: expect.objectContaining({ sessionId: 's1', by: 'admin' }),
+    }))
+  })
+
+  it('still answers 200 when the journal cannot be written (the session is already closed)', async () => {
+    await pool()
+    await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+    await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd1', vdiUserId: 'alice', protocol: 'novnc' } })
+    auditMock.mockRejectedValueOnce(new Error('audit down'))
+    const res = await callRoute(disconnect.POST as any, { params: { sessionId: 's1' }, method: 'POST' })
+    expect(res.status).toBe(200)
+    expect((await prismaTest.vdiSession.findUnique({ where: { id: 's1' } }))!.endedAt).not.toBeNull()
+  })
+
+  it('answers 404 for a closed session, an unknown one and another tenant', async () => {
+    await pool()
+    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    await prismaTest.vdiSession.create({ data: { id: 'sc', desktopId: 'd1', vdiUserId: 'alice', protocol: 'novnc', endedAt: new Date(), closeReason: 'closed' } })
+    await prismaTest.vdiSession.create({ data: { id: 'so', desktopId: 'd1', vdiUserId: 'alice', protocol: 'novnc' } })
+    expect((await callRoute(disconnect.POST as any, { params: { sessionId: 'sc' }, method: 'POST' })).status).toBe(404)
+    expect((await callRoute(disconnect.POST as any, { params: { sessionId: 'nope' }, method: 'POST' })).status).toBe(404)
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    expect((await callRoute(disconnect.POST as any, { params: { sessionId: 'so' }, method: 'POST' })).status).toBe(404)
+    expect((await prismaTest.vdiSession.findUnique({ where: { id: 'so' } }))!.endedAt).toBeNull()
+  })
+})
+
+describe('portal name in sessions', () => {
+  it('is for the provider only, a tenant sees no portal name', async () => {
+    await pool({ id: 'pm', tenantId: 'msp', name: 'msp-pool' })
+    await prismaTest.vdiDesktop.create({ data: { id: 'dm', poolId: 'pm', vmid: 28701, node: 'pve1', name: 'm1', state: 'in_use', assignedVdiUserId: 'mspuser' } })
+    await prismaTest.vdiPortal.create({ data: { id: 'portal1', name: 'hq-portal', publicKey: spki, allowedCidrs: [] } })
+    await prismaTest.vdiSession.create({ data: { id: 'sm', desktopId: 'dm', vdiUserId: 'mspuser', portalId: 'portal1', protocol: 'spice' } })
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    const { data } = await (await callRoute(sessions.GET as any)).json()
+    expect(data[0]).toMatchObject({ id: 'sm', portalId: 'portal1', portalName: null })
+  })
+})
+
+describe('GET /api/v1/vdi/options', () => {
+  it('lists the groups of each realm apart, and the realms of the tenant even when disabled', async () => {
+    await prismaTest.vdiRealm.create({ data: { id: 'r-sso', tenantId: 'default', kind: 'oidc', name: 'sso', enabled: false } })
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { groups: ['admins'] } })
+    await prismaTest.vdiUser.create({ data: { id: 'sam', realmId: 'r-sso', tenantId: 'default', subject: 'sam', email: 'sam@x.test', groups: ['ops'] } })
+    const { data } = await (await callRoute(options.GET as any)).json()
+    expect(data.groupsByRealm['r-default']).toEqual(['admins'])
+    expect(data.groupsByRealm['r-default']).not.toContain('ops')
+    expect(data.realms.map((r: any) => r.id).sort()).toEqual(['r-default', 'r-sso'])
+  })
+
+  it('offers a vDC tenant its vDC, the templates of its vDC pool and its VdiUsers and groups', async () => {
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    await prismaTest.vdiUser.update({ where: { id: 'mspuser' }, data: { groups: ['vdi-users'] } })
+    guests.set(28700, { node: 'pve1', status: 'stopped', template: true, type: 'qemu', pool: 'vdc-msp-pool', name: 'win11-tpl' })
+    const { data } = await (await callRoute(options.GET as any)).json()
+    expect(data.vdcs).toEqual([{ id: 'vdc-msp', name: 'MSP-vDC', connectionId: 'c1' }])
+    expect(data.templates).toEqual([{ connectionId: 'c1', vdcId: 'vdc-msp', vmid: 28700, node: 'pve1', name: 'win11-tpl', display: null }])
+    expect(data.vdiUsers.map((u: any) => u.id)).toEqual(['mspuser'])
+    expect(data.groupsByRealm).toEqual({ 'r-msp': ['vdi-users'] })
+    expect(data.realms).toEqual([{ id: 'r-msp', name: 'msp-idp', kind: 'oidc' }])
+    expect(JSON.stringify(data)).not.toMatch(/PVE-PROD|28600/)
+  })
+
+  it('gives each template its display and sound from the PVE config, null when unreadable', async () => {
+    displays.set(28600, { vga: 'qxl,memory=64', audio0: 'device=ich9-intel-hda,driver=spice' })
+    const { data } = await (await callRoute(options.GET as any)).json()
+    expect(data.templates.find((t: any) => t.vmid === 28600).display).toEqual({ vga: 'qxl,memory=64', audio0: 'device=ich9-intel-hda,driver=spice' })
+    expect(data.templates.find((t: any) => t.vmid === 28700).display).toBeNull()
+    displays.clear()
+  })
+
+  it('offers the provider its connections and every template', async () => {
+    const { data } = await (await callRoute(options.GET as any)).json()
+    expect(data.connections).toEqual([{ id: 'c1', name: 'PVE-PROD' }])
+    expect(data.templates.map((t: any) => t.vmid).sort()).toEqual([28600, 28700])
+  })
+
+  it('offers the VdiUsers of the tenant with their realm, and their groups, never another tenant', async () => {
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { groups: ['CN=Sales'] } })
+    await prismaTest.vdiUser.update({ where: { id: 'bob' }, data: { disabled: true, groups: ['CN=Gone'] } })
+    await prismaTest.vdiUser.update({ where: { id: 'mspuser' }, data: { groups: ['CN=Msp'] } })
+    const { data } = await (await callRoute(options.GET as any)).json()
+    expect(data.users).toBeUndefined()
+    expect(data.vdiUsers).toEqual([{ id: 'alice', email: 'alice@x.test', displayName: 'ALICE', realmName: 'corp', realmKind: 'ldap' }])
+    expect(data.groups).toBeUndefined()
+    expect(data.groupsByRealm).toEqual({ 'r-default': ['CN=Sales'] })
+    expect(data.realms).toEqual([{ id: 'r-default', name: 'corp', kind: 'ldap' }])
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    const msp = (await (await callRoute(options.GET as any)).json()).data
+    expect(msp.vdiUsers.map((u: any) => u.id)).toEqual(['mspuser'])
+    expect(msp.vdiUsers[0].realmName).toBe('msp-idp')
+  })
+})
+
+const ed = generateKeyPairSync('ed25519')
+const spki = ed.publicKey.export({ type: 'spki', format: 'pem' }).toString()
+const raw = (ed.publicKey.export({ type: 'spki', format: 'der' }) as Buffer).subarray(-32).toString('base64url')
+const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'pem' }).toString()
+const portalBody = { name: 'hq', publicKey: spki, allowedCidrs: ['10.0.0.0/24', '2001:db8::/32', '192.168.1.5'] }
+
+describe('portals', () => {
+  it('pairs a portal from an SPKI PEM or a raw base64url key and journals it', async () => {
+    const res = await callRoute(portals.POST as any, { body: portalBody })
+    expect(res.status).toBe(201)
+    const { data } = await res.json()
+    expect(data).toMatchObject({ name: 'hq', enabled: true, allowedCidrs: portalBody.allowedCidrs, lastSeenAt: null })
+    expect(data.publicKey).toBe(spki)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.portal.create', category: 'vdi', resourceId: data.id }))
+    const second = await callRoute(portals.POST as any, { body: { ...portalBody, name: 'dr', publicKey: raw } })
+    expect(second.status).toBe(201)
+    expect((await second.json()).data.publicKey).toBe(spki)
+    expect((await callRoute(portals.POST as any, { body: portalBody })).status).toBe(409)
+    expect((await (await callRoute(portals.GET as any)).json()).data.map((p: any) => p.name)).toEqual(['dr', 'hq'])
+  })
+
+  it('answers a bare 404 to a tenant that is not the provider', async () => {
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    for (const res of [await callRoute(portals.GET as any), await callRoute(portals.POST as any, { body: portalBody })]) {
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'not_found' })
+    }
+    expect(await prismaTest.vdiPortal.count()).toBe(0)
+  })
+
+  it('refuses a key that is not Ed25519', async () => {
+    for (const publicKey of [rsa, 'AAAA', 'not a key', Buffer.alloc(31).toString('base64url')]) {
+      const res = await callRoute(portals.POST as any, { body: { ...portalBody, publicKey } })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'bad_public_key' })
+    }
+  })
+
+  it.each([[['10.0.0.0/33']], [['nope']], [['10.0.0.0/']], [['::1/129']], [['10.0.0.0/24', 'x']]])('refuses the CIDRs %j', async (allowedCidrs) => {
+    const res = await callRoute(portals.POST as any, { body: { ...portalBody, allowedCidrs } })
+    expect(res.status).toBe(400)
+  })
+
+  it('accepts an empty CIDR list (any source) on creation and on change', async () => {
+    const res = await callRoute(portals.POST as any, { body: { ...portalBody, allowedCidrs: [] } })
+    expect(res.status).toBe(201)
+    const { data } = await res.json()
+    expect(data.allowedCidrs).toEqual([])
+    expect((await prismaTest.vdiPortal.findUniqueOrThrow({ where: { id: data.id } })).allowedCidrs).toEqual([])
+    await callRoute(onePortal.PATCH as any, { params: { portalId: data.id }, body: { allowedCidrs: ['10.0.0.0/8'] } })
+    const cleared = await callRoute(onePortal.PATCH as any, { params: { portalId: data.id }, body: { allowedCidrs: [] } })
+    expect(cleared.status).toBe(200)
+    expect((await cleared.json()).data.allowedCidrs).toEqual([])
+  })
+
+  it('refuses a private key PEM and journals no key, only the fingerprint of an accepted one', async () => {
+    const priv = ed.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+    const rsaPriv = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+    for (const publicKey of [priv, rsaPriv, `${spki}${priv}`]) {
+      const res = await callRoute(portals.POST as any, { body: { ...portalBody, publicKey } })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'bad_public_key' })
+    }
+    expect(await prismaTest.vdiPortal.count()).toBe(0)
+    expect(JSON.stringify(auditMock.mock.calls)).not.toMatch(/PRIVATE|BEGIN/)
+    await callRoute(portals.POST as any, { body: portalBody })
+    const details = (auditMock.mock.calls as any[]).find(c => c[0].action === 'vdi.portal.create')[0].details
+    expect(details.keyFingerprint).toMatch(/^[0-9a-f]{64}$/)
+    expect(JSON.stringify(details)).not.toMatch(/BEGIN/)
+  })
+
+  it('changes name, CIDRs and enabled, never the key, and deletes', async () => {
+    const { data } = await (await callRoute(portals.POST as any, { body: portalBody })).json()
+    const patched = await callRoute(onePortal.PATCH as any, { params: { portalId: data.id }, body: { enabled: false, allowedCidrs: ['10.1.0.0/16'], name: 'hq2' } })
+    expect(patched.status).toBe(200)
+    expect((await patched.json()).data).toMatchObject({ enabled: false, allowedCidrs: ['10.1.0.0/16'], name: 'hq2', publicKey: spki })
+    expect((await callRoute(onePortal.PATCH as any, { params: { portalId: data.id }, body: { publicKey: spki } })).status).toBe(400)
+    expect((await callRoute(onePortal.PATCH as any, { params: { portalId: data.id }, body: { allowedCidrs: ['x'] } })).status).toBe(400)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.portal.update', resourceId: data.id }))
+    expect((await callRoute(onePortal.DELETE as any, { params: { portalId: data.id } })).status).toBe(200)
+    expect(await prismaTest.vdiPortal.count()).toBe(0)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.portal.delete', resourceId: data.id }))
+    expect((await callRoute(onePortal.DELETE as any, { params: { portalId: data.id } })).status).toBe(404)
+  })
+
+  it('answers 404 to a tenant that is not the provider on one portal', async () => {
+    const { data } = await (await callRoute(portals.POST as any, { body: portalBody })).json()
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    expect((await callRoute(onePortal.PATCH as any, { params: { portalId: data.id }, body: { enabled: false } })).status).toBe(404)
+    expect((await callRoute(onePortal.DELETE as any, { params: { portalId: data.id } })).status).toBe(404)
+    expect(await prismaTest.vdiPortal.count()).toBe(1)
+  })
+})
+
+describe('GET /api/v1/vdi/broker', () => {
+  const was = process.env.VDI_BROKER_PORT
+  const restore = () => { if (was === undefined) delete process.env.VDI_BROKER_PORT; else process.env.VDI_BROKER_PORT = was }
+
+  it('gives the certificate fingerprint, the port and the listener state', async () => {
+    await prismaTest.vdiBrokerIdentity.deleteMany({})
+    process.env.VDI_BROKER_PORT = '11443'
+    process.env.APP_SECRET ||= 'vdi-secret'
+    try {
+      markBrokerConfigSeen(new Date(Date.now() - 5000))
+      const { data } = await (await callRoute(broker.GET as any)).json()
+      expect(data.fingerprint).toMatch(/^[0-9a-f]{64}$/)
+      expect(data).toMatchObject({ port: 11443, listener: 'active' })
+      expect((await prismaTest.vdiBrokerIdentity.findUniqueOrThrow({ where: { id: 'default' } })).fingerprint).toBe(data.fingerprint)
+      expect(JSON.stringify(data)).not.toMatch(/PRIVATE|keyEnc/)
+      markBrokerConfigSeen(new Date(Date.now() - 120000))
+      expect((await (await callRoute(broker.GET as any)).json()).data.listener).toBe('inactive')
+      delete process.env.VDI_BROKER_PORT
+      expect((await (await callRoute(broker.GET as any)).json()).data).toMatchObject({ port: null, listener: 'disabled' })
+    } finally { restore() }
+  })
+
+  it('answers 404 to a tenant that is not the provider', async () => {
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    expect((await callRoute(broker.GET as any)).status).toBe(404)
+  })
+})
+
+describe('realms', () => {
+  it('lists the realms of the tenant, creates one and journals it', async () => {
+    const list = (await (await callRoute(realms.GET as any)).json()).data
+    expect(list).toEqual([expect.objectContaining({ id: 'r-default', name: 'corp', kind: 'ldap', tenantId: 'default', userCount: 2 })])
+    const res = await callRoute(realms.POST as any, { body: { name: 'azure', kind: 'oidc' } })
+    expect(res.status).toBe(201)
+    const { data } = await res.json()
+    expect(data).toMatchObject({ name: 'azure', kind: 'oidc', tenantId: 'default', enabled: true })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.realm.create', category: 'vdi', resourceId: data.id }))
+    expect((await callRoute(realms.POST as any, { body: { name: 'azure', kind: 'ldap' } })).status).toBe(409)
+    expect((await callRoute(realms.POST as any, { body: { name: 'x', kind: 'saml' } })).status).toBe(400)
+  })
+
+  it('lets the provider choose the tenant, and refuses it to a tenant', async () => {
+    const ok = await callRoute(realms.POST as any, { body: { name: 'azure', kind: 'oidc', tenantId: 'msp' } })
+    expect(ok.status).toBe(201)
+    expect((await ok.json()).data.tenantId).toBe('msp')
+    expect((await callRoute(realms.POST as any, { body: { name: 'a', kind: 'oidc', tenantId: 'nope' } })).status).toBe(404)
+    const listed = (await (await callRoute(realms.GET as any, { searchParams: { tenantId: 'msp' } })).json()).data
+    expect(listed.map((r: any) => r.name).sort()).toEqual(['azure', 'msp-idp'])
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    expect((await callRoute(realms.POST as any, { body: { name: 'b', kind: 'oidc', tenantId: 'default' } })).status).toBe(404)
+    expect((await callRoute(realms.GET as any, { searchParams: { tenantId: 'default' } })).status).toBe(404)
+  })
+
+  it('renames and disables a realm, never changes its kind', async () => {
+    const res = await callRoute(oneRealm.PATCH as any, { params: { realmId: 'r-default' }, body: { enabled: false, name: 'corp2' } })
+    expect(res.status).toBe(200)
+    expect(await prismaTest.vdiRealm.findUnique({ where: { id: 'r-default' } })).toMatchObject({ enabled: false, name: 'corp2', kind: 'ldap' })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.realm.update', resourceId: 'r-default' }))
+    expect((await callRoute(oneRealm.PATCH as any, { params: { realmId: 'r-default' }, body: { kind: 'oidc' } })).status).toBe(400)
+  })
+
+  it('answers a bare 404 for the realm of another tenant', async () => {
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    for (const h of [oneRealm.PATCH, oneRealm.DELETE]) {
+      const res = await callRoute(h as any, { params: { realmId: 'r-default' }, body: { enabled: false } })
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'not_found' })
+    }
+    expect(await prismaTest.vdiRealm.findUnique({ where: { id: 'r-default' } })).toMatchObject({ enabled: true })
+  })
+
+  it('refuses to delete a realm whose user has a desktop, deletes it otherwise', async () => {
+    await pool()
+    await desktop('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    const refused = await callRoute(oneRealm.DELETE as any, { params: { realmId: 'r-default' } })
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toEqual({ error: 'realm_in_use' })
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { assignedVdiUserId: null } })
+    expect((await callRoute(oneRealm.DELETE as any, { params: { realmId: 'r-default' } })).status).toBe(200)
+    expect(await prismaTest.vdiRealm.count({ where: { id: 'r-default' } })).toBe(0)
+    expect(await prismaTest.vdiUser.count({ where: { realmId: 'r-default' } })).toBe(0)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.realm.delete', resourceId: 'r-default' }))
+  })
+})
+
+describe('PATCH /api/v1/vdi/vdi-users/[vdiUserId]', () => {
+  it('disables and re-enables a user of the tenant and journals it', async () => {
+    const res = await callRoute(vdiUsers.PATCH as any, { params: { vdiUserId: 'alice' }, body: { disabled: true } })
+    expect(res.status).toBe(200)
+    expect((await res.json()).data).toMatchObject({ id: 'alice', disabled: true, email: 'alice@x.test' })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.user.disable', category: 'vdi', resourceId: 'alice' }))
+    await callRoute(vdiUsers.PATCH as any, { params: { vdiUserId: 'alice' }, body: { disabled: false } })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.user.enable', resourceId: 'alice' }))
+    expect(await prismaTest.vdiUser.findUnique({ where: { id: 'alice' } })).toMatchObject({ disabled: false })
+    expect((await callRoute(vdiUsers.PATCH as any, { params: { vdiUserId: 'alice' }, body: { disabled: 'yes' } })).status).toBe(400)
+  })
+
+  it('answers a bare 404 for a user of another tenant', async () => {
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    const res = await callRoute(vdiUsers.PATCH as any, { params: { vdiUserId: 'alice' }, body: { disabled: true } })
+    expect(res.status).toBe(404)
+    expect(await prismaTest.vdiUser.findUnique({ where: { id: 'alice' } })).toMatchObject({ disabled: false })
+  })
+})
+
+describe('GET /api/v1/vdi/overview', () => {
+  it('refuses a caller without the right', async () => {
+    access.denied = Response.json({ error: 'forbidden' }, { status: 403 })
+    expect((await callRoute(overview.GET as any)).status).toBe(403)
+    access.denied = Response.json({ error: 'unauthorized' }, { status: 401 })
+    expect((await callRoute(overview.GET as any)).status).toBe(401)
+  })
+
+  it('answers the overview of the caller tenant', async () => {
+    await pool()
+    await desktop('d1', 28601, 'ready')
+    const res = await callRoute(overview.GET as any)
+    expect(res.status).toBe(200)
+    const { data } = await res.json()
+    expect(data.desktops.ready).toBe(1)
+    expect(data.pools).toHaveLength(1)
+    expect(data.portals).not.toBeNull()
+  })
+})
+
+describe('GET /api/v1/vdi/overview/load', () => {
+  it('refuses a caller without the right', async () => {
+    access.denied = Response.json({ error: 'forbidden' }, { status: 403 })
+    expect((await callRoute(load.GET as any, { searchParams: { timeframe: 'hour' } })).status).toBe(403)
+  })
+
+  it('answers 400 invalid_input on another timeframe, without reading', async () => {
+    const res = await callRoute(load.GET as any, { searchParams: { timeframe: 'year' } })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('invalid_input')
+    expect(loadHistory).not.toHaveBeenCalled()
+  })
+
+  it('answers the load of the caller tenant for a valid timeframe', async () => {
+    for (const timeframe of ['hour', 'day', 'week']) {
+      const res = await callRoute(load.GET as any, { searchParams: { timeframe } })
+      expect(res.status).toBe(200)
+      expect((await res.json()).data).toMatchObject({ timeframe, desktops: 0 })
+    }
+    expect(loadHistory).toHaveBeenCalledWith({ tenantId: 'default' }, 'week')
+  })
+})

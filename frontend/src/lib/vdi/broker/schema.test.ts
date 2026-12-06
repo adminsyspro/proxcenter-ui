@@ -1,0 +1,122 @@
+/**
+ * roadmap#285, lot 1a: broker-v1.schema.json is generated from schemas.ts by
+ * scripts/gen-broker-schema.mjs and committed; it must say what the portal's
+ * contract (proxcenter-vdi, contract/broker-v1.schema.json) says for every
+ * route ProxCenter serves.
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { describe, expect, it } from 'vitest'
+
+import { buildBrokerSchema } from '../../../../scripts/gen-broker-schema.mjs'
+
+import * as schemas from './schemas'
+
+const COMMITTED = path.join(process.cwd(), 'src/lib/vdi/broker/broker-v1.schema.json')
+const CONTRACT = process.env.PXC_VDI_CONTRACT ?? '/opt/projects/proxcenter-vdi/contract/broker-v1.schema.json'
+const committed = JSON.parse(fs.readFileSync(COMMITTED, 'utf8'))
+
+/** Routes of this pass; 7b added preferences and sessions. SSH is not served (lot 1a). */
+const SERVED = [
+  'GET /broker/v1/status',
+  'POST /broker/v1/me/resolve',
+  'GET /broker/v1/me/desktops',
+  'POST /broker/v1/me/pools/{poolId}/connect',
+  'POST /broker/v1/me/desktops/{desktopId}/power',
+  'GET /broker/v1/me/desktops/{desktopId}/screenshot',
+  'POST /broker/v1/audit',
+  'GET /broker/v1/me/preferences',
+  'PUT /broker/v1/me/preferences',
+  'GET /broker/v1/me/sessions',
+  'POST /broker/v1/me/sessions/{sessionId}/disconnect',
+  'GET /broker/v1/ws/console/{sessionId}',
+  'GET /broker/v1/ws/spice/{sessionId}',
+  'any error',
+]
+
+type Json = any
+
+/**
+ * The meaning of a JSON Schema, without its wording: refs inlined, docs and
+ * defaults dropped, `type: [x, 'null']` and oneOf written as anyOf, the type
+ * of an enum or const dropped, zod's integer bounds dropped, '\/' in a
+ * pattern read as '/'.
+ */
+function normalize(node: Json, doc: Json, seen: string[] = []): Json {
+  if (Array.isArray(node)) return node.map(n => normalize(n, doc, seen))
+  if (!node || typeof node !== 'object') return node
+  if (typeof node.$ref === 'string') {
+    const name = node.$ref.replace('#/$defs/', '')
+    if (seen.includes(name)) return { $ref: name }
+    return normalize(doc.$defs[name], doc, [...seen, name])
+  }
+  const out: Json = {}
+  for (const [k, v] of Object.entries(node)) {
+    if (['description', 'examples', 'default', '$schema', '$id', 'title'].includes(k)) continue
+    if ((k === 'maximum' && v === Number.MAX_SAFE_INTEGER) || (k === 'minimum' && v === Number.MIN_SAFE_INTEGER)) continue
+    // RegExp#source escapes '/', which means the same in a JSON Schema pattern.
+    out[k] = k === 'pattern' && typeof v === 'string' ? v.replaceAll('\\/', '/') : normalize(v, doc, seen)
+  }
+  if ('enum' in out || 'const' in out) delete out.type
+  if (Array.isArray(out.type) && out.type.includes('null') && out.type.length === 2) {
+    const { type, ...rest } = out
+    return { anyOf: sortUnion([{ ...rest, type: type.find((t: string) => t !== 'null') }, { type: 'null' }]) }
+  }
+  if (out.oneOf) {
+    out.anyOf = out.oneOf
+    delete out.oneOf
+  }
+  if (out.anyOf) out.anyOf = sortUnion(out.anyOf)
+  if (Array.isArray(out.required)) out.required = [...out.required].sort()
+  if (out.allOf?.length === 1) return out.allOf[0]
+  return out
+}
+const canonical = (v: Json): string =>
+  Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
+    : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
+      : JSON.stringify(v)
+const sortUnion = (xs: Json[]) => [...xs].sort((a, b) => canonical(a).localeCompare(canonical(b)))
+
+/**
+ * Where ProxCenter knowingly differs from the contract, by message and path:
+ * it accepts more than a conforming portal sends (start optional, as the
+ * plan's brief says; more than 500 groups or duplicates, trimmed to 500), and
+ * it never answers SSH.
+ */
+function knownDifferences(def: string, ours: Json, theirs: Json): [Json, Json] {
+  const a = structuredClone(ours)
+  const b = structuredClone(theirs)
+  if (def === 'ConnectRequest') b.required = b.required.filter((k: string) => k !== 'start')
+  if (def === 'ResolveRequest') {
+    delete b.properties.groups.maxItems
+    delete b.properties.groups.uniqueItems
+  }
+  if (def === 'ConnectResponse') b.properties.data = b.properties.data.anyOf.find((d: Json) => d.properties.protocol.const !== 'ssh')
+  return [a, b]
+}
+
+describe('broker-v1.schema.json', () => {
+  it('is the output of gen-broker-schema.mjs (regenerate and commit it)', () => {
+    const generated = buildBrokerSchema(schemas)
+    expect(committed).toEqual(generated)
+    expect(fs.readFileSync(COMMITTED, 'utf8')).toBe(`${JSON.stringify(generated, null, 2)}\n`)
+  })
+
+  it('lists the routes this pass serves, and no SSH route', () => {
+    expect(Object.keys(committed['x-routes'])).toEqual(SERVED)
+    expect(JSON.stringify(committed)).not.toMatch(/heartbeat|host-key|\/end"|SshTicketData|HostKeyRequest|EndRequest/)
+  })
+
+  it.skipIf(!fs.existsSync(CONTRACT))('says what the portal contract says for every message of these routes', () => {
+    const contract = JSON.parse(fs.readFileSync(CONTRACT, 'utf8'))
+    for (const route of SERVED) expect(committed['x-routes'][route], route).toEqual(contract['x-routes'][route])
+    const defs = Object.keys(committed.$defs)
+    expect(defs.length).toBeGreaterThan(15)
+    for (const def of defs) {
+      expect(contract.$defs[def], `contract has ${def}`).toBeDefined()
+      const [ours, theirs] = knownDifferences(def, normalize(committed.$defs[def], committed), normalize(contract.$defs[def], contract))
+      expect(ours, def).toEqual(theirs)
+    }
+  })
+})

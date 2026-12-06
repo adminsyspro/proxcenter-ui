@@ -138,7 +138,7 @@ return (
   )
 }
 
-const StatusChip = ({ status, compact = false }: { status: string; compact?: boolean }) => {
+export const StatusChip = ({ status, compact = false }: { status: string; compact?: boolean }) => {
   const s = status?.toLowerCase()
   const sx = { height: compact ? 18 : 20, fontSize: compact ? '0.6rem' : '0.65rem' }
 
@@ -151,7 +151,7 @@ return <Chip size='small' color='default' label={status || '—'} sx={sx} />
 
 const METRIC_GRADIENT = 'linear-gradient(90deg, #22c55e 0%, #eab308 50%, #ef4444 100%)'
 
-const MetricBar = ({ value }: { value: number }) => {
+export const MetricBar = ({ value }: { value: number }) => {
   const v = pct(value)
 
   return (

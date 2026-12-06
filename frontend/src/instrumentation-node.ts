@@ -26,6 +26,7 @@ import { startCatalogRefresher } from '@/lib/templates/catalogRefresher'
 import { isCatalogAutoUpdateEnabled } from '@/lib/templates/catalogStore'
 import { startVdcUsageSampler } from '@/lib/vdc/usageHistory/sampler'
 import { startGpuUsageSampler } from '@/lib/gpu/billing/sampler'
+import { startVdiReconciler } from '@/lib/vdi/reconcilerRuntime'
 import { startTlsListener } from '@/lib/tls/bootstrap'
 import { startTlsReconciler } from '@/lib/tls/reconciler'
 
@@ -149,6 +150,15 @@ export async function registerNode(): Promise<void> {
     startGpuUsageSampler()
   } catch (err) {
     console.error('[startup] GPU usage sampler failed to start (non-fatal):', err)
+  }
+
+  try {
+    // VDI pools (roadmap#285): keeps every pool at its size through a PVE
+    // queue capped per node, and closes the sessions ws-proxy stopped
+    // reporting. Enterprise (vdi) only; a database lease lets one replica run it.
+    startVdiReconciler()
+  } catch (err) {
+    console.error('[startup] VDI reconciler failed to start (non-fatal):', err)
   }
 
   try {

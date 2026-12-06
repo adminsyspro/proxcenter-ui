@@ -113,4 +113,16 @@ describe('POST /api/internal/console/consume', () => {
     const body = await res.json()
     expect(body.insecure).toBe(false)
   })
+
+  it('hands ws-proxy the VDI session id when the session carries one (roadmap#285)', async () => {
+    consumeMock.mockReturnValueOnce({ baseUrl: 'https://pve', port: 5900, ticket: 't', node: 'n', type: 'qemu', vmid: '1', vdiSessionId: 'vs-1' })
+    const res = await POST(makeReq({ 'X-Internal-Caller': PROXY_CALLER, 'X-Internal-Secret': 'console-test-secret' }))
+    expect((await res.json()).vdiSessionId).toBe('vs-1')
+  })
+
+  it('sends no VDI session id for a plain console', async () => {
+    consumeMock.mockReturnValueOnce({ baseUrl: 'https://pve', port: 5900, ticket: 't', node: 'n', type: 'qemu', vmid: '1' })
+    const res = await POST(makeReq({ 'X-Internal-Caller': PROXY_CALLER, 'X-Internal-Secret': 'console-test-secret' }))
+    expect(await res.json()).not.toHaveProperty('vdiSessionId')
+  })
 })

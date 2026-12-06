@@ -1,0 +1,111 @@
+'use client'
+
+import { useState } from 'react'
+
+import { useTranslations } from 'next-intl'
+import {
+  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
+} from '@mui/material'
+
+import { vdiErrorText, type VdiOptions, type VdiPoolRow } from './types'
+import { usePaged } from './usePaged'
+
+interface Props {
+  pools: VdiPoolRow[]
+  options: VdiOptions | null
+  onEdit: (pool: VdiPoolRow) => void
+  onDelete: (pool: VdiPoolRow) => void
+}
+
+/** The pools of the tenant (roadmap#285), one line each. */
+export default function PoolsTable({ pools, options, onEdit, onDelete }: Props) {
+  const t = useTranslations('vdi')
+  const [toDelete, setToDelete] = useState<VdiPoolRow | null>(null)
+  const { rows, pager } = usePaged(pools, 'vdi-pools-pager')
+
+  if (pools.length === 0) {
+    return <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{t('pools.empty')}</Typography>
+  }
+
+  const location = (p: VdiPoolRow) =>
+    (p.vdcId ? options?.vdcs.find(v => v.id === p.vdcId)?.name : options?.connections.find(c => c.id === p.connectionId)?.name) ?? '-'
+  const template = (p: VdiPoolRow) => options?.templates.find(x => x.vmid === p.templateVmid && x.connectionId === p.connectionId)?.name ?? `#${p.templateVmid}`
+
+  return (
+    <>
+      <Table size='small' sx={{ tableLayout: 'fixed' }}>
+        <TableHead>
+          <TableRow>
+            <TableCell sx={{ width: '22%' }}>{t('pools.name')}</TableCell>
+            <TableCell sx={{ width: '14%' }}>{t('pools.location')}</TableCell>
+            <TableCell sx={{ width: '16%' }}>{t('pools.template')}</TableCell>
+            <TableCell sx={{ width: '20%' }}>{t('pools.desktops')}</TableCell>
+            <TableCell>{t('pools.status')}</TableCell>
+            <TableCell sx={{ width: 88 }} />
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {rows.map(p => (
+              <TableRow key={p.id} hover data-testid={`vdi-pool-${p.id}`}>
+                <TableCell>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                    <i className='ri-macbook-line' style={{ fontSize: 16, opacity: 0.8 }} />
+                    <Typography variant='body2' noWrap sx={{ fontWeight: 600 }}>{p.name}</Typography>
+                  </Box>
+                </TableCell>
+                <TableCell><Typography variant='body2' noWrap>{location(p)}</Typography></TableCell>
+                <TableCell><Typography variant='body2' noWrap>{template(p)}</Typography></TableCell>
+                <TableCell>
+                  <Typography variant='body2' noWrap>
+                    {t('pools.counts', { ready: p.counts.ready, assigned: p.counts.assigned, total: p.counts.total, max: p.maxSize })}
+                  </Typography>
+                </TableCell>
+                <TableCell>
+                  <Typography variant='body2' noWrap sx={{ color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>
+                    {p.deletingAt ? t('pools.deleting') : p.lastError ? vdiErrorText(t as any, p.lastError) : p.enabled ? t('pools.enabled') : t('pools.disabled')}
+                  </Typography>
+                </TableCell>
+                <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
+                  <Tooltip title={t('pools.edit')}>
+                    <span>
+                      <IconButton size='small' aria-label={t('pools.edit')} disabled={!!p.deletingAt} onClick={() => onEdit(p)}>
+                        <i className='ri-edit-line' />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                  <Tooltip title={t('pools.delete')}>
+                    <span>
+                      <IconButton size='small' aria-label={t('pools.delete')} disabled={!!p.deletingAt} onClick={() => setToDelete(p)}>
+                        <i className='ri-delete-bin-line' />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                </TableCell>
+              </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {pager}
+
+      <Dialog open={!!toDelete} onClose={() => setToDelete(null)} maxWidth='xs' fullWidth>
+        <DialogTitle>{toDelete ? t('pools.deleteTitle', { name: toDelete.name }) : ''}</DialogTitle>
+        <DialogContent sx={{ pt: '20px !important' }}>
+          <Typography variant='body2'>{toDelete ? t('pools.deleteConfirm', { count: toDelete.counts.total }) : ''}</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setToDelete(null)}>{t('common.cancel')}</Button>
+          <Button
+            color='error'
+            variant='contained'
+            onClick={() => {
+              if (toDelete) onDelete(toDelete)
+              setToDelete(null)
+            }}
+          >
+            {t('pools.delete')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  )
+}

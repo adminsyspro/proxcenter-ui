@@ -390,6 +390,25 @@ export function forgetCachedGuest(connId: string, type: string, vmid: string | n
   patchCachedConnection(connId, cluster => dropGuest(cluster, id))
 }
 
+/**
+ * A power action Proxmox just accepted: the one guest `vmid` of `connId` shows
+ * `status` in every cached inventory now, ahead of the next poll (15 s) or full
+ * read. Unlike forgetCachedGuest the guest stays listed; unlike
+ * invalidateInventoryCache no other guest or tenant is refetched. No Proxmox call.
+ */
+export function setCachedGuestStatus(connId: string, type: string, vmid: string | number, status: string): void {
+  const id = guestId(type, vmid)
+  patchCachedConnection(connId, cluster => {
+    let changed = false
+    const nodes = (cluster.nodes ?? []).map((n: any) => {
+      if (!(n.guests ?? []).some((g: any) => guestId(g.type, g.vmid) === id && g.status !== status)) return n
+      changed = true
+      return { ...n, guests: n.guests.map((g: any) => (guestId(g.type, g.vmid) === id ? { ...g, status } : g)) }
+    })
+    return changed ? { ...cluster, nodes } : cluster
+  })
+}
+
 /** A guest ProxCenter is creating under this vmid: no longer the destroyed one. */
 export function clearGuestTombstone(connId: string, type: string, vmid: string | number): void {
   getTombstones().delete(tombstoneKey(connId, guestId(type, vmid)))

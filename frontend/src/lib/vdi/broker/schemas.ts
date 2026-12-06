@@ -1,0 +1,213 @@
+/**
+ * Messages of the /broker/v1 routes (roadmap#285, lot 1a). The routes parse
+ * request bodies with these schemas, and scripts/gen-broker-schema.mjs turns
+ * them into broker-v1.schema.json, which schema.test.ts holds equal to the
+ * portal's contract (proxcenter-vdi, contract/broker-v1.schema.json).
+ *
+ * Only zod is imported here: the generator loads this file with Node alone.
+ * Where ProxCenter accepts more than a conforming portal sends, the schema
+ * says so (see schema.test.ts, knownDifferences).
+ */
+import { z } from 'zod'
+
+// ---- Shared ----------------------------------------------------------------
+
+export const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).meta({ description: 'Opaque identifier (UUID today). Safe as a single path segment.' })
+/** ssh is read (contract enum) but no pool of lot 1a offers it. */
+export const Protocol = z.enum(['novnc', 'spice', 'ssh'])
+export const PowerAction = z.enum(['start', 'reboot', 'reset'])
+export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant.' })
+export const ErrorBody = z.strictObject({ error: ErrorCode }).meta({ description: 'Body of every 4xx and 5xx response.' })
+
+const okData = z.strictObject({ ok: z.literal(true) })
+const nonNegativeInt = () => z.number().int().min(0)
+
+// ---- status ----------------------------------------------------------------
+
+export const StatusResponse = z.strictObject({
+  data: z.strictObject({
+    apiVersion: z.literal(1),
+    minPortalVersion: z.string().max(64),
+    serverVersion: z.string().max(64),
+    licensed: z.boolean(),
+    serverTime: nonNegativeInt(),
+    portal: z.strictObject({
+      loginMessage: z.string().max(1000).nullable().meta({ description: 'Admin message for the sign-in page, plain text with line breaks. null = none.' }),
+      supportText: z.string().max(200).nullable(),
+      supportUrl: z.string().max(2048).regex(/^https:\/\//).nullable().meta({ description: 'Support link, https only.' }),
+    }).optional().meta({ description: 'Always sent by this broker; optional on the reading side so neighbouring versions understand each other. The settings of the calling portal only, never another portal\'s. Nulls when unset.' }),
+  }),
+}).meta({ description: 'GET /broker/v1/status. Only route that answers without a licence (licensed: false). serverTime in Unix milliseconds.' })
+
+// ---- me/resolve --------------------------------------------------------------
+
+export const MAX_GROUPS = 500
+export const MAX_GROUP_LENGTH = 512
+
+/** Groups past the 500th, empty, over-long or repeated are dropped by the route, not refused. */
+export const ResolveRequest = z.strictObject({
+  email: z.string().max(320),
+  name: z.string().max(256),
+  groups: z.array(z.string().min(1).max(MAX_GROUP_LENGTH)),
+}).meta({ description: 'POST /broker/v1/me/resolve. The identity (realm, sub) comes from the usr claim; this body carries the profile from the IdP. ProxCenter keeps the first 500 distinct groups.' })
+
+export const ResolveResponse = z.strictObject({
+  data: z.strictObject({
+    vdiUserId: Id,
+    tenantId: z.string().min(1).max(128),
+    entitledPools: z.number().int().min(1),
+  }),
+}).meta({ description: 'VdiUser upserted from usr and the profile body. 403 not_entitled (nothing written) when no pool is entitled.' })
+
+// ---- me/desktops -------------------------------------------------------------
+
+export const DesktopOs = z.strictObject({
+  type: z.enum(['windows', 'linux', 'other']),
+  name: z.string().max(128).nullable(),
+})
+
+export const Desktop = z.strictObject({
+  id: Id,
+  name: z.string().max(128),
+  state: z.enum(['provisioning', 'ready', 'assigned', 'in_use', 'deleting', 'error']),
+  power: z.string().regex(/^[a-z_]{1,32}$/),
+  lastSessionEndAt: z.string().nullable().meta({ format: 'date-time' }),
+  cpu: z.number().min(0).nullable(),
+  maxcpu: nonNegativeInt().nullable(),
+  mem: nonNegativeInt().nullable(),
+  maxmem: nonNegativeInt().nullable(),
+  uptime: nonNegativeInt().nullable(),
+}).meta({ description: 'The caller\'s desktop of a pool. power comes from the inventory cache. lastSessionEndAt is an ISO 8601 string. Figures are null when the inventory has none.' })
+
+export const DesktopCard = z.strictObject({
+  poolId: Id,
+  poolName: z.string().max(128),
+  protocols: z.array(Protocol).min(1).meta({ uniqueItems: true }),
+  os: DesktopOs,
+  desktop: Desktop.nullable(),
+  available: nonNegativeInt(),
+}).meta({ description: 'One entitled pool: the caller\'s desktop (or null) and how many desktops are free.' })
+
+export const DesktopsResponse = z.strictObject({ data: z.array(DesktopCard) }).meta({ description: 'GET /broker/v1/me/desktops.' })
+
+// ---- me/pools/{poolId}/connect -------------------------------------------------
+
+/** start is optional here (default true, plan brief); the contract has a conforming portal always send it. */
+export const ConnectRequest = z.strictObject({
+  protocol: Protocol,
+  start: z.boolean().default(true),
+  takeover: z.boolean().default(true),
+  replaces: Id.optional(),
+}).meta({ description: 'POST /broker/v1/me/pools/{poolId}/connect. start: false is a console reconnecting (409 desktop_off when the desktop is off). takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller\'s and never counted as open elsewhere.' })
+
+export const DesktopRef = z.strictObject({ id: Id, name: z.string().max(128) })
+
+export const ConsoleTicketData = z.strictObject({
+  protocol: z.enum(['novnc', 'spice']),
+  sessionId: Id,
+  vdiSessionId: Id,
+  wsPath: z.string().regex(/^\/broker\/v1\/ws\/(console|spice)\/[A-Za-z0-9_-]{1,128}$/),
+  password: z.string().max(4096),
+  expiresAt: nonNegativeInt(),
+  desktop: DesktopRef,
+}).meta({ description: 'Connect answer for protocol novnc or spice: a broker websocket ticket.' })
+
+/** Lot 1a answers console tickets only (no SSH). */
+export const ConnectResponse = z.strictObject({ data: ConsoleTicketData }).meta({
+  description: 'Console ticket. wsPath is opened on the broker with a signed upgrade. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this console opened. One console per desktop: the broker closes any other open session of the desktop first (close code 4409), unless takeover: false (then 409 session_elsewhere).',
+})
+
+// ---- me/desktops/{desktopId}/power and screenshot ------------------------------------
+
+export const PowerRequest = z.strictObject({ action: PowerAction }).meta({ description: 'POST /broker/v1/me/desktops/{desktopId}/power. A reboot of a stopped desktop becomes a start. reset (hard reset) of a stopped desktop is 409 desktop_off.' })
+
+export const PowerResponse = z.strictObject({
+  data: z.strictObject({ action: PowerAction, upid: z.string().max(256).nullable() }),
+})
+
+export const SCREENSHOT_REASONS = ['stopped', 'in_session', 'busy', 'no_display', 'ssh_failed', 'decode_failed', 'error'] as const
+export const ScreenshotUnavailable = z.strictObject({
+  data: z.null(),
+  reason: z.enum(SCREENSHOT_REASONS),
+}).meta({ description: 'GET /broker/v1/me/desktops/{desktopId}/screenshot answers either 200 Content-Type image/jpeg or 200 application/json with this body.' })
+
+// ---- audit -----------------------------------------------------------------------
+
+export const AuditRequest = z.strictObject({
+  event: z.enum(['login_failed', 'logout']),
+  realm: z.string().min(1).max(128),
+  sub: z.string().max(256).optional(),
+  email: z.string().max(320).optional(),
+  reason: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).optional(),
+}).meta({ description: 'POST /broker/v1/audit. usr is optional (login_failed has none). 30 per minute per portal.' })
+
+export const AuditResponse = z.strictObject({ data: okData })
+
+// ---- me/preferences, me/sessions -------------------------------------------------
+
+export const MAX_FAVORITES = 50
+export const MAX_PREFERENCES_BYTES = 4096
+
+export const Preferences = z.strictObject({
+  version: z.literal(1),
+  favorites: z.array(Id).max(MAX_FAVORITES).refine(a => new Set(a).size === a.length, 'favorites must be unique').meta({ uniqueItems: true }),
+  view: z.enum(['detailed', 'dense', 'compact', 'tiles']),
+  defaultProtocol: Protocol.nullable(),
+  theme: z.enum(['light', 'dark', 'system']),
+  locale: z.enum(['en', 'fr', 'de', 'es', 'ko', 'zh-CN']).nullable(),
+  highResolution: z.boolean().optional().meta({ description: 'High resolution mode: the desktop is shown sharp on high density screens (the user sets the scaling in Windows). Optional: absent means false.' }),
+  autoConnect: z.boolean().optional().meta({ description: 'Open the desktop on its own at sign-in when the user has a single one. Optional: absent means false.' }),
+}).meta({ description: 'The user\'s portal settings, stored by ProxCenter on the VdiUser so they follow the user across devices. favorites are pool ids. defaultProtocol null = automatic; locale null = browser language.' })
+
+export const PreferencesRequest = Preferences.meta({ description: 'PUT /broker/v1/me/preferences. Replaces everything (last writer wins). 400 invalid_input, 400 too_many_favorites (more than 50, tested first), 413 preferences_too_large (body over 4 KiB); pool ids the user is no longer entitled to are dropped. 30 writes per minute per VdiUser.' })
+
+export const PreferencesResponse = z.strictObject({ data: Preferences }).meta({ description: 'GET /broker/v1/me/preferences (the defaults when nothing is stored) and PUT /broker/v1/me/preferences (the object actually stored, favorites filtered).' })
+
+export const SessionInfo = z.strictObject({
+  id: Id,
+  desktopId: Id,
+  desktopName: z.string().max(128),
+  poolId: Id,
+  poolName: z.string().max(128),
+  protocol: Protocol,
+  startedAt: nonNegativeInt(),
+  clientIp: z.string().max(64),
+}).meta({ description: 'One open VdiSession of the calling VdiUser, opened from any device or portal. id is the vdiSessionId of the connect answer. startedAt in Unix milliseconds.' })
+
+export const SessionsResponse = z.strictObject({ data: z.array(SessionInfo) }).meta({ description: 'GET /broker/v1/me/sessions: the caller\'s open sessions, most recent first.' })
+
+export const DisconnectResponse = z.strictObject({ data: okData }).meta({ description: 'POST /broker/v1/me/sessions/{sessionId}/disconnect (empty body). Closes the console stream with code 4409 and ends the session (closeReason disconnected); the desktop is not touched. Not the caller\'s or no longer open: bare 404 not_found.' })
+
+// ---- Document --------------------------------------------------------------------
+
+/** Messages of broker-v1.schema.json, in document order. */
+export const BROKER_DEFS = {
+  Id, Protocol, PowerAction, ErrorCode, ErrorBody,
+  StatusResponse,
+  ResolveRequest, ResolveResponse,
+  DesktopOs, Desktop, DesktopCard, DesktopsResponse,
+  ConnectRequest, DesktopRef, ConsoleTicketData, ConnectResponse,
+  PowerRequest, PowerResponse,
+  ScreenshotUnavailable,
+  AuditRequest, AuditResponse,
+  Preferences, PreferencesRequest, PreferencesResponse,
+  SessionInfo, SessionsResponse, DisconnectResponse,
+}
+
+/** Routes ProxCenter serves (lot 1a, first pass), with their messages. */
+export const BROKER_ROUTES = {
+  'GET /broker/v1/status': { usr: 'absent', response: 'StatusResponse' },
+  'POST /broker/v1/me/resolve': { usr: 'required', request: 'ResolveRequest', response: 'ResolveResponse' },
+  'GET /broker/v1/me/desktops': { usr: 'required', response: 'DesktopsResponse' },
+  'POST /broker/v1/me/pools/{poolId}/connect': { usr: 'required', request: 'ConnectRequest', response: 'ConnectResponse' },
+  'POST /broker/v1/me/desktops/{desktopId}/power': { usr: 'required', request: 'PowerRequest', response: 'PowerResponse' },
+  'GET /broker/v1/me/desktops/{desktopId}/screenshot': { usr: 'required', response: 'image/jpeg body, or ScreenshotUnavailable' },
+  'POST /broker/v1/audit': { usr: 'optional', request: 'AuditRequest', response: 'AuditResponse' },
+  'GET /broker/v1/me/preferences': { usr: 'required', response: 'PreferencesResponse' },
+  'PUT /broker/v1/me/preferences': { usr: 'required', request: 'PreferencesRequest', response: 'PreferencesResponse' },
+  'GET /broker/v1/me/sessions': { usr: 'required', response: 'SessionsResponse' },
+  'POST /broker/v1/me/sessions/{sessionId}/disconnect': { usr: 'required', response: 'DisconnectResponse' },
+  'GET /broker/v1/ws/console/{sessionId}': { usr: 'required', websocket: true },
+  'GET /broker/v1/ws/spice/{sessionId}': { usr: 'required', websocket: true },
+  'any error': { response: 'ErrorBody' },
+}

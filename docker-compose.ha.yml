@@ -166,6 +166,14 @@ services:
       # source of truth.
       TLS_PORT: ${TLS_PORT:-8443}
       TLS_ENABLED: ${TLS_ENABLED:-false}
+      # VDI broker listener (Enterprise). Empty keeps it stopped and opens
+      # nothing. network_mode: host, so there is no ports: mapping: set
+      # VDI_BROKER_PORT=8643 on every node and that port is served on the host;
+      # the portal targets the VIP. The listener binds the loopback unless
+      # VDI_BROKER_HOST names an address: set it to the VIP or to 0.0.0.0 to
+      # expose the listener, and restrict the source in the host firewall.
+      VDI_BROKER_PORT: ${VDI_BROKER_PORT:-}
+      VDI_BROKER_HOST: ${VDI_BROKER_HOST:-127.0.0.1}
       ORCHESTRATOR_URL: http://127.0.0.1:8080
       # DRS metrics/recommendations go through HAProxy to the leader orchestrator
       # (ui#803, defect 2); everything else stays on the local orchestrator above.

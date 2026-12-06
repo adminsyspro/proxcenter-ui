@@ -1,0 +1,277 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+
+import { useTranslations } from 'next-intl'
+import { Alert, Box, Button, Card, CardContent, CircularProgress, FormControlLabel, MenuItem, Switch, Tab, Tabs, TextField } from '@mui/material'
+
+import { usePageTitle } from '@/contexts/PageTitleContext'
+import { useTenant } from '@/contexts/TenantContext'
+import { useSWRFetch } from '@/hooks/useSWRFetch'
+
+import { vdiSend } from './api'
+import DesktopsTable, { type DesktopAction } from './DesktopsTable'
+import EntitlementsList from './EntitlementsList'
+import PoolDialog, { type PoolBody } from './PoolDialog'
+import type { PairResult, PortalBody } from './PortalDialog'
+import type { PortalSettingsBody } from './PortalSettingsDialog'
+import PortalsTab from './PortalsTab'
+import PoolsTable from './PoolsTable'
+import type { RealmCreateBody, RealmPatchBody } from './RealmDialog'
+import RealmsList from './RealmsList'
+import SessionDialog from './SessionDialog'
+import SessionsTable from './SessionsTable'
+import VdiOverview, { type VdiOverviewTarget } from './VdiOverview'
+import { SMALL_SELECT_SX, vdiErrorText, type VdiBrokerState, type VdiDesktopRow, type VdiEntitlementRow, type VdiOptions, type VdiOverviewData, type VdiPoolRow, type VdiPortalRow, type VdiRealmRow, type VdiSessionRow } from './types'
+
+type TabId = 'overview' | 'pools' | 'desktops' | 'entitlements' | 'sessions' | 'realms' | 'portals'
+/** Every vdi.manage admin manages the realms of its own tenant; the provider chooses the tenant. */
+const TABS: TabId[] = ['overview', 'pools', 'desktops', 'entitlements', 'sessions', 'realms']
+/** A portal is infrastructure that serves several tenants: only the provider tenant pairs and sees them. */
+const PROVIDER_TABS: TabId[] = [...TABS, 'portals']
+
+const TAB_ICONS: Record<TabId, string> = {
+  overview: 'ri-dashboard-3-line',
+  pools: 'ri-stack-line',
+  desktops: 'ri-computer-line',
+  entitlements: 'ri-shield-user-line',
+  sessions: 'ri-history-line',
+  realms: 'ri-team-line',
+  portals: 'ri-door-open-line',
+}
+
+/** VDI administration (roadmap#285): pools, their desktops, entitlements, sessions and realms, in the caller's tenant. */
+export default function VdiAdmin() {
+  const t = useTranslations('vdi')
+  const { setPageInfo } = usePageTitle()
+  const { isProvider, currentTenant, availableTenants } = useTenant()
+  const [tab, setTab] = useState<TabId>('overview')
+  const [error, setError] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<{ open: boolean; pool: VdiPoolRow | null }>({ open: false, pool: null })
+  const [poolId, setPoolId] = useState('')
+  const [openOnly, setOpenOnly] = useState(false)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [sessionId, setSessionId] = useState<string | null>(null)
+
+  useEffect(() => {
+    setPageInfo(t('page.title'), t('page.subtitle'), 'ri-computer-line')
+    return () => setPageInfo('', '', '')
+  }, [setPageInfo, t])
+
+  const pools = useSWRFetch<{ data: VdiPoolRow[] }>('/api/v1/vdi/pools', { refreshInterval: 15_000 })
+  const options = useSWRFetch<{ data: VdiOptions }>('/api/v1/vdi/options')
+  const poolList = useMemo(() => pools.data?.data ?? [], [pools.data])
+  const pool = poolList.find(p => p.id === poolId) ?? null
+
+  useEffect(() => {
+    if (!poolList.some(p => p.id === poolId)) setPoolId(poolList[0]?.id ?? '')
+  }, [poolList, poolId])
+
+  const overview = useSWRFetch<{ data: VdiOverviewData }>(tab === 'overview' ? '/api/v1/vdi/overview' : null, { refreshInterval: 30_000 })
+  const desktops = useSWRFetch<{ data: VdiDesktopRow[] }>(tab === 'desktops' && poolId ? `/api/v1/vdi/pools/${poolId}/desktops` : null, { refreshInterval: 10_000 })
+  const entitlements = useSWRFetch<{ data: VdiEntitlementRow[] }>(tab === 'entitlements' && poolId ? `/api/v1/vdi/pools/${poolId}/entitlements` : null)
+  const sessions = useSWRFetch<{ data: VdiSessionRow[]; total: number }>(
+    tab === 'sessions' ? `/api/v1/vdi/sessions?page=${page}&pageSize=${pageSize}${openOnly ? '&open=1' : ''}` : null,
+    { refreshInterval: 15_000 },
+  )
+
+  const portalsOn = tab === 'portals' && isProvider
+  const [realmTenant, setRealmTenant] = useState('')
+  const realmTenantId = (isProvider && realmTenant) || currentTenant?.id || 'default'
+  const portals = useSWRFetch<{ data: VdiPortalRow[] }>(portalsOn ? '/api/v1/vdi/portals' : null, { refreshInterval: 15_000 })
+  const broker = useSWRFetch<{ data: VdiBrokerState }>(portalsOn ? '/api/v1/vdi/broker' : null, { refreshInterval: 15_000 })
+  // A tenant admin's realms are its tenant's (the API decides): only the provider names one.
+  const realms = useSWRFetch<{ data: VdiRealmRow[] }>(
+    tab === 'realms' ? `/api/v1/vdi/realms${isProvider ? `?tenantId=${encodeURIComponent(realmTenantId)}` : ''}` : null,
+  )
+  const ownTenant = currentTenant ? [{ id: currentTenant.id, name: currentTenant.name }] : []
+  const tenantChoices = isProvider && availableTenants.length > 0 ? availableTenants.map(x => ({ id: x.id, name: x.name })) : ownTenant
+
+  useEffect(() => {
+    if (!isProvider && tab === 'portals') setTab('pools')
+  }, [isProvider, tab])
+
+  const navigate = (target: VdiOverviewTarget, id?: string) => {
+    if (id) setPoolId(id)
+    if (target === 'sessions') { setOpenOnly(true); setPage(1) }
+    setTab(target)
+  }
+
+  const report = (r: { ok: boolean; code?: string }) => setError(r.ok ? null : (r as { code: string }).code)
+
+  const savePool = async (body: PoolBody) => {
+    const r = dialog.pool
+      ? await vdiSend(`/api/v1/vdi/pools/${dialog.pool.id}`, 'PATCH', body)
+      : await vdiSend('/api/v1/vdi/pools', 'POST', body)
+    if (r.ok === false) return r.code
+    await pools.mutate()
+    return null
+  }
+
+  const deletePool = async (p: VdiPoolRow) => {
+    report(await vdiSend(`/api/v1/vdi/pools/${p.id}`, 'DELETE'))
+    await pools.mutate()
+  }
+
+  const desktopAction = async (d: VdiDesktopRow, action: DesktopAction, vdiUserId?: string) => {
+    report(await vdiSend(`/api/v1/vdi/pools/${d.poolId}/desktops`, 'POST', { action, desktopId: d.id, ...(vdiUserId ? { vdiUserId } : {}) }))
+    await Promise.all([desktops.mutate(), pools.mutate()])
+  }
+
+  const pairPortal = async (body: PortalBody): Promise<PairResult> => {
+    const r = await vdiSend('/api/v1/vdi/portals', 'POST', body)
+    if (r.ok === false) return r
+    await Promise.all([portals.mutate(), broker.mutate()])
+    return { ok: true, portal: r.data as VdiPortalRow }
+  }
+
+  const createRealm = async (body: RealmCreateBody) => {
+    const r = await vdiSend('/api/v1/vdi/realms', 'POST', isProvider ? { ...body, tenantId: realmTenantId } : body)
+    await realms.mutate()
+    return r.ok ? null : (r as { code: string }).code
+  }
+
+  const updateRealm = async (realm: VdiRealmRow, body: RealmPatchBody) => {
+    const r = await vdiSend(`/api/v1/vdi/realms/${realm.id}`, 'PATCH', body)
+    await realms.mutate()
+    return r.ok ? null : (r as { code: string }).code
+  }
+
+  const deleteRealm = async (realm: VdiRealmRow) => {
+    const r = await vdiSend(`/api/v1/vdi/realms/${realm.id}`, 'DELETE')
+    await realms.mutate()
+    return r.ok ? null : (r as { code: string }).code
+  }
+
+  const savePortalSettings = async (p: VdiPortalRow, body: PortalSettingsBody) => {
+    const r = await vdiSend(`/api/v1/vdi/portals/${p.id}`, 'PATCH', body)
+    await portals.mutate()
+    return r.ok ? null : (r as { code: string }).code
+  }
+
+  const togglePortal = async (p: VdiPortalRow) => {
+    report(await vdiSend(`/api/v1/vdi/portals/${p.id}`, 'PATCH', { enabled: !p.enabled }))
+    await portals.mutate()
+  }
+
+  const revokePortal = async (p: VdiPortalRow) => {
+    report(await vdiSend(`/api/v1/vdi/portals/${p.id}`, 'DELETE'))
+    await portals.mutate()
+  }
+
+  const poolPicker = (
+    <TextField select size='small' sx={{ ...SMALL_SELECT_SX, minWidth: 240 }} label={t('common.pool')} value={poolId} onChange={e => setPoolId(e.target.value)}>
+      {poolList.map(p => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
+    </TextField>
+  )
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid='vdi-admin'>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Tabs value={tab} onChange={(_e, v) => setTab(v)}>
+          {(isProvider ? PROVIDER_TABS : TABS).map(id => <Tab key={id} value={id} label={t(`tabs.${id}`)} icon={<i className={TAB_ICONS[id]} />} iconPosition='start' />)}
+        </Tabs>
+        <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 2 }}>
+          {(tab === 'desktops' || tab === 'entitlements') && poolList.length > 0 && poolPicker}
+          {tab === 'sessions' && (
+            <FormControlLabel control={<Switch size='small' checked={openOnly} onChange={e => { setOpenOnly(e.target.checked); setPage(1) }} />} label={t('sessions.openOnly')} />
+          )}
+          {tab === 'pools' && (
+            <Button size='small' variant='contained' startIcon={<i className='ri-add-line' />} onClick={() => setDialog({ open: true, pool: null })}>
+              {t('pools.add')}
+            </Button>
+          )}
+        </Box>
+      </Box>
+
+      {error && <Alert severity='error' onClose={() => setError(null)}>{vdiErrorText(t as any, error)}</Alert>}
+
+      <Card variant='outlined'>
+        <CardContent>
+          {!pools.data && tab !== 'overview' && (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>
+          )}
+          {tab === 'overview' && (overview.data
+            ? <VdiOverview overview={overview.data.data} onNavigate={navigate} onOpenSession={setSessionId} />
+            : overview.error
+              ? <Alert severity='error' data-testid='vdi-overview-error'>{t('overview.loadError')}</Alert>
+              : <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>)}
+          {pools.data && tab === 'pools' && (
+            <PoolsTable pools={poolList} options={options.data?.data ?? null} onEdit={p => setDialog({ open: true, pool: p })} onDelete={deletePool} />
+          )}
+          {pools.data && tab === 'desktops' && (pool
+            ? <DesktopsTable desktops={desktops.data?.data ?? []} vdiUsers={options.data?.data.vdiUsers ?? []} onAction={desktopAction} />
+            : <Alert severity='info'>{t('common.noPool')}</Alert>)}
+          {pools.data && tab === 'entitlements' && (pool
+            ? (
+              <EntitlementsList
+                poolName={pool.name}
+                entitlements={entitlements.data?.data ?? []}
+                vdiUsers={options.data?.data.vdiUsers ?? []}
+                realms={options.data?.data.realms ?? []}
+                groupsByRealm={options.data?.data.groupsByRealm ?? {}}
+                onAdd={async body => {
+                  const r = await vdiSend(`/api/v1/vdi/pools/${pool.id}/entitlements`, 'POST', body)
+                  await entitlements.mutate()
+                  return r.ok ? null : (r as { code: string }).code
+                }}
+                onRemove={async e => {
+                  report(await vdiSend(`/api/v1/vdi/pools/${pool.id}/entitlements?id=${encodeURIComponent(e.id)}`, 'DELETE'))
+                  await entitlements.mutate()
+                }}
+              />
+            )
+            : <Alert severity='info'>{t('common.noPool')}</Alert>)}
+          {portalsOn && (
+            <PortalsTab
+              broker={broker.data?.data ?? null}
+              portals={portals.data?.data ?? []}
+              onPair={pairPortal}
+              onSettings={savePortalSettings}
+              onToggle={togglePortal}
+              onRevoke={revokePortal}
+            />
+          )}
+          {tab === 'realms' && (
+            <RealmsList
+              realms={realms.data?.data ?? []}
+              tenants={tenantChoices}
+              tenantId={realmTenantId}
+              onTenant={setRealmTenant}
+              onCreate={createRealm}
+              onUpdate={updateRealm}
+              onDelete={deleteRealm}
+            />
+          )}
+          {tab === 'sessions' && (
+            <SessionsTable
+              sessions={sessions.data?.data ?? []}
+              total={sessions.data?.total ?? 0}
+              page={page}
+              pageSize={pageSize}
+              onPage={setPage}
+              onPageSize={s => { setPageSize(s); setPage(1) }}
+              onOpen={setSessionId}
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      <SessionDialog
+        sessionId={sessionId}
+        onClose={() => setSessionId(null)}
+        onViewDesktop={id => { setSessionId(null); navigate('desktops', id) }}
+        onChanged={() => { void sessions.mutate(); void overview.mutate() }}
+      />
+
+      <PoolDialog
+        open={dialog.open}
+        pool={dialog.pool}
+        options={options.data?.data ?? null}
+        onClose={() => setDialog({ open: false, pool: null })}
+        onSubmit={savePool}
+      />
+    </Box>
+  )
+}

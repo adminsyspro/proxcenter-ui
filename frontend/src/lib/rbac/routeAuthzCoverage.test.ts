@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { AUTHZ_GUARDS, ROUTES_WITHOUT_PERMISSION_CHECK } from './routeAuthz'
+import { AUTHZ_GUARDS, BROKER_ROUTE_REASON, ROUTES_WITHOUT_PERMISSION_CHECK } from './routeAuthz'
 
 // Every API route has a permission check within reach, or says why it needs
 // none (see routeAuthz.ts for what "within reach" means and does not mean).
@@ -69,10 +69,50 @@ function hasCheckWithinReach(file: string): boolean {
   return false
 }
 
-const routes = routeFiles(API_DIR).map(file => ({
-  route: path.relative(API_DIR, path.dirname(file)).split(path.sep).join('/'),
-  covered: hasCheckWithinReach(file),
-}))
+// The /broker/v1 routes act for a portal user: no ProxCenter session exists in
+// their calls, so a permission check they reach on the way (getConnectionById
+// lets a sessionless call through) proves nothing. They are classified by
+// requireBrokerCall instead (see "broker routes" below), never by reach.
+const BROKER_PREFIX = 'broker/'
+const isBrokerRoute = (route: string) => route.startsWith(BROKER_PREFIX)
+
+const routes = routeFiles(API_DIR).map(file => {
+  const route = path.relative(API_DIR, path.dirname(file)).split(path.sep).join('/')
+  return { route, file, covered: isBrokerRoute(route) ? false : hasCheckWithinReach(file) }
+})
+
+const HTTP_METHOD = '(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)'
+
+/** Index just past the bracket that closes the one at `open`. */
+function closing(source: string, open: number, left: string, right: string): number {
+  let depth = 0
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === left) depth++
+    else if (source[i] === right && --depth === 0) return i + 1
+  }
+  return -1
+}
+
+/**
+ * The HTTP handlers a route file exports, with their body; a handler exported
+ * in another form (const, re-export) is returned with a null body, which the
+ * test refuses: a broker handler must be a function declared in the file.
+ */
+function exportedHandlers(source: string): Array<{ method: string; body: string | null }> {
+  const found: Array<{ method: string; body: string | null }> = []
+  for (const m of source.matchAll(new RegExp(String.raw`^export\s+(?:async\s+)?function\s+${HTTP_METHOD}\s*\(`, 'gm'))) {
+    const params = (m.index ?? 0) + m[0].length - 1
+    const afterParams = closing(source, params, '(', ')')
+    const open = afterParams < 0 ? -1 : source.indexOf('{', afterParams)
+    const end = open < 0 ? -1 : closing(source, open, '{', '}')
+    found.push({ method: m[1], body: end < 0 ? null : source.slice(open, end) })
+  }
+  for (const m of source.matchAll(new RegExp(String.raw`^export\s+const\s+${HTTP_METHOD}\b`, 'gm'))) found.push({ method: m[1], body: null })
+  for (const m of source.matchAll(new RegExp(String.raw`^export\s*\{[^}]*\bas\s+${HTTP_METHOD}\b`, 'gm'))) found.push({ method: m[1], body: null })
+  return found
+}
+
+const BROKER_GUARD_CALL = /\brequireBrokerCall\s*\(/
 
 describe('authorization coverage of the API routes', () => {
   it('finds the route tree', () => {
@@ -102,5 +142,46 @@ describe('authorization coverage of the API routes', () => {
     const missing = AUTHZ_GUARDS.filter(name => !sources.some(s => defined(name).test(s)))
 
     expect(missing).toEqual([])
+  })
+})
+
+describe('broker routes (roadmap#285): every handler goes through requireBrokerCall', () => {
+  const broker = routes.filter(r => isBrokerRoute(r.route))
+
+  it('finds the broker routes', () => {
+    expect(broker.length).toBeGreaterThanOrEqual(7)
+  })
+
+  it('lists every broker route with the broker reason', () => {
+    expect(broker.filter(r => ROUTES_WITHOUT_PERMISSION_CHECK[r.route] !== BROKER_ROUTE_REASON).map(r => r.route)).toEqual([])
+    const listed = Object.entries(ROUTES_WITHOUT_PERMISSION_CHECK).filter(([, reason]) => reason === BROKER_ROUTE_REASON).map(([route]) => route)
+    expect(listed.filter(route => !isBrokerRoute(route))).toEqual([])
+  })
+
+  it('calls requireBrokerCall in each exported handler', () => {
+    const missing = broker.flatMap(r => {
+      const handlers = exportedHandlers(fs.readFileSync(r.file, 'utf8'))
+      if (handlers.length === 0) return [`${r.route}: no handler found`]
+      return handlers.filter(h => h.body === null || !BROKER_GUARD_CALL.test(h.body)).map(h => `${h.method} ${r.route}`)
+    })
+    expect(missing).toEqual([])
+  })
+
+  it('reads a handler body, nested braces included', () => {
+    const src = [
+      'export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {',
+      '  const x = { a: { b: 1 } }',
+      '  return f(`${x}`)',
+      '}',
+      'export async function GET(req: Request) {',
+      '  const res = await requireBrokerCall(req, { user: true })',
+      '}',
+      'export const PUT = handler',
+    ].join('\n')
+    const handlers = exportedHandlers(src)
+    expect(handlers.map(h => h.method)).toEqual(['POST', 'GET', 'PUT'])
+    expect(BROKER_GUARD_CALL.test(handlers[0].body ?? '')).toBe(false)
+    expect(BROKER_GUARD_CALL.test(handlers[1].body ?? '')).toBe(true)
+    expect(handlers[2].body).toBeNull()
   })
 })

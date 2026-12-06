@@ -1,0 +1,44 @@
+// GET /broker/v1/me/desktops (roadmap#285): one card per pool the portal
+// user is entitled to, with their desktop (power state and figures from the
+// inventory cache, no PVE call of its own) or how many desktops are free.
+import { prisma } from '@/lib/db/prisma'
+import { desktopView } from '@/lib/vdi/api'
+import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
+import { brokerData, brokerError } from '@/lib/vdi/broker/http'
+import { entitledPools } from '@/lib/vdi/entitlements'
+import { readGuests } from '@/lib/vdi/reconcilerRuntime'
+import { templateOs } from '@/lib/vdi/templateOs'
+
+export const runtime = 'nodejs'
+
+export async function GET(req: Request) {
+  const res = await requireBrokerCall(req, { user: true })
+  if (!isUserGranted(res)) return res.denied ?? brokerError('internal_error', 500)
+  const { principal } = res
+
+  const pools = await entitledPools(principal)
+  const guestsByConnection = new Map<string, Awaited<ReturnType<typeof readGuests>>>()
+  const data = []
+  for (const pool of pools) {
+    if (!guestsByConnection.has(pool.connectionId)) guestsByConnection.set(pool.connectionId, await readGuests(pool.connectionId).catch(() => null))
+    const [held, available] = await Promise.all([
+      prisma.vdiDesktop.findFirst({ where: { poolId: pool.id, assignedVdiUserId: principal.vdiUserId, state: { in: ['assigned', 'in_use'] } } }),
+      prisma.vdiDesktop.count({ where: { poolId: pool.id, state: 'ready', assignedVdiUserId: null } }),
+    ])
+    const guests = guestsByConnection.get(pool.connectionId) ?? null
+    const view = held ? desktopView(held, guests) : null
+    const g = held ? guests?.get(held.vmid) : undefined
+    data.push({
+      poolId: pool.id,
+      poolName: pool.name,
+      protocols: pool.protocols,
+      os: await templateOs(pool),
+      desktop: view && {
+        id: view.id, name: view.name, state: view.state, power: view.power, lastSessionEndAt: view.lastSessionEndAt,
+        cpu: g?.cpu ?? null, maxcpu: g?.maxcpu ?? null, mem: g?.mem ?? null, maxmem: g?.maxmem ?? null, uptime: g?.uptime ?? null,
+      },
+      available,
+    })
+  }
+  return brokerData(data)
+}

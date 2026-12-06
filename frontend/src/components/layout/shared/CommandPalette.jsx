@@ -18,10 +18,8 @@ import { useTranslations } from 'next-intl'
 
 import { menuData } from '@/@menu/menuData'
 import { useRBAC } from '@/contexts/RBACContext'
-import { hasInfraScope } from '@/lib/rbac/scopeKinds'
-import { useLicense } from '@/contexts/LicenseContext'
-import { useTenant } from '@/contexts/TenantContext'
-import { useMyVdcs } from '@/hooks/useMyVdcs'
+import { useMenuAccess } from '@/hooks/useMenuAccess'
+import { menuEntryVisible } from '@/lib/menu/access'
 import { commandPaletteRowSx } from './commandPaletteRowSx'
 import { fuzzyMatch, matchGuest, matchNode } from './commandPaletteMatch'
 import { NodeIcon, StatusIcon } from '@/app/(dashboard)/infrastructure/inventory/components/TreeIcons'
@@ -82,14 +80,9 @@ const CommandPalette = ({ open, onClose }) => {
   const router = useRouter()
   const t = useTranslations()
   const tCmd = useTranslations('commandPalette')
-  const { hasAnyPermission, scopeTypes, isAdmin, loading: rbacLoading } = useRBAC()
-  const { hasFeature, loading: licenseLoading } = useLicense()
-  const { currentTenant, loading: tenantLoading } = useTenant()
-  const { hasVdc, loading: vdcLoading } = useMyVdcs()
-  const isProviderTenant = currentTenant?.id === 'default'
-  // A vDC tenant: neither the provider nor an MSP running its own clusters.
-  const isVdcTenant = !!currentTenant && !isProviderTenant && currentTenant.operatingModel !== 'msp'
-  const infraScoped = hasInfraScope(scopeTypes, isAdmin)
+  const access = useMenuAccess()
+  const { hasAnyPermission, hasFeature, isProviderTenant } = access
+  const { isAdmin } = useRBAC()
 
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
@@ -212,24 +205,11 @@ const CommandPalette = ({ open, onClose }) => {
     const items = []
     const data = menuData(t)
 
-    // Mirror GenerateMenu.canView: while contexts are loading we keep
-    // everything visible to avoid flickering; once loaded we apply the same
-    // five gates (vdc / provider-tenant / infra-scope / RBAC / license) the
-    // sidebar uses. The infra-scope gate matters: a tag or pool scoped user
-    // keeps vm.view, so without it Topology stayed reachable from the palette
-    // and bounced straight back to the dashboard (issue #633).
-    const canView = (entry) => {
-      if (rbacLoading || licenseLoading || tenantLoading || vdcLoading) return true
-      if (entry.requires?.hasVdc === true && !hasVdc) return false
-      if (entry.requires?.hasVdc === false && hasVdc) return false
-      if (entry.requires?.isProviderTenant === true && !isProviderTenant) return false
-      if (entry.requires?.notVdcTenant === true && isVdcTenant) return false
-      if (entry.requires?.infraScope === true && !infraScoped) return false
-      if (entry.permissions && entry.permissions.length > 0 && !hasAnyPermission(entry.permissions)) return false
-      if (entry.requiredFeature && !hasFeature(entry.requiredFeature)) return false
-
-      return true
-    }
+    // Same gate as the sidebar (menuEntryVisible): vDC, provider tenant,
+    // infra scope (issue #633: a tag or pool scoped user keeps vm.view, and
+    // Topology bounced back to the dashboard), RBAC and license. Fail closed:
+    // nothing shows before the rights are known.
+    const canView = (entry) => menuEntryVisible(entry, access)
 
     // Section visibility predicate — kept narrower than `canView` to match
     // the vertical menu (GenerateMenu.jsx). The section's own
@@ -241,7 +221,7 @@ const CommandPalette = ({ open, onClose }) => {
     // explicit `permissions` array still gates here because that mirrors
     // the menu's own section-level check.
     const sectionAllowed = (section) => {
-      if (rbacLoading) return true
+      if (!access.ready) return false
       if (section.permissions && section.permissions.length > 0 && !hasAnyPermission(section.permissions)) return false
       return true
     }
@@ -266,7 +246,7 @@ const CommandPalette = ({ open, onClose }) => {
     }
 
     return items
-  }, [t, hasAnyPermission, hasFeature, hasVdc, isProviderTenant, isVdcTenant, infraScoped, rbacLoading, licenseLoading, tenantLoading, vdcLoading])
+  }, [t, access, hasAnyPermission])
 
   // -----------------------------------------------------------------------
   // 2. Actions — static list filtered by RBAC/License

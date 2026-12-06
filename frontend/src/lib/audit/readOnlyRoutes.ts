@@ -3,11 +3,16 @@
 // metrics queries sent as POST for their body size, per-user UI preferences.
 // Every other mutating route must be wrapped; routeCoverage.test.ts enforces it.
 // Keys are route directories relative to src/app/api.
+// The /broker/v1 routes act for a portal user, not a ProxCenter session.
+const BROKER_AUDITED = 'Not read-only, audited without withAudit(): a portal-signed broker call, journaled through auditVdiPortal with the VdiUser as the actor (lib/vdi/broker/audit)'
+
 export const READ_ONLY_MUTATION_ROUTES: Readonly<Record<string, string>> = {
   'v1/connections/[id]/nodes/[node]/ceph/osd/[osdid]/ok-to-stop': 'Read-only precheck (ceph osd ok-to-stop), changes nothing',
   'internal/console/consume': 'One-time console ticket redeemed by the WebSocket proxy; opening the console is audited',
   'internal/shell/consume': 'One-time shell ticket redeemed by the WebSocket proxy; opening the shell is audited',
   'internal/spice/consume': 'One-time SPICE ticket redeemed by the WebSocket proxy; opening the console is audited',
+  'internal/vdi/session': 'WebSocket proxy heartbeat and end of VDI streams; the session end is journaled by lib/vdi/sessions',
+  'internal/vdi/console-owner': 'Read-only ownership check the broker listener runs before a console WebSocket opens; it changes nothing and does not consume the console id (opening the console is audited)',
   'v1/ai/chat': 'AI assistant conversation, read-only (the assistant cannot execute actions)',
   'v1/ai/chat/stream': 'AI assistant conversation, read-only (the assistant cannot execute actions)',
   'v1/ai/models': 'Lists the models of the configured AI provider',
@@ -57,6 +62,12 @@ export const READ_ONLY_MUTATION_ROUTES: Readonly<Record<string, string>> = {
   'v1/orchestrator/reports/preview': 'Report preview, read-only',
   'v1/orchestrator/rolling-updates/preflight': 'Rolling update preflight, read-only',
   'v1/orchestrator/sflow/health/check': 'sFlow health check, read-only',
+  'broker/v1/audit': BROKER_AUDITED,
+  'broker/v1/me/resolve': BROKER_AUDITED,
+  'broker/v1/me/pools/[poolId]/connect': BROKER_AUDITED,
+  'broker/v1/me/desktops/[desktopId]/power': BROKER_AUDITED,
+  'broker/v1/me/preferences': 'Personal portal settings of a VdiUser (PUT): no effect on access, not audited',
+  'broker/v1/me/sessions/[sessionId]/disconnect': BROKER_AUDITED,
   'v1/settings/syslog/test': 'Sends a test message to a syslog destination',
   'v1/firewall/microseg/[connectionId]/[...path]': 'Not read-only, audited without withAudit(): the lifecycle actions are audited by the orchestrator, the draft writes (and lifecycle calls refused before the orchestrator) inline by the relay through audit(), per the audit flag of lib/microseg/proxyRoutes.ts',
   'v1/vms/ips': 'Bulk read of guest IP addresses (POST for a large body)',

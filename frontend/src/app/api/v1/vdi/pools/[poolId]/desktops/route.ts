@@ -1,0 +1,91 @@
+// Desktops of a VDI pool (roadmap#285): list them with their power state
+// (read from the inventory cache, never per VM), assign one or free it (which resets it), retry
+// one in error, delete one. Retry and delete go through the reconciler.
+import { NextResponse } from "next/server"
+import { z } from "zod"
+
+import { audit } from "@/lib/audit"
+import { withAudit } from "@/lib/audit/withAudit"
+import { prisma } from "@/lib/db/prisma"
+import { desktopView, tenantVdiUser } from "@/lib/vdi/api"
+import { isProvider } from "@/lib/vdi/portalApi"
+import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { readGuests } from "@/lib/vdi/reconcilerRuntime"
+
+
+export const runtime = "nodejs"
+
+type Ctx = { params: Promise<{ poolId: string }> }
+
+const bodySchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("assign"), desktopId: z.string().min(1), vdiUserId: z.string().min(1) }),
+  z.object({ action: z.literal("unassign"), desktopId: z.string().min(1) }),
+  z.object({ action: z.literal("retry"), desktopId: z.string().min(1) }),
+  z.object({ action: z.literal("delete"), desktopId: z.string().min(1) }),
+])
+
+export async function GET(_req: Request, ctx: Ctx) {
+  const access = await requireVdiManage()
+  if (access.denied) return access.denied
+  const { pool, denied } = await loadManagedPool(access.user as VdiUser, (await ctx.params).poolId)
+  if (denied) return denied
+
+  const desktops = await prisma.vdiDesktop.findMany({ where: { poolId: pool!.id }, orderBy: [{ name: "asc" }] })
+  const vdiUserIds = [...new Set(desktops.map(d => d.assignedVdiUserId).filter((x): x is string => !!x))]
+  const vdiUsers = new Map((await prisma.vdiUser.findMany({ where: { id: { in: vdiUserIds } }, select: { id: true, email: true, displayName: true, realm: { select: { name: true, kind: true } } } })).map(({ realm, ...u }) => [u.id, { ...u, realmName: realm.name, realmKind: realm.kind as "ldap" | "oidc" }]))
+  const guests = await readGuests(pool!.connectionId).catch(() => null)
+  // A desktop has no portal of its own: the one of its open session, named to the provider tenant only.
+  const open = isProvider(access.user as VdiUser)
+    ? await prisma.vdiSession.findMany({ where: { desktopId: { in: desktops.map(d => d.id) }, endedAt: null, portalId: { not: null } }, orderBy: { startedAt: "desc" }, select: { desktopId: true, portalId: true } })
+    : []
+  const portalNames = new Map((await prisma.vdiPortal.findMany({ where: { id: { in: open.map(o => o.portalId as string) } }, select: { id: true, name: true } })).map(p => [p.id, p.name]))
+  const portalOf = new Map<string, string>()
+  for (const o of open) if (!portalOf.has(o.desktopId)) portalOf.set(o.desktopId, portalNames.get(o.portalId as string) ?? "")
+  return NextResponse.json({ data: desktops.map(d => ({ ...desktopView(d, guests, vdiUsers), portalName: portalOf.get(d.id) || null })) })
+}
+
+async function handlePost(req: Request, ctx: Ctx) {
+  const access = await requireVdiManage()
+  if (access.denied) return access.denied
+  const user = access.user as VdiUser
+  const { pool, denied } = await loadManagedPool(user, (await ctx.params).poolId)
+  if (denied) return denied
+
+  const parsed = bodySchema.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: "invalid_input" }, { status: 400 })
+  const body = parsed.data
+  const desktop = await prisma.vdiDesktop.findFirst({ where: { id: body.desktopId, poolId: pool!.id } })
+  if (!desktop) return vdiCode("not_found", 404)
+
+  const journal = (action: "vdi.desktop.assign" | "vdi.desktop.unassign" | "vdi.desktop.retry" | "vdi.desktop.delete", details: Record<string, unknown> = {}) =>
+    audit({ action, category: "vdi", resourceType: "vdi_desktop", resourceId: desktop.id, resourceName: desktop.name, details: { poolId: pool!.id, vmid: desktop.vmid, ...details } })
+
+  if (body.action === "assign") {
+    const target = await tenantVdiUser(body.vdiUserId, user.tenantId)
+    if (!target) return vdiCode("user_not_found", 404)
+    if (await prisma.vdiDesktop.findFirst({ where: { poolId: pool!.id, assignedVdiUserId: target.id, state: { in: ["assigned", "in_use"] } }, select: { id: true } })) {
+      return vdiCode("already_assigned", 409)
+    }
+    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, state: "ready", assignedVdiUserId: null }, data: { state: "assigned", assignedVdiUserId: target.id } })
+    if (count !== 1) return vdiCode("not_ready", 409)
+    await journal("vdi.desktop.assign", { vdiUserId: target.id, userEmail: target.email })
+  } else if (body.action === "unassign") {
+    if (desktop.state === "in_use") return vdiCode("in_use", 409)
+    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, state: "assigned" }, data: { state: "deleting", assignedVdiUserId: null } })
+    if (count !== 1) return vdiCode("not_assigned", 409)
+    // The VM kept the previous user's files: the reconciler destroys it and clones a fresh one.
+    await journal("vdi.desktop.unassign", { vdiUserId: desktop.assignedVdiUserId, reset: true })
+  } else if (body.action === "retry") {
+    const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, state: "error" }, data: { state: "deleting" } })
+    if (count !== 1) return vdiCode("not_in_error", 409)
+    await journal("vdi.desktop.retry", { error: desktop.error })
+  } else {
+    if (desktop.state === "provisioning") return vdiCode("provisioning", 409)
+    await prisma.vdiDesktop.update({ where: { id: desktop.id }, data: { state: "deleting" } })
+    await journal("vdi.desktop.delete", { vdiUserId: desktop.assignedVdiUserId })
+  }
+
+  return NextResponse.json({ data: await prisma.vdiDesktop.findUnique({ where: { id: desktop.id } }) })
+}
+
+export const POST = withAudit({ category: "vdi", resourceType: "vdi_desktop", resourceParam: "poolId" }, handlePost)

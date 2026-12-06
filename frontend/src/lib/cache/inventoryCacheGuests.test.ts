@@ -13,6 +13,7 @@ import {
   hasCachedConnection,
   invalidateInventoryCache,
   reconcileCachedGuests,
+  setCachedGuestStatus,
   setCachedInventory,
 } from './inventoryCache'
 
@@ -197,5 +198,33 @@ describe('hasCachedConnection', () => {
     setCachedInventory(inventory(), 'tenant-2', 'vdc-1')
     expect(hasCachedConnection('connA')).toBe(true)
     expect(hasCachedConnection('connZ')).toBe(false)
+  })
+})
+
+describe('setCachedGuestStatus', () => {
+  it('moves the one guest in every cached inventory and nothing else', () => {
+    setCachedInventory(inventory())
+    setCachedInventory(inventory(), 'tenant-2')
+    setCachedGuestStatus('connA', 'qemu', 200, 'running')
+    for (const data of [cached(), cached('tenant-2')]) {
+      const byId = Object.fromEntries(data.clusters.flatMap((c: any) => c.nodes.flatMap((n: any) => n.guests.map((g: any) => [`${c.id}:${g.vmid}`, g.status]))))
+      expect(byId).toEqual({ 'connA:100': 'running', 'connA:101': 'running', 'connA:200': 'running', 'connB:100': 'running' })
+      expect(data.stats.runningGuests).toBe(4)
+    }
+  })
+
+  it('keeps the guest listed and its vmid free of any tombstone', () => {
+    setCachedInventory(inventory())
+    setCachedGuestStatus('connA', 'qemu', 200, 'running')
+    setCachedInventory(inventory())
+    expect(guestsOf(cached(), 'connA')).toEqual(['n1:100', 'n1:101', 'n2:200'])
+  })
+
+  it('ignores a guest or a connection the cache does not hold', () => {
+    setCachedInventory(inventory())
+    const before = cached()
+    setCachedGuestStatus('connA', 'qemu', 999, 'running')
+    setCachedGuestStatus('nope', 'qemu', 200, 'running')
+    expect(cached()).toBe(before)
   })
 })

@@ -203,10 +203,24 @@ describe('POST vzdump: vDC backup quota (maxBackups)', () => {
     expect(vzdumpPosted()).toBe(true)
   })
 
-  it('counts a guest named twice once', async () => {
+  // Proxmox backs a guest up once per mention ("vzdump 100 100" = two
+  // backups, seen on PVE 9.2): the list is sent without repeats, so the
+  // count and what Proxmox does agree.
+  it('counts a guest named twice once, and sends it to Proxmox once', async () => {
     await callRoute(await post(), { method: 'POST', params, body: { vmid: '100,100, 101', storage: 'ceph' } })
 
     expect(backupRefusalMock).toHaveBeenCalledWith('tenant-1', 'conn-1', { id: 'conn-1' }, 2, 'ceph')
+    const vzdump = pveFetchMock.mock.calls.find(([, path]) => String(path).endsWith('/vzdump'))
+    expect(new URLSearchParams(String(vzdump?.[2]?.body)).get('vmid')).toBe('100,101')
+  })
+
+  it('sends a provider list without repeats too', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+
+    await callRoute(await post(), { method: 'POST', params, body: { vmid: '100,100', storage: 'ceph' } })
+
+    const vzdump = pveFetchMock.mock.calls.find(([, path]) => String(path).endsWith('/vzdump'))
+    expect(new URLSearchParams(String(vzdump?.[2]?.body)).get('vmid')).toBe('100')
   })
 
   it('does not meter a provider backup', async () => {

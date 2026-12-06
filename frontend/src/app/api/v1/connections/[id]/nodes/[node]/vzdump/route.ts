@@ -39,6 +39,10 @@ async function handler(
       return NextResponse.json({ error: "Storage is required" }, { status: 400 })
     }
 
+    // Proxmox backs a guest up once per mention ("vzdump 100 100" makes two
+    // backups): each guest is kept once, for the request and for the quota.
+    const vmids = [...new Set(String(vmid).split(',').map(s => s.trim()).filter(Boolean))]
+
     // The destination is judged on its own (issue #921): a connection grant of
     // vm.backup covers every storage of the cluster, a `storage` scope covers
     // the one it names, a node or vm grant covers the guest but no storage.
@@ -69,18 +73,17 @@ async function handler(
         if (body.all !== undefined && String(body.all) !== '0') {
           return NextResponse.json({ error: 'A tenant backup must name its own guests, not "all".' }, { status: 403 })
         }
-        const vmids = String(vmid).split(',').map(s => s.trim()).filter(Boolean)
         const guestDenied = await checkTenantGuestsScope(tenantId, conn, id, null, null, vmids, true, infra)
         if (guestDenied) return guestDenied
         // Backup quota of the vDC (maxBackups): one backup per guest named.
-        const quotaDenied = await vdcBackupQuotaRefusal(tenantId, id, conn, new Set(vmids).size, storage)
+        const quotaDenied = await vdcBackupQuotaRefusal(tenantId, id, conn, vmids.length, storage)
         if (quotaDenied) return quotaDenied
       }
     }
 
     // Construire les paramètres pour vzdump
     const vzdumpParams: Record<string, any> = {
-      vmid: vmid,
+      vmid: vmids.join(','),
       storage: storage,
       mode: mode,
       compress: compress,

@@ -5261,7 +5261,8 @@
       "syslog_forwarding": "Syslog / SIEM 转发",
       "platform_status": "平台状态",
       "backup_restore_drills": "备份恢复演练",
-      "gpu_management": "GPU 管理"
+      "gpu_management": "GPU 管理",
+      "showback": "vDC 成本展示"
     },
     "categoryLabels": {
       "infrastructure": "基础设施",
@@ -13048,6 +13049,49 @@
     "deletedCaption": "vDC 已删除，样本在采集后保留 {days} 天",
     "emptyDeleted": "此期间没有该 vDC 的样本。",
     "dialogTitleDeleted": "使用量历史：{name}（已删除）"
+  },
+  "vdcShowback": {
+    "tabLabel": "成本展示",
+    "title": "成本展示",
+    "subtitle": "每个 vDC 当月的成本：分配给它的 vCPU、内存、磁盘和虚拟机，按下方价格表计价。基于使用历史计算，不调用 Proxmox。",
+    "month": "月份",
+    "exportFocus": "导出 FOCUS",
+    "exportCsv": "导出 CSV",
+    "unpriced": "{resources} 没有价格，未计入成本。请在下方价格表中设置价格。",
+    "empty": "本月没有记录到 vDC 使用量。",
+    "vdc": "vDC",
+    "tenant": "租户",
+    "total": "合计",
+    "sku": {
+      "vcpu": "vCPU",
+      "ram": "内存",
+      "storage": "磁盘",
+      "vm": "虚拟机"
+    },
+    "apiHint": "FinOps 工具（Finout、Cloudability、Power BI）可直接读取 FOCUS 1.4。按天导出：使用具有 reports:read 范围的 pxc_ 令牌调用 GET /api/v1/admin/showback/export?date=YYYY-MM-DD",
+    "rate": {
+      "vcpuHour": "vCPU / 小时",
+      "ramGibHour": "GiB 内存 / 小时",
+      "storageGibMonth": "GiB 磁盘 / 月",
+      "vmHour": "虚拟机 / 小时"
+    },
+    "inherit": "默认价格",
+    "notPriced": "未定价",
+    "gridTitle": "价格表",
+    "gridSubtitle": "用于计价使用历史的价格。修改会立即应用于所有报告和导出，包括过去的月份。",
+    "saved": "价格表已保存。",
+    "currency": "货币",
+    "providerName": "开票方名称",
+    "providerNameHelp": "展示或收取成本的一方，写入每一条导出记录。",
+    "gridRates": "默认价格",
+    "ratesHelp": "价格为空时该资源不计价。一个月按 730 小时计算。",
+    "storageRates": "按存储的磁盘价格",
+    "storage": "存储",
+    "addStorageRate": "添加存储价格",
+    "storageRatesHelp": "只有受 vDC 存储策略管理的存储才会单独计量并可设置自己的价格。其余磁盘使用默认价格。",
+    "vdcRates": "vDC 价格",
+    "addVdcRate": "添加 vDC 价格",
+    "vdcRatesHelp": "为某个 vDC 协商的价格：留空则使用默认价格。按存储计价的磁盘保持其存储的价格。"
   },
   "hostDrain": {
     "titleSelection": "迁移所选项 ({count})",

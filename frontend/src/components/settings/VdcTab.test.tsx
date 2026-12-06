@@ -473,3 +473,23 @@ describe('VdcTab: GPU contingent saved by the dialog (#672)', () => {
     expect(writes.some((w) => w.includes('/gpu/quota'))).toBe(false)
   })
 })
+
+describe('VdcTab showback sub-tab (roadmap#286)', () => {
+  it('is hidden without the showback licence feature', async () => {
+    renderWithProviders(<VdcTab />)
+    await screen.findByRole('tab', { name: /Usage history/ })
+
+    expect(screen.queryByRole('tab', { name: /Showback/ })).toBeNull()
+  })
+
+  it('opens the showback section with it', async () => {
+    renderWithProviders(
+      <LicenseContext.Provider value={{ hasFeature: (id: string) => id === 'showback' } as any}>
+        <VdcTab />
+      </LicenseContext.Provider>,
+    )
+    fireEvent.click(await screen.findByRole('tab', { name: /Showback/ }))
+
+    expect(await screen.findByText('Price grid')).toBeInTheDocument()
+  })
+})

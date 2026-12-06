@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
+import { useState, useEffect, useCallback, useContext, useRef, type ReactNode } from 'react'
 
 import {
   Alert,
@@ -45,6 +45,9 @@ import VdcHelpSection from './VdcHelpSection'
 import VdcGpuQuotaEditor, { type VdcGpuQuotaHandle } from './VdcGpuQuotaEditor'
 import { QUOTA_INPUT_SX, QUOTA_ROW_SX, QUOTA_TRAIL_SX, QuotaRowLead, SMALL_SELECT_SX } from './VdcQuotaRow'
 import VdcUsageHistorySettings from './VdcUsageHistorySettings'
+import VdcShowbackSection from './VdcShowbackSection'
+import LicenseContext from '@/contexts/LicenseContext'
+import { Features } from '@/lib/license/features'
 import VdcMoveSettings from './VdcMoveSettings'
 import DeletedVdcUsageHistory from './DeletedVdcUsageHistory'
 import TransportModeDiagram, { TRANSPORT_MODE_KEYS } from './TransportModeDiagram'
@@ -371,7 +374,9 @@ export default function VdcTab() {
   const [dialogTab, setDialogTab] = useState(0)
   // Sub-tabs: the vDC list and the connection-level storage policies are
   // separate concerns; showing both stacked made the page too long.
-  const [activeSection, setActiveSection] = useState<'vdcs' | 'policies' | 'networks' | 'evpn' | 'usage-history' | 'moves' | 'help'>('vdcs')
+  const [activeSection, setActiveSection] = useState<'vdcs' | 'policies' | 'networks' | 'evpn' | 'usage-history' | 'showback' | 'moves' | 'help'>('vdcs')
+  // Showback (roadmap#286): its own licence feature, hidden without it.
+  const showbackLicensed = !!useContext(LicenseContext)?.hasFeature(Features.SHOWBACK)
   const [editingVdc, setEditingVdc] = useState<any>(null)
   const [saving, setSaving] = useState(false)
   // GPU contingent row of the Quotas tab (#672): written by the dialog's save.
@@ -2119,6 +2124,17 @@ export default function VdcTab() {
             </Box>
           }
         />
+        {showbackLicensed && (
+          <Tab
+            value="showback"
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <i className="ri-money-dollar-circle-line" style={{ fontSize: 18 }} />
+                {t('vdcShowback.tabLabel')}
+              </Box>
+            }
+          />
+        )}
         <Tab
           value="moves"
           label={
@@ -2148,6 +2164,7 @@ export default function VdcTab() {
           <DeletedVdcUsageHistory />
         </>
       )}
+      {activeSection === 'showback' && showbackLicensed && <VdcShowbackSection />}
       {activeSection === 'moves' && <VdcMoveSettings />}
       {activeSection === 'help' && <VdcHelpSection />}
 

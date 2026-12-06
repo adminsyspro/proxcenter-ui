@@ -153,6 +153,41 @@ export const VDC_ENTRIES: AllowlistEntry[] = [
     description: `The move {moveId}, to poll until it ends; another tenant's move answers 404. Needs vm.view (scope vms:read or vdcs:read). ${PERIMETER_NOTE}`,
     responseSchemaRef: "VdcMoveResponse",
   }),
+  // vDC showback (roadmap#286): priced usage history, provider only.
+  getEntry({
+    id: "admin-showback-report",
+    file: "admin/showback",
+    pattern: "/api/v1/admin/showback",
+    requiredScopes: ["reports:read"],
+    perimeter: "handler",
+    tag: "vDCs",
+    summary: "vDC showback report",
+    description:
+      `What each vDC cost over a month or a day, grouped by tenant and resource (vCPU, RAM, disk, guests), priced with the showback grid. Read from the usage history, never from Proxmox. Needs reports.view (scope reports:read) and the showback licence feature. ${PROVIDER_NOTE} ${PERIMETER_NOTE}`,
+    queryParams: [
+      { name: "month", description: "YYYY-MM (UTC); the current month by default", required: false },
+      { name: "date", description: "YYYY-MM-DD (UTC): one day instead of a month", required: false },
+    ],
+    responseSchemaRef: "ShowbackReportResponse",
+  }),
+  getEntry({
+    id: "admin-showback-export",
+    file: "admin/showback/export",
+    pattern: "/api/v1/admin/showback/export",
+    requiredScopes: ["reports:read"],
+    perimeter: "handler",
+    tag: "vDCs",
+    summary: "vDC showback export (FOCUS 1.4 or CSV)",
+    description:
+      `The priced vDC usage of a month or a day as a CSV file: FOCUS 1.4 (FinOps Open Cost and Usage Specification, Cost and Usage dataset) by default, read as is by FinOps tools, or a simple CSV. One line per vDC, resource and charge period. A FinOps tool that ingests one file a day calls it with \`date\` each day. Needs reports.view (scope reports:read) and the showback licence feature. ${PROVIDER_NOTE} ${PERIMETER_NOTE}`,
+    queryParams: [
+      { name: "month", description: "YYYY-MM (UTC); the current month by default", required: false },
+      { name: "date", description: "YYYY-MM-DD (UTC): one day instead of a month", required: false },
+      { name: "format", description: "focus (default) or csv", required: false },
+      { name: "granularity", description: "day (default) or hour: the length of each charge period. hour needs date, not month", required: false },
+    ],
+    responseSchemaRef: "ShowbackCsv",
+  }),
 ]
 
 const RBAC_NOTE = "Needs admin.rbac.view (scope rbac:read or rbac:write). Scoped to the token's tenant; provider-level roles and their holders stay hidden from a token."

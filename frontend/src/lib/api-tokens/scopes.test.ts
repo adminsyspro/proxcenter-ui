@@ -46,10 +46,12 @@ describe('scope to permission resolver (spec section 7)', () => {
   // Issue #1360: the admin reads are creator-checked like a write scope, and
   // map only the read-only children of the admin rights.
   it('checks the creator of exactly the admin read scopes, and of every write scope', () => {
-    expect(CREATOR_CHECKED_READ_SCOPE_IDS).toEqual(['tenants:read', 'vdcs:read', 'ipam:read', 'rbac:read', 'users:read', 'identity:read'])
+    expect(CREATOR_CHECKED_READ_SCOPE_IDS).toEqual(['tenants:read', 'vdcs:read', 'ipam:read', 'rbac:read', 'users:read', 'identity:read', 'reports:read'])
     for (const id of CREATOR_CHECKED_READ_SCOPE_IDS) expect(isCreatorCheckedScope(id), id).toBe(true)
     for (const id of WRITE_SCOPE_IDS) expect(isCreatorCheckedScope(id), id).toBe(true)
-    for (const id of ['vms:read', 'nodes:read', 'reports:read']) expect(isCreatorCheckedScope(id), id).toBe(false)
+    for (const id of ['vms:read', 'nodes:read']) expect(isCreatorCheckedScope(id), id).toBe(false)
+    // Opens what every tenant costs (vDC showback): the creator must hold reports.view.
+    expect(isCreatorCheckedScope('reports:read')).toBe(true)
     expect(isCreatorCheckedScope('nope:read')).toBe(false)
     for (const id of CREATOR_CHECKED_READ_SCOPE_IDS) {
       for (const key of SCOPE_DEFINITIONS[id]) {

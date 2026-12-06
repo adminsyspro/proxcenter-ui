@@ -5261,7 +5261,8 @@
       "syslog_forwarding": "Reenvío Syslog / SIEM",
       "platform_status": "Estado de la plataforma",
       "backup_restore_drills": "Simulacros de restauración de copias",
-      "gpu_management": "Gestión de GPU"
+      "gpu_management": "Gestión de GPU",
+      "showback": "Showback de vDC"
     },
     "categoryLabels": {
       "infrastructure": "Infraestructura",
@@ -13047,6 +13048,49 @@
     "deletedCaption": "vDC eliminado, muestras conservadas {days} días tras su toma",
     "emptyDeleted": "No hay muestras de este vDC en este periodo.",
     "dialogTitleDeleted": "Historial de uso: {name} (eliminado)"
+  },
+  "vdcShowback": {
+    "tabLabel": "Showback",
+    "title": "Showback",
+    "subtitle": "Lo que costó cada vDC en el mes: las vCPU, RAM, discos e invitados que tiene asignados, valorados con la tabla de abajo. Calculado desde el historial de uso, nunca desde Proxmox.",
+    "month": "Mes",
+    "exportFocus": "Exportar FOCUS",
+    "exportCsv": "Exportar CSV",
+    "unpriced": "Sin precio para {resources}: excluido de los costes. Indique un precio en la tabla de abajo.",
+    "empty": "No hay uso de vDC registrado para este mes.",
+    "vdc": "vDC",
+    "tenant": "Inquilino",
+    "total": "Total",
+    "sku": {
+      "vcpu": "vCPU",
+      "ram": "RAM",
+      "storage": "Disco",
+      "vm": "Invitados"
+    },
+    "apiHint": "Las herramientas FinOps (Finout, Cloudability, Power BI) leen FOCUS 1.4 tal cual. Para un archivo diario: GET /api/v1/admin/showback/export?date=AAAA-MM-DD con un token pxc_ con el alcance reports:read.",
+    "rate": {
+      "vcpuHour": "vCPU / hora",
+      "ramGibHour": "GiB RAM / hora",
+      "storageGibMonth": "GiB disco / mes",
+      "vmHour": "Invitado / hora"
+    },
+    "inherit": "Precio de la tabla",
+    "notPriced": "Sin precio",
+    "gridTitle": "Tabla de precios",
+    "gridSubtitle": "Los precios que valoran el historial de uso. Un cambio se aplica enseguida a todos los informes y exportaciones, meses pasados incluidos.",
+    "saved": "Tabla de precios guardada.",
+    "currency": "Moneda",
+    "providerName": "Nombre del emisor",
+    "providerNameHelp": "Quién presenta o factura los costes, escrito en cada línea exportada.",
+    "gridRates": "Precios por defecto",
+    "ratesHelp": "Un precio vacío excluye el recurso. Un mes cuenta 730 horas.",
+    "storageRates": "Precio del disco por almacenamiento",
+    "storage": "Almacenamiento",
+    "addStorageRate": "Añadir un precio de almacenamiento",
+    "storageRatesHelp": "Solo un almacenamiento bajo una política de almacenamiento de vDC se mide aparte y puede tener su propio precio. El resto del disco toma el precio por defecto.",
+    "vdcRates": "Precios de un vDC",
+    "addVdcRate": "Añadir un precio de vDC",
+    "vdcRatesHelp": "Un precio negociado para un vDC: un campo vacío mantiene el precio por defecto. Un disco valorado por almacenamiento mantiene el precio de su almacenamiento."
   },
   "hostDrain": {
     "titleSelection": "Migrar la selección ({count})",

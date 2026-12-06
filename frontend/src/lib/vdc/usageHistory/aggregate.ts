@@ -76,7 +76,8 @@ export function periodEndOf(start: Date, bucket: UsageBucket): Date {
   }
 }
 
-function storageMap(raw: unknown): Record<string, number> {
+/** The per-storage MB of a sample, numbers only (the column is free JSON). */
+export function storageMap(raw: unknown): Record<string, number> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
   const out: Record<string, number> = {}
 

@@ -1207,6 +1207,10 @@ model VdcUsageSample {
   usedSnapshots        Int      @default(0) @map("used_snapshots")
   usedBackups          Int      @default(0) @map("used_backups")
   usedStorageByStorage Json?    @map("used_storage_by_storage")
+  /// The sampling interval in force when the row was written: how long the
+  /// sample stands for when the showback values it. Null on rows older than
+  /// the column.
+  intervalMinutes      Int?     @map("interval_minutes")
 
   @@index([vdcId, sampledAt])
   @@index([sampledAt])

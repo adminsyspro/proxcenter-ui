@@ -52,6 +52,10 @@ export const Features = {
   // VMs that hold them and the actions on them. The GPU tab of the inventory
   // and the dashboard widget stay in Community.
   GPU_MANAGEMENT: 'gpu_management',
+  // vDC showback (roadmap#286): the usage history of the vDCs priced with a
+  // grid, reported per tenant and exported as FOCUS for FinOps tools. Sub-tab
+  // of the vDC settings, routes under /api/v1/admin/showback.
+  SHOWBACK: 'showback',
   // Option capabilities (granted by stackable add-on licenses, never by an
   // edition). NEVER add these to EDITION_FEATURES.
   // ProxCenter control-plane HA (this paid add-on): multi-node conversion of
@@ -102,6 +106,7 @@ export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
     'platform_status',
     'incidents',
     'gpu_management',
+    'showback',
   ],
   enterprise_plus: [
     'drs',
@@ -134,6 +139,7 @@ export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
     'platform_status',
     'incidents',
     'gpu_management',
+    'showback',
   ],
 }
 

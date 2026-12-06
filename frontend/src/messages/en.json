@@ -5274,7 +5274,8 @@
       "syslog_forwarding": "Syslog / SIEM forwarding",
       "platform_status": "Platform status",
       "backup_restore_drills": "Backup restore drills",
-      "gpu_management": "GPU management"
+      "gpu_management": "GPU management",
+      "showback": "vDC showback"
     },
     "categoryLabels": {
       "infrastructure": "Infrastructure",
@@ -13061,6 +13062,49 @@
     "deletedCaption": "vDC deleted, samples kept {days} days after they were taken",
     "emptyDeleted": "No sample of this vDC in this period.",
     "dialogTitleDeleted": "Usage history: {name} (deleted)"
+  },
+  "vdcShowback": {
+    "tabLabel": "Showback",
+    "title": "Showback",
+    "subtitle": "What each vDC cost over the month: the vCPU, RAM, disk and guests allocated to it, priced with the grid below. Read from the usage history, never from Proxmox.",
+    "month": "Month",
+    "exportFocus": "Export FOCUS",
+    "exportCsv": "Export CSV",
+    "unpriced": "No price for {resources}: left out of the costs. Set a price in the grid below.",
+    "empty": "No vDC usage recorded for this month.",
+    "vdc": "vDC",
+    "tenant": "Tenant",
+    "total": "Total",
+    "sku": {
+      "vcpu": "vCPU",
+      "ram": "RAM",
+      "storage": "Disk",
+      "vm": "Guests"
+    },
+    "apiHint": "FOCUS 1.4 is read as is by FinOps tools (Finout, Cloudability, Power BI). For a daily file: GET /api/v1/admin/showback/export?date=YYYY-MM-DD with a pxc_ token holding the reports:read scope.",
+    "rate": {
+      "vcpuHour": "vCPU / hour",
+      "ramGibHour": "GiB RAM / hour",
+      "storageGibMonth": "GiB disk / month",
+      "vmHour": "Guest / hour"
+    },
+    "inherit": "Grid price",
+    "notPriced": "Not priced",
+    "gridTitle": "Price grid",
+    "gridSubtitle": "The prices that value the usage history. A change applies to every report and export at once, past months included.",
+    "saved": "Price grid saved.",
+    "currency": "Currency",
+    "providerName": "Issuer name",
+    "providerNameHelp": "Who shows or invoices the costs, written in every exported line.",
+    "gridRates": "Default prices",
+    "ratesHelp": "An empty price leaves the resource out. A month counts 730 hours.",
+    "storageRates": "Disk price per storage",
+    "storage": "Storage",
+    "addStorageRate": "Add a storage price",
+    "storageRatesHelp": "Only a storage under a vDC storage policy is measured apart and can have its own price. The rest of the disk takes the default price.",
+    "vdcRates": "Prices of a vDC",
+    "addVdcRate": "Add a vDC price",
+    "vdcRatesHelp": "A negotiated price for one vDC: an empty field keeps the default price. A disk priced per storage keeps its storage price."
   },
   "hostDrain": {
     "titleSelection": "Migrate selection ({count})",

@@ -90,6 +90,8 @@ const HANDLER_PERIMETER_IDS = [
   'vdc-evpn-networks', 'evpn-zones-list', 'evpn-zone-get', 'vdc-moves-list', 'vdc-move-get',
   // Lot 2: the GPU quota read, and the EVPN network update judged per vDC.
   'vdc-gpu-quota-get', 'vdc-evpn-network-update', 'template-deployment-get',
+  // vDC showback (roadmap#286): the valuation keeps the token's connections only.
+  'admin-showback-report', 'admin-showback-export',
 ]
 
 /** GET handlers of a file opened in write that stay closed (spec: consoles only). */

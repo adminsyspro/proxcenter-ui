@@ -242,6 +242,9 @@ describe('runVdcUsageSamplerPass', () => {
     expect(d.refresh).toHaveBeenCalledWith('vdc-a')
     expect(await prismaTest.vdcUsageSample.count({ where: { vdcId: 'vdc-a' } })).toBe(1)
     expect(await prismaTest.vdcUsageSample.count({ where: { vdcId: 'vdc-b' } })).toBe(1)
+    // The interval in force is written on the row: what it stands for in the showback.
+    expect((await prismaTest.vdcUsageSample.findFirst({ where: { vdcId: 'vdc-a' } }))?.intervalMinutes).toBe(settings.intervalMinutes)
+    expect((await prismaTest.vdcUsageSample.findFirst({ where: { vdcId: 'vdc-b' } }))?.intervalMinutes).toBeNull()
   })
 
   it('does nothing without the lease', async () => {

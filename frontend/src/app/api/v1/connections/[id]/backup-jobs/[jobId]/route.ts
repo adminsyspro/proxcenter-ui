@@ -369,23 +369,19 @@ return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
 }
 
 /**
- * Guests a run reaches: the vmids each node is sent, plus the pool members,
- * less the guests the job excludes, when a node is sent a whole selection.
+ * Guests a run reaches: the vmids each node is sent, plus the pool members
+ * when a node is sent a whole selection. A pool run never carries the job's
+ * exclude list (Proxmox only honours it with `all`), so every member counts.
  * At least one, so a selection that cannot be resolved here is still metered.
  */
-function runGuestCount(
-  entries: Array<{ selection: Record<string, string> }>,
-  poolVmids: number[] | undefined,
-  exclude: unknown,
-): number {
-  const excluded = new Set(String(exclude ?? '').split(',').map(v => v.trim()).filter(Boolean))
+function runGuestCount(entries: Array<{ selection: Record<string, string> }>, poolVmids: number[] | undefined): number {
   const guests = new Set<string>()
   for (const entry of entries) {
     const listed = entry.selection.vmid
     if (listed) {
       for (const v of listed.split(',')) if (v.trim()) guests.add(v.trim())
     } else {
-      for (const v of poolVmids ?? []) if (!excluded.has(String(v))) guests.add(String(v))
+      for (const v of poolVmids ?? []) guests.add(String(v))
     }
   }
   return Math.max(guests.size, 1)
@@ -462,7 +458,7 @@ async function postHandler(req: Request, ctx: RouteContext) {
       // Backup quota of the vDC (maxBackups) for a tenant's run now: one
       // backup per guest the run reaches. Scheduled runs are never blocked.
       if (owned.scope) {
-        const quotaDenied = await vdcBackupQuotaRefusal(await getCurrentTenantId(), id, conn, runGuestCount(entries, poolVmids, job.exclude), job.storage ? String(job.storage) : undefined)
+        const quotaDenied = await vdcBackupQuotaRefusal(await getCurrentTenantId(), id, conn, runGuestCount(entries, poolVmids), job.storage ? String(job.storage) : undefined)
         if (quotaDenied) return quotaDenied
       }
 

@@ -35,6 +35,8 @@ type Pve = {
   pendingVnets: any[]
   pendingControllers: any[]
   storages: Record<string, any>
+  subnets: Record<string, any[]>
+  fabrics?: { fabrics: any[]; nodes: any[] }
   fail?: (path: string, method: string) => boolean
 }
 
@@ -61,6 +63,7 @@ beforeEach(() => {
     pendingVnets: [],
     pendingControllers: [],
     storages: {},
+    subnets: {},
   }
   prismaMock.vdc.findMany.mockResolvedValue([vdcRow()])
   prismaMock.vdcPbsPveStorage.findMany.mockResolvedValue([])
@@ -69,14 +72,36 @@ beforeEach(() => {
     const method = init?.method ?? 'GET'
     if (pve.fail?.(path, method)) throw new Error('PVE 595 unreachable')
     if (path === '/cluster/status') return pve.status
-    if (path === '/cluster/sdn/zones?pending=1') return pve.pendingZones
+    if (path === '/cluster/sdn/zones?pending=1') {
+      return [...Object.entries(pve.zones).map(([zone, z]) => ({ zone, ...z })), ...pve.pendingZones]
+    }
     if (path === '/cluster/sdn/vnets?pending=1') return pve.pendingVnets
     if (path === '/cluster/sdn/controllers?pending=1') return pve.pendingControllers
-    if (path === '/cluster/sdn' && method === 'PUT') return 'UPID:apply'
+    if (path === '/cluster/sdn/fabrics/all?pending=1') {
+      if (pve.fabrics === undefined) throw new Error('PVE 501: Method not implemented')
+
+      return pve.fabrics
+    }
+    const subnets = /^\/cluster\/sdn\/vnets\/([^/]+)\/subnets\?pending=1$/.exec(path)
+    if (subnets) return pve.subnets[subnets[1]] ?? []
+    if (path === '/cluster/sdn' && method === 'PUT') {
+      for (const z of Object.values(pve.zones)) {
+        if (z.pending?.peers) z.peers = z.pending.peers
+        delete z.pending
+        delete z.state
+      }
+
+      return 'UPID:apply'
+    }
     const zone = /^\/cluster\/sdn\/zones\/([^?]+)(\?pending=1)?$/.exec(path)
     if (zone) {
-      if (method === 'PUT') return undefined
       const found = pve.zones[zone[1]]
+      if (method === 'PUT') {
+        found.pending = { ...found.pending, peers: (init.body as URLSearchParams).get('peers') }
+        found.state = 'changed'
+
+        return undefined
+      }
       if (!found) throw new Error(`PVE 500: sdn 'zone' does not exist`)
 
       return found
@@ -159,6 +184,73 @@ describe('followClusterGrowth: VXLAN zone peers', () => {
     stage()
 
     expect(await followClusterGrowth('c1')).toBe('retry')
+    expect(writes()).toEqual([])
+  })
+
+  it('writes nothing while a subnet or a fabric change of someone else awaits its apply', async () => {
+    pve.pendingVnets = [{ vnet: 'vnet1' }]
+    pve.subnets = { vnet1: [{ subnet: 'z-10.0.0.0-24', state: 'changed' }] }
+    expect(await followClusterGrowth('c1')).toBe('retry')
+
+    pve.subnets = {}
+    pve.fabrics = { fabrics: [{ id: 'f1', state: 'new' }], nodes: [] }
+    expect(await followClusterGrowth('c1')).toBe('retry')
+    expect(writes()).toEqual([])
+  })
+
+  it('writes nothing over a change of someone else staged on the vDC zone itself', async () => {
+    pve.zones.zfoo = { type: 'vxlan', peers: '10.0.0.1,10.0.0.2', state: 'changed', pending: { mtu: '1400' } }
+
+    expect(await followClusterGrowth('c1')).toBe('retry')
+    expect(writes()).toEqual([])
+  })
+
+  it('applies at the next run the peers a failed apply left staged, without writing them again', async () => {
+    pve.fail = (path, method) => path === '/cluster/sdn' && method === 'PUT'
+    expect(await followClusterGrowth('c1')).toBe('retry')
+    expect(pve.zones.zfoo.state).toBe('changed')
+
+    pve.fail = undefined
+    pveFetchMock.mockClear()
+    expect(await followClusterGrowth('c1')).toBe('done')
+
+    expect(writes().map(w => w.path)).toEqual(['/cluster/sdn'])
+    expect(pve.zones.zfoo.peers).toBe('10.0.0.1,10.0.0.2,10.0.0.3')
+  })
+
+  it('finishes at the next run a batch that stopped after its first zone', async () => {
+    pve.zones.zbar = { type: 'vxlan', peers: '10.0.0.1' }
+    prismaMock.vdc.findMany.mockResolvedValue([vdcRow(), vdcRow({ id: 'v2', sdnZoneName: 'zbar' })])
+    pve.fail = (path, method) => path === '/cluster/sdn/zones/zbar' && method === 'PUT'
+    expect(await followClusterGrowth('c1')).toBe('retry')
+    expect(pve.zones.zfoo.state).toBe('changed')
+
+    pve.fail = undefined
+    expect(await followClusterGrowth('c1')).toBe('done')
+
+    expect(pve.zones.zfoo.peers).toBe('10.0.0.1,10.0.0.2,10.0.0.3')
+    expect(pve.zones.zbar.peers).toBe('10.0.0.1,10.0.0.2,10.0.0.3')
+  })
+
+  it('still extends the other zones when the stretched network of one vDC cannot be read', async () => {
+    pve.zones.zbar = { type: 'vxlan', peers: '10.0.0.1' }
+    prismaMock.vdc.findMany.mockResolvedValue([vdcRow(), vdcRow({ id: 'v2', sdnZoneName: 'zbar' })])
+    memberPeersMock.mockImplementation(async (id: string) => {
+      if (id === 'v1') throw new Error('other cluster unreachable')
+
+      return []
+    })
+
+    expect(await followClusterGrowth('c1')).toBe('retry')
+    expect(pve.zones.zbar.peers).toBe('10.0.0.1,10.0.0.2,10.0.0.3')
+    expect(pve.zones.zfoo.peers).toBe('10.0.0.1,10.0.0.2')
+  })
+
+  it('reads an IPv6 peer written in upper case as the same address', async () => {
+    pve.status = [{ type: 'node', name: 'n1', ip: 'fd00::1' }, { type: 'node', name: 'n2', ip: 'fd00::2' }]
+    pve.zones.zfoo = { type: 'vxlan', peers: 'FD00::1, fd00::2' }
+
+    expect(await followClusterGrowth('c1')).toBe('done')
     expect(writes()).toEqual([])
   })
 

@@ -15,13 +15,17 @@
  * the way to bring a zone back to its stored definition.
  *
  * Adding a peer needs an SDN apply, which applies everything staged on the
- * cluster. Nothing is written while a zone, a VNet or a controller change of
- * someone else awaits its apply: an unattended run must not push it for them.
+ * cluster. Nothing is written while a zone, a VNet, a subnet, a controller or
+ * a fabric change of someone else awaits its apply: an unattended run must
+ * not push it for them. Peers this module staged itself, in a run that could
+ * not apply, are applied by the next one.
  *
- * Cost, when a node joins: one /cluster/status, one read per zone and per
- * managed storage, three reads for the staged changes, one write per zone
- * and per storage that lacks the node, and ONE SDN apply for the cluster.
- * A cluster already in step costs the reads only, once per process start.
+ * Cost of a pass: one /cluster/status, one read per zone and per managed
+ * storage, and for a vDC on a stretched tenant network one /cluster/status
+ * of each other cluster of that network. A cluster already in step stops
+ * there, once per process start. When a zone lacks a node: the staged
+ * changes are read (three lists, one read per VNet, the fabrics), then one
+ * write per zone and per storage, and ONE SDN apply for the cluster.
  */
 import { prisma } from '@/lib/db/prisma'
 import { pveFetch } from '@/lib/proxmox/client'
@@ -29,7 +33,7 @@ import { pveFetch } from '@/lib/proxmox/client'
 import { applySdn, readZonePve, updateZone } from './sdn'
 import { connectionOf, memberPeersForVdc, withMemberPeers } from './stretchPeers'
 import { effectiveZoneConfig } from './transportOps'
-import { transportFromRow, zoneConfigFor } from './transport'
+import { normalizeIp, transportFromRow, zoneConfigFor } from './transport'
 
 export type GrowthOutcome = 'done' | 'retry'
 
@@ -53,17 +57,54 @@ async function readClusterNodes(conn: unknown): Promise<ClusterNode[]> {
     .map(e => ({ name: e.name as string, ip: String(e.ip ?? '') }))
 }
 
-/** Whether a zone, a VNet or a controller change is staged on the cluster. */
-async function hasStagedSdnChange(conn: unknown): Promise<boolean> {
-  const lists = await Promise.all(
+const sameIp = (ip: string): string => normalizeIp(ip) ?? ip
+
+/**
+ * Whether a change of someone else is staged on the cluster: a zone (other
+ * than `ownZones`, which only carry peers this module staged), a VNet, a
+ * subnet, a controller or a fabric. A subnet change does not show on its
+ * VNet, hence one read per VNet; fabrics only exist from PVE 9.
+ */
+async function hasForeignStagedChange(conn: unknown, ownZones: ReadonlySet<string>): Promise<boolean> {
+  const [zones, vnets, controllers] = await Promise.all(
     ['zones', 'vnets', 'controllers'].map(kind => pveFetch<any[]>(conn as any, `/cluster/sdn/${kind}?pending=1`)),
   )
+  const rows = (list: unknown): any[] => (Array.isArray(list) ? list : [])
 
-  return lists.some(rows => Array.isArray(rows) && rows.some(r => !!r?.state))
+  if (rows(zones).some(z => !!z?.state && !ownZones.has(String(z?.zone ?? '')))) return true
+  if ([...rows(vnets), ...rows(controllers)].some(r => !!r?.state)) return true
+
+  for (const vnet of rows(vnets)) {
+    if (typeof vnet?.vnet !== 'string' || vnet.vnet === '') continue
+    const subnets = await pveFetch<any[]>(conn as any, `/cluster/sdn/vnets/${encodeURIComponent(vnet.vnet)}/subnets?pending=1`)
+    if (rows(subnets).some(r => !!r?.state)) return true
+  }
+
+  let fabrics: any
+  try {
+    fabrics = await pveFetch<any>(conn as any, '/cluster/sdn/fabrics/all?pending=1')
+  } catch {
+    return false
+  }
+
+  return [...rows(fabrics?.fabrics), ...rows(fabrics?.nodes)].some(r => !!r?.state)
 }
 
-/** The cluster-mode VXLAN zones that lack a peer, with the peer list to write. */
-async function zonesLackingPeers(conn: unknown, connectionId: string, clusterIps: string[]) {
+type LackingZone = {
+  zoneName: string
+  /** The peer list to write, or null when the missing peers are already staged. */
+  write: string[] | null
+  mtu: number | null
+  /** The zone carries a staged change that is only peers: this module's own, left by a run that could not apply. */
+  ownStaged: boolean
+}
+
+/**
+ * The cluster-mode VXLAN zones whose RUNNING peers lack a node address. A
+ * zone is judged on what runs, not on what is staged: peers left staged by a
+ * run whose apply failed still have to be applied.
+ */
+async function zonesLackingPeers(conn: unknown, connectionId: string, clusterIps: string[]): Promise<{ lacking: LackingZone[]; unread: number }> {
   const vdcs = await prisma.vdc.findMany({
     where: { connectionId, sdnZoneName: { not: null } },
     select: {
@@ -73,7 +114,8 @@ async function zonesLackingPeers(conn: unknown, connectionId: string, clusterIps
     },
   })
 
-  const lacking: Array<{ zoneName: string; peers: string[]; mtu: number | null }> = []
+  const lacking: LackingZone[] = []
+  let unread = 0
   for (const vdc of vdcs) {
     // The stored mode, not the parsed one: a row that does not parse degrades
     // to cluster mode for display, and must not be rewritten on that basis.
@@ -83,23 +125,45 @@ async function zonesLackingPeers(conn: unknown, connectionId: string, clusterIps
     const live = await readZonePve(conn, vdc.sdnZoneName)
     if (live?.type !== 'vxlan') continue
 
-    const running = effectiveZoneConfig(live)
-    const wanted = withMemberPeers(zoneConfigFor(transport, clusterIps), await memberPeersForVdc(vdc.id))
-    const held = new Set(running.peers)
-    const missing = wanted.peers.filter(p => !held.has(p))
-    if (missing.length > 0) lacking.push({ zoneName: vdc.sdnZoneName, peers: [...running.peers, ...missing], mtu: running.mtu })
+    // The other members of a stretched tenant network sit on other clusters:
+    // one of them out of reach must not hold back the zones of this cluster.
+    let memberPeers: string[]
+    try {
+      memberPeers = await memberPeersForVdc(vdc.id)
+    } catch (err: any) {
+      console.warn(`[vdc] cluster ${connectionId}: zone ${vdc.sdnZoneName} left for later, its stretched network could not be read: ${err?.message}`)
+      unread += 1
+      continue
+    }
+
+    const wanted = withMemberPeers(zoneConfigFor(transport, clusterIps), memberPeers).peers
+    const running = new Set(live.peers.map(sameIp))
+    if (wanted.every(p => running.has(sameIp(p)))) continue
+
+    const staged = effectiveZoneConfig(live)
+    const held = new Set(staged.peers.map(sameIp))
+    const missing = wanted.filter(p => !held.has(sameIp(p)))
+    const pendingKeys = Object.keys(live.pending ?? {})
+    lacking.push({
+      zoneName: vdc.sdnZoneName,
+      write: missing.length > 0 ? [...staged.peers, ...missing] : null,
+      mtu: staged.mtu,
+      ownStaged: live.state === 'changed' && pendingKeys.length > 0 && pendingKeys.every(k => k === 'peers'),
+    })
   }
 
-  return lacking
+  return { lacking, unread }
 }
 
 async function extendZonePeers(conn: unknown, connectionId: string, clusterIps: string[]): Promise<GrowthOutcome> {
   if (clusterIps.length === 0) return 'retry'
 
-  const lacking = await zonesLackingPeers(conn, connectionId, clusterIps)
-  if (lacking.length === 0) return 'done'
+  const { lacking, unread } = await zonesLackingPeers(conn, connectionId, clusterIps)
+  const rest: GrowthOutcome = unread > 0 ? 'retry' : 'done'
+  if (lacking.length === 0) return rest
 
-  if (await hasStagedSdnChange(conn)) {
+  const ownZones = new Set(lacking.filter(z => z.ownStaged).map(z => z.zoneName))
+  if (await hasForeignStagedChange(conn, ownZones)) {
     console.warn(
       `[vdc] cluster ${connectionId}: ${lacking.length} vDC zone(s) lack the address of a node, but SDN changes await their apply; nothing written, will come back`,
     )
@@ -107,11 +171,13 @@ async function extendZonePeers(conn: unknown, connectionId: string, clusterIps: 
     return 'retry'
   }
 
-  for (const zone of lacking) await updateZone(conn, zone.zoneName, { peers: zone.peers, mtu: zone.mtu })
+  for (const zone of lacking) {
+    if (zone.write) await updateZone(conn, zone.zoneName, { peers: zone.write, mtu: zone.mtu })
+  }
   await applySdn(conn)
   console.info(`[vdc] cluster ${connectionId}: node address(es) added to the peers of ${lacking.map(z => z.zoneName).join(', ')}`)
 
-  return 'done'
+  return rest
 }
 
 function isMissingStorage(err: unknown): boolean {

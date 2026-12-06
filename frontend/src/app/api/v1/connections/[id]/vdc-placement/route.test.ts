@@ -118,6 +118,17 @@ describe('GET vdc-placement', () => {
     expect((await get()).body).toEqual({ data: { node: 'pve1' } })
   })
 
+  it('keeps the guest inside the vDC network before a storage policy held only outside it', async () => {
+    resolveCallerMock.mockResolvedValue({
+      ...iaas(['pve1', 'pve2', 'pve3']),
+      infra: { kind: 'iaas', vdcScope: { ...iaas(['pve1', 'pve2', 'pve3']).infra.vdcScope, storagesByConnection: new Map([['conn-1', new Set(['ceph', 'fast', 'pbs-t'])]]) } },
+    })
+    storageRows = [...everywhere('ceph', 'rbd'), ...everywhere('pbs-t', 'pbs'), { type: 'storage', storage: 'fast', node: 'pve3', status: 'available', plugintype: 'zfspool' }]
+    zone = { type: 'vxlan', peers: '10.0.0.1,10.0.0.2' }
+
+    expect((await get()).body).toEqual({ data: { node: 'pve2' } })
+  })
+
   it('a storage policy held by no usable node does not block the placement', async () => {
     resolveCallerMock.mockResolvedValue({
       ...iaas(['pve1', 'pve2']),

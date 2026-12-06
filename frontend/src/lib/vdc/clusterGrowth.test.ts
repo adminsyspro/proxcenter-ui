@@ -205,6 +205,22 @@ describe('followClusterGrowth: VXLAN zone peers', () => {
     expect(writes()).toEqual([])
   })
 
+  it('writes nothing when the fabrics cannot be read on a cluster that has them', async () => {
+    pve.fail = path => path.startsWith('/cluster/sdn/fabrics/')
+
+    expect(await followClusterGrowth('c1')).toBe('retry')
+    expect(writes()).toEqual([])
+  })
+
+  it('writes nothing over peers someone else staged on the vDC zone: one removed, or a foreign one added', async () => {
+    pve.zones.zfoo = { type: 'vxlan', peers: '10.0.0.1,10.0.0.2', state: 'changed', pending: { peers: '10.0.0.1' } }
+    expect(await followClusterGrowth('c1')).toBe('retry')
+
+    pve.zones.zfoo = { type: 'vxlan', peers: '10.0.0.1,10.0.0.2', state: 'changed', pending: { peers: '10.0.0.1,10.0.0.2,192.168.9.9' } }
+    expect(await followClusterGrowth('c1')).toBe('retry')
+    expect(writes()).toEqual([])
+  })
+
   it('applies at the next run the peers a failed apply left staged, without writing them again', async () => {
     pve.fail = (path, method) => path === '/cluster/sdn' && method === 'PUT'
     expect(await followClusterGrowth('c1')).toBe('retry')

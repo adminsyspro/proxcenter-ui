@@ -83,8 +83,11 @@ async function hasForeignStagedChange(conn: unknown, ownZones: ReadonlySet<strin
   let fabrics: any
   try {
     fabrics = await pveFetch<any>(conn as any, '/cluster/sdn/fabrics/all?pending=1')
-  } catch {
-    return false
+  } catch (err: any) {
+    // Only "this Proxmox has no fabrics" reads as nothing staged; a cluster
+    // that has them and could not be read is not written to.
+    if (/^PVE (400|404|501)\b/.test(String(err?.message ?? ''))) return false
+    throw err
   }
 
   return [...rows(fabrics?.fabrics), ...rows(fabrics?.nodes)].some(r => !!r?.state)
@@ -95,7 +98,7 @@ type LackingZone = {
   /** The peer list to write, or null when the missing peers are already staged. */
   write: string[] | null
   mtu: number | null
-  /** The zone carries a staged change that is only peers: this module's own, left by a run that could not apply. */
+  /** The staged change of the zone only adds addresses this module wants: its own, left by a run that could not apply. */
   ownStaged: boolean
 }
 
@@ -144,11 +147,15 @@ async function zonesLackingPeers(conn: unknown, connectionId: string, clusterIps
     const held = new Set(staged.peers.map(sameIp))
     const missing = wanted.filter(p => !held.has(sameIp(p)))
     const pendingKeys = Object.keys(live.pending ?? {})
+    // Peers staged by someone else (one removed, a foreign one added) are not
+    // this module's: only wanted addresses on top of the running list are.
+    const wantedSet = new Set(wanted.map(sameIp))
+    const onlyAddsWanted = [...running].every(p => held.has(p)) && [...held].every(p => running.has(p) || wantedSet.has(p))
     lacking.push({
       zoneName: vdc.sdnZoneName,
       write: missing.length > 0 ? [...staged.peers, ...missing] : null,
       mtu: staged.mtu,
-      ownStaged: live.state === 'changed' && pendingKeys.length > 0 && pendingKeys.every(k => k === 'peers'),
+      ownStaged: live.state === 'changed' && pendingKeys.length > 0 && pendingKeys.every(k => k === 'peers') && onlyAddsWanted,
     })
   }
 

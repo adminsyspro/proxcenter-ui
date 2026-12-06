@@ -55,10 +55,68 @@ describe('diffLines', () => {
       { type: 'added', left: undefined, right: 'd' },
     ])
   })
-  it('cuts very long documents and says so', () => {
-    const long = Array.from({ length: MAX_DIFF_LINES + 5 }, (_, i) => `l${i}`).join('\n')
-    const r = diffLines(long, long)
+  it('lets a shared end line face a middle line, as a full table does', () => {
+    const r = diffLines('S\nS', 'R\nS')
+    expect(r.rows).toEqual([
+      { type: 'added', right: 'R' },
+      { type: 'same', left: 'S', right: 'S' },
+      { type: 'removed', left: 'S' },
+    ])
+    expect(r.changes).toBe(2)
+  })
+  it('keeps the rows of a full table on a YAML with repeated keys', () => {
+    const r = diffLines('a:\na:\n  enabled: true\na:\n  enabled: false', 'c:\na:\n  enabled: true\na:\n  enabled: false')
+    expect(r.rows).toEqual([
+      { type: 'added', right: 'c:' },
+      { type: 'same', left: 'a:', right: 'a:' },
+      { type: 'removed', left: 'a:' },
+      { type: 'same', left: '  enabled: true', right: '  enabled: true' },
+      { type: 'same', left: 'a:', right: 'a:' },
+      { type: 'same', left: '  enabled: false', right: '  enabled: false' },
+    ])
+    expect(r.changes).toBe(2)
+    expect(r.truncated).toBe(false)
+  })
+  it('cuts a differing middle longer than the cap and says so', () => {
+    const left = Array.from({ length: MAX_DIFF_LINES + 5 }, (_, i) => `l${i}`).join('\n')
+    const right = Array.from({ length: MAX_DIFF_LINES + 5 }, (_, i) => `r${i}`).join('\n')
+    const r = diffLines(left, right)
     expect(r.truncated).toBe(true)
     expect(r.rows).toHaveLength(MAX_DIFF_LINES)
+    expect(r.changes).toBe(MAX_DIFF_LINES)
+  })
+  it('caps only the differing middle: shared start and end lines are never cut', () => {
+    const lines = Array.from({ length: 2090 }, (_, i) => `key${i}: v${i}`)
+    const changed = [...lines]
+    changed[2049] = 'key2049: other'
+    const r = diffLines(lines.join('\n'), changed.join('\n'))
+    expect(r.truncated).toBe(false)
+    expect(r.changes).toBe(1)
+    expect(r.rows).toHaveLength(2090)
+    expect(r.rows[2049]).toEqual({ type: 'changed', left: 'key2049: v2049', right: 'key2049: other' })
+    expect(r.rows[2089]).toEqual({ type: 'same', left: 'key2089: v2089', right: 'key2089: v2089' })
+  })
+  it('compares identical texts far beyond the cap without cutting them', () => {
+    const text = Array.from({ length: 5000 }, (_, i) => `l${i}`).join('\n') + '\n'
+    const r = diffLines(text, text)
+    expect(r.truncated).toBe(false)
+    expect(r.changes).toBe(0)
+    expect(r.rows).toHaveLength(5000)
+  })
+  it('keeps the shared end after a middle that fits, and the rows past the cap away when it does not', () => {
+    const head = Array.from({ length: 3000 }, (_, i) => `h${i}`)
+    const r = diffLines([...head, 'a', 'tail'].join('\n'), [...head, 'b', 'c', 'tail'].join('\n'))
+    expect(r.truncated).toBe(false)
+    expect(r.rows.slice(3000)).toEqual([
+      { type: 'changed', left: 'a', right: 'b' },
+      { type: 'added', left: undefined, right: 'c' },
+      { type: 'same', left: 'tail', right: 'tail' },
+    ])
+    const wide = Array.from({ length: MAX_DIFF_LINES + 1 }, (_, i) => `x${i}`)
+    const cut = diffLines(['top', ...wide, 'end'].join('\n'), ['top', 'end'].join('\n'))
+    expect(cut.truncated).toBe(true)
+    expect(cut.rows[0]).toEqual({ type: 'same', left: 'top', right: 'top' })
+    expect(cut.rows.at(-1)?.type).toBe('removed')
+    expect(cut.rows).toHaveLength(1 + MAX_DIFF_LINES)
   })
 })

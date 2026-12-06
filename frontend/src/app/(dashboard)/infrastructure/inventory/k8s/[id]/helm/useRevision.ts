@@ -15,14 +15,18 @@ async function getJson<T>(url: string, signal: AbortSignal): Promise<Loaded<T>> 
 }
 
 /** The revisions of a release, read again when `tick` changes. */
-export function useHistory(clusterId: string, release: Target | null, tick: number): Loaded<RevisionSummary[]> {
-  const [loaded, setLoaded] = useState<Loaded<RevisionSummary[]>>({ state: 'loading' })
+export type HistoryLoaded = Loaded<RevisionSummary[]> & { fluxOwner?: string }
+
+export function useHistory(clusterId: string, release: Target | null, tick: number): HistoryLoaded {
+  const [loaded, setLoaded] = useState<HistoryLoaded>({ state: 'loading' })
   const path = release ? releasePath(clusterId, release) : null
   useEffect(() => {
     if (!path) return
     const ac = new AbortController()
-    getJson<{ revisions: RevisionSummary[] }>(path, ac.signal)
-      .then(r => setLoaded(r.state === 'ready' ? { state: 'ready', value: r.value.revisions ?? [] } : r))
+    getJson<{ revisions: RevisionSummary[]; fluxOwner?: string }>(path, ac.signal)
+      .then(r => setLoaded(r.state === 'ready'
+        ? { state: 'ready', value: r.value.revisions ?? [], ...(r.value.fluxOwner ? { fluxOwner: r.value.fluxOwner } : {}) }
+        : r))
       .catch(err => { if ((err as Error).name !== 'AbortError') setLoaded({ state: 'error', code: 'unreachable' }) })
     return () => ac.abort()
   }, [path, tick])

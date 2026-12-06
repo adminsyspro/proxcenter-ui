@@ -9,7 +9,7 @@ const ANNOTATION_NOISE = [
   'kubectl.kubernetes.io/last-applied-configuration',
   'deployment.kubernetes.io/revision',
 ]
-/** Lines compared at most per side; past it the diff is cut and flagged. */
+/** Lines of the differing middle compared at most per side; past it the diff is cut and flagged. */
 export const MAX_DIFF_LINES = 2000
 
 /** Row type of a paired removed/added line: both sides present means a change. */
@@ -43,38 +43,36 @@ export function normalizeForCompare(yamlText: string): string {
 export type DiffRowType = 'same' | 'changed' | 'removed' | 'added'
 export interface DiffRow { type: DiffRowType; left?: string; right?: string }
 
-/**
- * Line diff by longest common subsequence, laid out for two columns: a
- * removal followed by an addition at the same place becomes one "changed"
- * row, so the two versions of a line face each other.
- */
-export function diffLines(leftText: string, rightText: string): { rows: DiffRow[]; truncated: boolean; changes: number } {
-  let a = leftText.replace(/\n$/, '').split('\n')
-  let b = rightText.replace(/\n$/, '').split('\n')
-  const truncated = a.length > MAX_DIFF_LINES || b.length > MAX_DIFF_LINES
-  a = a.slice(0, MAX_DIFF_LINES)
-  b = b.slice(0, MAX_DIFF_LINES)
-
+/** lcs[i][j] = length of the longest common subsequence of a[i..] and b[j..]. */
+function lcsTable(a: string[], b: string[]): Uint16Array[] {
   const n = a.length
   const m = b.length
-  // lcs[i][j] = common length of a[i..] and b[j..]
   const lcs: Uint16Array[] = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1))
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
       lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
     }
   }
+  return lcs
+}
 
+/** The edit script of two line lists; `common(i, j)` is the LCS length of a[i..] and b[j..]. */
+function lcsWalk(a: string[], b: string[], common: (i: number, j: number) => number): DiffRow[] {
+  const n = a.length
+  const m = b.length
   const raw: DiffRow[] = []
   let i = 0
   let j = 0
   while (i < n || j < m) {
     if (i < n && j < m && a[i] === b[j]) { raw.push({ type: 'same', left: a[i], right: b[j] }); i++; j++ }
-    else if (j < m && (i >= n || lcs[i][j + 1] >= lcs[i + 1][j])) { raw.push({ type: 'added', right: b[j] }); j++ }
+    else if (j < m && (i >= n || common(i, j + 1) >= common(i + 1, j))) { raw.push({ type: 'added', right: b[j] }); j++ }
     else { raw.push({ type: 'removed', left: a[i] }); i++ }
   }
+  return raw
+}
 
-  // Pair each run of removals with the run of additions next to it.
+/** Pairs each run of removals with the run of additions next to it. */
+function pairRuns(raw: DiffRow[]): DiffRow[] {
   const rows: DiffRow[] = []
   let k = 0
   while (k < raw.length) {
@@ -93,5 +91,44 @@ export function diffLines(leftText: string, rightText: string): { rows: DiffRow[
       rows.push({ type: pairType(left, right), left, right })
     }
   }
-  return { rows, truncated, changes: rows.filter(r => r.type !== 'same').length }
+  return rows
+}
+
+const sameRows = (lines: string[]): DiffRow[] => lines.map(l => ({ type: 'same', left: l, right: l }))
+
+/**
+ * Line diff by longest common subsequence, laid out for two columns: a
+ * removal followed by an addition at the same place becomes one "changed"
+ * row, so the two versions of a line face each other. The LCS table covers
+ * only the middle the texts do not share at their start and end, capped at
+ * MAX_DIFF_LINES per side; the walk still runs over the whole texts, so
+ * that below the cap the rows are those of a full table (a shared end line
+ * may face a middle line). Past the cap the rows stop there (truncated).
+ */
+export function diffLines(leftText: string, rightText: string): { rows: DiffRow[]; truncated: boolean; changes: number } {
+  const a = leftText.replace(/\n$/, '').split('\n')
+  const b = rightText.replace(/\n$/, '').split('\n')
+  const n = a.length
+  const m = b.length
+  let start = 0
+  while (start < n && start < m && a[start] === b[start]) start++
+  let endA = n
+  let endB = m
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB-- }
+
+  if (endA - start > MAX_DIFF_LINES || endB - start > MAX_DIFF_LINES) {
+    const midA = a.slice(start, start + MAX_DIFF_LINES)
+    const midB = b.slice(start, start + MAX_DIFF_LINES)
+    const table = lcsTable(midA, midB)
+    const middle = pairRuns(lcsWalk(midA, midB, (i, j) => table[i][j]))
+    return { rows: [...sameRows(a.slice(0, start)), ...middle], truncated: true, changes: middle.filter(r => r.type !== 'same').length }
+  }
+
+  // The full table's value from the middle's: past the middle, one side is a
+  // tail of the shared end, a subsequence of the other side.
+  const table = lcsTable(a.slice(start, endA), b.slice(start, endB))
+  const shared = n - endA
+  const common = (i: number, j: number) => (i <= endA && j <= endB ? table[i - start][j - start] + shared : Math.min(n - i, m - j))
+  const rows = pairRuns(lcsWalk(a, b, common))
+  return { rows, truncated: false, changes: rows.filter(r => r.type !== 'same').length }
 }

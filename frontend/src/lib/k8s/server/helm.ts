@@ -161,7 +161,7 @@ export async function getHelmRevisionNumbers(input: BuildKubeClientInput, namesp
 }
 
 /** Revisions of one release, newest first. */
-export async function getHelmHistory(input: BuildKubeClientInput, namespace: string, release: string): Promise<OpResult<{ revisions: RevisionSummary[] }>> {
+export async function getHelmHistory(input: BuildKubeClientInput, namespace: string, release: string): Promise<OpResult<{ revisions: RevisionSummary[]; fluxOwner?: string }>> {
   const core = coreOf(input)
   if (!core) return { ok: false, errorCode: 'config' }
   try {
@@ -169,7 +169,8 @@ export async function getHelmHistory(input: BuildKubeClientInput, namespace: str
     if (!metas.length) return { ok: false, errorCode: 'not_found' }
     const known = await summarise(core, input.clusterId, metas, DECODE_PER_CALL)
     const revisions = metas.map(m => known.get(m) ?? { revision: m.revision, status: m.status, ...(m.createdAt ? { updatedAt: m.createdAt } : {}) })
-    return { ok: true, value: { revisions } }
+    const fluxOwner = metas[0].fluxOwner
+    return { ok: true, value: { revisions, ...(fluxOwner ? { fluxOwner } : {}) } }
   } catch (e) {
     return { ok: false, errorCode: classifyK8sError(e) }
   }
@@ -223,4 +224,49 @@ export async function getHelmRevision(input: BuildKubeClientInput, namespace: st
     const code = classifyK8sError(e)
     return { ok: false, errorCode: code === 'unreachable' && e instanceof SyntaxError ? 'config' : code }
   }
+}
+
+/** The newest revision of a release, decoded; null when there is none. */
+async function readLatestRelease(core: CoreV1Api, namespace: string, release: string): Promise<any> {
+  const metas = await listReleaseMetas(core, namespace, release)
+  if (!metas.length) return null
+  const rel = await readRelease(core, namespace, metas[0].secretName)
+  return rel?.name === release && rel?.namespace === namespace ? rel : null
+}
+
+async function readLatest<T>(input: BuildKubeClientInput, namespace: string, release: string, pick: (rel: any) => T): Promise<OpResult<T>> {
+  const core = coreOf(input)
+  if (!core) return { ok: false, errorCode: 'config' }
+  try {
+    const rel = await readLatestRelease(core, namespace, release)
+    if (!rel) return { ok: false, errorCode: 'not_found' }
+    return { ok: true, value: pick(rel) }
+  } catch (e) {
+    const code = classifyK8sError(e)
+    return { ok: false, errorCode: code === 'unreachable' && e instanceof SyntaxError ? 'config' : code }
+  }
+}
+
+function configOf(rel: any): Record<string, unknown> {
+  const config = rel.config
+  return config && typeof config === 'object' && !Array.isArray(config) ? (config as Record<string, unknown>) : {}
+}
+
+/**
+ * SERVER ONLY, never served nor logged: the newest revision, in one read. The
+ * real user-supplied values (an upgrade puts them back in place of the masks
+ * the browser saw; the source route masks them before serving) and the name
+ * of the chart it runs ('' when the revision names none): an upgrade keeps
+ * the same chart, and a recorded source counts only for that chart.
+ */
+export function getHelmReleaseCurrent(input: BuildKubeClientInput, namespace: string, release: string): Promise<OpResult<{ config: Record<string, unknown>; chartName: string }>> {
+  return readLatest(input, namespace, release, (rel) => {
+    const name = rel.chart?.metadata?.name
+    return { config: configOf(rel), chartName: typeof name === 'string' ? name : '' }
+  })
+}
+
+/** SERVER ONLY: the rendered manifest of the newest revision, unmasked (object names are read from it). */
+export function getHelmReleaseManifest(input: BuildKubeClientInput, namespace: string, release: string): Promise<OpResult<string>> {
+  return readLatest(input, namespace, release, rel => String(rel.manifest ?? ''))
 }

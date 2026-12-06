@@ -48,7 +48,11 @@ export interface RevisionMeta {
   secretName: string
   resourceVersion: string
   createdAt?: string
+  /** The Flux HelmRelease that carries the release, from the secret's label. */
+  fluxOwner?: string
 }
+
+export const FLUX_OWNER_LABEL = 'helm.toolkit.fluxcd.io/name'
 
 /** The revision a release secret holds, or null when the secret is not one. */
 export function revisionMetaOf(meta: any): RevisionMeta | null {
@@ -65,6 +69,7 @@ export function revisionMetaOf(meta: any): RevisionMeta | null {
     secretName: meta.name,
     resourceVersion: String(meta.resourceVersion ?? ''),
     ...(created ? { createdAt: created instanceof Date ? created.toISOString() : String(created) } : {}),
+    ...(typeof labels[FLUX_OWNER_LABEL] === 'string' && labels[FLUX_OWNER_LABEL] ? { fluxOwner: labels[FLUX_OWNER_LABEL] } : {}),
   }
 }
 

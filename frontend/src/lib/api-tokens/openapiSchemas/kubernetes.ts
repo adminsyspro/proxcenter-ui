@@ -87,6 +87,32 @@ const REGISTRY = {
   },
 }
 
+const HELM_CATALOG_PACKAGE = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    name: { type: "string" },
+    description: { type: "string" },
+    version: { type: "string" },
+    appVersion: { type: "string" },
+    logoImageId: { type: "string" },
+    stars: { type: "integer" },
+    official: { type: "boolean" },
+    signed: { type: "boolean" },
+    deprecated: { type: "boolean" },
+    hasSchema: { type: "boolean", description: "The chart ships a values JSON schema" },
+    repo: { type: "object", properties: { name: { type: "string" }, displayName: { type: "string" }, organization: { type: "string" }, official: { type: "boolean" }, verifiedPublisher: { type: "boolean" } } },
+    security: { type: "object", description: "Vulnerabilities of the chart's images, when Artifact Hub has a report", properties: { critical: { type: "integer" }, high: { type: "integer" }, medium: { type: "integer" }, low: { type: "integer" }, unknown: { type: "integer" } } },
+  },
+} as const
+
+const HELM_RELEASE_CHART_BODY = {
+  source: { type: "object", required: ["type", "repo", "chart"], properties: { type: { type: "string", enum: ["artifacthub"] }, repo: { type: "string" }, chart: { type: "string" } } },
+  version: { type: "string", description: "The chart version" },
+  digest: { type: "string", description: "The archive digest the chart inspection gave" },
+  values: { type: "string", description: "The whole values.yaml as edited (2 MB body at most); only what differs from the chart's defaults reaches Helm" },
+} as const
+
 const HELM_REVISION = {
   type: "object",
   properties: {
@@ -203,6 +229,28 @@ export const K8S_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
     type: "object",
     required: ["revision"],
     properties: { revision: { type: "integer", minimum: 1, description: "The revision to roll back to" } },
+  },
+  K8sHelmChartInspectRequest: {
+    type: "object",
+    required: ["source"],
+    properties: {
+      source: { type: "object", required: ["type", "repo", "chart"], properties: { type: { type: "string", enum: ["artifacthub"] }, repo: { type: "string" }, chart: { type: "string" } } },
+      version: { type: "string", description: "A chart version (default: the latest)" },
+    },
+  },
+  K8sHelmReleaseInstallRequest: {
+    type: "object",
+    required: ["source", "version", "digest", "namespace", "release", "values"],
+    properties: {
+      ...HELM_RELEASE_CHART_BODY,
+      namespace: { type: "string", description: "The namespace to install into, created when missing" },
+      release: { type: "string", description: "The release name (53 characters at most)" },
+    },
+  },
+  K8sHelmReleaseUpgradeRequest: {
+    type: "object",
+    required: ["source", "version", "digest", "values"],
+    properties: HELM_RELEASE_CHART_BODY,
   },
   K8sHelmUninstallRequest: {
     type: "object",
@@ -485,6 +533,33 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
     properties: {
       releases: { type: "array", items: { ...HELM_REVISION, properties: { ...HELM_REVISION.properties, namespace: { type: "string" }, name: { type: "string" }, revisions: { type: "integer" }, pending: { type: "boolean" } } } },
       truncated: { type: "boolean" },
+    },
+  },
+  K8sHelmCatalogSearchResponse: {
+    type: "object",
+    properties: { packages: { type: "array", items: HELM_CATALOG_PACKAGE }, total: { type: "integer", description: "Charts matching, all pages together" } },
+  },
+  K8sHelmCatalogPackageResponse: {
+    type: "object",
+    properties: {
+      ...HELM_CATALOG_PACKAGE.properties,
+      readme: { type: "string" },
+      kubeVersion: { type: "string", description: "The kube version constraint of the chart" },
+      versions: { type: "array", items: { type: "object", properties: { version: { type: "string" }, appVersion: { type: "string" }, ts: { type: "integer", description: "Unix time of the release" }, prerelease: { type: "boolean" } } } },
+      images: { type: "array", items: { type: "string" } },
+    },
+  },
+  K8sHelmChartInfoResponse: {
+    type: "object",
+    properties: {
+      name: { type: "string" },
+      version: { type: "string" },
+      appVersion: { type: "string" },
+      kubeVersion: { type: "string" },
+      dependencies: { type: "array", items: { type: "object", properties: { name: { type: "string" }, version: { type: "string" }, repository: { type: "string" } } } },
+      values: { type: "string", description: "The default values.yaml, empty when the chart has none" },
+      schema: { type: "string", description: "The values JSON schema, empty when the chart has none" },
+      digest: { type: "string", description: "SHA-256 of the archive" },
     },
   },
   K8sGitOpsListResponse: {
@@ -787,7 +862,13 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
       },
     },
   },
-  K8sHelmHistoryResponse: { type: "object", properties: { revisions: { type: "array", items: HELM_REVISION } } },
+  K8sHelmHistoryResponse: {
+    type: "object",
+    properties: {
+      revisions: { type: "array", items: HELM_REVISION },
+      fluxOwner: { type: "string", description: "Name of the Flux HelmRelease that carries the release, when there is one" },
+    },
+  },
   K8sHelmRevisionResponse: {
     type: "object",
     properties: {
@@ -808,16 +889,35 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
     type: "object",
     properties: {
       id: { type: "string" },
-      kind: { type: "string", enum: ["rollback", "uninstall"] },
+      kind: { type: "string", enum: ["rollback", "uninstall", "install", "upgrade"] },
       clusterId: { type: "string" },
       namespace: { type: "string" },
       release: { type: "string" },
       revision: { type: "integer" },
       keepHistory: { type: "boolean" },
+      chart: { type: "string", description: "The chart an install or an upgrade puts in place" },
+      version: { type: "string", description: "The chart version an install or an upgrade puts in place" },
       status: { type: "string", enum: ["running", "succeeded", "failed"] },
       error: { type: "string" },
       startedAt: { type: "string", format: "date-time" },
       finishedAt: { type: "string", format: "date-time" },
+    },
+  },
+  K8sHelmReleaseSourceResponse: {
+    type: "object",
+    properties: {
+      source: { type: "object", nullable: true, description: "null when ProxCenter did not install the release, or when the chart it recorded is not the one the newest revision runs", properties: { type: { type: "string", enum: ["artifacthub"] }, repo: { type: "string" }, chart: { type: "string" } } },
+      values: { type: "string", description: "User-supplied values of the newest revision, YAML, secrets masked; empty when none" },
+    },
+  },
+  K8sHelmReleaseProxmoxResponse: {
+    type: "object",
+    properties: {
+      volumes: { type: "array", items: { type: "object", properties: { claim: { type: "string" }, size: { type: "string" }, storage: { type: "string", description: "The Proxmox storage" }, volume: { type: "string", description: "The Proxmox disk" }, zone: { type: "string", description: "The Proxmox node the disk is on" } } } },
+      addresses: { type: "array", items: { type: "object", properties: { service: { type: "string" }, ip: { type: "string", nullable: true }, ports: { type: "string", description: "e.g. 80/TCP, 443/TCP" } } } },
+      csi: { type: "string", enum: ["proxcenter", "foreign", "absent"] },
+      metallb: { type: "string", enum: ["proxcenter", "foreign", "absent"] },
+      defaultStorageClass: { type: "string", nullable: true },
     },
   },
   K8sRegisterResponse: {

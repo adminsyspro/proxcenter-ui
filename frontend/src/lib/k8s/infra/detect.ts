@@ -19,6 +19,8 @@ export interface InfraDetection {
   otherLb: 'cilium' | 'kube-vip' | null
   serviceLb: boolean
   defaultClass: string | null
+  /** The provisioner of the default class: the Proxmox CSI driver or another one. */
+  defaultProvisioner: string | null
   csiVolumes: CsiVolume[]
   lbServices: number
   /** The nodes, their address and the zone label the CSI driver places volumes by. */
@@ -87,6 +89,7 @@ export async function detectInfra(input: BuildKubeClientInput, rows: Pick<BrickR
   let otherLb: InfraDetection['otherLb'] = null
   if (await ciliumHandsOutAddresses(built.makeApiClient(CustomObjectsApi), (crds?.items ?? []).find((c: any) => c?.metadata?.name === CILIUM_POOLS))) otherLb = 'cilium'
   else if ((daemonsets?.items ?? []).some(kubeVipServices)) otherLb = 'kube-vip'
+  const defaultSc = (classes?.items ?? []).find((c: any) => c?.metadata?.annotations?.[DEFAULT_CLASS] === 'true')
   const csiVolumes: CsiVolume[] = (pvs?.items ?? [])
     .filter((pv: any) => pv?.spec?.csi?.driver === CSI_DRIVER)
     .map((pv: any) => {
@@ -98,7 +101,8 @@ export async function detectInfra(input: BuildKubeClientInput, rows: Pick<BrickR
     metallb: presence(crdNames.has('ipaddresspools.metallb.io'), 'metallb', rows),
     otherLb,
     serviceLb: (nodes?.items ?? []).some(k3sServiceLb),
-    defaultClass: (classes?.items ?? []).find((c: any) => c?.metadata?.annotations?.[DEFAULT_CLASS] === 'true')?.metadata?.name ?? null,
+    defaultClass: defaultSc?.metadata?.name ?? null,
+    defaultProvisioner: defaultSc?.provisioner ? String(defaultSc.provisioner) : null,
     csiVolumes,
     lbServices: (services?.items ?? []).filter((s: any) => s?.spec?.type === 'LoadBalancer').length,
     nodes: (nodes?.items ?? []).map((n: any) => ({

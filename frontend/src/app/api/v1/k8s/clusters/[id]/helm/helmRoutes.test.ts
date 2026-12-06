@@ -12,6 +12,7 @@ const rollbackMock = vi.fn()
 const uninstallMock = vi.fn()
 const operationMock = vi.fn()
 const auditMock = vi.fn()
+const deleteSourceMock = vi.fn()
 
 vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => permMock(...a) }))
@@ -30,6 +31,7 @@ vi.mock('@/lib/k8s/helm/actions', () => ({
   startHelmUninstall: (...a: any[]) => uninstallMock(...a),
   getHelmOperation: (...a: any[]) => operationMock(...a),
 }))
+vi.mock('@/lib/k8s/helm/sourceRepo', () => ({ deleteReleaseSource: (...a: any[]) => deleteSourceMock(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: any) => h }))
 
@@ -49,6 +51,7 @@ beforeEach(() => {
   uninstallMock.mockReset().mockResolvedValue({ ok: true, value: { ...op, kind: 'uninstall' } })
   operationMock.mockReset().mockResolvedValue({ ok: true, value: op })
   auditMock.mockReset().mockResolvedValue('a1')
+  deleteSourceMock.mockReset().mockResolvedValue(undefined)
 })
 
 const target = { id: 'c1', namespace: 'web', name: 'shop' }
@@ -86,6 +89,8 @@ describe('GET helm releases, history, revision', () => {
     expect((await callRoute(history, { params: target })).status).toBe(200)
     expect(historyMock).toHaveBeenCalledWith({ clusterId: 'c1', credentialVersion: 3 }, 'web', 'shop')
     expect((await callRoute(history, { params: { ...target, name: 'Bad' } })).status).toBe(400)
+    historyMock.mockResolvedValueOnce({ ok: true, value: { revisions: [{ revision: 2 }], fluxOwner: 'shop-hr' } })
+    expect(await readJson(await callRoute(history, { params: target }))).toEqual({ revisions: [{ revision: 2 }], fluxOwner: 'shop-hr' })
     historyMock.mockResolvedValueOnce({ ok: false, errorCode: 'not_found' })
     expect((await callRoute(history, { params: target })).status).toBe(404)
 
@@ -135,6 +140,28 @@ describe('POST rollback and uninstall', () => {
     uninstallMock.mockResolvedValueOnce({ ok: false, status: 429, code: 'helm_busy', error: 'too many' })
     expect((await callRoute(POST, { params: target, body: {} })).status).toBe(429)
     expect((await callRoute(POST, { params: { ...target, namespace: 'Web' }, body: {} })).status).toBe(400)
+  })
+})
+
+describe('uninstall forgets the chart source', () => {
+  it('deletes the source once the uninstall is started, not when it is refused', async () => {
+    const { POST } = await import('./releases/[namespace]/[name]/uninstall/route')
+    expect((await callRoute(POST, { params: target, body: {} })).status).toBe(202)
+    expect(deleteSourceMock).toHaveBeenCalledWith('t1', 'c1', 'web', 'shop')
+    deleteSourceMock.mockClear()
+    uninstallMock.mockResolvedValueOnce({ ok: false, status: 409, code: 'release_busy', error: 'busy' })
+    expect((await callRoute(POST, { params: target, body: {} })).status).toBe(409)
+    expect(deleteSourceMock).not.toHaveBeenCalled()
+    // History kept: a rollback brings the release back, its source with it.
+    expect((await callRoute(POST, { params: target, body: { keepHistory: true } })).status).toBe(202)
+    expect(deleteSourceMock).not.toHaveBeenCalled()
+  })
+  it('a source that cannot be deleted does not turn the started uninstall into an error', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    deleteSourceMock.mockRejectedValueOnce(new Error('db down'))
+    const { POST } = await import('./releases/[namespace]/[name]/uninstall/route')
+    expect((await callRoute(POST, { params: target, body: {} })).status).toBe(202)
+    log.mockRestore()
   })
 })
 

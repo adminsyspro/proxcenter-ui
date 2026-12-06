@@ -18539,6 +18539,129 @@
         "done": "Release desinstalada.",
         "failed": "Error en la desinstalación",
         "confirm": "Desinstalar"
+      },
+      "catalog": {
+        "title": "Instalar un chart",
+        "open": "Instalar un chart",
+        "browse": "Explorar el catálogo",
+        "search": "Buscar en el catálogo",
+        "filterOfficial": "Oficiales",
+        "filterVerified": "Editores verificados",
+        "hint": "Escriba al menos dos caracteres para buscar en Artifact Hub.",
+        "empty": "Ningún chart coincide con esta búsqueda.",
+        "official": "Oficial",
+        "verified": "Editor verificado",
+        "signed": "Firmado",
+        "deprecated": "Obsoleto",
+        "stars": "Estrellas en Artifact Hub",
+        "back": "Volver a la lista",
+        "selected": "Seleccionado: {name}",
+        "gitops": "Este clúster está gestionado por {tools}: una instalación manual puede revertirse en la próxima sincronización.",
+        "error": {
+          "unreachable": "Artifact Hub no es accesible desde ProxCenter.",
+          "rateLimited": "Artifact Hub está limitando las búsquedas por el momento. Inténtelo de nuevo en un minuto.",
+          "generic": "La búsqueda en el catálogo ha fallado."
+        }
+      },
+      "chart": {
+        "version": "Versión",
+        "prerelease": "{version} (versión preliminar)",
+        "kubeVersion": "Kubernetes",
+        "release": "Nombre de la release",
+        "releaseInvalid": "Letras minúsculas, cifras, guiones y puntos, 53 caracteres como máximo.",
+        "namespaceHint": "Existente o nuevo",
+        "namespaceInvalid": "Letras minúsculas, cifras y guiones, 63 caracteres como máximo.",
+        "upgradeOf": "Actualización de {release}",
+        "tab": {
+          "readme": "Presentación",
+          "values": "Valores",
+          "images": "Imágenes"
+        },
+        "readmeEmpty": "Este chart no tiene presentación.",
+        "imagesEmpty": "Este chart no declara ninguna imagen.",
+        "reading": "Leyendo el chart…",
+        "proxmoxStorage": "Almacenamiento",
+        "proxmoxAddresses": "Direcciones",
+        "storageOk": "Almacenamiento por defecto {class} (CSI de Proxmox)",
+        "storageNone": "Ninguna StorageClass por defecto: los volúmenes quedarán pendientes",
+        "lbOk": "Direcciones MetalLB disponibles",
+        "lbNone": "MetalLB ausente: un servicio LoadBalancer no tendrá dirección",
+        "openInfra": "Abrir los componentes de infraestructura",
+        "values": {
+          "title": "Valores (YAML)",
+          "reset": "Restablecer",
+          "diff": "Diferencias",
+          "invalid": "YAML no válido en la línea {line}: {reason}",
+          "notMapping": "Los valores deben ser un mapa (clave: valor).",
+          "noDefaults": "Este chart no propone ningún valor por defecto.",
+          "defaults": "Valores por defecto",
+          "yours": "Sus valores",
+          "releaseValues": "Valores de la release"
+        },
+        "changes": {
+          "title": "Lo que cambia esta versión",
+          "unavailable": "Comparación no disponible"
+        },
+        "resetConfirm": {
+          "title": "¿Cambiar de versión?",
+          "body": "El editor volverá a los valores por defecto de la versión {version}: sus cambios se perderán.",
+          "confirm": "Cambiar de versión",
+          "bodyUpgrade": "El editor volverá a los valores de la release trasladados a la versión {version}: sus cambios se perderán."
+        },
+        "flux": "Entiendo que Flux ({owner}) podrá deshacer este cambio",
+        "install": "Instalar",
+        "upgrade": "Actualizar",
+        "op": {
+          "queued": "En espera",
+          "running": "En curso",
+          "succeeded": "Correcta",
+          "failed": "Fallida",
+          "lost": "El estado de la operación ya no se conoce. Consulte la release en la lista.",
+          "podSecurity": "El namespace aplica una política de seguridad de pods que rechaza este chart."
+        },
+        "error": {
+          "release_exists": "Ya existe una release con este nombre en este namespace.",
+          "release_busy": "Ya hay una operación en curso en esta release.",
+          "helm_busy": "Hay demasiadas operaciones de Helm en curso. Vuelva a intentarlo en un momento.",
+          "managed_by_infra": "Este namespace contiene los componentes de infraestructura gestionados por ProxCenter: no se instala ningún chart en él.",
+          "digest_mismatch": "El chart ha cambiado desde su lectura, vuelva a abrir su ficha.",
+          "mask_misplaced": "El valor enmascarado de {path} se ha movido: vuelva a introducirlo.",
+          "source_not_supported": "Esta fuente de chart no es compatible.",
+          "chart_too_large": "Este chart es demasiado grande: archivo de más de 20 MB, o values.yaml de más de 1 MB.",
+          "chart_mismatch": "Este chart no es el de la release. Una actualización conserva el mismo chart.",
+          "not_installable": "Este chart no se puede instalar: es una biblioteca, o su archivo no es un chart válido.",
+          "invalid_values": "Los valores no son un YAML válido, o superan 1 MB.",
+          "catalog_unreachable": "Artifact Hub no es accesible desde ProxCenter.",
+          "catalog_rate_limited": "Artifact Hub limita las solicitudes por el momento. Vuelva a intentarlo dentro de un minuto.",
+          "generic": "La solicitud ha fallado."
+        },
+        "storageForeign": "Almacenamiento por defecto {class} (fuera de Proxmox)",
+        "lbServiceLb": "Direcciones proporcionadas por ServiceLB (k3s)",
+        "lbOther": "Direcciones proporcionadas por {lb}"
+      },
+      "release": {
+        "update": "Actualizar",
+        "brick": "Gestionada por los bloques de infraestructura",
+        "openInfra": "Abrir los bloques de infraestructura"
+      },
+      "proxmox": {
+        "title": "Proxmox",
+        "volumes": "Volúmenes",
+        "addresses": "Direcciones",
+        "claim": "Solicitud",
+        "size": "Tamaño",
+        "storage": "Almacenamiento Proxmox",
+        "disk": "Disco",
+        "service": "Servicio",
+        "address": "Dirección",
+        "ports": "Puertos",
+        "pending": "Dirección pendiente"
+      },
+      "upgrade": {
+        "title": "Actualizar {name}",
+        "unknown": "Esta release no se instaló desde ProxCenter. Elija el chart del que procede.",
+        "none": "Ningún chart con este nombre en Artifact Hub",
+        "exact": "Charts del mismo nombre"
       }
     },
     "gitops": {

@@ -2195,6 +2195,7 @@ model KubernetesCluster {
   metricsSource         KubernetesMetricsSource?
   infraBricks           KubernetesInfraBrick[]
   csiIdentity           KubernetesCsiIdentity?
+  helmReleaseSources    KubernetesHelmReleaseSource[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -2337,6 +2338,27 @@ model KubernetesInfraBrick {
   @@index([runId])
   @@index([tenantId])
   @@map("k8s_infra_bricks")
+}
+
+/// Where a Helm release came from (Artifact Hub repository and chart), kept so
+/// the release can be offered updates from the same source. Helm itself does
+/// not record it.
+model KubernetesHelmReleaseSource {
+  id         String            @id @default(cuid())
+  tenantId   String            @map("tenant_id")
+  clusterId  String            @map("cluster_id")
+  cluster    KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  namespace  String
+  release    String
+  sourceType String            @map("source_type")
+  repo       String
+  chart      String
+  updatedBy  String            @map("updated_by")
+  updatedAt  DateTime          @updatedAt @map("updated_at")
+
+  @@unique([clusterId, namespace, release])
+  @@index([tenantId])
+  @@map("k8s_helm_release_sources")
 }
 
 /// The Proxmox identity the CSI driver of a cluster uses: a user, a role, a

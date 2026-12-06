@@ -160,4 +160,105 @@ describe('HelmView', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Roll back' }))
     expect(await within(dialog).findByText('Rollback failed: an operation on this release is still running')).toBeTruthy()
   })
+
+  it('offers the catalog: an install button with the manage right, a plain link without', async () => {
+    stub({ [`GET ${BASE}/releases`]: { body: releases } })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage />)
+    expect(await screen.findByRole('button', { name: 'Install a chart' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Browse the catalog' })).toBeNull()
+    cleanup()
+    stub({ [`GET ${BASE}/releases`]: { body: releases } })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage={false} />)
+    expect(await screen.findByRole('button', { name: 'Browse the catalog' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Install a chart' })).toBeNull()
+  })
+
+  it('reads the release list again when the catalog is closed (a failed install left a release)', async () => {
+    const fetchMock = stub({ [`GET ${BASE}/releases`]: { body: releases }, [`GET /api/v1/k8s/clusters/c1/gitops`]: { body: { rows: [] } } })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Install a chart' }))
+    const dialog = await screen.findByRole('dialog')
+    const listReads = () => fetchMock.mock.calls.filter(([u, init]) => u === `${BASE}/releases` && !init?.method).length
+    const before = listReads()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(listReads()).toBe(before + 1))
+  })
+
+  it('offers Update to a manager and opens the upgrade dialog', async () => {
+    stub({
+      [`GET ${BASE}/releases`]: { body: releases },
+      [`GET ${BASE}/releases/pxc-helm/shop`]: { body: history },
+      [`GET ${BASE}/releases/pxc-helm/shop/source`]: { body: { source: null, values: '' } },
+      [`GET ${BASE}/catalog/search`]: { body: { packages: [], total: 0 } },
+    })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage />)
+    fireEvent.click(await screen.findByText('shop'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Update' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('No chart of this name in Artifact Hub')).toBeTruthy()
+  })
+
+  it('reads the release and the list again when the upgrade dialog is closed', async () => {
+    const fetchMock = stub({
+      [`GET ${BASE}/releases`]: { body: releases },
+      [`GET ${BASE}/releases/pxc-helm/shop`]: { body: history },
+      [`GET ${BASE}/releases/pxc-helm/shop/source`]: { body: { source: null, values: '' } },
+      [`GET ${BASE}/catalog/search`]: { body: { packages: [], total: 0 } },
+    })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage />)
+    fireEvent.click(await screen.findByText('shop'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Update' }))
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByText('No chart of this name in Artifact Hub')
+    const reads = (u: string) => fetchMock.mock.calls.filter(([url, init]) => url === u && !init?.method).length
+    const list = reads(`${BASE}/releases`)
+    const release = reads(`${BASE}/releases/pxc-helm/shop`)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(reads(`${BASE}/releases/pxc-helm/shop`)).toBe(release + 1))
+    await waitFor(() => expect(reads(`${BASE}/releases`)).toBe(list + 1))
+  })
+
+  it('shows no Update button without the manage right', async () => {
+    stub({ [`GET ${BASE}/releases`]: { body: releases }, [`GET ${BASE}/releases/pxc-helm/shop`]: { body: history } })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage={false} />)
+    fireEvent.click(await screen.findByText('shop'))
+    await screen.findAllByText('Upgrade complete')
+    expect(screen.queryByRole('button', { name: 'Update' })).toBeNull()
+  })
+
+  it('leaves a brick release to the infrastructure bricks', async () => {
+    const onOpenInfra = vi.fn()
+    stub({
+      [`GET ${BASE}/releases`]: { body: { releases: [{ namespace: 'metallb-system', name: 'metallb', revision: 1, status: 'deployed', revisions: 1, chart: 'metallb', chartVersion: '0.14.9' }], truncated: false } },
+      [`GET ${BASE}/releases/metallb-system/metallb`]: { body: history },
+    })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage onOpenInfra={onOpenInfra} />)
+    fireEvent.click(await screen.findByText('metallb'))
+    expect(await screen.findByText('Managed by the infrastructure bricks')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Update' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Open the infrastructure bricks' }))
+    expect(onOpenInfra).toHaveBeenCalled()
+  })
+
+  it('tells a viewer that a brick release belongs to the infrastructure bricks, without Update', async () => {
+    const onOpenInfra = vi.fn()
+    stub({
+      [`GET ${BASE}/releases`]: { body: { releases: [{ namespace: 'metallb-system', name: 'metallb', revision: 1, status: 'deployed', revisions: 1, chart: 'metallb', chartVersion: '0.14.9' }], truncated: false } },
+      [`GET ${BASE}/releases/metallb-system/metallb`]: { body: history },
+    })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage={false} onOpenInfra={onOpenInfra} />)
+    fireEvent.click(await screen.findByText('metallb'))
+    expect(await screen.findByText('Managed by the infrastructure bricks')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Update' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Open the infrastructure bricks' })).toBeTruthy()
+    cleanup()
+    stub({
+      [`GET ${BASE}/releases`]: { body: { releases: [{ namespace: 'metallb-system', name: 'metallb', revision: 1, status: 'deployed', revisions: 1, chart: 'metallb', chartVersion: '0.14.9' }], truncated: false } },
+      [`GET ${BASE}/releases/metallb-system/metallb`]: { body: history },
+    })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage={false} />)
+    fireEvent.click(await screen.findByText('metallb'))
+    expect(await screen.findByText('Managed by the infrastructure bricks')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Open the infrastructure bricks' })).toBeNull()
+  })
 })

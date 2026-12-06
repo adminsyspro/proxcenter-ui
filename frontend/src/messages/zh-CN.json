@@ -18539,6 +18539,129 @@
         "done": "release 已卸载。",
         "failed": "卸载失败",
         "confirm": "卸载"
+      },
+      "catalog": {
+        "title": "安装 Chart",
+        "open": "安装 Chart",
+        "browse": "浏览目录",
+        "search": "搜索目录",
+        "filterOfficial": "官方",
+        "filterVerified": "已验证的发布者",
+        "hint": "请输入至少两个字符以搜索 Artifact Hub。",
+        "empty": "没有与此搜索匹配的 Chart。",
+        "official": "官方",
+        "verified": "已验证的发布者",
+        "signed": "已签名",
+        "deprecated": "已弃用",
+        "stars": "Artifact Hub 星标",
+        "back": "返回列表",
+        "selected": "已选择：{name}",
+        "gitops": "此集群由 {tools} 管理：手动安装可能会在下次同步时被还原。",
+        "error": {
+          "unreachable": "ProxCenter 无法连接到 Artifact Hub。",
+          "rateLimited": "Artifact Hub 目前限制搜索。请一分钟后重试。",
+          "generic": "目录搜索失败。"
+        }
+      },
+      "chart": {
+        "version": "版本",
+        "prerelease": "{version}（预发布）",
+        "kubeVersion": "Kubernetes",
+        "release": "Release 名称",
+        "releaseInvalid": "仅限小写字母、数字、连字符和点，最多 53 个字符。",
+        "namespaceHint": "已有或新建",
+        "namespaceInvalid": "仅限小写字母、数字和连字符，最多 63 个字符。",
+        "upgradeOf": "升级 {release}",
+        "tab": {
+          "readme": "简介",
+          "values": "值",
+          "images": "镜像"
+        },
+        "readmeEmpty": "此 Chart 没有简介。",
+        "imagesEmpty": "此 Chart 未声明任何镜像。",
+        "reading": "正在读取 Chart…",
+        "proxmoxStorage": "存储",
+        "proxmoxAddresses": "地址",
+        "storageOk": "默认存储 {class}（Proxmox CSI）",
+        "storageNone": "没有默认 StorageClass：卷将保持挂起",
+        "lbOk": "MetalLB 地址可用",
+        "lbNone": "缺少 MetalLB：LoadBalancer 服务将得不到地址",
+        "openInfra": "打开基础设施组件",
+        "values": {
+          "title": "值（YAML）",
+          "reset": "重置",
+          "diff": "差异",
+          "invalid": "第 {line} 行 YAML 无效：{reason}",
+          "notMapping": "值必须是映射（键: 值）。",
+          "noDefaults": "此 Chart 不提供任何默认值。",
+          "defaults": "默认值",
+          "yours": "您的值",
+          "releaseValues": "Release 的值"
+        },
+        "changes": {
+          "title": "此版本的变化",
+          "unavailable": "无法比较"
+        },
+        "resetConfirm": {
+          "title": "更换版本？",
+          "body": "编辑器将从版本 {version} 的默认值重新开始：您的修改将丢失。",
+          "confirm": "更换版本",
+          "bodyUpgrade": "编辑器将从迁移到版本 {version} 的 Release 值重新开始：您的修改将丢失。"
+        },
+        "flux": "我了解 Flux（{owner}）可能会撤销此更改",
+        "install": "安装",
+        "upgrade": "升级",
+        "op": {
+          "queued": "等待中",
+          "running": "进行中",
+          "succeeded": "成功",
+          "failed": "失败",
+          "lost": "操作状态已无法获知。请在列表中查看该 Release。",
+          "podSecurity": "该命名空间实施的 Pod 安全策略拒绝了此 Chart。"
+        },
+        "error": {
+          "release_exists": "此命名空间中已存在同名 Release。",
+          "release_busy": "此 Release 上已有操作正在进行。",
+          "helm_busy": "正在进行的 Helm 操作过多。请稍后重试。",
+          "managed_by_infra": "此命名空间存放由 ProxCenter 管理的基础设施组件：不在其中安装 Chart。",
+          "digest_mismatch": "Chart 在读取后已发生变化，请重新打开其详情。",
+          "mask_misplaced": "{path} 的掩码值已被移动：请重新输入。",
+          "source_not_supported": "不支持此 Chart 来源。",
+          "chart_too_large": "此 Chart 过大：归档超过 20 MB，或 values.yaml 超过 1 MB。",
+          "chart_mismatch": "此 Chart 不是该 Release 的 Chart。更新会保留同一个 Chart。",
+          "not_installable": "此 Chart 无法安装：它是一个库，或其归档不是有效的 Chart。",
+          "invalid_values": "这些值不是有效的 YAML，或超过 1 MB。",
+          "catalog_unreachable": "无法从 ProxCenter 访问 Artifact Hub。",
+          "catalog_rate_limited": "Artifact Hub 目前限制请求。请一分钟后重试。",
+          "generic": "请求失败。"
+        },
+        "storageForeign": "默认存储 {class}（非 Proxmox）",
+        "lbServiceLb": "地址由 ServiceLB（k3s）提供",
+        "lbOther": "地址由 {lb} 提供"
+      },
+      "release": {
+        "update": "更新",
+        "brick": "由基础设施组件管理",
+        "openInfra": "打开基础设施组件"
+      },
+      "proxmox": {
+        "title": "Proxmox",
+        "volumes": "卷",
+        "addresses": "地址",
+        "claim": "声明",
+        "size": "大小",
+        "storage": "Proxmox 存储",
+        "disk": "磁盘",
+        "service": "服务",
+        "address": "地址",
+        "ports": "端口",
+        "pending": "地址待分配"
+      },
+      "upgrade": {
+        "title": "更新 {name}",
+        "unknown": "此发布并非通过 ProxCenter 安装。请选择它所属的 chart。",
+        "none": "Artifact Hub 中没有此名称的 chart",
+        "exact": "同名 chart"
       }
     },
     "gitops": {

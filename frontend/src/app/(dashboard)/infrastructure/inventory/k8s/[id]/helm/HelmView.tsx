@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Box, Chip, IconButton, InputAdornment, Table, TableBody, TableCell, TableHead,
+  Alert, Box, Button, Chip, IconButton, InputAdornment, Table, TableBody, TableCell, TableHead,
   TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -9,16 +9,20 @@ import { usePaginationLabels } from '../usePaginationLabels'
 import { relativeAge } from '@/lib/k8s/overviewCharts'
 import { HELM_ICON, PAGE_SIZES, chartLabel, filterReleases, readErrorKey, releaseKey, statusColor, type ReleaseRow } from './helmUi'
 import { HelmReleaseDrawer } from './HelmReleaseDrawer'
+import { CatalogDialog } from './CatalogDialog'
+import { ChartSheet } from './ChartSheet'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 /** The cluster's Helm releases, read from their release secrets. */
 export function HelmView({
-  clusterId, namespace, refreshTick = 0, canManage,
+  clusterId, namespace, refreshTick = 0, canManage, onOpenInfra,
 }: {
   clusterId: string
   namespace: string
   refreshTick?: number
   canManage: boolean
+  /** Shows the infrastructure bricks card (Proxmox CSI, MetalLB). */
+  onOpenInfra?: () => void
 }) {
   const t = useTranslations('kubernetes.helm')
   const pager = usePaginationLabels()
@@ -30,6 +34,7 @@ export function HelmView({
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0])
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
+  const [catalogOpen, setCatalogOpen] = useState(false)
 
   useEffect(() => {
     const ac = new AbortController()
@@ -71,6 +76,13 @@ export function HelmView({
             htmlInput: { 'aria-label': t('search') },
           }}
         />
+        {canManage ? (
+          <Button size="small" variant="contained" startIcon={<i className="ri-add-line" />} onClick={() => setCatalogOpen(true)} sx={{ alignSelf: 'stretch' }}>
+            {t('catalog.open')}
+          </Button>
+        ) : (
+          <Button size="small" variant="text" onClick={() => setCatalogOpen(true)} sx={{ alignSelf: 'stretch' }}>{t('catalog.browse')}</Button>
+        )}
       </Box>
 
       {error && <Alert severity="error">{t(`error.${readErrorKey(error)}`)}</Alert>}
@@ -136,6 +148,33 @@ export function HelmView({
         canManage={canManage}
         onClose={() => setOpenKey(null)}
         onChanged={() => setReload(n => n + 1)}
+        onOpenInfra={onOpenInfra ? () => { setOpenKey(null); onOpenInfra() } : undefined}
+      />
+      <CatalogDialog
+        clusterId={clusterId}
+        open={catalogOpen}
+        canManage={canManage}
+        onClose={() => {
+          // A failed install leaves a release behind: the list shows it.
+          setCatalogOpen(false)
+          setReload(n => n + 1)
+        }}
+        onInstalled={target => {
+          setCatalogOpen(false)
+          setReload(n => n + 1)
+          setOpenKey(releaseKey({ namespace: target.namespace, name: target.release }))
+        }}
+        renderSheet={(pkg, back, ctx) => (
+          <ChartSheet
+            clusterId={clusterId}
+            source={{ type: 'artifacthub', repo: pkg.repo.name, chart: pkg.name }}
+            canManage={ctx.canManage}
+            gitops={ctx.gitops}
+            onOpenInfra={onOpenInfra ? () => { setCatalogOpen(false); onOpenInfra() } : undefined}
+            onBack={back}
+            onDone={ctx.done}
+          />
+        )}
       />
     </Box>
   )

@@ -7,20 +7,28 @@ import { useHistory, useRevisions } from './useRevision'
 import { ComparePane, HistoryPane, TextPane } from './HelmRevisionPanes'
 import { HelmActionDialog, type HelmAction } from './HelmActionDialog'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { ReleaseProxmoxBlock } from './ReleaseProxmoxBlock'
+import { UpgradeDialog } from './UpgradeDialog'
+import { BRICK_NAMESPACE } from '@/lib/k8s/infra/bricks'
 import { SIDE_PANEL_ACTIONS, sidePanelSlots } from '../sidePanel'
+
+/** The namespaces of the infrastructure bricks: their releases are the bricks' own. */
+const isBrickRelease = (namespace: string) => Object.values(BRICK_NAMESPACE).includes(namespace)
 
 const TABS = ['history', 'values', 'manifest', 'notes', 'compare'] as const
 type TabName = (typeof TABS)[number]
 
 /** One release: its revisions, values, manifest and notes, and the rollback and uninstall actions. */
 export function HelmReleaseDrawer({
-  clusterId, release, canManage, onClose, onChanged,
+  clusterId, release, canManage, onClose, onChanged, onOpenInfra,
 }: {
   clusterId: string
   release: ReleaseRow | null
   canManage: boolean
   onClose: () => void
   onChanged: () => void
+  /** Shows the infrastructure bricks card. */
+  onOpenInfra?: () => void
 }) {
   return (
     <Drawer
@@ -30,22 +38,24 @@ export function HelmReleaseDrawer({
       slotProps={sidePanelSlots(760)}
     >
       {release && (
-        <ReleaseDetail key={`${release.namespace}/${release.name}`} clusterId={clusterId} release={release} canManage={canManage} onClose={onClose} onChanged={onChanged} />
+        <ReleaseDetail key={`${release.namespace}/${release.name}`} clusterId={clusterId} release={release} canManage={canManage} onClose={onClose} onChanged={onChanged} onOpenInfra={onOpenInfra} />
       )}
     </Drawer>
   )
 }
 
-function ReleaseDetail({ clusterId, release, canManage, onClose, onChanged }: {
+function ReleaseDetail({ clusterId, release, canManage, onClose, onChanged, onOpenInfra }: {
   clusterId: string
   release: ReleaseRow
   canManage: boolean
   onClose: () => void
   onChanged: () => void
+  onOpenInfra?: () => void
 }) {
   const t = useTranslations('kubernetes.helm')
   const [tab, setTab] = useState<TabName>('history')
   const [tick, setTick] = useState(0)
+  const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [action, setAction] = useState<HelmAction | null>(null)
   const [shown, setShown] = useState<number | null>(null)
   const [pair, setPair] = useState<[number, number] | null>(null)
@@ -70,6 +80,8 @@ function ReleaseDetail({ clusterId, release, canManage, onClose, onChanged }: {
     onChanged()
   }, [onChanged, kind])
 
+  const refresh = useCallback(() => { setTick(n => n + 1); onChanged() }, [onChanged])
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, gap: 1 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -83,13 +95,26 @@ function ReleaseDetail({ clusterId, release, canManage, onClose, onChanged }: {
       <Typography variant="body2" color="text.secondary">
         {[chartLabel(release), release.appVersion ? t('appVersion', { version: release.appVersion }) : ''].filter(Boolean).join(' · ')}
       </Typography>
+      {isBrickRelease(release.namespace) && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+          <Typography variant="body2" color="text.secondary">{t('release.brick')}</Typography>
+          {onOpenInfra && <Button size="small" variant="text" onClick={onOpenInfra}>{t('release.openInfra')}</Button>}
+        </Box>
+      )}
       {canManage && (
         <Box data-actions sx={SIDE_PANEL_ACTIONS}>
+          {!isBrickRelease(release.namespace) && (
+            <Button size="small" variant="outlined" startIcon={<i className="ri-refresh-line" />} onClick={() => setUpgradeOpen(true)}>
+              {t('release.update')}
+            </Button>
+          )}
           <Button size="small" color="error" variant="outlined" startIcon={<i className="ri-delete-bin-line" />} onClick={() => setAction({ kind: 'uninstall' })}>
             {t('uninstall.button')}
           </Button>
         </Box>
       )}
+
+      <ReleaseProxmoxBlock clusterId={clusterId} namespace={release.namespace} release={release.name} refreshKey={tick} />
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ minHeight: 36, '& .MuiTab-root': { minHeight: 36 } }}>
         {TABS.map(name => <Tab key={name} value={name} label={t(`tab.${name}`)} disabled={name === 'compare' && revisions.length < 2} />)}
@@ -116,6 +141,21 @@ function ReleaseDetail({ clusterId, release, canManage, onClose, onChanged }: {
         )}
       </Box>
 
+      {upgradeOpen && (
+        <UpgradeDialog
+          clusterId={clusterId}
+          release={{ namespace: release.namespace, name: release.name, chartName: release.chart ?? '', chartVersion: release.chartVersion ?? '' }}
+          open
+          fluxOwner={history.fluxOwner}
+          onOpenInfra={onOpenInfra}
+          onClose={() => {
+            // Closed during the moment a succeeded upgrade stays in sight: the release changed all the same.
+            setUpgradeOpen(false)
+            refresh()
+          }}
+          onChanged={refresh}
+        />
+      )}
       {action && (
         <HelmActionDialog
           clusterId={clusterId}

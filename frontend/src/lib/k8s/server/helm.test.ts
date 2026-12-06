@@ -11,7 +11,7 @@ vi.mock('./client', () => ({
   buildKubeClient: () => (buildOk ? { ok: true, makeApiClient: () => api } : { ok: false }),
 }))
 
-import { listHelmReleases, getHelmHistory, getHelmRevision, getHelmRevisionNumbers, clearHelmCache } from './helm'
+import { listHelmReleases, getHelmHistory, getHelmRevision, getHelmRevisionNumbers, getHelmReleaseCurrent, getHelmReleaseManifest, clearHelmCache } from './helm'
 import { DECODE_PER_CALL } from '../helm/release'
 
 const input: any = { clusterId: 'c1', credentialVersion: 1, server: 'https://k:6443', cred: { type: 'token', value: 't' } }
@@ -98,6 +98,17 @@ describe('getHelmHistory', () => {
     expect(r.value!.revisions.map(x => x.revision)).toEqual([2, 1])
     expect(api.listNamespacedSecret.mock.calls[0][0]).toEqual({ namespace: 'web', labelSelector: 'owner=helm,name=shop', fieldSelector: 'type=helm.sh/release.v1', limit: 500 })
   })
+  it('serves the Flux HelmRelease that owns the release, read from the labels of the newest secret', async () => {
+    const owned = (version: number, owner?: string) => {
+      const m = meta('web', 'shop', version)
+      if (owner) (m.metadata.labels as any)['helm.toolkit.fluxcd.io/name'] = owner
+      return m
+    }
+    api.listNamespacedSecret.mockResolvedValue({ items: [owned(1), owned(2, 'shop-hr')] })
+    expect((await getHelmHistory(input, 'web', 'shop')).value!.fluxOwner).toBe('shop-hr')
+    api.listNamespacedSecret.mockResolvedValue({ items: [owned(1)] })
+    expect((await getHelmHistory(input, 'web', 'shop')).value).not.toHaveProperty('fluxOwner')
+  })
   it('not_found without revisions, the cluster code on failure', async () => {
     api.listNamespacedSecret.mockResolvedValue({ items: [] })
     expect(await getHelmHistory(input, 'web', 'shop')).toEqual({ ok: false, errorCode: 'not_found' })
@@ -146,5 +157,40 @@ describe('getHelmRevision', () => {
     expect(await getHelmRevision(input, 'web', 'shop', 1)).toEqual({ ok: false, errorCode: 'config' })
     buildOk = false
     expect(await getHelmRevision(input, 'web', 'shop', 1)).toEqual({ ok: false, errorCode: 'config' })
+  })
+})
+
+describe('getHelmReleaseCurrent and getHelmReleaseManifest (server only)', () => {
+  it('the user-supplied values of the newest revision, unmasked', async () => {
+    api.listNamespacedSecret.mockResolvedValue({ items: [meta('web', 'shop', 1), meta('web', 'shop', 3, 'deployed'), meta('web', 'shop', 2)] })
+    const r = await getHelmReleaseCurrent(input, 'web', 'shop')
+    expect(r).toEqual({ ok: true, value: { config: { auth: { password: 'hunter22' } }, chartName: 'demo' } })
+    expect(api.listNamespacedSecret.mock.calls[0][0]).toMatchObject({ namespace: 'web', labelSelector: 'owner=helm,name=shop' })
+    expect(api.readNamespacedSecret).toHaveBeenCalledTimes(1)
+    expect(api.readNamespacedSecret.mock.calls[0][0]).toEqual({ name: 'sh.helm.release.v1.shop.v3', namespace: 'web' })
+  })
+  it('not_found without revisions or for a secret of another release; the read failures', async () => {
+    api.listNamespacedSecret.mockResolvedValue({ items: [meta('web', 'shop', 1)] })
+    api.readNamespacedSecret.mockResolvedValueOnce({ data: { release: encode(release('web', 'other', 1)) } })
+    expect(await getHelmReleaseCurrent(input, 'web', 'shop')).toEqual({ ok: false, errorCode: 'not_found' })
+    api.listNamespacedSecret.mockResolvedValue({ items: [] })
+    expect(await getHelmReleaseCurrent(input, 'web', 'shop')).toEqual({ ok: false, errorCode: 'not_found' })
+    api.listNamespacedSecret.mockRejectedValueOnce(apiError(403))
+    expect((await getHelmReleaseCurrent(input, 'web', 'shop')).errorCode).toBe('forbidden')
+    buildOk = false
+    expect(await getHelmReleaseCurrent(input, 'web', 'shop')).toEqual({ ok: false, errorCode: 'config' })
+  })
+  it('getHelmReleaseCurrent: the values and the chart name of the newest revision, in one read', async () => {
+    api.listNamespacedSecret.mockResolvedValue({ items: [meta('web', 'shop', 1), meta('web', 'shop', 2, 'deployed')] })
+    expect(await getHelmReleaseCurrent(input, 'web', 'shop')).toEqual({ ok: true, value: { config: { auth: { password: 'hunter22' } }, chartName: 'demo' } })
+    expect(api.readNamespacedSecret).toHaveBeenCalledTimes(1)
+    api.readNamespacedSecret.mockResolvedValueOnce({ data: { release: encode(release('web', 'shop', 2, { chart: null, config: null })) } })
+    expect(await getHelmReleaseCurrent(input, 'web', 'shop')).toEqual({ ok: true, value: { config: {}, chartName: '' } })
+  })
+  it('the manifest of the newest revision', async () => {
+    api.listNamespacedSecret.mockResolvedValue({ items: [meta('web', 'shop', 1)] })
+    const r = await getHelmReleaseManifest(input, 'web', 'shop')
+    expect(r.ok).toBe(true)
+    expect(r.value).toContain('kind: Secret')
   })
 })

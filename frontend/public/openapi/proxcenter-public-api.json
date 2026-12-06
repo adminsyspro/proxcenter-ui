@@ -4133,6 +4133,140 @@
           }
         }
       },
+      "K8sHelmChartInspectRequest": {
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "object",
+            "required": [
+              "type",
+              "repo",
+              "chart"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "artifacthub"
+                ]
+              },
+              "repo": {
+                "type": "string"
+              },
+              "chart": {
+                "type": "string"
+              }
+            }
+          },
+          "version": {
+            "type": "string",
+            "description": "A chart version (default: the latest)"
+          }
+        }
+      },
+      "K8sHelmReleaseInstallRequest": {
+        "type": "object",
+        "required": [
+          "source",
+          "version",
+          "digest",
+          "namespace",
+          "release",
+          "values"
+        ],
+        "properties": {
+          "source": {
+            "type": "object",
+            "required": [
+              "type",
+              "repo",
+              "chart"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "artifacthub"
+                ]
+              },
+              "repo": {
+                "type": "string"
+              },
+              "chart": {
+                "type": "string"
+              }
+            }
+          },
+          "version": {
+            "type": "string",
+            "description": "The chart version"
+          },
+          "digest": {
+            "type": "string",
+            "description": "The archive digest the chart inspection gave"
+          },
+          "values": {
+            "type": "string",
+            "description": "The whole values.yaml as edited (2 MB body at most); only what differs from the chart's defaults reaches Helm"
+          },
+          "namespace": {
+            "type": "string",
+            "description": "The namespace to install into, created when missing"
+          },
+          "release": {
+            "type": "string",
+            "description": "The release name (53 characters at most)"
+          }
+        }
+      },
+      "K8sHelmReleaseUpgradeRequest": {
+        "type": "object",
+        "required": [
+          "source",
+          "version",
+          "digest",
+          "values"
+        ],
+        "properties": {
+          "source": {
+            "type": "object",
+            "required": [
+              "type",
+              "repo",
+              "chart"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "artifacthub"
+                ]
+              },
+              "repo": {
+                "type": "string"
+              },
+              "chart": {
+                "type": "string"
+              }
+            }
+          },
+          "version": {
+            "type": "string",
+            "description": "The chart version"
+          },
+          "digest": {
+            "type": "string",
+            "description": "The archive digest the chart inspection gave"
+          },
+          "values": {
+            "type": "string",
+            "description": "The whole values.yaml as edited (2 MB body at most); only what differs from the chart's defaults reaches Helm"
+          }
+        }
+      },
       "K8sHelmUninstallRequest": {
         "type": "object",
         "properties": {
@@ -12196,6 +12330,258 @@
           }
         }
       },
+      "K8sHelmCatalogSearchResponse": {
+        "type": "object",
+        "properties": {
+          "packages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "appVersion": {
+                  "type": "string"
+                },
+                "logoImageId": {
+                  "type": "string"
+                },
+                "stars": {
+                  "type": "integer"
+                },
+                "official": {
+                  "type": "boolean"
+                },
+                "signed": {
+                  "type": "boolean"
+                },
+                "deprecated": {
+                  "type": "boolean"
+                },
+                "hasSchema": {
+                  "type": "boolean",
+                  "description": "The chart ships a values JSON schema"
+                },
+                "repo": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "organization": {
+                      "type": "string"
+                    },
+                    "official": {
+                      "type": "boolean"
+                    },
+                    "verifiedPublisher": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "security": {
+                  "type": "object",
+                  "description": "Vulnerabilities of the chart's images, when Artifact Hub has a report",
+                  "properties": {
+                    "critical": {
+                      "type": "integer"
+                    },
+                    "high": {
+                      "type": "integer"
+                    },
+                    "medium": {
+                      "type": "integer"
+                    },
+                    "low": {
+                      "type": "integer"
+                    },
+                    "unknown": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "Charts matching, all pages together"
+          }
+        }
+      },
+      "K8sHelmCatalogPackageResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "appVersion": {
+            "type": "string"
+          },
+          "logoImageId": {
+            "type": "string"
+          },
+          "stars": {
+            "type": "integer"
+          },
+          "official": {
+            "type": "boolean"
+          },
+          "signed": {
+            "type": "boolean"
+          },
+          "deprecated": {
+            "type": "boolean"
+          },
+          "hasSchema": {
+            "type": "boolean",
+            "description": "The chart ships a values JSON schema"
+          },
+          "repo": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "organization": {
+                "type": "string"
+              },
+              "official": {
+                "type": "boolean"
+              },
+              "verifiedPublisher": {
+                "type": "boolean"
+              }
+            }
+          },
+          "security": {
+            "type": "object",
+            "description": "Vulnerabilities of the chart's images, when Artifact Hub has a report",
+            "properties": {
+              "critical": {
+                "type": "integer"
+              },
+              "high": {
+                "type": "integer"
+              },
+              "medium": {
+                "type": "integer"
+              },
+              "low": {
+                "type": "integer"
+              },
+              "unknown": {
+                "type": "integer"
+              }
+            }
+          },
+          "readme": {
+            "type": "string"
+          },
+          "kubeVersion": {
+            "type": "string",
+            "description": "The kube version constraint of the chart"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "string"
+                },
+                "appVersion": {
+                  "type": "string"
+                },
+                "ts": {
+                  "type": "integer",
+                  "description": "Unix time of the release"
+                },
+                "prerelease": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "K8sHelmChartInfoResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "appVersion": {
+            "type": "string"
+          },
+          "kubeVersion": {
+            "type": "string"
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "repository": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "values": {
+            "type": "string",
+            "description": "The default values.yaml, empty when the chart has none"
+          },
+          "schema": {
+            "type": "string",
+            "description": "The values JSON schema, empty when the chart has none"
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of the archive"
+          }
+        }
+      },
       "K8sGitOpsListResponse": {
         "type": "object",
         "properties": {
@@ -13650,6 +14036,10 @@
                 }
               }
             }
+          },
+          "fluxOwner": {
+            "type": "string",
+            "description": "Name of the Flux HelmRelease that carries the release, when there is one"
           }
         }
       },
@@ -13743,7 +14133,9 @@
             "type": "string",
             "enum": [
               "rollback",
-              "uninstall"
+              "uninstall",
+              "install",
+              "upgrade"
             ]
           },
           "clusterId": {
@@ -13760,6 +14152,14 @@
           },
           "keepHistory": {
             "type": "boolean"
+          },
+          "chart": {
+            "type": "string",
+            "description": "The chart an install or an upgrade puts in place"
+          },
+          "version": {
+            "type": "string",
+            "description": "The chart version an install or an upgrade puts in place"
           },
           "status": {
             "type": "string",
@@ -13779,6 +14179,104 @@
           "finishedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "K8sHelmReleaseSourceResponse": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "object",
+            "nullable": true,
+            "description": "null when ProxCenter did not install the release, or when the chart it recorded is not the one the newest revision runs",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "artifacthub"
+                ]
+              },
+              "repo": {
+                "type": "string"
+              },
+              "chart": {
+                "type": "string"
+              }
+            }
+          },
+          "values": {
+            "type": "string",
+            "description": "User-supplied values of the newest revision, YAML, secrets masked; empty when none"
+          }
+        }
+      },
+      "K8sHelmReleaseProxmoxResponse": {
+        "type": "object",
+        "properties": {
+          "volumes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "claim": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "string"
+                },
+                "storage": {
+                  "type": "string",
+                  "description": "The Proxmox storage"
+                },
+                "volume": {
+                  "type": "string",
+                  "description": "The Proxmox disk"
+                },
+                "zone": {
+                  "type": "string",
+                  "description": "The Proxmox node the disk is on"
+                }
+              }
+            }
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "service": {
+                  "type": "string"
+                },
+                "ip": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "ports": {
+                  "type": "string",
+                  "description": "e.g. 80/TCP, 443/TCP"
+                }
+              }
+            }
+          },
+          "csi": {
+            "type": "string",
+            "enum": [
+              "proxcenter",
+              "foreign",
+              "absent"
+            ]
+          },
+          "metallb": {
+            "type": "string",
+            "enum": [
+              "proxcenter",
+              "foreign",
+              "absent"
+            ]
+          },
+          "defaultStorageClass": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -56143,7 +56641,237 @@
               "application/json": {
                 "example": {
                   "error": "Method not allowed for this API token route",
-                  "method": "POST"
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "k8s-helm-release-install",
+        "summary": "Install a Helm chart from the catalog",
+        "description": "Runs `helm install` of an Artifact Hub chart in the background (10 min at most): 202 with the operation, to follow with GET .../helm/operations/{opId}. `values` is the whole values.yaml as edited: only what differs from the chart's defaults is sent to Helm, and a `[redacted:<8 hex>]` mask is refused. `digest` is the one the chart inspection gave; the archive must still match it. The body is 2 MB at most (413 `body_too_large`). The namespaces of the infrastructure bricks (`csi-proxmox`, `metallb-system`) are refused. Errors are `{ error: code }`: `invalid_request`, `invalid_release`, `invalid_values` (not YAML, or values over 1 MB once compared with the defaults), `mask_misplaced` (with `path`), `not_installable`, `source_not_supported` (400), `not_found` (404), `managed_by_infra`, `digest_mismatch`, `release_exists`, `release_busy` (409), `helm_busy`, `catalog_rate_limited` (429), `catalog_unreachable`, `cluster_unreachable` (the release name could not be read in the cluster) (502), `charts_unavailable` (503). A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "source",
+                  "version",
+                  "digest",
+                  "namespace",
+                  "release",
+                  "values"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "repo",
+                      "chart"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "artifacthub"
+                        ]
+                      },
+                      "repo": {
+                        "type": "string"
+                      },
+                      "chart": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "The chart version"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "description": "The archive digest the chart inspection gave"
+                  },
+                  "values": {
+                    "type": "string",
+                    "description": "The whole values.yaml as edited (2 MB body at most); only what differs from the chart's defaults reaches Helm"
+                  },
+                  "namespace": {
+                    "type": "string",
+                    "description": "The namespace to install into, created when missing"
+                  },
+                  "release": {
+                    "type": "string",
+                    "description": "The release name (53 characters at most)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "rollback",
+                        "uninstall",
+                        "install",
+                        "upgrade"
+                      ]
+                    },
+                    "clusterId": {
+                      "type": "string"
+                    },
+                    "namespace": {
+                      "type": "string"
+                    },
+                    "release": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "keepHistory": {
+                      "type": "boolean"
+                    },
+                    "chart": {
+                      "type": "string",
+                      "description": "The chart an install or an upgrade puts in place"
+                    },
+                    "version": {
+                      "type": "string",
+                      "description": "The chart version an install or an upgrade puts in place"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "running",
+                        "succeeded",
+                        "failed"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "startedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "finishedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/helm/releases"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
                 }
               }
             }
@@ -56278,6 +57006,10 @@
                           }
                         }
                       }
+                    },
+                    "fluxOwner": {
+                      "type": "string",
+                      "description": "Name of the Flux HelmRelease that carries the release, when there is one"
                     }
                   }
                 }
@@ -56660,7 +57392,9 @@
                       "type": "string",
                       "enum": [
                         "rollback",
-                        "uninstall"
+                        "uninstall",
+                        "install",
+                        "upgrade"
                       ]
                     },
                     "clusterId": {
@@ -56677,6 +57411,14 @@
                     },
                     "keepHistory": {
                       "type": "boolean"
+                    },
+                    "chart": {
+                      "type": "string",
+                      "description": "The chart an install or an upgrade puts in place"
+                    },
+                    "version": {
+                      "type": "string",
+                      "description": "The chart version an install or an upgrade puts in place"
                     },
                     "status": {
                       "type": "string",
@@ -56855,7 +57597,9 @@
                       "type": "string",
                       "enum": [
                         "rollback",
-                        "uninstall"
+                        "uninstall",
+                        "install",
+                        "upgrade"
                       ]
                     },
                     "clusterId": {
@@ -56872,6 +57616,14 @@
                     },
                     "keepHistory": {
                       "type": "boolean"
+                    },
+                    "chart": {
+                      "type": "string",
+                      "description": "The chart an install or an upgrade puts in place"
+                    },
+                    "version": {
+                      "type": "string",
+                      "description": "The chart version an install or an upgrade puts in place"
                     },
                     "status": {
                       "type": "string",
@@ -56952,11 +57704,611 @@
         }
       }
     },
+    "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/upgrade": {
+      "post": {
+        "operationId": "k8s-helm-release-upgrade",
+        "summary": "Upgrade a Helm release to a catalog chart",
+        "description": "Runs `helm upgrade` of the release to an Artifact Hub chart in the background: 202 with the operation, to follow with GET .../helm/operations/{opId}. `values` is the whole values.yaml as edited, from the values GET .../source gives: a `[redacted:<8 hex>]` mask left where the release masks a value is put back to the release's own value, server side; a mask anywhere else is refused (400 `mask_misplaced` with its `path`). Same body and errors as the install, the target taken from the path; an unknown release is 404 `not_found`. An upgrade keeps the release's chart: a `source` other than the one recorded for the release, or a chart whose name is not the release's, is 409 `chart_mismatch`, before anything is started. A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "namespace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "source",
+                  "version",
+                  "digest",
+                  "values"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "repo",
+                      "chart"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "artifacthub"
+                        ]
+                      },
+                      "repo": {
+                        "type": "string"
+                      },
+                      "chart": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "The chart version"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "description": "The archive digest the chart inspection gave"
+                  },
+                  "values": {
+                    "type": "string",
+                    "description": "The whole values.yaml as edited (2 MB body at most); only what differs from the chart's defaults reaches Helm"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "rollback",
+                        "uninstall",
+                        "install",
+                        "upgrade"
+                      ]
+                    },
+                    "clusterId": {
+                      "type": "string"
+                    },
+                    "namespace": {
+                      "type": "string"
+                    },
+                    "release": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "keepHistory": {
+                      "type": "boolean"
+                    },
+                    "chart": {
+                      "type": "string",
+                      "description": "The chart an install or an upgrade puts in place"
+                    },
+                    "version": {
+                      "type": "string",
+                      "description": "The chart version an install or an upgrade puts in place"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "running",
+                        "succeeded",
+                        "failed"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "startedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "finishedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/upgrade"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/source": {
+      "get": {
+        "operationId": "k8s-helm-release-source",
+        "summary": "Chart source and values of a Helm release",
+        "description": "The catalog chart ProxCenter installed the release from (`source` null when it did not install it, or when the chart it recorded is not the one the newest revision runs), and the user-supplied values of the newest revision as YAML, what could be a secret masked as `[redacted:<8 hex>]` (quoted, so that it reads back as a string). An unknown release is 404. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "namespace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "object",
+                      "nullable": true,
+                      "description": "null when ProxCenter did not install the release, or when the chart it recorded is not the one the newest revision runs",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "artifacthub"
+                          ]
+                        },
+                        "repo": {
+                          "type": "string"
+                        },
+                        "chart": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "values": {
+                      "type": "string",
+                      "description": "User-supplied values of the newest revision, YAML, secrets masked; empty when none"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/source"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/proxmox": {
+      "get": {
+        "operationId": "k8s-helm-release-proxmox",
+        "summary": "Proxmox disks and addresses of a Helm release",
+        "description": "The release's PersistentVolumeClaims backed by the Proxmox CSI driver, with the Proxmox storage, disk and zone of each, and its LoadBalancer Services with their first address (`ip` null while none is given) and ports. An object is the release's when it carries `app.kubernetes.io/instance=<release>` or the release's manifest names it. Also whether the Proxmox CSI driver and MetalLB are there (`proxcenter`, `foreign`, `absent`) and the default StorageClass. 502 `unreachable` when the cluster cannot be read. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "namespace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "volumes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "claim": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "string"
+                          },
+                          "storage": {
+                            "type": "string",
+                            "description": "The Proxmox storage"
+                          },
+                          "volume": {
+                            "type": "string",
+                            "description": "The Proxmox disk"
+                          },
+                          "zone": {
+                            "type": "string",
+                            "description": "The Proxmox node the disk is on"
+                          }
+                        }
+                      }
+                    },
+                    "addresses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "service": {
+                            "type": "string"
+                          },
+                          "ip": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "ports": {
+                            "type": "string",
+                            "description": "e.g. 80/TCP, 443/TCP"
+                          }
+                        }
+                      }
+                    },
+                    "csi": {
+                      "type": "string",
+                      "enum": [
+                        "proxcenter",
+                        "foreign",
+                        "absent"
+                      ]
+                    },
+                    "metallb": {
+                      "type": "string",
+                      "enum": [
+                        "proxcenter",
+                        "foreign",
+                        "absent"
+                      ]
+                    },
+                    "defaultStorageClass": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/proxmox"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/k8s/clusters/{id}/helm/operations/{opId}": {
       "get": {
         "operationId": "k8s-helm-operation",
         "summary": "A Helm operation",
-        "description": "A rollback or an uninstall started on the cluster: `running`, `succeeded` or `failed` with Helm's error. Kept an hour after it ends. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "description": "A rollback, an uninstall, an install or an upgrade started on the cluster: `running`, `succeeded` or `failed` with Helm's error. Kept an hour after it ends. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
         "tags": [
           "Kubernetes"
         ],
@@ -57026,7 +58378,9 @@
                       "type": "string",
                       "enum": [
                         "rollback",
-                        "uninstall"
+                        "uninstall",
+                        "install",
+                        "upgrade"
                       ]
                     },
                     "clusterId": {
@@ -57043,6 +58397,14 @@
                     },
                     "keepHistory": {
                       "type": "boolean"
+                    },
+                    "chart": {
+                      "type": "string",
+                      "description": "The chart an install or an upgrade puts in place"
+                    },
+                    "version": {
+                      "type": "string",
+                      "description": "The chart version an install or an upgrade puts in place"
                     },
                     "status": {
                       "type": "string",
@@ -57105,6 +58467,699 @@
                 "example": {
                   "error": "Method not allowed for this API token route",
                   "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/helm/catalog/search": {
+      "get": {
+        "operationId": "k8s-helm-catalog-search",
+        "summary": "Search the Artifact Hub catalog",
+        "description": "Helm charts of Artifact Hub (results kept 5 minutes), 20 a page, each with its repository, stars, signature, vulnerability counts when published and whether it ships a values schema. `q` takes 2 to 200 characters (400 `invalid_request` otherwise). Errors are `{ error: code }`: `catalog_unreachable` (502), `catalog_rate_limited` (429). A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Text to search, 2 to 200 characters"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Page number, from 1 (default 1)"
+          },
+          {
+            "name": "official",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "true keeps charts of official repositories"
+          },
+          {
+            "name": "verified",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "true keeps charts of verified publishers"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "packages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "appVersion": {
+                            "type": "string"
+                          },
+                          "logoImageId": {
+                            "type": "string"
+                          },
+                          "stars": {
+                            "type": "integer"
+                          },
+                          "official": {
+                            "type": "boolean"
+                          },
+                          "signed": {
+                            "type": "boolean"
+                          },
+                          "deprecated": {
+                            "type": "boolean"
+                          },
+                          "hasSchema": {
+                            "type": "boolean",
+                            "description": "The chart ships a values JSON schema"
+                          },
+                          "repo": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "displayName": {
+                                "type": "string"
+                              },
+                              "organization": {
+                                "type": "string"
+                              },
+                              "official": {
+                                "type": "boolean"
+                              },
+                              "verifiedPublisher": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
+                          "security": {
+                            "type": "object",
+                            "description": "Vulnerabilities of the chart's images, when Artifact Hub has a report",
+                            "properties": {
+                              "critical": {
+                                "type": "integer"
+                              },
+                              "high": {
+                                "type": "integer"
+                              },
+                              "medium": {
+                                "type": "integer"
+                              },
+                              "low": {
+                                "type": "integer"
+                              },
+                              "unknown": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "Charts matching, all pages together"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/helm/catalog/search"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/helm/catalog/package": {
+      "get": {
+        "operationId": "k8s-helm-catalog-package",
+        "summary": "One chart of the Artifact Hub catalog",
+        "description": "The readme, versions, container images and kube version constraint of a chart, at `version` or at the latest. `repo` and `chart` are names of the catalog (letters, digits, `.`, `_`, `-`, 100 at most). Errors are `{ error: code }`: `not_found` (404), `catalog_unreachable` (502), `catalog_rate_limited` (429). A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "repo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The Artifact Hub repository name"
+          },
+          {
+            "name": "chart",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The chart name"
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A chart version (default: the latest)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "appVersion": {
+                      "type": "string"
+                    },
+                    "logoImageId": {
+                      "type": "string"
+                    },
+                    "stars": {
+                      "type": "integer"
+                    },
+                    "official": {
+                      "type": "boolean"
+                    },
+                    "signed": {
+                      "type": "boolean"
+                    },
+                    "deprecated": {
+                      "type": "boolean"
+                    },
+                    "hasSchema": {
+                      "type": "boolean",
+                      "description": "The chart ships a values JSON schema"
+                    },
+                    "repo": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "organization": {
+                          "type": "string"
+                        },
+                        "official": {
+                          "type": "boolean"
+                        },
+                        "verifiedPublisher": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "security": {
+                      "type": "object",
+                      "description": "Vulnerabilities of the chart's images, when Artifact Hub has a report",
+                      "properties": {
+                        "critical": {
+                          "type": "integer"
+                        },
+                        "high": {
+                          "type": "integer"
+                        },
+                        "medium": {
+                          "type": "integer"
+                        },
+                        "low": {
+                          "type": "integer"
+                        },
+                        "unknown": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "readme": {
+                      "type": "string"
+                    },
+                    "kubeVersion": {
+                      "type": "string",
+                      "description": "The kube version constraint of the chart"
+                    },
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "string"
+                          },
+                          "appVersion": {
+                            "type": "string"
+                          },
+                          "ts": {
+                            "type": "integer",
+                            "description": "Unix time of the release"
+                          },
+                          "prerelease": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "images": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/helm/catalog/package"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/helm/chart/inspect": {
+      "post": {
+        "operationId": "k8s-helm-chart-inspect",
+        "summary": "Read a chart's metadata and default values",
+        "description": "Downloads the chart from its repository (20 MB at most, 50 s at most) and reads it; nothing is installed (a POST, so a token needs k8s:write although the session right is k8s.view). Gives its name, version, kube version constraint, dependencies, default `values.yaml` (empty when the chart has none), JSON schema and the SHA-256 digest of the archive. Errors are `{ error: code }`: `chart_too_large` (413), `not_installable`, `source_not_supported`, `invalid_request` (400), `not_found` (404), `catalog_unreachable` (502), `catalog_rate_limited` (429). A cluster of another tenant is 404.\n\nRequired scope: `k8s:write`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:write"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "source"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "repo",
+                      "chart"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "artifacthub"
+                        ]
+                      },
+                      "repo": {
+                        "type": "string"
+                      },
+                      "chart": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "A chart version (default: the latest)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "appVersion": {
+                      "type": "string"
+                    },
+                    "kubeVersion": {
+                      "type": "string"
+                    },
+                    "dependencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "repository": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "values": {
+                      "type": "string",
+                      "description": "The default values.yaml, empty when the chart has none"
+                    },
+                    "schema": {
+                      "type": "string",
+                      "description": "The values JSON schema, empty when the chart has none"
+                    },
+                    "digest": {
+                      "type": "string",
+                      "description": "SHA-256 of the archive"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/helm/chart/inspect"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "DELETE"
                 }
               }
             }

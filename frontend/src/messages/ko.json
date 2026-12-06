@@ -18539,6 +18539,129 @@
         "done": "릴리스가 제거되었습니다.",
         "failed": "제거 실패",
         "confirm": "제거"
+      },
+      "catalog": {
+        "title": "차트 설치",
+        "open": "차트 설치",
+        "browse": "카탈로그 둘러보기",
+        "search": "카탈로그 검색",
+        "filterOfficial": "공식",
+        "filterVerified": "검증된 게시자",
+        "hint": "Artifact Hub를 검색하려면 두 글자 이상 입력하세요.",
+        "empty": "이 검색과 일치하는 차트가 없습니다.",
+        "official": "공식",
+        "verified": "검증된 게시자",
+        "signed": "서명됨",
+        "deprecated": "지원 중단",
+        "stars": "Artifact Hub 별",
+        "back": "목록으로 돌아가기",
+        "selected": "선택됨: {name}",
+        "gitops": "이 클러스터는 {tools}에서 관리됩니다. 수동 설치는 다음 동기화 때 되돌려질 수 있습니다.",
+        "error": {
+          "unreachable": "ProxCenter에서 Artifact Hub에 연결할 수 없습니다.",
+          "rateLimited": "Artifact Hub가 현재 검색을 제한하고 있습니다. 1분 후에 다시 시도하세요.",
+          "generic": "카탈로그 검색에 실패했습니다."
+        }
+      },
+      "chart": {
+        "version": "버전",
+        "prerelease": "{version} (사전 릴리스)",
+        "kubeVersion": "Kubernetes",
+        "release": "릴리스 이름",
+        "releaseInvalid": "소문자, 숫자, 하이픈, 점만 사용하며 최대 53자입니다.",
+        "namespaceHint": "기존 또는 새 네임스페이스",
+        "namespaceInvalid": "소문자, 숫자, 하이픈만 사용하며 최대 63자입니다.",
+        "upgradeOf": "{release} 업그레이드",
+        "tab": {
+          "readme": "소개",
+          "values": "값",
+          "images": "이미지"
+        },
+        "readmeEmpty": "이 차트에는 소개가 없습니다.",
+        "imagesEmpty": "이 차트는 이미지를 선언하지 않습니다.",
+        "reading": "차트를 읽는 중…",
+        "proxmoxStorage": "스토리지",
+        "proxmoxAddresses": "주소",
+        "storageOk": "기본 스토리지 {class} (Proxmox CSI)",
+        "storageNone": "기본 StorageClass 없음: 볼륨이 대기 상태로 남습니다",
+        "lbOk": "MetalLB 주소 사용 가능",
+        "lbNone": "MetalLB 없음: LoadBalancer 서비스에 주소가 할당되지 않습니다",
+        "openInfra": "인프라 구성 요소 열기",
+        "values": {
+          "title": "값 (YAML)",
+          "reset": "초기화",
+          "diff": "차이점",
+          "invalid": "{line}행의 YAML이 올바르지 않습니다: {reason}",
+          "notMapping": "값은 매핑(키: 값)이어야 합니다.",
+          "noDefaults": "이 차트는 기본값을 제공하지 않습니다.",
+          "defaults": "기본값",
+          "yours": "입력한 값",
+          "releaseValues": "릴리스 값"
+        },
+        "changes": {
+          "title": "이 버전의 변경 사항",
+          "unavailable": "비교할 수 없음"
+        },
+        "resetConfirm": {
+          "title": "버전을 변경하시겠습니까?",
+          "body": "편집기가 버전 {version}의 기본값으로 다시 시작됩니다. 변경 내용은 사라집니다.",
+          "confirm": "버전 변경",
+          "bodyUpgrade": "편집기가 버전 {version}에 옮긴 릴리스 값으로 다시 시작됩니다. 변경 내용은 사라집니다."
+        },
+        "flux": "Flux({owner})가 이 변경을 되돌릴 수 있음을 이해합니다",
+        "install": "설치",
+        "upgrade": "업그레이드",
+        "op": {
+          "queued": "대기 중",
+          "running": "진행 중",
+          "succeeded": "성공",
+          "failed": "실패",
+          "lost": "작업 상태를 더 이상 알 수 없습니다. 목록에서 릴리스를 확인하세요.",
+          "podSecurity": "이 네임스페이스는 이 차트를 거부하는 Pod 보안 정책을 적용합니다."
+        },
+        "error": {
+          "release_exists": "이 네임스페이스에 같은 이름의 릴리스가 이미 있습니다.",
+          "release_busy": "이 릴리스에서 이미 작업이 진행 중입니다.",
+          "helm_busy": "진행 중인 Helm 작업이 너무 많습니다. 잠시 후 다시 시도하세요.",
+          "managed_by_infra": "이 네임스페이스에는 ProxCenter가 관리하는 인프라 구성 요소가 있습니다. 여기에는 차트를 설치하지 않습니다.",
+          "digest_mismatch": "읽은 이후 차트가 변경되었습니다. 차트 정보를 다시 여세요.",
+          "mask_misplaced": "{path}의 마스킹된 값이 이동되었습니다. 다시 입력하세요.",
+          "source_not_supported": "이 차트 소스는 지원되지 않습니다.",
+          "chart_too_large": "이 차트가 너무 큽니다: 아카이브가 20MB를 넘거나 values.yaml이 1MB를 넘습니다.",
+          "chart_mismatch": "이 차트는 이 릴리스의 차트가 아닙니다. 업데이트는 같은 차트를 유지합니다.",
+          "not_installable": "이 차트는 설치할 수 없습니다. 라이브러리이거나 아카이브가 올바른 차트가 아닙니다.",
+          "invalid_values": "값이 올바른 YAML이 아니거나 1MB를 넘습니다.",
+          "catalog_unreachable": "ProxCenter에서 Artifact Hub에 연결할 수 없습니다.",
+          "catalog_rate_limited": "Artifact Hub가 현재 요청을 제한하고 있습니다. 1분 후 다시 시도하세요.",
+          "generic": "요청이 실패했습니다."
+        },
+        "storageForeign": "기본 스토리지 {class} (Proxmox 아님)",
+        "lbServiceLb": "ServiceLB(k3s)가 주소 제공",
+        "lbOther": "{lb}가 주소 제공"
+      },
+      "release": {
+        "update": "업데이트",
+        "brick": "인프라 브릭에서 관리됨",
+        "openInfra": "인프라 브릭 열기"
+      },
+      "proxmox": {
+        "title": "Proxmox",
+        "volumes": "볼륨",
+        "addresses": "주소",
+        "claim": "클레임",
+        "size": "크기",
+        "storage": "Proxmox 스토리지",
+        "disk": "디스크",
+        "service": "서비스",
+        "address": "주소",
+        "ports": "포트",
+        "pending": "주소 대기 중"
+      },
+      "upgrade": {
+        "title": "{name} 업데이트",
+        "unknown": "이 릴리스는 ProxCenter에서 설치되지 않았습니다. 릴리스의 출처 차트를 선택하세요.",
+        "none": "Artifact Hub에 이 이름의 차트가 없습니다",
+        "exact": "이름이 같은 차트"
       }
     },
     "gitops": {

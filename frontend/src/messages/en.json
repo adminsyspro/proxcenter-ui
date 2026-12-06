@@ -18552,6 +18552,129 @@
         "done": "Release uninstalled.",
         "failed": "Uninstall failed",
         "confirm": "Uninstall"
+      },
+      "catalog": {
+        "title": "Install a chart",
+        "open": "Install a chart",
+        "browse": "Browse the catalog",
+        "search": "Search the catalog",
+        "filterOfficial": "Official charts",
+        "filterVerified": "Verified publishers",
+        "hint": "Type at least two characters to search Artifact Hub.",
+        "empty": "No chart matches this search.",
+        "official": "Official",
+        "verified": "Verified publisher",
+        "signed": "Signed",
+        "deprecated": "Deprecated",
+        "stars": "Stars on Artifact Hub",
+        "back": "Back to the list",
+        "selected": "Selected: {name}",
+        "gitops": "This cluster is managed by {tools}: a manual installation may be reverted at the next sync.",
+        "error": {
+          "unreachable": "Artifact Hub cannot be reached from ProxCenter.",
+          "rateLimited": "Artifact Hub is limiting searches for now. Try again in a minute.",
+          "generic": "The catalog search failed."
+        }
+      },
+      "chart": {
+        "version": "Version",
+        "prerelease": "{version} (prerelease)",
+        "kubeVersion": "Kubernetes",
+        "release": "Release name",
+        "releaseInvalid": "Lowercase letters, digits, dashes and dots, 53 characters at most.",
+        "namespaceHint": "Existing or new",
+        "namespaceInvalid": "Lowercase letters, digits and dashes, 63 characters at most.",
+        "upgradeOf": "Upgrade of {release}",
+        "tab": {
+          "readme": "Overview",
+          "values": "Values",
+          "images": "Images"
+        },
+        "readmeEmpty": "This chart has no overview.",
+        "imagesEmpty": "This chart declares no image.",
+        "reading": "Reading the chart…",
+        "proxmoxStorage": "Storage",
+        "proxmoxAddresses": "Addresses",
+        "storageOk": "Default storage {class} (Proxmox CSI)",
+        "storageNone": "No default StorageClass: the volumes will stay pending",
+        "lbOk": "MetalLB addresses available",
+        "lbNone": "MetalLB missing: a LoadBalancer service will get no address",
+        "openInfra": "Open the infrastructure bricks",
+        "values": {
+          "title": "Values (YAML)",
+          "reset": "Reset",
+          "diff": "Differences",
+          "invalid": "Invalid YAML at line {line}: {reason}",
+          "notMapping": "The values must be a mapping (key: value).",
+          "noDefaults": "This chart offers no default values.",
+          "defaults": "Default values",
+          "yours": "Your values",
+          "releaseValues": "Release values"
+        },
+        "changes": {
+          "title": "What this version changes",
+          "unavailable": "Comparison unavailable"
+        },
+        "resetConfirm": {
+          "title": "Change the version?",
+          "body": "The editor will start over from the default values of version {version}: your changes will be lost.",
+          "confirm": "Change version",
+          "bodyUpgrade": "The editor will start over from the release's values carried onto version {version}: your changes will be lost."
+        },
+        "flux": "I understand that Flux ({owner}) may undo this change",
+        "install": "Install",
+        "upgrade": "Upgrade",
+        "op": {
+          "queued": "Waiting",
+          "running": "Running",
+          "succeeded": "Succeeded",
+          "failed": "Failed",
+          "lost": "The state of the operation is no longer known. Look for the release in the list.",
+          "podSecurity": "The namespace enforces a Pod Security policy that refuses this chart."
+        },
+        "error": {
+          "release_exists": "A release of this name already exists in this namespace.",
+          "release_busy": "An operation is already running on this release.",
+          "helm_busy": "Too many Helm operations are running. Try again in a moment.",
+          "managed_by_infra": "This namespace holds the infrastructure bricks managed by ProxCenter: no chart is installed there.",
+          "digest_mismatch": "The chart changed since it was read, open its sheet again.",
+          "mask_misplaced": "The masked value of {path} was moved: enter it again.",
+          "source_not_supported": "This chart source is not supported.",
+          "chart_too_large": "This chart is too large: archive over 20 MB, or values.yaml over 1 MB.",
+          "chart_mismatch": "This chart is not the one of the release. An upgrade keeps the same chart.",
+          "not_installable": "This chart cannot be installed: it is a library, or its archive is not a valid chart.",
+          "invalid_values": "The values are not valid YAML, or are over 1 MB.",
+          "catalog_unreachable": "Artifact Hub cannot be reached from ProxCenter.",
+          "catalog_rate_limited": "Artifact Hub is limiting requests for now. Try again in a minute.",
+          "generic": "The request failed."
+        },
+        "storageForeign": "Default storage {class} (not Proxmox)",
+        "lbServiceLb": "Addresses given by ServiceLB (k3s)",
+        "lbOther": "Addresses given by {lb}"
+      },
+      "release": {
+        "update": "Update",
+        "brick": "Managed by the infrastructure bricks",
+        "openInfra": "Open the infrastructure bricks"
+      },
+      "proxmox": {
+        "title": "Proxmox",
+        "volumes": "Volumes",
+        "addresses": "Addresses",
+        "claim": "Claim",
+        "size": "Size",
+        "storage": "Proxmox storage",
+        "disk": "Disk",
+        "service": "Service",
+        "address": "Address",
+        "ports": "Ports",
+        "pending": "Address pending"
+      },
+      "upgrade": {
+        "title": "Update {name}",
+        "unknown": "This release was not installed from ProxCenter. Choose the chart it comes from.",
+        "none": "No chart of this name in Artifact Hub",
+        "exact": "Matching charts"
       }
     },
     "gitops": {

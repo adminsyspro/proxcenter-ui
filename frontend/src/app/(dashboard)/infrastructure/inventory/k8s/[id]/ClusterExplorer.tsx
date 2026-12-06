@@ -593,7 +593,13 @@ export function ClusterExplorer({
           )}
 
           {view === 'helm' && (
-            <HelmView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} canManage={canManage} />
+            <HelmView
+              clusterId={clusterId}
+              namespace={namespace}
+              refreshTick={overviewTick}
+              canManage={canManage}
+              onOpenInfra={() => { setView('overview'); setSelected(null) }}
+            />
           )}
 
           {view === 'gitops' && (

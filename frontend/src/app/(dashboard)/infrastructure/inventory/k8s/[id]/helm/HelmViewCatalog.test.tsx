@@ -1,0 +1,62 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup } from '@testing-library/react'
+import { fireEvent, renderWithProviders, screen } from '@/__tests__/setup/renderWithProviders'
+
+vi.mock('./CatalogDialog', () => ({
+  CatalogDialog: (p: any) => p.open ? (
+    <div role="dialog">
+      <button onClick={() => p.onInstalled({ namespace: 'cache', release: 'redis' })}>finish</button>
+      <button onClick={p.onClose}>close</button>
+      {p.renderSheet({ name: 'redis', repo: { name: 'bitnami' } }, () => {}, { canManage: true, gitops: false, done: () => {} })}
+    </div>
+  ) : null,
+}))
+vi.mock('./ChartSheet', () => ({
+  ChartSheet: (p: any) => (
+    <div>
+      <span>{`sheet ${p.source.type}/${p.source.repo}/${p.source.chart}`}</span>
+      {p.onOpenInfra && <button onClick={p.onOpenInfra}>sheet-infra</button>}
+    </div>
+  ),
+}))
+vi.mock('./HelmReleaseDrawer', () => ({
+  HelmReleaseDrawer: (p: any) => <span>{`drawer ${p.openKey ?? p.release ?? 'none'}`}</span>,
+}))
+
+import { HelmView } from './HelmView'
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+function stubReleases() {
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ releases: [], truncated: false }) })))
+}
+
+describe('HelmView catalog wiring', () => {
+  it('opens the catalog, renders the chart sheet for the package and closes the dialog once installed', async () => {
+    stubReleases()
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Install a chart' }))
+    expect(screen.getByText('sheet artifacthub/bitnami/redis')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'finish' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('sends the sheet to the infrastructure bricks and closes the catalog', async () => {
+    stubReleases()
+    const onOpenInfra = vi.fn()
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage onOpenInfra={onOpenInfra} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Install a chart' }))
+    fireEvent.click(screen.getByRole('button', { name: 'sheet-infra' }))
+    expect(onOpenInfra).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('closes the catalog on its own close', async () => {
+    stubReleases()
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage={false} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Browse the catalog' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})

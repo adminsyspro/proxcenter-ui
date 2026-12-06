@@ -62,4 +62,5 @@ export const ROUTES_WITHOUT_PERMISSION_CHECK: Readonly<Record<string, string>> =
   'v1/license/partner-logo': `${EVERY_USER} the partner logo of the License tab`,
   'v1/orchestrator/health': `${EVERY_USER} the orchestrator state shown by the interface`,
   'v1/version/check': `${EVERY_USER} compares the running version with the latest release`,
+  'v1/k8s/clusters/[id]/helm/releases/[namespace]/[name]/upgrade': 'Delegated: handleReleaseWrite (lib/k8s/helm/releaseWrite.ts) calls requireHelmCluster(id, K8S_MANAGE) before reading the body and audits a denial; checking in the route too would skip that audit row',
 }

@@ -5,6 +5,7 @@ import { PERMISSIONS } from '@/lib/rbac'
 import { requireHelmCluster, releaseTarget, readFailure } from '@/lib/k8s/helm/routeAccess'
 import { getHelmRevisionNumbers } from '@/lib/k8s/server/helm'
 import { startHelmUninstall } from '@/lib/k8s/helm/actions'
+import { deleteReleaseSource } from '@/lib/k8s/helm/sourceRepo'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
@@ -38,6 +39,12 @@ async function handlePost(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: r.code, message: r.error }, { status: r.status })
   }
   await audit({ ...auditBase, status: 'success', details: { ...details, operationId: r.value.id } })
+  // The chart source goes with the release; a kept history can be rolled back to, so its source stays.
+  if (!keepHistory) {
+    await deleteReleaseSource(access.tenantId, id, namespace, name).catch(() => {
+      console.error('[helm] the chart source of an uninstalled release could not be deleted')
+    })
+  }
   return NextResponse.json(r.value, { status: 202 })
 }
 

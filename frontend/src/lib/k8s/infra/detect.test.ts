@@ -27,7 +27,7 @@ beforeEach(() => {
 describe('detectInfra', () => {
   it('sees an empty cluster: nothing present, the nodes and their addresses', async () => {
     const d = await detectInfra(input, [])
-    expect(d).toMatchObject({ csi: 'absent', metallb: 'absent', otherLb: null, serviceLb: false, defaultClass: null, csiVolumes: [], lbServices: 0 })
+    expect(d).toMatchObject({ csi: 'absent', metallb: 'absent', otherLb: null, serviceLb: false, defaultClass: null, defaultProvisioner: null, csiVolumes: [], lbServices: 0 })
     expect(d.nodes).toEqual([{ name: 'cp', internalIP: '10.42.0.85' }, { name: 'w1', internalIP: '10.42.0.86' }])
   })
 
@@ -44,9 +44,12 @@ describe('detectInfra', () => {
   it('finds another load balancer, k3s\'s own, and the default class', async () => {
     api.ApiextensionsV1Api.listCustomResourceDefinition.mockResolvedValue({ items: [{ metadata: { name: 'ciliumloadbalancerippools.cilium.io' }, spec: { versions: [{ name: 'v2alpha1', served: true, storage: false }, { name: 'v2', served: true, storage: true }] } }] })
     api.CustomObjectsApi.listClusterCustomObject.mockResolvedValue({ items: [{ metadata: { name: 'pool' } }] })
-    api.StorageV1Api.listStorageClass.mockResolvedValue({ items: [{ metadata: { name: 'local-path', annotations: { 'storageclass.kubernetes.io/is-default-class': 'true' } } }] })
+    api.StorageV1Api.listStorageClass.mockResolvedValue({ items: [
+      { metadata: { name: 'proxmox-zfs' }, provisioner: 'csi.proxmox.sinextra.dev' },
+      { metadata: { name: 'local-path', annotations: { 'storageclass.kubernetes.io/is-default-class': 'true' } }, provisioner: 'rancher.io/local-path' },
+    ] })
     api.CoreV1Api.listNode.mockResolvedValue({ items: [node('cp', '10.42.0.85', { version: 'v1.37.2+k3s1', annotations: { 'k3s.io/node-args': '["server","--cluster-init"]' } })] })
-    expect(await detectInfra(input, [])).toMatchObject({ otherLb: 'cilium', serviceLb: true, defaultClass: 'local-path' })
+    expect(await detectInfra(input, [])).toMatchObject({ otherLb: 'cilium', serviceLb: true, defaultClass: 'local-path', defaultProvisioner: 'rancher.io/local-path' })
     api.CoreV1Api.listNode.mockResolvedValue({ items: [node('cp', '10.42.0.85', { version: 'v1.37.2+k3s1', annotations: { 'k3s.io/node-args': '["server","--disable","servicelb"]' } })] })
     api.ApiextensionsV1Api.listCustomResourceDefinition.mockResolvedValue({ items: [] })
     api.AppsV1Api.listNamespacedDaemonSet.mockResolvedValue({ items: [{ metadata: { name: 'kube-vip-ds' }, spec: { template: { spec: { containers: [{ env: [{ name: 'svc_enable', value: 'true' }] }] } } } }] })

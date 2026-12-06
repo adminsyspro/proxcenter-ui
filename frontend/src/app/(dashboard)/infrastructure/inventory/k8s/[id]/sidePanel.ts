@@ -25,3 +25,17 @@ export const SIDE_PANEL_ACTIONS = {
   display: 'flex', gap: 1, flexWrap: 'wrap',
   '& > .MuiButton-root': { flex: '1 1 0', minWidth: 'max-content' },
 } as const
+
+/**
+ * A tall dialog stays above the task bar: its container ends where the bar
+ * begins, so the paper (centred, capped to the container) never slides under it.
+ */
+export const ABOVE_TASKBAR_DIALOG = {
+  '& .MuiDialog-container': { height: 'calc(100% - var(--taskbar-height, 0px))' },
+} as const
+
+/**
+ * DialogContent that hosts a chart sheet: the sheet scrolls its own body and
+ * keeps its buttons in view, so the content itself does not scroll.
+ */
+export const SHEET_HOST_SX = { display: 'flex', flexDirection: 'column', overflow: 'hidden' } as const

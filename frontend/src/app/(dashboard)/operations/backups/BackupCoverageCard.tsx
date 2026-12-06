@@ -272,6 +272,8 @@ interface AddToJobDialogProps {
 function AddToJobDialog({ guest, onClose, onAdded, onCreateJob }: AddToJobDialogProps) {
   const t = useTranslations()
   const isVdcTenant = useIsVdcTenant()
+  // A vDC tenant reads why a job cannot take the guest without the name of a host.
+  const refusalKey = (reason: string) => (isVdcTenant && reason === 'other_node' ? 'other_node_vdc' : reason)
   const { showToast } = useToast()
   const [jobs, setJobs] = useState<Array<{ job: CoverageJob; plan: AddGuestPlan }> | null>(null)
   const [failed, setFailed] = useState(false)
@@ -369,7 +371,7 @@ function AddToJobDialog({ guest, onClose, onAdded, onCreateJob }: AddToJobDialog
                       <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
                         {/* `in`, not `plan.ok`: the build checks without strict null checks, where a boolean tag does not narrow. */}
                         {'reason' in plan
-                          ? t(`backups.coverage.addRefused.${isVdcTenant && plan.reason === 'other_node' ? 'other_node_vdc' : plan.reason}`, { node: job.node || '', pool: job.pool || '' })
+                          ? t(`backups.coverage.addRefused.${refusalKey(plan.reason)}`, { node: job.node || '', pool: job.pool || '' })
                           : t(job.selectionMode === 'all' ? 'backups.coverage.addWillUnexclude' : 'backups.coverage.addWillAppend')}
                       </Typography>
                       {plan.ok && plan.disabled && (

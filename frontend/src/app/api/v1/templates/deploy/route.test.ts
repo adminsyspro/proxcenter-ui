@@ -1627,6 +1627,8 @@ describe('POST templates/deploy: custom cloud-init file (roadmap#289)', () => {
     const error = (await readJson<{ error: string }>(missing))?.error ?? ''
     expect(error).toMatch(/Contact your provider/)
     expect(error).not.toContain('snip')
+    // Nor the host: a vDC tenant never reads a host name.
+    expect(error).not.toContain(baseBody.node)
   })
 
   it('a provider caller gets no exemption from a provider blueprint: anyone with vm.create can write one', async () => {

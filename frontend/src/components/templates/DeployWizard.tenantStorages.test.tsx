@@ -142,6 +142,25 @@ describe('DeployWizard tenant target storage', () => {
     expect(posted.connectionId).toBe('conn-a')
   })
 
+  it('the review names the vDC and the storage policy, never the host or the storage id', async () => {
+    placedNode = 'hv-secret-7'
+    seed()
+    renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
+    await target()
+    await chooseStorage(/^Archive/)
+    await userEvent.type(screen.getByLabelText('VM Name'), 'tenant-review-test')
+    for (let step = 0; step < 3; step++) {
+      const next = screen.getByRole('button', { name: 'Next' })
+      await waitFor(() => expect(next).toBeEnabled())
+      await userEvent.click(next)
+    }
+    await screen.findByRole('button', { name: 'Deploy Now' })
+
+    expect(screen.getByText(/DC A.*Archive/)).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('hv-secret-7')
+    expect(screen.queryByText(/→ archive/)).toBeNull()
+  })
+
   it('asks the server for another host when the deploy is refused for its host', async () => {
     deployRefusesPlacement = true
     seed()

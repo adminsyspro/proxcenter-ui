@@ -1614,6 +1614,16 @@ describe('POST templates/deploy: custom cloud-init file (roadmap#289)', () => {
     expect(res.status).toBe(200)
   })
 
+  it('a vDC tenant whose own file is missing on the host is refused without the host name', async () => {
+    tenantScope(['local-lvm', 'snip'])
+    stubSnippets([])
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(res.status).toBe(400)
+    const error = (await readJson<{ error: string }>(res))?.error ?? ''
+    expect(error).toContain(file)
+    expect(error).not.toContain(baseBody.node)
+  })
+
   it("a vDC tenant gets the file of a provider blueprint, never the provider's storage name when it is missing", async () => {
     tenantScope(['local-lvm'])
     findBlueprintForTenantMock.mockResolvedValue({ id: 'bp-1', tenantId: 'default', cloudInit: { customFile: file } })

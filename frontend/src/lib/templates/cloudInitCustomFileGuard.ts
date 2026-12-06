@@ -47,6 +47,10 @@ export async function customFileRefusal(check: CustomFileCheck): Promise<NextRes
     if (tenantStorages && !tenantStorages.has(storage)) {
       return NextResponse.json({ error: 'The cloud-init file of this blueprint is not available on the host chosen for this deployment. Contact your provider.' }, { status: 400 })
     }
+    // Its own file, on its own storage: still no host name for a vDC tenant.
+    if (tenantStorages) {
+      return NextResponse.json({ error: `The cloud-init file "${file}" is not available on the host chosen for this deployment.` }, { status: 400 })
+    }
     return NextResponse.json(
       { error: `The cloud-init file "${file}" is not on node ${node}. Place it in the snippets folder of storage "${storage}" on that node, or use a shared storage.` },
       { status: 400 },

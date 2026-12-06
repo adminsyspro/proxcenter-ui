@@ -2179,6 +2179,10 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
     const selectedConn = connections.find(c => c.id === connectionId)
     // Tenant: show the vDC name, not the raw connection name it maps to.
     const selectedVdc = hideInfra ? tenantVdcs.find((v: any) => v.id === deployVdcId) : undefined
+    const reviewStorage = visibleStorages.find(s => s.storage === storage)
+    const reviewStorageLabel = reviewStorage
+      ? tenantStorageLabel(reviewStorage, t, vdcTiers.find(tier => tier.storageId === storage)?.name, unnamedTenantStorages)
+      : t('vdc.standardStorage')
 
     return (
       <Stack spacing={2}>
@@ -2204,7 +2208,10 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             </Typography>
           )}
           <Typography variant="body2">
-            {selectedVdc ? selectedVdc.name : selectedConn?.name} &rarr; {node} &rarr; {storage}
+            {/* A vDC tenant reads its vDC and the storage policy, never the host or the storage id. */}
+            {isVdcTenant
+              ? <>{selectedVdc ? selectedVdc.name : selectedConn?.name} &rarr; {reviewStorageLabel}</>
+              : <>{selectedVdc ? selectedVdc.name : selectedConn?.name} &rarr; {node} &rarr; {storage}</>}
             {isIsoMode && isoStorage && <> &middot; ISO: {isoStorage}</>}
           </Typography>
           <Typography variant="body2">

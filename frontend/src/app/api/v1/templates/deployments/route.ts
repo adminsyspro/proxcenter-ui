@@ -4,6 +4,7 @@ import { NextResponse } from "next/server"
 import { getSessionPrisma } from "@/lib/tenant"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { withoutStoredSecrets } from "@/lib/templates/blueprintSecrets"
+import { tenantHostNames, withoutHostNamesInError } from "@/lib/vdc/hostNames"
 
 export const runtime = "nodejs"
 
@@ -35,8 +36,11 @@ export async function GET(req: Request) {
       take: limit,
     })
 
-    // Rows saved before roadmap#265 may still hold a cloud-init password.
-    return NextResponse.json({ data: deployments.map(withoutStoredSecrets) })
+    // Rows saved before roadmap#265 may still hold a cloud-init password. A
+    // vDC tenant reads the recorded error without the names of its hosts.
+    const hostNames = await tenantHostNames()
+
+    return NextResponse.json({ data: deployments.map(d => withoutHostNamesInError(withoutStoredSecrets(d), hostNames)) })
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }

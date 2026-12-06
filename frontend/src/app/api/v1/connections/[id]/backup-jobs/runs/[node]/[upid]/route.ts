@@ -6,6 +6,7 @@ import { getConnectionById } from '@/lib/connections/getConnection'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { getCurrentTenantId } from '@/lib/tenant'
 import { getAllowedJobPools } from '@/lib/vdc/backupJobs'
+import { redactHostNamesDeep, tenantHostNames } from '@/lib/vdc/hostNames'
 import { residualEscapeRefusal } from '@/lib/api/pathParam'
 
 export const runtime = 'nodejs'
@@ -57,7 +58,9 @@ export async function GET(req: Request, ctx: RouteContext) {
         return NextResponse.json({ error: 'Task not found' }, { status: 404 })
       }
 
-      return NextResponse.json({ data: detail })
+      // A vDC tenant reads no host name in the log; the task keeps the node
+      // and UPID the drawer sends back.
+      return NextResponse.json({ data: redactHostNamesDeep(detail, await tenantHostNames(), ['node', 'upid']) })
     }
 
     return NextResponse.json({ data: await loadRunTaskDetail(conn, node, decodedUpid) })

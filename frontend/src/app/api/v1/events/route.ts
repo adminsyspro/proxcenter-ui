@@ -11,6 +11,7 @@ import { getVdcVmidsByConnection } from "@/lib/alerts/vdcVmids"
 import { scopeConnectionTasks } from "@/lib/tasks/scopeTasks"
 import { formatTaskDuration } from "@/lib/tasks/archive"
 import { findTaskInitiators } from "@/lib/audit/taskInitiators"
+import { hostNamesOfScope, redactHostNamesIn } from '@/lib/vdc/hostNames'
 import { getPrincipal } from "@/lib/auth/principal"
 
 export const runtime = 'nodejs'
@@ -321,8 +322,11 @@ export async function GET(req: Request) {
       }
     }
 
+    // A vDC tenant reads no host name in what Proxmox wrote about a task.
+    const hostNames = hostNamesOfScope(infra)
+
     return NextResponse.json({
-      data: limitedEvents,
+      data: limitedEvents.map(event => redactHostNamesIn(event, ['status', 'message'], hostNames)),
       meta: {
         total: dedupedEvents.length,
         returned: limitedEvents.length,

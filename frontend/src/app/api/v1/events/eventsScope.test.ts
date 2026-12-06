@@ -257,3 +257,43 @@ describe("events English error logs and messages", () => {
     expect((await res.json()).error).toBe("Server error")
   })
 })
+
+describe("a vDC tenant reads no host name in the text of a task", () => {
+  beforeEach(() => {
+    globalFindMany.mockResolvedValue([{ id: "p1", name: "PVE 1", type: "pve" }])
+    getConnByIdMock.mockResolvedValue({ baseUrl: "https://pve", apiToken: "t" })
+    pveFetchMock.mockImplementation(async (_connection: any, path: string) => {
+      if (path === "/cluster/tasks") {
+        return [{ upid: "UPID:n1:0001:0002:0003:qmstart:100:root@pam:", node: "n1", type: "qmstart", id: "100", user: "root@pam", starttime: 1000, endtime: 1004, status: "start failed on n1", pid: 1, pstart: 1 }]
+      }
+      return []
+    })
+  })
+
+  it("in its status or its message; the task id and node it sends back stay whole", async () => {
+    getInfraMock.mockResolvedValue({
+      kind: "iaas",
+      vdcScope: { connectionIds: new Set(["p1"]), pbsConnectionIds: new Set(), nodesByConnection: new Map([["p1", new Set(["n1", "n2"])]]), poolsByConnection: new Map() },
+    })
+
+    const { GET } = await import("./route")
+    const body = await (await callRoute(GET, { method: "GET", searchParams: { source: "tasks" } })).json()
+
+    expect(body.data).toHaveLength(1)
+    expect(body.data[0]).toMatchObject({
+      id: "UPID:n1:0001:0002:0003:qmstart:100:root@pam:",
+      node: "n1",
+      status: "start failed on (host)",
+      message: "qmstart (100) - start failed on (host)",
+    })
+  })
+
+  it("the provider reads it as Proxmox wrote it", async () => {
+    getInfraMock.mockResolvedValue({ kind: "provider" })
+
+    const { GET } = await import("./route")
+    const body = await (await callRoute(GET, { method: "GET", searchParams: { source: "tasks" } })).json()
+
+    expect(body.data[0].status).toBe("start failed on n1")
+  })
+})

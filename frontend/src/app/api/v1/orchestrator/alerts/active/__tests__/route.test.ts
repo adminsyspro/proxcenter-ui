@@ -25,8 +25,9 @@ vi.mock('@/lib/tenant', () => ({
   }),
 }))
 
+const { infraMock } = vi.hoisted(() => ({ infraMock: vi.fn() }))
 vi.mock('@/lib/tenant/infraScope', () => ({
-  getTenantInfrastructureScope: vi.fn().mockResolvedValue({ kind: 'provider' }),
+  getTenantInfrastructureScope: (...a: unknown[]) => infraMock(...a),
   maskingScope: () => null,
 }))
 
@@ -52,6 +53,7 @@ function makeReq() {
 }
 
 beforeEach(() => {
+  infraMock.mockReset().mockResolvedValue({ kind: 'provider' })
   getActiveAlertsMock.mockReset()
   findManyMock.mockReset()
   isAlertVisibleToTenantMock.mockReset()
@@ -175,5 +177,24 @@ describe('RBAC infra scope forwarding (issue #525)', () => {
     expect(activeRes.status).toBe(200)
     expect(forwardedRbacScope(isAlertVisibleToTenantMock)).toBe(FAKE_RBAC_SCOPE)
     expect(rbacScopeMock).toHaveBeenCalledWith('alerts.view')
+  })
+})
+
+describe('GET /api/v1/orchestrator/alerts/active: a vDC tenant reads no host name in the message of an alert', () => {
+  const alert = { connection_id: 'conn-1', type: 'cpu', resource_type: 'vm', resource: '100', message: 'VM web-01 on pve1: CPU at 97%' }
+
+  it('the alert itself is unchanged', async () => {
+    infraMock.mockResolvedValue({ kind: 'iaas', vdcScope: { nodesByConnection: new Map([['conn-1', new Set(['pve1'])]]) } })
+    getActiveAlertsMock.mockResolvedValueOnce({ data: [alert] })
+    findManyMock.mockResolvedValueOnce([])
+
+    expect(await (await GET(makeReq())).json()).toEqual([{ ...alert, message: 'VM web-01 on (host): CPU at 97%' }])
+  })
+
+  it('the provider reads the message whole', async () => {
+    getActiveAlertsMock.mockResolvedValueOnce({ data: [alert] })
+    findManyMock.mockResolvedValueOnce([])
+
+    expect(await (await GET(makeReq())).json()).toEqual([alert])
   })
 })

@@ -208,6 +208,29 @@ describe('GET /api/v1/events/archive', () => {
     expect(pveFetchMock.mock.calls.some(c => String(c[1]).startsWith('/nodes/n2/tasks'))).toBe(false)
   })
 
+  it('a vDC tenant reads no host name in the status of a task', async () => {
+    TASKS.n1[1].status = "can't lock file on n1"
+    getInfraMock.mockResolvedValue({
+      kind: 'iaas',
+      vdcScope: {
+        connectionIds: new Set(['p1']),
+        pbsConnectionIds: new Set<string>(),
+        nodesByConnection: new Map([['p1', new Set(['n1'])]]),
+        poolsByConnection: new Map([['p1', new Set(['pool-a'])]]),
+      },
+    })
+    vdcVmidsMock.mockResolvedValue(new Map([['p1', new Set(['100'])]]))
+
+    const tenant = (await get()).body
+    getInfraMock.mockResolvedValue({ kind: 'provider' })
+    const provider = (await get()).body
+    TASKS.n1[1].status = 'job errors'
+
+    expect(tenant.data[0]).toMatchObject({ type: 'vzdump', node: 'n1', status: "can't lock file on (host)", statusClass: 'error' })
+    expect(tenant.data[0].id).toContain('UPID:n1:')
+    expect(provider.data.find((t: any) => t.type === 'vzdump').status).toBe("can't lock file on n1")
+  })
+
   it('refuses a caller without connection.view', async () => {
     deniedPermissions.add('connection.view')
 

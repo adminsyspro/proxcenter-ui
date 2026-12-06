@@ -4,6 +4,7 @@ import { NextResponse } from "next/server"
 import { getAuditLogs, type AuditCategory, type AuditAction, type AuditStatus } from "@/lib/audit"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { getCurrentTenantId } from "@/lib/tenant"
+import { redactHostNamesIn, tenantHostNames } from "@/lib/vdc/hostNames"
 
 export const runtime = "nodejs"
 
@@ -61,7 +62,15 @@ export async function GET(req: Request) {
 
     const result = await getAuditLogs(options)
 
-    return NextResponse.json(result)
+    // A row keeps the route, the parameters and the error of the action as
+    // they were: a vDC tenant reads them without the host names.
+    const hostNames = await tenantHostNames()
+    if (!hostNames) return NextResponse.json(result)
+
+    return NextResponse.json({
+      ...result,
+      data: result.data.map(row => redactHostNamesIn(row, ['details', 'error_message', 'resource_id'], hostNames)),
+    })
   } catch (error: any) {
     console.error("GET audit error:", error)
 

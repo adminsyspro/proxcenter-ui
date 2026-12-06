@@ -193,6 +193,8 @@ node bundle-novnc.js
     const type = params.get('type');
     const node = params.get('node');
     const vmid = params.get('vmid');
+    // A vDC tenant neither chooses nor reads its hosts: its label names none.
+    const hideHost = params.get('nohost') === '1';
     // Framed by the dashboard (task bar consoles): talk to it, see src/lib/console/embed.ts.
     const embed = ConsoleUI.createEmbedBridge(window);
     
@@ -212,7 +214,7 @@ node bundle-novnc.js
     let vmName = null;
 
     function renderVmLabel() {
-      const suffix = `${type?.toUpperCase()} ${vmid} • ${node}`;
+      const suffix = hideHost ? `${type?.toUpperCase()} ${vmid}` : `${type?.toUpperCase()} ${vmid} • ${node}`;
       const label = vmName ? `${vmName} • ${suffix}` : suffix;
 
       document.title = label;

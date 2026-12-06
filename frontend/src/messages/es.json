@@ -3669,6 +3669,7 @@
       "addRefused": {
         "pool": "Respalda el pool {pool}: el invitado entra a través del pool",
         "other_node": "Solo se ejecuta en el nodo {node}, no en el del invitado",
+        "other_node_vdc": "Solo se ejecuta en un host, no en el de este invitado",
         "already": "Ya selecciona este invitado",
         "no_selection": "No selecciona ningún invitado"
       }
@@ -9317,6 +9318,7 @@
       "familyNone": "Ninguno",
       "familiesCount": "{count} tipos",
       "unavailableHistory": "Archivo no disponible para {nodes}: sus tareas vienen de la copia que guarda ProxCenter",
+      "unavailableVdc": "No se pudo leer una parte del archivo: este historial puede estar incompleto",
       "fromHistory": "De la copia que guarda ProxCenter: el nodo no respondió",
       "retentionTitle": "Retención del historial de tareas",
       "retentionInfo": "ProxCenter guarda su copia de las tareas durante {days} días",

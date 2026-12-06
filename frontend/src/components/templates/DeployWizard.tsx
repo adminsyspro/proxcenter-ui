@@ -2296,7 +2296,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       // the OS installer through noVNC. Cloud-image deployments boot
       // unattended and don't need this affordance.
       const consoleHref = (isIsoMode && !deploying && !deployError && connectionId)
-        ? `/novnc/console.html?connId=${encodeURIComponent(connectionId)}&type=qemu&node=${encodeURIComponent(node)}&vmid=${encodeURIComponent(String(vmid))}`
+        ? `/novnc/console.html?connId=${encodeURIComponent(connectionId)}&type=qemu&node=${encodeURIComponent(node)}&vmid=${encodeURIComponent(String(vmid))}${isVdcTenant ? '&nohost=1' : ''}`
         : null
       return (
         <>

@@ -3682,6 +3682,7 @@
       "addRefused": {
         "pool": "Sauvegarde le pool {pool} : l'invité y entre par le pool",
         "other_node": "Ne tourne que sur le nœud {node}, pas celui de l'invité",
+        "other_node_vdc": "Ne s'exécute que sur un hôte, pas celui de cet invité",
         "already": "Sélectionne déjà cet invité",
         "no_selection": "Ne sélectionne aucun invité"
       }
@@ -9330,6 +9331,7 @@
       "familyNone": "Aucun",
       "familiesCount": "{count} types",
       "unavailableHistory": "Archive indisponible pour {nodes} : leurs tâches viennent de la copie gardée par ProxCenter",
+      "unavailableVdc": "Une partie de l'archive n'a pas pu être lue : cet historique peut être incomplet",
       "fromHistory": "Copie gardée par ProxCenter : le nœud n'a pas répondu",
       "retentionTitle": "Rétention de l'historique des tâches",
       "retentionInfo": "ProxCenter garde sa copie des tâches {days} jours",

@@ -7,6 +7,7 @@ import { useTheme } from '@mui/material/styles'
 import { useTranslations } from 'next-intl'
 
 import { GuestGlyph } from '@/components/ui/glyphs'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { CONSOLE_SOURCE, HOST_SOURCE, type HostToConsole } from '@/lib/console/embed'
 import { demoScreenLines, isDemoConsoles } from '@/lib/console/demoConsoles'
 import { snapTarget, type Rect, type SnapHit } from '@/lib/console/snapLayouts'
@@ -19,14 +20,23 @@ const TITLE_HEIGHT = 36
 /** The window's title: the guest's name once its console read it. */
 export const consoleTitle = (w: Pick<ConsoleWin, 'name' | 'type' | 'vmid'>) => w.name ?? `${w.type === 'lxc' ? 'CT' : 'VM'} ${w.vmid}`
 
-/** The console page's own label, whole: "name • QEMU 101 • pve1" ("SPICE 101" for SPICE). */
-export const consoleFullTitle = (w: Pick<ConsoleWin, 'name' | 'type' | 'vmid' | 'node' | 'protocol'>) => {
-  const suffix = `${w.protocol === 'spice' ? 'SPICE' : w.type.toUpperCase()} ${w.vmid} • ${w.node}`
+/**
+ * The console page's own label, whole: "name • QEMU 101 • pve1" ("SPICE 101"
+ * for SPICE). `hideHost` drops the node, for a vDC tenant: it neither
+ * chooses nor reads its hosts.
+ */
+export const consoleFullTitle = (w: Pick<ConsoleWin, 'name' | 'type' | 'vmid' | 'node' | 'protocol'>, hideHost = false) => {
+  const kind = `${w.protocol === 'spice' ? 'SPICE' : w.type.toUpperCase()} ${w.vmid}`
+  const suffix = hideHost ? kind : `${kind} • ${w.node}`
 
   return w.name ? `${w.name} • ${suffix}` : suffix
 }
 
-export const protocolLabel = (w: Pick<ConsoleWin, 'protocol' | 'node'>) => `${w.protocol === 'spice' ? 'SPICE' : 'noVNC'} · ${w.node}`
+export const protocolLabel = (w: Pick<ConsoleWin, 'protocol' | 'node'>, hideHost = false) => {
+  const protocol = w.protocol === 'spice' ? 'SPICE' : 'noVNC'
+
+  return hideHost ? protocol : `${protocol} · ${w.node}`
+}
 
 /** Where a window sits in the overview: moved and scaled, never resized (the guest keeps its resolution). */
 export interface ConsoleThumb {
@@ -138,6 +148,7 @@ function useDrag(
  */
 export default function ConsoleWindow({ win, rank, front, leftInset, bottomInset, dispatch, onDetach, thumb, onThumbClick }: Props) {
   const t = useTranslations('consoleWindows')
+  const hideHost = useIsVdcTenant()
   const theme = useTheme()
   const frame = useRef<HTMLIFrameElement>(null)
   const key = win.key
@@ -316,7 +327,7 @@ export default function ConsoleWindow({ win, rank, front, leftInset, bottomInset
         }}
       >
         <GuestGlyph type={win.type} status={win.status} dotBorder={theme.palette.background.paper} />
-        <Typography variant='body2' noWrap sx={{ fontWeight: 600, minWidth: 0 }}>{consoleFullTitle(win)}</Typography>
+        <Typography variant='body2' noWrap sx={{ fontWeight: 600, minWidth: 0 }}>{consoleFullTitle(win, hideHost)}</Typography>
         {!thumb && (
           <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center' }}>
             {button(t('minimize'), 'ri-subtract-line', minimize)}
@@ -330,7 +341,7 @@ export default function ConsoleWindow({ win, rank, front, leftInset, bottomInset
         {demo && (mounted || thumb) ? (
           <DemoScreen win={win} note={t('demoScreen')} />
         ) : mounted ? (
-          <ConsoleFrame key={win.session} frameRef={frame} title={title} src={consoleUrl(win, true)} inert={!!thumb} />
+          <ConsoleFrame key={win.session} frameRef={frame} title={title} src={consoleUrl(win, true, hideHost)} inert={!!thumb} />
         ) : thumb ? (
           <IdleThumb win={win} hint={t('reconnect')} />
         ) : (

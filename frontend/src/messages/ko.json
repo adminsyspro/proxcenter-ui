@@ -3669,6 +3669,7 @@
       "addRefused": {
         "pool": "풀 {pool}을(를) 백업합니다. 게스트는 풀을 통해 포함됩니다",
         "other_node": "노드 {node}에서만 실행되며 게스트의 노드가 아닙니다",
+        "other_node_vdc": "한 호스트에서만 실행되며, 이 게스트가 실행 중인 호스트가 아닙니다",
         "already": "이미 이 게스트를 선택하고 있습니다",
         "no_selection": "선택된 게스트가 없습니다"
       }
@@ -9317,6 +9318,7 @@
       "familyNone": "없음",
       "familiesCount": "{count}개 유형",
       "unavailableHistory": "{nodes}의 아카이브를 사용할 수 없습니다: 해당 작업은 ProxCenter가 보관한 사본에서 가져옵니다",
+      "unavailableVdc": "아카이브의 일부를 읽을 수 없습니다: 이 기록은 완전하지 않을 수 있습니다",
       "fromHistory": "ProxCenter가 보관한 사본: 노드가 응답하지 않았습니다",
       "retentionTitle": "작업 기록 보존",
       "retentionInfo": "ProxCenter는 작업 사본을 {days}일 동안 보관합니다",

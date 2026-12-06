@@ -314,7 +314,8 @@ const CommandPalette = ({ open, onClose }) => {
         .filter(vm => vm.match)
         .sort((a, b) => b.score - a.score)
 
-      fNodes = nodes
+      // A vDC tenant neither chooses nor reads its hosts: none is listed.
+      fNodes = (isVdcTenant ? [] : nodes)
         .map(n => ({ ...n, ...matchNode(q, n) }))
         .filter(n => n.match)
         .sort((a, b) => b.score - a.score)
@@ -347,7 +348,7 @@ const CommandPalette = ({ open, onClose }) => {
     ]
 
     return { filteredPages: fPages, filteredVms: fVms, filteredNodes: fNodes, filteredPbs: fPbs, filteredActions: fActions, flatResults: flat }
-  }, [query, pages, vms, nodes, pbsServers, actions])
+  }, [query, pages, vms, nodes, pbsServers, actions, isVdcTenant])
 
   // Reset activeIndex when results change
   useEffect(() => {
@@ -589,7 +590,7 @@ const CommandPalette = ({ open, onClose }) => {
                       >
                         {vm.status}
                       </Typography>
-                      {(vm.connectionName || vm.node) && (
+                      {(vm.connectionName || (!isVdcTenant && vm.node)) && (
                         <>
                           <Typography
                             component='span'
@@ -607,7 +608,7 @@ const CommandPalette = ({ open, onClose }) => {
                               fontSize: '0.65rem'
                             }}
                           >
-                            {vm.connectionName || vm.node}
+                            {vm.connectionName || (isVdcTenant ? '' : vm.node)}
                           </Typography>
                         </>
                       )}

@@ -385,6 +385,8 @@ describe('withAudit, the refusal a vDC tenant reads', () => {
   it('is the very response of the handler for the provider', async () => {
     const response = Response.json({ error: 'The guest is now on node pve2' }, { status: 409 })
 
-    expect(await withAudit(SPEC, async () => response)(jsonRequest('DELETE', {}), ctx({ vmid: '100' }))).toBe(response)
+    const handler: Handler = async () => response
+
+    expect(await withAudit(SPEC, handler)(jsonRequest('DELETE', {}), ctx({ vmid: '100' }))).toBe(response)
   })
 })

@@ -20,6 +20,7 @@ import {
   useTheme
 } from '@mui/material'
 
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { useTaskDetail } from '@/hooks/useTaskDetail'
 import { copyToClipboard } from '@/lib/clipboard'
 import { MIGRATION_TASK_TYPES, migrationStages } from '@/lib/tasks/migrationStages'
@@ -149,6 +150,7 @@ function MigrationStagesBar({ stages, t }) {
 
 export default function TaskDetailDialog({ open, task, onClose }) {
   const t = useTranslations()
+  const isVdcTenant = useIsVdcTenant()
   const theme = useTheme()
   const [details, setDetails] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -354,7 +356,8 @@ export default function TaskDetailDialog({ open, task, onClose }) {
             flexWrap: 'wrap',
             gap: 2
           }}>
-            <Box>
+            {/* A vDC tenant neither chooses nor reads its hosts. */}
+            {!isVdcTenant && <Box>
               <Typography variant="caption" sx={{ opacity: 0.5, display: 'block' }}>{t('tasks.detail.node')}</Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                 <Box sx={{ position: 'relative', display: 'inline-flex', alignItems: 'center', width: 14, height: 14, flexShrink: 0 }}>
@@ -363,7 +366,7 @@ export default function TaskDetailDialog({ open, task, onClose }) {
                 </Box>
                 <Typography variant="body2" sx={{ fontWeight: 500 }}>{task.node}</Typography>
               </Box>
-            </Box>
+            </Box>}
             <Box>
               <Typography variant="caption" sx={{ opacity: 0.5, display: 'block' }}>{t('tasks.detail.user')}</Typography>
               <Typography variant="body2" sx={{ fontWeight: 500 }}>{details?.user || task.user || '—'}</Typography>

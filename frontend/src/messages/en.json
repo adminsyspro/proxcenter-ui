@@ -3682,6 +3682,7 @@
       "addRefused": {
         "pool": "Backs up pool {pool}: the guest joins it through the pool",
         "other_node": "Only runs on node {node}, not the guest's node",
+        "other_node_vdc": "Only runs on one host, not the one this guest runs on",
         "already": "Already selects this guest",
         "no_selection": "Selects no guest"
       }
@@ -9330,6 +9331,7 @@
       "familyNone": "None",
       "familiesCount": "{count} types",
       "unavailableHistory": "Archive unavailable for {nodes}: their tasks come from the copy ProxCenter keeps",
+      "unavailableVdc": "Part of the archive could not be read: this history may be incomplete",
       "fromHistory": "From the copy ProxCenter keeps: the node did not answer",
       "retentionTitle": "Task history retention",
       "retentionInfo": "ProxCenter keeps its copy of the tasks for {days} days",

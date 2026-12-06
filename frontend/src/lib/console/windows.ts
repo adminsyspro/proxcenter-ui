@@ -110,18 +110,22 @@ export function ranks(s: ConsoleWindowsState): Map<string, number> {
   return new Map([...s.windows].sort((a, b) => a.z - b.z).map((w, i) => [w.key, i]))
 }
 
-export function consoleUrl(t: ConsoleTarget, embedded: boolean): string {
+/**
+ * The console page of a guest. `hideHost` is for a vDC tenant, which neither
+ * chooses nor reads its hosts: the page then labels itself without the node.
+ */
+export function consoleUrl(t: ConsoleTarget, embedded: boolean, hideHost = false): string {
   const page = t.protocol === 'spice' ? 'spice' : 'novnc'
   const query = `connId=${encodeURIComponent(t.connId)}&type=${encodeURIComponent(t.type)}&node=${encodeURIComponent(t.node)}&vmid=${encodeURIComponent(t.vmid)}`
 
-  return `/${page}/console.html?${query}${embedded ? '&embedded=1' : ''}`
+  return `/${page}/console.html?${query}${embedded ? '&embedded=1' : ''}${hideHost ? '&nohost=1' : ''}`
 }
 
 /** The console in a browser window of its own, as before the task bar. */
-export function openConsolePopup(t: ConsoleTarget): void {
+export function openConsolePopup(t: ConsoleTarget, hideHost = false): void {
   const name = t.protocol === 'spice' ? `console-spice-${t.vmid}` : `console-${t.vmid}`
 
-  window.open(consoleUrl(t, false), name, POPUP_FEATURES)
+  window.open(consoleUrl(t, false, hideHost), name, POPUP_FEATURES)
 }
 
 /** A window without a frame gets back in line for one. */

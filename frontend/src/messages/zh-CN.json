@@ -3669,6 +3669,7 @@
       "addRefused": {
         "pool": "备份资源池 {pool}：客户机通过资源池加入",
         "other_node": "仅在节点 {node} 上运行，而不是客户机所在的节点",
+        "other_node_vdc": "仅在一台主机上运行，不是此来宾所在的主机",
         "already": "已选中此客户机",
         "no_selection": "未选中任何客户机"
       }
@@ -9317,6 +9318,7 @@
       "familyNone": "无",
       "familiesCount": "{count} 种类型",
       "unavailableHistory": "{nodes} 的归档不可用：其任务来自 ProxCenter 保存的副本",
+      "unavailableVdc": "部分归档无法读取：此历史记录可能不完整",
       "fromHistory": "来自 ProxCenter 保存的副本：节点未响应",
       "retentionTitle": "任务历史保留期",
       "retentionInfo": "ProxCenter 将任务副本保留 {days} 天",

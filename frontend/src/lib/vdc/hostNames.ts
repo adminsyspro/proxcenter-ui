@@ -5,12 +5,12 @@
 // failed. The names are replaced where the text is served, never where it is
 // stored, so the provider keeps the whole message.
 import { getCurrentTenantId, DEFAULT_TENANT_ID } from '@/lib/tenant'
+import { HOST_PLACEHOLDER } from '@/lib/vdc/hostPlaceholder'
 import { getTenantInfrastructureScope } from '@/lib/tenant/infraScope'
 
 type TenantInfraScope = Awaited<ReturnType<typeof getTenantInfrastructureScope>>
 
-/** What a vDC tenant reads in place of a host name. */
-export const HOST_PLACEHOLDER = '(host)'
+export { HOST_PLACEHOLDER }
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -22,7 +22,8 @@ export function redactHostNames(text: string, hostNames: Iterable<string> | null
   const names = [...new Set(hostNames ?? [])].filter(Boolean).sort((a, b) => b.length - a.length)
   if (!text || names.length === 0) return text
 
-  const pattern = new RegExp(`(?<![A-Za-z0-9_.-])(?:${names.map(escapeRegExp).join('|')})(?![A-Za-z0-9_]|[.-][A-Za-z0-9])`, 'g')
+  // A name also starts after an encoded ":" or "/", as in the UPID of a request path.
+  const pattern = new RegExp(`(?:(?<![A-Za-z0-9_.-])|(?<=%3[Aa]|%2[Ff]))(?:${names.map(escapeRegExp).join('|')})(?![A-Za-z0-9_]|[.-][A-Za-z0-9])`, 'g')
 
   return text.replace(pattern, HOST_PLACEHOLDER)
 }

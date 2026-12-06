@@ -18,6 +18,16 @@ describe('redactHostNames', () => {
       .toBe('UPID:(host):0000A7EE:10C88B29:6B153BBA:vzdump:124:root@pam:')
   })
 
+  it('replaces a host name inside an encoded identifier of a request path', () => {
+    expect(redactHostNames('PVE 400 /nodes/pve1/tasks/UPID%3Apve1%3A0001%3Aqmstart%3A124%3Aroot%40pam%3A/status: no such task', hosts))
+      .toBe('PVE 400 /nodes/(host)/tasks/UPID%3A(host)%3A0001%3Aqmstart%3A124%3Aroot%40pam%3A/status: no such task')
+    expect(redactHostNames('volume local%2Fpve2 and BAD%3Apve10', hosts)).toBe('volume local%2F(host) and BAD%3Apve10')
+  })
+
+  it('keeps the case: a host named pve does not eat the "PVE" that opens every Proxmox error', () => {
+    expect(redactHostNames('PVE 500 /nodes/pve/qemu: failed on pve', ['pve'])).toBe('PVE 500 /nodes/(host)/qemu: failed on (host)')
+  })
+
   it('leaves a longer word that only contains a host name alone', () => {
     expect(redactHostNames('disk pve10-data and mypve1 and pve1.lab stay', hosts)).toBe('disk pve10-data and mypve1 and pve1.lab stay')
   })

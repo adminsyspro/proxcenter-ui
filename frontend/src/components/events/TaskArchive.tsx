@@ -130,6 +130,7 @@ function dayKey(iso: string): string {
 export default function TaskArchive({ refreshedAt }: Readonly<{ refreshedAt: number }>) {
   const t = useTranslations()
   const isVdcTenant = useIsVdcTenant()
+  const searchLabel = isVdcTenant ? 'eventsPage.archive.searchVdc' : 'eventsPage.archive.search'
   const locale = useLocale()
   const theme = useTheme()
   const dark = theme.palette.mode === 'dark'
@@ -466,10 +467,10 @@ export default function TaskArchive({ refreshedAt }: Readonly<{ refreshedAt: num
               size='small'
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder={t('eventsPage.archive.search')}
+              placeholder={t(searchLabel)}
               sx={{ minWidth: 220, flex: 1 }}
               slotProps={{
-                htmlInput: { 'aria-label': t('eventsPage.archive.search') },
+                htmlInput: { 'aria-label': t(searchLabel) },
                 input: {
                   startAdornment: (
                     <InputAdornment position='start'>

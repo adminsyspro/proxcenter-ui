@@ -9318,6 +9318,7 @@
       "familyNone": "无",
       "familiesCount": "{count} 种类型",
       "unavailableHistory": "{nodes} 的归档不可用：其任务来自 ProxCenter 保存的副本",
+      "searchVdc": "搜索类型、虚拟机、用户",
       "unavailableVdc": "部分归档无法读取：此历史记录可能不完整",
       "fromHistory": "来自 ProxCenter 保存的副本：节点未响应",
       "retentionTitle": "任务历史保留期",

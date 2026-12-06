@@ -9318,6 +9318,7 @@
       "familyNone": "Ninguno",
       "familiesCount": "{count} tipos",
       "unavailableHistory": "Archivo no disponible para {nodes}: sus tareas vienen de la copia que guarda ProxCenter",
+      "searchVdc": "Buscar tipo, invitado, usuario",
       "unavailableVdc": "No se pudo leer una parte del archivo: este historial puede estar incompleto",
       "fromHistory": "De la copia que guarda ProxCenter: el nodo no respondió",
       "retentionTitle": "Retención del historial de tareas",

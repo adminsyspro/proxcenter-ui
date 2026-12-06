@@ -12,6 +12,7 @@ const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
 // What a vDC tenant reads where the provider reads a host name.
 const requiredKeys = [
   'eventsPage.archive.unavailableVdc',
+  'eventsPage.archive.searchVdc',
   'backups.coverage.addRefused.other_node_vdc',
 ]
 

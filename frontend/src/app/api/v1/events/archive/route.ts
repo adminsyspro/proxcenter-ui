@@ -165,7 +165,8 @@ async function readConnectionArchive(conn: { id: string; name: string; tenantId:
     if (fromHistory.has(entry.upid)) task.fromHistory = true
     // Status is filtered after the summary, so its counters keep showing
     // every status of the window.
-    if (matchesArchiveFilters(task, { ...query, status: 'all' })) out.tasks.push(task)
+    // A vDC tenant does not read its hosts: its search does not answer to their names.
+    if (matchesArchiveFilters(ctx.vdcScope ? { ...task, node: '' } : task, { ...query, status: 'all' })) out.tasks.push(task)
   }
 
   return out

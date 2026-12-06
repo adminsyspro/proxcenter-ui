@@ -9318,6 +9318,7 @@
       "familyNone": "없음",
       "familiesCount": "{count}개 유형",
       "unavailableHistory": "{nodes}의 아카이브를 사용할 수 없습니다: 해당 작업은 ProxCenter가 보관한 사본에서 가져옵니다",
+      "searchVdc": "유형, 게스트, 사용자 검색",
       "unavailableVdc": "아카이브의 일부를 읽을 수 없습니다: 이 기록은 완전하지 않을 수 있습니다",
       "fromHistory": "ProxCenter가 보관한 사본: 노드가 응답하지 않았습니다",
       "retentionTitle": "작업 기록 보존",

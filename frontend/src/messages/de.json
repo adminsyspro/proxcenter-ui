@@ -9307,6 +9307,7 @@
       "familyNone": "Keine",
       "familiesCount": "{count} Typen",
       "unavailableHistory": "Archiv nicht verfügbar für {nodes}: ihre Aufgaben stammen aus der Kopie von ProxCenter",
+      "searchVdc": "Typ, Gast, Benutzer suchen",
       "unavailableVdc": "Ein Teil des Archivs konnte nicht gelesen werden: dieser Verlauf kann unvollständig sein",
       "fromHistory": "Aus der Kopie von ProxCenter: der Knoten hat nicht geantwortet",
       "retentionTitle": "Aufbewahrung des Aufgabenverlaufs",

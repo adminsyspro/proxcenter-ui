@@ -9331,6 +9331,7 @@
       "familyNone": "None",
       "familiesCount": "{count} types",
       "unavailableHistory": "Archive unavailable for {nodes}: their tasks come from the copy ProxCenter keeps",
+      "searchVdc": "Search type, guest, user",
       "unavailableVdc": "Part of the archive could not be read: this history may be incomplete",
       "fromHistory": "From the copy ProxCenter keeps: the node did not answer",
       "retentionTitle": "Task history retention",

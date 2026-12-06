@@ -282,6 +282,7 @@ describe('TaskArchive for a vDC tenant: it neither chooses nor reads its hosts',
     expect(screen.queryByText('n9')).toBeNull()
     expect(screen.queryByText('eventsPage.archive.node', { selector: 'label' })).toBeNull()
     expect(screen.getByText('eventsPage.archive.unavailableVdc')).toBeInTheDocument()
+    expect(screen.getByLabelText('eventsPage.archive.searchVdc')).toBeInTheDocument()
     expect(screen.queryByText(/n9 \(PVE 2\)/)).toBeNull()
     // The rest of the row stays: the task, its guest, and the mark of ProxCenter's copy.
     expect(screen.getAllByText('events.taskTypes.qmigrate').length).toBe(2)

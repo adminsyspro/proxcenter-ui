@@ -57,7 +57,7 @@ vi.mock('@/lib/tenant', () => ({
   requireProviderTenant: () => requireProviderTenantMock(),
   DEFAULT_TENANT_ID: 'default',
 }))
-vi.mock('@/lib/rbac', () => ({ checkPermission: checkPermissionMock, PERMISSIONS: { VM_CREATE: 'vm.create', VM_CLONE: 'vm.clone', VM_START: 'vm.start', NODE_MANAGE: 'node.manage' }, buildVmResourceId: (...parts: string[]) => parts.join(':') }))
+vi.mock('@/lib/rbac', () => ({ checkPermission: checkPermissionMock, PERMISSIONS: { VM_CREATE: 'vm.create', VM_CLONE: 'vm.clone', VM_START: 'vm.start', NODE_MANAGE: 'node.manage', STORAGE_CONTENT: 'storage.content' }, buildVmResourceId: (...parts: string[]) => parts.join(':') }))
 vi.mock('@/lib/auth/config', () => ({ authOptions: {} }))
 vi.mock('@/lib/schemas', () => ({ deploySchema: { safeParse: (b: any) => ({ success: true, data: b }) } }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: getConnectionByIdMock }))
@@ -1507,5 +1507,122 @@ describe('POST templates/deploy: API tokens (roadmap#265)', () => {
     reachPipeline()
     await callRoute(await loadPost(), { body: { ...baseBody, saveAsBlueprint: true, blueprintName: 'web' } })
     expect(blueprintCreateMock.mock.calls[0][0].data.createdBy).toBe('u1')
+  })
+})
+
+describe('POST templates/deploy: custom cloud-init file (roadmap#289)', () => {
+  const file = 'snip:snippets/base.yaml'
+  const cloudImage = () => getImageBySlugMock.mockReturnValue({ slug: 'ubuntu-22.04', format: 'qcow2', downloadUrl: 'https://img.test/u.qcow2' })
+  /** The deploy stub, with `snip` holding `files` on pve1. */
+  function stubSnippets(files: string[]) {
+    stubPveFetchForDeploy()
+    const base = pveFetchMock.getMockImplementation()!
+    pveFetchMock.mockImplementation(async (conn: any, path: string, opts?: any) => {
+      if (path === '/nodes/pve1/storage/snip/content?content=snippets') return files.map(volid => ({ volid, content: 'snippets' }))
+      return base(conn, path, opts)
+    })
+  }
+  const configCall = () => pveFetchMock.mock.calls.find(([, path, opts]: any) => /\/qemu\/190\/config$/.test(path) && opts?.method === 'PUT')
+  const created = () => pveFetchMock.mock.calls.some(([, path, opts]: any) => /\/qemu$/.test(path) && opts?.method === 'POST')
+  const tenantScope = (storages: string[]) => {
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-a', quota: null, storagePolicies: [] })
+    getVdcScopeMock.mockResolvedValue({ storagesByConnection: new Map([['conn-1', new Set(storages)]]), storagePoliciesByConnection: new Map() })
+  }
+
+  beforeEach(() => { cloudImage() })
+
+  it('provider: hands the file over as vendor-data next to the generated user', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    stubSnippets([file])
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ciuser: 'ops', ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(res.status).toBe(200)
+
+    await runAfters()
+    const body = String(configCall()?.[2]?.body)
+    expect(body).toContain('ciuser=ops')
+    expect(body).toContain(`cicustom=${encodeURIComponent(`vendor=${file}`)}`)
+  })
+
+  it('the user slot replaces the generated user-data', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    stubSnippets([file])
+    await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ipconfig0: 'ip=dhcp', customFile: file, customFileSlot: 'user' } } })
+    await runAfters()
+    expect(String(configCall()?.[2]?.body)).toContain(`cicustom=${encodeURIComponent(`user=${file}`)}`)
+  })
+
+  it('400 before anything is created when the file is not on the target node', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    stubSnippets(['snip:snippets/other.yaml'])
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(res.status).toBe(400)
+    expect((await readJson<{ error: string }>(res))?.error).toMatch(/not on node pve1/)
+    expect(deploymentCreateMock).not.toHaveBeenCalled()
+    expect(created()).toBe(false)
+  })
+
+  it('403 for the provider without the right to read the storage content', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    stubSnippets([file])
+    checkPermissionMock.mockImplementation(async (permission: string) => (permission === 'storage.content' ? new Response(null, { status: 403 }) : null))
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(res.status).toBe(403)
+    expect(deploymentCreateMock).not.toHaveBeenCalled()
+  })
+
+  it('403 for a vDC tenant naming a storage outside its vDC, without reading it', async () => {
+    tenantScope(['local-lvm'])
+    stubSnippets([file])
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(res.status).toBe(403)
+    expect(pveFetchMock.mock.calls.some(([, path]: any) => String(path).includes('content=snippets'))).toBe(false)
+  })
+
+  it('a vDC tenant may use a file on its own storage', async () => {
+    tenantScope(['local-lvm', 'snip'])
+    stubSnippets([file])
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(res.status).toBe(200)
+  })
+
+  it("a vDC tenant gets the file of a provider blueprint, never the provider's storage name when it is missing", async () => {
+    tenantScope(['local-lvm'])
+    findBlueprintForTenantMock.mockResolvedValue({ id: 'bp-1', tenantId: 'default', cloudInit: { customFile: file } })
+    stubSnippets([file])
+    const ok = await callRoute(await loadPost(), { body: { ...baseBody, blueprintId: 'bp-1', cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(ok.status).toBe(200)
+
+    stubSnippets([])
+    const missing = await callRoute(await loadPost(), { body: { ...baseBody, blueprintId: 'bp-1', cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(missing.status).toBe(400)
+    const error = (await readJson<{ error: string }>(missing))?.error ?? ''
+    expect(error).toMatch(/Contact your provider/)
+    expect(error).not.toContain('snip')
+  })
+
+  it('a provider caller gets no exemption from a provider blueprint: anyone with vm.create can write one', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    findBlueprintForTenantMock.mockResolvedValue({ id: 'bp-1', tenantId: 'default', cloudInit: { customFile: file } })
+    stubSnippets([file])
+    checkPermissionMock.mockImplementation(async (permission: string) => (permission === 'storage.content' ? new Response(null, { status: 403 }) : null))
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, blueprintId: 'bp-1', cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(res.status).toBe(403)
+    expect(deploymentCreateMock).not.toHaveBeenCalled()
+  })
+
+  it("a tenant's own blueprint gets no exemption", async () => {
+    tenantScope(['local-lvm'])
+    findBlueprintForTenantMock.mockResolvedValue({ id: 'bp-2', tenantId: 'tenant-1', cloudInit: { customFile: file } })
+    stubSnippets([file])
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, blueprintId: 'bp-2', cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(res.status).toBe(403)
+  })
+
+  it('an ISO deployment ignores the file: it has no cloud-init drive', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    getImageBySlugMock.mockReturnValue({ slug: 'win11', format: 'iso', downloadUrl: 'https://img.test/w.iso' })
+    stubSnippets([])
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, isoStorage: 'local-lvm', cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(res.status).toBe(200)
   })
 })

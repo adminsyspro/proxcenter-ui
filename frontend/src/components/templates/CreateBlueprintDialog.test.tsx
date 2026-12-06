@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 
-import { renderWithProviders, screen, waitFor } from '@/__tests__/setup/renderWithProviders'
+import { renderWithProviders, screen, userEvent, waitFor } from '@/__tests__/setup/renderWithProviders'
 
 vi.mock('@/contexts/TenantContext', () => ({
   useTenant: () => ({ isProvider: true, currentTenant: { id: 'default', name: 'default', slug: 'default' }, loading: false }),
@@ -74,5 +74,35 @@ describe('CreateBlueprintDialog image reconciliation', () => {
     // the first served image just because the catalog no longer lists it.
     await waitFor(() => expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(0))
     await waitFor(() => expect(imageSelect().textContent).not.toContain('Debian 13 served'))
+  })
+})
+
+describe('CreateBlueprintDialog custom cloud-init file (roadmap#289)', () => {
+  const blueprint = {
+    id: 'bp-ci', name: 'With file', imageSlug: 'debian-13', isPublic: true, hardware: {},
+    cloudInit: { ciuser: 'ops', customFile: 'local:snippets/base.yaml', customFileSlot: 'user' },
+  } as never
+
+  it('reloads the stored file and slot, refuses a malformed one and saves a valid one', async () => {
+    renderWithProviders(<CreateBlueprintDialog open onClose={() => {}} blueprint={blueprint} />)
+    const file = screen.getByRole('combobox', { name: 'Custom cloud-init file' })
+    expect(file).toHaveValue('local:snippets/base.yaml')
+    expect(screen.getByRole('combobox', { name: 'Use of the file' })).toHaveTextContent('Replaces the generated settings')
+
+    const save = screen.getByRole('button', { name: 'Save' })
+    await userEvent.clear(file)
+    await userEvent.type(file, 'local:snippets/../etc.yaml')
+    expect(save).toBeDisabled()
+
+    await userEvent.clear(file)
+    await userEvent.type(file, 'local:snippets/edr.yaml')
+    await waitFor(() => expect(save).toBeEnabled())
+    await userEvent.click(save)
+
+    const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/blueprints/bp-ci'))).toBe(true))
+    const [, init] = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/blueprints/bp-ci'))!
+    const sent = JSON.parse(String((init as RequestInit).body))
+    expect(sent.cloudInit).toMatchObject({ ciuser: 'ops', customFile: 'local:snippets/edr.yaml', customFileSlot: 'user' })
   })
 })

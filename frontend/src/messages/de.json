@@ -2604,7 +2604,8 @@
         "pbs_datastore_offline": "Der Datastore {datastore} ist für Wartung offline und bleibt unverändert."
       }
     },
-    "pbsUpdatesUpgradeSshHint": "Aktivieren Sie SSH für diese Verbindung (Einstellungen > Verbindungen), um die Updates aus ProxCenter zu installieren."
+    "pbsUpdatesUpgradeSshHint": "Aktivieren Sie SSH für diese Verbindung (Einstellungen > Verbindungen), um die Updates aus ProxCenter zu installieren.",
+    "storageSnippetsHint": "Snippets lassen sich nicht über die Proxmox-API senden: legen Sie die Datei im Snippets-Ordner dieses Speichers auf dem Knoten ab (für local: /var/lib/vz/snippets)."
   },
   "inventoryPage": {
     "newTag": "Neuer Tag...",
@@ -8177,6 +8178,16 @@
         "failed": "Fehlgeschlagen"
       },
       "loadFailed": "Die Bereitstellungen konnten nicht geladen werden: {error}"
+    },
+    "customCloudInitFile": {
+      "file": "Eigene Cloud-Init-Datei",
+      "slot": "Verwendung der Datei",
+      "slotVendor": "Zu den erzeugten Einstellungen hinzugefügt (Benutzer, SSH-Schlüssel, Passwort bleiben)",
+      "slotUser": "Ersetzt die erzeugten Einstellungen",
+      "help": "Eine Datei, die ein Administrator auf einem Speicher mit dem Inhaltstyp Snippets abgelegt hat, z. B. local:snippets/base.yaml. ProxCenter schreibt sie nicht.",
+      "invalid": "Erwartet: speicher:snippets/datei, z. B. local:snippets/base.yaml",
+      "missingOnNode": "Diese Datei liegt nicht auf dem Zielknoten: die Bereitstellung wird abgelehnt.",
+      "noneOnNode": "Keine Snippet-Datei auf diesem Knoten."
     }
   },
   "console": {

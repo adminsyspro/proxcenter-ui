@@ -2615,7 +2615,8 @@
         "pbs_datastore_offline": "Datastore {datastore} is offline for maintenance and is left as it is."
       }
     },
-    "pbsUpdatesUpgradeSshHint": "Enable SSH on this connection (Settings > Connections) to install the updates from ProxCenter."
+    "pbsUpdatesUpgradeSshHint": "Enable SSH on this connection (Settings > Connections) to install the updates from ProxCenter.",
+    "storageSnippetsHint": "Snippets cannot be sent through the Proxmox API: place the file in the snippets folder of this storage on the node (for local: /var/lib/vz/snippets)."
   },
   "inventoryPage": {
     "newTag": "New tag...",
@@ -8196,6 +8197,16 @@
         "failed": "Failed"
       },
       "loadFailed": "The deployments could not be loaded: {error}"
+    },
+    "customCloudInitFile": {
+      "file": "Custom cloud-init file",
+      "slot": "Use of the file",
+      "slotVendor": "Added to the generated settings (user, SSH keys, password kept)",
+      "slotUser": "Replaces the generated settings",
+      "help": "A file an administrator placed on a storage with the Snippets content type, e.g. local:snippets/base.yaml. ProxCenter does not write it.",
+      "invalid": "Expected storage:snippets/file, e.g. local:snippets/base.yaml",
+      "missingOnNode": "This file is not on the target node: the deployment will be refused.",
+      "noneOnNode": "No snippet file on this node."
     }
   },
   "console": {

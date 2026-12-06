@@ -2619,7 +2619,8 @@
         "pbs_datastore_offline": "数据存储 {datastore} 因维护而离线，保持不变。"
       }
     },
-    "pbsUpdatesUpgradeSshHint": "在此连接上启用 SSH（设置 > 连接），即可从 ProxCenter 安装更新。"
+    "pbsUpdatesUpgradeSshHint": "在此连接上启用 SSH（设置 > 连接），即可从 ProxCenter 安装更新。",
+    "storageSnippetsHint": "无法通过 Proxmox API 上传 snippet：请将文件放到节点上该存储的 snippets 文件夹中（local 为 /var/lib/vz/snippets）。"
   },
   "inventoryPage": {
     "newTag": "新标签...",
@@ -8183,6 +8184,16 @@
         "failed": "失败"
       },
       "loadFailed": "无法加载部署列表：{error}"
+    },
+    "customCloudInitFile": {
+      "file": "自定义 cloud-init 文件",
+      "slot": "文件用途",
+      "slotVendor": "添加到生成的设置中（保留用户、SSH 密钥和密码）",
+      "slotUser": "替换生成的设置",
+      "help": "由管理员放在内容类型为 Snippets 的存储上的文件，例如 local:snippets/base.yaml。ProxCenter 不会写入该文件。",
+      "invalid": "格式应为 存储:snippets/文件，例如 local:snippets/base.yaml",
+      "missingOnNode": "目标节点上没有此文件：部署将被拒绝。",
+      "noneOnNode": "此节点上没有 snippet 文件。"
     }
   },
   "console": {

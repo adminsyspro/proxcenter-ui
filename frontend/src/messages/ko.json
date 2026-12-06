@@ -2615,7 +2615,8 @@
         "pbs_datastore_offline": "데이터스토어 {datastore}은(는) 유지보수로 오프라인이며 그대로 둡니다."
       }
     },
-    "pbsUpdatesUpgradeSshHint": "ProxCenter에서 업데이트를 설치하려면 이 연결에 SSH를 활성화하세요(설정 > 연결)."
+    "pbsUpdatesUpgradeSshHint": "ProxCenter에서 업데이트를 설치하려면 이 연결에 SSH를 활성화하세요(설정 > 연결).",
+    "storageSnippetsHint": "Proxmox API로는 snippet을 보낼 수 없습니다. 노드에서 이 스토리지의 snippets 폴더에 파일을 두세요 (local의 경우: /var/lib/vz/snippets)."
   },
   "inventoryPage": {
     "newTag": "새 태그...",
@@ -8183,6 +8184,16 @@
         "failed": "실패"
       },
       "loadFailed": "배포 목록을 불러올 수 없습니다: {error}"
+    },
+    "customCloudInitFile": {
+      "file": "사용자 지정 cloud-init 파일",
+      "slot": "파일 사용 방식",
+      "slotVendor": "생성된 설정에 추가 (사용자, SSH 키, 비밀번호 유지)",
+      "slotUser": "생성된 설정을 대체",
+      "help": "관리자가 Snippets 콘텐츠 유형의 스토리지에 둔 파일입니다(예: local:snippets/base.yaml). ProxCenter는 이 파일을 쓰지 않습니다.",
+      "invalid": "형식: 스토리지:snippets/파일 (예: local:snippets/base.yaml)",
+      "missingOnNode": "이 파일이 대상 노드에 없습니다. 배포가 거부됩니다.",
+      "noneOnNode": "이 노드에 snippet 파일이 없습니다."
     }
   },
   "console": {

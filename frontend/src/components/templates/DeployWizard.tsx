@@ -55,6 +55,8 @@ import StorageTypeIcon from '@/components/storage/StorageTypeIcon'
 import DeploymentProgress from './DeploymentProgress'
 import VendorLogo from './VendorLogo'
 import IsoNetworkReservation from './IsoNetworkReservation'
+import CustomCloudInitFileField from './CustomCloudInitFileField'
+import { customFileStorage, isValidCustomFile, type CustomFileSlot } from '@/lib/templates/cloudInitCustomFile'
 import { useTenant } from '@/contexts/TenantContext'
 import { useNicIdentityPermissions } from '@/hooks/useNicIdentityPermissions'
 import VdcQuotaBanner from '@/components/inventory/VdcQuotaBanner'
@@ -271,6 +273,11 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
   const [useDhcp, setUseDhcp] = useState(false)
   const [nameserver, setNameserver] = useState('')
   const [searchdomain, setSearchdomain] = useState('')
+  // Custom cloud-init file (roadmap#289) and the snippets found on the node:
+  // `snippetStorages` null while unknown, so nothing is flagged missing.
+  const [customFile, setCustomFile] = useState('')
+  const [customFileSlot, setCustomFileSlot] = useState<CustomFileSlot>('vendor')
+  const [snippetData, setSnippetData] = useState<{ key: string; storages: Set<string> | null; files: string[] } | null>(null)
 
   // ISO-mode network reservation. Cloud-init can't push ipconfigN to a
   // raw OS installer, so for IPAM-managed VNets we pre-allocate an
@@ -479,6 +486,8 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
           setIpOverride(parsed.host)
           setNameserver(ci.nameserver || '')
           setSearchdomain(ci.searchdomain || '')
+          setCustomFile(typeof ci.customFile === 'string' ? ci.customFile : '')
+          setCustomFileSlot(ci.customFileSlot === 'user' ? 'user' : 'vendor')
         }
       } catch { /* ignore */ }
 
@@ -631,6 +640,38 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       .catch(() => { if (!cancelled) { setNodes([]); setNode('') } })
     return () => { cancelled = true }
   }, [open, connectionId, hideInfra, currentTenant?.id, targetNodesKey])
+
+  // Snippets on the node, for the custom cloud-init file (roadmap#289): the
+  // storages holding snippets, then their files. Read when the node changes,
+  // never polled; a disk image only (an ISO deployment has no cloud-init).
+  // The answer is kept with the node it was read for, so a stale one is never
+  // shown for another node.
+  const snippetKey = open && connectionId && node && !isIsoMode ? `${connectionId}|${node}|${targetQs}` : ''
+  useEffect(() => {
+    if (!snippetKey) return
+    let cancelled = false
+    const base = `/api/v1/connections/${encodeURIComponent(connectionId)}/nodes/${encodeURIComponent(node)}`
+    fetch(`${base}/storages?content=snippets${targetQs ? `&${targetQs}` : ''}`)
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() })
+      .then(async res => {
+        const names: string[] = ((res.data || []) as any[])
+          .filter(st => ![0, false, '0'].includes(st.enabled) && ![0, false, '0'].includes(st.active))
+          .map(st => String(st.storage))
+        const lists = await Promise.all(names.map(name =>
+          fetch(`${base}/storage/${encodeURIComponent(name)}/content?content=snippets`)
+            .then(r => (r.ok ? r.json() : { data: [] }))
+            .then(c => ((c.data || []) as any[]).map(item => String(item.volid || '')).filter(Boolean))
+            .catch(() => [] as string[])))
+        if (!cancelled) setSnippetData({ key: snippetKey, storages: new Set(names), files: lists.flat().sort((a, b) => a.localeCompare(b)) })
+      })
+      // Unknown: nothing is flagged, the server checks the file at deploy time.
+      .catch(() => { if (!cancelled) setSnippetData({ key: snippetKey, storages: null, files: [] }) })
+    return () => { cancelled = true }
+  }, [snippetKey, connectionId, node, targetQs])
+  const snippetsCurrent = !!snippetKey && snippetData?.key === snippetKey
+  const snippetsLoading = !!snippetKey && !snippetsCurrent
+  const snippetStorages = snippetsCurrent ? snippetData!.storages : null
+  const snippetFiles = snippetsCurrent ? snippetData!.files : []
 
   // Fetch storages + next VMID when node changes
   useEffect(() => {
@@ -993,6 +1034,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             ipconfig0,
             nameserver: nameserver || undefined,
             searchdomain: searchdomain || undefined,
+            ...(customFile.trim() ? { customFile: customFile.trim(), customFileSlot } : {}),
           }
         })(),
         saveAsBlueprint,
@@ -1038,7 +1080,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
     image, connectionId, node, storage, storageSelectionReady, quotaBlocked, isoStorage, vmid, vmName, cores, sockets, memory,
     diskSize, scsihw, networkModel, networkBridge, vlanTag, fullClusterNet, canEditVlan, cpu, agent,
     bios, machine, tpm, diskBus, vga, ha, canManageHa, haStorageShared, ostypeOverride, isIsoMode, isoNeedsReservation, staticIp, staticMac,
-    ciuser, cipassword, sshKeys, ipOverride, nameserver, searchdomain,
+    ciuser, cipassword, sshKeys, ipOverride, nameserver, searchdomain, customFile, customFileSlot,
     bridges,
     saveAsBlueprint, blueprintName, prefillBlueprint, targetVdcId,
   ])
@@ -1088,6 +1130,12 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       // must be a bare IPv4 (and not the gateway). Without a subnet, DHCP needs
       // nothing; a static config needs a valid IP/CIDR and an optional gateway.
       case 3: {
+        if (customFile.trim()) {
+          const file = customFile.trim()
+          if (!isValidCustomFile(file)) return false
+          // Known to be missing on the node: the deployment would be refused.
+          if (!snippetsLoading && snippetStorages?.has(customFileStorage(file)) && !snippetFiles.includes(file)) return false
+        }
         const sel = bridges.find(b => b.iface === networkBridge)
         const sn = sel?.subnet
         if (sn) {
@@ -1101,7 +1149,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       case 4: return storageSelectionReady && !quotaBlocked
       default: return false
     }
-  }, [activeStep, image, imageOffCluster, connectionId, node, storage, storageSelectionReady, vmid, vmName, cores, memory, diskSize, quotaBlocked, isIsoMode, isoStorage, isoNeedsReservation, ostypeOverride, staticIp, staticMac, bridges, networkBridge, ipOverride, manualIpCidr, manualGateway, useDhcp])
+  }, [activeStep, image, imageOffCluster, connectionId, node, storage, storageSelectionReady, vmid, vmName, cores, memory, diskSize, quotaBlocked, isIsoMode, isoStorage, isoNeedsReservation, ostypeOverride, staticIp, staticMac, bridges, networkBridge, ipOverride, manualIpCidr, manualGateway, useDhcp, customFile, snippetsLoading, snippetStorages, snippetFiles])
 
   // ─── Step renderers ────────────────────────────────────────────────
 
@@ -2078,6 +2126,15 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
           placeholder="local.lan"
         />
       </Box>
+      <CustomCloudInitFileField
+        file={customFile}
+        slot={customFileSlot}
+        onChange={(file, slot) => { setCustomFile(file); setCustomFileSlot(slot) }}
+        // A file on a storage this caller cannot list (the provider's, in a
+        // provider blueprint) is unknown here, not missing: the server checks it.
+        available={snippetStorages && (!isValidCustomFile(customFile.trim()) || snippetStorages.has(customFileStorage(customFile.trim()))) ? snippetFiles : null}
+        loading={snippetsLoading}
+      />
     </Stack>
     )
   }

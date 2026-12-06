@@ -733,7 +733,9 @@ export default function StorageDetailPanel({
               group={group}
               formatBytes={formatBytes}
               vmNames={vmNamesMap}
-              onUpload={canUpload && ['iso', 'snippets', 'vztmpl', 'import'].includes(contentType) ? () => { setStorageUploadType(contentType); setStorageUploadOpen(true) } : undefined}
+              onUpload={canUpload && ['iso', 'vztmpl', 'import'].includes(contentType) ? () => { setStorageUploadType(contentType); setStorageUploadOpen(true) } : undefined}
+              // Proxmox accepts no snippet through its API (roadmap#289): say where the file goes.
+              hint={contentType === 'snippets' ? t('inventory.storageSnippetsHint') : undefined}
               onDownloadTemplate={canUpload && contentType === 'vztmpl' ? () => setTemplateDialogOpen(true) : undefined}
               onDelete={canDelete ? async (volid: string) => {
                 const res = await fetch(

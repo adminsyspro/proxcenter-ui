@@ -150,6 +150,11 @@ describe('hasMeaningfulCloudInit', () => {
     expect(hasMeaningfulCloudInit({ ...empty, searchdomain: 'example.com' })).toBe(true)
   })
 
+  it('returns true when only a custom cloud-init file is set (roadmap#289)', () => {
+    expect(hasMeaningfulCloudInit({ ...empty, customFile: 'local:snippets/base.yaml' })).toBe(true)
+    expect(hasMeaningfulCloudInit({ ...empty, customFile: '  ', customFileSlot: 'user' })).toBe(false)
+  })
+
   it('returns true when ipconfig0 is set to a static IP (not dhcp or empty)', () => {
     expect(hasMeaningfulCloudInit({ ...empty, ipconfig0: 'ip=10.0.0.4/24,gw=10.0.0.1' })).toBe(true)
   })

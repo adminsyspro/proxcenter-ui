@@ -244,6 +244,21 @@ describe("POST upload: tenant write guard sees the filename on both legs", () =>
  * stops sending on its own; what this leg owns is the half-written connection
  * to Proxmox, which would otherwise sit open until its 600 s timeout.
  */
+describe("POST upload: content types Proxmox refuses (roadmap#289)", () => {
+  it.each(["snippets", "images", "backup"])("refuses %s with a readable error, before the guard or PVE", async (content) => {
+    const res = await callRoute(POST, {
+      method: "POST",
+      params: PARAMS,
+      headers: { "x-chunk-index": "0", "x-total-size": "10", "x-file-name": "base.yaml", "x-content-type": content, "x-upload-id": `u-ct-${content}` },
+      body: "0123456789",
+    })
+    expect(res.status).toBe(400)
+    expect(((await res.json()) as { error: string }).error).toMatch(/Place the file in the storage folder on the node/)
+    expect(guardMock).not.toHaveBeenCalled()
+    expect(getConnectionByIdMock).not.toHaveBeenCalled()
+  })
+})
+
 describe("DELETE upload: stopping a transfer in flight", () => {
   const startChunk = async () =>
     callRoute(DELETE as any, {

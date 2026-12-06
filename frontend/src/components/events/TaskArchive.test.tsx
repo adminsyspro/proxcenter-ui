@@ -9,7 +9,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 
 import TaskArchive from './TaskArchive'
 
-const { swrMock, mutateMock } = vi.hoisted(() => ({ swrMock: vi.fn(), mutateMock: vi.fn() }))
+const { swrMock, mutateMock, vdcTenant } = vi.hoisted(() => ({ swrMock: vi.fn(), mutateMock: vi.fn(), vdcTenant: { value: false } }))
+
+vi.mock('@/hooks/useIsVdcTenant', () => ({ useIsVdcTenant: () => vdcTenant.value }))
 
 vi.mock('next-intl', () => {
   const t = (key: string, values?: Record<string, unknown>) => (values ? `${key} ${JSON.stringify(values)}` : key)
@@ -83,6 +85,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vdcTenant.value = false
   vi.clearAllMocks()
   vi.useRealTimers()
 })
@@ -265,3 +268,31 @@ describe('TaskArchive', () => {
   })
 })
 
+
+describe('TaskArchive for a vDC tenant: it neither chooses nor reads its hosts', () => {
+  it('shows no host on a row, no host filter, and says the history may be incomplete without naming one', () => {
+    vdcTenant.value = true
+    reply = {
+      ...reply,
+      data: { data: [row({ id: 'UPID:n9:9', node: 'n9', fromHistory: true }), row()], meta: { ...REPLY.meta, history: true } },
+    }
+    render(<TaskArchive refreshedAt={0} />)
+
+    expect(screen.queryByText('n1')).toBeNull()
+    expect(screen.queryByText('n9')).toBeNull()
+    expect(screen.queryByText('eventsPage.archive.node', { selector: 'label' })).toBeNull()
+    expect(screen.getByText('eventsPage.archive.unavailableVdc')).toBeInTheDocument()
+    expect(screen.getByLabelText('eventsPage.archive.searchVdc')).toBeInTheDocument()
+    expect(screen.queryByText(/n9 \(PVE 2\)/)).toBeNull()
+    // The rest of the row stays: the task, its guest, and the mark of ProxCenter's copy.
+    expect(screen.getAllByText('events.taskTypes.qmigrate').length).toBe(2)
+    expect(screen.getAllByRole('img', { name: 'eventsPage.archive.fromHistory' })).toHaveLength(1)
+  })
+
+  it('the provider still reads the host of a row and filters on it', () => {
+    render(<TaskArchive refreshedAt={0} />)
+
+    expect(screen.getAllByText('n1').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('eventsPage.archive.node', { selector: 'label' }).length).toBeGreaterThan(0)
+  })
+})

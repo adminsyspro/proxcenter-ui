@@ -7,7 +7,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { callRoute } from '@/__tests__/setup/route-test'
 
-const { requireProviderTenantMock, checkPermissionMock, listVdcsMock, createVdcMock, auditMock } = vi.hoisted(() => ({
+const { requireProviderTenantMock, checkPermissionMock, listVdcsMock, createVdcMock, auditMock, pveFetchMock } = vi.hoisted(() => ({
+  pveFetchMock: vi.fn(),
   requireProviderTenantMock: vi.fn(),
   checkPermissionMock: vi.fn(),
   listVdcsMock: vi.fn(),
@@ -34,6 +35,8 @@ vi.mock('@/lib/vdc', () => ({
 }))
 
 vi.mock('@/lib/audit', () => ({ audit: (...a: unknown[]) => auditMock(...a) }))
+vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id: string) => ({ id }) }))
+vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (...a: unknown[]) => pveFetchMock(...a) }))
 
 vi.mock('next-auth', () => ({
   getServerSession: vi.fn().mockResolvedValue({ user: { id: 'admin-1' } }),
@@ -100,13 +103,7 @@ describe('POST /api/v1/admin/vdcs', () => {
     expect(res.status).toBe(400)
   })
 
-  it('400s on an empty nodes array and on a missing primaryStorage', async () => {
-    const resNodes = await callRoute(POST as Parameters<typeof callRoute>[0], {
-      method: 'POST',
-      body: { ...VALID_BODY, nodes: [] },
-    })
-    expect(resNodes.status).toBe(400)
-
+  it('400s on a missing primaryStorage', async () => {
     const resStorage = await callRoute(POST as Parameters<typeof callRoute>[0], {
       method: 'POST',
       body: { ...VALID_BODY, primaryStorage: '   ' },
@@ -256,5 +253,50 @@ describe('POST /api/v1/admin/vdcs: ISO library validation errors are 400 (#894)'
     createVdcMock.mockRejectedValue(new Error('Invalid ISO library storage id "bad id"'))
     const res = await callRoute(POST as Parameters<typeof callRoute>[0], { method: 'POST', body: { ...VALID_BODY, isoLibraries: ['bad id'] } })
     expect(res.status).toBe(400)
+  })
+})
+
+describe('POST /api/v1/admin/vdcs: nodes follow the cluster', () => {
+  const post = (body: Record<string, unknown>) =>
+    callRoute(POST as Parameters<typeof callRoute>[0], { method: 'POST', body })
+
+  beforeEach(() => {
+    pveFetchMock.mockReset().mockResolvedValue([{ node: 'n1' }, { node: 'n2' }, { node: '' }])
+  })
+
+  it('takes every node of the cluster when nodes is absent', async () => {
+    const { nodes: _omit, ...body } = VALID_BODY
+
+    const res = await post(body)
+
+    expect(res.status).toBe(201)
+    expect(pveFetchMock).toHaveBeenCalledWith({ id: 'c1' }, '/nodes')
+    expect(createVdcMock).toHaveBeenCalledWith(expect.objectContaining({ nodes: ['n1', 'n2'] }), 'admin-1')
+  })
+
+  it('takes every node of the cluster when nodes is empty', async () => {
+    const res = await post({ ...VALID_BODY, nodes: [] })
+
+    expect(res.status).toBe(201)
+    expect(createVdcMock).toHaveBeenCalledWith(expect.objectContaining({ nodes: ['n1', 'n2'] }), 'admin-1')
+  })
+
+  it('keeps an explicit list and does not read the cluster', async () => {
+    const res = await post({ ...VALID_BODY, nodes: ['n1'] })
+
+    expect(res.status).toBe(201)
+    expect(pveFetchMock).not.toHaveBeenCalled()
+    expect(createVdcMock).toHaveBeenCalledWith(expect.objectContaining({ nodes: ['n1'] }), 'admin-1')
+  })
+
+  it('502s when nodes is absent and the cluster nodes cannot be read', async () => {
+    pveFetchMock.mockRejectedValue(new Error('connect ECONNREFUSED'))
+    const { nodes: _omit, ...body } = VALID_BODY
+
+    const res = await post(body)
+
+    expect(res.status).toBe(502)
+    expect((await res.json()).error).toBe('The cluster nodes could not be read. Retry, or send nodes explicitly.')
+    expect(createVdcMock).not.toHaveBeenCalled()
   })
 })

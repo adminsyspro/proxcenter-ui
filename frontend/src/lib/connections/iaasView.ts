@@ -1,8 +1,8 @@
 // src/lib/connections/iaasView.ts
 //
 // What an IaaS tenant may read of a provider connection it reaches through
-// its vDC. The tenant screens need the connection's name, the capacity of the
-// nodes its vDC places guests on, the tag colours and its own pools: never
+// its vDC. The tenant screens need the connection's name, whether the nodes
+// of its vDC are up, the tag colours and its own pools: never
 // the address of the cluster or its nodes, their certificates, SSH settings,
 // the storage backends' servers and paths, nor anything sized to the whole
 // cluster. Allow-lists on purpose, so a field PVE or ProxCenter adds later
@@ -26,13 +26,13 @@ export function iaasConnectionView(row: Row): Row {
   return { ...pick(row, CONNECTION_FIELDS), hasCeph: false }
 }
 
-const NODE_FIELDS = [
-  "node", "id", "type", "status", "hastate", "cpu", "maxcpu", "mem", "maxmem", "disk", "maxdisk", "uptime",
-] as const
+const NODE_FIELDS = ["node", "id", "type", "status", "hastate"] as const
 
 /**
- * A /nodes row: placement capacity and state (the VM wizards skip a node in
- * maintenance), no address, certificate, version, bridge list or SSH endpoint.
+ * A /nodes row: the node and whether it is up or in maintenance. As in a
+ * cloud, a vDC tenant neither chooses its host (lib/vdc/placement) nor sees
+ * its size or load: no CPU, memory, disk or uptime, and no address,
+ * certificate, version, bridge list or SSH endpoint.
  */
 export function iaasNodeView(row: Row): Row {
   return pick(row, NODE_FIELDS)
@@ -52,9 +52,19 @@ export function iaasClusterOptionsView(options: Row | null | undefined): Row {
 /** Storage backend addressing that is the provider's business, blanked for an IaaS tenant. */
 const STORAGE_BACKEND_FIELDS = ["path", "server", "export", "monhost", "fingerprint"] as const
 
+/**
+ * The capacity of the provider storage, never sent to an IaaS tenant: it
+ * sees its storage policies and its own quota (/api/v1/vdcs), as in a cloud.
+ */
+const STORAGE_CAPACITY_FIELDS = [
+  "total", "used", "avail", "used_fraction", "disk", "maxdisk",
+  "usedFormatted", "totalFormatted", "usedPct", "free", "freeFormatted",
+] as const
+
 export function iaasStorageView(row: Row): Row {
   const out: Row = { ...row }
   for (const k of STORAGE_BACKEND_FIELDS) out[k] = null
+  for (const k of STORAGE_CAPACITY_FIELDS) delete out[k]
   return out
 }
 
@@ -104,7 +114,13 @@ export function iaasSdnZoneView(zone: Row): Row {
 
 /** Addressing a provider cluster or node carries in the inventory: never sent to a vDC tenant. */
 const INVENTORY_CLUSTER_HIDDEN = ["baseUrl", "hosts", "sshEnabled", "behindProxy", "insecureTLS"] as const
-const INVENTORY_NODE_HIDDEN = ["ip", "ips", "ipVerified", "ssl_fingerprint", "sshAddress", "sshPort", "hostId"] as const
+const INVENTORY_NODE_HIDDEN = [
+  "ip", "ips", "ipVerified", "ssl_fingerprint", "sshAddress", "sshPort", "hostId",
+  // The size, load and software of the provider host (cloud model: the
+  // tenant sees its own guests, never the hosts).
+  "cpu", "maxcpu", "mem", "maxmem", "disk", "maxdisk", "uptime", "loadavg", "iowait",
+  "swapUsed", "swapTotal", "rootfsUsed", "rootfsTotal", "cores", "pveVersion", "kernel",
+] as const
 
 const omit = (row: Row, keys: readonly string[]): Row => {
   const out: Row = { ...row }
@@ -121,7 +137,7 @@ export function iaasInventoryClusterView<T extends Row>(cluster: T): T {
   return omit(cluster, INVENTORY_CLUSTER_HIDDEN) as T
 }
 
-/** An inventory node as a vDC tenant sees it: no address, certificate or SSH endpoint. */
+/** An inventory node as a vDC tenant sees it: its availability and its guests, no address, certificate, SSH endpoint, size or load. */
 export function iaasInventoryNodeView<T extends Row>(node: T): T {
   return omit(node, INVENTORY_NODE_HIDDEN) as T
 }

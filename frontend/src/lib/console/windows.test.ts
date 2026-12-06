@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   PARK_AFTER_MS,
   consoleKey,
   consoleUrl,
+  openConsolePopup,
   consoleWindows,
   frontWindow,
   guestType,
@@ -121,6 +122,27 @@ describe('console windows', () => {
       .toBe('/novnc/console.html?connId=c%201&type=qemu&node=pve1&vmid=101&embedded=1')
     expect(consoleUrl({ connId: 'c', type: 'qemu', node: 'pve1', vmid: '101', protocol: 'spice' }, false))
       .toBe('/spice/console.html?connId=c&type=qemu&node=pve1&vmid=101')
+  })
+
+  it('consoleUrl tells the page of a vDC tenant to label itself without the host', () => {
+    expect(consoleUrl({ connId: 'c', type: 'qemu', node: 'pve1', vmid: '101' }, true, true))
+      .toBe('/novnc/console.html?connId=c&type=qemu&node=pve1&vmid=101&embedded=1&nohost=1')
+    expect(consoleUrl({ connId: 'c', type: 'qemu', node: 'pve1', vmid: '101', protocol: 'spice' }, false, true))
+      .toBe('/spice/console.html?connId=c&type=qemu&node=pve1&vmid=101&nohost=1')
+  })
+
+  it('openConsolePopup opens that page in a window of its own, with or without the host label', () => {
+    const openSpy = vi.fn()
+    vi.stubGlobal('window', { open: openSpy })
+
+    openConsolePopup({ connId: 'c', type: 'qemu', node: 'pve1', vmid: '101' })
+    openConsolePopup({ connId: 'c', type: 'qemu', node: 'pve1', vmid: '101', protocol: 'spice' }, true)
+
+    expect(openSpy.mock.calls.map(c => [c[0], c[1]])).toEqual([
+      ['/novnc/console.html?connId=c&type=qemu&node=pve1&vmid=101', 'console-101'],
+      ['/spice/console.html?connId=c&type=qemu&node=pve1&vmid=101&nohost=1', 'console-spice-101'],
+    ])
+    vi.unstubAllGlobals()
   })
 
   it('close removes the window and frees its node for the next one', () => {

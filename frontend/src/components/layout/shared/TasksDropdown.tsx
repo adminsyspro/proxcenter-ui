@@ -19,6 +19,7 @@ import {
   Switch,
 } from '@mui/material'
 
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { useRunningTasks } from '@/hooks/useRunningTasks'
 import { useRecentChanges } from '@/hooks/useChanges'
 import { useRollingUpdates } from '@/contexts/RollingUpdateContext'
@@ -171,6 +172,8 @@ const MIGRATIONS_SHOWN = 5
 
 export default function TasksDropdown() {
   const t = useTranslations()
+  // A vDC tenant neither chooses nor reads its hosts.
+  const isVdcTenant = useIsVdcTenant()
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
   const [tasks, setTasks] = useState<RunningTask[]>([])
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
@@ -247,7 +250,7 @@ export default function TasksDropdown() {
         if (!previousTaskIds.has(task.id)) {
           // Nouvelle tâche - notification système
           sendNotification(`🚀 ${task.typeLabel}`, {
-            body: `${task.entity || task.node} - ${task.connectionName}`,
+            body: [task.entity || (isVdcTenant ? '' : task.node), task.connectionName].filter(Boolean).join(' - '),
             tag: `task-start-${task.id}`
           })
 
@@ -261,7 +264,7 @@ export default function TasksDropdown() {
         if (!currentTaskIds.has(prevTask.id)) {
           // Tâche terminée - notification système
           sendNotification(`✅ ${t('tasks.notifications.taskCompleted', { type: prevTask.typeLabel })}`, {
-            body: `${prevTask.entity || prevTask.node} - ${prevTask.connectionName}`,
+            body: [prevTask.entity || (isVdcTenant ? '' : prevTask.node), prevTask.connectionName].filter(Boolean).join(' - '),
             tag: `task-end-${prevTask.id}`
           })
 
@@ -530,10 +533,14 @@ return () => window.removeEventListener('focus', handleFocus)
                           <Typography variant="caption" sx={{ opacity: 0.4 }}>•</Typography>
                         </>
                       )}
-                      <Typography variant="caption" sx={{ opacity: 0.6 }}>
-                        {task.node}
-                      </Typography>
-                      <Typography variant="caption" sx={{ opacity: 0.4 }}>•</Typography>
+                      {!isVdcTenant && (
+                        <>
+                          <Typography variant="caption" sx={{ opacity: 0.6 }}>
+                            {task.node}
+                          </Typography>
+                          <Typography variant="caption" sx={{ opacity: 0.4 }}>•</Typography>
+                        </>
+                      )}
                       <Typography variant="caption" sx={{ opacity: 0.6 }} noWrap>
                         {task.connectionName}
                       </Typography>

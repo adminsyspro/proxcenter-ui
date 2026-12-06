@@ -3671,6 +3671,7 @@
       "addRefused": {
         "pool": "Sichert den Pool {pool}: Der Gast kommt über den Pool hinzu",
         "other_node": "Läuft nur auf Knoten {node}, nicht auf dem des Gastes",
+        "other_node_vdc": "Läuft nur auf einem Host, nicht auf dem dieses Gasts",
         "already": "Wählt diesen Gast bereits aus",
         "no_selection": "Wählt keinen Gast aus"
       }
@@ -9306,6 +9307,8 @@
       "familyNone": "Keine",
       "familiesCount": "{count} Typen",
       "unavailableHistory": "Archiv nicht verfügbar für {nodes}: ihre Aufgaben stammen aus der Kopie von ProxCenter",
+      "searchVdc": "Typ, Gast, Benutzer suchen",
+      "unavailableVdc": "Ein Teil des Archivs konnte nicht gelesen werden: dieser Verlauf kann unvollständig sein",
       "fromHistory": "Aus der Kopie von ProxCenter: der Knoten hat nicht geantwortet",
       "retentionTitle": "Aufbewahrung des Aufgabenverlaufs",
       "retentionInfo": "ProxCenter bewahrt seine Kopie der Aufgaben {days} Tage auf",
@@ -11994,6 +11997,7 @@
     }
   },
   "vdc": {
+    "standardStorage": "Standardspeicher",
     "catalogGrantTitle": "Katalog",
     "catalogGrantHint": "Benutzerdefinierte Images und Blueprints des Anbieters für dieses vDC freigeben. Der Mandant sieht sie in seinem Katalog und kann sie nur in diesem vDC bereitstellen; für alle Mandanten freigegebene Einträge werden zur Information aufgeführt.",
     "catalogGrantImages": "Benutzerdefinierte Images",

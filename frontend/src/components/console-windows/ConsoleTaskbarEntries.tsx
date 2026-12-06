@@ -7,6 +7,7 @@ import { useTheme } from '@mui/material/styles'
 import { useTranslations } from 'next-intl'
 
 import { GuestGlyph } from '@/components/ui/glyphs'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { frontWindow } from '@/lib/console/windows'
 
 import { consoleTitle, protocolLabel } from './ConsoleWindow'
@@ -23,6 +24,7 @@ const keep = (e: SyntheticEvent) => e.stopPropagation()
  */
 export default function ConsoleTaskbarEntries() {
   const t = useTranslations('consoleWindows')
+  const hideHost = useIsVdcTenant()
   const theme = useTheme()
   const { state, dispatch } = useConsoleWindows()
   const strip = useRef<HTMLDivElement>(null)
@@ -80,7 +82,7 @@ export default function ConsoleTaskbarEntries() {
                 '&:hover': { borderColor: 'primary.main' },
               }}
             >
-              <Tooltip title={protocolLabel(w)} describeChild>
+              <Tooltip title={protocolLabel(w, hideHost)} describeChild>
                 <ButtonBase
                   aria-label={title}
                   aria-pressed={active}

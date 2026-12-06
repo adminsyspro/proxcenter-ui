@@ -86,6 +86,8 @@ vi.mock('@/lib/templates/catalogGrants', async (io) => {
 const resolveVdcForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const checkVdcQuotaMock = vi.fn<(...args: any[]) => Promise<any>>()
 const releaseQuotaMock = vi.fn()
+const { placementRefusalMock } = vi.hoisted(() => ({ placementRefusalMock: vi.fn() }))
+vi.mock('@/lib/vdc/placement', () => ({ vdcPlacementRefusal: (...a: any[]) => placementRefusalMock(...a) }))
 vi.mock('@/lib/vdc/quota', () => ({
   resolveVdcForTenant: resolveVdcForTenantMock,
   checkVdcQuota: checkVdcQuotaMock,
@@ -166,6 +168,7 @@ beforeEach(async () => {
   getImageBySlugMock.mockReset().mockReturnValue(undefined)
   isBuiltInCatalogHiddenMock.mockReset().mockResolvedValue(false)
   resolveVdcForTenantMock.mockReset().mockResolvedValue(null)
+  placementRefusalMock.mockReset().mockResolvedValue(null)
   checkVdcQuotaMock.mockReset().mockResolvedValue({ allowed: true })
   releaseQuotaMock.mockReset()
   guardPrincipal.value = undefined
@@ -465,6 +468,32 @@ describe('POST templates/deploy: storage-policy QoS stamping on deployed disks',
   }
 
   beforeEach(() => { stubPveFetchForDeploy() })
+
+  it('a tenant deploy is refused with 503 when its node cannot take the guest, nothing deployed', async () => {
+    reachDeployPipeline()
+    getImageBySlugMock.mockReturnValue({ slug: 'ubuntu-22.04', format: 'qcow2', downloadUrl: 'https://img.test/u.qcow2' })
+    const { NextResponse } = await import('next/server')
+    placementRefusalMock.mockResolvedValue(NextResponse.json({ code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 }))
+
+    const res = await callRoute(await loadPost(), { body: baseBody })
+
+    expect(res.status).toBe(503)
+    expect(placementRefusalMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve1')
+    expect(afterCbs).toHaveLength(0)
+    // Judged before the quota: a host that cannot take the guest must read as
+    // such, not as a quota that could not be verified.
+    expect(checkVdcQuotaMock).not.toHaveBeenCalled()
+  })
+
+  it('a tenant deploy on a usable node goes through the placement check', async () => {
+    reachDeployPipeline()
+    getImageBySlugMock.mockReturnValue({ slug: 'ubuntu-22.04', format: 'qcow2', downloadUrl: 'https://img.test/u.qcow2' })
+
+    const res = await callRoute(await loadPost(), { body: baseBody })
+
+    expect(res.status).toBe(200)
+    expect(placementRefusalMock).toHaveBeenCalledTimes(1)
+  })
 
   it('cloud-image branch: scsi0 carries the policy QoS suffix, ide2 stays plain', async () => {
     reachDeployPipeline()
@@ -1585,6 +1614,16 @@ describe('POST templates/deploy: custom cloud-init file (roadmap#289)', () => {
     expect(res.status).toBe(200)
   })
 
+  it('a vDC tenant whose own file is missing on the host is refused without the host name', async () => {
+    tenantScope(['local-lvm', 'snip'])
+    stubSnippets([])
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(res.status).toBe(400)
+    const error = (await readJson<{ error: string }>(res))?.error ?? ''
+    expect(error).toContain(file)
+    expect(error).not.toContain(baseBody.node)
+  })
+
   it("a vDC tenant gets the file of a provider blueprint, never the provider's storage name when it is missing", async () => {
     tenantScope(['local-lvm'])
     findBlueprintForTenantMock.mockResolvedValue({ id: 'bp-1', tenantId: 'default', cloudInit: { customFile: file } })
@@ -1598,6 +1637,8 @@ describe('POST templates/deploy: custom cloud-init file (roadmap#289)', () => {
     const error = (await readJson<{ error: string }>(missing))?.error ?? ''
     expect(error).toMatch(/Contact your provider/)
     expect(error).not.toContain('snip')
+    // Nor the host: a vDC tenant never reads a host name.
+    expect(error).not.toContain(baseBody.node)
   })
 
   it('a provider caller gets no exemption from a provider blueprint: anyone with vm.create can write one', async () => {

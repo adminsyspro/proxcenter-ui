@@ -116,7 +116,7 @@ const get = async (load: () => Promise<any>, params: Record<string, string>, sea
 describe("/nodes", () => {
   const load = () => import("@/app/api/v1/connections/[id]/nodes/route")
 
-  it("iaas: its vDC nodes only, with the placement capacity, no address, certificate or API node", async () => {
+  it("iaas: its vDC nodes only, up or not, no capacity, address, certificate or API node", async () => {
     iaas()
     const { status, body } = await get(load, { id: "c1" })
     expect(status).toBe(200)
@@ -126,7 +126,8 @@ describe("/nodes", () => {
     expect(body.data[0]).not.toHaveProperty("sshAddress")
     expect(body.data[0]).not.toHaveProperty("bridges")
     expect(body.data[0]).not.toHaveProperty("pveversion")
-    expect(body.data[0]).toMatchObject({ node: "pve2", status: "online", maxcpu: 8, mem: 1, maxmem: 2 })
+    expect(body.data[0]).toMatchObject({ node: "pve2", status: "online" })
+    for (const k of ["cpu", "maxcpu", "mem", "maxmem", "disk", "maxdisk", "uptime"]) expect(body.data[0]).not.toHaveProperty(k)
     expect(body.connectedNode).toBeNull()
   })
 

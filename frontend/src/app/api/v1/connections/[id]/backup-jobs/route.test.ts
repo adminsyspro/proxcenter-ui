@@ -262,3 +262,28 @@ describe('storage scope on backup jobs (#921)', () => {
     })
   })
 })
+
+describe('POST /api/v1/connections/[id]/backup-jobs: a vDC tenant names no host', () => {
+  beforeEach(() => {
+    getAllowedJobPoolsMock.mockResolvedValue(new Set(['vdc-acme']))
+    maskingScopeMock.mockReturnValue({ nodesByConnection: new Map([['conn-1', new Set(['pve1', 'pve2'])]]) })
+  })
+
+  it('creates the job of its pool without a node, as the form sends it: it follows the guests over the cluster', async () => {
+    const { status, body } = await create({ storage: 'pbs-acme', schedule: '02:00', node: '', selectionMode: 'pool', pool: 'vdc-acme', enabled: true })
+
+    expect(status).toBe(200)
+    expect(body.error).toBeUndefined()
+    const params = sentParams()
+    expect(params.get('pool')).toBe('vdc-acme')
+    expect(params.has('node')).toBe(false)
+    expect(params.has('all')).toBe(false)
+  })
+
+  it('creates it too when the request carries no node at all', async () => {
+    const { status } = await create({ storage: 'pbs-acme', selectionMode: 'pool', pool: 'vdc-acme', enabled: true })
+
+    expect(status).toBe(200)
+    expect(sentParams().has('node')).toBe(false)
+  })
+})

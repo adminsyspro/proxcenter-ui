@@ -8,6 +8,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { useSWRFetch } from '@/hooks/useSWRFetch'
 import { formatDurationSec, guestStatusChip, runStatusChip, runTaskDetailUrl, selectRunId, type StatusChip } from '@/lib/backups/runDisplay'
 import type { ParsedVzdumpLog } from '@/lib/backups/vzdumpLog'
@@ -33,6 +34,8 @@ interface RunTaskDetailResponse {
 function RunTaskDetail({ connectionId, task, days }: { connectionId: string; task: RunTask; days: number }) {
   const t = useTranslations()
   const locale = useLocale()
+  // A vDC tenant neither chooses nor reads its hosts.
+  const isVdcTenant = useIsVdcTenant()
   const url = task.logUnavailable ? null : runTaskDetailUrl(connectionId, task, days)
   const { data, error, isLoading } = useSWRFetch<RunTaskDetailResponse>(url, {
     refreshInterval: task.status === 'running' ? 5000 : 0,
@@ -40,7 +43,7 @@ function RunTaskDetail({ connectionId, task, days }: { connectionId: string; tas
   })
   const detail = data?.data
 
-  if (task.logUnavailable) return <Alert severity="info">{task.node}: {t('backups.runs.logUnavailable')}</Alert>
+  if (task.logUnavailable) return <Alert severity="info">{isVdcTenant ? '' : `${task.node}: `}{t('backups.runs.logUnavailable')}</Alert>
   if (error) return <Alert severity="error">{t('backups.runs.logLoadError')}</Alert>
   if (isLoading || !detail) return <LinearProgress />
 
@@ -50,7 +53,7 @@ function RunTaskDetail({ connectionId, task, days }: { connectionId: string; tas
         <TableHead>
           <TableRow>
             <TableCell>{t('backups.runs.guest')}</TableCell>
-            <TableCell>{t('backups.runs.node')}</TableCell>
+            {!isVdcTenant && <TableCell>{t('backups.runs.node')}</TableCell>}
             <TableCell>{t('backups.runs.start')}</TableCell>
             <TableCell>{t('backups.runs.colDuration')}</TableCell>
             <TableCell>{t('backups.runs.transferred')}</TableCell>
@@ -64,7 +67,7 @@ function RunTaskDetail({ connectionId, task, days }: { connectionId: string; tas
               <TableCell>
                 <Tooltip title={g.archive || ''}><span>{g.vmid}{g.name ? ` · ${g.name}` : ''}</span></Tooltip>
               </TableCell>
-              <TableCell>{task.node}</TableCell>
+              {!isVdcTenant && <TableCell>{task.node}</TableCell>}
               <TableCell>{dt(g.start, locale)}</TableCell>
               <TableCell>{formatDurationSec(g.durationSec)}</TableCell>
               <TableCell>{g.transferredBytes !== null ? formatBytes(g.transferredBytes) : '—'}</TableCell>

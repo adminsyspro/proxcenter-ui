@@ -111,6 +111,8 @@
     const type = params.get('type');
     const node = params.get('node');
     const vmid = params.get('vmid');
+    // A vDC tenant neither chooses nor reads its hosts: its label names none.
+    const hideHost = params.get('nohost') === '1';
     // Framed by the dashboard (task bar consoles): talk to it, see src/lib/console/embed.ts.
     const embed = ConsoleUI.createEmbedBridge(window);
     const toolbar = document.getElementById('toolbar');
@@ -141,7 +143,7 @@
     let vmName = null;
 
     function renderVmLabel() {
-      const suffix = `SPICE ${vmid} • ${node}`;
+      const suffix = hideHost ? `SPICE ${vmid}` : `SPICE ${vmid} • ${node}`;
       const label = vmName ? `${vmName} • ${suffix}` : suffix;
 
       document.title = label;

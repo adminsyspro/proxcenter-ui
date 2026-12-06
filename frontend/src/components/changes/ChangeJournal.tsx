@@ -47,6 +47,7 @@ import {
 } from '@/lib/changes/journal'
 import type { BackupState, Bucket, Family, JournalChange, JournalEntry, Period } from '@/lib/changes/journal'
 import { pageOf } from '@/lib/paging'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 
 // A small Select is 2 px taller than a small text field; this keeps the
 // filter bar on one baseline.
@@ -91,6 +92,8 @@ export default function ChangeJournal({
   timeline = false
 }: Readonly<ChangeJournalProps>) {
   const t = useTranslations()
+  // A vDC tenant neither chooses nor reads its hosts.
+  const isVdcTenant = useIsVdcTenant()
   const locale = useLocale()
   const theme = useTheme()
   const dark = theme.palette.mode === 'dark'
@@ -357,7 +360,7 @@ export default function ChangeJournal({
       <i className='ri-server-line' style={{ fontSize: '0.9286rem', opacity: 0.6, flexShrink: 0 }} />
       <Typography variant='caption' sx={{ opacity: 0.7, overflow: 'hidden', textOverflow: 'ellipsis' }}>
         {c.connectionName || c.connectionId}
-        {c.node && ` · ${c.node}`}
+        {!isVdcTenant && c.node && ` · ${c.node}`}
       </Typography>
     </Box>
   )

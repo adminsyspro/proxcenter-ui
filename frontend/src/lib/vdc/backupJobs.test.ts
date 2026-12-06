@@ -104,10 +104,11 @@ describe('validateTenantJobInfra (storage / node / fleecing / namespace)', () =>
     expect(err).toMatch(/Node "pve9" is not authorised/)
   })
 
-  it('rejects an empty node when the body explicitly sets it (PUT delete-pin attempt)', () => {
+  it('accepts a job that names no node: it follows the guests of its pool over the whole cluster', () => {
     const scope = makeScope()
-    expect(validateTenantJobInfra({ node: '' }, scope, CONN)).toMatch(/pinned to a vDC node/)
-    expect(validateTenantJobInfra({ node: null }, scope, CONN)).toMatch(/pinned to a vDC node/)
+    expect(validateTenantJobInfra({ node: '' }, scope, CONN)).toBeNull()
+    expect(validateTenantJobInfra({ node: null }, scope, CONN)).toBeNull()
+    expect(validateTenantJobInfra({ storage: 'vdc-acme-pbs' }, scope, CONN)).toBeNull()
   })
 
   it('rejects fleecing onto a foreign storage when fleecing is enabled', () => {

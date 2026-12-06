@@ -10,6 +10,7 @@ import { resolveVdcForTenant, checkVdcQuota } from "@/lib/vdc/quota"
 import { guardSessionGuest, parseGuestKey, type GuestTarget } from "@/lib/vdc/guestGuard"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
 
 export const runtime = "nodejs"
 
@@ -144,6 +145,8 @@ async function postHandler(
         }
       }
     } catch (e: any) {
+      const unverifiable = quotaUnverifiableResponse(e)
+      if (unverifiable) return unverifiable
       if (e?.message === 'NODE_NOT_AUTHORIZED') {
         return NextResponse.json({ error: 'This node is not authorized for your vDC' }, { status: 403 })
       }

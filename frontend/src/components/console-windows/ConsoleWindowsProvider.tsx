@@ -17,6 +17,7 @@ import {
   type ConsoleWindowsAction,
   type ConsoleWindowsState,
 } from '@/lib/console/windows'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { fitInto, overviewGrid } from '@/lib/console/overviewLayout'
 import { DEMO_CONSOLES_SEEDED_KEY, DEMO_CONSOLE_WINDOWS, isDemoConsoles } from '@/lib/console/demoConsoles'
 import { loadConsoleWindows, saveConsoleWindows } from '@/lib/console/windowsStorage'
@@ -157,10 +158,12 @@ export function ConsoleWindowsProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'open', target, viewport: { w: window.innerWidth, h: window.innerHeight } })
   }, [])
 
+  // A vDC tenant neither chooses nor reads its hosts: its popup names none.
+  const hideHost = useIsVdcTenant()
   const detach = useCallback((win: ConsoleWin) => {
     dispatch({ type: 'close', key: win.key })
-    openConsolePopup(win)
-  }, [])
+    openConsolePopup(win, hideHost)
+  }, [hideHost])
 
   const value = useMemo<ConsoleWindowsValue>(
     () => ({ state, openConsole, dispatch, taskbarHeight, setTaskbarHeight }),

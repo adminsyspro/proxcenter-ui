@@ -25,12 +25,12 @@ const cluster = () => ({
 })
 
 describe("applyVdcFilter addressing", () => {
-  it("a vDC tenant gets its nodes and guests without node or cluster addresses", () => {
+  it("a vDC tenant gets its nodes and guests without node or cluster addresses, nor the host software", () => {
     const out = applyVdcFilter(cluster(), scope)
     expect(out).not.toHaveProperty("sshEnabled")
     expect(out).not.toHaveProperty("baseUrl")
     expect(out.latitude).toBe(45.7)
-    expect(out.nodes).toEqual([{ node: "pve2", status: "online", pveVersion: "9.2", guests: [{ vmid: 1, pool: "vdc-acme" }] }])
+    expect(out.nodes).toEqual([{ node: "pve2", status: "online", guests: [{ vmid: 1, pool: "vdc-acme" }] }])
   })
 
   it("a cluster without any of its vDCs is emptied and loses its addressing too", () => {

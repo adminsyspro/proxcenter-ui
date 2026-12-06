@@ -843,12 +843,13 @@ function PveJobsTab({ pveConnections = [], isVdcTenant = false, createRequest = 
         ? <Chip size="small" label={params.value} variant="outlined" color="info" />
         : <Typography sx={{ opacity: 0.5, fontSize: '0.75rem' }}>—</Typography>
     },
-    {
+    // A vDC tenant neither chooses nor reads its hosts: no host column.
+    ...(isVdcTenant ? [] : [{
       field: 'node',
       headerName: 'Node',
       width: 120,
       renderCell: (params) => params.value || <Typography sx={{ opacity: 0.5 }}>{t('backups.allNodes')}</Typography>
-    },
+    } as GridColDef<PveJob>]),
     {
       field: 'selection',
       headerName: t('backups.selection'),

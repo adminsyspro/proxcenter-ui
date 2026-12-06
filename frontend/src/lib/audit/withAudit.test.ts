@@ -8,6 +8,17 @@ const { auditMock } = vi.hoisted(() => ({
 // wrapper's contract is what it hands over, so the call is captured instead.
 vi.mock('./index', () => ({ audit: auditMock }))
 
+// Who the caller is, for the one thing the wrapper changes in a response:
+// the provider unless a test names the hosts of a vDC tenant.
+const caller = vi.hoisted(() => ({ hostNames: null as string[] | null }))
+vi.mock('@/lib/tenant', () => ({
+  DEFAULT_TENANT_ID: 'default',
+  getCurrentTenantId: async () => (caller.hostNames ? 't-1' : 'default'),
+}))
+vi.mock('@/lib/tenant/infraScope', () => ({
+  getTenantInfrastructureScope: async () => ({ kind: 'iaas', vdcScope: { nodesByConnection: new Map([['c1', new Set(caller.hostNames)]]) } }),
+}))
+
 import { markAuditExplicit } from './scope'
 import { MAX_CAPTURED_BODY_BYTES, MAX_REQUEST_DETAIL_CHARS, withAudit, type AuditRouteSpec } from './withAudit'
 
@@ -38,6 +49,7 @@ function entry() {
 let consoleError: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
+  caller.hostNames = null
   auditMock.mockReset()
   auditMock.mockResolvedValue('row-id')
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -341,5 +353,40 @@ describe('withAudit never changes the response', () => {
     const res = await withAudit(SPEC, ok())(jsonRequest('POST', {}), { params: Promise.reject(new Error('no params')) })
     expect(res.status).toBe(200)
     expect(entry().details.params).toEqual({})
+  })
+})
+
+describe('withAudit, the refusal a vDC tenant reads', () => {
+  const refusal = (): Handler => async () => Response.json({ error: 'The guest is now on node pve2', code: 'vm_moved' }, { status: 409 })
+
+  it('names no host, while the audit row keeps the whole text for the provider', async () => {
+    caller.hostNames = ['pve1', 'pve2']
+
+    const res = await withAudit(SPEC, refusal())(jsonRequest('DELETE', {}), ctx({ vmid: '100' }))
+
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'The guest is now on node (host)', code: 'vm_moved' })
+    expect(entry().errorMessage).toBe('The guest is now on node pve2')
+  })
+
+  it('names no host either when the route audited itself', async () => {
+    caller.hostNames = ['pve2']
+    const handler: Handler = async () => {
+      markAuditExplicit()
+      return Response.json({ error: 'No PBS storage on node "pve2"' }, { status: 409 })
+    }
+
+    const res = await withAudit(SPEC, handler)(jsonRequest('POST', {}), ctx({ vmid: '100' }))
+
+    expect(await res.json()).toEqual({ error: 'No PBS storage on node "(host)"' })
+    expect(auditMock).not.toHaveBeenCalled()
+  })
+
+  it('is the very response of the handler for the provider', async () => {
+    const response = Response.json({ error: 'The guest is now on node pve2' }, { status: 409 })
+
+    const handler: Handler = async () => response
+
+    expect(await withAudit(SPEC, handler)(jsonRequest('DELETE', {}), ctx({ vmid: '100' }))).toBe(response)
   })
 })

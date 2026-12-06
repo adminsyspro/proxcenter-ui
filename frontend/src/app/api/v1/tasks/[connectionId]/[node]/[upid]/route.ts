@@ -17,6 +17,7 @@ import { checkTenantGuestScope } from '@/lib/vdc/guestScope'
 import { getTenantInfrastructureScope } from '@/lib/tenant/infraScope'
 import { withAudit } from '@/lib/audit/withAudit'
 import { findStoredTask, type StoredTask } from '@/lib/tasks/history'
+import { redactHostNamesIn, tenantHostNames } from '@/lib/vdc/hostNames'
 
 export const runtime = 'nodejs'
 
@@ -736,6 +737,21 @@ function storedTaskResponse(t: StoredTask, node: string) {
   }
 }
 
+/**
+ * The task as its caller may read it: a vDC tenant reads no host name in the
+ * log, the exit status or the failure reason. `upid` and `node` stay whole,
+ * the client sends them back to follow the task.
+ */
+async function taskForCaller<T extends { exitstatus: string | null; failureReason: string | null; message: string; logs: { n: number; t: string }[] }>(task: T) {
+  const hostNames = await tenantHostNames()
+  if (!hostNames) return task
+
+  return {
+    ...redactHostNamesIn(task, ['exitstatus', 'failureReason', 'message'], hostNames),
+    logs: task.logs.map(line => redactHostNamesIn(line, ['t'], hostNames)),
+  }
+}
+
 async function handler(
   req: Request,
   { params, principal }: { params: Promise<{ connectionId: string; node: string; upid: string }>; principal?: Principal }
@@ -783,7 +799,7 @@ async function handler(
       console.error('Failed to fetch task status:', e)
       const stored = await findStoredTask(connectionId, node, decodedUpid)
 
-      if (stored) return NextResponse.json(storedTaskResponse(stored, node))
+      if (stored) return NextResponse.json(await taskForCaller(storedTaskResponse(stored, node)))
 
       return NextResponse.json({ error: `Failed to fetch task status: ${e.message}` }, { status: 500 })
     }
@@ -903,7 +919,7 @@ async function handler(
       logs: truncatedLogs.map(l => ({ n: l?.n || 0, t: l?.t || '' }))
     }
 
-    return NextResponse.json(response)
+    return NextResponse.json(await taskForCaller(response))
   } catch (error: any) {
     console.error('Error in task details API:', error)
 

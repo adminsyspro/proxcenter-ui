@@ -13,6 +13,7 @@ import { getAllowedJobPools, isJobOwnedByTenantPools, validateTenantJobBody, val
 import { denyJobGuestsOutsideBackupRight, jobSelection } from "@/lib/backups/jobGuestScope"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { vdcBackupQuotaRefusal } from "@/lib/vdc/backupUsage"
 
 /**
  * Connection-level RBAC check with the storage-scope fallback (issue #921): a
@@ -368,6 +369,25 @@ return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
 }
 
 /**
+ * Guests a run reaches: the vmids each node is sent, plus the pool members
+ * when a node is sent a whole selection. A pool run never carries the job's
+ * exclude list (Proxmox only honours it with `all`), so every member counts.
+ * At least one, so a selection that cannot be resolved here is still metered.
+ */
+function runGuestCount(entries: Array<{ selection: Record<string, string> }>, poolVmids: number[] | undefined): number {
+  const guests = new Set<string>()
+  for (const entry of entries) {
+    const listed = entry.selection.vmid
+    if (listed) {
+      for (const v of listed.split(',')) if (v.trim()) guests.add(v.trim())
+    } else {
+      for (const v of poolVmids ?? []) guests.add(String(v))
+    }
+  }
+  return Math.max(guests.size, 1)
+}
+
+/**
  * POST /api/v1/connections/[id]/backup-jobs/[jobId]
  *
  * Exécute immédiatement un backup job
@@ -411,13 +431,15 @@ async function postHandler(req: Request, ctx: RouteContext) {
       // Pinned jobs run exactly where configured and need no guest lookup.
       let vmLocations: VmLocation[] = []
       let poolVmids: number[] | undefined
+      // A tenant's pinned pool job still needs its members: the backup quota
+      // counts them (runGuestCount below).
+      if (job.pool && (!job.node || owned.scope)) {
+        const pool = await pveFetch<any>(conn, `/pools/${encodeURIComponent(job.pool)}`)
+        poolVmids = (pool?.members || [])
+          .map((m: any) => Number(m.vmid))
+          .filter((n: number) => Number.isFinite(n))
+      }
       if (!job.node) {
-        if (job.pool) {
-          const pool = await pveFetch<any>(conn, `/pools/${encodeURIComponent(job.pool)}`)
-          poolVmids = (pool?.members || [])
-            .map((m: any) => Number(m.vmid))
-            .filter((n: number) => Number.isFinite(n))
-        }
         const resources = (await pveFetch<any[]>(conn, `/cluster/resources?type=vm`)) || []
         vmLocations = resources
           .filter((r: any) => Number.isFinite(Number(r.vmid)))
@@ -431,6 +453,13 @@ async function postHandler(req: Request, ctx: RouteContext) {
           ? "Selected guests are not on an online node"
           : "No node available"
         return NextResponse.json({ error: msg }, { status: 400 })
+      }
+
+      // Backup quota of the vDC (maxBackups) for a tenant's run now: one
+      // backup per guest the run reaches. Scheduled runs are never blocked.
+      if (owned.scope) {
+        const quotaDenied = await vdcBackupQuotaRefusal(await getCurrentTenantId(), id, conn, runGuestCount(entries, poolVmids), job.storage ? String(job.storage) : undefined)
+        if (quotaDenied) return quotaDenied
       }
 
       // Replay the job's real options (retention, fleecing, notes, ...) on

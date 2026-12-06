@@ -16,6 +16,9 @@ vi.mock('@/lib/api-tokens/routeGuard', () => ({
   withPublicApiGuard: (_id: string, handler: any) => (req: Request, ctx: any) => handler(req, { ...(ctx ?? {}), principal: m.principal.value }),
 }))
 
+const hosts = vi.hoisted(() => ({ value: null as string[] | null }))
+vi.mock('@/lib/vdc/hostNames', async io => ({ ...(await io<typeof import('@/lib/vdc/hostNames')>()), tenantHostNames: async () => hosts.value }))
+
 import { GET } from './route'
 
 const row = {
@@ -31,9 +34,21 @@ beforeEach(() => {
   m.findUnique.mockReset().mockResolvedValue(row)
   m.checkPermission.mockReset().mockResolvedValue(null)
   m.principal.value = undefined
+  hosts.value = null
 })
 
 describe('GET /api/v1/templates/deployments/[id] (roadmap#265)', () => {
+  it('a vDC tenant, by session or by token, reads the recorded error without the host names', async () => {
+    const error = "PVE 500 /nodes/pve1/qemu: VM 190 already exists on node 'pve1'"
+    m.findUnique.mockResolvedValue({ ...row, status: 'failed', error })
+    expect((await readJson<any>(await get())).data.error).toBe(error)
+
+    hosts.value = ['pve1']
+    expect((await readJson<any>(await get())).data.error).toBe("PVE 500 /nodes/(host)/qemu: VM 190 already exists on node '(host)'")
+    m.principal.value = token(null)
+    expect((await readJson<any>(await get())).data.error).toBe("PVE 500 /nodes/(host)/qemu: VM 190 already exists on node '(host)'")
+  })
+
   it('404 on a deployment the scoped client does not return (another tenant)', async () => {
     m.findUnique.mockResolvedValue(null)
     expect((await get()).status).toBe(404)

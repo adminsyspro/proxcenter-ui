@@ -49,6 +49,13 @@ const {
   auditMock: vi.fn(async () => "audit-id"),
 }))
 
+// The audit wrapper asks who the caller is to clear a refusal of host names
+// (lib/vdc/hostNames): left out here, these tests count the lookups of the route.
+vi.mock('@/lib/vdc/hostNames', async io => ({
+  ...await io<typeof import('@/lib/vdc/hostNames')>(),
+  withoutHostNamesInErrorResponse: async (res: Response) => res,
+}))
+
 vi.mock("next-auth", () => ({ getServerSession: getServerSessionMock }))
 vi.mock("@/lib/auth/config", () => ({ authOptions: {} }))
 vi.mock("@/lib/rbac", () => ({

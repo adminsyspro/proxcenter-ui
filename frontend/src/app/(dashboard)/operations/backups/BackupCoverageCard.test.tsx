@@ -8,6 +8,8 @@ import { COVERAGE_ALERTS_KEY, COVERAGE_GRACE_KEY, COVERAGE_TAG_KEY } from '@/lib
 import BackupCoverageCard from './BackupCoverageCard'
 
 const showToast = vi.fn()
+const { vdcTenant } = vi.hoisted(() => ({ vdcTenant: { value: false } }))
+vi.mock('@/hooks/useIsVdcTenant', () => ({ useIsVdcTenant: () => vdcTenant.value }))
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }))
 
 type Reply = { ok?: boolean; status?: number; body?: unknown }
@@ -231,5 +233,56 @@ describe('BackupCoverageCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add to a backup job' }))
     dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText('Could not load the backup jobs of this cluster')).toBeInTheDocument()
+  })
+})
+
+describe('BackupCoverageCard for a vDC tenant: it neither chooses nor reads its hosts', () => {
+  const jobs = [{ id: 'pinned-job', enabled: true, selectionMode: 'include', vmids: ['5'], storage: 'pbs', schedule: '04:00', node: 'pve2', comment: 'Nightly' }]
+  const route: Route = url => {
+    if (url === '/api/v1/backups/coverage') return { body: coverage([guest('101')]) }
+    if (url === '/api/v1/connections/c1/backup-jobs') return { body: { data: { jobs } } }
+    return { body: {} }
+  }
+
+  afterEach(() => { vdcTenant.value = false })
+
+  it('lists the uncovered guests without their host, and a search on a host name finds nothing', async () => {
+    vdcTenant.value = true
+    mockFetch(route)
+    renderWithProviders(<BackupCoverageCard canAddToJob />)
+    await screen.findByText('1 uncovered')
+    expand()
+
+    expect(screen.getByText('vm-101')).toBeInTheDocument()
+    expect(screen.queryByText('Node')).toBeNull()
+    expect(screen.queryByText('pve1')).toBeNull()
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'pve1' } })
+    await waitFor(() => expect(screen.queryByText('vm-101')).toBeNull())
+  })
+
+  it('says a job runs on another host without naming it', async () => {
+    vdcTenant.value = true
+    mockFetch(route)
+    renderWithProviders(<BackupCoverageCard canAddToJob />)
+    await screen.findByText('1 uncovered')
+    expand()
+    fireEvent.click(screen.getByRole('button', { name: 'Add to a backup job' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('Only runs on one host, not the one this guest runs on')).toBeInTheDocument()
+    expect(dialog).not.toHaveTextContent('pve2')
+  })
+
+  it('the provider reads the host of a guest and of a job', async () => {
+    mockFetch(route)
+    renderWithProviders(<BackupCoverageCard canAddToJob />)
+    await screen.findByText('1 uncovered')
+    expand()
+
+    expect(screen.getByText('Node')).toBeInTheDocument()
+    expect(screen.getByText('pve1')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add to a backup job' }))
+    expect(await within(await screen.findByRole('dialog')).findByText("Only runs on node pve2, not the guest's node")).toBeInTheDocument()
   })
 })

@@ -8,6 +8,7 @@ import { getCurrentTenantId } from "@/lib/tenant"
 import { maskingScope } from "@/lib/tenant/infraScope"
 import { isLibraryOnlyStorage, writableStoragesFor } from "@/lib/vdc/scope"
 import { resolveScopeTenant, scopeTenantInfrastructure } from "@/lib/vdc/providerTarget"
+import { iaasStorageView } from "@/lib/connections/iaasView"
 
 export const runtime = "nodejs"
 
@@ -178,9 +179,11 @@ return contents.includes(contentFilter)
     const rbacCanUpload = (storage: string) => !uploadPerimeter?.restricted || uploadPerimeter.storages.has(storage)
     const withUpload = decorated.map((s: any) => {
       if (!scope) return { ...s, tenantCanUpload: rbacCanUpload(s.storage) }
+      // A vDC tenant never gets the capacity of the provider storage.
+      const row = iaasStorageView(s)
       const uploadLibrary = !!scope.uploadLibrariesByConnection?.get(id)?.has(s.storage)
       const writableLocal = writableStoragesFor(scope, id).has(s.storage) && !s.shared
-      return { ...s, tenantCanUpload: (uploadLibrary || writableLocal) && rbacCanUpload(s.storage) }
+      return { ...row, tenantCanUpload: (uploadLibrary || writableLocal) && rbacCanUpload(s.storage) }
     })
 
     return NextResponse.json({ data: withUpload })

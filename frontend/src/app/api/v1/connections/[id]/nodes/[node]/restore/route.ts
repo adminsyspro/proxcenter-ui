@@ -27,6 +27,7 @@ import { withAudit } from "@/lib/audit/withAudit"
 import { archiveGpuConfig, contingentRefusal, restoreContingentCheck } from "@/lib/gpu/vdcGuard"
 import { holdVdcLock } from "@/lib/gpu/vdcLock"
 import { releaseWhenTaskStops, reserveVdcGpus } from "@/lib/gpu/vdcPending"
+import { vdcPlacementRefusal } from "@/lib/vdc/placement"
 
 export const runtime = "nodejs"
 
@@ -133,6 +134,14 @@ async function handler(
     }
 
     const conn = await getConnectionById(id)
+
+    // A vDC tenant does not choose its host (lib/vdc/placement): the node it
+    // restores to must still be able to take the guest, checked before the
+    // overwrite below destroys anything.
+    if (vdcTenant) {
+      const placementDenied = await vdcPlacementRefusal(conn, node)
+      if (placementDenied) return placementDenied
+    }
 
     // `force` overwrites the guest already holding this vmid, which destroys
     // it: the caller must be allowed to delete that guest, judged on the node

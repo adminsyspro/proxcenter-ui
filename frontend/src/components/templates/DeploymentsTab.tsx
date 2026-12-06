@@ -9,6 +9,7 @@ import { useToast } from '@/contexts/ToastContext'
 import { errorMessage, fetchJsonResult } from '@/lib/api/fetchJsonSafe'
 import EmptyState from '@/components/EmptyState'
 import DeploymentDetailDialog from './DeploymentDetailDialog'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 
 interface Deployment {
   id: string
@@ -45,6 +46,8 @@ interface DeploymentsTabProps {
 
 export default function DeploymentsTab({ onRetry }: DeploymentsTabProps) {
   const t = useTranslations()
+  // A vDC tenant neither sees nor chooses its hosts: no host column for it.
+  const isVdcTenant = useIsVdcTenant()
   const { showToast } = useToast()
   const [deployments, setDeployments] = useState<Deployment[]>([])
   const [loading, setLoading] = useState(true)
@@ -128,11 +131,11 @@ export default function DeploymentsTab({ onRetry }: DeploymentsTabProps) {
           <Typography variant="caption" sx={{ opacity: 0.5 }}>—</Typography>
         ),
     },
-    {
+    ...(isVdcTenant ? [] : [{
       field: 'node',
       headerName: t('templates.deploy.target.node'),
       width: 120,
-    },
+    }]),
     {
       field: 'status',
       headerName: t('common.status'),
@@ -197,7 +200,7 @@ export default function DeploymentsTab({ onRetry }: DeploymentsTabProps) {
         </Box>
       ),
     },
-  ], [t, onRetry, handleDelete, handleViewDetail])
+  ], [t, onRetry, handleDelete, handleViewDetail, isVdcTenant])
 
   const loadErrorBanner = loadError && (
     <Alert severity="error" sx={{ mb: 2 }} action={

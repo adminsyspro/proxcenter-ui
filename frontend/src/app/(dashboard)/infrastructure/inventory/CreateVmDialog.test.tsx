@@ -1250,7 +1250,7 @@ describe('CreateVmDialog - default node and cluster selection', () => {
 
   const nodeSelect = () => screen.getAllByRole('combobox')[0]
 
-  it('places a tenant VM on the least loaded node and fetches its next VMID', async () => {
+  it('places a tenant VM on the node the server picks and fetches its next VMID', async () => {
     useTenantMock.mockReturnValue({
       currentTenant: { id: 't1', slug: 'acme', name: 'Acme' },
       loading: false,
@@ -1260,12 +1260,14 @@ describe('CreateVmDialog - default node and cluster selection', () => {
     server.use(
       http.get('*/api/v1/vdcs', () => HttpResponse.json({ data: [{ id: 'vdc-1', name: 'Acme', connectionId: CONN_ID, enabled: true, allowBlankVms: true, nodes: [] }] })),
       http.get(`*/api/v1/connections/${CONN_ID}/nodes/:node/storages`, () => HttpResponse.json({ data: [] })),
+      http.get(`*/api/v1/connections/${CONN_ID}/vdc-placement`, () => HttpResponse.json({ data: { node: 'pve2' } })),
     )
 
     renderWithProviders(<CreateVmDialog {...makeProps()} />)
 
     // The tenant sees neither the Node picker nor the VM ID field: both are
-    // resolved behind the scenes (next VMID fetched, bridges of pve2 loaded).
+    // resolved behind the scenes (next VMID fetched, bridges of the placed
+    // node pve2 loaded).
     await waitFor(() => expect(nextidCalls).toBe(1))
     await waitFor(() => expect(bridgeNodes).toContain('pve2'))
     expect(bridgeNodes).not.toContain('pve1')

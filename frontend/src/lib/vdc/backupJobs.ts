@@ -123,21 +123,13 @@ export function validateTenantJobInfra(
     }
   }
 
-  // For tenants, PVE backup jobs MUST be pinned to a vDC node. Cluster-
-  // wide jobs (no `node` on PVE) would silently target nodes outside the
-  // tenant's scope on the next reshape. The helper allows `body.node`
-  // to be omitted entirely (PUT shape with unrelated fields), but as
-  // soon as it's present in the body, we enforce both non-empty AND
-  // belonging to the vDC. The route layer is responsible for requiring
-  // node presence at create time.
-  if ('node' in body) {
-    const v = body.node
-    if (typeof v !== 'string' || v.length === 0) {
-      return 'Tenants must keep the backup job pinned to a vDC node.'
-    }
-    if (!allowedNodes.has(v)) {
-      return `Node "${v}" is not authorised for this tenant.`
-    }
+  // A tenant job selects a pool of the vDC (validateTenantJobBody), so it
+  // reaches the guests of that pool and nothing else, on whichever host they
+  // run. A vDC covers its whole cluster and its tenant names no host: a job
+  // without a node is the usual shape, and follows a guest that moves. A
+  // node, when one is named, must still be a node of the vDC.
+  if (typeof body.node === 'string' && body.node.length > 0 && !allowedNodes.has(body.node)) {
+    return `Node "${body.node}" is not authorised for this tenant.`
   }
 
   if (body.fleecing && typeof body.fleecingStorage === 'string' && body.fleecingStorage.length > 0) {

@@ -350,6 +350,46 @@ const USER_IN_LIST = {
   },
 }
 
+// ── vDC showback (roadmap#286) ───────────────────────────────────────────────
+const SHOWBACK_LINE = {
+  type: "object",
+  properties: {
+    sku: { type: "string", enum: ["vcpu", "ram", "storage", "vm"] },
+    storageId: { ...NULLABLE_STRING, description: "The storage of a disk line priced per storage" },
+    quantity: { type: "number", description: "In Core-Hours, GiB-Hours, GiB-Months or VM-Hours" },
+    cost: { type: "number" },
+  },
+}
+const SHOWBACK_REPORT = {
+  type: "object",
+  properties: {
+    period: { type: "string", description: "The month (YYYY-MM) or day (YYYY-MM-DD) asked for" },
+    from: DATE,
+    to: DATE,
+    currency: { type: "string", description: "ISO 4217" },
+    total: { type: "number" },
+    unpriced: { type: "array", items: { type: "string" }, description: "Resources used over the period without a price, left out" },
+    tenants: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          tenantId: { type: "string" },
+          tenantName: { type: "string" },
+          cost: { type: "number" },
+          vdcs: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { vdcId: { type: "string" }, vdcName: { type: "string" }, cost: { type: "number" }, lines: { type: "array", items: SHOWBACK_LINE } },
+            },
+          },
+        },
+      },
+    },
+  },
+}
+
 export const TENANCY_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
   TenantListResponse: list(TENANT),
   TenantResponse: one(TENANT),
@@ -391,4 +431,9 @@ export const TENANCY_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> =
   RbacAssignmentResponse: one(ASSIGNMENT_DETAIL),
   UserListResponse: list(USER_IN_LIST, { ...TOTAL, adminCount: { type: "integer" } }),
   UserResponse: one({ type: "object", properties: USER_PROPERTIES }),
+  ShowbackReportResponse: one(SHOWBACK_REPORT),
+  ShowbackCsv: {
+    type: "string",
+    description: "CSV, one header line. FOCUS 1.4 Cost and Usage columns (plus x_ConnectionId, x_ProxmoxPool, x_StorageId), or with format=csv: period_start, period_end, tenant, vdc, resource, storage, quantity, unit, unit_price, cost_<currency>.",
+  },
 }

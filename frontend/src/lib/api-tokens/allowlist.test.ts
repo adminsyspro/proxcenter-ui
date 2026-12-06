@@ -245,6 +245,8 @@ describe('shared canonical matcher', () => {
       'tenant-users-list': '/api/v1/tenants/t1/users',
       'vdcs-list': '/api/v1/vdcs',
       'admin-vdcs-list': '/api/v1/admin/vdcs',
+      'admin-showback-report': '/api/v1/admin/showback',
+      'admin-showback-export': '/api/v1/admin/showback/export',
       'admin-vdc-get': '/api/v1/admin/vdcs/vdc-1',
       'vdc-evpn-networks': '/api/v1/vdcs/vdc-1/evpn-networks',
       'evpn-zones-list': '/api/v1/admin/evpn-zones',

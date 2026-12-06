@@ -5263,7 +5263,8 @@
       "syslog_forwarding": "Syslog / SIEM-Weiterleitung",
       "platform_status": "Plattformstatus",
       "backup_restore_drills": "Wiederherstellungstests für Backups",
-      "gpu_management": "GPU-Verwaltung"
+      "gpu_management": "GPU-Verwaltung",
+      "showback": "vDC-Showback"
     },
     "categoryLabels": {
       "infrastructure": "Infrastruktur",
@@ -12632,6 +12633,49 @@
     "deletedCaption": "vDC gelöscht, Messungen werden {days} Tage nach der Erfassung aufbewahrt",
     "emptyDeleted": "Keine Messung dieses vDC in diesem Zeitraum.",
     "dialogTitleDeleted": "Nutzungsverlauf: {name} (gelöscht)"
+  },
+  "vdcShowback": {
+    "tabLabel": "Showback",
+    "title": "Showback",
+    "subtitle": "Was jedes vDC im Monat gekostet hat: die zugewiesenen vCPU, RAM, Datenträger und Gäste, bewertet mit der Preisliste unten. Aus dem Nutzungsverlauf berechnet, nie aus Proxmox.",
+    "month": "Monat",
+    "exportFocus": "FOCUS exportieren",
+    "exportCsv": "CSV exportieren",
+    "unpriced": "Kein Preis für {resources}: nicht in den Kosten enthalten. Legen Sie unten einen Preis fest.",
+    "empty": "Für diesen Monat ist keine vDC-Nutzung erfasst.",
+    "vdc": "vDC",
+    "tenant": "Mandant",
+    "total": "Summe",
+    "sku": {
+      "vcpu": "vCPU",
+      "ram": "RAM",
+      "storage": "Datenträger",
+      "vm": "Gäste"
+    },
+    "apiHint": "FOCUS 1.4 wird von FinOps-Werkzeugen (Finout, Cloudability, Power BI) direkt gelesen. Für eine Datei pro Tag: GET /api/v1/admin/showback/export?date=JJJJ-MM-TT mit einem pxc_-Token mit dem Scope reports:read.",
+    "rate": {
+      "vcpuHour": "vCPU / Stunde",
+      "ramGibHour": "GiB RAM / Stunde",
+      "storageGibMonth": "GiB Datenträger / Monat",
+      "vmHour": "Gast / Stunde"
+    },
+    "inherit": "Listenpreis",
+    "notPriced": "Ohne Preis",
+    "gridTitle": "Preisliste",
+    "gridSubtitle": "Die Preise, mit denen der Nutzungsverlauf bewertet wird. Eine Änderung gilt sofort für alle Berichte und Exporte, auch für vergangene Monate.",
+    "saved": "Preisliste gespeichert.",
+    "currency": "Währung",
+    "providerName": "Name des Ausstellers",
+    "providerNameHelp": "Wer die Kosten ausweist oder berechnet, in jeder exportierten Zeile.",
+    "gridRates": "Standardpreise",
+    "ratesHelp": "Ein leerer Preis lässt die Ressource aus. Ein Monat zählt 730 Stunden.",
+    "storageRates": "Datenträgerpreis pro Speicher",
+    "storage": "Speicher",
+    "addStorageRate": "Speicherpreis hinzufügen",
+    "storageRatesHelp": "Nur ein Speicher unter einer vDC-Speicherrichtlinie wird getrennt gemessen und kann einen eigenen Preis haben. Der übrige Datenträger erhält den Standardpreis.",
+    "vdcRates": "Preise eines vDC",
+    "addVdcRate": "vDC-Preis hinzufügen",
+    "vdcRatesHelp": "Ein ausgehandelter Preis für ein vDC: ein leeres Feld behält den Standardpreis. Ein pro Speicher bepreister Datenträger behält den Preis seines Speichers."
   },
   "hostDrain": {
     "titleSelection": "Auswahl migrieren ({count})",

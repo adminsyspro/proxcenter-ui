@@ -9227,6 +9227,111 @@
           }
         }
       },
+      "ShowbackReportResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "string",
+                "description": "The month (YYYY-MM) or day (YYYY-MM-DD) asked for"
+              },
+              "from": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "to": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "currency": {
+                "type": "string",
+                "description": "ISO 4217"
+              },
+              "total": {
+                "type": "number"
+              },
+              "unpriced": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Resources used over the period without a price, left out"
+              },
+              "tenants": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tenantId": {
+                      "type": "string"
+                    },
+                    "tenantName": {
+                      "type": "string"
+                    },
+                    "cost": {
+                      "type": "number"
+                    },
+                    "vdcs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "vdcId": {
+                            "type": "string"
+                          },
+                          "vdcName": {
+                            "type": "string"
+                          },
+                          "cost": {
+                            "type": "number"
+                          },
+                          "lines": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "sku": {
+                                  "type": "string",
+                                  "enum": [
+                                    "vcpu",
+                                    "ram",
+                                    "storage",
+                                    "vm"
+                                  ]
+                                },
+                                "storageId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "The storage of a disk line priced per storage"
+                                },
+                                "quantity": {
+                                  "type": "number",
+                                  "description": "In Core-Hours, GiB-Hours, GiB-Months or VM-Hours"
+                                },
+                                "cost": {
+                                  "type": "number"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ShowbackCsv": {
+        "type": "string",
+        "description": "CSV, one header line. FOCUS 1.4 Cost and Usage columns (plus x_ConnectionId, x_ProxmoxPool, x_StorageId), or with format=csv: period_start, period_end, tenant, vdc, resource, storage, quantity, unit, unit_price, cost_<currency>."
+      },
       "UserWriteResponse": {
         "type": "object",
         "properties": {
@@ -43694,6 +43799,351 @@
                 "example": {
                   "error": "Route not available to API tokens",
                   "route": "/api/v1/vdc/moves/{moveId}"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/showback": {
+      "get": {
+        "operationId": "admin-showback-report",
+        "summary": "vDC showback report",
+        "description": "What each vDC cost over a month or a day, grouped by tenant and resource (vCPU, RAM, disk, guests), priced with the showback grid. Read from the usage history, never from Proxmox. Needs reports.view (scope reports:read) and the showback licence feature. Provider tenant only: another tenant's token gets 403. A token restricted to some connections only sees the vDCs on those connections (404 for another one).\n\nRequired scope: `reports:read`",
+        "tags": [
+          "vDCs"
+        ],
+        "x-required-scopes": [
+          "reports:read"
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "YYYY-MM (UTC); the current month by default"
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "YYYY-MM-DD (UTC): one day instead of a month"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "period": {
+                          "type": "string",
+                          "description": "The month (YYYY-MM) or day (YYYY-MM-DD) asked for"
+                        },
+                        "from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "description": "ISO 4217"
+                        },
+                        "total": {
+                          "type": "number"
+                        },
+                        "unpriced": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Resources used over the period without a price, left out"
+                        },
+                        "tenants": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "tenantId": {
+                                "type": "string"
+                              },
+                              "tenantName": {
+                                "type": "string"
+                              },
+                              "cost": {
+                                "type": "number"
+                              },
+                              "vdcs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "vdcId": {
+                                      "type": "string"
+                                    },
+                                    "vdcName": {
+                                      "type": "string"
+                                    },
+                                    "cost": {
+                                      "type": "number"
+                                    },
+                                    "lines": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "sku": {
+                                            "type": "string",
+                                            "enum": [
+                                              "vcpu",
+                                              "ram",
+                                              "storage",
+                                              "vm"
+                                            ]
+                                          },
+                                          "storageId": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ],
+                                            "description": "The storage of a disk line priced per storage"
+                                          },
+                                          "quantity": {
+                                            "type": "number",
+                                            "description": "In Core-Hours, GiB-Hours, GiB-Months or VM-Hours"
+                                          },
+                                          "cost": {
+                                            "type": "number"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Route not available to API tokens",
+                  "route": "/api/v1/admin/showback"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/showback/export": {
+      "get": {
+        "operationId": "admin-showback-export",
+        "summary": "vDC showback export (FOCUS 1.4 or CSV)",
+        "description": "The priced vDC usage of a month or a day as a CSV file: FOCUS 1.4 (FinOps Open Cost and Usage Specification, Cost and Usage dataset) by default, read as is by FinOps tools, or a simple CSV. One line per vDC, resource and charge period. A FinOps tool that ingests one file a day calls it with `date` each day. Needs reports.view (scope reports:read) and the showback licence feature. Provider tenant only: another tenant's token gets 403. A token restricted to some connections only sees the vDCs on those connections (404 for another one).\n\nRequired scope: `reports:read`",
+        "tags": [
+          "vDCs"
+        ],
+        "x-required-scopes": [
+          "reports:read"
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "YYYY-MM (UTC); the current month by default"
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "YYYY-MM-DD (UTC): one day instead of a month"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "focus (default) or csv"
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "day (default) or hour: the length of each charge period. hour needs date, not month"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "description": "CSV, one header line. FOCUS 1.4 Cost and Usage columns (plus x_ConnectionId, x_ProxmoxPool, x_StorageId), or with format=csv: period_start, period_end, tenant, vdc, resource, storage, quantity, unit, unit_price, cost_<currency>."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Route not available to API tokens",
+                  "route": "/api/v1/admin/showback/export"
                 }
               }
             }

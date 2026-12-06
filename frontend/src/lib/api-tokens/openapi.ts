@@ -40,12 +40,15 @@ function forbiddenResponse(entry: AllowlistEntry) {
   return jsonErrorExamples("Token holds none of the required scopes, or the target is outside the token perimeter", examples)
 }
 
+/** Responses that are not JSON, by response schema. */
+const TEXT_MEDIA_TYPES: Record<string, string> = { PrometheusExposition: "text/plain", ShowbackCsv: "text/csv" }
+
 type SchemaSets = { request: Record<string, Record<string, unknown>>; response: Record<string, Record<string, unknown>> }
 
 function successResponse(entry: AllowlistEntry, schemas: SchemaSets) {
   const schema = schemas.response[entry.responseSchemaRef]
   if (!schema) throw new Error(`Unknown responseSchemaRef ${entry.responseSchemaRef} for ${entry.id}`)
-  const mediaType = entry.responseSchemaRef === "PrometheusExposition" ? "text/plain" : "application/json"
+  const mediaType = TEXT_MEDIA_TYPES[entry.responseSchemaRef] ?? "application/json"
   return {
     description: entry.responseSchemaRef === "TaskStartedResponse"
       ? "Proxmox task started; poll GET /api/v1/tasks/{connectionId}/{node}/{upid} with the returned UPID"

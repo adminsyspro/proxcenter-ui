@@ -279,6 +279,17 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     // cloud-init file (roadmap#289). Null for the provider.
     let tenantReadableStorages: Set<string> | null = null
 
+    const conn = await getConnectionById(body.connectionId)
+
+    // A vDC tenant does not choose its host (lib/vdc/placement): the node it
+    // sends must still be able to take the guest. A provider deploying into a
+    // vDC chooses its node. Judged before the quota, whose reads of that node
+    // would otherwise answer first, as a quota that cannot be verified.
+    if (isTenant && !target) {
+      const placementDenied = await vdcPlacementRefusal(conn, body.node)
+      if (placementDenied) return placementDenied
+    }
+
     // vDC quota enforcement. Mirrors the create-VM route on
     // /connections/[id]/guests/[type]/[node] so a tenant can't bypass
     // their CPU / RAM / storage / VM-count limits by going through the
@@ -387,16 +398,6 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
         const sensitiveDenied = await checkPermission(permission, 'vm', `${body.connectionId}:${body.node}:qemu:${body.vmid}`)
         if (sensitiveDenied) return sensitiveDenied
       }
-    }
-
-    const conn = await getConnectionById(body.connectionId)
-
-    // A vDC tenant does not choose its host (lib/vdc/placement): the node it
-    // sends must still be able to take the guest. A provider deploying into a
-    // vDC chooses its node.
-    if (isTenant && !target) {
-      const placementDenied = await vdcPlacementRefusal(conn, body.node)
-      if (placementDenied) return placementDenied
     }
 
     // HA at creation (#181): same rights as the HA tab, and only on shared

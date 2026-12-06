@@ -227,8 +227,16 @@ describe('run now: vDC backup quota (maxBackups)', () => {
 
     expect(status).toBe(409)
     expect(body.violations).toEqual(['Backups: 9/10 used, +2 requested exceeds quota'])
-    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-a', 'conn-1', { id: 'conn-1', apiToken: 't' }, 2)
+    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-a', 'conn-1', { id: 'conn-1', apiToken: 't' }, 2, 'PBS')
     expect(vzdumpCalls).toEqual([])
+  })
+
+  it('does not count the pool guests the job excludes', async () => {
+    job = { id: 'backup-1', storage: 'PBS', pool: 'vdc-pool', exclude: '200, 999', mode: 'snapshot' }
+
+    await run()
+
+    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-a', 'conn-1', { id: 'conn-1', apiToken: 't' }, 2, 'PBS')
   })
 
   it('runs when the quota lets it through', async () => {
@@ -243,7 +251,7 @@ describe('run now: vDC backup quota (maxBackups)', () => {
 
     await run()
 
-    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-a', 'conn-1', { id: 'conn-1', apiToken: 't' }, 3)
+    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-a', 'conn-1', { id: 'conn-1', apiToken: 't' }, 3, 'PBS')
   })
 
   it('does not meter a provider run', async () => {

@@ -3,8 +3,9 @@
 // a tenant starts by hand.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { pbsFetchMock, nsFindManyMock, connFindUniqueMock, resolveMock, pveFetchMock } = vi.hoisted(() => ({
+const { pbsFetchMock, pveStorageFindManyMock, nsFindManyMock, connFindUniqueMock, resolveMock, pveFetchMock } = vi.hoisted(() => ({
   pbsFetchMock: vi.fn(),
+  pveStorageFindManyMock: vi.fn(),
   nsFindManyMock: vi.fn(),
   connFindUniqueMock: vi.fn(),
   resolveMock: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock('@/lib/crypto/secret', () => ({ decryptSecret: (s: string) => `plain-${s
 vi.mock('@/lib/db/prisma', () => ({
   prisma: {
     vdcPbsNamespace: { findMany: (...a: unknown[]) => nsFindManyMock(...a) },
+    vdcPbsPveStorage: { findMany: (...a: unknown[]) => pveStorageFindManyMock(...a) },
     connection: { findUnique: (...a: unknown[]) => connFindUniqueMock(...a) },
   },
 }))
@@ -47,6 +49,7 @@ beforeEach(() => {
     return answer
   })
   resolveMock.mockReset()
+  pveStorageFindManyMock.mockReset().mockResolvedValue([{ pveStorageName: 'pbs-t-a' }])
   pveFetchMock.mockReset()
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
@@ -123,6 +126,21 @@ describe('vdcBackupQuotaRefusal', () => {
     expect(pveFetchMock).toHaveBeenCalledWith(CONN, '/pools/vdc-t-a')
     expect(res?.status).toBe(409)
     expect(await res?.json()).toEqual({ error: 'Quota exceeded', violations: ['Backups: 5/7 used, +3 requested exceeds quota'] })
+  })
+
+  it('does not meter a backup sent to a storage that is not a backup server of the vDC', async () => {
+    resolveMock.mockResolvedValue(vdc(1))
+
+    expect(await vdcBackupQuotaRefusal('t-a', 'conn-1', CONN, 3, 'ceph')).toBeNull()
+    expect(pveStorageFindManyMock.mock.calls[0][0].where).toEqual({ pveConnectionId: 'conn-1', vdcPbsNamespace: { vdcId: 'vdc-1' } })
+    expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+
+  it('meters a backup sent to the backup storage of the vDC', async () => {
+    resolveMock.mockResolvedValue(vdc(7))
+    pveFetchMock.mockResolvedValue({ members: [{ type: 'qemu', vmid: 101 }, { type: 'lxc', vmid: 102 }] })
+
+    expect((await vdcBackupQuotaRefusal('t-a', 'conn-1', CONN, 3, 'pbs-t-a'))?.status).toBe(409)
   })
 
   it('is null when the request fits', async () => {

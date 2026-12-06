@@ -34,7 +34,7 @@ import NumericTextField from '@/components/ui/NumericTextField'
 import type { Storage } from './utils'
 import { IsoUploadControls, type IsoStorageRow } from './IsoUploadControls'
 import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
-import { tenantStorageLabel } from '@/lib/vdc/tenantStorageLabel'
+import { tenantStorageLabel, unnamedStorageIds } from '@/lib/vdc/tenantStorageLabel'
 
 // Renders a QoS cap for a disabled, policy-driven field: empty for "no limit
 // on that axis" rather than "0", so a null cap doesn't read as a zero limit.
@@ -56,14 +56,14 @@ export function AddDiskDialog({ open, onClose, onSave, connId, node, vmid, exist
   // A vDC tenant reads the storage policy, never the provider storage id nor
   // its capacity (lib/vdc/tenantStorageLabel); the id stays the value sent.
   const isVdcTenant = useIsVdcTenant()
-  const storageName = (s: { storage: string; policy?: { name?: string | null } | null }) =>
-    isVdcTenant ? tenantStorageLabel(s, t) : s.storage
   const [tab, setTab] = useState(0)  // 0 = Disk, 1 = Bandwidth
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // Storages disponibles
   const [storages, setStorages] = useState<Storage[]>([])
+  const storageName = (s: { storage: string; policy?: { name?: string | null } | null }) =>
+    isVdcTenant ? tenantStorageLabel(s, t, undefined, unnamedStorageIds(storages)) : s.storage
   const [storagesLoading, setStoragesLoading] = useState(false)
 
   // Disk config

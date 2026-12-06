@@ -41,7 +41,7 @@ import { useDiskSnapshotGuard } from './DiskSnapshotRefsAlert'
 import { IsoUploadControls, type IsoStorageRow } from './IsoUploadControls'
 import type { StoragePolicyCaps } from './utils'
 import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
-import { tenantStorageLabel } from '@/lib/vdc/tenantStorageLabel'
+import { tenantStorageLabel, unnamedStorageIds } from '@/lib/vdc/tenantStorageLabel'
 
 // Renders a QoS cap for a disabled, policy-driven field: empty for "no limit
 // on that axis" rather than "0", so a null cap doesn't read as a zero limit.
@@ -129,8 +129,6 @@ export function EditDiskDialog({ open, onClose, onSave, onDelete, canEditHardwar
   // A vDC tenant reads the storage policy, never the provider storage id
   // (lib/vdc/tenantStorageLabel); it gets no storage capacity either.
   const isVdcTenant = useIsVdcTenant()
-  const storageName = (s: { storage: string; policy?: { name?: string | null } | null }) =>
-    isVdcTenant ? tenantStorageLabel(s, t) : s.storage
   const [tab, setTab] = useState(initialTab ?? 0)
 
   useEffect(() => {
@@ -151,6 +149,8 @@ export function EditDiskDialog({ open, onClose, onSave, onDelete, canEditHardwar
   const [deleteSource, setDeleteSource] = useState(true)
   const [targetFormat, setTargetFormat] = useState('')
   const [storages, setStorages] = useState<Array<{ storage: string; type: string; avail?: number; total?: number; used?: number; formats?: string[]; defaultFormat?: string; policy?: StoragePolicyCaps }>>([])
+  const storageName = (s: { storage: string; policy?: { name?: string | null } | null }) =>
+    isVdcTenant ? tenantStorageLabel(s, t, undefined, unnamedStorageIds(storages)) : s.storage
   const [storagesLoading, setStoragesLoading] = useState(false)
 
   // Snapshots still holding this disk's volume (#1004): PVE then refuses a

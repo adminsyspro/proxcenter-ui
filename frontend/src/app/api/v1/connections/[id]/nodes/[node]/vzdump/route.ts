@@ -73,7 +73,7 @@ async function handler(
         const guestDenied = await checkTenantGuestsScope(tenantId, conn, id, null, null, vmids, true, infra)
         if (guestDenied) return guestDenied
         // Backup quota of the vDC (maxBackups): one backup per guest named.
-        const quotaDenied = await vdcBackupQuotaRefusal(tenantId, id, conn, vmids.length)
+        const quotaDenied = await vdcBackupQuotaRefusal(tenantId, id, conn, new Set(vmids).size, storage)
         if (quotaDenied) return quotaDenied
       }
     }

@@ -5,7 +5,8 @@ import { prisma } from "@/lib/db/prisma"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { resolveCallerInfraScope } from "@/lib/tenant/iaasGuard"
 import { maskingScope } from "@/lib/tenant/infraScope"
-import { narrowNodes, pickPlacementNode, placementUnavailableResponse, readPlacementNodes, readStorageMap, readZonePeerNodes } from "@/lib/vdc/placement"
+import { narrowNodes, pickPlacementNode, placementUnavailableResponse, readPlacementNodes, readStorageMap, readZonePeerNodes, usablePlacementNodes } from "@/lib/vdc/placement"
+import { writableStoragesFor } from "@/lib/vdc/scope"
 
 export const runtime = "nodejs"
 
@@ -36,8 +37,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     // does not follow a node that joins later: its primary storage may not be
     // configured there, the PBS storage of the tenant is restricted to the
     // nodes it was created for, and the peers of its VXLAN zone date from the
-    // zone. Only a node holding the primary storage can take the guest; among
-    // those, a node with the backup storage and inside the zone is preferred.
+    // zone (lib/vdc/clusterGrowth brings the last two in step, when it can).
+    // Only a node holding the primary storage can take the guest; among those
+    // able to take one now, a node holding every storage policy of the vDC,
+    // its backup storage, and inside its zone is preferred.
     const vdc = await prisma.vdc.findFirst({
       where: { tenantId: caller.tenantId, connectionId: id, enabled: true },
       select: { primaryStorage: true, sdnZoneName: true },
@@ -47,13 +50,19 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       readStorageMap(conn),
       readZonePeerNodes(conn, vdc?.sdnZoneName),
     ])
-    const primary = vdc?.primaryStorage ? storages.get(vdc.primaryStorage)?.nodes ?? new Set<string>() : undefined
-    const backupNodes = [...(scope.storagesByConnection?.get(id) ?? [])]
+    const allowed = scope.nodesByConnection.get(id) ?? new Set<string>()
+    let candidates = usablePlacementNodes(nodes, allowed)
+    if (vdc?.primaryStorage) {
+      const primary = storages.get(vdc.primaryStorage)?.nodes ?? new Set<string>()
+      candidates = new Set([...candidates].filter(n => primary.has(n)))
+    }
+    const others = [...writableStoragesFor(scope, id)]
+      .filter(name => name !== vdc?.primaryStorage)
       .map(name => storages.get(name))
-      .filter(entry => entry?.type === "pbs")
-      .map(entry => entry?.nodes)
-    const eligible = primary && primary.size === 0 ? primary : narrowNodes(primary, [...backupNodes, peerNodes])
-    const node = pickPlacementNode(nodes, scope.nodesByConnection.get(id) ?? new Set<string>(), eligible)
+    const policyNodes = others.filter(entry => entry && entry.type !== "pbs").map(entry => entry?.nodes)
+    const backupNodes = others.filter(entry => entry?.type === "pbs").map(entry => entry?.nodes)
+    const eligible = candidates.size === 0 ? candidates : narrowNodes(candidates, [...policyNodes, ...backupNodes, peerNodes])
+    const node = pickPlacementNode(nodes, allowed, eligible)
     if (node === null) return placementUnavailableResponse()
 
     return NextResponse.json({ data: { node } })

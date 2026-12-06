@@ -108,6 +108,33 @@ describe('GET vdc-placement', () => {
     expect((await get()).body).toEqual({ data: { node: 'pve1' } })
   })
 
+  it('prefers a node that holds every storage policy of the vDC', async () => {
+    resolveCallerMock.mockResolvedValue({
+      ...iaas(['pve1', 'pve2']),
+      infra: { kind: 'iaas', vdcScope: { ...iaas(['pve1', 'pve2']).infra.vdcScope, storagesByConnection: new Map([['conn-1', new Set(['ceph', 'fast', 'pbs-t'])]]) } },
+    })
+    storageRows = [...everywhere('ceph', 'rbd'), ...everywhere('pbs-t', 'pbs'), { type: 'storage', storage: 'fast', node: 'pve1', status: 'available', plugintype: 'zfspool' }]
+
+    expect((await get()).body).toEqual({ data: { node: 'pve1' } })
+  })
+
+  it('a storage policy held by no usable node does not block the placement', async () => {
+    resolveCallerMock.mockResolvedValue({
+      ...iaas(['pve1', 'pve2']),
+      infra: { kind: 'iaas', vdcScope: { ...iaas(['pve1', 'pve2']).infra.vdcScope, storagesByConnection: new Map([['conn-1', new Set(['ceph', 'fast', 'pbs-t'])]]) } },
+    })
+    storageRows = [...everywhere('ceph', 'rbd'), ...everywhere('pbs-t', 'pbs'), { type: 'storage', storage: 'fast', node: 'pve3', status: 'available', plugintype: 'zfspool' }]
+
+    expect((await get()).body).toEqual({ data: { node: 'pve2' } })
+  })
+
+  it('still places when the only node holding the backup storage is offline', async () => {
+    storageRows = [...everywhere('ceph', 'rbd'), { type: 'storage', storage: 'pbs-t', node: 'pve1', status: 'available', plugintype: 'pbs' }]
+    nodeRows = ROWS.map(r => (r.node === 'pve1' ? { ...r, status: 'offline' } : r))
+
+    expect((await get()).body).toEqual({ data: { node: 'pve2' } })
+  })
+
   it('still places when the backup server is down everywhere, or the peers are on a transport network', async () => {
     storageRows = [...everywhere('ceph', 'rbd'), ...everywhere('pbs-t', 'pbs').map(r => ({ ...r, status: 'unknown' }))]
     zone = { type: 'vxlan', peers: '172.16.0.1,172.16.0.2' }

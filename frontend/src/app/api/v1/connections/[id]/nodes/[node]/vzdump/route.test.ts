@@ -191,7 +191,7 @@ describe('POST vzdump: vDC backup quota (maxBackups)', () => {
     const res = await callRoute(await post(), { method: 'POST', params, body: { vmid: '100,101,102', storage: 'ceph' } })
 
     expect(res.status).toBe(409)
-    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-1', 'conn-1', { id: 'conn-1' }, 3)
+    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-1', 'conn-1', { id: 'conn-1' }, 3, 'ceph')
     expect(vzdumpPosted()).toBe(false)
   })
 
@@ -199,8 +199,14 @@ describe('POST vzdump: vDC backup quota (maxBackups)', () => {
     const res = await callRoute(await post(), { method: 'POST', params, body: { vmid: '100', storage: 'ceph' } })
 
     expect(res.status).toBe(200)
-    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-1', 'conn-1', { id: 'conn-1' }, 1)
+    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-1', 'conn-1', { id: 'conn-1' }, 1, 'ceph')
     expect(vzdumpPosted()).toBe(true)
+  })
+
+  it('counts a guest named twice once', async () => {
+    await callRoute(await post(), { method: 'POST', params, body: { vmid: '100,100, 101', storage: 'ceph' } })
+
+    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-1', 'conn-1', { id: 'conn-1' }, 2, 'ceph')
   })
 
   it('does not meter a provider backup', async () => {

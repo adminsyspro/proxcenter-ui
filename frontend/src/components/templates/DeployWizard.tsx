@@ -62,7 +62,7 @@ import { useNicIdentityPermissions } from '@/hooks/useNicIdentityPermissions'
 import VdcQuotaBanner from '@/components/inventory/VdcQuotaBanner'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
 import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
-import { tenantStorageLabel } from '@/lib/vdc/tenantStorageLabel'
+import { tenantStorageLabel, unnamedStorageIds } from '@/lib/vdc/tenantStorageLabel'
 import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
 
 interface DeployWizardProps {
@@ -884,6 +884,12 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
     ].filter(Boolean))
     return granted.size ? storages.filter(s => granted.has(s.storage)) : storages
   }, [hideInfra, deployVdcId, tenantVdcs, storages])
+  // Storages of the picker that carry no policy name: numbered when several
+  // (lib/vdc/tenantStorageLabel), since a vDC tenant never reads their id.
+  const unnamedTenantStorages = useMemo(
+    () => unnamedStorageIds(visibleStorages, s => vdcTiers.some(tier => tier.storageId === s.storage && !!tier.name)),
+    [visibleStorages, vdcTiers],
+  )
 
   // HA at creation (#181): the HA tab's rights (provider, node.manage on the
   // connection), and only on shared storage. The server checks both again.
@@ -1299,8 +1305,8 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
                   <MenuItem key={s.storage} value={s.storage}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%', flexWrap: 'wrap' }}>
                       <StorageTypeIcon type={s.type} />
-                      {/* The policy name, never the provider storage id (still the value sent). */}
-                      <Typography variant="body2">{tenantStorageLabel(s, t, policy?.name)}</Typography>
+                      {/* A vDC tenant reads the policy name, never the provider storage id (still the value sent). */}
+                      <Typography variant="body2">{isVdcTenant ? tenantStorageLabel(s, t, policy?.name, unnamedTenantStorages) : s.storage}</Typography>
                       <Typography variant="caption" sx={{ ml: 'auto', color: 'text.secondary' }}>{quotaLabel}</Typography>
                     </Box>
                   </MenuItem>

@@ -108,18 +108,31 @@ export async function checkVdcBackupQuota(
 /**
  * The refusal of a backup a tenant starts by hand (vzdump, a job's run now):
  * 409 past maxBackups, 503 when the quota cannot be verified, null when it
- * fits or when the caller has no vDC on the connection (provider, MSP).
+ * fits, when the caller has no vDC on the connection (provider, MSP), or
+ * when `storage`, the destination, is not a backup server of the vDC.
  */
 export async function vdcBackupQuotaRefusal(
   tenantId: string,
   connectionId: string,
   conn: unknown,
   adding: number,
+  storage?: string,
 ): Promise<NextResponse | null> {
   try {
     const vdc = await resolveVdcForTenant(tenantId, connectionId)
     const maxBackups = vdc?.quota?.maxBackups ?? null
     if (!vdc || maxBackups === null) return null
+
+    // The quota counts the backups held on the backup servers of the vDC. A
+    // backup sent elsewhere (a file storage of the vDC) is neither counted
+    // nor blocked.
+    if (storage !== undefined) {
+      const pbsStorages = await prisma.vdcPbsPveStorage.findMany({
+        where: { pveConnectionId: connectionId, vdcPbsNamespace: { vdcId: vdc.vdcId } },
+        select: { pveStorageName: true },
+      })
+      if (!pbsStorages.some(row => row.pveStorageName === storage)) return null
+    }
 
     let members: any[]
     try {

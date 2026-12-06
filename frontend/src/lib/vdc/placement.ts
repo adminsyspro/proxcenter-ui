@@ -59,6 +59,11 @@ export function pickPlacementNode(
   return ranked[0]?.node ?? null
 }
 
+/** The names of the nodes that can take a guest now: online, out of maintenance, in the vDC. */
+export function usablePlacementNodes(nodes: readonly PlacementNode[], allowed: ReadonlySet<string>): Set<string> {
+  return new Set(nodes.filter(n => usable(n, allowed)).map(n => n.node))
+}
+
 /** Whether `node` is online, out of maintenance and in the vDC. */
 export function isPlacementNodeUsable(nodes: readonly PlacementNode[], allowed: ReadonlySet<string>, node: string): boolean {
   return nodes.some(n => n.node === node && usable(n, allowed))
@@ -125,10 +130,12 @@ export async function readZonePeerNodes(conn: unknown, zoneName: string | null |
 }
 
 /**
- * `base` narrowed by what else the vDC needs on its host (its backup
- * storage, its network zone). These are preferences: a constraint that could
- * not be determined (undefined or empty), or that would leave no node, is
- * ignored rather than block every creation of the tenant.
+ * `base` narrowed by what else the vDC needs on its host (its storage
+ * policies, its backup storage, its network zone). These are preferences: a
+ * constraint that could not be determined (undefined or empty), or that would
+ * leave no node, is ignored rather than block every creation of the tenant.
+ * Pass the nodes that can take a guest as `base`, so that a preference met
+ * only by offline nodes is dropped too.
  */
 export function narrowNodes(
   base: ReadonlySet<string> | undefined,

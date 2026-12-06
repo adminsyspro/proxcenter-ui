@@ -51,6 +51,8 @@ let nodesCalls: number
 // What GET vdc-placement answers, call after call (the last one repeats).
 let placements: Array<string | null>
 let placementCalls: number
+// Holds the answer of a given placement call until the test releases it.
+let placementGate: ((call: number) => Promise<void> | undefined) | null
 let bridgeNodes: string[]
 let clusterStorageCalls: number
 
@@ -62,9 +64,10 @@ function seed(vdcs: unknown[]) {
 
       return HttpResponse.json({ data: TWO_NODES })
     }),
-    http.get(`*/api/v1/connections/${CONN_ID}/vdc-placement`, () => {
+    http.get(`*/api/v1/connections/${CONN_ID}/vdc-placement`, async () => {
       placementCalls++
       const node = placements.length > 1 ? placements.shift() : placements[0]
+      await placementGate?.(placementCalls)
 
       return node
         ? HttpResponse.json({ data: { node } })
@@ -101,6 +104,7 @@ beforeEach(() => {
   nextidCalls = 0
   nodesCalls = 0
   placementCalls = 0
+  placementGate = null
   placements = ['pve1']
   bridgeNodes = []
   clusterStorageCalls = 0
@@ -146,6 +150,30 @@ describe('CreateVmDialog - vDC tenant blank VMs (#1171)', () => {
 
     await waitFor(() => expect(bridgeNodes).toContain('pve2'))
     await waitFor(() => expect(screen.getByLabelText('Select vDC').textContent).toContain('Beta'))
+  })
+
+  it('ignores the host of a vDC left behind when its answer comes late', async () => {
+    let release: () => void = () => undefined
+    const held = new Promise<void>(resolve => { release = resolve })
+
+    placements = ['pve1', 'pve2', 'pve1']
+    placementGate = call => (call === 2 ? held : undefined)
+    seed([vdc({}), vdc({ id: 'vdc-b', name: 'Beta' })])
+    renderWithProviders(<CreateVmDialog {...props()} />)
+    await waitFor(() => expect(bridgeNodes).toContain('pve1'))
+
+    fireEvent.mouseDown(await screen.findByLabelText('Select vDC'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Beta' }))
+    await waitFor(() => expect(placementCalls).toBe(2))
+    fireEvent.mouseDown(screen.getByLabelText('Select vDC'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Alpha' }))
+    await waitFor(() => expect(placementCalls).toBe(3))
+
+    release()
+    await new Promise(resolve => setTimeout(resolve, 150))
+
+    expect(screen.getByLabelText('Select vDC').textContent).toContain('Alpha')
+    expect(bridgeNodes).not.toContain('pve2')
   })
 
   it('asks the server for another host when the creation is refused for its host, and keeps the form', async () => {

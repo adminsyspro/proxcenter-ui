@@ -3,7 +3,8 @@ import { act, cleanup, within } from '@testing-library/react'
 import { renderWithProviders, screen, userEvent, waitFor } from '@/__tests__/setup/renderWithProviders'
 import { server, http, HttpResponse } from '@/__tests__/setup/msw-server'
 
-vi.mock('@/contexts/TenantContext', () => ({ useTenant: () => ({ currentTenant: { id: 'tenant-storage', name: 'Tenant' }, loading: false, isFullClusterView: false }) }))
+const tenantState = vi.hoisted(() => ({ operatingModel: undefined as string | undefined }))
+vi.mock('@/contexts/TenantContext', () => ({ useTenant: () => ({ currentTenant: { id: 'tenant-storage', name: 'Tenant', operatingModel: tenantState.operatingModel }, loading: false, isFullClusterView: false }) }))
 vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: () => true, hasPermissionOn: () => true, isAdmin: false, permissions: [] }) }))
 vi.mock('./DeploymentProgress', () => ({ default: () => <div>Deployment started</div> }))
 import DeployWizard from './DeployWizard'
@@ -71,7 +72,7 @@ async function chooseStorage(name: RegExp) {
   await userEvent.click(screen.getByRole('combobox', { name: 'Storage' }))
   await userEvent.click(await screen.findByRole('option', { name }))
 }
-beforeEach(() => { posted = null; nodesCalls = 0; placedNode = 'pve1'; placementCalls = 0; deployRefusesPlacement = false; document.cookie = 'pc_vdc_context=; Max-Age=0; path=/' })
+beforeEach(() => { tenantState.operatingModel = undefined; posted = null; nodesCalls = 0; placedNode = 'pve1'; placementCalls = 0; deployRefusesPlacement = false; document.cookie = 'pc_vdc_context=; Max-Age=0; path=/' })
 afterEach(cleanup)
 
 describe('DeployWizard tenant target storage', () => {
@@ -88,6 +89,37 @@ describe('DeployWizard tenant target storage', () => {
     expect(options.queryByText('fast')).toBeNull()
     expect(options.queryByText('archive')).toBeNull()
     expect(options.queryByRole('option', { name: /iso-library|ct-only|offline|disabled/ })).toBeNull()
+  })
+
+  it('numbers the storages that carry no policy, without showing their id', async () => {
+    const plain = (storage: string) => ({ storage, type: 'rbd', content: 'images', active: 1, enabled: 1, shared: 1 })
+    seed({
+      vdcs: [{ ...vdcA, storages: ['ceph-b', 'ceph-a', 'fast'], storagePolicies: [vdcA.storagePolicies[0]] }],
+      disks: () => HttpResponse.json({ data: [plain('ceph-b'), plain('ceph-a'), diskStorages[0]] }),
+    })
+    renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
+    const select = await target()
+    await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled', 'true'))
+    await userEvent.click(select)
+    const options = within(await screen.findByRole('listbox'))
+
+    expect(await options.findByRole('option', { name: /^Standard storage 2/ })).toBeInTheDocument()
+    expect(options.getAllByRole('option', { name: /^Standard storage/ })).toHaveLength(2)
+    expect(options.queryByText(/ceph-/)).toBeNull()
+  })
+
+  it('an MSP tenant, which owns its clusters, keeps reading the storage ids', async () => {
+    tenantState.operatingModel = 'msp'
+    seed({ vdcs: [] })
+    server.use(http.get('*/api/v1/connections', () => HttpResponse.json({ data: [{ id: 'conn-a', name: 'DC A' }] })))
+    renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
+    const select = await target()
+    await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled', 'true'))
+    await userEvent.click(select)
+    const options = within(await screen.findByRole('listbox'))
+
+    expect(await options.findByText('fast')).toBeInTheDocument()
+    expect(options.queryByText('Gold')).toBeNull()
   })
 
   it('keeps a valid explicit choice across refetch and sends it in the deployment request', async () => {

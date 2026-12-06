@@ -480,7 +480,9 @@ describe('POST templates/deploy: storage-policy QoS stamping on deployed disks',
     expect(res.status).toBe(503)
     expect(placementRefusalMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve1')
     expect(afterCbs).toHaveLength(0)
-    expect(releaseQuotaMock).toHaveBeenCalled()
+    // Judged before the quota: a host that cannot take the guest must read as
+    // such, not as a quota that could not be verified.
+    expect(checkVdcQuotaMock).not.toHaveBeenCalled()
   })
 
   it('a tenant deploy on a usable node goes through the placement check', async () => {

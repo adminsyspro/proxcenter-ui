@@ -56,7 +56,7 @@ import { formatBytes } from '@/utils/format'
 import { AllVmItem } from './InventoryTree'
 import CpuFlagsSelector, { cpuWithFlags, type CpuFlags } from './components/CpuFlagsSelector'
 import type { QemuMachineVersion } from '@/lib/inventory/qemuMachines'
-import { tenantStorageLabel } from '@/lib/vdc/tenantStorageLabel'
+import { tenantStorageLabel, unnamedStorageIds } from '@/lib/vdc/tenantStorageLabel'
 import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
 
 type DiskConfig = {
@@ -216,14 +216,6 @@ function CreateVmDialog({
   const { currentTenant, loading: tenantLoading, isFullClusterView } = useTenant()
   const { canEditMac, canEditVlan } = useNicIdentityPermissions()
   const hideNodePicker = !tenantLoading && !!currentTenant && !isFullClusterView
-  // A disk storage as the caller reads it: a vDC tenant sees its policy name
-  // (lib/vdc/tenantStorageLabel), the provider the storage id and its node.
-  const diskStorageName = (s: any): string => {
-    if (hideNodePicker) return tenantStorageLabel(s, t)
-    const local = !s.shared && s.node
-
-    return local ? `${s.storage} — ${s.node}` : s.storage
-  }
 
   // MSP tenant VMID range (null when no enforcement applies)
   const tenantVmidRange = useMemo(() => {
@@ -853,11 +845,15 @@ return
     }
   }
 
+  const placementAsk = React.useRef(0)
   // vDC tenant (#1171): the VM goes in the picked vDC, on the host the server
   // picks for it (lib/vdc/placement). No host available leaves the wizard
   // without a node, which the warning below explains.
   const placeInVdc = async (vdc: any) => {
     const connId = vdc.connectionId ?? vdc.connection_id ?? ''
+    // Only the answer to the latest ask counts: a vDC left behind must not
+    // put its host under the vDC shown.
+    const ask = ++placementAsk.current
     setTenantVdcId(vdc.id)
     setSelectedConnection(connId)
     let node = ''
@@ -868,6 +864,7 @@ return
     } catch {
       node = ''
     }
+    if (ask !== placementAsk.current) return
     setSelectedNodeValue(node)
     setResolvedNode(node)
     if (node) void loadNextVmid(connId)
@@ -1212,6 +1209,14 @@ return
     storages.filter(s => !s.isoOnly && (s.content?.includes('images') || s.content?.includes('rootdir')) && (s.shared || s.node === resolvedNode)),
     [storages, resolvedNode]
   )
+  // A disk storage as the caller reads it: a vDC tenant sees its policy name
+  // (lib/vdc/tenantStorageLabel), the provider the storage id and its node.
+  const diskStorageName = (s: any): string => {
+    if (hideNodePicker) return tenantStorageLabel(s, t, undefined, unnamedStorageIds(diskStoragesList))
+    const local = !s.shared && s.node
+
+    return local ? `${s.storage} — ${s.node}` : s.storage
+  }
 
   const renderTabContent = () => {
     switch (activeTab) {

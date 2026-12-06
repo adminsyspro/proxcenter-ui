@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { findManyMock, createManyMock, clearScopeMock } = vi.hoisted(() => ({
+const { findManyMock, createManyMock, clearScopeMock, noteGrowthMock } = vi.hoisted(() => ({
+  noteGrowthMock: vi.fn(),
   findManyMock: vi.fn(),
   createManyMock: vi.fn(),
   clearScopeMock: vi.fn(),
@@ -12,6 +13,7 @@ vi.mock('@/lib/db/prisma', () => ({
     vdcNode: { createMany: (...a: unknown[]) => createManyMock(...a) },
   },
 }))
+vi.mock('./clusterGrowth', () => ({ noteClusterNodeSync: (...a: unknown[]) => noteGrowthMock(...a) }))
 vi.mock('./scope', () => ({ clearVdcScopeCache: (...a: unknown[]) => clearScopeMock(...a) }))
 
 import { mergeNodeLists } from './mergeNodeLists'
@@ -27,7 +29,30 @@ beforeEach(() => {
   findManyMock.mockReset()
   createManyMock.mockReset().mockResolvedValue({ count: 0 })
   clearScopeMock.mockReset()
+  noteGrowthMock.mockReset()
   forgetVdcNodeSync()
+})
+
+describe('syncVdcNodesWithCluster: what Proxmox holds for the vDCs', () => {
+  it('reports each pass of a cluster that has vDCs, with the number of nodes added', async () => {
+    findManyMock.mockResolvedValue([vdc('vdc-vog', 't-vog', ['n1'])])
+
+    await syncVdcNodesWithCluster(CONN, ['n1', 'n2'])
+    await vi.waitFor(() => expect(noteGrowthMock).toHaveBeenCalledWith(CONN, 1))
+
+    await syncVdcNodesWithCluster(CONN, ['n1', 'n2'])
+    await new Promise(resolve => setTimeout(resolve, 10))
+    expect(noteGrowthMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('costs nothing on a cluster without a vDC', async () => {
+    findManyMock.mockResolvedValue([])
+
+    await syncVdcNodesWithCluster(CONN, ['n1', 'n2'])
+    await new Promise(resolve => setTimeout(resolve, 10))
+
+    expect(noteGrowthMock).not.toHaveBeenCalled()
+  })
 })
 
 describe('syncVdcNodesWithCluster', () => {

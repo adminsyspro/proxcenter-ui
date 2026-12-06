@@ -12,8 +12,9 @@
  * The inventory fan-out already reads `/nodes` of every cluster; it hands the
  * names here, so the sync costs no Proxmox call. Nodes are only ever ADDED:
  * a cluster that answers partially, or not at all, must never take a node
- * (and the guests on it) away from a tenant. An explicit edit of the vDC is
- * the only way a node leaves the list.
+ * (and the guests on it) away from a tenant. A vDC covers its whole cluster:
+ * a node that left the cluster stays listed, harmlessly, since nothing runs
+ * on it any more.
  *
  * The database is read once per connection while its node set is unchanged,
  * and again after VDC_NODE_SYNC_RECHECK_MS or as soon as a vDC of the
@@ -84,6 +85,17 @@ export async function syncVdcNodesWithCluster(
   }
 
   lastSync.set(connectionId, { key, at: now() })
+
+  // The zone peers and the backup storage of these vDCs must follow the
+  // cluster too (./clusterGrowth). Imported on use and never awaited: it
+  // talks to Proxmox, and the inventory that called us must not wait for it.
+  if (vdcs.length > 0) {
+    const added = rows.length
+
+    void import('./clusterGrowth')
+      .then(({ noteClusterNodeSync }) => noteClusterNodeSync(connectionId, added))
+      .catch(err => console.warn(`[vdc] cluster ${connectionId}: follow-up of its nodes could not start:`, err?.message))
+  }
 
   return rows.length
 }

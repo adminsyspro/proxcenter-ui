@@ -520,3 +520,112 @@ describe("GET /api/v1/orchestrator/jobs — DRS migration progress", () => {
     expect(body.data.map((j: any) => j.id)).not.toContain("dm-foreign")
   })
 })
+
+/**
+ * roadmap#287: the route used to sort every row newest first and keep the
+ * first 50, whatever their status, and two of its sources were themselves
+ * read 50 rows at a time. A migration still running vanished from the Task
+ * Center once 50 newer rows existed (a host maintenance writes one per
+ * guest), while the Running card still counted it. Same harness as above.
+ */
+describe("GET /api/v1/orchestrator/jobs — history cap (roadmap#287)", () => {
+  const asProvider = () => {
+    getCurrentTenantIdMock.mockResolvedValue("default")
+    getInfraMock.mockResolvedValue({ kind: "provider" })
+    tenantConnectionIdsMock.mockResolvedValue(new Set(["c1", "c2"]))
+  }
+
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 5, 8, minute)).toISOString()
+  const drsRow = (id: string, status: string, minute: number) =>
+    ({ id, connection_id: "c1", vmid: 100, vm_name: id, status, started_at: at(minute) })
+  // 60 evacuation moves, all started after the long migration (minute 0).
+  const evacuation = Array.from({ length: 60 }, (_, i) => drsRow(`evac-${i}`, "completed", 59 - i))
+  const longMigration = drsRow("dm-long", "running", 0)
+
+  const drsSources = (list: any[], active: () => Promise<any>) => async (url: string) => {
+    if (url.endsWith("/progress")) return { ok: true, json: async () => ({ progress: 30 }) }
+    if (url.includes("/drs/migrations/active")) return active()
+    if (url.includes("/drs/migrations")) return { ok: true, json: async () => list }
+    return { ok: true, json: async () => ({ data: [] }) }
+  }
+
+  const get = async () => {
+    const { GET } = await import("./route")
+    const res = await callRoute(GET as any, { method: "GET" })
+    expect(res.status).toBe(200)
+
+    return res.json()
+  }
+
+  it("lists a running DRS migration that 50 newer ones pushed out of the orchestrator's page", async () => {
+    asProvider()
+    migrationFindManyMock.mockResolvedValue([])
+    // The orchestrator's latest 50 no longer hold it; its in-flight set does.
+    fetchMock.mockImplementation(drsSources(evacuation.slice(0, 50), async () => ({ ok: true, json: async () => [longMigration] })))
+
+    const body = await get()
+
+    expect(fetchMock.mock.calls.some(([url]: any[]) => String(url).endsWith("/drs/migrations/active"))).toBe(true)
+    expect(body.data[0]).toMatchObject({ id: "dm-long", status: "running", progress: 30 })
+    expect(body.data.filter((j: any) => j.status === "success")).toHaveLength(50)
+    expect(body.data.filter((j: any) => j.status === "running")).toHaveLength(body.stats.running)
+  })
+
+  it("keeps the running row when the merged list holds more than 50 newer rows", async () => {
+    asProvider()
+    migrationFindManyMock.mockResolvedValue([])
+    // Same rows in both reads: each is listed once.
+    fetchMock.mockImplementation(drsSources([...evacuation, longMigration], async () => ({ ok: true, json: async () => [longMigration] })))
+
+    const body = await get()
+    const ids = body.data.map((j: any) => j.id)
+
+    expect(ids.filter((id: string) => id === "dm-long")).toHaveLength(1)
+    expect(ids[0]).toBe("dm-long")
+    // The history stays capped at 50, newest first.
+    expect(ids.slice(1)).toEqual(evacuation.slice(0, 50).map(m => m.id))
+    expect(body.stats.total).toBe(61)
+  })
+
+  it("still lists the latest migrations when the in-flight set cannot be read", async () => {
+    asProvider()
+    migrationFindManyMock.mockResolvedValue([])
+    fetchMock.mockImplementation(drsSources(evacuation.slice(0, 50), async () => { throw new Error("connection reset") }))
+
+    const body = await get()
+
+    expect(body.data.filter((j: any) => j.type === "drs")).toHaveLength(50)
+  })
+
+  it("lists an external migration still running behind 50 newer finished ones", async () => {
+    asProvider()
+    fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ data: [] }) }))
+    const finished = Array.from({ length: 50 }, (_, i) => migrationRow({
+      id: `mig-done-${i}`, status: "completed", createdAt: new Date(at(59 - i)), startedAt: new Date(at(59 - i)),
+    }))
+    const stillRunning = migrationRow({ id: "mig-long", status: "transferring", createdAt: new Date(at(0)), startedAt: new Date(at(0)) })
+    migrationFindManyMock.mockImplementation(async ({ where }: any) => (where?.status ? [stillRunning] : finished))
+
+    const body = await get()
+
+    const unfinishedQuery = migrationFindManyMock.mock.calls.map(([args]: any[]) => args).find((args: any) => args.where?.status)
+    expect(unfinishedQuery.where.status).toEqual({ notIn: ["completed", "failed", "cancelled"] })
+    expect(unfinishedQuery.take).toBeGreaterThan(0)
+    expect(body.data[0]).toMatchObject({ id: "mig-long", type: "migration", status: "running" })
+    expect(body.data).toHaveLength(51)
+  })
+
+  it("keeps the unfinished-runs read inside the caller's perimeter", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("tenant-a")
+    tenantConnectionIdsMock.mockResolvedValue(new Set(["c1"]))
+    getInfraMock.mockResolvedValue({ kind: "iaas", vdcScope: { connectionIds: new Set(["c1"]) } })
+    fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ data: [] }) }))
+    migrationFindManyMock.mockResolvedValue([])
+
+    await get()
+
+    for (const [args] of migrationFindManyMock.mock.calls as any[]) {
+      expect(args.where).toMatchObject({ tenantId: "tenant-a", targetConnectionId: { in: ["c1"] } })
+    }
+  })
+})

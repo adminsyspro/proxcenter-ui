@@ -10,6 +10,7 @@ import { getTenantInfrastructureScope, inventoryConnectionPlan, maskingScope } f
 import { getVdcVmidsByConnection } from "@/lib/alerts/vdcVmids"
 import { scopeConnectionTasks } from "@/lib/tasks/scopeTasks"
 import { formatTaskDuration } from "@/lib/tasks/archive"
+import { limitKeepingInProgress } from "@/lib/tasks/jobListCap"
 import { findTaskInitiators } from "@/lib/audit/taskInitiators"
 import { hostNamesOfScope, redactHostNamesIn } from '@/lib/vdc/hostNames'
 import { getPrincipal } from "@/lib/auth/principal"
@@ -172,7 +173,10 @@ export async function GET(req: Request) {
 
             // Traiter les tâches - trier par date décroissante d'abord
             tasks.sort((a, b) => (b.starttime || 0) - (a.starttime || 0))
-            const limitedTasks = tasks.slice(0, limit)
+            // A task still running is kept however many tasks are newer
+            // (roadmap#287): a node maintenance writes one task per guest,
+            // which pushed a long migration out of the task bar.
+            const limitedTasks = limitKeepingInProgress(tasks, limit, t => !t.endtime)
 
             for (const task of limitedTasks) {
               const duration = task.endtime
@@ -294,7 +298,9 @@ export async function GET(req: Request) {
     })
 
     // Limiter le nombre de résultats (dedupKey is internal, strip it)
-    const limitedEvents = dedupedEvents.slice(0, limit).map(({ dedupKey, ...event }) => event)
+    // Same rule across connections: the running tasks are never cut.
+    const limitedEvents = limitKeepingInProgress(dedupedEvents, limit, e => e.source === 'proxmox-task' && !e.endTs)
+      .map(({ dedupKey, ...event }) => event)
 
     // Attach the ProxCenter user behind each task (roadmap#41). `user` stays
     // the technical PVE identity; `initiatedBy` is added next to it. A tenant

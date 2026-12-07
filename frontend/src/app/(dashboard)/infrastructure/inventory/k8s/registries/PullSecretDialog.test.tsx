@@ -74,6 +74,50 @@ describe('PullSecretDialog', () => {
   })
 })
 
+describe('PullSecretDialog opened from a cluster', () => {
+  const other: RegistryPublic = { ...registry, id: 'g2', name: 'GitLab Shop', kind: 'gitlab', registryHost: 'registry.shop', username: 'deploy' }
+  const bare: RegistryPublic = { ...registry, id: 'g0', name: 'Docker Hub', kind: 'dockerhub', registryHost: 'docker.io', username: null, hasSecret: false }
+
+  it('offers the registries with credentials, says whose credentials go in, and writes into the namespace shown', async () => {
+    const fetchMock = stub({ status: 201, body: { created: true, serviceAccountUpdated: true } })
+    renderWithProviders(
+      <PullSecretDialog open registry={null} registries={[bare, registry, other]} clusters={[{ id: 'c1', name: 'lab-k3s' }]} initialNamespace='shop' onClose={vi.fn()} />,
+    )
+    expect(screen.getByText('Image pull secret in lab-k3s')).toBeTruthy()
+    expect(screen.getByTestId('pull-secret-credentials').textContent).toBe('Secret content: the user robot and the token saved with the registry.')
+    expect(await screen.findByText(/Writes the secret harbor-lab-pull into the namespace shop of lab-k3s/)).toBeTruthy()
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Registry' }))
+    const options = await screen.findAllByRole('option')
+    expect(options.map(o => o.textContent)).toEqual(['Harbor Lab · h.lab', 'GitLab Shop · registry.shop'])
+    fireEvent.click(options[1])
+    expect(screen.getByTestId('pull-secret-credentials').textContent).toBe('Secret content: the user deploy and the token saved with the registry.')
+    expect((screen.getByRole('textbox', { name: 'Secret name' }) as HTMLInputElement).value).toBe('gitlab-shop-pull')
+    fireEvent.click(screen.getByRole('button', { name: 'Write the secret' }))
+    await screen.findByText(/Secret gitlab-shop-pull written into shop/)
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
+    expect(JSON.parse(String(post[1]!.body))).toEqual({ registryId: 'g2', namespace: 'shop', name: 'gitlab-shop-pull', serviceAccount: 'default' })
+  })
+
+  it('keeps a typed secret name when another registry is picked', async () => {
+    stub({ status: 201, body: { created: true, serviceAccountUpdated: false } })
+    renderWithProviders(<PullSecretDialog open registry={null} registries={[registry, other]} clusters={[{ id: 'c1', name: 'lab-k3s' }]} onClose={vi.fn()} />)
+    await screen.findByText(/Writes the secret/)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Secret name' }), { target: { value: 'my-pull' } })
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Registry' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'GitLab Shop · registry.shop' }))
+    expect((screen.getByRole('textbox', { name: 'Secret name' }) as HTMLInputElement).value).toBe('my-pull')
+  })
+
+  it('without a registry that has credentials, says where to add them and writes nothing', async () => {
+    stub({ status: 201, body: {} })
+    renderWithProviders(<PullSecretDialog open registry={null} registries={[bare]} clusters={[{ id: 'c1', name: 'lab-k3s' }]} onClose={vi.fn()} />)
+    expect(screen.getByText(/No registry has credentials\. Add a user and a token to a registry in Kubernetes, Registries tab\./)).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: 'Registry' })).toBeNull()
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Namespace' })).toBeTruthy())
+    expect((screen.getByRole('button', { name: 'Write the secret' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
 describe('pickNamespace', () => {
   it('keeps the choice the cluster has, else default, else the first', () => {
     expect(pickNamespace(null, 'shop')).toBe('')

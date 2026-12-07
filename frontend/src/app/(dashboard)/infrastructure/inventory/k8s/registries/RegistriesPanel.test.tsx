@@ -125,10 +125,14 @@ describe('RegistriesPanel', () => {
     expect(await screen.findByText('The operation failed.')).toBeTruthy()
   })
 
-  it('offers the pull secret only with credentials and a cluster, and no action without k8s.manage', () => {
+  it('offers the pull secret only with credentials and a cluster, and no action without k8s.manage', async () => {
     stub({})
     const { unmount } = renderWithProviders(<RegistriesPanel {...props} registries={[reg({ hasSecret: false })]} />)
-    expect((screen.getByRole('button', { name: 'Write an image pull secret' }) as HTMLButtonElement).disabled).toBe(true)
+    const key = screen.getByRole('button', { name: 'Write an image pull secret' }) as HTMLButtonElement
+    expect(key.disabled).toBe(true)
+    // The grey key still says why, through the span around it.
+    fireEvent.mouseOver(key.parentElement!)
+    expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Add a user and a token to this registry (pencil) to write an image pull secret.')
     unmount()
     renderWithProviders(<RegistriesPanel {...props} canManage={false} registries={[reg()]} />)
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()

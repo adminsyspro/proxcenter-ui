@@ -18337,6 +18337,8 @@
       "actions": {
         "check": "Check the connection",
         "pullSecret": "Write an image pull secret",
+        "pullSecretNoCredentials": "Add a user and a token to this registry (pencil) to write an image pull secret.",
+        "pullSecretNoCluster": "No cluster to write the secret into.",
         "edit": "Edit",
         "delete": "Remove"
       },
@@ -18446,8 +18448,36 @@
           "job": "Job"
         }
       },
+      "pullSecrets": {
+        "title": "Pull secrets ({count})",
+        "none": "No pull secret written by ProxCenter for this registry.",
+        "readError": "The pull secrets could not be read.",
+        "cluster": "Cluster",
+        "namespace": "Namespace",
+        "name": "Secret",
+        "serviceAccounts": "Service accounts",
+        "credentials": "Credentials",
+        "age": "Age",
+        "current": "current",
+        "stale": "outdated",
+        "staleHint": "The secret no longer holds the registry's current user or token: update the token (⟳).",
+        "rewrite": "Update the token",
+        "remove": "Remove",
+        "removeTitle": "Remove the pull secret",
+        "removeConfirm": "The secret {name} of namespace {namespace} ({cluster}) will be removed, and taken off its service accounts. Pods relying on it will no longer pull their images from this registry.",
+        "cancel": "Cancel",
+        "rewritten": "Token of secret {name} of {namespace} updated.",
+        "removed": "Secret {name} removed from {namespace}.",
+        "unread": "Not read: {clusters}.",
+        "partial": "Incomplete list: a cluster has more than 500 secrets or service accounts."
+      },
       "pullSecret": {
         "title": "Image pull secret for {registry}",
+        "titleCluster": "Image pull secret in {cluster}",
+        "registry": "Registry",
+        "credentials": "Secret content: the user {username} and the token saved with the registry.",
+        "noRegistry": "No registry has credentials. Add a user and a token to a registry in Kubernetes, Registries tab.",
+        "open": "Image pull secret",
         "cluster": "Cluster",
         "namespace": "Namespace",
         "name": "Secret name",

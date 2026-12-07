@@ -18338,6 +18338,8 @@
       "actions": {
         "check": "Tester la connexion",
         "pullSecret": "Écrire un secret de tirage d'images",
+        "pullSecretNoCredentials": "Ajoutez un utilisateur et un jeton à ce registre (crayon) pour écrire un secret de tirage d'images.",
+        "pullSecretNoCluster": "Aucun cluster où écrire le secret.",
         "edit": "Modifier",
         "delete": "Retirer"
       },
@@ -18447,8 +18449,36 @@
           "job": "Job"
         }
       },
+      "pullSecrets": {
+        "title": "Secrets de tirage ({count})",
+        "none": "Aucun secret de tirage écrit par ProxCenter pour ce registre.",
+        "readError": "Les secrets de tirage n'ont pas pu être lus.",
+        "cluster": "Cluster",
+        "namespace": "Namespace",
+        "name": "Secret",
+        "serviceAccounts": "Comptes de service",
+        "credentials": "Identifiants",
+        "age": "Âge",
+        "current": "à jour",
+        "stale": "anciens",
+        "staleHint": "Le secret ne contient plus l'utilisateur ou le jeton actuels du registre : mettez à jour le jeton (⟳).",
+        "rewrite": "Mettre à jour le jeton",
+        "remove": "Supprimer",
+        "removeTitle": "Supprimer le secret de tirage",
+        "removeConfirm": "Le secret {name} du namespace {namespace} ({cluster}) sera supprimé et retiré de ses comptes de service. Les pods qui en dépendent ne pourront plus tirer leurs images de ce registre.",
+        "cancel": "Annuler",
+        "rewritten": "Jeton du secret {name} de {namespace} mis à jour.",
+        "removed": "Secret {name} supprimé de {namespace}.",
+        "unread": "Non lus : {clusters}.",
+        "partial": "Liste incomplète : un cluster a plus de 500 secrets ou comptes de service."
+      },
       "pullSecret": {
         "title": "Secret de tirage pour {registry}",
+        "titleCluster": "Secret de tirage d'images dans {cluster}",
+        "registry": "Registre",
+        "credentials": "Contenu du secret : l'utilisateur {username} et le jeton enregistrés avec le registre.",
+        "noRegistry": "Aucun registre n'a d'identifiants. Ajoutez un utilisateur et un jeton à un registre dans Kubernetes, onglet Registries.",
+        "open": "Secret de tirage d'images",
         "cluster": "Cluster",
         "namespace": "Namespace",
         "name": "Nom du secret",

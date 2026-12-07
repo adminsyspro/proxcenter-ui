@@ -17908,6 +17908,8 @@
       "actions": {
         "check": "Verbindung prüfen",
         "pullSecret": "Image-Pull-Secret schreiben",
+        "pullSecretNoCredentials": "Fügen Sie dieser Registry einen Benutzer und ein Token hinzu (Stift), um ein Image-Pull-Secret zu schreiben.",
+        "pullSecretNoCluster": "Kein Cluster, in den das Secret geschrieben werden kann.",
         "edit": "Bearbeiten",
         "delete": "Entfernen"
       },
@@ -18017,8 +18019,36 @@
           "job": "Job"
         }
       },
+      "pullSecrets": {
+        "title": "Pull-Secrets ({count})",
+        "none": "Kein von ProxCenter geschriebenes Pull-Secret für diese Registry.",
+        "readError": "Die Pull-Secrets konnten nicht gelesen werden.",
+        "cluster": "Cluster",
+        "namespace": "Namespace",
+        "name": "Secret",
+        "serviceAccounts": "Service-Accounts",
+        "credentials": "Zugangsdaten",
+        "age": "Alter",
+        "current": "aktuell",
+        "stale": "veraltet",
+        "staleHint": "Das Secret enthält nicht mehr den aktuellen Benutzer oder das aktuelle Token der Registry: Token aktualisieren (⟳).",
+        "rewrite": "Token aktualisieren",
+        "remove": "Entfernen",
+        "removeTitle": "Pull-Secret entfernen",
+        "removeConfirm": "Das Secret {name} im Namespace {namespace} ({cluster}) wird entfernt und aus seinen Service-Accounts genommen. Pods, die es nutzen, können ihre Images nicht mehr aus dieser Registry ziehen.",
+        "cancel": "Abbrechen",
+        "rewritten": "Token des Secrets {name} in {namespace} aktualisiert.",
+        "removed": "Secret {name} aus {namespace} entfernt.",
+        "unread": "Nicht gelesen: {clusters}.",
+        "partial": "Unvollständige Liste: ein Cluster hat mehr als 500 Secrets oder Service-Accounts."
+      },
       "pullSecret": {
         "title": "Pull-Secret für {registry}",
+        "titleCluster": "Image-Pull-Secret in {cluster}",
+        "registry": "Registry",
+        "credentials": "Inhalt des Secrets: der Benutzer {username} und das mit der Registry gespeicherte Token.",
+        "noRegistry": "Keine Registry hat Zugangsdaten. Fügen Sie einer Registry unter Kubernetes, Reiter Registries, einen Benutzer und ein Token hinzu.",
+        "open": "Image-Pull-Secret",
         "cluster": "Cluster",
         "namespace": "Namespace",
         "name": "Name des Secrets",

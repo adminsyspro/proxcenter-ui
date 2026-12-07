@@ -189,6 +189,19 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     responseSchemaRef: "K8sPullSecretResponse",
   }),
   clusterEntry({
+    id: "k8s-cluster-pull-secret-delete",
+    method: "DELETE",
+    file: "[id]/pull-secrets",
+    requiredScopes: ["k8s:write"],
+    summary: "Remove an image pull secret",
+    description: `Removes the image pull secret \`name\` of \`namespace\` that ProxCenter wrote: first from the \`imagePullSecrets\` of every service account of that namespace listing it, then the secret. 409 when a secret of that name was not written by ProxCenter (nothing changes). ${CLUSTER_404}`,
+    queryParams: [
+      { name: "namespace", description: "Namespace of the secret", required: true },
+      { name: "name", description: "Name of the secret", required: true },
+    ],
+    responseSchemaRef: "K8sPullSecretDeleteResponse",
+  }),
+  clusterEntry({
     id: "k8s-helm-releases",
     method: "GET",
     file: "[id]/helm/releases",
@@ -563,6 +576,15 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     description: `Up to 500 tags of the repository the \`ref\` of the repositories list names. ${REGISTRY_404}`,
     queryParams: [{ name: "ref", description: "The repository's `ref` from the repositories list", required: true }],
     responseSchemaRef: "K8sRegistryTagsResponse",
+  }),
+  registryEntry({
+    id: "k8s-registry-pull-secrets",
+    method: "GET",
+    file: "[id]/pull-secrets",
+    requiredScopes: K8S_READ_SCOPES,
+    summary: "Image pull secrets written for a registry",
+    description: `The image pull secrets ProxCenter wrote for the registry in the tenant's clusters: cluster, namespace, name, the service accounts listing each, and \`current\`, whether it still holds the registry's current credentials. Never a secret's content. ${REGISTRY_404}`,
+    responseSchemaRef: "K8sRegistryPullSecretsResponse",
   }),
   registryEntry({
     id: "k8s-registry-usage",

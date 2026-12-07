@@ -30,6 +30,15 @@ export function parsePullSecretRequest(body: unknown): { ok: true; value: PullSe
   return { ok: true, value: { registryId, namespace, name, serviceAccount } }
 }
 
+/** The secret a removal names, from its query string. */
+export function parsePullSecretTarget(namespace: unknown, name: unknown): { ok: true; value: { namespace: string; name: string }; error?: undefined } | { ok: false; error: string; value?: undefined } {
+  const ns = typeof namespace === 'string' ? namespace.trim() : ''
+  const n = typeof name === 'string' ? name.trim() : ''
+  if (ns.length > 63 || !DNS_LABEL.test(ns)) return { ok: false, error: 'invalid_namespace' }
+  if (n.length > 253 || !DNS_SUBDOMAIN.test(n)) return { ok: false, error: 'invalid_name' }
+  return { ok: true, value: { namespace: ns, name: n } }
+}
+
 export function dockerConfigJson(registryHost: string, username: string, secret: string): string {
   const key = registryHost === DOCKER_HUB ? DOCKER_HUB_AUTH_KEY : registryHost
   const auth = Buffer.from(`${username}:${secret}`, 'utf8').toString('base64')

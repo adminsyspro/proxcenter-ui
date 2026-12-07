@@ -107,6 +107,11 @@ export function clusterCount(list: ImageUse[]): number {
 }
 
 /** A suggested secret name: the registry name as a DNS label, `-pull` added. */
+/** A pull secret needs a user and a secret: a registry without them only lists its repositories. */
+export function canWritePullSecret(r: Pick<RegistryPublic, 'hasSecret' | 'username'>): boolean {
+  return r.hasSecret && !!r.username
+}
+
 export function suggestedSecretName(registryName: string): string {
   const words = registryName.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
   const base = words.join('-').slice(0, 40)

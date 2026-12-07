@@ -6,6 +6,7 @@ const tenantMock = vi.fn()
 const getWithCredMock = vi.fn()
 const findRegistryMock = vi.fn()
 const applyMock = vi.fn()
+const deleteMock = vi.fn()
 const auditMock = vi.fn()
 
 vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
@@ -18,7 +19,7 @@ vi.mock('@/lib/k8s/registries/repository', () => ({
   findRegistry: (...a: any[]) => findRegistryMock(...a),
   connOf: (r: any) => ({ registryHost: r.registryHost, username: r.username, secret: r.secretEnc ? 's3cret' : null }),
 }))
-vi.mock('@/lib/k8s/server/registryOps', () => ({ applyPullSecret: (...a: any[]) => applyMock(...a) }))
+vi.mock('@/lib/k8s/server/registryOps', () => ({ applyPullSecret: (...a: any[]) => applyMock(...a), deletePullSecret: (...a: any[]) => deleteMock(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: any) => h }))
 
@@ -32,6 +33,7 @@ beforeEach(() => {
   findRegistryMock.mockReset().mockResolvedValue({ id: 'g1', name: 'harbor', registryHost: 'harbor.lab', username: 'robot', secretEnc: 'enc' })
   applyMock.mockReset().mockResolvedValue({ ok: true, value: { created: true, serviceAccountUpdated: true } })
   auditMock.mockReset().mockResolvedValue('a1')
+  deleteMock.mockReset().mockResolvedValue({ ok: true, value: { serviceAccounts: ['default'] } })
 })
 
 const post = async (b: Record<string, unknown>) => callRoute((await import('./route')).POST, { params, body: b })
@@ -44,7 +46,7 @@ describe('POST pull-secrets', () => {
     expect(permMock).toHaveBeenCalledWith('k8s.manage')
     const [input, spec] = applyMock.mock.calls[0]
     expect(input).toEqual({ clusterId: 'c1', credentialVersion: 3 })
-    expect(spec).toMatchObject({ namespace: 'shop', name: 'harbor-pull', registryName: 'harbor', serviceAccount: 'default' })
+    expect(spec).toMatchObject({ namespace: 'shop', name: 'harbor-pull', registryName: 'harbor', registryId: 'g1', serviceAccount: 'default' })
     expect(JSON.parse(spec.dockerConfigJson).auths['harbor.lab'].password).toBe('s3cret')
     const row = auditMock.mock.calls[0][0]
     expect(row).toMatchObject({ action: 'create', resourceType: 'kubernetesPullSecret', resourceId: 'c1/shop/harbor-pull', status: 'success' })
@@ -80,5 +82,38 @@ describe('POST pull-secrets', () => {
   it('stops at the tenant', async () => {
     tenantMock.mockResolvedValueOnce({ ok: false, response: new Response('x', { status: 401 }) })
     expect((await post(body)).status).toBe(401)
+  })
+})
+
+const del = async (query: string) => callRoute((await import('./route')).DELETE, { params, url: `http://localhost/api/v1/k8s/clusters/c1/pull-secrets${query}` })
+
+describe('DELETE pull-secrets', () => {
+  it('removes the secret ProxCenter wrote, says which service accounts lost it, and audits it', async () => {
+    const res = await del('?namespace=shop&name=harbor-pull')
+    expect(res.status).toBe(200)
+    expect(await readJson(res)).toEqual({ serviceAccounts: ['default'] })
+    expect(permMock).toHaveBeenCalledWith('k8s.manage')
+    expect(deleteMock).toHaveBeenCalledWith({ clusterId: 'c1', credentialVersion: 3 }, 'shop', 'harbor-pull')
+    expect(auditMock.mock.calls[0][0]).toMatchObject({
+      action: 'delete', resourceType: 'kubernetesPullSecret', resourceId: 'c1/shop/harbor-pull', status: 'success',
+      details: { cluster: 'prod', namespace: 'shop', serviceAccounts: ['default'] },
+    })
+  })
+
+  it('409 and a failure row on a secret ProxCenter did not write', async () => {
+    deleteMock.mockResolvedValue({ ok: false, errorCode: 'conflict' })
+    const res = await del('?namespace=shop&name=harbor-pull')
+    expect(res.status).toBe(409)
+    expect(auditMock.mock.calls[0][0]).toMatchObject({ action: 'delete', status: 'failure', details: { error: 'conflict' } })
+  })
+
+  it('refuses before touching the cluster: gate, target, cluster', async () => {
+    permMock.mockResolvedValueOnce(new Response(null, { status: 403 }))
+    expect((await del('?namespace=shop&name=harbor-pull')).status).toBe(403)
+    expect((await del('?namespace=Shop&name=harbor-pull')).status).toBe(400)
+    expect((await del('?namespace=shop')).status).toBe(400)
+    getWithCredMock.mockResolvedValueOnce(null)
+    expect((await del('?namespace=shop&name=harbor-pull')).status).toBe(404)
+    expect(deleteMock).not.toHaveBeenCalled()
   })
 })

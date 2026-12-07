@@ -7,8 +7,8 @@ import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { credToInput } from '@/lib/k8s/orchestrator'
 import { findRegistry, connOf } from '@/lib/k8s/registries/repository'
-import { parsePullSecretRequest, dockerConfigJson } from '@/lib/k8s/registries/pullSecret'
-import { applyPullSecret } from '@/lib/k8s/server/registryOps'
+import { parsePullSecretRequest, parsePullSecretTarget, dockerConfigJson } from '@/lib/k8s/registries/pullSecret'
+import { applyPullSecret, deletePullSecret } from '@/lib/k8s/server/registryOps'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
@@ -47,6 +47,7 @@ async function handlePost(req: Request, ctx: Ctx) {
       name: spec.name,
       dockerConfigJson: dockerConfigJson(conn.registryHost, conn.username, conn.secret),
       registryName: registry.name,
+      registryId: registry.id,
       serviceAccount: spec.serviceAccount ?? undefined,
     },
   )
@@ -67,3 +68,44 @@ async function handlePost(req: Request, ctx: Ctx) {
 }
 
 export const POST = withAudit({ category: 'k8s', resourceType: 'kubernetesPullSecret', resourceNameBodyField: 'name' }, withPublicApiGuard("k8s-cluster-pull-secret", handlePost))
+
+/**
+ * Removes an image pull secret ProxCenter wrote (`?namespace=&name=`): from the
+ * service accounts of its namespace that list it, then the secret itself. A
+ * secret ProxCenter did not write is 409 and stays.
+ */
+async function handleDelete(req: Request, ctx: Ctx) {
+  const denied = await requireK8sPermission(PERMISSIONS.K8S_MANAGE)
+  if (denied) return denied
+  const tenant = await resolveStrictTenant()
+  if (!tenant.ok) return tenant.response
+  const { id } = await ctx.params
+  const sp = new URL(req.url).searchParams
+  const target = parsePullSecretTarget(sp.get('namespace'), sp.get('name'))
+  if (!target.ok) return NextResponse.json({ error: target.error }, { status: 400 })
+  const { namespace, name } = target.value
+
+  const cluster = await getClusterWithCredential(tenant.tenantId, id)
+  if (!cluster) return NextResponse.json({ error: 'Cluster not found' }, { status: 404 })
+  const r = await deletePullSecret(
+    credToInput({ clusterId: id, credentialVersion: cluster.row.credentialVersion, cred: cluster.credential }),
+    namespace,
+    name,
+  )
+  const auditBase = {
+    action: 'delete' as const,
+    category: 'k8s' as const,
+    resourceType: 'kubernetesPullSecret',
+    resourceId: `${id}/${namespace}/${name}`,
+    resourceName: name,
+  }
+  const details = { cluster: cluster.row.name, namespace }
+  if (!r.ok || !r.value) {
+    await audit({ ...auditBase, status: 'failure', details: { ...details, error: r.errorCode } })
+    return NextResponse.json({ error: r.errorCode }, { status: STATUS_BY_ERROR[r.errorCode ?? ''] ?? 502 })
+  }
+  await audit({ ...auditBase, status: 'success', details: { ...details, serviceAccounts: r.value.serviceAccounts } })
+  return NextResponse.json(r.value)
+}
+
+export const DELETE = withAudit({ category: 'k8s', resourceType: 'kubernetesPullSecret' }, withPublicApiGuard("k8s-cluster-pull-secret-delete", handleDelete))

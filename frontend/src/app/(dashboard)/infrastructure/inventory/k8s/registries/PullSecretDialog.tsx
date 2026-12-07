@@ -8,13 +8,18 @@ import { useTranslations } from 'next-intl'
 import type { RegistryPublic } from '@/lib/k8s/registries/types'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import { FormRow, ICONS, IconLabel } from './FormRow'
-import { errorKey, suggestedSecretName } from './registryUi'
+import { canWritePullSecret, errorKey, suggestedSecretName } from './registryUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 type Props = {
   open: boolean
+  /** The registry the dialog was opened from; null: the user picks one of `registries`. */
   registry: RegistryPublic | null
+  /** The tenant's registries, offered when no registry is given (the dialog opened from a cluster). */
+  registries?: RegistryPublic[]
   clusters: { id: string; name: string }[]
+  /** The namespace first chosen, when the cluster has it. */
+  initialNamespace?: string
   onClose: () => void
 }
 
@@ -32,15 +37,18 @@ export function pickNamespace(namespaces: string[] | null, choice: string): stri
  * and adds it to a service account. The dialog is the confirmation: it says
  * what will be written where before the button does it.
  */
-export default function PullSecretDialog({ open, registry, clusters, onClose }: Props) {
+export default function PullSecretDialog({ open, registry, registries, clusters, initialNamespace, onClose }: Props) {
   const t = useTranslations('kubernetes.registries.pullSecret')
   const tr = useTranslations('kubernetes.registries')
   // Mounted each time it opens (keyed by the registry): it starts from the props
   // and never resets on a later render of the dashboard.
+  const usable = (registries ?? []).filter(canWritePullSecret)
+  const [registryId, setRegistryId] = useState(() => registry?.id ?? usable[0]?.id ?? '')
+  const current = registry ?? usable.find(r => r.id === registryId) ?? null
   const [clusterId, setClusterId] = useState(() => clusters[0]?.id ?? '')
   const [loaded, setLoaded] = useState<{ clusterId: string; names: string[] } | null>(null)
-  const [namespaceChoice, setNamespace] = useState('')
-  const [name, setName] = useState(() => suggestedSecretName(registry?.name ?? ''))
+  const [namespaceChoice, setNamespace] = useState(initialNamespace ?? '')
+  const [name, setName] = useState(() => suggestedSecretName(current?.name ?? ''))
   const [serviceAccount, setServiceAccount] = useState('default')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -63,16 +71,23 @@ export default function PullSecretDialog({ open, registry, clusters, onClose }: 
   }, [clusterId])
 
   const clusterName = clusters.find(c => c.id === clusterId)?.name ?? ''
-  const ready = !!registry && !!clusterId && !!namespace && /^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/.test(name)
+  const ready = !!current && !!clusterId && !!namespace && /^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/.test(name)
+
+  // Another registry: its suggested name replaces the previous suggestion, never a typed one.
+  const pickRegistry = (id: string) => {
+    const next = usable.find(r => r.id === id)
+    if (name === suggestedSecretName(current?.name ?? '') && next) setName(suggestedSecretName(next.name))
+    setRegistryId(id)
+  }
 
   const write = async () => {
-    if (!registry) return
+    if (!current) return
     setBusy(true)
     setError(null)
     const res = await fetch(`/api/v1/k8s/clusters/${clusterId}/pull-secrets`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ registryId: registry.id, namespace, name, serviceAccount: serviceAccount.trim() || undefined }),
+      body: JSON.stringify({ registryId: current.id, namespace, name, serviceAccount: serviceAccount.trim() || undefined }),
     }).catch(() => null)
     const body = await res?.json().catch(() => null)
     setBusy(false)
@@ -85,9 +100,20 @@ export default function PullSecretDialog({ open, registry, clusters, onClose }: 
 
   return (
     <Dialog open={open} onClose={() => { if (!busy) onClose() }} maxWidth='sm' fullWidth>
-      <DialogTitle>{t('title', { registry: registry?.name ?? '' })}</DialogTitle>
+      <DialogTitle>{registry ? t('title', { registry: registry.name }) : t('titleCluster', { cluster: clusterName })}</DialogTitle>
       <DialogContent>
         <Stack spacing={1} sx={{ pt: 1 }}>
+          {!registry && usable.length === 0 && <Alert severity='info'>{t('noRegistry')}</Alert>}
+          {!registry && usable.length > 0 && (
+            <FormRow icon={ICONS.repository} label={t('registry')}>
+              <Select
+                size='small' fullWidth value={registryId} onChange={e => pickRegistry(String(e.target.value))} disabled={busy || !!result}
+                sx={SMALL_SELECT_SX} inputProps={{ 'aria-label': t('registry') }}
+              >
+                {usable.map(r => <MenuItem key={r.id} value={r.id}><IconLabel icon={ICONS.repository} label={`${r.name} · ${r.registryHost}`} /></MenuItem>)}
+              </Select>
+            </FormRow>
+          )}
           <FormRow icon={ICONS.cluster} label={t('cluster')}>
             <Select
               size='small' fullWidth value={clusterId} onChange={e => { setClusterId(String(e.target.value)); setNamespace('') }} disabled={busy || !!result}
@@ -118,7 +144,12 @@ export default function PullSecretDialog({ open, registry, clusters, onClose }: 
               placeholder={t('serviceAccountNone')} slotProps={{ htmlInput: { 'aria-label': t('serviceAccount') } }}
             />
           </FormRow>
-          {!result && namespace && (
+          {current?.username && (
+            <Typography variant='body2' color='text.secondary' data-testid='pull-secret-credentials' sx={{ pt: 0.5 }}>
+              {t('credentials', { username: current.username })}
+            </Typography>
+          )}
+          {!result && namespace && current && (
             <Typography variant='body2' color='text.secondary' sx={{ pt: 0.5 }}>
               {serviceAccount.trim()
                 ? t('confirmWithAccount', { name, namespace, cluster: clusterName, account: serviceAccount.trim() })

@@ -18324,6 +18324,8 @@
       "actions": {
         "check": "연결 테스트",
         "pullSecret": "이미지 풀 시크릿 쓰기",
+        "pullSecretNoCredentials": "이미지 풀 시크릿을 쓰려면 이 레지스트리에 사용자와 토큰을 추가하세요(연필).",
+        "pullSecretNoCluster": "시크릿을 쓸 클러스터가 없습니다.",
         "edit": "편집",
         "delete": "제거"
       },
@@ -18433,8 +18435,36 @@
           "job": "Job"
         }
       },
+      "pullSecrets": {
+        "title": "풀 시크릿 ({count})",
+        "none": "이 레지스트리에 대해 ProxCenter가 쓴 풀 시크릿이 없습니다.",
+        "readError": "풀 시크릿을 읽을 수 없습니다.",
+        "cluster": "클러스터",
+        "namespace": "네임스페이스",
+        "name": "시크릿",
+        "serviceAccounts": "서비스 계정",
+        "credentials": "자격 증명",
+        "age": "경과",
+        "current": "최신",
+        "stale": "오래됨",
+        "staleHint": "시크릿에 레지스트리의 현재 사용자나 토큰이 없습니다. 토큰을 업데이트하세요(⟳).",
+        "rewrite": "토큰 업데이트",
+        "remove": "삭제",
+        "removeTitle": "풀 시크릿 삭제",
+        "removeConfirm": "{namespace} 네임스페이스({cluster})의 시크릿 {name}이(가) 삭제되고 서비스 계정에서 제거됩니다. 이를 사용하는 파드는 더 이상 이 레지스트리에서 이미지를 가져올 수 없습니다.",
+        "cancel": "취소",
+        "rewritten": "{namespace}의 시크릿 {name} 토큰을 업데이트했습니다.",
+        "removed": "{namespace}에서 시크릿 {name}을(를) 삭제했습니다.",
+        "unread": "읽지 못함: {clusters}.",
+        "partial": "목록이 불완전합니다: 한 클러스터에 시크릿 또는 서비스 계정이 500개를 넘습니다."
+      },
       "pullSecret": {
         "title": "{registry}의 이미지 풀 시크릿",
+        "titleCluster": "{cluster}의 이미지 풀 시크릿",
+        "registry": "레지스트리",
+        "credentials": "시크릿 내용: 레지스트리에 저장된 사용자 {username}와 토큰.",
+        "noRegistry": "자격 증명이 있는 레지스트리가 없습니다. Kubernetes의 Registries 탭에서 레지스트리에 사용자와 토큰을 추가하세요.",
+        "open": "이미지 풀 시크릿",
         "cluster": "클러스터",
         "namespace": "네임스페이스",
         "name": "시크릿 이름",

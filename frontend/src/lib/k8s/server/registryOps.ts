@@ -13,6 +13,11 @@ export const WORKLOAD_LIST_CAP = 500
 export const MANAGED_BY_LABEL = 'app.kubernetes.io/managed-by'
 export const MANAGED_BY = 'proxcenter'
 export const REGISTRY_ANNOTATION = 'proxcenter.io/registry'
+/** Written since the secrets are listed per registry: a renamed registry keeps its secrets. */
+export const REGISTRY_ID_ANNOTATION = 'proxcenter.io/registry-id'
+const DOCKER_CONFIG_TYPE = 'kubernetes.io/dockerconfigjson'
+/** The managed secrets and the service accounts of a cluster are each read up to this many. */
+export const PULL_SECRET_LIST_CAP = 500
 
 type OpResult<T> = { ok: boolean; errorCode?: K8sErrorCode; value?: T }
 
@@ -88,6 +93,7 @@ export interface PullSecretSpec {
   /** The .dockerconfigjson content. */
   dockerConfigJson: string
   registryName: string
+  registryId?: string
   /** Service account to add the secret to, in the same namespace. */
   serviceAccount?: string
 }
@@ -148,12 +154,12 @@ export async function applyPullSecret(input: BuildKubeClientInput, spec: PullSec
   const body = {
     apiVersion: 'v1',
     kind: 'Secret',
-    type: 'kubernetes.io/dockerconfigjson',
+    type: DOCKER_CONFIG_TYPE,
     metadata: {
       name,
       namespace,
       labels: { [MANAGED_BY_LABEL]: MANAGED_BY },
-      annotations: { [REGISTRY_ANNOTATION]: spec.registryName },
+      annotations: { [REGISTRY_ANNOTATION]: spec.registryName, ...(spec.registryId ? { [REGISTRY_ID_ANNOTATION]: spec.registryId } : {}) },
     },
     data: { '.dockerconfigjson': Buffer.from(spec.dockerConfigJson, 'utf8').toString('base64') },
   }
@@ -166,6 +172,100 @@ export async function applyPullSecret(input: BuildKubeClientInput, spec: PullSec
     if (written === 'conflict') return { ok: false, errorCode: 'conflict' }
     const serviceAccountUpdated = spec.serviceAccount ? await addToServiceAccount(core, sa, spec.serviceAccount, namespace, name) : false
     return { ok: true, value: { created: written.created, serviceAccountUpdated } }
+  } catch (err) {
+    return { ok: false, errorCode: classifyK8sError(err) }
+  }
+}
+
+/** A pull secret ProxCenter wrote, as read from the cluster. SERVER ONLY: it carries the secret's content. */
+export interface ManagedPullSecret {
+  namespace: string
+  name: string
+  registryName: string | null
+  registryId: string | null
+  createdAt: string | null
+  /** The .dockerconfigjson in clear: compared on the server, never served. */
+  dockerConfigJson: string
+  /** The service accounts of its namespace that list it. */
+  serviceAccounts: string[]
+}
+
+/**
+ * The image pull secrets ProxCenter wrote in a cluster (its label), each with
+ * the service accounts of its namespace that list it. Two lists, all
+ * namespaces, each capped: `truncated` when either stops short.
+ */
+export async function listManagedPullSecrets(input: BuildKubeClientInput): Promise<OpResult<{ secrets: ManagedPullSecret[]; truncated: boolean }>> {
+  const built = buildKubeClient(input)
+  if (!built.ok || !built.makeApiClient) return { ok: false, errorCode: 'config' }
+  const core = built.makeApiClient(CoreV1Api)
+  try {
+    const secrets: any = await withDeadline(core.listSecretForAllNamespaces({
+      labelSelector: `${MANAGED_BY_LABEL}=${MANAGED_BY}`, fieldSelector: `type=${DOCKER_CONFIG_TYPE}`, limit: PULL_SECRET_LIST_CAP,
+    }), PER_CALL_TIMEOUT_MS)
+    if (!secrets?.items?.length) return { ok: true, value: { secrets: [], truncated: !!secrets?.metadata?._continue } }
+    const accounts: any = await withDeadline(core.listServiceAccountForAllNamespaces({ limit: PULL_SECRET_LIST_CAP }), PER_CALL_TIMEOUT_MS)
+    const listing = new Map<string, string[]>()
+    for (const sa of accounts?.items ?? []) {
+      for (const ref of sa?.imagePullSecrets ?? []) {
+        const key = `${sa?.metadata?.namespace}/${ref?.name}`
+        listing.set(key, [...(listing.get(key) ?? []), String(sa?.metadata?.name ?? '')])
+      }
+    }
+    const out: ManagedPullSecret[] = []
+    for (const sec of secrets.items) {
+      const namespace = String(sec?.metadata?.namespace ?? '')
+      const name = String(sec?.metadata?.name ?? '')
+      const raw = sec?.data?.['.dockerconfigjson']
+      if (!namespace || !name || typeof raw !== 'string') continue
+      const annotations = sec?.metadata?.annotations ?? {}
+      const created = sec?.metadata?.creationTimestamp
+      out.push({
+        namespace,
+        name,
+        registryName: annotations[REGISTRY_ANNOTATION] ?? null,
+        registryId: annotations[REGISTRY_ID_ANNOTATION] ?? null,
+        createdAt: created ? new Date(created).toISOString() : null,
+        dockerConfigJson: Buffer.from(raw, 'base64').toString('utf8'),
+        serviceAccounts: (listing.get(`${namespace}/${name}`) ?? []).sort(),
+      })
+    }
+    return { ok: true, value: { secrets: out, truncated: !!secrets?.metadata?._continue || !!accounts?.metadata?._continue } }
+  } catch (err) {
+    return { ok: false, errorCode: classifyK8sError(err) }
+  }
+}
+
+/**
+ * Removes an image pull secret ProxCenter wrote: first from the
+ * imagePullSecrets of every service account of its namespace that lists it,
+ * then the secret. A secret of that name ProxCenter did not write is a
+ * conflict and nothing changes.
+ */
+export async function deletePullSecret(input: BuildKubeClientInput, namespace: string, name: string): Promise<OpResult<{ serviceAccounts: string[] }>> {
+  const built = buildKubeClient(input)
+  if (!built.ok || !built.makeApiClient) return { ok: false, errorCode: 'config' }
+  const core = built.makeApiClient(CoreV1Api)
+  try {
+    const existing: any = await withDeadline(core.readNamespacedSecret({ name, namespace }), PER_CALL_TIMEOUT_MS)
+    if (existing?.metadata?.labels?.[MANAGED_BY_LABEL] !== MANAGED_BY) return { ok: false, errorCode: 'conflict' }
+    const accounts: any = await withDeadline(core.listNamespacedServiceAccount({ namespace, limit: PULL_SECRET_LIST_CAP }), PER_CALL_TIMEOUT_MS)
+    const cleared: string[] = []
+    for (const sa of accounts?.items ?? []) {
+      const refs: { name?: string }[] = sa?.imagePullSecrets ?? []
+      const at = refs.findIndex(r => r?.name === name)
+      if (at < 0) continue
+      // The test makes the removal fail rather than drop another entry if the list moved meanwhile.
+      const patch = [{ op: 'test', path: `/imagePullSecrets/${at}/name`, value: name }, { op: 'remove', path: `/imagePullSecrets/${at}` }]
+      const account = String(sa?.metadata?.name ?? '')
+      await withDeadline(
+        core.patchNamespacedServiceAccount({ name: account, namespace, body: patch }, setHeaderOptions('Content-Type', PatchStrategy.JsonPatch)),
+        PER_CALL_TIMEOUT_MS,
+      )
+      cleared.push(account)
+    }
+    await withDeadline(core.deleteNamespacedSecret({ name, namespace }), PER_CALL_TIMEOUT_MS)
+    return { ok: true, value: { serviceAccounts: cleared.sort() } }
   } catch (err) {
     return { ok: false, errorCode: classifyK8sError(err) }
   }

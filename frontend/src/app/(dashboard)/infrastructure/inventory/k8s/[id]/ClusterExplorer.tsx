@@ -47,6 +47,7 @@ import { AddWorkersDialog, RemoveWorkerDialog, WorkerChangeBanner, useWorkerChan
 import { UpgradeDialog } from './UpgradeCluster'
 import { ExplorerNav } from './ExplorerNav'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import ClusterPullSecretButton from '../registries/ClusterPullSecretButton'
 
 /** How often the Nodes/Pods tables reload usage (metrics-server samples every 15-60 s). */
 const METRICS_POLL_MS = 30_000
@@ -509,6 +510,10 @@ export function ClusterExplorer({
               <MenuItem key={ns} value={ns}>{ns}</MenuItem>
             ))}
           </Select>
+        )}
+
+        {view === 'serviceaccount' && canManage && (
+          <ClusterPullSecretButton cluster={{ id: clusterId, name: displayName ?? '' }} namespace={namespace} />
         )}
 
         {view === 'node' && canChangeWorkers && (

@@ -528,6 +528,34 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
     type: "object",
     properties: { created: { type: "boolean" }, serviceAccountUpdated: { type: "boolean" } },
   },
+  K8sPullSecretDeleteResponse: {
+    type: "object",
+    properties: { serviceAccounts: { type: "array", items: { type: "string" }, description: "Service accounts the secret was removed from" } },
+  },
+  K8sRegistryPullSecretsResponse: {
+    type: "object",
+    properties: {
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            clusterId: { type: "string" }, clusterName: { type: "string" }, namespace: { type: "string" }, name: { type: "string" },
+            serviceAccounts: { type: "array", items: { type: "string" }, description: "Service accounts of its namespace that list it" },
+            createdAt: { type: "string", format: "date-time", nullable: true },
+            current: { type: "boolean", description: "The secret holds the registry's current user and secret" },
+          },
+        },
+      },
+      clusters: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { clusterId: { type: "string" }, clusterName: { type: "string" }, ok: { type: "boolean" }, truncated: { type: "boolean" }, error: { type: "string" } },
+        },
+      },
+    },
+  },
   K8sHelmReleasesResponse: {
     type: "object",
     properties: {

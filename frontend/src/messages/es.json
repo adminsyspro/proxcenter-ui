@@ -18324,6 +18324,8 @@
       "actions": {
         "check": "Probar la conexión",
         "pullSecret": "Escribir un secreto de descarga de imágenes",
+        "pullSecretNoCredentials": "Añada un usuario y un token a este registro (lápiz) para escribir un secreto de descarga de imágenes.",
+        "pullSecretNoCluster": "No hay ningún clúster donde escribir el secreto.",
         "edit": "Editar",
         "delete": "Quitar"
       },
@@ -18433,8 +18435,36 @@
           "job": "Job"
         }
       },
+      "pullSecrets": {
+        "title": "Secretos de descarga ({count})",
+        "none": "Ningún secreto de descarga escrito por ProxCenter para este registro.",
+        "readError": "No se pudieron leer los secretos de descarga.",
+        "cluster": "Clúster",
+        "namespace": "Namespace",
+        "name": "Secreto",
+        "serviceAccounts": "Cuentas de servicio",
+        "credentials": "Credenciales",
+        "age": "Antigüedad",
+        "current": "al día",
+        "stale": "antiguas",
+        "staleHint": "El secreto ya no contiene el usuario o el token actuales del registro: actualice el token (⟳).",
+        "rewrite": "Actualizar el token",
+        "remove": "Eliminar",
+        "removeTitle": "Eliminar el secreto de descarga",
+        "removeConfirm": "El secreto {name} del namespace {namespace} ({cluster}) se eliminará y se quitará de sus cuentas de servicio. Los pods que dependen de él ya no podrán descargar sus imágenes de este registro.",
+        "cancel": "Cancelar",
+        "rewritten": "Token del secreto {name} de {namespace} actualizado.",
+        "removed": "Secreto {name} eliminado de {namespace}.",
+        "unread": "No leídos: {clusters}.",
+        "partial": "Lista incompleta: un clúster tiene más de 500 secretos o cuentas de servicio."
+      },
       "pullSecret": {
         "title": "Secreto de descarga para {registry}",
+        "titleCluster": "Secreto de descarga de imágenes en {cluster}",
+        "registry": "Registro",
+        "credentials": "Contenido del secreto: el usuario {username} y el token guardados con el registro.",
+        "noRegistry": "Ningún registro tiene credenciales. Añada un usuario y un token a un registro en Kubernetes, pestaña Registries.",
+        "open": "Secreto de descarga de imágenes",
         "cluster": "Clúster",
         "namespace": "Namespace",
         "name": "Nombre del secreto",

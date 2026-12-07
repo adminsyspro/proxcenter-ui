@@ -18324,6 +18324,8 @@
       "actions": {
         "check": "测试连接",
         "pullSecret": "写入镜像拉取密钥",
+        "pullSecretNoCredentials": "为此仓库添加用户和令牌（铅笔）后才能写入镜像拉取密钥。",
+        "pullSecretNoCluster": "没有可写入密钥的集群。",
         "edit": "编辑",
         "delete": "移除"
       },
@@ -18433,8 +18435,36 @@
           "job": "Job"
         }
       },
+      "pullSecrets": {
+        "title": "拉取密钥 ({count})",
+        "none": "ProxCenter 尚未为此镜像仓库写入任何拉取密钥。",
+        "readError": "无法读取拉取密钥。",
+        "cluster": "集群",
+        "namespace": "命名空间",
+        "name": "密钥",
+        "serviceAccounts": "服务账号",
+        "credentials": "凭据",
+        "age": "时长",
+        "current": "最新",
+        "stale": "已过期",
+        "staleHint": "该密钥不再包含镜像仓库当前的用户或令牌：请更新令牌（⟳）。",
+        "rewrite": "更新令牌",
+        "remove": "删除",
+        "removeTitle": "删除拉取密钥",
+        "removeConfirm": "命名空间 {namespace}（{cluster}）中的密钥 {name} 将被删除，并从其服务账号中移除。依赖它的 Pod 将无法再从此镜像仓库拉取镜像。",
+        "cancel": "取消",
+        "rewritten": "已更新 {namespace} 中密钥 {name} 的令牌。",
+        "removed": "已从 {namespace} 删除密钥 {name}。",
+        "unread": "未读取：{clusters}。",
+        "partial": "列表不完整：某个集群的密钥或服务账号超过 500 个。"
+      },
       "pullSecret": {
         "title": "{registry} 的镜像拉取密钥",
+        "titleCluster": "{cluster} 中的镜像拉取密钥",
+        "registry": "镜像仓库",
+        "credentials": "密钥内容：与仓库一起保存的用户 {username} 和令牌。",
+        "noRegistry": "没有任何镜像仓库配置了凭据。请在 Kubernetes 的 Registries 标签页中为仓库添加用户和令牌。",
+        "open": "镜像拉取密钥",
         "cluster": "集群",
         "namespace": "命名空间",
         "name": "密钥名称",

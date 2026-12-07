@@ -12,7 +12,8 @@ import { formatChecked } from '../ClusterCard'
 import RegistryDialog from './RegistryDialog'
 import PullSecretDialog from './PullSecretDialog'
 import RegistryRepositories from './RegistryRepositories'
-import { KIND_ICON, errorKey } from './registryUi'
+import RegistryPullSecrets from './RegistryPullSecrets'
+import { KIND_ICON, canWritePullSecret, errorKey } from './registryUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 function checkColor(ok: boolean | null): string {
@@ -43,6 +44,12 @@ export default function RegistriesPanel({ registries, clusters, canManage, addOp
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [pullFor, setPullFor] = useState<RegistryPublic | null>(null)
   const [checking, setChecking] = useState<Set<string>>(new Set())
+
+  const pullSecretHint = (r: RegistryPublic) => {
+    if (!canWritePullSecret(r)) return t('actions.pullSecretNoCredentials')
+    if (clusters.length === 0) return t('actions.pullSecretNoCluster')
+    return t('actions.pullSecret')
+  }
 
   const toggle = (id: string) => setExpanded(s => {
     const n = new Set(s)
@@ -131,12 +138,17 @@ export default function RegistriesPanel({ registries, clusters, canManage, addOp
                       <IconButton size='small' onClick={() => { void check(r.id) }} disabled={checking.has(r.id)} title={t('actions.check')} aria-label={t('actions.check')}>
                         {checking.has(r.id) ? <K8sSpinner size={14} /> : <i className='ri-refresh-line' style={{ fontSize: 16 }} />}
                       </IconButton>
-                      <IconButton
-                        size='small' onClick={() => setPullFor(r)} disabled={!r.hasSecret || !r.username || clusters.length === 0}
-                        title={t('actions.pullSecret')} aria-label={t('actions.pullSecret')}
-                      >
-                        <i className='ri-key-2-line' style={{ fontSize: 16 }} />
-                      </IconButton>
+                      {/* The span keeps the tooltip on a disabled button: it says why the key is grey. */}
+                      <Tooltip title={pullSecretHint(r)} slotProps={tooltipSlotProps}>
+                        <span>
+                          <IconButton
+                            size='small' onClick={() => setPullFor(r)} disabled={!canWritePullSecret(r) || clusters.length === 0}
+                            aria-label={t('actions.pullSecret')}
+                          >
+                            <i className='ri-key-2-line' style={{ fontSize: 16 }} />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
                       <IconButton size='small' onClick={() => setEditing(r)} title={t('actions.edit')} aria-label={t('actions.edit')}>
                         <i className='ri-pencil-line' style={{ fontSize: 16 }} />
                       </IconButton>
@@ -149,6 +161,7 @@ export default function RegistriesPanel({ registries, clusters, canManage, addOp
                 <Collapse in={open} unmountOnExit>
                   <Box sx={{ px: 2, pb: 2, pt: 0.5, borderTop: '1px solid', borderColor: 'divider' }}>
                     <RegistryRepositories registry={r} />
+                    <RegistryPullSecrets registry={r} canManage={canManage} />
                   </Box>
                 </Collapse>
               </Card>

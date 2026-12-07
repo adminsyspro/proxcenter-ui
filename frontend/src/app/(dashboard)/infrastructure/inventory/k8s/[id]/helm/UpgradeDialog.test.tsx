@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup } from '@testing-library/react'
+import { act, cleanup } from '@testing-library/react'
 import { renderWithProviders, screen, waitFor, fireEvent } from '@/__tests__/setup/renderWithProviders'
 
 let sheetProps: any = null
@@ -90,6 +90,27 @@ describe('UpgradeDialog', () => {
     expect(await screen.findByText('No chart of this name in Artifact Hub')).toBeTruthy()
     expect(screen.queryAllByTestId('candidate')).toHaveLength(0)
     expect(screen.queryByText('grafana-agent')).toBeNull()
+  })
+
+  it('hands the sheet Close and the end; narrows and takes the title of the deployment status', async () => {
+    stub({
+      [SOURCE]: { body: { source: { type: 'artifacthub', repo: 'grafana', chart: 'grafana' }, values: '' } },
+      [GITOPS]: { body: { rows: [] } },
+    })
+    const onClose = vi.fn()
+    const onChanged = vi.fn()
+    open({ onClose, onChanged })
+    await screen.findByTestId('sheet')
+    expect(screen.getByRole('dialog').className).toContain('MuiDialog-paperWidthMd')
+    expect(sheetProps.onClose).toBe(onClose)
+    act(() => sheetProps.onDeploying('Upgrading shop'))
+    expect(screen.getByText('Upgrading shop')).toBeTruthy()
+    expect(screen.getByRole('dialog').className).toContain('MuiDialog-paperWidthSm')
+    act(() => sheetProps.onDeploying(null))
+    expect(screen.getByRole('dialog').className).toContain('MuiDialog-paperWidthMd')
+    act(() => sheetProps.onDone({ namespace: 'web', release: 'shop' }))
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('does nothing while closed', () => {

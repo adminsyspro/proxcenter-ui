@@ -18612,9 +18612,6 @@
         "install": "安装",
         "upgrade": "升级",
         "op": {
-          "queued": "等待中",
-          "running": "进行中",
-          "succeeded": "成功",
           "failed": "失败",
           "lost": "操作状态已无法获知。请在列表中查看该 Release。",
           "podSecurity": "该命名空间实施的 Pod 安全策略拒绝了此 Chart。"
@@ -18662,6 +18659,48 @@
         "unknown": "此发布并非通过 ProxCenter 安装。请选择它所属的 chart。",
         "none": "Artifact Hub 中没有此名称的 chart",
         "exact": "同名 chart"
+      },
+      "deploy": {
+        "titleInstall": "正在安装 {chart}",
+        "titleUpgrade": "正在更新 {release}",
+        "step": {
+          "accepted": "请求已接受",
+          "deploying": "部署中",
+          "deployed": "部署完成",
+          "deployFailed": "部署失败",
+          "deployUnknown": "部署状态未知",
+          "ready": "就绪"
+        },
+        "elapsed": {
+          "seconds": "{s} 秒",
+          "minutes": "{m} 分 {s} 秒",
+          "hours": "{h} 小时 {m} 分"
+        },
+        "noPods": "暂无 Pod",
+        "noVolumes": "无卷",
+        "noEvents": "暂无事件",
+        "morePods": "+ {count, plural, other {另外 # 个 Pod}}",
+        "readError": "无法读取集群状态，显示最后已知状态。",
+        "openRelease": "打开 Release",
+        "backToSheet": "返回 Chart",
+        "uninstallBack": "卸载并返回 Chart",
+        "uninstallConfirm": "失败的 Release {namespace}/{release} 将被卸载。",
+        "nameTaken": "此命名空间中已存在同名 Release：请选择其他名称。",
+        "uninstallForbidden": "您无权卸载此 Release (k8s.manage)。",
+        "partialRead": "未能从集群读取：{lists}。",
+        "part": {
+          "pods": "Pod",
+          "volumes": "卷",
+          "events": "事件",
+          "manifest": "Release 清单"
+        },
+        "resources": "资源",
+        "eventsCount": "事件 ({count})",
+        "podReady": "{count} 就绪",
+        "kind": {
+          "pod": "Pod",
+          "volume": "卷"
+        }
       }
     },
     "gitops": {

@@ -42,6 +42,8 @@ export function UpgradeDialog({ clusterId, release, open, onClose, onChanged, fl
   const [candidates, setCandidates] = useState<Loaded<CatalogPackage[]> | null>(null)
   const [picked, setPicked] = useState<ChartSource | null>(null)
   const [tools, setTools] = useState<('argocd' | 'flux')[]>([])
+  // The title of the deployment status while it replaces the sheet: the dialog then narrows.
+  const [deployTitle, setDeployTitle] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -99,6 +101,8 @@ export function UpgradeDialog({ clusterId, release, open, onClose, onChanged, fl
           onOpenInfra={onOpenInfra}
           onBack={origin.value.source ? onClose : () => setPicked(null)}
           onDone={() => { onChanged(); onClose() }}
+          onClose={onClose}
+          onDeploying={setDeployTitle}
         />
       )
     }
@@ -117,13 +121,13 @@ export function UpgradeDialog({ clusterId, release, open, onClose, onChanged, fl
   }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" sx={ABOVE_TASKBAR_DIALOG}>
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth={deployTitle ? 'sm' : 'md'} sx={ABOVE_TASKBAR_DIALOG}>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <i className={HELM_ICON} style={{ fontSize: 20 }} />
-        <Box sx={{ flex: 1 }}>{t('upgrade.title', { name })}</Box>
+        <Box sx={{ flex: 1 }}>{deployTitle ?? t('upgrade.title', { name })}</Box>
         <IconButton size="small" onClick={onClose} aria-label={t('close')}><i className="ri-close-line" /></IconButton>
       </DialogTitle>
-      <DialogContent dividers sx={{ minHeight: 240, ...(source ? SHEET_HOST_SX : {}) }}>{body()}</DialogContent>
+      <DialogContent dividers sx={{ minHeight: deployTitle ? 0 : 240, ...(source ? SHEET_HOST_SX : {}) }}>{body()}</DialogContent>
     </Dialog>
   )
 }

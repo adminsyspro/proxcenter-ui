@@ -145,6 +145,7 @@ describe('shared canonical matcher', () => {
       'k8s-helm-release-upgrade': '/api/v1/k8s/clusters/c1/helm/releases/web/shop/upgrade',
       'k8s-helm-release-source': '/api/v1/k8s/clusters/c1/helm/releases/web/shop/source',
       'k8s-helm-release-proxmox': '/api/v1/k8s/clusters/c1/helm/releases/web/shop/proxmox',
+      'k8s-helm-release-progress': '/api/v1/k8s/clusters/c1/helm/releases/web/shop/progress',
       'k8s-helm-catalog-search': '/api/v1/k8s/clusters/c1/helm/catalog/search',
       'k8s-helm-catalog-package': '/api/v1/k8s/clusters/c1/helm/catalog/package',
       'k8s-helm-chart-inspect': '/api/v1/k8s/clusters/c1/helm/chart/inspect',

@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  Alert, AlertTitle, Autocomplete, Box, Button, Checkbox, Chip, Collapse, Dialog, DialogActions, DialogContent,
+  Alert, Autocomplete, Box, Button, Checkbox, Chip, Collapse, Dialog, DialogActions, DialogContent,
   DialogTitle, FormControlLabel, IconButton, Link, MenuItem, Select, Tab, Tabs, TextField, Typography,
 } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
@@ -15,12 +15,14 @@ import { DiffGrid } from '../DiffGrid'
 import { HELM_ICON, releasePath } from './helmUi'
 import { TOOL_NAMES } from './catalogUi'
 import {
-  addressLine, helmBase, isNamespaceName, isReleaseNameInput, podSecurityRefusal, startingValues, storageLine, writeErrorKey, writeErrorMessageKey, yamlProblem,
+  addressLine, helmBase, isNamespaceName, isReleaseNameInput, startingValues, storageLine, writeErrorKey, writeErrorMessageKey, yamlProblem,
   type InfraFacts, type ProxmoxLine,
 } from './chartUi'
 import { PublisherBadges } from './PublisherBadges'
 import { ValuesEditor } from './ValuesEditor'
 import { useHelmOperation } from './useHelmOperation'
+import { DeployStatus } from './DeployStatus'
+import { SHEET_ACTIONS_SX, SHEET_BODY_SX, SHEET_SX } from '../sidePanel'
 
 type GitopsTool = 'argocd' | 'flux'
 type Loaded<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'error'; code: string }
@@ -37,7 +39,16 @@ export interface ChartSheetProps {
   /** Opens the infrastructure bricks card, when the host can. */
   onOpenInfra?: () => void
   onBack: () => void
+  /** "Open the release" once the operation succeeded: the release it put in place. */
   onDone: (target: { namespace: string; release: string }) => void
+  /** "Close" on the deployment status: the dialog closes, the operation goes on. */
+  onClose: () => void
+  /**
+   * The title of the deployment status while it replaces the sheet ("Installing
+   * grafana"), null when the sheet shows: the host narrows its dialog and
+   * takes this title.
+   */
+  onDeploying?: (title: string | null) => void
 }
 
 const LABEL_WIDTH = 160
@@ -79,15 +90,6 @@ const README_COMPONENTS: Components = {
     return alt ? <span>{alt}</span> : null
   },
 }
-
-/**
- * The sheet fills its dialog: the chart scrolls, Cancel and Install stay in
- * view below it, a long README or values table never pushes them out of
- * reach. The host's DialogContent lays out with SHEET_HOST_SX (../sidePanel).
- */
-const SHEET_SX = { display: 'flex', flexDirection: 'column', gap: 1.5, flex: 1, minHeight: 0 } as const
-const SHEET_BODY_SX = { display: 'flex', flexDirection: 'column', gap: 1.5, flex: '1 1 auto', minHeight: 0, overflowY: 'auto', '& > *': { flexShrink: 0 } } as const
-const SHEET_ACTIONS_SX = { display: 'flex', justifyContent: 'flex-end', gap: 1, flexShrink: 0 } as const
 
 const README_SX = {
   maxHeight: '50vh', overflow: 'auto', px: 1, fontSize: '0.875rem',
@@ -356,40 +358,15 @@ function ChartTabs({ tab, d, upgrade, version, previous, chart, chartLoading, ch
   )
 }
 
-interface OperationStatusProps {
-  sendError: SendError | null
-  opLabel: string | null
-  succeeded: boolean
-  op: ReturnType<typeof useHelmOperation>
-}
-
-/** What the request and the operation say: the refusal, the progress, the outcome. */
-function OperationStatus({ sendError, opLabel, succeeded, op }: OperationStatusProps) {
+/** Why the install or upgrade was refused before it started; the sheet stays, the values as typed. */
+function SendErrorAlert({ sendError }: { sendError: SendError | null }) {
   const t = useTranslations('kubernetes.helm')
+  if (!sendError) return null
   return (
-    <>
-      {sendError && (
-        <Alert severity="error" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-          {t(writeErrorMessageKey(sendError.key), { path: sendError.path ?? '' })}
-          {sendError.key === 'generic' && sendError.message ? ` ${sendError.message}` : ''}
-        </Alert>
-      )}
-      {opLabel && (
-        <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <K8sSpinner size={18} />
-          <Typography variant="body2">{opLabel}</Typography>
-        </Box>
-      )}
-      {succeeded && <Alert severity="success">{t('chart.op.succeeded')}</Alert>}
-      {op.status === 'failed' && (
-        <Alert severity="error" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-          <AlertTitle>{t('chart.op.failed')}</AlertTitle>
-          {op.error && <Box>{op.error}</Box>}
-          {podSecurityRefusal(op.error) && <Box sx={{ mt: 1 }}>{t('chart.op.podSecurity')}</Box>}
-        </Alert>
-      )}
-      {op.status === 'lost' && <Alert severity="warning">{t('chart.op.lost')}</Alert>}
-    </>
+    <Alert severity="error" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+      {t(writeErrorMessageKey(sendError.key), { path: sendError.path ?? '' })}
+      {sendError.key === 'generic' && sendError.message ? ` ${sendError.message}` : ''}
+    </Alert>
   )
 }
 
@@ -487,28 +464,16 @@ function versionFacts(d: CatalogDetail, version: string | null, chart: ChartInfo
   }
 }
 
-/** How long the sheet shows a succeeded operation before it hands the release over. */
-export const DONE_DELAY_MS = 1_500
+type Target = { namespace: string; release: string }
+/** An operation accepted by the server: what the deployment status follows. */
+type Deploy = { opId: string; target: Target }
 
-/**
- * Tells the host once, DONE_DELAY_MS after the operation of `opId` has
- * succeeded (the success stays in sight meanwhile), which release it put in
- * place. Unmounting the sheet or another operation cancels the wait.
- */
-function useDoneOnSuccess(status: string, opId: string | null, target: { current: { namespace: string; release: string } | null }, onDone: ChartSheetProps['onDone']) {
-  const doneFor = useRef<string | null>(null)
-  // The latest callback, so that a host re-render does not restart the wait.
-  const onDoneRef = useRef(onDone)
-  useEffect(() => { onDoneRef.current = onDone }, [onDone])
-  useEffect(() => {
-    if (status !== 'succeeded' || !opId || doneFor.current === opId || !target.current) return
-    const placed = target.current
-    const timer = setTimeout(() => {
-      doneFor.current = opId
-      onDoneRef.current(placed)
-    }, DONE_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [status, opId, target])
+/** Tells the host the title of the deployment status (null for the sheet), and null when the sheet goes. */
+function useDeployingTitle(title: string | null, onDeploying: ChartSheetProps['onDeploying']) {
+  const latest = useRef(onDeploying)
+  useEffect(() => { latest.current = onDeploying }, [onDeploying])
+  useEffect(() => { latest.current?.(title) }, [title])
+  useEffect(() => () => latest.current?.(null), [])
 }
 
 /** The send button is live when the form is valid and nothing is under way. */
@@ -519,7 +484,7 @@ function canSendRelease(f: { canManage: boolean; chart: ChartInfo | null; checke
 
 /** A catalog chart: its versions, README, values and images, and its install or upgrade. */
 export function ChartSheet({
-  clusterId, source, canManage, upgrade, gitops, fluxOwner, onOpenInfra, onBack, onDone,
+  clusterId, source, canManage, upgrade, gitops, fluxOwner, onOpenInfra, onBack, onDone, onClose, onDeploying,
 }: ChartSheetProps) {
   const t = useTranslations('kubernetes.helm')
   const tc = useTranslations('common')
@@ -537,9 +502,8 @@ export function ChartSheet({
   const [fluxAck, setFluxAck] = useState(false)
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<SendError | null>(null)
-  const [opId, setOpId] = useState<string | null>(null)
-  const op = useHelmOperation(clusterId, opId)
-  const target = useRef<{ namespace: string; release: string } | null>(null)
+  const [deploy, setDeploy] = useState<Deploy | null>(null)
+  const op = useHelmOperation(clusterId, deploy?.opId ?? null)
   const overridesYaml = upgrade?.overridesYaml
 
   const { detail, version, setVersion } = useCatalogDetail(base, src)
@@ -547,7 +511,9 @@ export function ChartSheet({
   const previous = usePreviousDefaults(base, src, upgrade?.currentVersion)
   const { detection, namespaces } = useClusterFacts(clusterId, isUpgrade, canManage)
 
-  useDoneOnSuccess(op.status, opId, target, onDone)
+  let deployTitle: string | null = null
+  if (deploy) deployTitle = upgrade ? t('deploy.titleUpgrade', { release: upgrade.release }) : t('deploy.titleInstall', { chart: source.chart })
+  useDeployingTitle(deployTitle, onDeploying)
 
   const { chart, loading: chartLoading, error: chartError } = chartOfVersion(info, version)
   const dirty = values !== start
@@ -564,23 +530,41 @@ export function ChartSheet({
   const checked = checkedValues === values
   const nameOk = isReleaseNameInput(release)
   const namespaceOk = isNamespaceName(namespace)
-  const busy = sending || op.status === 'queued' || op.status === 'running'
-  const succeeded = op.status === 'succeeded'
-  const locked = busy || succeeded
+  // Once accepted, the deployment status replaces the sheet: only the request itself locks the form.
+  const busy = sending
+  const locked = sending
   const canSend = canSendRelease({ canManage, chart, checked, problem, nameOk, namespaceOk, fluxBlocked: !!fluxOwner && !fluxAck, locked })
 
   const send = async () => {
     if (!chart || !version) return
     const to = { namespace, release }
-    target.current = to
     setSendError(null)
-    setOpId(null)
     setSending(true)
     const url = upgrade ? `${releasePath(clusterId, { namespace: to.namespace, name: to.release })}/upgrade` : `${base}/releases`
     const sent = await submitRelease(url, { source: src, version, digest: chart.digest, namespace: to.namespace, release: to.release, values })
     setSending(false)
-    if ('id' in sent) setOpId(sent.id)
+    if ('id' in sent) setDeploy({ opId: sent.id, target: to })
     else setSendError(sent)
+  }
+
+  if (deploy && detail.state === 'ready') {
+    const repo = detail.value.repo
+    return (
+      <DeployStatus
+        clusterId={clusterId}
+        op={op}
+        chart={source.chart}
+        version={version ?? detail.value.version}
+        publisher={repo?.displayName || repo?.organization || repo?.name}
+        verified={repo?.verifiedPublisher}
+        signed={detail.value.signed}
+        target={deploy.target}
+        isUpgrade={isUpgrade}
+        onClose={onClose}
+        onOpen={() => onDone(deploy.target)}
+        onBack={() => setDeploy(null)}
+      />
+    )
   }
 
   const header = <SheetHeader chart={source.chart} detail={detail} upgrade={upgrade} busy={busy} onBack={onBack} />
@@ -599,7 +583,6 @@ export function ChartSheet({
   const d = detail.value
   const { versions, appVersion, kubeVersion } = versionFacts(d, version, chart)
   const toolList = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(gitops.map(k => TOOL_NAMES[k]))
-  const opLabel = op.status === 'queued' || op.status === 'running' ? t(`chart.op.${op.status}`) : null
 
   return (
     <Box sx={SHEET_SX}>
@@ -671,7 +654,7 @@ export function ChartSheet({
           />
         )}
 
-        <OperationStatus sendError={sendError} opLabel={opLabel} succeeded={succeeded} op={op} />
+        <SendErrorAlert sendError={sendError} />
       </Box>
 
       <Box sx={SHEET_ACTIONS_SX}>

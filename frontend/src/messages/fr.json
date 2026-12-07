@@ -18626,9 +18626,6 @@
         "install": "Installer",
         "upgrade": "Mettre à jour",
         "op": {
-          "queued": "En attente",
-          "running": "En cours",
-          "succeeded": "Réussie",
           "failed": "Échouée",
           "lost": "L'état de l'opération n'est plus connu. Consultez la release dans la liste.",
           "podSecurity": "Le namespace applique une politique de sécurité des pods qui refuse ce chart."
@@ -18676,6 +18673,48 @@
         "unknown": "Cette release n'a pas été installée depuis ProxCenter. Choisissez le chart dont elle provient.",
         "none": "Aucun chart de ce nom dans Artifact Hub",
         "exact": "Charts du même nom"
+      },
+      "deploy": {
+        "titleInstall": "Installation de {chart}",
+        "titleUpgrade": "Mise à jour de {release}",
+        "step": {
+          "accepted": "Demande acceptée",
+          "deploying": "Déploiement en cours",
+          "deployed": "Déploiement terminé",
+          "deployFailed": "Échec du déploiement",
+          "deployUnknown": "État du déploiement inconnu",
+          "ready": "Prêt"
+        },
+        "elapsed": {
+          "seconds": "{s} s",
+          "minutes": "{m} min {s} s",
+          "hours": "{h} h {m} min"
+        },
+        "noPods": "Aucun pod pour l'instant",
+        "noVolumes": "Aucun volume",
+        "noEvents": "Aucun événement pour l'instant",
+        "morePods": "+ {count, plural, one {# autre pod} other {# autres pods}}",
+        "readError": "L'état du cluster n'a pas pu être lu ; le dernier connu reste affiché.",
+        "openRelease": "Ouvrir la release",
+        "backToSheet": "Retour à la fiche",
+        "uninstallBack": "Désinstaller et revenir à la fiche",
+        "uninstallConfirm": "La release en échec {namespace}/{release} sera désinstallée.",
+        "nameTaken": "Une release de ce nom existe déjà dans ce namespace : choisissez un autre nom.",
+        "uninstallForbidden": "Vous n'avez pas le droit de désinstaller cette release (k8s.manage).",
+        "partialRead": "Non lus dans le cluster : {lists}.",
+        "part": {
+          "pods": "pods",
+          "volumes": "volumes",
+          "events": "événements",
+          "manifest": "manifeste de la release"
+        },
+        "resources": "Ressources",
+        "eventsCount": "Événements ({count})",
+        "podReady": "{count} prêts",
+        "kind": {
+          "pod": "Pod",
+          "volume": "Volume"
+        }
       }
     },
     "gitops": {

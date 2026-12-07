@@ -160,6 +160,59 @@ describe('CatalogDialog', () => {
     expect(screen.getByRole('textbox', { name: 'Search the catalog' })).toBeTruthy()
   })
 
+  it('narrows and takes the title of the deployment status; Close from it starts the next opening on the list', async () => {
+    vi.useFakeTimers()
+    stub({ [GITOPS]: { body: { rows: [] } }, [SEARCH]: { body: { packages: [pkg()], total: 1 } } })
+    const onClose = vi.fn()
+    const view = (open: boolean) => (
+      <CatalogDialog
+        clusterId="c1" open={open} canManage onClose={onClose} onInstalled={() => {}}
+        renderSheet={(p, _back, ctx) => (
+          <>
+            <button onClick={() => ctx.deploying(`Installing ${p.name}`)}>deploy</button>
+            <button onClick={() => ctx.deploying(null)}>sheet again</button>
+            <button onClick={ctx.close}>status close</button>
+          </>
+        )}
+      />
+    )
+    const r = renderWithProviders(view(true))
+    await type('grafana')
+    await settle()
+    fireEvent.click(screen.getByText('grafana'))
+    const paper = () => screen.getByRole('dialog')
+    expect(paper().className).toContain('MuiDialog-paperWidthMd')
+    expect(screen.getByText('Install a chart')).toBeTruthy()
+    fireEvent.click(screen.getByText('deploy'))
+    expect(paper().className).toContain('MuiDialog-paperWidthSm')
+    expect(screen.getByText('Installing grafana')).toBeTruthy()
+    expect(screen.queryByText('Install a chart')).toBeNull()
+    fireEvent.click(screen.getByText('sheet again'))
+    expect(paper().className).toContain('MuiDialog-paperWidthMd')
+    fireEvent.click(screen.getByText('deploy'))
+    fireEvent.click(screen.getByText('status close'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    r.rerender(view(false))
+    await settle(500)
+    r.rerender(view(true))
+    expect(screen.getByRole('textbox', { name: 'Search the catalog' })).toBeTruthy()
+    expect(screen.getByText('Install a chart')).toBeTruthy()
+  })
+
+  it('the close cross of the deployment status also starts the next opening on the list', async () => {
+    vi.useFakeTimers()
+    stub({ [GITOPS]: { body: { rows: [] } }, [SEARCH]: { body: { packages: [pkg()], total: 1 } } })
+    const onClose = vi.fn()
+    mount({ onClose, renderSheet: (_p, _back, ctx) => <button onClick={() => ctx.deploying('Installing grafana')}>deploy</button> })
+    await type('grafana')
+    await settle()
+    fireEvent.click(screen.getByText('grafana'))
+    fireEvent.click(screen.getByText('deploy'))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('textbox', { name: 'Search the catalog' })).toBeTruthy()
+  })
+
   it('falls back to a placeholder when no sheet is given', async () => {
     vi.useFakeTimers()
     stub({ [GITOPS]: { body: { rows: [] } }, [SEARCH]: { body: { packages: [pkg()], total: 1 } } })

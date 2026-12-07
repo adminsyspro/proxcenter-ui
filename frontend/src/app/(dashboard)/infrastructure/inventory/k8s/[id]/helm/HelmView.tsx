@@ -173,6 +173,8 @@ export function HelmView({
             onOpenInfra={onOpenInfra ? () => { setCatalogOpen(false); onOpenInfra() } : undefined}
             onBack={back}
             onDone={ctx.done}
+            onClose={ctx.close}
+            onDeploying={ctx.deploying}
           />
         )}
       />

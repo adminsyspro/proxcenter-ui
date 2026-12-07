@@ -39,3 +39,12 @@ export const ABOVE_TASKBAR_DIALOG = {
  * keeps its buttons in view, so the content itself does not scroll.
  */
 export const SHEET_HOST_SX = { display: 'flex', flexDirection: 'column', overflow: 'hidden' } as const
+
+/**
+ * A sheet that fills its dialog (the chart sheet, the deployment status): the
+ * body scrolls, the buttons stay in view below it, a long README or list never
+ * pushes them out of reach. Its host's DialogContent lays out with SHEET_HOST_SX.
+ */
+export const SHEET_SX = { display: 'flex', flexDirection: 'column', gap: 1.5, flex: 1, minHeight: 0 } as const
+export const SHEET_BODY_SX = { display: 'flex', flexDirection: 'column', gap: 1.5, flex: '1 1 auto', minHeight: 0, overflowY: 'auto', '& > *': { flexShrink: 0 } } as const
+export const SHEET_ACTIONS_SX = { display: 'flex', justifyContent: 'flex-end', gap: 1, flexShrink: 0 } as const

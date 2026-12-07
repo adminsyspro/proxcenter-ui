@@ -14280,6 +14280,101 @@
           }
         }
       },
+      "K8sHelmReleaseProgressResponse": {
+        "type": "object",
+        "properties": {
+          "pods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "phase": {
+                  "type": "string"
+                },
+                "ready": {
+                  "type": "integer",
+                  "description": "Containers ready"
+                },
+                "total": {
+                  "type": "integer",
+                  "description": "Containers of the pod"
+                },
+                "reason": {
+                  "type": "string",
+                  "nullable": true,
+                  "description": "Why the first container not ready waits, e.g. ContainerCreating, ImagePullBackOff, CrashLoopBackOff, or why the pod is not scheduled"
+                }
+              }
+            }
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "storageClass": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "phase": {
+                  "type": "string",
+                  "description": "Pending, Bound or Lost"
+                }
+              }
+            }
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "properties": {
+                "time": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "Normal",
+                    "Warning"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "unread": {
+            "type": "array",
+            "description": "The parts the cluster refused or did not answer in time, served empty",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pods",
+                "volumes",
+                "events",
+                "manifest"
+              ]
+            }
+          }
+        }
+      },
       "K8sRegisterResponse": {
         "type": "object",
         "properties": {
@@ -58268,6 +58363,232 @@
                     "value": {
                       "error": "Route not available to API tokens",
                       "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/proxmox"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/progress": {
+      "get": {
+        "operationId": "k8s-helm-release-progress",
+        "summary": "Progress of a Helm release being deployed",
+        "description": "What a release being installed or upgraded is getting on with: its pods (labelled `app.kubernetes.io/instance=<release>`, or named `<workload>-...` after a Deployment, StatefulSet, DaemonSet, Job or CronJob of the release's manifest) with their phase, ready and total containers and why the first container not ready waits (`ContainerCreating`, `ImagePullBackOff`...), its PersistentVolumeClaims (labelled, or named by the release's manifest) with size, StorageClass and phase, and at most 8 events of the namespace about the release's objects (named by its manifest, one of the pods or claims found, `<release>` itself or `<release>-...`), newest first. A release not written yet gives empty lists. A part the cluster refuses is served empty and named in `unread` (`pods`, `volumes`, `events`, `manifest`), the others still show. No value of the release is served. 502 `unreachable` when no list at all can be read. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "namespace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pods": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "phase": {
+                            "type": "string"
+                          },
+                          "ready": {
+                            "type": "integer",
+                            "description": "Containers ready"
+                          },
+                          "total": {
+                            "type": "integer",
+                            "description": "Containers of the pod"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Why the first container not ready waits, e.g. ContainerCreating, ImagePullBackOff, CrashLoopBackOff, or why the pod is not scheduled"
+                          }
+                        }
+                      }
+                    },
+                    "volumes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "storageClass": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "phase": {
+                            "type": "string",
+                            "description": "Pending, Bound or Lost"
+                          }
+                        }
+                      }
+                    },
+                    "events": {
+                      "type": "array",
+                      "maxItems": 8,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "time": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "Normal",
+                              "Warning"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "unread": {
+                      "type": "array",
+                      "description": "The parts the cluster refused or did not answer in time, served empty",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "pods",
+                          "volumes",
+                          "events",
+                          "manifest"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/helm/releases/{namespace}/{name}/progress"
                     }
                   },
                   "fleet": {

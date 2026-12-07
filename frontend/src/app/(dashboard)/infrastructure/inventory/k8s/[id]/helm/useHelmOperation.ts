@@ -4,6 +4,9 @@ import { helmBase } from './chartUi'
 
 export type HelmOperationState = 'idle' | 'queued' | 'running' | 'succeeded' | 'failed' | 'lost'
 
+/** What is known of an operation: its state, and Helm's message of a failure. */
+export interface HelmOperation { status: HelmOperationState; error?: string }
+
 const ENDED = new Set(['succeeded', 'failed'])
 
 /**
@@ -11,8 +14,8 @@ const ENDED = new Set(['succeeded', 'failed'])
  * until it ends. A 404 means the orchestrator no longer knows it (restarted):
  * `lost`. A network error or another failure is asked again.
  */
-export function useHelmOperation(clusterId: string, opId: string | null): { status: HelmOperationState; error?: string } {
-  const [seen, setSeen] = useState<{ opId: string; status: HelmOperationState; error?: string } | null>(null)
+export function useHelmOperation(clusterId: string, opId: string | null): HelmOperation {
+  const [seen, setSeen] = useState<({ opId: string } & HelmOperation) | null>(null)
 
   useEffect(() => {
     if (!opId) return

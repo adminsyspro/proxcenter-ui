@@ -34,6 +34,10 @@ export interface SheetContext {
   gitops: ('argocd' | 'flux')[]
   canManage: boolean
   done: (target: { namespace: string; release: string }) => void
+  /** Closes the dialog from the deployment status: the install goes on, the list is read again. */
+  close: () => void
+  /** The title of the deployment status while it shows (the dialog narrows), null otherwise. */
+  deploying: (title: string | null) => void
 }
 
 function PackageLogo({ pkg }: { pkg: CatalogPackage }) {
@@ -98,6 +102,7 @@ export function CatalogDialog({ clusterId, open, canManage, onClose, onInstalled
   const [loading, setLoading] = useState(false)
   const [selected, setSelected] = useState<CatalogPackage | null>(null)
   const [tools, setTools] = useState<('argocd' | 'flux')[]>([])
+  const [deployTitle, setDeployTitle] = useState<string | null>(null)
 
   useEffect(() => {
     const id = setTimeout(() => { setText(input); setPage(0) }, SEARCH_DEBOUNCE_MS)
@@ -138,9 +143,22 @@ export function CatalogDialog({ clusterId, open, canManage, onClose, onInstalled
 
   const toolList = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(tools.map(k => TOOL_NAMES[k]))
 
+  // Closed from the deployment status: the next opening starts from the list.
+  const close = () => {
+    if (deployTitle) setSelected(null)
+    onClose()
+  }
+  const deploying = deployTitle !== null && !!selected
+
   let sheet: ReactNode = null
   if (selected && renderSheet) {
-    sheet = renderSheet(selected, () => setSelected(null), { gitops: tools, canManage, done: target => { setSelected(null); onInstalled(target) } })
+    sheet = renderSheet(selected, () => setSelected(null), {
+      gitops: tools,
+      canManage,
+      done: target => { setSelected(null); onInstalled(target) },
+      close: () => { setSelected(null); onClose() },
+      deploying: setDeployTitle,
+    })
   } else if (selected) {
     sheet = (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -151,13 +169,13 @@ export function CatalogDialog({ clusterId, open, canManage, onClose, onInstalled
   }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" sx={ABOVE_TASKBAR_DIALOG}>
+    <Dialog open={open} onClose={close} fullWidth maxWidth={deploying ? 'sm' : 'md'} sx={ABOVE_TASKBAR_DIALOG}>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <i className={HELM_ICON} style={{ fontSize: 20 }} />
-        <Box sx={{ flex: 1 }}>{t(canManage ? 'catalog.title' : 'catalog.browse')}</Box>
-        <IconButton size="small" onClick={onClose} aria-label={t('close')}><i className="ri-close-line" /></IconButton>
+        <Box sx={{ flex: 1 }}>{deploying ? deployTitle : t(canManage ? 'catalog.title' : 'catalog.browse')}</Box>
+        <IconButton size="small" onClick={close} aria-label={t('close')}><i className="ri-close-line" /></IconButton>
       </DialogTitle>
-      <DialogContent dividers sx={{ minHeight: 360, ...(selected ? SHEET_HOST_SX : {}) }}>
+      <DialogContent dividers sx={{ minHeight: deploying ? 0 : 360, ...(selected ? SHEET_HOST_SX : {}) }}>
         {selected ? sheet : (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
             {tools.length > 0 && <Alert severity="warning">{t('catalog.gitops', { tools: toolList })}</Alert>}

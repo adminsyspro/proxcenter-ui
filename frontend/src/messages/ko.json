@@ -18612,9 +18612,6 @@
         "install": "설치",
         "upgrade": "업그레이드",
         "op": {
-          "queued": "대기 중",
-          "running": "진행 중",
-          "succeeded": "성공",
           "failed": "실패",
           "lost": "작업 상태를 더 이상 알 수 없습니다. 목록에서 릴리스를 확인하세요.",
           "podSecurity": "이 네임스페이스는 이 차트를 거부하는 Pod 보안 정책을 적용합니다."
@@ -18662,6 +18659,48 @@
         "unknown": "이 릴리스는 ProxCenter에서 설치되지 않았습니다. 릴리스의 출처 차트를 선택하세요.",
         "none": "Artifact Hub에 이 이름의 차트가 없습니다",
         "exact": "이름이 같은 차트"
+      },
+      "deploy": {
+        "titleInstall": "{chart} 설치",
+        "titleUpgrade": "{release} 업데이트",
+        "step": {
+          "accepted": "요청 수락됨",
+          "deploying": "배포 중",
+          "deployed": "배포 완료",
+          "deployFailed": "배포 실패",
+          "deployUnknown": "배포 상태 알 수 없음",
+          "ready": "준비됨"
+        },
+        "elapsed": {
+          "seconds": "{s}초",
+          "minutes": "{m}분 {s}초",
+          "hours": "{h}시간 {m}분"
+        },
+        "noPods": "아직 파드 없음",
+        "noVolumes": "볼륨 없음",
+        "noEvents": "아직 이벤트 없음",
+        "morePods": "+ {count, plural, other {파드 #개 더}}",
+        "readError": "클러스터 상태를 읽을 수 없습니다. 마지막으로 알려진 상태를 표시합니다.",
+        "openRelease": "릴리스 열기",
+        "backToSheet": "차트로 돌아가기",
+        "uninstallBack": "제거하고 차트로 돌아가기",
+        "uninstallConfirm": "실패한 릴리스 {namespace}/{release}이(가) 제거됩니다.",
+        "nameTaken": "이 네임스페이스에 같은 이름의 릴리스가 이미 있습니다. 다른 이름을 선택하세요.",
+        "uninstallForbidden": "이 릴리스를 제거할 권한이 없습니다 (k8s.manage).",
+        "partialRead": "클러스터에서 읽지 못함: {lists}.",
+        "part": {
+          "pods": "파드",
+          "volumes": "볼륨",
+          "events": "이벤트",
+          "manifest": "릴리스 매니페스트"
+        },
+        "resources": "리소스",
+        "eventsCount": "이벤트 ({count})",
+        "podReady": "{count} 준비됨",
+        "kind": {
+          "pod": "파드",
+          "volume": "볼륨"
+        }
       }
     },
     "gitops": {

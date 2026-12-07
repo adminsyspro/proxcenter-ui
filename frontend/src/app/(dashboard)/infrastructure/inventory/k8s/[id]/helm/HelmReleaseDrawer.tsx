@@ -149,7 +149,7 @@ function ReleaseDetail({ clusterId, release, canManage, onClose, onChanged, onOp
           fluxOwner={history.fluxOwner}
           onOpenInfra={onOpenInfra}
           onClose={() => {
-            // Closed during the moment a succeeded upgrade stays in sight: the release changed all the same.
+            // Closed from the deployment status, the upgrade going on or done: the release is read again.
             setUpgradeOpen(false)
             refresh()
           }}

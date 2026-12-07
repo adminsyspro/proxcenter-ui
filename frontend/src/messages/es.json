@@ -18612,9 +18612,6 @@
         "install": "Instalar",
         "upgrade": "Actualizar",
         "op": {
-          "queued": "En espera",
-          "running": "En curso",
-          "succeeded": "Correcta",
           "failed": "Fallida",
           "lost": "El estado de la operación ya no se conoce. Consulte la release en la lista.",
           "podSecurity": "El namespace aplica una política de seguridad de pods que rechaza este chart."
@@ -18662,6 +18659,48 @@
         "unknown": "Esta release no se instaló desde ProxCenter. Elija el chart del que procede.",
         "none": "Ningún chart con este nombre en Artifact Hub",
         "exact": "Charts del mismo nombre"
+      },
+      "deploy": {
+        "titleInstall": "Instalación de {chart}",
+        "titleUpgrade": "Actualización de {release}",
+        "step": {
+          "accepted": "Solicitud aceptada",
+          "deploying": "Despliegue en curso",
+          "deployed": "Despliegue terminado",
+          "deployFailed": "Despliegue fallido",
+          "deployUnknown": "Estado del despliegue desconocido",
+          "ready": "Listo"
+        },
+        "elapsed": {
+          "seconds": "{s} s",
+          "minutes": "{m} min {s} s",
+          "hours": "{h} h {m} min"
+        },
+        "noPods": "Ningún pod por ahora",
+        "noVolumes": "Ningún volumen",
+        "noEvents": "Ningún evento por ahora",
+        "morePods": "+ {count, plural, one {# pod más} other {# pods más}}",
+        "readError": "No se pudo leer el estado del clúster; se muestra el último conocido.",
+        "openRelease": "Abrir la release",
+        "backToSheet": "Volver al chart",
+        "uninstallBack": "Desinstalar y volver al chart",
+        "uninstallConfirm": "La release fallida {namespace}/{release} se desinstalará.",
+        "nameTaken": "Ya existe una release con este nombre en este namespace: elija otro nombre.",
+        "uninstallForbidden": "No tiene permiso para desinstalar esta release (k8s.manage).",
+        "partialRead": "No leídos del clúster: {lists}.",
+        "part": {
+          "pods": "pods",
+          "volumes": "volúmenes",
+          "events": "eventos",
+          "manifest": "manifiesto de la release"
+        },
+        "resources": "Recursos",
+        "eventsCount": "Eventos ({count})",
+        "podReady": "{count} listos",
+        "kind": {
+          "pod": "Pod",
+          "volume": "Volumen"
+        }
       }
     },
     "gitops": {

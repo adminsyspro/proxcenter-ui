@@ -920,6 +920,15 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
       defaultStorageClass: { type: "string", nullable: true },
     },
   },
+  K8sHelmReleaseProgressResponse: {
+    type: "object",
+    properties: {
+      pods: { type: "array", items: { type: "object", properties: { name: { type: "string" }, phase: { type: "string" }, ready: { type: "integer", description: "Containers ready" }, total: { type: "integer", description: "Containers of the pod" }, reason: { type: "string", nullable: true, description: "Why the first container not ready waits, e.g. ContainerCreating, ImagePullBackOff, CrashLoopBackOff, or why the pod is not scheduled" } } } },
+      volumes: { type: "array", items: { type: "object", properties: { name: { type: "string" }, size: { type: "string", nullable: true }, storageClass: { type: "string", nullable: true }, phase: { type: "string", description: "Pending, Bound or Lost" } } } },
+      events: { type: "array", maxItems: 8, items: { type: "object", properties: { time: { type: "string", format: "date-time", nullable: true }, type: { type: "string", enum: ["Normal", "Warning"] }, reason: { type: "string" }, message: { type: "string" } } } },
+      unread: { type: "array", description: "The parts the cluster refused or did not answer in time, served empty", items: { type: "string", enum: ["pods", "volumes", "events", "manifest"] } },
+    },
+  },
   K8sRegisterResponse: {
     type: "object",
     properties: { clusterId: { type: "string" }, alreadyRegistered: { type: "boolean" } },

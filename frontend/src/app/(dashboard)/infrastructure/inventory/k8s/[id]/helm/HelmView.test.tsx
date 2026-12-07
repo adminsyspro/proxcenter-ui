@@ -184,6 +184,43 @@ describe('HelmView', () => {
     await waitFor(() => expect(listReads()).toBe(before + 1))
   })
 
+  it('installs from the catalog: the status window replaces the sheet, Open the release closes it and reads the list again', async () => {
+    const C = '/api/v1/k8s/clusters/c1'
+    const pkg = {
+      id: 'p1', name: 'grafana', description: 'Dashboards', version: '8.5.0', appVersion: '11.2.0', logoImageId: '', stars: 1,
+      official: false, signed: true, deprecated: false, hasSchema: false,
+      repo: { name: 'grafana', displayName: 'Grafana', organization: 'grafana', official: false, verifiedPublisher: true },
+    }
+    const fetchMock = stub({
+      [`GET ${BASE}/releases`]: { body: releases },
+      [`GET ${C}/gitops`]: { body: { rows: [] } },
+      [`GET ${C}/infra`]: { status: 404, body: null },
+      [`GET ${C}/resources?kind=namespace`]: { body: { items: [{ name: 'default' }] } },
+      [`GET ${BASE}/catalog/search`]: { body: { packages: [pkg], total: 1 } },
+      [`GET ${BASE}/catalog/package`]: { body: { ...pkg, readme: '', versions: [], images: [] } },
+      [`POST ${BASE}/chart/inspect`]: { body: { name: 'grafana', version: '8.5.0', appVersion: '11.2.0', kubeVersion: '', dependencies: [], values: 'replicas: 1\n', schema: '', digest: 'sha256:x' } },
+      [`POST ${BASE}/releases`]: { status: 202, body: { id: 'op9', status: 'queued' } },
+      [`GET ${BASE}/operations/op9`]: { body: { id: 'op9', status: 'succeeded' } },
+      [`GET ${BASE}/releases/default/grafana/progress`]: { body: { pods: [{ name: 'grafana-5d-x', phase: 'Running', ready: 1, total: 1, reason: null }], volumes: [], events: [] } },
+    })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Install a chart' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search the catalog' }), { target: { value: 'grafana' } })
+    fireEvent.click(await screen.findByText('Dashboards'))
+    const install = await screen.findByRole('button', { name: 'Install' }) as HTMLButtonElement
+    await waitFor(() => expect(install.disabled).toBe(false))
+    fireEvent.click(install)
+    const open = await screen.findByRole('button', { name: 'Open the release' })
+    expect(screen.getByText('Installing grafana')).toBeTruthy()
+    expect(screen.getByRole('dialog').className).toContain('MuiDialog-paperWidthSm')
+    expect(await screen.findByText('grafana-5d-x')).toBeTruthy()
+    const listReads = () => fetchMock.mock.calls.filter(([u, init]) => u === `${BASE}/releases` && !init?.method).length
+    const before = listReads()
+    fireEvent.click(open)
+    await waitFor(() => expect(screen.queryByText('Installing grafana')).toBeNull())
+    await waitFor(() => expect(listReads()).toBe(before + 1))
+  })
+
   it('offers Update to a manager and opens the upgrade dialog', async () => {
     stub({
       [`GET ${BASE}/releases`]: { body: releases },

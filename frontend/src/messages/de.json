@@ -18196,9 +18196,6 @@
         "install": "Installieren",
         "upgrade": "Aktualisieren",
         "op": {
-          "queued": "Wartend",
-          "running": "Läuft",
-          "succeeded": "Erfolgreich",
           "failed": "Fehlgeschlagen",
           "lost": "Der Zustand des Vorgangs ist nicht mehr bekannt. Sehen Sie sich das Release in der Liste an.",
           "podSecurity": "Der Namespace erzwingt eine Pod-Sicherheitsrichtlinie, die dieses Chart ablehnt."
@@ -18246,6 +18243,48 @@
         "unknown": "Dieses Release wurde nicht über ProxCenter installiert. Wählen Sie das Chart, aus dem es stammt.",
         "none": "Kein Chart dieses Namens in Artifact Hub",
         "exact": "Charts gleichen Namens"
+      },
+      "deploy": {
+        "titleInstall": "Installation von {chart}",
+        "titleUpgrade": "Aktualisierung von {release}",
+        "step": {
+          "accepted": "Anfrage angenommen",
+          "deploying": "Bereitstellung läuft",
+          "deployed": "Bereitstellung abgeschlossen",
+          "deployFailed": "Bereitstellung fehlgeschlagen",
+          "deployUnknown": "Status der Bereitstellung unbekannt",
+          "ready": "Bereit"
+        },
+        "elapsed": {
+          "seconds": "{s} s",
+          "minutes": "{m} min {s} s",
+          "hours": "{h} h {m} min"
+        },
+        "noPods": "Noch kein Pod",
+        "noVolumes": "Kein Volume",
+        "noEvents": "Noch kein Ereignis",
+        "morePods": "+ {count, plural, one {# weiterer Pod} other {# weitere Pods}}",
+        "readError": "Der Status des Clusters konnte nicht gelesen werden; der zuletzt bekannte wird angezeigt.",
+        "openRelease": "Release öffnen",
+        "backToSheet": "Zurück zum Chart",
+        "uninstallBack": "Deinstallieren und zurück zum Chart",
+        "uninstallConfirm": "Das fehlgeschlagene Release {namespace}/{release} wird deinstalliert.",
+        "nameTaken": "In diesem Namespace gibt es bereits ein Release dieses Namens: Wählen Sie einen anderen Namen.",
+        "uninstallForbidden": "Sie haben nicht das Recht, dieses Release zu deinstallieren (k8s.manage).",
+        "partialRead": "Nicht aus dem Cluster gelesen: {lists}.",
+        "part": {
+          "pods": "Pods",
+          "volumes": "Volumes",
+          "events": "Ereignisse",
+          "manifest": "Manifest des Release"
+        },
+        "resources": "Ressourcen",
+        "eventsCount": "Ereignisse ({count})",
+        "podReady": "{count} bereit",
+        "kind": {
+          "pod": "Pod",
+          "volume": "Volume"
+        }
       }
     },
     "gitops": {

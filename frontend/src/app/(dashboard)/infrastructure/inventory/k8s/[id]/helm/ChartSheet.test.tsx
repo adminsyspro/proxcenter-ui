@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup } from '@testing-library/react'
 import { fireEvent, renderWithProviders, screen, waitFor, within } from '@/__tests__/setup/renderWithProviders'
-import { ChartSheet, DONE_DELAY_MS } from './ChartSheet'
+import { ChartSheet } from './ChartSheet'
 
 afterEach(() => {
   cleanup()
@@ -68,9 +68,12 @@ type Props = React.ComponentProps<typeof ChartSheet>
 function mount(props: Partial<Props> = {}) {
   const onDone = vi.fn()
   const onBack = vi.fn()
-  renderWithProviders(<ChartSheet clusterId="c1" source={SOURCE} canManage gitops={[]} onBack={onBack} onDone={onDone} {...props} />)
-  return { onDone, onBack }
+  const onClose = vi.fn()
+  const onDeploying = vi.fn()
+  renderWithProviders(<ChartSheet clusterId="c1" source={SOURCE} canManage gitops={[]} onBack={onBack} onDone={onDone} onClose={onClose} onDeploying={onDeploying} {...props} />)
+  return { onDone, onBack, onClose, onDeploying }
 }
+const PROGRESS_BODY = { body: { pods: [{ name: 'graf-7d9-x', phase: 'Running', ready: 1, total: 1, reason: null }], volumes: [], events: [] } }
 const calls = (m: ReturnType<typeof stub>, key: string) => m.mock.calls.filter(([u, init]) => `${init?.method ?? 'GET'} ${u}`.startsWith(key))
 const field = () => screen.getByRole('textbox', { name: 'Values (YAML)' }) as HTMLTextAreaElement
 const installButton = () => screen.getByRole('button', { name: 'Install' }) as HTMLButtonElement
@@ -142,12 +145,13 @@ describe('ChartSheet', () => {
     expect(calls(f, NAMESPACES)).toHaveLength(0)
   })
 
-  it('posts the digest, version, namespace, release and values, follows the operation, then hands the release over', async () => {
+  it('posts the digest, version, namespace, release and values, then the deployment status replaces the sheet', async () => {
     const f = stub(baseRoutes({
       [`POST ${BASE}/helm/releases`]: { status: 202, body: { id: 'op1', status: 'queued' } },
-      [`GET ${BASE}/helm/operations/op1`]: { body: { id: 'op1', status: 'succeeded' } },
+      [`GET ${BASE}/helm/operations/op1`]: { body: { id: 'op1', status: 'succeeded', startedAt: '2026-12-06T14:02:11Z', finishedAt: '2026-12-06T14:03:00Z' } },
+      [`GET ${BASE}/helm/releases/monitoring/graf/progress`]: PROGRESS_BODY,
     }))
-    const { onDone } = mount()
+    const { onDone, onDeploying } = mount()
     await ready()
     expect((screen.getByRole('textbox', { name: 'Release name' }) as HTMLInputElement).value).toBe('grafana')
     expect((screen.getByRole('combobox', { name: 'Namespace' }) as HTMLInputElement).value).toBe('default')
@@ -155,53 +159,54 @@ describe('ChartSheet', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Namespace' }), { target: { value: 'monitoring' } })
     fireEvent.change(field(), { target: { value: VALUES['8.5.0'].replace('replicas: 1', 'replicas: 2') } })
     fireEvent.click(installButton())
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith({ namespace: 'monitoring', release: 'graf' }), { timeout: DONE_DELAY_MS + 2_000 })
-    expect(screen.getByText('Succeeded')).toBeTruthy()
+    const open = await screen.findByRole('button', { name: 'Open the release' })
+    expect(onDeploying).toHaveBeenLastCalledWith('Installing grafana')
+    expect(screen.queryByRole('tab', { name: 'Values' })).toBeNull()
+    expect(screen.getByTestId('deploy-target').textContent).toBe('monitoring/graf')
+    expect(await screen.findByText('graf-7d9-x')).toBeTruthy()
+    expect(onDone).not.toHaveBeenCalled()
+    fireEvent.click(open)
+    expect(onDone).toHaveBeenCalledTimes(1)
+    expect(onDone).toHaveBeenCalledWith({ namespace: 'monitoring', release: 'graf' })
     expect(JSON.parse(String(calls(f, `POST ${BASE}/helm/releases`)[0][1]!.body))).toEqual({
       source: SOURCE, version: '8.5.0', digest: 'sha256:8.5.0', namespace: 'monitoring', release: 'graf',
       values: VALUES['8.5.0'].replace('replicas: 1', 'replicas: 2'),
     })
   })
 
-  it('keeps Succeeded in sight for DONE_DELAY_MS, then hands the release over once; unmounting cancels it', async () => {
-    const routes = baseRoutes({
+  it('never hands the release over by itself; Close leaves the operation to run', async () => {
+    stub(baseRoutes({
       [`POST ${BASE}/helm/releases`]: { status: 202, body: { id: 'op1', status: 'queued' } },
       [`GET ${BASE}/helm/operations/op1`]: { body: { id: 'op1', status: 'succeeded' } },
-    })
-    const succeeded = async () => {
-      vi.useFakeTimers()
-      fireEvent.click(installButton())
-      for (let i = 0; i < 50 && !screen.queryByText('Succeeded'); i++) {
-        await act(async () => { await vi.advanceTimersByTimeAsync(0) })
-      }
-      expect(screen.getByText('Succeeded')).toBeTruthy()
+    }))
+    const { onDone, onClose } = mount()
+    await ready()
+    await waitFor(() => expect(installButton().disabled).toBe(false))
+    vi.useFakeTimers()
+    fireEvent.click(installButton())
+    for (let i = 0; i < 50 && !screen.queryByRole('button', { name: 'Open the release' }); i++) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     }
-    expect(DONE_DELAY_MS).toBe(1_500)
-    stub(routes)
-    const { onDone } = mount()
-    await ready()
-    await waitFor(() => expect(installButton().disabled).toBe(false))
-    await succeeded()
-    await act(async () => { await vi.advanceTimersByTimeAsync(DONE_DELAY_MS - 1) })
+    expect(screen.getByRole('button', { name: 'Open the release' })).toBeTruthy()
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
     expect(onDone).not.toHaveBeenCalled()
-    expect(screen.getByText('Succeeded')).toBeTruthy()
-    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
-    expect(onDone).toHaveBeenCalledTimes(1)
-    expect(onDone).toHaveBeenCalledWith({ namespace: 'default', release: 'grafana' })
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
-    expect(onDone).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
 
-    cleanup()
-    vi.useRealTimers()
-    stub(routes)
-    const second = mount()
+  it('tells the host the deployment ended when the sheet goes', async () => {
+    stub(baseRoutes({
+      [`POST ${BASE}/helm/releases`]: { status: 202, body: { id: 'op1', status: 'queued' } },
+      [`GET ${BASE}/helm/operations/op1`]: { body: { id: 'op1', status: 'running' } },
+    }))
+    const { onDeploying } = mount()
     await ready()
     await waitFor(() => expect(installButton().disabled).toBe(false))
-    await succeeded()
-    await act(async () => { await vi.advanceTimersByTimeAsync(DONE_DELAY_MS / 2) })
+    fireEvent.click(installButton())
+    await screen.findAllByText('Deploying')
+    expect(onDeploying).toHaveBeenLastCalledWith('Installing grafana')
     cleanup()
-    await act(async () => { await vi.advanceTimersByTimeAsync(DONE_DELAY_MS) })
-    expect(second.onDone).not.toHaveBeenCalled()
+    expect(onDeploying).toHaveBeenLastCalledWith(null)
   })
 
   it('upgrades: posts to the release\'s upgrade route, the user\'s values carried, name and namespace frozen', async () => {
@@ -209,7 +214,7 @@ describe('ChartSheet', () => {
       [`POST ${BASE}/helm/releases/monitoring/graf/upgrade`]: { status: 202, body: { id: 'op2', status: 'queued' } },
       [`GET ${BASE}/helm/operations/op2`]: { body: { id: 'op2', status: 'running' } },
     }))
-    mount({ upgrade: { namespace: 'monitoring', release: 'graf', currentVersion: '8.4.0', overridesYaml: 'replicas: 3\nadminPassword: "[redacted:0123abcd]"\n' } })
+    const { onDeploying } = mount({ upgrade: { namespace: 'monitoring', release: 'graf', currentVersion: '8.4.0', overridesYaml: 'replicas: 3\nadminPassword: "[redacted:0123abcd]"\n' } })
     await waitFor(() => expect(field().value).toContain('replicas: 3'))
     expect(field().value).toContain('[redacted:0123abcd]')
     expect((screen.getByRole('textbox', { name: 'Release name' }) as HTMLInputElement).disabled).toBe(true)
@@ -217,14 +222,15 @@ describe('ChartSheet', () => {
     const button = screen.getByRole('button', { name: 'Upgrade' }) as HTMLButtonElement
     await waitFor(() => expect(button.disabled).toBe(false))
     fireEvent.click(button)
-    expect(await screen.findByText('Running')).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toContain('Running')
-    expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: 'Back to the list' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((await screen.findAllByText('Deploying')).length).toBeGreaterThan(0)
+    expect(screen.getByRole('status').textContent).toContain('Deploying')
+    expect(screen.getByTestId('deploy-target').textContent).toBe('monitoring/graf')
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
     const body = JSON.parse(String(calls(f, `POST ${BASE}/helm/releases/monitoring/graf/upgrade`)[0][1]!.body))
     expect(body).toMatchObject({ source: SOURCE, version: '8.5.0', digest: 'sha256:8.5.0', namespace: 'monitoring', release: 'graf' })
     expect(body.values).toContain('replicas: 3')
     expect(calls(f, `POST ${BASE}/helm/releases`).filter(c => String(c[0]) === `${BASE}/helm/releases`)).toHaveLength(0)
+    expect(onDeploying).toHaveBeenLastCalledWith('Upgrading graf')
   })
 
   it('says, on upgrade, that a version change restarts from the release\'s values', async () => {
@@ -328,19 +334,38 @@ describe('ChartSheet', () => {
     expect(await screen.findByText('The masked value of auth.password was moved: enter it again.')).toBeTruthy()
   })
 
-  it('shows Helm\'s message of a failure, and the Pod Security hint', async () => {
-    stub(baseRoutes({
+  it('shows Helm\'s message of a failure and the Pod Security hint; once its release is uninstalled, the sheet keeps what was typed', async () => {
+    const f = stub(baseRoutes({
       [`POST ${BASE}/helm/releases`]: { status: 202, body: { id: 'op3', status: 'queued' } },
       [`GET ${BASE}/helm/operations/op3`]: { body: { id: 'op3', status: 'failed', error: 'pods "grafana-0" is forbidden: violates PodSecurity "restricted:latest"' } },
+      [`GET ${BASE}/helm/releases/default/graf7`]: { body: { revisions: [{ revision: 1, status: 'failed' }] } },
+      [`POST ${BASE}/helm/releases/default/graf7/uninstall`]: { status: 202, body: { id: 'op-u', status: 'queued' } },
+      [`GET ${BASE}/helm/operations/op-u`]: { body: { id: 'op-u', status: 'succeeded' } },
     }))
-    const { onDone } = mount()
+    const { onDone, onDeploying } = mount()
     await ready()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Release name' }), { target: { value: 'graf7' } })
+    fireEvent.change(field(), { target: { value: 'replicas: 7\n' } })
     await waitFor(() => expect(installButton().disabled).toBe(false))
     fireEvent.click(installButton())
     expect(await screen.findByText('Failed')).toBeTruthy()
     expect(screen.getByText(/violates PodSecurity "restricted:latest"/)).toBeTruthy()
     expect(screen.getByText('The namespace enforces a Pod Security policy that refuses this chart.')).toBeTruthy()
     expect(onDone).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Uninstall and back to the chart' }))
+    expect(screen.getByText('The failed release default/graf7 will be uninstalled.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Values' }))
+    expect(field().value).toBe('replicas: 7\n')
+    expect(calls(f, `POST ${BASE}/helm/releases/default/graf7/uninstall`)).toHaveLength(1)
+    const name = screen.getByRole('textbox', { name: 'Release name' }) as HTMLInputElement
+    expect(name.value).toBe('graf7')
+    expect(name.disabled).toBe(false)
+    expect((screen.getByRole('combobox', { name: 'Namespace' }) as HTMLInputElement).disabled).toBe(false)
+    expect(screen.queryByText('Failed')).toBeNull()
+    expect(onDeploying).toHaveBeenLastCalledWith(null)
+    await waitFor(() => expect(installButton().disabled).toBe(false))
+    expect(calls(f, `POST ${BASE}/helm/releases`).filter(c => String(c[0]) === `${BASE}/helm/releases`)).toHaveLength(1)
   })
 
   it('says when the operation is no longer known', async () => {
@@ -357,7 +382,7 @@ describe('ChartSheet', () => {
 
   it('renders the README without raw HTML, links opening in a new tab', async () => {
     stub(baseRoutes())
-    const { container } = renderWithProviders(<ChartSheet clusterId="c1" source={SOURCE} canManage gitops={[]} onBack={() => {}} onDone={() => {}} />)
+    const { container } = renderWithProviders(<ChartSheet clusterId="c1" source={SOURCE} canManage gitops={[]} onBack={() => {}} onDone={() => {}} onClose={() => {}} />)
     const link = await screen.findByRole('link', { name: 'docs' })
     expect(link.getAttribute('target')).toBe('_blank')
     expect(link.getAttribute('rel')).toBe('noopener noreferrer')
@@ -367,7 +392,7 @@ describe('ChartSheet', () => {
 
   it('shows a README image only from an absolute https URL, the others as their text', async () => {
     stub(baseRoutes({ [PACKAGE]: { body: detail({ readme: '![shot](https://img.example/a.png)\n\n![lan](http://10.0.0.1/x.png)\n\n![rel](docs/x.png)\n' }) } }))
-    const { container } = renderWithProviders(<ChartSheet clusterId="c1" source={SOURCE} canManage gitops={[]} onBack={() => {}} onDone={() => {}} />)
+    const { container } = renderWithProviders(<ChartSheet clusterId="c1" source={SOURCE} canManage gitops={[]} onBack={() => {}} onDone={() => {}} onClose={() => {}} />)
     await screen.findByText('lan')
     const imgs = [...container.querySelectorAll('img')].map(i => i.getAttribute('src'))
     expect(imgs).toEqual(['https://img.example/a.png'])

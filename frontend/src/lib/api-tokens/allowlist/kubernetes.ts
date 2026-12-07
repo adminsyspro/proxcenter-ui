@@ -274,6 +274,15 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     responseSchemaRef: "K8sHelmReleaseProxmoxResponse",
   }),
   clusterEntry({
+    id: "k8s-helm-release-progress",
+    method: "GET",
+    file: "[id]/helm/releases/[namespace]/[name]/progress",
+    requiredScopes: K8S_READ_SCOPES,
+    summary: "Progress of a Helm release being deployed",
+    description: `What a release being installed or upgraded is getting on with: its pods (labelled \`app.kubernetes.io/instance=<release>\`, or named \`<workload>-...\` after a Deployment, StatefulSet, DaemonSet, Job or CronJob of the release's manifest) with their phase, ready and total containers and why the first container not ready waits (\`ContainerCreating\`, \`ImagePullBackOff\`...), its PersistentVolumeClaims (labelled, or named by the release's manifest) with size, StorageClass and phase, and at most 8 events of the namespace about the release's objects (named by its manifest, one of the pods or claims found, \`<release>\` itself or \`<release>-...\`), newest first. A release not written yet gives empty lists. A part the cluster refuses is served empty and named in \`unread\` (\`pods\`, \`volumes\`, \`events\`, \`manifest\`), the others still show. No value of the release is served. 502 \`unreachable\` when no list at all can be read. ${CLUSTER_404}`,
+    responseSchemaRef: "K8sHelmReleaseProgressResponse",
+  }),
+  clusterEntry({
     id: "k8s-helm-operation",
     method: "GET",
     file: "[id]/helm/operations/[opId]",

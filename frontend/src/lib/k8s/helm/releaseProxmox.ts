@@ -21,10 +21,23 @@ export interface ReleaseProxmox {
 }
 
 const LIMIT = 500
-const INSTANCE_LABEL = 'app.kubernetes.io/instance'
+export const INSTANCE_LABEL = 'app.kubernetes.io/instance'
 
-/** The names a manifest gives its PVCs and Services, and the claim templates of its StatefulSets. */
-interface ManifestNames { pvcs: Set<string>; services: Set<string>; claimTemplates: { statefulSet: string; claim: string }[] }
+/**
+ * The names a manifest gives its objects (all of them, its PVCs, its
+ * Services, its workloads: the objects whose pods carry their name), and the
+ * claim templates of its StatefulSets.
+ */
+export interface ManifestNames {
+  objects: Set<string>
+  pvcs: Set<string>
+  services: Set<string>
+  workloads: Set<string>
+  claimTemplates: { statefulSet: string; claim: string }[]
+}
+
+/** The kinds whose pods are named <name>-...: Deployment (through its ReplicaSet), StatefulSet, DaemonSet, Job, CronJob (through its Jobs). */
+const WORKLOAD_KINDS = new Set(['Deployment', 'StatefulSet', 'DaemonSet', 'Job', 'CronJob'])
 
 function documentObject(doc: any): any {
   if (doc?.errors?.length) return null
@@ -39,6 +52,8 @@ function addNames(out: ManifestNames, obj: any, namespace: string): void {
   const name = obj?.metadata?.name
   const ns = obj?.metadata?.namespace
   if (typeof name !== 'string' || (ns !== undefined && ns !== namespace)) return
+  out.objects.add(name)
+  if (WORKLOAD_KINDS.has(obj.kind)) out.workloads.add(name)
   if (obj.kind === 'PersistentVolumeClaim') out.pvcs.add(name)
   else if (obj.kind === 'Service') out.services.add(name)
   else if (obj.kind === 'StatefulSet') {
@@ -49,14 +64,14 @@ function addNames(out: ManifestNames, obj: any, namespace: string): void {
 }
 
 export function manifestNames(manifest: string, namespace: string): ManifestNames {
-  const out: ManifestNames = { pvcs: new Set(), services: new Set(), claimTemplates: [] }
+  const out: ManifestNames = { objects: new Set(), pvcs: new Set(), services: new Set(), workloads: new Set(), claimTemplates: [] }
   if (!manifest.trim()) return out
   for (const doc of parseAllDocuments(manifest) as any[]) addNames(out, documentObject(doc), namespace)
   return out
 }
 
 /** A StatefulSet's claim is <template>-<statefulset>-<ordinal>. */
-function fromClaimTemplate(pvc: string, templates: ManifestNames['claimTemplates']): boolean {
+export function fromClaimTemplate(pvc: string, templates: ManifestNames['claimTemplates']): boolean {
   return templates.some(t => pvc.startsWith(`${t.claim}-${t.statefulSet}-`) && /^\d+$/.test(pvc.slice(t.claim.length + t.statefulSet.length + 2)))
 }
 

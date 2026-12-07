@@ -7,7 +7,7 @@ vi.mock('./CatalogDialog', () => ({
     <div role="dialog">
       <button onClick={() => p.onInstalled({ namespace: 'cache', release: 'redis' })}>finish</button>
       <button onClick={p.onClose}>close</button>
-      {p.renderSheet({ name: 'redis', repo: { name: 'bitnami' } }, () => {}, { canManage: true, gitops: false, done: () => {} })}
+      {p.renderSheet({ name: 'redis', repo: { name: 'bitnami' } }, () => {}, { canManage: true, gitops: false, done: () => {}, close: p.onClose, deploying: () => {} })}
     </div>
   ) : null,
 }))
@@ -16,6 +16,8 @@ vi.mock('./ChartSheet', () => ({
     <div>
       <span>{`sheet ${p.source.type}/${p.source.repo}/${p.source.chart}`}</span>
       {p.onOpenInfra && <button onClick={p.onOpenInfra}>sheet-infra</button>}
+      <button onClick={p.onClose}>sheet-close</button>
+      <span>{typeof p.onDeploying === 'function' ? 'title-wired' : ''}</span>
     </div>
   ),
 }))
@@ -48,6 +50,15 @@ describe('HelmView catalog wiring', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Install a chart' }))
     fireEvent.click(screen.getByRole('button', { name: 'sheet-infra' }))
     expect(onOpenInfra).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('hands the sheet the close of the catalog and the title of its deployment status', async () => {
+    stubReleases()
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Install a chart' }))
+    expect(screen.getByText('title-wired')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'sheet-close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 

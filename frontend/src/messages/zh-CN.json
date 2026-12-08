@@ -8300,7 +8300,18 @@
     "close": "关闭",
     "reconnect": "已断开，点击重新连接",
     "closeAll": "关闭所有控制台",
-    "demoScreen": "模拟控制台（演示模式）"
+    "demoScreen": "模拟控制台（演示模式）",
+    "kubectl": {
+      "welcome": "{cluster} 上的 kubectl，默认命名空间 {namespace}。输入 help 查看命令，输入 clear 清屏。",
+      "helpText": "可用命令：{commands}。\n这不是 shell：不支持管道、重定向或变量。本地文件（-f）、跟踪（-f、-w）和 exec 不可用。每条命令 30 秒、1 MB。",
+      "running": "运行中...",
+      "timedOut": "30 秒后已停止。",
+      "truncated": "输出在 1 MB 处截断。",
+      "forbidden": "您无权管理此集群。",
+      "failed": "命令无法运行。",
+      "unreachable": "ProxCenter 无响应。",
+      "inputLabel": "{cluster} 上的 kubectl 命令"
+    }
   },
   "errors": {
     "serverError": "服务器错误",
@@ -17891,7 +17902,8 @@
         "volumeClaims": "卷声明",
         "services": "Service"
       },
-      "importYaml": "导入 YAML"
+      "importYaml": "导入 YAML",
+      "kubectlConsole": "kubectl 控制台"
     },
     "topology": {
       "title": "拓扑",

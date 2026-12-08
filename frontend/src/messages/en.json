@@ -8313,7 +8313,18 @@
     "close": "Close",
     "reconnect": "Disconnected, click to reconnect",
     "closeAll": "Close all consoles",
-    "demoScreen": "Simulated console (demo mode)"
+    "demoScreen": "Simulated console (demo mode)",
+    "kubectl": {
+      "welcome": "kubectl on {cluster}, default namespace {namespace}. Type help for the commands, clear to empty the screen.",
+      "helpText": "Available: {commands}.\nNo shell: no pipe, redirection or variable. Local files (-f), following (-f, -w) and exec are not available. 30 s and 1 MB per command.",
+      "running": "Running...",
+      "timedOut": "Stopped after 30 seconds.",
+      "truncated": "Output cut at 1 MB.",
+      "forbidden": "You do not have the right to manage this cluster.",
+      "failed": "The command could not run.",
+      "unreachable": "ProxCenter does not answer.",
+      "inputLabel": "kubectl command on {cluster}"
+    }
   },
   "errors": {
     "serverError": "Server error",
@@ -17904,7 +17915,8 @@
         "volumeClaims": "Volume claims",
         "services": "Services"
       },
-      "importYaml": "Import YAML"
+      "importYaml": "Import YAML",
+      "kubectlConsole": "kubectl console"
     },
     "topology": {
       "title": "Topology",

@@ -30,7 +30,8 @@ export interface HelmOperation {
 
 export type HelmCallResult = { ok: true; value: HelmOperation; status?: undefined; code?: undefined; error?: undefined } | { ok: false; status: number; code: string; error: string; value?: undefined }
 
-function accessOf(clusterId: string, cred: SanitizedCredential) {
+/** What the orchestrator needs to reach a cluster, sent with each call and never kept there. */
+export function accessOf(clusterId: string, cred: SanitizedCredential) {
   return {
     clusterId,
     server: cred.apiServerUrl,

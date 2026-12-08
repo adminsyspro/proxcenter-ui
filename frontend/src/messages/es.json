@@ -8300,7 +8300,18 @@
     "close": "Cerrar",
     "reconnect": "Desconectada, haga clic para reconectar",
     "closeAll": "Cerrar todas las consolas",
-    "demoScreen": "Consola simulada (modo demo)"
+    "demoScreen": "Consola simulada (modo demo)",
+    "kubectl": {
+      "welcome": "kubectl en {cluster}, namespace por defecto {namespace}. Escriba help para los comandos, clear para vaciar la pantalla.",
+      "helpText": "Disponibles: {commands}.\nSin shell: ni pipe, ni redirección, ni variable. Archivos locales (-f), seguimiento (-f, -w) y exec no están disponibles. 30 s y 1 MB por comando.",
+      "running": "En curso...",
+      "timedOut": "Detenido tras 30 segundos.",
+      "truncated": "Salida cortada a 1 MB.",
+      "forbidden": "No tiene permiso para gestionar este clúster.",
+      "failed": "El comando no pudo ejecutarse.",
+      "unreachable": "ProxCenter no responde.",
+      "inputLabel": "Comando kubectl en {cluster}"
+    }
   },
   "errors": {
     "serverError": "Error del servidor",
@@ -17890,7 +17901,8 @@
         "volumeClaims": "Solicitudes de volumen",
         "services": "Servicios"
       },
-      "importYaml": "Importar YAML"
+      "importYaml": "Importar YAML",
+      "kubectlConsole": "Consola kubectl"
     },
     "topology": {
       "title": "Topología",

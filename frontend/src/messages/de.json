@@ -8294,7 +8294,18 @@
     "close": "Schließen",
     "reconnect": "Getrennt, zum erneuten Verbinden klicken",
     "closeAll": "Alle Konsolen schließen",
-    "demoScreen": "Simulierte Konsole (Demomodus)"
+    "demoScreen": "Simulierte Konsole (Demomodus)",
+    "kubectl": {
+      "welcome": "kubectl auf {cluster}, Standard-Namespace {namespace}. help zeigt die Befehle, clear leert den Bildschirm.",
+      "helpText": "Verfügbar: {commands}.\nKeine Shell: keine Pipe, Umleitung oder Variable. Lokale Dateien (-f), Verfolgen (-f, -w) und exec sind nicht verfügbar. 30 s und 1 MB pro Befehl.",
+      "running": "Läuft...",
+      "timedOut": "Nach 30 Sekunden gestoppt.",
+      "truncated": "Ausgabe bei 1 MB abgeschnitten.",
+      "forbidden": "Sie dürfen diesen Cluster nicht verwalten.",
+      "failed": "Der Befehl konnte nicht ausgeführt werden.",
+      "unreachable": "ProxCenter antwortet nicht.",
+      "inputLabel": "kubectl-Befehl auf {cluster}"
+    }
   },
   "errors": {
     "serverError": "Server Fehler",
@@ -17475,7 +17486,8 @@
         "volumeClaims": "Volume-Anforderungen",
         "services": "Services"
       },
-      "importYaml": "YAML importieren"
+      "importYaml": "YAML importieren",
+      "kubectlConsole": "kubectl-Konsole"
     },
     "topology": {
       "title": "Topologie",

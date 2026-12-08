@@ -8300,7 +8300,18 @@
     "close": "닫기",
     "reconnect": "연결 끊김, 클릭하여 다시 연결",
     "closeAll": "모든 콘솔 닫기",
-    "demoScreen": "시뮬레이션 콘솔 (데모 모드)"
+    "demoScreen": "시뮬레이션 콘솔 (데모 모드)",
+    "kubectl": {
+      "welcome": "{cluster}의 kubectl, 기본 네임스페이스 {namespace}. 명령은 help, 화면 지우기는 clear를 입력하세요.",
+      "helpText": "사용 가능: {commands}.\n셸이 아닙니다: 파이프, 리디렉션, 변수를 쓸 수 없습니다. 로컬 파일(-f), 따라가기(-f, -w), exec는 사용할 수 없습니다. 명령당 30초, 1MB.",
+      "running": "실행 중...",
+      "timedOut": "30초 후 중지되었습니다.",
+      "truncated": "출력이 1MB에서 잘렸습니다.",
+      "forbidden": "이 클러스터를 관리할 권한이 없습니다.",
+      "failed": "명령을 실행할 수 없습니다.",
+      "unreachable": "ProxCenter가 응답하지 않습니다.",
+      "inputLabel": "{cluster}의 kubectl 명령"
+    }
   },
   "errors": {
     "serverError": "서버 오류",
@@ -17890,7 +17901,8 @@
         "volumeClaims": "볼륨 클레임",
         "services": "서비스"
       },
-      "importYaml": "YAML 가져오기"
+      "importYaml": "YAML 가져오기",
+      "kubectlConsole": "kubectl 콘솔"
     },
     "topology": {
       "title": "토폴로지",

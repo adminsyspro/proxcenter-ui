@@ -6,11 +6,10 @@ import { Box, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import { useTranslations } from 'next-intl'
 
-import { GuestGlyph } from '@/components/ui/glyphs'
 import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { frontWindow } from '@/lib/console/windows'
 
-import { consoleTitle, protocolLabel } from './ConsoleWindow'
+import { ConsoleGlyph, consoleTitle, protocolLabel } from './ConsoleWindow'
 import { useConsoleWindows } from './ConsoleWindowsProvider'
 
 /** The task bar's header unfolds the task panel on a click: nothing here may reach it. */
@@ -91,7 +90,7 @@ export default function ConsoleTaskbarEntries() {
                   onClick={() => dispatch({ type: 'toggle', key: w.key, now: Date.now() })}
                   sx={{ height: '100%', display: 'flex', alignItems: 'center', gap: 0.75, pl: 0.75, pr: 0.25, maxWidth: 200, borderRadius: 1 }}
                 >
-                  <GuestGlyph type={w.type} status={w.status} dotBorder={theme.palette.background.paper} />
+                  <ConsoleGlyph win={w} dotBorder={theme.palette.background.paper} />
                   <Typography
                     variant='caption'
                     noWrap

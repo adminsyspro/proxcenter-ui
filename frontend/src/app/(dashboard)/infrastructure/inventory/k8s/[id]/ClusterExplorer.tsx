@@ -53,6 +53,8 @@ import ClusterPullSecretButton from '../registries/ClusterPullSecretButton'
 import { NamespaceDialog } from './namespaces/NamespaceDialog'
 import { CUSTOM_ICON, CustomResourcesView } from './CustomResourcesView'
 import { YamlApplyDialog } from './yaml/YamlApplyDialog'
+import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
+import { kubectlTarget } from '@/lib/console/windows'
 
 /** How often the Nodes/Pods tables reload usage (metrics-server samples every 15-60 s). */
 const METRICS_POLL_MS = 30_000
@@ -133,6 +135,7 @@ export function ClusterExplorer({
   const [workloadNotice, setWorkloadNotice] = useState<string | null>(null)
   const [createNamespaceOpen, setCreateNamespaceOpen] = useState(false)
   const [importYamlOpen, setImportYamlOpen] = useState(false)
+  const openConsole = useOpenConsole()
   const [namespaceNotice, setNamespaceNotice] = useState<{ severity: 'success' | 'warning'; text: string } | null>(null)
   useEffect(() => { setWorkloadNotice(null) }, [view])
   const [yamlOpen, setYamlOpen] = useState(false)
@@ -533,6 +536,16 @@ export function ClusterExplorer({
           </Select>
         )}
 
+        {canManage && (
+          <Tooltip title={t('kubectlConsole')}>
+            {/* The window is titled with the cluster's name: offered once it is read. */}
+            <span>
+              <IconButton size="small" disabled={!displayName} onClick={() => displayName && openConsole(kubectlTarget(clusterId, displayName, namespace || undefined))} aria-label={t('kubectlConsole')}>
+                <i className="ri-terminal-box-line" style={{ fontSize: 18 }} />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
         {canManage && (
           <Tooltip title={t('importYaml')}>
             <IconButton size="small" onClick={() => setImportYamlOpen(true)} aria-label={t('importYaml')}>

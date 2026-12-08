@@ -10,6 +10,7 @@ import type { WorkloadAction } from '@/lib/k8s/workloadActions'
 import { MAX_REPLICAS } from '@/lib/k8s/workloadActions'
 import { relativeAge } from '@/lib/k8s/overviewCharts'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import { SizeSlider } from '@/components/k8s/SizeSlider'
 
 /** Replica counts of the scale slider; past the last, the field takes up to MAX_REPLICAS. */
@@ -122,7 +123,7 @@ export function WorkloadActionDialog({
         )}
 
         {action === 'rollback' && revisions === null && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><K8sSpinner size={22} /></Box>
+          <K8sLoading />
         )}
         {action === 'rollback' && noRevision && (
           <DialogContentText>{t('noRevision')}</DialogContentText>

@@ -7,6 +7,7 @@ import {
 import { useLocale, useTranslations } from 'next-intl'
 import { usePaginationLabels } from '../usePaginationLabels'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import type { CatalogPackage } from '@/lib/k8s/helm/catalog'
 import { HELM_ICON } from './helmUi'
 import { PublisherBadges } from './PublisherBadges'
@@ -203,7 +204,7 @@ export function CatalogDialog({ clusterId, open, canManage, onClose, onInstalled
 
             {!searchable && <Typography color="text.secondary">{t('catalog.hint')}</Typography>}
             {error && <Alert severity="error">{t(`catalog.error.${error}`)}</Alert>}
-            {loading && <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><K8sSpinner size={24} /></Box>}
+            {loading && <K8sLoading />}
             {searchable && !loading && !error && result?.packages.length === 0 && (
               <Typography color="text.secondary">{t('catalog.empty')}</Typography>
             )}

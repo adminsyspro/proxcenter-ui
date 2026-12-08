@@ -5,6 +5,7 @@ import { alpha } from '@mui/material/styles'
 import { visuallyHidden } from '@mui/utils'
 import { useLocale, useTranslations } from 'next-intl'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import type { ProgressEvent, ProgressPod, ProgressVolume, ReleaseProgress } from '@/lib/k8s/helm/releaseProgress'
 import { SHEET_ACTIONS_SX, SHEET_BODY_SX, SHEET_SX } from '../sidePanel'
 import { HELM_ICON, releasePath } from './helmUi'
@@ -405,7 +406,7 @@ export function DeployStatus({
         {op.status === 'lost' && <Alert severity="warning">{t('chart.op.lost')}</Alert>}
 
         {progress === null && !failed
-          ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 1 }}><K8sSpinner size={18} /></Box>
+          ? <K8sLoading />
           : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
               {progress && (

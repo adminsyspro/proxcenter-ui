@@ -12,6 +12,7 @@ import { HelmReleaseDrawer } from './HelmReleaseDrawer'
 import { CatalogDialog } from './CatalogDialog'
 import { ChartSheet } from './ChartSheet'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 /** The cluster's Helm releases, read from their release secrets. */
 export function HelmView({
@@ -55,7 +56,7 @@ export function HelmView({
   const open = (rows ?? []).find(r => releaseKey(r) === openKey) ?? null
 
   if (rows === null) {
-    return <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><K8sSpinner size={24} /></Box>
+    return <K8sLoading />
   }
 
   return (

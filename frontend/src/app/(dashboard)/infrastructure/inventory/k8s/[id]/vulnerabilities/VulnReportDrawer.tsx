@@ -13,6 +13,7 @@ import { KindIcon } from '../KindIcon'
 import { Line } from '../SummaryLine'
 import { COUNT_KEYS, filterFindings, readErrorKey, reportPath, severityColor, type VulnDetail, type VulnRow } from './vulnUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import { sidePanelSlots } from '../sidePanel'
 
 const FINDINGS_PAGE = 25
@@ -87,7 +88,7 @@ function ReportDetail({ clusterId, row, onClose }: { clusterId: string; row: Vul
         )}
       </Box>
 
-      {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={22} /></Box>}
+      {loaded.state === 'loading' && <K8sLoading />}
       {loaded.state === 'error' && <Alert severity="error">{t(`error.${readErrorKey(loaded.code)}`)}</Alert>}
       {detail && detail.vulnerabilities.length === 0 && <Alert severity="success">{t('clean')}</Alert>}
 

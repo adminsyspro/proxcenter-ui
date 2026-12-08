@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Box, Button, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import { PERIODS, type Period, type WorkloadKind } from '@/lib/k8s/metrics/promql'
 import type { Marker, PodSeries, Resources, WorkloadSeries } from '@/lib/k8s/metrics/series'
 import { MetricsChart, type Mark, type Threshold } from './MetricsChart'
@@ -84,7 +85,7 @@ export function MetricsTab({ clusterId, kind, namespace, name, canManage = false
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mt: 1 }}>
       {toolbar}
-      {load.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><K8sSpinner /></Box>}
+      {load.state === 'loading' && <K8sLoading />}
       {load.state === 'failed' && <Alert severity="warning">{t('error.generic')}</Alert>}
       {load.state === 'ready' && <Body value={load.value} kind={kind} period={period} view={view} onOpenHelm={onOpenHelm} />}
       {canManage && sourceOpen && (

@@ -5,6 +5,7 @@ import {
 } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import type { MetricsSourceMode, MetricsSourceView } from '@/lib/k8s/metrics/sourceRepo'
 import { tokenReusable } from '@/lib/k8s/metrics/origin'
@@ -130,7 +131,7 @@ export function MetricsSourceDialog({ open, clusterId, onClose, onSaved }: {
         {t('source.title')}
       </DialogTitle>
       <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {!loaded && !outcome && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner /></Box>}
+        {!loaded && !outcome && <K8sLoading />}
         {loaded && (
           <>
             <RadioGroup value={mode} onChange={e => { setMode(e.target.value as MetricsSourceMode); setOutcome(null) }}>

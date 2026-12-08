@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl'
 import type { AccessGrant, AccessSubject } from '@/lib/k8s/access/model'
 import type { SubjectKind } from '@/lib/k8s/access/subjectKey'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import { usePaginationLabels } from '../usePaginationLabels'
 import { SUBJECT_ICON, subjectLabel } from '../drawer/SubjectList'
@@ -145,7 +146,7 @@ export function AccessView({ clusterId, initialSubject, refreshTick, onOpenRole 
         )}
       </Box>
 
-      {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><K8sSpinner size={24} /></Box>}
+      {loaded.state === 'loading' && <K8sLoading />}
       {loaded.state === 'error' && <Alert severity="error">{t('error')}</Alert>}
       {loaded.state === 'ready' && <IncompleteAlerts incomplete={loaded} />}
 

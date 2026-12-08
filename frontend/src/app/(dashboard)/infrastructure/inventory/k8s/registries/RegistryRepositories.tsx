@@ -14,6 +14,7 @@ import { formatBytes } from '@/utils/format'
 import { ICONS, IconLabel, WORKLOAD_ICON } from './FormRow'
 import { clusterCount, errorKey, filterRepos, usesOf } from './registryUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 const PAGE_SIZES = [25, 50, 100]
 /** Tags live inside an opened repository: a short page. */
@@ -72,7 +73,7 @@ function Tags({ registry, repo, useCount }: { registry: RegistryPublic; repo: Re
     return needle ? items.filter(tag => tag.name.toLowerCase().includes(needle)) : items
   }, [tags, useCount, q])
   if (error) return <Alert severity='error' sx={{ py: 0 }}>{t(`errors.${error}`)}</Alert>
-  if (!tags) return <K8sSpinner size={16} />
+  if (!tags) return <K8sLoading minHeight={60} size={20} />
   if (!tags.items.length) return <Typography variant='body2' color='text.secondary'>{t('repos.noTags')}</Typography>
   const hasDigest = tags.items.some(tag => !!tag.digest)
   const hasSize = tags.items.some(tag => tag.size !== undefined)
@@ -217,7 +218,7 @@ export default function RegistryRepositories({ registry }: { registry: RegistryP
   })
 
   if (reposError) return <Alert severity='error'>{t(`errors.${reposError}`)}</Alert>
-  if (!repos) return <Box data-testid='registry-loading' sx={{ py: 1, display: 'flex', justifyContent: 'center' }}><K8sSpinner size={18} /></Box>
+  if (!repos) return <K8sLoading minHeight={100} />
 
   return (
     <Stack spacing={1}>

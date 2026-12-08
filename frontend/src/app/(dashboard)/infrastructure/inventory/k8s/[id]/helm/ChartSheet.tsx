@@ -11,6 +11,7 @@ import type { CatalogDetail, ChartInfo } from '@/lib/k8s/helm/catalog'
 import type { ChartSource } from '@/lib/k8s/helm/sourceRepo'
 import { diffLines } from '@/lib/k8s/yamlDiff'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import { DiffGrid } from '../DiffGrid'
 import { HELM_ICON, releasePath } from './helmUi'
 import { TOOL_NAMES } from './catalogUi'
@@ -158,7 +159,7 @@ function ChangesBody({ previous, next, diff, from, to }: {
 }) {
   const t = useTranslations('kubernetes.helm')
   if (previous.state === 'loading' || next === null) {
-    return <Box sx={{ display: 'flex', justifyContent: 'center', py: 1 }}><K8sSpinner size={18} /></Box>
+    return <K8sLoading />
   }
   if (previous.state === 'error') {
     return <Typography variant="body2" color="text.secondary">{t('chart.changes.unavailable')}</Typography>
@@ -574,7 +575,7 @@ export function ChartSheet({
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         {header}
         {detail.state === 'loading'
-          ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={24} /></Box>
+          ? <K8sLoading />
           : <Alert severity="error">{t(writeErrorMessageKey(writeErrorKey(detail.code)), { path: '' })}</Alert>}
       </Box>
     )

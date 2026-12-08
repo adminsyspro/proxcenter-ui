@@ -15,6 +15,7 @@ import RegistryRepositories from './RegistryRepositories'
 import RegistryPullSecrets from './RegistryPullSecrets'
 import { KIND_ICON, canWritePullSecret, errorKey } from './registryUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 function checkColor(ok: boolean | null): string {
   if (ok === true) return '#4caf50'
@@ -91,7 +92,7 @@ export default function RegistriesPanel({ registries, clusters, canManage, addOp
 
   return (
     <Box>
-      {registries === null && <K8sSpinner size={20} />}
+      {registries === null && <K8sLoading />}
       {registries?.length === 0 && (
         <Stack alignItems='center' spacing={1.5} sx={{ py: 6, textAlign: 'center' }}>
           <i className='ri-archive-stack-line' style={{ fontSize: 48, opacity: 0.5 }} />

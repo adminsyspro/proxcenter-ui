@@ -14,6 +14,7 @@ import { ToolLogo } from './ToolLogo'
 import { ACTION_ICON, GitOpsActionDialog } from './GitOpsActionDialog'
 import { Line } from '../SummaryLine'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import { SIDE_PANEL_ACTIONS, sidePanelSlots } from '../sidePanel'
 
 const RESOURCE_PAGE = 25
@@ -101,7 +102,7 @@ function ObjectDetail({ clusterId, listed, canManage, onClose, onChanged }: {
         </Alert>
       )}
 
-      {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={22} /></Box>}
+      {loaded.state === 'loading' && <K8sLoading />}
       {loaded.state === 'error' && <Alert severity="error">{t(`error.${readErrorKey(loaded.code)}`)}</Alert>}
       {detail && <DetailTabs detail={detail} />}
 

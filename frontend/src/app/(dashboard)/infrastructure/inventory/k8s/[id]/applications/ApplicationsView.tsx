@@ -14,6 +14,7 @@ import { usePaginationLabels } from '../usePaginationLabels'
 import { ApplicationDrawer } from './ApplicationDrawer'
 import { APPLICATIONS_ICON, HEALTH_COLOR, HEALTH_ORDER, HealthDot, SOURCE_ORDER, SourceIcon, WorkloadIcon } from './applicationsUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 const PAGE_SIZE = 25
 /** The route's cap per list (APPLICATIONS_LIST_CAP, server side). */
@@ -156,7 +157,7 @@ export function ApplicationsView({ clusterId, namespace, refreshTick = 0, onOpen
       </Box>
       <HealthBar counts={counts.health} total={countable.length} />
 
-      {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><K8sSpinner size={24} /></Box>}
+      {loaded.state === 'loading' && <K8sLoading />}
       {loaded.state === 'error' && <Alert severity="error">{t('error')}</Alert>}
       {loaded.state === 'ready' && loaded.truncated.length > 0 && (
         <Alert severity="warning">{t('truncated', { kinds: loaded.truncated.map(kindLabel).join(', '), cap: LIST_CAP })}</Alert>

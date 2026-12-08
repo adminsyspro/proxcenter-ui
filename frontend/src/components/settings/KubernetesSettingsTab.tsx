@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl'
 import type { ProvisionSettings, ProvisionTuning } from '@/lib/k8s/provisionOrchestrator'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import { useToast } from '@/contexts/ToastContext'
 import { MONITORING_BOUNDS, validMonitoringSettings, type MonitoringSettings } from '@/lib/k8s/monitoringSettings'
 
@@ -238,7 +239,7 @@ function MonitoringCard(props: SectionProps) {
         <Stack spacing={1}>
           <Typography variant='subtitle1' fontWeight={600}>{t('title')}</Typography>
           {error && <Alert severity='error'>{t('error')}</Alert>}
-          {!form ? (!error && <K8sSpinner size={18} />) : (
+          {!form ? (!error && <K8sLoading minHeight={100} />) : (
             <>
               <Row label={t('enabled')} hint={t('enabledHint')}>
                 <Switch checked={form.enabled} onChange={e => set({ enabled: e.target.checked })} slotProps={{ input: { role: 'switch', 'aria-label': t('enabled') } }} />
@@ -392,7 +393,7 @@ function DeploymentCard(props: SectionProps) {
           <Typography variant='subtitle1' fontWeight={600}>{t('deployment')}</Typography>
           {errorCode && <Alert severity='error'>{t(`errors.${errorCode}`)}</Alert>}
           {!data || !form ? (
-            !errorCode && <K8sSpinner size={20} />
+            !errorCode && <K8sLoading minHeight={100} />
           ) : (
             <>
               <Row label={t('parallelism')} hint={t('parallelismHint', { default: data.defaults.parallelism })}>

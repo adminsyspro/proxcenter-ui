@@ -13,6 +13,7 @@ import { KindIcon } from '../KindIcon'
 import { COUNT_KEYS, PAGE_SIZES, VULN_ICON, filterRows, readErrorKey, rowKey, severityColor, type VulnRow } from './vulnUi'
 import { VulnReportDrawer } from './VulnReportDrawer'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 /** A count of one severity: a coloured chip when there are findings, a muted zero otherwise. */
 export function CountCell({ value, severity }: { value: number | undefined; severity: (typeof COUNT_KEYS)[number] }) {
@@ -71,7 +72,7 @@ export function VulnerabilitiesView({
   const open = (rows ?? []).find(r => rowKey(r) === openKey) ?? null
 
   if (rows === null) {
-    return <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><K8sSpinner size={24} /></Box>
+    return <K8sLoading />
   }
 
   return (

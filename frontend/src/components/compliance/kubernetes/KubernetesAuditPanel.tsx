@@ -12,6 +12,7 @@ import {
   type AuditCheck, type AuditView,
 } from './k8sAuditUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 function statusTextColor(status: AuditCheck['status']): string {
   const color = STATUS_COLOR[status]
@@ -82,7 +83,7 @@ export default function KubernetesAuditPanel({ clusterId, scanTick = 0, onBusyCh
 
       {error && <Alert severity="error">{t(`error.${error}`)}</Alert>}
       {view && view.truncated.length > 0 && <Alert severity="warning">{t('truncated', { lists: view.truncated.join(', ') })}</Alert>}
-      {loading && !view && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><K8sSpinner size={24} /></Box>}
+      {loading && !view && <K8sLoading />}
 
       {view && (
         <>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Alert, Box, Button, Tooltip, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import { useTooltipSlotProps } from '@/lib/ui/tooltipSlotProps'
 import type { NamespaceState } from '@/lib/k8s/namespaces/spec'
 import { VIEW_OF, contentParts } from './contents'
@@ -43,7 +44,7 @@ export function NamespacePanel({ clusterId, name, canManage, refreshKey, onOpenV
   useEffect(() => { void load() }, [load, refreshKey])
 
   if (!ns) {
-    if (!failed) return <Box sx={{ py: 1 }}><K8sSpinner size={16} /></Box>
+    if (!failed) return <K8sLoading minHeight={100} />
     return (
       <Alert
         severity='warning' sx={{ mt: 1 }} data-testid='namespace-panel-error'

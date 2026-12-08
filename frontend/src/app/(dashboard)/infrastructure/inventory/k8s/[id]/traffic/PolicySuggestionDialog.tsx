@@ -11,6 +11,7 @@ import { KindIcon } from '../KindIcon'
 import { Line } from '../SummaryLine'
 import { nodeIcon } from './trafficUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 const LABEL_WIDTH = 150
 /** Both lists on one grid: the control, the source, its ports (or why it is left out). */
@@ -130,7 +131,7 @@ export function PolicySuggestionDialog({ clusterId, namespace, workload, canMana
         {t('title', { workload })}
       </DialogTitle>
       <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        {loaded.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={22} /></Box>}
+        {loaded.state === 'loading' && <K8sLoading />}
         {loaded.state === 'error' && <Alert severity="error">{t(`error.${errorKey(loaded.code)}`)}</Alert>}
         {s && (
           <>

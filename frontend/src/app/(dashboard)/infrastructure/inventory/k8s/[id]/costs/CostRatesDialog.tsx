@@ -9,6 +9,7 @@ import { CURRENCIES, DEFAULT_CPU_SHARE, ratesFromServer, type Currency, type Hos
 import { Line } from '../SummaryLine'
 import { formatRate, parseDecimal, toInput } from './costsUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 type Mode = 'direct' | 'server'
 const LABEL_WIDTH = 230
@@ -130,7 +131,7 @@ export function CostRatesDialog({ clusterId, onClose, onSaved }: { clusterId: st
         {t('title')}
       </DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-        {!form && !error && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={22} /></Box>}
+        {!form && !error && <K8sLoading />}
         {form && (
           <>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{t('intro')}</Typography>

@@ -3,6 +3,7 @@ import { Alert, Box, Button, Chip, Drawer, IconButton, Tooltip, Typography } fro
 import { useTranslations } from 'next-intl'
 import type { AccessGrant, AccessRule, AccessSubject } from '@/lib/k8s/access/model'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import { sidePanelSlots } from '../sidePanel'
 import { SUBJECT_ICON, subjectLabel } from '../drawer/SubjectList'
 import type { Incomplete } from './useAccess'
@@ -92,7 +93,7 @@ export function SubjectPanel({ subject, grants, state, incomplete, onClose, onOp
             <IconButton size="small" aria-label={t('panel.close')} onClick={onClose}><i className="ri-close-line" /></IconButton>
           </Box>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t(`kind.${subject.kind}`)}</Typography>
-          {state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={24} /></Box>}
+          {state === 'loading' && <K8sLoading />}
           {state === 'error' && <Alert severity="error">{t('panel.error')}</Alert>}
           {state === 'ready' && incomplete && <IncompleteAlerts incomplete={incomplete} />}
           {state === 'ready' && grants.length === 0 && <Typography variant="body2" color="text.secondary">{t(partial ? 'panel.noRightsIncomplete' : 'panel.noRights')}</Typography>}

@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl'
 import { postNodeOp } from '@/lib/k8s/nodeOpsClient'
 import { podListPreview, type DrainResult } from '@/lib/k8s/nodeDrain'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 const WARN = '#ff9800'
 
@@ -69,7 +70,7 @@ export function NodeDrainDialog({
           </Alert>
         )}
 
-        {previewing && <K8sSpinner size={20} sx={{ mb: 1 }} />}
+        {previewing && <K8sLoading minHeight={100} />}
         {previewError && <Alert severity="warning" sx={{ mb: 1 }}>{previewError}</Alert>}
         {preview && (
           <Box sx={{ mb: 1 }}>

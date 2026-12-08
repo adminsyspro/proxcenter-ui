@@ -15,6 +15,7 @@ import { HistoryList } from './timeline/HistoryList'
 import { LANE_LABEL_WIDTH, TimelineLanes } from './timeline/TimelineLanes'
 import { useTimeFormat } from './timeline/useEntryText'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 const PAGE_SIZE = 25
 const AUTO_MS = 30_000
@@ -205,7 +206,7 @@ export function HistoryView({
       {data?.truncated && <Alert severity="info">{t('truncated')}</Alert>}
       {data?.partial && <Alert severity="warning">{t('partial')}</Alert>}
       {error && <Alert severity="error">{t('error')}</Alert>}
-      {data === null && !error && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={24} /></Box>}
+      {data === null && !error && <K8sLoading />}
 
       {data !== null && data.until > 0 && (
         <ActivityBar

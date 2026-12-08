@@ -7,6 +7,7 @@ import { useHistory, useRevisions } from './useRevision'
 import { ComparePane, HistoryPane, TextPane } from './HelmRevisionPanes'
 import { HelmActionDialog, type HelmAction } from './HelmActionDialog'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import { ReleaseProxmoxBlock } from './ReleaseProxmoxBlock'
 import { UpgradeDialog } from './UpgradeDialog'
 import { BRICK_NAMESPACE } from '@/lib/k8s/infra/bricks'
@@ -121,7 +122,7 @@ function ReleaseDetail({ clusterId, release, canManage, onClose, onChanged, onOp
       </Tabs>
 
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
-        {history.state === 'loading' && <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={22} /></Box>}
+        {history.state === 'loading' && <K8sLoading />}
         {history.state === 'error' && <Alert severity="error">{t(`error.${readErrorKey(history.code)}`)}</Alert>}
         {history.state === 'ready' && tab === 'history' && (
           <HistoryPane revisions={revisions} current={current} canManage={canManage} onRollback={r => setAction({ kind: 'rollback', revision: r.revision, from: current })} />

@@ -8,6 +8,7 @@ import type { WorkerLayout } from '@/lib/k8s/provisionOrchestrator'
 import { nextMinor, upgradeRefusal } from '@/lib/k8s/upgrade'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 /** Label column of the dialog: every line starts its value there. */
 const LABEL_WIDTH = 160
@@ -38,7 +39,7 @@ function TargetField({ t, current, options, target, onChange }: {
   target: string
   onChange: (v: string) => void
 }) {
-  if (!options) return <K8sSpinner size={18} sx={{ mt: 1 }} />
+  if (!options) return <K8sLoading minHeight={100} />
   if (options.candidates?.length === 0) return <Typography sx={{ pt: 1 }} color="text.secondary">{t('upToDate')}</Typography>
   if (options.candidates) {
     return (

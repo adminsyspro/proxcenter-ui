@@ -12,11 +12,12 @@ import { DiffGrid } from '../DiffGrid'
 import { aspectText, readErrorKey, statusColor, type CompareAspect, type RevisionDetail } from './helmUi'
 import type { Loaded } from './useRevision'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 const PRE_SX = { fontFamily: 'monospace', fontSize: '0.8rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', m: 0, p: 1.5, borderRadius: 1, border: '1px solid', borderColor: 'divider', overflow: 'auto', flex: 1, minHeight: 0 } as const
 
 function Spinner() {
-  return <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={22} /></Box>
+  return <K8sLoading />
 }
 
 /** A revision's loading state as a spinner or an error, null once it is ready. */

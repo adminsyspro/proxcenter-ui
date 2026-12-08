@@ -15,6 +15,7 @@ import {
 import { GitOpsDrawer } from './GitOpsDrawer'
 import { ToolLogo } from './ToolLogo'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 
 /** The cluster's Argo CD and Flux objects, read from their custom resources. */
 export function GitOpsView({
@@ -58,7 +59,7 @@ export function GitOpsView({
   const open = rows.find(r => rowKey(r) === openKey) ?? null
 
   if (body === null) {
-    return <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><K8sSpinner size={24} /></Box>
+    return <K8sLoading />
   }
   const installed = body.argocd || body.flux
 

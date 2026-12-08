@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Alert, Box, Chip, Dialog, DialogContent, DialogTitle, IconButton, List, ListItemButton, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import type { CatalogPackage } from '@/lib/k8s/helm/catalog'
 import type { ChartSource } from '@/lib/k8s/helm/sourceRepo'
 import { HELM_ICON, readErrorKey, releasePath } from './helmUi'
@@ -87,7 +88,7 @@ export function UpgradeDialog({ clusterId, release, open, onClose, onChanged, fl
   const source: ChartSource | null = origin.state === 'ready' ? (origin.value.source ?? picked) : null
 
   const body = () => {
-    if (origin.state === 'loading') return <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><K8sSpinner size={24} /></Box>
+    if (origin.state === 'loading') return <K8sLoading />
     if (origin.state === 'error') return <Alert severity="error">{t(`error.${readErrorKey(origin.code)}`)}</Alert>
     if (source) {
       return (
@@ -109,7 +110,7 @@ export function UpgradeDialog({ clusterId, release, open, onClose, onChanged, fl
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         <Typography color="text.secondary">{t('upgrade.unknown')}</Typography>
-        {(!candidates || candidates.state === 'loading') && <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><K8sSpinner size={24} /></Box>}
+        {(!candidates || candidates.state === 'loading') && <K8sLoading />}
         {candidates?.state === 'error' && <Alert severity="error">{t(`catalog.error.${catalogErrorKey(candidates.code)}`)}</Alert>}
         {candidates?.state === 'ready' && exact.length === 0 && (
           <Typography color="text.secondary">{t('upgrade.none')}</Typography>

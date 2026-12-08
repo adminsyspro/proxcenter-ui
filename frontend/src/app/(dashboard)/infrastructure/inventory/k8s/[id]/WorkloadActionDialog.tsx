@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
-  Radio, TextField, Typography,
+  Radio, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import type { ResourceListItem } from '@/lib/k8s/types'
@@ -10,6 +10,10 @@ import type { WorkloadAction } from '@/lib/k8s/workloadActions'
 import { MAX_REPLICAS } from '@/lib/k8s/workloadActions'
 import { relativeAge } from '@/lib/k8s/overviewCharts'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { SizeSlider } from '@/components/k8s/SizeSlider'
+
+/** Replica counts of the scale slider; past the last, the field takes up to MAX_REPLICAS. */
+const REPLICA_MARKS = [0, 1, 2, 3, 5, 10, 20, 50, 100]
 
 interface Revision { revision: number; createdAt: string; images: string[]; replicas: number; current: boolean }
 
@@ -33,7 +37,7 @@ export function WorkloadActionDialog({
 }) {
   const t = useTranslations('kubernetes.workload')
   const desired = desiredReplicas(item)
-  const [replicas, setReplicas] = useState<string>(desired === null ? '' : String(desired))
+  const [replicas, setReplicas] = useState<number>(desired ?? 1)
   const [revisions, setRevisions] = useState<Revision[] | null>(null)
   const [revision, setRevision] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
@@ -60,8 +64,8 @@ export function WorkloadActionDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [action, clusterId, item.namespace, item.name])
 
-  const replicaCount = Number(replicas)
-  const replicasValid = replicas !== '' && Number.isInteger(replicaCount) && replicaCount >= 0 && replicaCount <= MAX_REPLICAS
+  const replicaCount = replicas
+  const replicasValid = Number.isInteger(replicaCount) && replicaCount >= 0 && replicaCount <= MAX_REPLICAS
   let actionReady = true
   if (action === 'scale') actionReady = replicasValid && replicaCount !== desired
   else if (action === 'rollback') actionReady = revision !== null
@@ -95,7 +99,7 @@ export function WorkloadActionDialog({
   const noRevision = revisions !== null && revisions.filter(r => !r.current).length === 0 && !error
 
   return (
-    <Dialog open onClose={busy ? undefined : onClose} maxWidth={action === 'rollback' ? 'sm' : 'xs'} fullWidth>
+    <Dialog open onClose={busy ? undefined : onClose} maxWidth={action === 'rollback' || action === 'scale' ? 'sm' : 'xs'} fullWidth>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         {(action === 'restart' || action === 'delete') && (
@@ -103,19 +107,14 @@ export function WorkloadActionDialog({
         )}
 
         {action === 'scale' && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, pt: 1 }}>
-            <Typography sx={{ flex: 1 }}>{t('replicas')}</Typography>
-            <TextField
-              size="small"
-              type="number"
-              value={replicas}
-              onChange={e => setReplicas(e.target.value)}
-              error={replicas !== '' && !replicasValid}
-              slotProps={{ htmlInput: { min: 0, max: MAX_REPLICAS, step: 1, 'aria-label': t('replicas') } }}
-              sx={{ width: 120 }}
+          <Box sx={{ pt: 1 }} data-testid="scale-replicas">
+            {/* A slider and a number field: no letters, nothing below 0 or past MAX_REPLICAS. */}
+            <SizeSlider
+              labelWidth={110} label={t('replicas')} value={replicas} min={0} marks={REPLICA_MARKS}
+              onChange={v => setReplicas(Math.min(MAX_REPLICAS, v))} formatValue={v => String(v)}
             />
             {desired !== null && (
-              <Typography variant="caption" color="text.secondary" sx={{ width: 110 }}>
+              <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5, pl: '130px' }}>
                 {t('currentReplicas', { count: desired })}
               </Typography>
             )}

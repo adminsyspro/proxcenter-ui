@@ -60,7 +60,7 @@ export function SizeSlider({
     return Math.max(min, Math.round(raw))
   }
 
-  const slotProps: Record<string, unknown> = { htmlInput: { min } }
+  const slotProps: Record<string, unknown> = { htmlInput: { min, 'aria-label': label } }
   if (unit) {
     slotProps.input = {
       endAdornment: (

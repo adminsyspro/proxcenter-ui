@@ -17660,7 +17660,9 @@
         "types": "Tipos",
         "defaultCpu": "CPU por defecto",
         "defaultMemory": "Memoria por defecto",
-        "quota": "Cuota"
+        "quotaCpu": "Cuota de CPU",
+        "quotaMemory": "Cuota de memoria",
+        "quotaPods": "Cuota de pods"
       },
       "tab": {
         "summary": "Resumen",
@@ -17776,6 +17778,18 @@
         "yes": "Sí",
         "no": "No",
         "none": "Ninguna"
+      },
+      "quotaBar": {
+        "pods": "Pods",
+        "cpu": "CPU",
+        "cpuRequests": "CPU (solicitudes)",
+        "cpuLimits": "CPU (límites)",
+        "memory": "Memoria",
+        "memoryRequests": "Memoria (solicitudes)",
+        "memoryLimits": "Memoria (límites)",
+        "storageRequests": "Almacenamiento (solicitudes)",
+        "volumeClaims": "Solicitudes de volumen",
+        "services": "Servicios"
       }
     },
     "topology": {
@@ -19637,6 +19651,104 @@
       "driftLabels": "La VM de un nodo se movió a otro nodo Proxmox: su zona debe actualizarse.",
       "syncUnresolved": "Algunos nodos no se pudieron asociar a su VM por ahora ({nodes}): se conservan sus derechos.",
       "syncCommands": "Ejecute estos comandos en un nodo Proxmox para dar sus derechos al controlador:"
+    },
+    "namespaces": {
+      "create": "Nuevo namespace",
+      "created": "Namespace {name} creado.",
+      "deleted": "El namespace {name} se está eliminando con todo su contenido.",
+      "quotaFailed": "El namespace se creó, pero su cuota no pudo escribirse ({error}).",
+      "edit": "Editar",
+      "protected": "Un namespace del propio Kubernetes: no se puede eliminar.",
+      "form": {
+        "createTitle": "Nuevo namespace",
+        "editTitle": "Editar el namespace {name}",
+        "name": "Nombre",
+        "nameHelp": "Minúsculas, cifras y guiones, 63 caracteres como máximo. No podrá renombrarse después.",
+        "labels": "Etiquetas",
+        "annotations": "Anotaciones",
+        "key": "Clave",
+        "value": "Valor",
+        "addRow": "Añadir",
+        "removeRow": "Quitar",
+        "rowError": {
+          "key": "Clave no válida (letras, cifras, - _ . y un prefijo/ opcional)",
+          "reserved": "Escrita por Kubernetes o sus herramientas: no editable",
+          "duplicate": "Ya usada",
+          "value": "Valor de etiqueta no válido (63 caracteres: letras, cifras, - _ .)"
+        },
+        "reservedKept": "{count, plural, one {# etiqueta o anotación} other {# etiquetas y anotaciones}} de Kubernetes y sus herramientas se mantienen como están.",
+        "podSecurity": "Seguridad de los pods",
+        "podSecurityNone": "Sin definir (valor por defecto del clúster)",
+        "level": {
+          "privileged": "Privileged: sin restricción",
+          "baseline": "Baseline: bloquea las escaladas de privilegios conocidas",
+          "restricted": "Restricted: buenas prácticas de endurecimiento"
+        },
+        "quota": "Cuota",
+        "quotaOn": "Limitar lo que el namespace puede consumir",
+        "cpu": "CPU",
+        "memory": "Memoria",
+        "pods": "Pods",
+        "quotaHelp": "Solicitudes de los contenedores, sumadas en el namespace. Los que no declaran ninguna reciben {cpu} de CPU y {memory} por defecto, para arrancar igualmente.",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "create": "Crear",
+        "error": {
+          "invalid_name": "Nombre de namespace no válido.",
+          "invalid_labels": "Una etiqueta no es válida.",
+          "invalid_annotations": "Una anotación no es válida.",
+          "invalid_pod_security": "Nivel de seguridad de pods desconocido.",
+          "invalid_quota": "Un valor de la cuota no es válido.",
+          "conflict": "Ya existe un namespace con ese nombre.",
+          "forbidden": "La credencial del clúster no tiene permiso para hacerlo.",
+          "not_found": "El namespace ya no existe.",
+          "unreachable": "El clúster no responde.",
+          "generic": "La operación ha fallado."
+        },
+        "podsValue": "{count, plural, one {# pod} other {# pods}}"
+      },
+      "content": {
+        "title": "Contenido",
+        "unknown": "No se pudo leer el contenido.",
+        "empty": "Vacío",
+        "truncated": "Los recuentos se detienen en 500.",
+        "podsRunning": "{count, plural, one {# pod} other {# pods}} ({running} en ejecución)",
+        "pods": "{count, plural, one {# pod} other {# pods}}",
+        "deployments": "{count, plural, one {# deployment} other {# deployments}}",
+        "statefulsets": "{count, plural, one {# statefulset} other {# statefulsets}}",
+        "daemonsets": "{count, plural, one {# daemonset} other {# daemonsets}}",
+        "services": "{count, plural, one {# servicio} other {# servicios}}",
+        "volumes": "{count, plural, one {# volumen} other {# volúmenes}}"
+      },
+      "security": {
+        "title": "Seguridad de los pods",
+        "none": "Sin definir (valor por defecto del clúster)"
+      },
+      "managed": {
+        "title": "Gestionado por",
+        "brick": "El componente {brick} instalado por ProxCenter.",
+        "helm": "Releases de Helm: {releases}.",
+        "argocd": "Argo CD: un cambio hecho aquí puede deshacerse en su próxima sincronización.",
+        "flux": "Flux: un cambio hecho aquí puede deshacerse en su próxima reconciliación."
+      },
+      "delete": {
+        "action": "Eliminar",
+        "title": "Eliminar el namespace {name}",
+        "contents": "Se elimina todo lo que contiene: {list}.",
+        "empty": "El namespace está vacío.",
+        "unknown": "No se pudo leer su contenido: se elimina todo lo que contiene.",
+        "typeName": "Escriba {name} para confirmar",
+        "confirm": "Eliminar",
+        "error": {
+          "protected": "Un namespace del propio Kubernetes no se puede eliminar.",
+          "forbidden": "La credencial del clúster no tiene permiso para hacerlo.",
+          "not_found": "El namespace ya no existe.",
+          "unreachable": "El clúster no responde.",
+          "generic": "La operación ha fallado."
+        }
+      },
+      "readError": "No se pudo leer el namespace.",
+      "retry": "Reintentar"
     }
   }
 }

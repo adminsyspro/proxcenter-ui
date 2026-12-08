@@ -352,7 +352,7 @@ describe('getResourceDetail - real client integration', () => {
     )
     expect(result.ok).toBe(true)
     const quota = result.value!.sections?.find(s => s.title === 'quota')
-    expect(quota?.bars).toEqual([{ label: 'q: pods', used: '5', hard: '20', ratio: 0.25 }])
+    expect(quota?.bars).toEqual([{ resource: 'pods', quota: 'q', label: 'q: pods', used: '5', hard: '20', ratio: 0.25 }])
     expect(result.value!.sections?.find(s => s.title === 'limits')).toBeUndefined()
     expect(seen.some(u => u.startsWith('/api/v1/namespaces/team/limitranges'))).toBe(true)
   })

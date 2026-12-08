@@ -49,6 +49,7 @@ import { UpgradeDialog } from './UpgradeCluster'
 import { ExplorerNav } from './ExplorerNav'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 import ClusterPullSecretButton from '../registries/ClusterPullSecretButton'
+import { NamespaceDialog } from './namespaces/NamespaceDialog'
 
 /** How often the Nodes/Pods tables reload usage (metrics-server samples every 15-60 s). */
 const METRICS_POLL_MS = 30_000
@@ -96,6 +97,7 @@ export function ClusterExplorer({
   const tCosts = useTranslations('kubernetes.costs')
   const tTraffic = useTranslations('kubernetes.traffic')
   const tWorkers = useTranslations('kubernetes.workers')
+  const tNamespaces = useTranslations('kubernetes.namespaces')
   const tUpgrade = useTranslations('kubernetes.upgrade')
   const { hasPermission } = useRBAC()
   // Cosmetic gate for the node day-2 actions; the API routes re-check k8s.manage.
@@ -126,6 +128,8 @@ export function ClusterExplorer({
   // Open workload action dialog (table row), and the outcome line shown above the table.
   const [workloadDialog, setWorkloadDialog] = useState<{ action: WorkloadAction; item: ResourceListItem } | null>(null)
   const [workloadNotice, setWorkloadNotice] = useState<string | null>(null)
+  const [createNamespaceOpen, setCreateNamespaceOpen] = useState(false)
+  const [namespaceNotice, setNamespaceNotice] = useState<{ severity: 'success' | 'warning'; text: string } | null>(null)
   useEffect(() => { setWorkloadNotice(null) }, [view])
   const [yamlOpen, setYamlOpen] = useState(false)
   // False once the explorer unmounts, so a background drain loop stops touching state.
@@ -525,6 +529,12 @@ export function ClusterExplorer({
           </Select>
         )}
 
+        {view === 'namespace' && canManage && (
+          <Button size="small" variant="outlined" startIcon={<i className="ri-add-line" />} onClick={() => setCreateNamespaceOpen(true)}>
+            {tNamespaces('create')}
+          </Button>
+        )}
+
         {view === 'serviceaccount' && canManage && (
           <ClusterPullSecretButton cluster={{ id: clusterId, name: displayName ?? '' }} namespace={namespace} />
         )}
@@ -695,6 +705,9 @@ export function ClusterExplorer({
               {workloadNotice && (
                 <Alert severity="success" sx={{ mb: 1 }} onClose={() => setWorkloadNotice(null)}>{workloadNotice}</Alert>
               )}
+              {namespaceNotice && view === 'namespace' && (
+                <Alert severity={namespaceNotice.severity} sx={{ mb: 1 }} onClose={() => setNamespaceNotice(null)}>{namespaceNotice.text}</Alert>
+              )}
 
               {view === 'node' && (
                 <WorkerChangeBanner state={workerState} onDismissError={() => setWorkerErrorHidden(workerChange.state?.error ?? null)} />
@@ -787,7 +800,29 @@ export function ClusterExplorer({
                 onOpenRelated={(k, it) => { setView(k); setSelected(it) }}
                 onOpenAccess={key => { setSelected(null); setAccessSubject(key); setView('access') }}
                 onOpenHelm={() => { setSelected(null); setView('helm') }}
+                onOpenView={(v, ns) => { setNamespace(ns); setSelected(null); setView(v) }}
+                onNamespaceChanged={refresh}
+                onNamespaceDeleted={() => {
+                  if (selected) setNamespaceNotice({ severity: 'success', text: tNamespaces('deleted', { name: selected.name }) })
+                  setSelected(null)
+                  refresh()
+                }}
               />
+
+              {createNamespaceOpen && (
+                <NamespaceDialog
+                  clusterId={clusterId}
+                  onClose={() => setCreateNamespaceOpen(false)}
+                  onSaved={(name, quotaError) => {
+                    setCreateNamespaceOpen(false)
+                    setNamespaceNotice(quotaError
+                      ? { severity: 'warning', text: tNamespaces('quotaFailed', { error: quotaError }) }
+                      : { severity: 'success', text: tNamespaces('created', { name }) })
+                    refresh()
+                    setSelected({ kind: 'namespace', name, namespace: undefined, uid: '', createdAt: '', summary: {} })
+                  }}
+                />
+              )}
 
               {podAccess?.mode === 'terminal' && (
                 <PodTerminalDialog clusterId={clusterId} pod={podAccess.item} onClose={() => setPodAccess(null)} />

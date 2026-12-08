@@ -22,6 +22,8 @@ import { podIsRunning, type PodAccessMode } from './podAccess/podAccessUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 import { SIDE_PANEL_ACTIONS, sidePanelSlots } from './sidePanel'
 import { QuotaBars } from './drawer/QuotaBars'
+import { DrawerSection } from './drawer/DrawerSection'
+import { NamespacePanel } from './namespaces/NamespacePanel'
 import { SubjectList } from './drawer/SubjectList'
 import { MetricsTab } from './metrics/MetricsTab'
 import type { WorkloadKind } from '@/lib/k8s/metrics/promql'
@@ -42,34 +44,6 @@ function httpErrorCode(status: number): 'forbidden' | 'not_found' | 'unreachable
 
 
 /** Collapsible section with a chevron + optional icon + count, radar-style. */
-function DrawerSection({
-  title, icon, count, defaultOpen = true, children,
-}: { title: string; icon?: string; count?: number; defaultOpen?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen)
-  return (
-    <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 1, mt: 1 }}>
-      <Box
-        role="button"
-        tabIndex={0}
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen((o) => !o) } }}
-        sx={{ display: 'flex', alignItems: 'center', gap: 0.75, cursor: 'pointer', userSelect: 'none', borderRadius: 0.5, '&:focus-visible': { outline: '1px solid', outlineColor: 'primary.main' } }}
-      >
-        <i className={open ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'} style={{ fontSize: 16, opacity: 0.5 }} />
-        {icon && <i className={icon} style={{ fontSize: 14, opacity: 0.6 }} />}
-        <Typography variant="caption" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, opacity: 0.8 }}>
-          {title}
-        </Typography>
-        {typeof count === 'number' && (
-          <Typography variant="caption" sx={{ opacity: 0.5 }}>({count})</Typography>
-        )}
-      </Box>
-      <Collapse in={open}><Box sx={{ pt: 0.75, pl: 2.75 }}>{children}</Box></Collapse>
-    </Box>
-  )
-}
-
 /** Values worth copying (a node to SSH to, an IP to reach). */
 const COPYABLE = new Set(['Node', 'Pod IP', 'Host IP', 'Cluster IP', 'External IPs', 'Internal IP'])
 
@@ -322,6 +296,9 @@ export function ResourceDrawer({
   onOpenRelated,
   onOpenAccess,
   onOpenHelm,
+  onOpenView,
+  onNamespaceChanged,
+  onNamespaceDeleted,
 }: {
   clusterId: string
   kind: KindDef
@@ -347,6 +324,11 @@ export function ResourceDrawer({
   onOpenAccess?: (subjectKey: string) => void
   /** Open the cluster's Helm view (the Metrics tab offers it when no Prometheus was found). */
   onOpenHelm?: () => void
+  /** Open a view of the explorer filtered on a namespace (a namespace's content counts). */
+  onOpenView?: (view: string, namespace: string) => void
+  /** A namespace was changed or deleted from its drawer. */
+  onNamespaceChanged?: () => void
+  onNamespaceDeleted?: () => void
 }) {
   const t = useTranslations('kubernetes.explorer')
   const tOps = useTranslations('kubernetes.node.ops')
@@ -591,6 +573,13 @@ export function ResourceDrawer({
           >
           {tab === 0 && d && (
             <Box>
+              {kind.apiKind === 'namespace' && (
+                <NamespacePanel
+                  clusterId={clusterId} name={item.name} canManage={!!canManage} refreshKey={opTick} onOpenView={onOpenView}
+                  onChanged={() => { setOpTick((n) => n + 1); onNamespaceChanged?.() }}
+                  onDeleted={() => onNamespaceDeleted?.()}
+                />
+              )}
               {/* Issues detected */}
               {issues.length > 0 && (
                 <Alert severity="error" icon={<i className="ri-error-warning-line" />} sx={{ mb: 1 }}>

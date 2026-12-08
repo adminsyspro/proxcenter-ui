@@ -143,7 +143,7 @@ describe('kubernetes audit i18n parity', () => {
 
 describe('kubernetes access and quotas i18n (lot 7)', () => {
   const kinds = ['serviceaccount', 'role', 'clusterrole', 'rolebinding', 'clusterrolebinding', 'resourcequota', 'limitrange']
-  const cols = ['rules', 'wildcard', 'aggregated', 'role', 'subjects', 'automount', 'top', 'topRatio', 'types', 'defaultCpu', 'defaultMemory', 'quota']
+  const cols = ['rules', 'wildcard', 'aggregated', 'role', 'subjects', 'automount', 'top', 'topRatio', 'types', 'defaultCpu', 'defaultMemory', 'quotaCpu', 'quotaMemory', 'quotaPods']
   const keys = [
     ...kinds.map(k => `kubernetes.explorer.kind.${k}`),
     ...cols.map(c => `kubernetes.explorer.col.${c}`),

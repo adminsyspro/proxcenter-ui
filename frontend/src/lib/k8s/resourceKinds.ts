@@ -76,7 +76,9 @@ export const RESOURCE_KINDS: KindDef[] = [
     columns: [
       NAME,
       { key: 'phase', header: 'phase', type: 'badge' },
-      { key: 'quota', header: 'quota', type: 'progress', thresholds: QUOTA_THRESHOLDS },
+      { key: 'quotaCpu', header: 'quotaCpu', type: 'progress', thresholds: QUOTA_THRESHOLDS },
+      { key: 'quotaMemory', header: 'quotaMemory', type: 'progress', thresholds: QUOTA_THRESHOLDS },
+      { key: 'quotaPods', header: 'quotaPods', type: 'progress', thresholds: QUOTA_THRESHOLDS },
       AGE,
     ],
   },

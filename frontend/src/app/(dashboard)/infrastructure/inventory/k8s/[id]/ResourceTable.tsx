@@ -12,11 +12,13 @@ import {
   TableSortLabel,
   TextField,
   Tooltip,
+  Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import { usePaginationLabels } from './usePaginationLabels'
 import type { ColumnDef, KindDef } from '@/lib/k8s/resourceKinds'
 import { KindIcon } from './KindIcon'
+import { quotaUseText } from '@/lib/k8s/quotaDetail'
 import type { ResourceListItem } from '@/lib/k8s/types'
 import { cellValue, formatGiB, sortItems } from '@/lib/k8s/tableColumns'
 import { relativeAge } from '@/lib/k8s/overviewCharts'
@@ -59,6 +61,16 @@ function ProgressCell({ value, thresholds }: Readonly<{ value: string; threshold
         {known && <Box sx={{ width: `${Math.max(0, Math.min(100, n))}%`, height: '100%', bgcolor: progressColor(n, thresholds) }} />}
       </Box>
       <Box sx={{ fontSize: '0.72rem', opacity: known ? 0.8 : 0.4, width: 32, textAlign: 'right', flexShrink: 0 }}>{known ? `${n}%` : 'n/a'}</Box>
+    </Box>
+  )
+}
+
+/** One quota column of a namespace (CPU, memory, pods): its bar, then "used / hard". */
+function QuotaUseCell({ value, text, thresholds }: Readonly<{ value: string; text: string; thresholds?: ColumnDef['thresholds'] }>) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }} data-testid="quota-cell">
+      <Box sx={{ flex: 1, minWidth: 90 }}><ProgressCell value={value} thresholds={thresholds} /></Box>
+      <Typography variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 0 }}>{text}</Typography>
     </Box>
   )
 }
@@ -329,6 +341,9 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
     // other values are the API's own words.
     if ((col.type === 'badge' || col.type === 'progress') && t.has(`value.${cellValue(item, col)}`)) {
       return <Box component="span" sx={{ opacity: col.type === 'progress' ? 0.6 : 1 }}>{t(`value.${cellValue(item, col)}`)}</Box>
+    }
+    if (kind.apiKind === 'namespace' && item.summary?.[`${col.key}Text`]) {
+      return <QuotaUseCell value={cellValue(item, col)} text={quotaUseText(col.key, item.summary[`${col.key}Text`])} thresholds={col.thresholds} />
     }
     if (col.type === 'progress') return <ProgressCell value={cellValue(item, col)} thresholds={col.thresholds} />
     if (col.type === 'bytes') return formatGiB(cellValue(item, col))

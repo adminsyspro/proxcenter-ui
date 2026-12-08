@@ -32,7 +32,10 @@ export function detailServiceAccount(obj: any): DetailSection[] {
 export function quotaBars(q: any, prefix = ''): NonNullable<DetailSection['bars']> {
   const hard: Record<string, string> = q?.status?.hard ?? {}
   const used: Record<string, string> = q?.status?.used ?? {}
+  const quota = String(q?.metadata?.name ?? '')
   const bars = Object.keys(hard).map(name => ({
+    resource: name,
+    ...(quota ? { quota } : {}),
     label: prefix ? `${prefix}: ${name}` : name,
     used: used[name] ?? '0',
     hard: hard[name],

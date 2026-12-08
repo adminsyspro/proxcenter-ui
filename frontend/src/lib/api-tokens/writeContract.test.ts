@@ -83,6 +83,7 @@ const EXPECTED_WRITE_IDS: Record<string, string[]> = {
   kubernetes: [
     'k8s-cluster-action', 'k8s-node-cordon', 'k8s-node-drain', 'k8s-cluster-delete',
     'k8s-cluster-workers', 'k8s-cluster-upgrade', 'k8s-provision-create', 'k8s-provision-register',
+    'k8s-cluster-namespace-create', 'k8s-cluster-namespace-update', 'k8s-cluster-namespace-delete',
     'k8s-cluster-pull-secret', 'k8s-cluster-pull-secret-delete', 'k8s-registry-create', 'k8s-registry-update', 'k8s-registry-delete', 'k8s-registry-check',
     'k8s-helm-rollback', 'k8s-helm-uninstall', 'k8s-helm-chart-inspect', 'k8s-helm-release-install', 'k8s-helm-release-upgrade', 'k8s-gitops-action', 'k8s-cost-rates-save', 'k8s-cost-rates-reset', 'k8s-traffic-policy-apply', 'k8s-traffic-policy-remove',
   ],

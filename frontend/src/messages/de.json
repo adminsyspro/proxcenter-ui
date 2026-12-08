@@ -17244,7 +17244,9 @@
         "types": "Typen",
         "defaultCpu": "Standard-CPU",
         "defaultMemory": "Standardspeicher",
-        "quota": "Kontingent"
+        "quotaCpu": "CPU-Kontingent",
+        "quotaMemory": "Speicher-Kontingent",
+        "quotaPods": "Pod-Kontingent"
       },
       "tab": {
         "summary": "Zusammenfassung",
@@ -17360,6 +17362,18 @@
         "yes": "Ja",
         "no": "Nein",
         "none": "Keins"
+      },
+      "quotaBar": {
+        "pods": "Pods",
+        "cpu": "CPU",
+        "cpuRequests": "CPU (Anforderungen)",
+        "cpuLimits": "CPU (Limits)",
+        "memory": "Arbeitsspeicher",
+        "memoryRequests": "Arbeitsspeicher (Anforderungen)",
+        "memoryLimits": "Arbeitsspeicher (Limits)",
+        "storageRequests": "Speicher (Anforderungen)",
+        "volumeClaims": "Volume-Anforderungen",
+        "services": "Services"
       }
     },
     "topology": {
@@ -19221,6 +19235,104 @@
       "driftLabels": "Eine Knoten-VM ist auf einen anderen Proxmox-Knoten umgezogen: ihre Zone muss aktualisiert werden.",
       "syncUnresolved": "Einige Knoten konnten gerade keiner VM zugeordnet werden ({nodes}): ihre Rechte bleiben erhalten.",
       "syncCommands": "Führen Sie diese Befehle auf einem Proxmox-Knoten aus, um dem Treiber seine Rechte zu geben:"
+    },
+    "namespaces": {
+      "create": "Neuer Namespace",
+      "created": "Namespace {name} erstellt.",
+      "deleted": "Namespace {name} wird mit seinem gesamten Inhalt gelöscht.",
+      "quotaFailed": "Der Namespace wurde erstellt, sein Kontingent konnte aber nicht geschrieben werden ({error}).",
+      "edit": "Bearbeiten",
+      "protected": "Ein Namespace von Kubernetes selbst: Er kann nicht gelöscht werden.",
+      "form": {
+        "createTitle": "Neuer Namespace",
+        "editTitle": "Namespace {name} bearbeiten",
+        "name": "Name",
+        "nameHelp": "Kleinbuchstaben, Ziffern und Bindestriche, höchstens 63 Zeichen. Er kann später nicht umbenannt werden.",
+        "labels": "Labels",
+        "annotations": "Annotationen",
+        "key": "Schlüssel",
+        "value": "Wert",
+        "addRow": "Hinzufügen",
+        "removeRow": "Entfernen",
+        "rowError": {
+          "key": "Ungültiger Schlüssel (Buchstaben, Ziffern, - _ . und optional ein Präfix/)",
+          "reserved": "Von Kubernetes oder seinen Werkzeugen geschrieben: nicht bearbeitbar",
+          "duplicate": "Bereits verwendet",
+          "value": "Ungültiger Label-Wert (63 Zeichen: Buchstaben, Ziffern, - _ .)"
+        },
+        "reservedKept": "{count, plural, one {# Label oder Annotation} other {# Labels und Annotationen}} von Kubernetes und seinen Werkzeugen bleiben unverändert.",
+        "podSecurity": "Pod-Sicherheit",
+        "podSecurityNone": "Nicht gesetzt (Standard des Clusters)",
+        "level": {
+          "privileged": "Privileged: keine Einschränkung",
+          "baseline": "Baseline: blockiert bekannte Rechteausweitungen",
+          "restricted": "Restricted: bewährte Härtungsregeln"
+        },
+        "quota": "Kontingent",
+        "quotaOn": "Begrenzen, was der Namespace verbrauchen kann",
+        "cpu": "CPU",
+        "memory": "Arbeitsspeicher",
+        "pods": "Pods",
+        "quotaHelp": "Anforderungen der Container, über den Namespace summiert. Container ohne Anforderungen erhalten standardmäßig {cpu} CPU und {memory}, damit sie trotzdem starten.",
+        "cancel": "Abbrechen",
+        "save": "Speichern",
+        "create": "Erstellen",
+        "error": {
+          "invalid_name": "Ungültiger Namespace-Name.",
+          "invalid_labels": "Ein Label ist ungültig.",
+          "invalid_annotations": "Eine Annotation ist ungültig.",
+          "invalid_pod_security": "Unbekannte Pod-Sicherheitsstufe.",
+          "invalid_quota": "Ein Kontingentwert ist ungültig.",
+          "conflict": "Ein Namespace mit diesem Namen existiert bereits.",
+          "forbidden": "Die Anmeldedaten des Clusters erlauben das nicht.",
+          "not_found": "Der Namespace existiert nicht mehr.",
+          "unreachable": "Der Cluster antwortet nicht.",
+          "generic": "Der Vorgang ist fehlgeschlagen."
+        },
+        "podsValue": "{count, plural, one {# Pod} other {# Pods}}"
+      },
+      "content": {
+        "title": "Inhalt",
+        "unknown": "Der Inhalt konnte nicht gelesen werden.",
+        "empty": "Leer",
+        "truncated": "Die Zählung endet bei 500.",
+        "podsRunning": "{count, plural, one {# Pod} other {# Pods}} ({running} laufen)",
+        "pods": "{count, plural, one {# Pod} other {# Pods}}",
+        "deployments": "{count, plural, one {# Deployment} other {# Deployments}}",
+        "statefulsets": "{count, plural, one {# StatefulSet} other {# StatefulSets}}",
+        "daemonsets": "{count, plural, one {# DaemonSet} other {# DaemonSets}}",
+        "services": "{count, plural, one {# Service} other {# Services}}",
+        "volumes": "{count, plural, one {# Volume} other {# Volumes}}"
+      },
+      "security": {
+        "title": "Pod-Sicherheit",
+        "none": "Nicht gesetzt (Standard des Clusters)"
+      },
+      "managed": {
+        "title": "Verwaltet von",
+        "brick": "Der von ProxCenter installierte Baustein {brick}.",
+        "helm": "Helm-Releases: {releases}.",
+        "argocd": "Argo CD: Eine hier vorgenommene Änderung kann bei der nächsten Synchronisierung rückgängig gemacht werden.",
+        "flux": "Flux: Eine hier vorgenommene Änderung kann beim nächsten Abgleich rückgängig gemacht werden."
+      },
+      "delete": {
+        "action": "Löschen",
+        "title": "Namespace {name} löschen",
+        "contents": "Sein gesamter Inhalt wird gelöscht: {list}.",
+        "empty": "Der Namespace ist leer.",
+        "unknown": "Sein Inhalt konnte nicht gelesen werden: Alles darin wird gelöscht.",
+        "typeName": "{name} eingeben, um zu bestätigen",
+        "confirm": "Löschen",
+        "error": {
+          "protected": "Ein Namespace von Kubernetes selbst kann nicht gelöscht werden.",
+          "forbidden": "Die Anmeldedaten des Clusters erlauben das nicht.",
+          "not_found": "Der Namespace existiert nicht mehr.",
+          "unreachable": "Der Cluster antwortet nicht.",
+          "generic": "Der Vorgang ist fehlgeschlagen."
+        }
+      },
+      "readError": "Der Namespace konnte nicht gelesen werden.",
+      "retry": "Erneut versuchen"
     }
   }
 }

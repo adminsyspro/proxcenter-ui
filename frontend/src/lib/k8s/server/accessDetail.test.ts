@@ -37,9 +37,9 @@ describe('drawer of the access and policy kinds', () => {
   it('draws a quota as bars, most used first, without dividing by zero', () => {
     const d = buildDetailBase('resourcequota', { metadata: meta(), status: { hard: { pods: '20', 'requests.cpu': '4', 'count/jobs': '0' }, used: { pods: '20', 'requests.cpu': '1' } } })
     expect(d.sections?.find(s => s.title === 'quota')?.bars).toEqual([
-      { label: 'pods', used: '20', hard: '20', ratio: 1 },
-      { label: 'requests.cpu', used: '1', hard: '4', ratio: 0.25 },
-      { label: 'count/jobs', used: '0', hard: '0', ratio: null },
+      { resource: 'pods', quota: 'x', label: 'pods', used: '20', hard: '20', ratio: 1 },
+      { resource: 'requests.cpu', quota: 'x', label: 'requests.cpu', used: '1', hard: '4', ratio: 0.25 },
+      { resource: 'count/jobs', quota: 'x', label: 'count/jobs', used: '0', hard: '0', ratio: null },
     ])
   })
 

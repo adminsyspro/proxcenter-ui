@@ -17673,7 +17673,9 @@
         "types": "Types",
         "defaultCpu": "Default CPU",
         "defaultMemory": "Default memory",
-        "quota": "Quota"
+        "quotaCpu": "CPU quota",
+        "quotaMemory": "Memory quota",
+        "quotaPods": "Pods quota"
       },
       "tab": {
         "summary": "Summary",
@@ -17789,6 +17791,18 @@
         "yes": "Yes",
         "no": "No",
         "none": "None"
+      },
+      "quotaBar": {
+        "pods": "Pods",
+        "cpu": "CPU",
+        "cpuRequests": "CPU (requests)",
+        "cpuLimits": "CPU (limits)",
+        "memory": "Memory",
+        "memoryRequests": "Memory (requests)",
+        "memoryLimits": "Memory (limits)",
+        "storageRequests": "Storage (requests)",
+        "volumeClaims": "Volume claims",
+        "services": "Services"
       }
     },
     "topology": {
@@ -19650,6 +19664,104 @@
       "driftLabels": "A node VM moved to another Proxmox node: its zone needs an update.",
       "syncUnresolved": "Some nodes could not be matched to their VM now ({nodes}): their rights are kept.",
       "syncCommands": "Run these commands on a Proxmox node to give the driver its rights:"
+    },
+    "namespaces": {
+      "create": "New namespace",
+      "created": "Namespace {name} created.",
+      "deleted": "Namespace {name} is being deleted with everything in it.",
+      "quotaFailed": "The namespace was created, but its quota could not be written ({error}).",
+      "edit": "Edit",
+      "protected": "A namespace of Kubernetes itself: it cannot be deleted.",
+      "form": {
+        "createTitle": "New namespace",
+        "editTitle": "Edit namespace {name}",
+        "name": "Name",
+        "nameHelp": "Lowercase letters, digits and dashes, 63 characters at most. It cannot be renamed later.",
+        "labels": "Labels",
+        "annotations": "Annotations",
+        "key": "Key",
+        "value": "Value",
+        "addRow": "Add",
+        "removeRow": "Remove",
+        "rowError": {
+          "key": "Not a valid key (letters, digits, - _ . and an optional prefix/)",
+          "reserved": "Written by Kubernetes or its tools: not editable",
+          "duplicate": "Already used",
+          "value": "Not a valid label value (63 characters: letters, digits, - _ .)"
+        },
+        "reservedKept": "{count, plural, one {# label or annotation} other {# labels and annotations}} of Kubernetes and its tools stay as they are.",
+        "podSecurity": "Pod security",
+        "podSecurityNone": "Not set (the cluster's default)",
+        "level": {
+          "privileged": "Privileged: no restriction",
+          "baseline": "Baseline: blocks known privilege escalations",
+          "restricted": "Restricted: hardening best practices"
+        },
+        "quota": "Quota",
+        "quotaOn": "Limit what the namespace can use",
+        "cpu": "CPU",
+        "memory": "Memory",
+        "pods": "Pods",
+        "quotaHelp": "Requests of the containers, summed over the namespace. Containers that set none get {cpu} CPU and {memory} by default, so they still start.",
+        "cancel": "Cancel",
+        "save": "Save",
+        "create": "Create",
+        "error": {
+          "invalid_name": "Not a valid namespace name.",
+          "invalid_labels": "A label is not valid.",
+          "invalid_annotations": "An annotation is not valid.",
+          "invalid_pod_security": "Unknown Pod Security level.",
+          "invalid_quota": "A quota value is not valid.",
+          "conflict": "A namespace of that name already exists.",
+          "forbidden": "The cluster's credential is not allowed to do this.",
+          "not_found": "The namespace no longer exists.",
+          "unreachable": "The cluster does not answer.",
+          "generic": "The operation failed."
+        },
+        "podsValue": "{count, plural, one {# pod} other {# pods}}"
+      },
+      "content": {
+        "title": "Content",
+        "unknown": "The content could not be read.",
+        "empty": "Empty",
+        "truncated": "Counts stop at 500.",
+        "podsRunning": "{count, plural, one {# pod} other {# pods}} ({running} running)",
+        "pods": "{count, plural, one {# pod} other {# pods}}",
+        "deployments": "{count, plural, one {# deployment} other {# deployments}}",
+        "statefulsets": "{count, plural, one {# statefulset} other {# statefulsets}}",
+        "daemonsets": "{count, plural, one {# daemonset} other {# daemonsets}}",
+        "services": "{count, plural, one {# service} other {# services}}",
+        "volumes": "{count, plural, one {# volume} other {# volumes}}"
+      },
+      "security": {
+        "title": "Pod security",
+        "none": "Not set (the cluster's default)"
+      },
+      "managed": {
+        "title": "Managed by",
+        "brick": "The {brick} brick ProxCenter installed.",
+        "helm": "Helm releases: {releases}.",
+        "argocd": "Argo CD: a change made here may be undone by its next sync.",
+        "flux": "Flux: a change made here may be undone by its next reconciliation."
+      },
+      "delete": {
+        "action": "Delete",
+        "title": "Delete namespace {name}",
+        "contents": "Everything in it is deleted: {list}.",
+        "empty": "The namespace is empty.",
+        "unknown": "Its content could not be read: everything in it is deleted.",
+        "typeName": "Type {name} to confirm",
+        "confirm": "Delete",
+        "error": {
+          "protected": "A namespace of Kubernetes itself cannot be deleted.",
+          "forbidden": "The cluster's credential is not allowed to do this.",
+          "not_found": "The namespace no longer exists.",
+          "unreachable": "The cluster does not answer.",
+          "generic": "The operation failed."
+        }
+      },
+      "readError": "The namespace could not be read.",
+      "retry": "Retry"
     }
   }
 }

@@ -17660,7 +17660,9 @@
         "types": "类型",
         "defaultCpu": "默认 CPU",
         "defaultMemory": "默认内存",
-        "quota": "配额"
+        "quotaCpu": "CPU 配额",
+        "quotaMemory": "内存配额",
+        "quotaPods": "Pod 配额"
       },
       "tab": {
         "summary": "概要",
@@ -17776,6 +17778,18 @@
         "yes": "是",
         "no": "否",
         "none": "无"
+      },
+      "quotaBar": {
+        "pods": "Pod",
+        "cpu": "CPU",
+        "cpuRequests": "CPU（请求）",
+        "cpuLimits": "CPU（限制）",
+        "memory": "内存",
+        "memoryRequests": "内存（请求）",
+        "memoryLimits": "内存（限制）",
+        "storageRequests": "存储（请求）",
+        "volumeClaims": "卷声明",
+        "services": "Service"
       }
     },
     "topology": {
@@ -19637,6 +19651,104 @@
       "driftLabels": "某个节点的虚拟机已迁移到另一个 Proxmox 节点：需要更新其区域。",
       "syncUnresolved": "暂时无法将部分节点与其虚拟机对应（{nodes}）：保留其权限。",
       "syncCommands": "请在 Proxmox 节点上运行以下命令，为驱动授予权限："
+    },
+    "namespaces": {
+      "create": "新建命名空间",
+      "created": "已创建命名空间 {name}。",
+      "deleted": "正在删除命名空间 {name} 及其全部内容。",
+      "quotaFailed": "命名空间已创建，但其配额未能写入（{error}）。",
+      "edit": "编辑",
+      "protected": "Kubernetes 自身的命名空间，无法删除。",
+      "form": {
+        "createTitle": "新建命名空间",
+        "editTitle": "编辑命名空间 {name}",
+        "name": "名称",
+        "nameHelp": "小写字母、数字和连字符，最多 63 个字符。之后无法重命名。",
+        "labels": "标签",
+        "annotations": "注解",
+        "key": "键",
+        "value": "值",
+        "addRow": "添加",
+        "removeRow": "移除",
+        "rowError": {
+          "key": "无效的键（字母、数字、- _ . 及可选前缀/）",
+          "reserved": "由 Kubernetes 或其工具写入：不可编辑",
+          "duplicate": "已被使用",
+          "value": "无效的标签值（63 个字符：字母、数字、- _ .）"
+        },
+        "reservedKept": "Kubernetes 及其工具的 {count} 个标签和注解保持不变。",
+        "podSecurity": "Pod 安全",
+        "podSecurityNone": "未设置（集群默认）",
+        "level": {
+          "privileged": "Privileged：无限制",
+          "baseline": "Baseline：阻止已知的权限提升",
+          "restricted": "Restricted：加固最佳实践"
+        },
+        "quota": "配额",
+        "quotaOn": "限制命名空间可使用的资源",
+        "cpu": "CPU",
+        "memory": "内存",
+        "pods": "Pod",
+        "quotaHelp": "命名空间内所有容器请求的总和。未声明请求的容器默认获得 {cpu} CPU 和 {memory}，仍可启动。",
+        "cancel": "取消",
+        "save": "保存",
+        "create": "创建",
+        "error": {
+          "invalid_name": "无效的命名空间名称。",
+          "invalid_labels": "有标签无效。",
+          "invalid_annotations": "有注解无效。",
+          "invalid_pod_security": "未知的 Pod 安全级别。",
+          "invalid_quota": "有配额值无效。",
+          "conflict": "同名命名空间已存在。",
+          "forbidden": "集群凭据无权执行此操作。",
+          "not_found": "命名空间已不存在。",
+          "unreachable": "集群无响应。",
+          "generic": "操作失败。"
+        },
+        "podsValue": "{count} 个 Pod"
+      },
+      "content": {
+        "title": "内容",
+        "unknown": "无法读取内容。",
+        "empty": "空",
+        "truncated": "计数上限为 500。",
+        "podsRunning": "{count} 个 Pod（{running} 个运行中）",
+        "pods": "{count} 个 Pod",
+        "deployments": "{count} 个 Deployment",
+        "statefulsets": "{count} 个 StatefulSet",
+        "daemonsets": "{count} 个 DaemonSet",
+        "services": "{count} 个 Service",
+        "volumes": "{count} 个卷"
+      },
+      "security": {
+        "title": "Pod 安全",
+        "none": "未设置（集群默认）"
+      },
+      "managed": {
+        "title": "管理方",
+        "brick": "ProxCenter 安装的 {brick} 组件。",
+        "helm": "Helm 发布：{releases}。",
+        "argocd": "Argo CD：此处的修改可能在下次同步时被撤销。",
+        "flux": "Flux：此处的修改可能在下次协调时被撤销。"
+      },
+      "delete": {
+        "action": "删除",
+        "title": "删除命名空间 {name}",
+        "contents": "其中的全部内容将被删除：{list}。",
+        "empty": "命名空间为空。",
+        "unknown": "无法读取其内容：其中的全部内容将被删除。",
+        "typeName": "输入 {name} 以确认",
+        "confirm": "删除",
+        "error": {
+          "protected": "Kubernetes 自身的命名空间无法删除。",
+          "forbidden": "集群凭据无权执行此操作。",
+          "not_found": "命名空间已不存在。",
+          "unreachable": "集群无响应。",
+          "generic": "操作失败。"
+        }
+      },
+      "readError": "无法读取命名空间。",
+      "retry": "重试"
     }
   }
 }

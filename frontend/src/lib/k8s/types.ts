@@ -62,7 +62,15 @@ export interface RelatedPod {
 export interface DetailRow { label: string; value: string }
 export interface DetailTable { columns: string[]; rows: string[][]; truncated?: boolean }
 /** A bar of a quota: how much of `hard` is `used`; ratio null when it cannot be told. */
-export interface DetailBar { label: string; used: string; hard: string; ratio: number | null }
+export interface DetailBar {
+  label: string
+  used: string
+  hard: string
+  ratio: number | null
+  /** The Kubernetes resource (requests.cpu, pods) and the quota it belongs to, for a label people read. */
+  resource?: string
+  quota?: string
+}
 export interface DetailSection { title: string; rows?: DetailRow[]; table?: DetailTable; bars?: DetailBar[] }
 
 export interface ResourceDetail {

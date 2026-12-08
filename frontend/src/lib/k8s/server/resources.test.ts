@@ -549,28 +549,32 @@ describe('access and policy kinds', () => {
   })
 })
 
-describe('namespaces table: quota column', () => {
+describe('namespaces table: quota columns', () => {
   const nsList = { items: [{ metadata: { name: 'a' } }, { metadata: { name: 'b' } }] }
   const make = (quotas: () => Promise<any>) => ((() => ({
     listNamespace: async () => nsList,
     listResourceQuotaForAllNamespaces: quotas,
   })) as any)
 
-  it('shows the highest quota usage of each namespace, none without quota', async () => {
+  it('gives CPU, memory and pods their own column: percent and used/hard, requests before limits, none without', async () => {
     const entry = KIND_TABLE.namespace!
     const raw = await entry.fetch(make(async () => ({ items: [
       { metadata: { name: 'q1', namespace: 'a' }, status: { hard: { pods: '10' }, used: { pods: '5' } } },
-      { metadata: { name: 'q2', namespace: 'a' }, status: { hard: { 'requests.cpu': '2' }, used: { 'requests.cpu': '2' } } },
+      { metadata: { name: 'q2', namespace: 'a' }, status: { hard: { 'requests.cpu': '2', 'limits.cpu': '8', 'requests.memory': '8192Mi' }, used: { 'requests.cpu': '2', 'limits.cpu': '1', 'requests.memory': '1Gi' } } },
     ] })))
     const rows = raw.map(entry.project)
-    expect(rows.find(r => r.name === 'a')?.summary.quota).toBe('100')
-    expect(rows.find(r => r.name === 'b')?.summary.quota).toBe('none')
+    const a = rows.find(r => r.name === 'a')!.summary
+    expect([a.quotaCpu, a.quotaCpuText]).toEqual(['100', '2/2'])
+    expect([a.quotaMemory, a.quotaMemoryText]).toEqual(['13', '1Gi/8192Mi'])
+    expect([a.quotaPods, a.quotaPodsText]).toEqual(['50', '5/10'])
+    const b = rows.find(r => r.name === 'b')!.summary
+    expect([b.quotaCpu, b.quotaMemory, b.quotaPods, b.quotaCpuText]).toEqual(['none', 'none', 'none', undefined])
   })
 
-  it('still lists the namespaces when the quotas cannot be read', async () => {
+  it('still lists the namespaces when the quotas cannot be read, columns empty', async () => {
     const entry = KIND_TABLE.namespace!
     const rows = (await entry.fetch(make(async () => { throw Object.assign(new Error('x'), { code: 403 }) }))).map(entry.project)
     expect(rows.map(r => r.name)).toEqual(['a', 'b'])
-    expect(rows[0].summary.quota).toBe('')
+    expect([rows[0].summary.quotaCpu, rows[0].summary.quotaPods]).toEqual(['', ''])
   })
 })

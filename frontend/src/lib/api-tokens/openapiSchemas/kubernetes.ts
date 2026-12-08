@@ -216,6 +216,34 @@ export const K8S_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
       insecureSkipTlsVerify: { type: "boolean", default: false },
     },
   },
+  K8sNamespaceSettingsRequest: {
+    type: "object",
+    properties: {
+      labels: { type: "object", additionalProperties: { type: "string" }, description: "Labels other than the reserved ones (kubernetes.io, k8s.io, argoproj.io, fluxcd.io)" },
+      annotations: { type: "object", additionalProperties: { type: "string" } },
+      podSecurity: { type: ["string", "null"], enum: ["privileged", "baseline", "restricted", null], description: "Pod Security admission level enforced on the namespace" },
+      quota: {
+        type: ["object", "null"],
+        description: "ProxCenter's quota; null or absent for none",
+        properties: {
+          cpu: { type: ["string", "null"], description: "CPU requests: cores or millicores (4, 500m)" },
+          memory: { type: ["string", "null"], description: "Memory requests (8Gi, 512Mi)" },
+          pods: { type: ["integer", "null"], minimum: 1 },
+        },
+      },
+    },
+  },
+  K8sNamespaceCreateRequest: {
+    type: "object",
+    required: ["name"],
+    properties: {
+      name: { type: "string", description: "DNS label, 63 characters at most" },
+      labels: { type: "object", additionalProperties: { type: "string" } },
+      annotations: { type: "object", additionalProperties: { type: "string" } },
+      podSecurity: { type: ["string", "null"], enum: ["privileged", "baseline", "restricted", null] },
+      quota: { type: ["object", "null"], properties: { cpu: { type: ["string", "null"] }, memory: { type: ["string", "null"] }, pods: { type: ["integer", "null"] } } },
+    },
+  },
   K8sPullSecretRequest: {
     type: "object",
     required: ["registryId", "namespace", "name"],
@@ -553,6 +581,38 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
         },
       },
       readAt: { type: "string", format: "date-time" },
+    },
+  },
+  K8sNamespaceCreateResponse: {
+    type: "object",
+    properties: {
+      name: { type: "string" },
+      quotaError: { type: ["string", "null"], description: "Why the quota could not be written; the namespace exists" },
+    },
+  },
+  K8sNamespaceResponse: {
+    type: "object",
+    properties: {
+      name: { type: "string" },
+      phase: { type: "string" },
+      labels: { type: "object", additionalProperties: { type: "string" } },
+      annotations: { type: "object", additionalProperties: { type: "string" } },
+      reserved: { type: "object", additionalProperties: { type: "string" }, description: "Labels and annotations of Kubernetes and its tools, kept as they are" },
+      podSecurity: { type: ["string", "null"] },
+      quota: { type: ["object", "null"], properties: { cpu: { type: ["string", "null"] }, memory: { type: ["string", "null"] }, pods: { type: ["integer", "null"] } } },
+      otherQuotas: { type: "array", items: { type: "string" } },
+      contents: {
+        type: ["object", "null"],
+        description: "null when a count could not be read",
+        properties: {
+          pods: { type: "integer" }, podsRunning: { type: "integer" }, deployments: { type: "integer" }, statefulsets: { type: "integer" },
+          daemonsets: { type: "integer" }, services: { type: "integer" }, volumes: { type: "integer" }, truncated: { type: "boolean" },
+        },
+      },
+      helmReleases: { type: "array", items: { type: "string" } },
+      gitops: { type: ["string", "null"], enum: ["argocd", "flux", null] },
+      brick: { type: ["string", "null"], description: "The ProxCenter brick installed in it (csi, metallb)" },
+      protected: { type: "boolean", description: "One of Kubernetes' own namespaces: not deleted" },
     },
   },
   K8sPullSecretResponse: {

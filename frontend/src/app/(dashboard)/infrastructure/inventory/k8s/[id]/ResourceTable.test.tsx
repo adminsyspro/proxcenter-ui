@@ -55,8 +55,10 @@ describe('progressColor', () => {
   it('uses the quota thresholds of a column that sets them, like the quota bars', async () => {
     const { progressColor } = await import('./ResourceTable')
     const { kindByApiKind } = await import('@/lib/k8s/resourceKinds')
-    const quota = kindByApiKind('namespace')!.columns.find(c => c.key === 'quota')!
-    expect(quota.thresholds).toEqual({ warn: 80, crit: 100 })
+    const quota = kindByApiKind('namespace')!.columns.find(c => c.key === 'quotaCpu')!
+    for (const key of ['quotaCpu', 'quotaMemory', 'quotaPods']) {
+      expect(kindByApiKind('namespace')!.columns.find(c => c.key === key)!.thresholds).toEqual({ warn: 80, crit: 100 })
+    }
     expect(kindByApiKind('resourcequota')!.columns.find(c => c.key === 'topRatio')!.thresholds).toEqual({ warn: 80, crit: 100 })
     expect(progressColor(75, quota.thresholds)).toBe(progressColor(10, quota.thresholds))
     expect(progressColor(85, quota.thresholds)).not.toBe(progressColor(75, quota.thresholds))
@@ -129,4 +131,17 @@ describe('ResourceTable drained node', () => {
       drainStates={drained} onCordonToggle={vi.fn()} onDrain={vi.fn()} />)
     expect(screen.getByLabelText(DRAINED)).toBeTruthy()
   })
+
+  it('gives CPU, memory and pods quotas their own column, with used / hard, None without', () => {
+    const ns = (name: string, summary: Record<string, string>): ResourceListItem => ({ kind: 'Namespace', namespace: '', name, uid: name, createdAt: '2026-12-01T10:00:00Z', summary: { phase: 'Active', ...summary } })
+    renderWithProviders(<ResourceTable kind={kindByApiKind('namespace')!} items={[
+      ns('demo-statut', { quotaCpu: '25', quotaCpuText: '1/4', quotaMemory: '25', quotaMemoryText: '2048Mi/8192Mi', quotaPods: '0', quotaPodsText: '0/50' }),
+      ns('default', { quotaCpu: 'none', quotaMemory: 'none', quotaPods: 'none' }),
+    ]} onRowClick={vi.fn()} />)
+    expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(expect.arrayContaining(['CPU quota', 'Memory quota', 'Pods quota']))
+    const cells = screen.getAllByTestId('quota-cell').map(c => c.textContent)
+    expect(cells).toEqual(['25%1 / 4', '25%2 GB / 8 GB', '0%0 / 50'])
+    expect(screen.getAllByText('None')).toHaveLength(3)
+  })
+
 })

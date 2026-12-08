@@ -10,7 +10,8 @@ import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
 import { parseCpuMillis, parseMemBytes } from './metrics'
 import { base, rfc3339 } from './listItemBase'
-import { ACCESS_KIND_TABLE, projectResourceQuota } from './accessResources'
+import { ACCESS_KIND_TABLE } from './accessResources'
+import { quotaRatio } from '../quantity'
 
 export { projectRole, projectBinding, projectServiceAccount, projectResourceQuota, projectLimitRange } from './accessResources'
 
@@ -223,33 +224,55 @@ function projectPv(p: any): ResourceListItem {
 /** Where a namespace row keeps its quota usage between the read and the projection. */
 const QUOTA_FIELD = '__pxcQuota'
 
+/** The quota columns of the namespaces table: CPU, memory and pods, each its own. */
+export const QUOTA_MEASURES = {
+  quotaCpu: ['requests.cpu', 'cpu', 'limits.cpu'],
+  quotaMemory: ['requests.memory', 'memory', 'limits.memory'],
+  quotaPods: ['pods'],
+} as const
+type QuotaColumn = keyof typeof QUOTA_MEASURES
+type QuotaUse = { ratio: number; used: string; hard: string }
+
 function projectNamespace(n: any): ResourceListItem {
   const it = base('namespace', n)
   it.summary['phase'] = n.status?.phase ?? ''
-  it.summary['quota'] = typeof n?.[QUOTA_FIELD] === 'string' ? n[QUOTA_FIELD] : ''
+  const quota = n?.[QUOTA_FIELD] as Partial<Record<QuotaColumn, QuotaUse>> | 'unread' | undefined
+  for (const col of Object.keys(QUOTA_MEASURES) as QuotaColumn[]) {
+    if (quota === 'unread' || quota === undefined) { it.summary[col] = ''; continue }
+    const use = quota[col]
+    it.summary[col] = use ? String(Math.round(use.ratio * 100)) : 'none'
+    if (use) it.summary[`${col}Text`] = `${use.used}/${use.hard}`
+  }
   return it
 }
 
 /**
- * The namespaces, each with the highest usage of its quotas in percent ('none'
- * without quota). The quotas are one more list; when it fails the column stays empty.
+ * The namespaces, each with its quota use per column (CPU, memory, pods): the
+ * percent ('none' without such a limit) and "used/hard". Requests are taken
+ * before limits; of two quotas limiting the same thing, the most used counts.
+ * The quotas are one more list; when it fails the columns stay empty.
  */
 async function namespacesWithQuota(core: CoreV1Api): Promise<any[]> {
   const [namespaces, quotas] = await Promise.all([
     core.listNamespace().then(r => r.items),
     core.listResourceQuotaForAllNamespaces().then(r => r.items, () => null),
   ])
-  if (!quotas) return namespaces
-  const top = new Map<string, number>()
+  if (!quotas) return namespaces.map((n: any) => ({ ...n, [QUOTA_FIELD]: 'unread' }))
+  const uses = new Map<string, Partial<Record<QuotaColumn, QuotaUse>>>()
   for (const q of quotas as any[]) {
     const ns = String(q?.metadata?.namespace ?? '')
-    const ratio = Number(projectResourceQuota(q).summary['topRatio'] || 0)
-    top.set(ns, Math.max(top.get(ns) ?? 0, ratio))
+    const hard: Record<string, string> = q?.status?.hard ?? q?.spec?.hard ?? {}
+    const used: Record<string, string> = q?.status?.used ?? {}
+    const row = uses.get(ns) ?? {}
+    for (const col of Object.keys(QUOTA_MEASURES) as QuotaColumn[]) {
+      const key = QUOTA_MEASURES[col].find(k => hard[k] !== undefined)
+      if (!key) continue
+      const use = { ratio: quotaRatio(used[key] ?? '0', hard[key]) ?? 0, used: used[key] ?? '0', hard: hard[key] }
+      if (!row[col] || use.ratio > row[col]!.ratio) row[col] = use
+    }
+    uses.set(ns, row)
   }
-  return namespaces.map((n: any) => {
-    const ratio = top.get(String(n?.metadata?.name ?? ''))
-    return { ...n, [QUOTA_FIELD]: ratio === undefined ? 'none' : String(ratio) }
-  })
+  return namespaces.map((n: any) => ({ ...n, [QUOTA_FIELD]: uses.get(String(n?.metadata?.name ?? '')) ?? {} }))
 }
 
 // ── dispatch table ─────────────────────────────────────────────────────────

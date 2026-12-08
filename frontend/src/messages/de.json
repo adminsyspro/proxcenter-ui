@@ -4185,8 +4185,9 @@
       "minutes": "Min.",
       "appliesNext": "Nach dem Speichern gestartete Bereitstellungen und Worker-Änderungen verwenden diese Werte; eine bereits laufende behält ihre eigenen.",
       "save": "Speichern",
-      "saving": "Wird gespeichert…",
+      "discard": "Änderungen verwerfen",
       "saved": "Einstellungen gespeichert.",
+      "saveFailed": "Nicht alles konnte gespeichert werden: Der betroffene Abschnitt nennt den Grund.",
       "errors": {
         "load": "Die Einstellungen konnten nicht gelesen werden.",
         "invalid_settings": "Ein Wert liegt außerhalb seiner Grenzen.",
@@ -4197,8 +4198,6 @@
         "title": "Ereignisverlauf",
         "label": "Aufbewahrung des Ereignisverlaufs",
         "days": "Tage",
-        "save": "Speichern",
-        "saveAria": "Aufbewahrung speichern",
         "hint": "{min} bis {max} Tage. Der Orchestrator liest die Ereignisse jedes Clusters alle 5 Minuten und löscht ältere.",
         "error": "Die Einstellung konnte nicht gelesen oder gespeichert werden."
       },
@@ -4228,8 +4227,6 @@
         "certCritHint": "{min} bis {max} Tage.",
         "minutes": "Min.",
         "days": "Tage",
-        "save": "Speichern",
-        "saveAria": "Überwachung speichern",
         "error": "Die Einstellungen konnten nicht gelesen oder gespeichert werden."
       },
       "audit": {

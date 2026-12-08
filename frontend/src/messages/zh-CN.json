@@ -4183,8 +4183,9 @@
       "minutes": "分钟",
       "appliesNext": "保存后启动的部署和工作节点变更使用这些值；已在运行的保留其原值。",
       "save": "保存",
-      "saving": "正在保存…",
+      "discard": "放弃更改",
       "saved": "设置已保存。",
+      "saveFailed": "部分设置未能保存：相关部分会说明原因。",
       "errors": {
         "load": "无法读取设置。",
         "invalid_settings": "某个值超出了范围。",
@@ -4195,8 +4196,6 @@
         "title": "事件历史",
         "label": "事件历史保留期",
         "days": "天",
-        "save": "保存",
-        "saveAria": "保存保留期",
         "hint": "{min} 至 {max} 天。编排器每 5 分钟读取每个集群的事件，并删除更早的事件。",
         "error": "无法读取或保存该设置。"
       },
@@ -4226,8 +4225,6 @@
         "certCritHint": "{min} 到 {max} 天。",
         "minutes": "分钟",
         "days": "天",
-        "save": "保存",
-        "saveAria": "保存监控设置",
         "error": "无法读取或保存设置。"
       },
       "audit": {

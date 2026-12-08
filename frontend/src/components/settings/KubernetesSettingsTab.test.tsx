@@ -3,11 +3,15 @@ import { cleanup } from '@testing-library/react'
 
 import { fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/setup/renderWithProviders'
 
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }))
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => toast }))
+
 import KubernetesSettingsTab from './KubernetesSettingsTab'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.clearAllMocks()
 })
 
 const settings = (over: Record<string, number> = {}) => ({
@@ -33,24 +37,30 @@ function stub(put: { status: number; body: unknown } = { status: 200, body: sett
 }
 
 const minutes = (name: string) => screen.getByRole('spinbutton', { name }) as HTMLInputElement
+const saveButton = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+const puts = (fetchMock: ReturnType<typeof stub>, part: string) =>
+  fetchMock.mock.calls.filter(([u, i]) => String(u).includes(part) && (i as RequestInit | undefined)?.method === 'PUT')
+const putBody = (fetchMock: ReturnType<typeof stub>, part: string) => JSON.parse(String((puts(fetchMock, part)[0][1] as RequestInit).body))
 
 describe('Settings > Kubernetes', () => {
-  it('shows the tuning in force with its defaults and bounds, and saves a change', async () => {
+  it('shows the tuning in force with its defaults and bounds, and saves a change with the one Save at the bottom', async () => {
     const fetchMock = stub()
     renderWithProviders(<KubernetesSettingsTab />)
     await screen.findByText('VMs created or destroyed at once')
     expect(minutes('Deployment timeout').value).toBe('60')
     expect(minutes('Destruction timeout').value).toBe('30')
     expect(screen.getByText(/15 to 240 minutes, default 60/)).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /save/i })).toHaveLength(1)
+    expect(saveButton().disabled).toBe(true)
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'VMs created or destroyed at once' }))
     fireEvent.click(await screen.findByRole('option', { name: '3' }))
     fireEvent.change(minutes('Deployment timeout'), { target: { value: '90' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(saveButton())
 
-    expect(await screen.findByText('Settings saved.')).toBeTruthy()
-    const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!
-    expect(JSON.parse(String(put[1]!.body))).toEqual({ parallelism: 3, applyTimeoutMinutes: 90, destroyTimeoutMinutes: 30 })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Settings saved.'))
+    expect(putBody(fetchMock, 'k8s/settings')).toEqual({ parallelism: 3, applyTimeoutMinutes: 90, destroyTimeoutMinutes: 30 })
+    await waitFor(() => expect(saveButton().disabled).toBe(true))
   })
 
   it('keeps Save off while a value is outside its bounds', async () => {
@@ -58,9 +68,9 @@ describe('Settings > Kubernetes', () => {
     renderWithProviders(<KubernetesSettingsTab />)
     await screen.findByText('VMs created or destroyed at once')
     fireEvent.change(minutes('Destruction timeout'), { target: { value: '500' } })
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+    await waitFor(() => expect(saveButton().disabled).toBe(true))
     fireEvent.change(minutes('Destruction timeout'), { target: { value: '45' } })
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false)
+    await waitFor(() => expect(saveButton().disabled).toBe(false))
   })
 
   it('says why the settings cannot be read or saved', async () => {
@@ -72,19 +82,25 @@ describe('Settings > Kubernetes', () => {
     stub({ status: 400, body: { error: 'invalid_settings' } })
     renderWithProviders(<KubernetesSettingsTab />)
     await screen.findByText('VMs created or destroyed at once')
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.change(minutes('Deployment timeout'), { target: { value: '90' } })
+    await waitFor(() => expect(saveButton().disabled).toBe(false))
+    fireEvent.click(saveButton())
     await waitFor(() => expect(screen.getByText('A value is outside its bounds.')).toBeTruthy())
+    expect(toast.error).toHaveBeenCalledWith('Not everything could be saved: the section concerned says why.')
   })
 
-  it('turns the pods\' terminal and files off and on for the platform', async () => {
+  it('turns the pods\' terminal and files off for the platform on Save, not on the flip', async () => {
     const fetchMock = stub()
     renderWithProviders(<KubernetesSettingsTab />)
     const toggle = await screen.findByRole('checkbox', { name: 'Allow terminal and files' }) as HTMLInputElement
     await waitFor(() => expect(toggle.checked).toBe(true))
     fireEvent.click(toggle)
-    await waitFor(() => expect(toggle.checked).toBe(false))
-    const put = fetchMock.mock.calls.find(([u, i]) => String(u).includes('pod-access') && i?.method === 'PUT')!
-    expect(JSON.parse(String(put[1]!.body))).toEqual({ enabled: false })
+    expect(toggle.checked).toBe(false)
+    expect(puts(fetchMock, 'pod-access')).toHaveLength(0)
+    await waitFor(() => expect(saveButton().disabled).toBe(false))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(puts(fetchMock, 'pod-access')).toHaveLength(1))
+    expect(putBody(fetchMock, 'pod-access')).toEqual({ enabled: false })
   })
 
   it('keeps the event history the number of days asked, 1 to 90', async () => {
@@ -92,41 +108,41 @@ describe('Settings > Kubernetes', () => {
     renderWithProviders(<KubernetesSettingsTab />)
     const days = await screen.findByRole('spinbutton', { name: 'Event history retention' }) as HTMLInputElement
     await waitFor(() => expect(days.value).toBe('14'))
-    const save = screen.getByRole('button', { name: 'Save retention' }) as HTMLButtonElement
-    expect(save.disabled).toBe(true)
+    expect(saveButton().disabled).toBe(true)
     fireEvent.change(days, { target: { value: '91' } })
-    expect(save.disabled).toBe(true)
+    await waitFor(() => expect(saveButton().disabled).toBe(true))
     fireEvent.change(days, { target: { value: '30' } })
-    fireEvent.click(save)
-    await waitFor(() => expect(fetchMock.mock.calls.some(([u, i]) => String(u).includes('settings/events') && i?.method === 'PUT')).toBe(true))
-    const put = fetchMock.mock.calls.find(([u, i]) => String(u).includes('settings/events') && i?.method === 'PUT')!
-    expect(JSON.parse(String(put[1]!.body))).toEqual({ retentionDays: 30 })
-    await waitFor(() => expect(save.disabled).toBe(true))
+    await waitFor(() => expect(saveButton().disabled).toBe(false))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(puts(fetchMock, 'settings/events')).toHaveLength(1))
+    expect(putBody(fetchMock, 'settings/events')).toEqual({ retentionDays: 30 })
+    await waitFor(() => expect(saveButton().disabled).toBe(true))
   })
 
   it('reads the sweep and alert settings, and saves a change', async () => {
     const fetchMock = stub()
     renderWithProviders(<KubernetesSettingsTab />)
     await screen.findByText('Cluster monitoring')
-    const interval = screen.getByRole('spinbutton', { name: 'Sweep every' }) as HTMLInputElement
+    const interval = await screen.findByRole('spinbutton', { name: 'Sweep every' }) as HTMLInputElement
     expect(interval.value).toBe('2')
     fireEvent.change(interval, { target: { value: '5' } })
     fireEvent.click(screen.getByRole('switch', { name: 'Kubernetes alerts' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save monitoring' }))
-    await waitFor(() => expect(fetchMock.mock.calls.some(([u, i]) => String(u).includes('settings/monitoring') && (i as RequestInit)?.method === 'PUT')).toBe(true))
-    const put = fetchMock.mock.calls.find(([u, i]) => String(u).includes('settings/monitoring') && (i as RequestInit)?.method === 'PUT')!
-    expect(JSON.parse(String((put[1] as RequestInit).body))).toEqual({ ...MONITORING, intervalMinutes: 5, alertsEnabled: false })
+    await waitFor(() => expect(saveButton().disabled).toBe(false))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(puts(fetchMock, 'settings/monitoring')).toHaveLength(1))
+    expect(putBody(fetchMock, 'settings/monitoring')).toEqual({ ...MONITORING, intervalMinutes: 5, alertsEnabled: false })
   })
 
-  it('keeps the monitoring Save off while a value is outside its bounds', async () => {
+  it('keeps Save off while a monitoring value is outside its bounds', async () => {
     stub()
     renderWithProviders(<KubernetesSettingsTab />)
-    await screen.findByText('Cluster monitoring')
+    await screen.findByRole('spinbutton', { name: 'Sweep every' })
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Sweep every' }), { target: { value: '20' } })
-    expect((screen.getByRole('button', { name: 'Save monitoring' }) as HTMLButtonElement).disabled).toBe(true)
+    await waitFor(() => expect(saveButton().disabled).toBe(true))
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Sweep every' }), { target: { value: '3' } })
+    await waitFor(() => expect(saveButton().disabled).toBe(false))
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Critical before expiry' }), { target: { value: '40' } })
-    expect((screen.getByRole('button', { name: 'Save monitoring' }) as HTMLButtonElement).disabled).toBe(true)
+    await waitFor(() => expect(saveButton().disabled).toBe(true))
   })
 
   it('hides the monitoring card from a tenant other than the provider', async () => {
@@ -141,12 +157,51 @@ describe('Settings > Kubernetes', () => {
     const fetchMock = stub()
     renderWithProviders(<KubernetesSettingsTab />)
     const toggle = await screen.findByRole('switch', { name: /Active NodeRestriction test/ })
-    expect((toggle as HTMLInputElement).checked).toBe(false)
+    await waitFor(() => expect((toggle as HTMLInputElement).checked).toBe(false))
     expect(screen.getByText(/Intrusion detection tools/)).toBeTruthy()
     fireEvent.click(toggle)
-    await waitFor(() => expect(fetchMock.mock.calls.some(([u, i]) => String(u).includes('settings/audit') && (i as RequestInit)?.method === 'PUT')).toBe(true))
-    const put = fetchMock.mock.calls.find(([u, i]) => String(u).includes('settings/audit') && (i as RequestInit)?.method === 'PUT')!
-    expect(JSON.parse(String((put[1] as RequestInit).body))).toEqual({ nodeRestrictionProbe: true })
-    await waitFor(() => expect((screen.getByRole('switch', { name: /Active NodeRestriction test/ }) as HTMLInputElement).checked).toBe(true))
+    await waitFor(() => expect(saveButton().disabled).toBe(false))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(puts(fetchMock, 'settings/audit')).toHaveLength(1))
+    expect(putBody(fetchMock, 'settings/audit')).toEqual({ nodeRestrictionProbe: true })
+    await waitFor(() => expect(saveButton().disabled).toBe(true))
+  })
+
+  it('writes every changed section with one click, and only those', async () => {
+    const fetchMock = stub()
+    renderWithProviders(<KubernetesSettingsTab />)
+    const days = await screen.findByRole('spinbutton', { name: 'Event history retention' }) as HTMLInputElement
+    await waitFor(() => expect(days.value).toBe('14'))
+    fireEvent.change(days, { target: { value: '30' } })
+    fireEvent.click(await screen.findByRole('switch', { name: /Active NodeRestriction test/ }))
+    await waitFor(() => expect(saveButton().disabled).toBe(false))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Settings saved.'))
+    expect(puts(fetchMock, 'settings/events')).toHaveLength(1)
+    expect(puts(fetchMock, 'settings/audit')).toHaveLength(1)
+    expect(puts(fetchMock, 'settings/monitoring')).toHaveLength(0)
+    expect(puts(fetchMock, 'pod-access')).toHaveLength(0)
+    expect(fetchMock.mock.calls.filter(([u, i]) => String(u).endsWith('/api/v1/k8s/settings') && (i as RequestInit | undefined)?.method === 'PUT')).toHaveLength(0)
+  })
+
+  it('puts every changed section back to its saved values on Discard changes, without writing anything', async () => {
+    const fetchMock = stub()
+    renderWithProviders(<KubernetesSettingsTab />)
+    const days = await screen.findByRole('spinbutton', { name: 'Event history retention' }) as HTMLInputElement
+    await waitFor(() => expect(days.value).toBe('14'))
+    const discard = screen.getByRole('button', { name: 'Discard changes' }) as HTMLButtonElement
+    expect(discard.disabled).toBe(true)
+    fireEvent.change(days, { target: { value: '30' } })
+    fireEvent.change(minutes('Deployment timeout'), { target: { value: '90' } })
+    const probe = await screen.findByRole('switch', { name: /Active NodeRestriction test/ }) as HTMLInputElement
+    fireEvent.click(probe)
+    await waitFor(() => expect(discard.disabled).toBe(false))
+    fireEvent.click(discard)
+    await waitFor(() => expect(days.value).toBe('14'))
+    expect(minutes('Deployment timeout').value).toBe('60')
+    expect(probe.checked).toBe(false)
+    await waitFor(() => expect(saveButton().disabled).toBe(true))
+    expect(discard.disabled).toBe(true)
+    expect(fetchMock.mock.calls.some(([, i]) => (i as RequestInit | undefined)?.method === 'PUT')).toBe(false)
   })
 })

@@ -4196,8 +4196,9 @@
       "minutes": "min",
       "appliesNext": "Les déploiements et changements de workers lancés après l'enregistrement utilisent ces valeurs ; celui déjà en cours garde les siennes.",
       "save": "Enregistrer",
-      "saving": "Enregistrement…",
+      "discard": "Annuler les modifications",
       "saved": "Réglages enregistrés.",
+      "saveFailed": "Tout n'a pas pu être enregistré : la section concernée indique pourquoi.",
       "errors": {
         "load": "Les réglages n'ont pas pu être lus.",
         "invalid_settings": "Une valeur est hors de ses bornes.",
@@ -4208,8 +4209,6 @@
         "title": "Historique des événements",
         "label": "Rétention de l'historique des événements",
         "days": "jours",
-        "save": "Enregistrer",
-        "saveAria": "Enregistrer la rétention",
         "hint": "De {min} à {max} jours. L'orchestrateur relève les événements de chaque cluster toutes les 5 minutes et efface ceux qui sont plus anciens.",
         "error": "Le réglage n'a pas pu être lu ou enregistré."
       },
@@ -4239,8 +4238,6 @@
         "certCritHint": "{min} à {max} jours.",
         "minutes": "min",
         "days": "jours",
-        "save": "Enregistrer",
-        "saveAria": "Enregistrer la surveillance",
         "error": "Les réglages ne peuvent pas être lus ou enregistrés."
       },
       "audit": {

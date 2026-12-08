@@ -4183,8 +4183,9 @@
       "minutes": "min",
       "appliesNext": "Los despliegues y cambios de workers iniciados después de guardar usan estos valores; el que ya está en curso conserva los suyos.",
       "save": "Guardar",
-      "saving": "Guardando…",
+      "discard": "Descartar cambios",
       "saved": "Ajustes guardados.",
+      "saveFailed": "No se pudo guardar todo: la sección afectada indica el motivo.",
       "errors": {
         "load": "No se pudieron leer los ajustes.",
         "invalid_settings": "Un valor está fuera de sus límites.",
@@ -4195,8 +4196,6 @@
         "title": "Historial de eventos",
         "label": "Retención del historial de eventos",
         "days": "días",
-        "save": "Guardar",
-        "saveAria": "Guardar retención",
         "hint": "De {min} a {max} días. El orquestador lee los eventos de cada clúster cada 5 minutos y borra los más antiguos.",
         "error": "No se pudo leer ni guardar el ajuste."
       },
@@ -4226,8 +4225,6 @@
         "certCritHint": "{min} a {max} días.",
         "minutes": "min",
         "days": "días",
-        "save": "Guardar",
-        "saveAria": "Guardar la supervisión",
         "error": "No se pudieron leer ni guardar los ajustes."
       },
       "audit": {

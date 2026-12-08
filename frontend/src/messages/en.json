@@ -4196,8 +4196,9 @@
       "minutes": "min",
       "appliesNext": "Deployments and worker changes started after saving use these values; one already running keeps its own.",
       "save": "Save",
-      "saving": "Saving…",
+      "discard": "Discard changes",
       "saved": "Settings saved.",
+      "saveFailed": "Not everything could be saved: the section concerned says why.",
       "errors": {
         "load": "The settings could not be read.",
         "invalid_settings": "A value is outside its bounds.",
@@ -4208,8 +4209,6 @@
         "title": "Event history",
         "label": "Event history retention",
         "days": "days",
-        "save": "Save",
-        "saveAria": "Save retention",
         "hint": "{min} to {max} days. The orchestrator reads the events of every cluster every 5 minutes and deletes older ones.",
         "error": "The setting could not be read or saved."
       },
@@ -4239,8 +4238,6 @@
         "certCritHint": "{min} to {max} days.",
         "minutes": "min",
         "days": "days",
-        "save": "Save",
-        "saveAria": "Save monitoring",
         "error": "The settings could not be read or saved."
       },
       "audit": {

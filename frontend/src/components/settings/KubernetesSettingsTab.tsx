@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import {
   Alert, Box, Button, Card, CardContent, InputAdornment, MenuItem, Select, Stack, Switch, TextField, Typography,
 } from '@mui/material'
@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl'
 import type { ProvisionSettings, ProvisionTuning } from '@/lib/k8s/provisionOrchestrator'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { useToast } from '@/contexts/ToastContext'
 import { MONITORING_BOUNDS, validMonitoringSettings, type MonitoringSettings } from '@/lib/k8s/monitoringSettings'
 
 const API = '/api/v1/k8s/settings'
@@ -34,33 +35,48 @@ function Row({ label, hint, children }: { label: string; hint: string; children:
   )
 }
 
+/** What a section tells the page: unsaved changes, and whether they can be saved. */
+type SectionState = { dirty: boolean; valid: boolean }
+/** Saves the section's changes (true when the server took them), or puts back the saved values. */
+type SectionHandle = { save: () => Promise<boolean>; reset: () => void }
+type SectionProps = { ref: Ref<SectionHandle>; onState: (s: SectionState) => void }
+
+/** Keeps the page told of the section's state and gives it the section's save and reset. */
+function useSection({ ref, onState }: SectionProps, dirty: boolean, valid: boolean, save: () => Promise<boolean>, reset: () => void) {
+  useImperativeHandle(ref, () => ({ save, reset }), [save, reset])
+  useEffect(() => { onState({ dirty, valid }) }, [onState, dirty, valid])
+}
+
+const putJson = (url: string, body: unknown) =>
+  fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
+
 const POD_ACCESS_API = '/api/v1/k8s/settings/pod-access'
 
-/** The platform switch of the pods' terminal and files, saved as soon as it is flipped. */
-function PodAccessCard() {
+/** The platform switch of the pods' terminal and files. */
+function PodAccessCard(props: SectionProps) {
   const t = useTranslations('settings.kubernetes.podAccess')
+  const [stored, setStored] = useState<boolean | null>(null)
   const [enabled, setEnabled] = useState<boolean | null>(null)
   const [error, setError] = useState(false)
-  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     fetch(POD_ACCESS_API, { cache: 'no-store' })
       .then(async res => {
         const body = await res.json().catch(() => null)
-        if (res.ok && typeof body?.enabled === 'boolean') setEnabled(body.enabled)
-        else setError(true)
+        if (res.ok && typeof body?.enabled === 'boolean') { setStored(body.enabled); setEnabled(body.enabled) } else setError(true)
       })
       .catch(() => setError(true))
   }, [])
 
-  const toggle = async (next: boolean) => {
-    setSaving(true)
+  const save = useCallback(async () => {
     setError(false)
-    const res = await fetch(POD_ACCESS_API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
-    setSaving(false)
-    if (res?.ok) setEnabled(next)
+    const res = await putJson(POD_ACCESS_API, { enabled })
+    if (res?.ok) setStored(enabled)
     else setError(true)
-  }
+    return !!res?.ok
+  }, [enabled])
+  const reset = useCallback(() => setEnabled(stored), [stored])
+  useSection(props, enabled !== stored, true, save, reset)
 
   return (
     <Card variant='outlined'>
@@ -73,7 +89,7 @@ function PodAccessCard() {
             <Box sx={{ width: CONTROL_WIDTH, flexShrink: 0 }}>
               {enabled === null
                 ? !error && <K8sSpinner size={18} />
-                : <Switch checked={enabled} disabled={saving} onChange={e => { void toggle(e.target.checked) }} slotProps={{ input: { 'aria-label': t('label') } }} />}
+                : <Switch checked={enabled} onChange={e => setEnabled(e.target.checked)} slotProps={{ input: { 'aria-label': t('label') } }} />}
             </Box>
             <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0 }}>{t('hint')}</Typography>
           </Box>
@@ -88,12 +104,11 @@ const MIN_RETENTION = 1
 const MAX_RETENTION = 90
 
 /** How long the orchestrator keeps the events it collects for the cluster history. */
-function EventHistoryCard() {
+function EventHistoryCard(props: SectionProps) {
   const t = useTranslations('settings.kubernetes.eventHistory')
   const [stored, setStored] = useState<number | null>(null)
   const [value, setValue] = useState('')
   const [error, setError] = useState(false)
-  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     fetch(EVENTS_API, { cache: 'no-store' })
@@ -110,15 +125,16 @@ function EventHistoryCard() {
   const days = Number(value)
   const valid = /^\d+$/.test(value) && days >= MIN_RETENTION && days <= MAX_RETENTION
 
-  const save = async () => {
-    setSaving(true)
+  const save = useCallback(async () => {
     setError(false)
-    const res = await fetch(EVENTS_API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ retentionDays: days }) }).catch(() => null)
+    const res = await putJson(EVENTS_API, { retentionDays: days })
     const body = res?.ok ? await res.json().catch(() => null) : null
-    setSaving(false)
-    if (Number.isInteger(body?.retentionDays)) setStored(body.retentionDays)
-    else setError(true)
-  }
+    const ok = Number.isInteger(body?.retentionDays)
+    if (ok) { setStored(body.retentionDays); setValue(String(body.retentionDays)) } else setError(true)
+    return ok
+  }, [days])
+  const reset = useCallback(() => { if (stored !== null) setValue(String(stored)) }, [stored])
+  useSection(props, stored !== null && value !== String(stored), valid, save, reset)
 
   return (
     <Card variant='outlined'>
@@ -140,10 +156,7 @@ function EventHistoryCard() {
                     }}
                   />}
             </Box>
-            <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0, flex: 1 }}>{t('hint', { min: MIN_RETENTION, max: MAX_RETENTION })}</Typography>
-            <Button size='small' variant='outlined' aria-label={t('saveAria')} disabled={!valid || saving || stored === null || days === stored} onClick={() => { void save() }} sx={{ flexShrink: 0 }}>
-              {t('save')}
-            </Button>
+            <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0 }}>{t('hint', { min: MIN_RETENTION, max: MAX_RETENTION })}</Typography>
           </Box>
         </Stack>
       </CardContent>
@@ -171,13 +184,12 @@ function fromMonitoringForm(f: MonitoringForm): MonitoringSettings {
  * Kubernetes alerts it raises. Provider only: another tenant gets a 404 and
  * the card stays hidden.
  */
-function MonitoringCard() {
+function MonitoringCard(props: SectionProps) {
   const t = useTranslations('settings.kubernetes.monitoring')
   const [stored, setStored] = useState<MonitoringSettings | null>(null)
   const [form, setForm] = useState<MonitoringForm | null>(null)
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState(false)
-  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     fetch(MONITORING_API, { cache: 'no-store' })
@@ -189,21 +201,24 @@ function MonitoringCard() {
       .catch(() => setError(true))
   }, [])
 
-  if (hidden) return null
-  const next = form ? fromMonitoringForm(form) : null
+  const next = useMemo(() => (form ? fromMonitoringForm(form) : null), [form])
   const valid = !!next && validMonitoringSettings(next)
   const changed = !!next && !!stored && JSON.stringify(next) !== JSON.stringify(stored)
   const set = (patch: Partial<MonitoringForm>) => setForm(f => (f ? { ...f, ...patch } : f))
 
-  const save = async () => {
-    if (!next) return
-    setSaving(true)
+  const save = useCallback(async () => {
+    if (!next) return false
     setError(false)
-    const res = await fetch(MONITORING_API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next) }).catch(() => null)
+    const res = await putJson(MONITORING_API, next)
     const body = res?.ok ? await res.json().catch(() => null) : null
-    setSaving(false)
-    if (validMonitoringSettings(body)) { setStored(body); setForm(toMonitoringForm(body)) } else setError(true)
-  }
+    const ok = validMonitoringSettings(body)
+    if (ok) { setStored(body); setForm(toMonitoringForm(body)) } else setError(true)
+    return ok
+  }, [next])
+  const reset = useCallback(() => { if (stored) setForm(toMonitoringForm(stored)) }, [stored])
+  useSection(props, !hidden && changed, valid, save, reset)
+
+  if (hidden) return null
 
   const number = (key: 'intervalMinutes' | 'waitMinutes' | 'certWarnDays' | 'certCritDays', label: string, unit: string) => {
     const [min, max] = MONITORING_BOUNDS[key]
@@ -249,9 +264,6 @@ function MonitoringCard() {
               <Row label={t('certCrit')} hint={t('certCritHint', { min: MONITORING_BOUNDS.certCritDays[0], max: MONITORING_BOUNDS.certCritDays[1] })}>
                 {number('certCritDays', t('certCrit'), t('days'))}
               </Row>
-              <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <Button size='small' variant='outlined' aria-label={t('saveAria')} disabled={!valid || !changed || saving} onClick={() => { void save() }}>{t('save')}</Button>
-              </Box>
             </>
           )}
         </Stack>
@@ -262,35 +274,35 @@ function MonitoringCard() {
 
 const AUDIT_API = '/api/v1/k8s/settings/audit'
 
-/** The active NodeRestriction test of the audit: off by default, saved as soon as it is flipped. */
-function AuditProbeCard() {
+/** The active NodeRestriction test of the audit: off by default. */
+function AuditProbeCard(props: SectionProps) {
   const t = useTranslations('settings.kubernetes.audit')
+  const [stored, setStored] = useState<boolean | null>(null)
   const [enabled, setEnabled] = useState<boolean | null>(null)
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState(false)
-  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     fetch(AUDIT_API, { cache: 'no-store' })
       .then(async res => {
         if (res.status === 404 || res.status === 403) { setHidden(true); return }
         const body = await res.json().catch(() => null)
-        if (res.ok && typeof body?.nodeRestrictionProbe === 'boolean') setEnabled(body.nodeRestrictionProbe)
-        else setError(true)
+        if (res.ok && typeof body?.nodeRestrictionProbe === 'boolean') { setStored(body.nodeRestrictionProbe); setEnabled(body.nodeRestrictionProbe) } else setError(true)
       })
       .catch(() => setError(true))
   }, [])
 
-  if (hidden) return null
-
-  const toggle = async (next: boolean) => {
-    setSaving(true)
+  const save = useCallback(async () => {
     setError(false)
-    const res = await fetch(AUDIT_API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nodeRestrictionProbe: next }) }).catch(() => null)
-    setSaving(false)
-    if (res?.ok) setEnabled(next)
+    const res = await putJson(AUDIT_API, { nodeRestrictionProbe: enabled })
+    if (res?.ok) setStored(enabled)
     else setError(true)
-  }
+    return !!res?.ok
+  }, [enabled])
+  const reset = useCallback(() => setEnabled(stored), [stored])
+  useSection(props, !hidden && enabled !== stored, true, save, reset)
+
+  if (hidden) return null
 
   return (
     <Card variant='outlined'>
@@ -303,7 +315,7 @@ function AuditProbeCard() {
             <Box sx={{ width: CONTROL_WIDTH, flexShrink: 0 }}>
               {enabled === null
                 ? !error && <K8sSpinner size={18} />
-                : <Switch checked={enabled} disabled={saving} onChange={e => { void toggle(e.target.checked) }} slotProps={{ input: { role: 'switch', 'aria-label': t('label') } }} />}
+                : <Switch checked={enabled} onChange={e => setEnabled(e.target.checked)} slotProps={{ input: { role: 'switch', 'aria-label': t('label') } }} />}
             </Box>
             <Typography variant='caption' color='text.secondary' sx={{ minWidth: 0 }}>{t('hint')}</Typography>
           </Box>
@@ -314,17 +326,15 @@ function AuditProbeCard() {
 }
 
 /**
- * Kubernetes settings: how a cluster deployment uses Proxmox. Parallelism is
- * how many VMs OpenTofu creates or destroys at once (each one a disk import
- * on the same storage); the timeouts end a deployment or a destruction that
- * never finishes. Deployments started after a save use the new values.
+ * How a cluster deployment uses Proxmox. Parallelism is how many VMs OpenTofu
+ * creates or destroys at once (each one a disk import on the same storage);
+ * the timeouts end a deployment or a destruction that never finishes.
+ * Deployments started after a save use the new values.
  */
-export default function KubernetesSettingsTab() {
+function DeploymentCard(props: SectionProps) {
   const t = useTranslations('settings.kubernetes')
   const [data, setData] = useState<ProvisionSettings | null>(null)
   const [form, setForm] = useState<Form | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [errorCode, setErrorCode] = useState<string | null>(null)
 
   const apply = (body: ProvisionSettings) => { setData(body); setForm(toForm(body.settings)) }
@@ -338,7 +348,7 @@ export default function KubernetesSettingsTab() {
 
   useEffect(() => { void load() }, [load])
 
-  const set = (patch: Partial<Form>) => { setForm(f => (f ? { ...f, ...patch } : f)); setSaved(false) }
+  const set = (patch: Partial<Form>) => setForm(f => (f ? { ...f, ...patch } : f))
 
   const inRange = (field: keyof ProvisionTuning) => {
     if (!data || !form) return false
@@ -346,25 +356,23 @@ export default function KubernetesSettingsTab() {
     return Number.isInteger(n) && n >= data.min[field] && n <= data.max[field]
   }
   const valid = inRange('parallelism') && inRange('applyTimeoutMinutes') && inRange('destroyTimeoutMinutes')
+  const dirty = !!data && !!form && JSON.stringify(form) !== JSON.stringify(toForm(data.settings))
 
-  const save = async () => {
-    if (!form) return
-    setSaving(true)
+  const save = useCallback(async () => {
+    if (!form) return false
     setErrorCode(null)
-    const res = await fetch(API, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        parallelism: Number(form.parallelism),
-        applyTimeoutMinutes: Number(form.applyTimeoutMinutes),
-        destroyTimeoutMinutes: Number(form.destroyTimeoutMinutes),
-      }),
-    }).catch(() => null)
+    const res = await putJson(API, {
+      parallelism: Number(form.parallelism),
+      applyTimeoutMinutes: Number(form.applyTimeoutMinutes),
+      destroyTimeoutMinutes: Number(form.destroyTimeoutMinutes),
+    })
     const body = await res?.json().catch(() => null)
-    setSaving(false)
-    if (res?.ok && body?.settings) { apply(body); setSaved(true); return }
+    if (res?.ok && body?.settings) { apply(body); return true }
     setErrorCode((KNOWN_ERRORS as readonly string[]).includes(body?.error) ? body.error : 'generic')
-  }
+    return false
+  }, [form])
+  const reset = useCallback(() => { if (data) setForm(toForm(data.settings)) }, [data])
+  useSection(props, dirty, valid, save, reset)
 
   const minutesField = (field: 'applyTimeoutMinutes' | 'destroyTimeoutMinutes') => (
     <TextField
@@ -378,66 +386,103 @@ export default function KubernetesSettingsTab() {
   )
 
   return (
+    <Card variant='outlined'>
+      <CardContent>
+        <Stack spacing={1.5}>
+          <Typography variant='subtitle1' fontWeight={600}>{t('deployment')}</Typography>
+          {errorCode && <Alert severity='error'>{t(`errors.${errorCode}`)}</Alert>}
+          {!data || !form ? (
+            !errorCode && <K8sSpinner size={20} />
+          ) : (
+            <>
+              <Row label={t('parallelism')} hint={t('parallelismHint', { default: data.defaults.parallelism })}>
+                <Select
+                  size='small' fullWidth value={form.parallelism} onChange={e => set({ parallelism: String(e.target.value) })}
+                  sx={SMALL_SELECT_SX} inputProps={{ 'aria-label': t('parallelism') }}
+                >
+                  {Array.from({ length: data.max.parallelism - data.min.parallelism + 1 }, (_, i) => data.min.parallelism + i).map(n => (
+                    <MenuItem key={n} value={String(n)}>{n}</MenuItem>
+                  ))}
+                </Select>
+              </Row>
+              <Row
+                label={t('applyTimeoutMinutes')}
+                hint={t('timeoutHint', { min: data.min.applyTimeoutMinutes, max: data.max.applyTimeoutMinutes, default: data.defaults.applyTimeoutMinutes })}
+              >
+                {minutesField('applyTimeoutMinutes')}
+              </Row>
+              <Row
+                label={t('destroyTimeoutMinutes')}
+                hint={t('timeoutHint', { min: data.min.destroyTimeoutMinutes, max: data.max.destroyTimeoutMinutes, default: data.defaults.destroyTimeoutMinutes })}
+              >
+                {minutesField('destroyTimeoutMinutes')}
+              </Row>
+              <Typography variant='body2' color='text.secondary' sx={{ pt: 1 }}>{t('appliesNext')}</Typography>
+            </>
+          )}
+        </Stack>
+      </CardContent>
+    </Card>
+  )
+}
+
+const SECTIONS = ['deployment', 'events', 'monitoring', 'audit', 'podAccess'] as const
+type SectionKey = (typeof SECTIONS)[number]
+
+/**
+ * Kubernetes settings. Each section reads its own values; one Save, at the
+ * bottom right as in the other settings pages, writes every section changed
+ * since the last save, and Discard changes puts their saved values back.
+ */
+export default function KubernetesSettingsTab() {
+  const t = useTranslations('settings.kubernetes')
+  const toast = useToast()
+  const [states, setStates] = useState<Partial<Record<SectionKey, SectionState>>>({})
+  const [saving, setSaving] = useState(false)
+  const handles = useRef<Partial<Record<SectionKey, SectionHandle | null>>>({})
+
+  // One stable callback and ref per section, so a section re-reports only when its state changes.
+  const wiring = useMemo(() => Object.fromEntries(SECTIONS.map(key => [key, {
+    onState: (s: SectionState) => setStates(prev => (prev[key]?.dirty === s.dirty && prev[key]?.valid === s.valid ? prev : { ...prev, [key]: s })),
+    ref: (h: SectionHandle | null) => { handles.current[key] = h },
+  }])) as Record<SectionKey, SectionProps>, [])
+
+  const changed = SECTIONS.filter(key => states[key]?.dirty)
+  const dirty = changed.length > 0
+  const valid = changed.every(key => states[key]?.valid)
+
+  const save = async () => {
+    setSaving(true)
+    const results = await Promise.all(changed.map(key => handles.current[key]?.save() ?? Promise.resolve(false)))
+    setSaving(false)
+    if (results.every(Boolean)) toast.success(t('saved'))
+    else toast.error(t('saveFailed'))
+  }
+
+  return (
     <Stack spacing={3}>
       <Box>
         <Typography variant='h5' fontWeight={600}>{t('title')}</Typography>
         <Typography variant='body2' color='text.secondary'>{t('description')}</Typography>
       </Box>
 
-      <Card variant='outlined'>
-        <CardContent>
-          <Stack spacing={1.5}>
-            <Typography variant='subtitle1' fontWeight={600}>{t('deployment')}</Typography>
-            {errorCode && <Alert severity='error'>{t(`errors.${errorCode}`)}</Alert>}
-            {saved && <Alert severity='success'>{t('saved')}</Alert>}
-            {!data || !form ? (
-              !errorCode && <K8sSpinner size={20} />
-            ) : (
-              <>
-                <Row label={t('parallelism')} hint={t('parallelismHint', { default: data.defaults.parallelism })}>
-                  <Select
-                    size='small' fullWidth value={form.parallelism} onChange={e => set({ parallelism: String(e.target.value) })}
-                    sx={SMALL_SELECT_SX} inputProps={{ 'aria-label': t('parallelism') }}
-                  >
-                    {Array.from({ length: data.max.parallelism - data.min.parallelism + 1 }, (_, i) => data.min.parallelism + i).map(n => (
-                      <MenuItem key={n} value={String(n)}>{n}</MenuItem>
-                    ))}
-                  </Select>
-                </Row>
-                <Row
-                  label={t('applyTimeoutMinutes')}
-                  hint={t('timeoutHint', { min: data.min.applyTimeoutMinutes, max: data.max.applyTimeoutMinutes, default: data.defaults.applyTimeoutMinutes })}
-                >
-                  {minutesField('applyTimeoutMinutes')}
-                </Row>
-                <Row
-                  label={t('destroyTimeoutMinutes')}
-                  hint={t('timeoutHint', { min: data.min.destroyTimeoutMinutes, max: data.max.destroyTimeoutMinutes, default: data.defaults.destroyTimeoutMinutes })}
-                >
-                  {minutesField('destroyTimeoutMinutes')}
-                </Row>
-                <Typography variant='body2' color='text.secondary' sx={{ pt: 1 }}>{t('appliesNext')}</Typography>
-                <Box sx={{ pl: `${LABEL_WIDTH}px`, ml: 2 }}>
-                  <Button
-                    variant='contained' onClick={() => { void save() }} disabled={!valid || saving}
-                    startIcon={saving ? <K8sSpinner size={16} /> : undefined}
-                  >
-                    {saving ? t('saving') : t('save')}
-                  </Button>
-                </Box>
-              </>
-            )}
-          </Stack>
-        </CardContent>
-      </Card>
+      <DeploymentCard {...wiring.deployment} />
+      <EventHistoryCard {...wiring.events} />
+      <MonitoringCard {...wiring.monitoring} />
+      <AuditProbeCard {...wiring.audit} />
+      <PodAccessCard {...wiring.podAccess} />
 
-      <EventHistoryCard />
-
-      <MonitoringCard />
-
-      <AuditProbeCard />
-
-      <PodAccessCard />
+      <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+        <Button disabled={!dirty || saving} onClick={() => changed.forEach(key => handles.current[key]?.reset())}>
+          {t('discard')}
+        </Button>
+        <Button
+          variant='contained' onClick={() => { void save() }} disabled={!dirty || !valid || saving}
+          startIcon={saving ? <K8sSpinner size={16} /> : <i className='ri-save-line' />}
+        >
+          {t('save')}
+        </Button>
+      </Box>
     </Stack>
   )
 }

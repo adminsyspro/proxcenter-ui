@@ -15,6 +15,8 @@ export interface ProvisionNodeSpec {
   cores?: number
   memory?: number
   disk?: number
+  /** The Proxmox host of the node's VM; absent = the request's pveNode. */
+  pveNode?: string
 }
 
 export interface ProvisionRequest {
@@ -23,8 +25,11 @@ export interface ProvisionRequest {
   distro: string
   clusterName: string
   connectionId: string
+  /** The main host: the one of every node without its own, and of the first image download. */
   pveNode: string
   imageDatastore: string
+  /** The image datastore is shared by the hosts: the image is downloaded once. */
+  imageDatastoreShared?: boolean
   vmDatastore: string
   bridge: string
   vlan: number
@@ -102,6 +107,15 @@ export interface WorkerLayout {
   upgradable?: boolean
   /** The Talos release of a Talos cluster, which bounds its Kubernetes versions. */
   talosVersion?: string
+  /** Where the cluster lives: a new worker goes on a host offering the same datastores and bridge. */
+  connectionId?: string
+  pveNode?: string
+  imageDatastore?: string
+  vmDatastore?: string
+  snippetDatastore?: string
+  bridge?: string
+  /** Address ranges a new node must not take (the MetalLB pool), added by the interface's route. */
+  reservedRanges?: { first: string; last: string }[]
 }
 
 export interface ProvisionRunNode {

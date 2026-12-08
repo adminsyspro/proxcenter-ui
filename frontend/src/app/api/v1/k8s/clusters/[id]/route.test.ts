@@ -38,10 +38,13 @@ vi.mock('@/lib/k8s/repository', () => ({
 }))
 vi.mock('@/lib/k8s/orchestrator', () => ({ fetchHealth: (...a: any[]) => fetchHealthMock(...a), invalidateClient: (...a: any[]) => invalidateMock(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
+const removeRulesMock = vi.fn()
+vi.mock('@/lib/k8s/infra/drsRules', () => ({ removeClusterRules: (...a: any[]) => removeRulesMock(...a) }))
 const csiVolumesMock = vi.fn()
 const cleanupMock = vi.fn()
 vi.mock('@/lib/k8s/infra/cleanup', () => ({ clusterCsiVolumes: (...a: any[]) => csiVolumesMock(...a), cleanupClusterInfra: (...a: any[]) => cleanupMock(...a) }))
 beforeEach(() => {
+  removeRulesMock.mockReset().mockResolvedValue(undefined)
   csiVolumesMock.mockReset().mockResolvedValue([])
   cleanupMock.mockReset().mockResolvedValue({ items: [], commands: [] })
 })
@@ -168,6 +171,7 @@ describe('DELETE with the VMs of a deployed cluster', () => {
     expect(destroyClusterNodesMock).toHaveBeenCalledWith('t1', 'c1', 'dev')
     expect(destroyRunMock).toHaveBeenCalledWith('run-7')
     expect(deleteClusterMock).toHaveBeenCalledWith('t1', 'c1')
+    expect(removeRulesMock).toHaveBeenCalledWith('c1')
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'success', details: { destroyedNodes: true, runTornDown: true } }))
   })
 

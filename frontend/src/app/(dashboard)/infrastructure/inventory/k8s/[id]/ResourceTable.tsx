@@ -21,7 +21,7 @@ import type { ResourceListItem } from '@/lib/k8s/types'
 import { cellValue, formatGiB, sortItems } from '@/lib/k8s/tableColumns'
 import { relativeAge } from '@/lib/k8s/overviewCharts'
 import { utilizationColor } from '@/lib/k8s/metrics'
-import { NODE_OP_ICONS, type DrainRowState } from '@/lib/k8s/nodeOpsClient'
+import { NODE_OP_ICONS, drainStateOf, type DrainRowState } from '@/lib/k8s/nodeOpsClient'
 import { podListPreview } from '@/lib/k8s/nodeDrain'
 import { useTooltipSlotProps } from '@/lib/ui/tooltipSlotProps'
 import { actionsFor, WORKLOAD_ACTION_ICONS, type WorkloadAction } from '@/lib/k8s/workloadActions'
@@ -40,16 +40,25 @@ export function progressColor(n: number, thresholds?: ColumnDef['thresholds']): 
   return utilizationColor(0)
 }
 
-function ProgressCell({ value, thresholds }: { value: string; thresholds?: ColumnDef['thresholds'] }) {
-  const n = parseFloat(value)
-  if (!Number.isFinite(n)) return <Box component="span" sx={{ opacity: 0.4 }}>n/a</Box>
-  const color = progressColor(n, thresholds)
+/**
+ * A usage gauge. Without a figure yet (a node that just joined, before its
+ * first metrics) the row keeps the same gauge, empty, with n/a.
+ */
+function ProgressCell({ value, thresholds }: Readonly<{ value: string; thresholds?: ColumnDef['thresholds'] }>) {
+  const n = Number.parseFloat(value)
+  const known = Number.isFinite(n)
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 120 }}>
-      <Box sx={{ flex: 1, height: 6, borderRadius: 3, bgcolor: 'action.hover', overflow: 'hidden' }}>
-        <Box sx={{ width: `${Math.max(0, Math.min(100, n))}%`, height: '100%', bgcolor: color }} />
+      <Box
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        {...(known ? { 'aria-valuenow': n } : { 'aria-valuetext': 'n/a' })}
+        sx={{ flex: 1, height: 6, borderRadius: 3, bgcolor: 'action.hover', overflow: 'hidden' }}
+      >
+        {known && <Box sx={{ width: `${Math.max(0, Math.min(100, n))}%`, height: '100%', bgcolor: progressColor(n, thresholds) }} />}
       </Box>
-      <Box sx={{ fontSize: '0.72rem', opacity: 0.8, width: 32, textAlign: 'right', flexShrink: 0 }}>{n}%</Box>
+      <Box sx={{ fontSize: '0.72rem', opacity: known ? 0.8 : 0.4, width: 32, textAlign: 'right', flexShrink: 0 }}>{known ? `${n}%` : 'n/a'}</Box>
     </Box>
   )
 }
@@ -280,7 +289,25 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
     }
   }
 
+  // A worker being added, not listed by Kubernetes yet: a loader, its name,
+  // its address and role, the rest empty until its own row takes over.
+  const renderWaitingCell = (item: ResourceListItem, col: ColumnDef, ci: number) => {
+    if (ci === 0) {
+      return (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <K8sSpinner size={16} label={t('nodeJoining')} data-testid="node-joining" />
+          <span>{item.name}</span>
+        </Box>
+      )
+    }
+    if (col.key === 'ready') return <Box component="span" sx={{ color: 'text.secondary' }}>{t('nodeJoining')}</Box>
+    if (col.type === 'progress') return <ProgressCell value="" thresholds={col.thresholds} />
+    if (col.type === 'age' || col.type === 'bytes') return ''
+    return cellValue(item, col)
+  }
+
   const renderCell = (item: ResourceListItem, col: ColumnDef, ci: number) => {
+    if (item.pending) return renderWaitingCell(item, col, ci)
     if (ci === 0) {
       return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -293,7 +320,7 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
             : <KindIcon icon={kind.icon} iconImg={kind.iconImg} size={16} sx={{ color: 'text.secondary' }} />}
           <span>{cellValue(item, col)}</span>
           {kind.apiKind === 'node' && (
-            <NodeStatusIcons item={item} drainState={drainStates?.[item.name]} />
+            <NodeStatusIcons item={item} drainState={drainStateOf(drainStates, item)} />
           )}
         </Box>
       )
@@ -309,6 +336,15 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
 
     return cellValue(item, col)
   }
+
+  const renderActions = (item: ResourceListItem) => (showNodeActions
+    ? <NodeActionsCell item={item} drainState={drainStateOf(drainStates, item)} onCordonToggle={onCordonToggle!} onDrain={onDrain!} onRemove={removableNodes?.has(item.name) ? onRemoveNode : undefined} />
+    : (
+      <Box sx={{ display: 'flex', gap: 0.25, justifyContent: 'flex-end' }}>
+        {podAccess && <PodAccessButtons item={item} onPodAccess={podAccess} />}
+        {workloadActions.length > 0 && <WorkloadActionsCell item={item} actions={workloadActions} onAction={onWorkloadAction!} />}
+      </Box>
+    ))
 
   return (
     <Box>
@@ -345,9 +381,9 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
           {pageRows.map(item => (
             <TableRow
               key={item.uid}
-              hover
-              sx={{ cursor: 'pointer' }}
-              onClick={() => onRowClick(item)}
+              hover={!item.pending}
+              sx={{ cursor: item.pending ? 'default' : 'pointer' }}
+              onClick={item.pending ? undefined : () => onRowClick(item)}
             >
               {kind.columns.map((col, ci) => (
                 <TableCell key={col.key} sx={col.key === 'message' ? { minWidth: 320 } : { whiteSpace: 'nowrap' }}>
@@ -356,14 +392,7 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
               ))}
               {showActions && (
                 <TableCell align="right" sx={{ py: 0 }}>
-                  {showNodeActions
-                    ? <NodeActionsCell item={item} drainState={drainStates?.[item.name]} onCordonToggle={onCordonToggle!} onDrain={onDrain!} onRemove={removableNodes?.has(item.name) ? onRemoveNode : undefined} />
-                    : (
-                      <Box sx={{ display: 'flex', gap: 0.25, justifyContent: 'flex-end' }}>
-                        {podAccess && <PodAccessButtons item={item} onPodAccess={podAccess} />}
-                        {workloadActions.length > 0 && <WorkloadActionsCell item={item} actions={workloadActions} onAction={onWorkloadAction!} />}
-                      </Box>
-                    )}
+                  {!item.pending && renderActions(item)}
                 </TableCell>
               )}
             </TableRow>

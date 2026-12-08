@@ -15,6 +15,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   Dialog,
   DialogActions,
@@ -22,8 +23,8 @@ import {
   DialogTitle,
   Divider,
   FormControl,
+  FormHelperText,
   InputLabel,
-  LinearProgress,
   MenuItem,
   Select,
   Stack,
@@ -34,11 +35,8 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Typography,
-  useTheme,
 } from '@mui/material'
 
-import { supportsVmDisks } from '@/lib/proxmox/storage'
-import { formatBytes } from '@/utils/format'
 import { defaultWizardState, MIN_CORES, MIN_MEMORY, MIN_DISK } from '@/lib/k8s/provision/types'
 import type { WizardState, WizardNodeAddr } from '@/lib/k8s/provision/types'
 import { validateProvision } from '@/lib/k8s/provision/validate'
@@ -47,8 +45,13 @@ import { defaultRanges, effectiveRanges, rangeErrors, rangesConfigurable } from 
 import ProvisionProgress from '@/components/k8s/ProvisionProgress'
 import { SizeSlider, CORES_MARKS, MEMORY_MARKS, DISK_MARKS, formatCores, formatMemory, formatDisk } from '@/components/k8s/SizeSlider'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
-import { isLocalSnippetStorage } from '@/lib/k8s/provision/snippetStoragePick'
 import { BricksStep } from '@/components/k8s/provision/BricksStep'
+import { StorageOptionContent } from '@/components/k8s/provision/StorageOptionContent'
+import { HostOptionContent } from '@/components/k8s/provision/HostOptionContent'
+import { PlacementTable, type PlacementRow } from '@/components/k8s/provision/PlacementTable'
+import { combineHostChoices, pickBridge, type BridgeChoice, type HostReading } from '@/lib/k8s/provision/hostChoices'
+import { applyPlacement, autoPlace, diskShortfalls, placementWarnings } from '@/lib/k8s/provision/placement'
+import { fillVmids, nextFreeVmid } from '@/lib/k8s/provision/vmids'
 
 interface KubernetesDeployWizardProps {
   open: boolean
@@ -105,11 +108,6 @@ interface StorageInfo {
   avail?: number
 }
 
-interface BridgeChoice {
-  iface: string
-  type: string
-  displayName?: string | null
-}
 
 
 /** One IP + VMID row for a control-plane or worker node, labelled with its
@@ -159,41 +157,6 @@ function NodeAddrRow({
 /** Storage name + capacity bar rendered inside a datastore <MenuItem>, shared
  *  by the image- and VM-datastore selects. Declared at module scope for the
  *  same stable-identity reason as SizeSlider/NodeAddrRow. */
-function StorageOptionContent({ s }: { s: StorageInfo }) {
-  const hasUsage = typeof s.total === 'number' && s.total > 0
-  const usedPct = hasUsage ? Math.round(((s.used ?? 0) / (s.total as number)) * 100) : 0
-  let barColor = 'success.main'
-  if (usedPct > 90) barColor = 'error.main'
-  else if (usedPct > 70) barColor = 'warning.main'
-
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, width: '100%' }}>
-      <Typography variant="body2" sx={{ flexShrink: 0 }}>
-        {s.storage}
-      </Typography>
-      {hasUsage && (
-        <>
-          <LinearProgress
-            variant="determinate"
-            value={usedPct}
-            sx={{
-              flex: 1,
-              minWidth: 60,
-              height: 6,
-              borderRadius: 1,
-              bgcolor: 'action.hover',
-              '& .MuiLinearProgress-bar': { borderRadius: 1, bgcolor: barColor },
-            }}
-          />
-          <Typography variant="caption" sx={{ opacity: 0.5, flexShrink: 0 }}>
-            {formatBytes(s.avail ?? 0)} free
-          </Typography>
-        </>
-      )}
-    </Box>
-  )
-}
-
 /** Selectable distribution card (Talos / k3s). Declared at module scope for
  *  the same stable-identity reason as SizeSlider. The name renders in the
  *  default font: user-facing distro names are never monospace. */
@@ -250,7 +213,6 @@ function DistroCard({
 
 export default function KubernetesDeployWizard({ open, onClose, onCreated, onIntegrated }: KubernetesDeployWizardProps) {
   const t = useTranslations()
-  const theme = useTheme()
 
   const [state, setState] = useState<WizardState>(defaultWizardState())
   const [activeStep, setActiveStep] = useState(STEP_TARGET)
@@ -261,6 +223,8 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
   const [vmDatastores, setVmDatastores] = useState<StorageInfo[]>([])
   const [snippetDatastores, setSnippetDatastores] = useState<StorageInfo[]>([])
   const [bridges, setBridges] = useState<BridgeChoice[]>([])
+  // Each chosen host's storages, for the free space of the VM datastore.
+  const [hostStorages, setHostStorages] = useState<Record<string, StorageInfo[]>>({})
 
   const [deploying, setDeploying] = useState(false)
   const [deployError, setDeployError] = useState<string | null>(null)
@@ -271,6 +235,8 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
   // newly added nodes start with a sensible VMID instead of 0. Nice-to-have
   // only: if the fetch fails we just fall back to 0 (user types it in).
   const nextVmidRef = useRef<number | null>(null)
+  // The VMIDs the guests of the connection hold: never proposed.
+  const heldVmidsRef = useRef<Set<number>>(new Set())
 
   const setField = useCallback(<K extends keyof WizardState>(key: K, value: WizardState[K]) => {
     setState(s => ({ ...s, [key]: value }))
@@ -285,6 +251,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
     setDeployError(null)
     setRunId(null)
     nextVmidRef.current = null
+    heldVmidsRef.current = new Set()
   }, [open])
 
   // Target step: connections.
@@ -313,82 +280,127 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
       .then(res => {
         const list = ((res.data || []) as NodeInfo[]).filter(n => n.status === 'online')
         setNodes(list)
-        if (list.length === 1) setField('pveNode', list[0].node)
+        // Every online host by default: the control plane is spread over them.
+        setState(s => (s.connectionId === connectionId && s.hosts.length === 0 ? { ...s, hosts: list.map(n => n.node) } : s))
       })
       .catch(() => setNodes([]))
 
-    fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/cluster/nextid`)
-      .then(r => r.json())
-      .then(res => {
+    // The next free VMID, and the VMIDs held after it (one cluster resource
+    // list): Proxmox gives the lowest free one, the following may be taken.
+    const base = `/api/v1/connections/${encodeURIComponent(connectionId)}`
+    Promise.all([
+      fetch(`${base}/cluster/nextid`).then(r => r.json()),
+      fetch(`${base}/resources`).then(r => r.json()).catch(() => null),
+    ])
+      .then(([res, guests]) => {
         const n = Number(res.data)
-        nextVmidRef.current = Number.isFinite(n) ? n : null
+        if (!Number.isFinite(n) || n <= 0) {
+          nextVmidRef.current = null
+          return
+        }
+        const held = (Array.isArray(guests?.data) ? guests.data : [])
+          .map((g: { vmid?: unknown }) => Number(g.vmid))
+          .filter((v: number) => Number.isInteger(v))
+        heldVmidsRef.current = new Set(held)
+        // The nodes that exist already (the first control-plane node) get
+        // theirs now; the ones added later take the following.
+        setState(s => {
+          const filled = fillVmids(s, n, held)
+          nextVmidRef.current = filled.next
+          return { ...s, controlPlane: filled.controlPlane, workers: filled.workers }
+        })
       })
       .catch(() => {
         nextVmidRef.current = null
       })
-  }, [state.connectionId, setField])
+  }, [state.connectionId])
 
-  // Target step: datastores + bridge/VLAN choices for the selected node.
+  // Target step: the datastores and bridges every chosen host offers (one
+  // storage list and one network list read per host, when the choice changes).
+  const hostsKey = state.hosts.join(',')
   useEffect(() => {
-    const { connectionId, pveNode } = state
-    if (!connectionId || !pveNode) {
+    const { connectionId } = state
+    const hosts = hostsKey ? hostsKey.split(',') : []
+    if (!connectionId || hosts.length === 0) {
       setImageDatastores([])
       setVmDatastores([])
       setSnippetDatastores([])
       setBridges([])
       return
     }
-
-    fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/nodes/${encodeURIComponent(pveNode)}/storages`)
-      .then(r => r.json())
-      .then(res => {
-        const all = (res.data || []) as StorageInfo[]
-
-        // Every module downloads its image with the Proxmox "import" content
-        // type; a datastore that only takes ISO files would refuse it.
-        const images = all.filter(s => s.enabled !== 0 && s.content?.includes('import'))
-        setImageDatastores(images)
-        if (images.length === 1) setField('imageDatastore', images[0].storage)
-
-        const vmDisks = all.filter(
-          s => supportsVmDisks(s.type) && s.enabled !== 0 && (s.content?.includes('images') || s.content?.includes('rootdir')),
-        )
-        setVmDatastores(vmDisks)
-        if (vmDisks.length === 1) setField('vmDatastore', vmDisks[0].storage)
-
-        // The cloud-init user-data (join tokens included) goes to a datastore
-        // with the "snippets" content type, node-local only: on a shared one
-        // any machine that mounts it could read the tokens.
-        const snippets = all.filter(isLocalSnippetStorage)
-        setSnippetDatastores(snippets)
-        if (snippets.length === 1) setField('snippetDatastore', snippets[0].storage)
+    let stale = false
+    const base = `/api/v1/connections/${encodeURIComponent(connectionId)}`
+    Promise.all(hosts.map(async (host): Promise<HostReading> => {
+      const [storages, choices] = await Promise.all([
+        fetch(`${base}/nodes/${encodeURIComponent(host)}/storages`).then(r => r.json()).then(res => (res.data || []) as StorageInfo[]),
+        fetch(`${base}/network-choices?node=${encodeURIComponent(host)}`).then(r => r.json()).then(res => (Array.isArray(res?.data) ? res.data : [])),
+      ])
+      return { storages, choices }
+    }))
+      .then(readings => {
+        if (stale) return
+        const c = combineHostChoices(readings)
+        setHostStorages(Object.fromEntries(hosts.map((h, i) => [h, readings[i].storages as StorageInfo[]])))
+        setImageDatastores(c.imageDatastores)
+        setVmDatastores(c.vmDatastores)
+        setSnippetDatastores(c.snippetDatastores)
+        setBridges(c.bridges)
+        // A choice no longer offered by every host is dropped; a single offer is taken.
+        const keep = (current: string, list: { name: string }[]) =>
+          list.some(x => x.name === current) ? current : (list.length === 1 ? list[0].name : '')
+        setState(s => {
+          const image = keep(s.imageDatastore, c.imageDatastores.map(x => ({ name: x.storage })))
+          return {
+            ...s,
+            imageDatastore: image,
+            imageDatastoreShared: c.imageDatastores.find(x => x.storage === image)?.shared === 1,
+            vmDatastore: keep(s.vmDatastore, c.vmDatastores.map(x => ({ name: x.storage }))),
+            snippetDatastore: keep(s.snippetDatastore, c.snippetDatastores.map(x => ({ name: x.storage }))),
+            bridge: pickBridge(s.bridge, c.bridges),
+          }
+        })
       })
       .catch(() => {
+        if (stale) return
         setImageDatastores([])
         setVmDatastores([])
         setSnippetDatastores([])
+        setBridges([])
       })
+    return () => {
+      stale = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.connectionId, hostsKey])
 
-    fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/network-choices?node=${encodeURIComponent(pveNode)}`)
-      .then(r => r.json())
-      .then(res => {
-        const choices = Array.isArray(res?.data) ? res.data : []
-        const list: BridgeChoice[] = choices.map((c: any) => ({
-          iface: c.name,
-          type: c.kind === 'vnet' || c.kind === 'shared' ? c.kind : (c.type || 'bridge'),
-          displayName: c.displayName ?? null,
-        }))
-        setBridges(list)
-        if (list.length === 1) setField('bridge', list[0].iface)
-      })
-      .catch(() => setBridges([]))
-  }, [state.connectionId, state.pveNode, setField])
+  // The automatic placement, recomputed as hosts, node counts or sizes change;
+  // once the operator picks a host by hand, only the nodes without one take it.
+  const hostCaps = useMemo(() => nodes.filter(n => state.hosts.includes(n.node)), [nodes, state.hosts])
+  const autoPlacement = useMemo(
+    () => autoPlace(hostCaps, state.controlPlane.length, state.workers.length, state.cpMemory, state.workerMemory),
+    [hostCaps, state.controlPlane.length, state.workers.length, state.cpMemory, state.workerMemory],
+  )
+  const placed = useMemo(() => applyPlacement(state, autoPlacement, state.placementEdited), [state, autoPlacement])
 
   const handleConnectionChange = (id: string) => {
-    setState(s => ({ ...s, connectionId: id, pveNode: '', imageDatastore: '', vmDatastore: '', snippetDatastore: '', bridge: '', vlan: 0 }))
+    setState(s => ({ ...s, connectionId: id, hosts: [], placementEdited: false, imageDatastore: '', imageDatastoreShared: false, vmDatastore: '', snippetDatastore: '', bridge: '', vlan: 0 }))
   }
-  const handleNodeChange = (node: string) => {
-    setState(s => ({ ...s, pveNode: node, imageDatastore: '', vmDatastore: '', snippetDatastore: '', bridge: '', vlan: 0 }))
+  // A new host choice redoes the automatic placement.
+  const handleHostsChange = (hosts: string[]) => {
+    setState(s => ({ ...s, hosts, placementEdited: false }))
+  }
+  const handleImageDatastoreChange = (storage: string) => {
+    setState(s => ({ ...s, imageDatastore: storage, imageDatastoreShared: imageDatastores.find(x => x.storage === storage)?.shared === 1 }))
+  }
+  const handlePlacementChange = (role: 'cp' | 'worker', index: number, host: string) => {
+    setState(s => {
+      // The hosts shown so far become the operator's, then this one changes.
+      const base = applyPlacement(s, autoPlacement, s.placementEdited)
+      const move = (list: WizardNodeAddr[]) => list.map((n, i) => (i === index ? { ...n, pveNode: host } : n))
+      return role === 'cp'
+        ? { ...base, placementEdited: true, controlPlane: move(base.controlPlane) }
+        : { ...base, placementEdited: true, workers: move(base.workers) }
+    })
   }
   const handleBridgeChange = (iface: string) => {
     const chosen = bridges.find(b => b.iface === iface)
@@ -397,7 +409,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
 
   const takeNextVmid = (): number => {
     if (nextVmidRef.current == null) return 0
-    const v = nextVmidRef.current
+    const v = nextFreeVmid(nextVmidRef.current, heldVmidsRef.current)
     nextVmidRef.current = v + 1
     return v
   }
@@ -432,10 +444,13 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
 
   // The text of a refused deployment: the route answers with a code; a
   // validation refusal also carries the orchestrator's sentence.
-  const deployErrorText = useCallback((body: { error?: unknown; message?: unknown } | null): string => {
+  const deployErrorText = useCallback((body: { error?: unknown; message?: unknown; vmids?: unknown } | null): string => {
     const code = typeof body?.error === 'string' ? body.error : ''
     if (code === 'invalid_request' && typeof body?.message === 'string') {
       return t('kubernetes.provision.error.invalid_request', { message: body.message })
+    }
+    if (code === 'vmid_taken' && Array.isArray(body?.vmids)) {
+      return t('kubernetes.provision.error.vmid_taken', { vmids: body.vmids.join(', ') })
     }
     const key = `kubernetes.provision.error.${code}`
     return code && t.has(key) ? t(key) : t('kubernetes.provision.error.generic')
@@ -445,7 +460,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
     setDeploying(true)
     setDeployError(null)
     try {
-      const req = buildProvisionRequest(state)
+      const req = buildProvisionRequest(placed)
       const idem = crypto.randomUUID()
       const res = await fetch('/api/v1/k8s/clusters/provision', {
         method: 'POST',
@@ -465,9 +480,9 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
     } finally {
       setDeploying(false)
     }
-  }, [state, t, deployErrorText])
+  }, [placed, t, deployErrorText])
 
-  const validationErrors = useMemo(() => validateProvision(state), [state])
+  const validationErrors = useMemo(() => validateProvision(placed), [placed])
 
   // Pod and service ranges against the node network, checked as addresses are typed.
   const networkRangeErrors = useMemo(
@@ -496,7 +511,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
         return (
           !!state.clusterName.trim() &&
           !!state.connectionId &&
-          !!state.pveNode &&
+          state.hosts.length > 0 &&
           !!state.imageDatastore &&
           !!state.vmDatastore &&
           !!state.bridge
@@ -524,7 +539,8 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
         return false
       case STEP_TOPOLOGY: {
         const cpCount = state.controlPlane.length
-        return cpCount === 1 || (cpCount >= 3 && cpCount % 2 === 1)
+        const allPlaced = [...placed.controlPlane, ...placed.workers].every(n => !!n.pveNode && state.hosts.includes(n.pveNode))
+        return allPlaced && (cpCount === 1 || (cpCount >= 3 && cpCount % 2 === 1))
       }
       case STEP_NETWORK: {
         if (needsVip && !state.controlPlaneVip) return false
@@ -547,12 +563,13 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
       default:
         return false
     }
-  }, [activeStep, state, validationErrors, networkRangeErrors, needsVip])
+  }, [activeStep, state, placed, validationErrors, networkRangeErrors, needsVip])
 
   // ---- Step renderers ------------------------------------------------
 
   const renderTargetStep = () => {
     const selectedBridgeIsVnet = bridges.find(b => b.iface === state.bridge)?.type === 'vnet'
+    const selectedBridgeIsolated = bridges.find(b => b.iface === state.bridge)?.isolated === true
     return (
       <Stack spacing={2}>
         <TextField
@@ -582,35 +599,33 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
         </FormControl>
 
         <FormControl size="small" fullWidth required disabled={!state.connectionId}>
-          <InputLabel>{t('kubernetes.provision.target.node')}</InputLabel>
-          <Select value={state.pveNode} label={t('kubernetes.provision.target.node')} onChange={e => handleNodeChange(e.target.value)}>
+          <InputLabel>{t('kubernetes.provision.target.hosts')}</InputLabel>
+          <Select
+            multiple
+            value={state.hosts}
+            label={t('kubernetes.provision.target.hosts')}
+            onChange={e => handleHostsChange(typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value)}
+            renderValue={selected => [...(selected as string[])].sort((a, b) => a.localeCompare(b)).join(', ')}
+          >
             {nodes.map(n => (
               <MenuItem key={n.node} value={n.node}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
-                  <img
-                    src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'}
-                    alt=""
-                    width={16}
-                    height={16}
-                    style={{ opacity: 0.8, flexShrink: 0 }}
-                  />
-                  <Typography variant="body2">{n.node}</Typography>
-                  <Typography variant="caption" sx={{ opacity: 0.5, ml: 'auto' }}>
-                    CPU: {(n.cpu * 100).toFixed(0)}% &middot; RAM: {((n.mem / n.maxmem) * 100).toFixed(0)}%
-                  </Typography>
+                  <Checkbox size="small" checked={state.hosts.includes(n.node)} sx={{ p: 0.25 }} />
+                  <HostOptionContent host={n} />
                 </Box>
               </MenuItem>
             ))}
           </Select>
+          <FormHelperText>{t('kubernetes.provision.target.hostsHelp')}</FormHelperText>
         </FormControl>
 
         <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
-          <FormControl size="small" fullWidth required disabled={!state.pveNode}>
+          <FormControl size="small" fullWidth required disabled={state.hosts.length === 0}>
             <InputLabel>{t('kubernetes.provision.target.imageDatastore')}</InputLabel>
             <Select
               value={state.imageDatastore}
               label={t('kubernetes.provision.target.imageDatastore')}
-              onChange={e => setField('imageDatastore', e.target.value)}
+              onChange={e => handleImageDatastoreChange(e.target.value)}
             >
               {imageDatastores.map(s => (
                 <MenuItem key={s.storage} value={s.storage}>
@@ -619,7 +634,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
               ))}
             </Select>
           </FormControl>
-          <FormControl size="small" fullWidth required disabled={!state.pveNode}>
+          <FormControl size="small" fullWidth required disabled={state.hosts.length === 0}>
             <InputLabel>{t('kubernetes.provision.target.vmDatastore')}</InputLabel>
             <Select
               value={state.vmDatastore}
@@ -635,28 +650,34 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
           </FormControl>
         </Box>
 
-        {state.pveNode && imageDatastores.length === 0 && (
+        {state.hosts.length > 0 && imageDatastores.length === 0 && (
           <Alert severity="warning" variant="outlined">
             {t('kubernetes.provision.target.noImageDatastore')}
           </Alert>
         )}
-        {state.pveNode && vmDatastores.length === 0 && (
+        {state.hosts.length > 0 && vmDatastores.length === 0 && (
           <Alert severity="warning" variant="outlined">
             {t('kubernetes.provision.target.noVmDatastore')}
           </Alert>
         )}
 
         <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: 2 }}>
-          <FormControl size="small" fullWidth required disabled={!state.pveNode}>
+          <FormControl size="small" fullWidth required disabled={state.hosts.length === 0}>
             <InputLabel>{t('kubernetes.provision.target.bridge')}</InputLabel>
             <Select value={state.bridge} label={t('kubernetes.provision.target.bridge')} onChange={e => handleBridgeChange(e.target.value)}>
               {bridges.map(b => (
                 <MenuItem key={b.iface} value={b.iface}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, width: '100%' }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, width: '100%', minWidth: 0 }}>
                     {b.type === 'vnet' && (
                       <Box component="i" className="ri-shield-keyhole-line" sx={{ fontSize: 14, color: 'primary.main' }} />
                     )}
-                    <Typography variant="body2">{b.displayName || b.iface}</Typography>
+                    <Typography variant="body2" sx={{ flexShrink: 0 }}>{b.displayName || b.iface}</Typography>
+                    {b.comments && (
+                      <Typography variant="caption" color="text.secondary" noWrap title={b.comments} sx={{ minWidth: 0 }}>{b.comments}</Typography>
+                    )}
+                    <Typography variant="caption" color={b.isolated ? 'warning.main' : 'text.secondary'} sx={{ ml: 'auto', flexShrink: 0 }}>
+                      {b.isolated ? t('kubernetes.provision.target.bridgeIsolated') : b.network}
+                    </Typography>
                   </Box>
                 </MenuItem>
               ))}
@@ -674,7 +695,13 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
           />
         </Box>
 
-        {state.pveNode && bridges.length === 0 && (
+        {selectedBridgeIsolated && (
+          <Alert severity="warning" variant="outlined">
+            {t('kubernetes.provision.target.isolatedBridge', { bridge: state.bridge })}
+          </Alert>
+        )}
+
+        {state.hosts.length > 0 && bridges.length === 0 && (
           <Alert severity="warning" variant="outlined">
             {t('kubernetes.provision.target.noBridges')}
           </Alert>
@@ -929,6 +956,25 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
     </Stack>
   )
 
+  const placementRows: PlacementRow[] = [
+    ...placed.controlPlane.map((n, i) => ({ name: `${state.clusterName || 'cluster'}-cp-${i + 1}`, role: 'cp' as const, index: i, host: n.pveNode ?? '' })),
+    ...placed.workers.map((n, i) => ({ name: `${state.clusterName || 'cluster'}-worker-${i + 1}`, role: 'worker' as const, index: i, host: n.pveNode ?? '' })),
+  ]
+  const warnings = placementWarnings(
+    hostCaps,
+    { controlPlane: placed.controlPlane.map(n => n.pveNode ?? ''), workers: placed.workers.map(n => n.pveNode ?? '') },
+    state.cpMemory,
+    state.workers.map(() => state.workerMemory),
+  )
+
+  const shortfalls = diskShortfalls(
+    hostStorages,
+    state.vmDatastore,
+    { controlPlane: placed.controlPlane.map(n => n.pveNode ?? ''), workers: placed.workers.map(n => n.pveNode ?? '') },
+    state.cpDisk,
+    state.workers.map(() => state.workerDisk),
+  )
+
   const renderTopologyStep = () => (
     <Stack spacing={3}>
       <Box>
@@ -1027,6 +1073,18 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
         </>
       )}
 
+      <Divider />
+      <PlacementTable
+        rows={placementRows}
+        hosts={hostCaps}
+        edited={state.placementEdited}
+        onHostChange={handlePlacementChange}
+        onAuto={() => setField('placementEdited', false)}
+        sharedControlPlaneHosts={warnings.sharedControlPlaneHosts}
+        overloadedHosts={warnings.overloadedHosts}
+        vmDatastore={state.vmDatastore}
+        diskShortfalls={shortfalls}
+      />
     </Stack>
   )
 
@@ -1165,7 +1223,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
         <BricksStep
           bricks={bricks}
           onChange={next => setField('bricks', next)}
-          storages={vmDatastores.map(s => s.storage)}
+          storages={vmDatastores}
           vmDatastore={state.vmDatastore}
           distro={state.distro}
         />
@@ -1193,7 +1251,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
     const rows: [string, string][] = [
       [t('kubernetes.provision.target.clusterName'), state.clusterName],
       [t('kubernetes.provision.steps.distro'), [t(`kubernetes.provision.distro.${state.distro}`), distroVersion[state.distro] ?? ''].join(' ')],
-      [t('kubernetes.provision.target.connection'), `${connectionName} / ${state.pveNode}`],
+      [t('kubernetes.provision.target.connection'), `${connectionName} / ${state.hosts.join(', ')}`],
       [t('kubernetes.provision.target.vmDatastore'), state.vmDatastore],
       [t('kubernetes.provision.target.imageDatastore'), state.imageDatastore],
       [t('kubernetes.provision.target.bridge'), state.vlan ? `${state.bridge}, VLAN ${state.vlan}` : state.bridge],
@@ -1207,8 +1265,8 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
       [t('kubernetes.provision.bricks.review'), bricksSummary],
     ]
     const nodes = [
-      ...state.controlPlane.map((n, i) => ({ name: nodeName('cp', i), ...n })),
-      ...state.workers.map((n, i) => ({ name: nodeName('worker', i), ...n })),
+      ...placed.controlPlane.map((n, i) => ({ name: nodeName('cp', i), ...n })),
+      ...placed.workers.map((n, i) => ({ name: nodeName('worker', i), ...n })),
     ]
     return (
       <Stack spacing={2}>
@@ -1247,7 +1305,8 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
             <Box key={n.name} sx={{ display: 'flex', gap: 2, py: 0.4, borderBottom: '1px solid', borderColor: 'divider' }}>
               <Typography variant="body2" sx={{ width: 220, flexShrink: 0 }} noWrap title={n.name}>{n.name}</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ width: 140 }}>{n.ip}</Typography>
-              <Typography variant="body2" color="text.secondary">VMID {n.vmid}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ width: 110 }}>VMID {n.vmid}</Typography>
+              <Typography variant="body2" color="text.secondary" noWrap>{n.pveNode}</Typography>
             </Box>
           ))}
         </Box>

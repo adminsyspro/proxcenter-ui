@@ -17275,6 +17275,7 @@
       "events": {
         "empty": "Keine Ereignisse."
       },
+      "nodeJoining": "Tritt dem Cluster bei…",
       "search": "Nach Name filtern",
       "refresh": "Aktualisieren",
       "loading": "Wird geladen...",
@@ -17640,8 +17641,12 @@
         "noVmDatastore": "Kein Datastore auf diesem Node unterstützt VM-Festplatten",
         "bridge": "Netzwerk-Bridge",
         "noBridges": "Keine Netzwerk-Bridge auf diesem Node verfügbar",
+        "bridgeIsolated": "Ohne Uplink",
+        "isolatedBridge": "{bridge} hat weder Port noch Host-Adresse: Die VMs könnten weder das Netzwerk erreichen noch von ProxCenter erreicht werden, und die Bereitstellung würde fehlschlagen. Wählen Sie eine Bridge, die den Host verlässt.",
         "vlan": "VLAN-Tag",
-        "vlanPlaceholder": "Keine"
+        "vlanPlaceholder": "Keine",
+        "hosts": "Proxmox-Hosts",
+        "hostsHelp": "Die VMs werden auf diese Hosts verteilt. Nur Datastores und Bridges, die auf allen vorhanden sind, werden angeboten."
       },
       "distro": {
         "select": "Wählen Sie die Kubernetes-Distribution für diesen Cluster",
@@ -17679,7 +17684,16 @@
         "memory": "Speicher",
         "disk": "Festplatte",
         "workerCount": "Worker-Nodes",
-        "workerSizing": "Worker-Dimensionierung"
+        "workerSizing": "Worker-Dimensionierung",
+        "placement": "Platzierung",
+        "placementHelp": "Control-Plane-Knoten kommen zuerst auf verschiedene Hosts, dann jeder Worker auf den Host mit dem meisten freien Speicher. Wählen Sie einen Host, um eine VM selbst zu platzieren.",
+        "host": "Host",
+        "autoPlace": "Automatisch verteilen",
+        "sharedControlPlane": "{hosts} würde mehrere Control-Plane-Knoten tragen: Der Ausfall dieses Hosts würde die Cluster-API stoppen.",
+        "overloaded": "Der Speicher von {hosts} würde nach dem Erstellen der VMs 90 % überschreiten.",
+        "diskShort": "{datastore} hat möglicherweise nicht genug Platz für die dort platzierten Disks: {hosts}. Proxmox vergrößert eine Disk nicht über den freien Platz eines Thick-Datastores hinaus.",
+        "diskShortHost": "{host} ({need} GB benötigt, {avail} GB frei)",
+        "sharedDatastore": "gemeinsam"
       },
       "network": {
         "subnetPrefix": "Subnetz-Präfix",
@@ -17741,6 +17755,7 @@
         "CONNECTION_LICENSE_EXCLUDED": "Diese Proxmox-Verbindung liegt außerhalb der Lizenz: Darauf kann nichts erstellt werden.",
         "unavailable": "Der Orchestrator ist nicht erreichbar.",
         "invalid_request": "Die Anfrage wurde abgelehnt: {message}",
+        "vmid_taken": "VM-ID {vmids} wird im Proxmox-Cluster bereits von einer VM oder einem Container verwendet. Gehen Sie zum Schritt Network zurück und wählen Sie eine andere.",
         "generic": "Die Bereitstellung konnte nicht gestartet werden.",
         "cidrInvalid": "{cidr} ist kein gültiger Bereich (erwartete Form: 10.244.0.0/16).",
         "cidrOverlapNodes": "Der Bereich {cidr} überschneidet sich mit dem Netzwerk der Nodes ({nodes}). Wählen Sie einen anderen Bereich.",
@@ -17757,7 +17772,7 @@
         "osImageChecksumFormat": "Die Image-Prüfsumme muss ein 64-stelliger SHA-256-Hexwert sein",
         "clusterNameRequired": "Der Clustername ist erforderlich",
         "connectionRequired": "Die Proxmox-Verbindung ist erforderlich",
-        "nodeRequired": "Der Proxmox-Node ist erforderlich",
+        "nodeRequired": "Mindestens ein Proxmox-Host ist erforderlich",
         "imageDatastoreRequired": "Der Image-Datenspeicher ist erforderlich",
         "vmDatastoreRequired": "Der VM-Datenspeicher ist erforderlich",
         "bridgeRequired": "Die Netzwerkbrücke ist erforderlich",
@@ -17797,7 +17812,8 @@
         "csiStorageRequired": "Wählen Sie einen Speicher für den Proxmox-CSI-Treiber.",
         "metallbRangeRequired": "Geben Sie den Adressbereich für MetalLB ein.",
         "metallbRangeInvalid": "Der MetalLB-Bereich muss Anfang-Ende oder ein CIDR sein, IPv4, höchstens 256 Adressen.",
-        "metallbRangeConflict": "Der MetalLB-Bereich muss im Knoten-Subnetz liegen und darf keine Knoten-, API- oder Gateway-Adresse enthalten."
+        "metallbRangeConflict": "Der MetalLB-Bereich muss im Knoten-Subnetz liegen und darf keine Knoten-, API- oder Gateway-Adresse enthalten.",
+        "hostMissing": "{node} hat keinen Proxmox-Host unter den gewählten Hosts"
       },
       "bricks": {
         "csi": "Proxmox-CSI-Treiber",
@@ -17837,6 +17853,7 @@
       "changing": "Die Worker des Clusters werden geändert",
       "failed": "Die Änderung der Worker ist fehlgeschlagen: {message}",
       "error": {
+        "vmid_taken": "VM-ID {vmids} wird im Proxmox-Cluster bereits von einer VM oder einem Container verwendet. Wählen Sie eine andere.",
         "generic": "Die Änderung konnte nicht gestartet werden.",
         "invalid": "Abgelehnt: {message}",
         "drain": "Der Node konnte nicht geleert werden: Einige Pods konnten nicht umziehen. Nichts wurde entfernt.",
@@ -17850,8 +17867,11 @@
         "too_many": "Zu viele Worker auf einmal.",
         "not_a_worker": "Nur ein Worker kann entfernt werden.",
         "invalid_request": "Abgelehnt: Prüfen Sie die Adressen und VM-IDs.",
-        "unavailable": "Der Orchestrator ist nicht erreichbar."
-      }
+        "unavailable": "Der Orchestrator ist nicht erreichbar.",
+        "snippet_storage_missing": "Der Snippet-Datastore existiert auf dem gewählten Host nicht oder nimmt keine Snippets auf.",
+        "snippet_storage_shared": "Der Snippet-Datastore ist auf dem gewählten Host gemeinsam genutzt: Die Join-Tokens wären dort lesbar."
+      },
+      "host": "Host"
     },
     "upgrade": {
       "button": "Aktualisieren",

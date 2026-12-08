@@ -6,7 +6,9 @@ function baseState(overrides: Partial<WizardState> = {}): WizardState {
   return {
     clusterName: 'demo',
     connectionId: 'conn-1',
-    pveNode: 'pve1',
+    hosts: ['pve1'],
+    imageDatastoreShared: false,
+    placementEdited: false,
     imageDatastore: 'local',
     vmDatastore: 'local-lvm',
     bridge: 'vmbr0',
@@ -90,6 +92,23 @@ describe('buildProvisionRequest', () => {
       workerMemory: 8192,
       workerDisk: 40,
     })
+  })
+
+  it('sends each node with its host, the first control-plane host as the main one', () => {
+    const state = baseState({ hosts: ['pve1', 'pve2', 'pve3'], imageDatastoreShared: true })
+    const req = buildProvisionRequest({
+      ...state,
+      controlPlane: state.controlPlane.map((n, i) => ({ ...n, pveNode: ['pve2', 'pve3', 'pve1'][i] })),
+      workers: state.workers.map(n => ({ ...n, pveNode: 'pve3' })),
+    })
+    expect(req.pveNode).toBe('pve2')
+    expect(req.controlPlane.map(n => n.pveNode)).toEqual(['pve2', 'pve3', 'pve1'])
+    expect(req.workers[0]).toEqual({ name: 'demo-worker-1', ip: '10.0.0.20', vmid: 200, pveNode: 'pve3' })
+    expect(req.imageDatastoreShared).toBe(true)
+  })
+
+  it('leaves the shared-image flag out for a node-local image datastore', () => {
+    expect(buildProvisionRequest(baseState())).not.toHaveProperty('imageDatastoreShared')
   })
 
   it('re-derives names when clusterName changes (names are never read from state)', () => {

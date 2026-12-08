@@ -9,7 +9,7 @@ import { useTranslations } from 'next-intl'
 import { useRBAC } from '@/contexts/RBACContext'
 import { NAV_GROUPS, kindByApiKind, OVERVIEW_ICON } from '@/lib/k8s/resourceKinds'
 import { useK8sResource } from '@/lib/k8s/useK8sResource'
-import { postNodeOp, DRAIN_BACKOFF_MS, type DrainRowState } from '@/lib/k8s/nodeOpsClient'
+import { postNodeOp, DRAIN_BACKOFF_MS, drainStateOf, type DrainRowState } from '@/lib/k8s/nodeOpsClient'
 import { shouldContinueDrain, type DrainResult } from '@/lib/k8s/nodeDrain'
 import { NodeDrainDialog } from './NodeDrainDialog'
 import { WorkloadActionDialog } from './WorkloadActionDialog'
@@ -44,6 +44,7 @@ import { K8sTopologyView } from './K8sTopologyView'
 import { HistoryView } from './HistoryView'
 import { AccessView, ACCESS_ICON } from './access/AccessView'
 import { AddWorkersDialog, RemoveWorkerDialog, WorkerChangeBanner, useWorkerChange } from './WorkerChange'
+import { pendingRows, type ExpectedNode } from '@/lib/k8s/pendingNodes'
 import { UpgradeDialog } from './UpgradeCluster'
 import { ExplorerNav } from './ExplorerNav'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
@@ -353,12 +354,13 @@ export function ClusterExplorer({
   const workerNames = new Set((layout?.workers ?? []).map(w => w.name))
   const [addWorkersOpen, setAddWorkersOpen] = useState(false)
   const [upgradeOpen, setUpgradeOpen] = useState(false)
-  const [removeWorker, setRemoveWorker] = useState<string | null>(null)
+  const [removeWorker, setRemoveWorker] = useState<ResourceListItem | null>(null)
   const [workerErrorHidden, setWorkerErrorHidden] = useState<string | null>(null)
   const workerState = workerChange.state && workerChange.state.error === workerErrorHidden
     ? { ...workerChange.state, error: null }
     : workerChange.state
-  const startedWorkerChange = () => {
+  const startedWorkerChange = (added: ExpectedNode[] = []) => {
+    if (added.length > 0) workerChange.expectNodes(added)
     setAddWorkersOpen(false)
     setUpgradeOpen(false)
     setRemoveWorker(null)
@@ -405,21 +407,24 @@ export function ClusterExplorer({
   // (table row + drawer). There is no Cancel button, so the loop must self-stop:
   // fast when a real blocker (PDB / rejected eviction) has stalled it, and after
   // a generous unconditional cap otherwise (e.g. a pod stuck Terminating).
-  const startDrain = useCallback(async (nodeName: string, force: boolean): Promise<DrainRowState['phase']> => {
+  const startDrain = useCallback(async (node: { name: string; uid: string }, force: boolean): Promise<DrainRowState['phase']> => {
+    const nodeName = node.name
     if (drainingRef.current.has(nodeName)) return 'draining' // already draining this node
     drainingRef.current.add(nodeName)
     let final: DrainRowState['phase'] = 'error'
-    setDrainStates((s) => ({ ...s, [nodeName]: { phase: 'draining' } }))
+    // Kept with the node's uid: a worker added later under this name is another node.
+    const put = (state: DrainRowState) => setDrainStates((s) => ({ ...s, [nodeName]: { ...state, uid: node.uid } }))
+    put({ phase: 'draining' })
     let prevRemaining = Infinity
     let noProgress = 0
     try {
       for (;;) {
         const result = (await postNodeOp(clusterId, nodeName, 'drain', { force })) as DrainResult
         if (!drainAliveRef.current) return final
-        setDrainStates((s) => ({ ...s, [nodeName]: { phase: 'draining', result } }))
+        put({ phase: 'draining', result })
         refreshRef.current() // latest view's refresh (never the one captured at confirm)
         setOverviewTick((n) => n + 1) // refresh pod counts + metrics as pods leave
-        if (result.done) { final = 'done'; setDrainStates((s) => ({ ...s, [nodeName]: { phase: 'done', result } })); break }
+        if (result.done) { final = 'done'; put({ phase: 'done', result }); break }
         const rem = result.remaining.length
         noProgress = rem < prevRemaining ? 0 : noProgress + 1
         prevRemaining = rem
@@ -428,14 +433,14 @@ export function ClusterExplorer({
         // (remaining shrinking) reset the counter and keep the loop going.
         const blocked = result.blockedByPdb.length > 0 || result.evictionFailures.length > 0
         if (!shouldContinueDrain(result) || (blocked && noProgress >= 3) || noProgress >= 60) {
-          final = 'stopped'; setDrainStates((s) => ({ ...s, [nodeName]: { phase: 'stopped', result } })); break
+          final = 'stopped'; put({ phase: 'stopped', result }); break
         }
         await new Promise((r) => setTimeout(r, DRAIN_BACKOFF_MS))
         if (!drainAliveRef.current) return final
       }
     } catch (err) {
       if (drainAliveRef.current) {
-        setDrainStates((s) => ({ ...s, [nodeName]: { phase: 'error', error: err instanceof Error ? err.message : String(err) } }))
+        put({ phase: 'error', error: err instanceof Error ? err.message : String(err) })
       }
     } finally {
       drainingRef.current.delete(nodeName)
@@ -691,7 +696,8 @@ export function ClusterExplorer({
                 <ResourceTable
                   key={kind.apiKind}
                   kind={kind}
-                  items={displayItems}
+                  // Workers being added show at once, waiting, until Kubernetes lists them.
+                  items={kind.apiKind === 'node' && workerChange.pending.length > 0 ? [...displayItems, ...pendingRows(workerChange.pending, items)] : displayItems}
                   onRowClick={handleRowClick}
                   canManage={canManage}
                   drainStates={drainStates}
@@ -699,7 +705,7 @@ export function ClusterExplorer({
                   onCordonToggle={handleNodeCordonToggle}
                   onDrain={handleNodeDrain}
                   removableNodes={canChangeWorkers ? workerNames : undefined}
-                  onRemoveNode={item => setRemoveWorker(item.name)}
+                  onRemoveNode={item => setRemoveWorker(item)}
                   onWorkloadAction={(action, item) => { setWorkloadNotice(null); setWorkloadDialog({ action, item }) }}
                   onPodAccess={openPodAccess}
                 />
@@ -726,8 +732,8 @@ export function ClusterExplorer({
               {removeWorker && (
                 <RemoveWorkerDialog
                   clusterId={clusterId}
-                  nodeName={removeWorker}
-                  drain={name => startDrain(name, false)}
+                  nodeName={removeWorker.name}
+                  drain={() => startDrain(removeWorker, false)}
                   onClose={() => setRemoveWorker(null)}
                   onStarted={startedWorkerChange}
                 />
@@ -756,7 +762,7 @@ export function ClusterExplorer({
                 kind={kind}
                 item={selected}
                 canManage={canManage}
-                drainState={selected ? drainStates[selected.name] : undefined}
+                drainState={selected ? drainStateOf(drainStates, selected) : undefined}
                 onNodeMutated={refresh}
                 onOpenDrainDialog={() => { if (selected) handleNodeDrain(selected) }}
                 onClose={handleDrawerClose}
@@ -785,7 +791,7 @@ export function ClusterExplorer({
                     const readySched = items.filter((n) => n.summary?.['ready'] === 'True' && n.summary?.['unschedulable'] !== 'true')
                     return readySched.length === 1 && readySched[0].name === drainDialog.item.name
                   })()}
-                  onConfirm={(force) => { void startDrain(drainDialog.item.name, force); setDrainDialog(null) }}
+                  onConfirm={(force) => { void startDrain(drainDialog.item, force); setDrainDialog(null) }}
                   onClose={() => setDrainDialog(null)}
                 />
               )}

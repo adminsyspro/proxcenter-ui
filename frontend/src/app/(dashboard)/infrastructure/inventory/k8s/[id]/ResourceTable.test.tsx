@@ -65,3 +65,68 @@ describe('progressColor', () => {
   })
 })
 
+describe('ResourceTable usage gauges', () => {
+  const kind = kindByApiKind('node')!
+  const node = (name: string, summary: Record<string, string>): ResourceListItem => ({
+    kind: 'Node', name, uid: name, createdAt: '2026-11-28T10:00:00Z', summary,
+  })
+
+  // A node that just joined has no metrics yet: its row keeps the same
+  // gauges as the others, empty, rather than a bare "n/a".
+  it('keeps an empty gauge with n/a for a node without metrics yet', () => {
+    renderWithProviders(<ResourceTable kind={kind} items={[
+      node('cp-1', { cpuPct: '24', memPct: '66' }),
+      node('worker-1', {}),
+    ]} onRowClick={vi.fn()} />)
+    const gauges = screen.getAllByRole('progressbar')
+    expect(gauges).toHaveLength(4)
+    expect(gauges.map(g => g.getAttribute('aria-valuenow'))).toEqual(['24', '66', null, null])
+    expect(gauges.filter(g => g.getAttribute('aria-valuetext') === 'n/a')).toHaveLength(2)
+    expect(screen.getAllByText('n/a')).toHaveLength(2)
+  })
+})
+
+describe('ResourceTable waiting node', () => {
+  const kind = kindByApiKind('node')!
+  const waiting: ResourceListItem = {
+    kind: 'Node', name: 'dev-worker-2', uid: 'pending:dev-worker-2', createdAt: '', pending: true,
+    summary: { ready: '', roles: 'worker', internalIP: '10.0.0.6', pods: '', version: '', cpuSize: '', memSize: '', cpuPct: '', memPct: '' },
+  }
+
+  // A worker being added shows at once, waiting, until Kubernetes lists it.
+  it('shows a worker being added with a loader, its address, and no action', () => {
+    const onRowClick = vi.fn()
+    const onRemoveNode = vi.fn()
+    renderWithProviders(<ResourceTable kind={kind} items={[waiting]} onRowClick={onRowClick} canManage
+      drainStates={{}} onCordonToggle={vi.fn()} onDrain={vi.fn()} removableNodes={new Set(['dev-worker-2'])} onRemoveNode={onRemoveNode} />)
+    expect(screen.getByText('dev-worker-2')).toBeTruthy()
+    expect(screen.getByText('10.0.0.6')).toBeTruthy()
+    expect(screen.getByText('Joining the cluster…')).toBeTruthy()
+    expect(screen.getByTestId('node-joining')).toBeTruthy()
+    expect(screen.queryAllByRole('button').filter(b => b.closest('tbody'))).toHaveLength(0)
+    fireEvent.click(screen.getByText('dev-worker-2'))
+    expect(onRowClick).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('ResourceTable drained node', () => {
+  const kind = kindByApiKind('node')!
+  const node = (uid: string): ResourceListItem => ({
+    kind: 'Node', name: 'dev-worker-1', uid, createdAt: '2026-12-05T10:00:00Z',
+    summary: { ready: 'True', roles: 'worker', internalIP: '10.0.0.5', pods: '2', version: 'v1.37.2', cpuSize: '2', memSize: '3.8 GB', cpuPct: '1', memPct: '8' },
+  })
+  const drained = { 'dev-worker-1': { phase: 'done' as const, uid: 'old-uid' } }
+  const DRAINED = 'Node drained. All evictable pods are gone.'
+
+  // A worker removed after its drain, then added again under the same name.
+  it('does not show a new node as drained when the drained one had its name', () => {
+    renderWithProviders(<ResourceTable kind={kind} items={[node('new-uid')]} onRowClick={vi.fn()} canManage
+      drainStates={drained} onCordonToggle={vi.fn()} onDrain={vi.fn()} />)
+    expect(screen.queryByLabelText(DRAINED)).toBeNull()
+    cleanup()
+    renderWithProviders(<ResourceTable kind={kind} items={[node('old-uid')]} onRowClick={vi.fn()} canManage
+      drainStates={drained} onCordonToggle={vi.fn()} onDrain={vi.fn()} />)
+    expect(screen.getByLabelText(DRAINED)).toBeTruthy()
+  })
+})

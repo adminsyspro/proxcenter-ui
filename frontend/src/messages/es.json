@@ -17691,6 +17691,7 @@
       "events": {
         "empty": "Sin eventos."
       },
+      "nodeJoining": "Uniéndose al clúster…",
       "search": "Filtrar por nombre",
       "refresh": "Actualizar",
       "loading": "Cargando...",
@@ -18056,8 +18057,12 @@
         "noVmDatastore": "Ningún almacén de este nodo admite discos de VM",
         "bridge": "Puente de red",
         "noBridges": "No hay puentes de red disponibles en este nodo",
+        "bridgeIsolated": "Sin salida",
+        "isolatedBridge": "{bridge} no tiene puerto ni dirección en el host: las VM no podrían alcanzar la red ni ser alcanzadas por ProxCenter, y el despliegue fallaría. Elija un bridge que salga del host.",
         "vlan": "Etiqueta VLAN",
-        "vlanPlaceholder": "Ninguna"
+        "vlanPlaceholder": "Ninguna",
+        "hosts": "Hosts de Proxmox",
+        "hostsHelp": "Las VM se reparten entre estos hosts. Solo se ofrecen los datastores y bridges presentes en todos."
       },
       "distro": {
         "select": "Elija la distribución de Kubernetes de este clúster",
@@ -18095,7 +18100,16 @@
         "memory": "Memoria",
         "disk": "Disco",
         "workerCount": "Nodos de trabajo",
-        "workerSizing": "Tamaño de los nodos de trabajo"
+        "workerSizing": "Tamaño de los nodos de trabajo",
+        "placement": "Ubicación",
+        "placementHelp": "Los nodos del plano de control van primero a hosts distintos y luego cada worker al host con más memoria libre. Elija un host para ubicar una VM usted mismo.",
+        "host": "Host",
+        "autoPlace": "Repartir automáticamente",
+        "sharedControlPlane": "{hosts} tendría varios nodos del plano de control: perder ese host detendría la API del clúster.",
+        "overloaded": "La memoria de {hosts} superaría el 90 % una vez creadas las VM.",
+        "diskShort": "{datastore} puede no tener espacio para los discos ubicados allí: {hosts}. Proxmox no amplía un disco más allá del espacio libre de un datastore no thin.",
+        "diskShortHost": "{host} ({need} GB necesarios, {avail} GB libres)",
+        "sharedDatastore": "compartido"
       },
       "network": {
         "subnetPrefix": "Prefijo de subred",
@@ -18157,6 +18171,7 @@
         "CONNECTION_LICENSE_EXCLUDED": "Esta conexión de Proxmox está fuera de la licencia: no se puede crear nada en ella.",
         "unavailable": "No se ha podido contactar con el orquestador.",
         "invalid_request": "La solicitud ha sido rechazada: {message}",
+        "vmid_taken": "El VM ID {vmids} ya está en uso en el clúster Proxmox, por una VM o un contenedor. Vuelva al paso Network y elija otro.",
         "generic": "No se ha podido iniciar el despliegue.",
         "cidrInvalid": "{cidr} no es un rango válido (forma esperada: 10.244.0.0/16).",
         "cidrOverlapNodes": "El rango {cidr} se solapa con la red de los nodos ({nodes}). Elija otro rango.",
@@ -18173,7 +18188,7 @@
         "osImageChecksumFormat": "La suma de comprobación de la imagen debe ser un SHA-256 hexadecimal de 64 caracteres",
         "clusterNameRequired": "El nombre del clúster es obligatorio",
         "connectionRequired": "La conexión de Proxmox es obligatoria",
-        "nodeRequired": "El nodo de Proxmox es obligatorio",
+        "nodeRequired": "Se requiere al menos un host de Proxmox",
         "imageDatastoreRequired": "El almacén de imágenes es obligatorio",
         "vmDatastoreRequired": "El almacén de las VM es obligatorio",
         "bridgeRequired": "El puente de red es obligatorio",
@@ -18213,7 +18228,8 @@
         "csiStorageRequired": "Elija un almacenamiento para el controlador CSI de Proxmox.",
         "metallbRangeRequired": "Indique el rango de direcciones que MetalLB puede usar.",
         "metallbRangeInvalid": "El rango de MetalLB debe ser inicio-fin o un CIDR, IPv4, 256 direcciones como máximo.",
-        "metallbRangeConflict": "El rango de MetalLB debe estar en la subred de los nodos y no contener direcciones de nodo, de la API ni la puerta de enlace."
+        "metallbRangeConflict": "El rango de MetalLB debe estar en la subred de los nodos y no contener direcciones de nodo, de la API ni la puerta de enlace.",
+        "hostMissing": "{node} no tiene un host de Proxmox entre los hosts elegidos"
       },
       "bricks": {
         "csi": "Controlador CSI de Proxmox",
@@ -18253,6 +18269,7 @@
       "changing": "Cambiando los workers del clúster",
       "failed": "El cambio de workers falló: {message}",
       "error": {
+        "vmid_taken": "El VM ID {vmids} ya está en uso en el clúster Proxmox, por una VM o un contenedor. Elija otro.",
         "generic": "El cambio no pudo empezar.",
         "invalid": "Rechazado: {message}",
         "drain": "No se pudo drenar el nodo: algunos pods no pudieron moverse. No se quitó nada.",
@@ -18266,8 +18283,11 @@
         "too_many": "Demasiados workers a la vez.",
         "not_a_worker": "Solo se puede quitar un worker.",
         "invalid_request": "Rechazado: compruebe las direcciones y los ID de VM.",
-        "unavailable": "No se puede contactar con el orquestador."
-      }
+        "unavailable": "No se puede contactar con el orquestador.",
+        "snippet_storage_missing": "El datastore de snippets no existe en el host elegido o no acepta snippets.",
+        "snippet_storage_shared": "El datastore de snippets es compartido en el host elegido: los tokens de unión serían legibles allí."
+      },
+      "host": "Host"
     },
     "upgrade": {
       "button": "Actualizar",

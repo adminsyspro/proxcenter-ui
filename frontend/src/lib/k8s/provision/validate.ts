@@ -85,7 +85,15 @@ export function validateProvision(state: WizardState): ValidationIssue[] {
   }
 
   if (!state.connectionId) errors.push(issue('connectionRequired'))
-  if (!state.pveNode) errors.push(issue('nodeRequired'))
+  if (!state.hosts?.length) errors.push(issue('nodeRequired'))
+  const chosen = new Set(state.hosts ?? [])
+  const name = state.clusterName || 'cluster'
+  const placed: [string, WizardState['controlPlane']][] = [['cp', state.controlPlane ?? []], ['worker', state.workers ?? []]]
+  for (const [role, list] of placed) {
+    list.forEach((n, i) => {
+      if (n.pveNode && !chosen.has(n.pveNode)) errors.push(issue('hostMissing', { node: `${name}-${role}-${i + 1}` }))
+    })
+  }
   if (!state.imageDatastore) errors.push(issue('imageDatastoreRequired'))
   if (!state.vmDatastore) errors.push(issue('vmDatastoreRequired'))
   if (!state.bridge) errors.push(issue('bridgeRequired'))

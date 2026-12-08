@@ -15,6 +15,17 @@ export interface DrainRowState {
   result?: DrainResult
   /** Set when phase === 'error'. */
   error?: string
+  /** The node drained: a worker added later under the same name is another node. */
+  uid?: string
+}
+
+/** The drain state of this node, none when the one kept under its name was another node. */
+export function drainStateOf(
+  states: Record<string, DrainRowState> | undefined,
+  node: { name: string; uid: string },
+): DrainRowState | undefined {
+  const state = states?.[node.name]
+  return state && (!state.uid || state.uid === node.uid) ? state : undefined
 }
 
 /** Remix icon classes for the node day-2 actions (drawer buttons + table row). */

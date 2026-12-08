@@ -7,6 +7,8 @@
 export interface WizardNodeAddr {
   ip: string
   vmid: number
+  /** The Proxmox host the VM goes on; unset means the cluster's main host. */
+  pveNode?: string
 }
 
 /** The infrastructure bricks ticked in the wizard (lot 5): installed once the cluster is registered. */
@@ -22,7 +24,12 @@ export interface WizardBricks {
 export interface WizardState {
   clusterName: string
   connectionId: string
-  pveNode: string
+  /** The Proxmox hosts the cluster may use; each node is placed on one of them. */
+  hosts: string[]
+  /** The image datastore is shared by the hosts: the image is downloaded once. */
+  imageDatastoreShared: boolean
+  /** The operator changed a node's host: the automatic placement stops redoing it. */
+  placementEdited: boolean
   imageDatastore: string
   vmDatastore: string
   bridge: string
@@ -116,7 +123,9 @@ export function defaultWizardState(): WizardState {
   return {
     clusterName: '',
     connectionId: '',
-    pveNode: '',
+    hosts: [],
+    imageDatastoreShared: false,
+    placementEdited: false,
     imageDatastore: '',
     vmDatastore: '',
     bridge: '',

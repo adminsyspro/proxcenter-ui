@@ -1,4 +1,4 @@
-FROM alpine:3.24.4
+FROM alpine:3.25.0
 
 # apk upgrade: the packages fixed in Alpine since the base image was built.
 # PACKAGES_REFRESH (the UTC day, passed by the CI) is only there to change

@@ -62,6 +62,13 @@ vi.mock('@/lib/auth/principal', async io => ({
 const { findStoredTaskMock } = vi.hoisted(() => ({ findStoredTaskMock: vi.fn<(...a: any[]) => Promise<any>>() }))
 vi.mock('@/lib/tasks/history', () => ({ findStoredTask: (...a: any[]) => findStoredTaskMock(...a) }))
 
+// What tenantHostNames answers: null (provider) unless a test says otherwise.
+const { hostNamesMock } = vi.hoisted(() => ({ hostNamesMock: vi.fn<() => Promise<string[] | null>>() }))
+vi.mock('@/lib/vdc/hostNames', async io => ({
+  ...await io<typeof import('@/lib/vdc/hostNames')>(),
+  tenantHostNames: () => hostNamesMock(),
+}))
+
 import { GET } from './route'
 import { checkPermission } from '@/lib/rbac'
 import { getConnectionById } from '@/lib/connections/getConnection'
@@ -106,6 +113,7 @@ function sawSourceVmDelete() {
 beforeEach(() => {
   vi.clearAllMocks()
   principalMock.session = PROVIDER_SESSION
+  hostNamesMock.mockResolvedValue(null)
   getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'provider' })
   checkPermissionMock.mockResolvedValue(null)
   getConnectionByIdMock.mockResolvedValue(CONN)
@@ -966,5 +974,71 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: node down, ProxCenter\
     findStoredTaskMock.mockResolvedValue(null)
 
     expect((await body()).status).toBe(500)
+  })
+})
+
+describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: a vDC tenant reads no host name', () => {
+  const lines = [
+    "starting VM 100 on node 'pve1'",
+    "ERROR: storage 'tank' is not available on node 'pve2'",
+    'TASK ERROR: start failed on pve2',
+  ]
+
+  function failedTask() {
+    pveFetchMock.mockImplementation((_conn: any, path: string) => {
+      if (path.includes('/status')) return Promise.resolve({ status: 'stopped', exitstatus: 'start failed on pve2', type: 'qmstart', id: '100', starttime: 1000, endtime: 1004 })
+      if (path.includes('/log')) return Promise.resolve(lines.map((t, i) => ({ n: i + 1, t })))
+      return Promise.resolve(undefined)
+    })
+  }
+
+  async function body() {
+    const { req, params } = ctx()
+    const res = await GET(req, { params })
+    expect(res.status).toBe(200)
+    return readJson<any>(res)
+  }
+
+  it('in the log, the exit status, the failure reason or the message; the identifiers it sends back stay whole', async () => {
+    failedTask()
+    hostNamesMock.mockResolvedValue(['pve1', 'pve2'])
+
+    const json = await body()
+
+    expect(json.logs.map((l: any) => l.t)).toEqual([
+      "starting VM 100 on node '(host)'",
+      "ERROR: storage 'tank' is not available on node '(host)'",
+      'TASK ERROR: start failed on (host)',
+    ])
+    expect(json.exitstatus).toBe('start failed on (host)')
+    expect(json.failureReason).toBe('start failed on (host)')
+    expect(json.message).toBe('Failed: start failed on (host)')
+    expect(json.upid).toBe(UPID)
+    expect(json.node).toBe(NODE)
+  })
+
+  it('the provider reads the task as Proxmox wrote it', async () => {
+    failedTask()
+
+    const json = await body()
+
+    expect(json.logs[1].t).toBe(lines[1])
+    expect(json.exitstatus).toBe('start failed on pve2')
+  })
+
+  it('nor in the copy served when the host cannot answer', async () => {
+    hostNamesMock.mockResolvedValue(['pve1', 'pve2'])
+    pveFetchMock.mockImplementation((_conn: any, path: string) =>
+      path.includes('/status') ? Promise.reject(new Error('595 no route to host')) : Promise.resolve([]))
+    findStoredTaskMock.mockResolvedValue({
+      upid: UPID, type: 'qmstart', guestId: '100', user: 'root@pam', status: 'start failed on pve2',
+      startTime: '2026-12-06T10:00:00.000Z', endTime: '2026-12-06T10:00:04.000Z', logTail: lines.join('\n'),
+    })
+
+    const json = await body()
+
+    expect(json.fromHistory).toBe(true)
+    expect(JSON.stringify({ ...json, upid: '', node: '' })).not.toMatch(/pve[12]/)
+    expect(json.logs).toHaveLength(3)
   })
 })

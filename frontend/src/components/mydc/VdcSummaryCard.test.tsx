@@ -51,7 +51,8 @@ describe('VdcSummaryCard', () => {
     const meters = screen.getAllByRole('meter')
     expect(meters.map(m => m.getAttribute('aria-valuenow'))).toEqual(['9', '5504', '71684', '5'])
     expect(meters[2].parentElement?.textContent).toContain('70.0 / 50.0 GB')
-    expect(screen.getByText('myVdc.grid.nodes:3')).toBeTruthy()
+    // The hosts of the provider are not the tenant's business (cloud model).
+    expect(screen.queryByText(/myVdc\.grid\.nodes/)).toBeNull()
     expect(screen.getByText('myVdc.grid.networks:3')).toBeTruthy()
     expect(screen.getByText('myVdc.grid.backups:1')).toBeTruthy()
     expect(screen.queryByText('myVdc.currentContext')).toBeNull()

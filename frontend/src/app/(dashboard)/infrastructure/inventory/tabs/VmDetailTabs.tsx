@@ -89,6 +89,7 @@ import LxcOptionRows from './LxcOptionRows'
 import GuestPoolRow from './GuestPoolRow'
 import { SaveIcon, AddIcon, CloseIcon } from '../components/IconWrappers'
 import VdcQuotaBanner from '@/components/inventory/VdcQuotaBanner'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { useVmDiskLatencySeries } from '@/hooks/useVmDiskLatencySeries'
 import { diskIoTooltipRow, latencyKey } from '@/lib/metrics/latencySeries'
 import { formatLatencyAxis } from '@/lib/metrics/latency'
@@ -106,6 +107,7 @@ const LATENCY_LINE_COLORS = ['#f59e0b', '#a855f7', '#14b8a6']
 const LXC_MIN_MEMORY_MB = 16
 
 export default function VmDetailTabs(props: any) {
+  const isVdcTenant = useIsVdcTenant()
   const toast = useToast()
   const t = useTranslations()
   const locale = useLocale()
@@ -888,7 +890,8 @@ export default function VmDetailTabs(props: any) {
 
                     const rows = [
                       { icon: 'ri-shield-check-line', label: 'HA State', value: 'none' },
-                      { icon: 'ri-server-line', label: t('inventory.node'), value: nodeName },
+                      // A vDC tenant neither chooses nor reads its hosts.
+                      ...(isVdcTenant ? [] : [{ icon: 'ri-server-line', label: t('inventory.node'), value: nodeName }]),
                       { icon: 'ri-cpu-line', label: 'Processors', value: `${totalCores} (${cpuInfo?.sockets ?? 1} sockets, ${cpuInfo?.cores ?? 1} cores)` },
                       { icon: 'ri-ram-line', label: t('inventory.memoryLabel'), value: ramDisplay },
                       ...(bootDisk ? [{ icon: 'ri-hard-drive-2-line', label: 'Boot disk size', value: bootDisk.size }] : []),

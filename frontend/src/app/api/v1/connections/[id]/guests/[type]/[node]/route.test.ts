@@ -22,6 +22,8 @@ vi.mock('@/lib/rbac', () => ({
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: getConnectionByIdMock }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: pveFetchMock }))
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'tenant-1' }))
+const { placementRefusalMock } = vi.hoisted(() => ({ placementRefusalMock: vi.fn() }))
+vi.mock('@/lib/vdc/placement', () => ({ vdcPlacementRefusal: (...a: any[]) => placementRefusalMock(...a) }))
 vi.mock('@/lib/vdc/quota', () => ({ resolveVdcForTenant: vi.fn(async () => null), checkVdcQuota: vi.fn(), checkAndReserveVdcQuota: vi.fn() }))
 const getTenantInfrastructureScopeMock = vi.fn<(...args: any[]) => Promise<any>>()
 vi.mock('@/lib/tenant/infraScope', () => ({
@@ -55,6 +57,7 @@ async function loadPost() {
 const baseParams = { id: 'conn-1', type: 'qemu', node: 'pve1' }
 
 beforeEach(() => {
+  placementRefusalMock.mockReset().mockResolvedValue(null)
   checkPermissionMock.mockReset().mockResolvedValue(null)
   getRequestGuestScopePerimeterMock.mockReset().mockResolvedValue(null)
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: 'conn-1' })
@@ -70,6 +73,8 @@ describe('POST guests create — MSP VMID range enforcement', () => {
     const POST = await loadPost()
     const res = await callRoute(POST, { params: baseParams, body: { vmid: 190 } })
     expect(res.status).toBe(200)
+    // A caller outside a vDC names its node: no placement check.
+    expect(placementRefusalMock).not.toHaveBeenCalled()
     expect(checkVmidAgainstTenantRangeMock).toHaveBeenCalledWith('tenant-1', 190)
     const createCall = pveFetchMock.mock.calls.find(
       (c) => c[1] === '/nodes/pve1/qemu' && c[2]?.method === 'POST',
@@ -322,6 +327,39 @@ describe('POST guests create: tenant LXC is forced unprivileged', () => {
     } as any)
     vi.mocked(quota.checkVdcQuota).mockResolvedValue({ ok: true } as any)
   }
+
+  it('503 when the vDC node cannot take the guest, before the quota is reserved', async () => {
+    await withVdc()
+    const quota = await import('@/lib/vdc/quota')
+    const { NextResponse } = await import('next/server')
+    placementRefusalMock.mockResolvedValue(NextResponse.json({ code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 }))
+
+    const res = await callRoute(await loadPost(), {
+      params: { ...baseParams, type: 'lxc' },
+      body: { vmid: 192, ostemplate: 'local:vztmpl/x.tar.zst', rootfs: 'ceph:2' },
+    })
+
+    expect(res.status).toBe(503)
+    expect(placementRefusalMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve1')
+    expect(vi.mocked(quota.checkAndReserveVdcQuota)).not.toHaveBeenCalled()
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+  })
+
+  it('503 with its code when the vDC quota cannot be verified, nothing created', async () => {
+    await withVdc()
+    const quota = await import('@/lib/vdc/quota')
+    const { QuotaUnverifiableError } = await import('@/lib/vdc/quotaErrors')
+    vi.mocked(quota.checkAndReserveVdcQuota).mockRejectedValue(new QuotaUnverifiableError())
+
+    const res = await callRoute(await loadPost(), {
+      params: { ...baseParams, type: 'lxc' },
+      body: { vmid: 191, ostemplate: 'local:vztmpl/x.tar.zst', rootfs: 'ceph:2' },
+    })
+
+    expect(res.status).toBe(503)
+    expect((await readJson<{ code: string }>(res))?.code).toBe('VDC_QUOTA_UNVERIFIABLE')
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+  })
 
   it('refuses an explicitly privileged container', async () => {
     await withVdc()

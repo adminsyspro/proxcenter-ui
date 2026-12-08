@@ -7,6 +7,7 @@ import { withAudit } from "@/lib/audit/withAudit"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import type { Principal } from "@/lib/auth/principal"
 import { withoutStoredSecrets } from "@/lib/templates/blueprintSecrets"
+import { tenantHostNames, withoutHostNamesInError } from "@/lib/vdc/hostNames"
 
 export const runtime = "nodejs"
 
@@ -28,11 +29,13 @@ async function handleGet(_req: Request, ctx: { params: Promise<{ id: string }> |
     const outside = principal?.kind === "token" && principal.connectionIds !== null && !principal.connectionIds.includes(deployment?.connectionId ?? "")
     if (!deployment || outside) return NextResponse.json({ error: "Deployment not found" }, { status: 404 })
 
+    // A vDC tenant reads the recorded error without the names of its hosts.
+    const hostNames = await tenantHostNames()
     if (principal?.kind === "token") {
       const { config: _config, ...progress } = deployment
-      return NextResponse.json({ data: progress })
+      return NextResponse.json({ data: withoutHostNamesInError(progress, hostNames) })
     }
-    return NextResponse.json({ data: withoutStoredSecrets(deployment) })
+    return NextResponse.json({ data: withoutHostNamesInError(withoutStoredSecrets(deployment), hostNames) })
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }

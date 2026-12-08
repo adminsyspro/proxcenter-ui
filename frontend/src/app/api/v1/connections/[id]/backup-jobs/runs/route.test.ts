@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextResponse } from 'next/server'
 
 import { callRoute, readJson } from '@/__tests__/setup/route-test'
+import { parseVzdumpCommandLine } from '@/lib/backups/vzdumpCommandLine'
 
 const checkPermissionMock = vi.fn<(...args: any[]) => Promise<Response | null>>()
 const loadRawMock = vi.fn<(...args: any[]) => Promise<any>>()
@@ -11,6 +12,11 @@ const poolByVmidMock = vi.fn<(...args: any[]) => Promise<Map<number, string>>>()
 vi.mock('@/lib/rbac', () => ({ checkPermission: checkPermissionMock, PERMISSIONS: { BACKUP_JOB_VIEW: 'backup_job.view' } }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id: string) => ({ id }) }))
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'tenant-x' }))
+// The hosts of the caller's vDC clusters: read only for a vDC tenant.
+vi.mock('@/lib/vdc/hostNames', async (orig) => ({
+  ...(await orig<typeof import('@/lib/vdc/hostNames')>()),
+  tenantHostNames: async () => ['pve1', 'pve2', 'pve3'],
+}))
 vi.mock('@/lib/vdc/backupJobs', () => ({
   getAllowedJobPools: allowedPoolsMock,
   // Real semantics needed here: vzdumpRunsTenant's filterBackupRunsForTenant
@@ -88,5 +94,23 @@ describe('GET /api/v1/connections/[id]/backup-jobs/runs', () => {
     allowedPoolsMock.mockResolvedValue(new Set(['vdc-a']))
     await get({ noCache: '1' })
     expect(loadRawMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'conn-1', { days: 30, noCache: false })
+  })
+})
+
+describe('GET /api/v1/connections/[id]/backup-jobs/runs: a vDC tenant reads no host name in a run', () => {
+  it('in the exit status of its tasks; node and UPID stay, the drawer sends them back', async () => {
+    const upid = 'UPID:pve1:0001:0002:6AB525DA:vzdump:105:root@pam:'
+    allowedPoolsMock.mockResolvedValue(new Set(['vdc-a']))
+    poolByVmidMock.mockResolvedValue(new Map([[105, 'vdc-a']]))
+    loadRawMock.mockResolvedValue({
+      ...RAW,
+      facts: [{ task: { upid, node: 'pve1', starttime: 1, endtime: 2, status: "can't lock on pve1" }, invocation: parseVzdumpCommandLine('INFO: starting new backup job: vzdump 105 --node pve1 --storage local --mode stop'), log: null }],
+    })
+
+    const { body } = await get()
+    const tasks = [...body.data.jobs.flatMap((j: any) => j.runs), ...body.data.manual.runs].flatMap((r: any) => r.tasks)
+
+    expect(tasks).toHaveLength(1)
+    expect(tasks[0]).toMatchObject({ node: 'pve1', upid, status: "can't lock on (host)" })
   })
 })

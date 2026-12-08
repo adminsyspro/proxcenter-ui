@@ -2616,7 +2616,8 @@
         "pbs_datastore_offline": "Datastore {datastore} is offline for maintenance and is left as it is."
       }
     },
-    "pbsUpdatesUpgradeSshHint": "Enable SSH on this connection (Settings > Connections) to install the updates from ProxCenter."
+    "pbsUpdatesUpgradeSshHint": "Enable SSH on this connection (Settings > Connections) to install the updates from ProxCenter.",
+    "storageSnippetsHint": "Snippets cannot be sent through the Proxmox API: place the file in the snippets folder of this storage on the node (for local: /var/lib/vz/snippets)."
   },
   "inventoryPage": {
     "newTag": "New tag...",
@@ -3682,6 +3683,7 @@
       "addRefused": {
         "pool": "Backs up pool {pool}: the guest joins it through the pool",
         "other_node": "Only runs on node {node}, not the guest's node",
+        "other_node_vdc": "Only runs on one host, not the one this guest runs on",
         "already": "Already selects this guest",
         "no_selection": "Selects no guest"
       }
@@ -5338,7 +5340,8 @@
       "syslog_forwarding": "Syslog / SIEM forwarding",
       "platform_status": "Platform status",
       "backup_restore_drills": "Backup restore drills",
-      "gpu_management": "GPU management"
+      "gpu_management": "GPU management",
+      "showback": "vDC showback"
     },
     "categoryLabels": {
       "infrastructure": "Infrastructure",
@@ -8271,6 +8274,16 @@
         "failed": "Failed"
       },
       "loadFailed": "The deployments could not be loaded: {error}"
+    },
+    "customCloudInitFile": {
+      "file": "Custom cloud-init file",
+      "slot": "Use of the file",
+      "slotVendor": "Added to the generated settings (user, SSH keys, password kept)",
+      "slotUser": "Replaces the generated settings",
+      "help": "A file an administrator placed on a storage with the Snippets content type, e.g. local:snippets/base.yaml. ProxCenter does not write it.",
+      "invalid": "Expected storage:snippets/file, e.g. local:snippets/base.yaml",
+      "missingOnNode": "This file is not on the target node: the deployment will be refused.",
+      "noneOnNode": "No snippet file on this node."
     }
   },
   "console": {
@@ -8289,6 +8302,18 @@
     "loadingConsole": "Loading console...",
     "serialConsole": "Serial console",
     "noGraphicalPreview": "No graphical preview"
+  },
+  "consoleWindows": {
+    "bar": "Open consoles",
+    "overview": "Show all consoles",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "openInTab": "Open in a new window",
+    "close": "Close",
+    "reconnect": "Disconnected, click to reconnect",
+    "closeAll": "Close all consoles",
+    "demoScreen": "Simulated console (demo mode)"
   },
   "errors": {
     "serverError": "Server error",
@@ -9382,6 +9407,8 @@
       "familyNone": "None",
       "familiesCount": "{count} types",
       "unavailableHistory": "Archive unavailable for {nodes}: their tasks come from the copy ProxCenter keeps",
+      "searchVdc": "Search type, guest, user",
+      "unavailableVdc": "Part of the archive could not be read: this history may be incomplete",
       "fromHistory": "From the copy ProxCenter keeps: the node did not answer",
       "retentionTitle": "Task history retention",
       "retentionInfo": "ProxCenter keeps its copy of the tasks for {days} days",
@@ -12011,6 +12038,7 @@
     "groupByZone": "Zone"
   },
   "vdc": {
+    "standardStorage": "Standard storage",
     "catalogGrantTitle": "Catalogue",
     "catalogGrantHint": "Grant provider custom images and blueprints to this vDC. The tenant sees them in its catalogue and may deploy them in this vDC only; entries shared with all tenants are listed for reference.",
     "catalogGrantImages": "Custom images",
@@ -13274,6 +13302,49 @@
     "deletedCaption": "vDC deleted, samples kept {days} days after they were taken",
     "emptyDeleted": "No sample of this vDC in this period.",
     "dialogTitleDeleted": "Usage history: {name} (deleted)"
+  },
+  "vdcShowback": {
+    "tabLabel": "Showback",
+    "title": "Showback",
+    "subtitle": "What each vDC cost over the month: the vCPU, RAM, disk and guests allocated to it, priced with the grid below. Read from the usage history, never from Proxmox.",
+    "month": "Month",
+    "exportFocus": "Export FOCUS",
+    "exportCsv": "Export CSV",
+    "unpriced": "No price for {resources}: left out of the costs. Set a price in the grid below.",
+    "empty": "No vDC usage recorded for this month.",
+    "vdc": "vDC",
+    "tenant": "Tenant",
+    "total": "Total",
+    "sku": {
+      "vcpu": "vCPU",
+      "ram": "RAM",
+      "storage": "Disk",
+      "vm": "Guests"
+    },
+    "apiHint": "FOCUS 1.4 is read as is by FinOps tools (Finout, Cloudability, Power BI). For a daily file: GET /api/v1/admin/showback/export?date=YYYY-MM-DD with a pxc_ token holding the reports:read scope.",
+    "rate": {
+      "vcpuHour": "vCPU / hour",
+      "ramGibHour": "GiB RAM / hour",
+      "storageGibMonth": "GiB disk / month",
+      "vmHour": "Guest / hour"
+    },
+    "inherit": "Grid price",
+    "notPriced": "Not priced",
+    "gridTitle": "Price grid",
+    "gridSubtitle": "The prices that value the usage history. A change applies to every report and export at once, past months included.",
+    "saved": "Price grid saved.",
+    "currency": "Currency",
+    "providerName": "Issuer name",
+    "providerNameHelp": "Who shows or invoices the costs, written in every exported line.",
+    "gridRates": "Default prices",
+    "ratesHelp": "An empty price leaves the resource out. A month counts 730 hours.",
+    "storageRates": "Disk price per storage",
+    "storage": "Storage",
+    "addStorageRate": "Add a storage price",
+    "storageRatesHelp": "Only a storage under a vDC storage policy is measured apart and can have its own price. The rest of the disk takes the default price.",
+    "vdcRates": "Prices of a vDC",
+    "addVdcRate": "Add a vDC price",
+    "vdcRatesHelp": "A negotiated price for one vDC: an empty field keeps the default price. A disk priced per storage keeps its storage price."
   },
   "hostDrain": {
     "titleSelection": "Migrate selection ({count})",

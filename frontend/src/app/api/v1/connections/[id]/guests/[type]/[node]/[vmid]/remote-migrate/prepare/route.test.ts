@@ -2,6 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 // The API token guard is covered by routeGuard.test.ts and writeContract.test.ts:
 // pass-through so this file keeps testing the handler, as for a session caller.
+// The audit wrapper asks who the caller is to clear a refusal of host names
+// (lib/vdc/hostNames): left out here, these tests count the lookups of the route.
+vi.mock('@/lib/vdc/hostNames', async io => ({
+  ...await io<typeof import('@/lib/vdc/hostNames')>(),
+  withoutHostNamesInErrorResponse: async (res: Response) => res,
+}))
+
 vi.mock("@/lib/api-tokens/routeGuard", () => ({
   withPublicApiGuard: (_entryId: string, handler: any) => handler,
 }))

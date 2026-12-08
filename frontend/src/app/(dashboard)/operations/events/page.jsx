@@ -29,6 +29,7 @@ import { DataGrid } from '@mui/x-data-grid'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useLicense } from '@/contexts/LicenseContext'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { useSWRFetch } from '@/hooks/useSWRFetch'
 import { useRefreshInterval } from '@/hooks/useRefreshInterval'
 
@@ -131,6 +132,7 @@ return (
 
 export default function EventsPage() {
   const t = useTranslations()
+  const isVdcTenant = useIsVdcTenant()
   const theme = useTheme()
   const { isEnterprise } = useLicense()
 
@@ -214,7 +216,7 @@ return events.filter(e => {
       const matchQ =
         !qq ||
         e.message?.toLowerCase().includes(qq) ||
-        e.node?.toLowerCase().includes(qq) ||
+        (!isVdcTenant && e.node?.toLowerCase().includes(qq)) ||
         e.entity?.toLowerCase().includes(qq) ||
         e.user?.toLowerCase().includes(qq) ||
         e.initiatedBy?.email?.toLowerCase().includes(qq) ||
@@ -227,7 +229,7 @@ return events.filter(e => {
 
 return matchQ && matchLevel && matchCategory && matchConnection
     })
-  }, [events, q, levelFilter, categoryFilter, connectionFilter])
+  }, [events, q, levelFilter, categoryFilter, connectionFilter, isVdcTenant])
 
   // Stats
   const stats = useMemo(() => {
@@ -307,7 +309,8 @@ return { total, errors, warnings, running }
           </Typography>
         )
       },
-      {
+      // A vDC tenant neither chooses nor reads its hosts: no host column.
+      ...(isVdcTenant ? [] : [{
         field: 'node',
         headerName: t('eventsPage.columnNode'),
         width: 150,
@@ -316,7 +319,7 @@ return { total, errors, warnings, running }
             {params.row.node}
           </Typography>
         )
-      },
+      }]),
       {
         field: 'status',
         headerName: t('eventsPage.columnStatus'),
@@ -377,7 +380,7 @@ return { total, errors, warnings, running }
         )
       }
     ],
-    [t]
+    [t, isVdcTenant]
   )
 
   // Header Actions, shared by both views

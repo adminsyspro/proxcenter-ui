@@ -45,6 +45,9 @@ vi.mock('@/lib/rbac', () => ({
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: getConnectionByIdMock }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: pveFetchMock }))
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'tenant-1' }))
+// Placement (lib/vdc/placement) has its own tests: the node of these vDC
+// creations can take the guest.
+vi.mock('@/lib/vdc/placement', () => ({ vdcPlacementRefusal: async () => null }))
 vi.mock('@/lib/vdc/quota', () => ({
   resolveVdcForTenant: resolveVdcForTenantMock,
   checkVdcQuota: checkVdcQuotaMock,

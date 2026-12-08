@@ -70,6 +70,24 @@ function isHardNetworkError(err: unknown): boolean {
 }
 
 /**
+ * The text of a Proxmox error as its caller may read it. A vDC tenant neither
+ * chooses nor reads its hosts, yet the request path names one and so does
+ * much of what Proxmox answers, and the routes hand the message over as is:
+ * the names go here, once. The provider, an MSP tenant and a job outside any
+ * request keep the whole text. Imported on the error path only: the tenant
+ * module reaches back to this client.
+ */
+async function withoutTenantHostNames(message: string): Promise<string> {
+  try {
+    const { redactHostNames, tenantHostNamesOrNull } = await import("../vdc/hostNames")
+
+    return redactHostNames(message, await tenantHostNamesOrNull())
+  } catch {
+    return message
+  }
+}
+
+/**
  * An answer we received and rejected: a non-2xx status, or a body we could not
  * parse. The host replied, so this is never a reachability problem.
  *
@@ -425,7 +443,7 @@ export async function pveFetch<T>(
     const text = await res.body.text()
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw new PveApplicationError(`PVE ${res.statusCode} ${requestPath}: ${text}`, res.statusCode)
+      throw new PveApplicationError(await withoutTenantHostNames(`PVE ${res.statusCode} ${requestPath}: ${text}`), res.statusCode)
     }
 
     let json: any

@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { useTranslations } from 'next-intl'
+import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
+import { guestType } from '@/lib/console/windows'
 import { getOsSvgIcon } from '@/lib/utils/osIcons'
 
 import {
@@ -33,6 +35,7 @@ function ConsolePreview({
   spiceCapable?: boolean
 }) {
   const t = useTranslations()
+  const openConsoleWindow = useOpenConsole()
   const isRunning = vmStatus?.toLowerCase() === 'running'
   const isQemu = type === 'qemu'
   const [screenshotUrl, setScreenshotUrl] = useState<string | null>(null)
@@ -48,12 +51,8 @@ function ConsolePreview({
     : null
 
   const openConsole = (page: 'novnc' | 'spice') => {
-    if (!base) return
-    window.open(
-      `/${page}/console.html?${base}`,
-      `console-${page}-${vmid}`,
-      'width=1024,height=768,menubar=no,toolbar=no,location=no,status=no'
-    )
+    if (!base || !connId || !node || !type || !vmid) return
+    openConsoleWindow({ connId, type: guestType(type), node, vmid, protocol: page })
   }
   const handleOpenConsole = () => openConsole('novnc')
 

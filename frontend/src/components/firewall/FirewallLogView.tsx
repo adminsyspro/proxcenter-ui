@@ -16,6 +16,8 @@ import {
   TextField, Tooltip, Typography, useTheme, alpha,
 } from '@mui/material'
 
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
+import { HOST_PLACEHOLDER } from '@/lib/vdc/hostPlaceholder'
 import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import * as firewallAPI from '@/lib/api/firewall'
 import { errorMessage } from '@/lib/firewall/loadError'
@@ -100,6 +102,7 @@ const SMALL_SELECT_SX = { '& .MuiInputBase-input.MuiSelect-select': { minHeight:
 export default function FirewallLogView({ connectionId, scope: scopeProp, guests, headerExtra, filtersStart, ruleFilter, maxHeight = 520 }: FirewallLogViewProps) {
   const theme = useTheme()
   const t = useTranslations()
+  const isVdcTenant = useIsVdcTenant()
   const locale = useLocale()
   const dark = theme.palette.mode === 'dark'
   const dotBorder = theme.palette.background.paper
@@ -280,8 +283,10 @@ export default function FirewallLogView({ connectionId, scope: scopeProp, guests
   })
 
   const warnings = data?.warnings || []
-  const permissionNodes = warnings.filter(w => w.kind === 'permission').map(w => w.node)
-  const offlineNodes = warnings.filter(w => w.kind === 'offline').map(w => w.node)
+  // A vDC tenant neither chooses nor reads its hosts: a warning names none.
+  const hostLabel = (node: string) => (isVdcTenant ? HOST_PLACEHOLDER : node)
+  const permissionNodes = warnings.filter(w => w.kind === 'permission').map(w => hostLabel(w.node))
+  const offlineNodes = warnings.filter(w => w.kind === 'offline').map(w => hostLabel(w.node))
   const otherWarnings = warnings.filter(w => w.kind === 'error')
   const partialWarnings = warnings.filter(w => w.kind === 'partial')
   const colSpan = 7 + Number(showDecidedBy) + Number(showGuest) + Number(showNode)
@@ -351,12 +356,12 @@ export default function FirewallLogView({ connectionId, scope: scopeProp, guests
           {offlineNodes.length > 0 && (
             <Alert severity="info">{t('firewallLog.warnOffline', { nodes: offlineNodes.join(', ') })}</Alert>
           )}
-          {otherWarnings.map(w => <Alert key={w.node} severity="warning">{`${w.node}: ${w.message}`}</Alert>)}
+          {otherWarnings.map(w => <Alert key={w.node} severity="warning">{`${hostLabel(w.node)}: ${w.message}`}</Alert>)}
           {partialWarnings.map(w => (
             <Alert key={`partial:${w.node}`} severity="info">
               {w.missingBefore === undefined
-                ? t('firewallLog.warnPartialNoTime', { node: w.node, message: w.message })
-                : t('firewallLog.warnPartial', { node: w.node, time: fmtTime(w.missingBefore), message: w.message })}
+                ? t('firewallLog.warnPartialNoTime', { node: hostLabel(w.node), message: w.message })
+                : t('firewallLog.warnPartial', { node: hostLabel(w.node), time: fmtTime(w.missingBefore), message: w.message })}
             </Alert>
           ))}
         </Box>

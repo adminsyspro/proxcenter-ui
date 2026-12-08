@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { paletteColor } from '@/utils/paletteColor'
 import { useTranslations } from 'next-intl'
+import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
+import { guestType } from '@/lib/console/windows'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { fetchConnectionsNetworks, type HostBridgeItem, type HostVlanItem, type SdnVnetItem } from '@/lib/proxmox/fetchConnectionsNetworks'
 import { guestMatchesSearch } from '@/lib/inventory/guestSearch'
@@ -485,6 +487,7 @@ function safeJson<T>(x: any): T {
 
 export default function InventoryTree({ selected, onSelect, onRefreshRef, onPoolActions, onOptimisticVmStatusRef, onOptimisticVmTagsRef, viewMode: controlledViewMode, onViewModeChange, onAllVmsChange, onHostsChange, onPoolsChange, onTagsChange, onPbsServersChange, favorites: propFavorites, onToggleFavorite, migratingVmIds, pendingActionVmIds, onRefresh, refreshLoading, onCollapse, isCollapsed, allowedViewModes, onCreateVm, onCreateLxc, onNodeAction, onStoragesChange, onExternalHypervisorsChange, showVmId, onToggleShowVmId }: Readonly<Props>) {
   const t = useTranslations()
+  const openConsole = useOpenConsole()
   const theme = useTheme()
   const { isAdmin, scopeTypes, hasPermission } = useRBAC()
   // Proxmox pools are per connection; the API re-checks connection.manage on each one.
@@ -1600,9 +1603,7 @@ return migratingVmIds.has(`${connId}:${vmid}`)
 
   // Ouvrir la console (appel direct, ex: double-clic)
   const openConsoleWindow = (connId: string, node: string, type: string, vmid: string) => {
-    const url = `/novnc/console.html?connId=${encodeURIComponent(connId)}&type=${encodeURIComponent(type)}&node=${encodeURIComponent(node)}&vmid=${encodeURIComponent(vmid)}`
-
-    window.open(url, `console-${vmid}`, 'width=1024,height=768,menubar=no,toolbar=no,location=no,status=no')
+    openConsole({ connId, type: guestType(type), node, vmid: String(vmid) })
   }
 
   // Actions non implémentées (placeholder)

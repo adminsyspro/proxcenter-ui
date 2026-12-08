@@ -13,7 +13,8 @@ vi.mock('@/lib/api-tokens/routeGuard', () => ({
 
 import { callRoute } from '@/__tests__/setup/route-test'
 
-const { checkPermissionMock, getCurrentTenantIdMock, getInfraMock, getConnectionByIdMock, pveFetchMock } = vi.hoisted(() => ({
+const { checkPermissionMock, getCurrentTenantIdMock, getInfraMock, getConnectionByIdMock, pveFetchMock, backupRefusalMock } = vi.hoisted(() => ({
+  backupRefusalMock: vi.fn(),
   checkPermissionMock: vi.fn(),
   getCurrentTenantIdMock: vi.fn(),
   getInfraMock: vi.fn(),
@@ -47,6 +48,8 @@ vi.mock('@/lib/proxmox/client', async (io) => {
   return { ...actual, pveFetch: (...a: unknown[]) => pveFetchMock(...a) }
 })
 
+vi.mock('@/lib/vdc/backupUsage', () => ({ vdcBackupQuotaRefusal: (...a: unknown[]) => backupRefusalMock(...a) }))
+
 const params = { id: 'conn-1', node: 'pve1' }
 
 function libraryScope() {
@@ -72,6 +75,7 @@ beforeEach(() => {
   getCurrentTenantIdMock.mockResolvedValue('tenant-1')
   getInfraMock.mockResolvedValue(libraryScope())
   getConnectionByIdMock.mockResolvedValue({ id: 'conn-1' })
+  backupRefusalMock.mockResolvedValue(null)
   pveFetchMock.mockImplementation(async (_conn: unknown, path: string) =>
     String(path).includes('/cluster/resources') ? clusterResources : 'UPID:pve1:vzdump:1')
 })
@@ -167,5 +171,64 @@ describe('POST vzdump: guest ownership (tenant may only back up its own guests)'
       method: 'POST', params, body: { vmid: 100, storage: 'ceph' },
     })
     expect(res.status).toBe(200)
+  })
+})
+
+describe('POST vzdump: vDC backup quota (maxBackups)', () => {
+  const resources = [100, 101, 102].map(vmid => ({ vmid, type: 'qemu', node: 'pve1', pool: 'p1' }))
+  const post = async () => (await import('./route')).POST as Parameters<typeof callRoute>[0]
+  const vzdumpPosted = () => pveFetchMock.mock.calls.some(([, path]) => String(path).endsWith('/vzdump'))
+
+  beforeEach(() => {
+    pveFetchMock.mockImplementation(async (_conn: unknown, path: string) =>
+      String(path).includes('/cluster/resources') ? resources : 'UPID:pve1:vzdump:1')
+  })
+
+  it('counts every guest of the request and stops at the quota refusal', async () => {
+    const { NextResponse } = await import('next/server')
+    backupRefusalMock.mockResolvedValue(NextResponse.json({ error: 'Quota exceeded', violations: ['Backups: 8/10 used, +3 requested exceeds quota'] }, { status: 409 }))
+
+    const res = await callRoute(await post(), { method: 'POST', params, body: { vmid: '100,101,102', storage: 'ceph' } })
+
+    expect(res.status).toBe(409)
+    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-1', 'conn-1', { id: 'conn-1' }, 3, 'ceph')
+    expect(vzdumpPosted()).toBe(false)
+  })
+
+  it('starts the backup when the quota lets it through', async () => {
+    const res = await callRoute(await post(), { method: 'POST', params, body: { vmid: '100', storage: 'ceph' } })
+
+    expect(res.status).toBe(200)
+    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-1', 'conn-1', { id: 'conn-1' }, 1, 'ceph')
+    expect(vzdumpPosted()).toBe(true)
+  })
+
+  // Proxmox backs a guest up once per mention ("vzdump 100 100" = two
+  // backups, seen on PVE 9.2): the list is sent without repeats, so the
+  // count and what Proxmox does agree.
+  it('counts a guest named twice once, and sends it to Proxmox once', async () => {
+    await callRoute(await post(), { method: 'POST', params, body: { vmid: '100,100, 101', storage: 'ceph' } })
+
+    expect(backupRefusalMock).toHaveBeenCalledWith('tenant-1', 'conn-1', { id: 'conn-1' }, 2, 'ceph')
+    const vzdump = pveFetchMock.mock.calls.find(([, path]) => String(path).endsWith('/vzdump'))
+    expect(new URLSearchParams(String(vzdump?.[2]?.body)).get('vmid')).toBe('100,101')
+  })
+
+  it('sends a provider list without repeats too', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+
+    await callRoute(await post(), { method: 'POST', params, body: { vmid: '100,100', storage: 'ceph' } })
+
+    const vzdump = pveFetchMock.mock.calls.find(([, path]) => String(path).endsWith('/vzdump'))
+    expect(new URLSearchParams(String(vzdump?.[2]?.body)).get('vmid')).toBe('100')
+  })
+
+  it('does not meter a provider backup', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+
+    const res = await callRoute(await post(), { method: 'POST', params, body: { vmid: '100', storage: 'ceph' } })
+
+    expect(res.status).toBe(200)
+    expect(backupRefusalMock).not.toHaveBeenCalled()
   })
 })

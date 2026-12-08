@@ -501,13 +501,18 @@ return null
           })
         : data.lxcs
 
+      // A vDC tenant sees neither the hosts nor the size of the provider
+      // cluster, as in a cloud: no node rows, no storage capacity. Its
+      // resources come from its own guests (useVmAggregates below).
+      const hostsVisible = infraGranted && !vdcScope
+
       // Aggregate real storage per connection
-      if (infraGranted) {
+      if (hostsVisible) {
         globalStorageUsed += data.connStorageUsed || 0
         globalStorageMax += data.connStorageMax || 0
       }
 
-      for (const node of infraGranted ? scopedNodes : []) {
+      for (const node of hostsVisible ? scopedNodes : []) {
         allNodes.push({
           connId: data.conn.id, node: node.node,
           name: node.node, connection: data.conn.name || data.conn.id, connectionId: data.conn.id,

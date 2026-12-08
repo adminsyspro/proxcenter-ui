@@ -13,6 +13,9 @@ vi.mock('next-intl', () => ({
   useLocale: () => 'en',
 }))
 
+const { vdcTenant } = vi.hoisted(() => ({ vdcTenant: { value: false } }))
+vi.mock('@/hooks/useIsVdcTenant', () => ({ useIsVdcTenant: () => vdcTenant.value }))
+
 const UPID = 'UPID:pve1:001C9B56:09EE7859:6AB525DA:vzdump:9882:root@pam:'
 const OK_UPID = 'UPID:pve1:00000001:00000001:6AB00000:vzdump:9882:root@pam:'
 const detail = {
@@ -39,6 +42,7 @@ const RUNS: RunSummary[] = [
 
 afterEach(() => {
   cleanup()
+  vdcTenant.value = false
   swrMock.mockClear()
 })
 
@@ -119,5 +123,35 @@ describe('BackupJobRunsDrawer', () => {
     } finally {
       swrMock.mockImplementation((url: string | null) => ({ data: url ? { data: detail } : undefined, error: undefined, isLoading: false }))
     }
+  })
+})
+
+describe('BackupJobRunsDrawer for a vDC tenant: it neither chooses nor reads its hosts', () => {
+  const unavailable: RunSummary[] = [{ ...RUNS[0], tasks: [{ ...RUNS[0].tasks[0], logUnavailable: true }] }]
+
+  it('shows no host column in the guests of a run', () => {
+    vdcTenant.value = true
+    renderDrawer()
+
+    expect(screen.queryByText('backups.runs.node')).toBeNull()
+    expect(screen.queryByText('pve1')).toBeNull()
+    expect(screen.getByText('backups.runs.guest')).toBeTruthy()
+  })
+
+  it('says a log is unavailable without naming the host', () => {
+    vdcTenant.value = true
+    renderDrawer({ runs: unavailable })
+
+    expect(screen.getByRole('alert').textContent).toBe('backups.runs.logUnavailable')
+  })
+
+  it('the provider reads the host of a run, and of a log that is unavailable', () => {
+    renderDrawer()
+    expect(screen.getByText('backups.runs.node')).toBeTruthy()
+    expect(screen.getAllByText('pve1').length).toBeGreaterThan(0)
+    cleanup()
+
+    renderDrawer({ runs: unavailable })
+    expect(screen.getByRole('alert').textContent).toBe('pve1: backups.runs.logUnavailable')
   })
 })

@@ -5,6 +5,7 @@ import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { guardSessionGuest, parseGuestKey } from "@/lib/vdc/guestGuard"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { redactHostNames, tenantHostNames } from "@/lib/vdc/hostNames"
 
 export const runtime = "nodejs"
 
@@ -83,6 +84,8 @@ async function handler(
     })
     
     const tasks = await pveFetch<any[]>(conn, `${apiPath}?${queryParams}`)
+    // A vDC tenant reads no host name in the exit status Proxmox wrote.
+    const hostNames = await tenantHostNames()
 
     const formatted = (tasks || []).map(t => {
       let taskType = t.type || 'unknown'
@@ -99,7 +102,7 @@ async function handler(
         upid: t.upid,
         type: taskType,
         status,
-        statusText: t.status || null,
+        statusText: t.status ? redactHostNames(t.status, hostNames) : null,
         starttime: t.starttime || 0,
         endtime: t.endtime || null,
         duration: t.endtime && t.starttime

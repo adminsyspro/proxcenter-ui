@@ -1,0 +1,21 @@
+name: proxcenter-enterprise
+arch: all
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: ProxCenter <support@proxcenter.io>
+description: |
+  ProxCenter Enterprise edition (metapackage).
+vendor: ProxCenter
+homepage: https://proxcenter.io
+license: Commercial
+depends:
+  - proxcenter-frontend (= ${VERSION})
+  - proxcenter-orchestrator (= ${VERSION})
+  - proxcenter-reporting (= ${VERSION})
+  # The archive key comes with every edition: a new signing subkey or key
+  # then reaches the hosts with apt upgrade, before the repositories use it.
+  - proxcenter-archive-keyring
+scripts:
+  preinstall: ${STAGE}/preinst.sh

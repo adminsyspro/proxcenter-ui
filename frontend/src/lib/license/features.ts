@@ -56,6 +56,10 @@ export const Features = {
   // and their deployment onto Proxmox. Every /api/v1/k8s route gates on it
   // (requireK8sPermission), the orchestrator's provisioning routes too.
   KUBERNETES: 'kubernetes',
+  // vDC showback (roadmap#286): the usage history of the vDCs priced with a
+  // grid, reported per tenant and exported as FOCUS for FinOps tools. Sub-tab
+  // of the vDC settings, routes under /api/v1/admin/showback.
+  SHOWBACK: 'showback',
   // Option capabilities (granted by stackable add-on licenses, never by an
   // edition). NEVER add these to EDITION_FEATURES.
   // ProxCenter control-plane HA (this paid add-on): multi-node conversion of
@@ -107,6 +111,7 @@ export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
     'incidents',
     'gpu_management',
     'kubernetes',
+    'showback',
   ],
   enterprise_plus: [
     'drs',
@@ -140,6 +145,7 @@ export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
     'incidents',
     'gpu_management',
     'kubernetes',
+    'showback',
   ],
 }
 

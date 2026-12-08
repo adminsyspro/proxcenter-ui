@@ -11,6 +11,11 @@ const allowedPoolsMock = vi.fn<(...args: any[]) => Promise<Set<string> | null>>(
 vi.mock('@/lib/rbac', () => ({ checkPermission: checkPermissionMock, PERMISSIONS: { BACKUP_JOB_VIEW: 'backup_job.view' } }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id: string) => ({ id }) }))
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'tenant-x' }))
+// The hosts of the caller's vDC clusters: read only for a vDC tenant.
+vi.mock('@/lib/vdc/hostNames', async (orig) => ({
+  ...(await orig<typeof import('@/lib/vdc/hostNames')>()),
+  tenantHostNames: async () => ['pve1', 'pve2', 'pve3'],
+}))
 vi.mock('@/lib/vdc/backupJobs', () => ({
   getAllowedJobPools: allowedPoolsMock,
   // Real semantics needed here: vzdumpRunsTenant's filterBackupRunsForTenant
@@ -158,5 +163,31 @@ describe('GET …/backup-jobs/runs/[node]/[upid]', () => {
   it('never applies the tenant check to the provider', async () => {
     detailMock.mockResolvedValue(liveDetail('running', '--all 1 --storage local', [105, 100]))
     expect((await get('pve1', MINE)).status).toBe(200)
+  })
+})
+
+describe('GET …/backup-jobs/runs/[node]/[upid]: a vDC tenant reads no host name in the log', () => {
+  const detail = {
+    task: { node: 'pve1', upid: MINE, status: 'job errors on pve1', start: 1, end: 2, user: 'root@pam' },
+    log: { guests: [{ vmid: 105, status: 'failed', reason: "can't lock on pve1" }], header: ['INFO: starting new backup job: vzdump 105 --node pve1 --storage local'] },
+    totalLines: 3,
+  }
+
+  it('the task it follows keeps its node and UPID', async () => {
+    allowedPoolsMock.mockResolvedValue(new Set(['vdc-a']))
+    detailMock.mockResolvedValue(detail)
+
+    const { status, body } = await get('pve1', MINE)
+
+    expect(status).toBe(200)
+    expect(body.data.task).toEqual({ ...detail.task, status: 'job errors on (host)' })
+    expect(body.data.log.guests[0].reason).toBe("can't lock on (host)")
+    expect(body.data.log.header).toEqual(['INFO: starting new backup job: vzdump 105 --node (host) --storage local'])
+  })
+
+  it('the provider reads the log as Proxmox wrote it', async () => {
+    detailMock.mockResolvedValue(detail)
+
+    expect((await get('pve1', MINE)).body.data).toEqual(detail)
   })
 })

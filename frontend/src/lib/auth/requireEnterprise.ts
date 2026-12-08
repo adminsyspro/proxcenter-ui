@@ -2,8 +2,7 @@ import { NextResponse } from "next/server"
 
 import { effectiveHasFeature } from "@/lib/license/features"
 import { orchestratorServiceHeaders } from "@/lib/orchestrator/headers"
-
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 // Every feature gate waits on this call, so an orchestrator that accepts the
 // connection but never answers must not hold the request until undici's 300s

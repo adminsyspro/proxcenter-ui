@@ -13,6 +13,7 @@ import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 import { buildSudoCheckCommand, parseSudoCheck, sudoProfilesFor } from "@/lib/ssh/sudo"
 import { loadSudoRules } from "@/lib/ssh/loadSudoRules"
 import type { HostKeyRefusal } from "@/lib/ssh/host-key-store"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 /** A refused host key in the orchestrator's wire format, so the dialog reads one shape. */
 function hostKeyWire(r: HostKeyRefusal | undefined) {
@@ -21,7 +22,6 @@ function hostKeyWire(r: HostKeyRefusal | undefined) {
 
 export const runtime = "nodejs"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 type SshCreds = { user: string, port: number, key?: string, password?: string, passphrase?: string }
 

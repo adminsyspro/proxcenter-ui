@@ -14,6 +14,21 @@ const IMAGE = {
   additionalProperties: true,
 }
 
+// Custom cloud-init file (roadmap#289): a snippet the administrator placed on
+// a storage; ProxCenter only points the guest at it.
+const CUSTOM_FILE_PROPERTIES = {
+  customFile: {
+    type: "string",
+    description: "Custom cloud-init file placed by an administrator on a storage with the snippets content type, as `<storage>:snippets/<file>`. A deployment checks it is on the target node before creating the guest, and needs the right to read that storage's content (scope storage:read), except for the file of a provider blueprint deployed by a vDC tenant.",
+  },
+  customFileSlot: {
+    type: "string",
+    enum: ["vendor", "user"],
+    default: "vendor",
+    description: "`vendor` adds the file to the cloud-init data ProxCenter generates (user, SSH keys, password); `user` replaces that data with the file.",
+  },
+}
+
 const BLUEPRINT = {
   type: "object",
   properties: {
@@ -28,6 +43,7 @@ const BLUEPRINT = {
       properties: {
         ciuser: { type: "string" }, sshKeys: { type: "string" }, ipconfig0: { type: "string" },
         nameserver: { type: "string" }, searchdomain: { type: "string" },
+        ...CUSTOM_FILE_PROPERTIES,
       },
     },
     ownedByCaller: { type: "boolean" },
@@ -72,6 +88,7 @@ export const TEMPLATE_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> =
         properties: {
           ciuser: { type: "string" }, cipassword: { type: "string" }, sshKeys: { type: "string" },
           ipconfig0: { type: "string", default: "ip=dhcp" }, nameserver: { type: "string" }, searchdomain: { type: "string" },
+          ...CUSTOM_FILE_PROPERTIES,
         },
       },
       targetVdcId: { type: "string", description: "Provider only: deploy into this tenant vDC" },

@@ -10,6 +10,7 @@ import { INTEGRITY_REGION_COUNT_MAX, INTEGRITY_REGION_SIZE_MIB_MAX } from './mig
 
 import type { BroadcastInput } from '@/lib/broadcast/types'
 import { isValidCidr } from '@/lib/net/cidr'
+import { CUSTOM_FILE_MAX_LENGTH, CUSTOM_FILE_SLOTS, isValidCustomFile } from '@/lib/templates/cloudInitCustomFile'
 import { DEPLOY_BIOS, DEPLOY_DISK_BUSES, DEPLOY_DISPLAYS, DEPLOY_MACHINES } from '@/lib/templates/deployHardware'
 
 // ─── Connections ───────────────────────────────────────────────────────────────
@@ -400,6 +401,17 @@ const deployFirmwareShape = {
   vga: z.enum(DEPLOY_DISPLAYS).optional(),
 }
 
+// Custom cloud-init file (roadmap#289): a snippet the administrator placed on
+// a storage, `<storage>:snippets/<file>`, handed over as vendor-data (default)
+// or as the whole user-data. An empty field means none.
+const cloudInitCustomFileShape = {
+  customFile: z.string().trim().max(CUSTOM_FILE_MAX_LENGTH)
+    .refine(v => v === '' || isValidCustomFile(v), 'customFile must be like "local:snippets/base.yaml"')
+    .optional()
+    .transform(v => v || undefined),
+  customFileSlot: z.enum(CUSTOM_FILE_SLOTS).optional(),
+}
+
 /** POST /api/v1/templates/blueprints — create a blueprint */
 export const createBlueprintSchema = z.object({
   name: z.string().min(1, 'name is required').max(100).transform(s => s.trim()),
@@ -426,6 +438,7 @@ export const createBlueprintSchema = z.object({
     ipconfig0: z.string().default('ip=dhcp'),
     nameserver: z.string().optional(),
     searchdomain: z.string().optional(),
+    ...cloudInitCustomFileShape,
   }).nullable().optional(),
   tags: z.string().max(200).nullable().optional(),
   isPublic: z.boolean().default(true),
@@ -480,6 +493,7 @@ export const deploySchema = z.object({
     ipconfig0: z.string().default('ip=dhcp'),
     nameserver: z.string().optional(),
     searchdomain: z.string().optional(),
+    ...cloudInitCustomFileShape,
   }).nullable().optional(),
   // ISO-mode network reservation: tenant pre-declares the IP/MAC the OS
   // installer will configure manually (no cloud-init = PVE can't push

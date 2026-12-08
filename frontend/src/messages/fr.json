@@ -2616,7 +2616,8 @@
         "pbs_datastore_offline": "Le datastore {datastore} est hors ligne pour maintenance et reste tel quel."
       }
     },
-    "pbsUpdatesUpgradeSshHint": "Activez SSH sur cette connexion (Paramètres > Connexions) pour installer les mises à jour depuis ProxCenter."
+    "pbsUpdatesUpgradeSshHint": "Activez SSH sur cette connexion (Paramètres > Connexions) pour installer les mises à jour depuis ProxCenter.",
+    "storageSnippetsHint": "Proxmox n’accepte pas l’envoi de snippets par son API : déposez le fichier dans le dossier snippets de ce stockage sur le nœud (pour local : /var/lib/vz/snippets)."
   },
   "inventoryPage": {
     "newTag": "Nouveau tag...",
@@ -3682,6 +3683,7 @@
       "addRefused": {
         "pool": "Sauvegarde le pool {pool} : l'invité y entre par le pool",
         "other_node": "Ne tourne que sur le nœud {node}, pas celui de l'invité",
+        "other_node_vdc": "Ne s'exécute que sur un hôte, pas celui de cet invité",
         "already": "Sélectionne déjà cet invité",
         "no_selection": "Ne sélectionne aucun invité"
       }
@@ -5338,7 +5340,8 @@
       "syslog_forwarding": "Transfert Syslog / SIEM",
       "platform_status": "État de la plateforme",
       "backup_restore_drills": "Exercices de restauration",
-      "gpu_management": "Pilotage des GPU"
+      "gpu_management": "Pilotage des GPU",
+      "showback": "Showback des vDC"
     },
     "categoryLabels": {
       "infrastructure": "Infrastructure",
@@ -8271,6 +8274,16 @@
         "failed": "Échoué"
       },
       "loadFailed": "Les déploiements n'ont pas pu être chargés : {error}"
+    },
+    "customCloudInitFile": {
+      "file": "Fichier cloud-init personnalisé",
+      "slot": "Usage du fichier",
+      "slotVendor": "Ajouté aux réglages générés (utilisateur, clés SSH, mot de passe conservés)",
+      "slotUser": "Remplace les réglages générés",
+      "help": "Fichier déposé par un administrateur sur un stockage de type Snippets, par exemple local:snippets/base.yaml. ProxCenter ne l’écrit pas.",
+      "invalid": "Format attendu : stockage:snippets/fichier, par exemple local:snippets/base.yaml",
+      "missingOnNode": "Ce fichier n’est pas sur le nœud cible : le déploiement sera refusé.",
+      "noneOnNode": "Aucun fichier snippet sur ce nœud."
     }
   },
   "console": {
@@ -8289,6 +8302,18 @@
     "loadingConsole": "Chargement de la console...",
     "serialConsole": "Console série",
     "noGraphicalPreview": "Aperçu graphique indisponible"
+  },
+  "consoleWindows": {
+    "bar": "Consoles ouvertes",
+    "overview": "Afficher toutes les consoles",
+    "minimize": "Réduire",
+    "maximize": "Agrandir",
+    "restore": "Restaurer",
+    "openInTab": "Ouvrir dans une nouvelle fenêtre",
+    "close": "Fermer",
+    "reconnect": "Déconnectée, cliquer pour reconnecter",
+    "closeAll": "Fermer toutes les consoles",
+    "demoScreen": "Console simulée (mode démo)"
   },
   "errors": {
     "serverError": "Erreur serveur",
@@ -9382,6 +9407,8 @@
       "familyNone": "Aucun",
       "familiesCount": "{count} types",
       "unavailableHistory": "Archive indisponible pour {nodes} : leurs tâches viennent de la copie gardée par ProxCenter",
+      "searchVdc": "Rechercher type, invité, utilisateur",
+      "unavailableVdc": "Une partie de l'archive n'a pas pu être lue : cet historique peut être incomplet",
       "fromHistory": "Copie gardée par ProxCenter : le nœud n'a pas répondu",
       "retentionTitle": "Rétention de l'historique des tâches",
       "retentionInfo": "ProxCenter garde sa copie des tâches {days} jours",
@@ -12012,6 +12039,7 @@
     "groupByZone": "Zone"
   },
   "vdc": {
+    "standardStorage": "Stockage standard",
     "catalogGrantTitle": "Catalogue",
     "catalogGrantHint": "Accorder des images personnalisées et des blueprints du fournisseur à ce vDC. Le tenant les voit dans son catalogue et ne peut les déployer que dans ce vDC ; les entrées partagées avec tous les tenants sont listées pour information.",
     "catalogGrantImages": "Images personnalisées",
@@ -13275,6 +13303,49 @@
     "deletedCaption": "vDC supprimé, échantillons conservés {days} jours après leur prise",
     "emptyDeleted": "Aucun échantillon de ce vDC sur cette période.",
     "dialogTitleDeleted": "Historique d'usage : {name} (supprimé)"
+  },
+  "vdcShowback": {
+    "tabLabel": "Showback",
+    "title": "Showback",
+    "subtitle": "Ce que chaque vDC a coûté sur le mois : vCPU, RAM, disque et invités qui lui sont alloués, valorisés avec la grille ci-dessous. Calculé depuis l'historique d'usage, jamais depuis Proxmox.",
+    "month": "Mois",
+    "exportFocus": "Exporter FOCUS",
+    "exportCsv": "Exporter CSV",
+    "unpriced": "Aucun prix pour {resources} : exclu des coûts. Renseignez un prix dans la grille ci-dessous.",
+    "empty": "Aucun usage de vDC enregistré pour ce mois.",
+    "vdc": "vDC",
+    "tenant": "Tenant",
+    "total": "Total",
+    "sku": {
+      "vcpu": "vCPU",
+      "ram": "RAM",
+      "storage": "Disque",
+      "vm": "Invités"
+    },
+    "apiHint": "FOCUS 1.4 se lit tel quel dans les outils FinOps (Finout, Cloudability, Power BI). Pour un fichier par jour : GET /api/v1/admin/showback/export?date=AAAA-MM-JJ avec un jeton pxc_ portant le scope reports:read.",
+    "rate": {
+      "vcpuHour": "vCPU / heure",
+      "ramGibHour": "Gio RAM / heure",
+      "storageGibMonth": "Gio disque / mois",
+      "vmHour": "Invité / heure"
+    },
+    "inherit": "Prix de la grille",
+    "notPriced": "Non valorisé",
+    "gridTitle": "Grille de prix",
+    "gridSubtitle": "Les prix qui valorisent l'historique d'usage. Un changement s'applique aussitôt à tous les rapports et exports, mois passés compris.",
+    "saved": "Grille de prix enregistrée.",
+    "currency": "Devise",
+    "providerName": "Nom de l'émetteur",
+    "providerNameHelp": "Qui présente ou facture les coûts, écrit sur chaque ligne exportée.",
+    "gridRates": "Prix par défaut",
+    "ratesHelp": "Un prix vide exclut la ressource. Un mois compte 730 heures.",
+    "storageRates": "Prix du disque par stockage",
+    "storage": "Stockage",
+    "addStorageRate": "Ajouter un prix de stockage",
+    "storageRatesHelp": "Seul un stockage sous politique de stockage vDC est mesuré à part et peut avoir son propre prix. Le reste du disque prend le prix par défaut.",
+    "vdcRates": "Prix d'un vDC",
+    "addVdcRate": "Ajouter un prix de vDC",
+    "vdcRatesHelp": "Un prix négocié pour un vDC : un champ vide garde le prix par défaut. Un disque valorisé par stockage garde le prix de son stockage."
   },
   "hostDrain": {
     "titleSelection": "Migrer la sélection ({count})",

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 
 import { checkExecutionTenantScope } from "@/lib/orchestrator/executionScope"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 
 export const runtime = "nodejs"
@@ -28,7 +29,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     if (process.env.ORCHESTRATOR_API_KEY) headers["X-API-Key"] = process.env.ORCHESTRATOR_API_KEY
 
     const upstream = await fetch(
-      `${process.env.ORCHESTRATOR_URL || "http://localhost:8080"}/api/v1/replication/executions/${encodeURIComponent(id)}/screenshots/${vmid}`,
+      `${ORCHESTRATOR_URL}/api/v1/replication/executions/${encodeURIComponent(id)}/screenshots/${vmid}`,
       { headers }
     )
 

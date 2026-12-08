@@ -44,10 +44,11 @@ export const READ_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
  * Read scopes whose creator must hold every key, at creation and on each
  * call, exactly like a write scope: they read administration data (users,
  * roles, tenants, provider settings, vDC networks) that holding
- * admin.apitokens alone does not show. The older read scopes keep their
- * historical rule.
+ * admin.apitokens alone does not show. reports:read is one of them since it
+ * opens what every tenant costs (vDC showback, roadmap#286). The older read
+ * scopes keep their historical rule.
  */
-export const CREATOR_CHECKED_READ_SCOPE_IDS: readonly string[] = ["tenants:read", "vdcs:read", "ipam:read", "rbac:read", "users:read", "identity:read", "k8s:read"]
+export const CREATOR_CHECKED_READ_SCOPE_IDS: readonly string[] = ["tenants:read", "vdcs:read", "ipam:read", "rbac:read", "users:read", "identity:read", "k8s:read", "reports:read"]
 
 export const WRITE_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
   "vms:power": ["vm.view", "connection.view", "vm.start", "vm.stop", "vm.restart", "vm.suspend"],

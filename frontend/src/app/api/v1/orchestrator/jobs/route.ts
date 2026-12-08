@@ -9,12 +9,13 @@ import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { TERMINAL_STATUSES, sourceTypeLabel } from "@/lib/tasks/sharedTask"
 import { replicationJobStatus } from "@/lib/tasks/replicationJobStatus"
 import { hostDrainJobRows } from "@/lib/tasks/hostDrainRows"
+import { capJobHistory, dedupeById } from "@/lib/tasks/jobListCap"
 import { rollingUpdateNeutralDetail } from "@/lib/tasks/rollingUpdateDetail"
 import { filterViewableDrains } from "@/lib/hostDrain/access"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 /**
  * How many DRS migrations may be asked for their real progress in one poll.
@@ -26,6 +27,9 @@ const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
  * indeterminate bar.
  */
 const MAX_DRS_PROGRESS_LOOKUPS = 8
+
+/** Unfinished external migrations read in one poll (a bulk run holds at most 1000 guests). */
+const MAX_UNFINISHED_MIGRATION_JOBS = 1000
 
 /** Extract hostname from a baseUrl like "https://pve1.example.com:8006" */
 function extractHostname(baseUrl: string): string {
@@ -199,15 +203,23 @@ export async function GET(req: Request) {
       }
     }
 
-    // Fetch DRS migrations
+    // Fetch DRS migrations: the 50 latest, plus every one still in flight
+    // (roadmap#287). The evacuation of a node in maintenance writes one
+    // migration per guest, so 50 newer rows pushed an older migration that
+    // was still running out of the list. The active ones are the
+    // orchestrator's in-memory set, reloaded from its database on restart.
     try {
-      const drsRes = await fetch(`${ORCHESTRATOR_URL}/api/v1/drs/migrations?limit=50`, {
-        headers: await orchestratorHeaders({ "Content-Type": "application/json" }),
-      })
+      const drsHeaders = await orchestratorHeaders({ "Content-Type": "application/json" })
+      const [drsRes, drsActiveRes] = await Promise.all([
+        fetch(`${ORCHESTRATOR_URL}/api/v1/drs/migrations?limit=50`, { headers: drsHeaders }),
+        fetch(`${ORCHESTRATOR_URL}/api/v1/drs/migrations/active`, { headers: drsHeaders }).catch(() => null),
+      ])
 
       if (drsRes.ok) {
-        const drsData = await drsRes.json()
-        const migrations: any[] = Array.isArray(drsData) ? drsData : (drsData?.data || [])
+        const asList = (body: any): any[] => (Array.isArray(body) ? body : (body?.data || []))
+        const recent = asList(await drsRes.json())
+        const inFlightRows = drsActiveRes?.ok ? asList(await drsActiveRes.json().catch(() => [])) : []
+        const migrations: any[] = dedupeById(recent, inFlightRows)
 
         // Real progress for the migrations still in flight (#818).
         //
@@ -326,12 +338,25 @@ export async function GET(req: Request) {
       let migrationWhere = {}
       if (infra.kind === "iaas") migrationWhere = { tenantId, ...inPerimeterTarget }
       else if (infra.kind === "msp") migrationWhere = inPerimeterTarget
-      const migrationJobs = await globalPrisma.migrationJob.findMany({
-        where: migrationWhere,
-        omit: { logs: true },
-        orderBy: { createdAt: "desc" },
-        take: 50,
-      })
+      // The 50 latest, plus every run that has not ended (roadmap#287): a
+      // bulk migration queues one job per guest, so a long run started
+      // earlier must not drop out of the list behind them.
+      const [recentMigrationJobs, unfinishedMigrationJobs] = await Promise.all([
+        globalPrisma.migrationJob.findMany({
+          where: migrationWhere,
+          omit: { logs: true },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+        }),
+        globalPrisma.migrationJob.findMany({
+          where: { ...migrationWhere, status: { notIn: [...TERMINAL_STATUSES] } },
+          omit: { logs: true },
+          orderBy: { createdAt: "desc" },
+          // A bound, not a page: no fleet has this many runs in flight.
+          take: MAX_UNFINISHED_MIGRATION_JOBS,
+        }),
+      ])
+      const migrationJobs = dedupeById(recentMigrationJobs, unfinishedMigrationJobs)
 
       for (const mj of migrationJobs) {
         const migTarget = resolve(mj.targetConnectionId)
@@ -554,11 +579,9 @@ export async function GET(req: Request) {
       return dateB - dateA
     })
 
-    // Apply limit
-    const limitNum = Number.parseInt(limit, 10)
-    if (limitNum > 0) {
-      filtered = filtered.slice(0, limitNum)
-    }
+    // The limit caps the history only (roadmap#287): a task still in
+    // progress is always listed, first, however many rows are newer.
+    filtered = capJobHistory(filtered, Number.parseInt(limit, 10))
 
     // Calculate stats from tenant-filtered jobs
     const stats = {

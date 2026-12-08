@@ -39,7 +39,7 @@ export const VDC_WRITE_ENTRIES: AllowlistEntry[] = [
     ["admin-vdc-create", "POST", "admin/vdcs", "Create a vDC", "AdminVdcCreateRequest", "VdcWriteResponse",
       `Creates the vDC of a tenant on a provider cluster: its Proxmox pool, its own VXLAN zone unless it joins a shared EVPN zone (\`evpnZoneId\` with \`ownVxlanZone: false\`), and applies the SDN configuration. Synchronous; answers 201. ${ADMIN_NOTE}`],
     ["admin-vdc-update", "PUT", "admin/vdcs/[id]", "Update a vDC", "AdminVdcUpdateRequest", "VdcWriteResponse",
-      `Changes the given fields of the vDC {id}: nodes, storages, bridges, quotas, transport, EVPN zone. A transport change re-applies the SDN configuration and re-syncs the networks the vDC stretches to other clusters. 404 when it does not exist. ${ADMIN_NOTE}`],
+      `Changes the given fields of the vDC {id}: nodes, storages, bridges, quotas, transport, EVPN zone. The node list follows the cluster: nodes that join it are added automatically, and a subset is not kept. A transport change re-applies the SDN configuration and re-syncs the networks the vDC stretches to other clusters. 404 when it does not exist. ${ADMIN_NOTE}`],
     ["admin-vdc-delete", "DELETE", "admin/vdcs/[id]", "Delete a vDC", null, "VdcDeleteResponse",
       `Deletes the vDC {id}: its VNets, its zone and its Proxmox pool, after unbinding its PBS storages (the PBS namespace and its backups are kept). 409 while the pool still holds guests. ${ADMIN_NOTE}`],
     ["vdc-gpu-quota-update", "PUT", "vdcs/[id]/gpu/quota", "Replace the GPU quota of a vDC", "VdcGpuQuotaUpdateRequest", "VdcGpuQuotaResponse",

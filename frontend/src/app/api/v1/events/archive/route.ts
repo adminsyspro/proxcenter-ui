@@ -7,6 +7,7 @@ import { prisma as globalPrisma } from '@/lib/db/prisma'
 import { checkPermission, PERMISSIONS, getCurrentRbacInfraScope } from '@/lib/rbac'
 import { filterCandidateConnections, isFlatRecordVisible, type RbacInfraScope } from '@/lib/rbac/infraScope'
 import { getTenantInfrastructureScope, inventoryConnectionPlan, maskingScope } from '@/lib/tenant/infraScope'
+import { hostNamesOfScope, redactHostNamesIn } from '@/lib/vdc/hostNames'
 import { getVdcVmidsByConnection } from '@/lib/alerts/vdcVmids'
 import { findTaskInitiators } from '@/lib/audit/taskInitiators'
 import { getPrincipal } from '@/lib/auth/principal'
@@ -164,7 +165,8 @@ async function readConnectionArchive(conn: { id: string; name: string; tenantId:
     if (fromHistory.has(entry.upid)) task.fromHistory = true
     // Status is filtered after the summary, so its counters keep showing
     // every status of the window.
-    if (matchesArchiveFilters(task, { ...query, status: 'all' })) out.tasks.push(task)
+    // A vDC tenant does not read its hosts: its search does not answer to their names.
+    if (matchesArchiveFilters(ctx.vdcScope ? { ...task, node: '' } : task, { ...query, status: 'all' })) out.tasks.push(task)
   }
 
   return out
@@ -267,8 +269,11 @@ export async function GET(req: Request) {
       .flatMap(r => r.unavailable)
       .sort((a, b) => a.connectionName.localeCompare(b.connectionName) || a.node.localeCompare(b.node))
 
+    // A vDC tenant reads no host name in the exit status Proxmox wrote.
+    const hostNames = hostNamesOfScope(infra)
+
     return NextResponse.json({
-      data: rows,
+      data: rows.map(row => redactHostNamesIn(row, ['status'], hostNames)),
       meta: {
         total: merged.length,
         page,

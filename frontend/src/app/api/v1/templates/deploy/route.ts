@@ -38,7 +38,11 @@ import { checkVmidAgainstTenantRange } from "@/lib/tenant/vmidRange"
 import { resolveProviderVdcTarget, type ProviderVdcTarget } from "@/lib/vdc/providerTarget"
 import { withAudit } from "@/lib/audit/withAudit"
 import { dataDiskKey, firmwareCreateParams } from "@/lib/templates/deployHardware"
+import { cicustomValue } from "@/lib/templates/cloudInitCustomFile"
+import { customFileRefusal } from "@/lib/templates/cloudInitCustomFileGuard"
 import { haPermissionDenied, nonSharedStorages, registerHaResource, HA_LOCAL_STORAGE_ERROR } from "@/lib/proxmox/haRegistration"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { vdcPlacementRefusal } from "@/lib/vdc/placement"
 
 export const runtime = "nodejs"
 
@@ -271,6 +275,20 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     // this stays '' for them by construction.
     let dataDiskQosSuffix = ''
     let tenantStagingStorages: Set<string> | null = null
+    // The storages a vDC tenant may read on this connection, for the custom
+    // cloud-init file (roadmap#289). Null for the provider.
+    let tenantReadableStorages: Set<string> | null = null
+
+    const conn = await getConnectionById(body.connectionId)
+
+    // A vDC tenant does not choose its host (lib/vdc/placement): the node it
+    // sends must still be able to take the guest. A provider deploying into a
+    // vDC chooses its node. Judged before the quota, whose reads of that node
+    // would otherwise answer first, as a quota that cannot be verified.
+    if (isTenant && !target) {
+      const placementDenied = await vdcPlacementRefusal(conn, body.node)
+      if (placementDenied) return placementDenied
+    }
 
     // vDC quota enforcement. Mirrors the create-VM route on
     // /connections/[id]/guests/[type]/[node] so a tenant can't bypass
@@ -324,6 +342,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
       const visibleStorages = scope.storagesByConnection.get(body.connectionId) ?? new Set<string>()
       const writableStorages = writableStoragesFor(scope, body.connectionId)
       tenantStagingStorages = stagingStoragesFor(scope, body.connectionId, providerContent)
+      tenantReadableStorages = visibleStorages
       if (!writableStorages.has(body.storage)) {
         return NextResponse.json(
           { error: visibleStorages.has(body.storage) ? readOnlyLibraryError(body.storage) : `Storage "${body.storage}" is not authorised for this tenant.` },
@@ -381,8 +400,6 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
       }
     }
 
-    const conn = await getConnectionById(body.connectionId)
-
     // HA at creation (#181): same rights as the HA tab, and only on shared
     // storage, checked before anything is created.
     if (body.ha) {
@@ -395,6 +412,26 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
 
     if (volumeSource) {
       await authorizeImageVolume({ tenantId: callerTenantId, source: volumeSource, target: { connectionId: body.connectionId, node: body.node }, publishedImage: volumeSource })
+    }
+
+    // Custom cloud-init file (roadmap#289), checked before anything is
+    // created. An ISO deployment has no cloud-init drive: the file is ignored.
+    const customFile = String(image?.format || '').toLowerCase() === 'iso' ? undefined : body.cloudInit?.customFile
+    if (customFile) {
+      // Only a vDC tenant consuming a provider blueprint is exempted: a provider
+      // user writes provider blueprints with vm.create alone, so trusting them
+      // for the provider would skip its own storage check.
+      const bpCi = callerTenantId !== DEFAULT_TENANT_ID && blueprintRow?.tenantId === DEFAULT_TENANT_ID ? blueprintRow.cloudInit as { customFile?: unknown } | null : null
+      const customDenied = await customFileRefusal({
+        connectionId: body.connectionId,
+        conn,
+        node: body.node,
+        file: customFile,
+        slot: body.cloudInit?.customFileSlot,
+        tenantStorages: isTenant ? (tenantReadableStorages ?? new Set<string>()) : null,
+        trustedFile: typeof bpCi?.customFile === 'string' ? bpCi.customFile : null,
+      })
+      if (customDenied) return customDenied
     }
 
     const deploymentConfig = {
@@ -747,6 +784,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
           const effectiveNameserver = ci.nameserver || (ipamDns.length > 0 ? ipamDns.join(' ') : '')
           if (effectiveNameserver) ciParts.push(`nameserver=${encodeURIComponent(effectiveNameserver)}`)
           if (ci.searchdomain) ciParts.push(`searchdomain=${encodeURIComponent(ci.searchdomain)}`)
+          if (customFile) ciParts.push(`cicustom=${encodeURIComponent(cicustomValue(customFile, ci.customFileSlot))}`)
 
           if (ciParts.length > 0) {
             await pveFetch<any>(
@@ -824,6 +862,8 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     // Return immediately — the pipeline runs in after()
     return NextResponse.json({ data: { deploymentId: deployment.id, status: "pending", vmid: body.vmid } })
   } catch (e: any) {
+    const unverifiable = quotaUnverifiableResponse(e)
+    if (unverifiable) return unverifiable
     if (e instanceof SourceVolumeError) return NextResponse.json({ error: e.message }, { status: e.status })
     if (e instanceof NicConfigError) return NextResponse.json({ error: e.message }, { status: 400 })
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })

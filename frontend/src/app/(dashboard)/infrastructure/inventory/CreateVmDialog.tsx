@@ -56,6 +56,8 @@ import { formatBytes } from '@/utils/format'
 import { AllVmItem } from './InventoryTree'
 import CpuFlagsSelector, { cpuWithFlags, type CpuFlags } from './components/CpuFlagsSelector'
 import type { QemuMachineVersion } from '@/lib/inventory/qemuMachines'
+import { tenantStorageLabel, unnamedStorageIds } from '@/lib/vdc/tenantStorageLabel'
+import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
 
 type DiskConfig = {
   bus: string
@@ -170,32 +172,6 @@ export function guestOsSummaryLabel(type: string, version: string, presetId: str
   return preset && preset.type === type && preset.version === version ? `${preset.label} · ${versionLabel}` : versionLabel
 }
 
-// Least-loaded online node. Score = cpuPct + 1.5*memPct, RAM weighted higher
-// because it's the harder constraint at provisioning time. Falls back to the
-// first online node, then to the first node.
-const pickBestNode = (pool: any[]): any => {
-  if (pool.length === 0) return null
-  const online = pool.filter(n => n.status === 'online')
-  const candidates = online.length > 0 ? online : pool
-  const scored = candidates.map(n => ({
-    node: n,
-    score: (n.cpuPct ?? 0) + 1.5 * (n.memPct ?? 0),
-  }))
-  scored.sort((a, b) => a.score - b.score)
-  return scored[0].node
-}
-
-/** Nodes of `vdc` among the loaded nodes: its connection, and its node list
- *  when the vDC pins one. */
-export function vdcNodePool(vdc: any, nodes: any[]): any[] {
-  const connId = vdc.connectionId ?? vdc.connection_id
-  const pinned = new Set<string>(Array.isArray(vdc.nodes) ? vdc.nodes : [])
-  return nodes.filter(n => n.connId === connId && (pinned.size === 0 || pinned.has(n.node)))
-}
-
-/** Storage rows for a vDC tenant on one node: the node route scopes them to
- *  the vDC (the cluster route drops the shared primary storage), and its iso
- *  listing adds the ISO libraries, kept out of the disk pickers. */
 export async function loadTenantNodeStorages(connId: string, node: string): Promise<any[]> {
   const base = `/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/storages`
   const read = async (url: string): Promise<any[]> => {
@@ -789,11 +765,13 @@ return
 
       setConnections(connectionsList)
 
-      // 2. Charger les nodes de toutes les connexions en parallèle
+      // 2. Charger les nodes de toutes les connexions en parallèle. A vDC
+      // tenant neither sees nor chooses the hosts: the server places its VM
+      // (GET vdc-placement), so it never loads the node list.
       const allNodes: any[] = []
 
       await Promise.all(
-        connectionsList.map(async (conn: any) => {
+        (hideNodePicker ? [] : connectionsList).map(async (conn: any) => {
           try {
             const nodesRes = await fetch(`/api/v1/connections/${encodeURIComponent(conn.id)}/nodes`)
             const nodesJson = await nodesRes.json()
@@ -819,10 +797,10 @@ return
 
       setNodes(allNodes)
 
-      // 3. Sélectionner le node par défaut. For tenants we always go through
-      // pickBestNode (auto-placement, picker is hidden). The provider keeps
-      // the legacy precedence (defaultNode/defaultConnId/first).
-      if (allNodes.length > 0) {
+      // 3. Sélectionner le node par défaut. A tenant's node comes from the
+      // server (placeInVdc, picker hidden). The provider keeps the legacy
+      // precedence (defaultNode/defaultConnId/first).
+      if (hideNodePicker || allNodes.length > 0) {
         if (hideNodePicker) {
           // Tenant: the VM goes in one of its vDCs open to blank VMs (#1171),
           // the context vDC or the hinted cluster's first, on its least-loaded
@@ -832,7 +810,7 @@ return
           const eligible = blankVmVdcs(Array.isArray(vdcsJson?.data) ? vdcsJson.data : [], readVdcContextCookie())
           setBlankVdcs(eligible)
           const target = (defaultConnId && eligible.find(v => (v.connectionId ?? v.connection_id) === defaultConnId)) || eligible[0]
-          if (target) placeInVdc(target, allNodes)
+          if (target) await placeInVdc(target)
         } else if (defaultConnId && defaultNode) {
           const match = allNodes.find((n: any) => n.connId === defaultConnId && n.node === defaultNode)
           const target = match || allNodes[0]
@@ -867,20 +845,29 @@ return
     }
   }
 
-  // vDC tenant (#1171): the VM goes in the picked vDC, on its least-loaded node.
-  const placeInVdc = (vdc: any, pool: any[]) => {
+  const placementAsk = React.useRef(0)
+  // vDC tenant (#1171): the VM goes in the picked vDC, on the host the server
+  // picks for it (lib/vdc/placement). No host available leaves the wizard
+  // without a node, which the warning below explains.
+  const placeInVdc = async (vdc: any) => {
+    const connId = vdc.connectionId ?? vdc.connection_id ?? ''
+    // Only the answer to the latest ask counts: a vDC left behind must not
+    // put its host under the vDC shown.
+    const ask = ++placementAsk.current
     setTenantVdcId(vdc.id)
-    const target = pickBestNode(vdcNodePool(vdc, pool))
-    if (!target) {
-      setSelectedNodeValue('')
-      setResolvedNode('')
-      setSelectedConnection(vdc.connectionId ?? vdc.connection_id ?? '')
-      return
+    setSelectedConnection(connId)
+    let node = ''
+    try {
+      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/vdc-placement`)
+      const json = res.ok ? await res.json() : null
+      node = typeof json?.data?.node === 'string' ? json.data.node : ''
+    } catch {
+      node = ''
     }
-    setSelectedNodeValue(target.node)
-    setResolvedNode(target.node)
-    setSelectedConnection(target.connId)
-    void loadNextVmid(target.connId)
+    if (ask !== placementAsk.current) return
+    setSelectedNodeValue(node)
+    setResolvedNode(node)
+    if (node) void loadNextVmid(connId)
   }
 
   const handleTenantVdcChange = (vdcId: string) => {
@@ -891,7 +878,7 @@ return
     setNics([createDefaultNic()])
     setIsoStorage('')
     setIsoImage('')
-    placeInVdc(vdc, nodes)
+    void placeInVdc(vdc)
   }
 
   // Grouper les nodes par cluster avec stats agrégées
@@ -1184,6 +1171,11 @@ return
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
 
+        // The host can no longer take the VM: ask the server for another one;
+        // the form stays as typed for the next attempt.
+        const vdc = blankVdcs.find(v => v.id === tenantVdcId)
+        if (isPlacementUnavailable(err) && vdc) void placeInVdc(vdc)
+
         throw new Error(err?.error || `HTTP ${res.status}`)
       }
 
@@ -1217,6 +1209,14 @@ return
     storages.filter(s => !s.isoOnly && (s.content?.includes('images') || s.content?.includes('rootdir')) && (s.shared || s.node === resolvedNode)),
     [storages, resolvedNode]
   )
+  // A disk storage as the caller reads it: a vDC tenant sees its policy name
+  // (lib/vdc/tenantStorageLabel), the provider the storage id and its node.
+  const diskStorageName = (s: any): string => {
+    if (hideNodePicker) return tenantStorageLabel(s, t, undefined, unnamedStorageIds(diskStoragesList))
+    const local = !s.shared && s.node
+
+    return local ? `${s.storage} — ${s.node}` : s.storage
+  }
 
   const renderTabContent = () => {
     switch (activeTab) {
@@ -1782,7 +1782,7 @@ return
                           </FormControl>
                           <FormControl size="small">
                             <InputLabel>{t('inventory.createVm.storage')} ({t('inventory.createVm.target')})</InputLabel>
-                            <Select value={disk.storage} onChange={(e) => updateDisk(diskIdx, { storage: e.target.value })} label={`${t('inventory.createVm.storage')} (${t('inventory.createVm.target')})`} renderValue={(val) => { const s = diskStoragesList.find(x => x.storage === val); return s ? `${s.storage}${!hideNodePicker && !s.shared && s.node ? ` — ${s.node}` : ''}` : String(val) }}>
+                            <Select value={disk.storage} onChange={(e) => updateDisk(diskIdx, { storage: e.target.value })} label={`${t('inventory.createVm.storage')} (${t('inventory.createVm.target')})`} renderValue={(val) => { const s = diskStoragesList.find(x => x.storage === val); return s ? diskStorageName(s) : String(val) }}>
                               {diskStoragesList.map(s => {
                                 const total = s.total || 0
                                 const used = s.used || 0
@@ -1793,7 +1793,7 @@ return
                                   <MenuItem key={s.id || s.storage} value={s.storage}>
                                     <Box sx={{ width: '100%' }}>
                                       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-                                        <Typography variant="body2" fontSize={13}>{s.storage}{!hideNodePicker && !s.shared && s.node ? ` — ${s.node}` : ''}</Typography>
+                                        <Typography variant="body2" fontSize={13}>{diskStorageName(s)}</Typography>
                                         {total > 0 && <Typography variant="caption" color="text.secondary">{formatBytes(avail)} free / {formatBytes(total)}</Typography>}
                                       </Box>
                                       {total > 0 && <LinearProgress variant="determinate" value={usagePct} color={usageColor as any} sx={{ height: 4, borderRadius: 1 }} />}
@@ -1864,7 +1864,7 @@ return
                           </FormControl>
                           <FormControl size="small" error={diskStoragesList.length === 0}>
                             <InputLabel>{t('inventory.createVm.storage')}</InputLabel>
-                            <Select value={disk.storage} onChange={(e) => updateDisk(diskIdx, { storage: e.target.value })} label={t('inventory.createVm.storage')} disabled={diskStoragesList.length === 0} renderValue={(val) => { const s = diskStoragesList.find(x => x.storage === val); return s ? `${s.storage}${!hideNodePicker && !s.shared && s.node ? ` — ${s.node}` : ''}` : String(val) }}>
+                            <Select value={disk.storage} onChange={(e) => updateDisk(diskIdx, { storage: e.target.value })} label={t('inventory.createVm.storage')} disabled={diskStoragesList.length === 0} renderValue={(val) => { const s = diskStoragesList.find(x => x.storage === val); return s ? diskStorageName(s) : String(val) }}>
                               {diskStoragesList.length === 0 ? (
                                 <MenuItem value="" disabled>
                                   {storages.length === 0
@@ -1882,7 +1882,7 @@ return
                                     <MenuItem key={s.id || s.storage} value={s.storage}>
                                       <Box sx={{ width: '100%' }}>
                                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-                                          <Typography variant="body2" fontSize={13}>{s.storage}{!hideNodePicker && !s.shared && s.node ? ` — ${s.node}` : ''}</Typography>
+                                          <Typography variant="body2" fontSize={13}>{diskStorageName(s)}</Typography>
                                           {total > 0 && <Typography variant="caption" color="text.secondary">{formatBytes(avail)} free / {formatBytes(total)}</Typography>}
                                         </Box>
                                         {total > 0 && <LinearProgress variant="determinate" value={usagePct} color={usageColor as any} sx={{ height: 4, borderRadius: 1 }} />}

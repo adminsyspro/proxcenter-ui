@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
 
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 // Default community features when orchestrator is unavailable
 const DEFAULT_COMMUNITY_FEATURES = {
@@ -36,6 +36,7 @@ const DEFAULT_COMMUNITY_FEATURES = {
     { id: 'white_label', name: 'White Label', enabled: false },
     { id: 'backup_restore_drills', name: 'Backup Restore Drills', enabled: false },
     { id: 'gpu_management', name: 'GPU Management', enabled: false },
+    { id: 'showback', name: 'vDC Showback', enabled: false },
   ],
   options: [],
 }

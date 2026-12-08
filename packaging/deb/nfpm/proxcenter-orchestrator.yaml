@@ -1,0 +1,35 @@
+name: proxcenter-orchestrator
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: ProxCenter <support@proxcenter.io>
+description: |
+  ProxCenter Enterprise orchestrator.
+  DRS, Site Recovery, migrations, reports and the other Enterprise services.
+vendor: ProxCenter
+homepage: https://proxcenter.io
+license: Commercial
+depends:
+  - proxcenter-frontend (= ${VERSION})
+  - ca-certificates
+  - tzdata
+contents:
+  - src: ${STAGE}/orchestrator
+    dst: /usr/lib/proxcenter/orchestrator
+    type: tree
+  - src: /var/lib/proxcenter/orchestrator/data
+    dst: /usr/lib/proxcenter/orchestrator/data
+    type: symlink
+  - src: ${STAGE}/orchestrator.yaml
+    dst: /etc/proxcenter/orchestrator.yaml
+    type: config|noreplace
+    file_info: {mode: 0640}
+  - src: ${STAGE}/proxcenter-orchestrator.service
+    dst: /usr/lib/systemd/system/proxcenter-orchestrator.service
+scripts:
+  preinstall: ${STAGE}/preinst.sh
+  postinstall: ${STAGE}/orchestrator-postinst.sh
+  preremove: ${STAGE}/orchestrator-prerm.sh
+  postremove: ${STAGE}/orchestrator-postrm.sh

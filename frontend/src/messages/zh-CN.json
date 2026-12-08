@@ -2620,7 +2620,8 @@
         "pbs_datastore_offline": "数据存储 {datastore} 因维护而离线，保持不变。"
       }
     },
-    "pbsUpdatesUpgradeSshHint": "在此连接上启用 SSH（设置 > 连接），即可从 ProxCenter 安装更新。"
+    "pbsUpdatesUpgradeSshHint": "在此连接上启用 SSH（设置 > 连接），即可从 ProxCenter 安装更新。",
+    "storageSnippetsHint": "无法通过 Proxmox API 上传 snippet：请将文件放到节点上该存储的 snippets 文件夹中（local 为 /var/lib/vz/snippets）。"
   },
   "inventoryPage": {
     "newTag": "新标签...",
@@ -3669,6 +3670,7 @@
       "addRefused": {
         "pool": "备份资源池 {pool}：客户机通过资源池加入",
         "other_node": "仅在节点 {node} 上运行，而不是客户机所在的节点",
+        "other_node_vdc": "仅在一台主机上运行，不是此来宾所在的主机",
         "already": "已选中此客户机",
         "no_selection": "未选中任何客户机"
       }
@@ -5325,7 +5327,8 @@
       "syslog_forwarding": "Syslog / SIEM 转发",
       "platform_status": "平台状态",
       "backup_restore_drills": "备份恢复演练",
-      "gpu_management": "GPU 管理"
+      "gpu_management": "GPU 管理",
+      "showback": "vDC 成本展示"
     },
     "categoryLabels": {
       "infrastructure": "基础设施",
@@ -8258,6 +8261,16 @@
         "failed": "失败"
       },
       "loadFailed": "无法加载部署列表：{error}"
+    },
+    "customCloudInitFile": {
+      "file": "自定义 cloud-init 文件",
+      "slot": "文件用途",
+      "slotVendor": "添加到生成的设置中（保留用户、SSH 密钥和密码）",
+      "slotUser": "替换生成的设置",
+      "help": "由管理员放在内容类型为 Snippets 的存储上的文件，例如 local:snippets/base.yaml。ProxCenter 不会写入该文件。",
+      "invalid": "格式应为 存储:snippets/文件，例如 local:snippets/base.yaml",
+      "missingOnNode": "目标节点上没有此文件：部署将被拒绝。",
+      "noneOnNode": "此节点上没有 snippet 文件。"
     }
   },
   "console": {
@@ -8276,6 +8289,18 @@
     "loadingConsole": "正在加载控制台...",
     "serialConsole": "串行控制台",
     "noGraphicalPreview": "无图形预览"
+  },
+  "consoleWindows": {
+    "bar": "已打开的控制台",
+    "overview": "显示所有控制台",
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "还原",
+    "openInTab": "在新窗口中打开",
+    "close": "关闭",
+    "reconnect": "已断开，点击重新连接",
+    "closeAll": "关闭所有控制台",
+    "demoScreen": "模拟控制台（演示模式）"
   },
   "errors": {
     "serverError": "服务器错误",
@@ -9369,6 +9394,8 @@
       "familyNone": "无",
       "familiesCount": "{count} 种类型",
       "unavailableHistory": "{nodes} 的归档不可用：其任务来自 ProxCenter 保存的副本",
+      "searchVdc": "搜索类型、虚拟机、用户",
+      "unavailableVdc": "部分归档无法读取：此历史记录可能不完整",
       "fromHistory": "来自 ProxCenter 保存的副本：节点未响应",
       "retentionTitle": "任务历史保留期",
       "retentionInfo": "ProxCenter 将任务副本保留 {days} 天",
@@ -12268,6 +12295,7 @@
     "deleteSharedVnetHint": "该网络仅从此 vDC 移除，并保留在您的其他 vDC 上。它会随最后一个 vDC 一起删除。"
   },
   "vdc": {
+    "standardStorage": "标准存储",
     "catalogGrantTitle": "目录",
     "catalogGrantHint": "将服务提供方的自定义镜像和蓝图授权给此 vDC。租户会在其目录中看到它们，且只能在此 vDC 中部署；已共享给所有租户的条目仅供参考列出。",
     "catalogGrantImages": "自定义镜像",
@@ -13261,6 +13289,49 @@
     "deletedCaption": "vDC 已删除，样本在采集后保留 {days} 天",
     "emptyDeleted": "此期间没有该 vDC 的样本。",
     "dialogTitleDeleted": "使用量历史：{name}（已删除）"
+  },
+  "vdcShowback": {
+    "tabLabel": "成本展示",
+    "title": "成本展示",
+    "subtitle": "每个 vDC 当月的成本：分配给它的 vCPU、内存、磁盘和虚拟机，按下方价格表计价。基于使用历史计算，不调用 Proxmox。",
+    "month": "月份",
+    "exportFocus": "导出 FOCUS",
+    "exportCsv": "导出 CSV",
+    "unpriced": "{resources} 没有价格，未计入成本。请在下方价格表中设置价格。",
+    "empty": "本月没有记录到 vDC 使用量。",
+    "vdc": "vDC",
+    "tenant": "租户",
+    "total": "合计",
+    "sku": {
+      "vcpu": "vCPU",
+      "ram": "内存",
+      "storage": "磁盘",
+      "vm": "虚拟机"
+    },
+    "apiHint": "FinOps 工具（Finout、Cloudability、Power BI）可直接读取 FOCUS 1.4。按天导出：使用具有 reports:read 范围的 pxc_ 令牌调用 GET /api/v1/admin/showback/export?date=YYYY-MM-DD",
+    "rate": {
+      "vcpuHour": "vCPU / 小时",
+      "ramGibHour": "GiB 内存 / 小时",
+      "storageGibMonth": "GiB 磁盘 / 月",
+      "vmHour": "虚拟机 / 小时"
+    },
+    "inherit": "默认价格",
+    "notPriced": "未定价",
+    "gridTitle": "价格表",
+    "gridSubtitle": "用于计价使用历史的价格。修改会立即应用于所有报告和导出，包括过去的月份。",
+    "saved": "价格表已保存。",
+    "currency": "货币",
+    "providerName": "开票方名称",
+    "providerNameHelp": "展示或收取成本的一方，写入每一条导出记录。",
+    "gridRates": "默认价格",
+    "ratesHelp": "价格为空时该资源不计价。一个月按 730 小时计算。",
+    "storageRates": "按存储的磁盘价格",
+    "storage": "存储",
+    "addStorageRate": "添加存储价格",
+    "storageRatesHelp": "只有受 vDC 存储策略管理的存储才会单独计量并可设置自己的价格。其余磁盘使用默认价格。",
+    "vdcRates": "vDC 价格",
+    "addVdcRate": "添加 vDC 价格",
+    "vdcRatesHelp": "为某个 vDC 协商的价格：留空则使用默认价格。按存储计价的磁盘保持其存储的价格。"
   },
   "hostDrain": {
     "titleSelection": "迁移所选项 ({count})",

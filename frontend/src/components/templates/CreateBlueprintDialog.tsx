@@ -28,6 +28,9 @@ import { CLOUD_IMAGES } from '@/lib/templates/cloudImages'
 import type { CatalogImage } from '@/lib/templates/blueprintImages'
 import { splitCatalogImages, hasMeaningfulCloudInit } from '@/lib/templates/blueprintImages'
 import { buildDeployIpconfig0, parseIpconfig0 } from '@/lib/templates/deployIpconfig'
+import { isValidCustomFile, type CustomFileSlot } from '@/lib/templates/cloudInitCustomFile'
+
+import CustomCloudInitFileField from './CustomCloudInitFileField'
 import type { NetworkOption } from '@/lib/templates/networkOptions'
 import NumericTextField from '@/components/ui/NumericTextField'
 import { useToast } from '@/contexts/ToastContext'
@@ -78,6 +81,8 @@ const defaultCloudInit = {
   ipconfig0: 'ip=dhcp',
   nameserver: '',
   searchdomain: '',
+  customFile: '',
+  customFileSlot: 'vendor' as CustomFileSlot,
 }
 
 export default function CreateBlueprintDialog({ open, onClose, blueprint }: CreateBlueprintDialogProps) {
@@ -230,10 +235,12 @@ export default function CreateBlueprintDialog({ open, onClose, blueprint }: Crea
   // IP validation (mirrors DeployWizard)
   const ipCidrValid = /^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(manualIpCidr.trim())
   const gatewayValid = !manualGateway.trim() || /^\d{1,3}(\.\d{1,3}){3}$/.test(manualGateway.trim())
+  const customFileInvalid = cloudInit.customFile.trim() !== '' && !isValidCustomFile(cloudInit.customFile.trim())
 
   const handleSave = useCallback(async () => {
     if (!name.trim() || !imageSlug) return
     if (!useDhcp && !ipCidrValid) return
+    if (customFileInvalid) return
     setSaving(true)
 
     try {
@@ -273,7 +280,7 @@ export default function CreateBlueprintDialog({ open, onClose, blueprint }: Crea
     } finally {
       setSaving(false)
     }
-  }, [name, description, imageSlug, hardware, cloudInit, tags, isPublic, isShared, grantTenantIds, isProvider, blueprint, onClose, showToast, t, useDhcp, ipCidrValid])
+  }, [name, description, imageSlug, hardware, cloudInit, tags, isPublic, isShared, grantTenantIds, isProvider, blueprint, onClose, showToast, t, useDhcp, ipCidrValid, customFileInvalid])
 
   // Disk size as integer GB
   const parsedDiskGb = Number.parseInt(hardware.diskSize)
@@ -566,6 +573,11 @@ export default function CreateBlueprintDialog({ open, onClose, blueprint }: Crea
                 size="small"
                 fullWidth
               />
+              <CustomCloudInitFileField
+                file={cloudInit.customFile}
+                slot={cloudInit.customFileSlot}
+                onChange={(customFile, customFileSlot) => setCloudInit(ci => ({ ...ci, customFile, customFileSlot }))}
+              />
             </Stack>
           </Box>
 
@@ -598,7 +610,7 @@ export default function CreateBlueprintDialog({ open, onClose, blueprint }: Crea
         <Button
           variant="contained"
           onClick={handleSave}
-          disabled={saving || !name.trim() || !imageSlug || (!useDhcp && !ipCidrValid)}
+          disabled={saving || !name.trim() || !imageSlug || (!useDhcp && !ipCidrValid) || customFileInvalid}
         >
           {saving ? <CircularProgress size={20} /> : t('common.save')}
         </Button>

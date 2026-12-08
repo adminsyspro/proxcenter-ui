@@ -2616,7 +2616,8 @@
         "pbs_datastore_offline": "El datastore {datastore} está fuera de línea por mantenimiento y se deja como está."
       }
     },
-    "pbsUpdatesUpgradeSshHint": "Active SSH en esta conexión (Ajustes > Conexiones) para instalar las actualizaciones desde ProxCenter."
+    "pbsUpdatesUpgradeSshHint": "Active SSH en esta conexión (Ajustes > Conexiones) para instalar las actualizaciones desde ProxCenter.",
+    "storageSnippetsHint": "Proxmox no acepta snippets a través de su API: coloque el archivo en la carpeta snippets de este almacenamiento en el nodo (para local: /var/lib/vz/snippets)."
   },
   "inventoryPage": {
     "newTag": "Nueva etiqueta...",
@@ -3669,6 +3670,7 @@
       "addRefused": {
         "pool": "Respalda el pool {pool}: el invitado entra a través del pool",
         "other_node": "Solo se ejecuta en el nodo {node}, no en el del invitado",
+        "other_node_vdc": "Solo se ejecuta en un host, no en el de este invitado",
         "already": "Ya selecciona este invitado",
         "no_selection": "No selecciona ningún invitado"
       }
@@ -5325,7 +5327,8 @@
       "syslog_forwarding": "Reenvío Syslog / SIEM",
       "platform_status": "Estado de la plataforma",
       "backup_restore_drills": "Simulacros de restauración de copias",
-      "gpu_management": "Gestión de GPU"
+      "gpu_management": "Gestión de GPU",
+      "showback": "Showback de vDC"
     },
     "categoryLabels": {
       "infrastructure": "Infraestructura",
@@ -8258,6 +8261,16 @@
         "failed": "Fallido"
       },
       "loadFailed": "No se pudieron cargar los despliegues: {error}"
+    },
+    "customCloudInitFile": {
+      "file": "Archivo cloud-init personalizado",
+      "slot": "Uso del archivo",
+      "slotVendor": "Se añade a la configuración generada (usuario, claves SSH y contraseña se mantienen)",
+      "slotUser": "Sustituye la configuración generada",
+      "help": "Un archivo que un administrador colocó en un almacenamiento con el tipo de contenido Snippets, p. ej. local:snippets/base.yaml. ProxCenter no lo escribe.",
+      "invalid": "Formato esperado: almacenamiento:snippets/archivo, p. ej. local:snippets/base.yaml",
+      "missingOnNode": "Este archivo no está en el nodo de destino: el despliegue será rechazado.",
+      "noneOnNode": "No hay archivos snippet en este nodo."
     }
   },
   "console": {
@@ -8276,6 +8289,18 @@
     "loadingConsole": "Cargando consola...",
     "serialConsole": "Consola serie",
     "noGraphicalPreview": "Sin vista previa gráfica"
+  },
+  "consoleWindows": {
+    "bar": "Consolas abiertas",
+    "overview": "Mostrar todas las consolas",
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "openInTab": "Abrir en una ventana nueva",
+    "close": "Cerrar",
+    "reconnect": "Desconectada, haga clic para reconectar",
+    "closeAll": "Cerrar todas las consolas",
+    "demoScreen": "Consola simulada (modo demo)"
   },
   "errors": {
     "serverError": "Error del servidor",
@@ -9369,6 +9394,8 @@
       "familyNone": "Ninguno",
       "familiesCount": "{count} tipos",
       "unavailableHistory": "Archivo no disponible para {nodes}: sus tareas vienen de la copia que guarda ProxCenter",
+      "searchVdc": "Buscar tipo, invitado, usuario",
+      "unavailableVdc": "No se pudo leer una parte del archivo: este historial puede estar incompleto",
       "fromHistory": "De la copia que guarda ProxCenter: el nodo no respondió",
       "retentionTitle": "Retención del historial de tareas",
       "retentionInfo": "ProxCenter guarda su copia de las tareas durante {days} días",
@@ -13261,6 +13288,49 @@
     "deletedCaption": "vDC eliminado, muestras conservadas {days} días tras su toma",
     "emptyDeleted": "No hay muestras de este vDC en este periodo.",
     "dialogTitleDeleted": "Historial de uso: {name} (eliminado)"
+  },
+  "vdcShowback": {
+    "tabLabel": "Showback",
+    "title": "Showback",
+    "subtitle": "Lo que costó cada vDC en el mes: las vCPU, RAM, discos e invitados que tiene asignados, valorados con la tabla de abajo. Calculado desde el historial de uso, nunca desde Proxmox.",
+    "month": "Mes",
+    "exportFocus": "Exportar FOCUS",
+    "exportCsv": "Exportar CSV",
+    "unpriced": "Sin precio para {resources}: excluido de los costes. Indique un precio en la tabla de abajo.",
+    "empty": "No hay uso de vDC registrado para este mes.",
+    "vdc": "vDC",
+    "tenant": "Inquilino",
+    "total": "Total",
+    "sku": {
+      "vcpu": "vCPU",
+      "ram": "RAM",
+      "storage": "Disco",
+      "vm": "Invitados"
+    },
+    "apiHint": "Las herramientas FinOps (Finout, Cloudability, Power BI) leen FOCUS 1.4 tal cual. Para un archivo diario: GET /api/v1/admin/showback/export?date=AAAA-MM-DD con un token pxc_ con el alcance reports:read.",
+    "rate": {
+      "vcpuHour": "vCPU / hora",
+      "ramGibHour": "GiB RAM / hora",
+      "storageGibMonth": "GiB disco / mes",
+      "vmHour": "Invitado / hora"
+    },
+    "inherit": "Precio de la tabla",
+    "notPriced": "Sin precio",
+    "gridTitle": "Tabla de precios",
+    "gridSubtitle": "Los precios que valoran el historial de uso. Un cambio se aplica enseguida a todos los informes y exportaciones, meses pasados incluidos.",
+    "saved": "Tabla de precios guardada.",
+    "currency": "Moneda",
+    "providerName": "Nombre del emisor",
+    "providerNameHelp": "Quién presenta o factura los costes, escrito en cada línea exportada.",
+    "gridRates": "Precios por defecto",
+    "ratesHelp": "Un precio vacío excluye el recurso. Un mes cuenta 730 horas.",
+    "storageRates": "Precio del disco por almacenamiento",
+    "storage": "Almacenamiento",
+    "addStorageRate": "Añadir un precio de almacenamiento",
+    "storageRatesHelp": "Solo un almacenamiento bajo una política de almacenamiento de vDC se mide aparte y puede tener su propio precio. El resto del disco toma el precio por defecto.",
+    "vdcRates": "Precios de un vDC",
+    "addVdcRate": "Añadir un precio de vDC",
+    "vdcRatesHelp": "Un precio negociado para un vDC: un campo vacío mantiene el precio por defecto. Un disco valorado por almacenamiento mantiene el precio de su almacenamiento."
   },
   "hostDrain": {
     "titleSelection": "Migrar la selección ({count})",

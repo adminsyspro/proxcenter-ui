@@ -120,4 +120,12 @@ describe('registry and edition mapping invariants', () => {
     expect(effectiveHasFeature({ licensed: true, edition: 'community' }, 'gpu_management')).toBe(false)
     expect(effectiveHasFeature(enterprise, 'gpu_management')).toBe(true)
   })
+
+  it('grants the vDC showback to both enterprise tiers and not to community (roadmap#286)', () => {
+    expect(Features.SHOWBACK).toBe('showback')
+    expect(EDITION_FEATURES.enterprise).toContain('showback')
+    expect(EDITION_FEATURES.enterprise_plus).toContain('showback')
+    expect(effectiveHasFeature({ licensed: true, edition: 'community' }, 'showback')).toBe(false)
+    expect(effectiveHasFeature(enterprise, 'showback')).toBe(true)
+  })
 })

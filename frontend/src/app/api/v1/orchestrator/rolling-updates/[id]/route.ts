@@ -5,10 +5,10 @@ import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { orchestratorSegment, OrchestratorPathError } from "@/lib/orchestrator/client"
 import { publicRollingUpdates } from "@/lib/rollingUpdate/publicRollingUpdate"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 // GET /api/v1/orchestrator/rolling-updates/[id] — tenant-scoped
 export async function GET(

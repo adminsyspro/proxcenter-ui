@@ -26,6 +26,7 @@ import { getAllowedNetworksForTenant, validateNetAgainstScope } from "@/lib/vdc/
 import { syncIpamForVmConfig, IpamHintUnavailableError, IpamExhaustedError } from "@/lib/vdc/ipamSync"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
 
 export const runtime = "nodejs"
 
@@ -375,6 +376,8 @@ async function putHandler(
         }
       }
     } catch (e: any) {
+      const unverifiable = quotaUnverifiableResponse(e)
+      if (unverifiable) return unverifiable
       if (e?.message === 'NODE_NOT_AUTHORIZED') {
         return NextResponse.json({ error: 'This node is not authorized for your vDC' }, { status: 403 })
       }
@@ -424,6 +427,8 @@ async function putHandler(
         }
       }
     } catch (e: any) {
+      const unverifiable = quotaUnverifiableResponse(e)
+      if (unverifiable) return unverifiable
       if (e instanceof DriveScopeError) {
         return NextResponse.json({ error: e.message }, { status: 403 })
       }

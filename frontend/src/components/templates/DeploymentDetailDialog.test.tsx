@@ -3,6 +3,8 @@ import { cleanup, render, screen } from '@testing-library/react'
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 vi.mock('@/hooks/useTaskDetail', () => ({ useTaskDetail: () => ({ data: null }) }))
+const vdcTenant = vi.hoisted(() => ({ value: false }))
+vi.mock('@/hooks/useIsVdcTenant', () => ({ useIsVdcTenant: () => vdcTenant.value }))
 
 import DeploymentDetailDialog from './DeploymentDetailDialog'
 
@@ -13,7 +15,7 @@ const deployment = {
   startedAt: '2026-09-18T00:00:00Z', completedAt: null, createdAt: '2026-09-18T00:00:00Z',
 }
 
-afterEach(cleanup)
+afterEach(() => { vdcTenant.value = false; cleanup() })
 
 describe('deployment detail after failure', () => {
   it('does not show an increasing duration for legacy failures without an end timestamp', () => {
@@ -26,5 +28,14 @@ describe('deployment detail after failure', () => {
     expect(screen.getByText('tasks.detail.duration').parentElement).toHaveTextContent('12s')
     expect(screen.getByText('templates.deploy.target.imageStorage: imports')).toBeInTheDocument()
     expect(screen.getByText('Permission denied')).toBeInTheDocument()
+  })
+
+  it('shows neither the host nor the image storage to a vDC tenant', () => {
+    vdcTenant.value = true
+    render(<DeploymentDetailDialog open deployment={{ ...deployment, config: { downloadStorage: 'imports' } }} onClose={() => {}} />)
+    expect(document.body.textContent).not.toContain('pve1')
+    expect(document.body.textContent).not.toContain('imports')
+    expect(screen.queryByText('templates.deploy.target.node')).toBeNull()
+    expect(document.body.textContent).toContain('VMID: 100')
   })
 })

@@ -3,6 +3,8 @@
 import React, { useMemo, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
 import { paletteColor } from '@/utils/paletteColor'
 import { useTranslations } from 'next-intl'
+import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
+import { guestType } from '@/lib/console/windows'
 import { getOsSvgIcon } from '@/lib/utils/osIcons'
 import { tagsSortValue } from '@/lib/inventory/guestSearch'
 import {
@@ -568,6 +570,7 @@ function VmsTable({
 }: VmsTableProps) {
   const theme = useTheme()
   const t = useTranslations()
+  const openConsole = useOpenConsole()
   const { getColor, getShape, loadConnection } = useTagColors()
   const primaryColor = theme.palette.primary.main
   // Migration is allowed for provider AND MSP tenants (full-cluster view).
@@ -2311,10 +2314,9 @@ return [
             key="console"
             onClick={() => {
               if (contextMenu?.vm) {
-                const { connId, node, type, vmid } = contextMenu.vm
-                const url = `/novnc/console.html?connId=${encodeURIComponent(connId)}&type=${encodeURIComponent(type)}&node=${encodeURIComponent(node)}&vmid=${encodeURIComponent(vmid)}`
+                const { connId, node, type, vmid, name } = contextMenu.vm
 
-                window.open(url, `console-${vmid}`, 'width=1024,height=768,menubar=no,toolbar=no,location=no,status=no')
+                openConsole({ connId, type: guestType(type), node, vmid: String(vmid), name: name || undefined })
               }
 
               handleCloseContextMenu()

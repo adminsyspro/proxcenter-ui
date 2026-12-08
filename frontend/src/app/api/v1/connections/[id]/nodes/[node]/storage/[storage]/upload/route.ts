@@ -14,6 +14,9 @@ import { isConnectionLicenseExcluded, licenseExcludedError } from "@/lib/license
 import { withAudit } from "@/lib/audit/withAudit"
 
 export const runtime = "nodejs"
+
+/** The `content` values the Proxmox upload API accepts (Proxmox VE 9.2). */
+const UPLOADABLE_CONTENT = new Set(["iso", "vztmpl", "import"])
 export const maxDuration = 600
 
 // Active streaming sessions: uploadId -> open connection to Proxmox
@@ -210,6 +213,11 @@ async function handleChunk(
     // `custom-<slug>-*` server-side (the browser sends the raw name), and the
     // guard then only lets the tenant write its own files (#894).
     const contentType = req.headers.get("x-content-type") || "iso"
+    // The Proxmox upload API takes these three types only: a snippet is
+    // refused there (roadmap#289) and is placed on the node by an administrator.
+    if (!UPLOADABLE_CONTENT.has(contentType)) {
+      return NextResponse.json({ error: `Proxmox does not accept "${contentType}" files through its API. Place the file in the storage folder on the node.` }, { status: 400 })
+    }
     const fileName = await tenantUploadFilename(id, storage, req.headers.get("x-file-name") || "upload")
     const storageBlock = await guardTenantStorageWrite(id, storage, { filename: fileName, content: contentType })
     if (storageBlock) return storageBlock

@@ -22,6 +22,8 @@ import { enforceTenantDrives, meterImportRefs, DriveScopeError } from "@/lib/vdc
 import { cicustomRefusal, foreignVolumeRefusal } from "@/lib/proxmox/volumeOwnership"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { vdcPlacementRefusal } from "@/lib/vdc/placement"
 
 export const runtime = "nodejs"
 
@@ -263,6 +265,12 @@ async function handler(
           if (gpuRefused) return gpuRefused
         }
 
+        // A vDC tenant does not choose its host (lib/vdc/placement): the node
+        // it sends must still be able to take the guest. Checked before the
+        // quota reserves anything.
+        const placementDenied = await vdcPlacementRefusal(conn, node)
+        if (placementDenied) return placementDenied
+
         // Estimate resources from body
         const vcpus = Number.parseInt(body.cores || '1') * Number.parseInt(body.sockets || '1')
         const ramMb = Number.parseInt(body.memory || '512')
@@ -290,6 +298,8 @@ async function handler(
         body.pool = vdcInfo.poolName
       }
     } catch (e: any) {
+      const unverifiable = quotaUnverifiableResponse(e)
+      if (unverifiable) return unverifiable
       if (e?.message === 'NODE_NOT_AUTHORIZED') {
         return NextResponse.json({ error: 'This node is not authorized for your vDC' }, { status: 403 })
       }

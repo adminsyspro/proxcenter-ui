@@ -197,6 +197,7 @@ const VDC_SCOPED: Record<string, string> = {
   "[id]/nodes/[node]/storage-scan/route.ts": "owner of the cluster only",
   "[id]/nodes/[node]/san-luns/route.ts": "owner of the cluster only",
   "[id]/tag-access/route.ts": "tag policy of the caller's guests",
+  "[id]/vdc-placement/route.ts": "a node of the tenant's own vDC; 403 outside a vDC",
 }
 
 /** Prefixes of whole subtrees with their own guard. */

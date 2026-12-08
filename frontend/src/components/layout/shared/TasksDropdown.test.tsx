@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, cleanup, waitFor, act, fireEvent } from '@testing-library/react'
+import { render, cleanup, waitFor, act, fireEvent, screen as rtlScreen } from '@testing-library/react'
 
 type Task = {
   id: string
@@ -68,6 +68,7 @@ beforeEach(() => {
   h.pushed = []
   h.restoreTask = () => false
   h.branding = { browserTitle: '' }
+  h.tenant = { currentTenant: { id: 'default' }, loading: false }
   document.title = 'PROXCENTER'
 })
 
@@ -254,5 +255,30 @@ describe('TasksDropdown migrations', () => {
     expect(await findAllByTestId('tasks-dropdown-migration')).toHaveLength(5)
     fireEvent.click(getByTestId('tasks-dropdown-migrations-more'))
     expect(await findAllByTestId('tasks-dropdown-migration')).toHaveLength(8)
+  })
+})
+
+describe('TasksDropdown for a vDC tenant: it neither chooses nor reads its hosts', () => {
+  async function openMenu() {
+    const { container } = render(<TasksDropdown />)
+
+    await waitFor(() => expect(document.title).toBe('⏳ Shell Console · PROXCENTER'))
+    fireEvent.click(container.querySelector('button') as HTMLElement)
+  }
+
+  it('lists a running task without its host, which the provider reads', async () => {
+    h.tasks = [shell('upid:1', 'pve1')]
+    h.tenant = { currentTenant: { id: 't-1', operatingModel: 'iaas' }, loading: false } as never
+    await openMenu()
+
+    expect(await rtlScreen.findByText('PVE-PROD')).toBeTruthy()
+    expect(rtlScreen.queryByText('pve1')).toBeNull()
+    cleanup()
+
+    document.title = 'PROXCENTER'
+    h.tenant = { currentTenant: { id: 'default' }, loading: false }
+    await openMenu()
+
+    expect(await rtlScreen.findByText('pve1')).toBeTruthy()
   })
 })

@@ -61,6 +61,11 @@ vi.mock('@/lib/log/sanitize', () => ({
   safeLog: (...args: any[]) => safeLogMock(...args),
 }))
 
+// The address comes from the shared resolver, whatever the environment of the run.
+vi.mock('@/lib/orchestrator/url', () => ({
+  ORCHESTRATOR_URL: 'http://orchestrator.test:8080',
+  orchestratorUrl: () => 'http://orchestrator.test:8080',
+}))
 vi.mock('@/lib/orchestrator/headers', () => ({
   orchestratorHeaders: (...args: any[]) => orchestratorHeadersMock(...args),
 }))
@@ -279,7 +284,7 @@ describe('watchMigrationAndCleanup', () => {
     await watchMigrationAndCleanup({ ...BASE_OPTS, deleteSource: true })
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'http://proxcenter-orchestrator:8080/api/v1/ssh/exec',
+      'http://orchestrator.test:8080/api/v1/ssh/exec',
       expect.objectContaining({
         method: 'POST',
         body: expect.stringContaining('qm unlock 100'),

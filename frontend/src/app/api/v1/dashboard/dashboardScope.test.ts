@@ -607,6 +607,28 @@ describe("Ceph of a shared cluster (IaaS tenant)", () => {
     expect(baseAlerts.filter((a: any) => a.sourceType === "ceph")).toEqual([])
   })
 
+  it("iaas: no host list nor host capacity, the resources are its own guests", async () => {
+    mockGetServerSession.mockResolvedValue({ user: { id: "u1", tenantId: "tenant-iaas" } })
+    getInfraMock.mockResolvedValue({
+      kind: "iaas",
+      vdcScope: {
+        connectionIds: new Set(["p1"]),
+        pbsConnectionIds: new Set(),
+        nodesByConnection: new Map([["p1", new Set(["n1"])]]),
+        poolsByConnection: new Map([["p1", new Set(["pool-a"])]]),
+        pbsNamespacesByConnection: new Map(),
+      },
+    })
+    globalFindMany.mockResolvedValue([conn])
+
+    const { body } = await run()
+
+    expect(body.data.nodes).toEqual([])
+    expect(body.data.summary.nodes).toBe(0)
+    expect(body.data.resources).toMatchObject({ cpuCores: 0, memMax: 0, storageMax: 0 })
+    expect(JSON.stringify(body.data)).not.toMatch(/"uptime"/)
+  })
+
   it("provider: the same cluster keeps its Ceph block, health and alert", async () => {
     getInfraMock.mockResolvedValue({ kind: "provider" })
     globalFindMany.mockResolvedValue([conn])

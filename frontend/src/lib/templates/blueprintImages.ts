@@ -44,6 +44,10 @@ export interface BlueprintCloudInit {
   ipconfig0: string
   nameserver: string
   searchdomain: string
+  /** Custom cloud-init file, `<storage>:snippets/<file>` (roadmap#289). */
+  customFile?: string
+  /** `vendor` (default) adds the file to the generated data, `user` replaces it. */
+  customFileSlot?: 'vendor' | 'user'
 }
 
 /**
@@ -51,7 +55,7 @@ export interface BlueprintCloudInit {
  * that differs from the blank defaults.
  *
  * Rules:
- * - ciuser, sshKeys, nameserver, searchdomain: truthy after trim
+ * - ciuser, sshKeys, nameserver, searchdomain, customFile: truthy after trim
  * - ipconfig0: truthy after trim AND not equal to 'ip=dhcp' (the form default)
  *
  * cipassword is intentionally excluded — it is never stored in a blueprint.
@@ -61,6 +65,7 @@ export function hasMeaningfulCloudInit(ci: BlueprintCloudInit): boolean {
   if (ci.sshKeys.trim()) return true
   if (ci.nameserver.trim()) return true
   if (ci.searchdomain.trim()) return true
+  if (ci.customFile?.trim()) return true
   const ip = ci.ipconfig0.trim()
   if (ip && ip !== 'ip=dhcp') return true
   return false

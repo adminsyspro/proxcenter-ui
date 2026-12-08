@@ -11,9 +11,15 @@ import TaskDetailDialog from './TaskDetailDialog'
 const { detail } = vi.hoisted(() => ({ detail: { current: null as any } }))
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
+
+const { vdcTenant } = vi.hoisted(() => ({ vdcTenant: { value: false } }))
+vi.mock('@/hooks/useIsVdcTenant', () => ({ useIsVdcTenant: () => vdcTenant.value }))
 vi.mock('@/hooks/useTaskDetail', () => ({ useTaskDetail: () => ({ data: detail.current }) }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vdcTenant.value = false
+})
 
 const UPID = 'UPID:pve3:0007AF11:06604734:6AFD3A3C:qmigrate:116:root@pam!root:'
 const lines = (...t: string[]) => t.map((text, i) => ({ n: i + 1, t: text }))
@@ -83,5 +89,26 @@ describe('TaskDetailDialog - migration stages', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:task-log')
     click.mockRestore()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('TaskDetailDialog for a vDC tenant: it neither chooses nor reads its hosts', () => {
+  const task = { id: 'UPID:pve3:1:2:3:qmstart:116:root@pam:', type: 'qmstart', status: 'OK' }
+  const details = { status: 'stopped', exitstatus: 'OK', logs: lines('TASK OK') }
+
+  it('shows the task without the host it ran on', () => {
+    vdcTenant.value = true
+    show(task, details)
+
+    expect(screen.queryByText('tasks.detail.node')).not.toBeInTheDocument()
+    expect(screen.queryByText('pve3')).not.toBeInTheDocument()
+    expect(screen.getByText('tasks.detail.user')).toBeInTheDocument()
+  })
+
+  it('the provider reads the host of the task', () => {
+    show(task, details)
+
+    expect(screen.getByText('tasks.detail.node')).toBeInTheDocument()
+    expect(screen.getByText('pve3')).toBeInTheDocument()
   })
 })

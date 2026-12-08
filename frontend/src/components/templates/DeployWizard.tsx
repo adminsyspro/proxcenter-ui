@@ -55,10 +55,15 @@ import StorageTypeIcon from '@/components/storage/StorageTypeIcon'
 import DeploymentProgress from './DeploymentProgress'
 import VendorLogo from './VendorLogo'
 import IsoNetworkReservation from './IsoNetworkReservation'
+import CustomCloudInitFileField from './CustomCloudInitFileField'
+import { customFileStorage, isValidCustomFile, type CustomFileSlot } from '@/lib/templates/cloudInitCustomFile'
 import { useTenant } from '@/contexts/TenantContext'
 import { useNicIdentityPermissions } from '@/hooks/useNicIdentityPermissions'
 import VdcQuotaBanner from '@/components/inventory/VdcQuotaBanner'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
+import { tenantStorageLabel, unnamedStorageIds } from '@/lib/vdc/tenantStorageLabel'
+import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
 
 interface DeployWizardProps {
   open: boolean
@@ -128,6 +133,11 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
   const { currentTenant, loading: tenantLoading, isFullClusterView } = useTenant()
   const { canEditVlan } = useNicIdentityPermissions()
   const hideInfra = !tenantLoading && !!currentTenant && currentTenant.id !== 'default'
+  const isVdcTenant = useIsVdcTenant()
+  // vDC tenant: no host of the vDC could take the VM (vdc-placement 503).
+  const [placementFailed, setPlacementFailed] = useState(false)
+  // Bumped when a deploy is refused for its host: asks the server again.
+  const [placementRound, setPlacementRound] = useState(0)
   // Full cluster view = provider OR MSP tenant (mirrors CreateVmDialog). In
   // that mode the bridge picker exposes the whole PVE bridge list and the
   // VLAN Tag field is live; the SDN-VNet-only lock below is for vDC tenants.
@@ -271,6 +281,11 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
   const [useDhcp, setUseDhcp] = useState(false)
   const [nameserver, setNameserver] = useState('')
   const [searchdomain, setSearchdomain] = useState('')
+  // Custom cloud-init file (roadmap#289) and the snippets found on the node:
+  // `snippetStorages` null while unknown, so nothing is flagged missing.
+  const [customFile, setCustomFile] = useState('')
+  const [customFileSlot, setCustomFileSlot] = useState<CustomFileSlot>('vendor')
+  const [snippetData, setSnippetData] = useState<{ key: string; storages: Set<string> | null; files: string[] } | null>(null)
 
   // ISO-mode network reservation. Cloud-init can't push ipconfigN to a
   // raw OS installer, so for IPAM-managed VNets we pre-allocate an
@@ -479,6 +494,8 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
           setIpOverride(parsed.host)
           setNameserver(ci.nameserver || '')
           setSearchdomain(ci.searchdomain || '')
+          setCustomFile(typeof ci.customFile === 'string' ? ci.customFile : '')
+          setCustomFileSlot(ci.customFileSlot === 'user' ? 'user' : 'vendor')
         }
       } catch { /* ignore */ }
 
@@ -595,10 +612,25 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
     }
   }, [targetVdc, connectionId])
 
-  // Fetch nodes when connection changes
+  // Fetch nodes when connection changes. A vDC tenant neither sees nor
+  // chooses the hosts: the server places its VM (GET vdc-placement), so it
+  // never loads the node list.
   useEffect(() => {
     if (!open || !connectionId) { setNodes([]); setNode(''); return }
     let cancelled = false
+    if (isVdcTenant && !targetNodesKey) {
+      fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/vdc-placement`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(res => {
+          if (cancelled) return
+          const placed = typeof res?.data?.node === 'string' ? res.data.node : ''
+          setNodes(placed ? [{ node: placed, status: 'online' } as NodeInfo] : [])
+          setNode(placed)
+          setPlacementFailed(!placed)
+        })
+        .catch(() => { if (!cancelled) { setNodes([]); setNode(''); setPlacementFailed(true) } })
+      return () => { cancelled = true }
+    }
     fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/nodes`)
       .then(r => r.json())
       .then(res => {
@@ -630,7 +662,39 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       })
       .catch(() => { if (!cancelled) { setNodes([]); setNode('') } })
     return () => { cancelled = true }
-  }, [open, connectionId, hideInfra, currentTenant?.id, targetNodesKey])
+  }, [open, connectionId, hideInfra, isVdcTenant, currentTenant?.id, targetNodesKey, placementRound])
+
+  // Snippets on the node, for the custom cloud-init file (roadmap#289): the
+  // storages holding snippets, then their files. Read when the node changes,
+  // never polled; a disk image only (an ISO deployment has no cloud-init).
+  // The answer is kept with the node it was read for, so a stale one is never
+  // shown for another node.
+  const snippetKey = open && connectionId && node && !isIsoMode ? `${connectionId}|${node}|${targetQs}` : ''
+  useEffect(() => {
+    if (!snippetKey) return
+    let cancelled = false
+    const base = `/api/v1/connections/${encodeURIComponent(connectionId)}/nodes/${encodeURIComponent(node)}`
+    fetch(`${base}/storages?content=snippets${targetQs ? `&${targetQs}` : ''}`)
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() })
+      .then(async res => {
+        const names: string[] = ((res.data || []) as any[])
+          .filter(st => ![0, false, '0'].includes(st.enabled) && ![0, false, '0'].includes(st.active))
+          .map(st => String(st.storage))
+        const lists = await Promise.all(names.map(name =>
+          fetch(`${base}/storage/${encodeURIComponent(name)}/content?content=snippets`)
+            .then(r => (r.ok ? r.json() : { data: [] }))
+            .then(c => ((c.data || []) as any[]).map(item => String(item.volid || '')).filter(Boolean))
+            .catch(() => [] as string[])))
+        if (!cancelled) setSnippetData({ key: snippetKey, storages: new Set(names), files: lists.flat().sort((a, b) => a.localeCompare(b)) })
+      })
+      // Unknown: nothing is flagged, the server checks the file at deploy time.
+      .catch(() => { if (!cancelled) setSnippetData({ key: snippetKey, storages: null, files: [] }) })
+    return () => { cancelled = true }
+  }, [snippetKey, connectionId, node, targetQs])
+  const snippetsCurrent = !!snippetKey && snippetData?.key === snippetKey
+  const snippetsLoading = !!snippetKey && !snippetsCurrent
+  const snippetStorages = snippetsCurrent ? snippetData!.storages : null
+  const snippetFiles = snippetsCurrent ? snippetData!.files : []
 
   // Fetch storages + next VMID when node changes
   useEffect(() => {
@@ -820,6 +884,12 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
     ].filter(Boolean))
     return granted.size ? storages.filter(s => granted.has(s.storage)) : storages
   }, [hideInfra, deployVdcId, tenantVdcs, storages])
+  // Storages of the picker that carry no policy name: numbered when several
+  // (lib/vdc/tenantStorageLabel), since a vDC tenant never reads their id.
+  const unnamedTenantStorages = useMemo(
+    () => unnamedStorageIds(visibleStorages, s => vdcTiers.some(tier => tier.storageId === s.storage && !!tier.name)),
+    [visibleStorages, vdcTiers],
+  )
 
   // HA at creation (#181): the HA tab's rights (provider, node.manage on the
   // connection), and only on shared storage. The server checks both again.
@@ -993,6 +1063,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             ipconfig0,
             nameserver: nameserver || undefined,
             searchdomain: searchdomain || undefined,
+            ...(customFile.trim() ? { customFile: customFile.trim(), customFileSlot } : {}),
           }
         })(),
         saveAsBlueprint,
@@ -1022,7 +1093,9 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
         return
       }
       if (data.error) {
-        // Validation / permission errors from the sync part
+        // Validation / permission errors from the sync part. A host that can
+        // no longer take the VM: ask the server for another one, the form stays.
+        if (isPlacementUnavailable(data)) setPlacementRound(r => r + 1)
         setDeployError(data.error)
         setDeploying(false)
         return
@@ -1038,7 +1111,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
     image, connectionId, node, storage, storageSelectionReady, quotaBlocked, isoStorage, vmid, vmName, cores, sockets, memory,
     diskSize, scsihw, networkModel, networkBridge, vlanTag, fullClusterNet, canEditVlan, cpu, agent,
     bios, machine, tpm, diskBus, vga, ha, canManageHa, haStorageShared, ostypeOverride, isIsoMode, isoNeedsReservation, staticIp, staticMac,
-    ciuser, cipassword, sshKeys, ipOverride, nameserver, searchdomain,
+    ciuser, cipassword, sshKeys, ipOverride, nameserver, searchdomain, customFile, customFileSlot,
     bridges,
     saveAsBlueprint, blueprintName, prefillBlueprint, targetVdcId,
   ])
@@ -1088,6 +1161,12 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       // must be a bare IPv4 (and not the gateway). Without a subnet, DHCP needs
       // nothing; a static config needs a valid IP/CIDR and an optional gateway.
       case 3: {
+        if (customFile.trim()) {
+          const file = customFile.trim()
+          if (!isValidCustomFile(file)) return false
+          // Known to be missing on the node: the deployment would be refused.
+          if (!snippetsLoading && snippetStorages?.has(customFileStorage(file)) && !snippetFiles.includes(file)) return false
+        }
         const sel = bridges.find(b => b.iface === networkBridge)
         const sn = sel?.subnet
         if (sn) {
@@ -1101,7 +1180,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       case 4: return storageSelectionReady && !quotaBlocked
       default: return false
     }
-  }, [activeStep, image, imageOffCluster, connectionId, node, storage, storageSelectionReady, vmid, vmName, cores, memory, diskSize, quotaBlocked, isIsoMode, isoStorage, isoNeedsReservation, ostypeOverride, staticIp, staticMac, bridges, networkBridge, ipOverride, manualIpCidr, manualGateway, useDhcp])
+  }, [activeStep, image, imageOffCluster, connectionId, node, storage, storageSelectionReady, vmid, vmName, cores, memory, diskSize, quotaBlocked, isIsoMode, isoStorage, isoNeedsReservation, ostypeOverride, staticIp, staticMac, bridges, networkBridge, ipOverride, manualIpCidr, manualGateway, useDhcp, customFile, snippetsLoading, snippetStorages, snippetFiles])
 
   // ─── Step renderers ────────────────────────────────────────────────
 
@@ -1226,8 +1305,8 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
                   <MenuItem key={s.storage} value={s.storage}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%', flexWrap: 'wrap' }}>
                       <StorageTypeIcon type={s.type} />
-                      <Typography variant="body2">{s.storage}</Typography>
-                      {(policy?.name || s.policy?.name) && <Chip size="small" label={policy?.name || s.policy?.name} />}
+                      {/* A vDC tenant reads the policy name, never the provider storage id (still the value sent). */}
+                      <Typography variant="body2">{isVdcTenant ? tenantStorageLabel(s, t, policy?.name, unnamedTenantStorages) : s.storage}</Typography>
                       <Typography variant="caption" sx={{ ml: 'auto', color: 'text.secondary' }}>{quotaLabel}</Typography>
                     </Box>
                   </MenuItem>
@@ -1239,6 +1318,9 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             <Alert severity={storagesError ? 'error' : 'warning'} variant="outlined">
               {t(storagesError ? 'templates.deploy.target.storagesLoadError' : 'templates.deploy.target.noWritableStorage')}
             </Alert>
+          )}
+          {isVdcTenant && placementFailed && (
+            <Alert severity="warning" variant="outlined">{t('inventory.createVm.noVdcNode')}</Alert>
           )}
           {isoBlocker}
           {imageClusterBlocker}
@@ -2078,6 +2160,15 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
           placeholder="local.lan"
         />
       </Box>
+      <CustomCloudInitFileField
+        file={customFile}
+        slot={customFileSlot}
+        onChange={(file, slot) => { setCustomFile(file); setCustomFileSlot(slot) }}
+        // A file on a storage this caller cannot list (the provider's, in a
+        // provider blueprint) is unknown here, not missing: the server checks it.
+        available={snippetStorages && (!isValidCustomFile(customFile.trim()) || snippetStorages.has(customFileStorage(customFile.trim()))) ? snippetFiles : null}
+        loading={snippetsLoading}
+      />
     </Stack>
     )
   }
@@ -2088,6 +2179,10 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
     const selectedConn = connections.find(c => c.id === connectionId)
     // Tenant: show the vDC name, not the raw connection name it maps to.
     const selectedVdc = hideInfra ? tenantVdcs.find((v: any) => v.id === deployVdcId) : undefined
+    const reviewStorage = visibleStorages.find(s => s.storage === storage)
+    const reviewStorageLabel = reviewStorage
+      ? tenantStorageLabel(reviewStorage, t, vdcTiers.find(tier => tier.storageId === storage)?.name, unnamedTenantStorages)
+      : t('vdc.standardStorage')
 
     return (
       <Stack spacing={2}>
@@ -2113,7 +2208,10 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             </Typography>
           )}
           <Typography variant="body2">
-            {selectedVdc ? selectedVdc.name : selectedConn?.name} &rarr; {node} &rarr; {storage}
+            {/* A vDC tenant reads its vDC and the storage policy, never the host or the storage id. */}
+            {isVdcTenant
+              ? <>{selectedVdc ? selectedVdc.name : selectedConn?.name} &rarr; {reviewStorageLabel}</>
+              : <>{selectedVdc ? selectedVdc.name : selectedConn?.name} &rarr; {node} &rarr; {storage}</>}
             {isIsoMode && isoStorage && <> &middot; ISO: {isoStorage}</>}
           </Typography>
           <Typography variant="body2">
@@ -2198,7 +2296,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       // the OS installer through noVNC. Cloud-image deployments boot
       // unattended and don't need this affordance.
       const consoleHref = (isIsoMode && !deploying && !deployError && connectionId)
-        ? `/novnc/console.html?connId=${encodeURIComponent(connectionId)}&type=qemu&node=${encodeURIComponent(node)}&vmid=${encodeURIComponent(String(vmid))}`
+        ? `/novnc/console.html?connId=${encodeURIComponent(connectionId)}&type=qemu&node=${encodeURIComponent(node)}&vmid=${encodeURIComponent(String(vmid))}${isVdcTenant ? '&nohost=1' : ''}`
         : null
       return (
         <>

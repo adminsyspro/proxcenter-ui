@@ -1,6 +1,6 @@
 'use client'
 
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useTranslations, useLocale } from 'next-intl'
@@ -27,6 +27,7 @@ import {
 import type { ThemeOptions } from '@mui/material/styles'
 import { DataGrid, GridColDef } from '@mui/x-data-grid'
 
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { useTaskEvents } from '@/hooks/useTaskEvents'
 import { SettingsContext } from '@core/contexts/settingsContext'
 import { getThemeTokens } from '@configs/globalThemeTokens'
@@ -63,6 +64,8 @@ import MoveTaskProgress from '@/components/tasks/MoveTaskProgress'
 import StopTaskConfirmDialog from '@/components/tasks/StopTaskConfirmDialog'
 import { useStopTask, type StopTaskTarget } from '@/hooks/useStopTask'
 import { useRBAC } from '@/contexts/RBACContext'
+import ConsoleTaskbarEntries from '@/components/console-windows/ConsoleTaskbarEntries'
+import { useConsoleWindows } from '@/components/console-windows/ConsoleWindowsProvider'
 import {
   TASKBAR_HEADER_HEIGHT,
   TASKBAR_MIN_PANEL_HEIGHT,
@@ -231,6 +234,7 @@ export default function TasksFooter({
   const globalThemeId = useContext(SettingsContext)?.settings.globalTheme
   const t = useTranslations()
   const locale = useLocale()
+  const isVdcTenant = useIsVdcTenant()
   const dateLocale = getDateLocale(locale)
 
   // Helper functions that use translations
@@ -445,12 +449,12 @@ export default function TasksFooter({
     () =>
       query
         ? sortedTasks.filter(task =>
-          [task.description, formatTaskType(task.type), task.type, task.node, task.user, task.entity, task.entityName, task.status, task.connectionName]
+          [task.description, formatTaskType(task.type), task.type, isVdcTenant ? null : task.node, task.user, task.entity, task.entityName, task.status, task.connectionName]
             .some(v => v?.toLowerCase().includes(query)))
         : sortedTasks,
     // formatTaskType only depends on the locale's messages, carried by t.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sortedTasks, query, t]
+    [sortedTasks, query, t, isVdcTenant]
   )
 
   const filteredPcTasks: MergedPCTask[] = useMemo(
@@ -498,7 +502,11 @@ export default function TasksFooter({
 
   // State - initialize with defaults, then hydrate from localStorage
   const [expanded, setExpanded] = useState(defaultExpanded)
-  const [hidden, setHidden] = useState(false)
+  const [userHidden, setHidden] = useState(false)
+  // Open consoles are reached from this bar: it stays shown while any is open,
+  // whatever the user chose (that choice is kept for when they are closed).
+  const { state: consoleState, setTaskbarHeight } = useConsoleWindows()
+  const hidden = userHidden && consoleState.windows.length === 0
   const [isHydrated, setIsHydrated] = useState(false)
   const [selectedTask, setSelectedTask] = useState<TaskEvent | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -558,6 +566,36 @@ export default function TasksFooter({
       clearTaskbarHeight()
     }
   }, [hidden, expanded, panelHeight, isHydrated])
+
+  // Maximized console windows stop above the header row; the unfolded panel
+  // covers them. Measured (header and the bar's top border): its content sets
+  // its height, not TASKBAR_HEADER_HEIGHT.
+  const barRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const header = headerRef.current
+
+    if (!isHydrated || hidden || !header) {
+      setTaskbarHeight(0)
+
+      return
+    }
+
+    if (typeof ResizeObserver === 'undefined') {
+      setTaskbarHeight(TASKBAR_HEADER_HEIGHT)
+
+      return
+    }
+
+    const observer = new ResizeObserver(() =>
+      setTaskbarHeight(Math.ceil(header.getBoundingClientRect().height + (barRef.current?.clientTop ?? 0)))
+    )
+
+    observer.observe(header)
+
+    return () => observer.disconnect()
+  }, [hidden, isHydrated, setTaskbarHeight])
 
   // Drag resize: document-level listeners only while a drag is in flight.
   // Mirrors the inventory tree resizer (page.tsx), transposed to vertical.
@@ -620,9 +658,9 @@ export default function TasksFooter({
 
   useEffect(() => {
     if (isHydrated) {
-      localStorage.setItem('tasksFooterHidden', String(hidden))
+      localStorage.setItem('tasksFooterHidden', String(userHidden))
     }
-  }, [hidden, isHydrated])
+  }, [userHidden, isHydrated])
 
   // A dialog that just started a task asks for its viewer (#1392): the task is
   // shown as running straight away, the viewer then polls its real state.
@@ -760,7 +798,8 @@ export default function TasksFooter({
         </Typography>
       )
     },
-    {
+    // A vDC tenant neither chooses nor reads its hosts: no host column.
+    ...(isVdcTenant ? [] : [{
       field: 'node',
       headerName: t('tasks.columns.node'),
       // Node names are uppercase hostnames, which are wider than the average
@@ -776,7 +815,7 @@ export default function TasksFooter({
           </Typography>
         </Box>
       )
-    },
+    } as GridColDef]),
     {
       field: 'entity',
       headerName: t('tasks.columns.target'),
@@ -947,6 +986,7 @@ export default function TasksFooter({
     <>
     <ThemeProvider theme={darkTaskbarTheme}>
       <Paper
+        ref={barRef}
         elevation={0}
         sx={{
           position: 'fixed',
@@ -1003,6 +1043,7 @@ export default function TasksFooter({
         )}
         {/* Header */}
         <Box
+          ref={headerRef}
           onClick={handleToggleExpand}
           sx={{
             display: 'flex',
@@ -1019,7 +1060,7 @@ export default function TasksFooter({
             }
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flex: 1, minWidth: 0, mr: 1, '& > :not(.console-taskbar-entries)': { flexShrink: 0 } }}>
             <i
               className={expanded ? 'ri-arrow-down-s-line' : 'ri-arrow-up-s-line'}
               style={{ fontSize: 18, opacity: 0.7 }}
@@ -1163,6 +1204,8 @@ export default function TasksFooter({
             )}
             {/* Bulk migrations in flight, whatever the tab (roadmap#53). */}
             <ActiveBulkBatchChips />
+            {/* Open consoles (task bar consoles): after the counters, scrolling when they overflow. */}
+            <ConsoleTaskbarEntries />
           </Box>
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -1193,11 +1236,14 @@ export default function TasksFooter({
                 <i className={expanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 16 }} />
               </IconButton>
             </Tooltip>
-            <Tooltip title={t('tasks.hideTasks')}>
-              <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleHide(); }}>
-                <i className="ri-close-line" style={{ fontSize: 16 }} />
-              </IconButton>
-            </Tooltip>
+            {/* Hiding does nothing while consoles are open: the bar is their only way back. */}
+            {consoleState.windows.length === 0 && (
+              <Tooltip title={t('tasks.hideTasks')}>
+                <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleHide(); }}>
+                  <i className="ri-close-line" style={{ fontSize: 16 }} />
+                </IconButton>
+              </Tooltip>
+            )}
           </Box>
         </Box>
 

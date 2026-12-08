@@ -46,7 +46,7 @@ const nextConfig = {
         // already type checked that commit.
         ignoreBuildErrors: process.env.PROXCENTER_SKIP_TYPECHECK === '1',
     },
-    serverExternalPackages: ['ssh2', 'undici'],
+    serverExternalPackages: ['ssh2', 'undici', 'exceljs'],
     experimental: {
         // Each request body is held in memory up to this size, before the
         // proxy authenticates anything: MAX_REQUEST_BODY_BYTES in

@@ -17707,6 +17707,7 @@
       "events": {
         "empty": "No events."
       },
+      "nodeJoining": "Joining the cluster…",
       "search": "Filter by name",
       "refresh": "Refresh",
       "loading": "Loading...",
@@ -18072,8 +18073,12 @@
         "noVmDatastore": "No datastore supports VM disks on this node",
         "bridge": "Network bridge",
         "noBridges": "No network bridges available on this node",
+        "bridgeIsolated": "No uplink",
+        "isolatedBridge": "{bridge} has no port and no host address: the VMs could not reach the network nor be reached by ProxCenter, and the deployment would fail. Pick a bridge that leaves the host.",
         "vlan": "VLAN tag",
-        "vlanPlaceholder": "None"
+        "vlanPlaceholder": "None",
+        "hosts": "Proxmox hosts",
+        "hostsHelp": "The VMs are spread over these hosts. Only the datastores and bridges present on all of them are offered."
       },
       "distro": {
         "select": "Choose the Kubernetes distribution for this cluster",
@@ -18111,7 +18116,16 @@
         "memory": "Memory",
         "disk": "Disk",
         "workerCount": "Worker nodes",
-        "workerSizing": "Worker sizing"
+        "workerSizing": "Worker sizing",
+        "placement": "Placement",
+        "placementHelp": "Control-plane nodes go on distinct hosts first, then each worker on the host with the most free memory. Pick a host to place a VM yourself.",
+        "host": "Host",
+        "autoPlace": "Spread automatically",
+        "sharedControlPlane": "{hosts} would carry several control-plane nodes: losing that host would stop the cluster API.",
+        "overloaded": "Memory of {hosts} would pass 90% once the VMs are created.",
+        "diskShort": "{datastore} may lack space for the disks placed there: {hosts}. Proxmox refuses to grow a disk past the free space of a thick datastore.",
+        "diskShortHost": "{host} ({need} GB needed, {avail} GB free)",
+        "sharedDatastore": "shared"
       },
       "network": {
         "subnetPrefix": "Subnet prefix",
@@ -18173,6 +18187,7 @@
         "CONNECTION_LICENSE_EXCLUDED": "This Proxmox connection is outside the license: nothing can be created on it.",
         "unavailable": "The orchestrator could not be reached.",
         "invalid_request": "The request was refused: {message}",
+        "vmid_taken": "VM ID {vmids} is already used in the Proxmox cluster, by a VM or a container. Go back to the Network step and pick another one.",
         "generic": "The deployment could not be started.",
         "cidrInvalid": "{cidr} is not a valid range (expected form: 10.244.0.0/16).",
         "cidrOverlapNodes": "The range {cidr} overlaps the network of the nodes ({nodes}). Choose another range.",
@@ -18189,7 +18204,7 @@
         "osImageChecksumFormat": "OS image checksum must be a 64-character SHA-256 hex string",
         "clusterNameRequired": "Cluster name is required",
         "connectionRequired": "Proxmox connection is required",
-        "nodeRequired": "Proxmox node is required",
+        "nodeRequired": "At least one Proxmox host is required",
         "imageDatastoreRequired": "Image datastore is required",
         "vmDatastoreRequired": "VM datastore is required",
         "bridgeRequired": "Network bridge is required",
@@ -18229,7 +18244,8 @@
         "csiStorageRequired": "Pick a storage for the Proxmox CSI driver.",
         "metallbRangeRequired": "Enter the address range MetalLB may use.",
         "metallbRangeInvalid": "The MetalLB range must be first-last or a CIDR, IPv4, at most 256 addresses.",
-        "metallbRangeConflict": "The MetalLB range must stay in the node subnet and hold no node, API or gateway address."
+        "metallbRangeConflict": "The MetalLB range must stay in the node subnet and hold no node, API or gateway address.",
+        "hostMissing": "{node} has no Proxmox host among the hosts chosen"
       },
       "bricks": {
         "csi": "Proxmox CSI driver",
@@ -18269,6 +18285,7 @@
       "changing": "Changing the workers of the cluster",
       "failed": "The worker change failed: {message}",
       "error": {
+        "vmid_taken": "VM ID {vmids} is already used in the Proxmox cluster, by a VM or a container. Pick another one.",
         "generic": "The change could not start.",
         "invalid": "Refused: {message}",
         "drain": "The node could not be drained: some pods could not move. Nothing was removed.",
@@ -18282,8 +18299,11 @@
         "too_many": "Too many workers at once.",
         "not_a_worker": "Only a worker can be removed.",
         "invalid_request": "Refused: check the addresses and VM IDs.",
-        "unavailable": "The orchestrator is not reachable."
-      }
+        "unavailable": "The orchestrator is not reachable.",
+        "snippet_storage_missing": "The snippet datastore does not exist on the host chosen or does not take snippets.",
+        "snippet_storage_shared": "The snippet datastore is shared on the host chosen: the join tokens would be readable from it."
+      },
+      "host": "Host"
     },
     "upgrade": {
       "button": "Upgrade",

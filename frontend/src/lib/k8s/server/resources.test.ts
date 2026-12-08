@@ -372,6 +372,16 @@ describe('per-kind summary keys (Go resources.go parity)', () => {
     expect(result.summary['roles']).toBe('control-plane,master')
   })
 
+  // A k3s agent or a kubeadm worker carries no node-role label: it is a
+  // worker, as Kubernetes counts it, and the table says so.
+  it('names a node without any role label a worker', () => {
+    const n = {
+      metadata: { name: 'worker-1', uid: 'uid-w1', creationTimestamp: '2024-06-01T00:00:00Z', labels: { 'kubernetes.io/os': 'linux' } },
+      status: { conditions: [{ type: 'Ready', status: 'True' }] },
+    }
+    expect(KIND_TABLE['node']!.project(n).summary['roles']).toBe('worker')
+  })
+
   it('projects an event row for the Events table', () => {
     const row = KIND_TABLE.event!.project({
       metadata: { name: 'web.17a', namespace: 'shop', uid: 'e1' },

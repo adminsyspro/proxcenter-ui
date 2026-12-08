@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import type { WizardBricks } from '@/lib/k8s/provision/types'
 import { multiSelectValue } from '@/lib/k8s/infra/selectValue'
+import { StorageOptionContent, type StorageUsage } from './StorageOptionContent'
 
 /**
  * The infrastructure bricks of the cluster being deployed: the Proxmox CSI
@@ -13,7 +14,7 @@ import { multiSelectValue } from '@/lib/k8s/infra/selectValue'
 export function BricksStep({ bricks, onChange, storages, vmDatastore, distro }: {
   bricks: WizardBricks
   onChange: (next: WizardBricks) => void
-  storages: string[]
+  storages: StorageUsage[]
   vmDatastore: string
   distro: string
 }) {
@@ -49,11 +50,11 @@ export function BricksStep({ bricks, onChange, storages, vmDatastore, distro }: 
                 slotProps={{ select: { multiple: true, renderValue: v => (v as string[]).join(', ') } }}
                 sx={SMALL_SELECT_SX}
               >
-                {storages.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}
+                {storages.map(s => <MenuItem key={s.storage} value={s.storage}><StorageOptionContent s={s} /></MenuItem>)}
               </TextField>
               <TextField select size="small" fullWidth label={t('defaultClass')} value={bricks.csiDefault} onChange={e => set({ csiDefault: e.target.value })} sx={SMALL_SELECT_SX}>
                 <MenuItem value="">{t('none')}</MenuItem>
-                {picked.map(s => <MenuItem key={s} value={s}>{s}</MenuItem>)}
+                {picked.map(name => <MenuItem key={name} value={name}><StorageOptionContent s={storages.find(s => s.storage === name) ?? { storage: name }} /></MenuItem>)}
               </TextField>
             </>
           )}

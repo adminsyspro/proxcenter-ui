@@ -13,6 +13,7 @@ import { destroyClusterNodes } from '@/lib/k8s/server/destroyClusterNodes'
 import { requireK8sProvision } from '@/lib/k8s/requireK8sProvision'
 import { requireProvisionTarget } from '@/lib/k8s/provisionAccess'
 import { destroyProvisionRun } from '@/lib/k8s/provisionOrchestrator'
+import { removeClusterRules } from '@/lib/k8s/infra/drsRules'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
@@ -116,6 +117,10 @@ async function handleDelete(req: Request, ctx: Ctx) {
   // cascade from the cluster row, so skipping this orphans them.
   await deleteClusterNodes(id)
   await deleteCluster(tenant.tenantId, id)
+  // The DRS rules of a deployed cluster go with it.
+  if (existing.row.source === 'deployed') {
+    await removeClusterRules(id).catch((e: unknown) => console.error(`[k8s-drs] the DRS rules of cluster ${id} were not removed:`, e instanceof Error ? e.message : 'unknown error'))
+  }
   await invalidateClient(id)
   // The VMs are gone: let the orchestrator tear down the run that deployed
   // them, which also removes its working files (the VMs' SSH key, the join

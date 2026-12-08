@@ -9,6 +9,7 @@ const NODE_SPEC = {
     cores: { type: "integer", description: "Workers only: a size of their own" },
     memory: { type: "integer", description: "MiB" },
     disk: { type: "integer", description: "GiB" },
+    pveNode: { type: "string", description: "The Proxmox host of the VM; absent: the request's pveNode" },
   },
 }
 
@@ -265,6 +266,7 @@ export const K8S_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
           properties: {
             ip: { type: "string" }, vmid: { type: "integer" },
             cores: { type: "integer" }, memory: { type: "integer", description: "MiB" }, disk: { type: "integer", description: "GiB" },
+            pveNode: { type: "string", description: "The Proxmox host of the new VM; absent: the cluster's main host" },
           },
         },
       },
@@ -284,8 +286,9 @@ export const K8S_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
       clusterName: { type: "string" },
       connectionId: { type: "string" },
       distro: { type: "string", enum: ["talos", "k3s", "rke2", "kubeadm"] },
-      pveNode: { type: "string" },
+      pveNode: { type: "string", description: "The main host: the one of every node without its own pveNode, where the OS image is downloaded first" },
       imageDatastore: { type: "string" },
+      imageDatastoreShared: { type: "boolean", description: "The image datastore is shared by the hosts: the image is downloaded once" },
       vmDatastore: { type: "string" },
       snippetDatastore: { type: "string" },
       bridge: { type: "string" },

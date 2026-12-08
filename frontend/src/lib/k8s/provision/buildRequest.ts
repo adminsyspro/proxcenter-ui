@@ -6,12 +6,14 @@
 import type { ProvisionRequest, ProvisionNodeSpec } from '@/lib/k8s/provisionOrchestrator'
 import type { WizardState, WizardNodeAddr } from './types'
 import { rangesConfigurable } from './networks'
+import { primaryHost } from './placement'
 
 function toNodeSpecs(nodesIn: WizardNodeAddr[], clusterName: string, role: 'cp' | 'worker'): ProvisionNodeSpec[] {
   return nodesIn.map((n, i) => ({
     name: `${clusterName}-${role}-${i + 1}`,
     ip: n.ip,
     vmid: n.vmid,
+    ...(n.pveNode ? { pveNode: n.pveNode } : {}),
   }))
 }
 
@@ -32,7 +34,10 @@ export function buildProvisionRequest(state: WizardState): ProvisionRequest {
     distro: state.distro,
     clusterName: state.clusterName,
     connectionId: state.connectionId,
-    pveNode: state.pveNode,
+    pveNode: primaryHost(
+      { controlPlane: state.controlPlane.map(n => n.pveNode ?? ''), workers: state.workers.map(n => n.pveNode ?? '') },
+      state.hosts,
+    ),
     imageDatastore: state.imageDatastore,
     vmDatastore: state.vmDatastore,
     bridge: state.bridge,
@@ -48,6 +53,7 @@ export function buildProvisionRequest(state: WizardState): ProvisionRequest {
     workerCores: state.workerCores,
     workerMemory: state.workerMemory,
     workerDisk: state.workerDisk,
+    ...(state.imageDatastoreShared ? { imageDatastoreShared: true } : {}),
   }
 
   // Only the ACTIVE distro's flat fields go on the wire; the inactive

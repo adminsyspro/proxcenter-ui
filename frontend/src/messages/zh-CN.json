@@ -17694,6 +17694,7 @@
       "events": {
         "empty": "暂无事件。"
       },
+      "nodeJoining": "正在加入集群…",
       "search": "按名称筛选",
       "refresh": "刷新",
       "loading": "加载中...",
@@ -18059,8 +18060,12 @@
         "noVmDatastore": "该节点上没有支持虚拟机磁盘的数据存储",
         "bridge": "网络桥接",
         "noBridges": "该节点上没有可用的网络桥接",
+        "bridgeIsolated": "无上行链路",
+        "isolatedBridge": "{bridge} 既没有端口也没有主机地址：虚拟机无法访问网络，ProxCenter 也无法连接虚拟机，部署将会失败。请选择可通往主机外部的网桥。",
         "vlan": "VLAN 标签",
-        "vlanPlaceholder": "无"
+        "vlanPlaceholder": "无",
+        "hosts": "Proxmox 主机",
+        "hostsHelp": "虚拟机分布在这些主机上。仅提供所有主机上都存在的数据存储和网桥。"
       },
       "distro": {
         "select": "选择此集群的 Kubernetes 发行版",
@@ -18098,7 +18103,16 @@
         "memory": "内存",
         "disk": "磁盘",
         "workerCount": "工作节点数",
-        "workerSizing": "工作节点规格"
+        "workerSizing": "工作节点规格",
+        "placement": "放置",
+        "placementHelp": "控制平面节点先放在不同主机上，然后每个工作节点放在可用内存最多的主机上。选择主机可自行放置虚拟机。",
+        "host": "主机",
+        "autoPlace": "自动分布",
+        "sharedControlPlane": "{hosts} 将承载多个控制平面节点：失去该主机将停止集群 API。",
+        "overloaded": "创建虚拟机后，{hosts} 的内存将超过 90%。",
+        "diskShort": "{datastore} 可能没有足够空间容纳放置在其上的磁盘：{hosts}。Proxmox 不会将磁盘扩展到厚置备数据存储的可用空间之外。",
+        "diskShortHost": "{host}（需要 {need} GB，可用 {avail} GB）",
+        "sharedDatastore": "共享"
       },
       "network": {
         "subnetPrefix": "子网前缀",
@@ -18160,6 +18174,7 @@
         "CONNECTION_LICENSE_EXCLUDED": "此 Proxmox 连接不在许可证范围内：无法在其上创建任何内容。",
         "unavailable": "无法连接编排器。",
         "invalid_request": "请求被拒绝：{message}",
+        "vmid_taken": "VM ID {vmids} 已被 Proxmox 集群中的虚拟机或容器使用。请返回 Network 步骤选择其他 ID。",
         "generic": "无法启动部署。",
         "cidrInvalid": "{cidr} 不是有效的范围（应为 10.244.0.0/16 的形式）。",
         "cidrOverlapNodes": "范围 {cidr} 与节点网络（{nodes}）重叠。请选择其他范围。",
@@ -18176,7 +18191,7 @@
         "osImageChecksumFormat": "镜像校验和必须是 64 位十六进制 SHA-256",
         "clusterNameRequired": "必须填写集群名称",
         "connectionRequired": "必须选择 Proxmox 连接",
-        "nodeRequired": "必须选择 Proxmox 节点",
+        "nodeRequired": "至少需要一个 Proxmox 主机",
         "imageDatastoreRequired": "必须选择镜像存储",
         "vmDatastoreRequired": "必须选择 VM 存储",
         "bridgeRequired": "必须选择网桥",
@@ -18216,7 +18231,8 @@
         "csiStorageRequired": "请为 Proxmox CSI 驱动选择存储。",
         "metallbRangeRequired": "请输入 MetalLB 可使用的地址范围。",
         "metallbRangeInvalid": "MetalLB 范围必须为 起始-结束 或 CIDR 格式的 IPv4，最多 256 个地址。",
-        "metallbRangeConflict": "MetalLB 范围必须位于节点子网内，且不得包含节点、API 或网关地址。"
+        "metallbRangeConflict": "MetalLB 范围必须位于节点子网内，且不得包含节点、API 或网关地址。",
+        "hostMissing": "{node} 的 Proxmox 主机不在所选主机中"
       },
       "bricks": {
         "csi": "Proxmox CSI 驱动",
@@ -18256,6 +18272,7 @@
       "changing": "正在更改集群的工作节点",
       "failed": "工作节点更改失败：{message}",
       "error": {
+        "vmid_taken": "VM ID {vmids} 已被 Proxmox 集群中的虚拟机或容器使用。请选择其他 ID。",
         "generic": "无法启动更改。",
         "invalid": "已拒绝：{message}",
         "drain": "无法排空节点：部分 Pod 无法迁移。未移除任何内容。",
@@ -18269,8 +18286,11 @@
         "too_many": "一次添加的工作节点过多。",
         "not_a_worker": "只能移除工作节点。",
         "invalid_request": "已拒绝：请检查地址和 VM ID。",
-        "unavailable": "无法连接编排器。"
-      }
+        "unavailable": "无法连接编排器。",
+        "snippet_storage_missing": "所选主机上不存在代码片段数据存储，或其不接受代码片段。",
+        "snippet_storage_shared": "所选主机上的代码片段数据存储是共享的：加入令牌将可被读取。"
+      },
+      "host": "主机"
     },
     "upgrade": {
       "button": "升级",

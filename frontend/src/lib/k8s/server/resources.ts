@@ -90,7 +90,8 @@ export function projectNode(n: any): ResourceListItem {
     }
   }
   roles.sort((a, b) => a.localeCompare(b))
-  it.summary['roles'] = roles.join(',')
+  // No role label at all (a k3s agent, a kubeadm worker): a worker.
+  it.summary['roles'] = roles.length > 0 ? roles.join(',') : 'worker'
   // Identity fields for VM-to-K8s-node correlation.
   const rawUuid: string = n.status?.nodeInfo?.systemUUID ?? ''
   if (rawUuid) it.summary['systemUUID'] = rawUuid.toLowerCase()

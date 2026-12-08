@@ -13,6 +13,8 @@ const cordonStateMock = vi.fn()
 const removeNodeObjectMock = vi.fn()
 const checkNodeVmsMock = vi.fn()
 const auditMock = vi.fn()
+const snippetCheckMock = vi.fn()
+const takenVmidsMock = vi.fn()
 
 // The API token guard is covered by routeGuard.test.ts and writeContract.test.ts.
 vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
@@ -35,6 +37,12 @@ vi.mock('@/lib/k8s/orchestrator', () => ({
 }))
 vi.mock('@/lib/k8s/server/destroyClusterNodes', () => ({ checkNodeVms: (...a: any[]) => checkNodeVmsMock(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
+const syncRulesMock = vi.fn()
+const getBricksMock = vi.fn()
+vi.mock('@/lib/k8s/infra/repo', () => ({ getBricks: (...a: any[]) => getBricksMock(...a) }))
+vi.mock('@/lib/k8s/infra/drsRules', async (orig) => ({ ...(await orig<any>()), syncClusterRulesQuietly: (...a: any[]) => syncRulesMock(...a) }))
+vi.mock('@/lib/k8s/provision/snippetStorage', () => ({ checkSnippetStorage: (...a: any[]) => snippetCheckMock(...a) }))
+vi.mock('@/lib/k8s/provision/vmidCheck', () => ({ takenVmids: (...a: any[]) => takenVmidsMock(...a) }))
 
 const params = { id: 'c1' }
 const cred = { apiServerUrl: 'https://10.42.0.87:6443', credentialType: 'token', credential: 'x', insecureSkipTlsVerify: false, contextName: 'default' }
@@ -59,6 +67,10 @@ beforeEach(() => {
   removeNodeObjectMock.mockReset().mockResolvedValue({ ok: true })
   checkNodeVmsMock.mockReset().mockResolvedValue([{ vmid: 98512, nodeName: 'dev-worker-1', refusal: null }])
   auditMock.mockReset().mockResolvedValue('a1')
+  snippetCheckMock.mockReset().mockResolvedValue('ok')
+  takenVmidsMock.mockReset().mockResolvedValue([])
+  syncRulesMock.mockReset().mockResolvedValue(undefined)
+  getBricksMock.mockReset().mockResolvedValue([])
 })
 
 const post = async (body: any) => callRoute((await import('./route')).POST, { params, body })
@@ -68,7 +80,7 @@ describe('GET /api/v1/k8s/clusters/[id]/workers', () => {
   it('answers the run state and layout of a deployed cluster', async () => {
     const res = await get()
     expect(res.status).toBe(200)
-    expect(await readJson(res)).toEqual({ status: 'completed', phase: 'bootstrap', progress: 100, error: null, layout })
+    expect(await readJson(res)).toEqual({ status: 'completed', phase: 'bootstrap', progress: 100, error: null, layout: { ...layout, reservedRanges: [] } })
   })
   it('syncs the node mapping and deletes the node objects of removed workers', async () => {
     syncMappingMock.mockResolvedValue(['dev-worker-1'])
@@ -76,6 +88,16 @@ describe('GET /api/v1/k8s/clusters/[id]/workers', () => {
     expect(syncMappingMock).toHaveBeenCalledWith('c1', [{ name: 'dev-cp-1', vmid: 98511, connectionId: 'conn-a' }])
     expect(removeNodeObjectMock).toHaveBeenCalledWith(expect.objectContaining({ clusterId: 'c1', nodeName: 'dev-worker-1' }))
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ resourceType: 'kubernetesNode', resourceName: 'dev-worker-1', status: 'success' }))
+  })
+  it('gives the MetalLB range as a reserved range, so that no worker is proposed an address of it', async () => {
+    getBricksMock.mockResolvedValue([{ brick: 'metallb', status: 'installed', options: { range: '10.42.0.152-10.42.0.156' } }])
+    const body = (await readJson(await get())) as { layout: { reservedRanges: unknown } }
+    expect(getBricksMock).toHaveBeenCalledWith('t1', 'c1')
+    expect(body.layout.reservedRanges).toEqual([{ first: '10.42.0.152', last: '10.42.0.156' }])
+  })
+  it('has the DRS rules follow the workers once a change has landed', async () => {
+    await get()
+    expect(syncRulesMock).toHaveBeenCalledWith(expect.objectContaining({ clusterId: 'c1', clusterName: 'dev', connectionId: 'conn-a', workers: [{ vmid: 98512, pveNode: undefined }] }))
   })
   it('does not touch the mapping while a change runs', async () => {
     getRunMock.mockResolvedValue({ ok: true, value: { run: { id: 'run-1', status: 'scaling', phase: 'workers', progress: 30, layout } } })
@@ -107,6 +129,41 @@ describe('POST /api/v1/k8s/clusters/[id]/workers', () => {
     expect(res.status).toBe(202)
     expect(changeWorkersMock).toHaveBeenCalledWith('run-1', [layout.workers[0], { name: 'dev-worker-2', ip: '10.42.0.89', vmid: 98513, cores: 8, memory: 16384, disk: 100 }])
   })
+  it('places a new worker on the host chosen, after checking its snippet storage there', async () => {
+    getRunMock.mockResolvedValue(completed({ layout: { ...layout, connectionId: 'conn-a', pveNode: 'pve1', snippetDatastore: 'local' } }))
+    const res = await post({ add: [{ ip: '10.42.0.89', vmid: 98513, pveNode: 'pve2' }] })
+    expect(res.status).toBe(202)
+    expect(snippetCheckMock).toHaveBeenCalledWith('conn-a', 'pve2', 'local')
+    expect(changeWorkersMock).toHaveBeenCalledWith('run-1', [layout.workers[0], { name: 'dev-worker-2', ip: '10.42.0.89', vmid: 98513, pveNode: 'pve2' }])
+  })
+  it('refuses a host the snippet storage is missing from, and a malformed host', async () => {
+    getRunMock.mockResolvedValue(completed({ layout: { ...layout, connectionId: 'conn-a', pveNode: 'pve1', snippetDatastore: 'local' } }))
+    snippetCheckMock.mockResolvedValue('missing')
+    const res = await post({ add: [{ ip: '10.42.0.89', vmid: 98513, pveNode: 'pve3' }] })
+    expect(res.status).toBe(400)
+    expect(await readJson(res)).toEqual({ error: 'snippet_storage_missing' })
+    expect((await post({ add: [{ ip: '10.42.0.89', vmid: 98513, pveNode: 'pve 3;' }] })).status).toBe(400)
+    expect(changeWorkersMock).not.toHaveBeenCalled()
+  })
+  // Another user of the Proxmox cluster may take a VMID between the dialog
+  // and the launch: OpenTofu would then fail half way (seen on the lab).
+  it('refuses a VMID another guest of the cluster holds, before starting OpenTofu', async () => {
+    takenVmidsMock.mockResolvedValue([98513])
+    const res = await post({ add: [{ ip: '10.42.0.89', vmid: 98513 }, { ip: '10.42.0.90', vmid: 98514 }] })
+    expect(res.status).toBe(409)
+    expect(await readJson(res)).toEqual({ error: 'vmid_taken', vmids: [98513] })
+    expect(takenVmidsMock).toHaveBeenCalledWith('conn-a', [98513, 98514])
+    expect(changeWorkersMock).not.toHaveBeenCalled()
+  })
+  it('goes on when Proxmox cannot say which VMIDs are taken', async () => {
+    takenVmidsMock.mockResolvedValue(null)
+    expect((await post({ add: [{ ip: '10.42.0.89', vmid: 98513 }] })).status).toBe(202)
+  })
+  it('does not read the VMIDs for a removal alone', async () => {
+    await post({ remove: ['dev-worker-1'] })
+    expect(takenVmidsMock).not.toHaveBeenCalled()
+  })
+
   it('refuses a size below the floors or not a whole number', async () => {
     for (const size of [{ cores: 0 }, { memory: 1024 }, { disk: 5 }, { cores: 2.5 }, { memory: '4096' }, { disk: 999_999 }]) {
       const res = await post({ add: [{ ip: '10.42.0.89', vmid: 98513, ...size }] })

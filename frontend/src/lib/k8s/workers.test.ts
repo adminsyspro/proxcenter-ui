@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { proposeAddresses, nextWorkerNames, planWorkers, MAX_WORKERS_PER_CHANGE } from './workers'
+import { proposeAddresses, nextWorkerNames, planWorkers, skipTakenVmids, MAX_WORKERS_PER_CHANGE } from './workers'
 import type { WorkerLayout } from './provisionOrchestrator'
 
 const layout: WorkerLayout = {
@@ -20,6 +20,10 @@ describe('proposeAddresses', () => {
   it('skips the gateway, the virtual IP and addresses already taken', () => {
     const l = { ...layout, controlPlaneVip: '10.42.0.89' }
     expect(proposeAddresses(l, 1, ['10.42.0.90'])).toEqual([{ ip: '10.42.0.91', vmid: 98513 }])
+  })
+  // Another user of the Proxmox cluster may hold the VMIDs after the cluster's.
+  it('skips the VMIDs other guests of the Proxmox cluster hold', () => {
+    expect(proposeAddresses(layout, 2, [], [98513, 98515])).toEqual([{ ip: '10.42.0.89', vmid: 98514 }, { ip: '10.42.0.90', vmid: 98516 }])
   })
   it('stops at the end of the subnet', () => {
     const l = { ...layout, workers: [{ name: 'dev-worker-1', ip: '10.42.0.253', vmid: 98512 }] }
@@ -63,3 +67,24 @@ describe('planWorkers', () => {
     expect(planWorkers('dev', layout, many, [])).toEqual({ ok: false, error: 'too_many' })
   })
 })
+
+describe('proposeAddresses with reserved ranges', () => {
+  it('skips the MetalLB range of the cluster', () => {
+    const l = { ...layout, reservedRanges: [{ first: '10.42.0.89', last: '10.42.0.93' }] }
+    expect(proposeAddresses(l, 2)).toEqual([{ ip: '10.42.0.94', vmid: 98513 }, { ip: '10.42.0.95', vmid: 98514 }])
+  })
+})
+
+describe('skipTakenVmids', () => {
+  // The cluster's VMIDs arrive once the dialog is open: the rows proposed
+  // before move off a VMID another guest holds, the others keep theirs.
+  it('moves a row off a VMID held elsewhere, after every VMID in use', () => {
+    const rows = [{ ip: 'a', vmid: 129 }, { ip: 'b', vmid: 140 }, { ip: 'c', vmid: 130 }]
+    expect(skipTakenVmids(rows, [129, 130, 131, 132])).toEqual([{ ip: 'a', vmid: 133 }, { ip: 'b', vmid: 140 }, { ip: 'c', vmid: 134 }])
+  })
+  it('leaves the rows alone when nothing they use is taken', () => {
+    const rows = [{ ip: 'a', vmid: 129 }]
+    expect(skipTakenVmids(rows, [1, 2])).toBe(rows)
+  })
+})
+

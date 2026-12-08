@@ -12,6 +12,7 @@ import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 import { installRunBricks } from '@/lib/k8s/infra/runBricks'
+import { rulesInputFromLayout, syncClusterRulesQuietly } from '@/lib/k8s/infra/drsRules'
 import { actorName } from '@/lib/k8s/infra/actor'
 
 type Ctx = { params: Promise<{ runId: string }> }
@@ -139,6 +140,10 @@ async function handlePost(_req: Request, ctx: Ctx) {
     console.error(`[k8s-bricks] the bricks of cluster ${clusterId} did not start:`, e instanceof Error ? e.message : 'unknown error')
     return { started: [], failed: [] }
   })
+
+  // The DRS keeps the control-plane VMs on distinct hosts and spreads the workers.
+  const layout = r.value!.run.layout
+  if (layout) await syncClusterRulesQuietly(rulesInputFromLayout(clusterId, clusterName, connectionId, layout))
 
   await audit({
     action: 'create',

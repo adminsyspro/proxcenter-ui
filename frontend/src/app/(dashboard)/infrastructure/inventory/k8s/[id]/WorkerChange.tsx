@@ -1,16 +1,20 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
   LinearProgress, MenuItem, Select, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import type { WorkerLayout } from '@/lib/k8s/provisionOrchestrator'
-import { MAX_WORKERS_PER_CHANGE, nextWorkerNames, proposeAddresses } from '@/lib/k8s/workers'
+import { MAX_WORKERS_PER_CHANGE, nextWorkerNames, proposeAddresses, skipTakenVmids } from '@/lib/k8s/workers'
+import { nodesWaiting, type ExpectedNode } from '@/lib/k8s/pendingNodes'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import { SizeSlider, CORES_MARKS, MEMORY_MARKS, DISK_MARKS, formatCores, formatMemory, formatDisk } from '@/components/k8s/SizeSlider'
 import { MIN_CORES, MIN_MEMORY, MIN_DISK } from '@/lib/k8s/provision/types'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { hostFits, type HostReading } from '@/lib/k8s/provision/hostChoices'
+import { autoPlace, diskShortfalls, type HostCapacity } from '@/lib/k8s/provision/placement'
+import { HostOptionContent } from '@/components/k8s/provision/HostOptionContent'
 
 export interface WorkerChangeState {
   status: string
@@ -21,6 +25,9 @@ export interface WorkerChangeState {
 }
 
 const POLL_MS = 5000
+/** After a worker change, how long the new nodes are waited for, and how often they are looked for. */
+const JOIN_WAIT_MS = 10 * 60 * 1000
+const JOIN_POLL_MS = 10_000
 /** Label column of the add-workers dialog: every line starts its controls there. */
 const LABEL_WIDTH = 160
 
@@ -36,6 +43,49 @@ export function useWorkerChange(clusterId: string, onSettled?: () => void) {
   const runningRef = useRef(false)
   // The commands a sync gives back (a token pasted by hand, rights Proxmox refused), for the screen to show.
   const [csiCommands, setCsiCommands] = useState<string[] | null>(null)
+  // The nodes being added that Kubernetes does not list ready yet: the Nodes
+  // table shows them at once, waiting, from the start of the change. Kept in
+  // the tab's storage: the run lists a new worker only once its VM exists.
+  const [pending, setPendingState] = useState<ExpectedNode[]>(() => readPending(clusterId))
+  const pendingRef = useRef(pending)
+  const setPending = useCallback((nodes: ExpectedNode[]) => {
+    pendingRef.current = nodes
+    setPendingState(nodes)
+    writePending(clusterId, nodes)
+  }, [clusterId])
+
+  const syncCsi = useCallback(async () => {
+    const sync = (await fetch(`/api/v1/k8s/clusters/${clusterId}/infra/sync`, { method: 'POST' }).then(r => r.json()).catch(() => null)) as { acl?: { commands?: unknown } } | null
+    const commands = Array.isArray(sync?.acl?.commands) ? sync.acl.commands.map(String) : []
+    if (commands.length) setCsiCommands(commands)
+  }, [clusterId])
+
+  const unmountedRef = useRef(false)
+  // Reset on every mount: React mounts effects twice in development.
+  useEffect(() => {
+    unmountedRef.current = false
+    return () => { unmountedRef.current = true }
+  }, [])
+
+  const afterJoin = useCallback(async (layout: WorkerLayout) => {
+    const expected = [...layout.controlPlane, ...layout.workers].map(n => ({ name: n.name, ip: n.ip }))
+    const deadline = Date.now() + JOIN_WAIT_MS
+    while (!unmountedRef.current && Date.now() < deadline) {
+      const nodes = await fetch(`/api/v1/k8s/clusters/${clusterId}/resources?kind=node`, { cache: 'no-store' })
+        .then(r => r.json()).then(b => (Array.isArray(b?.items) ? b.items : null)).catch(() => null)
+      if (nodes) {
+        const waiting = nodesWaiting(expected, nodes)
+        if (!unmountedRef.current) setPending(waiting)
+        if (waiting.length === 0) {
+          await syncCsi()
+          await fetch(`/api/v1/k8s/clusters/${clusterId}/workers`, { cache: 'no-store' }).catch(() => null)
+          return
+        }
+      }
+      await new Promise(r => setTimeout(r, JOIN_POLL_MS))
+    }
+    if (!unmountedRef.current) setPending([])
+  }, [clusterId, syncCsi, setPending])
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/v1/k8s/clusters/${clusterId}/workers`, { cache: 'no-store' }).catch(() => null)
@@ -43,20 +93,24 @@ export function useWorkerChange(clusterId: string, onSettled?: () => void) {
     const body = (await res.json().catch(() => null)) as WorkerChangeState | null
     setState(body)
     const running = body?.status === 'scaling'
+    // Workers kept waiting from before a reload, the change over meanwhile:
+    // gone if it failed, else followed until they join.
+    if (!runningRef.current && !running && pendingRef.current.length > 0) {
+      if (body?.layout && !body.error) void afterJoin(body.layout)
+      else setPending([])
+    }
     if (runningRef.current && !running) {
       // New or removed node VMs: the Proxmox CSI driver's rights and zones follow (404 without the driver).
-      void fetch(`/api/v1/k8s/clusters/${clusterId}/infra/sync`, { method: 'POST' })
-        .then(r => r.json())
-        .then((sync: { acl?: { commands?: unknown } } | null) => {
-          const commands = Array.isArray(sync?.acl?.commands) ? sync.acl.commands.map(String) : []
-          if (commands.length) setCsiCommands(commands)
-        })
-        .catch(() => undefined)
+      void syncCsi()
+      // Added workers join a minute or two after their VM exists: once they all have, the
+      // driver follows them too, and the route reads the run again (node mapping, DRS rules).
+      if (body?.layout && !body.error) void afterJoin(body.layout)
+      else setPending([])
       settledRef.current?.()
     }
     runningRef.current = running
     return body
-  }, [clusterId])
+  }, [clusterId, syncCsi, afterJoin, setPending])
 
   useEffect(() => { void load() }, [load])
   useEffect(() => {
@@ -65,7 +119,12 @@ export function useWorkerChange(clusterId: string, onSettled?: () => void) {
     return () => clearInterval(timer)
   }, [state?.status, load])
 
-  return { state, reload: load, csiCommands, dismissCsiCommands: () => setCsiCommands(null) }
+  return {
+    state, reload: load, csiCommands, dismissCsiCommands: () => setCsiCommands(null),
+    pending,
+    /** The workers a change just started to add: shown waiting until they join. */
+    expectNodes: (nodes: ExpectedNode[]) => setPending(nodes),
+  }
 }
 
 /** Progress or outcome of a worker change or an upgrade, above the node table. */
@@ -96,9 +155,90 @@ export function WorkerChangeBanner({ state, onDismissError }: { state: WorkerCha
   return null
 }
 
-function errorText(t: ReturnType<typeof useTranslations>, code: string | undefined): string {
+/**
+ * The online hosts of the cluster's connection that offer its datastores and
+ * bridge, so that a new worker can go there. null while they are read, or for
+ * a layout that does not say where the cluster lives. One host list read, then
+ * one storage list and one network list per host, when the dialog opens.
+ */
+function useWorkerHosts(layout: WorkerLayout): { hosts: (HostCapacity & { cpu?: number })[] | null; storages: Record<string, HostReading['storages']> } {
+  const [hosts, setHosts] = useState<(HostCapacity & { cpu?: number })[] | null>(null)
+  const [storages, setStorages] = useState<Record<string, HostReading['storages']>>({})
+  const { connectionId, imageDatastore, vmDatastore, snippetDatastore, bridge } = layout
+  useEffect(() => {
+    if (!connectionId) return
+    let stale = false
+    const base = `/api/v1/connections/${encodeURIComponent(connectionId)}`
+    const json = (url: string) => fetch(url).then(r => r.json())
+    void (async () => {
+      const nodes = ((await json(`${base}/nodes`))?.data ?? []) as (HostCapacity & { status?: string; cpu?: number })[]
+      const online = nodes.filter(n => n.status === 'online')
+      const fits = await Promise.all(online.map(async n => {
+        const [st, nc] = await Promise.all([
+          json(`${base}/nodes/${encodeURIComponent(n.node)}/storages`),
+          json(`${base}/network-choices?node=${encodeURIComponent(n.node)}`),
+        ])
+        const reading: HostReading = { storages: st?.data ?? [], choices: Array.isArray(nc?.data) ? nc.data : [] }
+        return { fits: hostFits(reading, { imageDatastore, vmDatastore, snippetDatastore, bridge }), storages: reading.storages }
+      }))
+      if (stale) return
+      setStorages(Object.fromEntries(online.map((n, i) => [n.node, fits[i].storages])))
+      setHosts(online.filter((_, i) => fits[i].fits).map(n => ({ node: n.node, cpu: n.cpu, mem: n.mem, maxmem: n.maxmem })))
+    })().catch(() => { if (!stale) setHosts([]) })
+    return () => { stale = true }
+  }, [connectionId, imageDatastore, vmDatastore, snippetDatastore, bridge])
+  return { hosts, storages }
+}
+
+const pendingKey = (clusterId: string) => `pxc-k8s-pending-workers:${clusterId}`
+
+/** The workers a change of this cluster was adding, kept by the tab across a reload. */
+function readPending(clusterId: string): ExpectedNode[] {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(pendingKey(clusterId)) ?? '[]')
+    return Array.isArray(raw)
+      ? raw.filter(n => typeof n?.name === 'string').map(n => ({ name: n.name as string, ip: String(n.ip ?? '') }))
+      : []
+  } catch {
+    return []
+  }
+}
+
+function writePending(clusterId: string, nodes: ExpectedNode[]): void {
+  try {
+    if (nodes.length > 0) sessionStorage.setItem(pendingKey(clusterId), JSON.stringify(nodes))
+    else sessionStorage.removeItem(pendingKey(clusterId))
+  } catch {
+    // Storage refused (private mode, quota): the row shows until a reload.
+  }
+}
+
+function errorText(t: ReturnType<typeof useTranslations>, code: string | undefined, vmids?: unknown): string {
+  if (code === 'vmid_taken' && Array.isArray(vmids)) return t('error.vmid_taken', { vmids: vmids.join(', ') })
   const key = `error.${code}`
   return code && t.has(key) ? t(key) : t('error.generic')
+}
+
+/**
+ * The VMIDs the guests of the connection hold, read once when the dialog
+ * opens (one cluster resource list); null until then. The route checks the
+ * VMIDs again when the change is sent.
+ */
+function useConnectionVmids(connectionId: string | undefined): number[] | null {
+  const [vmids, setVmids] = useState<number[] | null>(null)
+  useEffect(() => {
+    if (!connectionId) return
+    let stale = false
+    fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/resources`)
+      .then(r => r.json())
+      .then(body => {
+        const guests: { vmid?: unknown }[] = Array.isArray(body?.data) ? body.data : []
+        if (!stale) setVmids(guests.map(g => Number(g.vmid)).filter(v => Number.isInteger(v)))
+      })
+      .catch(() => { if (!stale) setVmids([]) })
+    return () => { stale = true }
+  }, [connectionId])
+  return vmids
 }
 
 /**
@@ -113,12 +253,28 @@ export function AddWorkersDialog({
   clusterName: string
   layout: WorkerLayout
   onClose: () => void
-  onStarted: () => void
+  /** The change started: the workers it adds, to show waiting at once. */
+  onStarted: (added: ExpectedNode[]) => void
 }) {
   const t = useTranslations('kubernetes.workers')
   const [count, setCount] = useState(1)
   const [size, setSize] = useState({ cores: layout.workerCores, memory: layout.workerMemory, disk: layout.workerDisk })
-  const [rows, setRows] = useState(() => proposeAddresses(layout, 1))
+  const [rows, setRows] = useState<{ ip: string; vmid: number; pveNode?: string }[]>(() => proposeAddresses(layout, 1))
+  const tPlace = useTranslations('kubernetes.provision.topology')
+  const { hosts, storages } = useWorkerHosts(layout)
+  const clusterVmids = useConnectionVmids(layout.connectionId)
+  // Once the cluster's VMIDs are known, the rows proposed before move off the ones held.
+  const [seenVmids, setSeenVmids] = useState<number[] | null>(null)
+  if (clusterVmids && clusterVmids !== seenVmids) {
+    setSeenVmids(clusterVmids)
+    setRows(prev => skipTakenVmids(prev, clusterVmids))
+  }
+  // Each new worker goes on the host with the most memory left, unless one was picked.
+  const auto = useMemo(() => autoPlace(hosts ?? [], 0, rows.length, 0, size.memory).workers, [hosts, rows.length, size.memory])
+  const placedRows = rows.map((r, i) => (r.pveNode || !hosts?.length ? r : { ...r, pveNode: auto[i] }))
+  const shortfalls = layout.vmDatastore
+    ? diskShortfalls(storages, layout.vmDatastore, { controlPlane: [], workers: placedRows.map(r => r.pveNode ?? layout.pveNode ?? '') }, 0, placedRows.map(() => size.disk))
+    : []
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const names = nextWorkerNames(clusterName, layout, count)
@@ -128,8 +284,8 @@ export function AddWorkersDialog({
     // Keep what was typed, propose the rest after it.
     setRows(prev => {
       const kept = prev.slice(0, n)
-      const more = proposeAddresses(layout, n - kept.length, kept.map(r => r.ip))
-        .map((r, i) => ({ ip: r.ip, vmid: Math.max(r.vmid, ...kept.map(k => k.vmid + 1 + i)) }))
+      // The VMIDs of the kept rows count as taken, as do the cluster's.
+      const more = proposeAddresses(layout, n - kept.length, kept.map(r => r.ip), [...(clusterVmids ?? []), ...kept.map(r => r.vmid)])
       return [...kept, ...more]
     })
   }
@@ -140,19 +296,27 @@ export function AddWorkersDialog({
     const res = await fetch(`/api/v1/k8s/clusters/${clusterId}/workers`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ add: rows.map(r => ({ ...r, ...size })) }),
+      body: JSON.stringify({ add: placedRows.map(r => ({ ...r, ...size })) }),
     }).catch(() => null)
     const body = await res?.json().catch(() => null)
     setBusy(false)
-    if (res?.ok) { onStarted(); return }
-    setError(body?.error === 'invalid_request' && body?.message ? t('error.invalid', { message: body.message }) : errorText(t, body?.error))
+    if (res?.ok) {
+      const added: ExpectedNode[] = Array.isArray(body?.added)
+        ? body.added.filter((w: { name?: unknown; ip?: unknown }) => typeof w?.name === 'string').map((w: { name: string; ip?: unknown }) => ({ name: w.name, ip: String(w.ip ?? '') }))
+        : []
+      onStarted(added)
+      return
+    }
+    setError(body?.error === 'invalid_request' && body?.message ? t('error.invalid', { message: body.message }) : errorText(t, body?.error, body?.vmids))
   }
 
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth>
       <DialogTitle>{t('addTitle', { cluster: clusterName })}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mt: 0.5 }}>
+      <DialogContent sx={{ pt: '20px !important' }}>
+        {/* One setting a line: the count and size shared by the new workers,
+            then each worker with its address, VM ID and host. */}
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
             <Typography sx={{ width: LABEL_WIDTH, flexShrink: 0 }}>{t('count')}</Typography>
             <Select size="small" value={count} onChange={e => changeCount(Number(e.target.value))} sx={{ ...SMALL_SELECT_SX, width: 90 }}>
@@ -162,21 +326,38 @@ export function AddWorkersDialog({
           <SizeSlider labelWidth={LABEL_WIDTH} label={t('sizeCores')} value={size.cores} min={MIN_CORES} marks={CORES_MARKS} unit="vCPU" onChange={v => setSize(p => ({ ...p, cores: v }))} formatValue={formatCores} />
           <SizeSlider labelWidth={LABEL_WIDTH} label={t('sizeMemory')} value={size.memory} min={MIN_MEMORY} marks={MEMORY_MARKS} unit="MB" onChange={v => setSize(p => ({ ...p, memory: v }))} formatValue={formatMemory} />
           <SizeSlider labelWidth={LABEL_WIDTH} label={t('sizeDisk')} value={size.disk} min={MIN_DISK} marks={DISK_MARKS} unit="GB" onChange={v => setSize(p => ({ ...p, disk: v }))} formatValue={formatDisk} />
-          {rows.map((r, i) => (
-            <Box key={names[i]} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-              <Typography sx={{ width: LABEL_WIDTH, flexShrink: 0 }} noWrap title={names[i]}>{names[i]}</Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('addHelp')}</Typography>
+          {placedRows.map((r, i) => (
+            <Box key={names[i]} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Divider sx={{ mt: 0.5 }} />
+              <Typography variant="body2" noWrap title={names[i]} sx={{ fontWeight: 600 }}>{names[i]}</Typography>
               <TextField
-                size="small" label={t('ip')} value={r.ip} sx={{ flex: 1 }}
+                size="small" fullWidth label={t('ip')} value={r.ip}
                 onChange={e => setRows(prev => prev.map((p, j) => (j === i ? { ...p, ip: e.target.value.trim() } : p)))}
               />
               <TextField
-                size="small" label={t('vmid')} type="number" value={r.vmid} sx={{ width: 120, flexShrink: 0 }}
+                size="small" fullWidth label={t('vmid')} type="number" value={r.vmid}
                 onChange={e => setRows(prev => prev.map((p, j) => (j === i ? { ...p, vmid: Number(e.target.value) } : p)))}
               />
+              {hosts && hosts.length > 0 && (
+                <TextField
+                  select size="small" fullWidth label={t('host')} value={r.pveNode ?? ''} sx={SMALL_SELECT_SX}
+                  onChange={e => setRows(prev => prev.map((p, j) => (j === i ? { ...p, pveNode: e.target.value } : p)))}
+                >
+                  {hosts.map(h => <MenuItem key={h.node} value={h.node}><HostOptionContent host={h} /></MenuItem>)}
+                </TextField>
+              )}
             </Box>
           ))}
         </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>{t('addHelp')}</Typography>
+        {shortfalls.length > 0 && (
+          <Alert severity="warning" variant="outlined" sx={{ mt: 1.5 }}>
+            {tPlace('diskShort', {
+              datastore: layout.vmDatastore ?? '',
+              hosts: shortfalls.map(d => tPlace('diskShortHost', { host: d.host || tPlace('sharedDatastore'), need: d.needGiB, avail: d.availGiB })).join(', '),
+            })}
+          </Alert>
+        )}
         {error && <Alert severity="error" sx={{ mt: 1.5 }}>{error}</Alert>}
       </DialogContent>
       <DialogActions>

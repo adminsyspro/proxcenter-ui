@@ -19,6 +19,8 @@ export interface ResourceListItem {
   uid: string
   createdAt: string
   summary: Record<string, string>
+  /** A node being added that Kubernetes does not list yet: shown waiting, without actions. */
+  pending?: boolean
 }
 
 export interface OwnerRef { kind: string; name: string; uid?: string }

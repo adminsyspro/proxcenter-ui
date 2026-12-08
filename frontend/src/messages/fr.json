@@ -17708,6 +17708,7 @@
       "events": {
         "empty": "Aucun événement."
       },
+      "nodeJoining": "Rejoint le cluster…",
       "search": "Filtrer par nom",
       "refresh": "Rafraîchir",
       "loading": "Chargement...",
@@ -18073,8 +18074,12 @@
         "noVmDatastore": "Aucun datastore ne prend en charge les disques de VM sur ce nœud",
         "bridge": "Bridge réseau",
         "noBridges": "Aucun bridge réseau disponible sur ce nœud",
+        "bridgeIsolated": "Sans sortie",
+        "isolatedBridge": "{bridge} n'a ni port ni adresse sur l'hôte : les VM ne pourraient ni joindre le réseau ni être jointes par ProxCenter, et le déploiement échouerait. Choisissez un bridge qui sort de l'hôte.",
         "vlan": "Tag VLAN",
-        "vlanPlaceholder": "Aucun"
+        "vlanPlaceholder": "Aucun",
+        "hosts": "Hôtes Proxmox",
+        "hostsHelp": "Les VM sont réparties sur ces hôtes. Seuls les datastores et bridges présents sur tous sont proposés."
       },
       "distro": {
         "select": "Choisissez la distribution Kubernetes pour ce cluster",
@@ -18112,7 +18117,16 @@
         "memory": "Mémoire",
         "disk": "Disque",
         "workerCount": "Nœuds worker",
-        "workerSizing": "Dimensionnement des workers"
+        "workerSizing": "Dimensionnement des workers",
+        "placement": "Placement",
+        "placementHelp": "Les nœuds du plan de contrôle vont d'abord sur des hôtes distincts, puis chaque worker sur l'hôte qui a le plus de mémoire libre. Choisissez un hôte pour placer une VM vous-même.",
+        "host": "Hôte",
+        "autoPlace": "Répartir automatiquement",
+        "sharedControlPlane": "{hosts} porterait plusieurs nœuds du plan de contrôle : la perte de cet hôte arrêterait l'API du cluster.",
+        "overloaded": "La mémoire de {hosts} dépasserait 90 % une fois les VM créées.",
+        "diskShort": "{datastore} risque de manquer de place pour les disques qui y sont placés : {hosts}. Proxmox refuse d'agrandir un disque au-delà de la place libre d'un datastore non thin.",
+        "diskShortHost": "{host} ({need} Go nécessaires, {avail} Go libres)",
+        "sharedDatastore": "partagé"
       },
       "network": {
         "subnetPrefix": "Préfixe du sous-réseau",
@@ -18174,6 +18188,7 @@
         "CONNECTION_LICENSE_EXCLUDED": "Cette connexion Proxmox est hors licence : rien ne peut y être créé.",
         "unavailable": "L'orchestrateur est injoignable.",
         "invalid_request": "La demande a été refusée : {message}",
+        "vmid_taken": "Le VM ID {vmids} est déjà utilisé dans le cluster Proxmox, par une VM ou un conteneur. Revenez à l'étape Network et choisissez-en un autre.",
         "generic": "Le déploiement n'a pas pu démarrer.",
         "cidrInvalid": "{cidr} n'est pas une plage valide (forme attendue : 10.244.0.0/16).",
         "cidrOverlapNodes": "La plage {cidr} chevauche le réseau des nœuds ({nodes}). Choisissez une autre plage.",
@@ -18190,7 +18205,7 @@
         "osImageChecksumFormat": "La somme de contrôle de l'image doit être un SHA-256 hexadécimal de 64 caractères",
         "clusterNameRequired": "Le nom du cluster est obligatoire",
         "connectionRequired": "La connexion Proxmox est obligatoire",
-        "nodeRequired": "Le nœud Proxmox est obligatoire",
+        "nodeRequired": "Au moins un hôte Proxmox est requis",
         "imageDatastoreRequired": "Le stockage des images est obligatoire",
         "vmDatastoreRequired": "Le stockage des VM est obligatoire",
         "bridgeRequired": "Le pont réseau est obligatoire",
@@ -18230,7 +18245,8 @@
         "csiStorageRequired": "Choisissez un stockage pour le pilote CSI Proxmox.",
         "metallbRangeRequired": "Saisissez la plage d'adresses que MetalLB peut utiliser.",
         "metallbRangeInvalid": "La plage MetalLB doit être de la forme début-fin ou un CIDR, IPv4, 256 adresses au plus.",
-        "metallbRangeConflict": "La plage MetalLB doit rester dans le sous-réseau des nœuds et ne contenir aucune adresse de nœud, de l'API ni la passerelle."
+        "metallbRangeConflict": "La plage MetalLB doit rester dans le sous-réseau des nœuds et ne contenir aucune adresse de nœud, de l'API ni la passerelle.",
+        "hostMissing": "{node} n'a pas d'hôte Proxmox parmi les hôtes choisis"
       },
       "bricks": {
         "csi": "Pilote CSI Proxmox",
@@ -18270,6 +18286,7 @@
       "changing": "Modification des workers du cluster",
       "failed": "La modification des workers a échoué : {message}",
       "error": {
+        "vmid_taken": "Le VM ID {vmids} est déjà utilisé dans le cluster Proxmox, par une VM ou un conteneur. Choisissez-en un autre.",
         "generic": "La modification n'a pas pu démarrer.",
         "invalid": "Refusé : {message}",
         "drain": "Le nœud n'a pas pu être drainé : certains pods n'ont pas pu partir. Rien n'a été retiré.",
@@ -18283,8 +18300,11 @@
         "too_many": "Trop de workers d'un coup.",
         "not_a_worker": "Seul un worker peut être retiré.",
         "invalid_request": "Refusé : vérifiez les adresses et les VMID.",
-        "unavailable": "L'orchestrateur est injoignable."
-      }
+        "unavailable": "L'orchestrateur est injoignable.",
+        "snippet_storage_missing": "Le datastore de snippets n'existe pas sur l'hôte choisi ou n'accepte pas les snippets.",
+        "snippet_storage_shared": "Le datastore de snippets est partagé sur l'hôte choisi : les jetons d'adhésion y seraient lisibles."
+      },
+      "host": "Hôte"
     },
     "upgrade": {
       "button": "Mettre à jour",

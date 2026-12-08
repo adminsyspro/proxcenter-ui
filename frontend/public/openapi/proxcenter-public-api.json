@@ -4346,6 +4346,10 @@
                 "disk": {
                   "type": "integer",
                   "description": "GiB"
+                },
+                "pveNode": {
+                  "type": "string",
+                  "description": "The Proxmox host of the new VM; absent: the cluster's main host"
                 }
               }
             }
@@ -4398,10 +4402,15 @@
             ]
           },
           "pveNode": {
-            "type": "string"
+            "type": "string",
+            "description": "The main host: the one of every node without its own pveNode, where the OS image is downloaded first"
           },
           "imageDatastore": {
             "type": "string"
+          },
+          "imageDatastoreShared": {
+            "type": "boolean",
+            "description": "The image datastore is shared by the hosts: the image is downloaded once"
           },
           "vmDatastore": {
             "type": "string"
@@ -4464,6 +4473,10 @@
                 "disk": {
                   "type": "integer",
                   "description": "GiB"
+                },
+                "pveNode": {
+                  "type": "string",
+                  "description": "The Proxmox host of the VM; absent: the request's pveNode"
                 }
               }
             },
@@ -4500,6 +4513,10 @@
                 "disk": {
                   "type": "integer",
                   "description": "GiB"
+                },
+                "pveNode": {
+                  "type": "string",
+                  "description": "The Proxmox host of the VM; absent: the request's pveNode"
                 }
               }
             }
@@ -11436,6 +11453,10 @@
                     "disk": {
                       "type": "integer",
                       "description": "GiB"
+                    },
+                    "pveNode": {
+                      "type": "string",
+                      "description": "The Proxmox host of the VM; absent: the request's pveNode"
                     }
                   }
                 }
@@ -11471,6 +11492,10 @@
                     "disk": {
                       "type": "integer",
                       "description": "GiB"
+                    },
+                    "pveNode": {
+                      "type": "string",
+                      "description": "The Proxmox host of the VM; absent: the request's pveNode"
                     }
                   }
                 }
@@ -11693,6 +11718,10 @@
                         "disk": {
                           "type": "integer",
                           "description": "GiB"
+                        },
+                        "pveNode": {
+                          "type": "string",
+                          "description": "The Proxmox host of the VM; absent: the request's pveNode"
                         }
                       }
                     }
@@ -11728,6 +11757,10 @@
                         "disk": {
                           "type": "integer",
                           "description": "GiB"
+                        },
+                        "pveNode": {
+                          "type": "string",
+                          "description": "The Proxmox host of the VM; absent: the request's pveNode"
                         }
                       }
                     }
@@ -54749,6 +54782,10 @@
                               "disk": {
                                 "type": "integer",
                                 "description": "GiB"
+                              },
+                              "pveNode": {
+                                "type": "string",
+                                "description": "The Proxmox host of the VM; absent: the request's pveNode"
                               }
                             }
                           }
@@ -54784,6 +54821,10 @@
                               "disk": {
                                 "type": "integer",
                                 "description": "GiB"
+                              },
+                              "pveNode": {
+                                "type": "string",
+                                "description": "The Proxmox host of the VM; absent: the request's pveNode"
                               }
                             }
                           }
@@ -54937,6 +54978,10 @@
                         "disk": {
                           "type": "integer",
                           "description": "GiB"
+                        },
+                        "pveNode": {
+                          "type": "string",
+                          "description": "The Proxmox host of the new VM; absent: the cluster's main host"
                         }
                       }
                     }
@@ -62231,10 +62276,15 @@
                     ]
                   },
                   "pveNode": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "The main host: the one of every node without its own pveNode, where the OS image is downloaded first"
                   },
                   "imageDatastore": {
                     "type": "string"
+                  },
+                  "imageDatastoreShared": {
+                    "type": "boolean",
+                    "description": "The image datastore is shared by the hosts: the image is downloaded once"
                   },
                   "vmDatastore": {
                     "type": "string"
@@ -62297,6 +62347,10 @@
                         "disk": {
                           "type": "integer",
                           "description": "GiB"
+                        },
+                        "pveNode": {
+                          "type": "string",
+                          "description": "The Proxmox host of the VM; absent: the request's pveNode"
                         }
                       }
                     },
@@ -62333,6 +62387,10 @@
                         "disk": {
                           "type": "integer",
                           "description": "GiB"
+                        },
+                        "pveNode": {
+                          "type": "string",
+                          "description": "The Proxmox host of the VM; absent: the request's pveNode"
                         }
                       }
                     }
@@ -62590,6 +62648,10 @@
                                   "disk": {
                                     "type": "integer",
                                     "description": "GiB"
+                                  },
+                                  "pveNode": {
+                                    "type": "string",
+                                    "description": "The Proxmox host of the VM; absent: the request's pveNode"
                                   }
                                 }
                               }
@@ -62625,6 +62687,10 @@
                                   "disk": {
                                     "type": "integer",
                                     "description": "GiB"
+                                  },
+                                  "pveNode": {
+                                    "type": "string",
+                                    "description": "The Proxmox host of the VM; absent: the request's pveNode"
                                   }
                                 }
                               }

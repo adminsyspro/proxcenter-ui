@@ -14,6 +14,11 @@ import { nodeCordonState, removeNodeObject } from '@/lib/k8s/orchestrator'
 import { checkNodeVms } from '@/lib/k8s/server/destroyClusterNodes'
 import { planWorkers, type NewWorker } from '@/lib/k8s/workers'
 import { MIN_CORES, MIN_MEMORY, MIN_DISK } from '@/lib/k8s/provision/types'
+import { checkSnippetStorage } from '@/lib/k8s/provision/snippetStorage'
+import { takenVmids } from '@/lib/k8s/provision/vmidCheck'
+import { rulesInputFromLayout, syncClusterRulesQuietly } from '@/lib/k8s/infra/drsRules'
+import { getBricks } from '@/lib/k8s/infra/repo'
+import { parseMetallbRange } from '@/lib/k8s/infra/bricks'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
@@ -21,6 +26,13 @@ import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 type Ctx = { params: Promise<{ id: string }> }
 
 /** The run of a deployed cluster: where a worker change stands, and the layout. */
+/** The MetalLB pool of the cluster: a new worker must not take one of its addresses. */
+async function reservedRanges(tenantId: string, clusterId: string): Promise<{ first: string; last: string }[]> {
+  const metallb = (await getBricks(tenantId, clusterId).catch(() => [])).find(b => b.brick === 'metallb')
+  const range = typeof metallb?.options?.range === 'string' ? parseMetallbRange(metallb.options.range) : null
+  return range?.ok ? [{ first: range.first, last: range.last }] : []
+}
+
 async function handleGet(_req: Request, ctx: Ctx) {
   const denied = await requireK8sPermission(PERMISSIONS.K8S_VIEW); if (denied) return denied
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
@@ -44,13 +56,15 @@ async function handleGet(_req: Request, ctx: Ctx) {
       const removed = await removeNodeObject({ clusterId: id, credentialVersion: cluster.row.credentialVersion, cred: cluster.credential, nodeName })
       await audit({ action: 'delete', category: 'k8s', resourceType: 'kubernetesNode', resourceId: `${id}/${nodeName}`, resourceName: nodeName, status: removed.ok ? 'success' : 'failure', details: { reason: 'worker removed', error: removed.error } })
     }
+    // The DRS rules follow the workers added or removed.
+    if (run.layout) await syncClusterRulesQuietly(rulesInputFromLayout(id, run.clusterName || cluster.row.name, cluster.connectionId, run.layout))
   }
   return NextResponse.json({
     status: run.status,
     phase: run.phase,
     progress: run.progress,
     error: run.error ?? null,
-    layout: run.layout ?? null,
+    layout: run.layout ? { ...run.layout, reservedRanges: await reservedRanges(tenant.tenantId, id) } : null,
   })
 }
 
@@ -58,6 +72,9 @@ async function handleGet(_req: Request, ctx: Ctx) {
 const MAX_CORES = 512
 const MAX_MEMORY = 4 * 1024 * 1024
 const MAX_DISK = 64 * 1024
+
+/** A Proxmox host name, as the orchestrator accepts it. */
+const PVE_HOST_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/
 
 /** An optional size: undefined when absent, null when out of [min, max]. */
 function readSize(v: unknown, min: number, max: number): number | undefined | null {
@@ -72,7 +89,8 @@ function readAddition(a: any): NewWorker | null {
   const memory = readSize(a.memory, MIN_MEMORY, MAX_MEMORY)
   const disk = readSize(a.disk, MIN_DISK, MAX_DISK)
   if (cores === null || memory === null || disk === null) return null
-  return { ip: a.ip, vmid: a.vmid, cores, memory, disk }
+  if (a.pveNode !== undefined && (typeof a.pveNode !== 'string' || !PVE_HOST_RE.test(a.pveNode))) return null
+  return { ip: a.ip, vmid: a.vmid, cores, memory, disk, ...(a.pveNode ? { pveNode: a.pveNode } : {}) }
 }
 
 function readAdditions(raw: unknown): NewWorker[] | null {
@@ -132,6 +150,18 @@ async function removalRefusal(id: string, tenantId: string, cluster: DeployedClu
   return null
 }
 
+/** Why the snippet storage cannot take the new workers' cloud-init on their hosts, or null. */
+async function newHostSnippetRefusal(layout: WorkerLayout, connectionId: string, added: { pveNode?: string }[]): Promise<Response | null> {
+  if (!layout.snippetDatastore) return null
+  const hosts = [...new Set(added.map(w => w.pveNode).filter((h): h is string => !!h && h !== layout.pveNode))]
+  for (const host of hosts) {
+    const verdict = await checkSnippetStorage(connectionId, host, layout.snippetDatastore)
+    if (verdict === 'shared') return NextResponse.json({ error: 'snippet_storage_shared' }, { status: 400 })
+    if (verdict === 'missing') return NextResponse.json({ error: 'snippet_storage_missing' }, { status: 400 })
+  }
+  return null
+}
+
 /**
  * Adds workers ({ add: [{ ip, vmid, cores?, memory?, disk? }] }) or removes them ({ remove: [name] }).
  * A removed worker must be cordoned (drained by the caller); the orchestrator
@@ -160,6 +190,17 @@ async function handlePost(req: Request, ctx: Ctx) {
   if (remove.length > 0) {
     const removal = await removalRefusal(id, tenant.tenantId, cluster, run.layout.workers, remove, clusterName)
     if (removal) return removal
+  }
+
+  // Each new VM's cloud-init snippet goes on its own host (none for Talos).
+  const snippetRefusal = await newHostSnippetRefusal(run.layout, cluster.connectionId, plan.added)
+  if (snippetRefusal) return snippetRefusal
+
+  // A VMID proposed when the dialog opened may have been taken since by
+  // another user of the Proxmox cluster: say so before OpenTofu starts.
+  if (plan.added.length > 0) {
+    const taken = await takenVmids(cluster.connectionId, plan.added.map(w => w.vmid))
+    if (taken && taken.length > 0) return NextResponse.json({ error: 'vmid_taken', vmids: taken }, { status: 409 })
   }
 
   const changed = await changeWorkers(cluster.runId, plan.workers)

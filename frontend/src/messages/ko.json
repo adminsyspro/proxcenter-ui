@@ -17694,6 +17694,7 @@
       "events": {
         "empty": "이벤트가 없습니다."
       },
+      "nodeJoining": "클러스터에 참여하는 중…",
       "search": "이름으로 필터",
       "refresh": "새로 고침",
       "loading": "불러오는 중...",
@@ -18059,8 +18060,12 @@
         "noVmDatastore": "이 노드에는 VM 디스크를 지원하는 데이터스토어가 없습니다",
         "bridge": "네트워크 브리지",
         "noBridges": "이 노드에서 사용할 수 있는 네트워크 브리지가 없습니다",
+        "bridgeIsolated": "업링크 없음",
+        "isolatedBridge": "{bridge}에는 포트도 호스트 주소도 없습니다. VM이 네트워크에 연결되지 못하고 ProxCenter도 VM에 접속할 수 없어 배포가 실패합니다. 호스트 밖으로 연결되는 브리지를 선택하세요.",
         "vlan": "VLAN 태그",
-        "vlanPlaceholder": "없음"
+        "vlanPlaceholder": "없음",
+        "hosts": "Proxmox 호스트",
+        "hostsHelp": "VM은 이 호스트들에 분산됩니다. 모든 호스트에 있는 데이터스토어와 브리지만 표시됩니다."
       },
       "distro": {
         "select": "이 클러스터의 Kubernetes 배포판을 선택하세요",
@@ -18098,7 +18103,16 @@
         "memory": "메모리",
         "disk": "디스크",
         "workerCount": "워커 노드",
-        "workerSizing": "워커 크기"
+        "workerSizing": "워커 크기",
+        "placement": "배치",
+        "placementHelp": "컨트롤 플레인 노드는 먼저 서로 다른 호스트에, 각 워커는 여유 메모리가 가장 많은 호스트에 배치됩니다. 호스트를 선택해 VM을 직접 배치할 수 있습니다.",
+        "host": "호스트",
+        "autoPlace": "자동 분산",
+        "sharedControlPlane": "{hosts}에 컨트롤 플레인 노드가 여러 개 배치됩니다. 이 호스트를 잃으면 클러스터 API가 중단됩니다.",
+        "overloaded": "VM 생성 후 {hosts}의 메모리가 90%를 넘습니다.",
+        "diskShort": "{datastore}에 배치된 디스크를 위한 공간이 부족할 수 있습니다: {hosts}. Proxmox는 씩 프로비저닝 데이터스토어의 여유 공간을 넘어 디스크를 늘리지 않습니다.",
+        "diskShortHost": "{host} ({need} GB 필요, {avail} GB 여유)",
+        "sharedDatastore": "공유"
       },
       "network": {
         "subnetPrefix": "서브넷 접두사",
@@ -18160,6 +18174,7 @@
         "CONNECTION_LICENSE_EXCLUDED": "이 Proxmox 연결은 라이선스 범위 밖에 있어 아무것도 생성할 수 없습니다.",
         "unavailable": "오케스트레이터에 연결할 수 없습니다.",
         "invalid_request": "요청이 거부되었습니다: {message}",
+        "vmid_taken": "VM ID {vmids}은(는) Proxmox 클러스터에서 VM 또는 컨테이너가 이미 사용 중입니다. Network 단계로 돌아가 다른 ID를 선택하세요.",
         "generic": "배포를 시작할 수 없습니다.",
         "cidrInvalid": "{cidr}은(는) 유효한 범위가 아닙니다(예: 10.244.0.0/16).",
         "cidrOverlapNodes": "범위 {cidr}이(가) 노드 네트워크({nodes})와 겹칩니다. 다른 범위를 선택하세요.",
@@ -18176,7 +18191,7 @@
         "osImageChecksumFormat": "이미지 체크섬은 64자리 16진수 SHA-256이어야 합니다",
         "clusterNameRequired": "클러스터 이름이 필요합니다",
         "connectionRequired": "Proxmox 연결이 필요합니다",
-        "nodeRequired": "Proxmox 노드가 필요합니다",
+        "nodeRequired": "Proxmox 호스트를 하나 이상 선택해야 합니다",
         "imageDatastoreRequired": "이미지 데이터스토어가 필요합니다",
         "vmDatastoreRequired": "VM 데이터스토어가 필요합니다",
         "bridgeRequired": "네트워크 브리지가 필요합니다",
@@ -18216,7 +18231,8 @@
         "csiStorageRequired": "Proxmox CSI 드라이버용 스토리지를 선택하세요.",
         "metallbRangeRequired": "MetalLB가 사용할 주소 범위를 입력하세요.",
         "metallbRangeInvalid": "MetalLB 범위는 시작-끝 또는 CIDR 형식의 IPv4여야 하며 최대 256개 주소입니다.",
-        "metallbRangeConflict": "MetalLB 범위는 노드 서브넷 안에 있어야 하며 노드, API, 게이트웨이 주소를 포함할 수 없습니다."
+        "metallbRangeConflict": "MetalLB 범위는 노드 서브넷 안에 있어야 하며 노드, API, 게이트웨이 주소를 포함할 수 없습니다.",
+        "hostMissing": "{node}의 Proxmox 호스트가 선택한 호스트에 없습니다"
       },
       "bricks": {
         "csi": "Proxmox CSI 드라이버",
@@ -18256,6 +18272,7 @@
       "changing": "클러스터의 워커를 변경하는 중",
       "failed": "워커 변경 실패: {message}",
       "error": {
+        "vmid_taken": "VM ID {vmids}은(는) Proxmox 클러스터에서 VM 또는 컨테이너가 이미 사용 중입니다. 다른 ID를 선택하세요.",
         "generic": "변경을 시작할 수 없습니다.",
         "invalid": "거부됨: {message}",
         "drain": "노드를 드레인할 수 없습니다. 일부 파드를 옮기지 못했습니다. 아무것도 제거하지 않았습니다.",
@@ -18269,8 +18286,11 @@
         "too_many": "한 번에 추가하는 워커가 너무 많습니다.",
         "not_a_worker": "워커만 제거할 수 있습니다.",
         "invalid_request": "거부됨: 주소와 VM ID를 확인하세요.",
-        "unavailable": "오케스트레이터에 연결할 수 없습니다."
-      }
+        "unavailable": "오케스트레이터에 연결할 수 없습니다.",
+        "snippet_storage_missing": "선택한 호스트에 스니펫 데이터스토어가 없거나 스니펫을 받지 않습니다.",
+        "snippet_storage_shared": "선택한 호스트의 스니펫 데이터스토어가 공유되어 있어 조인 토큰을 읽을 수 있게 됩니다."
+      },
+      "host": "호스트"
     },
     "upgrade": {
       "button": "업그레이드",

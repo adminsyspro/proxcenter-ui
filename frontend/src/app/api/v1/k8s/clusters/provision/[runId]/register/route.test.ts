@@ -36,6 +36,9 @@ const installRunBricksMock = vi.fn()
 vi.mock('@/lib/k8s/infra/runBricks', () => ({ installRunBricks: (...a: any[]) => installRunBricksMock(...a) }))
 vi.mock('@/lib/k8s/infra/actor', () => ({ actorName: async () => 'a@b' }))
 beforeEach(() => { installRunBricksMock.mockReset().mockResolvedValue({ started: [], failed: [] }) })
+const syncRulesMock = vi.fn()
+vi.mock('@/lib/k8s/infra/drsRules', async (orig) => ({ ...(await orig<any>()), syncClusterRulesQuietly: (...a: any[]) => syncRulesMock(...a) }))
+beforeEach(() => { syncRulesMock.mockReset().mockResolvedValue(undefined) })
 
 const completedRun = {
   run: { id: 'run-1', status: 'completed', phase: 'done', progress: 100, distro: 'talos', clusterName: 'demo', connectionId: 'conn-1' },
@@ -104,6 +107,20 @@ describe('POST /api/v1/k8s/clusters/provision/[runId]/register', () => {
     expect(res.status).toBe(201)
     expect(createClusterMock).toHaveBeenCalledWith('t1', expect.objectContaining({ name: 'demo', proxmoxConnectionId: 'conn-1', provisioningRunId: 'run-1' }))
     expect(recordNodeMappingMock).toHaveBeenCalledWith('new-cluster-id', expect.arrayContaining([expect.objectContaining({ connectionId: 'conn-1' })]))
+  })
+
+  it('sets the DRS rules of a run spread over several hosts', async () => {
+    const layout = {
+      controlPlane: [{ name: 'cp-1', ip: '10.0.0.10', vmid: 100, pveNode: 'pve2' }, { name: 'cp-2', ip: '10.0.0.12', vmid: 102 }, { name: 'cp-3', ip: '10.0.0.13', vmid: 103, pveNode: 'pve3' }],
+      workers: [], pveNode: 'pve1', gateway: '', subnetPrefix: 24, workerCores: 2, workerMemory: 2048, workerDisk: 10, changeable: true,
+    }
+    getProvisionRunMock.mockResolvedValue({ ok: true, value: { ...completedRun, run: { ...completedRun.run, layout } } })
+    const POST = (await import('./route')).POST
+    expect((await callRoute(POST, { params: { runId: 'run-1' } })).status).toBe(201)
+    expect(syncRulesMock).toHaveBeenCalledWith({
+      clusterId: 'new-cluster-id', clusterName: 'demo', connectionId: 'conn-1',
+      controlPlane: [{ vmid: 100, pveNode: 'pve2' }, { vmid: 102, pveNode: 'pve1' }, { vmid: 103, pveNode: 'pve3' }], workers: [],
+    })
   })
 
   it('starts the bricks ticked in the wizard on the server, and registers whatever happens to them', async () => {

@@ -32,9 +32,13 @@ function allNodes(layout: WorkerLayout): ProvisionNodeSpec[] {
  * Next free addresses after the highest node address, inside the node subnet,
  * skipping the gateway, the virtual IP and every node address.
  */
-export function proposeAddresses(layout: WorkerLayout, count: number, taken: string[] = []): { ip: string; vmid: number }[] {
+export function proposeAddresses(layout: WorkerLayout, count: number, taken: string[] = [], takenVmids: number[] = []): { ip: string; vmid: number }[] {
   const nodes = allNodes(layout)
   const used = new Set([...nodes.map(n => n.ip), layout.gateway, layout.controlPlaneVip ?? '', ...taken])
+  const reserved = (layout.reservedRanges ?? [])
+    .map(r => [ipToInt(r.first), ipToInt(r.last)])
+    .filter((r): r is [number, number] => r[0] !== null && r[1] !== null)
+  const inReserved = (n: number) => reserved.some(([a, b]) => n >= a && n <= b)
   const ips = nodes.map(n => ipToInt(n.ip)).filter((n): n is number => n !== null)
   const vmids = nodes.map(n => n.vmid)
   const prefix = layout.subnetPrefix > 0 && layout.subnetPrefix <= 32 ? layout.subnetPrefix : 24
@@ -44,16 +48,40 @@ export function proposeAddresses(layout: WorkerLayout, count: number, taken: str
   const broadcast = (network | (~mask >>> 0)) >>> 0
   const out: { ip: string; vmid: number }[] = []
   let ip = base + 1
-  let vmid = (vmids.length > 0 ? Math.max(...vmids) : 100) + 1
+  const heldVmids = new Set(takenVmids)
+  const nextVmid = (from: number) => {
+    let v = from
+    while (heldVmids.has(v)) v += 1
+    return v
+  }
+  let vmid = nextVmid((vmids.length > 0 ? Math.max(...vmids) : 100) + 1)
   while (out.length < count && ip < broadcast) {
     const candidate = intToIp(ip)
-    if (!used.has(candidate)) {
+    if (!used.has(candidate) && !inReserved(ip)) {
       out.push({ ip: candidate, vmid })
-      vmid += 1
+      vmid = nextVmid(vmid + 1)
     }
     ip += 1
   }
   return out
+}
+
+/**
+ * The rows with every VMID another guest of the Proxmox cluster holds moved
+ * to the next one free (of the cluster and of the other rows); the same rows
+ * when none is taken.
+ */
+export function skipTakenVmids<R extends { vmid: number }>(rows: R[], taken: number[]): R[] {
+  const held = new Set(taken)
+  if (!rows.some(r => held.has(r.vmid))) return rows
+  const blocked = new Set([...taken, ...rows.filter(r => !held.has(r.vmid)).map(r => r.vmid)])
+  return rows.map(r => {
+    if (!held.has(r.vmid)) return r
+    let v = r.vmid + 1
+    while (blocked.has(v)) v += 1
+    blocked.add(v)
+    return { ...r, vmid: v }
+  })
 }
 
 /** Names for new workers: <cluster>-worker-<n>, after the highest n in use. */
@@ -75,6 +103,8 @@ export interface NewWorker {
   cores?: number
   memory?: number
   disk?: number
+  /** The Proxmox host of the new VM; absent = the cluster's main host. */
+  pveNode?: string
 }
 
 export type WorkerPlanError = 'nothing_to_change' | 'too_many' | 'not_a_worker'
@@ -100,6 +130,7 @@ export function planWorkers(
     ...(a.cores ? { cores: a.cores } : {}),
     ...(a.memory ? { memory: a.memory } : {}),
     ...(a.disk ? { disk: a.disk } : {}),
+    ...(a.pveNode ? { pveNode: a.pveNode } : {}),
   }))
   const kept = layout.workers.filter(w => !remove.includes(w.name))
   return { ok: true, workers: [...kept, ...added], added }

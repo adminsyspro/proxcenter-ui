@@ -18,6 +18,8 @@ vi.mock('@/lib/k8s/repository', () => ({ listClusters: (...a: any[]) => listClus
 vi.mock('@/lib/k8s/provisionAccess', () => ({ requireProvisionTarget: (...a: any[]) => provisionTargetMock(...a) }))
 const snippetCheckMock = vi.fn()
 vi.mock('@/lib/k8s/provision/snippetStorage', () => ({ checkSnippetStorage: (...a: any[]) => snippetCheckMock(...a) }))
+const takenVmidsMock = vi.fn()
+vi.mock('@/lib/k8s/provision/vmidCheck', () => ({ takenVmids: (...a: any[]) => takenVmidsMock(...a) }))
 const recordBricksMock = vi.fn()
 vi.mock('@/lib/k8s/infra/repo', () => ({ recordRunBricks: (...a: any[]) => recordBricksMock(...a) }))
 vi.mock('@/lib/k8s/infra/actor', () => ({ actorName: async () => 'a@b' }))
@@ -58,6 +60,7 @@ beforeEach(() => {
   startProvisionMock.mockReset().mockResolvedValue({ ok: true, value: { runId: 'run-1', status: 'queued' } })
   auditMock.mockReset().mockResolvedValue('a1')
   snippetCheckMock.mockReset().mockResolvedValue('ok')
+  takenVmidsMock.mockReset().mockResolvedValue([])
 })
 
 describe('POST /api/v1/k8s/clusters/provision', () => {
@@ -110,6 +113,23 @@ describe('POST /api/v1/k8s/clusters/provision', () => {
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({
       action: 'provision', category: 'k8s', resourceName: 'demo', status: 'success',
     }))
+  })
+
+  it('refuses a VMID another guest of the cluster holds, before any VM is created', async () => {
+    takenVmidsMock.mockResolvedValue([101])
+    const POST = (await import('./route')).POST
+    const body = { ...validBody, workers: [{ name: 'w-1', ip: '10.0.0.11', vmid: 101 }] }
+    const res = await callRoute(POST, { body })
+    expect(res.status).toBe(409)
+    expect(await readJson(res)).toEqual({ error: 'vmid_taken', vmids: [101] })
+    expect(takenVmidsMock).toHaveBeenCalledWith('conn-1', [100, 101])
+    expect(startProvisionMock).not.toHaveBeenCalled()
+  })
+
+  it('deploys when Proxmox cannot say which VMIDs are taken', async () => {
+    takenVmidsMock.mockResolvedValue(null)
+    const POST = (await import('./route')).POST
+    expect((await callRoute(POST, { body: validBody })).status).toBe(202)
   })
 
   it('uses the X-Idempotency-Key header when supplied instead of generating one', async () => {
@@ -277,6 +297,20 @@ describe('POST /api/v1/k8s/clusters/provision', () => {
     expect(snippetCheckMock).toHaveBeenCalledWith('conn-1', 'pve1', 'nfs-shared')
     expect(startProvisionMock).not.toHaveBeenCalled()
     snippetCheckMock.mockResolvedValue('missing')
+    expect(await readJson(await callRoute(POST as any, { method: 'POST', body: k3s }))).toEqual({ error: 'snippet_storage_missing' })
+  })
+
+  it('checks the snippet storage on every host the nodes use, and names none twice', async () => {
+    snippetCheckMock.mockReset().mockResolvedValue('ok')
+    const k3s = {
+      ...validBody, distro: 'k3s', snippetDatastore: 'local', k3sVersion: 'v1.37.2+k3s1',
+      controlPlane: [{ name: 'c-1', ip: '10.0.0.10', vmid: 100, pveNode: 'pve2' }],
+      workers: [{ name: 'w-1', ip: '10.0.0.11', vmid: 101, pveNode: 'pve3' }, { name: 'w-2', ip: '10.0.0.12', vmid: 102 }],
+    }
+    const POST = (await import('./route')).POST
+    expect((await callRoute(POST as any, { method: 'POST', body: k3s })).status).toBe(202)
+    expect(snippetCheckMock.mock.calls.map(c => c[1]).sort()).toEqual(['pve1', 'pve2', 'pve3'])
+    snippetCheckMock.mockReset().mockImplementation(async (_c: string, node: string) => (node === 'pve3' ? 'missing' : 'ok'))
     expect(await readJson(await callRoute(POST as any, { method: 'POST', body: k3s }))).toEqual({ error: 'snippet_storage_missing' })
   })
 

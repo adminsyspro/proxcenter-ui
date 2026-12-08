@@ -15,7 +15,9 @@ function validState(overrides: Partial<WizardState> = {}): WizardState {
   return {
     clusterName: 'demo-cluster',
     connectionId: 'conn-1',
-    pveNode: 'pve1',
+    hosts: ['pve1'],
+    imageDatastoreShared: false,
+    placementEdited: false,
     imageDatastore: 'local',
     vmDatastore: 'local-lvm',
     bridge: 'vmbr0',
@@ -87,7 +89,6 @@ describe('validateProvision: required fields', () => {
   const requiredStringFields: Array<[keyof WizardState, RegExp]> = [
     ['clusterName', /cluster name/i],
     ['connectionId', /connection/i],
-    ['pveNode', /node/i],
     ['imageDatastore', /image datastore/i],
     ['vmDatastore', /vm datastore/i],
     ['bridge', /bridge/i],
@@ -100,6 +101,23 @@ describe('validateProvision: required fields', () => {
   it.each(requiredStringFields)('rejects an empty %s with a matching message', (field, re) => {
     const errors = validateProvision(validState({ [field]: '' } as Partial<WizardState>))
     expect(errors.some(e => re.test(e) && /required/i.test(e))).toBe(true)
+  })
+
+  it('rejects an empty host list', () => {
+    const errors = validateProvision(validState({ hosts: [] }))
+    expect(errors.some(e => /host/i.test(e) && /required/i.test(e))).toBe(true)
+  })
+
+  it('names a node placed on a host that is not chosen', () => {
+    const state = validState()
+    const errors = validateProvision({ ...state, workers: [{ ...state.workers[0], pveNode: 'pve9' }, ...state.workers.slice(1)] })
+    expect(errors).toContain('demo-cluster-worker-1 has no Proxmox host among the hosts chosen')
+  })
+
+  it('accepts nodes placed on chosen hosts', () => {
+    const state = validState({ hosts: ['pve1', 'pve2'] })
+    const placed = { ...state, controlPlane: state.controlPlane.map(n => ({ ...n, pveNode: 'pve2' })) }
+    expect(validateProvision(placed).some(e => /host/i.test(e))).toBe(false)
   })
 
   it('rejects an empty dns list', () => {
@@ -286,7 +304,7 @@ describe('validateProvision: distro dispatch', () => {
       distro: 'rke2',
       clusterName: 'r',
       connectionId: 'c',
-      pveNode: 'n',
+      hosts: ['n'],
       imageDatastore: 'l',
       vmDatastore: 'd',
       bridge: 'vmbr1',
@@ -304,7 +322,7 @@ describe('validateProvision: distro dispatch', () => {
       distro: 'rke2',
       clusterName: 'r',
       connectionId: 'c',
-      pveNode: 'n',
+      hosts: ['n'],
       imageDatastore: 'l',
       vmDatastore: 'd',
       bridge: 'vmbr1',
@@ -344,7 +362,7 @@ describe('validateProvision: kubeadm', () => {
       distro: 'kubeadm',
       clusterName: 'vanilla',
       connectionId: 'c',
-      pveNode: 'n',
+      hosts: ['n'],
       imageDatastore: 'l',
       vmDatastore: 'd',
       bridge: 'vmbr1',

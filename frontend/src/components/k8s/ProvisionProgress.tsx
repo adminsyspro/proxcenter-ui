@@ -113,6 +113,9 @@ export default function ProvisionProgress({ runId, clusterName, connectionId, on
 
   const registerStartedRef = useRef(false)
   const integrationStartedRef = useRef(false)
+  // The CSI driver started at registration: once every node has joined, its
+  // zones and Proxmox rights follow all of them, not only the first.
+  const csiStartedRef = useRef(false)
   const mountedRef = useRef(true)
   const controllerRef = useRef<AbortController | null>(null)
   const logsEndRef = useRef<HTMLDivElement>(null)
@@ -213,7 +216,10 @@ export default function ProvisionProgress({ runId, clusterName, connectionId, on
 
         if (res.ok) {
           setRegistering(false)
-          if (body.bricks) setBricks(body.bricks)
+          if (body.bricks) {
+            setBricks(body.bricks)
+            csiStartedRef.current = body.bricks.started?.includes('csi') === true
+          }
           setClusterId(body.clusterId)
           onDone?.(body.clusterId)
           return
@@ -267,6 +273,9 @@ export default function ProvisionProgress({ runId, clusterName, connectionId, on
     // pollClusterHealthUntilResolved never throws; finally covers both outcomes.
     // Workers join after the run ends: up to ten minutes for all of them.
     pollClusterHealthUntilResolved(clusterId, { fetchState, timeoutMs: 600_000 }).finally(() => {
+      if (csiStartedRef.current && expectedNodes > 1) {
+        void fetch(`/api/v1/k8s/clusters/${clusterId}/infra/sync`, { method: 'POST' }).catch(() => undefined)
+      }
       if (mountedRef.current) setIntegrating(false)
       onIntegrated?.(clusterId)
     })

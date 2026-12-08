@@ -6,7 +6,9 @@ import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { requireProvisionTarget } from '@/lib/k8s/provisionAccess'
 import { listClusters } from '@/lib/k8s/repository'
 import { startProvision, type ProvisionRequest } from '@/lib/k8s/provisionOrchestrator'
+import { requestHosts } from '@/lib/k8s/provision/placement'
 import { checkSnippetStorage } from '@/lib/k8s/provision/snippetStorage'
+import { takenVmids } from '@/lib/k8s/provision/vmidCheck'
 import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestratorStatus'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
@@ -71,10 +73,21 @@ async function handlePost(req: Request) {
   // The snippets carry the join tokens: a shared storage would expose them.
   // Unreachable Proxmox is left to the deployment, which fails on its own.
   if (distro !== 'talos' && typeof body?.snippetDatastore === 'string' && body.snippetDatastore) {
-    const verdict = await checkSnippetStorage(connectionId, String(body?.pveNode ?? ''), body.snippetDatastore)
-    if (verdict === 'shared') return NextResponse.json({ error: 'snippet_storage_shared' }, { status: 400 })
-    if (verdict === 'missing') return NextResponse.json({ error: 'snippet_storage_missing' }, { status: 400 })
+    // Each VM's snippet goes on its own host: the storage is checked on every one.
+    for (const host of requestHosts(body)) {
+      const verdict = await checkSnippetStorage(connectionId, host, body.snippetDatastore)
+      if (verdict === 'shared') return NextResponse.json({ error: 'snippet_storage_shared' }, { status: 400 })
+      if (verdict === 'missing') return NextResponse.json({ error: 'snippet_storage_missing' }, { status: 400 })
+    }
   }
+
+  // A VMID free when the wizard proposed it may have been taken since by
+  // another user of the Proxmox cluster: say so before any VM is created.
+  const vmids = [...(Array.isArray(body?.controlPlane) ? body.controlPlane : []), ...(Array.isArray(body?.workers) ? body.workers : [])]
+    .map((n: { vmid?: unknown }) => Number(n?.vmid))
+    .filter((v: number) => Number.isInteger(v) && v > 0)
+  const taken = await takenVmids(connectionId, vmids)
+  if (taken && taken.length > 0) return NextResponse.json({ error: 'vmid_taken', vmids: taken }, { status: 409 })
 
   // The infrastructure bricks ticked in the wizard: checked now (a MetalLB
   // range that would break the network is refused before any VM exists),

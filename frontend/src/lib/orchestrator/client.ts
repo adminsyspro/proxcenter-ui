@@ -645,8 +645,9 @@ return this.get<DRSRecommendation[]>(`/drs/recommendations${query}`)
   }
 
   // Affinity Rules
-  getRules() {
-    return this.get<AffinityRule[]>('/rules')
+  /** stored: the rules kept by ProxCenter only, without the tag and Proxmox HA rules read from every connection. */
+  getRules(opts: { stored?: boolean } = {}) {
+    return this.get<AffinityRule[]>(opts.stored ? '/rules?source=stored' : '/rules')
   }
 
   createRule(rule: Omit<AffinityRule, 'id'>) {

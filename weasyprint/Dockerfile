@@ -53,7 +53,7 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --only-binary :all: --require-hashes -r requirements.txt \
     && pip uninstall -y pip \
-    && rm -rf /usr/local/lib/python3.13/ensurepip
+    && rm -rf /usr/local/lib/python3.*/ensurepip
 
 COPY server.py ./
 

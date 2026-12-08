@@ -17686,7 +17686,9 @@
         "notFound": "资源未找到（可能已被删除）。",
         "authFailed": "认证失败，请重新导入集群凭据。",
         "unreachable": "集群不可访问。",
-        "truncated": "仅显示前 500 条（结果不完整）。"
+        "truncated": "仅显示前 500 条（结果不完整）。",
+        "apiRestarting": "升级期间 Kubernetes API 正在重启，通常会在两分钟内自动恢复；表格显示最后读取的值。",
+        "apiRestartingNode": "升级期间 Kubernetes API 正随 {node} 重启，通常会在两分钟内自动恢复；表格显示最后读取的值。"
       },
       "events": {
         "empty": "暂无事件。"

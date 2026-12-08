@@ -17700,7 +17700,9 @@
         "notFound": "Ressource introuvable (elle a peut-être été supprimée).",
         "authFailed": "Authentification échouée. Réimportez le credential du cluster.",
         "unreachable": "Cluster injoignable.",
-        "truncated": "500 premiers affichés (résultats incomplets)."
+        "truncated": "500 premiers affichés (résultats incomplets).",
+        "apiRestarting": "L'API Kubernetes redémarre pendant la mise à jour. Elle revient d'elle-même, en général en moins de deux minutes ; le tableau montre les dernières valeurs lues.",
+        "apiRestartingNode": "L'API Kubernetes redémarre avec {node} pendant la mise à jour. Elle revient d'elle-même, en général en moins de deux minutes ; le tableau montre les dernières valeurs lues."
       },
       "events": {
         "empty": "Aucun événement."

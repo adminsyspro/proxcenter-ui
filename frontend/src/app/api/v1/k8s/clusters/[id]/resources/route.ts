@@ -30,12 +30,12 @@ async function handleGet(req: Request, ctx: Ctx) {
     // The object is gone or refused: say so, the drawer tells these apart from an unreachable cluster.
     if (!r.ok && r.error === 'not_found') return NextResponse.json({ error: 'not found' }, { status: 404 })
     if (!r.ok && r.error === 'forbidden') return NextResponse.json({ error: 'forbidden' }, { status: 403 })
-    if (!r.ok) return NextResponse.json({ error: 'orchestrator unreachable' }, { status: 502 })
+    if (!r.ok) return NextResponse.json({ error: 'cluster unreachable' }, { status: 502 })
     return NextResponse.json(r.value, { status: 200 })
   }
 
   const r = await listResources({ ...base, kind, namespace })
-  if (!r.ok) return NextResponse.json({ error: 'orchestrator unreachable' }, { status: 502 })
+  if (!r.ok) return NextResponse.json({ error: 'cluster unreachable' }, { status: 502 })
   return NextResponse.json(r.value, { status: 200 })
 }
 

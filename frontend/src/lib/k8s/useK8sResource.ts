@@ -51,7 +51,8 @@ export function useK8sResource(
       if (!res.ok) {
         errorStreak.current++
         setStatus('error')
-        setErrorMessage(body?.error ?? String(res.status))
+        // The route's error is a code the panel message already says in words ("cluster unreachable").
+        setErrorMessage(undefined)
         return
       }
 

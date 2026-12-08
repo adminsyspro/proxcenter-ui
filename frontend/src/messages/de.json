@@ -17270,7 +17270,9 @@
         "notFound": "Ressource nicht gefunden (sie wurde möglicherweise gelöscht).",
         "authFailed": "Authentifizierung fehlgeschlagen. Importieren Sie die Cluster-Zugangsdaten erneut.",
         "unreachable": "Cluster nicht erreichbar.",
-        "truncated": "Erste 500 angezeigt (Ergebnisse unvollständig)."
+        "truncated": "Erste 500 angezeigt (Ergebnisse unvollständig).",
+        "apiRestarting": "Die Kubernetes-API startet während der Aktualisierung neu. Sie ist von selbst wieder da, meist in weniger als zwei Minuten; die Tabelle zeigt die zuletzt gelesenen Werte.",
+        "apiRestartingNode": "Die Kubernetes-API startet während der Aktualisierung mit {node} neu. Sie ist von selbst wieder da, meist in weniger als zwei Minuten; die Tabelle zeigt die zuletzt gelesenen Werte."
       },
       "events": {
         "empty": "Keine Ereignisse."

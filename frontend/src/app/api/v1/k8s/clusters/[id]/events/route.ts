@@ -21,7 +21,7 @@ async function handleGet(req: Request, ctx: Ctx) {
     involvedUid: sp.get('uid') || undefined,
     involvedName: sp.get('name') || undefined,
   })
-  if (!r.ok) return NextResponse.json({ error: 'orchestrator unreachable' }, { status: 502 })
+  if (!r.ok) return NextResponse.json({ error: 'cluster unreachable' }, { status: 502 })
   return NextResponse.json(r.value, { status: 200 })
 }
 

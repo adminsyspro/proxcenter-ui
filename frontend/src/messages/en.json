@@ -17699,7 +17699,9 @@
         "notFound": "Resource not found (it may have been deleted).",
         "authFailed": "Authentication failed. Re-import the cluster credential.",
         "unreachable": "Cluster unreachable.",
-        "truncated": "First 500 shown (results incomplete)."
+        "truncated": "First 500 shown (results incomplete).",
+        "apiRestarting": "The Kubernetes API is restarting during the upgrade. It comes back by itself, usually in under two minutes; the table shows the last values read.",
+        "apiRestartingNode": "The Kubernetes API is restarting with {node} during the upgrade. It comes back by itself, usually in under two minutes; the table shows the last values read."
       },
       "events": {
         "empty": "No events."

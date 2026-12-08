@@ -36,7 +36,7 @@ describe('GET logs', () => {
     expect(logsMock).toHaveBeenCalledWith(expect.objectContaining({ pod: 'p1', container: 'app', previous: true }))
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'logs', category: 'k8s', status: 'success' }))
   })
-  it('502 + audit failure when orchestrator unreachable', async () => {
+  it('502 + audit failure when the cluster is unreachable', async () => {
     logsMock.mockResolvedValue({ ok: false, error: 'down' })
     const GET = (await import('./route')).GET
     const res = await callRoute(GET, { params: { id: 'c1' }, searchParams: { namespace: 'demo', pod: 'p1' } })
@@ -47,7 +47,7 @@ describe('GET logs', () => {
     logsMock.mockResolvedValue({ ok: false, error: 'internal detail' })
     const GET = (await import('./route')).GET
     const res = await callRoute(GET, { params: { id: 'c1' }, searchParams: { namespace: 'demo', pod: 'p1' } })
-    expect(((await readJson(res)) as any).error).toBe('orchestrator unreachable')
+    expect(((await readJson(res)) as any).error).toBe('cluster unreachable')
   })
   it('credentialVersion comes from cluster row', async () => {
     const GET = (await import('./route')).GET

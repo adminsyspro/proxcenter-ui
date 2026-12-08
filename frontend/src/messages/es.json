@@ -17686,7 +17686,9 @@
         "notFound": "Recurso no encontrado (puede haber sido eliminado).",
         "authFailed": "Error de autenticación. Vuelva a importar la credencial del clúster.",
         "unreachable": "Clúster inaccesible.",
-        "truncated": "Se muestran los 500 primeros (resultados incompletos)."
+        "truncated": "Se muestran los 500 primeros (resultados incompletos).",
+        "apiRestarting": "La API de Kubernetes se reinicia durante la actualización. Vuelve por sí sola, normalmente en menos de dos minutos; la tabla muestra los últimos valores leídos.",
+        "apiRestartingNode": "La API de Kubernetes se reinicia con {node} durante la actualización. Vuelve por sí sola, normalmente en menos de dos minutos; la tabla muestra los últimos valores leídos."
       },
       "events": {
         "empty": "Sin eventos."

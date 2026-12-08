@@ -359,6 +359,14 @@ export function ClusterExplorer({
   const workerState = workerChange.state && workerChange.state.error === workerErrorHidden
     ? { ...workerChange.state, error: null }
     : workerChange.state
+  // During an upgrade the Kubernetes API restarts with each control plane node (for the whole
+  // restart when there is only one): not a failure. The table keeps the last values read.
+  const upgrading = workerChange.state?.status === 'scaling' && workerChange.state.phase === 'upgrade'
+  const apiRestarting = upgrading && status === 'error'
+  // The list stops polling after a few failures; the upgrade's own poll brings it back.
+  useEffect(() => {
+    if (apiRestarting) refreshRef.current()
+  }, [apiRestarting, workerChange.state])
   const startedWorkerChange = (added: ExpectedNode[] = []) => {
     if (added.length > 0) workerChange.expectNodes(added)
     setAddWorkersOpen(false)
@@ -653,10 +661,16 @@ export function ClusterExplorer({
           {/* Resource view */}
           {kind && (
             <>
-              {msg && (
+              {apiRestarting ? (
+                <Alert severity="info" sx={{ mb: 1 }} data-testid="api-restarting">
+                  {workerChange.state?.upgrade?.current
+                    ? t('msg.apiRestartingNode', { node: workerChange.state.upgrade.current })
+                    : t('msg.apiRestarting')}
+                </Alert>
+              ) : msg && (
                 <Alert severity={msg.tone} sx={{ mb: 1 }}>
                   {t(`msg.${msg.key}`)}
-                  {errorMessage ? `: ${errorMessage}` : ''}
+                  {errorMessage ? ` ${errorMessage}` : ''}
                 </Alert>
               )}
 
@@ -692,7 +706,7 @@ export function ClusterExplorer({
                 </Alert>
               )}
 
-              {status === 'ok' && items.length > 0 && (
+              {(status === 'ok' || apiRestarting) && items.length > 0 && (
                 <ResourceTable
                   key={kind.apiKind}
                   kind={kind}

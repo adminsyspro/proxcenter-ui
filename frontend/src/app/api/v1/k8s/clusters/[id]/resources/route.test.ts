@@ -48,7 +48,7 @@ describe('GET resources', () => {
     expect(((await readJson(res)) as any).detail.ref.name).toBe('p1')
     expect(getMock).toHaveBeenCalledWith(expect.objectContaining({ clusterId: 'c1', credentialVersion: 3, kind: 'pod', namespace: 'demo', name: 'p1' }))
   })
-  it('502 when orchestrator unreachable (ok:false)', async () => {
+  it('502 when the cluster is unreachable (ok:false)', async () => {
     listMock.mockResolvedValue({ ok: false, error: 'down' })
     const GET = (await import('./route')).GET
     const res = await callRoute(GET, { params: { id: 'c1' }, searchParams: { kind: 'pod' } })

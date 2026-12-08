@@ -32,7 +32,7 @@ export async function GET(req: Request, ctx: Ctx) {
   const resourceName = gate.cluster.name
   if (!r.ok) {
     await audit({ action: 'logs', category: 'k8s', resourceType: 'kubernetesCluster', resourceId: id, resourceName, status: 'failure' })
-    return NextResponse.json({ error: 'orchestrator unreachable' }, { status: 502 })
+    return NextResponse.json({ error: 'cluster unreachable' }, { status: 502 })
   }
   await audit({ action: 'logs', category: 'k8s', resourceType: 'kubernetesCluster', resourceId: id, resourceName, status: 'success' })
   return NextResponse.json(r.value, { status: 200 })

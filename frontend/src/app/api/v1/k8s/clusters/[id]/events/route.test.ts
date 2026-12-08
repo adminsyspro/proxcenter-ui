@@ -40,7 +40,7 @@ describe('GET events', () => {
     await callRoute(GET, { params: { id: 'c1' } })
     expect(eventsMock).toHaveBeenCalledWith(expect.objectContaining({ credentialVersion: 7 }))
   })
-  it('502 when orchestrator unreachable', async () => {
+  it('502 when the cluster is unreachable', async () => {
     eventsMock.mockResolvedValue({ ok: false, error: 'down' })
     const GET = (await import('./route')).GET
     expect((await callRoute(GET, { params: { id: 'c1' } })).status).toBe(502)

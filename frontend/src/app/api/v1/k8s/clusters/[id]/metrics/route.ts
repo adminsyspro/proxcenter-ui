@@ -15,6 +15,6 @@ export async function GET(req: Request, ctx: Ctx) {
   // ?scope=pod → per-pod CPU/RAM (% of the pod's node capacity); default = nodes.
   const scope = new URL(req.url).searchParams.get('scope')
   const r = scope === 'pod' ? await fetchPodMetrics(base) : await fetchNodeMetrics(base)
-  if (!r.ok) return NextResponse.json({ error: 'orchestrator unreachable' }, { status: 502 })
+  if (!r.ok) return NextResponse.json({ error: 'cluster unreachable' }, { status: 502 })
   return NextResponse.json(r.value, { status: 200 })
 }

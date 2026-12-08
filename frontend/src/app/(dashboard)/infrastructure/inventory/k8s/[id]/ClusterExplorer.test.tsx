@@ -5,8 +5,13 @@ import type { ResourceListItem } from '@/lib/k8s/types'
 
 vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: () => true }) }))
 vi.mock('@/contexts/LicenseContext', () => ({ useLicense: () => ({ hasFeature: () => true }), Features: { KUBERNETES: 'kubernetes' } }))
+const mocked = vi.hoisted(() => ({
+  resource: { items: [] as unknown[], status: 'ok', errorMessage: undefined as string | undefined },
+  worker: null as unknown,
+  refresh: () => {},
+}))
 vi.mock('@/lib/k8s/useK8sResource', () => ({
-  useK8sResource: () => ({ items: [], status: 'ok', errorCode: undefined, errorMessage: undefined, truncated: false, refresh: () => {} }),
+  useK8sResource: () => ({ ...mocked.resource, truncated: false, refresh: mocked.refresh }),
 }))
 vi.mock('./useIntegrations', () => ({ useIntegrations: () => ({}) }))
 vi.mock('./ClusterOverview', () => ({ ClusterOverview: () => <div>overview</div> }))
@@ -17,7 +22,7 @@ vi.mock('./podAccess/PodFilesDialog', () => ({ PodFilesDialog: () => null }))
 vi.mock('./applications/ApplicationsView', () => ({ ApplicationsView: () => null }))
 vi.mock('./WorkerChange', () => ({
   AddWorkersDialog: () => null, RemoveWorkerDialog: () => null, WorkerChangeBanner: () => null,
-  useWorkerChange: () => ({ state: null, start: () => {} }),
+  useWorkerChange: () => ({ state: mocked.worker, start: () => {}, pending: [], csiCommands: null, dismissCsiCommands: () => {} }),
 }))
 vi.mock('./ResourceDrawer', () => ({
   ResourceDrawer: ({ item, kind, onOpenAccess }: { item: ResourceListItem | null; kind: { apiKind: string } | null; onOpenAccess?: (key: string) => void }) =>
@@ -38,6 +43,9 @@ import { ClusterExplorer } from './ClusterExplorer'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  mocked.resource = { items: [], status: 'ok', errorMessage: undefined }
+  mocked.worker = null
+  mocked.refresh = () => {}
 })
 
 const pod: ResourceListItem = { kind: 'pod', name: 'web-1', namespace: 'shop', uid: 'u1', createdAt: '', summary: { phase: 'Running' } }
@@ -83,5 +91,30 @@ describe('ClusterExplorer access view', () => {
     fireEvent.click(screen.getAllByText('Overview')[0])
     fireEvent.click(screen.getAllByText('Permissions')[0])
     expect(await screen.findByText('access view none')).toBeTruthy()
+  })
+})
+
+describe('ClusterExplorer while the Kubernetes API does not answer', () => {
+  const node: ResourceListItem = { kind: 'node', name: 'ui-k3s-cp-1', namespace: '', uid: 'n1', createdAt: '', summary: { ready: 'True' } }
+
+  it('says the API restarts with the node being upgraded, keeps the table and reads again on each upgrade poll', () => {
+    stubFetch()
+    const refresh = vi.fn()
+    mocked.refresh = refresh
+    mocked.resource = { items: [node], status: 'error', errorMessage: undefined }
+    mocked.worker = { status: 'scaling', phase: 'upgrade', progress: 20, error: null, layout: null, upgrade: { current: 'ui-k3s-cp-1', nodes: [], lines: [] } }
+    renderWithProviders(<ClusterExplorer clusterId="c1" initialView="node" />)
+    expect(screen.getByTestId('api-restarting').textContent).toContain('restarting with ui-k3s-cp-1')
+    expect(screen.queryByText(/Cluster unreachable/)).toBeNull()
+    expect(screen.getByText('ui-k3s-cp-1')).toBeTruthy()
+    expect(refresh).toHaveBeenCalled()
+  })
+
+  it('says the cluster is unreachable outside an upgrade, in words and without a raw code', () => {
+    stubFetch()
+    mocked.resource = { items: [node], status: 'error', errorMessage: undefined }
+    renderWithProviders(<ClusterExplorer clusterId="c1" initialView="node" />)
+    expect(screen.getByRole('alert').textContent).toBe('Cluster unreachable.')
+    expect(screen.queryByTestId('api-restarting')).toBeNull()
   })
 })

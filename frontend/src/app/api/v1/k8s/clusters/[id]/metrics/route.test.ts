@@ -24,7 +24,7 @@ describe('GET /api/v1/k8s/clusters/[id]/metrics', () => {
     ;(fetchNodeMetrics as any).mockResolvedValue({ ok: false, error: 'boom' })
     const res = await GET(new Request('http://t/'), ctx('c1'))
     expect(res.status).toBe(502)
-    expect(await res.json()).toEqual({ error: 'orchestrator unreachable' })
+    expect(await res.json()).toEqual({ error: 'cluster unreachable' })
   })
 
   it('passes the envelope through with 200 on success', async () => {

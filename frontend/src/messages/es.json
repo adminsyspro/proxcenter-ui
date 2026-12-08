@@ -18302,7 +18302,32 @@
       "upToDate": "Ya está en la versión más reciente.",
       "path": "Camino a la más reciente",
       "pathHelp": "Una versión menor por actualización: lance una actualización por paso.",
-      "recommended": "{version} (recomendada)"
+      "recommended": "{version} (recomendada)",
+      "dismiss": "Ocultar",
+      "nodeUpgrading": "Actualizándose",
+      "details": {
+        "open": "Detalles",
+        "title": "Actualización de {from} a {target}",
+        "count": "{done} / {total, plural, one {# nodo} other {# nodos}}",
+        "started": "Iniciada a las {start}",
+        "ran": "De {start} a {end}",
+        "journal": "Registro ({count, plural, one {# línea} other {# líneas}})",
+        "since": "desde {time}",
+        "close": "Cerrar",
+        "role": {
+          "control-plane": "plano de control",
+          "worker": "worker"
+        },
+        "step": {
+          "waiting": "En espera",
+          "cordoning": "Aislando (cordon)",
+          "draining": "Moviendo sus pods",
+          "installing": "Instalando {version}",
+          "done": "En {version}",
+          "skipped": "Ya en {version}",
+          "failed": "Error"
+        }
+      }
     },
     "registries": {
       "tabs": {

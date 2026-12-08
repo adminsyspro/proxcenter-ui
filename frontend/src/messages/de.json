@@ -17886,7 +17886,32 @@
       "upToDate": "Bereits auf der neuesten Version.",
       "path": "Weg zur neuesten",
       "pathHelp": "Eine Minor-Version pro Aktualisierung: eine Aktualisierung pro Schritt starten.",
-      "recommended": "{version} (empfohlen)"
+      "recommended": "{version} (empfohlen)",
+      "dismiss": "Ausblenden",
+      "nodeUpgrading": "Wird aktualisiert",
+      "details": {
+        "open": "Details",
+        "title": "Aktualisierung von {from} auf {target}",
+        "count": "{done} / {total} Knoten",
+        "started": "Gestartet um {start}",
+        "ran": "Von {start} bis {end}",
+        "journal": "Protokoll ({count, plural, one {# Zeile} other {# Zeilen}})",
+        "since": "seit {time}",
+        "close": "Schließen",
+        "role": {
+          "control-plane": "Control Plane",
+          "worker": "Worker"
+        },
+        "step": {
+          "waiting": "Wartet",
+          "cordoning": "Wird abgesperrt (cordon)",
+          "draining": "Pods werden verschoben",
+          "installing": "Installiert {version}",
+          "done": "Läuft mit {version}",
+          "skipped": "Bereits auf {version}",
+          "failed": "Fehlgeschlagen"
+        }
+      }
     },
     "registries": {
       "tabs": {

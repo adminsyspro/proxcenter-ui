@@ -402,6 +402,34 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
       progress: { type: "integer" },
       error: { type: ["string", "null"], description: "Why the last change or upgrade stopped" },
       layout: LAYOUT,
+      upgrade: {
+        type: ["object", "null"],
+        description: "The last upgrade of the deployment (running, failed or done), node by node; null for another operation",
+        properties: {
+          from: { type: ["string", "null"] },
+          target: { type: ["string", "null"] },
+          startedAt: { type: "string", format: "date-time" },
+          endedAt: { type: ["string", "null"], format: "date-time" },
+          current: { type: ["string", "null"], description: "The node being upgraded" },
+          nodes: {
+            type: "array",
+            description: "In the upgrade's order; empty for Talos",
+            items: {
+              type: "object",
+              properties: {
+                name: { type: "string" },
+                role: { type: "string", enum: ["control-plane", "worker"] },
+                step: { type: "string", enum: ["waiting", "cordoning", "draining", "installing", "done", "skipped", "failed"] },
+                at: { type: ["string", "null"], format: "date-time" },
+              },
+            },
+          },
+          lines: {
+            type: "array",
+            items: { type: "object", properties: { level: { type: "string" }, message: { type: "string" }, createdAt: { type: "string", format: "date-time" } } },
+          },
+        },
+      },
     },
   },
   K8sUpgradeOptionsResponse: {

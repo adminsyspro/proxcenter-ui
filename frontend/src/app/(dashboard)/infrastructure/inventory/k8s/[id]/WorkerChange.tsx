@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton,
   LinearProgress, MenuItem, Select, TextField, Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
@@ -11,6 +11,8 @@ import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import { SizeSlider, CORES_MARKS, MEMORY_MARKS, DISK_MARKS, formatCores, formatMemory, formatDisk } from '@/components/k8s/SizeSlider'
 import { MIN_CORES, MIN_MEMORY, MIN_DISK } from '@/lib/k8s/provision/types'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import type { UpgradeProgress } from '@/lib/k8s/upgradeProgress'
+import { UpgradeDetailsDialog, UpgradeDetailsLink } from './UpgradeDetails'
 
 export interface WorkerChangeState {
   status: string
@@ -18,6 +20,8 @@ export interface WorkerChangeState {
   progress: number
   error: string | null
   layout: WorkerLayout | null
+  /** The upgrade running, or the one that just failed, node by node. */
+  upgrade?: UpgradeProgress | null
 }
 
 const POLL_MS = 5000
@@ -68,8 +72,23 @@ export function useWorkerChange(clusterId: string, onSettled?: () => void) {
   return { state, reload: load, csiCommands, dismissCsiCommands: () => setCsiCommands(null) }
 }
 
-/** Progress or outcome of a worker change or an upgrade, above the node table. */
+/**
+ * Progress or outcome of a worker change or an upgrade, above the node table.
+ * The upgrade details stay open when the upgrade ends and the banner goes:
+ * they then show how it ended.
+ */
 export function WorkerChangeBanner({ state, onDismissError }: { state: WorkerChangeState | null; onDismissError: () => void }) {
+  const [details, setDetails] = useState(false)
+  const dialog = details && state?.upgrade ? <UpgradeDetailsDialog upgrade={state.upgrade} onClose={() => setDetails(false)} /> : null
+  return (
+    <>
+      <BannerBody state={state} onDismissError={onDismissError} onDetails={() => setDetails(true)} />
+      {dialog}
+    </>
+  )
+}
+
+function BannerBody({ state, onDismissError, onDetails }: { state: WorkerChangeState | null; onDismissError: () => void; onDetails: () => void }) {
   const t = useTranslations('kubernetes.workers')
   const tUpgrade = useTranslations('kubernetes.upgrade')
   if (!state) return null
@@ -81,6 +100,7 @@ export function WorkerChangeBanner({ state, onDismissError }: { state: WorkerCha
           <K8sSpinner size={14} />
           <Typography variant="body2" sx={{ fontWeight: 600 }}>{upgrade ? tUpgrade('running') : t('changing')}</Typography>
           <Box sx={{ flex: 1 }} />
+          {upgrade && state.upgrade && <UpgradeDetailsLink onOpen={onDetails} />}
           <Typography variant="body2" color="text.secondary">{state.progress}%</Typography>
         </Box>
         <LinearProgress variant="determinate" value={state.progress} sx={{ mt: 1, height: 4, borderRadius: 2 }} />
@@ -91,7 +111,20 @@ export function WorkerChangeBanner({ state, onDismissError }: { state: WorkerCha
     return <Alert severity="error" sx={{ mb: 1.5 }} onClose={onDismissError}>{t('failed', { message: state.error })}</Alert>
   }
   if (state.error && upgrade) {
-    return <Alert severity="error" sx={{ mb: 1.5 }} onClose={onDismissError}>{tUpgrade('failed', { message: state.error })}</Alert>
+    return (
+      <Alert
+        severity="error" sx={{ mb: 1.5 }} onClose={onDismissError}
+        // An action replaces the Alert's close button: both go in it.
+        action={state.upgrade ? (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <UpgradeDetailsLink onOpen={onDetails} />
+            <IconButton size="small" color="inherit" aria-label={tUpgrade('dismiss')} onClick={onDismissError}><i className="ri-close-line" style={{ fontSize: 18 }} /></IconButton>
+          </Box>
+        ) : undefined}
+      >
+        {tUpgrade('failed', { message: state.error })}
+      </Alert>
+    )
   }
   return null
 }

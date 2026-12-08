@@ -62,6 +62,8 @@ interface ResourceTableProps {
   canManage?: boolean
   /** Per-node background drain state, keyed by node name (row spinner/indicators). */
   drainStates?: Record<string, DrainRowState>
+  /** The node an upgrade is working on: its icon turns. */
+  upgradingNode?: string | null
   /** Cordon/uncordon a node (confirmed by the container). */
   onCordonToggle?: (item: ResourceListItem) => void
   /** Open the drain confirm dialog for this node. */
@@ -237,8 +239,10 @@ function NodeActionsCell({
   )
 }
 
-export function ResourceTable({ kind, items, onRowClick, canManage, drainStates, onCordonToggle, onDrain, removableNodes, onRemoveNode, onWorkloadAction, onPodAccess }: ResourceTableProps) {
+export function ResourceTable({ kind, items, onRowClick, canManage, drainStates, upgradingNode, onCordonToggle, onDrain, removableNodes, onRemoveNode, onWorkloadAction, onPodAccess }: ResourceTableProps) {
   const t = useTranslations('kubernetes.explorer')
+  const tUpgrade = useTranslations('kubernetes.upgrade')
+  const tooltipSlotProps = useTooltipSlotProps()
   const pager = usePaginationLabels()
   const tCommon = useTranslations('common')
   const [page, setPage] = useState(0)
@@ -280,7 +284,13 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
     if (ci === 0) {
       return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <KindIcon icon={kind.icon} iconImg={kind.iconImg} size={16} sx={{ color: 'text.secondary' }} />
+          {kind.apiKind === 'node' && item.name === upgradingNode
+            ? (
+              <Tooltip title={tUpgrade('nodeUpgrading')} slotProps={tooltipSlotProps}>
+                <K8sSpinner size={16} label={tUpgrade('nodeUpgrading')} data-testid='node-upgrading' />
+              </Tooltip>
+            )
+            : <KindIcon icon={kind.icon} iconImg={kind.iconImg} size={16} sx={{ color: 'text.secondary' }} />}
           <span>{cellValue(item, col)}</span>
           {kind.apiKind === 'node' && (
             <NodeStatusIcons item={item} drainState={drainStates?.[item.name]} />

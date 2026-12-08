@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { callRoute, readJson } from '@/__tests__/setup/route-test'
+import type { UpgradeProgress } from '@/lib/k8s/upgradeProgress'
 
 const requireK8sPermissionMock = vi.fn()
 const requireK8sProvisionMock = vi.fn()
@@ -8,6 +9,7 @@ const resolveStrictTenantMock = vi.fn()
 const getWithCredMock = vi.fn()
 const syncMappingMock = vi.fn()
 const getRunMock = vi.fn()
+const getLogsMock = vi.fn()
 const changeWorkersMock = vi.fn()
 const cordonStateMock = vi.fn()
 const removeNodeObjectMock = vi.fn()
@@ -27,6 +29,7 @@ vi.mock('@/lib/k8s/repository', () => ({
 }))
 vi.mock('@/lib/k8s/provisionOrchestrator', () => ({
   getProvisionRun: (...a: any[]) => getRunMock(...a),
+  getProvisionLogs: (...a: any[]) => getLogsMock(...a),
   changeWorkers: (...a: any[]) => changeWorkersMock(...a),
 }))
 vi.mock('@/lib/k8s/orchestrator', () => ({
@@ -54,6 +57,7 @@ beforeEach(() => {
   getWithCredMock.mockReset().mockResolvedValue(deployed)
   syncMappingMock.mockReset().mockResolvedValue([])
   getRunMock.mockReset().mockResolvedValue(completed())
+  getLogsMock.mockReset().mockResolvedValue({ ok: true, value: { logs: [] } })
   changeWorkersMock.mockReset().mockResolvedValue({ ok: true, value: { runId: 'run-1', status: 'scaling' } })
   cordonStateMock.mockReset().mockResolvedValue({ ok: true, value: { exists: true, cordoned: true } })
   removeNodeObjectMock.mockReset().mockResolvedValue({ ok: true })
@@ -68,7 +72,43 @@ describe('GET /api/v1/k8s/clusters/[id]/workers', () => {
   it('answers the run state and layout of a deployed cluster', async () => {
     const res = await get()
     expect(res.status).toBe(200)
-    expect(await readJson(res)).toEqual({ status: 'completed', phase: 'bootstrap', progress: 100, error: null, layout })
+    expect(await readJson(res)).toEqual({ status: 'completed', phase: 'bootstrap', progress: 100, error: null, layout, upgrade: null })
+    expect(getLogsMock).not.toHaveBeenCalled()
+  })
+  it('gives a running upgrade node by node, read from its log', async () => {
+    getRunMock.mockResolvedValue({ ok: true, value: { run: { id: 'run-1', status: 'scaling', phase: 'upgrade', progress: 50, layout } } })
+    getLogsMock.mockResolvedValue({ ok: true, value: { logs: [
+      { level: 'info', message: 'Installing v1.37.3+k3s1 on dev-worker-1', createdAt: '2026-12-08T06:35:26Z' },
+      { level: 'info', message: 'Draining dev-worker-1', createdAt: '2026-12-08T06:35:19Z' },
+      { level: 'info', message: 'dev-cp-1 runs v1.37.3+k3s1', createdAt: '2026-12-08T06:34:19Z' },
+      { level: 'info', message: 'Cordoning dev-cp-1', createdAt: '2026-12-08T06:33:46Z' },
+      { level: 'info', message: 'Upgrading from v1.37.2+k3s1 to v1.37.3+k3s1, 2 nodes one by one', createdAt: '2026-12-08T06:33:39Z' },
+    ] } })
+    const body = await readJson(await get()) as { upgrade: UpgradeProgress }
+    expect(getLogsMock).toHaveBeenCalledWith('run-1', 300)
+    expect(body.upgrade).toMatchObject({ from: 'v1.37.2+k3s1', target: 'v1.37.3+k3s1', current: 'dev-worker-1', endedAt: null })
+    expect(body.upgrade.nodes.map(n => [n.name, n.step])).toEqual([['dev-cp-1', 'done'], ['dev-worker-1', 'installing']])
+  })
+  it('gives the upgrade that failed or ended, and none when its log cannot be read', async () => {
+    getRunMock.mockResolvedValue({ ok: true, value: { run: { id: 'run-1', status: 'completed', phase: 'upgrade', progress: 40, error: 'install failed', layout } } })
+    getLogsMock.mockResolvedValue({ ok: true, value: { logs: [
+      { level: 'info', message: 'Cordoning dev-cp-1', createdAt: '2026-12-08T06:33:46Z' },
+      { level: 'info', message: 'Upgrading from v1.37.2+k3s1 to v1.37.3+k3s1, 2 nodes one by one', createdAt: '2026-12-08T06:33:39Z' },
+    ] } })
+    const failed = await readJson(await get()) as { upgrade: UpgradeProgress }
+    expect(failed.upgrade.nodes[0].step).toBe('failed')
+    getRunMock.mockResolvedValue({ ok: true, value: { run: { id: 'run-1', status: 'completed', phase: 'upgrade', progress: 100, layout } } })
+    getLogsMock.mockResolvedValue({ ok: true, value: { logs: [
+      { level: 'info', message: 'Upgrade complete: every node runs v1.37.3+k3s1', createdAt: '2026-12-08T06:35:48Z' },
+      { level: 'info', message: 'dev-cp-1 runs v1.37.3+k3s1', createdAt: '2026-12-08T06:34:19Z' },
+      { level: 'info', message: 'Upgrading from v1.37.2+k3s1 to v1.37.3+k3s1, 2 nodes one by one', createdAt: '2026-12-08T06:33:39Z' },
+    ] } })
+    const done = await readJson(await get()) as { upgrade: UpgradeProgress }
+    expect(done.upgrade).toMatchObject({ endedAt: '2026-12-08T06:35:48Z', current: null })
+    getLogsMock.mockResolvedValue({ ok: false, error: 'Orchestrator 503: down' })
+    const res = await get()
+    expect(res.status).toBe(200)
+    expect((await readJson(res) as { upgrade: unknown }).upgrade).toBeNull()
   })
   it('syncs the node mapping and deletes the node objects of removed workers', async () => {
     syncMappingMock.mockResolvedValue(['dev-worker-1'])

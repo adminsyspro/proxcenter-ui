@@ -18302,7 +18302,32 @@
       "upToDate": "이미 최신 릴리스입니다.",
       "path": "최신까지의 경로",
       "pathHelp": "업그레이드마다 마이너 버전 하나씩: 단계마다 업그레이드를 한 번 실행하세요.",
-      "recommended": "{version} (권장)"
+      "recommended": "{version} (권장)",
+      "dismiss": "숨기기",
+      "nodeUpgrading": "업그레이드 중",
+      "details": {
+        "open": "세부 정보",
+        "title": "{from}에서 {target}(으)로 업그레이드",
+        "count": "노드 {done} / {total}",
+        "started": "{start}에 시작",
+        "ran": "{start}부터 {end}까지",
+        "journal": "로그 ({count}줄)",
+        "since": "{time}부터",
+        "close": "닫기",
+        "role": {
+          "control-plane": "컨트롤 플레인",
+          "worker": "워커"
+        },
+        "step": {
+          "waiting": "대기 중",
+          "cordoning": "격리(cordon) 중",
+          "draining": "파드 이동 중",
+          "installing": "{version} 설치 중",
+          "done": "{version} 실행 중",
+          "skipped": "이미 {version}",
+          "failed": "실패"
+        }
+      }
     },
     "registries": {
       "tabs": {

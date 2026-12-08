@@ -18302,7 +18302,32 @@
       "upToDate": "已是最新版本。",
       "path": "升级到最新的路径",
       "pathHelp": "每次升级只能跨一个次版本：每一步执行一次升级。",
-      "recommended": "{version}（推荐）"
+      "recommended": "{version}（推荐）",
+      "dismiss": "隐藏",
+      "nodeUpgrading": "正在升级",
+      "details": {
+        "open": "详情",
+        "title": "从 {from} 升级到 {target}",
+        "count": "{done} / {total} 个节点",
+        "started": "开始于 {start}",
+        "ran": "从 {start} 到 {end}",
+        "journal": "日志（{count} 行）",
+        "since": "自 {time} 起",
+        "close": "关闭",
+        "role": {
+          "control-plane": "控制平面",
+          "worker": "工作节点"
+        },
+        "step": {
+          "waiting": "等待中",
+          "cordoning": "正在隔离（cordon）",
+          "draining": "正在迁移其 Pod",
+          "installing": "正在安装 {version}",
+          "done": "运行 {version}",
+          "skipped": "已是 {version}",
+          "failed": "失败"
+        }
+      }
     },
     "registries": {
       "tabs": {

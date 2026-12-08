@@ -18315,7 +18315,32 @@
       "upToDate": "Already on the newest release.",
       "path": "Path to the newest",
       "pathHelp": "One minor version per upgrade: run one upgrade per step.",
-      "recommended": "{version} (recommended)"
+      "recommended": "{version} (recommended)",
+      "dismiss": "Dismiss",
+      "nodeUpgrading": "Being upgraded",
+      "details": {
+        "open": "Details",
+        "title": "Upgrade from {from} to {target}",
+        "count": "{done} / {total, plural, one {# node} other {# nodes}}",
+        "started": "Started at {start}",
+        "ran": "From {start} to {end}",
+        "journal": "Journal ({count, plural, one {# line} other {# lines}})",
+        "since": "since {time}",
+        "close": "Close",
+        "role": {
+          "control-plane": "control plane",
+          "worker": "worker"
+        },
+        "step": {
+          "waiting": "Waiting",
+          "cordoning": "Cordoning",
+          "draining": "Draining its pods",
+          "installing": "Installing {version}",
+          "done": "Runs {version}",
+          "skipped": "Already on {version}",
+          "failed": "Failed"
+        }
+      }
     },
     "registries": {
       "tabs": {

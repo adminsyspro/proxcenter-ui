@@ -695,6 +695,7 @@ export function ClusterExplorer({
                   onRowClick={handleRowClick}
                   canManage={canManage}
                   drainStates={drainStates}
+                  upgradingNode={workerChange.state?.status === 'scaling' ? workerChange.state.upgrade?.current ?? null : null}
                   onCordonToggle={handleNodeCordonToggle}
                   onDrain={handleNodeDrain}
                   removableNodes={canChangeWorkers ? workerNames : undefined}

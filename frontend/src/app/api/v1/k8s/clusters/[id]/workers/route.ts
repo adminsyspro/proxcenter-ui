@@ -8,7 +8,8 @@ import { requireProvisionTarget } from '@/lib/k8s/provisionAccess'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { syncNodeMapping } from '@/lib/k8s/repository'
 import { deployedCluster, type DeployedCluster } from '@/lib/k8s/deployedCluster'
-import { getProvisionRun, changeWorkers, type RunStatus, type WorkerLayout } from '@/lib/k8s/provisionOrchestrator'
+import { getProvisionRun, getProvisionLogs, changeWorkers, type RunStatus, type WorkerLayout } from '@/lib/k8s/provisionOrchestrator'
+import { readUpgrade, type UpgradeProgress } from '@/lib/k8s/upgradeProgress'
 import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestratorStatus'
 import { nodeCordonState, removeNodeObject } from '@/lib/k8s/orchestrator'
 import { checkNodeVms } from '@/lib/k8s/server/destroyClusterNodes'
@@ -19,6 +20,21 @@ import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
 type Ctx = { params: Promise<{ id: string }> }
+
+/** Enough log lines for an upgrade of a large cluster: about three per node. */
+const UPGRADE_LOG_LINES = 300
+
+/**
+ * Node by node, the run's last upgrade (running, failed or done): its details
+ * stay readable once it ends. null for another operation or when its log
+ * cannot be read.
+ */
+async function upgradeOf(run: RunStatus): Promise<UpgradeProgress | null> {
+  if (run.phase !== 'upgrade') return null
+  const logs = await getProvisionLogs(run.id, UPGRADE_LOG_LINES)
+  if (!logs.ok || !logs.value) return null
+  return readUpgrade(logs.value.logs, run.layout ?? null, run.status !== 'scaling' && !!run.error)
+}
 
 /** The run of a deployed cluster: where a worker change stands, and the layout. */
 async function handleGet(_req: Request, ctx: Ctx) {
@@ -51,6 +67,7 @@ async function handleGet(_req: Request, ctx: Ctx) {
     progress: run.progress,
     error: run.error ?? null,
     layout: run.layout ?? null,
+    upgrade: await upgradeOf(run),
   })
 }
 

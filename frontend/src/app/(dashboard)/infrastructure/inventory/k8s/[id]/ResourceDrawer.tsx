@@ -24,6 +24,7 @@ import { SIDE_PANEL_ACTIONS, sidePanelSlots } from './sidePanel'
 import { QuotaBars } from './drawer/QuotaBars'
 import { DrawerSection } from './drawer/DrawerSection'
 import { NamespacePanel } from './namespaces/NamespacePanel'
+import { YamlApplyDialog } from './yaml/YamlApplyDialog'
 import { SubjectList } from './drawer/SubjectList'
 import { MetricsTab } from './metrics/MetricsTab'
 import type { WorkloadKind } from '@/lib/k8s/metrics/promql'
@@ -339,6 +340,7 @@ export function ResourceDrawer({
   const theme = useTheme()
   const [tab, setTab] = useState(0)
   const [compareOpen, setCompareOpen] = useState(false)
+  const [yamlEditOpen, setYamlEditOpen] = useState(false)
   const [detail, setDetail] = useState<GetResourceResult | null>(null)
   const [events, setEvents] = useState<EventsResult | null>(null)
   // Bumped after a node op so the detail refetches without resetting the tab.
@@ -653,11 +655,18 @@ export function ResourceDrawer({
 
           {tab === 1 && (
             <>
-              {item && (compareCandidates?.length ?? 0) > 1 && (
-                <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1 }}>
-                  <Button size="small" variant="outlined" startIcon={<i className="ri-git-compare-line" />} onClick={() => setCompareOpen(true)}>
-                    {t('compareWith')}
-                  </Button>
+              {item && ((compareCandidates?.length ?? 0) > 1 || (canManage && kind.apiKind !== 'event')) && (
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1 }}>
+                  {canManage && kind.apiKind !== 'event' && (
+                    <Button size="small" variant="outlined" startIcon={<i className="ri-edit-line" />} onClick={() => setYamlEditOpen(true)}>
+                      {tDrawer('editYaml')}
+                    </Button>
+                  )}
+                  {(compareCandidates?.length ?? 0) > 1 && (
+                    <Button size="small" variant="outlined" startIcon={<i className="ri-git-compare-line" />} onClick={() => setCompareOpen(true)}>
+                      {t('compareWith')}
+                    </Button>
+                  )}
                 </Box>
               )}
               <Box
@@ -668,6 +677,14 @@ export function ResourceDrawer({
               </Box>
               {compareOpen && item && (
                 <CompareDialog clusterId={clusterId} kind={kind} base={item} candidates={compareCandidates ?? []} onClose={() => setCompareOpen(false)} />
+              )}
+              {yamlEditOpen && item && (
+                <YamlApplyDialog
+                  clusterId={clusterId}
+                  edit={{ kind: kind.apiKind, namespace: item.namespace, name: item.name }}
+                  onClose={() => setYamlEditOpen(false)}
+                  onApplied={handleNodeMutated}
+                />
               )}
             </>
           )}

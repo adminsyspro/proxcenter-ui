@@ -17809,7 +17809,8 @@
           "User": "User",
           "Group": "Group",
           "ServiceAccount": "Service account"
-        }
+        },
+        "editYaml": "Edit YAML"
       },
       "nav": {
         "collapse": "Collapse menu",
@@ -17831,7 +17832,8 @@
         "storageRequests": "Storage (requests)",
         "volumeClaims": "Volume claims",
         "services": "Services"
-      }
+      },
+      "importYaml": "Import YAML"
     },
     "topology": {
       "title": "Topology",
@@ -19800,6 +19802,61 @@
       "showEmpty": "Show empty kinds ({count})",
       "noMatch": "No kind matches.",
       "allEmpty": "No kind has objects here: tick « Show empty kinds » to list them all."
+    },
+    "yaml": {
+      "editTitle": "Edit {name}",
+      "importTitle": "Import YAML",
+      "namespace": "Namespace",
+      "namespaceHelp": "For namespaced objects that name none",
+      "importPlaceholder": "Paste one or several YAML documents, separated by ---",
+      "secretShown": "This Secret's values are shown as text: whoever sees this screen sees them. The reading is audited.",
+      "review": "Review changes",
+      "apply": "Apply",
+      "back": "Back to the YAML",
+      "cancel": "Cancel",
+      "close": "Close",
+      "reviewNothing": "Nothing would change.",
+      "reviewFailed": "Kubernetes refuses part of this YAML: fix it before applying.",
+      "applied": "Applied.",
+      "appliedPartly": "Applied in part: the cluster refused some objects.",
+      "conflict": "The object changed since it was opened: close and open it again to edit its current version.",
+      "will": {
+        "create": "To create",
+        "update": "To change",
+        "unchanged": "Unchanged",
+        "failed": "Refused"
+      },
+      "done": {
+        "create": "Created",
+        "update": "Changed",
+        "unchanged": "Unchanged",
+        "failed": "Refused"
+      },
+      "error": {
+        "invalid_yaml": "The YAML cannot be read:",
+        "too_large": "The YAML is over 1 MB.",
+        "too_many": "More than 50 documents.",
+        "not_an_object": "Each document needs apiVersion, kind and metadata.name.",
+        "not_one_object": "Editing takes exactly one object.",
+        "other_object": "The YAML names another object than the one edited.",
+        "forbidden": "The cluster's credential is not allowed to do this.",
+        "not_found": "The object no longer exists.",
+        "unreachable": "The cluster does not answer.",
+        "invalid_request": "The request is not valid.",
+        "generic": "The operation failed."
+      },
+      "pendingNamespace": "Checked once the namespace {namespace} this YAML creates exists.",
+      "showChanges": "Show the changes",
+      "column": {
+        "kind": "Kind",
+        "name": "Name",
+        "namespace": "Namespace",
+        "changes": "Changes",
+        "state": "State"
+      }
+    },
+    "diff": {
+      "folded": "{count, plural, one {# unchanged line} other {# unchanged lines}}"
     }
   }
 }

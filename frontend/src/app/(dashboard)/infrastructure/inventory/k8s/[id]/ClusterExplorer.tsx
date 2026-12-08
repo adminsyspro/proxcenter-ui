@@ -52,6 +52,7 @@ import K8sLoading from '@/components/k8s/K8sLoading'
 import ClusterPullSecretButton from '../registries/ClusterPullSecretButton'
 import { NamespaceDialog } from './namespaces/NamespaceDialog'
 import { CUSTOM_ICON, CustomResourcesView } from './CustomResourcesView'
+import { YamlApplyDialog } from './yaml/YamlApplyDialog'
 
 /** How often the Nodes/Pods tables reload usage (metrics-server samples every 15-60 s). */
 const METRICS_POLL_MS = 30_000
@@ -131,6 +132,7 @@ export function ClusterExplorer({
   const [workloadDialog, setWorkloadDialog] = useState<{ action: WorkloadAction; item: ResourceListItem } | null>(null)
   const [workloadNotice, setWorkloadNotice] = useState<string | null>(null)
   const [createNamespaceOpen, setCreateNamespaceOpen] = useState(false)
+  const [importYamlOpen, setImportYamlOpen] = useState(false)
   const [namespaceNotice, setNamespaceNotice] = useState<{ severity: 'success' | 'warning'; text: string } | null>(null)
   useEffect(() => { setWorkloadNotice(null) }, [view])
   const [yamlOpen, setYamlOpen] = useState(false)
@@ -529,6 +531,17 @@ export function ClusterExplorer({
               <MenuItem key={ns} value={ns}>{ns}</MenuItem>
             ))}
           </Select>
+        )}
+
+        {canManage && (
+          <Tooltip title={t('importYaml')}>
+            <IconButton size="small" onClick={() => setImportYamlOpen(true)} aria-label={t('importYaml')}>
+              <i className="ri-file-upload-line" style={{ fontSize: 18 }} />
+            </IconButton>
+          </Tooltip>
+        )}
+        {importYamlOpen && (
+          <YamlApplyDialog clusterId={clusterId} namespace={namespace} onClose={() => setImportYamlOpen(false)} onApplied={() => { refresh(); setOverviewTick(n => n + 1) }} />
         )}
 
         {view === 'namespace' && canManage && (

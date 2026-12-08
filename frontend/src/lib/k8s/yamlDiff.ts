@@ -132,3 +132,56 @@ export function diffLines(leftText: string, rightText: string): { rows: DiffRow[
   const rows = pairRuns(lcsWalk(a, b, common))
   return { rows, truncated: false, changes: rows.filter(r => r.type !== 'same').length }
 }
+
+export interface UnifiedLine { type: 'context' | 'removed' | 'added'; text: string; oldNo?: number; newNo?: number }
+export interface UnifiedHunk {
+  /** Unchanged lines folded before this hunk. */
+  hiddenBefore: number
+  lines: UnifiedLine[]
+}
+
+/**
+ * The rows of diffLines laid out as GitHub shows a diff: one column, each
+ * block's removed lines then its added ones, the line numbers before and
+ * after, and only `context` unchanged lines around each change (the rest
+ * folded, counted). Also counts the lines added and removed.
+ */
+export function unifiedHunks(rows: DiffRow[], context = 3): { hunks: UnifiedHunk[]; hiddenAfter: number; added: number; removed: number } {
+  const lines: UnifiedLine[] = []
+  let oldNo = 0
+  let newNo = 0
+  let k = 0
+  while (k < rows.length) {
+    if (rows[k].type === 'same') {
+      lines.push({ type: 'context', text: rows[k].left ?? '', oldNo: ++oldNo, newNo: ++newNo })
+      k++
+      continue
+    }
+    const block: DiffRow[] = []
+    while (k < rows.length && rows[k].type !== 'same') block.push(rows[k++])
+    for (const r of block) if (r.left !== undefined) lines.push({ type: 'removed', text: r.left, oldNo: ++oldNo })
+    for (const r of block) if (r.right !== undefined) lines.push({ type: 'added', text: r.right, newNo: ++newNo })
+  }
+  const keep = new Array<boolean>(lines.length).fill(false)
+  lines.forEach((l, i) => {
+    if (l.type === 'context') return
+    for (let x = Math.max(0, i - context); x <= Math.min(lines.length - 1, i + context); x++) keep[x] = true
+  })
+  const hunks: UnifiedHunk[] = []
+  let hidden = 0
+  let current: UnifiedHunk | null = null
+  lines.forEach((l, i) => {
+    if (!keep[i]) {
+      hidden++
+      current = null
+      return
+    }
+    if (!current) {
+      current = { hiddenBefore: hidden, lines: [] }
+      hunks.push(current)
+      hidden = 0
+    }
+    current.lines.push(l)
+  })
+  return { hunks, hiddenAfter: hidden, added: lines.filter(l => l.type === 'added').length, removed: lines.filter(l => l.type === 'removed').length }
+}

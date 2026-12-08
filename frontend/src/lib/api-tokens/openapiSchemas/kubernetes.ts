@@ -216,6 +216,17 @@ export const K8S_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
       insecureSkipTlsVerify: { type: "boolean", default: false },
     },
   },
+  K8sManifestApplyRequest: {
+    type: "object",
+    required: ["yaml", "mode"],
+    properties: {
+      yaml: { type: "string", description: "One or several YAML documents (or a List)" },
+      mode: { type: "string", enum: ["edit", "import"] },
+      dryRun: { type: "boolean", default: true },
+      namespace: { type: "string", description: "import: namespace of namespaced objects that have none" },
+      expect: { type: "object", description: "edit: the object edited", properties: { kind: { type: "string" }, namespace: { type: "string" }, name: { type: "string" } } },
+    },
+  },
   K8sNamespaceSettingsRequest: {
     type: "object",
     properties: {
@@ -581,6 +592,24 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
         },
       },
       readAt: { type: "string", format: "date-time" },
+    },
+  },
+  K8sManifestApplyResponse: {
+    type: "object",
+    properties: {
+      results: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            apiVersion: { type: "string" }, kind: { type: "string" }, namespace: { type: "string" }, name: { type: "string" },
+            action: { type: "string", enum: ["create", "update", "unchanged", "failed"] },
+            before: { type: "string", description: "dry run: the object's YAML before" },
+            after: { type: "string", description: "dry run: the object's YAML after" },
+            error: { type: "string" }, message: { type: "string" },
+          },
+        },
+      },
     },
   },
   K8sCustomResourcesResponse: {

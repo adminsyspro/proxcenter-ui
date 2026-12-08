@@ -17796,7 +17796,8 @@
           "User": "用户",
           "Group": "组",
           "ServiceAccount": "服务账户"
-        }
+        },
+        "editYaml": "编辑 YAML"
       },
       "nav": {
         "collapse": "收起菜单",
@@ -17818,7 +17819,8 @@
         "storageRequests": "存储（请求）",
         "volumeClaims": "卷声明",
         "services": "Service"
-      }
+      },
+      "importYaml": "导入 YAML"
     },
     "topology": {
       "title": "拓扑",
@@ -19787,6 +19789,61 @@
       "showEmpty": "显示空类型（{count}）",
       "noMatch": "没有匹配的类型。",
       "allEmpty": "这里没有包含对象的类型：勾选“显示空类型”可列出全部。"
+    },
+    "yaml": {
+      "editTitle": "编辑 {name}",
+      "importTitle": "导入 YAML",
+      "namespace": "命名空间",
+      "namespaceHelp": "用于未指定命名空间的命名空间级对象",
+      "importPlaceholder": "粘贴一个或多个 YAML 文档，用 --- 分隔",
+      "secretShown": "此 Secret 的值以明文显示：看到此屏幕的人都能看到。读取操作会被审计。",
+      "review": "查看变更",
+      "apply": "应用",
+      "back": "返回 YAML",
+      "cancel": "取消",
+      "close": "关闭",
+      "reviewNothing": "不会有任何变化。",
+      "reviewFailed": "Kubernetes 拒绝了此 YAML 的部分内容：请先修正再应用。",
+      "applied": "已应用。",
+      "appliedPartly": "部分已应用：集群拒绝了部分对象。",
+      "conflict": "对象自打开后已被修改：请关闭后重新打开，以编辑其当前版本。",
+      "will": {
+        "create": "待创建",
+        "update": "待修改",
+        "unchanged": "不变",
+        "failed": "拒绝"
+      },
+      "done": {
+        "create": "已创建",
+        "update": "已修改",
+        "unchanged": "不变",
+        "failed": "已拒绝"
+      },
+      "error": {
+        "invalid_yaml": "无法读取 YAML：",
+        "too_large": "YAML 超过 1 MB。",
+        "too_many": "超过 50 个文档。",
+        "not_an_object": "每个文档都需要 apiVersion、kind 和 metadata.name。",
+        "not_one_object": "编辑仅针对一个对象。",
+        "other_object": "YAML 指向的对象不是正在编辑的对象。",
+        "forbidden": "集群凭据无权执行此操作。",
+        "not_found": "对象已不存在。",
+        "unreachable": "集群无响应。",
+        "invalid_request": "请求无效。",
+        "generic": "操作失败。"
+      },
+      "pendingNamespace": "将在此 YAML 创建的命名空间 {namespace} 存在后检查。",
+      "showChanges": "显示变更",
+      "column": {
+        "kind": "类型",
+        "name": "名称",
+        "namespace": "命名空间",
+        "changes": "变更",
+        "state": "状态"
+      }
+    },
+    "diff": {
+      "folded": "{count} 行未更改"
     }
   }
 }

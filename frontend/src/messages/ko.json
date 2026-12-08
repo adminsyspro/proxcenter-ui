@@ -17796,7 +17796,8 @@
           "User": "사용자",
           "Group": "그룹",
           "ServiceAccount": "서비스 계정"
-        }
+        },
+        "editYaml": "YAML 편집"
       },
       "nav": {
         "collapse": "메뉴 접기",
@@ -17818,7 +17819,8 @@
         "storageRequests": "스토리지(요청)",
         "volumeClaims": "볼륨 클레임",
         "services": "서비스"
-      }
+      },
+      "importYaml": "YAML 가져오기"
     },
     "topology": {
       "title": "토폴로지",
@@ -19787,6 +19789,61 @@
       "showEmpty": "빈 유형 표시 ({count})",
       "noMatch": "일치하는 유형이 없습니다.",
       "allEmpty": "여기에는 객체가 있는 유형이 없습니다. « 빈 유형 표시 »를 선택하면 모두 표시됩니다."
+    },
+    "yaml": {
+      "editTitle": "{name} 편집",
+      "importTitle": "YAML 가져오기",
+      "namespace": "네임스페이스",
+      "namespaceHelp": "네임스페이스를 지정하지 않은 네임스페이스 객체용",
+      "importPlaceholder": "YAML 문서를 하나 이상 붙여 넣으세요(--- 로 구분)",
+      "secretShown": "이 Secret의 값이 평문으로 표시됩니다. 이 화면을 보는 사람은 누구나 볼 수 있습니다. 읽기는 감사 기록됩니다.",
+      "review": "변경 사항 검토",
+      "apply": "적용",
+      "back": "YAML로 돌아가기",
+      "cancel": "취소",
+      "close": "닫기",
+      "reviewNothing": "바뀌는 것이 없습니다.",
+      "reviewFailed": "Kubernetes가 이 YAML의 일부를 거부합니다. 적용하기 전에 수정하세요.",
+      "applied": "적용되었습니다.",
+      "appliedPartly": "일부만 적용되었습니다. 클러스터가 일부 객체를 거부했습니다.",
+      "conflict": "객체가 연 이후 변경되었습니다. 닫았다가 다시 열어 현재 버전을 편집하세요.",
+      "will": {
+        "create": "생성 예정",
+        "update": "변경 예정",
+        "unchanged": "변경 없음",
+        "failed": "거부"
+      },
+      "done": {
+        "create": "생성됨",
+        "update": "변경됨",
+        "unchanged": "변경 없음",
+        "failed": "거부됨"
+      },
+      "error": {
+        "invalid_yaml": "YAML을 읽을 수 없습니다:",
+        "too_large": "YAML이 1MB를 넘습니다.",
+        "too_many": "문서가 50개를 넘습니다.",
+        "not_an_object": "각 문서에는 apiVersion, kind, metadata.name이 필요합니다.",
+        "not_one_object": "편집은 객체 하나만 대상으로 합니다.",
+        "other_object": "YAML이 편집 중인 객체가 아닌 다른 객체를 가리킵니다.",
+        "forbidden": "클러스터 자격 증명에 이 작업 권한이 없습니다.",
+        "not_found": "객체가 더 이상 없습니다.",
+        "unreachable": "클러스터가 응답하지 않습니다.",
+        "invalid_request": "요청이 올바르지 않습니다.",
+        "generic": "작업에 실패했습니다."
+      },
+      "pendingNamespace": "이 YAML이 만드는 네임스페이스 {namespace}가 생긴 뒤 확인됩니다.",
+      "showChanges": "변경 사항 보기",
+      "column": {
+        "kind": "종류",
+        "name": "이름",
+        "namespace": "네임스페이스",
+        "changes": "변경",
+        "state": "상태"
+      }
+    },
+    "diff": {
+      "folded": "변경되지 않은 줄 {count}개"
     }
   }
 }

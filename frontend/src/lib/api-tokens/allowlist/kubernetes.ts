@@ -189,6 +189,16 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     responseSchemaRef: "K8sCustomResourcesResponse",
   }),
   clusterEntry({
+    id: "k8s-cluster-manifest-apply",
+    method: "POST",
+    file: "[id]/manifest",
+    requiredScopes: ["k8s:write"],
+    summary: "Apply YAML to a cluster",
+    description: `\`mode\` "edit" replaces the one object \`expect\` names as written (its result is \`failed\` with \`conflict\` when the object changed since it was read); "import" applies each document server-side (field manager \`proxcenter\`, taking over the fields another writer set, like \`kubectl apply --server-side --force-conflicts\`), Namespaces and CRDs first, creating what does not exist, \`namespace\` given to namespaced objects that have none. \`dryRun\` (the default) checks everything and changes nothing, with each object's YAML before and after; with \`dryRun: false\` each object written is audited. 50 documents and 1 MB at most. ${CLUSTER_404}`,
+    requestSchemaRef: "K8sManifestApplyRequest",
+    responseSchemaRef: "K8sManifestApplyResponse",
+  }),
+  clusterEntry({
     id: "k8s-cluster-namespace-create",
     method: "POST",
     file: "[id]/namespaces",

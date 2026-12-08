@@ -28,8 +28,9 @@ export function WarningsList({ events, error, loading = false }: { events: Event
       {loading && <SkeletonRows />}
       {empty && <Typography variant="body2" color="text.secondary">{empty}</Typography>}
       <Box component="ul" aria-label={t('warningsTitle')} sx={{ listStyle: 'none', m: 0, p: 0 }}>
-        {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(e => (
-          <Box component="li" key={`${e.object}/${e.reason}/${e.lastSeen}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5, px: 0.75, minWidth: 0 }}>
+        {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((e, i) => (
+          // Two events can share object, reason and time (one per container, per volume): the position keeps the key unique.
+          <Box component="li" key={`${e.object}/${e.reason}/${e.lastSeen}/${(page - 1) * PAGE_SIZE + i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5, px: 0.75, minWidth: 0 }}>
             <Box component="i" className="ri-error-warning-fill" sx={{ color: 'warning.main', fontSize: 16, flexShrink: 0 }} />
             <Typography noWrap variant="body2" sx={{ fontWeight: 600, flexShrink: 0 }}>{e.reason}</Typography>
             <Typography noWrap variant="caption" color="text.secondary" sx={{ flexShrink: 0, maxWidth: '30%' }} title={e.object}>{e.object}</Typography>

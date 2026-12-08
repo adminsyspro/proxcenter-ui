@@ -120,3 +120,28 @@ describe('diffLines', () => {
     expect(cut.rows).toHaveLength(1 + MAX_DIFF_LINES)
   })
 })
+
+describe('unifiedHunks', () => {
+  it('lays a diff out as GitHub does: removed then added, both line numbers, 3 lines of context, the rest folded', async () => {
+    const { diffLines: diff, unifiedHunks: hunks } = await import('./yamlDiff')
+    const before = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].join('\n')
+    const after = ['a', 'b', 'c', 'd', 'e', 'F', 'g', 'h', 'i', 'j', 'k'].join('\n')
+    const u = hunks(diff(before, after).rows)
+    expect([u.added, u.removed]).toEqual([2, 1])
+    expect(u.hunks).toHaveLength(1)
+    expect(u.hunks[0].hiddenBefore).toBe(2)
+    expect(u.hunks[0].lines.map(l => `${l.type === 'added' ? '+' : l.type === 'removed' ? '-' : ' '}${l.text} ${l.oldNo ?? ''}/${l.newNo ?? ''}`)).toEqual([
+      ' c 3/3', ' d 4/4', ' e 5/5', '-f 6/', '+F /6', ' g 7/7', ' h 8/8', ' i 9/9', ' j 10/10', '+k /11',
+    ])
+    expect(u.hiddenAfter).toBe(0)
+  })
+
+  it('splits far apart changes into hunks and counts what is folded between them', async () => {
+    const { diffLines: diff, unifiedHunks: hunks } = await import('./yamlDiff')
+    const lines = Array.from({ length: 20 }, (_, i) => `l${i}`)
+    const changed = lines.map((l, i) => (i === 1 || i === 18 ? `${l}!` : l))
+    const u = hunks(diff(lines.join('\n'), changed.join('\n')).rows)
+    expect(u.hunks.map(h => h.hiddenBefore)).toEqual([0, 10])
+    expect(u.hiddenAfter).toBe(0)
+  })
+})

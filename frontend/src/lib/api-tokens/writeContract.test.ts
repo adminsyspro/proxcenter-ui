@@ -83,7 +83,7 @@ const EXPECTED_WRITE_IDS: Record<string, string[]> = {
   kubernetes: [
     'k8s-cluster-action', 'k8s-node-cordon', 'k8s-node-drain', 'k8s-cluster-delete',
     'k8s-cluster-workers', 'k8s-cluster-upgrade', 'k8s-provision-create', 'k8s-provision-register',
-    'k8s-cluster-namespace-create', 'k8s-cluster-namespace-update', 'k8s-cluster-namespace-delete',
+    'k8s-cluster-namespace-create', 'k8s-cluster-namespace-update', 'k8s-cluster-namespace-delete', 'k8s-cluster-manifest-apply',
     'k8s-cluster-pull-secret', 'k8s-cluster-pull-secret-delete', 'k8s-registry-create', 'k8s-registry-update', 'k8s-registry-delete', 'k8s-registry-check',
     'k8s-helm-rollback', 'k8s-helm-uninstall', 'k8s-helm-chart-inspect', 'k8s-helm-release-install', 'k8s-helm-release-upgrade', 'k8s-gitops-action', 'k8s-cost-rates-save', 'k8s-cost-rates-reset', 'k8s-traffic-policy-apply', 'k8s-traffic-policy-remove',
   ],
@@ -101,7 +101,10 @@ const HANDLER_PERIMETER_IDS = [
 ]
 
 /** GET handlers of a file opened in write that stay closed (spec: consoles only). */
-const CLOSED_GET_NEIGHBOUR_FILES: string[] = []
+const CLOSED_GET_NEIGHBOUR_FILES: string[] = [
+  // The YAML of a resource to edit it carries the true values (a Secret's): the UI's session only, never a token.
+  'src/app/api/v1/k8s/clusters/[id]/manifest/route.ts',
+]
 
 const FRONTEND_ROOT = path.resolve(__dirname, '..', '..', '..')
 const writeEntries = PUBLIC_API_ALLOWLIST.filter(isWriteEntry)

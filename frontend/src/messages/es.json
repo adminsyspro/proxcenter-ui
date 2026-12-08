@@ -17796,7 +17796,8 @@
           "User": "Usuario",
           "Group": "Grupo",
           "ServiceAccount": "Cuenta de servicio"
-        }
+        },
+        "editYaml": "Editar YAML"
       },
       "nav": {
         "collapse": "Contraer el menú",
@@ -17818,7 +17819,8 @@
         "storageRequests": "Almacenamiento (solicitudes)",
         "volumeClaims": "Solicitudes de volumen",
         "services": "Servicios"
-      }
+      },
+      "importYaml": "Importar YAML"
     },
     "topology": {
       "title": "Topología",
@@ -19787,6 +19789,61 @@
       "showEmpty": "Mostrar tipos vacíos ({count})",
       "noMatch": "Ningún tipo coincide.",
       "allEmpty": "Ningún tipo tiene objetos aquí: marque « Mostrar tipos vacíos » para listarlos todos."
+    },
+    "yaml": {
+      "editTitle": "Editar {name}",
+      "importTitle": "Importar YAML",
+      "namespace": "Namespace",
+      "namespaceHelp": "Para los objetos con namespace que no indican ninguno",
+      "importPlaceholder": "Pegue uno o varios documentos YAML, separados por ---",
+      "secretShown": "Los valores de este Secret se muestran en claro: quien vea esta pantalla los ve. La lectura queda auditada.",
+      "review": "Revisar cambios",
+      "apply": "Aplicar",
+      "back": "Volver al YAML",
+      "cancel": "Cancelar",
+      "close": "Cerrar",
+      "reviewNothing": "No cambiaría nada.",
+      "reviewFailed": "Kubernetes rechaza parte de este YAML: corríjalo antes de aplicar.",
+      "applied": "Aplicado.",
+      "appliedPartly": "Aplicado en parte: el clúster rechazó algunos objetos.",
+      "conflict": "El objeto cambió desde que se abrió: ciérrelo y ábralo de nuevo para editar su versión actual.",
+      "will": {
+        "create": "Por crear",
+        "update": "Por cambiar",
+        "unchanged": "Sin cambios",
+        "failed": "Rechazado"
+      },
+      "done": {
+        "create": "Creado",
+        "update": "Modificado",
+        "unchanged": "Sin cambios",
+        "failed": "Rechazado"
+      },
+      "error": {
+        "invalid_yaml": "El YAML no se puede leer:",
+        "too_large": "El YAML supera 1 MB.",
+        "too_many": "Más de 50 documentos.",
+        "not_an_object": "Cada documento necesita apiVersion, kind y metadata.name.",
+        "not_one_object": "La edición afecta a un solo objeto.",
+        "other_object": "El YAML designa otro objeto que el editado.",
+        "forbidden": "La credencial del clúster no tiene permiso para hacerlo.",
+        "not_found": "El objeto ya no existe.",
+        "unreachable": "El clúster no responde.",
+        "invalid_request": "La solicitud no es válida.",
+        "generic": "La operación ha fallado."
+      },
+      "pendingNamespace": "Se comprobará cuando exista el namespace {namespace} que crea este YAML.",
+      "showChanges": "Mostrar los cambios",
+      "column": {
+        "kind": "Tipo",
+        "name": "Nombre",
+        "namespace": "Namespace",
+        "changes": "Cambios",
+        "state": "Estado"
+      }
+    },
+    "diff": {
+      "folded": "{count, plural, one {# línea sin cambios} other {# líneas sin cambios}}"
     }
   }
 }

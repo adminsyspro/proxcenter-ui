@@ -217,7 +217,7 @@ export default function RegistryRepositories({ registry }: { registry: RegistryP
   })
 
   if (reposError) return <Alert severity='error'>{t(`errors.${reposError}`)}</Alert>
-  if (!repos) return <Box sx={{ py: 1 }}><K8sSpinner size={18} /></Box>
+  if (!repos) return <Box data-testid='registry-loading' sx={{ py: 1, display: 'flex', justifyContent: 'center' }}><K8sSpinner size={18} /></Box>
 
   return (
     <Stack spacing={1}>

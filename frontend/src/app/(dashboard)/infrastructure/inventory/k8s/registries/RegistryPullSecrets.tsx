@@ -84,6 +84,9 @@ export default function RegistryPullSecrets({ registry, canManage }: { registry:
   const partial = listing?.clusters.some(c => c.truncated) ?? false
   const writable = canWritePullSecret(registry)
 
+  // The repositories above already show the expanded registry loading: a second spinner, under a count of 0 not yet read, says nothing.
+  if (!listing && !failed) return null
+
   return (
     <Box data-testid='registry-pull-secrets' sx={{ mt: 2 }}>
       <Stack direction='row' alignItems='center' spacing={1} sx={{ mb: 0.5 }}>
@@ -91,7 +94,6 @@ export default function RegistryPullSecrets({ registry, canManage }: { registry:
         <Typography variant='subtitle2' component='h4' sx={{ fontWeight: 600 }}>
           {t('title', { count: listing?.items.length ?? 0 })}
         </Typography>
-        {!listing && !failed && <K8sSpinner size={14} />}
       </Stack>
       {failed && <Alert severity='warning'>{t('readError')}</Alert>}
       {listing && listing.items.length === 0 && (

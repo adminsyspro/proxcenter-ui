@@ -33,6 +33,15 @@ function stub(listings: unknown[], write: { status: number; body: unknown } = { 
 }
 
 describe('RegistryPullSecrets', () => {
+  it('shows nothing until the secrets are read: no second spinner, no count of 0', async () => {
+    let answer: (v: unknown) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(r => { answer = r })))
+    renderWithProviders(<RegistryPullSecrets registry={registry} canManage />)
+    expect(screen.queryByTestId('registry-pull-secrets')).toBeNull()
+    answer({ ok: true, status: 200, json: async () => ({ items: [], clusters: [] }) })
+    expect(await screen.findByText('Pull secrets (0)')).toBeTruthy()
+  })
+
   it('lists where the secrets are, who lists them, and an outdated one in orange; says which clusters were not read', async () => {
     stub([{ items: [row(), row({ clusterId: 'c2', clusterName: 'test-manu', namespace: 'apps', serviceAccounts: [], current: false })], clusters: [{ clusterId: 'c3', clusterName: 'lab-k3s', ok: false, truncated: false, error: 'unreachable' }] }])
     renderWithProviders(<RegistryPullSecrets registry={registry} canManage />)

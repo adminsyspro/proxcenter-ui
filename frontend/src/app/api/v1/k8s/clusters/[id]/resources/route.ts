@@ -2,11 +2,18 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { requireK8sViewCluster } from '@/lib/k8s/requireK8sViewCluster'
-import { listResources, getResource } from '@/lib/k8s/orchestrator'
+import { listResources, getResource, credToInput } from '@/lib/k8s/orchestrator'
+import { getCustomObject, listCustomObjects, parseCustomKind } from '@/lib/k8s/server/customResources'
 import { kindByApiKind } from '@/lib/k8s/resourceKinds'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
 type Ctx = { params: Promise<{ id: string }> }
+
+const failure = (code: string | undefined) => {
+  if (code === 'not_found') return NextResponse.json({ error: 'not found' }, { status: 404 })
+  if (code === 'forbidden') return NextResponse.json({ error: 'forbidden' }, { status: 403 })
+  return NextResponse.json({ error: 'cluster unreachable' }, { status: 502 })
+}
 
 async function handleGet(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
@@ -15,6 +22,18 @@ async function handleGet(req: Request, ctx: Ctx) {
 
   const sp = new URL(req.url).searchParams
   const kind = sp.get('kind') || ''
+  // A custom resource: "cr:<group>/<version>/<plural>", as the CRD list gives it.
+  if (parseCustomKind(kind)) {
+    const input = credToInput({ clusterId: id, credentialVersion: gate.cluster.credentialVersion, cred: gate.credential })
+    const ns = sp.get('namespace') || undefined
+    const objName = sp.get('name') || undefined
+    if (objName) {
+      const r = await getCustomObject(input, kind, ns, objName)
+      return r.ok ? NextResponse.json({ detail: r.value ?? null }) : failure(r.errorCode)
+    }
+    const r = await listCustomObjects(input, kind, ns)
+    return r.ok ? NextResponse.json(r.value) : failure(r.errorCode)
+  }
   const meta = kindByApiKind(kind)
   if (!meta) return NextResponse.json({ error: 'unknown or unsupported kind' }, { status: 400 })
 

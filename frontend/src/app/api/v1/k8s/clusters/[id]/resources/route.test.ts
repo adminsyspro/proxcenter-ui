@@ -27,7 +27,7 @@ describe('GET resources', () => {
   it('400 when kind missing or not allowlisted', async () => {
     const GET = (await import('./route')).GET
     expect((await callRoute(GET, { params: { id: 'c1' } })).status).toBe(400)
-    expect((await callRoute(GET, { params: { id: 'c1' }, searchParams: { kind: 'secret' } })).status).toBe(400)
+    expect((await callRoute(GET, { params: { id: 'c1' }, searchParams: { kind: 'nope' } })).status).toBe(400)
   })
   it('400 when namespaced kind detail lacks namespace', async () => {
     const GET = (await import('./route')).GET

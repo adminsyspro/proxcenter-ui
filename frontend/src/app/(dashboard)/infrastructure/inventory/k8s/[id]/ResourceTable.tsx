@@ -383,7 +383,7 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
                   direction={sortCol.key === col.key ? dir : 'asc'}
                   onClick={() => onSort(col)}
                 >
-                  {t(`col.${col.header}`)}
+                  {col.title ?? t(`col.${col.header}`)}
                 </TableSortLabel>
               </TableCell>
             ))}

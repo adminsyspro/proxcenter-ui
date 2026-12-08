@@ -17587,7 +17587,8 @@
         "config": "配置",
         "storage": "存储",
         "events": "事件",
-        "access": "访问"
+        "access": "访问",
+        "extensions": "扩展"
       },
       "kind": {
         "node": "节点",
@@ -17610,7 +17611,14 @@
         "rolebinding": "RoleBindings",
         "clusterrolebinding": "ClusterRoleBindings",
         "resourcequota": "ResourceQuotas",
-        "limitrange": "LimitRanges"
+        "limitrange": "LimitRanges",
+        "secret": "Secrets",
+        "hpa": "Autoscalers (HPA)",
+        "pdb": "PodDisruptionBudgets",
+        "networkpolicy": "NetworkPolicies",
+        "storageclass": "StorageClasses",
+        "replicaset": "ReplicaSets",
+        "custom": "自定义资源"
       },
       "col": {
         "name": "名称",
@@ -17662,7 +17670,27 @@
         "defaultMemory": "默认内存",
         "quotaCpu": "CPU 配额",
         "quotaMemory": "内存配额",
-        "quotaPods": "Pod 配额"
+        "quotaPods": "Pod 配额",
+        "owner": "所有者",
+        "images": "镜像",
+        "target": "目标",
+        "minReplicas": "最小",
+        "maxReplicas": "最大",
+        "replicas": "副本",
+        "metrics": "指标",
+        "minAvailable": "最少可用",
+        "maxUnavailable": "最多不可用",
+        "healthy": "健康",
+        "disruptionsAllowed": "允许的中断",
+        "podSelector": "Pod",
+        "policyTypes": "类型",
+        "ingressRules": "入站规则",
+        "egressRules": "出站规则",
+        "provisioner": "供应器",
+        "default": "默认",
+        "reclaimPolicy": "回收策略",
+        "volumeBindingMode": "绑定",
+        "allowVolumeExpansion": "扩容"
       },
       "tab": {
         "summary": "概要",
@@ -19749,6 +19777,16 @@
       },
       "readError": "无法读取命名空间。",
       "retry": "重试"
+    },
+    "customResources": {
+      "search": "搜索类型",
+      "count": "{count} 个定义",
+      "choose": "在左侧选择一个类型以列出其对象。",
+      "none": "此集群没有自定义资源定义。",
+      "readError": "无法读取自定义资源定义。",
+      "showEmpty": "显示空类型（{count}）",
+      "noMatch": "没有匹配的类型。",
+      "allEmpty": "这里没有包含对象的类型：勾选“显示空类型”可列出全部。"
     }
   }
 }

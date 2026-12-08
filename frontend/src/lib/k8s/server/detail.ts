@@ -16,6 +16,7 @@ import type {
 } from '../types'
 import { KIND_TABLE } from './resources'
 import { detailRole, detailServiceAccount, detailResourceQuota, detailLimitRange, accessLinks } from './accessDetail'
+import { MORE_KIND_SECTIONS } from './moreKindsDetail'
 
 // ── constants ──────────────────────────────────────────────────────────────
 
@@ -63,7 +64,7 @@ export function emptyIfNil(m: Record<string, string> | undefined | null): Record
 
 // ── low-level helpers ──────────────────────────────────────────────────────
 
-function row(label: string, value: string): DetailRow {
+export function row(label: string, value: string): DetailRow {
   return { label, value }
 }
 
@@ -488,6 +489,7 @@ export const KIND_SECTION_BUILDERS: Record<string, SectionBuilder> = {
   serviceaccount: detailServiceAccount,
   resourcequota: detailResourceQuota,
   limitrange:    detailLimitRange,
+  ...MORE_KIND_SECTIONS,
 }
 
 function detailSections(kind: string, obj: any): DetailSection[] | undefined {

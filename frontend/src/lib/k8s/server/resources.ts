@@ -11,6 +11,7 @@ import { buildKubeClient, type BuildKubeClientInput } from './client'
 import { parseCpuMillis, parseMemBytes } from './metrics'
 import { base, rfc3339 } from './listItemBase'
 import { ACCESS_KIND_TABLE } from './accessResources'
+import { MORE_KIND_TABLE } from './moreKinds'
 import { quotaRatio } from '../quantity'
 
 export { projectRole, projectBinding, projectServiceAccount, projectResourceQuota, projectLimitRange } from './accessResources'
@@ -414,6 +415,7 @@ export const KIND_TABLE: Partial<Record<K8sResourceKind, KindEntry>> = {
     project: projectPv,
   },
   ...ACCESS_KIND_TABLE,
+  ...MORE_KIND_TABLE,
 }
 
 // ── public API ─────────────────────────────────────────────────────────────

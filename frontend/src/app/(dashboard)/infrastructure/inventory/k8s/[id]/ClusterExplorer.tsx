@@ -48,8 +48,10 @@ import { pendingRows, type ExpectedNode } from '@/lib/k8s/pendingNodes'
 import { UpgradeDialog } from './UpgradeCluster'
 import { ExplorerNav } from './ExplorerNav'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import K8sLoading from '@/components/k8s/K8sLoading'
 import ClusterPullSecretButton from '../registries/ClusterPullSecretButton'
 import { NamespaceDialog } from './namespaces/NamespaceDialog'
+import { CUSTOM_ICON, CustomResourcesView } from './CustomResourcesView'
 
 /** How often the Nodes/Pods tables reload usage (metrics-server samples every 15-60 s). */
 const METRICS_POLL_MS = 30_000
@@ -513,7 +515,7 @@ export function ClusterExplorer({
         {/* Push namespace + refresh to the right */}
         <Box sx={{ flex: 1 }} />
 
-        {(kind?.scope === 'namespaced' || view === 'applications' || view === 'topology' || view === 'helm' || view === 'gitops' || view === 'vulnerabilities' || view === 'costs' || view === 'traffic') && (
+        {(kind?.scope === 'namespaced' || view === 'custom' || view === 'applications' || view === 'topology' || view === 'helm' || view === 'gitops' || view === 'vulnerabilities' || view === 'costs' || view === 'traffic') && (
           <Select
             size="small"
             value={namespace}
@@ -577,15 +579,18 @@ export function ClusterExplorer({
             ...(integrations.opencost ? [{ id: 'costs', label: tCosts('title'), icon: <i className={COSTS_ICON} style={{ fontSize: 17 }} /> }] : []),
             ...(canAudit ? [{ id: 'audit', label: tExplorerAudit('nav'), icon: <i className="ri-shield-check-line" style={{ fontSize: 17 }} />, href: `/security/compliance?cluster=${encodeURIComponent(clusterId)}` }] : []),
           ]}
-          groups={NAV_GROUPS.map(g => ({
-            id: g.group,
-            title: t(`group.${g.group}`),
-            entries: g.kinds.map(k => ({
-              id: k,
-              label: t(`kind.${k}`),
-              icon: <KindIcon icon={kindByApiKind(k)?.icon ?? 'ri-circle-line'} iconImg={kindByApiKind(k)?.iconImg} size={16} />,
+          groups={[
+            ...NAV_GROUPS.map(g => ({
+              id: g.group,
+              title: t(`group.${g.group}`),
+              entries: g.kinds.map(k => ({
+                id: k,
+                label: t(`kind.${k}`),
+                icon: <KindIcon icon={kindByApiKind(k)?.icon ?? 'ri-circle-line'} iconImg={kindByApiKind(k)?.iconImg} size={16} />,
+              })),
             })),
-          }))}
+            { id: 'extensions', title: t('group.extensions'), entries: [{ id: 'custom', label: t('kind.custom'), icon: <KindIcon icon={CUSTOM_ICON} size={16} /> }] },
+          ]}
         />
 
         {/* Main content */}
@@ -629,6 +634,8 @@ export function ClusterExplorer({
               onOpenInfra={() => { setView('overview'); setSelected(null) }}
             />
           )}
+
+          {view === 'custom' && <CustomResourcesView clusterId={clusterId} namespace={namespace} canManage={canManage} />}
 
           {view === 'gitops' && (
             <GitOpsView clusterId={clusterId} namespace={namespace} refreshTick={overviewTick} canManage={canManage} />
@@ -684,14 +691,7 @@ export function ClusterExplorer({
                 </Alert>
               )}
 
-              {status === 'loading' && (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <K8sSpinner size={18} />
-                  <Typography variant="body2" color="text.secondary">
-                    {t('loading')}
-                  </Typography>
-                </Box>
-              )}
+              {status === 'loading' && <K8sLoading label={t('loading')} />}
 
               {status === 'ok' && items.length === 0 && (
                 <Typography variant="body2" color="text.secondary">

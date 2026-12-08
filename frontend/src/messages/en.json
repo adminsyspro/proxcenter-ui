@@ -17600,7 +17600,8 @@
         "config": "Config",
         "storage": "Storage",
         "events": "Events",
-        "access": "Access"
+        "access": "Access",
+        "extensions": "Extensions"
       },
       "kind": {
         "node": "Nodes",
@@ -17623,7 +17624,14 @@
         "rolebinding": "RoleBindings",
         "clusterrolebinding": "ClusterRoleBindings",
         "resourcequota": "ResourceQuotas",
-        "limitrange": "LimitRanges"
+        "limitrange": "LimitRanges",
+        "secret": "Secrets",
+        "hpa": "Autoscalers (HPA)",
+        "pdb": "PodDisruptionBudgets",
+        "networkpolicy": "NetworkPolicies",
+        "storageclass": "StorageClasses",
+        "replicaset": "ReplicaSets",
+        "custom": "Custom resources"
       },
       "col": {
         "name": "Name",
@@ -17675,7 +17683,27 @@
         "defaultMemory": "Default memory",
         "quotaCpu": "CPU quota",
         "quotaMemory": "Memory quota",
-        "quotaPods": "Pods quota"
+        "quotaPods": "Pods quota",
+        "owner": "Owner",
+        "images": "Images",
+        "target": "Target",
+        "minReplicas": "Min",
+        "maxReplicas": "Max",
+        "replicas": "Replicas",
+        "metrics": "Metrics",
+        "minAvailable": "Min available",
+        "maxUnavailable": "Max unavailable",
+        "healthy": "Healthy",
+        "disruptionsAllowed": "Disruptions allowed",
+        "podSelector": "Pods",
+        "policyTypes": "Types",
+        "ingressRules": "Ingress rules",
+        "egressRules": "Egress rules",
+        "provisioner": "Provisioner",
+        "default": "Default",
+        "reclaimPolicy": "Reclaim policy",
+        "volumeBindingMode": "Binding",
+        "allowVolumeExpansion": "Expansion"
       },
       "tab": {
         "summary": "Summary",
@@ -19762,6 +19790,16 @@
       },
       "readError": "The namespace could not be read.",
       "retry": "Retry"
+    },
+    "customResources": {
+      "search": "Search a kind",
+      "count": "{count, plural, one {# definition} other {# definitions}}",
+      "choose": "Choose a kind on the left to list its objects.",
+      "none": "This cluster has no custom resource definition.",
+      "readError": "The custom resource definitions could not be read.",
+      "showEmpty": "Show empty kinds ({count})",
+      "noMatch": "No kind matches.",
+      "allEmpty": "No kind has objects here: tick « Show empty kinds » to list them all."
     }
   }
 }

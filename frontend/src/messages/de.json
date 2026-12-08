@@ -17171,7 +17171,8 @@
         "config": "Konfiguration",
         "storage": "Speicher",
         "events": "Ereignisse",
-        "access": "Zugriff"
+        "access": "Zugriff",
+        "extensions": "Erweiterungen"
       },
       "kind": {
         "node": "Knoten",
@@ -17194,7 +17195,14 @@
         "rolebinding": "RoleBindings",
         "clusterrolebinding": "ClusterRoleBindings",
         "resourcequota": "ResourceQuotas",
-        "limitrange": "LimitRanges"
+        "limitrange": "LimitRanges",
+        "secret": "Secrets",
+        "hpa": "Autoscalers (HPA)",
+        "pdb": "PodDisruptionBudgets",
+        "networkpolicy": "NetworkPolicies",
+        "storageclass": "StorageClasses",
+        "replicaset": "ReplicaSets",
+        "custom": "Benutzerdefinierte Ressourcen"
       },
       "col": {
         "name": "Name",
@@ -17246,7 +17254,27 @@
         "defaultMemory": "Standardspeicher",
         "quotaCpu": "CPU-Kontingent",
         "quotaMemory": "Speicher-Kontingent",
-        "quotaPods": "Pod-Kontingent"
+        "quotaPods": "Pod-Kontingent",
+        "owner": "Besitzer",
+        "images": "Images",
+        "target": "Ziel",
+        "minReplicas": "Min",
+        "maxReplicas": "Max",
+        "replicas": "Replikate",
+        "metrics": "Metriken",
+        "minAvailable": "Min. verfügbar",
+        "maxUnavailable": "Max. nicht verfügbar",
+        "healthy": "Gesund",
+        "disruptionsAllowed": "Erlaubte Unterbrechungen",
+        "podSelector": "Pods",
+        "policyTypes": "Typen",
+        "ingressRules": "Eingangsregeln",
+        "egressRules": "Ausgangsregeln",
+        "provisioner": "Provisioner",
+        "default": "Standard",
+        "reclaimPolicy": "Rückgewinnung",
+        "volumeBindingMode": "Bindung",
+        "allowVolumeExpansion": "Erweiterung"
       },
       "tab": {
         "summary": "Zusammenfassung",
@@ -19333,6 +19361,16 @@
       },
       "readError": "Der Namespace konnte nicht gelesen werden.",
       "retry": "Erneut versuchen"
+    },
+    "customResources": {
+      "search": "Typ suchen",
+      "count": "{count, plural, one {# Definition} other {# Definitionen}}",
+      "choose": "Links einen Typ wählen, um seine Objekte aufzulisten.",
+      "none": "Dieser Cluster hat keine Definition benutzerdefinierter Ressourcen.",
+      "readError": "Die Definitionen benutzerdefinierter Ressourcen konnten nicht gelesen werden.",
+      "showEmpty": "Leere Typen anzeigen ({count})",
+      "noMatch": "Kein Typ passt.",
+      "allEmpty": "Hier hat kein Typ Objekte: « Leere Typen anzeigen » ankreuzen, um alle aufzulisten."
     }
   }
 }

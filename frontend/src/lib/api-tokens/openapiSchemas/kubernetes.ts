@@ -583,6 +583,24 @@ export const K8S_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
       readAt: { type: "string", format: "date-time" },
     },
   },
+  K8sCustomResourcesResponse: {
+    type: "object",
+    properties: {
+      crds: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string" }, group: { type: "string" }, version: { type: "string" }, kind: { type: "string" }, plural: { type: "string" },
+            scope: { type: "string", enum: ["namespaced", "cluster"] },
+            columns: { type: "array", items: { type: "object", properties: { name: { type: "string" }, type: { type: "string" }, jsonPath: { type: "string" } } } },
+            count: { type: ["integer", "null"], description: "Objects of this kind; null when they cannot be read" },
+          },
+        },
+      },
+      truncated: { type: "boolean" },
+    },
+  },
   K8sNamespaceCreateResponse: {
     type: "object",
     properties: {

@@ -76,7 +76,7 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     file: "[id]/resources",
     requiredScopes: K8S_READ_SCOPES,
     summary: "Resources of a cluster",
-    description: `The resources of one kind (node, namespace, pod, deployment, statefulset, daemonset, job, cronjob, service, ingress, configmap, pvc, pv, event, serviceaccount, role, clusterrole, rolebinding, clusterrolebinding, resourcequota, limitrange), as summaries; with \`name\`, the one resource in full. Secrets are never served. ${CLUSTER_404}`,
+    description: `The resources of one kind (node, namespace, pod, deployment, statefulset, daemonset, replicaset, hpa, pdb, job, cronjob, service, ingress, networkpolicy, configmap, secret, pvc, pv, storageclass, event, serviceaccount, role, clusterrole, rolebinding, clusterrolebinding, resourcequota, limitrange, or a custom resource as \`cr:<group>/<version>/<plural>\` from the custom-resources route), as summaries; with \`name\`, the one resource in full. A Secret's values are never served: its type, key names and sizes only, every value masked in its YAML; Helm release secrets are left out of the list. ${CLUSTER_404}`,
     queryParams: [
       { name: "kind", description: "Kind of the resources", required: true },
       { name: "namespace", description: "Only this namespace (namespaced kinds)" },
@@ -177,6 +177,16 @@ export const K8S_ENTRIES: AllowlistEntry[] = [
     description: `Raises the cluster's Kubernetes version to \`version\`, one of the candidates of GET .../upgrade, in the background: the control plane first, then the workers, one node at a time. Follow it with GET .../workers (\`status\` scaling, phase upgrade). ${CLUSTER_404}`,
     requestSchemaRef: "K8sClusterUpgradeRequest",
     responseSchemaRef: "K8sAcceptedResponse",
+  }),
+  clusterEntry({
+    id: "k8s-cluster-custom-resources",
+    method: "GET",
+    file: "[id]/custom-resources",
+    requiredScopes: K8S_READ_SCOPES,
+    summary: "Custom resource definitions of a cluster",
+    description: `The CRDs of the cluster (500 at most), each with its group, the version read (the storage one), kind, plural, scope, up to 6 columns it declares (JSONPath) and its number of objects (with \`namespace\`, in that namespace for namespaced kinds; null when it cannot be read). Counts come from one list of one object per kind, cached a minute. Read their objects with the resources route and kind \`cr:<group>/<version>/<plural>\`. ${CLUSTER_404}`,
+    queryParams: [{ name: "namespace", description: "Count the objects of namespaced kinds in this namespace only" }],
+    responseSchemaRef: "K8sCustomResourcesResponse",
   }),
   clusterEntry({
     id: "k8s-cluster-namespace-create",

@@ -12509,6 +12509,68 @@
           }
         }
       },
+      "K8sCustomResourcesResponse": {
+        "type": "object",
+        "properties": {
+          "crds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "group": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "plural": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "namespaced",
+                    "cluster"
+                  ]
+                },
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "jsonPath": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Objects of this kind; null when they cannot be read"
+                }
+              }
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
       "K8sNamespaceCreateResponse": {
         "type": "object",
         "properties": {
@@ -55355,7 +55417,7 @@
       "get": {
         "operationId": "k8s-cluster-resources",
         "summary": "Resources of a cluster",
-        "description": "The resources of one kind (node, namespace, pod, deployment, statefulset, daemonset, job, cronjob, service, ingress, configmap, pvc, pv, event, serviceaccount, role, clusterrole, rolebinding, clusterrolebinding, resourcequota, limitrange), as summaries; with `name`, the one resource in full. Secrets are never served. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "description": "The resources of one kind (node, namespace, pod, deployment, statefulset, daemonset, replicaset, hpa, pdb, job, cronjob, service, ingress, networkpolicy, configmap, secret, pvc, pv, storageclass, event, serviceaccount, role, clusterrole, rolebinding, clusterrolebinding, resourcequota, limitrange, or a custom resource as `cr:<group>/<version>/<plural>` from the custom-resources route), as summaries; with `name`, the one resource in full. A Secret's values are never served: its type, key names and sizes only, every value masked in its YAML; Helm release secrets are left out of the list. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
         "tags": [
           "Kubernetes"
         ],
@@ -56988,6 +57050,190 @@
                 "example": {
                   "error": "Method not allowed for this API token route",
                   "method": "DELETE"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token quota exhausted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "retryAfter": 42
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/k8s/clusters/{id}/custom-resources": {
+      "get": {
+        "operationId": "k8s-cluster-custom-resources",
+        "summary": "Custom resource definitions of a cluster",
+        "description": "The CRDs of the cluster (500 at most), each with its group, the version read (the storage one), kind, plural, scope, up to 6 columns it declares (JSONPath) and its number of objects (with `namespace`, in that namespace for namespaced kinds; null when it cannot be read). Counts come from one list of one object per kind, cached a minute. Read their objects with the resources route and kind `cr:<group>/<version>/<plural>`. A cluster of another tenant is 404.\n\nRequired scope: `k8s:read` or `k8s:write` or `k8s:provision`",
+        "tags": [
+          "Kubernetes"
+        ],
+        "x-required-scopes": [
+          "k8s:read",
+          "k8s:write",
+          "k8s:provision"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Path parameter, sent unencoded: a percent-encoded character in it is refused (401)."
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Count the objects of namespaced kinds in this namespace only"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed per minute",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "ProxCenter-Version": {
+                "description": "ProxCenter version that served the request",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "crds": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "plural": {
+                            "type": "string"
+                          },
+                          "scope": {
+                            "type": "string",
+                            "enum": [
+                              "namespaced",
+                              "cluster"
+                            ]
+                          },
+                          "columns": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                },
+                                "jsonPath": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "count": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "description": "Objects of this kind; null when they cannot be read"
+                          }
+                        }
+                      }
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown, invalid, revoked or expired token",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Invalid or expired API token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token holds none of the required scopes, or the target is outside the token perimeter",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope": {
+                    "value": {
+                      "error": "Route not available to API tokens",
+                      "route": "/api/v1/k8s/clusters/{id}/custom-resources"
+                    }
+                  },
+                  "fleet": {
+                    "value": {
+                      "error": "This operation reaches every connection: it needs a token not restricted to connections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed for this API token route",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": "Method not allowed for this API token route",
+                  "method": "POST"
                 }
               }
             }

@@ -539,7 +539,7 @@ describe('access and policy kinds', () => {
     const groups = NAV_GROUPS.map(g => g.group)
     expect(groups.indexOf('access')).toBe(groups.indexOf('config') + 1)
     expect(NAV_GROUPS.find(g => g.group === 'access')?.kinds).toEqual(['serviceaccount', 'role', 'clusterrole', 'rolebinding', 'clusterrolebinding'])
-    expect(NAV_GROUPS.find(g => g.group === 'config')?.kinds).toEqual(['configmap', 'resourcequota', 'limitrange'])
+    expect(NAV_GROUPS.find(g => g.group === 'config')?.kinds).toEqual(['configmap', 'secret', 'resourcequota', 'limitrange'])
     for (const k of ['serviceaccount', 'role', 'clusterrole', 'rolebinding', 'clusterrolebinding', 'resourcequota', 'limitrange']) {
       expect(kindByApiKind(k), k).toBeDefined()
       expect(KIND_TABLE[k as keyof typeof KIND_TABLE], k).toBeDefined()

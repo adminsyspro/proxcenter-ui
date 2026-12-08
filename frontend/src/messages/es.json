@@ -17587,7 +17587,8 @@
         "config": "Configuración",
         "storage": "Almacenamiento",
         "events": "Eventos",
-        "access": "Acceso"
+        "access": "Acceso",
+        "extensions": "Extensiones"
       },
       "kind": {
         "node": "Nodos",
@@ -17610,7 +17611,14 @@
         "rolebinding": "RoleBindings",
         "clusterrolebinding": "ClusterRoleBindings",
         "resourcequota": "ResourceQuotas",
-        "limitrange": "LimitRanges"
+        "limitrange": "LimitRanges",
+        "secret": "Secrets",
+        "hpa": "Autoscalers (HPA)",
+        "pdb": "PodDisruptionBudgets",
+        "networkpolicy": "NetworkPolicies",
+        "storageclass": "StorageClasses",
+        "replicaset": "ReplicaSets",
+        "custom": "Recursos personalizados"
       },
       "col": {
         "name": "Nombre",
@@ -17662,7 +17670,27 @@
         "defaultMemory": "Memoria por defecto",
         "quotaCpu": "Cuota de CPU",
         "quotaMemory": "Cuota de memoria",
-        "quotaPods": "Cuota de pods"
+        "quotaPods": "Cuota de pods",
+        "owner": "Propietario",
+        "images": "Imágenes",
+        "target": "Destino",
+        "minReplicas": "Mín",
+        "maxReplicas": "Máx",
+        "replicas": "Réplicas",
+        "metrics": "Métricas",
+        "minAvailable": "Mín. disponibles",
+        "maxUnavailable": "Máx. no disponibles",
+        "healthy": "Sanos",
+        "disruptionsAllowed": "Interrupciones permitidas",
+        "podSelector": "Pods",
+        "policyTypes": "Tipos",
+        "ingressRules": "Reglas de entrada",
+        "egressRules": "Reglas de salida",
+        "provisioner": "Aprovisionador",
+        "default": "Por defecto",
+        "reclaimPolicy": "Recuperación",
+        "volumeBindingMode": "Enlace",
+        "allowVolumeExpansion": "Ampliación"
       },
       "tab": {
         "summary": "Resumen",
@@ -19749,6 +19777,16 @@
       },
       "readError": "No se pudo leer el namespace.",
       "retry": "Reintentar"
+    },
+    "customResources": {
+      "search": "Buscar un tipo",
+      "count": "{count, plural, one {# definición} other {# definiciones}}",
+      "choose": "Elija un tipo a la izquierda para listar sus objetos.",
+      "none": "Este clúster no tiene definiciones de recursos personalizados.",
+      "readError": "No se pudieron leer las definiciones de recursos personalizados.",
+      "showEmpty": "Mostrar tipos vacíos ({count})",
+      "noMatch": "Ningún tipo coincide.",
+      "allEmpty": "Ningún tipo tiene objetos aquí: marque « Mostrar tipos vacíos » para listarlos todos."
     }
   }
 }

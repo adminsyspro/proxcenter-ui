@@ -12,6 +12,8 @@ export interface ColumnDef {
   sortKey?: string
   /** For a progress column: the percents where the bar turns amber and red (utilization thresholds otherwise). */
   thresholds?: { warn: number; crit: number }
+  /** A header shown as it is (a custom resource's own column), instead of the translated `header`. */
+  title?: string
 }
 
 /** A quota's gauge: amber from 80 %, red when used up, like the quota bars of the drawer. */
@@ -216,6 +218,84 @@ export const RESOURCE_KINDS: KindDef[] = [
     ],
   },
   {
+    apiKind: 'replicaset',
+    label: 'ReplicaSets',
+    scope: 'namespaced',
+    navGroup: 'workloads',
+    icon: 'ri-file-copy-2-line',
+    columns: [NAME, NS, { key: 'ready', header: 'ready', type: 'ratio' }, { key: 'owner', header: 'owner', type: 'text' }, { key: 'images', header: 'images', type: 'text' }, AGE],
+  },
+  {
+    apiKind: 'hpa',
+    label: 'HorizontalPodAutoscalers',
+    scope: 'namespaced',
+    navGroup: 'workloads',
+    icon: 'ri-expand-up-down-line',
+    columns: [
+      NAME, NS,
+      { key: 'target', header: 'target', type: 'text' },
+      { key: 'minReplicas', header: 'minReplicas', type: 'number' },
+      { key: 'maxReplicas', header: 'maxReplicas', type: 'number' },
+      { key: 'replicas', header: 'replicas', type: 'number' },
+      { key: 'metrics', header: 'metrics', type: 'text' },
+      AGE,
+    ],
+  },
+  {
+    apiKind: 'pdb',
+    label: 'PodDisruptionBudgets',
+    scope: 'namespaced',
+    navGroup: 'workloads',
+    icon: 'ri-shield-flash-line',
+    columns: [
+      NAME, NS,
+      { key: 'minAvailable', header: 'minAvailable', type: 'text' },
+      { key: 'maxUnavailable', header: 'maxUnavailable', type: 'text' },
+      { key: 'healthy', header: 'healthy', type: 'ratio' },
+      { key: 'disruptionsAllowed', header: 'disruptionsAllowed', type: 'number' },
+      AGE,
+    ],
+  },
+  {
+    apiKind: 'networkpolicy',
+    label: 'NetworkPolicies',
+    scope: 'namespaced',
+    navGroup: 'network',
+    icon: 'ri-shield-keyhole-line',
+    columns: [
+      NAME, NS,
+      { key: 'podSelector', header: 'podSelector', type: 'text' },
+      { key: 'policyTypes', header: 'policyTypes', type: 'text' },
+      { key: 'ingressRules', header: 'ingressRules', type: 'number' },
+      { key: 'egressRules', header: 'egressRules', type: 'number' },
+      AGE,
+    ],
+  },
+  {
+    apiKind: 'secret',
+    label: 'Secrets',
+    scope: 'namespaced',
+    navGroup: 'config',
+    icon: 'ri-lock-password-line',
+    columns: [NAME, NS, { key: 'type', header: 'type', type: 'text' }, { key: 'keys', header: 'keys', type: 'number' }, AGE],
+  },
+  {
+    apiKind: 'storageclass',
+    label: 'StorageClasses',
+    scope: 'cluster',
+    navGroup: 'storage',
+    icon: 'ri-stack-line',
+    columns: [
+      NAME,
+      { key: 'provisioner', header: 'provisioner', type: 'text' },
+      { key: 'default', header: 'default', type: 'badge' },
+      { key: 'reclaimPolicy', header: 'reclaimPolicy', type: 'text' },
+      { key: 'volumeBindingMode', header: 'volumeBindingMode', type: 'text' },
+      { key: 'allowVolumeExpansion', header: 'allowVolumeExpansion', type: 'badge' },
+      AGE,
+    ],
+  },
+  {
     apiKind: 'pvc',
     label: 'PersistentVolumeClaims',
     scope: 'namespaced',
@@ -343,10 +423,10 @@ export function kindByApiKind(apiKind: string): KindDef | undefined {
 
 export const NAV_GROUPS: { group: string; kinds: K8sResourceKind[] }[] = [
   { group: 'cluster',   kinds: ['node', 'namespace'] },
-  { group: 'workloads', kinds: ['deployment', 'statefulset', 'daemonset', 'job', 'cronjob', 'pod'] },
-  { group: 'network',   kinds: ['service', 'ingress'] },
-  { group: 'config',    kinds: ['configmap', 'resourcequota', 'limitrange'] },
+  { group: 'workloads', kinds: ['deployment', 'statefulset', 'daemonset', 'job', 'cronjob', 'pod', 'replicaset', 'hpa', 'pdb'] },
+  { group: 'network',   kinds: ['service', 'ingress', 'networkpolicy'] },
+  { group: 'config',    kinds: ['configmap', 'secret', 'resourcequota', 'limitrange'] },
   { group: 'access',    kinds: ['serviceaccount', 'role', 'clusterrole', 'rolebinding', 'clusterrolebinding'] },
-  { group: 'storage',   kinds: ['pvc', 'pv'] },
+  { group: 'storage',   kinds: ['pvc', 'pv', 'storageclass'] },
   { group: 'events',    kinds: ['event'] },
 ]

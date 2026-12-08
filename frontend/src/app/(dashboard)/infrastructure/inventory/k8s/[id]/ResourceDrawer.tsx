@@ -460,7 +460,7 @@ export function ResourceDrawer({
             <Chip
               size="small"
               icon={<KindIcon icon={kind.icon} iconImg={kind.iconImg} size={13} sx={{ color: accent }} />}
-              label={kind.apiKind}
+              label={kind.apiKind.startsWith('cr:') ? kind.label : kind.apiKind}
               sx={{
                 bgcolor: `${accent}22`, color: accent, fontWeight: 700, fontSize: '0.65rem',
                 height: 22, textTransform: 'uppercase', letterSpacing: 0.3,

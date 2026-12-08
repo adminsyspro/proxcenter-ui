@@ -9,6 +9,7 @@ export type K8sResourceKind =
   | 'job' | 'cronjob' | 'service' | 'ingress' | 'configmap' | 'pvc' | 'pv' | 'event'
   | 'serviceaccount' | 'role' | 'clusterrole' | 'rolebinding' | 'clusterrolebinding'
   | 'resourcequota' | 'limitrange'
+  | 'secret' | 'hpa' | 'pdb' | 'networkpolicy' | 'storageclass' | 'replicaset'
 
 export interface ResourceRef { kind: string; namespace?: string; name: string; uid: string }
 

@@ -218,6 +218,15 @@ export function sanitizeToYaml(obj: any): string {
     }
   }
 
+  // A Secret's values never reach the YAML view: its keys stay, each value is masked.
+  if (kind === 'secret') {
+    for (const field of ['data', 'stringData'] as const) {
+      if (cp[field] && typeof cp[field] === 'object') {
+        cp[field] = Object.fromEntries(Object.keys(cp[field]).map(k => [k, '[redacted]']))
+      }
+    }
+  }
+
   if (kind === 'pod') {
     const spec = cp.spec ?? {}
     redactContainerEnvs(spec.containers)

@@ -15,6 +15,7 @@ import type { K8sErrorCode } from './errors'
 import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
 import { buildDetailBase, tableSection } from './detail'
+import { MORE_KIND_FETCH } from './moreKinds'
 import { relatedPods } from './relatedPods'
 import { sanitizeToYaml } from './sanitize'
 import { quotaBars, limitRows, LIMIT_COLUMNS } from './accessDetail'
@@ -106,6 +107,8 @@ const KIND_FETCH: Partial<Record<K8sResourceKind, FetchFn>> = {
 
   limitrange: (make, ns, name) =>
     make(CoreV1Api).readNamespacedLimitRange({ name, namespace: ns! }),
+
+  ...MORE_KIND_FETCH,
 }
 
 /**
@@ -150,6 +153,8 @@ export async function getResourceDetail(
   }
 
   const detail = buildDetailBase(kind, obj)
+  // The YAML sanitizer goes by the object's kind: a Secret read without one is still masked.
+  if (kind === 'secret' && obj && !obj.kind) obj.kind = 'Secret'
   detail.yaml = sanitizeToYaml(obj)
   if (kind === 'namespace') await addNamespacePolicies(built.makeApiClient(CoreV1Api), name, detail)
   if (WITH_PODS.has(kind) && namespace) {

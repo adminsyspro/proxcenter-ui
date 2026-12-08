@@ -134,6 +134,7 @@ describe('shared canonical matcher', () => {
       'k8s-provision-get': '/api/v1/k8s/clusters/provision/r1',
       'k8s-provision-logs': '/api/v1/k8s/clusters/provision/r1/logs',
       'k8s-provision-register': '/api/v1/k8s/clusters/provision/r1/register',
+      'k8s-cluster-custom-resources': '/api/v1/k8s/clusters/c1/custom-resources',
       'k8s-cluster-namespace-create': '/api/v1/k8s/clusters/c1/namespaces',
       'k8s-cluster-namespace-get': '/api/v1/k8s/clusters/c1/namespaces/shop',
       'k8s-cluster-namespace-update': '/api/v1/k8s/clusters/c1/namespaces/shop',

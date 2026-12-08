@@ -17587,7 +17587,8 @@
         "config": "구성",
         "storage": "스토리지",
         "events": "이벤트",
-        "access": "접근"
+        "access": "접근",
+        "extensions": "확장"
       },
       "kind": {
         "node": "노드",
@@ -17610,7 +17611,14 @@
         "rolebinding": "RoleBindings",
         "clusterrolebinding": "ClusterRoleBindings",
         "resourcequota": "ResourceQuotas",
-        "limitrange": "LimitRanges"
+        "limitrange": "LimitRanges",
+        "secret": "Secrets",
+        "hpa": "Autoscalers (HPA)",
+        "pdb": "PodDisruptionBudgets",
+        "networkpolicy": "NetworkPolicies",
+        "storageclass": "StorageClasses",
+        "replicaset": "ReplicaSets",
+        "custom": "사용자 정의 리소스"
       },
       "col": {
         "name": "이름",
@@ -17662,7 +17670,27 @@
         "defaultMemory": "기본 메모리",
         "quotaCpu": "CPU 쿼터",
         "quotaMemory": "메모리 쿼터",
-        "quotaPods": "파드 쿼터"
+        "quotaPods": "파드 쿼터",
+        "owner": "소유자",
+        "images": "이미지",
+        "target": "대상",
+        "minReplicas": "최소",
+        "maxReplicas": "최대",
+        "replicas": "레플리카",
+        "metrics": "메트릭",
+        "minAvailable": "최소 가용",
+        "maxUnavailable": "최대 비가용",
+        "healthy": "정상",
+        "disruptionsAllowed": "허용된 중단",
+        "podSelector": "파드",
+        "policyTypes": "유형",
+        "ingressRules": "인그레스 규칙",
+        "egressRules": "이그레스 규칙",
+        "provisioner": "프로비저너",
+        "default": "기본값",
+        "reclaimPolicy": "회수 정책",
+        "volumeBindingMode": "바인딩",
+        "allowVolumeExpansion": "확장"
       },
       "tab": {
         "summary": "요약",
@@ -19749,6 +19777,16 @@
       },
       "readError": "네임스페이스를 읽을 수 없습니다.",
       "retry": "다시 시도"
+    },
+    "customResources": {
+      "search": "유형 검색",
+      "count": "정의 {count}개",
+      "choose": "왼쪽에서 유형을 선택하면 객체 목록이 표시됩니다.",
+      "none": "이 클러스터에는 사용자 정의 리소스 정의가 없습니다.",
+      "readError": "사용자 정의 리소스 정의를 읽을 수 없습니다.",
+      "showEmpty": "빈 유형 표시 ({count})",
+      "noMatch": "일치하는 유형이 없습니다.",
+      "allEmpty": "여기에는 객체가 있는 유형이 없습니다. « 빈 유형 표시 »를 선택하면 모두 표시됩니다."
     }
   }
 }

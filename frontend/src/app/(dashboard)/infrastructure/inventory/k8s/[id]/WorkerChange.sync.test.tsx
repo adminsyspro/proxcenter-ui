@@ -134,5 +134,13 @@ describe('useWorkerChange and the CSI driver', () => {
     await waitFor(() => expect(result.current.pending).toEqual([]))
     expect(sessionStorage.getItem('pxc-k8s-pending-workers:c1')).toBeNull()
   })
-})
 
+  it('reads nothing for a caller without a right on the whole cluster', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ status: 'scaling' }) }))
+    vi.stubGlobal('fetch', f)
+    const { result } = renderHook(() => useWorkerChange('c1', undefined, false))
+    await new Promise(r => setTimeout(r, 20))
+    expect(f).not.toHaveBeenCalled()
+    expect(result.current.state).toBeNull()
+  })
+})

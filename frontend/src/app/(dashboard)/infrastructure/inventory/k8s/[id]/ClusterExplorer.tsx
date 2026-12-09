@@ -183,7 +183,8 @@ export function ClusterExplorer({
   const [docHidden, setDocHidden] = useState(false)
   const [overviewTick, setOverviewTick] = useState(0)
   // Optional components (Trivy Operator, OpenCost): their views appear only when installed.
-  const integrations = useIntegrations(clusterId, overviewTick)
+  // Both read the whole cluster: never called for a project member, nor before the rights are known.
+  const integrations = useIntegrations(clusterId, overviewTick, clusterWide)
   // Bumped to reload the usage and pod counts of the Nodes/Pods tables: on a
   // timer, and when a node joins or leaves (its first sample comes later).
   const [metricsTick, setMetricsTick] = useState(0)
@@ -386,7 +387,7 @@ export function ClusterExplorer({
   const displayName = cluster?.name ?? clusterName
 
   // A cluster ProxCenter deployed: its workers can be added and removed.
-  const workerChange = useWorkerChange(clusterId, () => { void loadMeta(true); refreshRef.current(); setOverviewTick(n => n + 1) })
+  const workerChange = useWorkerChange(clusterId, () => { void loadMeta(true); refreshRef.current(); setOverviewTick(n => n + 1) }, clusterWide)
   const layout = workerChange.state?.layout ?? null
   const canChangeWorkers = canProvision && !!layout?.changeable && workerChange.state?.status === 'completed'
   const workerNames = new Set((layout?.workers ?? []).map(w => w.name))
@@ -719,6 +720,7 @@ export function ClusterExplorer({
               namespace={namespace}
               refreshTick={overviewTick}
               canManage={canManage}
+              canBrowseCatalog={clusterWide}
               onOpenInfra={() => { setView('overview'); setSelected(null) }}
             />
           )}

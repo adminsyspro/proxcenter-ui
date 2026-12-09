@@ -16,12 +16,17 @@ import K8sLoading from '@/components/k8s/K8sLoading'
 
 /** The cluster's Helm releases, read from their release secrets. */
 export function HelmView({
-  clusterId, namespace, refreshTick = 0, canManage, onOpenInfra,
+  clusterId, namespace, refreshTick = 0, canManage, canBrowseCatalog = true, onOpenInfra,
 }: {
   clusterId: string
   namespace: string
   refreshTick?: number
   canManage: boolean
+  /**
+   * The catalog's routes need a right on the whole cluster: a project member,
+   * who installs nothing either, is not offered it.
+   */
+  canBrowseCatalog?: boolean
   /** Shows the infrastructure bricks card (Proxmox CSI, MetalLB). */
   onOpenInfra?: () => void
 }) {
@@ -81,7 +86,7 @@ export function HelmView({
           <Button size="small" variant="contained" startIcon={<i className="ri-add-line" />} onClick={() => setCatalogOpen(true)} sx={{ alignSelf: 'stretch' }}>
             {t('catalog.open')}
           </Button>
-        ) : (
+        ) : canBrowseCatalog && (
           <Button size="small" variant="text" onClick={() => setCatalogOpen(true)} sx={{ alignSelf: 'stretch' }}>{t('catalog.browse')}</Button>
         )}
       </Box>

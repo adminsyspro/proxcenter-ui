@@ -40,7 +40,9 @@ const LABEL_WIDTH = 160
  * worker change stands. null for an imported cluster. Polls while a change
  * runs, and calls onSettled once it ends.
  */
-export function useWorkerChange(clusterId: string, onSettled?: () => void) {
+// `enabled` false: the caller holds no right on the whole cluster (a project
+// member), and the workers route is not read at all.
+export function useWorkerChange(clusterId: string, onSettled?: () => void, enabled = true) {
   const [state, setState] = useState<WorkerChangeState | null>(null)
   const settledRef = useRef(onSettled)
   settledRef.current = onSettled
@@ -116,12 +118,12 @@ export function useWorkerChange(clusterId: string, onSettled?: () => void) {
     return body
   }, [clusterId, syncCsi, afterJoin, setPending])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { if (enabled) void load() }, [load, enabled])
   useEffect(() => {
-    if (state?.status !== 'scaling') return
+    if (!enabled || state?.status !== 'scaling') return
     const timer = setInterval(() => { void load() }, POLL_MS)
     return () => clearInterval(timer)
-  }, [state?.status, load])
+  }, [state?.status, load, enabled])
 
   return {
     state, reload: load, csiCommands, dismissCsiCommands: () => setCsiCommands(null),

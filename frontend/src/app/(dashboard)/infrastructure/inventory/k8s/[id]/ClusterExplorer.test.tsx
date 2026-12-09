@@ -12,11 +12,15 @@ const mocked = vi.hoisted(() => ({
   resource: { items: [] as unknown[], status: 'ok', errorMessage: undefined as string | undefined },
   worker: null as unknown,
   refresh: () => {},
+  // The last `enabled` each whole-cluster hook got.
+  enabled: { integrations: undefined as boolean | undefined, workers: undefined as boolean | undefined },
 }))
 vi.mock('@/lib/k8s/useK8sResource', () => ({
   useK8sResource: () => ({ ...mocked.resource, truncated: false, refresh: mocked.refresh }),
 }))
-vi.mock('./useIntegrations', () => ({ useIntegrations: () => ({}) }))
+vi.mock('./useIntegrations', () => ({
+  useIntegrations: (_id: string, _tick?: number, enabled?: boolean) => { mocked.enabled.integrations = enabled; return {} },
+}))
 vi.mock('./ClusterOverview', () => ({ ClusterOverview: () => <div>overview</div> }))
 vi.mock('./K8sTopologyView', () => ({ K8sTopologyView: () => null }))
 vi.mock('./traffic/TrafficView', () => ({ TrafficView: () => null }))
@@ -25,7 +29,10 @@ vi.mock('./podAccess/PodFilesDialog', () => ({ PodFilesDialog: () => null }))
 vi.mock('./applications/ApplicationsView', () => ({ ApplicationsView: () => null }))
 vi.mock('./WorkerChange', () => ({
   AddWorkersDialog: () => null, RemoveWorkerDialog: () => null, WorkerChangeBanner: () => null,
-  useWorkerChange: () => ({ state: mocked.worker, start: () => {}, pending: [], csiCommands: null, dismissCsiCommands: () => {} }),
+  useWorkerChange: (_id: string, _settled?: () => void, enabled?: boolean) => {
+    mocked.enabled.workers = enabled
+    return { state: mocked.worker, start: () => {}, pending: [], csiCommands: null, dismissCsiCommands: () => {} }
+  },
 }))
 vi.mock('./ResourceDrawer', () => ({
   ResourceDrawer: ({ item, kind, onOpenAccess }: { item: ResourceListItem | null; kind: { apiKind: string } | null; onOpenAccess?: (key: string) => void }) =>
@@ -144,5 +151,14 @@ describe('ClusterExplorer for a project member', () => {
     // No kubectl console until ProxCenter relays it with the member's own rights.
     expect(screen.queryByRole('button', { name: 'kubectl console' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Import YAML' })).toBeTruthy()
+    // Nor the routes of the whole cluster: its workers and integrations are not read.
+    expect(mocked.enabled).toEqual({ integrations: false, workers: false })
+  })
+
+  it('reads the workers and integrations with a right on the whole cluster', () => {
+    rbac.clusterWide = true
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })))
+    renderWithProviders(<ClusterExplorer clusterId="c1" initialView="node" />)
+    expect(mocked.enabled).toEqual({ integrations: true, workers: true })
   })
 })

@@ -70,4 +70,12 @@ describe('HelmView catalog wiring', () => {
     fireEvent.click(screen.getByRole('button', { name: 'close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
+
+  it('offers no catalog to a project member: its search reads with a right on the whole cluster', async () => {
+    stubReleases()
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage={false} canBrowseCatalog={false} />)
+    expect(await screen.findByText('No Helm release in this cluster.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Browse the catalog' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Install a chart' })).toBeNull()
+  })
 })

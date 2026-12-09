@@ -72,6 +72,7 @@ import { healthDotColor, type K8sClusterRow } from './k8s/ClusterCard'
 import { podPhaseColor } from '@/lib/k8s/overviewCharts'
 import { distroLogo } from '@/lib/k8s/distros'
 import type { ListResourcesResult, ResourceListItem } from '@/lib/k8s/types'
+import { bucketK8sPods } from './k8sTreePods'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 import { K8sSectionCounts } from './k8s/K8sSectionCounts'
 import type { ClusterCounts } from '@/lib/k8s/server/counts'
@@ -120,6 +121,9 @@ export type InventorySelection =
   | { type: 'kubernetes-cluster'; id: string; view?: string; item?: ResourceListItem }
 
 export type ViewMode = 'tree' | 'vms' | 'hosts' | 'pools' | 'tags' | 'templates' | 'favorites'
+
+// What a Kubernetes cluster row expands to: its nodes, or its namespaces for a project member.
+type K8sTreeGroup = 'node' | 'namespace'
 
 export type AllVmItem = {
   connId: string
@@ -489,7 +493,7 @@ export default function InventoryTree({ selected, onSelect, onRefreshRef, onPool
   const t = useTranslations()
   const openConsole = useOpenConsole()
   const theme = useTheme()
-  const { isAdmin, scopeTypes, hasPermission, loading: rbacLoading } = useRBAC()
+  const { isAdmin, scopeTypes, hasPermission, hasPermissionOn, loading: rbacLoading } = useRBAC()
   // The Proxmox estate is read with vm.view (the inventory routes check it).
   // A team with Kubernetes rights only has none: its tree holds Kubernetes
   // alone, and the Proxmox streams are not opened (they would be refused).
@@ -581,13 +585,15 @@ export default function InventoryTree({ selected, onSelect, onRefreshRef, onPool
   // Per-cluster tree expansion: which clusters show their kind list, and which
   // of those have the Nodes group expanded to individual node rows.
   const [k8sExpanded, setK8sExpanded] = useState<Set<string>>(new Set())
-  // Lazily-fetched node rows per cluster (populated when the cluster expands).
-  const [k8sNodes, setK8sNodes] = useState<Record<string, { items: ResourceListItem[]; loading: boolean; error: boolean }>>({})
+  // Lazily-fetched rows per cluster (populated when the cluster expands): its
+  // nodes, or for a project member (no right on the whole cluster, nodes
+  // included) the namespaces of its projects.
+  const [k8sNodes, setK8sNodes] = useState<Record<string, { kind: K8sTreeGroup; items: ResourceListItem[]; loading: boolean; error: boolean }>>({})
   const k8sNodesFetched = useRef<Set<string>>(new Set())
   // Individual nodes expanded to their pods, keyed `${clusterId}/${nodeName}`.
   const [k8sNodeExpanded, setK8sNodeExpanded] = useState<Set<string>>(new Set())
-  // Cluster pods fetched once and grouped by scheduling node (summary.node).
-  const [k8sPods, setK8sPods] = useState<Record<string, { byNode: Record<string, ResourceListItem[]>; loading: boolean; error: boolean; truncated: boolean }>>({})
+  // Cluster pods fetched once and grouped by scheduling node (summary.node) and by namespace.
+  const [k8sPods, setK8sPods] = useState<Record<string, { byNode: Record<string, ResourceListItem[]>; byNamespace: Record<string, ResourceListItem[]>; loading: boolean; error: boolean; truncated: boolean }>>({})
   const k8sPodsFetched = useRef<Set<string>>(new Set())
   const [reloadTick, setReloadTick] = useState(0)
   // A forced refresh keeps the current tree until the stream ends, which can
@@ -908,33 +914,41 @@ return migratingVmIds.has(`${connId}:${vmid}`)
   // Lazily fetch a cluster's node rows the first time its Nodes group is
   // expanded. Cached via k8sNodesFetched; on failure the guard is cleared so a
   // later expand retries. Mirrors the Network section's fetch-on-expand pattern.
-  const fetchK8sNodes = useCallback((clusterId: string) => {
+  // Nodes are cluster-wide: a project member holds rights in its projects'
+  // namespaces only, so its tree lists those namespaces instead (the server
+  // answers them already narrowed to its projects).
+  const k8sTreeGroup = useCallback(
+    (clusterId: string): K8sTreeGroup => (hasPermissionOn('k8s.view', 'k8sCluster', clusterId) ? 'node' : 'namespace'),
+    [hasPermissionOn],
+  )
+
+  const fetchK8sNodes = useCallback((clusterId: string, kind: K8sTreeGroup) => {
     if (k8sNodesFetched.current.has(clusterId)) return
     k8sNodesFetched.current.add(clusterId)
-    setK8sNodes(prev => ({ ...prev, [clusterId]: { items: prev[clusterId]?.items ?? [], loading: true, error: false } }))
+    setK8sNodes(prev => ({ ...prev, [clusterId]: { kind, items: prev[clusterId]?.kind === kind ? prev[clusterId].items : [], loading: true, error: false } }))
     void (async () => {
       try {
-        const res = await fetch(`/api/v1/k8s/clusters/${clusterId}/resources?kind=node`, { cache: 'no-store' })
+        const res = await fetch(`/api/v1/k8s/clusters/${clusterId}/resources?kind=${kind}`, { cache: 'no-store' })
         if (!res.ok) throw new Error('http')
         const data = (await res.json()) as ListResourcesResult
         if (data.errorCode) throw new Error(data.errorCode)
-        setK8sNodes(prev => ({ ...prev, [clusterId]: { items: data.items ?? [], loading: false, error: false } }))
+        setK8sNodes(prev => ({ ...prev, [clusterId]: { kind, items: data.items ?? [], loading: false, error: false } }))
       } catch {
         k8sNodesFetched.current.delete(clusterId)
-        setK8sNodes(prev => ({ ...prev, [clusterId]: { items: prev[clusterId]?.items ?? [], loading: false, error: true } }))
+        setK8sNodes(prev => ({ ...prev, [clusterId]: { kind, items: prev[clusterId]?.kind === kind ? prev[clusterId].items : [], loading: false, error: true } }))
       }
     })()
   }, [])
 
-  // Expanding a cluster reveals (and lazily loads) its nodes directly.
+  // Expanding a cluster reveals (and lazily loads) its nodes, or its namespaces for a project member.
   const toggleK8sCluster = useCallback((clusterId: string) => {
     setK8sExpanded(prev => {
       const next = new Set(prev)
       if (next.has(clusterId)) next.delete(clusterId)
-      else { next.add(clusterId); fetchK8sNodes(clusterId) }
+      else { next.add(clusterId); fetchK8sNodes(clusterId, k8sTreeGroup(clusterId)) }
       return next
     })
-  }, [fetchK8sNodes])
+  }, [fetchK8sNodes, k8sTreeGroup])
 
   // Fetch a cluster's pods once and bucket them by scheduling node, so each
   // node row can list the pods running on it. Same cache/retry contract as
@@ -942,24 +956,18 @@ return migratingVmIds.has(`${connId}:${vmid}`)
   const fetchK8sPods = useCallback((clusterId: string) => {
     if (k8sPodsFetched.current.has(clusterId)) return
     k8sPodsFetched.current.add(clusterId)
-    setK8sPods(prev => ({ ...prev, [clusterId]: { byNode: prev[clusterId]?.byNode ?? {}, loading: true, error: false, truncated: false } }))
+    setK8sPods(prev => ({ ...prev, [clusterId]: { byNode: prev[clusterId]?.byNode ?? {}, byNamespace: prev[clusterId]?.byNamespace ?? {}, loading: true, error: false, truncated: false } }))
     void (async () => {
       try {
         const res = await fetch(`/api/v1/k8s/clusters/${clusterId}/resources?kind=pod`, { cache: 'no-store' })
         if (!res.ok) throw new Error('http')
         const data = (await res.json()) as ListResourcesResult
         if (data.errorCode) throw new Error(data.errorCode)
-        const byNode: Record<string, ResourceListItem[]> = {}
-        for (const p of data.items ?? []) {
-          const node = p.summary?.node
-          if (!node) continue // unscheduled pods aren't tied to a node
-          if (!byNode[node]) byNode[node] = []
-          byNode[node].push(p)
-        }
-        setK8sPods(prev => ({ ...prev, [clusterId]: { byNode, loading: false, error: false, truncated: !!data.truncated } }))
+        const { byNode, byNamespace } = bucketK8sPods(data.items ?? [])
+        setK8sPods(prev => ({ ...prev, [clusterId]: { byNode, byNamespace, loading: false, error: false, truncated: !!data.truncated } }))
       } catch {
         k8sPodsFetched.current.delete(clusterId)
-        setK8sPods(prev => ({ ...prev, [clusterId]: { byNode: prev[clusterId]?.byNode ?? {}, loading: false, error: true, truncated: false } }))
+        setK8sPods(prev => ({ ...prev, [clusterId]: { byNode: prev[clusterId]?.byNode ?? {}, byNamespace: prev[clusterId]?.byNamespace ?? {}, loading: false, error: true, truncated: false } }))
       }
     })()
   }, [])
@@ -984,7 +992,7 @@ return migratingVmIds.has(`${connId}:${vmid}`)
     if (!k8sRefreshMounted.current) { k8sRefreshMounted.current = true; return }
     k8sNodesFetched.current.clear()
     k8sPodsFetched.current.clear()
-    for (const cid of k8sExpanded) fetchK8sNodes(cid)
+    for (const cid of k8sExpanded) fetchK8sNodes(cid, k8sTreeGroup(cid))
     const podClusters = new Set<string>()
     for (const key of k8sNodeExpanded) podClusters.add(key.slice(0, key.indexOf('/')))
     for (const cid of podClusters) fetchK8sPods(cid)
@@ -5241,7 +5249,7 @@ return (
                     )}
                     {nodeState?.error && (
                       <Box
-                        onClick={(e) => { e.stopPropagation(); k8sNodesFetched.current.delete(cluster.id); fetchK8sNodes(cluster.id) }}
+                        onClick={(e) => { e.stopPropagation(); k8sNodesFetched.current.delete(cluster.id); fetchK8sNodes(cluster.id, k8sTreeGroup(cluster.id)) }}
                         sx={{ pl: 5.5, py: 0.4, cursor: 'pointer', '&:hover': { bgcolor: hoverBg } }}
                       >
                         <Typography variant="caption" color="error">{t('common.error')}</Typography>
@@ -5251,13 +5259,14 @@ return (
                       const nodeKey = `${cluster.id}/${n.name}`
                       const nExpanded = k8sNodeExpanded.has(nodeKey)
                       const podState = k8sPods[cluster.id]
-                      const podsHere = podState?.byNode?.[n.name] ?? []
+                      const byNamespace = nodeState.kind === 'namespace'
+                      const podsHere = (byNamespace ? podState?.byNamespace?.[n.name] : podState?.byNode?.[n.name]) ?? []
                       return (
                         <Box key={n.uid}>
-                          {/* Node row: caret + server icon (ready pastille) + name */}
+                          {/* Node (or namespace) row: caret + icon + name */}
                           <Box
-                            // A copy per click: picking the same node again reopens its panel.
-                            onClick={() => onSelect({ type: 'kubernetes-cluster', id: cluster.id, view: 'node', item: { ...n } })}
+                            // A copy per click: picking the same row again reopens its panel.
+                            onClick={() => onSelect({ type: 'kubernetes-cluster', id: cluster.id, view: nodeState.kind, item: { ...n } })}
                             sx={{
                               display: 'flex', alignItems: 'center', gap: 0.75,
                               pl: 5.5, pr: 1.5, py: 0.4, cursor: 'pointer',
@@ -5270,6 +5279,9 @@ return (
                             >
                               <i className={nExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 12, opacity: 0.6 }} />
                             </Box>
+                            {byNamespace ? (
+                              <i className="ri-stack-line" style={{ fontSize: 14, opacity: 0.75, flexShrink: 0 }} />
+                            ) : (
                             <Box sx={{ position: 'relative', width: 15, height: 15, flexShrink: 0 }}>
                               {/* Node icon = the cluster's distro logo (k3s/Talos/RKE2, else Kubernetes) */}
                               <img
@@ -5284,6 +5296,7 @@ return (
                                 bgcolor: nodeDotColor(n.summary?.ready), border: '1.5px solid', borderColor: 'background.paper',
                               }} />
                             </Box>
+                            )}
                             <span style={{ fontSize: 12.5 }}>{n.name}</span>
                           </Box>
 

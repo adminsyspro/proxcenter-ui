@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   created: [] as any[],
   prisma: {} as any,
   tx: {} as any,
+  target: null as any,
 }))
 
 vi.mock("next/server", async (io) => {
@@ -20,7 +21,7 @@ vi.mock("next/server", async (io) => {
 })
 vi.mock("next-auth", () => ({ getServerSession: vi.fn(async () => ({ user: { id: "u1" } })) }))
 vi.mock("@/lib/auth/config", () => ({ authOptions: {} }))
-vi.mock("@/lib/rbac", () => ({ checkPermission: vi.fn(async () => h.denied), PERMISSIONS: { VM_MIGRATE: "vm.migrate", CONNECTION_VIEW: "connection.view" } }))
+vi.mock("@/lib/rbac", () => ({ getCurrentRbacInfraScope: vi.fn(async () => null), checkPermission: vi.fn(async () => h.denied), PERMISSIONS: { VM_MIGRATE: "vm.migrate", CONNECTION_VIEW: "connection.view" } }))
 vi.mock("@/lib/tenant", () => ({
   getSessionPrisma: vi.fn(async () => h.prisma),
   getCurrentTenantId: vi.fn(async () => h.tenantId),
@@ -36,6 +37,8 @@ vi.mock("@/lib/migration/batch-space", async (orig) => ({
 }))
 const copy = vi.hoisted(() => ({ check: vi.fn() }))
 vi.mock("@/lib/migration/batch-copy-reach", () => ({ checkBatchCopyNetwork: copy.check }))
+const runtime = vi.hoisted(() => ({ check: vi.fn() }))
+vi.mock("@/lib/migration/batch-warm-runtime", () => ({ checkBatchWarmRuntime: runtime.check }))
 vi.mock("@/lib/migration/validate-request", () => ({ validateMigrationRequest: h.validate }))
 vi.mock("@/lib/migration/batch-scheduler", () => ({
   OPEN_BATCH_STATUSES: ["running", "paused"],
@@ -86,6 +89,7 @@ beforeEach(() => {
   space.check.mockReset().mockImplementation(async () => space.result)
   space.result = { ok: true, problems: [], warnings: [] } as any
   copy.check.mockReset().mockResolvedValue({ assignment: {}, problems: [], infos: [], unchecked: [] })
+  runtime.check.mockReset().mockResolvedValue([])
   const tx = h.tx = {
     migrationBatch: { create: vi.fn(async ({ data }: any) => ({ id: "b1", ...data })) },
     migrationJob: { create: vi.fn(async ({ data }: any) => { h.created.push(data); return { id: `j${h.created.length}` } }) },
@@ -97,7 +101,9 @@ beforeEach(() => {
       findMany: vi.fn(async () => [{ ...h.batch, jobs: [{ status: "full_copy" }, { status: "queued" }] }]),
     },
     migrationJob: { findMany: vi.fn(async () => h.jobs) },
+    connection: { findUnique: vi.fn(async () => h.target) },
   }
+  h.target = null
   vi.mocked(pumpBatch).mockClear()
   globalConn.findMany.mockClear()
   vi.mocked(pauseBatch).mockReset().mockResolvedValue(true)
@@ -128,6 +134,27 @@ describe("POST /api/v1/migrations/batches", () => {
     expect(pumpBatch).not.toHaveBeenCalled()
     for (const cb of h.afterCbs) await cb()
     expect(pumpBatch).toHaveBeenCalledWith("b1")
+  })
+
+  // The batch's copy rate cap is shared by its jobs and changed on the batch:
+  // it lives on the batch row, not in each job's config.
+  it("keeps the copy rate cap on the batch, not in its jobs", async () => {
+    const cap = { mbps: 50 }
+    h.validate.mockImplementation(async (body: any) => {
+      const v = validated(body)
+      return { ...v, value: { ...v.value, config: { ...v.value.config, copyRateLimit: body.copyRateLimit } } }
+    })
+
+    const res = await create({ ...shared, copyRateLimit: cap, vms })
+
+    expect(res.status).toBe(200)
+    expect(h.tx.migrationBatch.create.mock.calls[0][0].data.copyRateLimit).toEqual(cap)
+    expect(h.created.every(j => !("copyRateLimit" in j.config))).toBe(true)
+  })
+
+  it("creates a batch without a cap when none is asked", async () => {
+    await create({ ...shared, vms })
+    expect(h.tx.migrationBatch.create.mock.calls[0][0].data).not.toHaveProperty("copyRateLimit")
   })
 
   it("checks the target storage for the whole batch with each VM's disk bytes", async () => {
@@ -169,9 +196,28 @@ describe("POST /api/v1/migrations/batches", () => {
     expect(h.prisma.$transaction).not.toHaveBeenCalled()
   })
 
+  it("checks the warm runtime of the batch's nodes with the source type", async () => {
+    await create({ ...shared, vms })
+
+    expect(runtime.check).toHaveBeenCalledWith({ sourceConnectionId: "src", sourceType: "vmware", targetConnectionId: "tgt", nodes: ["pve1", "pve2"] })
+  })
+
+  it("refuses a warm batch whose node lacks the warm runtime, and creates nothing", async () => {
+    runtime.check.mockResolvedValueOnce([{ node: "pve2", missing: ["vddk-lib"], message: "pve2 is not ready for warm migration: missing vddk-lib" }])
+
+    const res = await create({ ...shared, vms })
+
+    expect(res.status).toBe(400)
+    const body = await readJson<any>(res)
+    expect(body.error).toBe("pve2 is not ready for warm migration: missing vddk-lib")
+    expect(body.problems).toEqual([{ node: "pve2", missing: ["vddk-lib"], message: "pve2 is not ready for warm migration: missing vddk-lib" }])
+    expect(h.prisma.$transaction).not.toHaveBeenCalled()
+  })
+
   it("does not probe the copy network of a cold batch", async () => {
     await create({ ...shared, migrationType: "cold", vms })
     expect(copy.check).not.toHaveBeenCalled()
+    expect(runtime.check).not.toHaveBeenCalled()
   })
 
   it("starts a batch whose only shortfall rests on estimated sizes", async () => {
@@ -205,12 +251,32 @@ describe("POST /api/v1/migrations/batches", () => {
     [{ vms: [vms[0], vms[0]] }, "twice"],
     [{ disks: [{ index: 1, targetStorage: "ZFS-Pool" }] }, "disks"],
     [{ vms: [{ ...vms[0], disks: [{ index: 1, exclude: true }] }] }, "disks"],
+    [{ nics: [{ index: 0, bridge: "vmbr0", macMode: "custom", mac: "BC:24:11:00:00:01" }] }, "custom MAC"],
+    [{ nics: [{ index: 0, bridge: "vmbr0", mac: "BC:24:11:00:00:01" }] }, "custom MAC"],
     [{ vms: Array.from({ length: MAX_BATCH_VMS + 1 }, (_, i) => ({ sourceVmId: `v${i}`, targetNode: "pve1" })) }, "vms"],
   ])("refuses %j", async (over, word) => {
     const res = await create({ ...shared, vms, ...over })
 
     expect(res.status).toBe(400)
     expect((await readJson<any>(res)).error).toContain(word)
+    expect(h.validate).not.toHaveBeenCalled()
+  })
+
+  it("offers up to the target cluster's limit set in Settings (ui#1332)", async () => {
+    h.target = { migrationMaxParallel: 12 }
+    const res = await create({ ...shared, vms, concurrency: 12 })
+
+    expect(res.status).toBe(200)
+    expect(h.prisma.connection.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "tgt" } }))
+    expect(h.tx.migrationBatch.create).toHaveBeenCalledWith({ data: expect.objectContaining({ concurrency: 12 }) })
+  })
+
+  it("refuses more than the target cluster's limit, naming it", async () => {
+    h.target = { migrationMaxParallel: 8 }
+    const res = await create({ ...shared, vms, concurrency: 9 })
+
+    expect(res.status).toBe(400)
+    expect((await readJson<any>(res)).error).toContain("between 1 and 8")
     expect(h.validate).not.toHaveBeenCalled()
   })
 
@@ -271,6 +337,19 @@ describe("GET /api/v1/migrations/batches/[id]", () => {
     const data = (await readJson<any>(res)).data
     expect(data).toMatchObject({ id: "b1", status: "running", counts: { running: 1 } })
     expect(data.jobs[0]).toMatchObject({ id: "j1", bytesTransferred: 5, totalBytes: null, logs: [] })
+  })
+
+  it("tells which jobs are held for a manual cutover, without sending their config", async () => {
+    h.jobs = [
+      { id: "j1", status: "delta_sync", bytesTransferred: null, totalBytes: null, logs: null, config: { cutoverMode: "manual", vddkLibdir: "/opt/vddk" } },
+      { id: "j2", status: "delta_sync", bytesTransferred: null, totalBytes: null, logs: null, config: { cutoverMode: "auto" } },
+      { id: "j3", status: "full_copy", bytesTransferred: null, totalBytes: null, logs: null, config: null },
+    ]
+
+    const data = (await readJson<any>(await callRoute(DETAIL, { params: { id: "b1" } }))).data
+
+    expect(data.jobs.map((j: any) => j.cutoverMode)).toEqual(["manual", "auto", "auto"])
+    for (const j of data.jobs) expect(j).not.toHaveProperty("config")
   })
 
   it("answers a bare 404 for a batch of another tenant", async () => {

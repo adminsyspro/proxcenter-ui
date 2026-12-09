@@ -4,6 +4,7 @@ import { alertsApi } from '@/lib/orchestrator/client'
 import { demoResponse } from '@/lib/demo/demo-api'
 import { getCurrentTenantId, getSessionPrisma, getTenantConnectionIds } from '@/lib/tenant'
 import { getTenantInfrastructureScope, maskingScope } from '@/lib/tenant/infraScope'
+import { hostNamesOfScope, redactHostNamesIn } from '@/lib/vdc/hostNames'
 import { checkPermission, PERMISSIONS, getCurrentRbacInfraScope } from '@/lib/rbac'
 import { isAlertVisibleToTenant } from '@/lib/alerts/visibility'
 import { getVdcVmidsByConnection } from '@/lib/alerts/vdcVmids'
@@ -74,7 +75,10 @@ export async function GET(req: Request) {
       }
     }
 
-    return NextResponse.json(filtered)
+    // A vDC tenant reads no host name in the message the orchestrator wrote.
+    const hostNames = hostNamesOfScope(infra)
+
+    return NextResponse.json(Array.isArray(filtered) ? filtered.map((a: any) => redactHostNamesIn(a, ['message'], hostNames)) : filtered)
   } catch (error: any) {
     if ((error as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
       console.error('[orchestrator/alerts/active] GET error:', error)

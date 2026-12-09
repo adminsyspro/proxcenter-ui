@@ -31,6 +31,8 @@
     #status-dot.connecting { background: #f59e0b; }
     #status-dot.error { background: #ef4444; }
     #vm-info { color: #fff; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    /* In a window of the dashboard: the window's title bar shows the label (src/lib/console/embed.ts). */
+    .console-embedded #vm-info { display: none; }
     /* Le texte de statut cède avant le nom: la pastille dit déjà l'état. */
     #status-text { color: #999; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 100; }
     #toolbar .vm-actions { display: flex; gap: 4px; margin: 0 8px; flex-shrink: 0; }
@@ -145,8 +147,8 @@ node bundle-novnc.js
     </div>
   </div>
 
-  <!-- Charger noVNC bundle (IIFE) -->
-  <script src="/novnc/rfb.bundle.js"></script>
+  <!-- noVNC est un module ES (await de premier niveau), importé par loadNoVNC -->
+  <link rel="modulepreload" href="/novnc/rfb.bundle.js">
   <!-- Helpers partagés avec la console SPICE, testés dans
        src/lib/console/viewport.test.ts et bundlés par bundle-console.js -->
   <script src="/console/console-ui.bundle.js"></script>
@@ -154,22 +156,14 @@ node bundle-novnc.js
   <script>
     let RFB;
     
+    // Le module ne rend RFB qu'une fois son await de premier niveau passé :
+    // la connexion attend la promesse. Un RFB déjà posé sur window (tests) sert tel quel.
     function loadNoVNC() {
-      // RFB est exposé sur window par le bundle IIFE
-      RFB = window.RFB;
-      
-      console.log('RFB:', RFB);
-      console.log('RFB type:', typeof RFB);
-      
-      if (typeof RFB !== 'function') {
-        console.error('RFB not found on window, checking noVNC:', window.noVNC);
-        // Fallback
-        if (window.noVNC && window.noVNC.default) {
-          RFB = window.noVNC.default;
-        }
-      }
-      
-      return typeof RFB === 'function';
+      if (typeof window.RFB === 'function') return Promise.resolve(window.RFB);
+      return import('/novnc/rfb.bundle.js').then(
+        (mod) => mod.default,
+        (err) => { console.error('noVNC failed to load:', err); return undefined; }
+      );
     }
     
     const toolbar = document.getElementById('toolbar');
@@ -199,6 +193,10 @@ node bundle-novnc.js
     const type = params.get('type');
     const node = params.get('node');
     const vmid = params.get('vmid');
+    // A vDC tenant neither chooses nor reads its hosts: its label names none.
+    const hideHost = params.get('nohost') === '1';
+    // Framed by the dashboard (task bar consoles): talk to it, see src/lib/console/embed.ts.
+    const embed = ConsoleUI.createEmbedBridge(window);
     
     let rfb = null;
     let vmStatus = 'unknown';  // running, stopped, paused
@@ -216,7 +214,7 @@ node bundle-novnc.js
     let vmName = null;
 
     function renderVmLabel() {
-      const suffix = `${type?.toUpperCase()} ${vmid} • ${node}`;
+      const suffix = hideHost ? `${type?.toUpperCase()} ${vmid}` : `${type?.toUpperCase()} ${vmid} • ${node}`;
       const label = vmName ? `${vmName} • ${suffix}` : suffix;
 
       document.title = label;
@@ -228,6 +226,8 @@ node bundle-novnc.js
     // Toute interaction avec la barre d'outils vole le clavier à l'invité, il
     // faut le lui rendre à chaque fois.
     function focusCanvas() {
+      // A minimized window must not take the keyboard: keys would reach a guest nobody sees.
+      if (!embed.isVisible()) return;
       const canvas = screen.querySelector('canvas');
 
       if (!canvas) return;
@@ -340,6 +340,19 @@ node bundle-novnc.js
       focusCanvas();
     });
 
+    // --- Lecteur CD/DVD (#1309) ---------------------------------------------
+    // Monter ou éjecter une ISO sans quitter la console. Le menu ne lit qu'à
+    // l'ouverture et écrit par les routes de l'onglet Matériel (vm.config.media,
+    // garde tenant, digest). Absent pour un conteneur LXC.
+    ConsoleUI.mountMediaMenu({
+      doc: document,
+      container: toolbar.querySelector('.buttons'),
+      host: toolbar,
+      ref: { connId, type, node, vmid },
+      fetchFn: (url, init) => fetch(url, init),
+      onClose: focusCanvas,
+    });
+
     function setInputControlsEnabled(enabled) {
       btnCad.disabled = !enabled;
       btnPaste.disabled = !enabled;
@@ -371,6 +384,7 @@ node bundle-novnc.js
         if (res.ok) {
           const json = await res.json();
           vmStatus = ConsoleUI.parseVmStatus(json?.data?.status);
+          embed.post({ type: 'status', name: json?.data?.name || undefined, status: vmStatus });
 
           const name = json?.data?.name;
 
@@ -397,6 +411,7 @@ node bundle-novnc.js
     
     function scheduleReconnect() {
       if (userDisconnected || reconnectTimer) return;
+      embed.post({ type: 'failed' });
       setInputControlsEnabled(false);
       if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
         setStatus('error', 'Connection lost');
@@ -505,6 +520,7 @@ node bundle-novnc.js
         rfb.addEventListener('connect', () => {
           if (attempt !== connectionAttempt || userDisconnected) return;
           console.log('VNC connected');
+          embed.post({ type: 'connected' });
           loading.style.display = 'none';
           setStatus('connected', 'Connected');
           reconnectAttempts = 0;
@@ -555,6 +571,7 @@ node bundle-novnc.js
         });
         
         rfb.addEventListener('securityfailure', (e) => {
+          embed.post({ type: 'failed' });
           showError(`Security: ${e.detail.reason}`);
         });
         
@@ -574,7 +591,7 @@ node bundle-novnc.js
         rfb.sendCtrlAltDel();
         setTimeout(() => {
           const canvas = screen.querySelector('canvas');
-          if (canvas) canvas.focus();
+          if (canvas && embed.isVisible()) canvas.focus();
         }, 50);
       }
     });
@@ -643,27 +660,33 @@ node bundle-novnc.js
       loading.style.display = 'block';
       loadingText.textContent = 'Disconnected';
       loadingSubtext.textContent = 'Click Reconnect to resume';
-      window.close();
+      if (embed.embedded) embed.post({ type: 'close' });
+      else window.close();
     });
     screen.addEventListener('click', () => {
       const canvas = screen.querySelector('canvas');
-      if (canvas) canvas.focus();
+      if (canvas && embed.isVisible()) canvas.focus();
     });
     
     function init() {
       loadingText.textContent = 'Loading noVNC...';
-      const loaded = loadNoVNC();
+      // Shown again (restored from the task bar): the guest gets the keyboard back.
+      embed.onVisibilityChange(function(visible) { if (visible) focusCanvas(); });
+      embed.post({ type: 'ready' });
       
       // Charger le status de la VM
       fetchVmStatus();
       
-      if (loaded) {
-        connect();
-      } else {
-        loading.style.display = 'none';
-        novncInstructions.style.display = 'block';
-        setStatus('error', 'Error');
-      }
+      loadNoVNC().then((loaded) => {
+        RFB = loaded;
+        if (typeof RFB === 'function') {
+          connect();
+        } else {
+          loading.style.display = 'none';
+          novncInstructions.style.display = 'block';
+          setStatus('error', 'Error');
+        }
+      });
     }
 
     // Start when DOM is ready

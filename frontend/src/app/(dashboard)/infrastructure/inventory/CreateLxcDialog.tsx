@@ -39,7 +39,10 @@ import AppDialogTitle from '@/components/ui/AppDialogTitle'
 import { onPrimaryTextColor } from '@/lib/theme/onPrimary'
 import NumericTextField from '@/components/ui/NumericTextField'
 import { usedVmidsOnConnection } from '@/components/hardware/utils'
+import BridgePicker from '@/components/hardware/BridgePicker'
+import { FALLBACK_BRIDGES, bridgeEntryOption, toBridgeEntries, type BridgeEntry } from '@/components/hardware/bridgeChoices'
 import { AllVmItem } from './InventoryTree'
+import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
 
 function CreateLxcDialog({
   open,
@@ -62,7 +65,6 @@ function CreateLxcDialog({
   // Tenants other than the provider get the cloud abstraction: no node
   // picker, smart auto-placement on the least-loaded node.
   const { currentTenant, loading: tenantLoading, isFullClusterView } = useTenant()
-  const isProviderTenant = !tenantLoading && currentTenant?.id === 'default'
   const hideNodePicker = !tenantLoading && !!currentTenant && !isFullClusterView
 
   // MSP tenant VMID range (null when no enforcement applies)
@@ -86,8 +88,30 @@ function CreateLxcDialog({
   // True when the API narrowed the list to the caller's own pools: the
   // container must land in one of them, so the picker is shown to non-admins.
   const [poolsRestricted, setPoolsRestricted] = useState(false)
-  const [bridges, setBridges] = useState<string[]>([])
+  const [bridges, setBridges] = useState<BridgeEntry[]>([])
+  const bridgeOptions = useMemo(() => bridges.map(bridgeEntryOption), [bridges])
   const [loadingData, setLoadingData] = useState(false)
+  // vDC tenant: no host of the vDC could take the container (vdc-placement 503).
+  const [placementFailed, setPlacementFailed] = useState(false)
+
+  // vDC tenant: the host is the server's pick (GET vdc-placement), asked when
+  // the dialog loads and again when a creation is refused for its host.
+  const placeContainer = async (connId: string) => {
+    let node = ''
+    if (connId) {
+      try {
+        const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/vdc-placement`)
+        const json = res.ok ? await res.json() : null
+        node = typeof json?.data?.node === 'string' ? json.data.node : ''
+      } catch {
+        node = ''
+      }
+    }
+    setSelectedConnection(connId)
+    setSelectedNodeValue(node)
+    setResolvedNode(node)
+    setPlacementFailed(!node)
+  }
 
   // Formulaire - Général
   const [selectedConnection, setSelectedConnection] = useState('')
@@ -261,8 +285,10 @@ return
 
       const allNodes: any[] = []
 
+      // A vDC tenant neither sees nor chooses the hosts: the server places its
+      // container (GET vdc-placement), so it never loads the node list.
       await Promise.all(
-        connectionsList.map(async (conn: any) => {
+        (hideNodePicker ? [] : connectionsList).map(async (conn: any) => {
           try {
             const nodesRes = await fetch(`/api/v1/connections/${encodeURIComponent(conn.id)}/nodes`)
             const nodesJson = await nodesRes.json()
@@ -287,33 +313,11 @@ return
 
       setNodes(allNodes)
 
-      // Pick the least-loaded online node. Score = cpuPct + 1.5*memPct, RAM
-      // weighted higher because it's the harder constraint at provisioning
-      // time. Used silently when the picker is hidden (tenant view).
-      const pickBestNode = (pool: any[]): any => {
-        if (pool.length === 0) return null
-        const online = pool.filter(n => n.status === 'online')
-        const candidates = online.length > 0 ? online : pool
-        const scored = candidates.map(n => ({
-          node: n,
-          score: (n.cpuPct ?? 0) + 1.5 * (n.memPct ?? 0),
-        }))
-        scored.sort((a, b) => a.score - b.score)
-        return scored[0].node
-      }
-
-      if (allNodes.length > 0) {
-        if (hideNodePicker) {
-          const pool = defaultConnId
-            ? allNodes.filter((n: any) => n.connId === defaultConnId)
-            : allNodes
-          const target = pickBestNode(pool.length > 0 ? pool : allNodes)
-          if (target) {
-            setSelectedNodeValue(target.node)
-            setResolvedNode(target.node)
-            setSelectedConnection(target.connId)
-          }
-        } else if (defaultConnId && defaultNode) {
+      if (hideNodePicker) {
+        // The hinted cluster, else the first one the tenant reaches.
+        await placeContainer(defaultConnId || connectionsList[0]?.id || '')
+      } else if (allNodes.length > 0) {
+        if (defaultConnId && defaultNode) {
           const match = allNodes.find((n: any) => n.connId === defaultConnId && n.node === defaultNode)
           const target = match || allNodes[0]
           setSelectedNodeValue(target.node)
@@ -528,23 +532,23 @@ return
       )
       if (res.ok) {
         const json = await res.json()
-        const choices = Array.isArray(json.data) ? json.data : []
-        const bridgeList = choices.map((c: any) => c.name)
+        // Natural order, bridges then VNets then shared bridges (#195).
+        const bridgeList = toBridgeEntries(json.data)
 
         if (bridgeList.length > 0) {
           setBridges(bridgeList)
-          if (!bridgeList.includes(networkBridge)) {
-            setNetworkBridge(bridgeList[0])
+          if (!bridgeList.some(b => b.iface === networkBridge)) {
+            setNetworkBridge(bridgeList[0].iface)
           }
         } else {
-          setBridges(['vmbr0', 'vmbr1'])
+          setBridges([...FALLBACK_BRIDGES])
         }
       } else {
-        setBridges(['vmbr0', 'vmbr1'])
+        setBridges([...FALLBACK_BRIDGES])
       }
     } catch (e) {
       console.error('Error loading bridges:', e)
-      setBridges(['vmbr0', 'vmbr1'])
+      setBridges([...FALLBACK_BRIDGES])
     }
   }
 
@@ -693,6 +697,10 @@ return
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
 
+        // The host can no longer take the container: ask for another one; the
+        // form stays as typed for the next attempt.
+        if (hideNodePicker && isPlacementUnavailable(err)) void placeContainer(selectedConnection)
+
         throw new Error(err?.error || `HTTP ${res.status}`)
       }
 
@@ -726,8 +734,11 @@ return
       case 0: // General
         return (
           <Stack spacing={1.5}>
-            {/* Node picker hidden for tenants — auto-placed on the least-
-                loaded node in the vDC scope. Picker stays for the provider. */}
+            {/* Node picker hidden for tenants: the server places the
+                container in the vDC. Picker stays for the provider. */}
+            {hideNodePicker && placementFailed && (
+              <Alert severity="warning">{t('inventory.createVm.noVdcNode')}</Alert>
+            )}
             {!hideNodePicker && (
             <FormControl fullWidth size="small">
               <InputLabel>{t('inventory.createLxc.node')}</InputLabel>
@@ -1298,11 +1309,12 @@ return
                     onChange={(e) => setNetworkName(e.target.value)}
                     size="small"
                   />
-                  <TextField
-                    label={t('inventory.createLxc.bridge')}
+                  <BridgePicker
+                    freeSolo
+                    options={bridgeOptions}
                     value={networkBridge}
-                    onChange={(e) => setNetworkBridge(e.target.value)}
-                    size="small"
+                    onChange={setNetworkBridge}
+                    label={t('inventory.createLxc.bridge')}
                   />
                 </Box>
 

@@ -1,14 +1,17 @@
 'use client'
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { paletteColor } from '@/utils/paletteColor'
 import { useLocale, useTranslations } from 'next-intl'
 import { formatBytes } from '@/utils/format'
 import { getDateLocale } from '@/lib/i18n/date'
 
-import { useDRSStatus, useDRSRecommendations as useDRSRecsHook, useDRSMigrations, useDRSAllMigrations, useDRSMetrics, useDRSSettings, useDRSRules, useMigrationProgress } from '@/hooks/useDRS'
+import { useDRSStatus, useDRSRecommendations as useDRSRecsHook, useDRSMigrations, useDRSAllMigrations, useDRSMetrics, useDRSSettings, useDRSRules } from '@/hooks/useDRS'
 import useSWR from 'swr'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Cell } from 'recharts'
+import type { XAxisTickContentProps } from 'recharts'
 import ChartContainer from '@/components/ChartContainer'
+import { computeNodeAxisLayout, createTextMeasurer, truncateToWidth, NODE_AXIS_ANGLE, NODE_AXIS_FONT_SIZE } from './nodeAxisLayout'
 
 import EnterpriseGuard from '@/components/guards/EnterpriseGuard'
 import ProviderTenantGuard from '@/components/guards/ProviderTenantGuard'
@@ -36,7 +39,6 @@ import {
   Skeleton,
   Snackbar,
   Stack,
-  Switch,
   Tab,
   Tabs,
   Tooltip,
@@ -46,33 +48,29 @@ import {
 } from '@mui/material'
 
 // RemixIcon replacements for @mui/icons-material
-const RefreshIcon = (props: any) => <i className="ri-refresh-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const PlayArrowIcon = (props: any) => <i className="ri-play-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const CheckIcon = (props: any) => <i className="ri-check-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const CloseIcon = (props: any) => <i className="ri-close-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const ExpandMoreIcon = (props: any) => <i className="ri-arrow-down-s-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const ExpandLessIcon = (props: any) => <i className="ri-arrow-up-s-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const StorageIcon = (props: any) => <i className="ri-hard-drive-2-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const MemoryIcon = (props: any) => <i className="ri-cpu-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const DnsIcon = (props: any) => <i className="ri-server-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const TrendingUpIcon = (props: any) => <i className="ri-arrow-up-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const TrendingDownIcon = (props: any) => <i className="ri-arrow-down-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const SwapHorizIcon = (props: any) => <i className="ri-arrow-left-right-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const WarningAmberIcon = (props: any) => <i className="ri-alert-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const CheckCircleIcon = (props: any) => <i className="ri-checkbox-circle-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const BuildIcon = (props: any) => <i className="ri-hammer-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const LocalOfferIcon = (props: any) => <i className="ri-price-tag-3-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const SettingsIcon = (props: any) => <i className="ri-settings-3-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const AccessTimeIcon = (props: any) => <i className="ri-time-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const HistoryIcon = (props: any) => <i className="ri-history-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const HardwareIcon = (props: any) => <i className="ri-cpu-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
+const RefreshIcon = (props: any) => <i className="ri-refresh-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const PlayArrowIcon = (props: any) => <i className="ri-play-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const CheckIcon = (props: any) => <i className="ri-check-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const CloseIcon = (props: any) => <i className="ri-close-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const ExpandMoreIcon = (props: any) => <i className="ri-arrow-down-s-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const ExpandLessIcon = (props: any) => <i className="ri-arrow-up-s-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const StorageIcon = (props: any) => <i className="ri-hard-drive-2-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const MemoryIcon = (props: any) => <i className="ri-cpu-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const DnsIcon = (props: any) => <i className="ri-server-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const TrendingUpIcon = (props: any) => <i className="ri-arrow-up-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const TrendingDownIcon = (props: any) => <i className="ri-arrow-down-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const SwapHorizIcon = (props: any) => <i className="ri-arrow-left-right-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const WarningAmberIcon = (props: any) => <i className="ri-alert-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const CheckCircleIcon = (props: any) => <i className="ri-checkbox-circle-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const BuildIcon = (props: any) => <i className="ri-hammer-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const AccessTimeIcon = (props: any) => <i className="ri-time-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const HardwareIcon = (props: any) => <i className="ri-cpu-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 
-import { computeDrsHealthScore, type DrsHealthBreakdown } from '@/lib/utils/drs-health'
+import { computeDrsHealthScore } from '@/lib/utils/drs-health'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import EmptyState from '@/components/EmptyState'
 import DRSBalancingIllustration from '@/components/illustrations/DRSBalancingIllustration'
-import { CardsSkeleton } from '@/components/skeletons'
 
 // Import des nouveaux composants DRS
 import DRSSettingsPanel, { 
@@ -86,11 +84,12 @@ import PlacementConstraintsCard, {
   type ExcludedGuest
 } from '@/components/automation/drs/PlacementConstraintsCard'
 import MigrationHistoryTab from '@/components/automation/drs/MigrationHistoryTab'
-import { GuestGlyph } from '@/components/common/GuestGlyph'
-import { NodeGlyph } from '@/components/automation/drs/glyphs'
+import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import { migrationProgressMessage } from '@/components/automation/drs/migrationProgress'
 import { drsReasonText } from '@/components/automation/drs/drsReason'
-import { excessRecommendations, keptRecommendations, staleRecommendations } from '@/components/automation/drs/recommendationPruning'
+import { clusterSpread, clusterStall, placementConstraintChip } from '@/components/automation/drs/clusterBalance'
+import { LoadSpreadChip, StallNote } from '@/components/automation/drs/ClusterBalanceBadges'
+import { excessRecommendations, firstRejections, keptRecommendations, staleRecommendations } from '@/components/automation/drs/recommendationPruning'
 import DrsActionNoticeDialog from '@/components/automation/drs/DrsActionNoticeDialog'
 import AffinityRulesManager, {
   type AffinityRule, 
@@ -310,25 +309,6 @@ return res.json()
 
 const pct = (v: number) => Math.max(0, Math.min(100, Number(v ?? 0)))
 
-/** Returns a color from green → yellow → red based on a 0-100 usage percentage */
-const usageColor = (v: number): string => {
-  const p = Math.max(0, Math.min(100, v))
-  if (p <= 50) {
-    // green (#4caf50) → yellow (#ff9800)
-    const t = p / 50
-    const r = Math.round(76 + t * (255 - 76))
-    const g = Math.round(175 + t * (152 - 175))
-    const b = Math.round(80 + t * (0 - 80))
-    return `rgb(${r},${g},${b})`
-  }
-  // yellow (#ff9800) → red (#f44336)
-  const t = (p - 50) / 50
-  const r = Math.round(255 + t * (244 - 255))
-  const g = Math.round(152 + t * (67 - 152))
-  const b = Math.round(0 + t * (54 - 0))
-  return `rgb(${r},${g},${b})`
-}
-
 const formatDate = (iso: string, locale?: string) => {
   if (!iso) return '—'
 
@@ -374,67 +354,54 @@ return []
 // Sub Components
 // ============================================
 
-// Gauge component pour visualiser CPU/RAM
-const ResourceGauge = ({ 
-  value, 
-  label, 
-  size = 60,
+// Status dot of a node: maintenance first, then online or not
+const nodeDotColor = (node: NodeMetrics): string => {
+  if (node.in_maintenance) return 'warning.main'
+
+  return node.status === 'online' ? 'success.main' : 'error.main'
+}
+
+// Usage meter: label and value on one line, a thin bar underneath. The value
+// sits beside the bar rather than on it, so it stays readable whatever the fill.
+const UsageMeter = ({
+  value,
+  label,
+  width,
+  barHeight = 4,
   thresholds = { warning: 70, critical: 85 }
-}: { 
+}: {
   value: number
   label: string
-  size?: number
+  width?: number
+  barHeight?: number
   thresholds?: { warning: number, critical: number }
 }) => {
   const theme = useTheme()
 
-  const color = value >= thresholds.critical 
-    ? theme.palette.error.main 
-    : value >= thresholds.warning 
-      ? theme.palette.warning.main 
-      : theme.palette.success.main
+  let color = theme.palette.success.main
+
+  if (value >= thresholds.critical) color = theme.palette.error.main
+  else if (value >= thresholds.warning) color = theme.palette.warning.main
 
   return (
-    <Box sx={{ position: 'relative', display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
-      <Box sx={{ position: 'relative', display: 'inline-flex' }}>
-        <CircularProgress
-          variant="determinate"
-          value={100}
-          size={size}
-          thickness={4}
-          sx={{ color: alpha(color, 0.15) }}
-        />
-        <CircularProgress
-          variant="determinate"
-          value={pct(value)}
-          size={size}
-          thickness={4}
-          sx={{ 
-            color,
-            position: 'absolute',
-            left: 0,
-          }}
-        />
-        <Box
-          sx={{
-            top: 0,
-            left: 0,
-            bottom: 0,
-            right: 0,
-            position: 'absolute',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Typography variant="caption" sx={{ fontWeight: 700, fontSize: size * 0.2 }}>
-            {value.toFixed(0)}%
-          </Typography>
-        </Box>
+    <Box sx={{ width: width ?? '100%', minWidth: 0 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: 0.5 }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', lineHeight: 1.2 }}>{label}</Typography>
+        <Typography variant="caption" sx={{ fontWeight: 600, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}>
+          {value.toFixed(width ? 0 : 1)}%
+        </Typography>
       </Box>
-      <Typography variant="caption" sx={{ mt: 0.5, opacity: 0.7, fontSize: '0.65rem' }}>
-        {label}
-      </Typography>
+      <LinearProgress
+        variant="determinate"
+        value={pct(value)}
+        aria-label={label}
+        sx={{
+          height: barHeight,
+          borderRadius: barHeight,
+          bgcolor: alpha(color, 0.15),
+          '& .MuiLinearProgress-bar': { borderRadius: barHeight, bgcolor: color }
+        }}
+      />
     </Box>
   )
 }
@@ -450,7 +417,9 @@ const ClusterCard = ({
   excludedNodeNames = [],
   isClusterExcluded = false,
   drsMode = 'manual',
-  balancingDomains = []
+  balancingDomains = [],
+  maxLoadSpread = 0,
+  onShowRecommendations
 }: {
   clusterId: string
   clusterName: string
@@ -462,6 +431,9 @@ const ClusterCard = ({
   isClusterExcluded?: boolean
   drsMode?: string
   balancingDomains?: BalancingDomain[]
+  /** max_load_spread of the DRS settings, the threshold the spread is read against. */
+  maxLoadSpread?: number
+  onShowRecommendations?: () => void
 }) => {
   const theme = useTheme()
   const clusterRecs = recommendations.filter(r => r.connection_id === clusterId)
@@ -480,9 +452,6 @@ const ClusterCard = ({
 
     if (kinds.size === 0) return null
 
-    const network = kinds.has('network')
-    const storage = kinds.has('storage')
-
     // The guests outside the widest domain are the ones with fewer places to
     // go; the widest domain is where the free guests live.
     const widest = Math.max(...domains.map(d => d.nodes.length))
@@ -491,26 +460,15 @@ const ClusterCard = ({
     return {
       count: domains.length,
       restricted,
-      icon: network ? 'ri-git-branch-line' : 'ri-hard-drive-2-line',
-      labelKey:
-        network && storage
-          ? 'drsPage.placementConstrainedBoth'
-          : network
-            ? 'drsPage.placementConstrainedSdn'
-            : 'drsPage.placementConstrainedStorage'
+      ...placementConstraintChip(kinds)
     }
   }, [balancingDomains, clusterId])
   
-  // Calculer le spread (écart max-min) de mémoire
-  const memorySpread = useMemo(() => {
-    if (!metrics?.nodes || metrics.nodes.length < 2) return 0
-    const memValues = metrics.nodes.map(n => n.memory_usage)
-    const max = Math.max(...memValues)
-    const min = Math.min(...memValues)
-
-    
-return max - min
-  }, [metrics.nodes])
+  // The load spread and, when nothing can move, why: both as the engine
+  // measured them on its last evaluation (weighted CPU + memory + storage
+  // score, per balancing domain), so the card never disagrees with it.
+  const spread = useMemo(() => clusterSpread(balancingDomains, clusterId), [balancingDomains, clusterId])
+  const stall = useMemo(() => clusterStall(balancingDomains, clusterId), [balancingDomains, clusterId])
 
   // Calculer le score de santé du cluster avec breakdown
   const healthBreakdown = useMemo(() => computeDrsHealthScore(metrics?.summary, metrics?.nodes), [metrics])
@@ -520,9 +478,6 @@ return max - min
   const healthColor = healthScore >= 85 ? 'success' : healthScore >= 60 ? 'warning' : 'error'
   const healthLabel = healthScore >= 85 ? t('drsPage.balanced') : healthScore >= 60 ? t('drsPage.toOptimize') : t('drsPage.unbalanced')
   
-  // Couleur du spread selon le seuil (10% = warning)
-  const spreadColor = memorySpread > 10 ? 'error' : memorySpread > 6 ? 'warning' : 'success'
-
   // Trier les nœuds par mémoire décroissante
   const sortedNodes = useMemo(() => 
     [...(metrics.nodes || [])].sort((a, b) => b.memory_usage - a.memory_usage),
@@ -543,6 +498,21 @@ return max - min
 return 'neutral'
   }
 
+  const roleIcon: Record<string, React.ReactNode> = {
+    excluded: <i className="ri-filter-off-line" style={{ fontSize: 16, color: theme.palette.text.disabled }} />,
+    maintenance: <BuildIcon sx={{ fontSize: 16, color: 'warning.main' }} />,
+    source: <TrendingUpIcon sx={{ fontSize: 16, color: 'error.main' }} />,
+    target: <TrendingDownIcon sx={{ fontSize: 16, color: 'success.main' }} />
+  }
+
+  const roleTint: Record<string, string> = {
+    excluded: alpha(theme.palette.action.disabled, 0.06),
+    maintenance: alpha(theme.palette.warning.main, 0.07),
+    source: alpha(theme.palette.error.main, 0.05),
+    target: alpha(theme.palette.success.main, 0.05),
+    neutral: 'transparent'
+  }
+
   return (
     <Card
       variant="outlined"
@@ -557,22 +527,26 @@ return 'neutral'
       <Box
         onClick={onToggle}
         sx={{
-          p: 2,
+          px: 2,
+          py: 1.5,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: { xs: 'wrap', md: 'nowrap' },
+          rowGap: 1.5,
+          columnGap: 2,
           cursor: 'pointer',
-          bgcolor: isClusterExcluded ? alpha(theme.palette.action.disabled, 0.06) : alpha(theme.palette.primary.main, 0.03),
-          '&:hover': { bgcolor: isClusterExcluded ? alpha(theme.palette.action.disabled, 0.1) : alpha(theme.palette.primary.main, 0.06) },
+          bgcolor: isClusterExcluded ? alpha(theme.palette.action.disabled, 0.06) : 'transparent',
+          '&:hover': { bgcolor: isClusterExcluded ? alpha(theme.palette.action.disabled, 0.1) : alpha(theme.palette.primary.main, 0.04) },
           borderBottom: expanded ? '1px solid' : 'none',
           borderColor: 'divider'
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <DnsIcon sx={{ opacity: 0.7 }} />
-          <Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
+          <DnsIcon sx={{ color: theme.palette.text.secondary }} />
+          <Box sx={{ minWidth: 0 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.3, color: 'text.primary' }} noWrap>
                 {clusterName || clusterId.slice(0, 12)}
               </Typography>
               {!!metrics.pve_version && (
@@ -585,6 +559,7 @@ return 'neutral'
               )}
               <Chip
                 size="small"
+                variant="outlined"
                 label={drsMode.toUpperCase()}
                 color={drsMode === 'automatic' ? 'success' : drsMode === 'partial' ? 'warning' : 'info'}
                 sx={{ height: 20, fontSize: '0.65rem', fontWeight: 600 }}
@@ -617,23 +592,32 @@ return 'neutral'
                 </Tooltip>
               )}
             </Box>
-            <Typography variant="caption" sx={{ opacity: 0.6 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
               {metrics?.summary?.online_nodes ?? 0} {t('drsPage.nodesLabel')} • {metrics?.summary?.running_vms ?? 0} VMs
             </Typography>
+            <StallNote stall={stall} />
           </Box>
         </Box>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          {/* Recommendations count */}
-          {clusterRecs.length > 0 && (
-            <Chip
-              size="small"
-              label={`${clusterRecs.length} rec.`}
-              color="warning"
-            />
-          )}
+        {/* Fixed-width slots so the figures line up from one cluster card to the next */}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, ml: 'auto' }}>
+          <Box sx={{ width: 72, display: { xs: 'none', sm: 'flex' }, justifyContent: 'flex-end' }}>
+            {clusterRecs.length > 0 && (
+              <Tooltip title={t('drsPage.showRecommendations')} arrow disableInteractive>
+                <Chip
+                  size="small"
+                  label={t('drsPage.recShort', { count: clusterRecs.length })}
+                  color="warning"
+                  variant="outlined"
+                  clickable
+                  onClick={(e) => { e.stopPropagation(); onShowRecommendations?.() }}
+                  sx={{ fontWeight: 600 }}
+                />
+              </Tooltip>
+            )}
+          </Box>
 
-          {/* Health score ring */}
+          {/* Health score */}
           <Tooltip title={
             <Box sx={{ fontSize: '0.75rem' }}>
               <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 0.5 }}>{t('drsPage.healthScore')}: {healthScore}/100</Typography>
@@ -645,57 +629,40 @@ return 'neutral'
               {healthScore === 100 && <Box>{t('drsPage.balanced')}</Box>}
             </Box>
           } arrow disableInteractive>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Box sx={{ position: 'relative', display: 'inline-flex' }}>
-                <CircularProgress
-                  variant="determinate"
-                  value={healthScore}
-                  size={36}
-                  thickness={5}
-                  sx={{ color: `${healthColor}.main` }}
-                />
-                <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Typography variant="caption" fontWeight={700} sx={{ fontSize: 10 }}>{healthScore}</Typography>
-                </Box>
-              </Box>
-              <Typography variant="caption" fontWeight={600} color={`${healthColor}.main`} sx={{ display: { xs: 'none', md: 'block' } }}>
+            <Box sx={{
+              width: { xs: 'auto', md: 140 },
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1,
+              px: 1,
+              py: 0.5,
+              borderRadius: 1,
+              bgcolor: alpha(theme.palette[healthColor].main, 0.1),
+              cursor: 'help'
+            }}>
+              <Typography sx={{ fontWeight: 700, fontSize: '0.875rem', lineHeight: 1.2, color: `${healthColor}.main`, fontVariantNumeric: 'tabular-nums' }}>
+                {healthScore}
+              </Typography>
+              <Typography variant="caption" fontWeight={600} color={`${healthColor}.main`} noWrap sx={{ display: { xs: 'none', md: 'block' } }}>
                 {healthLabel}
               </Typography>
             </Box>
           </Tooltip>
 
-          {/* Spread indicator */}
-          <Tooltip title={t('drsPage.memorySpreadBetweenNodes', { pct: memorySpread.toFixed(1) })} disableInteractive>
-            <Box sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 0.5,
-              px: 1,
-              py: 0.5,
-              borderRadius: 1,
-              bgcolor: alpha(theme.palette[spreadColor].main, 0.1),
-            }}>
-              <SwapHorizIcon sx={{ fontSize: 16, color: `${spreadColor}.main` }} />
-              <Typography
-                variant="caption"
-                sx={{
-                  fontWeight: 600,
-                  color: `${spreadColor}.main`,
-                  fontSize: '0.7rem'
-                }}
-              >
-                {memorySpread.toFixed(0)}%
-              </Typography>
-            </Box>
-          </Tooltip>
+          {/* Load spread as the engine measures it, against max_load_spread */}
+          <LoadSpreadChip spread={spread} threshold={maxLoadSpread} />
 
-          {/* Mini stats - toujours à droite avec largeur fixe */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 120 }}>
-            <ResourceGauge value={metrics?.summary?.avg_cpu_usage ?? 0} label="CPU" size={44} />
-            <ResourceGauge value={metrics?.summary?.avg_memory_usage ?? 0} label="RAM" size={44} />
+          {/* Cluster averages */}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+            <UsageMeter value={metrics?.summary?.avg_cpu_usage ?? 0} label="CPU" width={96} />
+            <UsageMeter value={metrics?.summary?.avg_memory_usage ?? 0} label="RAM" width={96} />
           </Box>
 
-          <IconButton size="small" onClick={(e) => { e.stopPropagation(); onToggle() }}>
+          <IconButton
+            size="small"
+            aria-label={expanded ? t('common.showLess') : t('common.showMore')}
+            onClick={(e) => { e.stopPropagation(); onToggle() }}
+          >
             {expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
           </IconButton>
         </Box>
@@ -703,9 +670,9 @@ return 'neutral'
 
       {/* Contenu expandable - Liste des nœuds */}
       <Collapse in={expanded}>
-        <Box sx={{ p: 2 }}>
+        <Box sx={{ px: 2, pt: 1.5, pb: 2 }}>
           {/* Légende */}
-          <Box sx={{ display: 'flex', gap: 2, mb: 2, opacity: 0.7 }}>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.5, mb: 1.5, color: 'text.secondary' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
               <TrendingUpIcon sx={{ fontSize: 14, color: 'error.main' }} />
               <Typography variant="caption">{t('drsPage.sourceToUnload')}</Typography>
@@ -725,11 +692,9 @@ return 'neutral'
           </Box>
 
           {/* Liste des nœuds */}
-          <Stack spacing={1}>
+          <Stack spacing={0.5}>
             {sortedNodes.map(node => {
               const role = getNodeRole(node)
-              const isSource = role === 'source'
-              const isTarget = role === 'target'
               const isMaintenance = role === 'maintenance'
               const isExcluded = role === 'excluded'
 
@@ -740,83 +705,45 @@ return 'neutral'
                     display: 'flex',
                     alignItems: 'center',
                     gap: 2,
-                    p: 1.5,
+                    px: 1.5,
+                    py: 1,
                     borderRadius: 1,
                     opacity: isExcluded ? 0.5 : 1,
-                    bgcolor: isExcluded
-                      ? alpha(theme.palette.action.disabled, 0.06)
-                      : isMaintenance
-                        ? alpha(theme.palette.warning.main, 0.08)
-                        : isSource
-                          ? alpha(theme.palette.error.main, 0.06)
-                          : isTarget
-                            ? alpha(theme.palette.success.main, 0.06)
-                            : alpha(theme.palette.action.hover, 0.04),
-
-                    // Bordure gauche épaisse colorée pour les rôles
-                    borderLeft: isExcluded || isMaintenance || isSource || isTarget ? '4px solid' : 'none',
-                    borderLeftColor: isExcluded
-                      ? 'text.disabled'
-                      : isMaintenance
-                        ? 'warning.main'
-                        : isSource
-                          ? 'error.main'
-                          : isTarget
-                            ? 'success.main'
-                            : 'transparent',
-                    borderTop: 'none',
-                    borderRight: 'none',
-                    borderBottom: 'none',
-                    transition: 'all 0.2s ease',
-                    '&:hover': {
-                      bgcolor: isExcluded
-                        ? alpha(theme.palette.action.disabled, 0.1)
-                        : isMaintenance
-                          ? alpha(theme.palette.warning.main, 0.12)
-                          : isSource
-                            ? alpha(theme.palette.error.main, 0.1)
-                            : isTarget
-                              ? alpha(theme.palette.success.main, 0.1)
-                              : alpha(theme.palette.action.hover, 0.08),
-                    }
+                    bgcolor: roleTint[role],
+                    transition: 'background-color 0.15s ease',
+                    '&:hover': { bgcolor: alpha(theme.palette.action.hover, 0.08) }
                   }}
                 >
                   {/* Indicateur de rôle */}
-                  <Box sx={{ width: 24 }}>
-                    {isExcluded && <i className="ri-filter-off-line" style={{ fontSize: 18, color: theme.palette.text.disabled }} />}
-                    {isMaintenance && <BuildIcon sx={{ fontSize: 18, color: 'warning.main' }} />}
-                    {isSource && <TrendingUpIcon sx={{ fontSize: 18, color: 'error.main' }} />}
-                    {isTarget && <TrendingDownIcon sx={{ fontSize: 18, color: 'success.main' }} />}
-                  </Box>
+                  <Box sx={{ width: 16, display: 'flex', flexShrink: 0 }}>{roleIcon[role]}</Box>
 
                   {/* Nom du nœud */}
-                  <Box sx={{ minWidth: 180 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                      <Box sx={{ position: 'relative', display: 'inline-flex', alignItems: 'center', width: 14, height: 14, flexShrink: 0 }}>
-                        <img
-                          src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'}
-                          alt=""
-                          width={14}
-                          height={14}
-                          style={{ opacity: isExcluded ? 0.4 : 0.8 }}
-                        />
-                        <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: node.in_maintenance ? 'warning.main' : node.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
-                      </Box>
-                      <Typography
-                        sx={{
-                          fontWeight: 600,
-                          fontSize: '0.875rem',
-                          color: isExcluded ? 'text.disabled' : 'text.primary'
-                        }}
-                      >
-                        {node.node}
-                      </Typography>
+                  <Box sx={{ width: { xs: 120, md: 200 }, flexShrink: 0, minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                    <Box sx={{ position: 'relative', display: 'inline-flex', alignItems: 'center', width: 14, height: 14, flexShrink: 0 }}>
+                      <img
+                        src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'}
+                        alt=""
+                        width={14}
+                        height={14}
+                        style={{ opacity: isExcluded ? 0.4 : 0.8 }}
+                      />
+                      <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: nodeDotColor(node), border: '1.5px solid', borderColor: 'background.paper' }} />
                     </Box>
+                    <Typography
+                      noWrap
+                      sx={{
+                        fontWeight: 600,
+                        fontSize: '0.875rem',
+                        color: isExcluded ? 'text.disabled' : 'text.primary'
+                      }}
+                    >
+                      {node.node}
+                    </Typography>
                     {isExcluded && (
                       <Chip
                         label={t('drsPage.excludedFromDRS')}
                         size="small"
-                        sx={{ height: 18, fontSize: '0.65rem', mt: 0.5, color: 'text.disabled', borderColor: 'text.disabled' }}
+                        sx={{ height: 18, fontSize: '0.65rem', color: 'text.disabled', borderColor: 'text.disabled' }}
                         variant="outlined"
                       />
                     )}
@@ -825,60 +752,23 @@ return 'neutral'
                         label={t('drsPage.inMaintenance')}
                         size="small"
                         color="warning"
-                        sx={{ height: 18, fontSize: '0.65rem', mt: 0.5 }}
+                        sx={{ height: 18, fontSize: '0.65rem' }}
                       />
                     )}
                   </Box>
 
                   {/* Barres CPU & RAM */}
-                  <Box sx={{ flex: 1, display: 'flex', gap: 3 }}>
-                    {/* CPU */}
-                    <Box sx={{ flex: 1 }}>
-                      <Typography variant="caption" sx={{ opacity: 0.6, mb: 0.5, display: 'block' }}>CPU</Typography>
-                      <Box sx={{ position: 'relative' }}>
-                        <LinearProgress
-                          variant="determinate"
-                          value={pct(node.cpu_usage)}
-                          sx={{
-                            height: 14,
-                            borderRadius: 0,
-                            bgcolor: alpha(usageColor(node.cpu_usage), 0.15),
-                            '& .MuiLinearProgress-bar': { borderRadius: 0, bgcolor: usageColor(node.cpu_usage) }
-                          }}
-                        />
-                        <Typography variant="caption" sx={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.6rem', fontWeight: 700, color: '#fff', lineHeight: 1, textShadow: '0 0 2px rgba(0,0,0,0.5)' }}>
-                          {node.cpu_usage.toFixed(1)}%
-                        </Typography>
-                      </Box>
-                    </Box>
-
-                    {/* RAM */}
-                    <Box sx={{ flex: 1 }}>
-                      <Typography variant="caption" sx={{ opacity: 0.6, mb: 0.5, display: 'block' }}>RAM</Typography>
-                      <Box sx={{ position: 'relative' }}>
-                        <LinearProgress
-                          variant="determinate"
-                          value={pct(node.memory_usage)}
-                          sx={{
-                            height: 14,
-                            borderRadius: 0,
-                            bgcolor: alpha(usageColor(node.memory_usage), 0.15),
-                            '& .MuiLinearProgress-bar': { borderRadius: 0, bgcolor: usageColor(node.memory_usage) }
-                          }}
-                        />
-                        <Typography variant="caption" sx={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.6rem', fontWeight: 700, color: '#fff', lineHeight: 1, textShadow: '0 0 2px rgba(0,0,0,0.5)' }}>
-                          {node.memory_usage.toFixed(1)}%
-                        </Typography>
-                      </Box>
-                    </Box>
+                  <Box sx={{ flex: 1, minWidth: 0, display: 'flex', gap: 3 }}>
+                    <UsageMeter value={node.cpu_usage} label="CPU" barHeight={6} />
+                    <UsageMeter value={node.memory_usage} label="RAM" barHeight={6} />
                   </Box>
 
                   {/* VMs count */}
-                  <Box sx={{ textAlign: 'right', minWidth: 70 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  <Box sx={{ width: 72, flexShrink: 0, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <Typography component="span" variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                       {node.running_vms}/{node.vm_count}
                     </Typography>
-                    <Typography variant="caption" sx={{ opacity: 0.5 }}>VMs</Typography>
+                    <Typography component="span" variant="caption" sx={{ color: 'text.secondary', ml: 0.5 }}>VMs</Typography>
                   </Box>
                 </Box>
               )
@@ -1027,96 +917,80 @@ const RecommendationRow = React.memo(({
   const priorityLabel = getPriorityLabel(rec.priority)
   const priorityColor = getPriorityColor(rec.priority)
 
+  const nodeChipSx = (color: string) => ({
+    bgcolor: alpha(color, 0.1),
+    color: 'text.primary',
+    fontWeight: 500,
+    fontSize: '0.75rem',
+    maxWidth: 130
+  })
+
   return (
     <Box
       onClick={onClick}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } }}
       sx={{
         display: 'flex',
         alignItems: 'center',
-        gap: 2,
-        py: 1.5,
-        px: 2,
+        flexWrap: { xs: 'wrap', md: 'nowrap' },
+        columnGap: 2,
+        rowGap: 1,
+        py: 1,
+        px: 1.5,
         borderRadius: 1,
         cursor: 'pointer',
         border: '1px solid',
         borderColor: rec.maintenance_evacuation ? alpha(theme.palette.warning.main, 0.5) : 'divider',
         bgcolor: rec.maintenance_evacuation ? alpha(theme.palette.warning.main, 0.03) : 'transparent',
-        '&:hover': {
+        transition: 'border-color 0.15s ease, background-color 0.15s ease',
+        '&:hover, &:focus-visible': {
           borderColor: 'primary.main',
           bgcolor: alpha(theme.palette.primary.main, 0.03)
-        }
+        },
+        '&:focus-visible': { outline: 'none' }
       }}
     >
-      {/* Guest glyph: type icon with its status dot */}
-      <GuestGlyph type={rec.guest_type} status={statuses.guest} dotBorder={dotBorder} />
-
-      {/* VM Name + Reason */}
-      <Box sx={{ minWidth: 160 }}>
+      {/* Guest: type glyph with its status dot, name, vmid */}
+      <Box sx={{ width: { xs: 'auto', md: 220 }, flexShrink: 0, minWidth: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <GuestGlyph type={rec.guest_type} status={statuses.guest} dotBorder={dotBorder} />
         <Typography sx={{ fontWeight: 600, fontSize: '0.875rem' }} noWrap>
           {rec.vm_name || `VM ${rec.vmid}`}
         </Typography>
-        <Typography variant="caption" sx={{ opacity: 0.6, display: 'block', lineHeight: 1.2 }} noWrap>
-          {drsReasonText(rec, t)}
-        </Typography>
-        {rec.maintenance_evacuation && (
-          <Chip label={t('drsPage.evacuation')} size="small" color="warning" sx={{ height: 16, fontSize: '0.6rem', ml: 0.5 }} />
-        )}
+        <Typography variant="caption" sx={{ color: 'text.secondary', flexShrink: 0 }}>#{rec.vmid}</Typography>
       </Box>
 
       {/* Migration path */}
-      <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+      <Box sx={{ width: { xs: 'auto', md: 290 }, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
         <Chip
           size="small"
           icon={<NodeGlyph status={statuses.source} dark={dark} dotBorder={dotBorder} />}
           label={rec.source_node}
-          sx={{ 
-            bgcolor: alpha(theme.palette.error.main, 0.1),
-            color: 'error.main',
-            fontWeight: 500,
-            fontSize: '0.75rem'
-          }} 
+          sx={nodeChipSx(theme.palette.error.main)}
         />
-        <Typography sx={{ opacity: 0.4 }}>→</Typography>
+        <i className="ri-arrow-right-line" style={{ fontSize: 14, color: theme.palette.text.secondary }} />
         <Chip
           size="small"
           icon={<NodeGlyph status={statuses.target} dark={dark} dotBorder={dotBorder} />}
           label={rec.target_node}
-          sx={{ 
-            bgcolor: alpha(theme.palette.success.main, 0.1),
-            color: 'success.main',
-            fontWeight: 500,
-            fontSize: '0.75rem'
-          }} 
+          sx={nodeChipSx(theme.palette.success.main)}
         />
       </Box>
 
+      {/* Reason: the free-text column, takes what is left */}
+      <Typography
+        variant="caption"
+        noWrap
+        sx={{ flex: 1, minWidth: 0, color: 'text.secondary', display: { xs: 'none', lg: 'block' } }}
+      >
+        {drsReasonText(rec, t)}
+      </Typography>
+
       {/* Priority & Score */}
-      <Stack direction="row" spacing={1} alignItems="center">
-        <Chip
-          size="small"
-          label={priorityLabel.toUpperCase()}
-          color={priorityColor}
-          sx={{ minWidth: 70 }}
-        />
-        <Tooltip title={t('drsPage.scoreTooltip', { score: rec.score.toFixed(1) })} arrow>
-          <Chip
-            size="small"
-            variant="outlined"
-            label={`+${rec.score.toFixed(0)}%`}
-            sx={{ minWidth: 55, cursor: 'help' }}
-          />
-        </Tooltip>
-        {(rec.confirmation_count ?? 0) > 1 && (
-          <Tooltip title={t('drsPage.confirmationTooltip', { count: rec.confirmation_count })} arrow>
-            <Chip
-              size="small"
-              variant="outlined"
-              color="info"
-              label={`${rec.confirmation_count}\u00d7`}
-              icon={<CheckCircleIcon fontSize="small" />}
-              sx={{ cursor: 'help' }}
-            />
-          </Tooltip>
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: 'auto', flexShrink: 0 }}>
+        {rec.maintenance_evacuation && (
+          <Chip label={t('drsPage.evacuation')} size="small" color="warning" variant="outlined" sx={{ height: 22, fontSize: '0.7rem' }} />
         )}
         {haConflict && (
           <Tooltip title={t('drsPage.haWarningVm')} arrow>
@@ -1126,10 +1000,37 @@ const RecommendationRow = React.memo(({
               size="small"
               color="warning"
               variant="outlined"
-              sx={{ height: 22, fontSize: '0.65rem', cursor: 'help' }}
+              sx={{ height: 22, fontSize: '0.7rem', cursor: 'help' }}
             />
           </Tooltip>
         )}
+        {(rec.confirmation_count ?? 0) > 1 && (
+          <Tooltip title={t('drsPage.confirmationTooltip', { count: rec.confirmation_count })} arrow>
+            <Chip
+              size="small"
+              variant="outlined"
+              color="info"
+              label={`${rec.confirmation_count}\u00d7`}
+              icon={<CheckCircleIcon fontSize="small" />}
+              sx={{ height: 22, cursor: 'help' }}
+            />
+          </Tooltip>
+        )}
+        <Chip
+          size="small"
+          label={priorityLabel.toUpperCase()}
+          color={priorityColor}
+          sx={{ minWidth: 76, height: 22, fontSize: '0.7rem', fontWeight: 700 }}
+        />
+        <Tooltip title={t('drsPage.scoreTooltip', { score: rec.score.toFixed(1) })} arrow>
+          <Chip
+            size="small"
+            variant="outlined"
+            label={`+${rec.score.toFixed(0)}%`}
+            sx={{ minWidth: 56, height: 22, fontVariantNumeric: 'tabular-nums', cursor: 'help' }}
+          />
+        </Tooltip>
+        <i className="ri-arrow-right-s-line" style={{ fontSize: 18, color: theme.palette.text.secondary }} />
       </Stack>
     </Box>
   )
@@ -1479,7 +1380,7 @@ return () => setPageInfo('', '', '')
   const [migrationsProgress, setMigrationsProgress] = useState<Record<string, MigrationProgress>>({})
 
   // Data fetching (only when Enterprise mode is active)
-  const { data: status, mutate: mutateStatus, isLoading: statusLoading } = useDRSStatus(isEnterprise)
+  const { data: status } = useDRSStatus(isEnterprise)
 
   // Already tenant-filtered by /api/v1/orchestrator/drs/status; default to
   // empty so an older orchestrator simply renders nothing extra.
@@ -1494,7 +1395,7 @@ return () => setPageInfo('', '', '')
     .filter(r => !executedRecIds.has(r.id))
     .filter((r, i, arr) => arr.findIndex(x => x.id === r.id) === i)
 
-  const { data: migrationsRaw, mutate: mutateMigrations, isLoading: migrationsLoading } = useDRSMigrations(isEnterprise)
+  const { data: migrationsRaw, mutate: mutateMigrations } = useDRSMigrations(isEnterprise)
 
   const { data: allMigrationsRaw, isLoading: historyLoading } = useDRSAllMigrations(isEnterprise)
 
@@ -1511,7 +1412,7 @@ return () => setPageInfo('', '', '')
     [allMigrationsRaw]
   )
 
-  const { data: metricsData, mutate: mutateMetrics } = useDRSMetrics(isEnterprise)
+  const { data: metricsData, error: metricsError, mutate: mutateMetrics } = useDRSMetrics(isEnterprise)
 
   const { data: drsSettings, mutate: mutateSettings } = useDRSSettings(isEnterprise)
 
@@ -1537,6 +1438,7 @@ return () => setPageInfo('', '', '')
       nodes,
       fromTag: r.fromTag || r.from_tag || false,
       fromPool: r.fromPool || r.from_pool || false,
+      fromProxmoxHA: r.fromProxmoxHA || r.from_proxmox_ha || false,
     }
   })
 
@@ -1640,14 +1542,21 @@ return allVMsData.data.vms.map(vm => ({
     [recommendations, maintenanceNodeNames]
   )
 
+  // Recommendations the page already rejected on its own, never sent twice
+  const autoRejectedIds = useRef(new Set<string>())
+
+  const autoReject = useCallback((recs: DRSRecommendation[]) => {
+    const fresh = firstRejections(recs, autoRejectedIds.current)
+    fresh.forEach(rec => {
+      fetch(`/api/v1/orchestrator/drs/recommendations/${rec.id}/reject`, { method: 'POST' }).catch(() => {})
+    })
+    return fresh.length
+  }, [])
+
   // Auto-reject excess recommendations per cluster (lowest score first),
   // never an evacuation or a rule violation
   useEffect(() => {
-    const toReject = excessRecommendations(allPendingRecs, maxPending)
-    if (toReject.length === 0) return
-    toReject.forEach(rec => {
-      fetch(`/api/v1/orchestrator/drs/recommendations/${rec.id}/reject`, { method: 'POST' }).catch(() => {})
-    })
+    if (autoReject(excessRecommendations(allPendingRecs, maxPending)) === 0) return
     // Refresh after cleanup
     const timer = setTimeout(() => mutateRecs(), 1000)
     return () => clearTimeout(timer)
@@ -1657,12 +1566,9 @@ return allVMsData.data.vms.map(vm => ({
   // so they stay in sync with live cluster state. An evacuation or a rule violation was not raised by load.
   useEffect(() => {
     if (!metricsData || allPendingRecs.length === 0) return
-    const staleRecs = staleRecommendations(allPendingRecs, metricsData as any)
-    if (staleRecs.length === 0) return
-    console.log(`[DRS] Auto-rejecting ${staleRecs.length} stale recommendation(s) — source node(s) no longer above cluster average`)
-    staleRecs.forEach(rec => {
-      fetch(`/api/v1/orchestrator/drs/recommendations/${rec.id}/reject`, { method: 'POST' }).catch(() => {})
-    })
+    const rejected = autoReject(staleRecommendations(allPendingRecs, metricsData as any))
+    if (rejected === 0) return
+    console.log(`[DRS] Auto-rejecting ${rejected} stale recommendation(s) — source node(s) no longer above cluster average`)
     const timer = setTimeout(() => mutateRecs(), 1000)
     return () => clearTimeout(timer)
   }, [allPendingRecs, metricsData])
@@ -1698,9 +1604,6 @@ return Object.entries(metricsData as any)
 
   // Cluster versions for PSI support check
   // All nodes list
-  const allNodes = useMemo(() => {
-    return clusters.flatMap(c => c.metrics.nodes?.map(n => n.node) || [])
-  }, [clusters])
 
   // Set default selected cluster
   useEffect(() => {
@@ -1763,19 +1666,6 @@ return Object.entries(metricsData as any)
   )
 
   // Warn for PVE 9+ clusters with native affinity rules AND PVE 8 clusters with restricted HA groups
-  const haWarnings = useMemo(() => {
-    if (!haDataMap) return []
-    const warnings: { clusterId: string; clusterName: string; majorVersion: number; restrictedGroups: number; rules: number }[] = []
-    for (const c of clusters) {
-      const ha = haDataMap[c.id]
-      if (!ha) continue
-      const hasConflict = (ha.majorVersion >= 9 && ha.rules > 0) || ha.restrictedGroups > 0
-      if (hasConflict) {
-        warnings.push({ clusterId: c.id, clusterName: c.name, majorVersion: ha.majorVersion, restrictedGroups: ha.restrictedGroups, rules: ha.rules })
-      }
-    }
-    return warnings
-  }, [haDataMap, clusters])
 
   // Récupérer la progression des migrations actives
   const activeMigrations = useMemo(() =>
@@ -1881,9 +1771,6 @@ return next
     })
   }
 
-  const handleRefresh = useCallback(async () => {
-    await Promise.all([mutateStatus(), mutateRecs(), mutateMigrations(), mutateMetrics()])
-  }, [mutateStatus, mutateRecs, mutateMigrations, mutateMetrics])
 
   const handleTriggerEvaluation = useCallback(async () => {
     try {
@@ -2016,23 +1903,6 @@ return next
     }
   }, [mutateRecs, mutateMigrations])
 
-  const handleExecuteAll = useCallback(async () => {
-    setActionLoading('execute-all')
-    try {
-      for (const rec of pendingRecs) {
-        try {
-          await apiAction(`/api/v1/orchestrator/drs/recommendations/${rec.id}/execute`, 'POST')
-          setExecutedRecIds(prev => new Set(prev).add(rec.id))
-        } catch {
-          // Skip stale/moved/already-on-target — continue with next
-        }
-      }
-      await mutateMigrations()
-      await mutateRecs()
-    } finally {
-      setActionLoading(null)
-    }
-  }, [pendingRecs, mutateMigrations, mutateRecs])
 
   const handleClearRecs = useCallback(async () => {
     setActionLoading('clear-recs')
@@ -2137,10 +2007,12 @@ return next
 
   const lineColors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#14b8a6']
 
-  // Bar chart data: per-node RAM from live metrics, grouped by cluster
+  // Bar chart data: per-node RAM and CPU from live metrics, grouped by cluster.
+  // Node names repeat across clusters, so each bar is keyed by cluster and node.
   const nodeBarData = useMemo(() => {
     return clusters.flatMap((c, ci) =>
       (c.metrics?.nodes || []).map((n: NodeMetrics) => ({
+        key: `${c.id}:${n.node}`,
         name: n.node,
         RAM: Math.round(n.memory_usage * 10) / 10,
         CPU: Math.round(n.cpu_usage * 10) / 10,
@@ -2150,36 +2022,112 @@ return next
     )
   }, [clusters])
 
+  // Width of the bar chart, to decide whether node names fit side by side
+  const [nodeChartWidth, setNodeChartWidth] = useState(0)
+  const nodeChartObserver = useRef<ResizeObserver | null>(null)
+
+  const nodeChartRef = useCallback((el: HTMLDivElement | null) => {
+    nodeChartObserver.current?.disconnect()
+    nodeChartObserver.current = null
+    if (!el) return
+    setNodeChartWidth(el.getBoundingClientRect().width)
+    if (typeof ResizeObserver === 'undefined') return
+    nodeChartObserver.current = new ResizeObserver(entries => {
+      const w = entries[0]?.contentRect.width
+
+      if (w) setNodeChartWidth(w)
+    })
+    nodeChartObserver.current.observe(el)
+  }, [])
+
+  const measureNodeLabel = useMemo(
+    () => createTextMeasurer(`${NODE_AXIS_FONT_SIZE}px ${theme.typography.fontFamily}`),
+    [theme.typography.fontFamily]
+  )
+
+  // Y axis (40px) and right margin (8px) are not part of the bar area
+  const nodeAxisLayout = useMemo(
+    () => computeNodeAxisLayout(nodeBarData.map(d => measureNodeLabel(d.name)), nodeChartWidth - 48, 40),
+    [nodeBarData, nodeChartWidth, measureNodeLabel]
+  )
+
+  // The level DRS balances each cluster towards, shown in the chart tooltip
+  const clusterAverages = useMemo(() => clusters.map(c => ({
+    RAM: c.metrics?.summary?.avg_memory_usage ?? 0,
+    CPU: c.metrics?.summary?.avg_cpu_usage ?? 0
+  })), [clusters])
+
+  const metricsLoading = !metricsData && !metricsError
+
+  // From a cluster card to its own recommendations
+  const showClusterRecommendations = useCallback((clusterId?: string) => {
+    setTab(1)
+
+    if (!clusterId) return
+    setTimeout(() => {
+      document.getElementById(`drs-recs-${clusterId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 150)
+  }, [])
+
   return (
     <ProviderTenantGuard>
     <EnterpriseGuard requiredFeature={Features.DRS} featureName={`${t('drs.title')} (${t('drs.subtitle')})`}>
       <Box sx={{ p: 3 }}>
       {/* Tabs */}
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}>
-        <Tab icon={<i className="ri-bar-chart-2-line" style={{ fontSize: 20 }} />} iconPosition="start" label={t('drsPage.clustersTab')} sx={{ textTransform: 'none', fontSize: 13 }} />
+      <Tabs
+        value={tab}
+        onChange={(_, v) => setTab(v)}
+        variant="scrollable"
+        scrollButtons="auto"
+        sx={{
+          mb: 3,
+          borderBottom: 1,
+          borderColor: 'divider',
+          '& .MuiTab-root': { textTransform: 'none', fontSize: 13, minHeight: 48 },
+          '& .MuiTab-iconWrapper': { fontSize: 18, mr: 1 }
+        }}
+      >
+        <Tab icon={<i className="ri-bar-chart-2-line" />} iconPosition="start" label={t('drsPage.clustersTab')} />
         <Tab
-          icon={<SwapHorizIcon />}
+          icon={<i className="ri-arrow-left-right-line" />}
           iconPosition="start"
-          sx={{ textTransform: 'none', fontSize: 13 }}
           label={
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               {t('drsPage.recommendationsTab')}
               {activeMigrations.length > 0 && (
-                <Chip size="small" label={activeMigrations.length} color="info" sx={{ minWidth: 20 }} />
+                <Chip size="small" label={activeMigrations.length} color="info" sx={{ height: 20, minWidth: 20, fontSize: 11, fontWeight: 700 }} />
               )}
               {pendingRecs.length > 0 && (
-                <Chip size="small" label={pendingRecs.length} color="warning" />
+                <Chip size="small" label={pendingRecs.length} color="warning" sx={{ height: 20, minWidth: 20, fontSize: 11, fontWeight: 700 }} />
               )}
             </Box>
           }
         />
-        <Tab icon={<HistoryIcon />} iconPosition="start" label={t('drsPage.history')} sx={{ textTransform: 'none', fontSize: 13 }} />
-        <Tab icon={<LocalOfferIcon />} iconPosition="start" label={t('drsPage.affinity')} sx={{ textTransform: 'none', fontSize: 13 }} />
-        <Tab icon={<SettingsIcon />} iconPosition="start" label={t('drsPage.configuration')} sx={{ textTransform: 'none', fontSize: 13 }} />
+        <Tab icon={<i className="ri-history-line" />} iconPosition="start" label={t('drsPage.history')} />
+        <Tab icon={<i className="ri-price-tag-3-line" />} iconPosition="start" label={t('drsPage.affinity')} />
+        <Tab icon={<i className="ri-settings-3-line" />} iconPosition="start" label={t('drsPage.configuration')} />
       </Tabs>
 
       {/* Tab: Load Overview */}
-      {tab === 0 && (
+      {/* While the first metrics load, the layout's shape rather than an empty verdict */}
+      {tab === 0 && metricsLoading && (
+        <Stack spacing={2} aria-busy="true">
+          <Card variant="outlined">
+            <CardContent sx={{ py: 2, '&:last-child': { pb: 2 } }}>
+              <Skeleton variant="text" width={180} height={28} />
+              <Skeleton variant="text" width={240} height={18} />
+              <Divider sx={{ my: 2 }} />
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'auto 1fr' }, gap: 3, alignItems: 'center' }}>
+                <Skeleton variant="circular" width={80} height={80} sx={{ mx: 'auto' }} />
+                <Skeleton variant="rounded" height={200} />
+              </Box>
+            </CardContent>
+          </Card>
+          {[0, 1].map(i => <Skeleton key={i} variant="rounded" height={66} />)}
+        </Stack>
+      )}
+
+      {tab === 0 && !metricsLoading && (
         <Stack spacing={2}>
           {/* DRS Health Banner */}
           <Card variant="outlined">
@@ -2188,12 +2136,31 @@ return next
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 2 }}>
                 <Box sx={{ minWidth: 0 }}>
                   <Stack direction="row" alignItems="center" gap={1.5} flexWrap="wrap">
-                    <Typography variant="h6" fontWeight={600} noWrap>DRS Health</Typography>
+                    <Typography variant="h6" fontWeight={600} noWrap>{t('drsPage.drsHealth')}</Typography>
                     {globalStats.recommendations > 0 && (
-                      <Stack direction="row" alignItems="center" spacing={0.5} sx={{ bgcolor: alpha(theme.palette.warning.main, 0.1), px: 1, py: 0.25, borderRadius: 1 }}>
+                      <Stack
+                        direction="row"
+                        alignItems="center"
+                        spacing={0.5}
+                        component="button"
+                        type="button"
+                        title={t('drsPage.showRecommendations')}
+                        onClick={() => showClusterRecommendations()}
+                        sx={{
+                          bgcolor: alpha(theme.palette.warning.main, 0.1),
+                          px: 1,
+                          py: 0.25,
+                          borderRadius: 1,
+                          border: 'none',
+                          font: 'inherit',
+                          cursor: 'pointer',
+                          '&:hover': { bgcolor: alpha(theme.palette.warning.main, 0.2) },
+                          '&:focus-visible': { outline: `2px solid ${theme.palette.warning.main}`, outlineOffset: 1 }
+                        }}
+                      >
                         <i className="ri-alarm-warning-line" style={{ fontSize: 13, color: theme.palette.warning.main }} />
                         <Typography variant="caption" fontWeight={600} sx={{ color: 'warning.main', fontSize: 11 }}>
-                          {globalStats.recommendations} rec.
+                          {t('drsPage.recShort', { count: globalStats.recommendations })}
                         </Typography>
                       </Stack>
                     )}
@@ -2201,38 +2168,38 @@ return next
                       <Stack direction="row" alignItems="center" spacing={0.5} sx={{ bgcolor: alpha(theme.palette.info.main, 0.1), px: 1, py: 0.25, borderRadius: 1 }}>
                         <i className="ri-swap-box-line" style={{ fontSize: 13, color: theme.palette.info.main }} />
                         <Typography variant="caption" fontWeight={600} sx={{ color: 'info.main', fontSize: 11 }}>
-                          {globalStats.migrations} mig.
+                          {t('drsPage.migShort', { count: globalStats.migrations })}
                         </Typography>
                       </Stack>
                     )}
                   </Stack>
                   <Stack direction="row" flexWrap="wrap" gap={1.5} sx={{ mt: 0.5 }}>
-                    <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                      <i className="ri-server-line" style={{ fontSize: 13, marginRight: 3, verticalAlign: 'middle' }} />
-                      {globalStats.clusters} {t('drsPage.clustersTab').toLowerCase()}
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                      <i className="ri-server-line" style={{ fontSize: 13, marginRight: 4, verticalAlign: 'middle' }} />
+                      {globalStats.clusters} {t('drsPage.clustersLabel')}
                     </Typography>
-                    <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                      <i className="ri-computer-line" style={{ fontSize: 13, marginRight: 3, verticalAlign: 'middle' }} />
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                      <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={12} height={12} style={{ marginRight: 4, verticalAlign: 'middle', opacity: 0.8 }} />
                       {globalStats.nodes} {t('drsPage.nodesLabel')}
                     </Typography>
-                    <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                      <i className="ri-play-fill" style={{ fontSize: 13, marginRight: 3, verticalAlign: 'middle', color: theme.palette.success.main }} />
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                      <i className="ri-play-fill" style={{ fontSize: 13, marginRight: 4, verticalAlign: 'middle', color: theme.palette.success.main }} />
                       {globalStats.vms} VMs
                     </Typography>
                   </Stack>
                 </Box>
                 <Stack direction="row" alignItems="center" spacing={2}>
-                  <Stack spacing={0.75} sx={{ width: 160 }}>
+                  <Stack spacing={0.75} sx={{ width: 200 }}>
                     {clusters.slice(0, 4).map((c, i) => {
                       const avgRam = c.metrics?.summary?.avg_memory_usage ?? 0
                       return (
-                        <Tooltip key={c.id} title={`${c.name} — RAM avg: ${avgRam.toFixed(1)}%`} arrow placement="left">
+                        <Tooltip key={c.id} title={`${c.name} · ${t('drsPage.clusterAverage')} RAM ${avgRam.toFixed(1)}%`} arrow placement="left">
                           <Stack direction="row" alignItems="center" spacing={0.75}>
-                            <Typography variant="caption" sx={{ minWidth: 70, fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</Typography>
-                            <Box sx={{ flex: 1, height: 6, borderRadius: 0, bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)', overflow: 'hidden' }}>
-                              <Box sx={{ width: `${Math.min(100, avgRam)}%`, height: '100%', bgcolor: lineColors[i % lineColors.length], borderRadius: 0 }} />
+                            <Typography variant="caption" sx={{ width: 84, flexShrink: 0, color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</Typography>
+                            <Box sx={{ flex: 1, height: 6, borderRadius: 3, bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)', overflow: 'hidden' }}>
+                              <Box sx={{ width: `${Math.min(100, avgRam)}%`, height: '100%', bgcolor: lineColors[i % lineColors.length], borderRadius: 3 }} />
                             </Box>
-                            <Typography variant="caption" fontWeight={600} sx={{ minWidth: 28, textAlign: 'right', fontSize: 10 }}>{avgRam.toFixed(0)}%</Typography>
+                            <Typography variant="caption" fontWeight={600} sx={{ minWidth: 32, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{avgRam.toFixed(0)}%</Typography>
                           </Stack>
                         </Tooltip>
                       )
@@ -2281,7 +2248,7 @@ return next
                     ) : ''} arrow placement="right">
                       <Stack alignItems="center" spacing={0.5} sx={{ cursor: 'help' }}>
                         <Box sx={{ position: 'relative', width: 80, height: 80, flexShrink: 0 }}>
-                          <svg viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
+                          <svg aria-hidden="true" viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
                             <circle cx="18" cy="18" r="14" fill="none" stroke={theme.palette.divider} strokeWidth="2.5" opacity={0.3} />
                             <circle cx="18" cy="18" r="14" fill="none" stroke={scoreColor} strokeWidth="2.5"
                               strokeDasharray={`${dashLen} ${circumference}`} strokeLinecap="round"
@@ -2291,73 +2258,116 @@ return next
                             <Typography sx={{ fontWeight: 700, fontSize: 20, color: scoreColor }}>{globalStats.healthScore}</Typography>
                           </Box>
                         </Box>
-                        <Typography variant="caption" sx={{ fontSize: 10, opacity: 0.5 }}>Score</Typography>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', textAlign: 'center', maxWidth: 96 }}>{t('drsPage.healthScore')}</Typography>
                       </Stack>
                     </Tooltip>
                   )
                 })()}
 
                 {/* Bar chart */}
-                <Box>
-                  <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.7, mb: 1, display: 'block' }}>
-                    RAM / node
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="caption" fontWeight={600} sx={{ color: 'text.secondary', mb: 1, display: 'block' }}>
+                    {t('drsPage.cpuRamPerNode')}
                   </Typography>
                   {nodeBarData.length > 0 ? (
                     <>
-                      <Box sx={{ height: 180 }}>
+                      <Box ref={nodeChartRef} sx={{ height: 170 + nodeAxisLayout.height }}>
                         <ChartContainer>
-                          <BarChart data={nodeBarData} barCategoryGap="20%">
-                            <defs>
-                              {lineColors.map((color, i) => (
-                                <linearGradient key={i} id={`drsBarGrad_${i}`} x1="0" y1="0" x2="0" y2="1">
-                                  <stop offset="0%" stopColor={color} stopOpacity={1} />
-                                  <stop offset="100%" stopColor={color} stopOpacity={0.3} />
-                                </linearGradient>
-                              ))}
-                            </defs>
-                            <CartesianGrid strokeDasharray="3 3" stroke={theme.palette.divider} opacity={0.3} vertical={false} />
-                            <XAxis dataKey="name" hide />
-                            <YAxis domain={[0, 100]} tickFormatter={v => `${v}%`} tick={{ fontSize: 10 }} axisLine={{ stroke: theme.palette.divider }} tickLine={false} width={40} />
+                          <BarChart data={nodeBarData} barCategoryGap="20%" barGap={2} margin={{ top: 8, right: 8, bottom: 0, left: nodeAxisLayout.mode === 'tilted' ? nodeAxisLayout.leftPad : 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke={theme.palette.divider} vertical={false} />
+                            <XAxis
+                              dataKey="key"
+                              interval={0}
+                              height={nodeAxisLayout.height}
+                              tickLine={false}
+                              axisLine={{ stroke: theme.palette.divider }}
+                              tick={(props: XAxisTickContentProps) => {
+                                const x = Number(props.x)
+                                const y = Number(props.y)
+                                const { payload } = props
+                                const key = String(payload.value)
+                                const name = key.slice(key.indexOf(':') + 1)
+                                const common = { fontSize: NODE_AXIS_FONT_SIZE, fill: theme.palette.text.secondary }
+
+                                if (nodeAxisLayout.mode === 'hidden') return <g />
+                                if (nodeAxisLayout.mode === 'horizontal') {
+                                  return <text x={x} y={y + 4} dy="0.71em" textAnchor="middle" {...common}>{name}</text>
+                                }
+
+                                const label = truncateToWidth(name, nodeAxisLayout.maxLabelWidth, measureNodeLabel)
+
+                                return (
+                                  <text x={x} y={y + 4} dy="0.71em" textAnchor="end" transform={`rotate(${NODE_AXIS_ANGLE}, ${x}, ${y + 4})`} {...common}>
+                                    {label !== name && <title>{name}</title>}
+                                    {label}
+                                  </text>
+                                )
+                              }}
+                            />
+                            <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={v => `${v}%`} tick={{ fontSize: 10, fill: theme.palette.text.secondary }} axisLine={false} tickLine={false} width={40} />
                             <RechartsTooltip
                               cursor={false}
                               wrapperStyle={{ backgroundColor: 'transparent', boxShadow: 'none' }}
                               content={({ active, payload }) => {
                                 if (!active || !payload?.[0]) return null
                                 const d = payload[0].payload
+                                const avg = clusterAverages[d.clusterIdx]
                                 return (
                                   <Box sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, px: 1.5, py: 1, fontSize: 11, color: 'text.primary' }}>
-                                    <Typography sx={{ fontSize: 10, fontWeight: 600, opacity: 0.5, mb: 0.5 }}>RAM</Typography>
-                                    <Stack direction="row" alignItems="center" spacing={0.5}>
+                                    <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mb: 0.5 }}>
                                       <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
-                                      <span>{d.name}</span>
-                                      <span style={{ fontWeight: 600, paddingLeft: 12 }}>{d.RAM.toFixed(1)}%</span>
+                                      <span style={{ fontWeight: 600 }}>{d.name}</span>
+                                      <span style={{ color: theme.palette.text.secondary }}>· {d.clusterName}</span>
                                     </Stack>
+                                    {(['CPU', 'RAM'] as const).map(m => (
+                                      <Box key={m} sx={{ display: 'grid', gridTemplateColumns: '32px 48px auto', alignItems: 'baseline', fontVariantNumeric: 'tabular-nums' }}>
+                                        <span style={{ color: theme.palette.text.secondary }}>{m}</span>
+                                        <span style={{ fontWeight: 600, textAlign: 'right' }}>{d[m].toFixed(1)}%</span>
+                                        {avg && (
+                                          <span style={{ color: theme.palette.text.secondary, paddingLeft: 8 }}>
+                                            {t('drsPage.clusterAverage')} {avg[m].toFixed(1)}%
+                                          </span>
+                                        )}
+                                      </Box>
+                                    ))}
                                   </Box>
                                 )
                               }}
                             />
-                            <Bar dataKey="RAM" radius={[3, 3, 0, 0]} isAnimationActive={false}>
+                            {/* CPU and RAM side by side: same cluster hue, CPU lighter */}
+                            <Bar dataKey="CPU" radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={false}>
                               {nodeBarData.map((entry, idx) => (
-                                <Cell key={idx} fill={`url(#drsBarGrad_${entry.clusterIdx % lineColors.length})`} />
+                                <Cell key={idx} fill={lineColors[entry.clusterIdx % lineColors.length]} fillOpacity={0.4} />
+                              ))}
+                            </Bar>
+                            <Bar dataKey="RAM" radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={false}>
+                              {nodeBarData.map((entry, idx) => (
+                                <Cell key={idx} fill={lineColors[entry.clusterIdx % lineColors.length]} fillOpacity={0.9} />
                               ))}
                             </Bar>
                           </BarChart>
                         </ChartContainer>
                       </Box>
-                      {clusters.length > 1 && (
-                        <Stack direction="row" spacing={2} justifyContent="center" flexWrap="wrap" sx={{ mt: 1 }}>
-                          {clusters.map((c, i) => (
-                            <Stack key={c.id} direction="row" alignItems="center" spacing={0.5}>
-                              <Box sx={{ width: 10, height: 10, bgcolor: lineColors[i % lineColors.length], borderRadius: 0.5 }} />
-                              <Typography variant="caption" sx={{ fontSize: 10 }}>{c.name}</Typography>
-                            </Stack>
-                          ))}
+                      <Stack direction="row" columnGap={2} rowGap={0.5} justifyContent="center" flexWrap="wrap" sx={{ mt: 1 }}>
+                        {clusters.length > 1 && clusters.map((c, i) => (
+                          <Stack key={c.id} direction="row" alignItems="center" spacing={0.5}>
+                            <Box sx={{ width: 10, height: 10, bgcolor: lineColors[i % lineColors.length], borderRadius: 0.5 }} />
+                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{c.name}</Typography>
+                          </Stack>
+                        ))}
+                        <Stack direction="row" alignItems="center" spacing={0.5}>
+                          <Box sx={{ width: 10, height: 10, bgcolor: 'text.secondary', opacity: 0.4, borderRadius: 0.5 }} />
+                          <Typography variant="caption" sx={{ color: 'text.secondary' }}>CPU</Typography>
                         </Stack>
-                      )}
+                        <Stack direction="row" alignItems="center" spacing={0.5}>
+                          <Box sx={{ width: 10, height: 10, bgcolor: 'text.secondary', borderRadius: 0.5 }} />
+                          <Typography variant="caption" sx={{ color: 'text.secondary' }}>RAM</Typography>
+                        </Stack>
+                      </Stack>
                     </>
                   ) : (
-                    <Box sx={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Typography variant="caption" sx={{ opacity: 0.5 }}>{t('drsPage.noClusterConnected')}</Typography>
+                    <Box sx={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('drsPage.noClusterConnected')}</Typography>
                     </Box>
                   )}
                 </Box>
@@ -2385,6 +2395,8 @@ return next
                 isClusterExcluded={drsSettings?.excluded_clusters?.includes(cluster.id) || false}
                 drsMode={drsSettings?.cluster_modes?.[cluster.id] || status?.mode || 'manual'}
                 balancingDomains={balancingDomains}
+                maxLoadSpread={drsSettings?.max_load_spread ?? 0}
+                onShowRecommendations={() => showClusterRecommendations(cluster.id)}
               />
             ))
           )}
@@ -2451,7 +2463,7 @@ return next
               ) : (
                 <>
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                    <Typography variant="subtitle2" sx={{ opacity: 0.7 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                       {t('drsPage.pendingRecommendations', { count: pendingRecs.length })}
                     </Typography>
                     <Button
@@ -2467,10 +2479,10 @@ return next
                   </Box>
                   <Stack spacing={2}>
                     {pendingRecsByCluster.map(([clusterId, clusterRecsGroup]) => (
-                      <Box key={clusterId}>
+                      <Box key={clusterId} id={`drs-recs-${clusterId}`} sx={{ scrollMarginTop: 80 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                          <i className="ri-server-fill" style={{ fontSize: 14, opacity: 0.6 }} />
-                          <Typography variant="caption" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.5, opacity: 0.6 }}>
+                          <i className="ri-server-line" style={{ fontSize: 14, color: theme.palette.text.secondary }} />
+                          <Typography variant="caption" fontWeight={700} sx={{ color: 'text.secondary' }}>
                             {connectionNames[clusterId] || clusterId.slice(0, 12)}
                           </Typography>
                           <Chip size="small" label={clusterRecsGroup.length} sx={{ height: 18, fontSize: 10, fontWeight: 700 }} />

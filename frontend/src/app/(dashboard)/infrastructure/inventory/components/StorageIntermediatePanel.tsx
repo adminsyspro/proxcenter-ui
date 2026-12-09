@@ -116,13 +116,6 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
 
   const renderStorageGraph = (storageName: string, points: Array<{ time: number; usedPct: number; used: number; total: number }>) => {
     if (points.length < 2) return null
-    const fmtBytes = (bytes: number) => {
-      if (!bytes) return '0 B'
-      const k = 1024
-      const sizes = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
-      const i = Math.floor(Math.log(bytes) / Math.log(k))
-      return `${(bytes / Math.pow(k, i)).toFixed(i > 0 ? 1 : 0)} ${sizes[i]}`
-    }
     return (
       <Box key={storageName} sx={{ flex: 1, minWidth: 250 }}>
         <ExpandableChart
@@ -199,8 +192,6 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
   // --- STORAGE-CLUSTER: Connection-level storage overview ---
   if (selection.type === 'storage-cluster') {
     const allStorages = [...cs.sharedStorages, ...cs.nodes.flatMap(n => n.storages)]
-    const totalUsed = allStorages.reduce((s, st) => s + st.used, 0)
-    const totalSize = allStorages.reduce((s, st) => s + st.total, 0)
     const sharedCount = cs.sharedStorages.length
     const localCount = cs.nodes.reduce((s, n) => s + n.storages.length, 0)
     const typeMap = new Map<string, number>()

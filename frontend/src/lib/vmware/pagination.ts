@@ -46,11 +46,11 @@ export async function retrieveAllPropertiesEx(
  * value happens to contain a literal `<token>` element.
  */
 export function extractToken(responseText: string): string | null {
-  const returnval = responseText.match(/<returnval[^>]*>([\s\S]*?)<\/returnval>/)?.[1]
+  const returnval = /<returnval[^>]*>([\s\S]*?)<\/returnval>/.exec(responseText)?.[1]
 
   if (!returnval) return null
   const beforeObjects = returnval.split(/<objects[\s>]/)[0]
-  const m = beforeObjects.match(/<token>([^<]+)<\/token>/)
+  const m = /<token>([^<]+)<\/token>/.exec(beforeObjects)
 
   return m?.[1] ?? null
 }

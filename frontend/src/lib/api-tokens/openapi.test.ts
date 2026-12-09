@@ -26,7 +26,8 @@ describe('buildOpenApiDocument', () => {
       expect(op.operationId).toBe(entry.id)
       expect(op.summary).toBe(entry.summary)
       expect(op['x-required-scopes']).toEqual(entry.requiredScopes)
-      expect(Object.keys(op.responses).sort()).toEqual(['200', '401', '403', '405', '429'])
+      const expected = entry.guestScope ? ['200', '401', '403', '404', '405', '429'] : ['200', '401', '403', '405', '429']
+      expect(Object.keys(op.responses).sort(), entry.id).toEqual(expected)
     }
   })
 
@@ -41,6 +42,20 @@ describe('buildOpenApiDocument', () => {
       expect(op.description, entry.id).toBe(entry.description ? `${entry.description}\n\n${line}` : line)
     }
     expect(doc.paths['/api/v1/public/health'].get.description).toMatch(/Required scope: any valid token$/)
+  })
+
+  it('documents the ProxCenter-Version header on every success (roadmap#265)', () => {
+    const op = doc.paths['/api/v1/vms'].get
+    expect(op.responses['200'].headers['ProxCenter-Version']).toEqual({
+      description: expect.stringContaining('ProxCenter version'), schema: { type: 'string' },
+    })
+  })
+
+  it('documents the catalogue as the { images, vendors, meta } object its route answers (roadmap#265)', () => {
+    const schema = doc.paths['/api/v1/templates/catalog'].get.responses['200'].content['application/json'].schema
+    expect(schema.properties.data.type).toBe('object')
+    expect(schema.properties.data.properties.images.type).toBe('array')
+    expect(schema.properties.data.properties.images.items.properties.slug.type).toBe('string')
   })
 
   it('declares the dynamic segment as a required path parameter', () => {
@@ -113,6 +128,7 @@ describe('buildOpenApiDocument', () => {
       expect(mdoc.paths[post.pattern].get.tags).toEqual(['Snapshots'])
       expect(wdoc.tags.map((t: any) => t.name)).toEqual([
         'Monitoring', 'VMs', 'Snapshots', 'Backups', 'Storage', 'HA', 'Pools', 'Network', 'Firewall', 'Tasks',
+        'Tenants', 'vDCs', 'RBAC', 'Users', 'Identity', 'Templates',
       ])
     })
 
@@ -139,6 +155,12 @@ describe('buildOpenApiDocument', () => {
       expect(ex.guestScope.value).toEqual({ error: 'Guest outside your vDC scope' })
       expect(ex.scope.value).toEqual({ error: 'Route not available to API tokens', route: post.pattern })
       expect(ex.clusterObject).toBeUndefined()
+    })
+
+    it('documents a guest that is not the tenant\'s, or gone, as 404 (roadmap#265)', () => {
+      const res = wdoc.paths[post.pattern].post.responses['404']
+      expect(res.description).toMatch(/another tenant/)
+      expect(res.content['application/json'].example).toEqual({ error: 'Guest not found' })
     })
 
     it('throws on an unknown request or response schema ref', () => {

@@ -3,14 +3,17 @@ import { NextResponse } from "next/server"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { prisma as globalPrisma } from "@/lib/db/prisma"
-import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { checkPermission, getCurrentRbacInfraScope, PERMISSIONS } from "@/lib/rbac"
+import { listableNodes } from "@/lib/rbac/nodeList"
 import { resolveManagementAddress } from "@/lib/proxmox/resolveManagementIp"
 import { orderedIps, persistNodeIps } from "@/lib/proxmox/nodeIpPersistence"
 import { extractHostFromUrl, extractPortFromUrl } from "@/lib/proxmox/urlUtils"
 import { setNodeIps } from "@/lib/cache/nodeIpCache"
-import { getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
+import { getSessionPrisma } from "@/lib/tenant"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
-import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
+import { maskingScope } from "@/lib/tenant/infraScope"
+import { resolveCallerInfraScope } from "@/lib/tenant/iaasGuard"
+import { iaasNodeView } from "@/lib/connections/iaasView"
 
 export const runtime = "nodejs"
 
@@ -35,12 +38,18 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   if (!id) return NextResponse.json({ error: "Missing params.id" }, { status: 400 })
 
   // RBAC: Check node.view without resource context so scoped users (node/vm/tag/pool) pass.
-  // Actual filtering happens after fetching.
+  // The answer is then narrowed to the nodes their grants name (lib/rbac/nodeList).
   const denied = await checkPermission(PERMISSIONS.NODE_VIEW)
   if (denied) return denied
+  const allowed = await listableNodes(await getCurrentRbacInfraScope(PERMISSIONS.NODE_VIEW), id)
+  const narrow = (list: any[]) => (allowed ? list.filter((n: any) => allowed.has(n.node || n.name)) : list)
+  const shownNode = (node: string | null) => (node && (!allowed || allowed.has(node)) ? node : null)
 
-  // Resolve tenant for vDC-aware caching and filtering
-  const tenantId = await getCurrentTenantId()
+  // Resolve tenant for vDC-aware caching and filtering, from the tenant the
+  // principal carries (no silent fallback to the provider tenant).
+  const caller = await resolveCallerInfraScope({ ignoreVdcContext: false })
+  if (caller.ok === false) return caller.response
+  const { tenantId } = caller
 
   // The 30s response cache must not serve an MSP-owned cluster's node list,
   // fetched by an authorized NOC user, to a narrowly scoped default-tenant
@@ -55,7 +64,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const cache = getNodesCache()
   const cached = cache.get(cacheKey)
   if (cached && Date.now() - cached.timestamp < NODES_CACHE_TTL) {
-    return NextResponse.json({ data: cached.data, connectedNode: cached.connectedNode })
+    return NextResponse.json({ data: narrow(cached.data), connectedNode: shownNode(cached.connectedNode) })
   }
 
   const conn = await getConnectionById(id)
@@ -226,16 +235,19 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   // Node filtering: iaas (vDC) tenants see only their vDC's nodes; provider and
   // msp tenants see the full node list (msp owns the whole cluster). maskingScope
   // is null for provider + msp, so they skip filtering entirely.
-  const mask = maskingScope(await getTenantInfrastructureScope(tenantId))
+  // Their rows keep the placement capacity only (lib/connections/iaasView):
+  // no node address, certificate or SSH endpoint, and no API endpoint node.
+  const mask = maskingScope(caller.infra)
   if (mask) {
     const allowedNodes = mask.nodesByConnection.get(id)
     nodesWithSsh = allowedNodes
-      ? nodesWithSsh.filter((n: any) => allowedNodes.has(n.node || n.name))
+      ? nodesWithSsh.filter((n: any) => allowedNodes.has(n.node || n.name)).map((n: any) => iaasNodeView(n))
       : []
+    connectedNode = null
   }
 
   // Cache the response for 30s (keyed by tenant)
   cache.set(cacheKey, { data: nodesWithSsh, connectedNode, timestamp: Date.now() })
 
-  return NextResponse.json({ data: nodesWithSsh, connectedNode })
+  return NextResponse.json({ data: narrow(nodesWithSsh), connectedNode: shownNode(connectedNode) })
 }

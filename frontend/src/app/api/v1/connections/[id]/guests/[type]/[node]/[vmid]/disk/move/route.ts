@@ -14,6 +14,7 @@ import { waitForTask } from "@/lib/proxmox/tasks"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
 
 export const runtime = "nodejs"
 
@@ -51,6 +52,19 @@ async function handler(
     if (scopeDenied) return scopeDenied
 
     const resourceTypePve = type === 'lxc' ? 'lxc' : 'qemu'
+
+    // roadmap#193: PVE starts the task, then fails it with "cannot move TPM
+    // state while VM is running". Said here instead, before any task exists.
+    if (resourceTypePve === 'qemu' && /^tpmstate\d+$/.test(disk)) {
+      const current = await pveFetch<{ status?: string } | null>(
+        conn, `/nodes/${encodeURIComponent(node)}/qemu/${encodeURIComponent(vmid)}/status/current`)
+      if (current?.status === 'running') {
+        return NextResponse.json(
+          { error: 'The TPM state cannot be moved while the VM is running. Shut the VM down, then move it.', code: 'TPM_MOVE_WHILE_RUNNING' },
+          { status: 409 },
+        )
+      }
+    }
 
     // vDC guard (spec §5.3 / §6): target storage must be in scope, the node
     // must be authorised for the tenant's vDC, and a move onto a policied
@@ -97,16 +111,18 @@ async function handler(
     }
 
     // Construire les paramètres
-    const moveParams: Record<string, any> = {
-      disk,
-      storage,
-    }
+    // #1402: PVE names the volume "disk" for a VM (move_disk) and "volume" for
+    // a container (move_volume), whose schema refuses any other property
+    // ("disk ... not defined in schema"), a format included.
+    const moveParams: Record<string, any> = resourceTypePve === 'qemu'
+      ? { disk, storage }
+      : { volume: disk, storage }
 
     if (deleteSource) {
       moveParams.delete = 1
     }
 
-    if (format) {
+    if (format && resourceTypePve === 'qemu') {
       moveParams.format = format
     }
 
@@ -173,6 +189,8 @@ async function handler(
       message: `Move of disk ${disk} to ${storage} started`
     })
   } catch (e: any) {
+    const unverifiable = quotaUnverifiableResponse(e)
+    if (unverifiable) return unverifiable
     const excluded = licenseExcludedResponse(e)
     if (excluded) return excluded
     console.error('Error moving disk:', e)

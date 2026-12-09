@@ -33,7 +33,7 @@ vi.mock('@/lib/orchestrator/client', async importActual => {
 
 import { POST } from './route'
 
-const route = POST as Parameters<typeof callRoute>[0]
+const route = POST as unknown as Parameters<typeof callRoute>[0]
 const body = { source_cluster: 'conn-src', target_cluster: 'conn-dst', vm_ids: [9922] }
 const BIND_REFUSAL = 'CT 9922 (r9lxc-bind) cannot be replicated: mp0 is a bind mount (/srv/r9bind). Only mount points on a Proxmox storage can be replicated; remove the bind or device mount points, or leave this container out of the job.'
 

@@ -1,12 +1,13 @@
 'use client'
 
-import React, { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 import dynamic from 'next/dynamic'
 import DOMPurify from 'dompurify'
 import ExpandableChart from '../components/ExpandableChart'
 import ChartSeriesToggles, { useHiddenSeries } from '../components/ChartSeriesToggles'
 import IoPressureChart from '../components/IoPressureChart'
+import CpuFlagsSelector from '../components/CpuFlagsSelector'
 import MetricsRangeSelector from '@/components/metrics/MetricsRangeSelector'
 import useChartDragRange from '@/components/metrics/useChartDragRange'
 
@@ -54,11 +55,8 @@ import {
   TextField,
   Typography,
   Collapse,
-  ToggleButton,
-  ToggleButtonGroup,
   Tooltip as MuiTooltip,
   alpha,
-  useTheme,
 } from '@mui/material'
 import { AreaChart, Area, ComposedChart, Line, XAxis, YAxis, Tooltip } from 'recharts'
 import ChartContainer from '@/components/ChartContainer'
@@ -69,6 +67,7 @@ import { formatDateTime } from '@/lib/i18n/date'
 import VmFirewallTab from '@/components/VmFirewallTab'
 import RestoreVmDialog from '@/components/backup/RestoreVmDialog'
 import RestoreToGuestDialog from '@/components/backups/RestoreToGuestDialog'
+import DeleteBackupDialog, { backupDeleteRight, guestBackupDeleteTarget, type BackupDeleteTarget } from '@/components/backups/DeleteBackupDialog'
 import { isRestorableItemPath } from '@/lib/guestFileRestore/paths'
 import ChangeTrackingTab from './ChangeTrackingTab'
 import ReplicationJobDialog, { type ReplicationJobDialogState } from '../components/ReplicationJobDialog'
@@ -82,16 +81,15 @@ const EditScsiControllerDialog = dynamic(() => import('@/components/HardwareModa
 const DetachConfirmDialog = dynamic(() => import('@/components/hardware/DetachConfirmDialog').then(mod => ({ default: mod.DetachConfirmDialog })), { ssr: false })
 const DeleteUnusedDiskDialog = dynamic(() => import('@/components/hardware/DeleteUnusedDiskDialog').then(mod => ({ default: mod.DeleteUnusedDiskDialog })), { ssr: false })
 
-import type { InventorySelection, DetailsPayload, RrdTimeframe, SeriesPoint, Status } from '../types'
-import { formatBps, formatOsType, formatRrdTick, formatRrdTooltipTs, formatUptime, parseMarkdown, markdownSx, parseNodeId, parseVmId, cpuPct, pct, buildSeriesFromRrd, fetchRrd, machineTypeRow, hotplugDevice, guestNameOptionEdit } from '../helpers'
+import { formatBps, formatOsType, formatRrdTick, formatRrdTooltipTs, parseMarkdown, markdownSx, parseVmId, machineTypeRow, hotplugDevice, guestNameOptionEdit, memoryChipLabel } from '../helpers'
 import { useTagColors } from '@/contexts/TagColorContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useToast } from '@/contexts/ToastContext'
-import { AreaPctChart, AreaBpsChart2 } from '../components/RrdCharts'
-import InventorySummary from '../components/InventorySummary'
 import LxcOptionRows from './LxcOptionRows'
+import GuestPoolRow from './GuestPoolRow'
 import { SaveIcon, AddIcon, CloseIcon } from '../components/IconWrappers'
 import VdcQuotaBanner from '@/components/inventory/VdcQuotaBanner'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { useVmDiskLatencySeries } from '@/hooks/useVmDiskLatencySeries'
 import { diskIoTooltipRow, latencyKey } from '@/lib/metrics/latencySeries'
 import { formatLatencyAxis } from '@/lib/metrics/latency'
@@ -99,22 +97,25 @@ import { diskIoLegendSeries, hasIoPressureSeries } from '@/lib/metrics/diskIoCha
 import NumericTextField from '@/components/ui/NumericTextField'
 import { extractCustomCpuModels } from '@/lib/inventory/cpuModels'
 import { cpuGroupHeaderSx } from '../cpuSelectStyles'
+import { DETAIL_TABS_MIN_HEIGHT } from '../detailLayout'
 
 // Latency curves sit on the Disk I/O chart next to red bandwidth areas: amber
 // first, then violet and teal for a second and third disk.
 const LATENCY_LINE_COLORS = ['#f59e0b', '#a855f7', '#14b8a6']
 
+/** Proxmox's floor for a container's memory, in MB. */
+const LXC_MIN_MEMORY_MB = 16
+
 export default function VmDetailTabs(props: any) {
+  const isVdcTenant = useIsVdcTenant()
   const toast = useToast()
   const t = useTranslations()
   const locale = useLocale()
-  const theme = useTheme()
   // Replication and HA are provider-scope operations (cluster-wide resource
   // planning, node failover policies) — hide their tabs from tenants.
-  const { isAdmin, hasPermission } = useRBAC()
+  const { isAdmin, hasPermission, hasPermissionOn } = useRBAC()
   const canConfig = hasPermission('vm.config')
   const canConfigMedia = hasPermission('vm.config.media')
-  const canConfigNicLink = hasPermission('vm.config.nic.link')
   const canConfigNic = hasPermission('vm.config.nic')
   const canConfigHardware = hasPermission('vm.config.hardware')
   const canConfigBoot = hasPermission('vm.config.boot')
@@ -203,8 +204,6 @@ export default function VmDetailTabs(props: any) {
     })()
     return () => { cancelled = true }
   }, [vmConnId, tenantLoading, isProviderTenant])
-  const chartTooltipStyle = { backgroundColor: theme.palette.background.paper, border: `1px solid ${theme.palette.divider}`, borderRadius: 4, color: theme.palette.text.primary }
-  const [cpuFlagsOpen, setCpuFlagsOpen] = useState(false)
   const [hwSections, setHwSections] = useState<Set<string>>(new Set(['cpu', 'memory', 'system', 'disks', 'network', 'other']))
   const toggleHwSection = (section: string) => setHwSections(prev => {
     const next = new Set(prev)
@@ -218,6 +217,8 @@ export default function VmDetailTabs(props: any) {
   const [vmBackupNamespaceFilter, setVmBackupNamespaceFilter] = useState<string>('all')
   // Per-backup restore dialog (Backup tab). Null when closed.
   const [restoreDialog, setRestoreDialog] = useState<{ backup: any } | null>(null)
+  // Per-backup delete confirmation (Backup tab, issue #1495). Null when closed.
+  const [deleteBackupTarget, setDeleteBackupTarget] = useState<BackupDeleteTarget | null>(null)
   const [restoreToGuestItem, setRestoreToGuestItem] = useState<{ path: string; directory: boolean; size?: number; label?: string } | null>(null)
   const [bootOrderOpen, setBootOrderOpen] = useState(false)
   const [bootDevices, setBootDevices] = useState<Array<{ id: string; enabled: boolean }>>([])
@@ -225,14 +226,12 @@ export default function VmDetailTabs(props: any) {
   const [dragIdx, setDragIdx] = useState<number | null>(null)
 
   const {
-    addCephReplicationDialogOpen,
     availableTargetNodes,
     backToArchives,
     backToBackupsList,
     backups,
     backupsError,
     backupsLoading,
-    backupsPreloaded,
     backupsStats,
     backupsWarnings,
     backupsPbsConfigured,
@@ -242,10 +241,6 @@ export default function VmDetailTabs(props: any) {
     browseArchive,
     canPreview,
     canShowRrd,
-    cephClusters,
-    cephClustersLoading,
-    cephReplicationJobs,
-    cephReplicationSchedule,
     compatibleStorages,
     cpuCores,
     cpuFlags,
@@ -288,6 +283,7 @@ export default function VmDetailTabs(props: any) {
     haState,
     loadBackupContent,
     loadBackupContentViaPbs,
+    loadBackups,
     loadHaConfig,
     loadNotes,
     loadTasks,
@@ -309,7 +305,6 @@ export default function VmDetailTabs(props: any) {
     notesSaving,
     previewFile,
     primaryColor,
-    primaryColorLight,
     removeHaConfig,
     replicationJobs,
     replicationLoading,
@@ -323,12 +318,10 @@ export default function VmDetailTabs(props: any) {
     savingCpu,
     savingMemory,
     selectedBackup,
-    selectedCephCluster,
     selectedPveStorage,
     selectedVmIsCluster,
     selection,
     series,
-    setAddCephReplicationDialogOpen,
     setAddDiskDialogOpen,
     setAddNetworkDialogOpen,
     setAddOtherHardwareDialogOpen,
@@ -341,8 +334,6 @@ export default function VmDetailTabs(props: any) {
     setBackupStorages,
     setBalloon,
     setBalloonEnabled,
-    setCephClusters,
-    setCephReplicationSchedule,
     setCpuCores,
     setCpuFlags,
     setCpuLimit,
@@ -379,13 +370,11 @@ export default function VmDetailTabs(props: any) {
     setReplicationLoaded,
     setSelectedBackup,
     selectedDisk,
-    setSelectedCephCluster,
     setSelectedDisk,
     setSelectedNetwork,
     setSelectedPveStorage,
     setShowCreateSnapshot,
     setTasksLoaded,
-    setTf,
     onRrdRangeChange,
     onRrdWindowSelect,
     rrdWindow,
@@ -399,15 +388,16 @@ export default function VmDetailTabs(props: any) {
     snapshotsError,
     snapshotsLoading,
     snapshotTaskBusy,
-    sourceCephAvailable,
     refreshData,
-    tags,
     tasks,
     tasksError,
     tasksLoading,
     tf,
     vmNotes,
   } = props
+  // A container has cores and a CPU limit, no sockets, CPU model, NUMA or
+  // CPU flags: the config route drops those keys for it (roadmap#201 recette).
+  const isLxcGuest = data?.vmType === 'lxc'
 
   // Dragging across any chart of the card selects that window on all of them.
   const rrdDrag = useChartDragRange(onRrdWindowSelect)
@@ -525,14 +515,14 @@ export default function VmDetailTabs(props: any) {
   }, [availableBackupNamespaces, vmBackupNamespaceFilter])
 
   const [diskMenuAnchor, setDiskMenuAnchor] = useState<HTMLElement | null>(null)
-  const [diskMenuTarget, setDiskMenuTarget] = useState<any | null>(null)
+  const [diskMenuTarget, setDiskMenuTarget] = useState<any>(null)
   const [detachConfirmOpen, setDetachConfirmOpen] = useState(false)
-  const [deleteUnusedTarget, setDeleteUnusedTarget] = useState<any | null>(null)
+  const [deleteUnusedTarget, setDeleteUnusedTarget] = useState<any>(null)
 
   const [replicationDialogState, setReplicationDialogState] = useState<ReplicationJobDialogState>(null)
 
   // Replication log dialog
-  const [replicationLogJob, setReplicationLogJob] = useState<any | null>(null)
+  const [replicationLogJob, setReplicationLogJob] = useState<any>(null)
   const [replicationLogOpen, setReplicationLogOpen] = useState(false)
   const [replicationLogData, setReplicationLogData] = useState<string[]>([])
   const [replicationLogLoading, setReplicationLogLoading] = useState(false)
@@ -541,7 +531,7 @@ export default function VmDetailTabs(props: any) {
     <>
           {/* Onglets pour VMs: Résumé / Matériel / Options / Historique / Sauvegardes / Snapshots / Notes / HA */}
           {selection?.type === 'vm' && (
-            <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <Box sx={{ flex: 1, minHeight: DETAIL_TABS_MIN_HEIGHT, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
               <Tabs
                 value={detailTab}
                 onChange={(_e, v) => setDetailTab(v)}
@@ -900,7 +890,8 @@ export default function VmDetailTabs(props: any) {
 
                     const rows = [
                       { icon: 'ri-shield-check-line', label: 'HA State', value: 'none' },
-                      { icon: 'ri-server-line', label: t('inventory.node'), value: nodeName },
+                      // A vDC tenant neither chooses nor reads its hosts.
+                      ...(isVdcTenant ? [] : [{ icon: 'ri-server-line', label: t('inventory.node'), value: nodeName }]),
                       { icon: 'ri-cpu-line', label: 'Processors', value: `${totalCores} (${cpuInfo?.sockets ?? 1} sockets, ${cpuInfo?.cores ?? 1} cores)` },
                       { icon: 'ri-ram-line', label: t('inventory.memoryLabel'), value: ramDisplay },
                       ...(bootDisk ? [{ icon: 'ri-hard-drive-2-line', label: 'Boot disk size', value: bootDisk.size }] : []),
@@ -1014,7 +1005,7 @@ export default function VmDetailTabs(props: any) {
                             <Typography variant="subtitle1" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                               <i className="ri-cpu-line" style={{ fontSize: 20 }} />
                               {t('inventory.processor')}
-                              <Chip label={`${data?.cpuInfo?.sockets || cpuSockets}S / ${data?.cpuInfo?.cores || cpuCores}C`} size="small" sx={{ height: 22, fontSize: 11 }} />
+                              <Chip label={isLxcGuest ? `${data?.cpuInfo?.cores || cpuCores}C` : `${data?.cpuInfo?.sockets || cpuSockets}S / ${data?.cpuInfo?.cores || cpuCores}C`} size="small" sx={{ height: 22, fontSize: 11 }} />
                             </Typography>
                             <i className={hwSections.has('cpu') ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 22, opacity: 0.5 }} />
                           </Box>
@@ -1042,9 +1033,9 @@ export default function VmDetailTabs(props: any) {
                           )}
                           
                           {/* Sockets & Cores côte à côte */}
-                          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, mb: 3 }}>
+                          <Box sx={{ display: 'grid', gridTemplateColumns: isLxcGuest ? '1fr' : '1fr 1fr', gap: 2, mb: 3 }}>
                             {/* Sockets */}
-                            {(() => {
+                            {!isLxcGuest && (() => {
                               const maxSockets = data.nodeCapacity?.hostSockets || 4
                               const marks = Array.from({ length: maxSockets }, (_, i) => ({ value: i + 1, label: String(i + 1) }))
                               return (
@@ -1078,7 +1069,7 @@ export default function VmDetailTabs(props: any) {
                             {/* Cores */}
                             <Box>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                                <Typography variant="body2" fontWeight={600}>{t('inventory.coresPerSocket')}</Typography>
+                                <Typography variant="body2" fontWeight={600}>{isLxcGuest ? t('inventory.lxcCores') : t('inventory.coresPerSocket')}</Typography>
                                 <NumericTextField
                                   disabled={!canConfigHardware}
                                   size="small"
@@ -1116,6 +1107,7 @@ export default function VmDetailTabs(props: any) {
                           </Box>
 
                           {/* CPU Type */}
+                          {!isLxcGuest && (
                           <FormControl fullWidth sx={{ mb: 3 }}>
                             <InputLabel>{t('inventory.cpuType')}</InputLabel>
                             <Select
@@ -1132,6 +1124,7 @@ export default function VmDetailTabs(props: any) {
                               ])}
                             </Select>
                           </FormControl>
+                          )}
 
                           {/* CPU Limit + NUMA toggles */}
                           {!cpuAdvancedHidden && (
@@ -1147,6 +1140,7 @@ export default function VmDetailTabs(props: any) {
                                 }
                                 label={t('inventory.limitCpuUsage')}
                               />
+                              {!isLxcGuest && (
                               <FormControlLabel
                                 control={
                                   <Switch
@@ -1157,6 +1151,7 @@ export default function VmDetailTabs(props: any) {
                                 }
                                 label="Enable NUMA"
                               />
+                              )}
                             </Box>
                             {cpuLimitEnabled && (
                               <Box sx={{ mt: 2 }}>
@@ -1192,95 +1187,19 @@ export default function VmDetailTabs(props: any) {
                           )}
 
                           {/* Extra CPU Flags (collapsible) */}
-                          {!cpuAdvancedHidden && (() => {
-                            const activeCount = Object.keys(cpuFlags).length
-                            return (
-                            <Box sx={{ mb: 2, border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
-                              <Box
-                                onClick={() => setCpuFlagsOpen(!cpuFlagsOpen)}
-                                sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}
-                              >
-                                {/* component="div": body2 would render a <p>, and the Chip
-                                    below renders a <div> — invalid nesting, hydration error. */}
-                                <Typography variant="body2" component="div" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                  <i className="ri-flag-line" style={{ fontSize: 16 }} />
-                                  {t('inventory.cpuFlags')}
-                                  {activeCount > 0 && (
-                                    <Chip label={activeCount} size="small" color="primary" sx={{ height: 20, fontSize: '0.7rem', ml: 0.5 }} />
-                                  )}
-                                </Typography>
-                                <i className={cpuFlagsOpen ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 20, opacity: 0.5 }} />
-                              </Box>
-                              <Collapse in={cpuFlagsOpen}>
-                                <Box sx={{ px: 2, pb: 2, pt: 1, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}>
-                                  {([
-                                    { flag: 'nested-virt', desc: t('inventory.cpuFlagDesc.nestedVirt') },
-                                    { flag: 'md-clear', desc: t('inventory.cpuFlagDesc.mdClear') },
-                                    { flag: 'pcid', desc: t('inventory.cpuFlagDesc.pcid') },
-                                    { flag: 'spec-ctrl', desc: t('inventory.cpuFlagDesc.specCtrl') },
-                                    { flag: 'ssbd', desc: t('inventory.cpuFlagDesc.ssbd') },
-                                    { flag: 'ibpb', desc: t('inventory.cpuFlagDesc.ibpb') },
-                                    { flag: 'virt-ssbd', desc: t('inventory.cpuFlagDesc.virtSsbd') },
-                                    { flag: 'amd-ssbd', desc: t('inventory.cpuFlagDesc.amdSsbd') },
-                                    { flag: 'amd-no-ssb', desc: t('inventory.cpuFlagDesc.amdNoSsb') },
-                                    { flag: 'pdpe1gb', desc: t('inventory.cpuFlagDesc.pdpe1gb') },
-                                    { flag: 'hv-tlbflush', desc: t('inventory.cpuFlagDesc.hvTlbflush') },
-                                    { flag: 'hv-evmcs', desc: t('inventory.cpuFlagDesc.hvEvmcs') },
-                                    { flag: 'aes', desc: t('inventory.cpuFlagDesc.aes') },
-                                  ] as const).map(({ flag, desc }) => {
-                                    const val = cpuFlags[flag] || 'default'
-                                    return (
-                                    <MuiTooltip key={flag} title={desc} placement="top" arrow>
-                                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                        <ToggleButtonGroup
-                                          disabled={!canConfigHardware}
-                                          size="small"
-                                          exclusive
-                                          value={val}
-                                          onChange={(_, v) => {
-                                            if (!v) return
-                                            setCpuFlags((prev: Record<string, '+' | '-'>) => {
-                                              const next = { ...prev }
-                                              if (v === 'default') {
-                                                delete next[flag]
-                                              } else {
-                                                next[flag] = v
-                                              }
-                                              return next
-                                            })
-                                          }}
-                                          sx={{ height: 28 }}
-                                        >
-                                          <ToggleButton value="-" sx={{
-                                            px: 0.8, fontSize: '0.75rem', fontWeight: 700,
-                                            ...(val === '-' && { bgcolor: 'error.main', color: 'error.contrastText', '&:hover': { bgcolor: 'error.dark' }, '&.Mui-selected': { bgcolor: 'error.main', color: 'error.contrastText', '&:hover': { bgcolor: 'error.dark' } } })
-                                          }}>−</ToggleButton>
-                                          <ToggleButton value="default" sx={{ px: 0.8, fontSize: '0.65rem' }}>off</ToggleButton>
-                                          <ToggleButton value="+" sx={{
-                                            px: 0.8, fontSize: '0.75rem', fontWeight: 700,
-                                            ...(val === '+' && { bgcolor: 'success.main', color: 'success.contrastText', '&:hover': { bgcolor: 'success.dark' }, '&.Mui-selected': { bgcolor: 'success.main', color: 'success.contrastText', '&:hover': { bgcolor: 'success.dark' } } })
-                                          }}>+</ToggleButton>
-                                        </ToggleButtonGroup>
-                                        <Typography variant="caption" sx={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.7rem' }}>
-                                          {flag}
-                                        </Typography>
-                                      </Box>
-                                    </MuiTooltip>
-                                    )
-                                  })}
-                                </Box>
-                              </Collapse>
-                            </Box>
-                            )
-                          })()}
+                          {!cpuAdvancedHidden && !isLxcGuest && (
+                            <CpuFlagsSelector flags={cpuFlags} onChange={setCpuFlags} disabled={!canConfigHardware} sx={{ mb: 2 }} />
+                          )}
 
                           {/* Résumé */}
                           <Box sx={{ p: 2, bgcolor: 'action.hover', borderRadius: 1, mb: 2 }}>
                             <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
-                              {t('inventory.totalVcpus', { count: cpuSockets * cpuCores })}
+                              {t('inventory.totalVcpus', { count: isLxcGuest ? cpuCores : cpuSockets * cpuCores })}
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                              {t('inventory.socketsCoresBreakdown', { sockets: cpuSockets, cores: cpuCores })}
+                              {isLxcGuest
+                                ? t('inventory.lxcCpuCount', { count: cpuCores })
+                                : t('inventory.socketsCoresBreakdown', { sockets: cpuSockets, cores: cpuCores })}
                             </Typography>
                           </Box>
 
@@ -1314,7 +1233,7 @@ export default function VmDetailTabs(props: any) {
                             <Typography variant="subtitle1" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                               <i className="ri-database-2-line" style={{ fontSize: 20 }} />
                               {t('inventory.memory')}
-                              <Chip label={`${((data?.memoryInfo?.memory || memory) / 1024).toFixed(0)} GB`} size="small" sx={{ height: 22, fontSize: 11 }} />
+                              <Chip label={memoryChipLabel(data?.memoryInfo?.memory || memory)} size="small" sx={{ height: 22, fontSize: 11 }} />
                               {data?.vmType === 'lxc' && (data?.memoryInfo?.swap ?? 0) > 0 && (
                                 <Chip label={`Swap: ${data.memoryInfo.swap} MB`} size="small" variant="outlined" sx={{ height: 22, fontSize: 11 }} />
                               )}
@@ -1358,14 +1277,14 @@ export default function VmDetailTabs(props: any) {
                                 size="small"
                                 type="number"
                                 value={memory}
-                                format={(v) => String(Math.round(v / 1024))}
-                                parse={(s) => Number.parseFloat(s) * 1024}
+                                format={(v) => String(Math.round((v / 1024) * 100) / 100)}
+                                parse={(s) => Math.round(Number.parseFloat(s) * 1024)}
                                 onChange={(newMem) => {
                                   setMemory(newMem)
                                   if (balloonEnabled && balloon > newMem) setBalloon(newMem)
                                 }}
                                 fallback={1024}
-                                min={512}
+                                min={isLxcGuest ? LXC_MIN_MEMORY_MB : 512}
                                 InputProps={{
                                   endAdornment: <InputAdornment position="end">GB</InputAdornment>,
                                 }}
@@ -1828,6 +1747,7 @@ export default function VmDetailTabs(props: any) {
                                         mac: net.macaddr,
                                         macaddr: net.macaddr,
                                         vlan: net.tag,
+                                        trunks: net.trunks,
                                         firewall: net.firewall,
                                         linkDown: net.linkDown,
                                         rate: net.rate,
@@ -1878,6 +1798,7 @@ export default function VmDetailTabs(props: any) {
                                       <Typography variant="caption" color="text.secondary">
                                         Bridge: {net.bridge}
                                         {net.tag && ` • VLAN: ${net.tag}`}
+                                        {net.trunks && ` • Trunks: ${net.trunks}`}
                                         {net.rate && ` • Limit: ${net.rate} MB/s`}
                                         {net.macaddr && (
                                           <>
@@ -2175,9 +2096,6 @@ export default function VmDetailTabs(props: any) {
                       // value cell. Defined once here and used by each row below.
                       const pv = data?.optionsInfo?.pendingValues || {}
                       const isPending = (key: string) => pv[key] !== undefined
-                      const pendingRowStyle = (key: string): React.CSSProperties => isPending(key)
-                        ? { borderLeft: '3px solid #ed6c02', backgroundColor: 'rgba(237, 108, 2, 0.06)' }
-                        : {}
                       const pendingChip = (key: string) => isPending(key)
                         ? <MuiTooltip title={t('inventory.pendingRestart')} arrow placement="top"><span style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', display: 'inline-flex', alignItems: 'center', cursor: 'default' }}><i className="ri-error-warning-fill" style={{ fontSize: 14, color: '#ed6c02' }}></i></span></MuiTooltip>
                         : null
@@ -2285,6 +2203,15 @@ return (
                                   )}
                                 </td>
                               </tr>
+                              {selection?.type === 'vm' && (
+                                <GuestPoolRow
+                                  connId={parseVmId(selection.id).connId}
+                                  vmid={parseVmId(selection.id).vmid}
+                                  pool={props.guestPool ?? null}
+                                  canManage={hasPermission('connection.manage')}
+                                  onChanged={() => { void props.onRefresh?.() }}
+                                />
+                              )}
                               <tr>
                                 <td style={{ padding: '3px 12px', borderBottom: '1px solid var(--mui-palette-divider)', fontSize: 12, fontWeight: 500 }}>
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -2693,13 +2620,14 @@ return (
                                   {pendingChip('spice_enhancements')}
                                 </td>
                                 <td style={{ padding: '3px 12px', borderBottom: '1px solid var(--mui-palette-divider)', fontSize: 12, textAlign: 'center' }}>
-                                  {canConfig && (
-                                  <MuiTooltip title={t('common.edit')}>
-                                    <IconButton size="small" onClick={() => setEditOptionDialog({ key: 'spice_enhancements', label: t('inventory.spiceEnhancements'), value: data.optionsInfo?.spiceEnhancements || '', type: 'text' })}>
-                                      <i className="ri-pencil-line" style={{ fontSize: 16 }} />
-                                    </IconButton>
+                                  {/* PVE lets root@pam alone set it, never an API token (roadmap#201). */}
+                                  <MuiTooltip title={t('inventory.rootOnlyOption')}>
+                                    <span>
+                                      <IconButton size="small" disabled>
+                                        <i className="ri-lock-line" style={{ fontSize: 16 }} />
+                                      </IconButton>
+                                    </span>
                                   </MuiTooltip>
-                                  )}
                                 </td>
                               </tr>
                               <tr>
@@ -2724,29 +2652,25 @@ return (
                                 </td>
                               </tr>
                               <tr>
-                                <td style={{ padding: '6px 16px', fontWeight: 500 }}>
+                                <td style={{ padding: '3px 12px', borderBottom: '1px solid var(--mui-palette-divider)', fontSize: 12, fontWeight: 500 }}>
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                     <i className="ri-lock-password-line" style={{ fontSize: 16, opacity: 0.6 }} />{' '}
                                     AMD SEV
                                   </Box>
                                 </td>
-                                <td style={{ padding: '6px 16px' }}>
-                                  {data.optionsInfo?.amdSEV === 'enabled' ? t('common.enabled') : t('common.disabled')}
-                                  {pendingChip('amd_sev')}
+                                <td style={{ padding: '3px 12px', borderBottom: '1px solid var(--mui-palette-divider)', fontSize: 12, position: 'relative' as const }}>
+                                  {data.optionsInfo?.amdSEV || t('common.disabled')}
+                                  {pendingChip('amd-sev')}
                                 </td>
-                                <td style={{ padding: '6px 16px', textAlign: 'center' }}>
-                                  {canConfig && (
-                                  <MuiTooltip title={t('common.edit')}>
-                                    <IconButton size="small" onClick={() => setEditOptionDialog({ key: 'amd_sev', label: 'AMD SEV', value: data.optionsInfo?.amdSEV || '', type: 'select', options: [
-                                      { value: '', label: t('common.default') },
-                                      { value: 'sev', label: 'AMD SEV' },
-                                      { value: 'sev-es', label: 'AMD SEV-ES (highly experimental)' },
-                                      { value: 'sev-snp', label: 'AMD SEV-SNP (highly experimental)' },
-                                    ] })}>
-                                      <i className="ri-pencil-line" style={{ fontSize: 16 }} />
-                                    </IconButton>
+                                <td style={{ padding: '3px 12px', borderBottom: '1px solid var(--mui-palette-divider)', fontSize: 12, textAlign: 'center' }}>
+                                  {/* Root-only in PVE as well, like the SPICE enhancements. */}
+                                  <MuiTooltip title={t('inventory.rootOnlyOption')}>
+                                    <span>
+                                      <IconButton size="small" disabled>
+                                        <i className="ri-lock-line" style={{ fontSize: 16 }} />
+                                      </IconButton>
+                                    </span>
                                   </MuiTooltip>
-                                  )}
                                 </td>
                               </tr>
                               </>)}
@@ -2907,10 +2831,10 @@ return (
                           </FormControl>
                         )}
                         {canBackup && (
-                        <Button
-                          variant="contained"
+                        <MuiTooltip title={t('inventory.newBackup')}>
+                        <IconButton
                           size="small"
-                          startIcon={<AddIcon />}
+                          color="primary"
                           onClick={() => {
                             if (selection?.type === 'vm') {
                               const { connId, node } = parseVmId(selection.id)
@@ -2928,8 +2852,9 @@ return (
                             setCreateBackupDialogOpen(true)
                           }}
                         >
-                          {t('inventory.newBackup')}
-                        </Button>
+                          <i className="ri-add-line" style={{ fontSize: 18 }} />
+                        </IconButton>
+                        </MuiTooltip>
                         )}
                       </Box>
                     </Box>
@@ -3126,11 +3051,13 @@ return (
                                           <i className="ri-checkbox-circle-fill" style={{ fontSize: 16, color: '#4caf50' }} />
                                         </MuiTooltip>
                                       ) : verifiedCount > 0 ? (
-                                        <MuiTooltip title={`${verifiedCount}/${groupBackups.length}`}>
+                                        <MuiTooltip title={t('inventory.pbsPartiallyVerified', { count: verifiedCount, total: groupBackups.length })}>
                                           <i className="ri-checkbox-circle-line" style={{ fontSize: 16, color: '#ff9800' }} />
                                         </MuiTooltip>
                                       ) : (
-                                        <i className="ri-checkbox-blank-circle-line" style={{ fontSize: 16, opacity: 0.3 }} />
+                                        <MuiTooltip title={t('inventory.pbsNotVerified')}>
+                                          <i className="ri-checkbox-blank-circle-line" style={{ fontSize: 16, opacity: 0.3 }} />
+                                        </MuiTooltip>
                                       )
                                     )}
                                     <Typography variant="body2" sx={{ opacity: 0.6, minWidth: 70, textAlign: 'right', fontFamily: 'monospace', fontSize: 12 }}>
@@ -3145,27 +3072,34 @@ return (
                                     {/* Column headers */}
                                     <Box sx={{
                                       display: 'grid',
-                                      gridTemplateColumns: '1fr 90px 70px 40px',
+                                      gridTemplateColumns: '1fr 90px 70px 24px 40px 32px 32px',
                                       gap: 1, px: 2, pl: 5.5, py: 0.5,
                                       borderBottom: '1px solid', borderColor: 'divider',
                                       bgcolor: 'background.paper',
                                     }}>
                                       <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('common.date')}</Typography>
                                       <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10 }}>{t('common.size')}</Typography>
-                                      <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}>{t('common.status')}</Typography>
-                                      <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}></Typography>
+                                      <Typography variant="caption" fontWeight={600} sx={{ opacity: 0.6, fontSize: 10, textAlign: 'center' }}>{t('backups.verified')}</Typography>
+                                      <MuiTooltip title={t('backups.protected')}>
+                                        <Box sx={{ display: 'flex', justifyContent: 'center', opacity: 0.6 }}>
+                                          <i className="ri-lock-line" style={{ fontSize: 11 }} />
+                                        </Box>
+                                      </MuiTooltip>
                                     </Box>
                                     {groupBackups.map((backup: any, idx: number) => {
                                       // A vzdump archive cannot be browsed: the row is inert,
                                       // only its Restore button stays active.
                                       const isVzdump = backup.source === 'vzdump'
+                                      const backupWhen = backup.backupTime ? formatDateTime(backup.backupTime * 1000, locale) : '-'
+                                      const deleteTarget = guestBackupDeleteTarget(backup, vmConnId, backupWhen)
+                                      const canDeleteBackup = !!deleteTarget && hasPermissionOn(...backupDeleteRight(deleteTarget))
 
                                       return (
                                       <Box
                                         key={backup.id || idx}
                                         sx={{
                                           display: 'grid',
-                                          gridTemplateColumns: '1fr 90px 70px 40px 32px',
+                                          gridTemplateColumns: '1fr 90px 70px 24px 40px 32px 32px',
                                           gap: 1, px: 2, pl: 5.5, py: 0.25,
                                           borderBottom: idx < groupBackups.length - 1 ? '1px solid' : 'none',
                                           borderColor: 'divider',
@@ -3182,22 +3116,27 @@ return (
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                                           <i className="ri-time-line" style={{ fontSize: 13, opacity: 0.5 }} />
                                           <Typography variant="body2" sx={{ fontSize: 12 }}>
-                                            {backup.backupTime ? formatDateTime(backup.backupTime * 1000, locale) : '-'}
+                                            {backupWhen}
                                           </Typography>
                                         </Box>
                                         <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 12, opacity: 0.7 }}>
                                           {backup.sizeFormatted}
                                         </Typography>
                                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
+                                          {/* A vzdump archive is never verified: the cell stays empty. */}
                                           {backup.verified ? (
                                             <MuiTooltip title={t('backups.verified')}>
                                               <i className="ri-checkbox-circle-fill" style={{ fontSize: 15, color: '#4caf50' }} />
                                             </MuiTooltip>
                                           ) : isVzdump ? null : (
-                                            <i className="ri-checkbox-blank-circle-line" style={{ fontSize: 15, opacity: 0.3 }} />
+                                            <MuiTooltip title={t('backups.notVerified')}>
+                                              <i className="ri-subtract-line" style={{ fontSize: 14, opacity: 0.35 }} />
+                                            </MuiTooltip>
                                           )}
+                                        </Box>
+                                        <Box sx={{ display: 'flex', justifyContent: 'center' }}>
                                           {backup.protected && (
-                                            <MuiTooltip title={t('common.protected')}>
+                                            <MuiTooltip title={t('backups.protected')}>
                                               <i className="ri-lock-fill" style={{ fontSize: 14, color: '#ff9800' }} />
                                             </MuiTooltip>
                                           )}
@@ -3221,6 +3160,23 @@ return (
                                               <i className="ri-history-line" style={{ fontSize: 14 }} />
                                             </IconButton>
                                           </MuiTooltip>
+                                        </Box>
+                                        <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+                                          {canDeleteBackup && (
+                                            <MuiTooltip title={backup.protected ? t('backups.deleteBackupProtected') : t('backups.deleteBackupAction')}>
+                                              <span>
+                                                <IconButton
+                                                  size="small"
+                                                  aria-label={t('backups.deleteBackupAction')}
+                                                  disabled={!!backup.protected}
+                                                  sx={{ p: 0.25, '&:hover': { color: 'error.main' } }}
+                                                  onClick={(ev) => { ev.stopPropagation(); setDeleteBackupTarget(deleteTarget) }}
+                                                >
+                                                  <i className="ri-delete-bin-line" style={{ fontSize: 14 }} />
+                                                </IconButton>
+                                              </span>
+                                            </MuiTooltip>
+                                          )}
                                         </Box>
                                       </Box>
                                       )
@@ -4908,10 +4864,10 @@ return (
                 secondaryAction={
                   <Typography variant="caption" sx={{ fontFamily: 'monospace', opacity: 0.5 }}>
                     {(() => {
-                      if (!dev.id.match(/^(scsi|virtio|ide|sata)/)) return t('inventory.tabs.network').toLowerCase()
+                      if (!/^(scsi|virtio|ide|sata)/.exec(dev.id)) return t('inventory.tabs.network').toLowerCase()
                       const d = data.disksInfo?.find((x: any) => x.id === dev.id)
 
-                      if (dev.id.match(/^ide/) && d?.isCdrom) return d?.isCloudInit ? t('inventory.tabs.cloudInit') : 'CD-ROM'
+                      if (/^ide/.exec(dev.id) && d?.isCdrom) return d?.isCloudInit ? t('inventory.tabs.cloudInit') : 'CD-ROM'
 
                       return t('inventory.disks').toLowerCase()
                     })()}
@@ -5012,6 +4968,16 @@ return (
           />
         )
       })()}
+      <DeleteBackupDialog
+        target={deleteBackupTarget}
+        onClose={() => setDeleteBackupTarget(null)}
+        onDeleted={() => {
+          if (selection?.type !== 'vm') return
+          const { connId, node, type, vmid } = parseVmId(selection.id)
+
+          void loadBackups?.(vmid, type, connId, { node, scanVzdump: true })
+        }}
+      />
     </>
   )
 }

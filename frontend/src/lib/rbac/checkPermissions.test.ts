@@ -68,6 +68,43 @@ beforeEach(() => {
   m.getTenantConnectionIds.mockResolvedValue(new Set(['connA']))
 })
 
+// GHSA-hh9f-5mj2-8jfp: the 2FA enrollment requirement used to be enforced by
+// the proxy alone. A session that still has to enroll now holds no permission
+// here either, so a route keeps refusing it however the request reached it.
+describe('a session with a pending 2FA enrollment', () => {
+  const pending = { ok: true, principal: { kind: 'session', userId: 'u1', tenantId: 't1', connectionIds: null, mustEnroll2fa: true } }
+  const ENROLLMENT_REQUIRED = { status: 403, error: 'ENROLLMENT_REQUIRED', redirect: '/profile/2fa/enrollment' }
+
+  it('is refused by checkPermission even when the user holds the permission', async () => {
+    m.getPrincipal.mockResolvedValue(pending)
+    grantRole(['storage.upload'])
+
+    expect(await errorOf(await checkPermission('storage.upload', 'storage', 'conn-1:local'))).toEqual(ENROLLMENT_REQUIRED)
+  })
+
+  it('is refused by checkPermission even for a super admin', async () => {
+    m.getPrincipal.mockResolvedValue(pending)
+    m.prisma.rbacUserRole.findFirst.mockResolvedValue({ id: 'sa' })
+
+    expect(await errorOf(await checkPermission('vm.view'))).toEqual(ENROLLMENT_REQUIRED)
+  })
+
+  it('is refused by checkPermissions before any grant is read', async () => {
+    m.getPrincipal.mockResolvedValue(pending)
+    grantRole(['vm.view', 'vm.config'])
+
+    expect(await errorOf(await checkPermissions(['vm.view', 'vm.config'], 'vm', VM))).toEqual(ENROLLMENT_REQUIRED)
+    expect(m.prisma.rbacUserRole.findMany).not.toHaveBeenCalled()
+  })
+
+  it('control: the same user passes once the enrollment is done', async () => {
+    m.getPrincipal.mockResolvedValue({ ok: true, principal: { ...pending.principal, mustEnroll2fa: false } })
+    grantRole(['storage.upload'])
+
+    expect(await checkPermission('storage.upload', 'storage', 'conn-1:local')).toBeNull()
+  })
+})
+
 describe('expandPermissionHierarchy', () => {
   it('adds every child of a granted parent, and nothing else', () => {
     expect([...expandPermissionHierarchy(new Set(['vm.config', 'vm.view']))].sort((a, b) => a.localeCompare(b))).toEqual([
@@ -229,6 +266,14 @@ describe('token checks are confined to the token tenant connections', () => {
   })
 })
 
+describe('vms:nic scope (roadmap#265)', () => {
+  it('opens the NIC mac and vlan keys a vms:write token alone never reaches', async () => {
+    m.getPrincipal.mockResolvedValue(tokenPrincipal(expandScopes(['vms:write', 'vms:nic'])))
+    expect(await checkPermission(PERMISSIONS.VM_CONFIG_NIC_VLAN, 'vm', VM)).toBeNull()
+    expect(await checkPermission(PERMISSIONS.VM_CONFIG_NIC_MAC, 'vm', VM)).toBeNull()
+  })
+})
+
 describe('vms:write scope against the permission hierarchy', () => {
   it('reaches vm.config.hardware through vm.config, never the NIC mac or vlan', async () => {
     m.getPrincipal.mockResolvedValue(tokenPrincipal(expandScopes(['vms:write'])))
@@ -294,6 +339,15 @@ describe('holdsBroadPermission', () => {
     expect(await holdsBroadPermission('u1', 't1', 'vm.config.nic.mac', null)).toBe(false)
     expect(await holdsBroadPermission('u1', 't1', 'vm.delete', null)).toBe(false)
     expect(m.prisma.rbacUserRole.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ userId: 'u1', tenantId: 't1' }) }))
+  })
+
+  it('never makes a tenant-wide admin right broad through connection grants (issue #1360)', async () => {
+    grantRole(['admin.users', 'admin.settings.view'], 'connection', 'c1')
+    expect(await holdsBroadPermission('u1', 't1', 'admin.users.view', ['c1'])).toBe(false)
+    expect(await holdsBroadPermission('u1', 't1', 'admin.settings.view', ['c1'])).toBe(false)
+    grantRole(['admin.users'])
+    expect(await holdsBroadPermission('u1', 't1', 'admin.users.view', ['c1'])).toBe(true)
+    expect(await holdsBroadPermission('u1', 't1', 'admin.users.view', null)).toBe(true)
   })
 
   it('a connection grant covers exactly its connection', async () => {

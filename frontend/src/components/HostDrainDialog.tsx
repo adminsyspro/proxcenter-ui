@@ -12,9 +12,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControl,
   FormControlLabel,
-  InputLabel,
   List,
   ListItem,
   MenuItem,
@@ -28,10 +26,8 @@ import {
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 
-import NumericTextField from '@/components/ui/NumericTextField'
 import CephNooutOption from '@/components/ceph/CephNooutOption'
-import { GuestGlyph } from '@/components/common/GuestGlyph'
-import { NodeGlyph } from '@/components/automation/drs/glyphs'
+import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import { useToast } from '@/contexts/ToastContext'
 import { useCephNoout } from '@/hooks/useCephNoout'
 
@@ -44,18 +40,24 @@ import { useCephNoout } from '@/hooks/useCephNoout'
    and storage feasibility) and migrates them in parallel under a cap. The
    dialog previews that plan before the operator confirms, and every setting
    the engine takes is exposed here.
+
+   "Migrate selection" (#1218) runs the same plan on guests picked in the VM
+   list of a cluster, wherever they run: no source node, each guest leaves its
+   own, and every other node of the cluster may receive it.
 */
 
-export type HostDrainMode = 'maintenance' | 'migrate-all'
+export type HostDrainMode = 'maintenance' | 'migrate-all' | 'selection'
 
 export interface HostDrainPlanGuest {
   vmid: number
   name: string
   type: string
-  status: 'pending' | 'skipped' | string
+  status: 'pending' | 'skipped' | (string & {})
   mode: string
   running: boolean
   ha: boolean
+  /** The node the guest leaves: the drained node, or its own in a selection. */
+  source_node?: string
   target_node?: string
   reason?: string
   /** Left on the node on purpose (stopped guest kept, or the operator's choice). */
@@ -84,16 +86,37 @@ export interface HostDrainPlan {
   projection?: HostDrainNodeProjection[]
   /** Running HA guests ha-manager places itself, not counted on any target. */
   ha_unplaced?: number
+  /** A group of nodes (roadmap#198): the guests the nodes left outside cannot take. */
+  blocked?: string[]
+}
+
+/**
+ * The plan of an answer, or null when it holds none (an answer of another
+ * shape, such as a stub): the dialog never reads a list that is not there.
+ */
+export function readHostDrainPlan(raw: any): HostDrainPlan | null {
+  if (!raw || !Array.isArray(raw.guests)) return null
+  const list = (v: unknown) => (Array.isArray(v) ? v : [])
+
+  return { ...raw, candidates: list(raw.candidates), projection: list(raw.projection), ...(raw.blocked === undefined ? {} : { blocked: list(raw.blocked) }) }
 }
 
 export interface HostDrainDialogProps {
   open: boolean
   onClose: () => void
   connId: string
+  /** The node to empty; empty for a selection. */
   node: string
   mode: HostDrainMode
   /** Online nodes of the cluster other than `node`, for the manual target. */
   otherNodes: string[]
+  /** The guests of a selection (#1218), anywhere in the cluster. */
+  vmids?: number[]
+  /**
+   * A group of nodes entering maintenance together (roadmap#198): one plan
+   * that never targets a node of the group. `node` is then empty.
+   */
+  nodes?: string[]
   /** Entering maintenance runs ha-manager over SSH. */
   sshEnabled?: boolean
   onStarted?: (drain: any) => void
@@ -130,7 +153,10 @@ export function buildHostDrainConfig(opts: {
   memCeiling: number
   includeStopped: boolean
   overrides?: Record<number, string>
+  vmids?: number[]
+  nodes?: string[]
 }) {
+  const selection = opts.mode === 'selection'
   const entries = Object.entries(opts.overrides || {}).filter(([, v]) => !!v)
   const targets = Object.fromEntries(entries.filter(([, v]) => v !== KEEP_ON_NODE))
   const keep = opts.mode === 'migrate-all' ? entries.filter(([, v]) => v === KEEP_ON_NODE).map(([k]) => Number(k)) : []
@@ -138,10 +164,13 @@ export function buildHostDrainConfig(opts: {
   return {
     max_concurrent_migrations: opts.maxParallel,
     mem_ceiling_percent: opts.memCeiling,
-    include_stopped: opts.includeStopped,
+    // A selected stopped guest was picked on purpose: it moves offline.
+    include_stopped: selection || opts.includeStopped,
     enter_maintenance: opts.mode === 'maintenance',
     ...(Object.keys(targets).length > 0 ? { guest_targets: targets } : {}),
     ...(keep.length > 0 ? { keep_vmids: keep } : {}),
+    ...(selection ? { vmids: opts.vmids || [] } : {}),
+    ...(opts.mode === 'maintenance' && (opts.nodes?.length ?? 0) > 1 ? { nodes: opts.nodes } : {}),
   }
 }
 
@@ -209,14 +238,17 @@ const pct = (ratio: number) => Math.round(ratio * 100)
 
 /**
  * A load before and after: the part both share, then the part the drain adds
- * (solid) or frees (faded). Past the ceiling the bar turns red.
+ * (solid) or frees (faded). Green with room to spare, amber within ten points
+ * of the ceiling, red past it.
  */
 export function LoadBar({ before, after, limit, testId }: Readonly<{ before: number; after: number; limit: number; testId: string }>) {
   const clamp = (v: number) => Math.max(0, Math.min(1, v))
   const base = clamp(Math.min(before, after))
   const delta = clamp(Math.max(before, after)) - base
   const grows = after > before
-  let color = 'primary.main'
+  // Green while there is room, so the amber and red of a node close to or past
+  // its ceiling stand out; the brand colour read as a warning already (#1392).
+  let color = 'success.main'
   if (after > limit) color = 'error.main'
   else if (after > limit - 0.1) color = 'warning.main'
 
@@ -234,7 +266,7 @@ export function LoadBar({ before, after, limit, testId }: Readonly<{ before: num
 }
 
 /** Each node's memory and CPU once the plan has run, the drained node first. */
-function ProjectionBlock({ plan, memCeiling }: Readonly<{ plan: HostDrainPlan; memCeiling: number }>) {
+function ProjectionBlock({ plan, memCeiling, title }: Readonly<{ plan: HostDrainPlan; memCeiling: number; title: string }>) {
   const t = useTranslations()
   const theme = useTheme()
   const isDark = theme.palette.mode === 'dark'
@@ -248,7 +280,7 @@ function ProjectionBlock({ plan, memCeiling }: Readonly<{ plan: HostDrainPlan; m
   return (
     <Box data-testid="drain-projection">
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-        <Typography variant="subtitle2" fontWeight={600}>{t('hostDrain.projectionTitle')}</Typography>
+        <Typography variant="subtitle2" fontWeight={600}>{title}</Typography>
         <Box sx={{ flex: 1 }} />
         <Tooltip title={help}>
           <Box component="i" className="ri-information-line" aria-label={help} data-testid="drain-projection-help" sx={{ fontSize: 15, color: 'text.secondary', cursor: 'help' }} />
@@ -267,7 +299,11 @@ function ProjectionBlock({ plan, memCeiling }: Readonly<{ plan: HostDrainPlan; m
                 {r.source ? (
                   <Typography variant="caption" color="text.secondary" noWrap>{`−${r.guests_out ?? 0}`}</Typography>
                 ) : (
-                  (r.guests_in ?? 0) > 0 && <Typography variant="caption" color="text.secondary" noWrap>{`+${r.guests_in}`}</Typography>
+                  // In a selection a node may both lose and receive guests.
+                  <>
+                    {(r.guests_out ?? 0) > 0 && <Typography variant="caption" color="text.secondary" noWrap>{`−${r.guests_out}`}</Typography>}
+                    {(r.guests_in ?? 0) > 0 && <Typography variant="caption" color="text.secondary" noWrap>{`+${r.guests_in}`}</Typography>}
+                  </>
                 )}
               </Box>
               <LoadBar before={ratio(r.mem_before, r.mem_total)} after={ratio(r.mem_after, r.mem_total)} limit={memCeiling / 100} testId={`drain-projection-mem-${r.node}`} />
@@ -281,7 +317,11 @@ function ProjectionBlock({ plan, memCeiling }: Readonly<{ plan: HostDrainPlan; m
 }
 
 export default function HostDrainDialog(props: HostDrainDialogProps) {
-  const { open, onClose, connId, node, mode, otherNodes, sshEnabled = true, onStarted, onMaintenanceOnly } = props
+  const { open, onClose, connId, node, mode, otherNodes, vmids, nodes, sshEnabled = true, onStarted, onMaintenanceOnly } = props
+  const selection = mode === 'selection'
+  // A group always evacuates: half a site in maintenance with its guests
+  // still on it is not a state worth offering.
+  const group = mode === 'maintenance' && (nodes?.length ?? 0) > 1
   const t = useTranslations()
   const toast = useToast()
   const theme = useTheme()
@@ -307,17 +347,20 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
   const [error, setError] = useState<string | null>(null)
   // The per-host Ceph noout of a node entering maintenance (ui#1164), set
   // before the drain or the ha-manager call so the OSDs are covered first.
-  const noout = useCephNoout({ connId, node, open: open && mode === 'maintenance', mode: 'enter' })
+  // The per-host check is one node's: a group gets a warning instead.
+  const noout = useCephNoout({ connId, node, open: open && mode === 'maintenance' && !group, mode: 'enter' })
   const { active: nooutWanted, setFlag: setNoout, rollback: rollbackNoout } = noout
 
   const config = useMemo(
-    () => buildHostDrainConfig({ mode, maxParallel, memCeiling, includeStopped, overrides }),
-    [mode, maxParallel, memCeiling, includeStopped, overrides],
+    () => buildHostDrainConfig({ mode, maxParallel, memCeiling, includeStopped, overrides, vmids, nodes }),
+    [mode, maxParallel, memCeiling, includeStopped, overrides, vmids, nodes],
   )
+  // A selection or a group has no node: the request names the guests or the nodes instead.
+  const scope = useMemo(() => (selection || group ? { connection_id: connId } : { connection_id: connId, node }), [selection, group, connId, node])
 
   const needsSsh = mode === 'maintenance'
   const sshBlocked = needsSsh && !sshEnabled
-  const drainWanted = mode === 'migrate-all' || evacuate
+  const drainWanted = mode !== 'maintenance' || evacuate || group
   const planWanted = open && drainWanted
   const planKey = useMemo(() => JSON.stringify({ connId, node, config }), [connId, node, config])
   // The last plan stays on screen while the next one loads, so the list does
@@ -335,14 +378,15 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
         const res = await fetch('/api/v1/orchestrator/host-drains/plan', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ connection_id: connId, node, config }),
+          body: JSON.stringify({ ...scope, config }),
         })
         const json = await res.json().catch(() => ({}))
         if (cancelled) return
         if (!res.ok) {
           setPlanState({ key: planKey, plan: null, error: json?.error || `HTTP ${res.status}` })
         } else {
-          setPlanState({ key: planKey, plan: json?.data ?? json, error: null })
+          const read = readHostDrainPlan(json?.data ?? json)
+          setPlanState({ key: planKey, plan: read, error: read ? null : t('hostDrain.orchestratorUnavailable') })
         }
       } catch (e: any) {
         if (cancelled) return
@@ -353,7 +397,7 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
       cancelled = true
       clearTimeout(handle)
     }
-  }, [planWanted, connId, node, config, planKey, t])
+  }, [planWanted, scope, config, planKey, t])
 
   const start = useCallback(async () => {
     setStarting(true)
@@ -370,7 +414,7 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
       const res = await fetch('/api/v1/orchestrator/host-drains', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ connection_id: connId, node, config }),
+        body: JSON.stringify({ ...scope, config }),
       })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -379,7 +423,10 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
         setError(json?.error || `HTTP ${res.status}`)
         return
       }
-      toast.success(t('hostDrain.started', { node }))
+      let started = t('hostDrain.started', { node })
+      if (selection) started = t('hostDrain.startedSelection', { count: vmids?.length ?? 0 })
+      else if (group) started = t('hostGroup.started', { nodes: (nodes || []).join(', ') })
+      toast.success(started)
       onStarted?.(json?.data ?? json)
       onClose()
     } catch (e: any) {
@@ -388,7 +435,7 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
     } finally {
       setStarting(false)
     }
-  }, [nooutWanted, setNoout, rollbackNoout, drainWanted, onMaintenanceOnly, onClose, connId, node, config, toast, t, onStarted])
+  }, [nooutWanted, setNoout, rollbackNoout, drainWanted, onMaintenanceOnly, onClose, scope, selection, group, nodes, vmids, node, config, toast, t, onStarted])
 
   const modeLabel = (m: string) => {
     switch (m) {
@@ -405,7 +452,12 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
   const lastPage = Math.max(0, Math.ceil(sortedGuests.length / rowsPerPage) - 1)
   const currentPage = Math.min(page, lastPage)
   const shownGuests = sortedGuests.slice(currentPage * rowsPerPage, (currentPage + 1) * rowsPerPage)
-  const canStart = !starting && !sshBlocked && !noout.blocked && (!drainWanted || (!!plan && !planLoading && !planError))
+  let startLabel = t('common.confirm')
+  if (selection) startLabel = t('hostDrain.startSelection')
+  else if (drainWanted) startLabel = t('hostDrain.start')
+  // A group starts only when the nodes left outside take every guest.
+  const blocked = group ? (plan?.blocked || []) : []
+  const canStart = !starting && !sshBlocked && !noout.blocked && blocked.length === 0 && (!drainWanted || (!!plan && !planLoading && !planError))
   const canKeep = mode === 'migrate-all'
   // A guest gets a target selector when it will move, or when the operator
   // already chose for it (a refused choice stays editable). HA guests of a
@@ -415,6 +467,9 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
     return g.status !== 'skipped' || overrides[g.vmid] !== undefined
   }
   const choiceOf = (g: HostDrainPlanGuest) => overrides[g.vmid] ?? g.target_node ?? ''
+  const sourceOf = (g: HostDrainPlanGuest) => g.source_node || node
+  // A guest is never offered the node it already runs on.
+  const candidatesOf = (g: HostDrainPlanGuest) => (plan?.candidates || []).filter(n => n !== sourceOf(g))
   const choose = (vmid: number, value: string) => setOverrides(prev => ({ ...prev, [vmid]: value }))
   // What the shortcut shows: automatic while nothing is chosen, the common
   // choice when every line has the same, "per guest" once lines differ.
@@ -429,7 +484,25 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
       setOverrides({})
       return
     }
-    setOverrides(Object.fromEntries(guests.filter(selectable).map(g => [g.vmid, value])))
+    // A guest already on the chosen node keeps its automatic target.
+    setOverrides(Object.fromEntries(guests.filter(g => selectable(g) && sourceOf(g) !== value).map(g => [g.vmid, value])))
+  }
+
+  let title = t('bulkActions.migrateAllVms')
+  let intro = t('hostDrain.introMigrateAll')
+  let titleIcon = 'ri-logout-box-r-line'
+  if (group) {
+    title = t('hostGroup.enterTitle', { nodes: (nodes || []).join(', ') })
+    intro = t('hostGroup.enterIntro')
+    titleIcon = 'ri-tools-fill'
+  } else if (mode === 'maintenance') {
+    title = t('inventory.enterMaintenance')
+    intro = t('hostDrain.introMaintenance')
+    titleIcon = 'ri-tools-fill'
+  } else if (selection) {
+    title = t('hostDrain.titleSelection', { count: vmids?.length ?? 0 })
+    intro = t('hostDrain.introSelection')
+    titleIcon = 'ri-arrow-left-right-line'
   }
 
   return (
@@ -439,14 +512,14 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
           width: 40, height: 40, borderRadius: 2, display: 'flex', alignItems: 'center', justifyContent: 'center',
           bgcolor: mode === 'maintenance' ? 'rgba(255,152,0,0.12)' : 'rgba(33,150,243,0.12)',
         }}>
-          <i className={mode === 'maintenance' ? 'ri-tools-fill' : 'ri-logout-box-r-line'} style={{ fontSize: 22, color: mode === 'maintenance' ? '#ff9800' : '#2196f3' }} />
+          <i className={titleIcon} style={{ fontSize: 22, color: mode === 'maintenance' ? '#ff9800' : '#2196f3' }} />
         </Box>
-        <Box>{mode === 'maintenance' ? t('inventory.enterMaintenance') : t('bulkActions.migrateAllVms')}</Box>
+        <Box>{title}</Box>
       </DialogTitle>
       {/* MUI drops the top padding after a title: the intro needs air. */}
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, '&&': { pt: 1.5 } }}>
         <Typography variant="body2" color="text.secondary">
-          {mode === 'maintenance' ? t('hostDrain.introMaintenance') : t('hostDrain.introMigrateAll')}
+          {intro}
         </Typography>
 
         {sshBlocked && (
@@ -455,7 +528,7 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
           </Alert>
         )}
 
-        {mode === 'maintenance' && (
+        {mode === 'maintenance' && !group && (
           <Box>
             <FormControlLabel
               control={<Switch checked={evacuate} onChange={e => setEvacuate(e.target.checked)} />}
@@ -469,7 +542,12 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
           </Box>
         )}
 
-        {mode === 'maintenance' && <CephNooutOption state={noout} disabled={starting} />}
+        {mode === 'maintenance' && !group && <CephNooutOption state={noout} disabled={starting} />}
+        {group && (
+          <Alert severity="info" icon={<i className="ri-database-2-line" style={{ fontSize: 18 }} />} data-testid="host-group-ceph-hint">
+            {t('hostGroup.cephHint')}
+          </Alert>
+        )}
 
         {drainWanted && (
           <>
@@ -543,6 +621,15 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
                 {planLoading && <CircularProgress size={14} />}
               </Box>
               {planError && <Alert severity="error" sx={{ mb: 1 }}>{planError}</Alert>}
+              {blocked.length > 0 && !planError && (
+                <Alert severity="error" sx={{ mb: 1 }} data-testid="host-group-blocked">
+                  {t('hostGroup.blocked', { count: blocked.length })}
+                  <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+                    {blocked.slice(0, 8).map(line => <li key={line}><Typography variant="caption">{line}</Typography></li>)}
+                  </Box>
+                  {blocked.length > 8 && <Typography variant="caption">{t('hostGroup.blockedMore', { count: blocked.length - 8 })}</Typography>}
+                </Alert>
+              )}
               {plan && !planError && (
                 <>
                   {plan.candidates.length === 0 && (
@@ -572,12 +659,12 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
                             {(!skipped || selectable(g)) && (
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0, color: 'text.secondary' }} data-testid={`drain-plan-route-${g.vmid}`}>
                                 <NodeGlyph status="online" dark={isDark} dotBorder={dotBorder} />
-                                <Typography variant="caption">{node}</Typography>
+                                <Typography variant="caption">{sourceOf(g)}</Typography>
                                 <Typography variant="caption">→</Typography>
                                 {selectable(g) ? (
                                   <TargetSelect
                                     value={choiceOf(g)}
-                                    candidates={plan?.candidates || []}
+                                    candidates={candidatesOf(g)}
                                     canKeep={canKeep}
                                     onChange={v => choose(g.vmid, v)}
                                     label={t('hostDrain.targetOf', { name: g.name || String(g.vmid) })}
@@ -613,13 +700,16 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
               )}
             </Box>
 
-            <FormControlLabel
-              control={<Switch checked={includeStopped} onChange={e => setIncludeStopped(e.target.checked)} />}
-              label={t('hostDrain.includeStopped')}
-            />
+            {/* A selected stopped guest was picked on purpose: always moved. */}
+            {!selection && (
+              <FormControlLabel
+                control={<Switch checked={includeStopped} onChange={e => setIncludeStopped(e.target.checked)} />}
+                label={t('hostDrain.includeStopped')}
+              />
+            )}
 
             {plan && !planError && (plan.projection?.length ?? 0) > 0 && (
-              <ProjectionBlock plan={plan} memCeiling={memCeiling} />
+              <ProjectionBlock plan={plan} memCeiling={memCeiling} title={selection ? t('hostDrain.projectionTitleSelection') : t('hostDrain.projectionTitle')} />
             )}
 
             <Typography variant="caption" color="text.secondary">{t('hostDrain.runsInOrchestrator')}</Typography>
@@ -637,7 +727,7 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
           disabled={!canStart}
           startIcon={starting ? <CircularProgress size={16} /> : undefined}
         >
-          {drainWanted ? t('hostDrain.start') : t('common.confirm')}
+          {startLabel}
         </Button>
       </DialogActions>
     </Dialog>

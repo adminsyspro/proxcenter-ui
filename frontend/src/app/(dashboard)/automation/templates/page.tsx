@@ -39,7 +39,7 @@ export default function TemplatesPage() {
   // Deploy wizard state
   const [wizardOpen, setWizardOpen] = useState(false)
   const [selectedImage, setSelectedImage] = useState<CloudImage | null>(null)
-  const [selectedBlueprint, setSelectedBlueprint] = useState<any | null>(null)
+  const [selectedBlueprint, setSelectedBlueprint] = useState<any>(null)
   // Resume mode — set when the user clicks an active deployment in the
   // navbar TasksDropdown. The wizard reopens at the Progress step bound
   // to this deployment id and the form fields stay hidden.
@@ -118,6 +118,7 @@ export default function TemplatesPage() {
         vmName: config?.vmName,
         // A provider deployment into a tenant vDC retries into that vDC.
         targetVdcId: config?.targetVdcId,
+        ha: config?.ha === true,
       },
     })
     setWizardOpen(true)

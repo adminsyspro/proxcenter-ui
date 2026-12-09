@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server"
+import { asRoot, resolveSudo } from "@/lib/ssh/sudo"
 
 import { licenseExcludedResponse } from "@/lib/api/response"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
+import { safeLog } from "@/lib/log/sanitize"
 import { executeSSH } from "@/lib/ssh/exec"
 import { assertVmid } from "@/lib/ssh/validate"
 import { resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
@@ -70,7 +72,7 @@ async function postHandler(
 
     // Get node IP and execute unlock via SSH
     const nodeIp = await resolveNodeSshEndpoint(conn, node)
-    const unlockCmd = type === 'qemu' ? `qm unlock ${safeVmid}` : `pct unlock ${safeVmid}`
+    const unlockCmd = asRoot(type === 'qemu' ? `qm unlock ${safeVmid}` : `pct unlock ${safeVmid}`)
     const sshResult = await executeSSH(id, nodeIp, unlockCmd)
 
     if (sshResult.success) {
@@ -84,10 +86,13 @@ async function postHandler(
         message: `VM ${vmid} unlocked successfully (was locked: ${lockType})`
       })
     } else {
+      // The SSH error names the host and port the connection reaches: it
+      // stays in the server log (roadmap#99).
+      console.error(`[unlock] SSH failed:`, safeLog(sshResult.error ?? ''))
       return NextResponse.json({
-        error: sshResult.error,
+        error: 'The unlock command could not be run on the node',
         lockType,
-        hint: `Run manually on PVE node: ${unlockCmd}`
+        hint: `Run manually on PVE node: ${resolveSudo(unlockCmd, false)}`
       }, { status: 500 })
     }
 

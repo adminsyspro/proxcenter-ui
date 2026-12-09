@@ -39,13 +39,12 @@ import { useSettings } from '@core/hooks/useSettings'
 import ThemeDropdown from '@components/layout/shared/ThemeDropdown'
 
 // AI Chat Drawer
-import AIChatDrawer from '@components/layout/shared/AIChatDrawer'
+import AIChatWidget from '@components/layout/shared/AIChatWidget'
 
 // Tasks Dropdown
 import TasksDropdown from '@components/layout/shared/TasksDropdown'
 
 // About Dialog
-import AboutDialog from '@components/dialogs/AboutDialog'
 
 // What's New Dialog
 import WhatsNewDialog, { useWhatsNew } from '@components/dialogs/WhatsNewDialog'
@@ -72,12 +71,16 @@ import { useRBAC } from '@/contexts/RBACContext'
 import { useTenant } from '@/contexts/TenantContext'
 
 import { useActiveAlerts, useVersionCheck, useOrchestratorHealth, useHaClusterHealth } from '@/hooks/useNavbarNotifications'
+import { getAlertIcon, severityLabelKey } from '@/lib/alerts/bellAlertStyle'
 import { useDRSRecommendations, useDRSSettings } from '@/hooks/useDRS'
 import { useAlertsSummary } from '@/hooks/useAlerts'
 import { useHaConfig } from '@/components/settings/ha/useHaConfig'
+import { useProxCenterTasks } from '@/contexts/ProxCenterTasksContext'
+import { reportBellItems } from '@/lib/compliance/report/reportBellItems'
+import { triggerUrlDownload } from '@/components/compliance/frameworksTab.helpers'
+import ReportBellRow from '@components/layout/shared/ReportBellRow'
 
 // Version config
-import { APP_VERSION } from '@/config/version'
 
 // GitHub Stars badge
 function GitHubStars() {
@@ -144,40 +147,6 @@ const createTimeAgo = (t) => (date) => {
 return t('time.daysAgo', { count: Math.floor(diff / 86400) })
 }
 
-// Icônes et couleurs selon le type d'alerte
-const getAlertIcon = (alert) => {
-  const msg = alert.message?.toLowerCase() || ''
-  
-  if (msg.includes('offline') || msg.includes('quorum')) {
-    return { icon: 'ri-server-line', color: 'error' }
-  }
-
-  if (msg.includes('ceph')) {
-    return { icon: 'ri-database-2-line', color: alert.severity === 'crit' ? 'error' : 'warning' }
-  }
-
-  if (msg.includes('pbs') || msg.includes('backup')) {
-    return { icon: 'ri-shield-check-line', color: alert.severity === 'crit' ? 'error' : 'warning' }
-  }
-
-  if (msg.includes('cpu')) {
-    return { icon: 'ri-cpu-line', color: alert.severity === 'crit' ? 'error' : 'warning' }
-  }
-
-  if (msg.includes('ram') || msg.includes('memory')) {
-    return { icon: 'ri-ram-line', color: alert.severity === 'crit' ? 'error' : 'warning' }
-  }
-
-  if (msg.includes('stockage') || msg.includes('storage')) {
-    return { icon: 'ri-hard-drive-2-line', color: alert.severity === 'crit' ? 'error' : 'warning' }
-  }
-  
-  return { 
-    icon: alert.severity === 'crit' ? 'ri-error-warning-line' : 'ri-alarm-warning-line', 
-    color: alert.severity === 'crit' ? 'error' : 'warning' 
-  }
-}
-
 const NavbarContent = ({ targetLayout } = {}) => {
   const { settings, updateSettings } = useSettings()
   const router = useRouter()
@@ -198,7 +167,8 @@ const NavbarContent = ({ targetLayout } = {}) => {
 
   useEffect(() => {
     if (licenseLoading || !hasFeature(Features.AI_INSIGHTS)) return
-    fetch('/api/v1/settings/ai')
+    // Readable by every user who may chat, unlike /settings/ai (admin only).
+    fetch('/api/v1/ai/status')
       .then(r => r.ok ? r.json() : null)
       .then(json => { if (json?.data?.enabled) setAiEnabled(true) })
       .catch(() => {})
@@ -207,6 +177,10 @@ const NavbarContent = ({ targetLayout } = {}) => {
   // i18n hooks
   const t = useTranslations()
   const { branding } = useBranding()
+
+  // A white label points the icon at its own docs when it has some, and can
+  // hide it like the GitHub stars.
+  const docsHref = (branding.enabled && branding.docsUrl) || 'https://docs.proxcenter.io'
   const { locale, locales, localeNames, localeFlags, changeLocale, isPending } = useLocale()
   const timeAgo = createTimeAgo(t)
 
@@ -214,10 +188,8 @@ const NavbarContent = ({ targetLayout } = {}) => {
   const [searchOpen, setSearchOpen] = useState(false)
 
   // AI Chat
-  const [aiChatOpen, setAiChatOpen] = useState(false)
 
   // About Dialog
-  const [aboutOpen, setAboutOpen] = useState(false)
 
   // What's New
   const { open: whatsNewOpen, hasUnseen: hasNewFeatures, handleOpen: openWhatsNew, handleClose: closeWhatsNew } = useWhatsNew()
@@ -270,6 +242,7 @@ const NavbarContent = ({ targetLayout } = {}) => {
       id: a.id,
       message: a.message,
       severity: a.severity === 'critical' ? 'crit' : a.severity === 'warning' ? 'warn' : 'info',
+      type: a.type,
       source: a.resource_name ? `${a.resource_name} (${a.resource})` : (a.resource || a.connection_id),
       lastSeenAt: a.last_seen_at,
       firstSeenAt: a.first_seen_at,
@@ -399,8 +372,28 @@ const NavbarContent = ({ targetLayout } = {}) => {
       recommendation: r
     }))
 
-  // Combined notifications (update + node limit + license + DRS + alerts)
+  // Background compliance reports, ready or failed, until removed or expired:
+  // the bell is where a report the user asked for is waiting for them.
+  const { tasks: pcTasks, updateTask: updatePcTask } = useProxCenterTasks()
+  const reportNotifs = useMemo(
+    () => reportBellItems(pcTasks).map(item => ({
+      id: `bell-${item.taskId}`,
+      severity: item.status === 'done' ? 'info' : 'warn',
+      isReportNotif: true,
+      report: item
+    })),
+    [pcTasks]
+  )
+  const dismissReport = item => updatePcTask(item.taskId, { dismissed: true })
+  const downloadReport = item => {
+    setNotifAnchor(null)
+    triggerUrlDownload(item.downloadUrl)
+    dismissReport(item)
+  }
+
+  // Combined notifications (reports + update + node limit + license + DRS + alerts)
   const allNotifications = [
+    ...reportNotifs,
     ...(nodeLimitNotif ? [nodeLimitNotif] : []),
     ...(updateNotif ? [updateNotif] : []),
     ...(licenseExpirationNotif ? [licenseExpirationNotif] : []),
@@ -414,13 +407,13 @@ const NavbarContent = ({ targetLayout } = {}) => {
 
   // Combined count
   const drsCount = drsNotifications.length
-  const totalNotifCount = notifCount + (licenseExpirationNotif ? 1 : 0) + (updateNotif ? 1 : 0) + (nodeLimitNotif ? 1 : 0) + (bindingNotif ? 1 : 0) + (connectionNotif ? 1 : 0) + (connectionClonedNotif ? 1 : 0) + (leaseNotif ? 1 : 0) + drsCount
+  const totalNotifCount = notifCount + reportNotifs.length + (licenseExpirationNotif ? 1 : 0) + (updateNotif ? 1 : 0) + (nodeLimitNotif ? 1 : 0) + (bindingNotif ? 1 : 0) + (connectionNotif ? 1 : 0) + (connectionClonedNotif ? 1 : 0) + (leaseNotif ? 1 : 0) + drsCount
 
   // Combined stats
   const totalNotifStats = {
     crit: notifStats.crit + (licenseExpirationNotif?.severity === 'crit' ? 1 : 0) + (nodeLimitNotif ? 1 : 0) + (bindingNotif ? 1 : 0) + (connectionClonedNotif ? 1 : 0) + (leaseNotif ? 1 : 0) + drsNotifications.filter(d => d.severity === 'crit').length,
-    warn: notifStats.warn + (licenseExpirationNotif?.severity === 'warn' ? 1 : 0) + (connectionNotif ? 1 : 0) + drsNotifications.filter(d => d.severity === 'warn').length,
-    info: (updateNotif ? 1 : 0) + drsNotifications.filter(d => d.severity === 'info').length,
+    warn: notifStats.warn + (licenseExpirationNotif?.severity === 'warn' ? 1 : 0) + (connectionNotif ? 1 : 0) + drsNotifications.filter(d => d.severity === 'warn').length + reportNotifs.filter(r => r.severity === 'warn').length,
+    info: (updateNotif ? 1 : 0) + drsNotifications.filter(d => d.severity === 'info').length + reportNotifs.filter(r => r.severity === 'info').length,
     drs: drsCount
   }
 
@@ -611,8 +604,8 @@ return () => window.removeEventListener('keydown', onKeyDown)
   return (
     <>
       <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', gap: 2, px: 2, position: 'relative' }}>
-        {/* Page Title - Left side */}
-        <Box sx={{ flex: 1, display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 2, minWidth: 0 }}>
+        {/* Page Title - Left side, stopped short of the centered search bar (360 px) so a long subtitle ends in an ellipsis instead of running under it */}
+        <Box sx={{ flex: 1, display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 2, minWidth: 0, maxWidth: 'calc(50% - 196px)' }}>
           {title && (
             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
               {icon && (
@@ -630,6 +623,7 @@ return () => window.removeEventListener('keydown', onKeyDown)
               )}
               <Typography
                 variant='h6'
+                className='pc-page-title'
                 sx={{
                   fontWeight: 800,
                   lineHeight: 1,
@@ -738,6 +732,18 @@ return () => window.removeEventListener('keydown', onKeyDown)
           )}
 
 
+          {/* Docs */}
+          {(!branding.enabled || branding.showDocs !== false) && (
+            <Tooltip title={t('navbar.documentation')}>
+              <IconButton
+                component='a' href={docsHref} target='_blank' rel='noopener noreferrer'
+                aria-label={t('navbar.documentation')} size='small'
+              >
+                <i className='ri-book-open-line' />
+              </IconButton>
+            </Tooltip>
+          )}
+
           {/* Lang */}
           <Tooltip title={t('navbar.language')}>
             <span>
@@ -761,15 +767,6 @@ return () => window.removeEventListener('keydown', onKeyDown)
 
           {/* Theme Dropdown */}
           <ThemeDropdown />
-
-          {/* AI Assistant — hidden if feature not activated */}
-          {aiAvailable && (
-            <Tooltip title={t('navbar.aiAssistant')}>
-              <IconButton size='small' onClick={() => setAiChatOpen(true)}>
-                <i className='ri-sparkling-2-line' />
-              </IconButton>
-            </Tooltip>
-          )}
 
           {/* Running Tasks */}
           <TasksDropdown />
@@ -896,6 +893,10 @@ return () => window.removeEventListener('keydown', onKeyDown)
         ) : (
           <Box sx={{ maxHeight: 360, overflow: 'auto' }}>
             {allNotifications.map((notif) => {
+              if (notif.isReportNotif) {
+                return <ReportBellRow key={notif.id} item={notif.report} onDownload={downloadReport} onDismiss={dismissReport} />
+              }
+
               // Handle update notification specially
               if (notif.isUpdateNotif) {
                 return (
@@ -914,7 +915,7 @@ return () => window.removeEventListener('keydown', onKeyDown)
                     }}
                     onClick={() => {
                       setNotifAnchor(null)
-                      setAboutOpen(true)
+                      openWhatsNew()
                     }}
                   >
                     <ListItemIcon sx={{ minWidth: 36 }}>
@@ -1223,7 +1224,7 @@ return () => window.removeEventListener('keydown', onKeyDown)
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
                       <Chip
                         size='small'
-                        label={(notif.severity === 'crit' ? t('alerts.critical') : t('alerts.warning')).toUpperCase()}
+                        label={t(severityLabelKey(notif.severity)).toUpperCase()}
                         color={color}
                         sx={{ height: 16, fontSize: '0.55rem', fontWeight: 700 }}
                       />
@@ -1436,27 +1437,6 @@ return () => window.removeEventListener('keydown', onKeyDown)
         </MenuItem>
         )}
 
-        {(branding.showAbout !== false) && (
-        <MenuItem
-          onClick={() => {
-            setUserAnchor(null)
-            setAboutOpen(true)
-          }}
-        >
-          <ListItemIcon>
-            <i className='ri-information-line' />
-          </ListItemIcon>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            {t('about.title')}
-            <Chip
-              label={APP_VERSION !== 'dev' ? 'v' + APP_VERSION : 'dev'}
-              size='small'
-              sx={{ height: 18, fontSize: '0.6rem', fontWeight: 600, fontFamily: 'JetBrains Mono, monospace' }}
-              color={updateInfo?.updateAvailable ? 'warning' : 'default'}
-            />
-          </Box>
-        </MenuItem>
-        )}
 
         <Divider />
 
@@ -1469,13 +1449,15 @@ return () => window.removeEventListener('keydown', onKeyDown)
       </Menu>
 
       {/* AI Chat Drawer */}
-      <AIChatDrawer open={aiChatOpen} onClose={() => setAiChatOpen(false)} />
-
-      {/* About Dialog */}
-      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <AIChatWidget available={aiAvailable} />
 
       {/* What's New Dialog */}
-      <WhatsNewDialog open={whatsNewOpen} onClose={closeWhatsNew} />
+      <WhatsNewDialog
+        open={whatsNewOpen}
+        onClose={closeWhatsNew}
+        updateInfo={isProviderTenant && canViewAdmin ? updateInfo : null}
+        canUpgrade={isProviderTenant && canViewAdmin}
+      />
     </>
   )
 }

@@ -6,6 +6,7 @@ import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { haSidGuest, sessionGuestVisibility } from "@/lib/vdc/guestGuard"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 
 export const runtime = "nodejs"
 
@@ -15,6 +16,9 @@ async function getHandler(
   req: Request,
   ctx: { params: Promise<{ id: string }> }
 ) {
+  const iaasDenied = await denyIaasTenant()
+  if (iaasDenied) return iaasDenied
+
   try {
     const { id } = await ctx.params
 
@@ -56,6 +60,9 @@ async function postHandler(
   req: Request,
   ctx: { params: Promise<{ id: string }> }
 ) {
+  const iaasDenied = await denyIaasTenant()
+  if (iaasDenied) return iaasDenied
+
   try {
     const { id } = await ctx.params
 
@@ -94,6 +101,12 @@ async function postHandler(
 
       if (body.strict !== undefined) {
         params.append('strict', body.strict ? '1' : '0')
+      }
+
+      // Proxmox VE 9.3: 'negative' keeps the resources off the given nodes.
+      // Sent only when asked: an older PVE has no such property for this type.
+      if (body.affinity === 'positive' || body.affinity === 'negative') {
+        params.append('affinity', body.affinity)
       }
     }
     

@@ -1,13 +1,17 @@
 // src/app/api/v1/templates/deploy/route.ts
 import { NextResponse, after } from "next/server"
-import { getServerSession } from "next-auth"
 
 import { getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { sensitiveNicPermissions, NicConfigError } from "@/lib/rbac/nicPermissions"
-import { authOptions } from "@/lib/auth/config"
+import { getActingUser } from "@/lib/auth/actingUser"
+import type { Principal } from "@/lib/auth/principal"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { runWithBackgroundTenant } from "@/lib/tenant/background"
 import { deploySchema } from "@/lib/schemas"
+import { withoutCloudInitSecrets } from "@/lib/templates/blueprintSecrets"
 import { getConnectionById } from "@/lib/connections/getConnection"
+import { refreshCachedGuests } from "@/lib/cache/guestSetRefresh"
 import { pveFetch } from "@/lib/proxmox/client"
 import { downloadToStorage } from "@/lib/proxmox/download"
 import { isNodeUrlFetchRefused, URL_IMAGE_REFUSED } from "@/lib/vdc/nodeUrlFetch"
@@ -17,12 +21,13 @@ import { findCustomImageForTenant, isProviderImageSlug } from "@/lib/templates/c
 import { findBlueprintForTenant, CATALOG_NOT_GRANTED_IMAGE, CATALOG_NOT_GRANTED_BLUEPRINT } from "@/lib/templates/catalogGrants"
 import { authorizeImageVolume, imageSourceForConnection, SourceVolumeError, type ImageVolumeSource } from '@/lib/templates/sourceVolume'
 import { resolveBuiltInImage } from "@/lib/templates/catalogStore"
+import { BUILT_IN_CATALOG_HIDDEN, isBuiltInCatalogHidden } from "@/lib/templates/builtInCatalogAccess"
 import { supportsVmDisks } from "@/lib/proxmox/storage"
-import { resolveVdcForTenant, checkVdcQuota } from "@/lib/vdc/quota"
+import { resolveVdcForTenant, checkAndReserveVdcQuota } from "@/lib/vdc/quota"
 import { validateCpuAgainstPolicy, isPolicyRestrictive, resolveAllowedCpuModels, pickPolicyDefaultModel, parseCpuProperty } from "@/lib/vdc/computePolicy"
 import { getAllowedNetworksForTenant, validateNetAgainstScope, resolveSubnetForBridge } from "@/lib/vdc/vnets"
 import { generatePveMacAddress } from "@/lib/vdc/sdn"
-import { allocateIp, releaseIp, IpamExhaustedError } from "@/lib/vdc/ipam"
+import { allocateIp, allocateIpTracked, releaseIp, IpamExhaustedError } from "@/lib/vdc/ipam"
 import { scanUsedIpsForSubnet, scannedToIntSet } from "@/lib/vdc/ipamScan"
 import { parseCidr } from "@/lib/vdc/network"
 import { waitForTask } from "@/lib/proxmox/tasks"
@@ -32,6 +37,12 @@ import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { checkVmidAgainstTenantRange } from "@/lib/tenant/vmidRange"
 import { resolveProviderVdcTarget, type ProviderVdcTarget } from "@/lib/vdc/providerTarget"
 import { withAudit } from "@/lib/audit/withAudit"
+import { dataDiskKey, firmwareCreateParams } from "@/lib/templates/deployHardware"
+import { cicustomValue } from "@/lib/templates/cloudInitCustomFile"
+import { customFileRefusal } from "@/lib/templates/cloudInitCustomFileGuard"
+import { haPermissionDenied, nonSharedStorages, registerHaResource, HA_LOCAL_STORAGE_ERROR } from "@/lib/proxmox/haRegistration"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { vdcPlacementRefusal } from "@/lib/vdc/placement"
 
 export const runtime = "nodejs"
 
@@ -61,13 +72,16 @@ async function updateDeployment(id: string, status: DeploymentStatus, extra: Rec
   })
 }
 
-async function handlePost(req: Request) {
+async function handlePost(req: Request, ctx?: { principal?: Principal }) {
+  // Quota of the new VM (roadmap#265): reserved from the check until the
+  // pipeline ends, released here when the deployment is not started.
+  let releaseQuota: (() => void) | null = null
   try {
     const prisma = await getSessionPrisma()
     const denied = await checkPermission(PERMISSIONS.VM_CREATE)
     if (denied) return denied
 
-    const session = await getServerSession(authOptions)
+    const actingUser = await getActingUser()
     const rawBody = await req.json().catch(() => null)
     if (!rawBody) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 })
 
@@ -80,6 +94,19 @@ async function handlePost(req: Request) {
     }
 
     const body = parseResult.data
+
+    // An API token (roadmap#265) starts the VM only when it may power it on
+    // (vms:power): vms:write alone deploys it stopped with `start: false`.
+    // Saving a blueprint stays a wizard feature: a token has no author.
+    const isToken = ctx?.principal?.kind === "token"
+    const startVm = body.start !== false
+    if (isToken && body.saveAsBlueprint) {
+      return NextResponse.json({ error: "saveAsBlueprint is not available to API tokens" }, { status: 400 })
+    }
+    if (isToken && startVm) {
+      const startDenied = await checkPermission(PERMISSIONS.VM_START, "vm", `${body.connectionId}:${body.node}:qemu:${body.vmid}`)
+      if (startDenied) return startDenied
+    }
 
     // Two tenants are in play. The caller's own (callerTenantId) owns the
     // deployment record, the catalogue it picked the image from and any
@@ -143,6 +170,11 @@ async function handlePost(req: Request) {
     // "Unknown image slug"; a provider slug outside the grants is a 403, so a
     // revoked entry is refused here and not only hidden from the list.
     let image = (await resolveBuiltInImage(body.imageSlug)) as any
+    // The catalogue the caller picked from: a tenant the provider removed the
+    // built-in catalogue from cannot deploy one of its images through the API.
+    if (image && await isBuiltInCatalogHidden(callerTenantId)) {
+      return NextResponse.json({ error: BUILT_IN_CATALOG_HIDDEN }, { status: 403 })
+    }
     let isCustom = false
     // Built-in and provider catalogue images are provider content; a tenant's
     // own image is not, which narrows where it may be staged (#1120).
@@ -237,12 +269,26 @@ async function handlePost(req: Request) {
     }
 
     // QoS suffix (`,iops_rd=..,iops_wr=..,mbps_rd=..,mbps_wr=..`) stamped onto
-    // the data disk (scsi0) when body.storage carries a storage policy in the
+    // the data disk (scsi0 or the chosen bus) when body.storage carries a storage policy in the
     // tenant's vDC scope. Computed once below, inside the existing
     // `if (isTenant)` scope block: provider deploys never fetch scope, so
     // this stays '' for them by construction.
     let dataDiskQosSuffix = ''
     let tenantStagingStorages: Set<string> | null = null
+    // The storages a vDC tenant may read on this connection, for the custom
+    // cloud-init file (roadmap#289). Null for the provider.
+    let tenantReadableStorages: Set<string> | null = null
+
+    const conn = await getConnectionById(body.connectionId)
+
+    // A vDC tenant does not choose its host (lib/vdc/placement): the node it
+    // sends must still be able to take the guest. A provider deploying into a
+    // vDC chooses its node. Judged before the quota, whose reads of that node
+    // would otherwise answer first, as a quota that cannot be verified.
+    if (isTenant && !target) {
+      const placementDenied = await vdcPlacementRefusal(conn, body.node)
+      if (placementDenied) return placementDenied
+    }
 
     // vDC quota enforcement. Mirrors the create-VM route on
     // /connections/[id]/guests/[type]/[node] so a tenant can't bypass
@@ -261,14 +307,15 @@ async function handlePost(req: Request) {
       const diskGb = Number.parseInt(String(hw.diskSize ?? '0').replace(/G$/i, ''))
       const storageMb = (Number.isFinite(diskGb) && diskGb > 0) ? diskGb * 1024 : 0
 
-      const quotaCheck = await checkVdcQuota(body.connectionId, vdcInfo.poolName, vdcInfo.quota, {
+      const quotaCheck = await checkAndReserveVdcQuota(body.connectionId, vdcInfo.poolName, vdcInfo.quota, {
         type: 'create',
         addVcpus: vcpus,
         addRamMb: Number.isFinite(ramMb) ? ramMb : 0,
         addStorageMb: storageMb,
         addVms: 1,
         addStorageMbByStorage: storageMb > 0 ? { [body.storage]: storageMb } : undefined,
-      }, vdcInfo?.storagePolicies ?? undefined, body.node)
+      }, vdcInfo?.storagePolicies ?? undefined, body.node, String(body.vmid))
+      releaseQuota = quotaCheck.release
 
       if (!quotaCheck.allowed) {
         return NextResponse.json({
@@ -295,6 +342,7 @@ async function handlePost(req: Request) {
       const visibleStorages = scope.storagesByConnection.get(body.connectionId) ?? new Set<string>()
       const writableStorages = writableStoragesFor(scope, body.connectionId)
       tenantStagingStorages = stagingStoragesFor(scope, body.connectionId, providerContent)
+      tenantReadableStorages = visibleStorages
       if (!writableStorages.has(body.storage)) {
         return NextResponse.json(
           { error: visibleStorages.has(body.storage) ? readOnlyLibraryError(body.storage) : `Storage "${body.storage}" is not authorised for this tenant.` },
@@ -317,7 +365,7 @@ async function handlePost(req: Request) {
 
       // Storage-policy QoS: body.storage may carry a tier's IOPS/MBPS caps in
       // this tenant's scope. Resolved once here so both the cloud-image and
-      // ISO createParams branches stamp the identical suffix on scsi0.
+      // ISO createParams branches stamp the identical suffix on the data disk.
       const policiesByStorage = scope.storagePoliciesByConnection?.get(body.connectionId)
       dataDiskQosSuffix = policyQosSuffix(policiesByStorage?.get(body.storage))
 
@@ -352,17 +400,48 @@ async function handlePost(req: Request) {
       }
     }
 
-    const conn = await getConnectionById(body.connectionId)
+    // HA at creation (#181): same rights as the HA tab, and only on shared
+    // storage, checked before anything is created.
+    if (body.ha) {
+      const haDenied = await haPermissionDenied(body.connectionId)
+      if (haDenied) return haDenied
+      if ((await nonSharedStorages(conn, [body.storage])).length > 0) {
+        return NextResponse.json({ error: HA_LOCAL_STORAGE_ERROR }, { status: 400 })
+      }
+    }
 
     if (volumeSource) {
       await authorizeImageVolume({ tenantId: callerTenantId, source: volumeSource, target: { connectionId: body.connectionId, node: body.node }, publishedImage: volumeSource })
+    }
+
+    // Custom cloud-init file (roadmap#289), checked before anything is
+    // created. An ISO deployment has no cloud-init drive: the file is ignored.
+    const customFile = String(image?.format || '').toLowerCase() === 'iso' ? undefined : body.cloudInit?.customFile
+    if (customFile) {
+      // Only a vDC tenant consuming a provider blueprint is exempted: a provider
+      // user writes provider blueprints with vm.create alone, so trusting them
+      // for the provider would skip its own storage check.
+      const bpCi = callerTenantId !== DEFAULT_TENANT_ID && blueprintRow?.tenantId === DEFAULT_TENANT_ID ? blueprintRow.cloudInit as { customFile?: unknown } | null : null
+      const customDenied = await customFileRefusal({
+        connectionId: body.connectionId,
+        conn,
+        node: body.node,
+        file: customFile,
+        slot: body.cloudInit?.customFileSlot,
+        tenantStorages: isTenant ? (tenantReadableStorages ?? new Set<string>()) : null,
+        trustedFile: typeof bpCi?.customFile === 'string' ? bpCi.customFile : null,
+      })
+      if (customDenied) return customDenied
     }
 
     const deploymentConfig = {
       storage: body.storage,
       vmName: body.vmName,
       hardware: body.hardware,
-      cloudInit: body.cloudInit,
+      // The retry record: never the cloud-init password (roadmap#265). The
+      // pipeline reads the request body, not this.
+      cloudInit: body.cloudInit ? withoutCloudInitSecrets({ cloudInit: body.cloudInit }).cloudInit : body.cloudInit,
+      ...(body.ha ? { ha: true } : {}),
       // Kept for the history and for a retry, which must land in the same
       // vDC. The record itself stays the caller's, where its progress is read.
       ...(target ? { targetVdcId: target.vdcId } : {}),
@@ -392,8 +471,8 @@ async function handlePost(req: Request) {
           name: body.blueprintName,
           imageSlug: body.imageSlug,
           hardware: body.hardware,
-          cloudInit: body.cloudInit ?? null,
-          createdBy: session?.user?.id || null,
+          cloudInit: body.cloudInit ? withoutCloudInitSecrets({ cloudInit: body.cloudInit }).cloudInit : null,
+          createdBy: actingUser?.id || null,
         },
       }).catch(() => {}) // Non-blocking
     }
@@ -411,8 +490,13 @@ async function handlePost(req: Request) {
       )
     }
 
-    // Run the deployment pipeline asynchronously after the response is sent
-    after(async () => {
+    // Run the deployment pipeline asynchronously after the response is sent.
+    // The VM joins the pool inside the pipeline: its quota goes with it.
+    // It runs with the tenant of the request: a token revoked or expired in
+    // the meantime must not leave the deployment record unfinished.
+    const releasePipelineQuota = releaseQuota
+    releaseQuota = null
+    after(() => runWithBackgroundTenant(callerTenantId, async () => {
       // Hoisted so the catch below can release the IPAM reservation if
       // the pipeline throws after we've claimed an IP. `let` inside the
       // try wouldn't be visible from the sibling catch block.
@@ -629,6 +713,10 @@ async function handlePost(req: Request) {
           }
         }
 
+        // Firmware, machine, TPM, bus and display come from the wizard
+        // (#181): a UEFI Windows image needs OVMF + an EFI disk, and one
+        // that boots from SATA must not land on SCSI.
+        const diskKey = dataDiskKey(hw.diskBus)
         const createParams = new URLSearchParams({
           vmid: String(body.vmid),
           name: body.vmName || `${image.slug}-${body.vmid}`,
@@ -638,13 +726,12 @@ async function handlePost(req: Request) {
           memory: String(hw.memory),
           cpu: hw.cpu,
           scsihw: hw.scsihw,
-          scsi0: `${body.storage}:0,import-from=${importVolume}${dataDiskQosSuffix}`,
+          [diskKey]: `${body.storage}:0,import-from=${importVolume}${dataDiskQosSuffix}`,
           net0: netSpec,
           ide2: `${body.storage}:cloudinit`,
-          boot: "order=scsi0",
-          serial0: "socket",
-          vga: "serial0",
+          boot: `order=${diskKey}`,
           agent: hw.agent ? "1" : "0",
+          ...firmwareCreateParams(hw, body.storage),
         })
 
         // Pin the VM to the tenant's vDC pool so it surfaces in their
@@ -664,6 +751,8 @@ async function handlePost(req: Request) {
           await updateDeployment(deployment.id, "creating", { taskUpid: String(createResult) })
           await waitForTask(conn, body.node, String(createResult))
         }
+        // roadmap#192: the deployed guest shows on the next reload.
+        await refreshCachedGuests(body.connectionId, conn, { type: 'qemu', vmid: body.vmid })
 
         // Step 3: Configure cloud-init
         await updateDeployment(deployment.id, "configuring", { taskUpid: null })
@@ -695,6 +784,7 @@ async function handlePost(req: Request) {
           const effectiveNameserver = ci.nameserver || (ipamDns.length > 0 ? ipamDns.join(' ') : '')
           if (effectiveNameserver) ciParts.push(`nameserver=${encodeURIComponent(effectiveNameserver)}`)
           if (ci.searchdomain) ciParts.push(`searchdomain=${encodeURIComponent(ci.searchdomain)}`)
+          if (customFile) ciParts.push(`cicustom=${encodeURIComponent(cicustomValue(customFile, ci.customFileSlot))}`)
 
           if (ciParts.length > 0) {
             await pveFetch<any>(
@@ -717,22 +807,28 @@ async function handlePost(req: Request) {
             `/nodes/${encodeURIComponent(body.node)}/qemu/${body.vmid}/resize`,
             {
               method: "PUT",
-              body: new URLSearchParams({ disk: "scsi0", size: hw.diskSize }),
+              body: new URLSearchParams({ disk: diskKey, size: hw.diskSize }),
             }
           )
         }
 
-        // Step 5: Start VM
-        await updateDeployment(deployment.id, "starting", { taskUpid: null })
+        // Step 5: Start VM, unless the caller deploys it stopped (roadmap#265)
+        if (startVm) {
+          await updateDeployment(deployment.id, "starting", { taskUpid: null })
 
-        await pveFetch<any>(
-          conn,
-          `/nodes/${encodeURIComponent(body.node)}/qemu/${body.vmid}/status/start`,
-          { method: "POST" }
-        )
+          await pveFetch<any>(
+            conn,
+            `/nodes/${encodeURIComponent(body.node)}/qemu/${body.vmid}/status/start`,
+            { method: "POST" }
+          )
+        }
+
+        // The VM exists: an HA registration failure is reported on the
+        // deployment, it does not turn a working VM into a failed one.
+        const haError = body.ha ? await registerHaOrReason(conn, body.vmid, startVm ? 'started' : 'stopped') : null
 
         // Done!
-        await updateDeployment(deployment.id, "completed")
+        await updateDeployment(deployment.id, "completed", haError ? { error: haError } : {})
 
         // Audit
         const { audit } = await import("@/lib/audit")
@@ -742,7 +838,7 @@ async function handlePost(req: Request) {
           resourceType: "vm",
           resourceId: String(body.vmid),
           resourceName: body.vmName || `${image.slug}-${body.vmid}`,
-          details: { imageSlug: body.imageSlug, node: body.node, connectionId: body.connectionId, ...targetAuditDetails(target) },
+          details: { imageSlug: body.imageSlug, node: body.node, connectionId: body.connectionId, diskBus: hw.diskBus ?? 'scsi', bios: hw.bios ?? 'seabios', ...(body.ha ? { ha: !haError } : {}), ...targetAuditDetails(target) },
           status: "success",
         })
       } catch (err: any) {
@@ -758,15 +854,21 @@ async function handlePost(req: Request) {
           } catch { /* tolerate */ }
         }
         await updateDeployment(deployment.id, "failed", { error: err?.message || String(err) })
+      } finally {
+        releasePipelineQuota?.()
       }
-    })
+    }))
 
     // Return immediately — the pipeline runs in after()
     return NextResponse.json({ data: { deploymentId: deployment.id, status: "pending", vmid: body.vmid } })
   } catch (e: any) {
+    const unverifiable = quotaUnverifiableResponse(e)
+    if (unverifiable) return unverifiable
     if (e instanceof SourceVolumeError) return NextResponse.json({ error: e.message }, { status: e.status })
     if (e instanceof NicConfigError) return NextResponse.json({ error: e.message }, { status: 400 })
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
+  } finally {
+    releaseQuota?.()
   }
 }
 
@@ -793,7 +895,7 @@ async function runIsoDeploy(args: {
   vdcInfo: { poolName?: string | null } | null
   /** Tenant vDC a provider deploys into, recorded in the audit entry. */
   target: ProviderVdcTarget | null
-  /** Storage-policy QoS suffix for the data disk (scsi0), computed once by
+  /** Storage-policy QoS suffix for the data disk (on the chosen bus), computed once by
    *  the caller (empty string when body.storage carries no policy, or the
    *  tenant is the provider). Never applied to ide2 or efidisk0. */
   dataDiskQosSuffix: string
@@ -868,6 +970,9 @@ async function runIsoDeploy(args: {
 
   const diskSizeGb = String(hw.diskSize).replace(/G$/i, '') // "32G" → "32"
   const useUefi = hw.bios === 'ovmf'
+  // Windows setup only sees a SCSI disk once the VirtIO driver is loaded:
+  // the bus is the user's choice, SATA needs no driver (#181).
+  const isoDiskKey = dataDiskKey(hw.diskBus)
 
   // ── IPAM reservation for ISO mode ──
   // PVE auto-generates a MAC unless we pin one. For ISO installs on an
@@ -891,7 +996,7 @@ async function runIsoDeploy(args: {
       subnetId: isoSubnet.subnetId,
       connectionId: body.connectionId,
     })
-    const allocated = await allocateIp({
+    const { allocation: allocated, created } = await allocateIpTracked({
       vdcId: isoSubnet.vdcId,
       subnetId: isoSubnet.subnetId,
       vnetId: isoSubnet.vnetId,
@@ -904,7 +1009,10 @@ async function runIsoDeploy(args: {
     })
     isoIpamAlloc = { subnetId: isoSubnet.subnetId, ip: allocated.ip }
     isoNetSpec = `${hw.networkModel}=${isoMac},bridge=${hw.networkBridge}${hw.vlanTag ? `,tag=${hw.vlanTag}` : ""}`
-    onIpamAllocation?.(isoIpamAlloc)
+    // The pipeline releases what it reports here when the deploy fails, so
+    // only report a row this deploy inserted: a pinned staticMac may already
+    // hold its reservation, which a failed deploy must leave in place.
+    if (created) onIpamAllocation?.(isoIpamAlloc)
   }
 
   const createParams = new URLSearchParams({
@@ -918,12 +1026,12 @@ async function runIsoDeploy(args: {
     scsihw: hw.scsihw,
     // Empty data disk (no import-from). Format defaults to qcow2 on
     // file-based storage; on block-based storage PVE picks raw automatically.
-    scsi0: `${body.storage}:${diskSizeGb}${dataDiskQosSuffix}`,
+    [isoDiskKey]: `${body.storage}:${diskSizeGb}${dataDiskQosSuffix}`,
     net0: isoNetSpec,
     // Boot ISO on the secondary IDE bus (PVE convention for install media).
     ide2: `${isoVolume},media=cdrom`,
     // CD-ROM first, fall back to the empty disk once the OS is installed.
-    boot: 'order=ide2;scsi0',
+    boot: `order=ide2;${isoDiskKey}`,
     // Graphical install — VNC console. Serial0/serial0 (used by cloud-init)
     // would leave Windows install with no usable display.
     vga: 'std',
@@ -932,6 +1040,11 @@ async function runIsoDeploy(args: {
     // (PCIe, NVMe, VirtIO 1.x). Forced silently per spec.
     machine: 'q35',
   })
+
+  // Windows 11 setup refuses to install without TPM 2.0 (#181).
+  if (hw.tpm) {
+    createParams.set('tpmstate0', `${body.storage}:1,version=v2.0`)
+  }
 
   if (useUefi) {
     createParams.set('bios', 'ovmf')
@@ -955,9 +1068,13 @@ async function runIsoDeploy(args: {
     await updateDeployment(deploymentId, "creating", { taskUpid: String(createResult) })
     await waitForTask(conn, body.node, String(createResult))
   }
+  // roadmap#192: the deployed guest shows on the next reload.
+  await refreshCachedGuests(body.connectionId, conn, { type: 'qemu', vmid: body.vmid })
 
   // ── Step 3: Done — VM stays stopped, user installs via console ──
-  await updateDeployment(deploymentId, "completed", { taskUpid: null })
+  // HA keeps it stopped too: the user starts the installer when ready.
+  const haError = body.ha ? await registerHaOrReason(conn, body.vmid, 'stopped') : null
+  await updateDeployment(deploymentId, "completed", { taskUpid: null, ...(haError ? { error: haError } : {}) })
 
   const { audit } = await import("@/lib/audit")
   await audit({
@@ -972,10 +1089,22 @@ async function runIsoDeploy(args: {
       connectionId: body.connectionId,
       mode: 'iso',
       bios: useUefi ? 'ovmf' : 'seabios',
+      tpm: !!hw.tpm,
+      ...(body.ha ? { ha: !haError } : {}),
       ...targetAuditDetails(target),
     },
     status: "success",
   })
 }
 
-export const POST = withAudit({ category: "templates", resourceType: "template", action: "create" }, handlePost)
+/** Register the new VM with the HA manager; the failure message, or null on success. */
+async function registerHaOrReason(conn: any, vmid: number, state: 'started' | 'stopped'): Promise<string | null> {
+  try {
+    await registerHaResource(conn, vmid, state)
+    return null
+  } catch (err: any) {
+    return `VM deployed, but high availability could not be enabled: ${err?.message || String(err)}`
+  }
+}
+
+export const POST = withAudit({ category: "templates", resourceType: "template", action: "create" }, withPublicApiGuard("template-deploy", handlePost))

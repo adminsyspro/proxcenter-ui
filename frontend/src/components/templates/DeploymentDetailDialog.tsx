@@ -8,7 +8,6 @@ import {
   Button,
   Chip,
   CircularProgress,
-  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
@@ -24,6 +23,7 @@ import {
 } from '@mui/material'
 
 import { useTaskDetail } from '@/hooks/useTaskDetail'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { copyToClipboard } from '@/lib/clipboard'
 
 interface Deployment {
@@ -94,6 +94,8 @@ function formatDuration(start: string | null, end: string | null, status: string
 
 export default function DeploymentDetailDialog({ open, deployment, onClose }: DeploymentDetailDialogProps) {
   const t = useTranslations()
+  // A vDC tenant reads neither its host nor the provider's storage ids.
+  const isVdcTenant = useIsVdcTenant()
   const [logFilter, setLogFilter] = useState('all')
   const [autoScroll, setAutoScroll] = useState(true)
   const [snackbar, setSnackbar] = useState({ open: false, message: '' })
@@ -214,7 +216,7 @@ export default function DeploymentDetailDialog({ open, deployment, onClose }: De
                 {deployment.vmName || `VM ${deployment.vmid}`}
               </Typography>
               <Typography variant="body2" sx={{ opacity: 0.6 }}>
-                VMID: {deployment.vmid} &middot; {deployment.node}
+                VMID: {deployment.vmid}{!isVdcTenant && <> &middot; {deployment.node}</>}
               </Typography>
             </Box>
           </Box>
@@ -235,12 +237,14 @@ export default function DeploymentDetailDialog({ open, deployment, onClose }: De
             borderColor: 'divider',
             flexWrap: 'wrap',
           }}>
-            <Box>
-              <Typography variant="caption" sx={{ opacity: 0.5, display: 'block' }}>
-                {t('templates.deploy.target.node')}
-              </Typography>
-              <Typography variant="body2" sx={{ fontWeight: 500 }}>{deployment.node}</Typography>
-            </Box>
+            {!isVdcTenant && (
+              <Box>
+                <Typography variant="caption" sx={{ opacity: 0.5, display: 'block' }}>
+                  {t('templates.deploy.target.node')}
+                </Typography>
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>{deployment.node}</Typography>
+              </Box>
+            )}
             {deployment.imageSlug && (
               <Box>
                 <Typography variant="caption" sx={{ opacity: 0.5, display: 'block' }}>
@@ -287,7 +291,7 @@ export default function DeploymentDetailDialog({ open, deployment, onClose }: De
             </Box>
           )}
 
-          {typeof deployment.config === 'object' && deployment.config?.downloadStorage && (
+          {!isVdcTenant && typeof deployment.config === 'object' && deployment.config?.downloadStorage && (
             <Typography variant="body2" color="text.secondary" sx={{ px: 3, py: 1 }}>
               {t('templates.deploy.target.imageStorage')}: {deployment.config.downloadStorage}
             </Typography>

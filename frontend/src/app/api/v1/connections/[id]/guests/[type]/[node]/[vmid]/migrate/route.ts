@@ -4,9 +4,11 @@ import { licenseExcludedResponse } from "@/lib/api/response"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { describeSnapshotBlockers, snapshotMigrationGuard } from "@/lib/migration/snapshotMigrationCheck"
+import { checkTargetStorage } from "@/lib/migration/targetStorageCheck"
+import { describeTargetStoragePlan, type TargetStoragePlan } from "@/lib/migration/targetStoragePlan"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { migrateVmSchema } from "@/lib/schemas"
-import { invalidateInventoryCache } from "@/lib/cache/inventoryCache"
+import { refreshCachedGuests } from "@/lib/cache/guestSetRefresh"
 import { migrationTenantDenied } from "@/lib/tenant/migrationGuard"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
@@ -42,7 +44,7 @@ async function handler(
       )
     }
 
-    const { target, online, targetstorage, withLocalDisks } = parseResult.data
+    const { target, online, targetstorage } = parseResult.data
 
     const conn = await getConnectionById(id)
 
@@ -74,7 +76,32 @@ async function handler(
         { status: 409 },
       )
     }
-    
+
+    // #1402: PVE drops the target storage without a word for an HA-managed
+    // guest and for replicated volumes, and still reports the migration OK.
+    // Refused here with the reason and what to do, for every caller. A failed
+    // check leaves the verdict to PVE, as before.
+    let storagePlan: TargetStoragePlan = { kind: 'direct' }
+    try {
+      storagePlan = await checkTargetStorage(
+        conn,
+        { node, type: resourceType, vmid },
+        { target, targetStorage: targetstorage || undefined },
+      )
+    } catch (e: any) {
+      console.warn('[migrate] target storage check skipped:', String(e?.message || e).replace(/[\r\n]/g, ''))
+    }
+    if (storagePlan.kind !== 'direct') {
+      return NextResponse.json(
+        {
+          error: describeTargetStoragePlan(storagePlan, targetstorage || ''),
+          code: storagePlan.kind === 'move-first' ? 'TARGET_STORAGE_NEEDS_DISK_MOVE' : 'TARGET_STORAGE_NOT_APPLICABLE',
+          plan: storagePlan,
+        },
+        { status: 409 },
+      )
+    }
+
     // Construire les paramètres de migration
     const migrateParams: Record<string, any> = {
       target,
@@ -122,7 +149,10 @@ async function handler(
       }
     )
     
-    invalidateInventoryCache()
+    // roadmap#192: one read of this connection patches the cached inventories
+    // (migration lock now; the new node once the poller sees the task end),
+    // instead of a full fan-out per tenant on the next read.
+    await refreshCachedGuests(id, conn)
 
     // Audit
     const { audit } = await import("@/lib/audit")

@@ -16,8 +16,9 @@ import {
   TextField, Tooltip, Typography, useTheme, alpha,
 } from '@mui/material'
 
-import { GuestGlyph } from '@/components/common/GuestGlyph'
-import { NodeGlyph } from '@/components/automation/drs/glyphs'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
+import { HOST_PLACEHOLDER } from '@/lib/vdc/hostPlaceholder'
+import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import * as firewallAPI from '@/lib/api/firewall'
 import { errorMessage } from '@/lib/firewall/loadError'
 
@@ -57,6 +58,8 @@ export interface FirewallLogViewProps {
   guests?: Record<number, LogGuestInfo>
   /** Controls rendered above the filters (the guest's log levels). */
   headerExtra?: ReactNode
+  /** Rendered first on the row of the filters (the log picker of the Logging tab), the row then held on one line. */
+  filtersStart?: ReactNode
   /** Only the lines one rule may have written. */
   ruleFilter?: LogRuleFilter
   /**
@@ -74,7 +77,7 @@ const WINDOWS = [
   { sec: 604800, key: 'last7d' },
 ] as const
 
-/** Above this window a read covers rotated logs: refresh on demand only. */
+/** Above this window most reads reach the rotated logs: refresh on demand only. */
 const LIVE_MAX_WINDOW = 3600
 const REFRESH_MS = 5000
 
@@ -86,12 +89,20 @@ const ACTION_ICONS: Record<string, string> = { DROP: 'ri-forbid-2-line', REJECT:
 /** Below this, a 'fill' table lets the page scroll rather than shrink further. */
 const MIN_FILL_HEIGHT = 160
 
+/**
+ * The empty state sits in a cell that spans the table: its text wraps inside the table width, centered, instead of
+ * running on one line past the right edge (the cells of the table are nowrap).
+ */
+export const EMPTY_CELL_SX = { py: 5, px: 2, textAlign: 'center', borderBottom: 'none', whiteSpace: 'normal' } as const
+export const EMPTY_TEXT_SX = { maxWidth: 520, mx: 'auto', whiteSpace: 'normal', overflowWrap: 'anywhere' } as const
+
 const SMALL_SELECT_SX = { '& .MuiInputBase-input.MuiSelect-select': { minHeight: '1.4375em', lineHeight: '1.4375em' } }
 
 /** Keyed by its scope where the scope changes: every read starts from fresh state. */
-export default function FirewallLogView({ connectionId, scope: scopeProp, guests, headerExtra, ruleFilter, maxHeight = 520 }: FirewallLogViewProps) {
+export default function FirewallLogView({ connectionId, scope: scopeProp, guests, headerExtra, filtersStart, ruleFilter, maxHeight = 520 }: FirewallLogViewProps) {
   const theme = useTheme()
   const t = useTranslations()
+  const isVdcTenant = useIsVdcTenant()
   const locale = useLocale()
   const dark = theme.palette.mode === 'dark'
   const dotBorder = theme.palette.background.paper
@@ -119,25 +130,61 @@ export default function FirewallLogView({ connectionId, scope: scopeProp, guests
   const showGuest = scope.kind === 'group' || scope.kind === 'node'
   const showNode = scope.kind === 'group' || scope.kind === 'cluster'
 
-  const load = useCallback((silent: boolean) => {
-    if (!connectionId) return
+  // One read at a time: a refresh asked during a read joins it, and a read
+  // that a newer window replaced never paints over it (roadmap#179).
+  const reading = useRef<{ key: string; done: Promise<void> } | null>(null)
 
-    void firewallAPI.getFirewallLog(connectionId, scope, windowSec)
+  const load = useCallback((silent: boolean): Promise<void> => {
+    if (!connectionId) return Promise.resolve()
+
+    const key = `${connectionId}:${windowSec}:${JSON.stringify(scope)}`
+    const current = reading.current
+
+    if (current?.key === key) return silent ? current.done : current.done.finally(() => setLoading(false))
+
+    const done: Promise<void> = firewallAPI.getFirewallLog(connectionId, scope, windowSec)
       .then(
-        res => { setData(res); setError(null) },
+        res => {
+          if (reading.current?.done !== done) return
+          setData(res)
+          setError(null)
+        },
         // An auto-refresh failing keeps the last good page on screen.
-        err => { if (!silent) setError(errorMessage(err)) },
+        err => { if (!silent && reading.current?.done === done) setError(errorMessage(err)) },
       )
-      .finally(() => { if (!silent) setLoading(false) })
+      .finally(() => {
+        if (reading.current?.done !== done) return
+        reading.current = null
+        if (!silent) setLoading(false)
+      })
+
+    reading.current = { key, done }
+
+    return done
   }, [connectionId, windowSec, scope])
 
   useEffect(() => {
-    load(false)
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const live = windowSec <= LIVE_MAX_WINDOW
 
-    if (windowSec > LIVE_MAX_WINDOW) return
-    const id = setInterval(() => load(true), REFRESH_MS)
+    // The next read is planned when the previous one ends, never on a fixed
+    // beat: a node slow to answer must not get a new read every 5 s
+    // (roadmap#176), and a hidden tab reads nothing.
+    const next = () => {
+      if (!stopped && live) timer = setTimeout(tick, REFRESH_MS)
+    }
+    const tick = () => {
+      if (document.hidden) return next()
+      void load(true).then(next)
+    }
 
-    return () => clearInterval(id)
+    void load(false).then(next)
+
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
   }, [load, windowSec])
 
   // 'fill': the window height minus what sits above and below the table. The
@@ -236,9 +283,12 @@ export default function FirewallLogView({ connectionId, scope: scopeProp, guests
   })
 
   const warnings = data?.warnings || []
-  const permissionNodes = warnings.filter(w => w.kind === 'permission').map(w => w.node)
-  const offlineNodes = warnings.filter(w => w.kind === 'offline').map(w => w.node)
+  // A vDC tenant neither chooses nor reads its hosts: a warning names none.
+  const hostLabel = (node: string) => (isVdcTenant ? HOST_PLACEHOLDER : node)
+  const permissionNodes = warnings.filter(w => w.kind === 'permission').map(w => hostLabel(w.node))
+  const offlineNodes = warnings.filter(w => w.kind === 'offline').map(w => hostLabel(w.node))
   const otherWarnings = warnings.filter(w => w.kind === 'error')
+  const partialWarnings = warnings.filter(w => w.kind === 'partial')
   const colSpan = 7 + Number(showDecidedBy) + Number(showGuest) + Number(showNode)
   const cellSx = { py: 0.5, fontSize: 12, whiteSpace: 'nowrap' } as const
   // A line without a guest: say the host logged it, unless Decided by already does.
@@ -255,7 +305,8 @@ export default function FirewallLogView({ connectionId, scope: scopeProp, guests
       )}
 
       {/* Filters */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.5, flexWrap: 'wrap' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.5, flexWrap: filtersStart ? { xs: 'wrap', lg: 'nowrap' } : 'wrap' }}>
+        {filtersStart}
         <TextField
           size="small"
           placeholder={t('firewallLog.searchPlaceholder')}
@@ -289,14 +340,14 @@ export default function FirewallLogView({ connectionId, scope: scopeProp, guests
         </TextField>
         <Tooltip title={t('common.refresh')}>
           <span>
-            <IconButton aria-label={t('common.refresh')} size="small" onClick={() => { setLoading(true); load(false) }} disabled={loading}>
+            <IconButton aria-label={t('common.refresh')} size="small" onClick={() => { setLoading(true); void load(false) }} disabled={loading}>
               <i className={`ri-refresh-line ${loading ? 'animate-spin' : ''}`} style={{ fontSize: 18 }} />
             </IconButton>
           </span>
         </Tooltip>
       </Box>
 
-      {(error || permissionNodes.length > 0 || offlineNodes.length > 0 || otherWarnings.length > 0) && (
+      {(error || permissionNodes.length > 0 || offlineNodes.length > 0 || otherWarnings.length > 0 || partialWarnings.length > 0) && (
         <Box sx={{ px: 2, pb: 1.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
           {permissionNodes.length > 0 && (
@@ -305,7 +356,14 @@ export default function FirewallLogView({ connectionId, scope: scopeProp, guests
           {offlineNodes.length > 0 && (
             <Alert severity="info">{t('firewallLog.warnOffline', { nodes: offlineNodes.join(', ') })}</Alert>
           )}
-          {otherWarnings.map(w => <Alert key={w.node} severity="warning">{`${w.node}: ${w.message}`}</Alert>)}
+          {otherWarnings.map(w => <Alert key={w.node} severity="warning">{`${hostLabel(w.node)}: ${w.message}`}</Alert>)}
+          {partialWarnings.map(w => (
+            <Alert key={`partial:${w.node}`} severity="info">
+              {w.missingBefore === undefined
+                ? t('firewallLog.warnPartialNoTime', { node: hostLabel(w.node), message: w.message })
+                : t('firewallLog.warnPartial', { node: hostLabel(w.node), time: fmtTime(w.missingBefore), message: w.message })}
+            </Alert>
+          ))}
         </Box>
       )}
 
@@ -403,13 +461,13 @@ export default function FirewallLogView({ connectionId, scope: scopeProp, guests
 
             {!loading && data && pageRows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={colSpan} sx={{ py: 5, textAlign: 'center', borderBottom: 'none' }}>
+                <TableCell colSpan={colSpan} sx={EMPTY_CELL_SX}>
                   <i className="ri-file-list-line" style={{ fontSize: 32, opacity: 0.3 }} />
-                  <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1, ...EMPTY_TEXT_SX }}>
                     {data.rows.length === 0 ? t('firewallLog.empty') : t('firewallLog.noMatch')}
                   </Typography>
                   {data.rows.length === 0 && (
-                    <Typography variant="caption" sx={{ color: 'text.disabled', display: 'block', mt: 0.5, maxWidth: 520, mx: 'auto' }}>
+                    <Typography variant="caption" sx={{ color: 'text.disabled', display: 'block', mt: 0.5, ...EMPTY_TEXT_SX }}>
                       {t('firewallLog.emptyHint')}
                     </Typography>
                   )}

@@ -2,11 +2,16 @@
 // Zod validation schemas for API route inputs
 
 import { z } from 'zod'
+import { MIGRATION_LIMIT_MAX } from '@/lib/migration/migration-limits'
+import { SYNC_INTERVAL_MAX_SEC, SYNC_INTERVAL_MIN_SEC } from './migration/warm/sync-interval'
 import { ZERO_RATE_LIMIT_MAX_MBPS, ZERO_RATE_UNLIMITED } from './migration/warm/zero-rate'
+import { COPY_RATE_MAX_MBPS, COPY_RATE_UNLIMITED } from './migration/warm/copy-rate'
 import { INTEGRITY_REGION_COUNT_MAX, INTEGRITY_REGION_SIZE_MIB_MAX } from './migration/integrity-settings'
 
 import type { BroadcastInput } from '@/lib/broadcast/types'
 import { isValidCidr } from '@/lib/net/cidr'
+import { CUSTOM_FILE_MAX_LENGTH, CUSTOM_FILE_SLOTS, isValidCustomFile } from '@/lib/templates/cloudInitCustomFile'
+import { DEPLOY_BIOS, DEPLOY_DISK_BUSES, DEPLOY_DISPLAYS, DEPLOY_MACHINES } from '@/lib/templates/deployHardware'
 
 // ─── Connections ───────────────────────────────────────────────────────────────
 
@@ -28,6 +33,11 @@ function refineReplicationNetwork(data: { sshEnabled?: boolean; replicationNetwo
 }
 
 /** POST /api/v1/connections — create a Proxmox connection */
+
+const migrationLimitSchema = z.number().int().min(1).max(MIGRATION_LIMIT_MAX).nullable().optional()
+const migrationSyncIntervalSchema = z.number().int().min(SYNC_INTERVAL_MIN_SEC).max(SYNC_INTERVAL_MAX_SEC).nullable().optional()
+const copyRatePerHostSchema = z.number().int().min(COPY_RATE_UNLIMITED).max(COPY_RATE_MAX_MBPS).nullable().optional()
+
 export const createConnectionSchema = z.object({
   name: z.string().min(1, 'name is required').transform(s => s.trim()),
   type: z.enum(['pve', 'pbs', 'vmware', 'xcpng', 'hyperv', 'nutanix']).default('pve'),
@@ -38,6 +48,7 @@ export const createConnectionSchema = z.object({
   behindProxy: z.boolean().default(false),
   insecureTLS: z.boolean().default(false),
   hasCeph: z.boolean().default(false),
+  cephExporterPort: z.number().int().min(1).max(65535).default(9926),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   locationLabel: z.string().nullable().optional(),
@@ -72,6 +83,18 @@ export const createConnectionSchema = z.object({
   integrityCheckEnabled: z.boolean().nullable().optional(),
   integrityRegionCount: z.number().int().min(0).max(INTEGRITY_REGION_COUNT_MAX).nullable().optional(),
   integrityRegionSizeMiB: z.number().int().min(1).max(INTEGRITY_REGION_SIZE_MIB_MAX).nullable().optional(),
+  // Bulk migration limits (ui#1332), Enterprise only; null = the default. The
+  // cluster and per-node limits belong to a PVE target, the per-host limit to
+  // a VMware source (lib/migration/migration-limits).
+  migrationMaxParallel: migrationLimitSchema,
+  migrationMaxPerNode: migrationLimitSchema,
+  migrationMaxPerSourceHost: migrationLimitSchema,
+  // Seconds between two delta passes of a warm migration waiting for a manual
+  // cutover, on a VMware or XCP-ng source (lib/migration/warm/sync-interval).
+  migrationSyncIntervalSec: migrationSyncIntervalSchema,
+  // Cap in MB/s on the warm copies reading from one host of a VMware or XCP-ng
+  // source (lib/migration/warm/copy-rate-governor); 0 or null = no cap.
+  migrationCopyRateLimitPerHostMBps: copyRatePerHostSchema,
 }).superRefine((data, ctx) => {
   // PVE/PBS require apiToken
   if ((data.type === 'pve' || data.type === 'pbs') && !data.apiToken) {
@@ -142,6 +165,7 @@ export const updateConnectionSchema = z.object({
   behindProxy: z.boolean().optional(),
   insecureTLS: z.boolean().optional(),
   hasCeph: z.boolean().optional(),
+  cephExporterPort: z.number().int().min(1).max(65535).optional(),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   locationLabel: z.string().nullable().optional(),
@@ -173,6 +197,18 @@ export const updateConnectionSchema = z.object({
   integrityCheckEnabled: z.boolean().nullable().optional(),
   integrityRegionCount: z.number().int().min(0).max(INTEGRITY_REGION_COUNT_MAX).nullable().optional(),
   integrityRegionSizeMiB: z.number().int().min(1).max(INTEGRITY_REGION_SIZE_MIB_MAX).nullable().optional(),
+  // Bulk migration limits (ui#1332), Enterprise only; null = the default. The
+  // cluster and per-node limits belong to a PVE target, the per-host limit to
+  // a VMware source (lib/migration/migration-limits).
+  migrationMaxParallel: migrationLimitSchema,
+  migrationMaxPerNode: migrationLimitSchema,
+  migrationMaxPerSourceHost: migrationLimitSchema,
+  // Seconds between two delta passes of a warm migration waiting for a manual
+  // cutover, on a VMware or XCP-ng source (lib/migration/warm/sync-interval).
+  migrationSyncIntervalSec: migrationSyncIntervalSchema,
+  // Cap in MB/s on the warm copies reading from one host of a VMware or XCP-ng
+  // source (lib/migration/warm/copy-rate-governor); 0 or null = no cap.
+  migrationCopyRateLimitPerHostMBps: copyRatePerHostSchema,
 }).superRefine((data, ctx) => {
   refineReplicationNetwork(data, ctx)
 })
@@ -194,11 +230,18 @@ export const createAlertSchema = z.object({
 })
 
 /** PATCH /api/v1/alerts — batch update alert statuses */
+/** Alert ids sent by a client: strings, at most 500 per request (roadmap#223). */
+const alertIdsField = z.array(z.string().min(1)).min(1, 'ids array is required').max(500, 'at most 500 ids')
+
 export const patchAlertsSchema = z.object({
-  ids: z.array(z.string()).min(1, 'ids array is required'),
+  ids: alertIdsField,
   action: z.enum(['acknowledge', 'resolve', 'reopen']),
+  /** Ignored unless it is the session's own name or e-mail: the acknowledger is the session's. */
   userId: z.string().optional(),
 })
+
+/** DELETE /api/v1/alerts/batch */
+export const deleteAlertsBatchSchema = z.object({ ids: alertIdsField })
 
 /** POST /api/v1/alerts/silence — mute an alert */
 export const silenceAlertSchema = z.object({
@@ -241,6 +284,9 @@ export const cloneVmSchema = z.object({
   format: z.enum(['raw', 'qcow2', 'vmdk']).optional(),
   full: z.union([z.boolean(), z.number()]).optional(),
   target: z.string().optional(),
+  // ProxCenter-only: register the clone as an HA resource once PVE finished
+  // cloning (#181). Never forwarded to the PVE clone call.
+  ha: z.boolean().optional(),
 }).passthrough() // allow extra Proxmox params to pass through
 
 /** POST .../migrate — migrate a VM or container */
@@ -346,6 +392,26 @@ export const updateCustomImageSchema = z.object({
 
 // ─── Templates / Blueprints ──────────────────────────────────────────────────
 
+/** Firmware, machine, TPM, disk bus and display of a deployed VM (#181). */
+const deployFirmwareShape = {
+  bios: z.enum(DEPLOY_BIOS).optional(),
+  machine: z.enum(DEPLOY_MACHINES).optional(),
+  tpm: z.boolean().optional(),
+  diskBus: z.enum(DEPLOY_DISK_BUSES).optional(),
+  vga: z.enum(DEPLOY_DISPLAYS).optional(),
+}
+
+// Custom cloud-init file (roadmap#289): a snippet the administrator placed on
+// a storage, `<storage>:snippets/<file>`, handed over as vendor-data (default)
+// or as the whole user-data. An empty field means none.
+const cloudInitCustomFileShape = {
+  customFile: z.string().trim().max(CUSTOM_FILE_MAX_LENGTH)
+    .refine(v => v === '' || isValidCustomFile(v), 'customFile must be like "local:snippets/base.yaml"')
+    .optional()
+    .transform(v => v || undefined),
+  customFileSlot: z.enum(CUSTOM_FILE_SLOTS).optional(),
+}
+
 /** POST /api/v1/templates/blueprints — create a blueprint */
 export const createBlueprintSchema = z.object({
   name: z.string().min(1, 'name is required').max(100).transform(s => s.trim()),
@@ -363,6 +429,8 @@ export const createBlueprintSchema = z.object({
     ostype: z.string().default('l26'),
     agent: z.boolean().default(true),
     cpu: z.string().default('host'),
+    // Firmware and bus a deployment from this blueprint reuses (#181).
+    ...deployFirmwareShape,
   }),
   cloudInit: z.object({
     ciuser: z.string().optional(),
@@ -370,6 +438,7 @@ export const createBlueprintSchema = z.object({
     ipconfig0: z.string().default('ip=dhcp'),
     nameserver: z.string().optional(),
     searchdomain: z.string().optional(),
+    ...cloudInitCustomFileShape,
   }).nullable().optional(),
   tags: z.string().max(200).nullable().optional(),
   isPublic: z.boolean().default(true),
@@ -405,11 +474,18 @@ export const deploySchema = z.object({
     ostype: z.string().default('l26'),
     agent: z.boolean().default(true),
     cpu: z.string().default('host'),
-    // ISO-mode toggles. SeaBIOS is fine for everything pre-Win10. UEFI
-    // (ovmf + efidisk0 with pre-enrolled-keys=1) is required for Windows
-    // 10/11/Server 2025 — otherwise Secure Boot fails the installer.
-    bios: z.enum(['seabios', 'ovmf']).default('seabios'),
+    // UEFI (ovmf + efidisk0 with pre-enrolled-keys=1) is required for
+    // Windows 10/11/Server 2025, ISO installs and disk images alike (#181).
+    // Unset fields keep the pipeline defaults (deployHardware.ts).
+    ...deployFirmwareShape,
   }),
+  // Register the new VM as an HA resource once created (#181). Needs
+  // node.manage on the connection and a shared target storage.
+  ha: z.boolean().optional(),
+  // Start the VM once deployed (the wizard's behaviour). `false` leaves it
+  // stopped, for an API client that still has disks and NICs to add
+  // (roadmap#265). An ISO deployment always stays stopped.
+  start: z.boolean().default(true),
   cloudInit: z.object({
     ciuser: z.string().optional(),
     cipassword: z.string().optional(),
@@ -417,6 +493,7 @@ export const deploySchema = z.object({
     ipconfig0: z.string().default('ip=dhcp'),
     nameserver: z.string().optional(),
     searchdomain: z.string().optional(),
+    ...cloudInitCustomFileShape,
   }).nullable().optional(),
   // ISO-mode network reservation: tenant pre-declares the IP/MAC the OS
   // installer will configure manually (no cloud-init = PVE can't push

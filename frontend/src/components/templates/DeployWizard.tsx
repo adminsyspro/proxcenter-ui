@@ -31,28 +31,45 @@ import {
   TextField,
   Tooltip,
   Typography,
-  alpha,
 } from '@mui/material'
 
 import type { CloudImage } from '@/lib/templates/cloudImages'
 import { buildDeployIpconfig0, parseIpconfig0 } from '@/lib/templates/deployIpconfig'
+import {
+  firmwareDefaultsForOstype,
+  isUefiWindowsOstype,
+  type DeployBios,
+  type DeployDiskBus,
+  type DeployDisplay,
+  type DeployMachine,
+  type TemplateHardwareHints,
+} from '@/lib/templates/deployHardware'
+import { isSharedStorage } from '@/lib/proxmox/storage'
+import { useRBAC } from '@/contexts/RBACContext'
 import { supportsVmDisks } from '@/lib/proxmox/storage'
 import type { StoragePolicyCaps } from '@/components/hardware/utils'
+import BridgePicker from '@/components/hardware/BridgePicker'
+import { deployBridgeOption, orderDeployBridges } from '@/components/hardware/bridgeChoices'
 import NumericTextField from '@/components/ui/NumericTextField'
 import StorageTypeIcon from '@/components/storage/StorageTypeIcon'
 import DeploymentProgress from './DeploymentProgress'
 import VendorLogo from './VendorLogo'
 import IsoNetworkReservation from './IsoNetworkReservation'
+import CustomCloudInitFileField from './CustomCloudInitFileField'
+import { customFileStorage, isValidCustomFile, type CustomFileSlot } from '@/lib/templates/cloudInitCustomFile'
 import { useTenant } from '@/contexts/TenantContext'
 import { useNicIdentityPermissions } from '@/hooks/useNicIdentityPermissions'
 import VdcQuotaBanner from '@/components/inventory/VdcQuotaBanner'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
+import { tenantStorageLabel, unnamedStorageIds } from '@/lib/vdc/tenantStorageLabel'
+import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
 
 interface DeployWizardProps {
   open: boolean
   onClose: () => void
   image: CloudImage | null
-  prefillBlueprint?: any | null
+  prefillBlueprint?: any
   // When set, the wizard reopens directly at the Progress step attached
   // to an existing deployment (resuming a job that was minimized to the
   // taskbar). Mutually exclusive with the regular new-deploy flow — if
@@ -116,6 +133,11 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
   const { currentTenant, loading: tenantLoading, isFullClusterView } = useTenant()
   const { canEditVlan } = useNicIdentityPermissions()
   const hideInfra = !tenantLoading && !!currentTenant && currentTenant.id !== 'default'
+  const isVdcTenant = useIsVdcTenant()
+  // vDC tenant: no host of the vDC could take the VM (vdc-placement 503).
+  const [placementFailed, setPlacementFailed] = useState(false)
+  // Bumped when a deploy is refused for its host: asks the server again.
+  const [placementRound, setPlacementRound] = useState(0)
   // Full cluster view = provider OR MSP tenant (mirrors CreateVmDialog). In
   // that mode the bridge picker exposes the whole PVE bridge list and the
   // VLAN Tag field is live; the SDN-VNet-only lock below is for vDC tenants.
@@ -185,11 +207,27 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
   // un-glitchy; coerced to number | null at submit.
   const [vlanTag, setVlanTag] = useState<string>('')
   const [cpu, setCpu] = useState('host')
-  // ISO-mode only: BIOS firmware + OS type override. Cloud-images keep
-  // ostype from the catalog and seabios silently; ISO installs need an
-  // explicit choice (ovmf+pre-enrolled-keys for Windows 10/11/Server 2025).
-  const [bios, setBios] = useState<'seabios' | 'ovmf'>('seabios')
+  // Firmware, machine, TPM, disk bus and display (#181). ISO installs and
+  // disk images both expose them: a UEFI Windows image needs OVMF + q35 (+
+  // a TPM for Windows 11 / Server 2022+), and one without VirtIO drivers
+  // must boot from SATA. Defaults follow the image ostype; a volume image
+  // taken from a VM template is then prefilled from that template.
+  const [bios, setBios] = useState<DeployBios>('seabios')
+  const [machine, setMachine] = useState<DeployMachine>('i440fx')
+  const [tpm, setTpm] = useState(false)
+  const [diskBus, setDiskBus] = useState<DeployDiskBus>('scsi')
+  const [vga, setVga] = useState<DeployDisplay>('std')
+  // Set once the hardware hints of the source template were applied.
+  const [hintsApplied, setHintsApplied] = useState(false)
+  const hintsKeyRef = useRef('')
+  // The node of a retried deployment. Set with the other retry fields, it is
+  // wiped by the node-list effect of that same render (its connection is
+  // still the previous one), so it is applied again once the nodes load.
+  const retryNodeRef = useRef('')
+  // ISO mode only: OS type override. Cloud images keep the catalog ostype.
   const [ostypeOverride, setOstypeOverride] = useState<string | null>(null)
+  // Register the VM with the HA manager once created (#181).
+  const [ha, setHa] = useState(false)
 
   // vDC quota (tenant only — provider has no vDC scope so banner stays hidden)
   const [vdcQuota, setVdcQuota] = useState<{ maxVcpus: number | null; maxRamMb: number | null; maxStorageMb: number | null; maxVms: number | null } | null>(null)
@@ -243,6 +281,11 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
   const [useDhcp, setUseDhcp] = useState(false)
   const [nameserver, setNameserver] = useState('')
   const [searchdomain, setSearchdomain] = useState('')
+  // Custom cloud-init file (roadmap#289) and the snippets found on the node:
+  // `snippetStorages` null while unknown, so nothing is flagged missing.
+  const [customFile, setCustomFile] = useState('')
+  const [customFileSlot, setCustomFileSlot] = useState<CustomFileSlot>('vendor')
+  const [snippetData, setSnippetData] = useState<{ key: string; storages: Set<string> | null; files: string[] } | null>(null)
 
   // ISO-mode network reservation. Cloud-init can't push ipconfigN to a
   // raw OS installer, so for IPAM-managed VNets we pre-allocate an
@@ -252,8 +295,6 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
   const [staticMac, setStaticMac] = useState('')
   const [staticDns, setStaticDns] = useState<string[]>([])
   const [staticPrefix, setStaticPrefix] = useState<number | null>(null)
-  const [nextFreeLoading, setNextFreeLoading] = useState(false)
-  const [nextFreeError, setNextFreeError] = useState<string | null>(null)
 
   // Save as blueprint
   const [saveAsBlueprint, setSaveAsBlueprint] = useState(false)
@@ -379,19 +420,26 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       // ISO defaults: pre-set Windows install media to win11 + OVMF
       // (Secure Boot enrolled), other ISOs to ostype='other' + SeaBIOS.
       // Cloud images keep their catalog ostype (no override).
+      // ISO installs always run on q35 (forced server-side). A Windows
+      // installer gets SATA so setup sees the disk without VirtIO drivers.
+      const isoWindows = isIsoMode && windowsHint
+      const fw = firmwareDefaultsForOstype(isoWindows ? 'win11' : image.ostype)
       if (isIsoMode) {
-        if (windowsHint) {
-          setOstypeOverride('win11')
-          setBios('ovmf')
-        } else {
-          setOstypeOverride(image.ostype || 'other')
-          setBios('seabios')
-        }
+        setOstypeOverride(windowsHint ? 'win11' : (image.ostype || 'other'))
+        setDiskBus(windowsHint ? 'sata' : fw.diskBus)
       } else {
         setOstypeOverride(null)
-        setBios('seabios')
+        setDiskBus(fw.diskBus)
       }
+      setBios(fw.bios)
+      setMachine(fw.machine)
+      setTpm(fw.tpm)
+      setVga(fw.vga)
     }
+    setHa(false)
+    setHintsApplied(false)
+    hintsKeyRef.current = ''
+    retryNodeRef.current = ''
 
     // Prefill from blueprint
     if (prefillBlueprint) {
@@ -412,6 +460,15 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
         setVlanTag(hw.vlanTag != null && hw.vlanTag !== 0 ? String(hw.vlanTag) : '')
         setCpu(hw.cpu || 'host')
         setAgent(hw.agent !== false)
+        // A blueprint saved before #181 has none of these: keep the
+        // ostype defaults set above.
+        if (hw.bios) setBios(hw.bios)
+        if (hw.machine) setMachine(hw.machine)
+        if (typeof hw.tpm === 'boolean') setTpm(hw.tpm)
+        if (hw.diskBus) setDiskBus(hw.diskBus)
+        if (hw.vga) setVga(hw.vga)
+        // The blueprint is the explicit recipe: no template hints over it.
+        hintsKeyRef.current = 'blueprint'
       } catch { /* ignore */ }
 
       try {
@@ -437,6 +494,8 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
           setIpOverride(parsed.host)
           setNameserver(ci.nameserver || '')
           setSearchdomain(ci.searchdomain || '')
+          setCustomFile(typeof ci.customFile === 'string' ? ci.customFile : '')
+          setCustomFileSlot(ci.customFileSlot === 'user' ? 'user' : 'vendor')
         }
       } catch { /* ignore */ }
 
@@ -444,10 +503,11 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       if (prefillBlueprint._retryFrom) {
         const rf = prefillBlueprint._retryFrom
         if (rf.connectionId) setConnectionId(rf.connectionId)
-        if (rf.node) setNode(rf.node)
+        if (rf.node) { setNode(rf.node); retryNodeRef.current = rf.node }
         if (rf.storage) setStorage(rf.storage)
         if (rf.vmName) setVmName(rf.vmName)
         if (rf.targetVdcId) setTargetVdcId(rf.targetVdcId)
+        if (rf.ha) setHa(true)
       }
     }
   }, [open, image, prefillBlueprint, resumeDeploymentId])
@@ -552,10 +612,25 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
     }
   }, [targetVdc, connectionId])
 
-  // Fetch nodes when connection changes
+  // Fetch nodes when connection changes. A vDC tenant neither sees nor
+  // chooses the hosts: the server places its VM (GET vdc-placement), so it
+  // never loads the node list.
   useEffect(() => {
     if (!open || !connectionId) { setNodes([]); setNode(''); return }
     let cancelled = false
+    if (isVdcTenant && !targetNodesKey) {
+      fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/vdc-placement`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(res => {
+          if (cancelled) return
+          const placed = typeof res?.data?.node === 'string' ? res.data.node : ''
+          setNodes(placed ? [{ node: placed, status: 'online' } as NodeInfo] : [])
+          setNode(placed)
+          setPlacementFailed(!placed)
+        })
+        .catch(() => { if (!cancelled) { setNodes([]); setNode(''); setPlacementFailed(true) } })
+      return () => { cancelled = true }
+    }
     fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/nodes`)
       .then(r => r.json())
       .then(res => {
@@ -565,6 +640,12 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
         const vdcNodes = targetNodesKey ? new Set(targetNodesKey.split(',')) : null
         const nodeList = (res.data || []).filter((n: any) => n.status === 'online' && (!vdcNodes || vdcNodes.has(n.node)))
         setNodes(nodeList)
+        const retryNode = retryNodeRef.current
+        if (retryNode && nodeList.some((n: NodeInfo) => n.node === retryNode)) {
+          retryNodeRef.current = ''
+          setNode(retryNode)
+          return
+        }
         if (vdcNodes) setNode(current => nodeList.some((n: NodeInfo) => n.node === current) ? current : '')
         if (nodeList.length === 1) {
           setNode(nodeList[0].node)
@@ -581,7 +662,39 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       })
       .catch(() => { if (!cancelled) { setNodes([]); setNode('') } })
     return () => { cancelled = true }
-  }, [open, connectionId, hideInfra, currentTenant?.id, targetNodesKey])
+  }, [open, connectionId, hideInfra, isVdcTenant, currentTenant?.id, targetNodesKey, placementRound])
+
+  // Snippets on the node, for the custom cloud-init file (roadmap#289): the
+  // storages holding snippets, then their files. Read when the node changes,
+  // never polled; a disk image only (an ISO deployment has no cloud-init).
+  // The answer is kept with the node it was read for, so a stale one is never
+  // shown for another node.
+  const snippetKey = open && connectionId && node && !isIsoMode ? `${connectionId}|${node}|${targetQs}` : ''
+  useEffect(() => {
+    if (!snippetKey) return
+    let cancelled = false
+    const base = `/api/v1/connections/${encodeURIComponent(connectionId)}/nodes/${encodeURIComponent(node)}`
+    fetch(`${base}/storages?content=snippets${targetQs ? `&${targetQs}` : ''}`)
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() })
+      .then(async res => {
+        const names: string[] = ((res.data || []) as any[])
+          .filter(st => ![0, false, '0'].includes(st.enabled) && ![0, false, '0'].includes(st.active))
+          .map(st => String(st.storage))
+        const lists = await Promise.all(names.map(name =>
+          fetch(`${base}/storage/${encodeURIComponent(name)}/content?content=snippets`)
+            .then(r => (r.ok ? r.json() : { data: [] }))
+            .then(c => ((c.data || []) as any[]).map(item => String(item.volid || '')).filter(Boolean))
+            .catch(() => [] as string[])))
+        if (!cancelled) setSnippetData({ key: snippetKey, storages: new Set(names), files: lists.flat().sort((a, b) => a.localeCompare(b)) })
+      })
+      // Unknown: nothing is flagged, the server checks the file at deploy time.
+      .catch(() => { if (!cancelled) setSnippetData({ key: snippetKey, storages: null, files: [] }) })
+    return () => { cancelled = true }
+  }, [snippetKey, connectionId, node, targetQs])
+  const snippetsCurrent = !!snippetKey && snippetData?.key === snippetKey
+  const snippetsLoading = !!snippetKey && !snippetsCurrent
+  const snippetStorages = snippetsCurrent ? snippetData!.storages : null
+  const snippetFiles = snippetsCurrent ? snippetData!.files : []
 
   // Fetch storages + next VMID when node changes
   useEffect(() => {
@@ -683,7 +796,8 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             setNetworkBridge(list.some((b: { iface: string }) => b.iface === 'vmbr0') ? 'vmbr0' : (networkBridge || 'vmbr0'))
           }
         } else {
-          const tenantNets = list.filter((b: { type: string }) => b.type === 'vnet' || b.type === 'shared')
+          // Same order as the picker so its first row is the one picked (#195).
+          const tenantNets = orderDeployBridges(list, false)
           if (tenantNets.length > 0 && !tenantNets.some((b: { iface: string }) => b.iface === networkBridge)) {
             setNetworkBridge(tenantNets[0].iface)
           }
@@ -770,6 +884,58 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
     ].filter(Boolean))
     return granted.size ? storages.filter(s => granted.has(s.storage)) : storages
   }, [hideInfra, deployVdcId, tenantVdcs, storages])
+  // Storages of the picker that carry no policy name: numbered when several
+  // (lib/vdc/tenantStorageLabel), since a vDC tenant never reads their id.
+  const unnamedTenantStorages = useMemo(
+    () => unnamedStorageIds(visibleStorages, s => vdcTiers.some(tier => tier.storageId === s.storage && !!tier.name)),
+    [visibleStorages, vdcTiers],
+  )
+
+  // HA at creation (#181): the HA tab's rights (provider, node.manage on the
+  // connection), and only on shared storage. The server checks both again.
+  const { hasPermissionOn } = useRBAC()
+  const canManageHa = isProvider && !!connectionId && hasPermissionOn('node.manage', 'connection', connectionId)
+  const selectedStorageInfo = storages.find(s => s.storage === storage)
+  const haStorageShared = !!selectedStorageInfo && isSharedStorage({
+    shared: selectedStorageInfo.shared === true || Number(selectedStorageInfo.shared) === 1,
+    type: selectedStorageInfo.type,
+  })
+
+  // A volume image taken from a VM template boots with that template's
+  // firmware and bus: read them once per image and cluster, unless a
+  // blueprint already set the recipe.
+  useEffect(() => {
+    if (!open || !image || isIsoMode || !connectionId || resumeDeploymentId) return
+    if (!String(image.slug).startsWith('custom-')) return
+    const key = `${image.slug}|${connectionId}`
+    if (hintsKeyRef.current === 'blueprint' || hintsKeyRef.current === key) return
+    hintsKeyRef.current = key
+    let cancelled = false
+    let settled = false
+    const qs = new URLSearchParams({ imageSlug: image.slug, connectionId })
+    fetch(`/api/v1/templates/hardware-hints?${qs.toString()}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(res => {
+        const hints: TemplateHardwareHints | null = res?.data ?? null
+        if (cancelled) return
+        settled = true
+        if (!hints) return
+        if (hints.bios) setBios(hints.bios)
+        if (hints.machine) setMachine(hints.machine)
+        if (typeof hints.tpm === 'boolean') setTpm(hints.tpm)
+        if (hints.diskBus) setDiskBus(hints.diskBus)
+        if (hints.vga) setVga(hints.vga)
+        if (hints.scsihw) setScsihw(hints.scsihw)
+        setHintsApplied(true)
+      })
+      .catch(() => { /* keep the ostype defaults */ })
+    return () => {
+      cancelled = true
+      // Interrupted before the answer: let the next run ask again. Once
+      // applied, the hints never come back over the user's own choices.
+      if (!settled && hintsKeyRef.current === key) hintsKeyRef.current = ''
+    }
+  }, [open, image, isIsoMode, connectionId, resumeDeploymentId])
 
   // The default picked when the list arrived may sit outside the vDC that
   // resolved afterwards: move it onto a granted storage, shared first.
@@ -865,8 +1031,14 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
           ostype: isIsoMode ? (ostypeOverride || image.ostype) : image.ostype,
           agent,
           cpu,
-          bios: isIsoMode ? bios : 'seabios',
+          bios,
+          // ISO installs run on q35 whatever is sent (server-side).
+          machine: isIsoMode ? 'q35' : machine,
+          tpm,
+          diskBus,
+          vga: isIsoMode ? 'std' : vga,
         },
+        ha: canManageHa && ha && haStorageShared ? true : undefined,
         // ISO deployments don't run cloud-init: omit the block entirely so
         // the backend skips the configure step. Cloud-image deployments
         // keep their existing cloud-init payload.
@@ -891,6 +1063,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             ipconfig0,
             nameserver: nameserver || undefined,
             searchdomain: searchdomain || undefined,
+            ...(customFile.trim() ? { customFile: customFile.trim(), customFileSlot } : {}),
           }
         })(),
         saveAsBlueprint,
@@ -920,7 +1093,9 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
         return
       }
       if (data.error) {
-        // Validation / permission errors from the sync part
+        // Validation / permission errors from the sync part. A host that can
+        // no longer take the VM: ask the server for another one, the form stays.
+        if (isPlacementUnavailable(data)) setPlacementRound(r => r + 1)
         setDeployError(data.error)
         setDeploying(false)
         return
@@ -935,8 +1110,8 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
   }, [
     image, connectionId, node, storage, storageSelectionReady, quotaBlocked, isoStorage, vmid, vmName, cores, sockets, memory,
     diskSize, scsihw, networkModel, networkBridge, vlanTag, fullClusterNet, canEditVlan, cpu, agent,
-    bios, ostypeOverride, isIsoMode, isoNeedsReservation, staticIp, staticMac,
-    ciuser, cipassword, sshKeys, ipOverride, nameserver, searchdomain,
+    bios, machine, tpm, diskBus, vga, ha, canManageHa, haStorageShared, ostypeOverride, isIsoMode, isoNeedsReservation, staticIp, staticMac,
+    ciuser, cipassword, sshKeys, ipOverride, nameserver, searchdomain, customFile, customFileSlot,
     bridges,
     saveAsBlueprint, blueprintName, prefillBlueprint, targetVdcId,
   ])
@@ -986,6 +1161,12 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       // must be a bare IPv4 (and not the gateway). Without a subnet, DHCP needs
       // nothing; a static config needs a valid IP/CIDR and an optional gateway.
       case 3: {
+        if (customFile.trim()) {
+          const file = customFile.trim()
+          if (!isValidCustomFile(file)) return false
+          // Known to be missing on the node: the deployment would be refused.
+          if (!snippetsLoading && snippetStorages?.has(customFileStorage(file)) && !snippetFiles.includes(file)) return false
+        }
         const sel = bridges.find(b => b.iface === networkBridge)
         const sn = sel?.subnet
         if (sn) {
@@ -999,7 +1180,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       case 4: return storageSelectionReady && !quotaBlocked
       default: return false
     }
-  }, [activeStep, image, imageOffCluster, connectionId, node, storage, storageSelectionReady, vmid, vmName, cores, memory, diskSize, quotaBlocked, isIsoMode, isoStorage, isoNeedsReservation, ostypeOverride, staticIp, staticMac, bridges, networkBridge, ipOverride, manualIpCidr, manualGateway, useDhcp])
+  }, [activeStep, image, imageOffCluster, connectionId, node, storage, storageSelectionReady, vmid, vmName, cores, memory, diskSize, quotaBlocked, isIsoMode, isoStorage, isoNeedsReservation, ostypeOverride, staticIp, staticMac, bridges, networkBridge, ipOverride, manualIpCidr, manualGateway, useDhcp, customFile, snippetsLoading, snippetStorages, snippetFiles])
 
   // ─── Step renderers ────────────────────────────────────────────────
 
@@ -1124,8 +1305,8 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
                   <MenuItem key={s.storage} value={s.storage}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%', flexWrap: 'wrap' }}>
                       <StorageTypeIcon type={s.type} />
-                      <Typography variant="body2">{s.storage}</Typography>
-                      {(policy?.name || s.policy?.name) && <Chip size="small" label={policy?.name || s.policy?.name} />}
+                      {/* A vDC tenant reads the policy name, never the provider storage id (still the value sent). */}
+                      <Typography variant="body2">{isVdcTenant ? tenantStorageLabel(s, t, policy?.name, unnamedTenantStorages) : s.storage}</Typography>
                       <Typography variant="caption" sx={{ ml: 'auto', color: 'text.secondary' }}>{quotaLabel}</Typography>
                     </Box>
                   </MenuItem>
@@ -1137,6 +1318,9 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             <Alert severity={storagesError ? 'error' : 'warning'} variant="outlined">
               {t(storagesError ? 'templates.deploy.target.storagesLoadError' : 'templates.deploy.target.noWritableStorage')}
             </Alert>
+          )}
+          {isVdcTenant && placementFailed && (
+            <Alert severity="warning" variant="outlined">{t('inventory.createVm.noVdcNode')}</Alert>
           )}
           {isoBlocker}
           {imageClusterBlocker}
@@ -1605,68 +1789,22 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             editable; on a VNet it stays disabled like before. */}
       {(() => {
         // VNets float to the top so the friendly tenant-scoped entries stay
-        // discoverable; raw bridges follow. Stable within each group.
-        const vnetChoices = bridges.filter(b => b.type === 'vnet')
-        const sharedChoices = bridges.filter(b => b.type === 'shared')
-        const rawChoices = bridges.filter(b => b.type !== 'vnet' && b.type !== 'shared')
-        const tenantChoices = [...vnetChoices, ...sharedChoices]
-        const ordered = fullClusterNet ? [...vnetChoices, ...sharedChoices, ...rawChoices] : tenantChoices
+        // discoverable; raw bridges follow. Natural order within each group
+        // on the shown name (#195).
+        const tenantChoices = orderDeployBridges(bridges, false)
+        const ordered = fullClusterNet ? orderDeployBridges(bridges, true) : tenantChoices
         const selectValue = fullClusterNet
           ? (bridges.some(b => b.iface === networkBridge) ? networkBridge : '')
           : (tenantChoices.some(b => b.iface === networkBridge) ? networkBridge : (tenantChoices[0]?.iface || ''))
         return (
-          <FormControl size="small" sx={hideInfra && bridges.find(b => b.iface === networkBridge)?.type !== 'shared' ? { gridColumn: '1 / -1' } : undefined}>
-            <InputLabel>{t('templates.deploy.hardware.bridge')}</InputLabel>
-            <Select
-              value={selectValue}
-              onChange={e => setNetworkBridge(String(e.target.value))}
-              label={t('templates.deploy.hardware.bridge')}
-            >
-              {ordered.length === 0 && (
-                <MenuItem value="" disabled>
-                  <Typography variant="body2" sx={{ fontStyle: 'italic', opacity: 0.6 }}>
-                    {t(fullClusterNet ? 'templates.deploy.hardware.bridgeNoneAvailable' : 'templates.deploy.hardware.bridgeNoVnet')}
-                  </Typography>
-                </MenuItem>
-              )}
-              {ordered.map(b => {
-                if (b.type === 'vnet') {
-                  return (
-                    <MenuItem key={b.iface} value={b.iface}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, width: '100%' }}>
-                        <Box component="i" className="ri-shield-keyhole-line" sx={{ fontSize: 14, color: 'primary.main' }} />
-                        <Typography variant="body2">{b.displayName || b.iface}</Typography>
-                        {b.subnet && (
-                          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ ml: 'auto', opacity: 0.7 }}>
-                            <Chip
-                              size="small"
-                              label={b.subnet.cidr}
-                              sx={{ height: 18, fontSize: 10 }}
-                            />
-                            <Typography variant="caption" sx={{ fontSize: 10 }}>
-                              gw {b.subnet.gateway}
-                            </Typography>
-                          </Stack>
-                        )}
-                      </Box>
-                    </MenuItem>
-                  )
-                }
-                // Raw bridge / shared uplink. Mirror CreateVmDialog's label
-                // convention: iface name + a short type tag.
-                const tag = b.type === 'shared' ? 'Shared' : b.type === 'OVSBridge' ? 'OVS' : 'Bridge'
-                return (
-                  <MenuItem key={b.iface} value={b.iface}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, width: '100%' }}>
-                      <Box component="i" className="ri-git-branch-line" sx={{ fontSize: 14, opacity: 0.6 }} />
-                      <Typography variant="body2">{b.iface}</Typography>
-                      <Typography variant="caption" sx={{ ml: 'auto', opacity: 0.5 }}>{tag}</Typography>
-                    </Box>
-                  </MenuItem>
-                )
-              })}
-            </Select>
-          </FormControl>
+          <BridgePicker
+            options={ordered.map(deployBridgeOption)}
+            value={selectValue}
+            onChange={setNetworkBridge}
+            label={t('templates.deploy.hardware.bridge')}
+            noOptionsText={t(fullClusterNet ? 'templates.deploy.hardware.bridgeNoneAvailable' : 'templates.deploy.hardware.bridgeNoVnet')}
+            sx={hideInfra && bridges.find(b => b.iface === networkBridge)?.type !== 'shared' ? { gridColumn: '1 / -1' } : undefined}
+          />
         )
       })()}
       {/* VLAN Tag field.
@@ -1714,22 +1852,29 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       />
       </Box>
 
-      {/* ISO-only extras: OS type override, BIOS firmware, disk size hint.
-          Cloud-image deployments don't expose any of these — ostype is
-          fixed by the catalog and SeaBIOS is fine for every supported
-          distro. Machine type stays q35 silently (sent server-side). */}
-      {isIsoMode && (
-        <Box sx={{ mt: 2 }}>
-          <Typography variant="overline" sx={{ opacity: 0.6, display: 'block', mb: 1 }}>
-            {t('templates.deploy.iso.installOptions')}
-          </Typography>
-          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+      {/* Firmware and display (#181). ISO installs keep their OS type
+          override and the Windows disk-size check; machine stays q35 there
+          (server-side). Disk images expose machine and display too, since
+          a template-derived image must boot with its template's settings. */}
+      <Box sx={{ mt: 2 }}>
+        {/* mb + the grid's pt: the floating label of the first select sits 9px above it. */}
+        <Typography variant="overline" sx={{ opacity: 0.6, display: 'block', mb: 1 }}>
+          {isIsoMode ? t('templates.deploy.iso.installOptions') : t('templates.deploy.firmware.title')}
+        </Typography>
+        {!isIsoMode && hintsApplied && (
+          <Alert severity="info" variant="outlined" sx={{ mb: 2.5 }} icon={<i className="ri-file-copy-2-line" style={{ fontSize: 18 }} />}>
+            {t('templates.deploy.firmware.fromTemplate')}
+          </Alert>
+        )}
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, pt: 2 }}>
+          {isIsoMode && (
             <FormControl size="small">
-              <InputLabel>{t('templates.catalog.ostypeLabel')}</InputLabel>
+              <InputLabel id="deploy-fw-ostype-label">{t('templates.catalog.ostypeLabel')}</InputLabel>
               <Select
                 value={ostypeOverride || image?.ostype || 'other'}
                 onChange={e => setOstypeOverride(String(e.target.value))}
                 label={t('templates.catalog.ostypeLabel')}
+                labelId="deploy-fw-ostype-label"
               >
                 <MenuItem value="l26">Linux 2.6+</MenuItem>
                 <MenuItem value="win10">Windows 10</MenuItem>
@@ -1739,31 +1884,110 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
                 <MenuItem value="other">Other</MenuItem>
               </Select>
             </FormControl>
+          )}
+          <FormControl size="small">
+            <InputLabel id="deploy-fw-bios-label">{t('templates.deploy.iso.bios')}</InputLabel>
+            <Select
+              value={bios}
+              onChange={e => setBios(e.target.value as DeployBios)}
+              label={t('templates.deploy.iso.bios')}
+              labelId="deploy-fw-bios-label"
+            >
+              <MenuItem value="seabios">{t('templates.deploy.iso.biosSeabios')}</MenuItem>
+              <MenuItem value="ovmf">{t('templates.deploy.iso.biosOvmf')}</MenuItem>
+            </Select>
+          </FormControl>
+          {!isIsoMode && (
             <FormControl size="small">
-              <InputLabel>{t('templates.deploy.iso.bios')}</InputLabel>
+              <InputLabel id="deploy-fw-machine-label">{t('templates.deploy.firmware.machine')}</InputLabel>
               <Select
-                value={bios}
-                onChange={e => setBios(e.target.value as 'seabios' | 'ovmf')}
-                label={t('templates.deploy.iso.bios')}
+                value={machine}
+                onChange={e => setMachine(e.target.value as DeployMachine)}
+                label={t('templates.deploy.firmware.machine')}
+                labelId="deploy-fw-machine-label"
               >
-                <MenuItem value="seabios">{t('templates.deploy.iso.biosSeabios')}</MenuItem>
-                <MenuItem value="ovmf">{t('templates.deploy.iso.biosOvmf')}</MenuItem>
+                <MenuItem value="i440fx">{t('templates.deploy.firmware.machineI440fx')}</MenuItem>
+                <MenuItem value="q35">{t('templates.deploy.firmware.machineQ35')}</MenuItem>
               </Select>
             </FormControl>
-          </Box>
-          {/* Windows Server 2025 / Win11 install footprint won't fit in
-              <32 GB — the installer refuses to start, so we block Next
-              and flag this as an error rather than a soft warning. */}
-          {(() => {
-            const sizeNum = Number.parseInt(String(diskSize).replace(/G$/i, ''), 10) || 0
-            const ot = ostypeOverride || image?.ostype || ''
-            const isWin2025OrLater = ot === 'win11'
-            return (isWin2025OrLater && sizeNum > 0 && sizeNum < 32) ? (
-              <Alert severity="error" variant="outlined" sx={{ mt: 1.5 }} icon={<i className="ri-error-warning-line" style={{ fontSize: 18 }} />}>
-                {t('templates.deploy.iso.diskWarning')}
-              </Alert>
-            ) : null
-          })()}
+          )}
+          <FormControl size="small">
+            <InputLabel id="deploy-fw-bus-label">{t('templates.deploy.firmware.diskBus')}</InputLabel>
+            <Select
+              value={diskBus}
+              onChange={e => setDiskBus(e.target.value as DeployDiskBus)}
+              label={t('templates.deploy.firmware.diskBus')}
+              labelId="deploy-fw-bus-label"
+            >
+              <MenuItem value="scsi">{t('templates.deploy.firmware.busScsi')}</MenuItem>
+              <MenuItem value="sata">{t('templates.deploy.firmware.busSata')}</MenuItem>
+              <MenuItem value="virtio">{t('templates.deploy.firmware.busVirtio')}</MenuItem>
+              <MenuItem value="ide">{t('templates.deploy.firmware.busIde')}</MenuItem>
+            </Select>
+          </FormControl>
+          {!isIsoMode && (
+            <FormControl size="small">
+              <InputLabel id="deploy-fw-display-label">{t('templates.deploy.firmware.display')}</InputLabel>
+              <Select
+                value={vga}
+                onChange={e => setVga(e.target.value as DeployDisplay)}
+                label={t('templates.deploy.firmware.display')}
+                labelId="deploy-fw-display-label"
+              >
+                <MenuItem value="std">{t('templates.deploy.firmware.displayStd')}</MenuItem>
+                <MenuItem value="serial0">{t('templates.deploy.firmware.displaySerial')}</MenuItem>
+                <MenuItem value="qxl">{t('templates.deploy.firmware.displayQxl')}</MenuItem>
+                <MenuItem value="virtio">{t('templates.deploy.firmware.displayVirtio')}</MenuItem>
+                <MenuItem value="vmware">{t('templates.deploy.firmware.displayVmware')}</MenuItem>
+              </Select>
+            </FormControl>
+          )}
+          <FormControlLabel
+            control={<Switch checked={tpm} onChange={(_, v) => setTpm(v)} size="small" />}
+            label={t('templates.deploy.firmware.tpm')}
+          />
+        </Box>
+        {!isIsoMode && vga === 'serial0' && (
+          <Alert severity="warning" variant="outlined" sx={{ mt: 1.5 }} icon={<i className="ri-terminal-box-line" style={{ fontSize: 18 }} />}>
+            {t('templates.deploy.firmware.serialWarning')}
+          </Alert>
+        )}
+        {isUefiWindowsOstype(isIsoMode ? (ostypeOverride || image?.ostype) : image?.ostype) && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+            {t('templates.deploy.firmware.windowsHint')}
+          </Typography>
+        )}
+        {/* Windows Server 2025 / Win11 install footprint won't fit in
+            <32 GB — the installer refuses to start, so we block Next
+            and flag this as an error rather than a soft warning. */}
+        {isIsoMode && (() => {
+          const sizeNum = Number.parseInt(String(diskSize).replace(/G$/i, ''), 10) || 0
+          const ot = ostypeOverride || image?.ostype || ''
+          const isWin2025OrLater = ot === 'win11'
+          return (isWin2025OrLater && sizeNum > 0 && sizeNum < 32) ? (
+            <Alert severity="error" variant="outlined" sx={{ mt: 1.5 }} icon={<i className="ri-error-warning-line" style={{ fontSize: 18 }} />}>
+              {t('templates.deploy.iso.diskWarning')}
+            </Alert>
+          ) : null
+        })()}
+      </Box>
+
+      {/* High availability at creation (#181), provider with node.manage. */}
+      {canManageHa && (
+        <Box sx={{ mt: 2 }}>
+          <FormControlLabel
+            control={<Switch checked={ha && haStorageShared} onChange={(_, v) => setHa(v)} size="small" disabled={!haStorageShared} />}
+            label={
+              <Box>
+                <Typography variant="body2">{t('templates.deploy.ha.label')}</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                  {!haStorageShared
+                    ? t('templates.deploy.ha.localStorage')
+                    : isIsoMode ? t('templates.deploy.ha.helpIso') : t('templates.deploy.ha.help')}
+                </Typography>
+              </Box>
+            }
+          />
         </Box>
       )}
 
@@ -1936,6 +2160,15 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
           placeholder="local.lan"
         />
       </Box>
+      <CustomCloudInitFileField
+        file={customFile}
+        slot={customFileSlot}
+        onChange={(file, slot) => { setCustomFile(file); setCustomFileSlot(slot) }}
+        // A file on a storage this caller cannot list (the provider's, in a
+        // provider blueprint) is unknown here, not missing: the server checks it.
+        available={snippetStorages && (!isValidCustomFile(customFile.trim()) || snippetStorages.has(customFileStorage(customFile.trim()))) ? snippetFiles : null}
+        loading={snippetsLoading}
+      />
     </Stack>
     )
   }
@@ -1946,6 +2179,10 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
     const selectedConn = connections.find(c => c.id === connectionId)
     // Tenant: show the vDC name, not the raw connection name it maps to.
     const selectedVdc = hideInfra ? tenantVdcs.find((v: any) => v.id === deployVdcId) : undefined
+    const reviewStorage = visibleStorages.find(s => s.storage === storage)
+    const reviewStorageLabel = reviewStorage
+      ? tenantStorageLabel(reviewStorage, t, vdcTiers.find(tier => tier.storageId === storage)?.name, unnamedTenantStorages)
+      : t('vdc.standardStorage')
 
     return (
       <Stack spacing={2}>
@@ -1971,7 +2208,10 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
             </Typography>
           )}
           <Typography variant="body2">
-            {selectedVdc ? selectedVdc.name : selectedConn?.name} &rarr; {node} &rarr; {storage}
+            {/* A vDC tenant reads its vDC and the storage policy, never the host or the storage id. */}
+            {isVdcTenant
+              ? <>{selectedVdc ? selectedVdc.name : selectedConn?.name} &rarr; {reviewStorageLabel}</>
+              : <>{selectedVdc ? selectedVdc.name : selectedConn?.name} &rarr; {node} &rarr; {storage}</>}
             {isIsoMode && isoStorage && <> &middot; ISO: {isoStorage}</>}
           </Typography>
           <Typography variant="body2">
@@ -1985,7 +2225,9 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
           <Typography variant="overline" sx={{ opacity: 0.6 }}>{t('templates.deploy.steps.hardware')}</Typography>
           <Typography variant="body2">
             {cores}C &times; {sockets}S / {memory >= 1024 ? `${memory / 1024} GB` : `${memory} MB`} RAM / {diskSize} / {bridges.find(b => b.iface === networkBridge)?.displayName || networkBridge}
-            {isIsoMode && <> &middot; {bios === 'ovmf' ? 'UEFI' : 'BIOS'} &middot; {ostypeOverride || image.ostype}</>}
+            {' '}&middot; {bios === 'ovmf' ? 'UEFI' : 'BIOS'} &middot; {isIsoMode ? 'q35' : machine}{tpm ? ' · TPM' : ''} &middot; {diskBus.toUpperCase()}
+            {isIsoMode && <> &middot; {ostypeOverride || image.ostype}</>}
+            {canManageHa && ha && haStorageShared && <> &middot; HA</>}
           </Typography>
         </Box>
         <Divider />
@@ -2054,7 +2296,7 @@ export default function DeployWizard({ open, onClose, image, prefillBlueprint, r
       // the OS installer through noVNC. Cloud-image deployments boot
       // unattended and don't need this affordance.
       const consoleHref = (isIsoMode && !deploying && !deployError && connectionId)
-        ? `/novnc/console.html?connId=${encodeURIComponent(connectionId)}&type=qemu&node=${encodeURIComponent(node)}&vmid=${encodeURIComponent(String(vmid))}`
+        ? `/novnc/console.html?connId=${encodeURIComponent(connectionId)}&type=qemu&node=${encodeURIComponent(node)}&vmid=${encodeURIComponent(String(vmid))}${isVdcTenant ? '&nohost=1' : ''}`
         : null
       return (
         <>

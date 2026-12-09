@@ -6,33 +6,35 @@ import { reserveTargetVmid } from "../reserve-target-vmid"
 import { releaseVmids } from "../vmid-reservation"
 import { assertTargetStorageSpace, gib } from "./target-space"
 import { isFileBasedStorage } from "@/lib/proxmox/storage"
-import { executeSSH, shellEscape } from "@/lib/ssh/exec"
+import { executeSSH } from "@/lib/ssh/exec"
 import {
-  soapLogin, soapLogout, soapGetVmConfig, parseVmConfig, vmwareToolsState, soapCreateSnapshot, soapRemoveSnapshot,
+  soapLogin, soapLogout, soapGetVmConfig, parseVmConfig, soapNameDistributedNics, vmwareToolsState, soapCreateSnapshot, soapRemoveSnapshot,
   soapWaitForConsolidation, soapFindSnapshotsByNamePrefix, CONSOLIDATION_TIMEOUT_MS, soapGetGuestStaticIpv4,
-  SNAPSHOT_REMOVE_TERMINAL_TIMEOUT_MS, soapPowerOffVm,
+  SNAPSHOT_REMOVE_TERMINAL_TIMEOUT_MS, soapPowerOffVm, soapConsolidateVmDisks, soapStartConsolidateVmDisks,
 } from "@/lib/vmware/soap"
 import type { SoapSession, EsxiVmConfig, EsxiDiskInfo, GuestStaticIpv4 } from "@/lib/vmware/soap"
 import {
   cbtEligibility, soapEnableCbt, soapDisableCbt, queryAllChangedAreas, soapGetSnapshotChangeIds,
   soapGuestShutdown, soapWaitPoweredOff, soapKeepAlive,
 } from "@/lib/vmware/cbt"
-import { describeHardwareChanges, isWindowsVm, mapEsxiToPveConfig, virtioDevices, withoutVirtioChoices } from "../configMapper"
-import { bytesPerStorage, describeDiskPlan, describeOverrides, planDiskTargets, planStorages } from "../target-overrides"
-import { volumesToFree, volumesToKeep, PVESM_FREE_TIMEOUT_MS, type AllocatedVolume } from "../pvesm-alloc"
+import { describeHardwareChanges, isWindowsVm, mapEsxiToPveConfig, virtioDevices, withoutVirtioChoices, type PveVmCreateParams } from "../configMapper"
+import { bytesPerStorage, describeDiskPlan, describeOverrides, diskDriveOptions, planDiskTargets, planStorages } from "../target-overrides"
+import { type AllocatedVolume } from "../pvesm-alloc"
 import { getNodeSshEndpointForMigration } from "../pve-tasks"
 import { decideNextPass, type PassStat, type ConvergenceConfig, type ConvergenceDecision } from "./convergence"
 import { initDiskState, recordPass, type DiskWarmState } from "./state"
-import { startVddkReader, stopVddkReader, buildJobReaderSweepCmd, type VddkReaderHandle } from "./vddk-reader"
+import { startVddkReader, stopVddkReader, withReaderLog, buildJobReaderSweepCmd, type VddkReaderHandle } from "./vddk-reader"
 import type { VddkOpts } from "./vddk-cmd"
 import { detectChangedExtentsByChecksum } from "./checksum-detector"
 import { checkVddkPreflight } from "./vddk-preflight"
 import { checkWarmSourceVersion, warmSourceVersionError, warmSourceVersionWarning } from "./source-version"
-import { parseSha1Thumbprint } from "./thumbprint"
+import { buildThumbprintCmd, parseThumbprintProbe, THUMBPRINT_TIMEOUT_SEC } from "./thumbprint"
 import type { Extent } from "./extents"
 import { startSoapKeepAlive } from "./session-keepalive"
 import { startJobHeartbeat } from "../job-heartbeat"
 import { resolveWarmZeroRateLimit } from "./zero-rate-target"
+import { isCappedPass } from "./copy-rate"
+import { openCopyRateGovernor } from "./copy-rate-governor"
 import { resolveIntegritySettings } from "../integrity-target"
 import { faultInjectionFromEnv } from "../integrity"
 import { estimateIntegritySecondsPerDisk } from "../integrity-settings"
@@ -44,8 +46,8 @@ import { describeHeadroom, isThinHeadroom, parseVmDatastoreMors, soapGetDatastor
 import type { WarmMigrationConfig } from "./types"
 import {
   registerJob, unregisterJob, acquireVmLock, releaseVmLock,
-  updateJob, updateJobLive, appendLog, appendStep, readJobConfig, isCancelled, isCutoverRequested,
-  sleepUnlessCutover, awaitOperatorCutover, runDeltaPassWithRetry, HOLD_PASS_INTERVAL_MS,
+  updateJob, updateJobLive, appendLog, appendStep, readJobConfig, isCancelled, cancelRemovesTarget, isCutoverRequested,
+  awaitOperatorCutover, runDeltaPassWithRetry,
 } from "./job-control"
 import {
   applyExtentsWithProgress, checksumDiskWindows, scaleWarmProgress, warmFinalTransfer,
@@ -53,11 +55,15 @@ import {
 } from "./apply"
 import { createTargetVmShell, provisionBlockTargets, markVolumesCopied } from "./target-provision"
 import { cleanShutdownAndConfirm, isVmwareToolsUnavailable, type PowerOffOps } from "./power-off"
-import { attachDisksAndBoot, removeTargetVmOnFailure, unmapTargetVolumes, verifyWarmDiskIntegrity } from "./finish"
+import { attachDisksAndBoot, releaseTargetVolumes, removeTargetVmOnFailure, unmapTargetVolumes, verifyWarmDiskIntegrity } from "./finish"
+import { awaitNextHoldPass, describeHoldInterval, type HoldTest } from "./hold-wait"
+import { runMigrationTest } from "./migration-test"
+import { catchUpBeforeCutover } from "./catch-up"
 import { conversionNotAppliedMessage, convertGuestAtCutover, GUEST_CONVERSION_ESTIMATE_SEC } from "./guest-conversion"
 import { guestNicsFromNets } from "./guest-network"
 import { warnIfEl10OnLowCpu } from "../el10-check"
 import { type SshTarget } from "@/lib/ssh/node-endpoint-core"
+import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT } from "./vddk-library"
 
 // ── Pure convergence planning (unit-tested) ──
 
@@ -117,6 +123,21 @@ const CUTOVER_CONSOLIDATION_TIMEOUT_MS = 2 * 60 * 1000
  * job cancellable while it waits.
  */
 const CONSOLIDATION_SLICE_MS = 60_000
+
+/**
+ * Budget for consolidating the source after a failed run. The job is already
+ * terminal, so this only delays the end of the cleanup; past it the merge goes
+ * on in vSphere and the next run of the VM picks it up.
+ */
+const FAILURE_CONSOLIDATE_TIMEOUT_MS = 10 * 60 * 1000
+
+/**
+ * How often the consolidation wait starts the merge again while the source
+ * stays flagged. A start refused because a merge is running costs one SOAP
+ * call; one that failed on a still-locked delta is retried here instead of
+ * leaving the run to wait out its whole budget.
+ */
+const CONSOLIDATION_RESTART_MS = 5 * 60 * 1000
 
 /**
  * Create a warm snapshot and record its MOR for cleanup — including when the
@@ -210,7 +231,8 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
   const prisma = getTenantPrisma(tenantId)
   await registerJob(jobId, prisma)
 
-  const libdir = config.vddkLibdir || "/usr/lib/vmware-vix-disklib"
+  // OpenVDDK (roadmap#177), unless the job was created with an explicit vddkLibdir.
+  const libdir = config.vddkLibdir || OPENVDDK_DEFAULT_LIBDIR
   const budget = config.downtimeBudgetSec ?? 300
   const maxPasses = config.maxPasses ?? 5
   const cutoverMode = config.cutoverMode === "manual" ? "manual" : "auto"
@@ -271,6 +293,8 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
 
     const vmConfigXml = await soapGetVmConfig(soapSession, config.sourceVmId)
     const vmConfig: EsxiVmConfig = parseVmConfig(vmConfigXml)
+    // Port group names of distributed-switch NICs, for the bulk network table (ui#1333).
+    await soapNameDistributedNics(soapSession, vmConfig.nics)
     // Per-disk choices (#317, lot 2), resolved before anything is sized,
     // created or copied: an excluded disk vanishes from vmConfig.disks here,
     // so no later step (CBT verdict, allocation, passes, verify, attach) ever
@@ -334,7 +358,8 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     // VDDK preflight on the PVE node — actionable error before we touch anything.
     const pf = await checkVddkPreflight(config.targetConnectionId, nodeIp, libdir)
     if (!pf.ok) throw new Error(pf.error || "VDDK preflight failed")
-    await appendLog(jobId, "VDDK preflight OK on Proxmox node", "success")
+    const libLabel = libdir === OPENVDDK_DEFAULT_LIBDIR ? `OpenVDDK ${OPENVDDK_KIT.version}` : "VDDK"
+    await appendLog(jobId, `VDDK preflight OK on Proxmox node (${libLabel} in ${libdir})`, "success")
 
     // Leftover nbdkit readers of finished jobs hold a VMware snapshot and a
     // kernel NBD slot for nothing (roadmap#45: one sat idle for nine days).
@@ -370,16 +395,19 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     // is tagged on the host so the NFC ticket names it. Then prove, from the
     // node, that the address answers on 902 (and 443 when the VDDK talks to the
     // host directly) before anything is allocated: once the copy leaves the
-    // management network, nothing else says the node has a route to it.
+    // management network, nothing else says the node has a route to it. On a
+    // vCenter source the VDDK logs in to the vCenter, so the node must also
+    // resolve and reach it on 443 (roadmap#175): ProxCenter reaching it says
+    // nothing about the node, which can sit behind another firewall or DNS.
     const copy = await resolveCopyPath({
       session: soapSession, vmid: config.sourceVmId, connectionHost: esxiHost,
       chosen: config.copyVmk ? { device: config.copyVmk } : undefined,
       log: (msg, level) => appendLog(jobId, msg, level),
     })
     for (const change of copy.hostChanges) await appendLog(jobId, `Source host ${copy.label.split(" on ").pop()}: ${change} (host network setting, kept after the migration)`, "warn")
-    const reach = await checkNfcReachability(config.targetConnectionId, nodeIp, copy.nfcAddress, copy.direct ? [NFC_PORT, API_PORT] : [NFC_PORT])
+    const reach = await checkNfcReachability(config.targetConnectionId, nodeIp, copy.nfcAddress, copy.direct ? [NFC_PORT, API_PORT] : [NFC_PORT], copy.direct ? undefined : copy.server)
     if (!reach.ok) throw new Error(describeUnreachable(reach, copy.label))
-    await appendLog(jobId, `Copy network: ${copy.label}, port ${Object.keys(reach.ports).join(" and ")} reachable from ${config.targetNode}${copy.direct ? "" : " (VDDK connects through the vCenter)"}`, "success")
+    await appendLog(jobId, `Copy network: ${copy.label}, port ${Object.keys(reach.ports).join(" and ")} reachable from ${config.targetNode}${reach.vcenter ? ` (VDDK connects through the vCenter ${reach.vcenter.host}, reachable on ${API_PORT})` : ""}`, "success")
 
     // Headroom of the source datastores (roadmap#53): the snapshot this job
     // holds grows for the whole copy, and parallel jobs on one datastore each
@@ -395,10 +423,11 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     // SSL thumbprint for the VDDK connection (fetched from the PVE node), of the
     // address the VDDK will actually dial: by IP when the copy is pinned to an
     // adapter, in which case the certificate's name never matches and the
-    // thumbprint is the only thing the VDDK trusts.
-    const tp = await executeSSH(config.targetConnectionId, nodeIp,
-      `echo | openssl s_client -connect ${shellEscape(copy.server)}:443 2>/dev/null | openssl x509 -fingerprint -sha1 -noout`)
-    const thumbprint = parseSha1Thumbprint(tp.output || "")
+    // thumbprint is the only thing the VDDK trusts. A failure names its cause
+    // from the node's own OpenSSL (roadmap#175) rather than an empty output.
+    const tp = await executeSSH(config.targetConnectionId, nodeIp, buildThumbprintCmd(copy.server), (THUMBPRINT_TIMEOUT_SEC + 15) * 1000)
+    if (!tp.success && !tp.output) throw new Error(`Could not read the TLS certificate of ${copy.server} from the Proxmox node ${config.targetNode}: ${tp.error || "SSH command failed"}`)
+    const thumbprint = parseThumbprintProbe(tp.output, copy.server, config.targetNode)
 
     if (isCancelled(jobId)) throw new Error("Migration cancelled")
 
@@ -414,7 +443,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       await appendLog(jobId, "CBT enabled on source", "success")
     }
 
-    const overrides = { hardware: config.hardware, nics: config.nics }
+    const overrides = { hardware: config.hardware, nics: config.nics, networkMap: config.networkMap, macPolicy: config.macPolicy }
     // The review step's Bus column (#1000), per kept disk in target order.
     const buses = diskPlan.kept.map(k => k.bus)
     const overridesLine = describeOverrides(overrides)
@@ -455,22 +484,32 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       diskState.set(deviceKey, initDiskState(deviceKey))
     }
 
+    // Copy rate cap of a reader (copy-rate.ts): a governor on every capped pass.
+    const openCappedReaderGovernor = (sock: string, capped: boolean) => openCopyRateGovernor({
+      capped, jobId, connectionId: config.targetConnectionId, nodeIp, sock, log: (msg, level) => appendLog(jobId, msg, level),
+    })
+
     // Read one disk of a snapshot through VDDK and apply its extents to the target.
     async function readAndApply(disk: EsxiDiskInfo, diskIndex: number, snapMor: string, extents: Extent[], pass: PassProgress): Promise<number> {
       const bytes = extents.reduce((s, e) => s + e.length, 0)
       if (extents.length === 0) return 0
       const sock = `/tmp/proxcenter-vddk-${jobId}-${disk.deviceKey}.sock`
       const pwFile = `/tmp/proxcenter-vddk-${jobId}-${disk.deviceKey}.pw`
-      const opts: VddkOpts = { sock, libdir, server: copy.server, user: username, passwordFile: pwFile, thumbprint, moref: config.sourceVmId, diskPath: disk.fileName, snapshot: snapMor }
-      const reader = await startVddkReader(config.targetConnectionId, nodeIp, opts, password)
+      const governor = await openCappedReaderGovernor(sock, isCappedPass(pass.currentStep))
+      const opts: VddkOpts = { sock, libdir, server: copy.server, user: username, passwordFile: pwFile, thumbprint, moref: config.sourceVmId, diskPath: disk.fileName, snapshot: snapMor, initialRateMbps: governor?.initialMbps }
+      const reader = await startVddkReader(config.targetConnectionId, nodeIp, opts, password).catch(async (e) => { await governor?.stop(); throw e })
       activeReaders.push(reader)
+      governor?.start()
       try {
         await applyExtentsWithProgress({
           jobId, connectionId: config.targetConnectionId, nodeIp, nbdDev: reader.nbdDev, dev: targetDev.get(disk.deviceKey)!,
           extents, capacityBytes: disk.capacityBytes, label: "block apply failed", diskIndex, pass,
         })
         return bytes
+      } catch (e) {
+        throw await withReaderLog(config.targetConnectionId, nodeIp, reader, e)
       } finally {
+        await governor?.stop()
         await stopVddkReader(config.targetConnectionId, nodeIp, reader).catch(() => {})
         const idx = activeReaders.indexOf(reader)
         if (idx >= 0) activeReaders.splice(idx, 1)
@@ -489,7 +528,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
      * budget is consumed in short slices rather than one long call so a cancel
      * request is honoured within the slice instead of hours later.
      */
-    async function waitOutSourceConsolidation(label: string, budgetMs = CONSOLIDATION_TIMEOUT_MS): Promise<void> {
+    async function waitOutSourceConsolidation(label: string, budgetMs = CONSOLIDATION_TIMEOUT_MS): Promise<boolean> {
       const t0 = Date.now()
       let announced = false
       const announce = () => {
@@ -497,16 +536,47 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
         announced = true
         void appendLog(jobId, `Source is still consolidating a previous snapshot; waiting before the ${label} pass (merging a multi-terabyte delta can take hours). Cancel the job if you would rather stop here.`, "warn").catch(() => {})
       }
+      const log: ConsolidationLog = (msg, level) => appendLog(jobId, msg, level)
+      let lastStart = Date.now()
+      await startPendingConsolidation(soapSession!, config.sourceVmId, log, announce)
       let cleared = false
       while (!cleared && Date.now() - t0 < budgetMs) {
         if (isCancelled(jobId)) throw new Error("Migration cancelled")
         cleared = await soapWaitForConsolidation(soapSession!, config.sourceVmId, Math.min(CONSOLIDATION_SLICE_MS, budgetMs), undefined, announce)
+        // A merge started while the delta was still locked fails in vSphere and
+        // leaves the flag set; once the lock goes, only a new start clears it.
+        if (!cleared && Date.now() - lastStart >= CONSOLIDATION_RESTART_MS) {
+          lastStart = Date.now()
+          await startPendingConsolidation(soapSession!, config.sourceVmId, log, undefined, { quietRefusal: true })
+        }
       }
       const waitedSec = Math.round((Date.now() - t0) / 1000)
       if (!cleared) {
         await appendLog(jobId, `Source is STILL consolidating after ${waitedSec}s; starting the ${label} pass anyway — vCenter may reject the snapshot`, "warn")
       } else if (announced) {
         await appendLog(jobId, `Source finished consolidating after ${waitedSec}s; starting the ${label} pass`, "info")
+      }
+      return announced
+    }
+
+    /**
+     * Read the source's disk files again after a consolidation. The paths were
+     * read at planning time, and a VM flagged for consolidation then still runs
+     * on its delta (`vm-000001.vmdk`); once merged, that file is gone, and
+     * opening it under the next snapshot never returned with OpenVDDK
+     * (roadmap#177, lab). The disk objects are updated in place, by device key,
+     * so the disk plan that holds them follows.
+     */
+    async function refreshSourceDiskPaths(): Promise<void> {
+      let fresh: EsxiDiskInfo[]
+      try {
+        fresh = parseVmConfig(await soapGetVmConfig(soapSession!, config.sourceVmId)).disks
+      } catch (e: any) {
+        await appendLog(jobId, `Could not read the source disks again after the consolidation (${e?.message || e}); keeping the paths read at planning time`, "warn").catch(() => {})
+        return
+      }
+      for (const change of refreshDiskFileNames(vmConfig.disks, fresh)) {
+        await appendLog(jobId, `Disk ${change.index + 1}: the source now runs on ${change.to} (was ${change.from} before the consolidation)`, "info").catch(() => {})
       }
     }
 
@@ -515,7 +585,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       label: string, baseline: (deviceKey: number) => string, window: PassWindow,
       passOpts: { removeTimeoutMs?: number; createTimeoutMs?: number; consolidationTimeoutMs?: number } = {},
     ): Promise<number> {
-      await waitOutSourceConsolidation(label, passOpts.consolidationTimeoutMs)
+      if (await waitOutSourceConsolidation(label, passOpts.consolidationTimeoutMs)) await refreshSourceDiskPaths()
       const snapMor = await createWarmSnapshot(soapSession!, config.sourceVmId, `${SNAPSHOT_PREFIX}-${label}`, ourSnapshots,
         mor => appendLog(jobId, `CreateSnapshot (${label}) failed, but the snapshot ${mor} exists on the source — it is now tracked and will be cleaned up`, "warn"),
         passOpts.createTimeoutMs)
@@ -584,6 +654,57 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       return ips
     }
 
+    // What the guest conversion gets, at cutover and in a test of the waiting copy.
+    const isWindows = isWindowsVm(vmConfig)
+    const conversionInputFor = (ips: GuestStaticIpv4[]) => ({
+      name: vmConfig.name, firmware: (vmConfig.firmware === "efi" ? "efi" : "bios") as "efi" | "bios", isWindows, guestOs: vmConfig.guestOS,
+      memoryMB: vmConfig.memoryMB, staticIps: ips,
+      nics: guestNicsFromNets(pveParams.nets, i => {
+        const slot = vmConfig.nics[i]?.pciSlot
+        return slot ? [`ens${slot}`] : []
+      }),
+    })
+    // The VM the guest boots as: converted, after a conversion that was not
+    // applied, or without any conversion asked for.
+    const bootParamsFor = (outcome: "converted" | "failed" | "not-requested"): PveVmCreateParams => {
+      if (outcome === "converted") return mapEsxiToPveConfig(vmConfig, targetVmid!, config.targetStorage, config.networkBridge, config.vlanTag, config.cpuType, overrides, { buses, guestConverted: true })
+      // #1173: the review step's VirtIO choices were made for a converted
+      // guest. A Windows left without the drivers would not see those disks
+      // and NICs: they go back to the hardware it has drivers for.
+      if (outcome === "failed" && isWindows) {
+        const inbox = withoutVirtioChoices(overrides, buses)
+        const fallback = mapEsxiToPveConfig(vmConfig, targetVmid!, config.targetStorage, config.networkBridge, config.vlanTag, config.cpuType, inbox.overrides, { buses: inbox.buses })
+        if (describeHardwareChanges(pveParams, fallback).length > 0) return fallback
+      }
+      return pveParams
+    }
+    // ui#1331: the operator's choice for each disk, else the job profile,
+    // else discard on a thin storage and iothread where the bus supports it.
+    const driveOptsFor = (p: PveVmCreateParams) => (i: number, slot: string) => diskDriveOptions({
+      slot, storageType: storageTypes.get(diskPlan.kept[i].storage), scsihw: p.scsihw, profile: config.diskOptions, disk: diskPlan.kept[i].options,
+    })
+    /** The latest conversion choice: the cutover dialog writes it on the row, else the launch value. */
+    const wantsConversion = async () => {
+      const latest = await readJobConfig(jobId).catch(() => ({} as Record<string, any>))
+      return typeof latest.convertGuest === "boolean" ? latest.convertGuest : config.convertGuest !== false
+    }
+    // A test of the waiting copy (migration-test.ts): the copied volumes, the
+    // conversion and the hardware the cutover would use.
+    const migrationTest: HoldTest = {
+      run: async () => {
+        const convert = await wantsConversion()
+        // Boot parameters of a test whose guest conversion did not apply.
+        const notConverted = convert ? "failed" : "not-requested"
+        await runMigrationTest({
+          jobId, pveConn, targetConnectionId: config.targetConnectionId, node: config.targetNode, nodeIp,
+          devices: vmConfig.disks.map(d => targetDev.get(d.deviceKey) ?? ""),
+          conversion: convert ? conversionInputFor(await readWindowsStaticIps().catch(() => [])) : null,
+          paramsFor: converted => bootParamsFor(converted ? "converted" : notConverted),
+          driveOpts: (i, slot, p) => driveOptsFor(p)(i, slot),
+        })
+      },
+    }
+
     // Source-side power operations for the confirmed power-off (see cleanShutdownAndConfirm).
     const powerOffOps: PowerOffOps = {
       requestShutdown: () => soapGuestShutdown(soapSession!, config.sourceVmId),
@@ -608,6 +729,10 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       markVolumesCopied(allocatedVolumes)
       const fullSec = Math.max(1, (Date.now() - t0) / 1000)
       let throughput = fullBytes / fullSec
+      // The rate of the full copy stays the reference for what a sync can copy:
+      // the rate of a delta pass divides a few megabytes by a time that is
+      // mostly snapshot handling, and says nothing about the copy itself.
+      const copyRateBytesPerSec = throughput
       await updateJob(jobId, "full_copy", { progress: 80, bytesTransferred: BigInt(fullBytes), transferSpeed: `${(throughput / 1048576).toFixed(0)} MB/s` })
       await appendLog(jobId, `Full copy done: ${(fullBytes / 1073741824).toFixed(2)} GB at ${(throughput / 1048576).toFixed(0)} MB/s`, "success")
 
@@ -620,13 +745,18 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
         + (config.convertGuest === false ? 0 : GUEST_CONVERSION_ESTIMATE_SEC)
       const cfg: ConvergenceConfig = { downtimeBudgetSec: budget, maxPasses, shutdownSec: 20, bootSec: 30, verifySec, cutoverMode }
       if (cutoverMode === "manual") {
-        await appendLog(jobId, `Manual cutover: replication will keep running and the migration will wait for you. Click "Cutover now" when your window opens.`, "info")
+        await appendLog(jobId, `Manual cutover: replication will keep running, with a sync every ${await describeHoldInterval(config)}, and the migration will wait for you. Click "Cutover now" when your window opens.`, "info")
       }
       await appendStep(jobId, "delta", "Delta sync")
       let pass = 0
+      // The operator asked for the cutover (hold or gate), as opposed to an
+      // automatic one decided right after a pass: the copy may be an interval
+      // behind, so it is brought up to date before the source stops.
+      let operatorCutover = false
+      let lastPassEndMs: number | undefined
       while (true) {
         if (isCancelled(jobId)) throw new Error("Migration cancelled")
-        if (isCutoverRequested(jobId)) { await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info"); break }
+        if (isCutoverRequested(jobId)) { await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info"); operatorCutover = true; break }
         const tk = Date.now()
         await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + 1}` })
         // Each delta pass advances through an equal slice of the 80→95 delta
@@ -643,8 +773,9 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
         // than thrown away with hours of replication (#1028).
         const deltaBytes = await runDeltaPassWithRetry(jobId, `Delta pass ${pass + 1}`,
           () => runCbtPass(`delta-${pass + 1}`, dk => diskState.get(dk)!.currentChangeId || "*", deltaWindow))
-        if (deltaBytes === null) { await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info"); break }
+        if (deltaBytes === null) { await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info"); operatorCutover = true; break }
         copiedBytes += deltaBytes
+        lastPassEndMs = Date.now()
         const dsec = Math.max(1, (Date.now() - tk) / 1000)
         throughput = deltaBytes > 0 ? deltaBytes / dsec : throughput
         await appendLog(jobId, `Delta pass ${pass + 1}: ${(deltaBytes / 1048576).toFixed(1)} MB`)
@@ -653,16 +784,25 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
         if (decision.action === "cutover") break
         if (decision.action === "operator-gate") {
           await awaitOperatorCutover(jobId, decision.projectedDowntimeSec, budget, maxPasses, { floorSec: cfg.shutdownSec + cfg.bootSec + verifySec })
+          operatorCutover = true
           break
         }
         // A converged source yields empty passes; without pacing they would
-        // snapshot vCenter in a tight loop for the whole hold. The wait is
-        // sliced so a cutover request is still picked up within a second.
-        if (cutoverMode === "manual" && !(await sleepUnlessCutover(jobId, HOLD_PASS_INTERVAL_MS))) {
+        // snapshot vCenter in a tight loop for the whole hold. The job gives
+        // its migration slot back while it sleeps and takes one again for the
+        // next pass (hold-slot); a cutover request is picked up within a second.
+        if (cutoverMode === "manual" && !(await awaitNextHoldPass(jobId, config, { durationSec: dsec, deltaBytes, throughputBytesPerSec: copyRateBytesPerSec, budgetSec: budget, fixedDowntimeSec: cfg.shutdownSec + cfg.bootSec + verifySec }, migrationTest))) {
           await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info")
+          operatorCutover = true
           break
         }
         pass++
+      }
+
+      if (operatorCutover) {
+        await updateJob(jobId, "cutover", { currentStep: "catch_up" })
+        copiedBytes += await catchUpBeforeCutover(jobId, lastPassEndMs,
+          () => runCbtPass("catchup", dk => diskState.get(dk)!.currentChangeId || "*", { status: "cutover", currentStep: "catch_up", rangeStart: 94, rangeEnd: 95 }))
       }
 
       // ── cutover: confirmed power-off → final delta → verify → attach → boot ──
@@ -701,9 +841,11 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
           const disk = vmConfig.disks[i]
           const sock = `/tmp/proxcenter-vddk-${jobId}-${disk.deviceKey}.sock`
           const pwFile = `/tmp/proxcenter-vddk-${jobId}-${disk.deviceKey}.pw`
-          const opts: VddkOpts = { sock, libdir, server: copy.server, user: username, passwordFile: pwFile, thumbprint, moref: config.sourceVmId, diskPath: disk.fileName, snapshot: snapMor }
-          const reader = await startVddkReader(config.targetConnectionId, nodeIp, opts, password)
+          const governor = await openCappedReaderGovernor(sock, true)
+          const opts: VddkOpts = { sock, libdir, server: copy.server, user: username, passwordFile: pwFile, thumbprint, moref: config.sourceVmId, diskPath: disk.fileName, snapshot: snapMor, initialRateMbps: governor?.initialMbps }
+          const reader = await startVddkReader(config.targetConnectionId, nodeIp, opts, password).catch(async (e) => { await governor?.stop(); throw e })
           activeReaders.push(reader)
+          governor?.start()
           try {
             const dev = targetDev.get(disk.deviceKey)!
             // Per-disk progress windows: unlike runCbtPass there is no upfront
@@ -719,6 +861,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
             let lastScanFlush = 0
             const extents = await detectChangedExtentsByChecksum(config.targetConnectionId, nodeIp, reader.nbdDev, dev, 256 * 1024 * 1024, disk.capacityBytes, {
               inactivityMs: APPLY_INACTIVITY_MS,
+              cancelled: () => isCancelled(jobId),
               onProgress: (scannedBlocks, totalBlocks) => {
                 const now = Date.now()
                 if (now - lastScanFlush < PROGRESS_LOG_INTERVAL_MS) return
@@ -744,7 +887,10 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
               },
             })
             copiedBytes += extents.reduce((s, e) => s + e.length, 0)
+          } catch (e) {
+            throw await withReaderLog(config.targetConnectionId, nodeIp, reader, e)
           } finally {
+            await governor?.stop()
             await stopVddkReader(config.targetConnectionId, nodeIp, reader).catch(() => {})
             const idx = activeReaders.indexOf(reader)
             if (idx >= 0) activeReaders.splice(idx, 1)
@@ -796,44 +942,29 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
 
     // ── guest conversion (#1000): the operator's latest choice, read back from
     // the job row (the "Cutover now" dialog writes it there), else the launch value ──
-    const latest = await readJobConfig(jobId).catch(() => ({} as Record<string, any>))
-    const convertGuest = typeof latest.convertGuest === "boolean" ? latest.convertGuest : config.convertGuest !== false
+    const convertGuest = await wantsConversion()
     let bootParams = pveParams
     let converted = false
-    const isWindows = isWindowsVm(vmConfig)
     if (convertGuest) {
       await updateJob(jobId, "verify", { currentStep: "guest_conversion", progress: 98 })
       await appendStep(jobId, "conversion", "Guest conversion")
       const result = await convertGuestAtCutover({
-        jobId, connectionId: config.targetConnectionId, nodeIp,
-        name: vmConfig.name, firmware: vmConfig.firmware === "efi" ? "efi" : "bios", isWindows, guestOs: vmConfig.guestOS,
-        memoryMB: vmConfig.memoryMB, devices: vmConfig.disks.map(d => targetDev.get(d.deviceKey) ?? ""),
-        staticIps,
-        nics: guestNicsFromNets(pveParams.nets, i => {
-          const slot = vmConfig.nics[i]?.pciSlot
-          return slot ? [`ens${slot}`] : []
-        }),
+        jobId, connectionId: config.targetConnectionId, nodeIp, ...conversionInputFor(staticIps),
+        devices: vmConfig.disks.map(d => targetDev.get(d.deviceKey) ?? ""),
         log: (msg, level) => appendLog(jobId, msg, level), isCancelled: () => isCancelled(jobId),
       })
       if (result.converted) {
         converted = true
-        bootParams = mapEsxiToPveConfig(vmConfig, targetVmid, config.targetStorage, config.networkBridge, config.vlanTag, config.cpuType, overrides, { buses, guestConverted: true })
+        bootParams = bootParamsFor("converted")
         await appendLog(jobId, `Guest converted in ${result.seconds ?? 0}s${result.os ? ` (${result.os})` : ""}: VirtIO drivers installed, VMware Tools removed or scheduled for removal; the target boots from VirtIO SCSI with VirtIO NICs`, "success")
         for (const line of result.notes ?? []) await appendLog(jobId, line.msg, line.level)
       } else {
         const notApplied = conversionNotAppliedMessage(result)
         await appendLog(jobId, notApplied.msg, notApplied.level)
-        // #1173: the review step's VirtIO choices were made for a converted
-        // guest. A Windows left without the drivers would not see those disks
-        // and NICs: they go back to the hardware it has drivers for.
-        if (isWindows) {
-          const inbox = withoutVirtioChoices(overrides, buses)
-          const fallback = mapEsxiToPveConfig(vmConfig, targetVmid, config.targetStorage, config.networkBridge, config.vlanTag, config.cpuType, inbox.overrides, { buses: inbox.buses })
-          const changes = describeHardwareChanges(pveParams, fallback)
-          if (changes.length > 0) {
-            bootParams = fallback
-            await appendLog(jobId, `The VirtIO hardware chosen for this guest needs the drivers the conversion did not install, so it is replaced by hardware Windows has drivers for: ${changes.join(", ")}`, "warn")
-          }
+        const fallback = bootParamsFor("failed")
+        if (fallback !== pveParams) {
+          bootParams = fallback
+          await appendLog(jobId, `The VirtIO hardware chosen for this guest needs the drivers the conversion did not install, so it is replaced by hardware Windows has drivers for: ${describeHardwareChanges(pveParams, fallback).join(", ")}`, "warn")
         }
       }
     } else {
@@ -855,6 +986,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       startAfterMigration: config.startAfterMigration, convertDisksToQcow2: config.convertDisksToQcow2 === true,
       targetStorage: config.targetStorage,
       ...(bootParams !== pveParams && { nets: bootParams.nets }),
+      driveOpts: driveOptsFor(bootParams),
     })
 
     // The source is powered off for good: give it back CBT the way we found it.
@@ -870,11 +1002,13 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     await updateJob(jobId, isCancelled(jobId) ? "cancelled" : "failed", { error: String(err?.message || err) }).catch(() => {})
     await appendLog(jobId, `Warm migration failed: ${err?.message || err}`, "error").catch(() => {})
     // Best-effort cleanup: stop readers, remove OUR snapshots (specific MOR), free orphan volumes.
+    // An operator who cancelled may have asked to remove the copy on the target too.
+    const removeCopies = cancelRemovesTarget(jobId)
     await cleanupOnFailure(jobId, config, soapSession, ourSnapshots, allocatedVolumes, activeReaders, nodeIp).catch(() => {})
     // After the volumes: the VM goes only when it holds no completed copy (#612),
     // and CBT only once our snapshots are gone, which vSphere requires.
     if (createdVmid != null && pveConn) {
-      await removeTargetVmOnFailure({ jobId, pveConn, node: config.targetNode, vmid: createdVmid, allocatedVolumes })
+      await removeTargetVmOnFailure({ jobId, pveConn, node: config.targetNode, vmid: createdVmid, allocatedVolumes, removeCopies })
     }
     await restoreSourceCbt(jobId, soapSession, config.sourceVmId, cbtEnabledByUs)
     throw err
@@ -900,6 +1034,78 @@ async function restoreSourceCbt(jobId: string, session: SoapSession | null, sour
     await appendLog(jobId, "CBT disabled on source again (it was off before the migration)", "info").catch(() => {})
   } catch (e: any) {
     await appendLog(jobId, `Could not disable CBT on the source again: ${e?.message || e}. It was off before the migration; switch it off in vSphere if you do not want it.`, "warn").catch(() => {})
+  }
+}
+
+/**
+ * Point each planned disk at the file the source runs on now, matched by device
+ * key: a consolidation merges the delta a flagged VM was left on, so the path
+ * read at planning time no longer exists. Updates `planned` in place, the other
+ * fields stay as planned; a disk the fresh read does not list is left alone.
+ * Returns what changed, for the job log.
+ */
+export function refreshDiskFileNames(planned: EsxiDiskInfo[], fresh: EsxiDiskInfo[]): Array<{ index: number; from: string; to: string }> {
+  const byKey = new Map(fresh.filter(d => d.deviceKey != null).map(d => [d.deviceKey!, d]))
+  const changes: Array<{ index: number; from: string; to: string }> = []
+  planned.forEach((disk, index) => {
+    const now = disk.deviceKey != null ? byKey.get(disk.deviceKey) : undefined
+    if (!now || !now.fileName || now.fileName === disk.fileName) return
+    changes.push({ index, from: disk.fileName, to: now.fileName })
+    disk.fileName = now.fileName
+    disk.datastoreName = now.datastoreName
+    disk.relativePath = now.relativePath
+  })
+  return changes
+}
+
+/** Job log sink of the consolidation helpers; a failed append is swallowed there. */
+type ConsolidationLog = (msg: string, level: "info" | "warn") => Promise<unknown>
+
+/**
+ * Start the merge of a source that vSphere flags for disk consolidation.
+ *
+ * runtime.consolidationNeeded stays set when a merge FAILED: a snapshot removed
+ * while its disks were still held, as after a network cut during a copy
+ * (roadmap#177). Nothing clears it on its own, so a run that only waits burns
+ * its whole budget (four hours) and then goes on with the VM still flagged.
+ * The task is started, not waited on: the caller polls the flag in short slices
+ * so a cancel stays responsive. When a merge is already running vSphere refuses
+ * a second one, and the caller's wait covers that case as before.
+ *
+ * `onPending` fires before anything is started, so the caller's "waiting" line
+ * comes first in the job log. `quietRefusal` is for the periodic restarts: a
+ * refusal there means the merge is still running, already said once. Returns
+ * whether the VM was flagged. Never throws.
+ */
+export async function startPendingConsolidation(
+  session: SoapSession, sourceVmId: string, log: ConsolidationLog, onPending?: () => void, opts: { quietRefusal?: boolean } = {},
+): Promise<boolean> {
+  if (await soapWaitForConsolidation(session, sourceVmId, 0, 0)) return false
+  onPending?.()
+  try {
+    await soapStartConsolidateVmDisks(session, sourceVmId)
+    await log("Source flagged for disk consolidation: started Consolidate on it", "info").catch(() => {})
+  } catch (e: any) {
+    if (!opts.quietRefusal) await log(`Consolidate not started on the source (${e?.message || e}); waiting for the merge vSphere is running`, "info").catch(() => {})
+  }
+  return true
+}
+
+/**
+ * Merge left pending on the source by the snapshot removal of a failed run.
+ * A copy that died with its NFC session still open on the host (a network cut,
+ * roadmap#177) leaves the delta locked while the snapshot is removed: vSphere
+ * then flags the VM for consolidation and nothing clears the flag on its own.
+ * Waits for the task here, within FAILURE_CONSOLIDATE_TIMEOUT_MS: the job is
+ * already terminal. Never throws: the job already failed for another reason.
+ */
+export async function consolidateSourceAfterFailure(session: SoapSession, sourceVmId: string, log: ConsolidationLog): Promise<void> {
+  if (await soapWaitForConsolidation(session, sourceVmId, 0, 0)) return
+  try {
+    await soapConsolidateVmDisks(session, sourceVmId, { timeoutMs: FAILURE_CONSOLIDATE_TIMEOUT_MS })
+    await log("Consolidated the source VM disks (vSphere flagged a pending merge after the warm snapshot was removed)", "info").catch(() => {})
+  } catch (e: any) {
+    await log(`Could not consolidate the source VM disks (${e?.message || e}); the next warm run of this VM starts the consolidation itself, or run "Consolidate" on the VM in vSphere`, "warn").catch(() => {})
   }
 }
 
@@ -935,27 +1141,14 @@ async function cleanupOnFailure(
     // One warm job per source VM, so nothing else owns these.
     await sweepWarmSnapshots(session, config.sourceVmId,
       msg => appendLog(jobId, msg, "warn")).catch(() => {})
+    await consolidateSourceAfterFailure(session, config.sourceVmId, (msg, level) => appendLog(jobId, msg, level))
   }
-  // Unmap every RBD volume (a kept one too), then free the volumes the VM never referenced (orphans). volumesToFree also
-  // covers a volume created by an allocation that reported a failure, and skips the
-  // slots whose allocation never started.
-  await unmapTargetVolumes(config.targetConnectionId, nodeIp, allocatedVolumes)
-  for (const v of volumesToFree(allocatedVolumes)) {
-    // A `saferemove` LVM storage zeroes the volume before removing it, which takes
-    // far longer than the 30 s executeSSH default.
-    if (nodeIp) await executeSSH(config.targetConnectionId, nodeIp, `pvesm free ${shellEscape(v.volumeId)} 2>/dev/null`, PVESM_FREE_TIMEOUT_MS).catch(() => {})
-  }
-  // Volumes holding a completed copy are deliberately NOT freed: the copy is
-  // bootable and worth hours of transfer, and deleting it on a post-copy failure
-  // is what destroyed 3.4 TB on a customer cluster (#612). Say so in the job log,
-  // one line per volume, so nothing silently lingers on the storage.
-  for (const v of volumesToKeep(allocatedVolumes)) {
-    await appendLog(jobId, `Kept target volume ${v.volumeId}: it holds a completed copy of the source disk. Remove it manually from the storage if you do not want it.`, "warn").catch(() => {})
-  }
+  // Unmap, free the orphans, keep (or remove, on the operator's word) the completed copies (#612).
+  await releaseTargetVolumes({ jobId, connectionId: config.targetConnectionId, nodeIp, allocatedVolumes, removeCopies: cancelRemovesTarget(jobId) })
 }
 
 // Re-exports: the API routes and the unit tests keep importing these from this module.
-export { cancelWarmMigrationJob, requestWarmCutover, requestWarmForcePowerOff, gateReason, __isCutoverRequestedForTest, __isForcePowerOffRequestedForTest, __awaitOperatorCutoverForTest, __sleepUnlessCutoverForTest } from "./job-control"
+export { cancelWarmMigrationJob, requestCancelRemovesTarget, requestWarmCutover, requestWarmForcePowerOff, gateReason, __isCutoverRequestedForTest, __isForcePowerOffRequestedForTest, __awaitOperatorCutoverForTest, __sleepUnlessCutoverForTest } from "./job-control"
 export { buildThickZeroScript, ZERO_PARALLEL_CHUNKS, markVolumesCopied } from "./target-provision"
 export { scaleWarmProgress, checksumDiskWindows } from "./apply"
 export type { WarmStatus, WarmMigrationConfig } from "./types"

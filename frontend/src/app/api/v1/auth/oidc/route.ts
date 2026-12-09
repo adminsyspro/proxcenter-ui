@@ -2,7 +2,10 @@
 import { NextResponse } from "next/server"
 
 import {
+  ALL_PUBLISHED_TENANTS,
+  DEFAULT_TENANT_ID,
   normalizeGroupGrantMapping,
+  REQUIRE_GROUP_NEEDS_MAPPING,
   normalizeMappingStrategy,
   protectedRoleTargets,
   type GroupGrant,
@@ -10,7 +13,10 @@ import {
 import { checkProxyUrl, environmentProxyDisplay } from "@/lib/auth/oidcProxy"
 import { prisma } from "@/lib/db/prisma"
 import { encryptSecret } from "@/lib/crypto/secret"
-import { getRBACContext, PERMISSIONS } from "@/lib/rbac"
+import { getRBACContext, PERMISSIONS, PROTECTED_ROLE_IDS, PROVIDER_ONLY_ROLE_IDS } from "@/lib/rbac"
+import { toRoleId } from "@/lib/auth/oidc"
+import { roleHasSensitiveNicPermissions } from "@/lib/rbac/nicPermissions"
+import { isRoleAvailableInTenant } from "@/lib/rbac/rolePublication"
 import { requireProviderAdmin } from "@/lib/tenant/providerGuard"
 import { withAudit } from "@/lib/audit/withAudit"
 
@@ -65,6 +71,9 @@ export async function GET(req: Request) {
           default_role: "viewer",
           show_local_login: true,
           force_sso_redirect: false,
+          require_verified_email: true,
+          idp_verifies_email: false,
+          require_group: false,
           // Frontend expects a string here (it does JSON.parse with a string|object guard).
           group_role_mapping: "[]",
           group_mapping_strategy: "first_match",
@@ -105,6 +114,9 @@ export async function GET(req: Request) {
         default_role: config.defaultRole || "viewer",
         show_local_login: config.showLocalLogin,
         force_sso_redirect: config.forceSsoRedirect,
+        require_verified_email: config.requireVerifiedEmail,
+        idp_verifies_email: config.idpVerifiesEmail,
+        require_group: config.requireGroup,
         group_role_mapping: groupRoleMappingStr,
         group_mapping_strategy: normalizeMappingStrategy(config.groupMappingStrategy),
         hasClientSecret: !!config.clientSecretEnc,
@@ -171,8 +183,64 @@ async function listMappingVdcs() {
 // Returns the error message, or null when every target resolves. A plain
 // nullable string rather than a discriminated union: tsconfig runs with
 // strict:false, which does not narrow `{ ok: true } | { ok: false, error }`.
+/**
+ * The rules a manual assignment obeys (lib/rbac/assignmentGuards), applied to
+ * the mapping: a provider-only role stays in the provider tenant, a custom role
+ * reaches a customer tenant only when published there, "all published tenants"
+ * needs a catalogue role, and NIC identity rights come from a super admin
+ * (ui#1336). Unknown roles are left to the login sync, which degrades them.
+ */
+async function validateGrantRoles(
+  grants: readonly GroupGrant[],
+  callerIsSuperAdmin: () => Promise<boolean>,
+): Promise<{ error: string; status: number } | null> {
+  const roleIds = [...new Set(grants.map(g => toRoleId(g.role)))]
+  if (roleIds.length === 0) return null
+  const roles = await prisma.rbacRole.findMany({
+    where: { id: { in: roleIds } },
+    select: {
+      id: true,
+      name: true,
+      isSystem: true,
+      tenantId: true,
+      audience: true,
+      publishAll: true,
+      publications: { select: { tenantId: true } },
+      permissions: { select: { permissionId: true } },
+    },
+  })
+  const byId = new Map(roles.map(r => [r.id, r]))
+  // The caller is looked up only when a mapped role carries NIC identity rights.
+  const nicRole = roleIds.map(id => byId.get(id)).find(r => !!r && roleHasSensitiveNicPermissions(r))
+  if (nicRole && !(await callerIsSuperAdmin())) {
+    return { error: `Only a super admin can map ${nicRole.name}: it grants NIC identity permissions`, status: 403 }
+  }
+  const tenantOnly: readonly string[] = [...PROVIDER_ONLY_ROLE_IDS, ...PROTECTED_ROLE_IDS]
+  for (const grant of grants) {
+    const roleId = toRoleId(grant.role)
+    const role = byId.get(roleId)
+    if (!role) continue
+    if (grant.tenantId === ALL_PUBLISHED_TENANTS) {
+      if (role.audience !== "service_desk" && role.audience !== "tenant") {
+        return { error: `${role.name} is not published to tenants, it cannot target every published tenant`, status: 400 }
+      }
+      continue
+    }
+    if (grant.tenantId !== DEFAULT_TENANT_ID && tenantOnly.includes(roleId)) {
+      return { error: `${role.name} can only be mapped in the provider tenant`, status: 400 }
+    }
+    if (!isRoleAvailableInTenant(role, grant.tenantId)) {
+      return { error: `${role.name} is not published to tenant ${grant.tenantId}`, status: 400 }
+    }
+  }
+  return null
+}
+
 async function validateGrantTargets(grants: readonly GroupGrant[]): Promise<string | null> {
-  const tenantIds = [...new Set(grants.map(g => g.tenantId))]
+  if (grants.some(g => g.tenantId === ALL_PUBLISHED_TENANTS && g.vdcId)) {
+    return "A mapping to every published tenant cannot name a vDC"
+  }
+  const tenantIds = [...new Set(grants.map(g => g.tenantId).filter(id => id !== ALL_PUBLISHED_TENANTS))]
   if (tenantIds.length > 0) {
     const known = await prisma.tenant.findMany({
       where: { id: { in: tenantIds } },
@@ -229,6 +297,9 @@ async function handlePut(req: Request) {
       default_role,
       show_local_login,
       force_sso_redirect,
+      require_verified_email,
+      idp_verifies_email,
+      require_group,
       group_role_mapping,
       group_mapping_strategy,
       proxy_url,
@@ -255,6 +326,12 @@ async function handlePut(req: Request) {
 
     const grants = normalizeGroupGrantMapping(group_role_mapping)
 
+    // Requiring a mapped group with no mapping at all would refuse every SSO
+    // sign-in, the administrator saving it included.
+    if (require_group === true && grants.length === 0) {
+      return NextResponse.json({ error: REQUIRE_GROUP_NEEDS_MAPPING }, { status: 400 })
+    }
+
     // Same rule as POST /rbac/assignments: only a super admin hands out the
     // wildcard roles. Through SSO the grant lands on whoever the IdP sends
     // next, so a provider admin saving such a mapping would mint super admins.
@@ -273,6 +350,10 @@ async function handlePut(req: Request) {
     const targetError = await validateGrantTargets(grants)
     if (targetError) {
       return NextResponse.json({ error: targetError }, { status: 400 })
+    }
+    const roleError = await validateGrantRoles(grants, async () => !!(await getRBACContext())?.isAdmin)
+    if (roleError) {
+      return NextResponse.json({ error: roleError.error }, { status: roleError.status })
     }
 
     const rawProxyUrl = typeof proxy_url === "string" ? proxy_url.trim() : ""
@@ -303,6 +384,11 @@ async function handlePut(req: Request) {
       defaultRole: default_role || "viewer",
       showLocalLogin: persistShowLocalLogin,
       forceSsoRedirect: persistForceSsoRedirect,
+      // Omitted from an older client: the stored choice is kept (and a new
+      // configuration gets the strict default from the column).
+      ...(typeof require_verified_email === "boolean" ? { requireVerifiedEmail: require_verified_email } : {}),
+      ...(typeof idp_verifies_email === "boolean" ? { idpVerifiesEmail: idp_verifies_email } : {}),
+      ...(typeof require_group === "boolean" ? { requireGroup: require_group } : {}),
       groupRoleMapping: grants,
       groupMappingStrategy: normalizeMappingStrategy(group_mapping_strategy),
       proxyUrl,
@@ -354,6 +440,7 @@ async function handlePut(req: Request) {
         issuer_url: issuer_url || null,
         client_id: client_id || null,
         clientSecretChanged: !!client_secret,
+        ...(typeof require_group === "boolean" ? { require_group } : {}),
         proxy_url: proxyUrl,
         proxyPasswordChanged: !!(proxyUsername && proxy_password),
       },

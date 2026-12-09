@@ -11,6 +11,9 @@ import { renderWithProviders, screen, fireEvent, waitFor } from '@/__tests__/set
 
 vi.mock('@/lib/api/firewall', () => ({ getFirewallLog: vi.fn() }))
 
+const { vdcTenant } = vi.hoisted(() => ({ vdcTenant: { value: false } }))
+vi.mock('@/hooks/useIsVdcTenant', () => ({ useIsVdcTenant: () => vdcTenant.value }))
+
 import * as firewallAPI from '@/lib/api/firewall'
 
 import FirewallLogDialog from './FirewallLogDialog'
@@ -31,7 +34,10 @@ const GROUP_UNKNOWN = row({ id: 'c', origin: 'group', group: 'r1114', chain: 'GR
 
 const VM_SCOPE = { kind: 'vm' as const, node: 'pve1', vmType: 'lxc' as const, vmid: 101 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vdcTenant.value = false
+})
 
 beforeEach(() => {
   api.getFirewallLog.mockReset()
@@ -146,7 +152,7 @@ describe('FirewallLogDialog', () => {
   })
 
   it('polls every 5 seconds on short windows only', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true })
     api.getFirewallLog.mockResolvedValue({ rows: [], warnings: [], truncated: false })
 
     try {
@@ -163,6 +169,53 @@ describe('FirewallLogDialog', () => {
       vi.advanceTimersByTime(15000)
       expect(api.getFirewallLog).toHaveBeenCalledTimes(calls)
     } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('plans the next read when the previous one answered, and joins it on refresh (roadmap#179)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true })
+    let answer: (v: unknown) => void = () => {}
+
+    api.getFirewallLog.mockImplementation(() => new Promise(res => { answer = res }))
+
+    try {
+      renderWithProviders(<FirewallLogDialog open onClose={() => {}} connectionId="conn-1" scope={VM_SCOPE} />)
+      await waitFor(() => expect(api.getFirewallLog).toHaveBeenCalledTimes(1))
+
+      vi.advanceTimersByTime(30_000)
+      expect(api.getFirewallLog).toHaveBeenCalledTimes(1)
+
+      answer({ rows: [], warnings: [], truncated: false })
+      await waitFor(() => expect(screen.getByText('No entry over this period.')).toBeInTheDocument())
+      vi.advanceTimersByTime(5000)
+      await waitFor(() => expect(api.getFirewallLog).toHaveBeenCalledTimes(2))
+
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+      expect(api.getFirewallLog).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads nothing while the tab is hidden', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true })
+    api.getFirewallLog.mockResolvedValue({ rows: [], warnings: [], truncated: false })
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+
+    try {
+      renderWithProviders(<FirewallLogDialog open onClose={() => {}} connectionId="conn-1" scope={VM_SCOPE} />)
+      await waitFor(() => expect(api.getFirewallLog).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(screen.getByText('No entry over this period.')).toBeInTheDocument())
+
+      vi.advanceTimersByTime(20_000)
+      expect(api.getFirewallLog).toHaveBeenCalledTimes(1)
+
+      hidden.mockReturnValue(false)
+      vi.advanceTimersByTime(5000)
+      await waitFor(() => expect(api.getFirewallLog).toHaveBeenCalledTimes(2))
+    } finally {
+      hidden.mockRestore()
       vi.useRealTimers()
     }
   })
@@ -216,3 +269,41 @@ describe('FirewallLogDialog', () => {
   })
 })
 
+
+describe('FirewallLogDialog for a vDC tenant: it neither chooses nor reads its hosts', () => {
+  const warnings = [
+    { node: 'pve1', kind: 'permission', message: '403' },
+    { node: 'pve1', kind: 'offline', message: 'offline' },
+    { node: 'pve1', kind: 'partial', message: 'timeout' },
+    { node: 'pve1', kind: 'error', message: 'read failed' },
+  ]
+
+  it('names no host in a warning nor in the detail of a line', async () => {
+    vdcTenant.value = true
+    api.getFirewallLog.mockResolvedValue({ rows: [GUEST_ACCEPT], warnings, truncated: false })
+
+    renderWithProviders(<FirewallLogDialog open onClose={() => {}} connectionId="conn-1" scope={VM_SCOPE} guests={{ 101: { name: 'debian-test', type: 'lxc' } }} />)
+    await waitFor(() => expect(bodyRows()).toHaveLength(1))
+
+    expect(screen.getByText(/lacks Sys\.Syslog/)).toHaveTextContent('(host)')
+    expect(screen.getByText(/Offline, log not read/)).toHaveTextContent('(host)')
+    expect(screen.getByText('(host): read failed')).toBeInTheDocument()
+    expect(screen.getByText(/rotated firewall logs were not read in time/)).toHaveTextContent('(host)')
+
+    fireEvent.click(bodyRows()[0])
+    expect(screen.getByText('Chain')).toBeInTheDocument()
+    expect(screen.queryByText('Node')).toBeNull()
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('pve1')
+  })
+
+  it('the provider reads the host in a warning and in the detail of a line', async () => {
+    api.getFirewallLog.mockResolvedValue({ rows: [GUEST_ACCEPT], warnings, truncated: false })
+
+    renderWithProviders(<FirewallLogDialog open onClose={() => {}} connectionId="conn-1" scope={VM_SCOPE} guests={{ 101: { name: 'debian-test', type: 'lxc' } }} />)
+    await waitFor(() => expect(bodyRows()).toHaveLength(1))
+
+    expect(screen.getByText('pve1: read failed')).toBeInTheDocument()
+    fireEvent.click(bodyRows()[0])
+    expect(screen.getByText('Node').nextElementSibling).toHaveTextContent('pve1')
+  })
+})

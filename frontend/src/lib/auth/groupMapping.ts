@@ -83,7 +83,7 @@ export function isLdapGroupAllowed(
       const userGroup = String(rawUser).trim()
       if (!userGroup) return false
       if (userGroup === allowedGroup) return true
-      const cnMatch = userGroup.match(/^CN=([^,]+)/i)
+      const cnMatch = /^CN=([^,]+)/i.exec(userGroup)
       return cnMatch ? cnMatch[1].trim() === allowedGroup : false
     })
   })
@@ -252,6 +252,13 @@ export function projectEntriesToRoleMapping(
 // is dependency-free, so importing it here keeps this helper client-safe).
 export { DEFAULT_TENANT_ID }
 
+/**
+ * Tenant value of a mapping entry that targets every customer tenant its role
+ * is published to (ui#1336). Only a catalogue role (service desk or tenant
+ * audience) may use it; the login sync expands it.
+ */
+export const ALL_PUBLISHED_TENANTS = "*"
+
 export type GroupGrant = {
   /** IdP group name, matched exactly (trimmed on both sides). */
   group: string
@@ -267,6 +274,9 @@ function trimmed(value: unknown): string {
   if (value == null) return ''
   return String(value).trim()
 }
+
+/** Answer to a save that requires a mapped group while the mapping is empty. */
+export const REQUIRE_GROUP_NEEDS_MAPPING = "Requiring a mapped group needs at least one group mapping row"
 
 /**
  * Parse a group->grant payload into a clean entry list. Accepts the new array

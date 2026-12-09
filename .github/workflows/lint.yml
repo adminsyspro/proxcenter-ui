@@ -12,6 +12,13 @@ on:
   push:
     branches: [main]
 
+# A new push to a pull request supersedes the run of the previous push. Every
+# other run (push to main, tag, schedule, dispatch) gets a group of its own, so
+# it is never cancelled nor queued behind another.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -21,12 +28,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
           cache: 'npm'
@@ -58,3 +65,24 @@ jobs:
       - name: Stylelint
         working-directory: frontend
         run: npm run lint:css
+
+      - name: Strict type check
+        # Strict-mode ratchet of the JS -> strict TS migration (roadmap#171):
+        # tsc --strict against the debt in .strict-debt.json, no new JS file.
+        working-directory: frontend
+        run: npm run typecheck:strict
+
+      - name: Console bundles match their sources
+        # The console pop-outs are static pages that load committed bundles
+        # (noVNC, xterm, spice-html5, console helpers). Rebuild them from the
+        # lockfile and fail when the committed files differ, so a dependency
+        # bump cannot leave the shipped bundle behind.
+        working-directory: frontend
+        run: |
+          npm run build:bundles
+          drift=$(git status --porcelain -- public/novnc public/xterm public/spice public/console)
+          if [ -n "$drift" ]; then
+            echo "$drift"
+            echo "::error::Committed console bundles differ from a rebuild: run npm run build:bundles and commit the result."
+            exit 1
+          fi

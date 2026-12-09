@@ -18,6 +18,7 @@ import {
   listPveStoragesForBinding,
   protectPbsTokenSecret,
   revealPbsTokenSecret,
+  sealLegacyPbsTokenSecrets,
   updateBindingToken,
 } from './vdcPbsBindings'
 
@@ -274,6 +275,51 @@ describe('token secret at rest', () => {
     expect(stored).not.toBe('s3cr3t')
     expect(revealPbsTokenSecret(stored)).toBe('s3cr3t')
     expect(revealPbsTokenSecret('legacy-plain')).toBe('legacy-plain')
+  })
+})
+
+describe('sealLegacyPbsTokenSecrets (startup)', () => {
+  async function seed(id: string, namespace: string, pbsTokenSecret: string | null) {
+    await prismaTest.vdcPbsNamespace.create({
+      data: { id, vdcId: 'v1', pbsConnectionId: 'pbs-conn', datastore: 'ds', namespace, mode: 'auto', pbsTokenId: 'root@pam!t', pbsTokenSecret },
+    })
+  }
+
+  async function stored(id: string) {
+    return (await prismaTest.vdcPbsNamespace.findUniqueOrThrow({ where: { id } })).pbsTokenSecret
+  }
+
+  it('encrypts the plaintext rows in place and leaves the others alone', async () => {
+    const legacy = 'f2b1c0de-0000-4000-8000-00000000abcd'
+    const already = encryptSecret('11111111-0000-4000-8000-000000000000')
+    await seed('legacy', 'ns-legacy', legacy)
+    await seed('sealed', 'ns-sealed', already)
+    await seed('placeholder', 'ns-placeholder', null)
+
+    expect(await sealLegacyPbsTokenSecrets()).toBe(1)
+
+    const after = await stored('legacy') as string
+    expect(after).not.toBe(legacy)
+    expect(isEncryptedPbsTokenSecret(after)).toBe(true)
+    expect(decryptSecret(after)).toBe(legacy)
+    expect(await stored('sealed')).toBe(already)
+    expect(await stored('placeholder')).toBeNull()
+
+    // What the code hands to PBS is unchanged.
+    const binding = (await listBindingsForVdc('v1')).find(b => b.id === 'legacy')
+    expect(binding?.pbsTokenSecret).toBe(legacy)
+  })
+
+  it('rewrites nothing on a second start', async () => {
+    await seed('legacy', 'ns-legacy', 'f2b1c0de-0000-4000-8000-00000000abcd')
+    expect(await sealLegacyPbsTokenSecrets()).toBe(1)
+    const first = await stored('legacy')
+    expect(await sealLegacyPbsTokenSecrets()).toBe(0)
+    expect(await stored('legacy')).toBe(first)
+  })
+
+  it('returns 0 on an empty table', async () => {
+    expect(await sealLegacyPbsTokenSecrets()).toBe(0)
   })
 })
 

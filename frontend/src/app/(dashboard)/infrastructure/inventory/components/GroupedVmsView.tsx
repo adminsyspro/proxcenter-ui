@@ -15,6 +15,7 @@ import {
 } from '@mui/material'
 
 import VmsTable, { VmRow, TrendPoint } from '@/components/VmsTable'
+import { GuestSelectionBar, type GuestSelection } from '@/components/GuestSelection'
 import { AllVmItem } from '../InventoryTree'
 import type { InventorySelection } from '../types'
 
@@ -43,9 +44,14 @@ type GroupedVmsViewProps = {
   showVdcColumn?: boolean
   vdcNameByConn?: Map<string, string>
   nodeStatuses?: Map<string, string | undefined>  // #666: node column pastille, keyed `${connId}:${node}`
+  guestSelection?: GuestSelection  // #1218: "Migrate selection" across the groups
+  /** Action next to the expand/collapse buttons of the header (the Pools view's Create pool). */
+  headerAction?: React.ReactNode
+  /** Icon button at the end of a group row, before its count (the Pools view's Members). */
+  groupAction?: { icon: string; label: string; show: (key: string) => boolean; onClick: (key: string) => void }
 }
 
-function GroupedVmsView({ title, icon, groups, allVms, onVmClick, onVmAction, onMigrate, onLoadTrendsBatch, onSelect, favorites, onToggleFavorite, migratingVmIds, showVdcColumn, vdcNameByConn, nodeStatuses }: GroupedVmsViewProps) {
+function GroupedVmsView({ title, icon, groups, allVms, onVmClick, onVmAction, onMigrate, onLoadTrendsBatch, onSelect, favorites, onToggleFavorite, migratingVmIds, showVdcColumn, vdcNameByConn, nodeStatuses, guestSelection, headerAction, groupAction }: Readonly<GroupedVmsViewProps>) {
   const t = useTranslations()
   // Par défaut, TOUS les groupes sont repliés
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -116,7 +122,9 @@ return next
               <i className={icon} style={{ fontSize: 18, opacity: 0.7 }} />
               {title} ({groups.length} {t('inventoryPage.groups')}, {allVms.length} VMs)
             </Typography>
-            <Stack direction="row" spacing={0.5}>
+            <Stack direction="row" spacing={0.5} alignItems="center">
+              {guestSelection && <GuestSelectionBar selection={guestSelection} inline />}
+              {headerAction}
               <MuiTooltip title={t('inventoryPage.expandAll')}>
                 <IconButton size="small" onClick={expandAll}>
                   <i className="ri-expand-up-down-line" style={{ fontSize: 16 }} />
@@ -180,6 +188,18 @@ return next
                         {group.sublabel}
                       </Typography>
                     )}
+                    {groupAction?.show(group.key) && (
+                      <MuiTooltip title={groupAction.label}>
+                        <IconButton
+                          size="small"
+                          aria-label={groupAction.label}
+                          onClick={e => { e.stopPropagation(); groupAction.onClick(group.key) }}
+                          sx={{ p: 0.25 }}
+                        >
+                          <i className={groupAction.icon} style={{ fontSize: 16 }} />
+                        </IconButton>
+                      </MuiTooltip>
+                    )}
                     <Chip
                       size="small"
                       label={`${runningCount}/${group.vms.length}`}
@@ -206,6 +226,7 @@ return next
                         onToggleFavorite={onToggleFavorite}
                         migratingVmIds={migratingVmIds}
                         showVdcColumn={showVdcColumn}
+                        {...guestSelection?.tableProps}
                       />
                     </Box>
                   )}

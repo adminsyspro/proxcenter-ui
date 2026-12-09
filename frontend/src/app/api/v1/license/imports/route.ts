@@ -2,11 +2,11 @@ import { NextResponse } from "next/server"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { requireProviderTenant } from "@/lib/tenant"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 function unavailable(e: any): NextResponse | null {
   const msg = e?.message || ""

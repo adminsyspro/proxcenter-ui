@@ -9,9 +9,11 @@ import { useProxCenterTasks } from '@/contexts/ProxCenterTasksContext'
 import { useHostsByConnection } from '@/hooks/useHosts'
 import { OPEN_BULK_BATCH_EVENT, type OpenBulkBatchDetail } from '@/lib/migration/bulkBatchOpen'
 import { emptyMigrationStats, sumMigrationStats, type MigrationStats } from '@/lib/migration/migration-stats'
-import { bulkBatchFromPayload, bulkRowsFromBatch, bulkSourceTypeLabel, fetchActiveBulkBatch, fetchBulkBatch, isBulkBatchFinished, shouldTrackBulkJob, type BatchPayload, type BulkMigBatch, type BulkMigJobRow } from './bulkJobList'
+import { bulkBatchFromPayload, bulkLogOffsets, bulkRowsFromBatch, bulkSourceTypeLabel, fetchActiveBulkBatch, fetchBulkBatch, isBulkBatchFinished, shouldTrackBulkJob, type BatchPayload, type BulkMigBatch, type BulkMigJobRow } from './bulkJobList'
+import { migrationStepText } from '@/lib/tasks/activeMigrations'
+import { mergeJobLogs } from '@/lib/migration/jobLogs'
 import { useFavorites } from './hooks/useFavorites'
-import { useMigrationOptions } from './hooks/useMigrationOptions'
+import { hypervDiskPathsFromScan, useMigrationOptions } from './hooks/useMigrationOptions'
 import { useSnapshots } from './hooks/useSnapshots'
 import { useTasks } from './hooks/useTasks'
 import { useNotes } from './hooks/useNotes'
@@ -26,13 +28,8 @@ import CephNooutChip from '@/components/ceph/CephNooutChip'
 import CephNooutOption from '@/components/ceph/CephNooutOption'
 
 import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
   Alert,
-  Autocomplete,
   Box,
-  Breadcrumbs,
   Button,
   ButtonBase,
   Card,
@@ -47,29 +44,10 @@ import {
   DialogContentText,
   DialogTitle,
   Divider,
-  FormControl,
-  FormControlLabel,
-  Grid,
   IconButton,
   InputAdornment,
-  InputLabel,
   LinearProgress,
-  List,
-  ListItem,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Menu,
-  MenuItem,
-  Popover,
-  Select,
-  Slider,
   Stack,
-  Step,
-  StepLabel,
-  Stepper,
-  Switch,
-  Tab,
   Table,
   TableBody,
   TableCell,
@@ -78,7 +56,6 @@ import {
   TablePagination,
   TableRow,
   TableSortLabel,
-  Tabs,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -88,76 +65,75 @@ import {
 } from '@mui/material'
 import { lighten, alpha } from '@mui/material/styles'
 // RemixIcon replacements for @mui/icons-material
-import { AreaChart, Area, XAxis, YAxis, Tooltip, PieChart, Pie, Cell, BarChart, Bar, CartesianGrid, Legend } from 'recharts'
+import { AreaChart, Area, XAxis, YAxis, Tooltip } from 'recharts'
 import ChartContainer from '@/components/ChartContainer'
 
 import VmsTable, { VmRow } from '@/components/VmsTable'
-import VmFirewallTab from '@/components/VmFirewallTab'
-import ClusterFirewallTab from '@/components/ClusterFirewallTab'
-import BackupJobsPanel from './BackupJobsPanel'
-import RollingUpdateWizard from '@/components/RollingUpdateWizard'
 import { useLicense, Features } from '@/contexts/LicenseContext'
 import { useToast } from '@/contexts/ToastContext'
+import { useOpenMigrationJob } from './hooks/useOpenMigrationJob'
+import { requireOk } from '@/lib/api/fetchJsonSafe'
 import { useTaskTracker } from '@/hooks/useTaskTracker'
-import type { Status, InventorySelection, Kpi, KV, UtilMetric, DetailsPayload, RrdTimeframe, SeriesPoint, ActiveDialog } from './types'
-import { humanizePveError, optionSaveBody, TAG_PALETTE, hashStringToInt, parseTags, formatBps, formatTime, formatUptime, parseMarkdown, parseNodeId, parseVmId, getMetricIcon, pickNumber, buildSeriesFromRrd, fetchRrd, fetchRrdRange, fetchDetails, proxmoxWebUiOrigin, proxmoxNodeWebUiOrigin } from './helpers'
+import type { InventorySelection, RrdTimeframe, SeriesPoint, ActiveDialog } from './types'
+import { humanizePveError, optionSaveBody, parseNodeId, parseVmId, pickNumber, buildSeriesFromRrd, fetchRrd, fetchRrdRange, fetchDetails, proxmoxWebUiOrigin, proxmoxNodeWebUiOrigin } from './helpers'
 import { timeframeForWindow, type RrdRangeMeta, type RrdWindow } from '@/lib/metrics/rrdRange'
 import type { MetricsRangeValue } from '@/components/metrics/MetricsRangeSelector'
 import { useTagColors } from '@/contexts/TagColorContext'
 import { useTenant } from '@/contexts/TenantContext'
+import { useGuestSelection, GuestSelectionBar } from '@/components/GuestSelection'
 import { useMyVdcs } from '@/hooks/useMyVdcs'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
 import { blankVmVdcs } from '@/lib/vdc/blankVms'
+import { showRootGuestList } from './rootGuestList'
 import { useRouter } from 'next/navigation'
-import { getOsSvgIcon } from '@/lib/utils/osIcons'
 import GuestOsLogo from '@/components/ui/GuestOsLogo'
-import MigrationVmGlyph from '@/components/migration/MigrationVmGlyph'
 import RootInventoryView from './RootInventoryView'
 import StorageDashboard from './StorageDashboard'
 import NetworkDashboard from './NetworkDashboard'
 import BackupDashboard from './BackupDashboard'
 import MigrationDashboard from './MigrationDashboard'
-import { ViewMode, AllVmItem, HostItem, PoolItem, TagItem, NodeIcon, ClusterIcon, StatusIcon } from './InventoryTree'
+import { ViewMode, AllVmItem, HostItem, PoolItem, PoolActions, TagItem, NodeIcon, ClusterIcon, StatusIcon } from './InventoryTree'
+import { isVdcPool } from './components/poolMembers'
+import CancelMigrationDialog from './components/CancelMigrationDialog'
 import NetworkDetailPanel from './components/NetworkDetailPanel'
 import TenantVnetDetailPanel from './TenantVnetDetailPanel'
 import TagManager from './components/TagManager'
 import EntityTagManager from './components/EntityTagManager'
 import VmActions from './components/VmActions'
 import NodeActions from './components/NodeActions'
+import NodeHostBadges from './components/NodeHostBadges'
 import WarmCutoverButton, { canRequestCutover, isAwaitingOperator } from './components/WarmCutoverButton'
+import SyncIntervalButton from './components/SyncIntervalButton'
+import CopyRateButton from './components/CopyRateButton'
 import MigrationLogLines from './components/MigrationLogLines'
+import LiveLogBox from '@/components/ui/LiveLogBox'
 import { migrationLogText } from './migrationLogText'
 import ForcePowerOffButton, { isAwaitingPowerOff } from './components/ForcePowerOffButton'
 import RootChoiceButton, { isAwaitingRootChoice } from './components/RootChoiceButton'
 import { statusChipLabelKey, waitIconClass, waitTitleKey, isWaitDisplayKey } from './components/migrationWaitDisplay'
-import UsageBar from './components/UsageBar'
-import ConsolePreview from './components/ConsolePreview'
-import StatusChip from './components/StatusChip'
-import { AreaPctChart, AreaBpsChart2 } from './components/RrdCharts'
 import GroupedVmsView from './components/GroupedVmsView'
 import InventorySummary from './components/InventorySummary'
 import { useNodeSensors } from './hooks/useNodeSensors'
 import StorageIntermediatePanel from './components/StorageIntermediatePanel'
 import StorageDetailPanel from './components/StorageDetailPanel'
-import ExpandableChart from './components/ExpandableChart'
-import StorageContentGroup from './components/StorageContentGroup'
 import PbsServerPanel, { type PbsServerPanelHandle } from './components/PbsServerPanel'
 import InventoryDialogs, { type NodeActionFailedVm } from './components/InventoryDialogs'
+import MoveVdcDialog from '@/components/vdc/MoveVdcDialog'
 import ExternalHypervisorDashboard from './components/ExternalHypervisorDashboard'
 import { useDetailData } from './hooks/useDetailData'
+import { useLiveVmStatus } from './hooks/useLiveVmStatus'
 import { useVmActions } from './hooks/useVmActions'
 import { useHardwareHandlers } from './hooks/useHardwareHandlers'
 import VmDetailTabs from './tabs/VmDetailTabs'
 import GreenScoreCard from '@/components/inventory/GreenScoreCard'
 import ClusterTabs from './tabs/ClusterTabs'
 import NodeTabs from './tabs/NodeTabs'
-import { UploadDialog } from '@/components/storage/StorageContentBrowser'
-import TemplateDownloadDialog from '@/components/storage/TemplateDownloadDialog'
 import { loadNodeAptUpdates } from '@/lib/proxmox/loadNodeAptUpdates'
 import { PAGE_SIZES } from '@/components/ui/PagedRows'
 import { countExtVmPower, filterExtVms, filteredSelectionState, toggleFilteredSelection, type ExtVmPowerFilter } from './extVmList'
 import { isNodeReachable } from './nodeStatusMeta'
 import { mergeVirtV2vSupport, type VirtV2vSupport } from '@/lib/migration/warm/virt-v2v-windows'
+import { useSelectionGuard } from '@/hooks/useSelectionGuard'
 
 /**
  * Rang de l'onglet Sauvegardes d'une VM dans `VmDetailTabs` (Résumé, Matériel,
@@ -171,6 +147,20 @@ const VM_BACKUPS_TAB_INDEX = 4
 /* ------------------------------------------------------------------ */
 
 
+/**
+ * What follows "Deleted" in the result of a guest delete: the IPAM warning,
+ * then the unreferenced disks kept on a storage another cluster shares (ui#1460).
+ */
+function deleteResultNotes(json: { warning?: string; keptVolumes?: unknown }, t: (key: string, values?: Record<string, string>) => string): string {
+  const warningNote = typeof json.warning === 'string' && json.warning ? ` (${json.warning})` : ''
+  if (!Array.isArray(json.keptVolumes)) return warningNote
+  const kept = json.keptVolumes.map(String)
+  const keptNote = kept.length > 0
+    ? t('inventory.deleteVmKeptSharedVolumes', { volumes: kept.join(', ') })
+    : t('inventory.deleteVmUnreferencedKept')
+  return warningNote + ' ' + keptNote
+}
+
 export default function InventoryDetails({
   selection,
   onSelect,
@@ -178,8 +168,10 @@ export default function InventoryDetails({
   viewMode = 'tree',
   onViewModeChange,
   allVms = [],
+  inventoryLoaded = false,
   hosts = [],
   pools = [],
+  poolActions = null,
   tags = [],
   pbsServers = [],
   showIpSnap = false,
@@ -207,13 +199,16 @@ export default function InventoryDetails({
   viewMode?: ViewMode
   onViewModeChange?: (mode: ViewMode) => void
   allVms?: AllVmItem[]
+  inventoryLoaded?: boolean  // the first inventory stream has ended (an empty allVms is then really empty)
   hosts?: HostItem[]
   pools?: PoolItem[]
+  /** Create a pool or edit a pool's members, from the Pools view (roadmap#200). */
+  poolActions?: PoolActions | null
   tags?: TagItem[]
   pbsServers?: import('./InventoryTree').TreePbsServer[]
   showIpSnap?: boolean
   ipSnapLoading?: boolean
-  onLoadIpSnap?: () => void
+  onLoadIpSnap?: (vms: VmRow[]) => void
   onRefresh?: () => Promise<void>  // Callback pour rafraîchir les données
   favorites?: Set<string>  // Favoris partagés depuis le parent
   onToggleFavorite?: (vm: { connId: string; node: string; type: string; vmid: string | number; name?: string }) => void
@@ -252,6 +247,24 @@ export default function InventoryDetails({
   const { hasFeature, isEnterprise, loading: licenseLoading } = useLicense()
   const toast = useToast()
   const logCopy = useCopyToClipboard()
+  // Migration panel cards (Transfer metrics, Migration logs): each collapses
+  // from its header so the other gets the room, the choice remembered per
+  // viewer; the logs can also open full size. Browser storage is a convenience
+  // only: a blocked or empty store just means both cards open.
+  const MIG_PANEL_KEY = 'proxcenter.migrationPanel'
+  const [migPanel, setMigPanel] = useState<{ metrics: boolean; logs: boolean }>(() => {
+    try {
+      const v = typeof window !== 'undefined' ? JSON.parse(window.localStorage.getItem(MIG_PANEL_KEY) || 'null') : null
+      if (v && typeof v.metrics === 'boolean' && typeof v.logs === 'boolean') return v
+    } catch { /* storage unavailable: defaults */ }
+    return { metrics: true, logs: true }
+  })
+  const toggleMigPanel = (card: 'metrics' | 'logs') => setMigPanel(prev => {
+    const next = { ...prev, [card]: !prev[card] }
+    try { window.localStorage.setItem(MIG_PANEL_KEY, JSON.stringify(next)) } catch { /* storage unavailable */ }
+    return next
+  })
+  const [migLogsFull, setMigLogsFull] = useState(false)
   // LXC sharing the host kernel doesn't give strong-enough multi-tenant
   // isolation. Tenants on a shared cluster see only "Create VM" — the
   // provider keeps the LXC option for lightweight workloads on dedicated
@@ -260,6 +273,7 @@ export default function InventoryDetails({
   const { currentTenant, loading: tenantLoading, isFullClusterView } = useTenant()
   const { hasPermission } = useRBAC()
   const canCreate = hasPermission('vm.create')
+  const canManagePools = hasPermission('connection.manage')
   // connectionId → vDC name (tenant IaaS): powers the vDC chip and the vDC
   // column. Bijective per the DB unique (tenant_id, connection_id).
   const { vdcs: myVdcs } = useMyVdcs()
@@ -283,15 +297,18 @@ export default function InventoryDetails({
   // allows them, next to the template catalogue that stays its main path.
   const tenantBlankVm = !tenantLoading && !allowLxc && blankVmVdcs(myVdcs, ctxCookie).length > 0
   const allowBlankVm = allowLxc || tenantBlankVm
+  // #1335: move a VM to another vDC of its tenant. A vDC tenant needs two
+  // vDCs; the provider sees it on a guest of a vDC pool (the server checks
+  // the tenant has another vDC and answers in the dialog otherwise).
+  const [moveVdcOpen, setMoveVdcOpen] = useState(false)
   const router = useRouter()
   const { trackTask } = useTaskTracker()
-  const { addTask: addPCTask, updateTask: updatePCTask, registerOnRestore, unregisterOnRestore } = useProxCenterTasks()
+  const { addTask: addPCTask, updateTask: updatePCTask, unregisterOnRestore } = useProxCenterTasks()
   const primaryColor = theme.palette.primary.main
   const primaryColorLight = lighten(primaryColor, 0.3)
 
   // Check license features
   const rollingUpdateAvailable = !licenseLoading && hasFeature(Features.ROLLING_UPDATES)
-  const crossClusterMigrationAvailable = !licenseLoading && hasFeature(Features.CROSS_CLUSTER_MIGRATION)
   const cveAvailable = !licenseLoading && hasFeature(Features.CVE_SCANNER)
   const vmwareMigrationAvailable = !licenseLoading && hasFeature(Features.VMWARE_MIGRATION)
   const [upgradeDialogOpen, setUpgradeDialogOpen] = useState(false)
@@ -392,6 +409,11 @@ export default function InventoryDetails({
   const [migJobId, setMigJobId] = useState<string | null>(null)
   const [migJob, setMigJob] = useState<any>(null)
   const [vmMigJob, setVmMigJob] = useState<any>(null) // active migration job for current VM panel
+  // The polls below ask only for the log lines past the ones shown (?after=).
+  const migJobRef = useRef(migJob)
+  migJobRef.current = migJob
+  const vmMigJobRef = useRef(vmMigJob)
+  vmMigJobRef.current = vmMigJob
   // Cancel from the VM panel. The migrate dialog owns the same control, but it
   // only exists for a job started from that dialog in the same page session —
   // a job started through the API (or after a reload) could be cut over from
@@ -399,17 +421,25 @@ export default function InventoryDetails({
   // to do exactly that.
   const [cancelMigConfirm, setCancelMigConfirm] = useState<string | null>(null)
   const [cancelMigBusy, setCancelMigBusy] = useState(false)
-  const cancelVmMigration = async (jobId: string) => {
+  // Resolves true once the orchestrator accepted the cancel. A refusal is
+  // shown, and the confirmation stays open: the migration is still running.
+  const cancelVmMigration = async (jobId: string, removeTarget = false): Promise<boolean> => {
     setCancelMigBusy(true)
     try {
-      const res = await fetch(`/api/v1/migrations/${jobId}/cancel`, { method: 'POST' })
-      const d = await res.json().catch(() => ({}))
-      if (d.data) setVmMigJob(d.data)
+      const d = await requireOk<{ data?: any }>(`/api/v1/migrations/${jobId}/cancel`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ removeTarget }),
+      })
+      if (d?.data) setVmMigJob(d.data)
+
+      return true
+    } catch (e) {
+      toast.error(`${t('inventoryPage.esxiMigration.cancelMigrationFailed')}: ${e instanceof Error ? e.message : String(e)}`)
+
+      return false
     } finally {
       setCancelMigBusy(false)
     }
   }
-  const migLogsRef = useRef<HTMLDivElement>(null)
   // Bulk migration state
   const [bulkMigSelected, setBulkMigSelected] = useState<Set<string>>(new Set())
   const [extVmSortCol, setExtVmSortCol] = useState<'name' | 'status' | 'guestOS' | 'usedSpace' | 'cpu' | 'ram'>('name')
@@ -437,9 +467,11 @@ export default function InventoryDetails({
     migTransferMode, setMigTransferMode,
     migConvertToQcow2, setMigConvertToQcow2,
     migManualCutover, setMigManualCutover,
+    migSyncIntervalSec, setMigSyncIntervalSec,
     migConvertGuest, setMigConvertGuest, migEfiPreEnrolledKeys, setMigEfiPreEnrolledKeys,
     migDowntimeBudget, setMigDowntimeBudget,
     migZeroRateLimit, setMigZeroRateLimit,
+    migCopyRateLimit, setMigCopyRateLimit,
     migBulkConcurrency, setMigBulkConcurrency,
     migCopyVmk, setMigCopyVmk,
     migCpuType, setMigCpuType,
@@ -503,7 +535,7 @@ export default function InventoryDetails({
   const setAddOtherHardwareDialogOpen = useCallback((v: boolean) => setActiveDialog(v ? 'addOtherHardware' : 'none'), [])
   const editOtherHardwareDialogOpen = activeDialog === 'editOtherHardware'
   const setEditOtherHardwareDialogOpen = useCallback((v: boolean) => setActiveDialog(v ? 'editOtherHardware' : 'none'), [])
-  const [selectedOtherHardware, setSelectedOtherHardware] = useState<any | null>(null)
+  const [selectedOtherHardware, setSelectedOtherHardware] = useState<any>(null)
   const setEditDiskDialogOpen = useCallback((v: boolean) => setActiveDialog(v ? 'editDisk' : 'none'), [])
   const setEditNetworkDialogOpen = useCallback((v: boolean) => setActiveDialog(v ? 'editNetwork' : 'none'), [])
   const setMigrateDialogOpen = useCallback((v: boolean) => setActiveDialog(v ? 'migrate' : 'none'), [])
@@ -556,7 +588,6 @@ export default function InventoryDetails({
   }, [nodeActionRequest, onNodeActionHandled])
 
   // Check which running VMs are on local storage when node action dialog opens
-  const emptySet = useMemo(() => new Set<string>(), [])
 
   const sortedExtVms = useMemo(() => {
     const vms = data?.esxiHostInfo?.vms
@@ -674,13 +705,12 @@ export default function InventoryDetails({
     tableMigrateVm, setTableMigrateVm,
     tableCloneVm, setTableCloneVm,
     bulkActionDialog, setBulkActionDialog,
-    creationPending, setCreationPending,
-    highlightedVmId, setHighlightedVmId,
+    highlightedVmId, 
     handleVmCreated, handleLxcCreated,
     handleMigrateVm, handleCrossClusterMigrate, handleCloneVm,
     handleTableMigrate, handleTableMigrateVm, handleTableCrossClusterMigrate, handleTableCloneVm,
     handleNodeBulkAction, handleHostBulkAction, executeBulkAction,
-    handleVmAction, handleTableVmAction,
+    handleTableVmAction,
     onStart, onShutdown, onStop, onPause,
   } = useVmActions({
     selection,
@@ -738,7 +768,6 @@ export default function InventoryDetails({
   // PBS storage backup panel states (search/pagination for storage view)
   const [pbsStorageSearch, setPbsStorageSearch] = useState('')
   const [pbsStoragePage, setPbsStoragePage] = useState(0)
-  const [pbsStorageSort, setPbsStorageSort] = useState<{ col: string; dir: 'asc' | 'desc' }>({ col: 'ctime', dir: 'desc' })
   const [expandedStorageBackupGroups, setExpandedStorageBackupGroups] = useState<Set<string>>(new Set())
   // Ref to PbsServerPanel for calling restore/file-restore from storage panel
   const pbsPanelRef = React.useRef<PbsServerPanelHandle>(null)
@@ -754,6 +783,23 @@ export default function InventoryDetails({
   }, [editOptionDialog])
 
   // Handler pour sauvegarder une option VM
+  // The guest's resource pool is an inventory fact (/cluster/resources), not
+  // part of its config: read it from the inventory row (roadmap#200).
+  const guestPool = useMemo(() => {
+    if (selection?.type !== 'vm') return null
+    const { connId, type, vmid } = parseVmId(selection.id)
+
+    return allVms.find((vm: any) => vm.connId === connId && vm.type === type && String(vm.vmid) === String(vmid))?.pool || null
+  }, [selection, allVms])
+
+  const canMoveVdc = useMemo(() => {
+    if (tenantLoading || selection?.type !== 'vm' || !hasPermission('vm.move_vdc')) return false
+    if (parseVmId(selection.id).type !== 'qemu') return false
+    if (!isFullClusterView) return vdcNameByConn.size >= 2
+
+    return typeof guestPool === 'string' && guestPool.startsWith('vdc-')
+  }, [tenantLoading, selection, hasPermission, isFullClusterView, vdcNameByConn, guestPool])
+
   const handleSaveOption = useCallback(async () => {
     if (!editOptionDialog || !selection || selection.type !== 'vm') return
     
@@ -990,9 +1036,8 @@ export default function InventoryDetails({
         tempStorages: aggregatedTempStorages,
         virtV2v: mergeVirtV2vSupport(results.map(r => r.virtV2v)),
       })
-      if (detectedDisks.length > 0) {
-        setMigDiskPaths(detectedDisks.join('\n'))
-      }
+      const scanned = hypervDiskPathsFromScan(esxiMigrateVm, detectedDisks)
+      if (scanned !== null) setMigDiskPaths(scanned)
     }).catch(() => setVcenterPreflight({ checked: true, ok: false, installing: false, errors: ['Preflight check failed'], virtV2vInstalled: false, virtioWinInstalled: false, nbdkitInstalled: false, nbdcopyInstalled: false, guestfsToolsInstalled: false, ovmfInstalled: false, ntfsCompressionPluginInstalled: false, detectedDisks: [], tempStorages: [] }))
     void loadMigStorages(migTargetConn, fetchNode)
     // Fetch classic Linux/OVS bridges (node-scoped) AND SDN VNets (cluster-scoped),
@@ -1032,7 +1077,8 @@ export default function InventoryDetails({
   updatePCTaskRef.current = updatePCTask
 
   // Poll migration job status + sync to TasksBar.
-  // Prefer j.currentStep when available — processV2vOutput updates it with
+  // Prefer the step of the run when available (migrationStepText: translated,
+  // "Waiting for cutover" while it waits, delta_19 read as "Delta sync"); processV2vOutput updates it with
   // the live virt-v2v phase name ("Inspecting the source", "Copying disk 1/2",
   // etc.) which is far more descriptive than the pipeline-level j.status
   // ("transferring"). The status-based fallback is kept for non-virt-v2v steps
@@ -1041,8 +1087,12 @@ export default function InventoryDetails({
     if (!migJobId) return
     const taskId = `migration-${migJobId}`
     const interval = setInterval(() => {
-      fetch(`/api/v1/migrations/${migJobId}`).then(r => r.json()).then(d => {
-        setMigJob(d.data)
+      // A hidden tab reads nothing; the first tick once it shows again catches up.
+      if (document.hidden) return
+      const shown = migJobRef.current
+      const after = shown?.id === migJobId ? (shown.logs?.length ?? 0) : 0
+      fetch(`/api/v1/migrations/${migJobId}?after=${after}`).then(r => r.json()).then(d => {
+        setMigJob(d.data ? { ...d.data, logs: mergeJobLogs(migJobRef.current, d.data) } : d.data)
         if (d.data) {
           const j = d.data
           const speed = j.transferSpeed ? ` — ${j.transferSpeed}` : ''
@@ -1056,7 +1106,7 @@ export default function InventoryDetails({
             : j.status
           updatePCTaskRef.current(taskId, {
             progress: j.progress || 0,
-            detail: j.currentStep || stepFallback,
+            detail: migrationStepText(k => t(k as any), { status: j.status, currentStep: j.currentStep ?? null, cutoverMode: j.config?.cutoverMode ?? null, projectedDowntimeSec: j.projectedDowntimeSec ?? null }) || stepFallback,
             status: j.status === 'completed' ? 'done' : j.status === 'failed' || j.status === 'cancelled' ? 'error' : 'running',
             ...(j.status === 'failed' ? { error: j.error } : {}),
           })
@@ -1075,7 +1125,7 @@ export default function InventoryDetails({
   const applyBulkMigSnapshot = (snap: BatchPayload) => {
     const previous = new Map(bulkMigJobsRef.current.map(j => [j.jobId, j]))
     setBulkMigBatch(bulkBatchFromPayload(snap))
-    setBulkMigJobs(bulkRowsFromBatch(snap.jobs))
+    setBulkMigJobs(bulkRowsFromBatch(snap.jobs, bulkMigJobsRef.current))
     const sourceType = bulkSourceTypeLabel(bulkMigHostInfoRef.current?.hostType)
     for (const j of snap.jobs) {
       const prev = previous.get(j.id)
@@ -1094,7 +1144,8 @@ export default function InventoryDetails({
           createdAt: Date.now(),
         })
       }
-      const logsChanged = (j.logs?.length || 0) !== (prev?.logs?.length || 0)
+      // The read may carry only the new lines, from logOffset on.
+      const logsChanged = (j.logOffset ?? 0) + (j.logs?.length ?? 0) !== (prev?.logs?.length || 0)
       if (!added && prev && (j.progress || 0) === prev.progress && j.status === prev.status && !logsChanged) continue
       // Sync to PCTask: prefer j.currentStep (live virt-v2v phase)
       const speed = j.transferSpeed ? ` — ${j.transferSpeed}` : ''
@@ -1107,7 +1158,7 @@ export default function InventoryDetails({
       else if (j.status === 'failed' || j.status === 'cancelled') taskStatus = 'error'
       updatePCTaskRef.current(`migration-${j.id}`, {
         progress: j.progress || 0,
-        detail: j.currentStep || stepFallback,
+        detail: migrationStepText(k => t(k as any), { status: j.status, currentStep: j.currentStep ?? null, cutoverMode: j.cutoverMode ?? null, projectedDowntimeSec: j.projectedDowntimeSec ?? null }) || stepFallback,
         status: taskStatus,
         ...(j.status === 'failed' ? { error: j.error || undefined } : {}),
       })
@@ -1130,7 +1181,7 @@ export default function InventoryDetails({
     const batchId = bulkMigBatch.id
     // Resolves true once the batch is over.
     const tick = async (): Promise<boolean> => {
-      const snap = await fetchBulkBatch(batchId)
+      const snap = await fetchBulkBatch(batchId, bulkLogOffsets(bulkMigJobsRef.current))
       if (!snap) return false
       // Closed or replaced while the read was in flight: drop it.
       if (bulkMigBatchRef.current?.id !== batchId) return true
@@ -1138,7 +1189,8 @@ export default function InventoryDetails({
       return isBulkBatchFinished(snap.status, snap.jobs)
     }
     const interval = setInterval(async () => {
-      if (bulkMigTickInFlightRef.current) return
+      // Hidden tab: nothing to follow until it shows again.
+      if (document.hidden || bulkMigTickInFlightRef.current) return
       bulkMigTickInFlightRef.current = true
       try {
         if (await tick()) clearInterval(interval)
@@ -1159,8 +1211,10 @@ export default function InventoryDetails({
   // Fetch active migration job for the currently selected ESXi VM
   useEffect(() => {
     if (selection?.type !== 'extvm') { setVmMigJob(null); return }
-    const vmid = selection.id.split(':')[1]
-    if (!vmid) return
+    const sep = selection.id.indexOf(':')
+    const connId = selection.id.slice(0, sep)
+    const vmid = selection.id.slice(sep + 1)
+    if (sep < 0 || !vmid) return
     let stopped = false
 
     // Resolve the VM's latest job, then keep looking. Resolving once left the
@@ -1168,21 +1222,42 @@ export default function InventoryDetails({
     // started afterwards (from the migrate dialog, or straight through the API)
     // never appeared, so the panel kept showing the previous run's "Completed"
     // chip and no cutover button, and only F5 fixed it.
-    const resolve = () => fetch('/api/v1/migrations').then(r => r.json()).then(d => {
+    // The list leaves the logs out and is filtered on this VM by the server.
+    const query = `sourceConnectionId=${encodeURIComponent(connId)}&sourceVmId=${encodeURIComponent(vmid)}`
+    const resolve = () => fetch(`/api/v1/migrations?${query}`).then(r => r.json()).then(d => {
       if (stopped) return
-      const jobs = d.data || []
-      const match = jobs.find((j: any) => j.sourceVmId === vmid && !['cancelled'].includes(j.status))
-      // Keep the same object while it is the same job, so the detail poller
-      // below is not restarted on every resolution tick.
-      setVmMigJob((prev: any) => (prev?.id === match?.id ? prev : (match || null)))
+      const match = (d.data || []).find((j: any) => j.status !== 'cancelled')
+      // Same job: keep the object, so the detail poller below is not restarted
+      // on every resolution tick.
+      if (match?.id === vmMigJobRef.current?.id) return
+      if (!match) { setVmMigJob(null); return }
+      // A run not shown yet: its full record, logs included.
+      return fetch(`/api/v1/migrations/${match.id}`).then(r => r.json()).then(full => {
+        if (!stopped) setVmMigJob(full.data ?? match)
+      })
     }).catch(() => {})
 
     void resolve()
-    const iv = setInterval(resolve, 10000)
+    const iv = setInterval(() => { if (!document.hidden) void resolve() }, 10000)
     return () => { stopped = true; clearInterval(iv) }
     // migJobId: a migration started from the dialog resolves immediately here
     // instead of waiting for the next tick.
   }, [selection, migJobId])
+
+  // A single migration asked for from the task bar or the running-tasks menu,
+  // or named in the address: reopen its migrate dialog from the run's record
+  // (lib/migration/migrationJobOpen), whichever tab started it. A run named in
+  // the address waits for the page to have selected what the address selects.
+  const [addressSelection] = useState(() => {
+    if (typeof window === 'undefined') return null
+    const q = new URLSearchParams(window.location.search)
+    return q.get('selectType') ? { type: q.get('selectType'), id: q.get('selectId') } : null
+  })
+  const { askedInAddress: migrationAskedInAddress } = useOpenMigrationJob({
+    onOpen: vm => setEsxiMigrateVm(vm),
+    onError: message => toast.error(t('inventoryPage.esxiMigration.reopenFailed', { error: message })),
+    ready: !addressSelection || (selection?.type === addressSelection.type && selection?.id === addressSelection.id),
+  })
 
   // A bulk migration runs on the server (roadmap#53): opening its source host
   // page reopens the follow-up of a batch still in flight there, even after the
@@ -1194,6 +1269,9 @@ export default function InventoryDetails({
     if (selection?.type !== 'ext' || bulkMigBatchRef.current) return
     let stale = false
     const wanted = new URLSearchParams(window.location.search).get('openBatch')
+    // A single run named in the address: its dialog opens, not the batch in
+    // flight on that host.
+    if (!wanted && migrationAskedInAddress()) return
     const load = wanted
       ? fetchBulkBatch(wanted).then(snap => {
         if (!snap || stale || bulkMigBatchRef.current) return false
@@ -1238,9 +1316,13 @@ export default function InventoryDetails({
   // Poll active VM migration job
   useEffect(() => {
     if (!vmMigJob || ['completed', 'failed', 'cancelled'].includes(vmMigJob.status)) return
+    const jobId = vmMigJob.id
     const interval = setInterval(() => {
-      fetch(`/api/v1/migrations/${vmMigJob.id}`).then(r => r.json()).then(d => {
-        if (d.data) setVmMigJob(d.data)
+      if (document.hidden) return
+      const shown = vmMigJobRef.current
+      const after = shown?.id === jobId ? (shown.logs?.length ?? 0) : 0
+      fetch(`/api/v1/migrations/${jobId}?after=${after}`).then(r => r.json()).then(d => {
+        if (d.data) setVmMigJob({ ...d.data, logs: mergeJobLogs(vmMigJobRef.current, d.data) })
         if (d.data?.status === 'completed' || d.data?.status === 'failed' || d.data?.status === 'cancelled') {
           clearInterval(interval)
         }
@@ -1249,19 +1331,25 @@ export default function InventoryDetails({
     return () => clearInterval(interval)
   }, [vmMigJob?.id, vmMigJob?.status])
 
-  // Auto-scroll migration logs to bottom
-  useEffect(() => {
-    if (migLogsRef.current) {
-      migLogsRef.current.scrollTop = migLogsRef.current.scrollHeight
-    }
-  }, [vmMigJob?.logs?.length])
-
   // VMs sans templates (pour affichage dans les modes vms, tree, hosts, pools, tags)
   const displayVms = useMemo(() => allVms.filter(vm => !vm.template), [allVms])
 
   // #666: node status lookup for the VmsTable node column pastille, keyed
   // like HostItem.key (`${connId}:${node}`).
   const nodeStatuses = useMemo(() => new Map(hosts.map(h => [h.key, h.status])), [hosts])
+
+  // The guest selection (#1218, power actions roadmap#197) in the Guests, Nodes, Pools and Tags views:
+  // the rows of every table share the ids built here.
+  const selectableVms = useMemo(
+    () => displayVms.map(vm => ({ id: `${vm.connId}:${vm.node}:${vm.type}:${vm.vmid}`, connId: vm.connId, vmid: vm.vmid, template: vm.template, node: vm.node, type: vm.type, status: vm.status, name: vm.name })),
+    [displayVms],
+  )
+  const rootGuestSelection = useGuestSelection({
+    vms: selectableVms,
+    nodes: hosts,
+    migratingVmIds,
+    resetKey: `${selection?.type}:${selection?.id}:${viewMode}`,
+  })
 
   // Mapping vmid → name pour affichage dans storage content
   const vmNamesMap = useMemo(() => {
@@ -1313,7 +1401,7 @@ export default function InventoryDetails({
     datastoreRrdData, setDatastoreRrdData,
     expandedBackupGroups, setExpandedBackupGroups,
     backups, setBackups,
-    backupsLoading, setBackupsLoading,
+    backupsLoading, 
     backupsError, setBackupsError,
     backupsStats, setBackupsStats,
     backupsWarnings, setBackupsWarnings,
@@ -1367,22 +1455,7 @@ export default function InventoryDetails({
     nodeCephSubTab, setNodeCephSubTab,
     nodeCephLogLive, setNodeCephLogLive,
 
-    // Backup jobs
-    backupJobs, setBackupJobs,
-    backupJobsStorages, setBackupJobsStorages,
-    backupJobsNodes, setBackupJobsNodes,
-    backupJobsVms, setBackupJobsVms,
-    backupJobsLoading, setBackupJobsLoading,
-    backupJobsLoaded, setBackupJobsLoaded,
-    backupJobsError, setBackupJobsError,
-    backupJobDialogOpen, setBackupJobDialogOpen,
-    backupJobDialogMode, setBackupJobDialogMode,
-    editingBackupJob, setEditingBackupJob,
-    backupJobSaving, setBackupJobSaving,
-    deleteBackupJobDialog, setDeleteBackupJobDialog,
-    backupJobDeleting, setBackupJobDeleting,
-    backupJobFormData, setBackupJobFormData,
-
+    
     // Cluster HA
     clusterHaResources, setClusterHaResources,
     clusterHaGroups, setClusterHaGroups,
@@ -1390,7 +1463,7 @@ export default function InventoryDetails({
     clusterHaStatus,
     clusterPveMajorVersion, setClusterPveMajorVersion,
     clusterPveVersion, setClusterPveVersion,
-    clusterHaLoading, setClusterHaLoading,
+    clusterHaLoading, 
     clusterHaLoaded, setClusterHaLoaded,
     haGroupDialogOpen, setHaGroupDialogOpen,
     editingHaGroup, setEditingHaGroup,
@@ -1402,12 +1475,12 @@ export default function InventoryDetails({
 
     // Cluster config
     clusterConfig, setClusterConfig,
-    clusterConfigLoading, setClusterConfigLoading,
+    clusterConfigLoading, 
     clusterConfigLoaded, setClusterConfigLoaded,
     createClusterDialogOpen, setCreateClusterDialogOpen,
     joinClusterDialogOpen, setJoinClusterDialogOpen,
     joinInfoDialogOpen, setJoinInfoDialogOpen,
-    clusterActionLoading, setClusterActionLoading,
+    clusterActionLoading, 
     clusterActionError, setClusterActionError,
     newClusterName, setNewClusterName,
     newClusterLinks, setNewClusterLinks,
@@ -1416,14 +1489,14 @@ export default function InventoryDetails({
 
     // Cluster notes
     clusterNotesContent, setClusterNotesContent,
-    clusterNotesLoading, setClusterNotesLoading,
+    clusterNotesLoading, 
     clusterNotesEditMode, setClusterNotesEditMode,
-    clusterNotesSaving, setClusterNotesSaving,
+    clusterNotesSaving, 
     clusterNotesLoaded, setClusterNotesLoaded,
 
     // Ceph
     clusterCephData, setClusterCephData,
-    clusterCephLoading, setClusterCephLoading,
+    clusterCephLoading, 
     clusterCephLoaded, setClusterCephLoaded,
     clusterCephTimeframe, setClusterCephTimeframe,
 
@@ -1437,11 +1510,10 @@ export default function InventoryDetails({
 
     // Cluster storage
     clusterStorageData, setClusterStorageData,
-    clusterStorageLoading, setClusterStorageLoading,
+    clusterStorageLoading, 
     clusterStorageLoaded, setClusterStorageLoaded,
 
-    // Cluster firewall
-    clusterFirewallLoaded, setClusterFirewallLoaded,
+    setClusterFirewallLoaded,
 
     // Rolling update
     nodeUpdates, setNodeUpdates,
@@ -1457,28 +1529,27 @@ export default function InventoryDetails({
     guestInfoLoading, setGuestInfoLoading,
 
     // File explorer
-    explorerLoading, setExplorerLoading,
-    explorerError, setExplorerError,
+    explorerLoading, 
+    explorerError, 
     explorerFiles, setExplorerFiles,
     explorerArchive, setExplorerArchive,
-    explorerPath, setExplorerPath,
+    explorerPath, 
     explorerArchives, setExplorerArchives,
-    pveStorages, setPveStorages,
-    compatibleStorages, setCompatibleStorages,
+    compatibleStorages, 
     selectedPveStorage, setSelectedPveStorage,
-    explorerMode, setExplorerMode,
+    explorerMode, 
     explorerSearch, setExplorerSearch,
     filteredExplorerFiles,
 
     // Node data (from useNodeData)
-    nodeNotesData, nodeNotesLoading, nodeNotesLoaded, setNodeNotesData,
+    nodeNotesData, nodeNotesLoading, setNodeNotesData,
     nodeDisksData, nodeDisksLoading, setNodeDisksData,
     nodeSubscriptionData, nodeSubscriptionLoading, setNodeSubscriptionData,
-    nodeReplicationData, nodeReplicationLoading, setNodeReplicationData,
-    nodeSystemData, nodeSystemLoading, setNodeSystemData,
+    nodeReplicationData, nodeReplicationLoading, 
+    nodeSystemData, nodeSystemLoading, 
     nodeSyslogData, nodeSyslogLoading, setNodeSyslogData,
     nodeCephData, nodeCephLoading, setNodeCephData,
-    nodeShellData, nodeShellConnected, nodeShellLoading,
+    nodeShellData, nodeShellLoading,
     setNodeShellData, setNodeShellConnected, setNodeShellLoading,
     setNodeReplicationLoaded, setNodeSystemLoaded, setNodeSyslogLoading,
     setNodeDisksLoading, setNodeSubscriptionLoading,
@@ -1496,14 +1567,6 @@ export default function InventoryDetails({
     loadClusterStorage,
     handleCreateCluster,
     handleJoinCluster,
-    loadBackupJobs,
-    loadBackupJobsVms,
-    handleCreateBackupJob,
-    handleEditBackupJob,
-    handleSaveBackupJob,
-    handleDeleteBackupJob,
-    loadPveStorages,
-    findAllCompatibleStorages,
     exploreWithPveStorage,
     loadBackupContentViaPbs,
     loadBackupContent,
@@ -1529,17 +1592,17 @@ export default function InventoryDetails({
 
   // ==================== SNAPSHOTS ====================
   const {
-    snapshots, snapshotsLoading, snapshotsError, snapshotsLoaded,
+    snapshots, snapshotsLoading, snapshotsError, 
     snapshotActionBusy, showCreateSnapshot, setShowCreateSnapshot,
     newSnapshotName, setNewSnapshotName, newSnapshotDesc, setNewSnapshotDesc,
     newSnapshotRam, setNewSnapshotRam, snapshotFeatureAvailable,
-    loadSnapshots, createSnapshot, deleteSnapshot, deleteAllSnapshots, rollbackSnapshot,
+    createSnapshot, deleteSnapshot, deleteAllSnapshots, rollbackSnapshot,
     resetSnapshots, deleteAllBusy, deleteAllProgress, snapshotRowTasks, snapshotTaskBusy,
   } = useSnapshots({ selection, detailTab, t, toast, data, setConfirmAction, setConfirmActionLoading })
 
   // ==================== TASKS (Historique des tâches) ====================
   const {
-    tasks, tasksLoading, tasksError, tasksLoaded,
+    tasks, tasksLoading, tasksError, 
     loadTasks, setTasksLoaded, resetTasks,
   } = useTasks({ selection, detailTab, t })
 
@@ -1551,7 +1614,7 @@ export default function InventoryDetails({
 
   // ==================== HIGH AVAILABILITY (HA) ====================
   const {
-    haConfig, haGroups, haLoading, haSaving, haError, haLoaded, haEditing,
+    haConfig, haGroups, haLoading, haSaving, haError, haEditing,
     setHaEditing, haState, setHaState, haGroup, setHaGroup,
     haMaxRestart, setHaMaxRestart, haMaxRelocate, setHaMaxRelocate,
     haFailback, setHaFailback,
@@ -1624,15 +1687,22 @@ return textExts.includes(ext) || imageExts.includes(ext) || fileName.startsWith(
   const nodeConnId = selection?.type === 'node' ? parseNodeId(selection.id).connId : null
   const { data: hostsData } = useHostsByConnection(nodeConnId)
 
+  // Selection generation for the per-selection loaders of this component: a
+  // late answer for the previous selection is aborted and never written.
+  const selectionGuard = useSelectionGuard(selection ? `${selection.type}:${selection.id}` : null)
+
   useEffect(() => {
     setEntityTags([])
     setProxmoxBaseUrl(null)
     setProxmoxBehindProxy(false)
     if (!selection) return
+    const req = selectionGuard.beginCurrent()
+
     if (selection.type === 'cluster') {
-      fetch(`/api/v1/connections/${encodeURIComponent(selection.id)}`)
+      fetch(`/api/v1/connections/${encodeURIComponent(selection.id)}`, { signal: req.signal })
         .then(r => r.ok ? r.json() : null)
         .then(json => {
+          if (!req.isCurrent()) return
           const tags = json?.data?.tags
           setEntityTags(tags ? String(tags).split(';').filter(Boolean) : [])
           setProxmoxBaseUrl(json?.data?.baseUrl ?? null)
@@ -1647,15 +1717,16 @@ return textExts.includes(ext) || imageExts.includes(ext) || fileName.startsWith(
       setEntityTags(tags ? String(tags).split(';').filter(Boolean) : [])
       // baseUrl + behindProxy let the node link to the native Proxmox web UI
       // (cluster nodes deep-link to their own management IP via proxmoxNodeWebUiOrigin).
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}`)
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}`, { signal: req.signal })
         .then(r => r.ok ? r.json() : null)
         .then(json => {
+          if (!req.isCurrent()) return
           setProxmoxBaseUrl(json?.data?.baseUrl ?? null)
           setProxmoxBehindProxy(!!json?.data?.behindProxy)
         })
         .catch(() => {})
     }
-  }, [selection?.id, selection?.type, hostsData])
+  }, [selection?.id, selection?.type, hostsData, selectionGuard])
 
   // Reset non-data states when selection changes (data/loading/error/localTags are reset by useDetailData)
   useEffect(() => {
@@ -1689,8 +1760,10 @@ return textExts.includes(ext) || imageExts.includes(ext) || fileName.startsWith(
     // Réinitialiser les états HA
     resetHA()
 
-    // Réinitialiser les états de réplication
+    // Réinitialiser les états de réplication. Clearing the loading flag too lets
+    // the new selection start its own load while the previous one is aborted.
     setReplicationLoaded(false)
+    setReplicationLoading(false)
     setReplicationJobs([])
     setAvailableTargetNodes([])
     setSourceCephAvailable(false)
@@ -1867,25 +1940,33 @@ return textExts.includes(ext) || imageExts.includes(ext) || fileName.startsWith(
   useEffect(() => {
     if (selection?.type !== 'vm') {
       setGuestInfo(null)
-      
-return
+      // The previous VM's load is aborted and no longer clears its own flag.
+      setGuestInfoLoading(false)
+
+      return
     }
-    
+
+    const req = selectionGuard.beginCurrent()
+
     const loadGuestInfo = async () => {
       const { connId, type, node, vmid } = parseVmId(selection.id)
 
       setGuestInfoLoading(true)
-      
+
       try {
         const res = await fetch(
           `/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/guest`,
-          { cache: 'no-store' }
+          { cache: 'no-store', signal: req.signal }
         )
-        
+
+        if (!req.isCurrent()) return
+
         if (res.ok) {
           const json = await res.json()
           const data = json.data || {}
-          
+
+          if (!req.isCurrent()) return
+
           setGuestInfo({
             ip: data.ip,
             uptime: data.uptime,
@@ -1897,26 +1978,30 @@ return
           setGuestInfo(null)
         }
       } catch (e) {
+        if (!req.isCurrent()) return
         console.error('Error loading guest info:', e)
         setGuestInfo(null)
       } finally {
-        setGuestInfoLoading(false)
+        if (req.isCurrent()) setGuestInfoLoading(false)
       }
     }
-    
+
     void loadGuestInfo()
-  }, [selection?.type, selection?.id])
+  }, [selection?.type, selection?.id, selectionGuard])
 
   // Charger le lock status quand une VM est sélectionnée
   useEffect(() => {
     if (selection?.type === 'vm') {
       const { connId, node, type, vmid } = parseVmId(selection.id)
-      
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/unlock`, { 
-        cache: 'no-store' 
+      const req = selectionGuard.beginCurrent()
+
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/unlock`, {
+        cache: 'no-store',
+        signal: req.signal,
       })
         .then(res => res.ok ? res.json() : null)
         .then(json => {
+          if (!req.isCurrent()) return
           if (json?.data) {
             setVmLock({
               locked: json.data.locked || false,
@@ -1926,24 +2011,29 @@ return
             setVmLock({ locked: false })
           }
         })
-        .catch(() => setVmLock({ locked: false }))
+        .catch(() => { if (req.isCurrent()) setVmLock({ locked: false }) })
     } else {
       setVmLock({ locked: false })
     }
-  }, [selection?.type, selection?.id])
+  }, [selection?.type, selection?.id, selectionGuard])
 
   // Charger les jobs de réplication quand on sélectionne l'onglet Réplication (index 7)
   useEffect(() => {
     if (detailTab === 7 && selection?.type === 'vm' && !replicationLoaded && !replicationLoading) {
       setReplicationLoading(true)
       const { connId, node, vmid } = parseVmId(selection.id)
-      
+      // Not tied to this effect's cleanup: the effect re-runs when the loading
+      // flag flips, only a selection change may cancel the load.
+      const req = selectionGuard.beginCurrent()
+      const init = { cache: 'no-store' as const, signal: req.signal }
+
       // Charger les jobs de réplication, les nœuds disponibles et vérifier Ceph
       Promise.all([
-        fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/replication?guest=${vmid}`, { cache: 'no-store' }).catch(() => null),
-        fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes`, { cache: 'no-store' }).catch(() => null),
-        fetch(`/api/v1/connections/${encodeURIComponent(connId)}/ceph/status`, { cache: 'no-store' }).catch(() => null),
+        fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/replication?guest=${vmid}`, init).catch(() => null),
+        fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes`, init).catch(() => null),
+        fetch(`/api/v1/connections/${encodeURIComponent(connId)}/ceph/status`, init).catch(() => null),
       ]).then(async ([replicationRes, nodesRes, cephRes]) => {
+        if (!req.isCurrent()) return
         let jobs: any[] = []
         let nodes: string[] = []
         let hasCeph = false
@@ -1974,17 +2064,19 @@ return
           } catch {}
         }
         
+        if (!req.isCurrent()) return
         setReplicationJobs(jobs)
         setAvailableTargetNodes(nodes)
         setSourceCephAvailable(hasCeph)
         setReplicationLoaded(true)
         setReplicationLoading(false)
       }).catch(() => {
+        if (!req.isCurrent()) return
         setReplicationLoading(false)
         setReplicationLoaded(true)
       })
     }
-  }, [detailTab, selection?.type, selection?.id, replicationLoaded, replicationLoading])
+  }, [detailTab, selection?.type, selection?.id, replicationLoaded, replicationLoading, selectionGuard])
 
   // Charger les clusters Ceph disponibles quand on ouvre le dialog
   useEffect(() => {
@@ -2069,11 +2161,6 @@ return
   }, [selection?.type, selection?.id, clusterTab, clusterCephLoaded, clusterCephLoading, loadClusterCeph])
 
   // Composant icône de tendance
-  const TrendIcon = ({ trend }: { trend: 'up' | 'down' | 'stable' }) => {
-    if (trend === 'up') return <i className="ri-arrow-up-line" style={{ color: '#4caf50', fontSize: 14 }} />
-    if (trend === 'down') return <i className="ri-arrow-down-line" style={{ color: '#f44336', fontSize: 14 }} />
-    return <i className="ri-arrow-right-line" style={{ color: '#9e9e9e', fontSize: 14 }} />
-  }
 
   // Charger la config du cluster pour les nodes standalone quand on sélectionne l'onglet Cluster
   useEffect(() => {
@@ -2206,10 +2293,18 @@ return
       return
     }
     const connId = data.storageInfo.connId
+    // Aborted on cleanup (selection change or storageInfo refresh): a late read
+    // for the previous storage never lands in the current history.
+    const controller = new AbortController()
+    // One read in flight at most: a slow ceph status never stacks a second one.
+    let inFlight = false
     const fetchPerf = async () => {
+      if (inFlight || controller.signal.aborted) return
+      inFlight = true
       try {
-        const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/ceph/status`, { cache: 'no-store' })
+        const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/ceph/status`, { cache: 'no-store', signal: controller.signal })
         const json = await res.json()
+        if (controller.signal.aborted) return
         if (json.data?.pgmap) {
           const now = Date.now()
           const pt = {
@@ -2225,7 +2320,9 @@ return
             return [...prev, pt].filter(p => p.time > cutoff)
           })
         }
-      } catch { /* ignore */ }
+      } catch { /* ignore */ } finally {
+        inFlight = false
+      }
     }
     void fetchPerf()
 
@@ -2238,7 +2335,11 @@ return
     document.addEventListener('visibilitychange', onVis)
     if (document.visibilityState === 'visible') start()
 
-    return () => { stop(); document.removeEventListener('visibilitychange', onVis) }
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', onVis)
+      controller.abort()
+    }
   }, [selection?.type, selection?.id, data?.storageInfo])
 
   // Fetch storage RRD history when viewing any storage
@@ -2472,9 +2573,6 @@ return (
   }, [onSelect, onViewModeChange])
 
   // Actions placeholders
-  const handleNotImplemented = (action: string) => {
-    toast.warning(`${action}: ${t('common.notAvailable')}`)
-  }
 
   const onUnlock = async () => {
     if (!selection || selection.type !== 'vm') return
@@ -2666,7 +2764,7 @@ return (
       setConfirmAction({
         action: 'info',
         title: t('common.success'),
-        message: `${t('common.delete')} "${vmName}" ${t('common.success')}${json.warning ? ` (${json.warning})` : ''}`,
+        message: `${t('common.delete')} "${vmName}" ${t('common.success')}${deleteResultNotes(json, t)}`,
         vmName: undefined,
         onConfirm: () => {
           setConfirmAction(null)
@@ -2704,14 +2802,7 @@ return (
     return allVms.find(v => v.connId === connId && String(v.vmid) === String(vmid)) || null
   }, [selection, allVms])
 
-  useEffect(() => {
-    if (!selectedVmFromList || !data) return
-    const liveStatus = selectedVmFromList.status
-    if (liveStatus && liveStatus !== data.vmRealStatus) {
-      const mappedStatus = (liveStatus === 'running' ? 'ok' : liveStatus === 'paused' ? 'warn' : 'crit') as any
-      setData({ ...data, status: mappedStatus, vmRealStatus: liveStatus })
-    }
-  }, [selectedVmFromList?.status])
+  useLiveVmStatus(selectedVmFromList?.status, data, setData)
 
   // Status de la VM pour les actions et la console
   const vmStatus = data?.vmRealStatus || data?.status
@@ -2733,6 +2824,125 @@ return (
     
 return vm?.isCluster ?? false
   }, [selection, allVms])
+
+  // Root guest list (flat "vms" view). Its header carries "Deploy from template"
+  // and "Create VM", so an empty inventory still gets it once loaded: a new vDC
+  // tenant has no guest yet and nowhere else to create its first one (#1271).
+  const emptyGuestListReady = showRootGuestList(viewMode, displayVms.length, inventoryLoaded)
+  const renderRootGuestList = () => (
+    <Box sx={{ height: 'calc(100vh - 76px - var(--taskbar-height, 0px) - var(--top-banner-height, 0px))', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <Card variant="outlined" sx={{ width: '100%', borderRadius: 0, flex: 1, minHeight: 0, border: 'none', display: 'flex', flexDirection: 'column' }}>
+        <CardContent sx={{ p: 0, '&:last-child': { pb: 0 }, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <Box sx={{
+            px: 2,
+            py: 1.5,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexShrink: 0
+          }}>
+            <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <i className="ri-computer-line" style={{ fontSize: 20, opacity: 0.7 }} />
+              {t('inventory.guests')} ({displayVms.length})
+            </Typography>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <GuestSelectionBar selection={rootGuestSelection} inline />
+              {canCreate && !allowLxc && (
+                <Button
+                  size="small"
+                  variant="contained"
+                  startIcon={<i className="ri-rocket-2-line" />}
+                  onClick={() => router.push('/automation/templates')}
+                  sx={{ textTransform: 'none' }}
+                >
+                  {t('inventory.deployFromTemplate')}
+                </Button>
+              )}
+              {canCreate && allowBlankVm && (
+                <Button
+                  size="small"
+                  variant={allowLxc ? 'contained' : 'outlined'}
+                  startIcon={<i className="ri-add-line" />}
+                  onClick={() => setCreateVmDialogOpen(true)}
+                  sx={{ textTransform: 'none' }}
+                >
+                  {t('common.create')} VM
+                </Button>
+              )}
+              {canCreate && allowLxc && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<i className="ri-add-line" />}
+                  onClick={() => setCreateLxcDialogOpen(true)}
+                  sx={{ textTransform: 'none' }}
+                >
+                  {t('common.create')} LXC
+                </Button>
+              )}
+            </Stack>
+          </Box>
+          <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <VmsTable
+              vms={displayVms.map(vm => ({
+                id: `${vm.connId}:${vm.node}:${vm.type}:${vm.vmid}`,
+                connId: vm.connId,
+                node: vm.node,
+                vmid: vm.vmid,
+                name: vm.name,
+                type: vm.type,
+                status: vm.status || 'unknown',
+                cpu: vm.status === 'running' && vm.cpu !== undefined ? Math.min(100, vm.cpu * 100) : undefined,
+                maxcpu: vm.maxcpu,
+                ram: vm.status === 'running' && vm.mem !== undefined && vm.maxmem ? (vm.mem / vm.maxmem) * 100 : undefined,
+                mem: vm.mem,
+                maxmem: vm.maxmem,
+                disk: vm.disk,
+                maxdisk: vm.maxdisk,
+                diskTotal: vm.diskTotal,
+                uptime: vm.uptime,
+                ip: vm.ip,
+                snapshots: vm.snapshots,
+                tags: vm.tags,
+                template: vm.template,
+                hastate: vm.hastate,
+                hagroup: vm.hagroup,
+                isCluster: vm.isCluster,
+                osInfo: vm.osInfo,
+                lock: vm.lock,
+                vdcName: vdcNameByConn.get(vm.connId),
+              }))}
+              expanded
+              showNode
+              nodeStatuses={nodeStatuses}
+              showTrends
+              showActions
+              showIpSnap={showIpSnap}
+              ipSnapLoading={ipSnapLoading}
+              onLoadIpSnap={onLoadIpSnap}
+              onLoadTrendsBatch={loadVmTrendsBatch}
+              onVmClick={handleVmClick}
+              onVmAction={handleTableVmAction}
+              onMigrate={handleTableMigrate}
+              onNodeClick={handleNodeClick}
+              maxHeight="100%"
+              autoPageSize
+              showDensityToggle
+              highlightedId={highlightedVmId}
+              favorites={favorites}
+              onToggleFavorite={toggleFavorite}
+              migratingVmIds={migratingVmIds}
+              defaultHiddenColumns={['node', 'ha']}
+              showVdcColumn={showVdcColumn}
+              {...rootGuestSelection.tableProps}
+            />
+          </Box>
+        </CardContent>
+      </Card>
+    </Box>
+  )
 
   return (
     <Box sx={{ p: selection && selection.type !== 'root' && !selection.type.endsWith('-root') ? 2.5 : 0, width: '100%', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column', fontSize: 13, '& .MuiTypography-body2': { fontSize: '13px !important', fontWeight: '400 !important' }, '& .MuiTypography-body1': { fontSize: '13px !important' }, '& .MuiTypography-caption': { fontSize: '11px !important' } }}>
@@ -2757,6 +2967,8 @@ return vm?.isCluster ?? false
           <NetworkDashboard
             connectionIds={[...new Set(clusterStorages.map(cs => cs.connId))]}
             connectionNames={Object.fromEntries(clusterStorages.map(cs => [cs.connId, cs.connName]))}
+            hosts={hosts}
+            onSelect={onSelect}
           />
         </Box>
       ) : selection?.type === 'net-conn' || selection?.type === 'net-node' || selection?.type === 'net-vlan' || selection?.type === 'net-bridge' ? (
@@ -2815,118 +3027,7 @@ return vm?.isCluster ?? false
         />
       ) : !selection || selection?.type === 'root' ? (
         viewMode === 'vms' && displayVms.length > 0 ? (
-          <Box sx={{ height: 'calc(100vh - 76px - var(--taskbar-height, 0px) - var(--top-banner-height, 0px))', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <Card variant="outlined" sx={{ width: '100%', borderRadius: 0, flex: 1, minHeight: 0, border: 'none', display: 'flex', flexDirection: 'column' }}>
-              <CardContent sx={{ p: 0, '&:last-child': { pb: 0 }, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                <Box sx={{
-                  px: 2,
-                  py: 1.5,
-                  borderBottom: '1px solid',
-                  borderColor: 'divider',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexShrink: 0
-                }}>
-                  <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <i className="ri-computer-line" style={{ fontSize: 20, opacity: 0.7 }} />
-                    {t('inventory.guests')} ({displayVms.length})
-                  </Typography>
-                  {canCreate && (
-                  <Stack direction="row" spacing={1}>
-                    {!allowLxc && (
-                      <Button
-                        size="small"
-                        variant="contained"
-                        startIcon={<i className="ri-rocket-2-line" />}
-                        onClick={() => router.push('/automation/templates')}
-                        sx={{ textTransform: 'none' }}
-                      >
-                        {t('inventory.deployFromTemplate')}
-                      </Button>
-                    )}
-                    {allowBlankVm && (
-                      <Button
-                        size="small"
-                        variant={allowLxc ? 'contained' : 'outlined'}
-                        startIcon={<i className="ri-add-line" />}
-                        onClick={() => setCreateVmDialogOpen(true)}
-                        sx={{ textTransform: 'none' }}
-                      >
-                        {t('common.create')} VM
-                      </Button>
-                    )}
-                    {allowLxc && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<i className="ri-add-line" />}
-                        onClick={() => setCreateLxcDialogOpen(true)}
-                        sx={{ textTransform: 'none' }}
-                      >
-                        {t('common.create')} LXC
-                      </Button>
-                    )}
-                  </Stack>
-                  )}
-                </Box>
-                <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                  <VmsTable
-                    vms={displayVms.map(vm => ({
-                      id: `${vm.connId}:${vm.node}:${vm.type}:${vm.vmid}`,
-                      connId: vm.connId,
-                      node: vm.node,
-                      vmid: vm.vmid,
-                      name: vm.name,
-                      type: vm.type,
-                      status: vm.status || 'unknown',
-                      cpu: vm.status === 'running' && vm.cpu !== undefined ? Math.min(100, vm.cpu * 100) : undefined,
-                      maxcpu: vm.maxcpu,
-                      ram: vm.status === 'running' && vm.mem !== undefined && vm.maxmem ? (vm.mem / vm.maxmem) * 100 : undefined,
-                      mem: vm.mem,
-                      maxmem: vm.maxmem,
-                      disk: vm.disk,
-                      maxdisk: vm.maxdisk,
-                      diskTotal: vm.diskTotal,
-                      uptime: vm.uptime,
-                      ip: vm.ip,
-                      snapshots: vm.snapshots,
-                      tags: vm.tags,
-                      template: vm.template,
-                      hastate: vm.hastate,
-                      hagroup: vm.hagroup,
-                      isCluster: vm.isCluster,
-                      osInfo: vm.osInfo,
-                      lock: vm.lock,
-                      vdcName: vdcNameByConn.get(vm.connId),
-                    }))}
-                    expanded
-                    showNode
-                    nodeStatuses={nodeStatuses}
-                    showTrends
-                    showActions
-                    showIpSnap={showIpSnap}
-                    ipSnapLoading={ipSnapLoading}
-                    onLoadIpSnap={onLoadIpSnap}
-                    onLoadTrendsBatch={loadVmTrendsBatch}
-                    onVmClick={handleVmClick}
-                    onVmAction={handleTableVmAction}
-                    onMigrate={handleTableMigrate}
-                    onNodeClick={handleNodeClick}
-                    maxHeight="100%"
-                    autoPageSize
-                    showDensityToggle
-                    highlightedId={highlightedVmId}
-                    favorites={favorites}
-                    onToggleFavorite={toggleFavorite}
-                    migratingVmIds={migratingVmIds}
-                    defaultHiddenColumns={['node', 'ha']}
-                    showVdcColumn={showVdcColumn}
-                  />
-                </Box>
-              </CardContent>
-            </Card>
-          </Box>
+          renderRootGuestList()
         ) : viewMode === 'hosts' && hosts.length > 0 ? (
           <GroupedVmsView
             title={t('inventory.nodes')}
@@ -2955,6 +3056,7 @@ return vm?.isCluster ?? false
             showVdcColumn={showVdcColumn}
             vdcNameByConn={vdcNameByConn}
             nodeStatuses={nodeStatuses}
+            guestSelection={rootGuestSelection}
           />
         ) : viewMode === 'pools' && pools.length > 0 ? (
           <GroupedVmsView
@@ -2966,6 +3068,19 @@ return vm?.isCluster ?? false
               description: p.comment,
               vms: p.vms
             }))}
+            headerAction={poolActions && canManagePools ? (
+              <MuiTooltip title={t('inventory.createPool')}>
+                <IconButton size="small" color="primary" aria-label={t('inventory.createPool')} onClick={poolActions.create}>
+                  <i className="ri-add-line" style={{ fontSize: 18 }} />
+                </IconButton>
+              </MuiTooltip>
+            ) : null}
+            groupAction={poolActions && canManagePools ? {
+              icon: 'ri-folder-user-line',
+              label: t('inventory.poolMembersMenu'),
+              show: key => !isVdcPool(key) && key !== `(${t('common.none')})`,
+              onClick: poolActions.members,
+            } : undefined}
             allVms={displayVms}
             onVmClick={handleVmClick}
             onVmAction={handleTableVmAction}
@@ -2978,6 +3093,7 @@ return vm?.isCluster ?? false
             showVdcColumn={showVdcColumn}
             vdcNameByConn={vdcNameByConn}
             nodeStatuses={nodeStatuses}
+            guestSelection={rootGuestSelection}
           />
         ) : viewMode === 'tags' && tags.length > 0 ? (
           <GroupedVmsView
@@ -3001,6 +3117,7 @@ return vm?.isCluster ?? false
             showVdcColumn={showVdcColumn}
             vdcNameByConn={vdcNameByConn}
             nodeStatuses={nodeStatuses}
+            guestSelection={rootGuestSelection}
           />
         ) : viewMode === 'templates' ? (
 
@@ -3071,63 +3188,72 @@ return vm?.isCluster ?? false
             </Card>
           </Box>
         ) : (
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flex: 1,
-              minHeight: 0,
-              opacity: 0.35,
-              gap: 2
-            }}
-          >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-              <svg 
-                width={48} 
-                height={37} 
-                viewBox="0 0 220 170" 
-                fill="none" 
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <path 
-                  d="M 174.30 158.91 C160.99,140.34 155.81,133.18 151.52,127.42 C149.04,124.08 147.00,120.78 147.00,120.10 C147.00,119.42 148.91,116.47 151.25,113.55 C153.59,110.63 157.44,105.71 159.81,102.62 C162.18,99.53 164.71,97.00 165.44,97.00 C166.58,97.00 182.93,119.09 200.79,144.77 C203.71,148.95 208.32,155.38 211.04,159.06 C213.77,162.74 216.00,166.03 216.00,166.37 C216.00,166.72 207.92,167.00 198.05,167.00 L 180.10 167.00 Z M 164.11 69.62 C161.87,67.24 159.22,63.61 151.44,52.29 L 147.85 47.07 L 153.79 39.29 C157.05,35.00 161.25,29.62 163.11,27.32 C164.98,25.02 169.65,19.08 173.50,14.11 L 180.50 5.08 L 199.25 5.04 C209.56,5.02 218.00,5.23 218.00,5.51 C218.00,5.79 214.51,10.42 210.25,15.81 C205.99,21.19 199.80,29.11 196.50,33.41 C193.20,37.71 189.15,42.92 187.50,44.98 C183.18,50.39 169.32,68.18 167.76,70.30 C166.52,72.01 166.33,71.98 164.11,69.62 Z" 
-                  fill="currentColor"
-                />
-                <path 
-                  d="M 0.03 164.75 C0.05,162.18 2.00,159.04 9.28,149.83 C19.92,136.37 45.56,103.43 54.84,91.32 L 61.17 83.05 L 58.87 79.77 C49.32,66.18 11.10,12.77 8.83,9.86 C7.28,7.85 6.00,5.94 6.00,5.61 C6.00,5.27 14.21,5.01 24.25,5.03 L 42.50 5.06 L 53.50 20.63 C59.55,29.20 65.44,37.40 66.58,38.85 C72.16,45.97 97.33,81.69 97.70,83.02 C98.13,84.59 95.40,88.27 63.50,129.06 C53.05,142.42 42.77,155.64 40.66,158.43 C32.84,168.76 34.77,168.00 16.33,168.00 L 0.00 168.00 L 0.03 164.75 Z M 55.56 167.09 C55.25,166.59 56.95,163.78 59.33,160.84 C61.71,157.90 66.10,152.33 69.08,148.46 C72.06,144.59 81.47,132.50 90.00,121.60 C98.53,110.69 106.38,100.58 107.46,99.13 C108.54,97.69 111.81,93.49 114.72,89.80 L 120.00 83.10 L 115.25 76.47 C112.64,72.82 109.82,68.83 109.00,67.61 C108.18,66.38 105.73,62.93 103.57,59.94 C101.41,56.95 96.88,50.67 93.51,46.00 C77.15,23.36 65.00,6.12 65.00,5.57 C65.00,5.23 73.21,5.08 83.24,5.23 L 101.49 5.50 L 124.77 38.00 C137.58,55.88 150.09,73.37 152.58,76.88 C155.08,80.39 156.91,83.79 156.66,84.44 C156.41,85.09 153.55,88.97 150.30,93.06 C147.06,97.15 137.93,108.82 130.02,119.00 C122.12,129.18 110.29,144.36 103.75,152.75 L 91.85 168.00 L 73.98 168.00 C64.16,168.00 55.87,167.59 55.56,167.09 Z" 
-                  fill="currentColor"
-                  opacity="0.5"
-                />
-              </svg>
-              <Typography 
-                variant="h4" 
-                fontWeight={900} 
-                sx={{ 
-                  letterSpacing: -1,
-                  color: 'text.secondary'
+          <>
+            {emptyGuestListReady && renderRootGuestList()}
+            {!emptyGuestListReady && (
+              <Box
+                sx={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flex: 1,
+                  minHeight: 0,
+                  opacity: 0.35,
+                  gap: 2
                 }}
               >
-                ProxCenter
-              </Typography>
-            </Box>
-            <Typography 
-              variant="body2" 
-              sx={{ 
-                color: 'text.secondary',
-                textAlign: 'center',
-                maxWidth: 300
-              }}
-            >
-              {t('common.select')}
-            </Typography>
-          </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                  <svg aria-hidden="true"
+                    width={48} 
+                    height={37} 
+                    viewBox="0 0 220 170" 
+                    fill="none" 
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path 
+                      d="M 174.30 158.91 C160.99,140.34 155.81,133.18 151.52,127.42 C149.04,124.08 147.00,120.78 147.00,120.10 C147.00,119.42 148.91,116.47 151.25,113.55 C153.59,110.63 157.44,105.71 159.81,102.62 C162.18,99.53 164.71,97.00 165.44,97.00 C166.58,97.00 182.93,119.09 200.79,144.77 C203.71,148.95 208.32,155.38 211.04,159.06 C213.77,162.74 216.00,166.03 216.00,166.37 C216.00,166.72 207.92,167.00 198.05,167.00 L 180.10 167.00 Z M 164.11 69.62 C161.87,67.24 159.22,63.61 151.44,52.29 L 147.85 47.07 L 153.79 39.29 C157.05,35.00 161.25,29.62 163.11,27.32 C164.98,25.02 169.65,19.08 173.50,14.11 L 180.50 5.08 L 199.25 5.04 C209.56,5.02 218.00,5.23 218.00,5.51 C218.00,5.79 214.51,10.42 210.25,15.81 C205.99,21.19 199.80,29.11 196.50,33.41 C193.20,37.71 189.15,42.92 187.50,44.98 C183.18,50.39 169.32,68.18 167.76,70.30 C166.52,72.01 166.33,71.98 164.11,69.62 Z" 
+                      fill="currentColor"
+                    />
+                    <path 
+                      d="M 0.03 164.75 C0.05,162.18 2.00,159.04 9.28,149.83 C19.92,136.37 45.56,103.43 54.84,91.32 L 61.17 83.05 L 58.87 79.77 C49.32,66.18 11.10,12.77 8.83,9.86 C7.28,7.85 6.00,5.94 6.00,5.61 C6.00,5.27 14.21,5.01 24.25,5.03 L 42.50 5.06 L 53.50 20.63 C59.55,29.20 65.44,37.40 66.58,38.85 C72.16,45.97 97.33,81.69 97.70,83.02 C98.13,84.59 95.40,88.27 63.50,129.06 C53.05,142.42 42.77,155.64 40.66,158.43 C32.84,168.76 34.77,168.00 16.33,168.00 L 0.00 168.00 L 0.03 164.75 Z M 55.56 167.09 C55.25,166.59 56.95,163.78 59.33,160.84 C61.71,157.90 66.10,152.33 69.08,148.46 C72.06,144.59 81.47,132.50 90.00,121.60 C98.53,110.69 106.38,100.58 107.46,99.13 C108.54,97.69 111.81,93.49 114.72,89.80 L 120.00 83.10 L 115.25 76.47 C112.64,72.82 109.82,68.83 109.00,67.61 C108.18,66.38 105.73,62.93 103.57,59.94 C101.41,56.95 96.88,50.67 93.51,46.00 C77.15,23.36 65.00,6.12 65.00,5.57 C65.00,5.23 73.21,5.08 83.24,5.23 L 101.49 5.50 L 124.77 38.00 C137.58,55.88 150.09,73.37 152.58,76.88 C155.08,80.39 156.91,83.79 156.66,84.44 C156.41,85.09 153.55,88.97 150.30,93.06 C147.06,97.15 137.93,108.82 130.02,119.00 C122.12,129.18 110.29,144.36 103.75,152.75 L 91.85 168.00 L 73.98 168.00 C64.16,168.00 55.87,167.59 55.56,167.09 Z" 
+                      fill="currentColor"
+                      opacity="0.5"
+                    />
+                  </svg>
+                  <Typography 
+                    variant="h4" 
+                    fontWeight={900} 
+                    sx={{ 
+                      letterSpacing: -1,
+                      color: 'text.secondary'
+                    }}
+                  >
+                    ProxCenter
+                  </Typography>
+                </Box>
+                <Typography 
+                  variant="body2" 
+                  sx={{ 
+                    color: 'text.secondary',
+                    textAlign: 'center',
+                    maxWidth: 300
+                  }}
+                >
+                  {t('common.select')}
+                </Typography>
+              </Box>
+            )}
+          </>
         )
       ) : null}
 
       {selection && data ? (
-        <Stack spacing={2} sx={{ width: '100%', flex: 1, overflow: 'hidden', minHeight: 0 }}>
+        /* Scrolls when the header and summary leave the tabs too little room.
+           It reaches 8px into the panel padding and pads that back, so the
+           content stays put and the scrollbar, overlay ones included, sits in
+           that gutter instead of over the header buttons. */
+        <Stack spacing={2} sx={{ width: 'calc(100% + 8px)', mr: '-8px', pr: '8px', flex: 1, overflowX: 'hidden', overflowY: 'auto', minHeight: 0 }}>
           {/* Collapsible header zone for VMs and Nodes */}
           <Collapse in={!((selection?.type === 'vm' || selection?.type === 'node') && headerCollapsed)} timeout={200} sx={{ flexShrink: 0 }}>
           {/* Header title + tags (VM only) + ACTIONS TOP RIGHT */}
@@ -3137,7 +3263,6 @@ return vm?.isCluster ?? false
             (() => {
               const { connId, node, type, vmid } = parseVmId(selection.id)
               const isLxc = data.vmType === 'lxc'
-              const iconColor = theme.palette.text.secondary
 
               return (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
@@ -3298,6 +3423,8 @@ return vm?.isCluster ?? false
                         isLocked={vmLock.locked}
                         lockType={vmLock.lockType}
                         canMigrate={!tenantLoading && isFullClusterView}
+                        canMoveVdc={canMoveVdc}
+                        onMoveVdc={() => setMoveVdcOpen(true)}
                         onStart={onStart}
                         onShutdown={onShutdown}
                         onStop={onStop}
@@ -3455,11 +3582,22 @@ return vm?.isCluster ?? false
               {/* Refresh + Boutons Create VM/LXC pour clusters et hosts (hidden when node offline) */}
               {(selection?.type === 'cluster' || (selection?.type === 'node' && data.status !== 'crit')) && (
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: 'auto' }}>
-                  <MuiTooltip title={t('common.refresh')}>
-                    <IconButton size="small" onClick={refreshData} disabled={refreshing} sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'action.selected' }, '@keyframes spin': { '0%': { transform: 'rotate(0deg)' }, '100%': { transform: 'rotate(360deg)' } }, ...(refreshing && { '& i': { animation: 'spin 1s linear infinite' } }) }}>
-                      <i className="ri-refresh-line" style={{ fontSize: 18 }} />
-                    </IconButton>
-                  </MuiTooltip>
+                  {/* Pending updates and subscription of the node, each badge
+                      opening its own dialog (admin only). */}
+                  {selection?.type === 'node' && (
+                    <NodeHostBadges
+                      hostInfo={data.hostInfo}
+                      connId={parseNodeId(selection.id).connId}
+                      nodeName={parseNodeId(selection.id).node}
+                      vmCount={data.vmsData?.filter((vm: any) => vm.status === 'running').length}
+                      isCluster={!!data.clusterName}
+                      hasCeph={data.cephHealth ? true : undefined}
+                      onRefreshSubscription={async () => {
+                        const payload = await fetchDetails(selection)
+                        setData(payload)
+                      }}
+                    />
+                  )}
                   {selection?.type === 'node' && data.hostInfo?.maintenance && (
                     <Button
                       size="small"
@@ -3522,6 +3660,12 @@ return vm?.isCluster ?? false
                       />
                     </>
                   )}
+                  {/* Refresh last, right of the node power actions */}
+                  <MuiTooltip title={t('common.refresh')}>
+                    <IconButton size="small" onClick={refreshData} disabled={refreshing} sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'action.selected' }, '@keyframes spin': { '0%': { transform: 'rotate(0deg)' }, '100%': { transform: 'rotate(360deg)' } }, ...(refreshing && { '& i': { animation: 'spin 1s linear infinite' } }) }}>
+                      <i className="ri-refresh-line" style={{ fontSize: 18 }} />
+                    </IconButton>
+                  </MuiTooltip>
                 </Stack>
               )}
             </Box>
@@ -3651,20 +3795,9 @@ return vm?.isCluster ?? false
             guestInfo={guestInfo}
             guestInfoLoading={guestInfoLoading}
             clusterPveVersion={(selection?.type as string) === 'cluster' ? clusterPveVersion : undefined}
-            connId={selection?.type === 'node' ? parseNodeId(selection.id).connId : undefined}
-            nodeName={selection?.type === 'node' ? parseNodeId(selection.id).node : undefined}
-            onRefreshSubscription={async () => {
-              if (selection) {
-                const payload = await fetchDetails(selection)
-                setData(payload)
-              }
-            }}
             cephHealth={data.cephHealth}
             nodesOnline={data.nodesData?.filter(n => n.status === 'online').length}
             nodesTotal={data.nodesData?.length}
-            vmCount={selection?.type === 'node' ? data.vmsData?.filter((vm: any) => vm.status === 'running').length : undefined}
-            isCluster={!!data.clusterName}
-            hasCeph={!!data.cephHealth}
             haState={selection?.type === 'vm' ? (allVms.find(vm => `${vm.connId}:${vm.node}:${vm.type}:${vm.vmid}` === selection.id)?.hastate || null) : null}
             haGroup={selection?.type === 'vm' ? (allVms.find(vm => `${vm.connId}:${vm.node}:${vm.type}:${vm.vmid}` === selection.id)?.hagroup || null) : null}
             agentEnabled={selection?.type === 'vm' ? data.optionsInfo?.agentEnabled ?? null : null}
@@ -3714,7 +3847,7 @@ return vm?.isCluster ?? false
                 explorerFiles, explorerLoading, explorerMode, explorerPath, explorerSearch,
                 filteredExplorerFiles, haComment, haConfig, haEditing, haError,
                 haFailback, haGroup, haGroups, haLoading, haMaxRelocate, haMaxRestart,
-                haSaving, haState, loadBackupContent, loadBackupContentViaPbs, loadHaConfig,
+                haSaving, haState, loadBackupContent, loadBackupContentViaPbs, loadBackups, loadHaConfig,
                 loadNotes, loadTasks, loading, localTags, memory,
                 memoryModified, navigateToBreadcrumb, navigateToFolder, navigateUp, numaEnabled, newSnapshotDesc,
                 newSnapshotName, newSnapshotRam, notesEditing, notesError, notesLoading,
@@ -3737,7 +3870,7 @@ return vm?.isCluster ?? false
                 selectedDisk, setSelectedDisk, setEditDiskInitialTab, editDiskInitialTab, handleDetachDisk, setSelectedNetwork, setSelectedPveStorage, setShowCreateSnapshot, setTasksLoaded,
                 setTf, onRrdRangeChange, onRrdWindowSelect, rrdWindow, rrdMeta, setVmNotes, showCreateSnapshot, snapshotActionBusy, snapshotFeatureAvailable, snapshotRowTasks, snapshots,
                 snapshotsError, snapshotsLoading, snapshotTaskBusy, sourceCephAvailable, tags,
-                refreshData, tasks, tasksError, tasksLoading, tf, vmNotes}}
+                refreshData, tasks, tasksError, tasksLoading, tf, vmNotes, guestPool, onRefresh}}
             />
           )}
 
@@ -3769,7 +3902,7 @@ return vm?.isCluster ?? false
           {/* Node Tabs */}
           {selection?.type === 'node' && data.vmsData && data.status !== 'crit' && (
             <NodeTabs
-              {...{canShowRrd, clusterConfigLoaded, clusterConfigLoading, cveAvailable, data, deleteReplicationDialogOpen, deletingReplicationJob,
+              {...{allVms, canShowRrd, clusterConfigLoaded, clusterConfigLoading, cveAvailable, data, deleteReplicationDialogOpen, deletingReplicationJob,
                 dnsFormData, editDnsDialogOpen, editHostsDialogOpen, editTimeDialogOpen, editingReplicationJob,
                 error, expandedVmsTable, favorites, handleTableMigrate, handleTableVmAction, hosts,
                 hostsFormData, loadClusterConfig, loadVmTrendsBatch, loading, migratingVmIds,
@@ -3867,11 +4000,7 @@ return vm?.isCluster ?? false
 
           {/* External Host — Dashboard */}
           {selection?.type === 'ext' && data?.esxiHostInfo && (() => {
-            const isXcpng = data.esxiHostInfo.hostType === 'xcpng'
             const isVcenter = data.esxiHostInfo.hostType === 'vcenter'
-            const isHyperv = data.esxiHostInfo.hostType === 'hyperv'
-            const isNutanix = data.esxiHostInfo.hostType === 'nutanix'
-            const hostLabel = isNutanix ? 'Nutanix AHV' : isHyperv ? 'Hyper-V' : isXcpng ? 'XCP-ng' : isVcenter ? 'vCenter' : 'VMware ESXi'
             const vms = data.esxiHostInfo.vms
             const runningVms = vms.filter((v: any) => v.status === 'running')
             const stoppedVms = vms.filter((v: any) => v.status !== 'running')
@@ -3983,8 +4112,6 @@ return vm?.isCluster ?? false
           {/* External Host — VM List with Migrate buttons */}
           {selection?.type === 'ext' && data?.esxiHostInfo && (() => {
             const isXcpng = data.esxiHostInfo.hostType === 'xcpng'
-            const isVcenter = data.esxiHostInfo.hostType === 'vcenter'
-            const isHypervHost = data.esxiHostInfo.hostType === 'hyperv'
             const isNutanixHost = data.esxiHostInfo.hostType === 'nutanix'
             const extVmIcon = isNutanixHost ? '/images/nutanix-logo.svg' : isXcpng ? '/images/xcpng-logo.svg' : '/images/esxi-vm.svg'
             return (
@@ -4399,6 +4526,8 @@ return vm?.isCluster ?? false
                                 </Typography>
                               )}
                             </Box>
+                            <SyncIntervalButton job={vmMigJob} />
+                            <CopyRateButton job={vmMigJob} />
                             <WarmCutoverButton job={vmMigJob} />
                             <ForcePowerOffButton job={vmMigJob} />
                             <RootChoiceButton job={vmMigJob} />
@@ -4428,12 +4557,25 @@ return vm?.isCluster ?? false
                 {/* Transfer Metrics — real data from migration job */}
                 <Card variant="outlined" sx={{ borderRadius: 2, flexShrink: 0 }}>
                   <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
-                    <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Box
+                      role="button"
+                      tabIndex={0}
+                      aria-expanded={migPanel.metrics}
+                      data-testid="mig-metrics-toggle"
+                      onClick={() => toggleMigPanel('metrics')}
+                      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleMigPanel('metrics') } }}
+                      sx={{ px: 2, py: 1.5, borderBottom: migPanel.metrics ? '1px solid' : 'none', borderColor: 'divider', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', userSelect: 'none' }}
+                    >
                       <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
                         <i className="ri-line-chart-line" style={{ fontSize: 16, opacity: 0.7 }} />
                         {t('inventoryPage.esxiMigration.transferMetrics')}
+                        {!migPanel.metrics && vmMigJob && (
+                          <Typography component="span" variant="caption" sx={{ opacity: 0.5 }}>{vmMigJob.progress || 0}%</Typography>
+                        )}
                       </Typography>
+                      <i className={migPanel.metrics ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'} style={{ fontSize: 18, opacity: 0.6 }} />
                     </Box>
+                    <Collapse in={migPanel.metrics} unmountOnExit>
                     <Box sx={{ p: 2, flex: 1 }}>
                       {vmMigJob ? (
                         <>
@@ -4544,32 +4686,61 @@ return vm?.isCluster ?? false
                         </Box>
                       )}
                     </Box>
+                    </Collapse>
                   </CardContent>
                 </Card>
 
                 {/* Migration Logs — real data from migration job */}
-                <Card variant="outlined" sx={{ borderRadius: 2, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                <Card variant="outlined" sx={{ borderRadius: 2, flex: migPanel.logs ? 1 : '0 0 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                   <CardContent sx={{ p: 0, '&:last-child': { pb: 0 }, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                    <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
-                        <i className="ri-terminal-box-line" style={{ fontSize: 16, opacity: 0.7 }} />
-                        {t('inventoryPage.esxiMigration.migrationLogs')}
+                    <Box sx={{ px: 2, py: 1.5, borderBottom: migPanel.logs ? '1px solid' : 'none', borderColor: 'divider', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Box
+                        role="button"
+                        tabIndex={0}
+                        aria-expanded={migPanel.logs}
+                        data-testid="mig-logs-toggle"
+                        onClick={() => toggleMigPanel('logs')}
+                        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleMigPanel('logs') } }}
+                        sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1, cursor: 'pointer', userSelect: 'none' }}
+                      >
+                        <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
+                          <i className="ri-terminal-box-line" style={{ fontSize: 16, opacity: 0.7 }} />
+                          {t('inventoryPage.esxiMigration.migrationLogs')}
+                          {vmMigJob?.logs?.length > 0 && (
+                            <Typography component="span" variant="caption" sx={{ opacity: 0.4 }}>({vmMigJob.logs.length})</Typography>
+                          )}
+                        </Typography>
+                      </Box>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
                         {vmMigJob?.logs?.length > 0 && (
-                          <Typography component="span" variant="caption" sx={{ opacity: 0.4 }}>({vmMigJob.logs.length})</Typography>
+                          <MuiTooltip title={logCopy.copied ? t('common.copied') : t('common.copy')}>
+                            <IconButton size="small" sx={{ opacity: 0.5, '&:hover': { opacity: 1 } }} onClick={() => {
+                              const text = migrationLogText(vmMigJob.logs)
+                              void logCopy.copy(text)
+                            }}>
+                              <i className={logCopy.copied ? 'ri-check-line' : 'ri-file-copy-line'} style={{ fontSize: 14 }} />
+                            </IconButton>
+                          </MuiTooltip>
                         )}
-                      </Typography>
-                      {vmMigJob?.logs?.length > 0 && (
-                        <MuiTooltip title={logCopy.copied ? t('common.copied') : t('common.copy')}>
-                          <IconButton size="small" sx={{ opacity: 0.5, '&:hover': { opacity: 1 } }} onClick={() => {
-                            const text = migrationLogText(vmMigJob.logs)
-                            void logCopy.copy(text)
-                          }}>
-                            <i className={logCopy.copied ? 'ri-check-line' : 'ri-file-copy-line'} style={{ fontSize: 14 }} />
+                        <MuiTooltip title={t('inventoryPage.esxiMigration.migrationLogsExpand')}>
+                          <IconButton size="small" data-testid="mig-logs-expand" aria-label={t('inventoryPage.esxiMigration.migrationLogsExpand')} sx={{ opacity: 0.5, '&:hover': { opacity: 1 } }} onClick={() => setMigLogsFull(true)}>
+                            <i className="ri-fullscreen-line" style={{ fontSize: 14 }} />
                           </IconButton>
                         </MuiTooltip>
-                      )}
+                        <IconButton size="small" aria-hidden tabIndex={-1} sx={{ opacity: 0.6 }} onClick={() => toggleMigPanel('logs')}>
+                          <i className={migPanel.logs ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'} style={{ fontSize: 18 }} />
+                        </IconButton>
+                      </Box>
                     </Box>
-                    <Box ref={migLogsRef} sx={{ p: 1.5, bgcolor: theme.palette.mode === 'dark' ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.03)', fontFamily: '"JetBrains Mono", monospace', fontSize: 11, overflow: 'auto', borderRadius: '0 0 8px 8px', lineHeight: 1.8, flex: 1, minHeight: 220 }}>
+                    {migPanel.logs && (
+                    <Box data-testid="mig-logs-box" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                    <LiveLogBox
+                      lineCount={vmMigJob?.logs?.length ?? 0}
+                      resetKey={vmMigJob?.id}
+                      jumpButton={false}
+                      wrapperSx={{ flex: 1, minHeight: 220, display: 'flex', flexDirection: 'column' }}
+                      sx={{ p: 1.5, bgcolor: theme.palette.mode === 'dark' ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.03)', fontFamily: '"JetBrains Mono", monospace', fontSize: 11, overflow: 'auto', borderRadius: '0 0 8px 8px', lineHeight: 1.8, flex: 1, minHeight: 0 }}
+                    >
                       {vmMigJob?.logs?.length > 0 ? (
                         <MigrationLogLines logs={vmMigJob.logs} />
                       ) : (
@@ -4577,59 +4748,85 @@ return vm?.isCluster ?? false
                           {t('inventoryPage.esxiMigration.logsWillAppear')}
                         </Typography>
                       )}
+                    </LiveLogBox>
                     </Box>
+                    )}
                   </CardContent>
                 </Card>
 
-                {/* Same warning the migrate dialog shows: a target volume holding a
-                    completed copy survives the cancel, so the operator has to know
-                    before firing it. */}
-                <Dialog
-                  open={!!cancelMigConfirm}
-                  onClose={() => setCancelMigConfirm(null)}
-                  maxWidth="xs"
-                  fullWidth
-                >
-                  <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'error.main' }}>
-                    <i className="ri-error-warning-line" style={{ fontSize: 20 }} />
-                    {t('inventoryPage.esxiMigration.cancelMigrationConfirmTitle')}
+                {/* The same logs, full size: the side panel is too short to read a long run. */}
+                <Dialog open={migLogsFull} onClose={() => setMigLogsFull(false)} maxWidth="lg" fullWidth PaperProps={{ sx: { height: '85vh' } }}>
+                  <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 15 }}>
+                    <i className="ri-terminal-box-line" style={{ fontSize: 18, opacity: 0.7 }} />
+                    <Box component="span" sx={{ flex: 1 }}>
+                      {t('inventoryPage.esxiMigration.migrationLogs')}
+                      {vmMigJob?.sourceVmName ? ` · ${vmMigJob.sourceVmName}` : ''}
+                    </Box>
+                    {vmMigJob?.logs?.length > 0 && (
+                      <MuiTooltip title={logCopy.copied ? t('common.copied') : t('common.copy')}>
+                        <IconButton size="small" onClick={() => { void logCopy.copy(migrationLogText(vmMigJob.logs)) }}>
+                          <i className={logCopy.copied ? 'ri-check-line' : 'ri-file-copy-line'} style={{ fontSize: 16 }} />
+                        </IconButton>
+                      </MuiTooltip>
+                    )}
+                    <IconButton size="small" aria-label={t('common.close')} onClick={() => setMigLogsFull(false)}>
+                      <i className="ri-close-line" style={{ fontSize: 18 }} />
+                    </IconButton>
                   </DialogTitle>
-                  <DialogContent>
-                    <Typography sx={{ mb: 1.5 }}>
-                      {t('inventoryPage.esxiMigration.cancelMigrationConfirmStop')}
-                    </Typography>
-                    <Alert severity="warning" sx={{ mb: 1.5 }}>
-                      {t('inventoryPage.esxiMigration.cancelMigrationConfirmVolumesKept')}
-                    </Alert>
-                    <Typography variant="body2" color="text.secondary">
-                      {t('inventoryPage.esxiMigration.cancelMigrationConfirmSourceUntouched')}
-                    </Typography>
+                  <DialogContent sx={{ p: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                    <Box data-testid="mig-logs-dialog-box" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                      <LiveLogBox
+                        lineCount={vmMigJob?.logs?.length ?? 0}
+                        resetKey={vmMigJob?.id}
+                        jumpButton={false}
+                        wrapperSx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+                        sx={{ p: 2, bgcolor: theme.palette.mode === 'dark' ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.03)', fontFamily: '"JetBrains Mono", monospace', fontSize: 12, overflow: 'auto', lineHeight: 1.8, flex: 1, minHeight: 0 }}
+                      >
+                        {vmMigJob?.logs?.length > 0 ? (
+                          <MigrationLogLines logs={vmMigJob.logs} />
+                        ) : (
+                          <Typography variant="body2" sx={{ fontFamily: 'inherit', fontSize: 'inherit', opacity: 0.3, fontStyle: 'italic' }}>
+                            {t('inventoryPage.esxiMigration.logsWillAppear')}
+                          </Typography>
+                        )}
+                      </LiveLogBox>
+                    </Box>
                   </DialogContent>
-                  <DialogActions sx={{ px: 3, pb: 2 }}>
-                    <Button onClick={() => setCancelMigConfirm(null)} color="inherit">
-                      {t('inventoryPage.esxiMigration.keepMigrating')}
-                    </Button>
-                    <Button
-                      variant="contained"
-                      color="error"
-                      disabled={cancelMigBusy}
-                      startIcon={cancelMigBusy ? <CircularProgress size={16} /> : undefined}
-                      onClick={async () => {
-                        if (!cancelMigConfirm) return
-                        await cancelVmMigration(cancelMigConfirm)
-                        setCancelMigConfirm(null)
-                      }}
-                    >
-                      {t('inventoryPage.esxiMigration.cancelMigration')}
-                    </Button>
-                  </DialogActions>
                 </Dialog>
+
+                {/* Same confirmation as the migrate dialog: what was copied on
+                    the target stays or goes with the cancel, the operator's choice. */}
+                <CancelMigrationDialog
+                  open={!!cancelMigConfirm}
+                  job={vmMigJob}
+                  busy={cancelMigBusy}
+                  onClose={() => setCancelMigConfirm(null)}
+                  onConfirm={async removeTarget => {
+                    if (!cancelMigConfirm) return
+                    if (await cancelVmMigration(cancelMigConfirm, removeTarget)) setCancelMigConfirm(null)
+                  }}
+                />
               </Stack>
             )
           })()}
 
         </Stack>
       ) : null}
+
+      {moveVdcOpen && selection?.type === 'vm' && (() => {
+        const { connId, node, vmid } = parseVmId(selection.id)
+
+        return (
+          <MoveVdcDialog
+            open={moveVdcOpen}
+            onClose={() => setMoveVdcOpen(false)}
+            connId={connId}
+            node={node}
+            vmid={vmid}
+            onMoved={() => onBack?.()}
+          />
+        )
+      })()}
 
       <InventoryDialogs
         selection={selection}
@@ -4726,6 +4923,7 @@ return vm?.isCluster ?? false
         haRuleType={haRuleType}
         clusterHaResources={clusterHaResources}
         clusterPveMajorVersion={clusterPveMajorVersion}
+        clusterPveVersion={clusterPveVersion}
         loadClusterHa={loadClusterHa}
         confirmAction={confirmAction}
         setConfirmAction={setConfirmAction}
@@ -4787,10 +4985,14 @@ return vm?.isCluster ?? false
         migEfiPreEnrolledKeys={migEfiPreEnrolledKeys}
         setMigEfiPreEnrolledKeys={setMigEfiPreEnrolledKeys}
         setMigManualCutover={setMigManualCutover}
+        migSyncIntervalSec={migSyncIntervalSec}
+        setMigSyncIntervalSec={setMigSyncIntervalSec}
         migDowntimeBudget={migDowntimeBudget}
         setMigDowntimeBudget={setMigDowntimeBudget}
         migZeroRateLimit={migZeroRateLimit}
         setMigZeroRateLimit={setMigZeroRateLimit}
+        migCopyRateLimit={migCopyRateLimit}
+        setMigCopyRateLimit={setMigCopyRateLimit}
         migBulkConcurrency={migBulkConcurrency}
         setMigBulkConcurrency={setMigBulkConcurrency}
         migCopyVmk={migCopyVmk}

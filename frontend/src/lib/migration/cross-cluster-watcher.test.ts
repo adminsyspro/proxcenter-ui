@@ -11,6 +11,7 @@ const {
   shellEscapeMock,
   safeLogMock,
   orchestratorHeadersMock,
+  decideMock,
 } = vi.hoisted(() => ({
   applyRestorePlanMock: vi.fn(),
   rollbackPrereqsOnSourceMock: vi.fn(),
@@ -22,6 +23,12 @@ const {
   shellEscapeMock: vi.fn(),
   safeLogMock: vi.fn(),
   orchestratorHeadersMock: vi.fn(),
+  decideMock: vi.fn(),
+}))
+
+vi.mock('@/lib/proxmox/unreferencedDisks', async (importActual) => ({
+  ...(await importActual<typeof import('@/lib/proxmox/unreferencedDisks')>()),
+  decideUnreferencedDiskPurge: (...args: any[]) => decideMock(...args),
 }))
 
 vi.mock('@/lib/migration/ccm-prereqs', () => ({
@@ -54,6 +61,11 @@ vi.mock('@/lib/log/sanitize', () => ({
   safeLog: (...args: any[]) => safeLogMock(...args),
 }))
 
+// The address comes from the shared resolver, whatever the environment of the run.
+vi.mock('@/lib/orchestrator/url', () => ({
+  ORCHESTRATOR_URL: 'http://orchestrator.test:8080',
+  orchestratorUrl: () => 'http://orchestrator.test:8080',
+}))
 vi.mock('@/lib/orchestrator/headers', () => ({
   orchestratorHeaders: (...args: any[]) => orchestratorHeadersMock(...args),
 }))
@@ -87,6 +99,7 @@ beforeEach(() => {
   shellEscapeMock.mockReset().mockImplementation((value: string) => `'${value}'`)
   safeLogMock.mockReset().mockImplementation((value: unknown) => String(value))
   orchestratorHeadersMock.mockReset().mockReturnValue({ 'Content-Type': 'application/json' })
+  decideMock.mockReset().mockResolvedValue({ destroyUnreferenced: true, keptVolumes: [] })
 
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -218,6 +231,20 @@ describe('watchMigrationAndCleanup', () => {
     expect(deleteCalls()).toHaveLength(0)
   })
 
+  // #1335: remote_migrate with delete=1 removes the source itself; PVE then
+  // answers its config with a 500, not a 404.
+  it('treats the 500 "Configuration file does not exist" as a source already gone', async () => {
+    pveFetchMock
+      .mockResolvedValueOnce({ status: 'stopped', exitstatus: 'OK' })
+      .mockRejectedValueOnce(new Error("PVE 500 /nodes/source-node/qemu/100/config: {\"data\":null,\"message\":\"Configuration file 'nodes/source-node/qemu-server/100.conf' does not exist\\n\"}"))
+
+    const outcome = await watchMigrationAndCleanup({ ...BASE_OPTS, deleteSource: true })
+
+    expect(outcome).toEqual({ outcome: 'completed', sourceLeft: false })
+    expect(executeSSHDirectMock).not.toHaveBeenCalled()
+    expect(deleteCalls()).toHaveLength(0)
+  })
+
   it('does not unlock or delete when the source VM is already gone', async () => {
     pveFetchMock
       .mockResolvedValueOnce({ status: 'stopped', exitstatus: 'OK' })
@@ -257,7 +284,7 @@ describe('watchMigrationAndCleanup', () => {
     await watchMigrationAndCleanup({ ...BASE_OPTS, deleteSource: true })
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'http://proxcenter-orchestrator:8080/api/v1/ssh/exec',
+      'http://orchestrator.test:8080/api/v1/ssh/exec',
       expect.objectContaining({
         method: 'POST',
         body: expect.stringContaining('qm unlock 100'),
@@ -270,5 +297,52 @@ describe('watchMigrationAndCleanup', () => {
         { method: 'DELETE' },
       ],
     ])
+  })
+
+  // ui#1460, measured on the lab: the target imported the disk as
+  // vm-100-disk-1 on the storage both clusters reach, and the source delete
+  // with destroy-unreferenced-disks wiped it.
+  it('deletes the source without destroy-unreferenced-disks when the target may own a shared volume', async () => {
+    pveFetchMock
+      .mockResolvedValueOnce({ status: 'stopped', exitstatus: 'OK' })
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce(undefined)
+    decideMock.mockResolvedValueOnce({ destroyUnreferenced: false, keptVolumes: ['Shared:vm-100-disk-1'] })
+
+    const outcome = await watchMigrationAndCleanup({ ...BASE_OPTS, deleteSource: true })
+
+    expect(outcome).toEqual({ outcome: 'completed', sourceLeft: false })
+    expect(decideMock).toHaveBeenCalledWith({ conn: SOURCE_CONN, connectionId: 'source-connection', node: 'source-node', type: 'qemu', vmid: '100' })
+    expect(deleteCalls()).toEqual([[SOURCE_CONN, '/nodes/source-node/qemu/100?purge=1', { method: 'DELETE' }]])
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('Kept Shared:vm-100-disk-1'))
+  })
+
+  // roadmap#192: once the guest moved, a reload shows it on the target and no
+  // longer on the source, instead of waiting out the inventory TTL.
+  it('moves the guest across the cached inventories once the migration is done', async () => {
+    const cache = await import('@/lib/cache/inventoryCache')
+    cache.invalidateInventoryCache()
+    const cluster = (id: string, vmids: number[]) => ({
+      id, nodes: [{ node: 'n1', status: 'online', guests: vmids.map(vmid => ({ vmid, type: 'qemu', node: 'n1', status: 'running' })) }],
+    })
+    cache.setCachedInventory({
+      clusters: [cluster('source-connection', [100]), cluster('target-connection', [])],
+      pbsServers: [], externalHypervisors: [], storageResources: [], stats: {} as any,
+    })
+    pveFetchMock.mockImplementation(async (conn: any, path: string, init?: any) => {
+      if (path.includes('/tasks/')) return { status: 'stopped', exitstatus: 'OK' }
+      if (path === '/cluster/resources?type=vm') return conn === TARGET_CONN ? [{ vmid: 100, type: 'qemu', node: 'n1', status: 'running' }] : []
+      if (init?.method === 'DELETE') return 'UPID:delete'
+      return {}
+    })
+
+    await watchMigrationAndCleanup({ ...BASE_OPTS, deleteSource: true, targetConn: TARGET_CONN })
+
+    const hit = cache.getInventoryFromCache()
+    const vmidsOf = (id: string) => hit.status === 'miss' ? null
+      : hit.data.clusters.find((c: any) => c.id === id).nodes[0].guests.map((g: any) => g.vmid)
+    expect(vmidsOf('source-connection')).toEqual([])
+    expect(vmidsOf('target-connection')).toEqual([100])
+    expect(deleteCalls()).toHaveLength(1)
   })
 })

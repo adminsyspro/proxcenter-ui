@@ -6,6 +6,7 @@ import type { CcmPrereqCapture, CcmRestorePlan, HaResourceCapture, ReplicationJo
 import { storageSupportsReplication } from '@/lib/migration/ccm-prereqs.types'
 import { isSharedStorage } from '@/lib/proxmox/storage'
 import { snapshotsToClear, type SnapshotMigrationBlocker } from '@/lib/migration/snapshotMigrationBlockers'
+import type { TargetStoragePlan } from '@/lib/migration/targetStoragePlan'
 import { DiskSnapshotRefsAlert } from '@/components/hardware/DiskSnapshotRefsAlert'
 import PendingChangesWarning from '@/components/migration/PendingChangesWarning'
 import { computeNegativeAffinityConflicts, getAffinityPeers, type AffinityPeer, type HaRule, type HaStatusEntry } from '@/lib/proxmox/haAffinity'
@@ -28,7 +29,6 @@ import {
   List,
   ListItem,
   ListItemText,
-  LinearProgress,
   Box,
   Typography,
   Stack,
@@ -41,7 +41,6 @@ import {
   Chip,
   InputAdornment,
   Collapse,
-  IconButton,
   useTheme,
 } from '@mui/material'
 
@@ -107,14 +106,6 @@ const CPU_MODEL_GENERATIONS: Record<string, string> = {
   'EPYC-Genoa': 'x86-64-v4',
 }
 
-type NodeCpuInfo = {
-  node: string
-  cpuModel: string
-  cpuFlags?: string[]
-  sockets: number
-  cores: number
-  recommendedCpuType: string
-}
 
 // Type pour les connexions distantes (autres clusters)
 type RemoteConnection = {
@@ -129,7 +120,8 @@ type RemoteConnection = {
 type MigrateVmDialogProps = {
   open: boolean
   onClose: () => void
-  onMigrate: (targetNode: string, online: boolean, targetStorage?: string, withLocalDisks?: boolean) => Promise<void>
+  /** `moveFirst`: disks to move to `targetStorage` before migrating (#1402), HA-managed guests. */
+  onMigrate: (targetNode: string, online: boolean, targetStorage?: string, withLocalDisks?: boolean, moveFirst?: ReadonlyArray<string>) => Promise<void>
   onCrossClusterMigrate?: (params: CrossClusterMigrateParams) => Promise<void>
   connId: string
   currentNode: string
@@ -150,6 +142,14 @@ export type CrossClusterMigrateParams = {
   deleteSource: boolean
   bwlimit?: number
   restore?: (CcmRestorePlan & { rollbackOnFailure?: boolean })
+  /**
+   * Move without copy (ui#1460): the stopped guest keeps its disks on a
+   * storage both clusters reach and its VMID; only `targetConnectionId`,
+   * `targetNode`, `targetBridge` and `start` apply.
+   */
+  handover?: boolean
+  /** With `handover`: start the guest on the target once it is there. */
+  start?: boolean
 }
 
 export function mergeCapture(prev: CcmPrereqCapture | null, next: CcmPrereqCapture): CcmPrereqCapture {
@@ -199,6 +199,7 @@ const CHECK_DETAIL_KEY: Record<string, string> = {
   TARGET_STORAGE_NOT_FOUND: 'storageNotFound',
   TARGET_STORAGE_NO_IMAGES: 'storageNoImages',
   TARGET_STORAGE_LOW_SPACE: 'storageLowSpace',
+  STORAGE_FORMAT_MISMATCH: 'storageFormat',
   TARGET_STORAGE_CHECK_FAILED: 'checkFailed',
   TARGET_BRIDGE_NOT_FOUND: 'bridgeNotFound',
   TARGET_NOT_A_BRIDGE: 'notABridge',
@@ -207,6 +208,12 @@ const CHECK_DETAIL_KEY: Record<string, string> = {
   VMID_EXISTS_ON_TARGET: 'vmidExists',
   INSUFFICIENT_CPU: 'insufficientCpu',
   INSUFFICIENT_MEMORY: 'insufficientMemory',
+  TARGET_TUNNEL_TOO_OLD: 'tunnelTooOld',
+  GUEST_RUNNING: 'guestRunning',
+  NOT_PORTABLE: 'notPortable',
+  ISO_DETACHED: 'isoDetached',
+  POOL_NOT_CARRIED: 'poolNotCarried',
+  VMID_REUSABLE_ON_SOURCE: 'vmidReusable',
 }
 
 const CHECK_LABEL_SLUG: Record<string, string> = {
@@ -232,12 +239,20 @@ const CHECK_LABEL_SLUG: Record<string, string> = {
   TARGET_STORAGE_NOT_FOUND: 'storage',
   TARGET_STORAGE_NO_IMAGES: 'storage',
   TARGET_STORAGE_LOW_SPACE: 'storage',
+  STORAGE_FORMAT_MISMATCH: 'storage',
   TARGET_STORAGE_CHECK_FAILED: 'storage',
   VMID_EXISTS_ON_TARGET: 'vmid',
   INSUFFICIENT_CPU: 'targetResources',
   INSUFFICIENT_MEMORY: 'targetResources',
+  TARGET_TUNNEL_TOO_OLD: 'pveVersion',
   LXC_NOT_SUPPORTED: 'guestType',
   SOURCE_VM_NOT_FOUND: 'sourceVm',
+  GUEST_RUNNING: 'guestState',
+  SSH_REQUIRED: 'ssh',
+  NOT_PORTABLE: 'portability',
+  ISO_DETACHED: 'cdrom',
+  POOL_NOT_CARRIED: 'pool',
+  VMID_REUSABLE_ON_SOURCE: 'vmid',
 }
 
 const CHECK_ROW_GLYPH: Record<string, { icon: string; color: string }> = {
@@ -294,6 +309,105 @@ function CheckRow({
   )
 }
 
+/**
+ * One choice on one framed line: glyph, label, caption and its switch. The
+ * frame and the glyph take `tone` while the choice is on.
+ */
+function SwitchRow({
+  checked,
+  onChange,
+  disabled,
+  label,
+  caption,
+  testId,
+  icon,
+  tone,
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  disabled: boolean
+  label: string
+  caption: string
+  testId: string
+  icon: string
+  tone: string
+}) {
+  const on = checked && !disabled
+
+  return (
+    <Box
+      data-testid={testId}
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1,
+        pl: 1.25,
+        pr: 0.5,
+        minHeight: 40,
+        border: 1,
+        borderColor: on ? tone : 'divider',
+        borderRadius: 1.5,
+      }}
+    >
+      <Box component="i" className={icon} sx={{ fontSize: 16, flexShrink: 0, color: on ? tone : 'text.disabled' }} />
+      <Typography variant="body2" fontWeight={600} sx={{ flexShrink: 0 }}>
+        {label}
+      </Typography>
+      <Typography variant="caption" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>
+        {caption}
+      </Typography>
+      <Switch
+        size="small"
+        checked={on}
+        onChange={e => onChange(e.target.checked)}
+        disabled={disabled}
+        slotProps={{ input: { 'aria-label': label } }}
+      />
+    </Box>
+  )
+}
+
+/**
+ * The live/offline choice on one line (#1392): it decides whether the service
+ * goes down, so it gets a framed row and a switch instead of a small checkbox
+ * at the bottom of the form.
+ */
+function OnlineMigrationRow({
+  restart = false,
+  ...row
+}: {
+  /** A running container cannot move live: PVE stops it, moves it and starts it again. */
+  restart?: boolean
+  checked: boolean
+  onChange: (checked: boolean) => void
+  disabled: boolean
+  label: string
+  caption: string
+  testId: string
+}) {
+  // Green only when the service really stays up; amber for a restart
+  // migration. A stopped guest migrates offline whatever was ticked: the row
+  // never shows "on" then (SwitchRow turns a disabled choice off).
+  return <SwitchRow {...row} icon={restart ? 'ri-restart-line' : 'ri-pulse-line'} tone={restart ? 'warning.main' : 'success.main'} />
+}
+
+/** The caption of a closed move without copy, per reason the route gives. */
+const HANDOVER_REASON_KEY: Record<string, string> = {
+  SSH_SOURCE: 'reasonSshSource',
+  SSH_TARGET: 'reasonSshTarget',
+  NOT_PORTABLE: 'reasonNotPortable',
+  STORAGE_NOT_SHARED: 'reasonStorage',
+}
+
+/** What remote-migrate/shared-storage answers for one target node (ui#1460). */
+type SharedStorageAnswer = {
+  eligible: boolean
+  relevant: boolean
+  reasons: string[]
+  storages: { storage: string; ok: boolean; target?: string }[]
+  blockers: string[]
+}
+
 // Tab Panel component
 function TabPanel({ children, value, index, ...other }: { children?: React.ReactNode; value: number; index: number; [key: string]: any }) {
   return (
@@ -348,9 +462,7 @@ export function MigrateVmDialog({
   const [selectedStorage, setSelectedStorage] = useState<string>('__current__')
   
   // CPU Compatibility states
-  const [nodesCpuInfo, setNodesCpuInfo] = useState<Record<string, NodeCpuInfo>>({})
   const [vmCpuType, setVmCpuType] = useState<string>('')
-  const [cpuInfoLoading, setCpuInfoLoading] = useState(false)
   
   // ========== CROSS-CLUSTER MIGRATION STATES ==========
   const [sourceSSHEnabled, setSourceSSHEnabled] = useState<boolean | null>(null)
@@ -370,6 +482,17 @@ export function MigrateVmDialog({
   const [deleteSourceAfter, setDeleteSourceAfter] = useState(false)
   const [bwLimit, setBwLimit] = useState<number | ''>('')
   const [showAdvanced, setShowAdvanced] = useState(false)
+
+  // ========== MOVE WITHOUT COPY (ui#1460) ==========
+  // The proof is stored with the target it was made for: a node switch reads
+  // as unknown until its own answer lands.
+  const [sharedStorage, setSharedStorage] = useState<{ key: string; answer: SharedStorageAnswer | null } | null>(null)
+  const [handoverMode, setHandoverMode] = useState(false)
+  // Frozen when the move without copy is chosen: a guest shut down from its
+  // row turns "stopped" in the inventory a second later, and following the
+  // live status then landed it stopped (lab 27/11).
+  const [startChoice, setStartChoice] = useState<boolean | null>(null)
+  const [shutdownBusy, setShutdownBusy] = useState(false)
   
   // ========== HA STATE ==========
   const [isHaManaged, setIsHaManaged] = useState(false)
@@ -384,6 +507,7 @@ export function MigrateVmDialog({
     | { kind: 'ha'; sid: string; state?: string; group?: string; reversible: true }
     | { kind: 'replication'; jobs: { id: string; target: string; schedule?: string }[]; reversible: true }
     | { kind: 'snapshots'; names: string[]; reversible: false }
+    | { kind: 'shutdown'; reversible: true }
 
   type ValidationIssue = {
     type: 'error' | 'warning'
@@ -410,16 +534,20 @@ export function MigrateVmDialog({
   const [restoreReplSchedule, setRestoreReplSchedule] = useState<string>('*/15')
   const [restoreReplRate, setRestoreReplRate] = useState<number | ''>('')
   
-  // Calculer les stockages actuels uniques
+  // PVE applies a target storage to the local disks only (roadmap#193): a disk
+  // on shared storage stays where it is, whatever storage is picked.
+  const localDisks = useMemo(() => vmDisks.filter(d => d.isLocal), [vmDisks])
+  const sharedDisks = useMemo(() => vmDisks.filter(d => !d.isLocal), [vmDisks])
+  const hasLocalDisks = localDisks.length > 0
+
+  // Storages the local disks sit on now, the "keep current" choice.
   const currentStorageNames = useMemo(() => {
-    const names = [...new Set(vmDisks.map(d => d.storage))]
+    const names = [...new Set(localDisks.map(d => d.storage))]
     return names.sort((a, b) => a.localeCompare(b))
-  }, [vmDisks])
-  
-  // Vérifier si la VM a des disques locaux
-  const hasLocalDisks = useMemo(() => {
-    return vmDisks.some(d => d.isLocal)
-  }, [vmDisks])
+  }, [localDisks])
+
+  // The storage sent to PVE: none unless a local disk is there to land on it.
+  const effectiveTargetStorage = hasLocalDisks && selectedStorage !== '__current__' ? selectedStorage : undefined
 
   const vmSid = `${vmType === 'lxc' ? 'ct' : 'vm'}:${vmid}`
 
@@ -454,6 +582,10 @@ export function MigrateVmDialog({
       setTargetVmid('')
       setDeleteSourceAfter(false)
       setBwLimit('')
+      setSharedStorage(null)
+      setHandoverMode(false)
+      setStartChoice(null)
+      setShutdownBusy(false)
       setIsHaManaged(false)
       setHaState('')
       setHaGroup('')
@@ -558,15 +690,16 @@ export function MigrateVmDialog({
         } catch {}
 
         for (const [key, value] of Object.entries(config)) {
-          if (diskPatterns.test(key) && typeof value === 'string') {
+          // A CD-ROM drive (ISO or empty) holds no guest disk: never offer to move it.
+          if (diskPatterns.test(key) && typeof value === 'string' && !/(^|,)media=cdrom(,|$)/.test(value)) {
             const diskStr = value as string
-            const storageMatch = diskStr.match(/^([^:]+):/)
+            const storageMatch = /^([^:]+):/.exec(diskStr)
 
             if (storageMatch) {
               const storageName = storageMatch[1]
               const sizeGB = pveDriveSize(diskStr) / GIB
 
-              const formatMatch = diskStr.match(/\.(qcow2|raw|vmdk)/)
+              const formatMatch = /\.(qcow2|raw|vmdk)/.exec(diskStr)
               const isLocal = !sharedStorages.has(storageName)
 
               foundDisks.push({
@@ -828,6 +961,53 @@ export function MigrateVmDialog({
     
     void loadRemoteResources()
   }, [open, selectedRemoteConn, selectedRemoteNode, activeTab])
+
+  // ========== CROSS-CLUSTER: move without copy (ui#1460) ==========
+  // Asked once per target node: the proof allocates a 4 MiB probe volume on
+  // each storage of the guest, so it never runs on a preflight refresh.
+  const sharedStorageKey = open && activeTab === 1 && crossClusterAvailable && selectedRemoteConn && selectedRemoteNode
+    ? `${selectedRemoteConn}|${selectedRemoteNode}`
+    : null
+
+  useEffect(() => {
+    if (!sharedStorageKey) return
+
+    let cancelled = false
+
+    void fetch(
+      `/api/v1/connections/${encodeURIComponent(connId)}/guests/${vmType}/${encodeURIComponent(currentNode)}/${encodeURIComponent(vmid)}/remote-migrate/shared-storage`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetConnectionId: selectedRemoteConn, targetNode: selectedRemoteNode }),
+      },
+    )
+      .then(async res => (res.ok ? ((await res.json()) as SharedStorageAnswer) : null))
+      .catch(() => null)
+      .then(answer => {
+        if (!cancelled) setSharedStorage({ key: sharedStorageKey, answer })
+      })
+
+    return () => { cancelled = true }
+  }, [sharedStorageKey, connId, vmType, currentNode, vmid, selectedRemoteConn, selectedRemoteNode])
+
+  const sharedAnswer = sharedStorage && sharedStorage.key === sharedStorageKey ? sharedStorage.answer : null
+  const startOnTarget = startChoice ?? (vmStatus === 'running')
+  const handoverEligible = !!sharedAnswer?.eligible
+  const handover = handoverMode && handoverEligible
+  const crossClusterSubmitIcon = handover ? 'ri-links-line' : 'ri-global-line'
+  const handoverMapping = (sharedAnswer?.storages || [])
+    .filter(p => p.ok && p.target)
+    .map(p => `${p.storage} \u2192 ${p.target}`)
+    .join(', ')
+  const handoverCaption = handoverEligible
+    ? handoverMapping
+    : (sharedAnswer?.reasons || [])
+        .map(code => t(`hardware.crossCluster.handover.${HANDOVER_REASON_KEY[code] || 'reasonStorage'}`, {
+          keys: (sharedAnswer?.blockers || []).join(', '),
+          storages: (sharedAnswer?.storages || []).filter(p => !p.ok).map(p => p.storage).join(', '),
+        }))
+        .join(' \u00b7 ')
   
   // Helper functions
   const getRecommendedNode = (nodeList: NodeInfo[]): NodeInfo => {
@@ -844,11 +1024,6 @@ export function MigrateVmDialog({
     return cpuFree * 0.4 + memFree * 0.6
   }
   
-  const formatMemory = (bytes?: number): string => {
-    if (!bytes) return '—'
-    const gb = bytes / 1024 / 1024 / 1024
-    return `${gb.toFixed(1)} GB`
-  }
   
   const formatCpu = (cpu?: number): string => {
     if (cpu === undefined) return '—'
@@ -874,6 +1049,36 @@ export function MigrateVmDialog({
     return getRecommendedNode(pool).node === node.node
   }
   
+  // ========== LOCAL MIGRATION: what PVE does with the target storage (#1402) ==========
+  // PVE drops a target storage without a word for an HA-managed guest and for
+  // replicated volumes. Asked only once a storage other than the current one is
+  // picked. The answer is stored with the request it belongs to; until it
+  // lands the migration waits, and a failed check leaves it to the route.
+  const storagePlanUrl = open && activeTab === 0 && connId && selectedNode && effectiveTargetStorage
+    ? `/api/v1/connections/${encodeURIComponent(connId)}/guests/${vmType}/${encodeURIComponent(currentNode)}/${encodeURIComponent(vmid)}/migrate/storage-check?target=${encodeURIComponent(selectedNode)}&targetstorage=${encodeURIComponent(effectiveTargetStorage)}`
+    : null
+  const [storagePlanAnswer, setStoragePlanAnswer] = useState<{ url: string; plan: TargetStoragePlan | null } | null>(null)
+
+  useEffect(() => {
+    if (!storagePlanUrl) return
+
+    let cancelled = false
+
+    void fetch(storagePlanUrl)
+      .then(async res => (res.ok ? (await res.json())?.data ?? null : null))
+      .catch(() => null)
+      .then((plan: TargetStoragePlan | null) => {
+        if (!cancelled) setStoragePlanAnswer({ url: storagePlanUrl, plan })
+      })
+
+    return () => { cancelled = true }
+  }, [storagePlanUrl])
+
+  const storagePlanPending = !!storagePlanUrl && storagePlanAnswer?.url !== storagePlanUrl
+  const storagePlan: TargetStoragePlan | null =
+    storagePlanUrl && storagePlanAnswer?.url === storagePlanUrl ? storagePlanAnswer.plan : null
+  const storagePlanBlocked = storagePlan?.kind === 'blocked'
+
   // Handle local migration
   const handleLocalMigrate = async () => {
     if (!selectedNode) {
@@ -885,9 +1090,13 @@ export function MigrateVmDialog({
     setError(null)
     
     try {
-      const targetStorage = selectedStorage !== '__current__' ? selectedStorage : undefined
-      const withLocalDisks = hasLocalDisks || !!targetStorage
-      await onMigrate(selectedNode, onlineMigration, targetStorage, withLocalDisks)
+      await onMigrate(
+        selectedNode,
+        onlineMigration,
+        effectiveTargetStorage,
+        hasLocalDisks,
+        storagePlan?.kind === 'move-first' ? storagePlan.disks.map(d => d.id) : undefined,
+      )
       onClose()
     } catch (e: any) {
       setError(e.message || t('hardware.migrationError'))
@@ -898,7 +1107,7 @@ export function MigrateVmDialog({
   
   // Handle cross-cluster migration
   const handleCrossClusterMigrate = async () => {
-    if (!selectedRemoteConn || !selectedRemoteNode || !selectedRemoteStorage || !selectedRemoteBridge) {
+    if (!selectedRemoteConn || !selectedRemoteNode || (!handover && !selectedRemoteStorage) || !selectedRemoteBridge) {
       setError('Please fill all required fields')
       return
     }
@@ -912,6 +1121,20 @@ export function MigrateVmDialog({
     setError(null)
     
     try {
+      if (handover) {
+        await onCrossClusterMigrate({
+          targetConnectionId: selectedRemoteConn,
+          targetNode: selectedRemoteNode,
+          targetStorage: '',
+          targetBridge: selectedRemoteBridge,
+          online: false,
+          deleteSource: false,
+          handover: true,
+          start: startOnTarget,
+        })
+        onClose()
+        return
+      }
       await onCrossClusterMigrate({
         targetConnectionId: selectedRemoteConn,
         targetNode: selectedRemoteNode,
@@ -948,13 +1171,14 @@ export function MigrateVmDialog({
   }
   
   // Validate cross-cluster migration compatibility
-  const validateCrossClusterMigration = async () => {
-    if (!selectedRemoteConn || !selectedRemoteNode || !selectedRemoteStorage || !selectedRemoteBridge) {
-      return
+  const validateCrossClusterMigration = async (): Promise<ValidationIssue[] | null> => {
+    if (!selectedRemoteConn || !selectedRemoteNode || (!handover && !selectedRemoteStorage) || !selectedRemoteBridge) {
+      return null
     }
-    
+
     setValidationLoading(true)
     setValidationIssues([])
+    let issues: ValidationIssue[] | null = null
     
     try {
       const res = await fetch(
@@ -962,17 +1186,21 @@ export function MigrateVmDialog({
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            targetConnectionId: selectedRemoteConn,
-            targetNode: selectedRemoteNode,
-            targetStorage: selectedRemoteStorage,
-            targetBridge: selectedRemoteBridge,
-          })
+          body: JSON.stringify(handover
+            ? { targetConnectionId: selectedRemoteConn, targetNode: selectedRemoteNode, targetBridge: selectedRemoteBridge, handover: true }
+            : {
+                targetConnectionId: selectedRemoteConn,
+                targetNode: selectedRemoteNode,
+                targetStorage: selectedRemoteStorage,
+                targetBridge: selectedRemoteBridge,
+                targetVmid: targetVmid || undefined,
+              })
         }
       )
       
       if (res.ok) {
         const data = await res.json()
+        issues = data.issues || []
         setValidationIssues(data.issues || [])
         if (!(data.issues || []).some((issue: ValidationIssue) => issue.code === 'REPLICATION_CONFIGURED')) {
           setPrereqPendingJobs(prev => prev.length > 0 ? [] : prev)
@@ -984,20 +1212,29 @@ export function MigrateVmDialog({
     } finally {
       setValidationLoading(false)
     }
+
+    return issues
   }
   
   // Auto-validate when all required fields are filled
   useEffect(() => {
-    if (activeTab === 1 && selectedRemoteConn && selectedRemoteNode && selectedRemoteStorage && selectedRemoteBridge) {
+    if (activeTab === 1 && selectedRemoteConn && selectedRemoteNode && (handover || selectedRemoteStorage) && selectedRemoteBridge) {
       setValidationDone(false)
       const timer = setTimeout(() => {
         void validateCrossClusterMigration()
       }, 500) // Debounce
       return () => clearTimeout(timer)
     }
-  }, [activeTab, selectedRemoteConn, selectedRemoteNode, selectedRemoteStorage, selectedRemoteBridge])
+  }, [activeTab, selectedRemoteConn, selectedRemoteNode, selectedRemoteStorage, selectedRemoteBridge, targetVmid, handover])
   
   const isVmRunning = vmStatus === 'running'
+  // A running container cannot move live: PVE restarts it on the target.
+  const isContainer = vmType === 'lxc'
+  const onlineCaption = (liveText: string, stoppedText: string) => {
+    if (!isVmRunning) return stoppedText
+
+    return isContainer ? t('hardware.restartMigrationDesc') : liveText
+  }
 
   // ========== LOCAL MIGRATION: snapshots holding local disks (#1027) ==========
   // Asked once a target is picked (replication to that node lifts the live
@@ -1007,7 +1244,7 @@ export function MigrateVmDialog({
   const [snapshotCheck, setSnapshotCheck] = useState<{ key: string; live: SnapshotMigrationBlocker[]; offline: SnapshotMigrationBlocker[] } | null>(null)
   const [snapshotCheckRound, setSnapshotCheckRound] = useState(0)
   const snapshotCheckUrl = open && activeTab === 0 && connId && selectedNode
-    ? `/api/v1/connections/${encodeURIComponent(connId)}/guests/${vmType}/${encodeURIComponent(currentNode)}/${encodeURIComponent(vmid)}/migrate/snapshot-check?target=${encodeURIComponent(selectedNode)}${selectedStorage === '__current__' ? '' : `&targetstorage=${encodeURIComponent(selectedStorage)}`}`
+    ? `/api/v1/connections/${encodeURIComponent(connId)}/guests/${vmType}/${encodeURIComponent(currentNode)}/${encodeURIComponent(vmid)}/migrate/snapshot-check?target=${encodeURIComponent(selectedNode)}${effectiveTargetStorage ? `&targetstorage=${encodeURIComponent(effectiveTargetStorage)}` : ''}`
     : null
   const snapshotCheckKey = snapshotCheckUrl ? `${snapshotCheckUrl}#${snapshotCheckRound}` : null
 
@@ -1034,7 +1271,7 @@ export function MigrateVmDialog({
   const snapshotBlockers = snapshotCheck && snapshotCheck.key === snapshotCheckKey
     ? (vmType === 'qemu' && isVmRunning ? snapshotCheck.live : snapshotCheck.offline)
     : []
-  const selectedRemoteConnInfo = remoteConnections.find(c => c.id === selectedRemoteConn)
+
 
 
   const selectedRemoteStorageType = remoteStorages.find(s => s.storage === selectedRemoteStorage)?.type
@@ -1081,6 +1318,11 @@ export function MigrateVmDialog({
     removeReplication?: boolean
     removeSnapshots?: string[]
   }) => {
+    // With a target known, the route clears nothing for a migration Proxmox VE
+    // would refuse (9.3 source, older target).
+    const target = selectedRemoteConn && selectedRemoteNode
+      ? { connectionId: selectedRemoteConn, node: selectedRemoteNode }
+      : undefined
     setPrereqBusy(true)
     setPrereqError(null)
     try {
@@ -1089,7 +1331,7 @@ export function MigrateVmDialog({
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(target ? { ...payload, target } : payload),
         },
       )
       const data = await res.json().catch(() => ({}))
@@ -1160,7 +1402,8 @@ export function MigrateVmDialog({
         },
       })
     }
-    if (sourcePrereqs.snapshots.length > 0) {
+    // Without copy the snapshots move along with the guest.
+    if (sourcePrereqs.snapshots.length > 0 && !handover) {
       rows.push({
         type: 'error',
         code: 'SNAPSHOTS_PRESENT',
@@ -1175,7 +1418,7 @@ export function MigrateVmDialog({
     }
 
     return rows
-  }, [sourcePrereqs])
+  }, [sourcePrereqs, handover])
 
   // Errors before warnings, order otherwise preserved (Array.sort is stable).
   const orderedIssues = useMemo(() => {
@@ -1190,6 +1433,7 @@ export function MigrateVmDialog({
   // button under the user's cursor with every blocker still in place.
   const hasValidationErrors =
     orderedIssues.some(i => i.type === 'error') || prereqPendingJobs.length > 0
+  const tunnelBlocked = orderedIssues.some(i => i.code === 'TARGET_TUNNEL_TOO_OLD')
 
   // Must come from the SAME list the rows are built from: before the preflight
   // has run the rows come from the source-only read, and deriving the names from
@@ -1247,6 +1491,10 @@ export function MigrateVmDialog({
       ].filter(Boolean).join(' ')
     }
 
+    if (issue.code === 'SSH_REQUIRED') {
+      return t(issue.context?.side === 'target' ? 'hardware.crossCluster.prereq.detail.sshTarget' : 'hardware.crossCluster.prereq.detail.sshSource')
+    }
+
     const key = CHECK_DETAIL_KEY[issue.code]
     if (key && issue.context) {
       // A route sent from an older build has the code but not the values: keep
@@ -1284,17 +1532,91 @@ export function MigrateVmDialog({
       variant="outlined"
       color={destructive ? 'error' : 'primary'}
       onClick={onClick}
-      disabled={prereqBusy || validationLoading}
-      startIcon={prereqBusy ? <CircularProgress size={12} /> : undefined}
+      disabled={prereqBusy || shutdownBusy || validationLoading}
+      startIcon={prereqBusy || shutdownBusy ? <CircularProgress size={12} /> : undefined}
       sx={{ height: 24, fontSize: '0.7rem', textTransform: 'none', whiteSpace: 'nowrap', minWidth: 'auto', px: 1.25, flexShrink: 0 }}
     >
       {label}
     </Button>
   )
 
+  // The fix for a VMID already taken on the target sits on the row that reports
+  // it (#1392): one click asks the target for its next free ID, fills the field
+  // and opens the advanced options so the chosen ID stays visible. The preflight
+  // then re-runs on its own with that ID.
+  const [nextVmidBusy, setNextVmidBusy] = useState(false)
+  const handleUseNextFreeVmid = async () => {
+    if (!selectedRemoteConn) return
+    setNextVmidBusy(true)
+    setPrereqError(null)
+    try {
+      const res = await fetch(`/api/v1/connections/${encodeURIComponent(selectedRemoteConn)}/cluster/nextid`)
+      const json = await res.json().catch(() => ({}))
+      const next = Number(json?.data)
+      if (!res.ok || !Number.isInteger(next) || next <= 0) throw new Error(json?.error || `HTTP ${res.status}`)
+      setTargetVmid(next)
+      setShowAdvanced(true)
+    } catch (e: any) {
+      setPrereqError(e?.message || t('common.error'))
+    } finally {
+      setNextVmidBusy(false)
+    }
+  }
+
+  // The move without copy needs a stopped guest: shut it down from its row,
+  // then re-run the preflight until Proxmox reports it stopped (3 min at most).
+  const handleShutdown = async () => {
+    setShutdownBusy(true)
+    setPrereqError(null)
+    try {
+      const res = await fetch(
+        `/api/v1/connections/${encodeURIComponent(connId)}/guests/${vmType}/${encodeURIComponent(currentNode)}/${encodeURIComponent(vmid)}/shutdown`,
+        { method: 'POST' },
+      )
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}))
+        throw new Error(json?.error || `HTTP ${res.status}`)
+      }
+      const waitStopped = async (attemptsLeft: number): Promise<void> => {
+        const issues = await validateCrossClusterMigration()
+        if (attemptsLeft <= 1 || (issues && !issues.some(i => i.code === 'GUEST_RUNNING'))) return
+        await new Promise(resolve => setTimeout(resolve, 3_000))
+
+        return waitStopped(attemptsLeft - 1)
+      }
+      await waitStopped(60)
+    } catch (e: any) {
+      setPrereqError(e?.message || String(e))
+    } finally {
+      setShutdownBusy(false)
+    }
+  }
+
   const checkAction = (issue: ValidationIssue) => {
+    if (issue.remediation?.kind === 'shutdown') {
+      return prereqButton(t('hardware.crossCluster.handover.shutdown'), handleShutdown, false)
+    }
+    // Without copy the guest keeps its VMID: no other ID to offer.
+    if (issue.code === 'VMID_EXISTS_ON_TARGET' && !handover) {
+      return (
+        <Button
+          size="small"
+          variant="outlined"
+          onClick={handleUseNextFreeVmid}
+          disabled={nextVmidBusy || validationLoading}
+          startIcon={nextVmidBusy ? <CircularProgress size={12} /> : undefined}
+          data-testid="ccm-use-next-vmid"
+          sx={{ height: 24, fontSize: '0.7rem', textTransform: 'none', whiteSpace: 'nowrap', minWidth: 'auto', px: 1.25, flexShrink: 0 }}
+        >
+          {t('hardware.crossCluster.useNextFreeVmid')}
+        </Button>
+      )
+    }
+
     const remediation = issue.remediation
     if (!remediation) return null
+    // Nothing is worth clearing for a migration the target would refuse.
+    if (tunnelBlocked) return null
 
     if (remediation.kind === 'ha') {
       return prereqButton(t('hardware.crossCluster.prereq.removeHa'), handleRemoveHa, false)
@@ -1446,9 +1768,23 @@ export function MigrateVmDialog({
                 <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
                   {t('hardware.localDiskMigration')}
                 </Typography>
-                {vmDisks.filter(d => d.isLocal).map((disk, idx) => (
+                {localDisks.map((disk, idx) => (
                   <Typography key={idx} variant="caption" component="div" sx={{ opacity: 0.9 }}>
                     {disk.storage}:{vmid}/{disk.id}{disk.format ? `.${disk.format}` : ''} ({disk.size.toFixed(2)} GiB)
+                  </Typography>
+                ))}
+              </Alert>
+            )}
+
+            {/* roadmap#193: a migration never moves a disk off shared storage */}
+            {sharedDisks.length > 0 && (
+              <Alert severity="info" icon={<i className="ri-database-2-line" />} data-testid="migrate-shared-disks">
+                <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                  {t('hardware.sharedDisksStay')}
+                </Typography>
+                {sharedDisks.map(disk => (
+                  <Typography key={disk.id} variant="caption" component="div" sx={{ opacity: 0.9 }}>
+                    {disk.id}: {disk.storage} ({disk.size.toFixed(2)} GiB)
                   </Typography>
                 ))}
               </Alert>
@@ -1567,13 +1903,18 @@ export function MigrateVmDialog({
               </Alert>
             )}
 
-            {/* Storage selector */}
-            {nodes.length > 0 && selectedNode && (
+            {/* Storage selector: only the local disks can land on it (roadmap#193) */}
+            {nodes.length > 0 && selectedNode && hasLocalDisks && (
               <>
-                <Typography variant="subtitle2" sx={{ mt: 2 }}>
-                  {t('hardware.targetStorageLabel')}
-                </Typography>
-                
+                <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mt: 2 }}>
+                  <Typography variant="subtitle2">
+                    {t('hardware.targetStorageLabel')}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" noWrap>
+                    {t('hardware.targetStorageLocalOnly')}
+                  </Typography>
+                </Box>
+
                 {storagesLoading ? (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1 }}>
                     <CircularProgress size={16} />
@@ -1645,6 +1986,38 @@ export function MigrateVmDialog({
               </>
             )}
 
+            {/* #1402: PVE drops the target storage for an HA-managed guest and for replicated volumes */}
+            {storagePlan?.kind === 'move-first' && effectiveTargetStorage && (
+              <Alert severity="info" icon={<i className="ri-shield-check-line" />} data-testid="migrate-storage-move-first">
+                <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                  {t('hardware.targetStoragePlan.moveFirst', { storage: effectiveTargetStorage })}
+                </Typography>
+                {storagePlan.disks.map(disk => (
+                  <Typography key={disk.id} variant="caption" component="div" sx={{ opacity: 0.9 }}>
+                    {disk.id}: {disk.volid}
+                  </Typography>
+                ))}
+                <Typography variant="caption" component="div" sx={{ opacity: 0.9, mt: 0.5 }}>
+                  {t('hardware.targetStoragePlan.haIgnoresStorage')}
+                </Typography>
+              </Alert>
+            )}
+            {storagePlan?.kind === 'blocked' && effectiveTargetStorage && (
+              <Alert severity="error" data-testid="migrate-storage-blocked">
+                <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                  {t(`hardware.targetStoragePlan.blocked.${storagePlan.reason}`, { storage: effectiveTargetStorage })}
+                </Typography>
+                {storagePlan.volids.map(volid => (
+                  <Typography key={volid} variant="caption" component="div" sx={{ opacity: 0.9 }}>
+                    {volid}
+                  </Typography>
+                ))}
+                <Typography variant="caption" component="div" sx={{ opacity: 0.9, mt: 0.5 }}>
+                  {t(`hardware.targetStoragePlan.remedy.${storagePlan.reason}`)}
+                </Typography>
+              </Alert>
+            )}
+
             {/* #926: changes waiting for a restart may make PVE fail the live migration */}
             {open && activeTab === 0 && isVmRunning && (
               <PendingChangesWarning guests={[{ connId, node: currentNode, type: vmType, vmid, name: vmName }]} />
@@ -1680,27 +2053,14 @@ export function MigrateVmDialog({
 
             {nodes.length > 0 && (
               <>
-                <Divider sx={{ my: 1 }} />
-                
-                <FormControlLabel
-                  control={
-                    <Checkbox 
-                      checked={onlineMigration} 
-                      onChange={(e) => setOnlineMigration(e.target.checked)} 
-                      size="small"
-                      disabled={!isVmRunning}
-                    />
-                  }
-                  label={
-                    <Box>
-                      <Typography variant="body2">{t('hardware.onlineMigration')}</Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {isVmRunning
-                          ? t('hardware.vmWillStayActive')
-                          : t('hardware.onlineOnlyFeature')}
-                      </Typography>
-                    </Box>
-                  }
+                <OnlineMigrationRow
+                  testId="migrate-online-local"
+                  checked={onlineMigration}
+                  onChange={setOnlineMigration}
+                  disabled={!isVmRunning}
+                  restart={isContainer}
+                  label={isContainer ? t('hardware.restartMigration') : t('hardware.onlineMigration')}
+                  caption={onlineCaption(t('hardware.vmWillStayActive'), t('hardware.onlineOnlyFeature'))}
                 />
               </>
             )}
@@ -1710,8 +2070,8 @@ export function MigrateVmDialog({
         {/* ========== TAB 1: CROSS-CLUSTER MIGRATION ========== */}
         <TabPanel value={activeTab} index={1}>
           <Stack spacing={2.5}>
-            {/* Warning for LXC containers */}
-            {vmType === 'lxc' && (
+            {/* Warning for LXC containers: only the move without copy takes them. */}
+            {vmType === 'lxc' && !handoverEligible && (
               <Alert severity="warning" icon={<i className="ri-alert-line" />}>
                 <Typography variant="body2" fontWeight={600}>
                   {t('hardware.crossCluster.lxcNotSupported')}
@@ -1723,7 +2083,7 @@ export function MigrateVmDialog({
             )}
 
             {/* Warning: SSH not enabled on source — VM will stay locked */}
-            {sourceSSHEnabled === false && (
+            {sourceSSHEnabled === false && !handover && (
               <Alert severity="info" icon={<i className="ri-information-line" />}>
                 <Typography variant="body2" fontWeight={500} sx={{ mb: 0.5 }}>
                   {t('hardware.crossCluster.sshNotEnabled')}
@@ -1894,38 +2254,41 @@ export function MigrateVmDialog({
               </Box>
             )}
             
-            {/* Target Storage and Bridge */}
+            {/* Target Storage and Bridge. Without copy the disks stay where
+                they are: no storage to pick. */}
             {selectedRemoteNode && (
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
-                <Box>
-                  <Typography variant="subtitle2" sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <i className="ri-hard-drive-2-line" style={{ fontSize: 16 }} />
-                    {t('hardware.crossCluster.targetStorage')}
-                  </Typography>
+              <Box sx={{ display: 'grid', gridTemplateColumns: handover ? '1fr' : '1fr 1fr', gap: 2 }}>
+                {!handover && (
+                  <Box>
+                    <Typography variant="subtitle2" sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <i className="ri-hard-drive-2-line" style={{ fontSize: 16 }} />
+                      {t('hardware.crossCluster.targetStorage')}
+                    </Typography>
                   
-                  {remoteStoragesLoading ? (
-                    <CircularProgress size={16} />
-                  ) : (
-                    <FormControl fullWidth size="small">
-                      <InputLabel>{t('hardware.crossCluster.storage')}</InputLabel>
-                      <Select
-                        value={selectedRemoteStorage}
-                        onChange={(e) => setSelectedRemoteStorage(e.target.value)}
-                        label={t('hardware.crossCluster.storage')}
-                      >
-                        {remoteStorages.map((s) => (
-                          <MenuItem key={s.storage} value={s.storage}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                              <Typography variant="body2">{s.storage}</Typography>
-                              <Chip label={s.type} size="small" sx={{ height: 16, fontSize: '0.6rem' }} />
-                            </Box>
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                  )}
-                </Box>
-                
+                    {remoteStoragesLoading ? (
+                      <CircularProgress size={16} />
+                    ) : (
+                      <FormControl fullWidth size="small">
+                        <InputLabel>{t('hardware.crossCluster.storage')}</InputLabel>
+                        <Select
+                          value={selectedRemoteStorage}
+                          onChange={(e) => setSelectedRemoteStorage(e.target.value)}
+                          label={t('hardware.crossCluster.storage')}
+                        >
+                          {remoteStorages.map((s) => (
+                            <MenuItem key={s.storage} value={s.storage}>
+                              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                                <Typography variant="body2">{s.storage}</Typography>
+                                <Chip label={s.type} size="small" sx={{ height: 16, fontSize: '0.6rem' }} />
+                              </Box>
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    )}
+                  </Box>
+                )}
+
                 <Box>
                   <Typography variant="subtitle2" sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
                     <i className="ri-git-branch-line" style={{ fontSize: 16 }} />
@@ -1954,6 +2317,51 @@ export function MigrateVmDialog({
               </Box>
             )}
             
+            {/* ui#1460: offered once a target storage is proven to hold the
+                disks. Closed with its reason when only SSH or the proof
+                is missing, absent when the guest sits on local storage. */}
+            {selectedRemoteNode && sharedAnswer?.relevant && (
+              <SwitchRow
+                testId="migrate-handover"
+                icon="ri-links-line"
+                tone="primary.main"
+                checked={handover}
+                onChange={checked => {
+                  setHandoverMode(checked)
+                  if (checked && startChoice === null) setStartChoice(vmStatus === 'running')
+                }}
+                disabled={!handoverEligible || migrating}
+                label={t('hardware.crossCluster.handover.label')}
+                caption={handoverCaption}
+              />
+            )}
+
+            {selectedRemoteNode && handover && (
+              <SwitchRow
+                testId="migrate-handover-start"
+                icon="ri-play-circle-line"
+                tone="success.main"
+                checked={startOnTarget}
+                onChange={setStartChoice}
+                disabled={migrating}
+                label={t('hardware.crossCluster.handover.start')}
+                caption={startOnTarget ? t('hardware.crossCluster.handover.startDesc') : t('hardware.crossCluster.handover.stayStopped')}
+              />
+            )}
+
+            {/* Live or offline, right under the target it applies to. */}
+            {selectedRemoteNode && !handover && (
+              <OnlineMigrationRow
+                testId="migrate-online-cross"
+                checked={onlineMigration}
+                onChange={setOnlineMigration}
+                disabled={!isVmRunning}
+                restart={isContainer}
+                label={isContainer ? t('hardware.restartMigration') : t('hardware.crossCluster.liveMigration')}
+                caption={onlineCaption(t('hardware.crossCluster.liveMigrationDesc'), t('hardware.crossCluster.vmStopped'))}
+              />
+            )}
+
             {/* Checks, one compact row each. Errors first. Source-side
                 prerequisites show before any target is picked. */}
             {(orderedIssues.length > 0 || prereqError || (selectedRemoteNode && selectedRemoteStorage && selectedRemoteBridge)) && (
@@ -1991,7 +2399,7 @@ export function MigrateVmDialog({
                   )}
                 </Box>
 
-                {capturedSomething && selectedRemoteStorage && (
+                {capturedSomething && selectedRemoteStorage && !handover && (
                   <Box sx={{ mt: 1, p: 1.5, borderRadius: 1.5, border: 1, borderColor: 'divider' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
                       <FormControlLabel
@@ -2069,8 +2477,9 @@ export function MigrateVmDialog({
               </Box>
             )}
             
-            {/* Advanced Options */}
-            {selectedRemoteNode && (
+            {/* Advanced Options: VMID, bandwidth and source deletion mean
+                nothing without copy (same VMID, no transfer, source archived). */}
+            {selectedRemoteNode && !handover && (
               <>
                 <Box 
                   onClick={() => setShowAdvanced(!showAdvanced)}
@@ -2139,33 +2548,6 @@ export function MigrateVmDialog({
               </>
             )}
             
-            {/* Online migration option */}
-            {selectedRemoteNode && (
-              <>
-                <Divider />
-                
-                <FormControlLabel
-                  control={
-                    <Checkbox 
-                      checked={onlineMigration} 
-                      onChange={(e) => setOnlineMigration(e.target.checked)} 
-                      size="small"
-                      disabled={!isVmRunning}
-                    />
-                  }
-                  label={
-                    <Box>
-                      <Typography variant="body2">{t('hardware.crossCluster.liveMigration')}</Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {isVmRunning
-                          ? t('hardware.crossCluster.liveMigrationDesc')
-                          : t('hardware.crossCluster.vmStopped')}
-                      </Typography>
-                    </Box>
-                  }
-                />
-              </>
-            )}
           </Stack>
         </TabPanel>
         <Dialog open={snapshotConfirmOpen} onClose={() => !prereqBusy && setSnapshotConfirmOpen(false)} maxWidth="xs" fullWidth aria-labelledby="ccm-snapshot-confirm-title">
@@ -2200,7 +2582,7 @@ export function MigrateVmDialog({
           <Button 
             variant="contained" 
             onClick={handleLocalMigrate} 
-            disabled={migrating || !selectedNode || nodes.length === 0 || selectedNodeBlocked || snapshotBlockers.length > 0}
+            disabled={migrating || !selectedNode || nodes.length === 0 || selectedNodeBlocked || snapshotBlockers.length > 0 || storagePlanPending || storagePlanBlocked}
             startIcon={migrating ? <CircularProgress size={16} /> : <i className="ri-swap-box-line" />}
           >
             {migrating ? t('hardware.migrating') : t('hardware.migrate')}
@@ -2209,10 +2591,11 @@ export function MigrateVmDialog({
           <Button 
             variant="contained" 
             onClick={handleCrossClusterMigrate} 
-            disabled={migrating || !selectedRemoteConn || !selectedRemoteNode || !selectedRemoteStorage || !selectedRemoteBridge || vmType === 'lxc' || isHaManaged || hasValidationErrors || validationLoading || prereqBusy}
-            startIcon={migrating ? <CircularProgress size={16} /> : <i className="ri-global-line" />}
+            disabled={migrating || !selectedRemoteConn || !selectedRemoteNode || (!handover && !selectedRemoteStorage) || !selectedRemoteBridge || (vmType === 'lxc' && !handover) || isHaManaged || hasValidationErrors || validationLoading || prereqBusy || shutdownBusy}
+            startIcon={migrating ? <CircularProgress size={16} /> : <i className={crossClusterSubmitIcon} />}
           >
-            {migrating ? t('hardware.crossCluster.migrating') : t('hardware.crossCluster.startMigration')}
+            {migrating && t('hardware.crossCluster.migrating')}
+            {!migrating && (handover ? t('hardware.crossCluster.handover.submit') : t('hardware.crossCluster.startMigration'))}
           </Button>
         )}
       </DialogActions>

@@ -9,10 +9,12 @@ import {
   type HardeningData, type CheckConfig,
 } from '@/lib/compliance/hardening'
 import { getProfile, getProfileChecks, getActiveProfile } from '@/lib/compliance/profiles'
+import { applyRiskAcceptances, listRiskAcceptances } from '@/lib/compliance/riskAcceptance'
 import { getCurrentTenantId, verifyConnectionOwnership } from '@/lib/tenant'
 import { demoResponse } from '@/lib/demo/demo-api'
 import { getSessionPrisma } from "@/lib/tenant"
-import { collectHardeningData } from '@/lib/compliance/collectHardeningData'
+import { getHardeningData } from '@/lib/compliance/collectionCache'
+import { denyIaasTenant } from '@/lib/tenant/iaasGuard'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -25,10 +27,16 @@ export async function GET(
   if (demo) return demo
 
   try {
-    const prisma = await getSessionPrisma()
     const denied = await checkPermission(PERMISSIONS.ADMIN_COMPLIANCE)
     if (denied) return denied
 
+    // Reads the whole cluster and audits every node over SSH: not for an
+    // IaaS tenant, whose vDC binding would otherwise hand it the provider's
+    // connection.
+    const iaasDenied = await denyIaasTenant()
+    if (iaasDenied) return iaasDenied
+
+    const prisma = await getSessionPrisma()
     const { connectionId } = await ctx.params
 
     // Verify connection belongs to current tenant
@@ -40,6 +48,9 @@ export async function GET(
     const { searchParams } = new URL(req.url)
     const profileId = searchParams.get('profileId')
     const nodeFilter = searchParams.get('node') // If set, only check this specific node
+    // The scan button asks for a fresh collection; every other read may reuse
+    // the one the other compliance screens just made (lib/compliance/collectionCache).
+    const forceRefresh = searchParams.get('refresh') === '1'
 
     // Look up SSH setting for this connection
     const connectionRecord = await prisma.connection.findUnique({
@@ -47,12 +58,18 @@ export async function GET(
       select: { sshEnabled: true },
     })
 
-    const hardeningData: HardeningData = await collectHardeningData({
+    const tenantId = await getCurrentTenantId()
+
+    const collection = await getHardeningData({
+      tenantId,
       connectionId,
       conn,
       nodeFilter,
       sshEnabled: !!connectionRecord?.sshEnabled,
+      forceRefresh,
     })
+    const hardeningData: HardeningData = collection.data
+    const scannedAt = collection.collectedAt.toISOString()
 
     const sshAvailable = hardeningData.sshData ? hardeningData.sshData.nodes.filter(n => n.available).length : 0
     const sshTotal = hardeningData.sshData ? hardeningData.sshData.nodes.length : 0
@@ -60,8 +77,6 @@ export async function GET(
     // Determine check config: explicit profileId > active profile > all checks
     let checkConfig: CheckConfig[] | null = null
     let activeProfileId: string | null = null
-
-    const tenantId = await getCurrentTenantId()
 
     if (profileId) {
       const profile = await getProfile(profileId, tenantId)
@@ -91,6 +106,10 @@ export async function GET(
       }
     }
 
+    // Risks accepted on this connection: the failing checks they cover read
+    // 'accepted' and leave the score, for the cluster view and a node's alike.
+    const acceptances = await listRiskAcceptances(tenantId, connectionId)
+
     // Categories to keep when filtering by node (exclude cluster-wide and access checks)
     const nodeCategories = ['node', 'vm', 'os', 'ssh', 'network', 'services', 'filesystem', 'logging']
     const filterForNode = (checks: any[]) =>
@@ -102,7 +121,7 @@ export async function GET(
       const filteredConfig = nodeFilter
         ? checkConfig.filter(c => !c.category || nodeCategories.includes(c.category))
         : checkConfig
-      const weightedChecks = filterForNode(runChecksWithProfile(hardeningData, filteredConfig))
+      const weightedChecks = applyRiskAcceptances(filterForNode(runChecksWithProfile(hardeningData, filteredConfig)), acceptances)
       const summary = computeWeightedScore(weightedChecks)
 
       return NextResponse.json({
@@ -114,12 +133,12 @@ export async function GET(
         summary,
         profileId: activeProfileId,
         sshStatus: { available: sshAvailable, total: sshTotal, enabled: !!hardeningData.sshData },
-        scannedAt: new Date().toISOString(),
+        scannedAt,
       })
     }
 
     // Default: all checks (PVE + SSH), no weighting
-    const checks = filterForNode(runAllChecks(hardeningData))
+    const checks = applyRiskAcceptances(filterForNode(runAllChecks(hardeningData)), acceptances)
     const summary = computeScore(checks)
 
     return NextResponse.json({
@@ -131,7 +150,7 @@ export async function GET(
       summary,
       profileId: null,
       sshStatus: { available: sshAvailable, total: sshTotal, enabled: !!hardeningData.sshData },
-      scannedAt: new Date().toISOString(),
+      scannedAt,
     })
   } catch (e: any) {
     console.error('Error running hardening checks:', e)

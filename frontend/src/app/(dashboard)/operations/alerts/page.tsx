@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useState, useCallback } from 'react'
 
+import { useRouter, useSearchParams } from 'next/navigation'
+
 import { useSession } from 'next-auth/react'
+import { useSWRConfig } from 'swr'
 
 import { useTranslations } from 'next-intl'
 
@@ -12,7 +15,6 @@ import {
   Box,
   Button,
   Card,
-  CardContent,
   Chip,
   CircularProgress,
   Dialog,
@@ -26,17 +28,17 @@ import {
   Menu,
   MenuItem,
   Select,
-  Slider,
   Stack,
   Switch,
-  Tab,
-  Tabs,
   TextField,
   Tooltip,
   Typography
 } from '@mui/material'
-import { DataGrid, GridColDef, GridRowSelectionModel } from '@mui/x-data-grid'
+import { DataGrid, GridColDef, GridRowSelectionModel, gridPaginatedVisibleSortedGridRowIdsSelector, useGridApiRef } from '@mui/x-data-grid'
 
+import IncidentDialog from '@/components/incidents/IncidentDialog'
+import { useIncidentsEnabled } from '@/components/incidents/useIncidentsEnabled'
+import { useRBAC } from '@/contexts/RBACContext'
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useTenant } from '@/contexts/TenantContext'
 import EnterpriseGuard from '@/components/guards/EnterpriseGuard'
@@ -49,6 +51,12 @@ import EmptyState from '@/components/EmptyState'
 import { CardsSkeleton, TableSkeleton } from '@/components/skeletons'
 import { DonutStatCard, DonutTotalCard } from '@/components/charts/DonutStatCards'
 import { formatAlertValue } from '@/lib/alerts/formatAlertValue'
+import { errorMessage, jsonInit, requireOk, settleCounts } from '@/lib/api/fetchJsonSafe'
+
+import { AlertMessageCell, AlertsTabs, IncidentButtons, IncidentCell, summarizeDeletes } from './AlertIncidentParts'
+import IncidentsTab from './IncidentsTab'
+import { useAlertIncidents } from './useAlertIncidents'
+import { useIncidentList } from './useIncidentList'
 
 /* --------------------------------
    Types
@@ -220,6 +228,12 @@ export default function AlertsPage() {
   )
   const [mounted, setMounted] = useState(false)
   const [tab, setTab] = useState(0)
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const { hasPermission } = useRBAC()
+  const { mutate: globalMutate } = useSWRConfig()
+  const incidentsEnabled = useIncidentsEnabled()
+  const [incidentDialog, setIncidentDialog] = useState<{ incidentId: string | null; seedAlertId?: string } | null>(null)
 
   const { showToast } = useToast()
 
@@ -261,6 +275,13 @@ export default function AlertsPage() {
   useEffect(() => {
     setMounted(true)
   }, [])
+
+  // ?tab=incidents opens the Incidents tab once the register is on offer
+  const wantsIncidentsTab = searchParams?.get('tab') === 'incidents'
+
+  useEffect(() => {
+    if (incidentsEnabled && wantsIncidentsTab) setTab(2)
+  }, [incidentsEnabled, wantsIncidentsTab])
 
   useEffect(() => {
     setPageInfo(t('alerts.title'), t('alerts.title'), 'ri-notification-3-line')
@@ -319,6 +340,30 @@ return () => setPageInfo('', '', '')
     void mutateRules()
   }, [mutateAlerts, mutateSummary, mutateRules])
 
+  // The grid's page decides which alerts are asked about; sorting changes it, so it is read from the grid.
+  const gridApiRef = useGridApiRef()
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 25 })
+  const [visibleAlertIds, setVisibleAlertIds] = useState<string[]>([])
+
+  // The grid reports its state changes while it renders: the page reads the
+  // rows it shows once that render is over, never during it.
+  const syncVisibleAlertIds = useCallback(() => {
+    queueMicrotask(() => {
+      if (!gridApiRef.current?.state) return
+
+      const ids = gridPaginatedVisibleSortedGridRowIdsSelector(gridApiRef).map(String)
+
+      setVisibleAlertIds(prev => (prev.length === ids.length && prev.every((id, i) => id === ids[i]) ? prev : ids))
+    })
+  }, [gridApiRef])
+
+  const { data: incidentTotal } = useIncidentList('all', 1, incidentsEnabled)
+  const incidentCount = incidentTotal?.total ?? 0
+
+  const refreshIncidents = useCallback(() => {
+    void globalMutate(key => typeof key === 'string' && key.startsWith('/api/v1/incidents'))
+  }, [globalMutate])
+
   const filteredAlerts = useMemo(() => {
     return alerts.filter(alert => {
       if (search) {
@@ -342,35 +387,18 @@ return true
     [selectionModel, filteredAlerts]
   )
 
-  const handleClearAll = () => {
-    if (!isEnterprise) return
+  // A rejected mutation shows the server's reason, never a success toast.
+  const errorText = (e: unknown) => `${t('common.error')}: ${errorMessage(e)}`
 
-    const activeCount = filteredAlerts.filter(a => a.status === 'active').length
-
-    setConfirmDialog({
-      open: true,
-      title: t('alerts.resolveAll'),
-      message: t('alerts.resolveConfirm', { count: activeCount }),
-      onConfirm: async () => {
-        try {
-          // DELETE /api/v1/orchestrator/alerts/clear résout les alertes du
-          // périmètre de l'appelant (provider = fleet entière, tenant =
-          // uniquement ses propres connexions). Le DELETE brut sur
-          // /orchestrator/alerts exige désormais un connection_id pour un
-          // tenant (défense en profondeur pour les appels API directs) —
-          // /clear reste l'endpoint utilisé par cette page, sans sélecteur
-          // de connexion nécessaire.
-          await fetch('/api/v1/orchestrator/alerts/clear', { method: 'DELETE' })
-          showToast(t('common.success'), 'success')
-          revalidateAll()
-        } catch (e) {
-          showToast(t('common.error'), 'error')
-        }
-
-        setConfirmDialog(d => ({ ...d, open: false }))
-      }
-    })
+  // Batch actions run every call and say how many the server refused.
+  const reportBatch = (counts: { succeeded: number; failed: number; firstError?: string }, total: number, toastSuccess: boolean) => {
+    if (counts.failed === 0) {
+      if (toastSuccess) showToast(t('common.success'), 'success')
+      return
+    }
+    showToast(t('alerts.batchFailed', { failed: counts.failed, total, error: counts.firstError || '' }), 'error')
   }
+
 
   const openNewRuleDialog = () => {
     setEditingRule(null)
@@ -399,16 +427,12 @@ return true
         ? `/api/v1/orchestrator/alerts/rules/${editingRule.id}`
         : '/api/v1/orchestrator/alerts/rules'
 
-      await fetch(url, {
-        method: editingRule ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ruleForm)
-      })
+      await requireOk(url, jsonInit(editingRule ? 'PUT' : 'POST', ruleForm))
       showToast(t('common.success'), 'success')
       setRuleDialog(false)
       revalidateAll()
     } catch (e) {
-      showToast(t('common.error'), 'error')
+      showToast(errorText(e), 'error')
     } finally {
       setSavingRule(false)
     }
@@ -423,11 +447,11 @@ return true
       message: t('common.deleteConfirmation'),
       onConfirm: async () => {
         try {
-          await fetch(`/api/v1/orchestrator/alerts/rules/${id}`, { method: 'DELETE' })
+          await requireOk(`/api/v1/orchestrator/alerts/rules/${id}`, jsonInit('DELETE'))
           showToast(t('common.success'), 'success')
           revalidateAll()
         } catch (e) {
-          showToast(t('common.error'), 'error')
+          showToast(errorText(e), 'error')
         }
 
         setConfirmDialog(d => ({ ...d, open: false }))
@@ -439,10 +463,10 @@ return true
     if (!isEnterprise) return
 
     try {
-      await fetch(`/api/v1/orchestrator/alerts/rules/${id}/toggle`, { method: 'POST' })
+      await requireOk(`/api/v1/orchestrator/alerts/rules/${id}/toggle`, jsonInit('POST'))
       revalidateAll()
     } catch (e) {
-      showToast(t('common.error'), 'error')
+      showToast(errorText(e), 'error')
     }
   }
 
@@ -452,67 +476,51 @@ return true
     try {
       const userId = session?.user?.name || 'unknown'
 
-      await fetch(`/api/v1/orchestrator/alerts/${id}/acknowledge`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ acknowledged_by: userId })
-      })
+      await requireOk(`/api/v1/orchestrator/alerts/${id}/acknowledge`, jsonInit('POST', { acknowledged_by: userId }))
       showToast(t('common.success'), 'success')
       revalidateAll()
     } catch (e) {
-      showToast(t('common.error'), 'error')
+      showToast(errorText(e), 'error')
     }
   }
 
-  const handleResolveSingle = async (id: string) => {
-    if (!isEnterprise) return
-
-    try {
-      await fetch(`/api/v1/orchestrator/alerts/${id}/resolve`, { method: 'POST' })
-      showToast(t('common.success'), 'success')
-      revalidateAll()
-    } catch (e) {
-      showToast(t('common.error'), 'error')
-    }
-  }
 
   const handleDeleteAlerts = async (ids: string[]) => {
     if (!isEnterprise || ids.length === 0) return
 
     try {
-      await Promise.all(
-        ids.map(id =>
-          fetch(`/api/v1/orchestrator/alerts/${id}`, { method: 'DELETE' })
-        )
-      )
-      setSelectionModel({ type: 'include', ids: new Set() })
+      const responses = await Promise.all(ids.map(id => fetch(`/api/v1/orchestrator/alerts/${id}`, jsonInit('DELETE'))))
+
+      // An alert attached to an incident is refused (409) with its own message; any other refusal is a failure.
+      const { kept, neutral, deleted, failed, firstError } = await summarizeDeletes(responses)
+
+      if (kept > 0) {
+        // Outside the Default tenant the refusal never names the incident.
+        const single = kept === 1 && ids.length === 1
+
+        if (neutral > 0) showToast(single ? t('alerts.errors.alertLocked') : t('alerts.errors.alertsLocked', { count: kept }), 'warning')
+        else showToast(single ? t('incidents.errors.alertInIncident') : t('incidents.errors.alertsKept', { count: kept }), 'warning')
+      }
+
+      if (deleted > 0) setSelectionModel({ type: 'include', ids: new Set() })
       revalidateAll()
+      reportBatch({ succeeded: deleted, failed, firstError }, ids.length, false)
     } catch (e) {
-      showToast(t('common.error'), 'error')
+      showToast(errorText(e), 'error')
     }
   }
 
   const handleAcknowledgeSelected = async (ids: string[]) => {
     if (!isEnterprise || ids.length === 0) return
 
-    try {
-      const userId = session?.user?.name || 'unknown'
-      await Promise.all(
-        ids.map(id =>
-          fetch(`/api/v1/orchestrator/alerts/${id}/acknowledge`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ acknowledged_by: userId })
-          })
-        )
-      )
-      setSelectionModel({ type: 'include', ids: new Set() })
-      showToast(t('common.success'), 'success')
-      revalidateAll()
-    } catch (e) {
-      console.error('Batch acknowledge failed:', e)
-      showToast(t('common.error'), 'error')
-    }
+    const userId = session?.user?.name || 'unknown'
+    const counts = await settleCounts(
+      ids.map(id => () => requireOk(`/api/v1/orchestrator/alerts/${id}/acknowledge`, jsonInit('POST', { acknowledged_by: userId })))
+    )
+
+    if (counts.succeeded > 0) setSelectionModel({ type: 'include', ids: new Set() })
+    revalidateAll()
+    reportBatch(counts, ids.length, true)
   }
 
   // Batch delete goes through the confirmation dialog (unlike single-row delete)
@@ -548,15 +556,11 @@ return true
     if (!muteTargetFingerprint || !isEnterprise) return
 
     try {
-      await fetch('/api/v1/alerts/silence', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fingerprint: muteTargetFingerprint, duration })
-      })
+      await requireOk('/api/v1/alerts/silence', jsonInit('POST', { fingerprint: muteTargetFingerprint, duration }))
       showToast(t('common.success'), 'success')
       revalidateAll()
     } catch (e) {
-      showToast(t('common.error'), 'error')
+      showToast(errorText(e), 'error')
     }
 
     setMuteTargetFingerprint(null)
@@ -566,17 +570,17 @@ return true
     if (!isEnterprise) return
 
     try {
-      await fetch(`/api/v1/alerts/silence?fingerprint=${encodeURIComponent(fingerprint)}`, {
-        method: 'DELETE'
-      })
+      await requireOk(`/api/v1/alerts/silence?fingerprint=${encodeURIComponent(fingerprint)}`, jsonInit('DELETE'))
       showToast(t('common.success'), 'success')
       revalidateAll()
     } catch (e) {
-      showToast(t('common.error'), 'error')
+      showToast(errorText(e), 'error')
     }
   }
 
   const timeAgo = useTimeAgo(t)
+
+  const alertIncidents = useAlertIncidents(visibleAlertIds, incidentsEnabled)
 
   const alertColumns: GridColDef[] = [
     { field: 'severity', headerName: t('alerts.severity'), width: 100, renderCell: (p) => <SeverityChip severity={p.value} t={t} /> },
@@ -586,13 +590,17 @@ return true
       headerName: t('alerts.message'),
       flex: 1,
       minWidth: 300,
-      renderCell: (p) => (
-        <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', py: 0.5 }}>
-          <Typography variant="body2" sx={{ fontWeight: 500, lineHeight: 1.4 }}>{p.value}</Typography>
-          <Typography variant="caption" sx={{ opacity: 0.6, lineHeight: 1.2 }}>{p.row.occurrences} {t('alerts.occurrences')}</Typography>
-        </Box>
-      )
+      renderCell: (p) => <AlertMessageCell message={p.value} occurrences={p.row.occurrences} />
     },
+    ...(incidentsEnabled
+      ? [{
+        field: 'incident',
+        headerName: t('incidents.title'),
+        width: 240,
+        sortable: false,
+        renderCell: (p) => <IncidentCell summary={alertIncidents[p.row.id]} onOpen={incidentId => setIncidentDialog({ incidentId })} />
+      } satisfies GridColDef]
+      : []),
     {
       field: 'resource',
       headerName: t('alerts.resource'),
@@ -619,10 +627,27 @@ return true
     {
       field: 'actions',
       headerName: t('common.actions'),
-      width: 200,
+      width: incidentsEnabled ? 250 : 200,
       sortable: false,
-      renderCell: (p) => {
-        const { status, id, _fingerprint } = p.row
+      renderCell: (p) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          {incidentsEnabled && (
+            <IncidentButtons
+              alert={p.row}
+              summary={alertIncidents[p.row.id]}
+              canManage={hasPermission('alerts.manage')}
+              onOpen={(incidentId, seedAlertId) => setIncidentDialog({ incidentId, seedAlertId })}
+              onAvailability={href => router.push(href)}
+            />
+          )}
+          {renderStatusActions(p.row)}
+        </Box>
+      )
+    }
+  ]
+
+  function renderStatusActions(row: AlertData) {
+        const { status, id, _fingerprint } = row
 
         if (status === 'active') {
           return (
@@ -668,7 +693,7 @@ return true
         }
 
         if (status === 'silenced') {
-          const silencedUntil = p.row.silenced_until
+          const silencedUntil = row.silenced_until
           const tooltipText = silencedUntil
             ? t('alerts.silencedUntil', { date: new Date(silencedUntil).toLocaleString() })
             : t('alerts.silencedIndefinite')
@@ -705,12 +730,13 @@ return true
         }
 
         return null
-      }
-    }
-  ]
+  }
+
+  // Rule writes need alerts.manage (roadmap#278): without it the rules are read-only.
+  const canManageRules = hasPermission('alerts.manage')
 
   const ruleColumns: GridColDef[] = [
-    { field: 'enabled', headerName: t('common.active'), width: 80, renderCell: (p) => <Switch size="small" checked={p.value} onChange={() => handleToggleRule(p.row.id)} /> },
+    { field: 'enabled', headerName: t('common.active'), width: 80, renderCell: (p) => <Switch size="small" checked={p.value} disabled={!canManageRules} onChange={() => handleToggleRule(p.row.id)} /> },
     { field: 'name', headerName: t('common.name'), width: 200, flex: 1 },
     { field: 'category', headerName: t('alerts.category'), width: 100, renderCell: (p) => {
       const labels: Record<string, string> = { task: t('alerts.tasksOnly'), log: 'Log', all: t('common.all') }
@@ -727,12 +753,12 @@ return <Chip size="small" label={labels[p.value] || p.value} color={colors[p.val
     }},
     { field: 'severity', headerName: t('alerts.alertSeverity'), width: 120, renderCell: (p) => <SeverityChip severity={p.value} t={t} /> },
     { field: 'notify_email', headerName: 'Email', width: 80, renderCell: (p) => p.value ? <i className="ri-mail-check-line" style={{ color: 'var(--mui-palette-success-main)' }} /> : <i className="ri-mail-close-line" style={{ opacity: 0.3 }} /> },
-    { field: 'actions', headerName: t('common.actions'), width: 120, sortable: false, renderCell: (p) => (
+    ...(canManageRules ? [{ field: 'actions', headerName: t('common.actions'), width: 120, sortable: false, renderCell: (p) => (
       <Box sx={{ display: 'flex', gap: 0.5 }}>
         <Tooltip title={t('common.edit')}><Button size="small" onClick={() => openEditRuleDialog(p.row)}><i className="ri-edit-line" /></Button></Tooltip>
         <Tooltip title={t('common.delete')}><Button size="small" color="error" onClick={() => handleDeleteRule(p.row.id)}><i className="ri-delete-bin-line" /></Button></Tooltip>
       </Box>
-    )}
+    ) } as GridColDef] : []),
   ]
 
   // Attendre le montage côté client pour éviter les erreurs d'hydratation
@@ -771,10 +797,14 @@ return <Chip size="small" label={labels[p.value] || p.value} color={colors[p.val
 
       <Card variant="outlined" sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
-          <Tabs value={tab} onChange={(_, v) => setTab(v)}>
-            <Tab label={t('alerts.alertsTab', { count: summary.total_active })} />
-            <Tab label={t('alerts.eventRules', { count: rules.length })} />
-          </Tabs>
+          <AlertsTabs
+            tab={tab}
+            onChange={setTab}
+            activeCount={summary.total_active}
+            rulesCount={rules.length}
+            incidentCount={incidentCount}
+            incidentsEnabled={incidentsEnabled}
+          />
         </Box>
 
         {tab === 0 && (
@@ -821,13 +851,16 @@ return <Chip size="small" label={labels[p.value] || p.value} color={colors[p.val
                 />
               ) : (
               <DataGrid
+                apiRef={gridApiRef}
                 rows={filteredAlerts}
                 columns={alertColumns}
                 loading={loading}
                 density="compact"
                 getRowHeight={() => 'auto'}
                 pageSizeOptions={[25, 50, 100]}
-                initialState={{ pagination: { paginationModel: { pageSize: 25 } } }}
+                paginationModel={paginationModel}
+                onPaginationModelChange={setPaginationModel}
+                onStateChange={syncVisibleAlertIds}
                 checkboxSelection
                 rowSelectionModel={selectionModel}
                 onRowSelectionModelChange={(newModel) => setSelectionModel(newModel)}
@@ -864,7 +897,7 @@ return <Chip size="small" label={labels[p.value] || p.value} color={colors[p.val
           <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, p: 2 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
               <Typography variant="body2" sx={{ opacity: 0.7 }}>{t('alerts.rulesDescription')}</Typography>
-              <Button variant="contained" size="small" onClick={openNewRuleDialog} startIcon={<i className="ri-add-line" />}>{t('common.add')}</Button>
+              {canManageRules && <Button variant="contained" size="small" onClick={openNewRuleDialog} startIcon={<i className="ri-add-line" />}>{t('common.add')}</Button>}
             </Box>
             <Box sx={{ flex: 1, minHeight: 0 }}>
               <DataGrid
@@ -887,7 +920,18 @@ return <Chip size="small" label={labels[p.value] || p.value} color={colors[p.val
             </Box>
           </Box>
         )}
+        {tab === 2 && incidentsEnabled && (
+          <IncidentsTab onOpen={incidentId => setIncidentDialog({ incidentId })} />
+        )}
       </Card>
+
+      <IncidentDialog
+        open={incidentDialog !== null}
+        incidentId={incidentDialog?.incidentId ?? null}
+        seedAlertId={incidentDialog?.seedAlertId}
+        onClose={() => setIncidentDialog(null)}
+        onChanged={() => { refreshIncidents(); void mutateAlerts() }}
+      />
 
       <Dialog open={ruleDialog} onClose={() => setRuleDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>{editingRule ? t('alerts.editRule') : t('alerts.newRule')}</DialogTitle>

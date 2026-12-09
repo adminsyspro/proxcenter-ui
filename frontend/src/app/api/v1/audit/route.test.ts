@@ -13,11 +13,18 @@ vi.mock('@/lib/rbac', () => ({
   PERMISSIONS: { ADMIN_AUDIT: 'admin.audit' },
 }))
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'default' }))
+// What tenantHostNames answers: null (provider) unless a test says otherwise.
+const { hostNamesMock } = vi.hoisted(() => ({ hostNamesMock: vi.fn<() => Promise<string[] | null>>(async () => null) }))
+vi.mock('@/lib/vdc/hostNames', async io => ({
+  ...await io<typeof import('@/lib/vdc/hostNames')>(),
+  tenantHostNames: () => hostNamesMock(),
+}))
 
 import { GET } from './route'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  hostNamesMock.mockResolvedValue(null)
   checkPermissionMock.mockResolvedValue(null)
   getAuditLogsMock.mockResolvedValue({ data: [], total: 0 })
 })
@@ -58,5 +65,41 @@ describe('GET /api/v1/audit', () => {
     expect(res.status).toBe(500)
     expect((await readJson<any>(res)).error).toBe('Server error')
     expect(errorSpy).toHaveBeenCalledWith('GET audit error:', {})
+  })
+})
+
+describe('GET /api/v1/audit: a vDC tenant reads no host name in its journal', () => {
+  const row = {
+    id: 'a1',
+    action: 'start',
+    resource_id: '100',
+    resource_name: 'web-01',
+    details: JSON.stringify({ route: '/api/v1/connections/c1/guests/qemu/pve1/100/start', params: { id: 'c1', node: 'pve1', vmid: '100' }, node: 'pve1' }),
+    error_message: "PVE 500 /nodes/pve1/qemu/100/status/start: storage 'tank' is not available on node 'pve1'",
+  }
+  const taskRow = { id: 'a2', action: 'stop', resource_id: 'UPID:pve2:1:2:3:qmstop:100:root@pam:', resource_name: null, details: null, error_message: null }
+
+  beforeEach(() => getAuditLogsMock.mockResolvedValue({ data: [row, taskRow], meta: { total: 2, limit: 100, offset: 0 } }))
+
+  it('in the details, the error or the resource of a row; the rest of the row stays', async () => {
+    hostNamesMock.mockResolvedValue(['pve1', 'pve2'])
+
+    const body = await readJson<any>(await callRoute(GET))
+
+    expect(body.meta.total).toBe(2)
+    expect(JSON.parse(body.data[0].details)).toEqual({
+      route: '/api/v1/connections/c1/guests/qemu/(host)/100/start',
+      params: { id: 'c1', node: '(host)', vmid: '100' },
+      node: '(host)',
+    })
+    expect(body.data[0].error_message).toBe("PVE 500 /nodes/(host)/qemu/100/status/start: storage 'tank' is not available on node '(host)'")
+    expect(body.data[0]).toMatchObject({ id: 'a1', action: 'start', resource_id: '100', resource_name: 'web-01' })
+    expect(body.data[1]).toEqual({ ...taskRow, resource_id: 'UPID:(host):1:2:3:qmstop:100:root@pam:' })
+  })
+
+  it('the provider reads its journal whole', async () => {
+    const body = await readJson<any>(await callRoute(GET))
+
+    expect(body.data).toEqual([row, taskRow])
   })
 })

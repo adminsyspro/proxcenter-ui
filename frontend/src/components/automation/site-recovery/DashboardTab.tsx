@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import {
-  Alert, Box, Button, Card, CardContent, Chip,
+  Box, Button, Card, CardContent, Chip,
   Skeleton, Stack, TablePagination, Tooltip, Typography, alpha, useTheme
 } from '@mui/material'
 
@@ -121,7 +121,7 @@ const RPOGauge = ({ compliance, t }: { compliance: number; t: any }) => {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           {/* Circular gauge */}
           <Box sx={{ position: 'relative', width: 80, height: 80, flexShrink: 0 }}>
-            <svg viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
+            <svg aria-hidden="true" viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
               <circle cx="18" cy="18" r="15" fill="none"
                 stroke={alpha(theme.palette.divider, 0.3)} strokeWidth="3" />
               <circle cx="18" cy="18" r="15" fill="none"
@@ -222,7 +222,7 @@ const ProtectionCoverage = ({ protectedVMs, unprotectedVMs, t }: {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           {/* Donut chart */}
           <Box sx={{ position: 'relative', width: 80, height: 80, flexShrink: 0 }}>
-            <svg viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
+            <svg aria-hidden="true" viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
               <circle cx="18" cy="18" r="15" fill="none"
                 stroke={alpha(theme.palette.error.main, 0.25)} strokeWidth="3" />
               <circle cx="18" cy="18" r="15" fill="none"
@@ -923,7 +923,6 @@ interface DashboardTabProps {
 
 export default function DashboardTab({ health, loading, jobs, connections, vmNamesByConn, vmTypesByConn, onSyncJob }: DashboardTabProps) {
   const t = useTranslations()
-  const theme = useTheme()
 
   const kpis = useMemo(() => health?.kpis || {
     protected_vms: 0, unprotected_vms: 0, avg_rpo_seconds: 0,

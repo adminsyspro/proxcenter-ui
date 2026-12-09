@@ -22,6 +22,10 @@ import {
 } from '@/hooks/useHardeningChecks'
 import FrameworksTab from '@/components/compliance/FrameworksTab'
 import LoginLockoutsCard from '@/components/compliance/LoginLockoutsCard'
+import CollectionSettingsCard from '@/components/compliance/CollectionSettingsCard'
+import RiskAcceptanceDialog, { type RiskAcceptanceTarget } from '@/components/compliance/RiskAcceptanceDialog'
+import RiskAcceptanceNote from '@/components/compliance/RiskAcceptanceNote'
+import { jsonInit, requireOk } from '@/lib/api/fetchJsonSafe'
 
 // Severity config
 const severityColors: Record<string, 'error' | 'warning' | 'info' | 'default'> = {
@@ -31,10 +35,11 @@ const severityColors: Record<string, 'error' | 'warning' | 'info' | 'default'> =
   low: 'info',
 }
 
-const statusColors: Record<string, 'success' | 'error' | 'warning' | 'default'> = {
+const statusColors: Record<string, 'success' | 'error' | 'warning' | 'info' | 'default'> = {
   pass: 'success',
   fail: 'error',
   warning: 'warning',
+  accepted: 'info',
   skip: 'default',
 }
 
@@ -111,6 +116,7 @@ const CHECK_RECOMMENDATIONS: Record<string, string> = {
   cluster_policy_out: 'Set Output Policy to DROP in Datacenter > Firewall > Options.',
   pve_version: 'Upgrade to the latest Proxmox VE version via apt update && apt dist-upgrade.',
   backup_schedule: 'Create a backup job in Datacenter > Backup with a regular schedule.',
+  backup_encryption: 'Send backups to a Proxmox Backup Server storage with an encryption key (Datacenter > Storage > PBS > Encryption).',
   ha_enabled: 'Add critical VMs/CTs to HA in Datacenter > HA > Resources > Add.',
   storage_replication: 'Configure replication in VM > Replication > Add for cross-node data safety.',
   pool_isolation: 'Create resource pools in Datacenter > Permissions > Pools to separate workloads.',
@@ -163,7 +169,7 @@ const CHECK_RECOMMENDATIONS: Record<string, string> = {
   svc_fail2ban: 'Install and enable: apt install fail2ban && systemctl enable --now fail2ban.',
   fs_permissions: 'Fix permissions: chmod 644 /etc/passwd /etc/group && chmod 640 /etc/shadow /etc/gshadow.',
   fs_suid_audit: 'Audit SUID/SGID files: find / -perm /6000 -type f and remove unnecessary setuid bits.',
-  fs_world_writable: 'Find and fix: find / -xdev -type f -perm -0002 -exec chmod o-w {} \\;.',
+  fs_world_writable: String.raw`Find and fix: find / -xdev -type f -perm -0002 -exec chmod o-w {} \;.`,
   fs_integrity: 'Install AIDE: apt install aide && aideinit && systemctl enable aide-check.timer.',
   log_journald_persistent: 'Set Storage=persistent in /etc/systemd/journald.conf and restart systemd-journald.',
   log_syslog_forwarding: 'Configure rsyslog forwarding: add *.* @@remote-server:514 to /etc/rsyslog.d/50-remote.conf.',
@@ -176,13 +182,14 @@ function scoreColor(score: number): string {
   return '#ef4444'
 }
 
-// All 25 check IDs with readable names and descriptions
+// All 26 check IDs with readable names and descriptions
 const ALL_CHECKS = [
   { id: 'cluster_fw_enabled', name: 'Cluster firewall enabled', category: 'cluster', description: 'Verifies the datacenter-level firewall is active. Without it, no firewall rules are enforced across the cluster.' },
   { id: 'cluster_policy_in', name: 'Inbound policy = DROP', category: 'cluster', description: 'Checks that the default inbound policy is DROP or REJECT, blocking all unsolicited traffic unless explicitly allowed by rules.' },
   { id: 'cluster_policy_out', name: 'Outbound policy = DROP', category: 'cluster', description: 'Checks that the default outbound policy restricts egress traffic, preventing compromised VMs from freely communicating outbound.' },
   { id: 'pve_version', name: 'PVE version up to date', category: 'cluster', description: 'Ensures the Proxmox VE version is on the latest major release to benefit from security patches and new features.' },
   { id: 'backup_schedule', name: 'Backup jobs configured', category: 'cluster', description: 'Verifies that at least one backup job is enabled in Datacenter > Backup, ensuring data can be recovered after incidents.' },
+  { id: 'backup_encryption', name: 'Backups encrypted', category: 'cluster', description: 'Verifies that every enabled backup job writes to a Proxmox Backup Server storage with a client-side encryption key, so backup data stays confidential at its storage location.' },
   { id: 'ha_enabled', name: 'High availability configured', category: 'cluster', description: 'Checks whether critical VMs are added to the HA manager for automatic failover if a node goes down.' },
   { id: 'storage_replication', name: 'Storage replication configured', category: 'cluster', description: 'Verifies that storage replication jobs exist to keep VM data synchronized across nodes for disaster recovery.' },
   { id: 'pool_isolation', name: 'Resource pool isolation', category: 'cluster', description: 'Checks that resource pools are used to logically separate workloads and enforce access control boundaries.' },
@@ -267,7 +274,23 @@ function HardeningTab() {
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
 
   const profileId = selectedProfile?.id || null
-  const { data, isLoading, mutate } = useHardeningChecks(selectedConnection?.id, profileId)
+  const { data, isLoading, rescan, isScanning, mutate } = useHardeningChecks(selectedConnection?.id, profileId)
+  const [acceptanceTarget, setAcceptanceTarget] = useState<RiskAcceptanceTarget | null>(null)
+
+  // Accept risk / Revoke acceptance, at the right end of the recommendation line.
+  const acceptanceButton = (check: any) =>
+    (check.status === 'fail' || check.status === 'warning' || check.status === 'accepted') && (
+      <Button
+        size="small"
+        variant="outlined"
+        color={check.status === 'accepted' ? 'error' : 'primary'}
+        startIcon={<i className={check.status === 'accepted' ? 'ri-close-circle-line' : 'ri-shield-check-line'} />}
+        onClick={() => setAcceptanceTarget({ id: check.id, name: check.name, status: check.status })}
+        sx={{ ml: 'auto', my: -0.5, flexShrink: 0, whiteSpace: 'nowrap' }}
+      >
+        {check.status === 'accepted' ? t('compliance.riskAcceptance.revoke') : t('compliance.riskAcceptance.accept')}
+      </Button>
+    )
 
   // Auto-select first connection
   useEffect(() => {
@@ -276,12 +299,12 @@ function HardeningTab() {
     }
   }, [connections, selectedConnection])
 
-  // Sort checks: fail > warning > pass > skip
-  const statusOrder: Record<string, number> = { fail: 0, warning: 1, pass: 2, skip: 3 }
-  const checks = [...(data?.checks || [])].sort((a: any, b: any) => (statusOrder[a.status] ?? 4) - (statusOrder[b.status] ?? 4))
+  // Sort checks: fail > warning > accepted > pass > skip
+  const statusOrder: Record<string, number> = { fail: 0, warning: 1, accepted: 2, pass: 3, skip: 4 }
+  const checks = [...(data?.checks || [])].sort((a: any, b: any) => (statusOrder[a.status] ?? 5) - (statusOrder[b.status] ?? 5))
   const categories = [...new Set(checks.map((c: any) => c.category))]
   const filteredChecks = categoryFilter ? checks.filter((c: any) => c.category === categoryFilter) : checks
-  const summary = data?.summary || { score: 0, total: 0, passed: 0, failed: 0, warnings: 0, skipped: 0, critical: 0 }
+  const summary = data?.summary || { score: 0, total: 0, passed: 0, failed: 0, warnings: 0, skipped: 0, accepted: 0, critical: 0 }
   const score = data?.score ?? 0
   const hasProfile = !!profileId || !!data?.profileId
 
@@ -326,9 +349,9 @@ function HardeningTab() {
         />
         <Button
           variant="contained"
-          startIcon={<i className="ri-refresh-line" />}
-          onClick={() => mutate()}
-          disabled={!selectedConnection || isLoading}
+          startIcon={isScanning ? <CircularProgress size={16} color="inherit" /> : <i className="ri-refresh-line" />}
+          onClick={() => void rescan()}
+          disabled={!selectedConnection || isLoading || isScanning}
         >
           {t('compliance.runScan')}
         </Button>
@@ -569,12 +592,14 @@ function HardeningTab() {
                                   <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
                                     {check.details || '—'}
                                   </Typography>
+                                  {check.status === 'accepted' && check.acceptance && <RiskAcceptanceNote acceptance={check.acceptance} />}
+                                  {!CHECK_RECOMMENDATIONS[check.id] && acceptanceButton(check)}
                                 </Box>
                                 {check.status !== 'pass' && check.status !== 'skip' && CHECK_RECOMMENDATIONS[check.id] && (
                                   <>
                                     <Divider sx={{ my: 1.5 }} />
-                                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                                      <i className="ri-lightbulb-line" style={{ fontSize: 16, color: '#f59e0b', marginTop: 2, flexShrink: 0 }} />
+                                    <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1 }}>
+                                      <i className="ri-lightbulb-line" style={{ fontSize: 16, color: '#f59e0b', marginTop: 2, flexShrink: 0, alignSelf: 'flex-start' }} />
                                       <Box>
                                         <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ display: 'block', mb: 0.25 }}>
                                           {t('compliance.recommendation')}
@@ -583,6 +608,7 @@ function HardeningTab() {
                                           {CHECK_RECOMMENDATIONS[check.id]}
                                         </Typography>
                                       </Box>
+                                      {acceptanceButton(check)}
                                     </Box>
                                   </>
                                 )}
@@ -608,6 +634,15 @@ function HardeningTab() {
 
       {!isLoading && !data && selectedConnection && (
         <Alert severity="info">{t('compliance.clickScan')}</Alert>
+      )}
+
+      {selectedConnection && (
+        <RiskAcceptanceDialog
+          connectionId={selectedConnection.id}
+          check={acceptanceTarget}
+          onClose={() => setAcceptanceTarget(null)}
+          onDone={() => void mutate()}
+        />
       )}
     </Box>
   )
@@ -646,7 +681,7 @@ function ProfilesTab() {
       if (!res.ok) throw new Error('Failed to load profile')
       const { data: profile } = await res.json()
 
-      // Merge with ALL_CHECKS to ensure all 25 checks are represented
+      // Merge with ALL_CHECKS to ensure every check is represented
       const mergedChecks = ALL_CHECKS.map(ac => {
         const existing = profile.checks.find((c: any) => c.check_id === ac.id)
         if (existing) {
@@ -692,22 +727,14 @@ function ProfilesTab() {
         const { data: profile } = await res.json()
 
         // Update checks
-        await fetch(`/api/v1/compliance/profiles/${profile.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ checks: editDialog.checks }),
-        })
+        await requireOk(`/api/v1/compliance/profiles/${profile.id}`, jsonInit('PUT', { checks: editDialog.checks }))
       } else {
         // Update existing
-        await fetch(`/api/v1/compliance/profiles/${editDialog.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: editDialog.name,
-            description: editDialog.description,
-            checks: editDialog.checks,
-          }),
-        })
+        await requireOk(`/api/v1/compliance/profiles/${editDialog.id}`, jsonInit('PUT', {
+          name: editDialog.name,
+          description: editDialog.description,
+          checks: editDialog.checks,
+        }))
       }
 
       void mutateProfiles()
@@ -723,7 +750,7 @@ function ProfilesTab() {
   const handleDeleteProfile = async (profileId: string) => {
     if (!confirm(t('compliance.confirmDeleteProfile'))) return
     try {
-      await fetch(`/api/v1/compliance/profiles/${profileId}`, { method: 'DELETE' })
+      await requireOk(`/api/v1/compliance/profiles/${profileId}`, jsonInit('DELETE'))
       void mutateProfiles()
       setToast({ type: 'success', message: t('compliance.profileDeleted') })
     } catch (e: any) {
@@ -733,11 +760,7 @@ function ProfilesTab() {
 
   const handleActivateProfile = async (profileId: string) => {
     try {
-      await fetch(`/api/v1/compliance/profiles/${profileId}/activate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
+      await requireOk(`/api/v1/compliance/profiles/${profileId}/activate`, jsonInit('POST', {}))
       void mutateProfiles()
       setToast({ type: 'success', message: t('compliance.profileActivated') })
     } catch (e: any) {
@@ -747,11 +770,7 @@ function ProfilesTab() {
 
   const handleDeactivateAll = async () => {
     try {
-      await fetch('/api/v1/compliance/profiles/none/activate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
+      await requireOk('/api/v1/compliance/profiles/none/activate', jsonInit('POST', {}))
       void mutateProfiles()
       setToast({ type: 'success', message: t('compliance.profilesDeactivated') })
     } catch (e: any) {
@@ -1031,6 +1050,9 @@ function PoliciesTab() {
           setPolicy2faError(t('twoFactor.policyNeedOwn2fa'))
           return
         }
+        if (err.code === 'E_COLLECTION_SETTINGS_INVALID') {
+          throw new Error(t('compliance.collection.invalid'))
+        }
         if (err.code === 'E_AUDIT_RETENTION_TOO_SHORT') {
           setRetentionError(t('compliance.retentionTooShort', { min: AUDIT_RETENTION_MIN_DAYS }))
           return
@@ -1267,6 +1289,13 @@ function PoliciesTab() {
           </Box>
         </CardContent>
       </Card>
+
+      {/* How the compliance screens read Proxmox VE (cache, guests in parallel) */}
+      <CollectionSettingsCard
+        cacheMinutes={form.compliance_cache_minutes}
+        guestConcurrency={form.compliance_guest_concurrency}
+        onChange={handleChange}
+      />
 
       {/* Save button */}
       <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>

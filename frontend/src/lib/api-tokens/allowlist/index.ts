@@ -7,11 +7,15 @@
 import { BACKUP_ENTRIES } from "./backups"
 import { FIREWALL_ENTRIES } from "./firewall"
 import { HA_ENTRIES } from "./ha"
+import { IDENTITY_ENTRIES } from "./identity"
 import { _matchAgainst, matchEntryParams, type AllowlistMatch } from "./matcher"
 import { MONITORING_ENTRIES } from "./monitoring"
 import { NETWORK_ENTRIES } from "./network"
 import { POOLS_ENTRIES } from "./pools"
 import { STORAGE_ENTRIES } from "./storage"
+import { TEMPLATE_ENTRIES } from "./templates"
+import { ACCESS_ENTRIES, TENANT_ENTRIES, VDC_ENTRIES } from "./tenancy"
+import { ACCESS_WRITE_ENTRIES, VDC_WRITE_ENTRIES, VDC_WRITE_READ_ENTRIES } from "./tenancyWrite"
 import type { AllowlistEntry, HttpMethod } from "./types"
 import { VM_ENTRIES } from "./vms"
 
@@ -24,7 +28,8 @@ export {
 
 export const PUBLIC_API_ALLOWLIST: AllowlistEntry[] = [
   ...MONITORING_ENTRIES, ...VM_ENTRIES, ...BACKUP_ENTRIES, ...STORAGE_ENTRIES, ...HA_ENTRIES, ...POOLS_ENTRIES,
-  ...NETWORK_ENTRIES, ...FIREWALL_ENTRIES,
+  ...NETWORK_ENTRIES, ...FIREWALL_ENTRIES, ...TENANT_ENTRIES, ...VDC_ENTRIES, ...ACCESS_ENTRIES,
+  ...VDC_WRITE_ENTRIES, ...VDC_WRITE_READ_ENTRIES, ...ACCESS_WRITE_ENTRIES, ...IDENTITY_ENTRIES, ...TEMPLATE_ENTRIES,
 ]
 
 const ENTRIES_BY_ID = new Map(PUBLIC_API_ALLOWLIST.map(e => [e.id, e]))

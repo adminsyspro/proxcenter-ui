@@ -10,8 +10,8 @@ import { useLocale, useTranslations } from 'next-intl'
 
 import { Box, IconButton, Tooltip, Typography, useTheme, alpha } from '@mui/material'
 
-import { GuestGlyph } from '@/components/common/GuestGlyph'
-import { NodeGlyph } from '@/components/automation/drs/glyphs'
+import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { logLevelName, parseFirewallLogLine } from '@/lib/firewall/logParse'
 
 import type { FirewallLogRow } from '@/lib/api/firewall'
@@ -63,6 +63,7 @@ const iconOf = (className: string, color?: string) => <i className={className} s
 export default function LogLineDetails({ row: r, guest, decidedBy, actionColor, actionIcon }: Props) {
   const theme = useTheme()
   const t = useTranslations()
+  const isVdcTenant = useIsVdcTenant()
   const locale = useLocale()
   const dark = theme.palette.mode === 'dark'
   const dotBorder = theme.palette.background.paper
@@ -93,8 +94,8 @@ export default function LogLineDetails({ row: r, guest, decidedBy, actionColor, 
         },
         { key: 'decidedBy', icon: iconOf('ri-shield-check-line'), label: t('firewallLog.decidedBy'), value: decidedBy },
         { key: 'chain', icon: iconOf('ri-links-line'), label: t('firewallLog.chain'), value: r.chain, mono: true },
-        // A node whose log was read is online.
-        { key: 'node', icon: <NodeGlyph status="online" dark={dark} dotBorder={dotBorder} />, label: t('firewallLog.node'), value: r.node },
+        // A node whose log was read is online. A vDC tenant neither chooses nor reads its hosts.
+        ...(isVdcTenant ? [] : [{ key: 'node', icon: <NodeGlyph status="online" dark={dark} dotBorder={dotBorder} />, label: t('firewallLog.node'), value: r.node }]),
         ...(r.vmid === undefined ? [] : [{
           key: 'guest',
           icon: <GuestGlyph type={guest?.type} status={guest?.status} dotBorder={dotBorder} />,

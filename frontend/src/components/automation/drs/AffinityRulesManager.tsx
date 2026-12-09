@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { paletteColor } from '@/utils/paletteColor'
 import { useTranslations } from 'next-intl'
 
 import {
@@ -36,17 +37,18 @@ import {
   CircularProgress,
 } from '@mui/material'
 // RemixIcon replacements for @mui/icons-material
-const AddIcon = (props: any) => <i className="ri-add-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const EditIcon = (props: any) => <i className="ri-pencil-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const DeleteIcon = (props: any) => <i className="ri-delete-bin-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const LocalOfferIcon = (props: any) => <i className="ri-price-tag-3-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const GroupWorkIcon = (props: any) => <i className="ri-group-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const CallSplitIcon = (props: any) => <i className="ri-git-branch-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const PushPinIcon = (props: any) => <i className="ri-pushpin-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const InfoIcon = (props: any) => <i className="ri-information-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const ShieldCheckIcon = (props: any) => <i className="ri-shield-check-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const CheckDoubleIcon = (props: any) => <i className="ri-check-double-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const ArrowRightIcon = (props: any) => <i className="ri-arrow-right-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
+const AddIcon = (props: any) => <i className="ri-add-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const EditIcon = (props: any) => <i className="ri-pencil-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const DeleteIcon = (props: any) => <i className="ri-delete-bin-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const LocalOfferIcon = (props: any) => <i className="ri-price-tag-3-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const GroupWorkIcon = (props: any) => <i className="ri-group-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const CallSplitIcon = (props: any) => <i className="ri-git-branch-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const UnpinIcon = (props: any) => <i className="ri-unpin-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const PushPinIcon = (props: any) => <i className="ri-pushpin-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const InfoIcon = (props: any) => <i className="ri-information-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const ShieldCheckIcon = (props: any) => <i className="ri-shield-check-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const CheckDoubleIcon = (props: any) => <i className="ri-check-double-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const ArrowRightIcon = (props: any) => <i className="ri-arrow-right-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 
 // ============================================
 // Types
@@ -55,7 +57,9 @@ const ArrowRightIcon = (props: any) => <i className="ri-arrow-right-line" style=
 export interface AffinityRule {
   id: string
   name: string
-  type: 'affinity' | 'anti-affinity' | 'node-affinity'
+  // node-anti-affinity only describes a Proxmox HA rule with negative
+  // affinity (any node but these): it cannot be created here.
+  type: 'affinity' | 'anti-affinity' | 'node-affinity' | 'node-anti-affinity'
   connectionId: string
   enabled: boolean
   required: boolean
@@ -63,6 +67,8 @@ export interface AffinityRule {
   nodes: string[]
   fromTag?: boolean
   fromPool?: boolean
+  // A read-only copy of a Proxmox VE HA rule: DRS honours it, Proxmox edits it.
+  fromProxmoxHA?: boolean
 }
 
 export interface VMInfo {
@@ -289,6 +295,8 @@ export default function AffinityRulesManager({
         return <CallSplitIcon sx={{ color: 'error.main' }} fontSize="small" />
       case 'node-affinity':
         return <PushPinIcon sx={{ color: 'info.main' }} fontSize="small" />
+      case 'node-anti-affinity':
+        return <UnpinIcon sx={{ color: 'error.main' }} fontSize="small" />
     }
   }
 
@@ -300,6 +308,8 @@ export default function AffinityRulesManager({
         return t('drsPage.typeAntiAffinity')
       case 'node-affinity':
         return t('drsPage.typeNodeAffinity')
+      case 'node-anti-affinity':
+        return t('drsPage.typeNodeAntiAffinity')
     }
   }
 
@@ -311,13 +321,19 @@ export default function AffinityRulesManager({
         return 'error'
       case 'node-affinity':
         return 'info'
+      case 'node-anti-affinity':
+        return 'error'
     }
   }
 
   // Separate rules by source
-  const manualRules = rules.filter(r => !r.fromTag && !r.fromPool)
   const tagRules = rules.filter(r => r.fromTag)
   const poolRules = rules.filter(r => r.fromPool)
+  const haRules = rules.filter(r => r.fromProxmoxHA)
+  const isReadOnly = (rule: AffinityRule) => !!(rule.fromTag || rule.fromPool || rule.fromProxmoxHA)
+
+  const sourceLabel = (rule: AffinityRule) =>
+    rule.fromProxmoxHA ? t('drsPage.sourceProxmoxHa') : rule.fromTag ? 'Tag' : rule.fromPool ? 'Pool' : t('drsPage.manual')
 
   if (loading) {
     return (
@@ -353,18 +369,27 @@ export default function AffinityRulesManager({
           {/* Tag-based rules info */}
           {tagRules.length > 0 && (
             <Alert severity="info" sx={{ mb: 2 }} icon={<InfoIcon />}>
-              <Typography variant="body2" dangerouslySetInnerHTML={{
-                __html: t('drsPage.rulesFromTags', { count: tagRules.length })
-              }} />
+              <Typography variant="body2">
+                {t.rich('drsPage.rulesFromTags', { count: tagRules.length, strong: chunks => <strong>{chunks}</strong> })}
+              </Typography>
             </Alert>
           )}
 
           {/* Pool-based rules info */}
           {poolRules.length > 0 && (
             <Alert severity="info" sx={{ mb: 2 }} icon={<InfoIcon />}>
-              <Typography variant="body2" dangerouslySetInnerHTML={{
-                __html: t('drsPage.rulesFromPools', { count: poolRules.length })
-              }} />
+              <Typography variant="body2">
+                {t.rich('drsPage.rulesFromPools', { count: poolRules.length, strong: chunks => <strong>{chunks}</strong> })}
+              </Typography>
+            </Alert>
+          )}
+
+          {/* Proxmox HA rules info */}
+          {haRules.length > 0 && (
+            <Alert severity="info" sx={{ mb: 2 }} icon={<InfoIcon />}>
+              <Typography variant="body2">
+                {t.rich('drsPage.rulesFromProxmoxHa', { count: haRules.length, strong: chunks => <strong>{chunks}</strong> })}
+              </Typography>
             </Alert>
           )}
 
@@ -402,7 +427,7 @@ export default function AffinityRulesManager({
                           size="small"
                           checked={rule.enabled}
                           onChange={() => handleToggleEnabled(rule)}
-                          disabled={rule.fromTag || rule.fromPool}
+                          disabled={isReadOnly(rule)}
                         />
                       </TableCell>
                       <TableCell>
@@ -478,7 +503,7 @@ export default function AffinityRulesManager({
                       </TableCell>
                       <TableCell>
                         <Chip
-                          label={rule.fromTag ? 'Tag' : rule.fromPool ? 'Pool' : t('drsPage.manual')}
+                          label={sourceLabel(rule)}
                           size="small"
                           color={rule.fromTag ? 'secondary' : rule.fromPool ? 'info' : 'default'}
                           variant="outlined"
@@ -487,19 +512,22 @@ export default function AffinityRulesManager({
                       </TableCell>
                       <TableCell align="right">
                         <Stack direction="row" spacing={0.5} justifyContent="flex-end">
-                          <Tooltip title={t('drsPage.enforceThisRule')}>
-                            <span>
-                              <IconButton
-                                size="small"
-                                color="warning"
-                                onClick={() => openAnalyzeDialog(rule)}
-                                disabled={!rule.enabled}
-                              >
-                                <ShieldCheckIcon fontSize="small" />
-                              </IconButton>
-                            </span>
-                          </Tooltip>
-                          {!rule.fromTag && !rule.fromPool && (
+                          {/* The HA manager enforces a Proxmox HA rule, not DRS. */}
+                          {!rule.fromProxmoxHA && (
+                            <Tooltip title={t('drsPage.enforceThisRule')}>
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  color="warning"
+                                  onClick={() => openAnalyzeDialog(rule)}
+                                  disabled={!rule.enabled}
+                                >
+                                  <ShieldCheckIcon fontSize="small" />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                          )}
+                          {!isReadOnly(rule) && (
                             <>
                               <Tooltip title={t('common.edit')}>
                                 <IconButton size="small" onClick={() => openEditDialog(rule)}>

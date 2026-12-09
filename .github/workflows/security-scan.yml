@@ -11,6 +11,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request supersedes the run of the previous push. Every
+# other run (push to main, tag, schedule, dispatch) gets a group of its own, so
+# it is never cancelled nor queued behind another.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # ========================================
   # Trivy: Scan Docker images for vulns
@@ -23,12 +30,17 @@ jobs:
       security-events: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Rebuilds the package upgrade layer once a day (PACKAGES_REFRESH).
+      - name: Package refresh key
+        id: refresh
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       - name: Build Frontend image (local)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -40,8 +52,11 @@ jobs:
           tags: proxcenter-frontend:scan
           build-args: |
             GIT_SHA=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            PACKAGES_REFRESH=${{ steps.refresh.outputs.day }}
+          # Same scope as the image build of docker-publish.yml: both build
+          # the same image and reuse each other's layers.
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
 
       - name: Run Trivy on Frontend image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -51,16 +66,25 @@ jobs:
           output: 'trivy-frontend.sarif'
           severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
+          # Without this flag the SARIF output carries every severity and
+          # the filter above only applies to the table format.
+          limit-severities-for-sarif: true
+          # The image's node_modules come from package-lock.json, which
+          # trivy-fs already scans: reporting them here too doubles every
+          # npm alert. This job only covers the Alpine packages.
+          vuln-type: 'os'
 
       - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: success() || (failure() && hashFiles('trivy-frontend.sarif') != '')
         with:
           sarif_file: 'trivy-frontend.sarif'
           category: 'trivy-frontend'
 
+  # Skipped on pull requests: the image is built from the backend repository
+  # at its own main, which a pull request of this repository cannot change.
   trivy-orchestrator:
-    if: github.actor != 'dependabot[bot]'
+    if: github.event_name != 'pull_request'
     name: Trivy — Orchestrator Image
     runs-on: ubuntu-latest
     permissions:
@@ -68,12 +92,12 @@ jobs:
       security-events: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Checkout backend repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: adminsyspro/proxcenter-backend
@@ -84,6 +108,11 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # Rebuilds the package upgrade layer once a day (PACKAGES_REFRESH).
+      - name: Package refresh key
+        id: refresh
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       - name: Build Orchestrator image (local)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -92,8 +121,10 @@ jobs:
           push: false
           load: true
           tags: proxcenter-orchestrator:scan
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          build-args: |
+            PACKAGES_REFRESH=${{ steps.refresh.outputs.day }}
+          cache-from: type=gha,scope=orchestrator
+          cache-to: type=gha,mode=max,scope=orchestrator
 
       - name: Run Trivy on Orchestrator image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -103,13 +134,177 @@ jobs:
           output: 'trivy-orchestrator.sarif'
           severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
+          limit-severities-for-sarif: true
 
       - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: success() || (failure() && hashFiles('trivy-orchestrator.sarif') != '')
         with:
           sarif_file: 'trivy-orchestrator.sarif'
           category: 'trivy-orchestrator'
+
+  # The report renderer sidecar renders tenant-controlled HTML (custom CSS,
+  # uploaded logos). Its tests run inside the built image with no network,
+  # so they exercise the exact WeasyPrint and libraries that ship, then
+  # Trivy scans the Debian packages (the Python tree is pinned in
+  # weasyprint/requirements.txt, which trivy-fs covers).
+  trivy-weasyprint:
+    name: Trivy — WeasyPrint Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Rebuilds the package upgrade layer once a day (PACKAGES_REFRESH).
+      - name: Package refresh key
+        id: refresh
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Build WeasyPrint image (local)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./weasyprint
+          file: ./weasyprint/Dockerfile
+          push: false
+          load: true
+          tags: proxcenter-weasyprint:scan
+          build-args: |
+            PACKAGES_REFRESH=${{ steps.refresh.outputs.day }}
+          cache-from: type=gha,scope=weasyprint
+          cache-to: type=gha,mode=max,scope=weasyprint
+
+      - name: Test the resource policy inside the image
+        run: |
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE/weasyprint/tests:/app/tests:ro" \
+            proxcenter-weasyprint:scan python -m unittest discover -s /app/tests
+
+      - name: Run Trivy on WeasyPrint image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: 'proxcenter-weasyprint:scan'
+          format: 'sarif'
+          output: 'trivy-weasyprint.sarif'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          limit-severities-for-sarif: true
+          vuln-type: 'os'
+
+      - name: Upload Trivy results to GitHub Security
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: success() || (failure() && hashFiles('trivy-weasyprint.sarif') != '')
+        with:
+          sarif_file: 'trivy-weasyprint.sarif'
+          category: 'trivy-weasyprint'
+
+  # The HA images built from config/ha. Patroni is pip-installed without a
+  # lockfile, so libraries are scanned along with the Alpine packages.
+  trivy-ha:
+    name: Trivy — HA ${{ matrix.image }} Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: patroni
+            dockerfile: Dockerfile.patroni
+          - image: keepalived
+            dockerfile: Dockerfile.keepalived
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Rebuilds the package upgrade layer once a day (PACKAGES_REFRESH).
+      - name: Package refresh key
+        id: refresh
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Build ${{ matrix.image }} image (local)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./config/ha
+          file: ./config/ha/${{ matrix.dockerfile }}
+          push: false
+          load: true
+          tags: proxcenter-${{ matrix.image }}:scan
+          build-args: |
+            PACKAGES_REFRESH=${{ steps.refresh.outputs.day }}
+          # Same scope as docker-publish.yml, which builds the same image.
+          cache-from: type=gha,scope=proxcenter-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=proxcenter-${{ matrix.image }}
+
+      - name: Run Trivy on ${{ matrix.image }} image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: proxcenter-${{ matrix.image }}:scan
+          format: 'sarif'
+          output: trivy-${{ matrix.image }}.sarif
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          limit-severities-for-sarif: true
+
+      - name: Upload Trivy results to GitHub Security
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: success() || (failure() && hashFiles(format('trivy-{0}.sarif', matrix.image)) != '')
+        with:
+          sarif_file: trivy-${{ matrix.image }}.sarif
+          category: trivy-${{ matrix.image }}
+
+  # etcd and haproxy are mirrored to GHCR by docker-publish.yml and pulled
+  # from there by every HA node: scan the mirrored copy, which is what runs.
+  # Skipped on pull requests, which cannot change these images.
+  trivy-mirrored:
+    if: github.event_name != 'pull_request'
+    name: Trivy — Mirrored ${{ matrix.name }} Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: etcd
+            ref: etcd:v3.5.36
+          - name: haproxy
+            ref: haproxy:3.4.8-alpine
+    steps:
+      - name: Run Trivy on the mirrored ${{ matrix.name }} image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/${{ matrix.ref }}
+          format: 'sarif'
+          output: trivy-${{ matrix.name }}.sarif
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          limit-severities-for-sarif: true
+
+      - name: Upload Trivy results to GitHub Security
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: success() || (failure() && hashFiles(format('trivy-{0}.sarif', matrix.name)) != '')
+        with:
+          sarif_file: trivy-${{ matrix.name }}.sarif
+          category: trivy-mirrored-${{ matrix.name }}
 
   # ========================================
   # Trivy: Scan filesystem (deps + secrets)
@@ -122,7 +317,7 @@ jobs:
       security-events: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -135,10 +330,52 @@ jobs:
           output: 'trivy-fs.sarif'
           severity: 'CRITICAL,HIGH'
           scanners: 'vuln,secret'
+          limit-severities-for-sarif: true
 
       - name: Upload results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always()
         with:
           sarif_file: 'trivy-fs.sarif'
           category: 'trivy-filesystem'
+
+  # ========================================
+  # zizmor: GitHub Actions workflows
+  # ========================================
+  zizmor:
+    name: zizmor — Workflows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install zizmor
+        env:
+          ZIZMOR_VERSION: 1.31.1
+          ZIZMOR_SHA256: d185f726bdaf92df78273217dfdd24ebcd6b0ef48cf3ce776ff5762b6e138c99
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/zizmor.tar.gz" \
+            "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${ZIZMOR_SHA256}  $RUNNER_TEMP/zizmor.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP" zizmor
+
+      # Findings go to code scanning, where a pull request sees the ones it
+      # adds. The token lets the online audits (known vulnerable actions,
+      # impostor commits) resolve the pinned SHAs.
+      - name: Audit the workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "$RUNNER_TEMP/zizmor" --format sarif --no-exit-codes .github/workflows > zizmor.sarif
+
+      - name: Upload zizmor results to GitHub Security
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: success() || (failure() && hashFiles('zizmor.sarif') != '')
+        with:
+          sarif_file: 'zizmor.sarif'
+          category: 'zizmor'

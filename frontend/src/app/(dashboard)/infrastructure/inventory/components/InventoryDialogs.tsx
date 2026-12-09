@@ -48,15 +48,20 @@ import NumericTextField from '@/components/ui/NumericTextField'
 import { NFC_CONCURRENCY_MIN, NFC_CONCURRENCY_MAX } from '@/lib/migration/nfc-progress'
 import { isZeroRateLimitValid, describeZeroRateLimit } from '@/lib/migration/warm/zero-rate'
 import ZeroRateSlider from '@/components/migration/ZeroRateSlider'
+import CopyRateLimitFields from '@/components/migration/CopyRateLimitFields'
+import { copyRatePayload, type CopyRateLimit } from '@/lib/migration/warm/copy-rate'
 import { estimateIntegritySecondsPerDisk, integritySettingsFromConnection } from '@/lib/migration/integrity-settings'
 import { MIGRATION_CPU_TYPES, MIGRATION_CPU_TYPE_DEFAULT, type MigrationCpuType } from '@/lib/migration/cpu-type'
 import { EL10_CPU_TYPE, cpuModelLevel, cpuTooLowForEl10 } from '@/lib/migration/cpu-level'
 import { diskControllerLabel } from '@/lib/proxmox/diskController'
 import MigrationLogLines from './MigrationLogLines'
 import MigrationReviewStep from './MigrationReviewStep'
+import DiskProfileField from './DiskProfileField'
+import BulkNetworkMapTable from './BulkNetworkMapTable'
+import { buildNetworkMapPayload, rowTagInvalid, type BulkNetworkRow } from './bulkNetworkMap'
 import type { GuestConversionReadiness } from '@/lib/migration/warm/guest-conversion-node'
 import { mergeVirtV2vSupport, windowsUnsupportedByVirtV2v, type VirtV2vSupport } from '@/lib/migration/warm/virt-v2v-windows'
-import { initialHardwareState, initialNicState, initialDiskState, reviewIsValid, buildHardwarePayload, buildNicsPayload, buildDisksPayload, keptReviewDisks, reviewDiskStorages, tempStorageTypeFor, warmSpaceNeeds, type ReviewSource, type ReviewSourceDisk, type ReviewHardwareState, type ReviewNicState, type ReviewDiskState } from './migrationReview'
+import { initialHardwareState, initialNicState, initialDiskState, reviewIsValid, buildHardwarePayload, buildNicsPayload, buildDisksPayload, buildDiskOptionsPayload, DEFAULT_DISK_PROFILE, type DiskProfileState, keptReviewDisks, reviewDiskStorages, tempStorageTypeFor, warmSpaceNeeds, type ReviewSource, type ReviewSourceDisk, type ReviewHardwareState, type ReviewNicState, type ReviewDiskState } from './migrationReview'
 import { usedVmidsOnConnection, nextVmidOnConnection } from '@/components/hardware/utils'
 import { tooltipSlotProps } from '@/components/settings/ha/tooltipSlotProps'
 // Dependency-free eligibility check (NOT ./cbt, which pulls the server-only SOAP client).
@@ -73,12 +78,12 @@ const EditOtherHardwareDialog = dynamic(() => import('@/components/HardwareModal
 const CloneVmDialog = dynamic(() => import('@/components/HardwareModals').then(mod => ({ default: mod.CloneVmDialog })), { ssr: false })
 import { MigrateVmDialog, CrossClusterMigrateParams } from '@/components/MigrateVmDialog'
 
-import { BULK_MIG_CONCURRENCY_MAX, BULK_MIG_CONCURRENCY_MIN, bulkTargetNodes, bulkTempBytesRequired, bulkVmDiskBytes, clampBulkConcurrency } from '../bulkMigrationConfig'
+import { effectiveMigrationLimits } from '@/lib/migration/migration-limits'
+import { BULK_MIG_CONCURRENCY_MIN, bulkTargetNodes, bulkTempBytesRequired, bulkVmDiskBytes, clampBulkConcurrency } from '../bulkMigrationConfig'
 import { countExtVmPower, isSourcePaused, isSourcePoweredOn } from '../extVmList'
-import { bulkBatchFromPayload, bulkRowsFromBatch, countBulkJobs, fetchBulkBatch, isTerminalJobStatus, orderBulkJobs, type BulkMigBatch, type BulkMigJobRow } from '../bulkJobList'
+import { bulkBatchFromPayload, bulkJobRowTone, bulkJobsAwaitingCutover, bulkJobsWithSyncInterval, bulkRowsFromBatch, countBulkJobs, fetchBulkBatch, isTerminalJobStatus, orderBulkJobs, type BulkMigBatch, type BulkMigJobRow } from '../bulkJobList'
 import { pageOf } from '@/lib/paging'
 import { STICKY_PAGER_SX } from '@/components/ui/PagedRows'
-import { migrateGuestAndWait, migrationFailureText, runInBatches } from '@/lib/migration/guestMigrateClient'
 import { isNodeActionDrainOver, nodeActionDrainConfig, nodeActionDrainProgress, nodeActionDrainReason, nodeActionDrainRemaining, type NodeActionDrain } from '@/lib/tasks/nodeActionDrain'
 import FailureReasonText from '@/components/tasks/FailureReasonText'
 import TaskLogButton from '@/components/tasks/TaskLogButton'
@@ -90,14 +95,24 @@ import CreateVmDialog from '../CreateVmDialog'
 import CreateLxcDialog from '../CreateLxcDialog'
 import HaGroupDialog from '../HaGroupDialog'
 import HaRuleDialog from '../HaRuleDialog'
+import { isAtLeast, parsePveVersion } from '@/lib/connections/check/versionGates'
 
-import type { InventorySelection, DetailsPayload } from '../types'
+import type { InventorySelection } from '../types'
 import { parseNodeId, parseVmId, HOTPLUG_DEVICES, LXC_FEATURES, canEditLxcFeature, parseLxcFeatures, toggleLxcFeature } from '../helpers'
 import { AllVmItem, HostItem } from '../InventoryTree'
 import { PlayArrowIcon, StopIcon, PowerSettingsNewIcon } from './IconWrappers'
 import { StatusIcon } from './TreeIcons'
-import { vsanBlocksMigrationType, vsanBlocksDirectEsxiRun, requiredTempBytes, warmNeedsBlockStorage, isDowntimeBudgetValid, DOWNTIME_BUDGET_PRESETS, DOWNTIME_BUDGET_DEFAULT_SEC, DOWNTIME_BUDGET_MIN_SEC, DOWNTIME_BUDGET_MAX_SEC, downtimeBudgetIndex, formatDowntimeBudget } from './migrationGuards'
+import { warmCutoverPayload, vsanBlocksMigrationType, vsanBlocksDirectEsxiRun, requiredTempBytes, warmNeedsBlockStorage, isDowntimeBudgetValid, DOWNTIME_BUDGET_PRESETS, DOWNTIME_BUDGET_DEFAULT_SEC, DOWNTIME_BUDGET_MIN_SEC, DOWNTIME_BUDGET_MAX_SEC, downtimeBudgetIndex, formatDowntimeBudget } from './migrationGuards'
+import { SYNC_INTERVAL_STEPS_SEC, formatSyncInterval, syncIntervalStepIndex } from '@/lib/migration/warm/sync-interval'
 import WarmCutoverButton from './WarmCutoverButton'
+import BulkCutoverDialog from './BulkCutoverDialog'
+import SyncIntervalButton from './SyncIntervalButton'
+import CopyRateButton from './CopyRateButton'
+import MigrationTestButton from './MigrationTestButton'
+import CancelMigrationDialog from './CancelMigrationDialog'
+import MigrationTestBanner from './MigrationTestBanner'
+import SyncIntervalDialog from './SyncIntervalDialog'
+import SyncIntervalSlider from './SyncIntervalSlider'
 import ForcePowerOffButton from './ForcePowerOffButton'
 import RootChoiceButton from './RootChoiceButton'
 import { statusChipLabelKey, isWaitDisplayKey } from './migrationWaitDisplay'
@@ -106,7 +121,15 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { migrationLogText } from '../migrationLogText'
 import { bulkLoadProjection } from '../bulkLoadProjection'
 import MigrationLiveColumns, { type LiveJob } from './MigrationLiveColumns'
+import LiveLogBox from '@/components/ui/LiveLogBox'
 import BulkLoadProjectionBlock from './BulkLoadProjectionBlock'
+import BulkWarmReadinessAlert, { installGuestConversion, useBulkWarmReadiness, useWarmSetupConfirmText } from './BulkWarmReadiness'
+import NodeDownloadsHint from './NodeDownloadsHint'
+import { COLD_NODE_DOWNLOADS, WARM_NODE_DOWNLOADS } from '@/lib/migration/node-download-catalog'
+import { scriptReasons } from '@/lib/migration/node-downloads'
+import { VIRT_V2V_BACKPORT_DEB } from '@/lib/migration/virt-v2v-backport'
+import { ColdSourceReachAlert, ColdBatchReachAlert, coldSourceBlocksLaunch, coldBatchBlocksLaunch, bulkColdState, hostedCloudShape, type ColdSourceReach, type ColdSourceReachState, type ColdBatchReach } from './ColdSourceReachability'
+import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT } from '@/lib/migration/warm/vddk-library'
 
 /**
  * Which sources may be migrated warm. VMware (direct ESXi) and vCenter read
@@ -122,15 +145,6 @@ const BULK_LIST_PER_PAGE = 10
 const BULK_WARN_NAMES = 5
 // Past this many VMs, the log filter is a list instead of one chip per VM.
 const BULK_LOG_CHIPS_MAX = 5
-
-/** Colours and label of a bulk job row: done, failed, cancelled, queued (or paused) or running. */
-function bulkJobRowTone(s: { isDone: boolean; isFailed: boolean; isCancelled: boolean; isQueued: boolean; isPaused: boolean }): { line: string; chipBg: string; chipColor: string; labelKey?: string } {
-  if (s.isDone) return { line: 'success.main', chipBg: 'success.main', chipColor: 'success.contrastText', labelKey: 'completed' }
-  if (s.isFailed) return { line: 'error.main', chipBg: 'error.main', chipColor: 'error.contrastText', labelKey: 'failed' }
-  if (s.isCancelled) return { line: 'divider', chipBg: 'action.disabled', chipColor: 'common.white', labelKey: 'cancelled' }
-  if (s.isQueued) return { line: 'divider', chipBg: 'action.disabled', chipColor: 'common.white', labelKey: s.isPaused ? 'paused' : 'queued' }
-  return { line: 'divider', chipBg: 'primary.main', chipColor: 'primary.contrastText' }
-}
 
 /** Migration type of a bulk job: Hyper-V and Nutanix are cold only, sshfs_boot is ESXi-direct only. */
 function bulkJobMigrationType(migType: string, s: { coldOnly: boolean; vcenter: boolean }): string {
@@ -259,6 +273,8 @@ export interface InventoryDialogsProps {
   haRuleType: 'node-affinity' | 'resource-affinity'
   clusterHaResources: any[]
   clusterPveMajorVersion: number
+  /** Exact PVE version of the cluster (`9.3.1`), '' while unknown. */
+  clusterPveVersion?: string
   loadClusterHa: (connId: string) => void
 
   // Confirm action dialog
@@ -335,6 +351,9 @@ export interface InventoryDialogsProps {
   migConvertToQcow2: boolean
   migManualCutover: boolean
   setMigManualCutover: (v: boolean) => void
+  /** Seconds between two syncs of a manual warm hold; null follows the source connection. Optional so older callers keep the default. */
+  migSyncIntervalSec?: number | null
+  setMigSyncIntervalSec?: (v: number | null) => void
   migConvertGuest: boolean
   setMigConvertGuest: (v: boolean) => void
   migEfiPreEnrolledKeys: boolean
@@ -343,6 +362,8 @@ export interface InventoryDialogsProps {
   setMigDowntimeBudget: (v: string) => void
   migZeroRateLimit: string
   setMigZeroRateLimit: (v: string) => void
+  migCopyRateLimit: CopyRateLimit | null
+  setMigCopyRateLimit: (v: CopyRateLimit | null) => void
   migBulkConcurrency: number
   setMigBulkConcurrency: (v: number) => void
   migCopyVmk: string
@@ -573,7 +594,7 @@ export default function InventoryDialogs(props: InventoryDialogsProps) {
     haGroupDialogOpen, setHaGroupDialogOpen, editingHaGroup, setEditingHaGroup,
     deleteHaGroupDialog, setDeleteHaGroupDialog, haRuleDialogOpen, setHaRuleDialogOpen,
     editingHaRule, setEditingHaRule, deleteHaRuleDialog, setDeleteHaRuleDialog,
-    haRuleType, clusterHaResources, clusterPveMajorVersion, loadClusterHa,
+    haRuleType, clusterHaResources, clusterPveMajorVersion, clusterPveVersion, loadClusterHa,
     confirmAction, setConfirmAction, confirmActionLoading,
     createBackupDialogOpen, setCreateBackupDialogOpen, backupStorage, setBackupStorage,
     backupMode, setBackupMode, backupCompress, setBackupCompress, backupNote, setBackupNote,
@@ -591,9 +612,11 @@ export default function InventoryDialogs(props: InventoryDialogsProps) {
     migCpuType, setMigCpuType,
     migStep, setMigStep, migHardware, setMigHardware, migNics, setMigNics,
     migManualCutover, setMigManualCutover,
+    migSyncIntervalSec, setMigSyncIntervalSec,
     migConvertGuest, setMigConvertGuest, migEfiPreEnrolledKeys, setMigEfiPreEnrolledKeys,
     migDowntimeBudget, setMigDowntimeBudget,
     migZeroRateLimit, setMigZeroRateLimit,
+    migCopyRateLimit, setMigCopyRateLimit,
     migBulkConcurrency, setMigBulkConcurrency,
     migCopyVmk, setMigCopyVmk,
     migDiskPaths, setMigDiskPaths, migTempStorage, setMigTempStorage, migV2vRoot, setMigV2vRoot,
@@ -611,6 +634,9 @@ export default function InventoryDialogs(props: InventoryDialogsProps) {
 
   const t = useTranslations()
   const { canEditVlan } = useNicIdentityPermissions()
+  // Proxmox VE 9.3: node-affinity rules can keep their resources off their nodes.
+  const clusterVersion = parsePveVersion(clusterPveVersion)
+  const nodeAffinityDirection = !!clusterVersion && isAtLeast(clusterVersion, [9, 3])
   const theme = useTheme()
   const toast = useToast()
   const { addTask: addPCTask, registerOnRestore } = useProxCenterTasks()
@@ -708,7 +734,8 @@ export default function InventoryDialogs(props: InventoryDialogsProps) {
             }}
           >{`for f in /etc/apt/sources.list.d/*.sources; do grep -q "enterprise.proxmox.com" "$f" || continue; sed -i "/^Enabled:/d" "$f"; echo "Enabled: false" >> "$f"; done
 sed -i "s|^deb https://enterprise.proxmox.com|# &|" /etc/apt/sources.list.d/*.list 2>/dev/null
-printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\nComponents: pve-no-subscription\\nSigned-By: /usr/share/keyrings/proxmox-archive-keyring.gpg\\n' "$(. /etc/os-release && echo $VERSION_CODENAME)" > /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
+printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\nComponents: pve-no-subscription\\nSigned-By: /usr/share/keyrings/proxmox-archive-keyring.gpg\\n' "$(. /etc/os-release && echo $VERSION_CODENAME)" > /etc/apt/sources.list.d/pve-no-subscription.sources
+chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
         </>
       )}
       <Typography variant="caption" sx={{ opacity: 0.7, display: 'block', mb: 0.5 }}>
@@ -727,6 +754,7 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
           wordBreak: 'break-all',
         }}
       >{vcenterPreflight.installError.output}</Box>
+      <NodeDownloadsHint downloads={COLD_NODE_DOWNLOADS} testId="mig-install-downloads-hint" />
     </Alert>
   ) : null
 
@@ -754,7 +782,12 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
       let installError: { hintKey?: '401_enterprise'; output: string } | undefined
 
       if (failedInstalls.length > 0) {
-        const aggregated = failedInstalls.map(f => `=== ${f.node} ===\n${f.error || '(no error string)'}\n${f.output.slice(-2000)}`).join('\n\n')
+        // The script's own reason (ui#1486: a download that failed, a copy that
+        // does not match) first, then the raw output it would be buried in.
+        const aggregated = failedInstalls.map(f => {
+          const reasons = scriptReasons(`${f.error}\n${f.output}`)
+          return `=== ${f.node} ===\n${reasons.map(r => `${r}\n`).join('')}${f.error || '(no error string)'}\n${f.output.slice(-2000)}`
+        }).join('\n\n')
         // Match the full URL form ("https://enterprise.proxmox.com") rather
         // than the bare substring so an apt error mentioning a third-party
         // mirror that happens to contain "enterprise.proxmox.com" in a path
@@ -823,6 +856,18 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
   // useMigrationOptions because the only way into the review step is
   // enterReview, which seeds the rows afresh from the source VM every time.
   const [migDisks, setMigDisks] = useState<ReviewDiskState[]>([])
+  // Disk profile of both dialogs (ui#1331) and, in the bulk dialog, the MAC
+  // policy (ui#1330) and the source network table (ui#1333). Reset each time
+  // a dialog opens, so a choice made for one wave never carries over.
+  const [migDiskProfile, setMigDiskProfile] = useState<DiskProfileState>(DEFAULT_DISK_PROFILE)
+  const [bulkRegenerateMacs, setBulkRegenerateMacs] = useState(false)
+  const [bulkNetworkRows, setBulkNetworkRows] = useState<BulkNetworkRow[]>([])
+  React.useEffect(() => {
+    if (!esxiMigrateVm && !bulkMigOpen) return
+    setMigDiskProfile(DEFAULT_DISK_PROFILE)
+    setBulkRegenerateMacs(false)
+    setBulkNetworkRows([])
+  }, [esxiMigrateVm, bulkMigOpen])
   const isVmwareSource = esxiMigrateVm?.hostType === 'vmware' || esxiMigrateVm?.hostType === 'vcenter'
   React.useEffect(() => {
     if (!esxiMigrateVm) { setSourceDatastores([]); setSourceVmDetail(null); setMigDisks([]); return }
@@ -856,7 +901,7 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
           setSourceDatastores([])
         } else {
           const names = [...new Set<string>(disks
-            .map((disk: { fileName: string }) => (disk.fileName || '').match(/^\[([^\]]+)\]/)?.[1])
+            .map((disk: { fileName: string }) => /^\[([^\]]+)\]/.exec(disk.fileName || '')?.[1])
             .filter((n): n is string => !!n))]
           setSourceDatastores(names)
         }
@@ -1002,8 +1047,8 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
   // is composed from the catalogue so it follows the operator's language.
   type WarmSource = { sourceVersion: string; vddkMajor?: number; minVersion: string; absoluteMin: string; blocked: boolean; warning: boolean }
   // roadmap#53: can the node reach the VMkernel adapter the copy goes through?
-  type WarmCopyReach = { address: string; ports: Record<string, boolean>; ok: boolean; error?: string }
-  const [warmPreflight, setWarmPreflight] = useState<{ key: string; loading: boolean; ok: boolean; missing: string[]; kind: 'nbd' | 'vddk'; error?: string; tokenConfigured?: boolean; osUnsupported?: boolean; debianMajor?: number; space?: WarmSpace; source?: WarmSource; copy?: WarmCopyReach; guestConversion?: GuestConversionReadiness } | null>(null)
+  type WarmCopyReach = { address: string; ports: Record<string, boolean>; ok: boolean; error?: string; vcenter?: { host: string; resolved: boolean; open: boolean } }
+  const [warmPreflight, setWarmPreflight] = useState<{ key: string; loading: boolean; ok: boolean; missing: string[]; kind: 'nbd' | 'vddk'; error?: string; setupAvailable?: boolean; libdir?: string; osUnsupported?: boolean; debianMajor?: number; space?: WarmSpace; source?: WarmSource; copy?: WarmCopyReach; guestConversion?: GuestConversionReadiness } | null>(null)
   // Bumped after a successful automated node setup so this effect re-runs and
   // the go/no-go flips to ready without the user having to reselect the node.
   const [warmPreflightRefresh, setWarmPreflightRefresh] = useState(0)
@@ -1036,11 +1081,10 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
       body: JSON.stringify({ targetConnectionId: migTargetConn, targetNode: migTargetNode, action: 'warm-check', sourceConnectionId: esxiMigrateVm?.connId, targetStorage: migTargetStorage || undefined, requiredDiskBytes: esxiMigrateVm?.committed || 0, ...(copyVnic?.address && { sourceVmId: esxiMigrateVm?.vmid, copyVmk: copyVnic.device }) }),
     })
       .then(r => r.json())
-      .then((d: { ok?: boolean; missing?: string[]; kind?: string; error?: string; vddkTokenConfigured?: boolean; osUnsupported?: boolean; debianMajor?: number; space?: WarmSpace; source?: WarmSource; copy?: WarmCopyReach; guestConversion?: GuestConversionReadiness }) => {
-        // vddkTokenConfigured: server-side boolean saying an Enterprise VDDK
-        // package token exists, i.e. the automated "Prepare this node" action
-        // can work. The token itself never reaches the client.
-        if (!cancelled) setWarmPreflight({ key, loading: false, ok: !!d.ok, missing: d.missing || [], kind: d.kind === 'nbd' ? 'nbd' : 'vddk', error: d.error, tokenConfigured: !!d.vddkTokenConfigured, osUnsupported: !!d.osUnsupported, debianMajor: d.debianMajor, space: d.space, source: d.source, copy: d.copy, guestConversion: d.guestConversion })
+      .then((d: { ok?: boolean; missing?: string[]; kind?: string; error?: string; vddkSetupAvailable?: boolean; libdir?: string; osUnsupported?: boolean; debianMajor?: number; space?: WarmSpace; source?: WarmSource; copy?: WarmCopyReach; guestConversion?: GuestConversionReadiness }) => {
+        // vddkSetupAvailable: server-side boolean saying the automated "Prepare
+        // this node" action can install OpenVDDK on this node (roadmap#177).
+        if (!cancelled) setWarmPreflight({ key, loading: false, ok: !!d.ok, missing: d.missing || [], kind: d.kind === 'nbd' ? 'nbd' : 'vddk', error: d.error, setupAvailable: !!d.vddkSetupAvailable, libdir: d.libdir, osUnsupported: !!d.osUnsupported, debianMajor: d.debianMajor, space: d.space, source: d.source, copy: d.copy, guestConversion: d.guestConversion })
       })
       .catch(() => { if (!cancelled) setWarmPreflight({ key, loading: false, ok: false, missing: [], kind: expectedKind }) })
     return () => { cancelled = true }
@@ -1054,6 +1098,56 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
     warmPreflight && warmPreflight.key === `${migTargetConn}::${migTargetNode}::${migTargetStorage}::${copyVnic?.address ?? ''}` ? warmPreflight : null
   // Reachability verdict of the copy adapter; null while loading or when no adapter is known. Blocks the launch on its own.
   const warmCopyUnreachable = warmPreflightCurrent && !warmPreflightCurrent.loading && warmPreflightCurrent.copy && !warmPreflightCurrent.copy.ok ? warmPreflightCurrent.copy : null
+  // The readiness panel's short form: what does not answer; the field below says what to do.
+  const warmCopyRowDetail = (c: WarmCopyReach): string => {
+    if (c.error) return t('inventoryPage.esxiMigration.warmPrereqCopyProbeFailed', { error: c.error })
+    const items = [
+      ...(c.vcenter && !c.vcenter.open ? [`vCenter ${c.vcenter.host}:443`] : []),
+      ...Object.entries(c.ports).filter(([, open]) => !open).map(([p]) => `${c.address}:${p}`),
+    ]
+    return t('inventoryPage.esxiMigration.warmPrereqCopyUnreachable', { items: items.join(', ') })
+  }
+  // Why the copy adapter is unreachable, for the field.
+  const warmCopyUnreachableText = (c: WarmCopyReach): string => {
+    if (c.error) return t('inventoryPage.esxiMigration.copyVmkProbeFailed', { address: c.address, error: c.error })
+    // roadmap#175: on a vCenter source the node must also reach the vCenter on 443.
+    const vc = c.vcenter && !c.vcenter.open ? c.vcenter : null
+    const vcKey = vc?.resolved ? 'inventoryPage.esxiMigration.copyVcenterUnreachable' : 'inventoryPage.esxiMigration.copyVcenterUnresolved'
+    const closed = Object.entries(c.ports).filter(([, open]) => !open).map(([p]) => p)
+    return [
+      ...(vc ? [t(vcKey, { node: migTargetNode, host: vc.host })] : []),
+      ...(closed.length ? [t('inventoryPage.esxiMigration.copyVmkUnreachable', { address: c.address, ports: closed.join(', ') })] : []),
+      ...(hostedCloudShape(c) ? [t('inventoryPage.esxiMigration.copyHostedCloudHint')] : []),
+    ].map(sentence => (/[.!?]$/.test(sentence) ? sentence : `${sentence}.`)).join(' ')
+  }
+  // Cold vCenter source: can the node reach the address the disks are
+  // downloaded from (lib/migration/cold-source-reach)? Tested on a powered-off
+  // VM with a test export lease, from the node picked; "Auto" is left to the
+  // job's own probe. Keyed on the target so a stale verdict never gates another node.
+  const coldSourceKey = esxiMigrateVm?.hostType === 'vcenter' && migType === 'cold' && migTargetConn && migTargetNode && migTargetNode !== '__auto__'
+    && !(esxiMigrateVm?.status === 'running' || esxiMigrateVm?.status === 'poweredOn')
+    ? `${migTargetConn}::${migTargetNode}::${esxiMigrateVm?.connId}::${esxiMigrateVm?.vmid}`
+    : null
+  // The answer is kept with its key: a key without its answer is a check in flight.
+  const [coldSourceReach, setColdSourceReach] = useState<{ key: string; reach: ColdSourceReach | null } | null>(null)
+  React.useEffect(() => {
+    if (!coldSourceKey) return
+    let cancelled = false
+    fetch('/api/v1/migrations/preflight', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetConnectionId: migTargetConn, targetNode: migTargetNode, action: 'cold-source-check', sourceConnectionId: esxiMigrateVm?.connId, sourceVmId: esxiMigrateVm?.vmid }),
+    })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (!cancelled) setColdSourceReach({ key: coldSourceKey, reach: d && typeof d.status === 'string' ? d : null }) })
+      .catch(() => { if (!cancelled) setColdSourceReach({ key: coldSourceKey, reach: null }) })
+    return () => { cancelled = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the key carries every input
+  }, [coldSourceKey])
+  const coldSourceCurrent: ColdSourceReachState | null = coldSourceKey
+    ? { key: coldSourceKey, loading: coldSourceReach?.key !== coldSourceKey, reach: coldSourceReach?.key === coldSourceKey ? coldSourceReach.reach : null }
+    : null
+
   // Free-space verdict for the selected storage; undefined while loading or when
   // no storage is chosen yet. Blocks the launch on its own, independently of ok.
   const warmSpaceShort = warmPreflightCurrent && !warmPreflightCurrent.loading && warmPreflightCurrent.space && !warmPreflightCurrent.space.sufficient ? warmPreflightCurrent.space : null
@@ -1121,49 +1215,247 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
   // same two steps the cold virt-v2v checklist offers. Then the check re-runs.
   const prepareConversionNode = React.useCallback(async (missing: string[]) => {
     const key = `${migTargetConn}::${migTargetNode}`
-    const post = (action: string) => fetch('/api/v1/migrations/preflight', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ targetConnectionId: migTargetConn, targetNode: migTargetNode, action }),
-    }).then(r => r.json().catch(() => ({})))
     setConvPrep({ key, running: true })
     try {
-      if (missing.some(m => !m.startsWith('the VirtIO drivers'))) {
-        const d = await post('install')
-        if (d?.success === false) throw new Error(String(d.error || d.output || 'install failed').slice(-400))
-      }
-      if (missing.some(m => m.startsWith('the VirtIO drivers'))) {
-        await post('install-virtio-win')
-        for (let i = 0; i < 600; i++) {
-          await new Promise(r => setTimeout(r, 2000))
-          const p = await post('check-virtio-win')
-          if (p?.done) { if (p.error) throw new Error(String(p.error)); break }
-        }
-      }
+      await installGuestConversion(migTargetConn, migTargetNode, missing)
       setConvPrep(null)
       setWarmPreflightRefresh(n => n + 1)
     } catch (e) {
       setConvPrep({ key, running: false, error: e instanceof Error ? e.message : String(e) })
     }
   }, [migTargetConn, migTargetNode])
-  const renderConvertGuestMissing = () => (
-    <Alert
-      severity="warning"
-      sx={{ fontSize: 12 }}
-      icon={<i className="ri-tools-line" style={{ fontSize: 18 }} />}
-      data-testid="mig-convert-guest-missing"
-      action={(
-        <Button size="small" color="inherit" disabled={!!convPrepCurrent?.running} onClick={() => { void prepareConversionNode(conversionMissing) }}
-          startIcon={convPrepCurrent?.running ? <CircularProgress size={12} /> : undefined}>
-          {convPrepCurrent?.running ? t('inventoryPage.esxiMigration.convertGuestInstalling') : t('inventoryPage.esxiMigration.convertGuestInstall')}
-        </Button>
-      )}
-    >
-      {t('inventoryPage.esxiMigration.convertGuestMissing', { node: migTargetNode, items: conversionMissing.join(', ') })}
-      {convPrepCurrent?.error && (
-        <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>{t('inventoryPage.esxiMigration.convertGuestInstallFailed', { error: convPrepCurrent.error })}</Typography>
-      )}
-    </Alert>
+  // Everything the target node still lacks for this warm run, in ONE panel: one
+  // row per missing piece (the warm runtime, the guest conversion), each with
+  // its own small action on the right, the setup guide reduced to a link. Two
+  // full alerts with paragraphs and big buttons, interleaved with the switches,
+  // read as clutter.
+  const prereqRow = (o: { testId: string; ok: boolean; label: string; detail: string; hint?: string; action?: React.ReactNode; below?: React.ReactNode }) => (
+    <Box data-testid={o.testId} data-ok={o.ok ? 'true' : 'false'}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
+        <Box sx={{ minWidth: 0, display: 'flex', gap: 0.75, alignItems: 'flex-start' }}>
+          <Box component="i" className={o.ok ? 'ri-checkbox-circle-fill' : 'ri-error-warning-fill'} sx={{ fontSize: 16, lineHeight: '20px', color: o.ok ? 'success.main' : 'warning.main', flexShrink: 0 }} />
+          <Box sx={{ minWidth: 0 }}>
+          <Typography variant="body2"><Box component="span" sx={{ fontWeight: 600 }}>{o.label}</Box> · {o.detail}</Typography>
+          {o.hint && <Typography variant="caption" sx={{ display: 'block', opacity: 0.75 }}>{o.hint}</Typography>}
+          </Box>
+        </Box>
+        {o.action && <Box sx={{ flexShrink: 0 }}>{o.action}</Box>}
+      </Box>
+      {o.below}
+    </Box>
   )
+  const prereqButton = (o: { label: string; running?: boolean; onClick: () => void; testId?: string }) => (
+    <Button size="small" variant="outlined" color="warning" disabled={!!o.running} onClick={o.onClick} data-testid={o.testId}
+      startIcon={o.running ? <CircularProgress size={12} color="inherit" /> : undefined}
+      sx={{ textTransform: 'none', fontSize: 11, whiteSpace: 'nowrap', py: 0.25 }}>
+      {o.label}
+    </Button>
+  )
+  // Below the runtime row: the confirmation of "Prepare" (what lands where),
+  // or why the preparation failed. Nothing in the other phases.
+  const renderWarmSetupStep = (libdir: string | undefined) => {
+    if (warmSetupCurrent?.phase === 'error') {
+      return (
+        <>
+          <Typography variant="caption" color="error.main" sx={{ display: 'block', mt: 0.75 }}>
+            {t('inventoryPage.esxiMigration.warmSetupFailed', { error: warmSetupCurrent.error || '' })}
+          </Typography>
+          <NodeDownloadsHint downloads={WARM_NODE_DOWNLOADS} testId="mig-warm-downloads-hint" />
+        </>
+      )
+    }
+    if (warmSetupCurrent?.phase !== 'confirm') return undefined
+    return (
+      <Box sx={{ mt: 0.75 }}>
+        <Typography variant="caption" sx={{ display: 'block', opacity: 0.85, mb: 0.75 }}>
+          {warmSetupConfirmText(libdir)}
+        </Typography>
+        <Stack direction="row" spacing={1}>
+          <Button size="small" color="warning" variant="contained" onClick={runWarmNodeSetup} sx={{ textTransform: 'none', fontSize: 11 }}>
+            {t('inventoryPage.esxiMigration.warmSetupConfirm')}
+          </Button>
+          <Button size="small" color="inherit" onClick={() => setWarmSetup(null)} sx={{ textTransform: 'none', fontSize: 11 }}>
+            {t('inventoryPage.esxiMigration.warmSetupCancel')}
+          </Button>
+        </Stack>
+      </Box>
+    )
+  }
+  const renderWarmPrereqs = () => {
+    const pf = warmPreflightCurrent
+    if (!pf) return null
+    const nodeMissing = !pf.ok
+    const canPrepare = pf.kind !== 'nbd' && !!pf.setupAvailable && !pf.osUnsupported
+    const setupRunning = warmSetupCurrent?.phase === 'running'
+    // The conversion row shows whenever the conversion is asked for and the node
+    // was probed for it, ready or not, like the runtime row: the operator sees
+    // what was checked, not only what failed.
+    const conversionChecked = !!pf.guestConversion && migConvertGuest && (isVmwareSource || esxiMigrateVm?.hostType === 'xcpng')
+    // The copy adapter's reachability belongs to the same go/no-go: a node
+    // that cannot reach the source must not read "ready" next to the red field.
+    const copyRow = pf.copy && !pf.loading ? pf.copy : null
+    const allOk = !nodeMissing && conversionMissing.length === 0 && !warmCopyUnreachable
+    // Something to install reads "Missing on"; a node complete that cannot reach the source reads "cannot run".
+    let warmPrereqTitleKey = 'inventoryPage.esxiMigration.warmPrereqTitleReady'
+    if (!allOk) warmPrereqTitleKey = nodeMissing || conversionMissing.length > 0 ? 'inventoryPage.esxiMigration.warmPrereqTitle' : 'inventoryPage.esxiMigration.warmPrereqTitleBlocked'
+    const libName = pf.libdir === OPENVDDK_DEFAULT_LIBDIR ? `OpenVDDK ${OPENVDDK_KIT.version}` : 'VDDK'
+    const runtimeLib = pf.kind === 'nbd'
+      ? t('inventoryPage.esxiMigration.warmPrereqRuntimeReadyNbd')
+      : t('inventoryPage.esxiMigration.warmPrereqRuntimeReady', { lib: libName })
+    return (
+      <Alert
+        severity={allOk ? 'success' : 'warning'}
+        sx={{ fontSize: 12, '& .MuiAlert-message': { width: '100%' } }}
+        icon={<i className={allOk ? 'ri-checkbox-circle-line' : 'ri-error-warning-line'} style={{ fontSize: 18 }} />}
+        data-testid="mig-warm-prereqs"
+      >
+        <Typography variant="body2" fontWeight={600} sx={{ mb: 1 }}>
+          {t(warmPrereqTitleKey, { node: migTargetNode })}
+        </Typography>
+        <Stack spacing={1.25}>
+          {!nodeMissing && prereqRow({
+            testId: 'mig-warm-prereq-runtime',
+            ok: true,
+            label: t('inventoryPage.esxiMigration.warmPrereqRuntime'),
+            detail: runtimeLib,
+          })}
+          {nodeMissing && prereqRow({
+            testId: 'mig-warm-prereq-runtime',
+            ok: false,
+            label: t('inventoryPage.esxiMigration.warmPrereqRuntime'),
+            // Debian < 13 cannot be prepared at all (nbdkit-plugin-vddk is only
+            // packaged from Debian 13 / PVE 9 on): the version verdict replaces the
+            // missing list and no action is offered. The NBD path (XCP-ng) has no
+            // such floor and nothing to install from here: one apt line.
+            detail: pf.kind !== 'nbd' && pf.osUnsupported
+              ? t('inventoryPage.esxiMigration.warmPrepNeedsPve9', { debian: String(pf.debianMajor ?? ''), pve: String((pf.debianMajor ?? 13) - 4) })
+              : t('inventoryPage.esxiMigration.warmPrereqMissing', { items: pf.missing.join(', ') }),
+            hint: pf.kind === 'nbd' ? t('inventoryPage.esxiMigration.warmPreflightNbdHint') : undefined,
+            action: canPrepare && warmSetupCurrent?.phase !== 'confirm'
+              ? prereqButton({
+                  label: setupRunning ? t('inventoryPage.esxiMigration.warmPrereqPreparing') : t('inventoryPage.esxiMigration.warmPrereqPrepare'),
+                  running: setupRunning,
+                  onClick: () => setWarmSetup({ key: warmSetupKey, phase: 'confirm' }),
+                  testId: 'mig-warm-prepare',
+                })
+              : undefined,
+            // OpenVDDK provisioning (roadmap#177) installs apt packages, may add
+            // the Debian contrib source and writes under /usr/lib: confirm first.
+            below: canPrepare ? renderWarmSetupStep(pf.libdir) : undefined,
+          })}
+          {copyRow && prereqRow({
+            testId: 'mig-warm-prereq-copy',
+            ok: copyRow.ok,
+            label: t('inventoryPage.esxiMigration.warmPrereqCopy'),
+            detail: copyRow.ok
+              ? t('inventoryPage.esxiMigration.warmPrereqCopyReady', { address: copyRow.address, ports: Object.keys(copyRow.ports).join(', ') })
+              : warmCopyRowDetail(copyRow),
+          })}
+          {conversionChecked && conversionMissing.length === 0 && prereqRow({
+            testId: 'mig-convert-guest-ready',
+            ok: true,
+            label: t('inventoryPage.esxiMigration.warmPrereqConversion'),
+            detail: t('inventoryPage.esxiMigration.warmPrereqConversionReady'),
+          })}
+          {conversionMissing.length > 0 && prereqRow({
+            testId: 'mig-convert-guest-missing',
+            ok: false,
+            label: t('inventoryPage.esxiMigration.warmPrereqConversion'),
+            detail: t('inventoryPage.esxiMigration.warmPrereqMissing', { items: conversionMissing.join(', ') }),
+            hint: t('inventoryPage.esxiMigration.warmPrereqConversionHint'),
+            action: prereqButton({
+              label: convPrepCurrent?.running ? t('inventoryPage.esxiMigration.convertGuestInstalling') : t('inventoryPage.esxiMigration.warmPrereqInstall'),
+              running: convPrepCurrent?.running,
+              onClick: () => { void prepareConversionNode(conversionMissing) },
+              testId: 'mig-convert-guest-install',
+            }),
+            below: convPrepCurrent?.error ? (
+              <>
+                <Typography variant="caption" color="error.main" sx={{ display: 'block', mt: 0.5 }}>
+                  {t('inventoryPage.esxiMigration.convertGuestInstallFailed', { error: convPrepCurrent.error })}
+                </Typography>
+                <NodeDownloadsHint downloads={COLD_NODE_DOWNLOADS} testId="mig-convert-downloads-hint" />
+              </>
+            ) : undefined,
+          })}
+        </Stack>
+        {nodeMissing && pf.kind !== 'nbd' && (
+          <Link
+            href="https://docs.proxcenter.io/automation/migration#warm-migration-node-setup"
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="caption"
+            sx={{ display: 'inline-block', mt: 1, fontWeight: 600 }}
+          >
+            {t('inventoryPage.esxiMigration.warmPrereqGuide')}
+          </Link>
+        )}
+      </Alert>
+    )
+  }
+  // The info banner at the bottom of the config step, per source and type.
+  const migrationInfoText = (): string => {
+    const hostType = esxiMigrateVm?.hostType
+    if (hostType === 'nutanix') return 'Cold migration only. Disks will be downloaded from Nutanix and converted via virt-v2v with automatic virtio driver injection.'
+    if (hostType === 'hyperv') return 'Cold migration only. The Hyper-V SMB share is mounted on the target Proxmox node automatically, and the disks attached to the VM are read from the Hyper-V host.'
+    if (hostType === 'vcenter') {
+      return migType === 'warm'
+        ? 'Warm migration: the source stays online while changed blocks are copied (CBT) over vCenter, then a short cutover does a clean guest shutdown before the final sync. No in-transit data loss. vSAN-backed disks are supported. Needs a block-storage target and the VDDK runtime on the Proxmox node.'
+        : 'Cold migration: the source VM must be powered off. virt-v2v handles disk conversion and virtio driver injection automatically.'
+    }
+    if (hostType === 'xcpng' && migType === 'warm') return t('inventoryPage.esxiMigration.xcpngWarmMigrationInfo')
+    // A direct ESXi host in warm mode used to fall through to the SSHFS Boot text.
+    if (migType === 'warm') return t('inventoryPage.esxiMigration.migrationTypeWarmDesc')
+    if (migType === 'cold') return t('inventoryPage.esxiMigration.coldMigrationInfo')
+    return t('inventoryPage.esxiMigration.sshfsBootMigrationInfo')
+  }
+  // Warm go/no-go, at the bottom of the dialog (right above the launch button):
+  // is the chosen target node provisioned with the VDDK runtime, can it convert
+  // the guest? Mirrors the engine's planning-time preflight so a launch that
+  // would fail is blocked here, with the missing pieces named.
+  const renderWarmReadiness = () => {
+    if (migType !== 'warm' || !warmPreflightCurrent) return null
+    if (warmPreflightCurrent.loading) {
+      return (
+        <Alert severity="info" sx={{ fontSize: 12 }} icon={<CircularProgress size={16} />}>
+          {t('inventoryPage.esxiMigration.warmPreflightChecking')}
+        </Alert>
+      )
+    }
+    if (warmPreflightCurrent.source?.blocked) {
+      const source = warmPreflightCurrent.source
+      return (
+        /* #946: the node can be fully provisioned and the run still be
+           impossible, because the VDDK reads the SOURCE and is supported
+           only against its own vSphere release and the two before it. This
+           replaces the node alert entirely: nothing about the node is wrong,
+           and offering to prepare it again would send the operator nowhere. */
+        <Alert severity="error" sx={{ fontSize: 12, '& .MuiAlert-message': { width: '100%' } }} icon={<i className="ri-close-circle-line" style={{ fontSize: 18 }} />}>
+          <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+            {t('inventoryPage.esxiMigration.warmSourceTooOldTitle')}
+          </Typography>
+          <Typography variant="body2" sx={{ mb: 0.5 }}>
+            {t('inventoryPage.esxiMigration.warmSourceTooOld', {
+              version: source.sourceVersion,
+              min: source.absoluteMin,
+            })}
+          </Typography>
+          {source.vddkMajor !== undefined && (
+            <Typography variant="body2" sx={{ mb: 0.5 }}>
+              {t('inventoryPage.esxiMigration.warmSourceNodeVddk', {
+                vddk: String(source.vddkMajor),
+                min: source.minVersion,
+              })}
+            </Typography>
+          )}
+          <Typography variant="body2">
+            {t('inventoryPage.esxiMigration.warmSourceUseCold')}
+          </Typography>
+        </Alert>
+      )
+    }
+    return renderWarmPrereqs()
+  }
   // A Windows release the node's virt-v2v does not know (#1173), warm and cold:
   // on a PVE 9 node, ProxCenter's virt-v2v build that knows it can be installed
   // from here (virt-v2v-backport.ts), then the check re-runs.
@@ -1181,7 +1473,10 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
         </>
       )}
       {o.error && (
-        <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>{t('inventoryPage.esxiMigration.convertGuestInstallFailed', { error: o.error })}</Typography>
+        <>
+          <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>{t('inventoryPage.esxiMigration.convertGuestInstallFailed', { error: o.error })}</Typography>
+          <NodeDownloadsHint downloads={[VIRT_V2V_BACKPORT_DEB]} testId={`${o.testId}-downloads-hint`} />
+        </>
       )}
     </Alert>
   )
@@ -1214,7 +1509,6 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
         onInstall: () => { void installWarmBackport() },
         testId: 'mig-convert-guest-unsupported-os',
       })}
-      {conversionMissing.length > 0 && renderConvertGuestMissing()}
     </>
   )
   // Cold side (virt-v2v pipeline): the preflight of every node the migration
@@ -1243,6 +1537,7 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
   // ready. Keyed like warmPreflight so a pending confirm/error from a
   // previously selected target is never shown against another node.
   const [warmSetup, setWarmSetup] = useState<{ key: string; phase: 'confirm' | 'running' | 'error'; error?: string } | null>(null)
+  const warmSetupConfirmText = useWarmSetupConfirmText()
   const warmSetupKey = `${migTargetConn}::${migTargetNode}`
   const warmSetupCurrent = warmSetup && warmSetup.key === warmSetupKey ? warmSetup : null
   const runWarmNodeSetup = React.useCallback(async () => {
@@ -1333,24 +1628,44 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
   ) : !migTargetStorage ? (
     <FormHelperText>{t('inventoryPage.esxiMigration.selectStorage')}</FormHelperText>
   ) : null
-  // #663: the budget only governs the automatic decision, so a run held for the
-  // operator ignores it and the field is hidden rather than shown inert.
-  const showDowntimeBudget = migType === 'warm' && !migManualCutover
+  // #663: the budget only governs the automatic decision. On a run held for
+  // the operator the same field reads as the downtime aimed at: nothing
+  // switches on it, the suggested sync interval and the cutover estimate are
+  // measured against it.
+  const showDowntimeBudget = migType === 'warm'
+  const downtimeLabel = t(migManualCutover ? 'inventoryPage.esxiMigration.downtimeTarget' : 'inventoryPage.esxiMigration.downtimeBudget')
   const downtimeBudgetInvalid = showDowntimeBudget && !isDowntimeBudgetValid(migDowntimeBudget)
+  // The source connection carries the default interval between two syncs of a
+  // manual warm hold (Settings > Connections). It is read through a migration
+  // route: the operator may not hold the right to open the connection itself.
+  const { data: sourceSyncInterval } = useSWR<{ data?: { defaultSyncIntervalSec?: number | null } } | null>(
+    migType === 'warm' && migManualCutover && migSourceConnId ? `/api/v1/migrations/sync-interval?sourceConnectionId=${encodeURIComponent(migSourceConnId)}` : null,
+    (url: string) => fetch(url).then(r => (r.ok ? r.json() : null)),
+    { revalidateOnFocus: false },
+  )
+  const sourceDefaultSyncIntervalSec = sourceSyncInterval?.data?.defaultSyncIntervalSec ?? null
+  const syncIntervalIndex = syncIntervalStepIndex(migSyncIntervalSec ?? sourceDefaultSyncIntervalSec)
 
   // roadmap#45: the thick zeroing cap only applies where zeroing happens, a
   // thick LVM target. Empty keeps the cap of the target PVE connection
   // (Settings > Connections), read here so the field says what it is.
   const showZeroRateLimit = migType === 'warm' && migTargetIsThickLvm
   const zeroRateLimitInvalid = showZeroRateLimit && !isZeroRateLimitValid(migZeroRateLimit)
+  // A copy rate cap typed but not valid ("1.5"): the fields keep the last valid value, so launching is held until it is fixed.
+  const [copyRateFieldsValid, setCopyRateFieldsValid] = useState(true)
+  const copyRateInvalid = migType === 'warm' && !copyRateFieldsValid
   // The target connection carries the migration settings of its cluster: the
   // zeroing cap (roadmap#45) and the post-copy integrity check (roadmap#1).
-  const { data: targetConnection } = useSWR<{ data?: { warmZeroRateLimitMBps?: number | null; integrityCheckEnabled?: boolean | null; integrityRegionCount?: number | null; integrityRegionSizeMiB?: number | null } }>(
+  const { data: targetConnection } = useSWR<{ data?: { warmZeroRateLimitMBps?: number | null; integrityCheckEnabled?: boolean | null; integrityRegionCount?: number | null; integrityRegionSizeMiB?: number | null; migrationMaxParallel?: number | null; migrationMaxPerNode?: number | null } }>(
     migTargetConn ? `/api/v1/connections/${encodeURIComponent(migTargetConn)}` : null,
     (url: string) => fetch(url).then(r => (r.ok ? r.json() : null)),
     { revalidateOnFocus: false },
   )
   const zeroRateGlobalDefault = describeZeroRateLimit(targetConnection?.data?.warmZeroRateLimitMBps)
+  // Bulk limits of the target cluster (ui#1332): the slider goes up to its
+  // cluster limit, and the scheduler holds each start to the per-node one.
+  const bulkTargetLimits = effectiveMigrationLimits(targetConnection?.data ?? null, null)
+  const bulkConcurrency = clampBulkConcurrency(migBulkConcurrency, bulkTargetLimits.cluster)
 
   // Post-copy integrity check (roadmap#1): what it adds to this migration, from
   // the target cluster's settings. In warm it runs at cutover, the source off,
@@ -1405,6 +1720,11 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
     return () => { cancelled = true }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the levels belong to the connection only
   }, [migTargetConn, !!esxiMigrateVm, bulkMigOpen])
+  // The selected VMs of the bulk dialog, for its network table (ui#1333).
+  const bulkSelectedVmids = React.useMemo(
+    () => (bulkMigHostInfo?.vms || []).filter((vm: any) => bulkMigSelected.has(vm.vmid)).map((vm: any) => String(vm.vmid)),
+    [bulkMigHostInfo, bulkMigSelected],
+  )
   const bulkEl10Names: string[] = bulkMigOpen
     ? (bulkMigHostInfo?.vms || []).filter((vm: any) => bulkMigSelected.has(vm.vmid) && vm.el10 === true).map((vm: any) => String(vm.name))
     : []
@@ -1529,11 +1849,34 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
     label: [30, 300, 1800, 21600, 86400].includes(sec) ? formatDowntimeBudget(sec) : undefined,
   }))
 
-  const renderDowntimeBudgetField = () => showDowntimeBudget && (
-    <Box sx={{ px: 0.5 }}>
+  // Warm with a manual cutover: how often the waiting migration syncs again.
+  // Each sync snapshots the source VM, so this is what a waiting wave costs
+  // the source platform. The slider opens on the source connection's setting
+  // and only a value the operator picked is sent with the migration.
+  const renderSyncIntervalField = () => migType === 'warm' && migManualCutover && (
+    <Box sx={{ px: 0.5 }} data-testid="warm-sync-interval">
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.5 }}>
-        <Typography variant="body2">{t('inventoryPage.esxiMigration.downtimeBudget')}</Typography>
-        <MuiTooltip title={t('inventoryPage.esxiMigration.downtimeBudgetTooltip')} arrow placement="top" slotProps={tooltipSlotProps}>
+        <Typography variant="body2">{t('inventoryPage.esxiMigration.syncInterval')}</Typography>
+        <MuiTooltip title={t('inventoryPage.esxiMigration.syncIntervalTooltip')} arrow placement="top" slotProps={tooltipSlotProps}>
+          <i className="ri-question-line" style={{ fontSize: 14, opacity: 0.6 }} />
+        </MuiTooltip>
+        <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }} data-testid="warm-sync-interval-value">
+          {formatSyncInterval(SYNC_INTERVAL_STEPS_SEC[syncIntervalIndex])}
+        </Typography>
+      </Box>
+      <SyncIntervalSlider
+        valueSec={SYNC_INTERVAL_STEPS_SEC[syncIntervalIndex]}
+        onChange={seconds => setMigSyncIntervalSec?.(seconds)}
+        label={t('inventoryPage.esxiMigration.syncInterval')}
+      />
+    </Box>
+  )
+
+  const renderDowntimeBudgetField = () => showDowntimeBudget && (
+    <Box sx={{ px: 0.5 }} data-testid="warm-downtime-budget">
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.5 }}>
+        <Typography variant="body2">{downtimeLabel}</Typography>
+        <MuiTooltip title={t(migManualCutover ? 'inventoryPage.esxiMigration.downtimeTargetTooltip' : 'inventoryPage.esxiMigration.downtimeBudgetTooltip')} arrow placement="top" slotProps={tooltipSlotProps}>
           <i className="ri-question-line" style={{ fontSize: 14, opacity: 0.6 }} />
         </MuiTooltip>
         <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }}>
@@ -1555,7 +1898,7 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
             valueLabelDisplay="auto"
             valueLabelFormat={(i: number) => formatDowntimeBudget(DOWNTIME_BUDGET_PRESETS[i])}
             getAriaValueText={(i: number) => formatDowntimeBudget(DOWNTIME_BUDGET_PRESETS[i])}
-            aria-label={t('inventoryPage.esxiMigration.downtimeBudget')}
+            aria-label={downtimeLabel}
           />
         </Box>
         {/* The slider walks a curated scale; this is how a value between two of
@@ -1619,17 +1962,47 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
     </Box>
   )
 
+  // Warm only: cap on the copy's read rate, with an optional time window
+  // (lib/migration/warm/copy-rate). A batch's cap is shared by its VMs.
+  const renderCopyRateFields = (shared: boolean) => migType === 'warm' && (
+    <Box data-testid="warm-copy-rate">
+      <CopyRateLimitFields value={migCopyRateLimit} onChange={setMigCopyRateLimit} shared={shared} onValidityChange={setCopyRateFieldsValid} />
+    </Box>
+  )
+
   // Warm VMware only (roadmap#53): which VMkernel adapter of the source host the
   // NFC copy goes through. Empty keeps the host default (its vSphereBackupNFC
-  // adapter, else management). The helper carries the reachability verdict of
-  // the node preflight for the adapter in effect.
+  // adapter, else management).
   const copyVnicLabel = (v: CopyVnic) => `${v.device}  ${v.address}${v.services.length ? `  (${v.services.join(', ')})` : ''}`
+  // What the adapter choice means, and the reachability verdict of the node
+  // preflight once it is in: explanation read once, so it lives in the tooltip
+  // of the label. Only what needs acting on (loading, failure, closed port)
+  // stays under the field.
+  const copyVmkHelp = (() => {
+    if (!showCopyVmk || !copyIfaces) return ''
+    const base = copyIfaces.source === 'vcenter'
+      ? t('inventoryPage.esxiMigration.copyVmkHelpVcenter', { host: copyIfaces.hostName })
+      : t('inventoryPage.esxiMigration.copyVmkHelpEsxi', { host: copyIfaces.hostName })
+    const reach = warmPreflightCurrent?.copy?.ok && copyVnic && warmPreflightCurrent.copy.address === copyVnic.address
+      ? ` ${t('inventoryPage.esxiMigration.copyVmkReachable', { node: migTargetNode, ports: Object.keys(warmPreflightCurrent.copy.ports).join(', ') })}`
+      : ''
+    return `${base}${reach}`
+  })()
   const renderCopyVmkSelect = () => showCopyVmk && (
     <TextField
       select
       fullWidth
       size="small"
-      label={t('inventoryPage.esxiMigration.copyVmk')}
+      label={
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+          {t('inventoryPage.esxiMigration.copyVmk')}
+          {copyVmkHelp && (
+            <MuiTooltip title={copyVmkHelp} arrow placement="top" slotProps={tooltipSlotProps}>
+              <i className="ri-question-line" aria-label={copyVmkHelp} data-testid="warm-copy-vmk-help" style={{ fontSize: 14, opacity: 0.6, pointerEvents: 'auto', cursor: 'help' }} />
+            </MuiTooltip>
+          )}
+        </Box>
+      }
       value={copyIfaces ? migCopyVmk : ''}
       onChange={e => setMigCopyVmk(e.target.value)}
       disabled={!copyIfaces}
@@ -1637,18 +2010,8 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
       helperText={(() => {
         if (copyIfacesLoading) return t('inventoryPage.esxiMigration.copyVmkLoading')
         if (!copyIfaces) return t('inventoryPage.esxiMigration.copyVmkFailed', { error: copyIfaceError || '' })
-        if (warmCopyUnreachable) {
-          return warmCopyUnreachable.error
-            ? t('inventoryPage.esxiMigration.copyVmkProbeFailed', { address: warmCopyUnreachable.address, error: warmCopyUnreachable.error })
-            : t('inventoryPage.esxiMigration.copyVmkUnreachable', { address: warmCopyUnreachable.address, ports: Object.entries(warmCopyUnreachable.ports).filter(([, open]) => !open).map(([p]) => p).join(', ') })
-        }
-        const reach = warmPreflightCurrent?.copy?.ok && copyVnic && warmPreflightCurrent.copy.address === copyVnic.address
-          ? ` ${t('inventoryPage.esxiMigration.copyVmkReachable', { node: migTargetNode, ports: Object.keys(warmPreflightCurrent.copy.ports).join(', ') })}`
-          : ''
-        const base = copyIfaces.source === 'vcenter'
-          ? t('inventoryPage.esxiMigration.copyVmkHelpVcenter', { host: copyIfaces.hostName })
-          : t('inventoryPage.esxiMigration.copyVmkHelpEsxi', { host: copyIfaces.hostName })
-        return `${base}${reach}`
+        if (warmCopyUnreachable) return warmCopyUnreachableText(warmCopyUnreachable)
+        return undefined
       })()}
       // The empty value shows "Host default: …": keep the label on the border above it.
       slotProps={{ htmlInput: { 'data-testid': 'warm-copy-vmk' }, select: { displayEmpty: true }, inputLabel: { shrink: true } }}
@@ -1675,16 +2038,16 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
           <i className="ri-question-line" style={{ fontSize: 14, opacity: 0.6 }} />
         </MuiTooltip>
         <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }} data-testid="bulk-concurrency-value">
-          {t('inventoryPage.esxiMigration.bulkConcurrencyValue', { count: migBulkConcurrency })}
+          {t('inventoryPage.esxiMigration.bulkConcurrencyValue', { count: bulkConcurrency })}
         </Typography>
       </Box>
       <Box sx={{ px: 1 }}>
         <Slider
           size="small"
-          value={migBulkConcurrency}
-          onChange={(_, val) => setMigBulkConcurrency(clampBulkConcurrency(val as number))}
+          value={bulkConcurrency}
+          onChange={(_, val) => setMigBulkConcurrency(clampBulkConcurrency(val as number, bulkTargetLimits.cluster))}
           min={BULK_MIG_CONCURRENCY_MIN}
-          max={BULK_MIG_CONCURRENCY_MAX}
+          max={bulkTargetLimits.cluster}
           step={1}
           marks
           valueLabelDisplay="auto"
@@ -1692,6 +2055,9 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
           data-testid="bulk-concurrency-slider"
         />
       </Box>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} data-testid="bulk-concurrency-limits">
+        {t('inventoryPage.esxiMigration.bulkConcurrencyLimits', { perNode: bulkTargetLimits.perNode, cluster: bulkTargetLimits.cluster })}
+      </Typography>
     </Box>
   )
 
@@ -1754,6 +2120,10 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
           if (virtioWinPollRef.current) clearInterval(virtioWinPollRef.current)
           virtioWinPollRef.current = null
           setVirtioWinProgress(null)
+          // A failed download used to end silently on the same red checklist
+          // row (ui#1486): show why, with what to do on a node without direct
+          // Internet access.
+          const virtioError = d.error ? { output: `=== ${pollNode} ===\nvirtio-win.iso: ${String(d.error)}` } : undefined
           // Re-run preflight to update checklist
           const results = await Promise.all(installNodes.map(async (node: string) => {
             const r2 = await fetch('/api/v1/migrations/preflight', {
@@ -1777,6 +2147,7 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
         ntfsCompressionPluginInstalled: results.every((r: any) => !!r.ntfsCompressionPluginInstalled),
             detectedDisks: [],
             tempStorages: results[0]?.tempStorages || [],
+            installError: virtioError,
             virtV2v: mergeVirtV2vSupport(results.map((r: any) => r.virtV2v)),
           })
         }
@@ -1823,7 +2194,7 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
   // reach the VMkernel adapter of its source host. On Auto the server places
   // the VMs on the nodes that do; a node named explicitly that does not
   // blocks the launch. Same check as POST /batches.
-  type BulkCopyProblem = { kind: 'unreachable' | 'noNode'; node?: string; vm?: string; host: string; device: string; address: string; ports?: number[]; error?: string }
+  type BulkCopyProblem = { kind: 'unreachable' | 'noNode'; node?: string; vm?: string; host: string; device: string; address: string; ports?: number[]; error?: string; vcenter?: { host: string; resolved: boolean } }
   const [bulkCopy, setBulkCopy] = useState<{ status: 'idle' | 'checking' | 'done'; assignment: Record<string, string | null>; problems: BulkCopyProblem[]; infos: Array<{ vm: string; nodes: string[]; excluded: string[] }> }>({ status: 'idle', assignment: {}, problems: [], infos: [] })
   const bulkCopyRequest = React.useMemo(() => {
     if (!bulkMigOpen || bulkMigJobs.length > 0 || !bulkMigHostInfo || migType !== 'warm' || !migTargetConn || !migTargetNode) return null
@@ -1854,12 +2225,77 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
     }, 300)
     return () => { stale = true; clearTimeout(timer) }
   }, [bulkCopyRequest])
+  // Cold vCenter batch: can each target node reach the address the disks are
+  // downloaded from (lib/migration/cold-source-reach)? One test export lease
+  // per source host, one probe per node. An answer the dialog cannot read
+  // blocks nothing: each job probes the address again before downloading.
+  const [bulkColdResult, setBulkColdResult] = useState<{ key: string; reach: ColdBatchReach | null } | null>(null)
+  const bulkColdRequest = React.useMemo(() => {
+    if (!bulkMigOpen || bulkMigJobs.length > 0 || bulkMigHostInfo?.hostType !== 'vcenter' || migType !== 'cold' || !migTargetConn || !migTargetNode) return null
+    const nodes = bulkTargetNodes(migTargetNode, migTargetConn, migNodeOptions as any[])
+    const selected = (bulkMigHostInfo.vms || []).filter((vm: any) => bulkMigSelected.has(vm.vmid))
+    if (nodes.length === 0 || selected.length === 0) return null
+    return {
+      sourceConnectionId: bulkMigHostInfo.connectionId, targetConnectionId: migTargetConn, nodes,
+      vms: selected.map((vm: any) => ({ sourceVmId: vm.vmid, sourceVmName: vm.name || vm.vmid })),
+    }
+  }, [bulkMigOpen, bulkMigJobs.length, bulkMigHostInfo, migType, migTargetConn, migTargetNode, migNodeOptions, bulkMigSelected])
+  const bulkColdKey = bulkColdRequest ? JSON.stringify(bulkColdRequest) : null
+  React.useEffect(() => {
+    if (!bulkColdKey) return
+    let stale = false
+    const timer = setTimeout(() => {
+      fetch('/api/v1/migrations/batches/cold-source-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: bulkColdKey })
+        .then(r => r.json())
+        .then(d => {
+          if (stale) return
+          const reach = d?.data ? { problems: d.data.problems || [], unchecked: d.data.unchecked || [], errors: d.data.errors || [] } : null
+          setBulkColdResult({ key: bulkColdKey, reach })
+        })
+        .catch(() => { if (!stale) setBulkColdResult({ key: bulkColdKey, reach: null }) })
+    }, 300)
+    return () => { stale = true; clearTimeout(timer) }
+  }, [bulkColdKey])
+  const bulkColdReach = bulkColdState(bulkColdKey, bulkColdResult)
   // Node of each selected VM: the copy-network placement on Auto once known,
   // else the round-robin. Shared by the launch, the space check and the projection.
   const bulkNodeOf = React.useCallback((vmid: string, idx: number, nodes: string[]) => {
     const placed = bulkCopyRequest?.auto && bulkCopy.status === 'done' ? bulkCopy.assignment[vmid] : undefined
     return placed ?? nodes[idx % nodes.length]
   }, [bulkCopyRequest, bulkCopy])
+  // Warm runtime of the nodes the batch lands on (roadmap#174): the single VM
+  // dialog's warm-check, once per node, so an unprepared node blocks the launch
+  // and offers "Prepare this node" instead of failing every job at planning.
+  const bulkWarmNodes = React.useMemo(() => {
+    if (!bulkMigOpen || bulkMigJobs.length > 0 || !bulkMigHostInfo || !bulkWarmAllowed || migType !== 'warm' || !migTargetConn || !migTargetNode) return []
+    const nodes = bulkTargetNodes(migTargetNode, migTargetConn, migNodeOptions as any[])
+    const selected = (bulkMigHostInfo.vms || []).filter((vm: any) => bulkMigSelected.has(vm.vmid))
+    if (nodes.length === 0 || selected.length === 0) return []
+    return [...new Set<string>(selected.map((vm: any, idx: number) => bulkNodeOf(vm.vmid, idx, nodes)))].sort((a, b) => a.localeCompare(b))
+  }, [bulkMigOpen, bulkMigJobs.length, bulkMigHostInfo, bulkWarmAllowed, migType, migTargetConn, migTargetNode, migNodeOptions, bulkMigSelected, bulkNodeOf])
+  // Guest families of the selected VMs per node, for the conversion check of the
+  // batch: a node that cannot convert them holds the launch while the
+  // conversion is switched on (same rule as the single VM dialog).
+  const bulkGuestsByNode = React.useMemo(() => {
+    const out: Record<string, { linux: boolean; windows: boolean }> = {}
+    if (bulkWarmNodes.length === 0 || !bulkMigHostInfo) return out
+    const nodes = bulkTargetNodes(migTargetNode, migTargetConn, migNodeOptions as any[])
+    const selected = (bulkMigHostInfo.vms || []).filter((vm: any) => bulkMigSelected.has(vm.vmid))
+    selected.forEach((vm: any, idx: number) => {
+      const node = bulkNodeOf(vm.vmid, idx, nodes)
+      const win = /windows/i.test(String(vm.guest_OS || vm.guestOS || ''))
+      const cur = out[node] || { linux: false, windows: false }
+      out[node] = { linux: cur.linux || !win, windows: cur.windows || win }
+    })
+    return out
+  }, [bulkWarmNodes, bulkMigHostInfo, migTargetNode, migTargetConn, migNodeOptions, bulkMigSelected, bulkNodeOf])
+  const bulkWarm = useBulkWarmReadiness({
+    sourceConnectionId: bulkMigHostInfo?.connectionId ?? '',
+    targetConnectionId: migTargetConn,
+    nodes: bulkWarmNodes,
+    kind: bulkMigHostInfo?.hostType === 'xcpng' ? 'nbd' : 'vddk',
+    conversion: { enabled: migConvertGuest, guestsByNode: bulkGuestsByNode },
+  })
   const bulkSpaceVms = React.useMemo(() => {
     if (!bulkMigOpen || bulkMigJobs.length > 0 || !bulkMigHostInfo || !migTargetConn || !migTargetNode || !migTargetStorage) return null
     const nodes = bulkTargetNodes(migTargetNode, migTargetConn, migNodeOptions as any[])
@@ -1918,6 +2354,20 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
     setBulkStartError(null)
     setBulkBatchError(null)
   }, [bulkMigOpen])
+  // Group cutover of the batch: the VMs waiting for their cutover, read from
+  // the rows the dialog already polls.
+  const [bulkCutoverOpen, setBulkCutoverOpen] = useState(false)
+  const bulkAwaitingCutover = React.useMemo(() => bulkJobsAwaitingCutover(bulkMigJobs), [bulkMigJobs])
+  const [bulkSyncIntervalOpen, setBulkSyncIntervalOpen] = useState(false)
+  const bulkWithSyncInterval = React.useMemo(() => bulkJobsWithSyncInterval(bulkMigJobs), [bulkMigJobs])
+  const refreshBulkBatch = async () => {
+    if (!bulkMigBatch) return
+    const snap = await fetchBulkBatch(bulkMigBatch.id)
+    if (snap) {
+      setBulkMigBatch(bulkBatchFromPayload(snap))
+      setBulkMigJobs(bulkRowsFromBatch(snap.jobs))
+    }
+  }
   const runBulkBatchAction = async (action: 'pause' | 'resume' | 'cancel-queued') => {
     if (!bulkMigBatch) return
     const batchId = bulkMigBatch.id
@@ -1940,8 +2390,10 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
       setBulkBatchBusy(false)
     }
   }
-  const cancelMigrationJob = async () => {
-    const res = await fetch(`/api/v1/migrations/${migJobId}/cancel`, { method: 'POST' })
+  const cancelMigrationJob = async (removeTarget = false) => {
+    const res = await fetch(`/api/v1/migrations/${migJobId}/cancel`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ removeTarget }),
+    })
     const d = await res.json().catch(() => ({}))
     if (d.data) setMigJob(d.data)
   }
@@ -1971,6 +2423,7 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
     // The Bus column only exists for a warm run from VMware, the engine that applies it.
     const reviewDisks = buildDisksPayload(migDisks, { withBus: migType === 'warm' && isVmwareSource })
     const reviewNics = buildNicsPayload(migNics, canEditVlan)
+    const diskOptions = buildDiskOptionsPayload(migDiskProfile)
     if (!esxiMigrateVm) return
     setMigStarting(true)
     try {
@@ -2011,21 +2464,21 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
           ...(isVmwareSource && migStep === 'review' && reviewHardware && { hardware: reviewHardware }),
           ...(isVmwareSource && migStep === 'review' && reviewDisks && { disks: reviewDisks }),
           ...(isVmwareSource && migStep === 'review' && reviewNics && { nics: reviewNics }),
-          // Warm only, and single-VM only: the switch is hidden
-          // everywhere else, so the payload is gated on the type too
-          // rather than trusting the UI state.
-          ...(migType === 'warm' && migManualCutover && { cutoverMode: 'manual' as const }),
+          // Disk profile (ui#1331), every source: only departures from the defaults travel.
+          ...(diskOptions && { diskOptions }),
+          // Warm only: the switch is hidden everywhere else, so the payload
+          // is gated on the type too rather than trusting the UI state.
+          ...warmCutoverPayload({ migType, manualCutover: migManualCutover, downtimeBudget: migDowntimeBudget, syncIntervalSec: migSyncIntervalSec, defaultSyncIntervalSec: sourceDefaultSyncIntervalSec }),
           // Guest conversion default (#1000), warm VMware only like the switch.
           ...(migType === 'warm' && (isVmwareSource || esxiMigrateVm?.hostType === 'xcpng') && { convertGuest: migConvertGuest }),
-          ...(migType === 'warm' && !migManualCutover && migDowntimeBudget.trim() !== '' && {
-            downtimeBudgetSec: Number(migDowntimeBudget.trim()),
-          }),
           // Thick zeroing cap (roadmap#45); empty keeps the global default.
           ...(showZeroRateLimit && migZeroRateLimit.trim() !== '' && {
             zeroRateLimitMBps: Number(migZeroRateLimit.trim()),
           }),
           // VMkernel adapter of the copy (roadmap#53); empty keeps the host default.
           ...(showCopyVmk && migCopyVmk && copyVnic && { copyVmk: migCopyVmk }),
+          // Copy rate cap of this migration, warm only.
+          ...copyRatePayload(migType, migCopyRateLimit),
           // Forward tempStorage for every source type — v2v uses it as virt-v2v's -os,
           // direct-ESXi uses it as the base path for SSHFS mount + VMDK dumps + clones.
           ...(migTempStorage !== '/tmp' && {
@@ -2499,6 +2952,7 @@ printf 'Types: deb\\nURIs: http://download.proxmox.com/debian/pve\\nSuites: %s\\
               existingDisks={data?.disksInfo?.map((d: any) => d.id) || []}
               controller={selectedDisk ? diskControllerLabel(selectedDisk.id, data?.optionsInfo?.scsihw || data?.systemInfo?.scsihw)?.label : undefined}
               initialTab={editDiskInitialTab}
+              guestRunning={['running', 'paused'].includes(data?.vmRealStatus || data?.status)}
             />
 
             <EditNetworkDialog
@@ -2889,6 +3343,7 @@ return
           availableNodes={data?.nodesData || []}
           availableResources={clusterHaResources}
           allVms={allVms}
+          nodeAffinityDirection={nodeAffinityDirection}
           onSaved={() => {
             setHaRuleDialogOpen(false)
             setEditingHaRule(null)
@@ -3089,7 +3544,7 @@ return
             onClick={async () => {
               if (!selection || selection.type !== 'vm' || !backupStorage) return
               
-              const { connId, node, type, vmid } = parseVmId(selection.id)
+              const { connId, node, vmid } = parseVmId(selection.id)
               
               setCreatingBackup(true)
 
@@ -3623,6 +4078,9 @@ return
                       ) : undefined,
                     }}
                   />
+                  {/* What the chosen node still needs for a warm run, or that it
+                      is ready: it speaks of the target, so it sits with it. */}
+                  {renderWarmReadiness()}
                 </Stack>
               </Box>
               </Stack>
@@ -3707,168 +4165,6 @@ return
                     </Alert>
                   )}
 
-                  {/* Warm migration note: source stays online; change tracking enabled on it;
-                      cutover does a clean guest shutdown; needs a block-storage target plus the
-                      node runtime, which is nbdkit-vddk for VMware and the NBD toolchain for
-                      XCP-ng, hence the per-source wording. */}
-                  {migType === 'warm' && (
-                    <Alert severity="info" sx={{ fontSize: 12 }} icon={<i className="ri-flashlight-line" style={{ fontSize: 18 }} />}>
-                      {t(esxiMigrateVm?.hostType === 'xcpng' ? 'inventoryPage.esxiMigration.migrationTypeWarmNoteXcpng' : 'inventoryPage.esxiMigration.migrationTypeWarmNote')}
-                    </Alert>
-                  )}
-
-                  {/* Warm go/no-go: is the chosen target node provisioned with the VDDK
-                      runtime? Mirrors the engine's planning-time preflight so a launch that
-                      would fail is blocked here, with the missing pieces named. */}
-                  {migType === 'warm' && warmPreflightCurrent && (
-                    warmPreflightCurrent.loading ? (
-                      <Alert severity="info" sx={{ fontSize: 12 }} icon={<CircularProgress size={16} />}>
-                        {t('inventoryPage.esxiMigration.warmPreflightChecking')}
-                      </Alert>
-                    ) : warmPreflightCurrent.source?.blocked ? (
-                      /* #946: the node can be fully provisioned and the run still be
-                         impossible, because the VDDK reads the SOURCE and is supported
-                         only against its own vSphere release and the two before it. This
-                         replaces the node alert entirely: nothing about the node is wrong,
-                         and offering to prepare it again would send the operator nowhere. */
-                      <Alert severity="error" sx={{ fontSize: 12, '& .MuiAlert-message': { width: '100%' } }} icon={<i className="ri-close-circle-line" style={{ fontSize: 18 }} />}>
-                        <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
-                          {t('inventoryPage.esxiMigration.warmSourceTooOldTitle')}
-                        </Typography>
-                        <Typography variant="body2" sx={{ mb: 0.5 }}>
-                          {t('inventoryPage.esxiMigration.warmSourceTooOld', {
-                            version: warmPreflightCurrent.source.sourceVersion,
-                            min: warmPreflightCurrent.source.absoluteMin,
-                          })}
-                        </Typography>
-                        {warmPreflightCurrent.source.vddkMajor !== undefined && (
-                          <Typography variant="body2" sx={{ mb: 0.5 }}>
-                            {t('inventoryPage.esxiMigration.warmSourceNodeVddk', {
-                              vddk: String(warmPreflightCurrent.source.vddkMajor),
-                              min: warmPreflightCurrent.source.minVersion,
-                            })}
-                          </Typography>
-                        )}
-                        <Typography variant="body2">
-                          {t('inventoryPage.esxiMigration.warmSourceUseCold')}
-                        </Typography>
-                      </Alert>
-                    ) : warmPreflightCurrent.ok ? (
-                      <Alert severity="success" sx={{ fontSize: 12 }} icon={<i className="ri-checkbox-circle-line" style={{ fontSize: 18 }} />}>
-                        {t(warmPreflightCurrent.kind === 'nbd' ? 'inventoryPage.esxiMigration.warmPreflightReadyNbd' : 'inventoryPage.esxiMigration.warmPreflightReady')}
-                      </Alert>
-                    ) : (
-                      <Alert severity="warning" sx={{ fontSize: 12, '& .MuiAlert-message': { width: '100%' } }} icon={<i className="ri-error-warning-line" style={{ fontSize: 18 }} />}>
-                        <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
-                          {t('inventoryPage.esxiMigration.warmPreflightFailedTitle')}
-                        </Typography>
-                        {/* Debian < 13 cannot be prepared at all (nbdkit-plugin-vddk is only
-                            packaged from Debian 13 / PVE 9 on), so the version verdict replaces
-                            the missing list and the automated action below stays hidden. The
-                            NBD path carries no such floor (the nbd plugin ships with nbdkit),
-                            so it never shows the PVE 9 verdict. */}
-                        {warmPreflightCurrent.kind !== 'nbd' && warmPreflightCurrent.osUnsupported ? (
-                          <Typography variant="body2" sx={{ mb: 0.5 }}>
-                            {t('inventoryPage.esxiMigration.warmPrepNeedsPve9', {
-                              debian: String(warmPreflightCurrent.debianMajor ?? ''),
-                              pve: String((warmPreflightCurrent.debianMajor ?? 13) - 4),
-                            })}
-                          </Typography>
-                        ) : warmPreflightCurrent.missing.length > 0 && (
-                          <Typography variant="body2" sx={{ mb: 0.5 }}>
-                            {t('inventoryPage.esxiMigration.warmPreflightMissing', { items: warmPreflightCurrent.missing.join(', ') })}
-                          </Typography>
-                        )}
-                        {/* NBD path (XCP-ng source): everything missing is a plain Debian
-                            package, so the fix is one apt line the operator runs on the node.
-                            No Enterprise package, hence no automated action and no VDDK doc
-                            link below. */}
-                        {warmPreflightCurrent.kind === 'nbd' && (
-                          <Typography variant="body2">
-                            {t('inventoryPage.esxiMigration.warmPreflightNbdHint')}
-                          </Typography>
-                        )}
-                        {/* Automated provisioning — offered only when the server holds the
-                            Enterprise VDDK package token (boolean flag from the route; the
-                            token itself never reaches the client). Confirm first: it installs
-                            apt packages, adds a Debian non-free apt source, and writes ~96 MB
-                            under /usr/lib on the hypervisor. The manual doc link below stays
-                            visible as the fallback either way. */}
-                        {warmPreflightCurrent.kind !== 'nbd' && warmPreflightCurrent.tokenConfigured && !warmPreflightCurrent.osUnsupported && (
-                          <Box sx={{ mb: 1 }}>
-                            {warmSetupCurrent?.phase === 'running' ? (
-                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                <CircularProgress size={14} />
-                                <Typography variant="body2">
-                                  {t('inventoryPage.esxiMigration.warmSetupRunning')}
-                                </Typography>
-                              </Box>
-                            ) : warmSetupCurrent?.phase === 'confirm' ? (
-                              <>
-                                <Typography variant="body2" sx={{ mb: 0.75 }}>
-                                  {t('inventoryPage.esxiMigration.warmSetupConfirmText')}
-                                </Typography>
-                                <Stack direction="row" spacing={1}>
-                                  <Button
-                                    size="small"
-                                    color="warning"
-                                    variant="contained"
-                                    startIcon={<i className="ri-download-line" />}
-                                    onClick={runWarmNodeSetup}
-                                    sx={{ textTransform: 'none', fontSize: 11, whiteSpace: 'nowrap' }}
-                                  >
-                                    {t('inventoryPage.esxiMigration.warmSetupConfirm')}
-                                  </Button>
-                                  <Button
-                                    size="small"
-                                    color="inherit"
-                                    onClick={() => setWarmSetup(null)}
-                                    sx={{ textTransform: 'none', fontSize: 11 }}
-                                  >
-                                    {t('inventoryPage.esxiMigration.warmSetupCancel')}
-                                  </Button>
-                                </Stack>
-                              </>
-                            ) : (
-                              <>
-                                {warmSetupCurrent?.phase === 'error' && (
-                                  <Typography variant="body2" color="error.main" sx={{ mb: 0.75 }}>
-                                    {t('inventoryPage.esxiMigration.warmSetupFailed', { error: warmSetupCurrent.error || '' })}
-                                  </Typography>
-                                )}
-                                <Button
-                                  size="small"
-                                  color="warning"
-                                  variant="contained"
-                                  startIcon={<i className="ri-tools-line" />}
-                                  onClick={() => setWarmSetup({ key: warmSetupKey, phase: 'confirm' })}
-                                  sx={{ textTransform: 'none', fontSize: 11, whiteSpace: 'nowrap' }}
-                                >
-                                  {t('inventoryPage.esxiMigration.warmSetupAction')}
-                                </Button>
-                              </>
-                            )}
-                          </Box>
-                        )}
-                        {warmPreflightCurrent.kind !== 'nbd' && (
-                        <Typography variant="caption" sx={{ opacity: 0.8, display: 'block' }}>
-                          {t.rich('inventoryPage.esxiMigration.warmPreflightDocsHint', {
-                            link: (chunks) => (
-                              <Link
-                                href="https://docs.proxcenter.io/automation/migration#warm-migration-node-setup"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                sx={{ fontWeight: 600 }}
-                              >
-                                {chunks}
-                              </Link>
-                            ),
-                          })}
-                        </Typography>
-                        )}
-                      </Alert>
-                    )
-                  )}
 
                   {/* Warm target too small: the engine refuses it at planning time (disks'
                       capacity plus a 10 % margin, like the cold engine), so say so while the
@@ -4091,6 +4387,8 @@ return
                     )
                   })()}
 
+                  <ColdSourceReachAlert state={coldSourceCurrent} node={migTargetNode} />
+
                   {migType === 'cold' && (esxiMigrateVm?.hostType === 'vcenter' || esxiMigrateVm?.hostType === 'hyperv' || esxiMigrateVm?.hostType === 'nutanix' || esxiMigrateVm?.hostType === 'vmware')
                     && vcenterPreflight?.checked && renderColdUnsupportedWindows(esxiMigrateVm?.guestOS)}
 
@@ -4257,11 +4555,16 @@ return
                     label={<Typography variant="body2">{t('inventoryPage.esxiMigration.startAfterMigration')}</Typography>}
                   />
 
+                  {/* Disk profile of the target disks (ui#1331), every source. */}
+                  <DiskProfileField value={migDiskProfile} onChange={setMigDiskProfile} />
+
                   {/* Post-migration qcow2 conversion (#595) — thick LVM targets only */}
                   {renderAutomaticCutoverSwitch()}
                   {renderConvertGuestSwitch(esxiMigrateVm?.hostType)}
                   {renderConvertGuestReadiness()}
                   {renderDowntimeBudgetField()}
+                  {renderSyncIntervalField()}
+                  {renderCopyRateFields(false)}
                   {renderZeroRateLimitField()}
                   {renderCopyVmkSelect()}
                   {renderIntegrityNote(esxiMigrateVm?.hostType)}
@@ -4301,19 +4604,7 @@ return
               <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: theme.palette.mode === 'dark' ? 'rgba(var(--mui-palette-primary-mainChannel) / 0.08)' : 'rgba(var(--mui-palette-primary-mainChannel) / 0.06)', border: '1px solid', borderColor: 'primary.main', borderOpacity: 0.2, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-information-line" style={{ fontSize: 18, color: theme.palette.primary.main }} />
                 <Typography variant="caption" color="primary">
-                  {esxiMigrateVm?.hostType === 'nutanix'
-                    ? 'Cold migration only. Disks will be downloaded from Nutanix and converted via virt-v2v with automatic virtio driver injection.'
-                    : esxiMigrateVm?.hostType === 'hyperv'
-                    ? 'Cold migration only. Mount your Hyper-V share at /mnt/hyperv/ on the target Proxmox node. Disks are detected automatically.'
-                    : esxiMigrateVm?.hostType === 'vcenter'
-                    ? (migType === 'warm'
-                        ? 'Warm migration: the source stays online while changed blocks are copied (CBT) over vCenter, then a short cutover does a clean guest shutdown before the final sync. No in-transit data loss. vSAN-backed disks are supported. Needs a block-storage target and the VDDK runtime on the Proxmox node.'
-                        : 'Cold migration: the source VM must be powered off. virt-v2v handles disk conversion and virtio driver injection automatically.')
-                    : (esxiMigrateVm?.hostType === 'xcpng' && migType === 'warm')
-                    ? t('inventoryPage.esxiMigration.xcpngWarmMigrationInfo')
-                    : migType === 'cold' ? t('inventoryPage.esxiMigration.coldMigrationInfo')
-                    : t('inventoryPage.esxiMigration.sshfsBootMigrationInfo')
-                  }
+                  {migrationInfoText()}
                 </Typography>
               </Box>
             </Stack>
@@ -4370,6 +4661,7 @@ return
                 </>
               )}
               nics={migNics}
+              diskProfile={migDiskProfile}
               onNicsChange={setMigNics}
               busChoice={migType === 'warm' ? { convertGuest: migConvertGuest } : undefined}
               cpuNotes={renderCpuLevelNotes(singleEl10Names)}
@@ -4495,7 +4787,11 @@ return
                         {migJob.bytesTransferred ? `${(Number(migJob.bytesTransferred) / 1073741824).toFixed(1)} GB` : '0 GB'}
                         {migJob.totalBytes ? ` / ${(Number(migJob.totalBytes) / 1073741824).toFixed(1)} GB` : ''}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">{migJob.transferSpeed}</Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <Typography variant="caption" color="text.secondary">{migJob.transferSpeed}</Typography>
+                        {/* The copy rate cap is changed right where its effect shows. */}
+                        <CopyRateButton job={migJob} variant="icon" />
+                      </Box>
                     </Box>
                   )}
                 </Box>
@@ -4506,13 +4802,16 @@ return
                 <Alert severity="error" sx={{ fontSize: 12 }}>{migJob.error}</Alert>
               )}
 
+              {/* Test of the waiting copy (migration-test.ts) */}
+              <MigrationTestBanner job={migJob} />
+
               {/* Logs */}
               {migJob.logs?.length > 0 && (
                 <Box sx={{ position: 'relative' }}>
                 <CopyLogsButton sx={{ position: 'absolute', top: 4, right: 12, zIndex: 1 }} getText={() => migrationLogText(migJob.logs)} />
-                <Box sx={{ p: 1.5, pr: 6, bgcolor: theme.palette.mode === 'dark' ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.03)', fontFamily: '"JetBrains Mono", monospace', fontSize: 11, maxHeight: 250, overflow: 'auto', borderRadius: 1.5, lineHeight: 1.8 }}>
+                <LiveLogBox lineCount={migJob.logs.length} resetKey={migJob.id} sx={{ p: 1.5, pr: 6, bgcolor: theme.palette.mode === 'dark' ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.03)', fontFamily: '"JetBrains Mono", monospace', fontSize: 11, maxHeight: 250, overflow: 'auto', borderRadius: 1.5, lineHeight: 1.8 }}>
                   <MigrationLogLines logs={migJob.logs} />
-                </Box>
+                </LiveLogBox>
                 </Box>
               )}
             </Stack>
@@ -4574,6 +4873,9 @@ return
                   const isRunning = esxiMigrateVm?.status === 'running' || esxiMigrateVm?.status === 'poweredOn'
                   if (migType === 'cold' && isRunning) return true
                   if (migType === 'warm' && !isRunning) return true
+                  // The node cannot reach the address the disks are downloaded from,
+                  // or the check is still running for this target.
+                  if (coldSourceBlocksLaunch(coldSourceCurrent)) return true
                   if (needsV2vDeps) {
                     if (!vcenterPreflight?.checked) return false // preflight not run yet, don't pre-gate
                     if (!vcenterPreflight.virtV2vInstalled) return true
@@ -4618,6 +4920,9 @@ return
                   // failed check, and a click can't beat the verdict to fire a doomed
                   // migration. Cluster-auto is not gated (the engine backstop covers it).
                   if (migType === 'warm' && migTargetNode !== '__auto__' && !warmPreflightCurrent?.ok) return true
+                  // Guest conversion asked for at cutover but the node cannot do it: install
+                  // what is missing or switch the conversion off, never a silent fallback.
+                  if (migType === 'warm' && conversionMissing.length > 0) return true
                   // Warm: the selected storage cannot hold the source disks (or could not be read).
                   if (migType === 'warm' && warmSpaceShort) return true
                   // Review step (#317 lot 2): a kept disk on a file-based storage, or a
@@ -4627,6 +4932,7 @@ return
                   // Warm: the node cannot reach the VMkernel adapter the copy goes through (roadmap#53).
                   if (migType === 'warm' && warmCopyUnreachable) return true
                   if (zeroRateLimitInvalid) return true
+                  if (copyRateInvalid) return true
                   return false
                 })()}
                 sx={{ textTransform: 'none' }}
@@ -4643,6 +4949,8 @@ return
                   {/* Same control as the VM panel. The operator who started the
                       run is looking at this dialog, so the switchover has to be
                       reachable from here and not only from the inventory. */}
+                  <SyncIntervalButton job={migJob} size="medium" />
+                  <MigrationTestButton job={migJob} size="medium" />
                   <WarmCutoverButton job={migJob} size="medium" />
                   <ForcePowerOffButton job={migJob} size="medium" />
                   <RootChoiceButton job={migJob} size="medium" />
@@ -4696,43 +5004,15 @@ return
       </Dialog>
 
       {/* Confirm Cancel Migration (data already copied) */}
-      <Dialog
+      <CancelMigrationDialog
         open={cancelMigConfirmOpen}
+        job={migJob}
         onClose={() => setCancelMigConfirmOpen(false)}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'error.main' }}>
-          <i className="ri-error-warning-line" style={{ fontSize: 20 }} />
-          {t('inventoryPage.esxiMigration.cancelMigrationConfirmTitle')}
-        </DialogTitle>
-        <DialogContent>
-          <Typography sx={{ mb: 1.5 }}>
-            {t('inventoryPage.esxiMigration.cancelMigrationConfirmStop')}
-          </Typography>
-          <Alert severity="warning" sx={{ mb: 1.5 }}>
-            {t('inventoryPage.esxiMigration.cancelMigrationConfirmVolumesKept')}
-          </Alert>
-          <Typography variant="body2" color="text.secondary">
-            {t('inventoryPage.esxiMigration.cancelMigrationConfirmSourceUntouched')}
-          </Typography>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={() => setCancelMigConfirmOpen(false)}>
-            {t('inventoryPage.esxiMigration.keepMigrating')}
-          </Button>
-          <Button
-            variant="contained"
-            color="error"
-            onClick={async () => {
-              setCancelMigConfirmOpen(false)
-              await cancelMigrationJob()
-            }}
-          >
-            {t('inventoryPage.esxiMigration.cancelMigration')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        onConfirm={async removeTarget => {
+          setCancelMigConfirmOpen(false)
+          await cancelMigrationJob(removeTarget)
+        }}
+      />
 
       {/* Bulk Migration Dialog */}
       <Dialog open={bulkMigOpen} onClose={() => { if (!bulkMigStarting && bulkMigJobs.length === 0) setBulkMigOpen(false) }} maxWidth={bulkMigJobs.length === 0 ? 'md' : 'lg'} fullWidth>
@@ -5067,6 +5347,20 @@ return
                               : undefined}
                           />
                         </Box>
+                        {/* Source network table (ui#1333): VMware sources, whose engines map port groups. */}
+                        {(bulkMigHostInfo?.hostType === 'vmware' || bulkMigHostInfo?.hostType === 'vcenter') && migTargetConn && (
+                          <BulkNetworkMapTable
+                            sourceConnId={bulkMigHostInfo.connectionId}
+                            targetConnId={migTargetConn}
+                            targetNode={migTargetNode === '__auto__' ? (migNodeOptions.find((o: any) => o.connId === migTargetConn)?.node || '') : migTargetNode}
+                            vmids={bulkSelectedVmids}
+                            defaultBridge={migNetworkBridge}
+                            defaultVlanTag={canEditVlan ? migVlanTag : ''}
+                            canEditVlan={canEditVlan}
+                            rows={bulkNetworkRows}
+                            onRowsChange={setBulkNetworkRows}
+                          />
+                        )}
                       </>
                     )}
                   </Stack>
@@ -5144,7 +5438,7 @@ return
                 )}
                 {bulkMigHostInfo?.hostType === 'hyperv' && (
                   <Alert severity="info" sx={{ fontSize: 12 }} icon={<i className="ri-information-line" style={{ fontSize: 18 }} />}>
-                    Cold migration only. Mount your Hyper-V share at /mnt/hyperv/ on the target Proxmox node. Disks are detected automatically.
+                    Cold migration only. The Hyper-V SMB share is mounted on the target Proxmox node automatically, and the disks attached to the VM are read from the Hyper-V host.
                   </Alert>
                 )}
                 {bulkMigHostInfo?.hostType === 'nutanix' && (
@@ -5313,7 +5607,7 @@ return
                   // Peak disk usage in bulk = the N biggest committed disks × 2 (source +
                   // converted), N being how many jobs run at once (roadmap#53); sequential
                   // degrades to the biggest VM alone.
-                  const requiredBytes = bulkTempBytesRequired(selectedBulkVms.map((vm: any) => vm.committed || 0), migBulkConcurrency)
+                  const requiredBytes = bulkTempBytesRequired(selectedBulkVms.map((vm: any) => vm.committed || 0), bulkConcurrency)
                   return (
                     <Box>
                       <TextField
@@ -5329,9 +5623,9 @@ return
                           if (!sel) return 'Required: where the source disks are staged on the Proxmox node during the migration'
                           const availGB = (sel.availableBytes / 1073741824).toFixed(1)
                           const reqGB = (requiredBytes / 1073741824).toFixed(1)
-                          if (requiredBytes > 0 && sel.availableBytes < requiredBytes) return `Insufficient space: ${availGB} GB available, ~${reqGB} GB required for the ${migBulkConcurrency} largest VM(s) running at once`
+                          if (requiredBytes > 0 && sel.availableBytes < requiredBytes) return `Insufficient space: ${availGB} GB available, ~${reqGB} GB required for the ${bulkConcurrency} largest VM(s) running at once`
                           return requiredBytes > 0
-                            ? `${availGB} GB available (${sel.filesystem}), ~${reqGB} GB peak needed for ${migBulkConcurrency} VM(s) at once`
+                            ? `${availGB} GB available (${sel.filesystem}), ~${reqGB} GB peak needed for ${bulkConcurrency} VM(s) at once`
                             : `${availGB} GB available (${sel.filesystem})`
                         })()}
                         error={(() => {
@@ -5391,7 +5685,11 @@ return
                 )}
 
                 {renderBulkConcurrencyField()}
+                {renderAutomaticCutoverSwitch()}
                 {renderConvertGuestSwitch(bulkMigHostInfo?.hostType)}
+                {renderDowntimeBudgetField()}
+                {renderSyncIntervalField()}
+                {renderCopyRateFields(true)}
                 {renderNfcConcurrencyField(bulkMigHostInfo?.hostType === 'vcenter')}
                 {renderZeroRateLimitField()}
                 {renderCopyVmkSelect()}
@@ -5406,6 +5704,16 @@ return
 
                 {/* Post-migration qcow2 conversion (#595) — thick LVM targets only */}
                 {renderQcow2ConvertSwitch()}
+
+                {/* Disk profile (ui#1331) and MAC policy (ui#1330) of the whole batch. */}
+                <DiskProfileField value={migDiskProfile} onChange={setMigDiskProfile} />
+                <FormControlLabel
+                  control={<Switch size="small" checked={bulkRegenerateMacs} onChange={(_, v) => setBulkRegenerateMacs(v)} data-testid="bulk-regenerate-macs" />}
+                  label={<Typography variant="body2">{t('inventoryPage.esxiMigration.bulkRegenerateMacs')}</Typography>}
+                />
+                {bulkRegenerateMacs && (
+                  <Alert severity="warning" sx={{ fontSize: 12 }} data-testid="bulk-mac-warning">{t('inventoryPage.esxiMigration.macChangeWarning')}</Alert>
+                )}
                 </Stack>
               </Box>
               </Box>
@@ -5447,49 +5755,70 @@ return
               </>
             )}
 
-            {bulkMigJobs.length === 0 && bulkCopy.problems.length > 0 && (
-              <Alert severity="error" data-testid="bulk-copy-error">
-                {bulkCopy.problems.map((p, i) => {
-                  const where = { device: p.device, address: p.address, host: p.host }
-                  const text = p.kind === 'noNode'
-                    ? t('inventoryPage.esxiMigration.copyNoNode', { vm: p.vm ?? '', ...where })
-                    : p.error
-                      ? t('inventoryPage.esxiMigration.copyProbeFailed', { node: p.node ?? '', ...where, error: p.error })
-                      : t('inventoryPage.esxiMigration.copyUnreachable', { node: p.node ?? '', ...where, ports: (p.ports ?? []).join(' / ') })
-                  return <Typography key={i} variant="body2">{text}</Typography>
-                })}
-              </Alert>
-            )}
-            {bulkMigJobs.length === 0 && bulkCopy.problems.length === 0 && bulkCopy.infos.length > 0 && (
-              <Alert severity="info" data-testid="bulk-copy-info">
-                {bulkCopy.infos.map((info, i) => (
-                  <Typography key={i} variant="body2">{t('inventoryPage.esxiMigration.copyOnlyNodes', { vm: info.vm, nodes: info.nodes.join(', '), excluded: info.excluded.join(', ') })}</Typography>
-                ))}
-              </Alert>
-            )}
+            {bulkMigJobs.length === 0 && migType === 'warm' && <BulkWarmReadinessAlert readiness={bulkWarm} />}
 
-            {bulkMigJobs.length === 0 && (['problems', 'warnings'] as const).map(kind => {
-              let list = bulkSpace.warnings
-              if (kind === 'problems') list = bulkSpace.status === 'blocked' ? bulkSpace.problems : []
-              if (list.length === 0) return null
-              return (
-                <Alert key={kind} severity={kind === 'problems' ? 'error' : 'warning'} data-testid={kind === 'problems' ? 'bulk-space-error' : 'bulk-space-warning'}>
-                  {list.map((p, i) => {
-                    const values = { storage: p.storage, node: p.node ?? '', free: (p.availableBytes / 1073741824).toFixed(1), need: (p.requiredBytes / 1073741824).toFixed(1), error: p.error ?? '' }
-                    const shape = p.node ? 'Node' : 'Shared'
-                    const key = p.error ? 'batchSpaceUnreadable' : `batchSpace${p.estimated ? 'Estimated' : ''}${shape}`
-                    return <Typography key={i} variant="body2">{t(`inventoryPage.esxiMigration.${key}`, values)}</Typography>
+            {/* What blocks the launch stays in view above the buttons: the
+                content scrolls, and these alerts come last in it. */}
+            <Box data-testid="bulk-blocking-alerts" sx={{ position: 'sticky', bottom: 0, zIndex: 2, bgcolor: 'background.paper', pt: 3.5, display: 'flex', flexDirection: 'column', gap: 1, '&:empty': { display: 'none' } }}>
+              {bulkMigJobs.length === 0 && <ColdBatchReachAlert state={bulkColdReach} />}
+              {bulkMigJobs.length === 0 && bulkCopy.problems.length > 0 && (
+                <Alert severity="error" data-testid="bulk-copy-error">
+                  {bulkCopy.problems.map((p, i) => {
+                    const where = { device: p.device, address: p.address, host: p.host }
+                    const vc = p.vcenter
+                    let text: string
+                    if (p.kind === 'noNode') {
+                      const noNodeKey = vc?.resolved ? 'inventoryPage.esxiMigration.copyNoNodeVcenterUnreachable' : 'inventoryPage.esxiMigration.copyNoNodeVcenterUnresolved'
+                      text = vc
+                        ? t(noNodeKey, { vm: p.vm ?? '', host: vc.host })
+                        : t('inventoryPage.esxiMigration.copyNoNode', { vm: p.vm ?? '', ...where })
+                    } else if (p.error) {
+                      text = t('inventoryPage.esxiMigration.copyProbeFailed', { node: p.node ?? '', ...where, error: p.error })
+                    } else {
+                      // roadmap#175: the vCenter on 443 and/or the adapter on 902.
+                      const vcKey = vc?.resolved ? 'inventoryPage.esxiMigration.copyVcenterUnreachable' : 'inventoryPage.esxiMigration.copyVcenterUnresolved'
+                      text = [
+                        ...(vc ? [t(vcKey, { node: p.node ?? '', host: vc.host })] : []),
+                        ...(p.ports?.length ? [t('inventoryPage.esxiMigration.copyUnreachable', { node: p.node ?? '', ...where, ports: p.ports.join(' / ') })] : []),
+                        // The vCenter answers (no vCenter problem) but not the host on 902.
+                        ...(!vc && bulkMigHostInfo?.hostType === 'vcenter' && p.ports?.includes(902) ? [t('inventoryPage.esxiMigration.copyHostedCloudHint')] : []),
+                      ].map(sentence => (/[.!?]$/.test(sentence) ? sentence : `${sentence}.`)).join(' ')
+                    }
+                    return <Typography key={i} variant="body2">{text}</Typography>
                   })}
                 </Alert>
-              )
-            })}
+              )}
+              {bulkMigJobs.length === 0 && bulkCopy.problems.length === 0 && bulkCopy.infos.length > 0 && (
+                <Alert severity="info" data-testid="bulk-copy-info">
+                  {bulkCopy.infos.map((info, i) => (
+                    <Typography key={i} variant="body2">{t('inventoryPage.esxiMigration.copyOnlyNodes', { vm: info.vm, nodes: info.nodes.join(', '), excluded: info.excluded.join(', ') })}</Typography>
+                  ))}
+                </Alert>
+              )}
 
-            {bulkMigJobs.length === 0 && bulkStartError && (
-              <Alert severity="error" data-testid="bulk-start-error">
-                <Typography variant="body2" fontWeight={700}>{t('inventoryPage.esxiMigration.batchStartFailed')}</Typography>
-                <Typography variant="body2">{bulkStartError}</Typography>
-              </Alert>
-            )}
+              {bulkMigJobs.length === 0 && (['problems', 'warnings'] as const).map(kind => {
+                let list = bulkSpace.warnings
+                if (kind === 'problems') list = bulkSpace.status === 'blocked' ? bulkSpace.problems : []
+                if (list.length === 0) return null
+                return (
+                  <Alert key={kind} severity={kind === 'problems' ? 'error' : 'warning'} data-testid={kind === 'problems' ? 'bulk-space-error' : 'bulk-space-warning'}>
+                    {list.map((p, i) => {
+                      const values = { storage: p.storage, node: p.node ?? '', free: (p.availableBytes / 1073741824).toFixed(1), need: (p.requiredBytes / 1073741824).toFixed(1), error: p.error ?? '' }
+                      const shape = p.node ? 'Node' : 'Shared'
+                      const key = p.error ? 'batchSpaceUnreadable' : `batchSpace${p.estimated ? 'Estimated' : ''}${shape}`
+                      return <Typography key={i} variant="body2">{t(`inventoryPage.esxiMigration.${key}`, values)}</Typography>
+                    })}
+                  </Alert>
+                )
+              })}
+
+              {bulkMigJobs.length === 0 && bulkStartError && (
+                <Alert severity="error" data-testid="bulk-start-error">
+                  <Typography variant="body2" fontWeight={700}>{t('inventoryPage.esxiMigration.batchStartFailed')}</Typography>
+                  <Typography variant="body2">{bulkStartError}</Typography>
+                </Alert>
+              )}
+            </Box>
 
             {/* Bulk migration progress */}
             {bulkMigJobs.length > 0 && (() => {
@@ -5529,8 +5858,9 @@ return
                       {!allDone && (
                         <Typography component="span" fontSize={12} fontWeight={600} sx={{ opacity: 0.6 }} data-testid="bulk-job-counts">
                           {' · '}{isPaused
-                            ? t('inventoryPage.esxiMigration.batchPaused', { running: jobCounts.active, queued: jobCounts.queued })
-                            : t('inventoryPage.esxiMigration.bulkJobsInFlight', { running: jobCounts.active, queued: jobCounts.queued })}
+                            ? t('inventoryPage.esxiMigration.batchPaused', { running: jobCounts.active - bulkAwaitingCutover.length, queued: jobCounts.queued })
+                            : t('inventoryPage.esxiMigration.bulkJobsInFlight', { running: jobCounts.active - bulkAwaitingCutover.length, queued: jobCounts.queued })}
+                          {bulkAwaitingCutover.length > 0 && <span data-testid="bulk-waiting-count">{', '}{t('inventoryPage.esxiMigration.bulkJobsWaiting', { waiting: bulkAwaitingCutover.length })}</span>}
                         </Typography>
                       )}
                     </Typography>
@@ -5547,6 +5877,17 @@ return
                         {isPaused && (
                           <Button size="small" variant="text" disabled={bulkBatchBusy} startIcon={<i className="ri-play-line" />} onClick={() => runBulkBatchAction('resume')} sx={{ textTransform: 'none', fontSize: 11, minWidth: 0, py: 0, px: 1 }}>
                             {t('inventoryPage.esxiMigration.resumeBatch')}
+                          </Button>
+                        )}
+                        {bulkWithSyncInterval.length > 0 && (
+                          <Button size="small" variant="text" disabled={bulkBatchBusy} startIcon={<i className="ri-timer-line" />} onClick={() => setBulkSyncIntervalOpen(true)} sx={{ textTransform: 'none', fontSize: 12 }} data-testid="bulk-batch-sync-interval">
+                            {t('inventoryPage.esxiMigration.syncIntervalChange')}
+                          </Button>
+                        )}
+                        <CopyRateButton batchId={bulkMigBatch.id} batchStatus={batchStatus} variant="text" />
+                        {bulkAwaitingCutover.length > 0 && (
+                          <Button size="small" variant="text" color="warning" disabled={bulkBatchBusy} startIcon={<i className="ri-swap-box-line" />} onClick={() => setBulkCutoverOpen(true)} sx={{ textTransform: 'none', fontSize: 12 }} data-testid="bulk-batch-cutover">
+                            {t('inventoryPage.esxiMigration.bulkCutover', { count: bulkAwaitingCutover.length })}
                           </Button>
                         )}
                         {jobCounts.queued > 0 && (
@@ -5599,7 +5940,7 @@ return
                           const isCancelled = job.status === 'cancelled'
                           const isQueued = job.status === 'queued'
                           const isActive = !isDone && !isFailed && !isCancelled && !isQueued
-                          const rowTone = bulkJobRowTone({ isDone, isFailed, isCancelled, isQueued, isPaused })
+                          const rowTone = bulkJobRowTone({ isDone, isFailed, isCancelled, isQueued, isPaused, inTest: job.inTest })
                           return (
                             <Box key={job.vmid} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', '&:last-child': { borderBottom: 'none' } }}>
                               {/* Source hypervisor logo */}
@@ -5756,7 +6097,12 @@ return
 
                       {/* Log entries */}
                       {/* Grows down to the dialog's bottom edge, like the right-hand panels. */}
-                      <Box sx={{ flex: 1, minHeight: 250, maxHeight: '55vh', overflowY: 'auto', bgcolor: theme.palette.mode === 'dark' ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.03)', borderRadius: 1, p: 1 }}>
+                      <LiveLogBox
+                        lineCount={allLogs.length}
+                        resetKey={bulkMigLogsFilter}
+                        wrapperSx={{ flex: 1, minHeight: 250, maxHeight: '55vh', display: 'flex', flexDirection: 'column' }}
+                        sx={{ flex: 1, minHeight: 0, overflowY: 'auto', bgcolor: theme.palette.mode === 'dark' ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.03)', borderRadius: 1, p: 1 }}
+                      >
                         {allLogs.length > 0 ? (
                           <Box sx={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 11, lineHeight: 1.6 }}>
                             <MigrationLogLines logs={allLogs} showVm={!bulkMigLogsFilter && bulkMigJobs.length > 1} />
@@ -5766,7 +6112,7 @@ return
                             {t('inventoryPage.esxiMigration.logsWillAppear')}
                           </Typography>
                         )}
-                      </Box>
+                      </LiveLogBox>
                     </Box>
                   )}
                 </Stack>
@@ -5815,12 +6161,19 @@ return
                   if (migType === 'cold' && bulkMigHostInfo?.vms?.some((vm: any) => bulkMigSelected.has(vm.vmid) && (vm.status === 'running' || vm.status === 'poweredOn'))) return true
                   if (migType === 'warm' && bulkMigHostInfo?.vms?.some((vm: any) => bulkMigSelected.has(vm.vmid) && !isSourcePoweredOn(vm.status))) return true
                   if (zeroRateLimitInvalid) return true
+                  if (copyRateInvalid) return true
                   // Offline batches stage every source disk on the temporary storage: mandatory when offered.
                   if (migType !== 'warm' && vcenterPreflight?.tempStorages && vcenterPreflight.tempStorages.length > 0 && !migTempStorage) return true
                   // The target storage cannot hold the whole batch (roadmap#53).
                   if (bulkSpace.status === 'blocked') return true
                   // A target node cannot reach a VM's copy network (warm VMware).
                   if (bulkCopy.problems.length > 0) return true
+                  // A target node cannot reach the address the cold batch downloads from.
+                  if (coldBatchBlocksLaunch(bulkColdReach)) return true
+                  // A target node is being checked for, or lacks, the warm runtime.
+                  if (migType === 'warm' && bulkWarm.blocked) return true
+                  // A row of the network table holds a VLAN tag that is not one (ui#1333).
+                  if (bulkNetworkRows.some(rowTagInvalid)) return true
                   return false
                 })()}
                 sx={{ textTransform: 'none' }}
@@ -5829,6 +6182,8 @@ return
                   if (!bulkMigHostInfo) return
                   setBulkMigStarting(true)
                   setBulkStartError(null)
+                  const bulkDiskOptions = buildDiskOptionsPayload(migDiskProfile)
+                  const bulkNetworkMap = buildNetworkMapPayload(bulkNetworkRows, canEditVlan)
                   const vmsToMigrate = bulkMigHostInfo.vms.filter((vm: any) => bulkMigSelected.has(vm.vmid))
                   // Round-robin over the target nodes: Auto spreads over the online
                   // nodes of the chosen cluster, a single node takes every VM. Same
@@ -5860,7 +6215,6 @@ return
                   const isNutanixBulk = bulkMigHostInfo.hostType === 'nutanix'
                   // Cap of this batch (roadmap#53): the server starts the queued jobs
                   // that many at a time, whether or not this tab stays open.
-                  const bulkConcurrency = clampBulkConcurrency(migBulkConcurrency)
                   try {
                     // The whole batch in one request: the server checks every VM,
                     // then creates the batch and one queued job per VM, or nothing.
@@ -5904,8 +6258,18 @@ return
                         ...(migType === 'warm' && (bulkMigHostInfo.hostType === 'vmware' || isVcenterBulk || bulkMigHostInfo.hostType === 'xcpng') && { convertGuest: migConvertGuest }),
                         // Thick zeroing cap of a warm batch (roadmap#45).
                         ...(showZeroRateLimit && migZeroRateLimit.trim() !== '' && { zeroRateLimitMBps: Number(migZeroRateLimit.trim()) }),
+                        // Copy rate cap of a warm batch, shared by its VMs while they copy.
+                        ...copyRatePayload(bulkJobMigrationType(migType, { coldOnly: isHypervBulk || isNutanixBulk, vcenter: isVcenterBulk }), migCopyRateLimit),
+                        // MAC policy and disk profile of the batch (ui#1330, #1331), every source;
+                        // the network table (ui#1333) on VMware sources, whose engines match port groups.
+                        ...(bulkRegenerateMacs && { macPolicy: 'regenerate' as const }),
+                        ...(bulkDiskOptions && { diskOptions: bulkDiskOptions }),
+                        ...(bulkNetworkMap && (bulkMigHostInfo.hostType === 'vmware' || isVcenterBulk) && { networkMap: bulkNetworkMap }),
                         // VMkernel adapter of the copy (roadmap#53), ESXi-direct batches only.
                         ...(showCopyVmk && migCopyVmk && copyVnic && { copyVmk: migCopyVmk }),
+                        // Cutover of the batch: automatic with its downtime budget, or held
+                        // for the operator, each VM syncing at the chosen interval meanwhile.
+                        ...warmCutoverPayload({ migType: bulkJobMigrationType(migType, { coldOnly: isHypervBulk || isNutanixBulk, vcenter: isVcenterBulk }), manualCutover: migManualCutover, downtimeBudget: migDowntimeBudget, syncIntervalSec: migSyncIntervalSec, defaultSyncIntervalSec: sourceDefaultSyncIntervalSec }),
                         concurrency: bulkConcurrency,
                         vms,
                       }),
@@ -5956,6 +6320,28 @@ return
           )}
         </DialogActions>
       </Dialog>
+
+      {/* Group cutover of the bulk batch: the VMs waiting for it, all or a selection. */}
+      {bulkMigBatch && (
+        <BulkCutoverDialog
+          open={bulkCutoverOpen}
+          batchId={bulkMigBatch.id}
+          jobs={bulkAwaitingCutover.map(j => ({ jobId: j.jobId, name: j.name, projectedDowntimeSec: j.projectedDowntimeSec }))}
+          onClose={() => setBulkCutoverOpen(false)}
+          onDone={() => { void refreshBulkBatch() }}
+        />
+      )}
+
+      {/* Sync interval of the VMs of the bulk batch that wait for a manual cutover. */}
+      {bulkMigBatch && (
+        <SyncIntervalDialog
+          open={bulkSyncIntervalOpen}
+          batchId={bulkMigBatch.id}
+          jobs={bulkWithSyncInterval.map(j => ({ jobId: j.jobId, name: j.name, syncIntervalSec: j.syncIntervalSec, suggestedSyncIntervalSec: j.suggestedSyncIntervalSec, measure: j.syncMeasure }))}
+          onClose={() => setBulkSyncIntervalOpen(false)}
+          onDone={() => { void refreshBulkBatch() }}
+        />
+      )}
 
       {/* Cancel the queued jobs of the bulk batch: started ones carry on. */}
       <Dialog open={bulkCancelConfirmOpen} onClose={() => setBulkCancelConfirmOpen(false)} maxWidth="xs" fullWidth>

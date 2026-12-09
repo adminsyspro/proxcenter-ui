@@ -3,9 +3,9 @@ import { Agent, request } from "undici"
 
 import { extractHostFromUrl, extractPortFromUrl, replaceHostInUrl } from "./urlUtils"
 import { getNodeIps, setNodeIps, getFailoverLock, setFailoverLock, incrementFailures, resetFailures, getFailureCount, FAILURE_THRESHOLD } from "../cache/nodeIpCache"
-import { invalidateConnectionCache } from "../connections/getConnection"
 import { isConnectionLicenseExcluded, licenseExcludedError, PveLicenseExcludedError } from "../license/exclusions"
 import { safeLog } from "../log/sanitize"
+import { readTimeoutEnv } from "../http/timeoutEnv"
 
 export { PveLicenseExcludedError }
 
@@ -16,27 +16,10 @@ export { PveLicenseExcludedError }
 const CONNECT_TIMEOUT = 5_000
 
 /**
- * Reads a positive millisecond budget from the environment, falling back when
- * the variable is absent or not a usable number.
- */
-function readTimeoutEnv(name: string, fallback: number): number {
-  const raw = process.env[name]
-  if (!raw) return fallback
-
-  const parsed = Number(raw)
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    console.warn(`[pve] Ignoring invalid ${name}="${raw}", using ${fallback}ms instead`)
-    return fallback
-  }
-
-  return parsed
-}
-
-/**
  * Default per-request budget, sized for the fast endpoints this client polls
  * most often (/cluster/resources, /nodes, /cluster/status).
  */
-export const PVE_DEFAULT_TIMEOUT_MS = readTimeoutEnv("PVE_TIMEOUT_MS", 8_000)
+export const PVE_DEFAULT_TIMEOUT_MS = readTimeoutEnv("PVE_TIMEOUT_MS", 8_000, "pve")
 
 /**
  * Budget for reads that are slow by nature, where PVE enumerates every
@@ -44,7 +27,7 @@ export const PVE_DEFAULT_TIMEOUT_MS = readTimeoutEnv("PVE_TIMEOUT_MS", 8_000)
  * storages, so a datacenter with many PBS targets legitimately needs 20s or
  * more. Callers opt in explicitly, the default stays short for polling.
  */
-export const PVE_SLOW_READ_TIMEOUT_MS = readTimeoutEnv("PVE_SLOW_READ_TIMEOUT_MS", 30_000)
+export const PVE_SLOW_READ_TIMEOUT_MS = readTimeoutEnv("PVE_SLOW_READ_TIMEOUT_MS", 30_000, "pve")
 
 /** Short budget for liveness probes: primary recovery and failover candidates. */
 const PVE_PROBE_TIMEOUT_MS = 5_000
@@ -84,6 +67,24 @@ function isHardNetworkError(err: unknown): boolean {
   const cause = (err as any).cause
   const causeCode = String(cause?.code || cause?.message || "")
   return codes.some(c => msg.includes(c) || errCode.includes(c) || causeCode.includes(c))
+}
+
+/**
+ * The text of a Proxmox error as its caller may read it. A vDC tenant neither
+ * chooses nor reads its hosts, yet the request path names one and so does
+ * much of what Proxmox answers, and the routes hand the message over as is:
+ * the names go here, once. The provider, an MSP tenant and a job outside any
+ * request keep the whole text. Imported on the error path only: the tenant
+ * module reaches back to this client.
+ */
+async function withoutTenantHostNames(message: string): Promise<string> {
+  try {
+    const { redactHostNames, tenantHostNamesOrNull } = await import("../vdc/hostNames")
+
+    return redactHostNames(message, await tenantHostNamesOrNull())
+  } catch {
+    return message
+  }
 }
 
 /**
@@ -141,6 +142,38 @@ function isCallerAbortError(err: unknown): boolean {
   if (!(err instanceof Error)) return false
   const cause = (err as any).cause
   return err.name === "AbortError" || cause?.name === "AbortError"
+}
+
+/**
+ * getaddrinfo answered "try again": the name server did not answer in time, so
+ * no connection was opened and the request never left this host. Retrying it
+ * is safe even for a write (discussion #1363: a warm migration lost its final
+ * VM start to one such blip). Only the error's own codes are read, never its
+ * message: a PVE answer quoting a DNS failure of its own is not ours.
+ */
+export function isTransientDnsError(err: unknown): boolean {
+  if (!(err instanceof Error) || err instanceof PveApplicationError) return false
+  const e = err as any
+  return e.code === "EAI_AGAIN" || e.cause?.code === "EAI_AGAIN"
+}
+
+/** Waits before each retry of a request whose host name did not resolve. */
+const DNS_RETRY_DELAYS_MS = [1_000, 3_000]
+
+/** Resolves after `ms`, or rejects with the signal's reason once it fires. */
+function waitUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal!.reason)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener("abort", onAbort, { once: true })
+  })
 }
 
 export type PveErrorClass =
@@ -248,6 +281,48 @@ function clearFailoverUrl(connId: string): void {
   getFailoverStore().delete(connId)
 }
 
+/**
+ * The request provably never reached the host: the handshake failed or never
+ * completed. A reset is a reachability failure too, but it can strike after a
+ * write was sent, so it only counts here for a read.
+ */
+export function isConnectPhaseFailure(err: unknown, replaySafe: boolean): boolean {
+  const cls = classifyPveError(err)
+  if (cls === "connect-timeout") return true
+  if (cls !== "hard-network") return false
+  return replaySafe || !hasErrorCode(err, "ECONNRESET")
+}
+
+function hasErrorCode(err: unknown, code: string): boolean {
+  const e = err as any
+  return [e?.message, e?.code, e?.cause?.code, e?.cause?.message].some(v => String(v ?? "").includes(code))
+}
+
+/** Node IPs of a connection: the in-memory cache, else the managed hosts. */
+async function loadNodeIps(connId: string, baseUrl: string): Promise<{ ips: string[]; port: number; protocol: string } | null> {
+  const cached = getNodeIps(connId)
+  if (cached && cached.ips.length > 0) return cached
+  try {
+    const { prisma } = await import("../db/prisma")
+    const hosts = await prisma.managedHost.findMany({
+      where: { connectionId: connId, enabled: true, ip: { not: null } },
+      select: { ip: true },
+      // A verified management address before a guess (roadmap#51).
+      orderBy: [{ ipVerified: "desc" }, { node: "asc" }],
+    })
+    const dbIps = hosts.map(h => h.ip!).filter(Boolean)
+    if (dbIps.length > 0) {
+      const port = extractPortFromUrl(baseUrl)
+      const protocol = new URL(baseUrl).protocol.replaceAll(":", "")
+      setNodeIps(connId, dbIps, port, protocol)
+      return { ips: dbIps, port, protocol }
+    }
+  } catch {
+    // DB unavailable: continue without failover.
+  }
+  return cached
+}
+
 /** @deprecated No longer persists — kept for reference */
 function updateConnectionBaseUrl(connId: string, newUrl: string): Promise<void> {
   try {
@@ -267,6 +342,8 @@ export async function pveFetch<T>(
     slowRead?: boolean
     /** Server-only endpoint of this response, for ticket-bound WebSockets. */
     onResponse?: (baseUrl: string) => void
+    /** The whole body, `data` and its siblings (`total` of a paged read), not `data` alone. */
+    envelope?: boolean
   } = {}
 ): Promise<T> {
   if (!opts?.baseUrl) throw new Error("pveFetch: missing baseUrl")
@@ -336,23 +413,37 @@ export async function pveFetch<T>(
     // During failover, ignoreCallerSignal=true to avoid the caller's already-aborted
     // signal from instantly killing failover candidates.
     const callerSignal = (!ignoreCallerSignal && init.signal) ? init.signal : undefined
-    const timeoutSignal = AbortSignal.timeout(timeoutMs)
-    const signal = callerSignal
-      ? AbortSignal.any([callerSignal, timeoutSignal])
-      : timeoutSignal
 
-    const res = await request(url, {
-      method: probe ? 'GET' : method,
-      headers,
-      body: probe ? undefined : body,
-      dispatcher,
-      signal,
-    })
+    // A host name that did not resolve is retried in place, each attempt on a
+    // budget of its own: nothing was sent, so even a write cannot apply twice.
+    let res: Awaited<ReturnType<typeof request>>
+    for (let attempt = 0; ; attempt++) {
+      const timeoutSignal = AbortSignal.timeout(timeoutMs)
+      const signal = callerSignal
+        ? AbortSignal.any([callerSignal, timeoutSignal])
+        : timeoutSignal
+      try {
+        res = await request(url, {
+          method: probe ? 'GET' : method,
+          headers,
+          body: probe ? undefined : body,
+          dispatcher,
+          signal,
+        })
+        break
+      } catch (err) {
+        const delay = DNS_RETRY_DELAYS_MS[attempt]
+        if (delay === undefined || !isTransientDnsError(err)) throw err
+        // No host or path in this line (log injection, CodeQL).
+        console.warn(`[pve] Host name lookup failed (EAI_AGAIN), retry ${attempt + 1}/${DNS_RETRY_DELAYS_MS.length} in ${delay} ms`)
+        await waitUnlessAborted(delay, callerSignal)
+      }
+    }
 
     const text = await res.body.text()
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw new PveApplicationError(`PVE ${res.statusCode} ${requestPath}: ${text}`, res.statusCode)
+      throw new PveApplicationError(await withoutTenantHostNames(`PVE ${res.statusCode} ${requestPath}: ${text}`), res.statusCode)
     }
 
     let json: any
@@ -367,7 +458,33 @@ export async function pveFetch<T>(
     }
 
     if (!probe) fetchOpts.onResponse?.(baseUrl)
-    return json.data as T
+    return (fetchOpts.envelope && !probe ? json : json.data) as T
+  }
+
+  /**
+   * Sends THIS request through another node after a connect failure on the
+   * primary that did not open the circuit (roadmap#194). Nothing is cached:
+   * the failure was counted, and only the threshold switches the connection.
+   * The peers are probed in parallel with a liveness read, so the detour costs
+   * one probe budget at most, and the caller's signal applies throughout: a
+   * caller that left gets the primary's error, not a request sent elsewhere.
+   */
+  async function viaPeerOnce(connId: string, primaryErr: unknown): Promise<T> {
+    const currentHost = extractHostFromUrl(opts.baseUrl)
+    const ips = (await loadNodeIps(connId, opts.baseUrl))?.ips ?? []
+    const peers = ips.filter(ip => ip !== currentHost).map(ip => replaceHostInUrl(opts.baseUrl, ip))
+    let peerUrl: string
+    try {
+      peerUrl = await Promise.any(peers.map(async url => {
+        await doRequest(url, PVE_PROBE_TIMEOUT_MS, false, true)
+        return url
+      }))
+    } catch {
+      throw primaryErr
+    }
+    // The connection id and path come from the request: kept out of this line (log injection).
+    console.log(`[failover] Request served through peer ${safeLog(peerUrl)} below the failure threshold`)
+    return doRequest(peerUrl, primaryTimeoutMs)
   }
 
   // Circuit breaker: when a failover URL is cached, periodically probe the
@@ -477,7 +594,12 @@ export async function pveFetch<T>(
 
         const shouldFailover = incrementFailures(opts.id)
         if (!shouldFailover) {
-          console.warn(`[failover] Connection ${safeLog(opts.id)} failure ${getFailureCount(opts.id)}/${FAILURE_THRESHOLD} for ${safeLog(path)} (${classifyPveError(err)})`)
+          // No request value in this line: a path can carry a scan's CIFS password
+          // (roadmap#202), and CodeQL treats both id and path as user input.
+          console.warn(`[failover] Connection failure ${getFailureCount(opts.id)}/${FAILURE_THRESHOLD} (${classifyPveError(err)})`)
+          // roadmap#194: below the threshold the circuit stays closed, but
+          // the request that met the dead primary need not fail for it.
+          if (isConnectPhaseFailure(err, replaySafe)) return viaPeerOnce(opts.id, err)
           throw err
         }
         console.log(`[failover] Connection ${safeLog(opts.id)} reached failure threshold, initiating failover...`)
@@ -505,29 +627,7 @@ export async function pveFetch<T>(
     }
 
     // Look up cached node IPs, fall back to DB if cache is empty
-    let cached = getNodeIps(connId)
-
-    if (!cached || cached.ips.length === 0) {
-      try {
-        const { prisma } = await import("../db/prisma")
-        const hosts = await prisma.managedHost.findMany({
-          where: { connectionId: connId, enabled: true, ip: { not: null } },
-          select: { ip: true },
-          // A verified management address before a guess (roadmap#51).
-          orderBy: [{ ipVerified: "desc" }, { node: "asc" }],
-        })
-        const dbIps = hosts.map(h => h.ip!).filter(Boolean)
-
-        if (dbIps.length > 0) {
-          const port = extractPortFromUrl(opts.baseUrl)
-          const protocol = new URL(opts.baseUrl).protocol.replaceAll(":", "")
-          setNodeIps(connId, dbIps, port, protocol)
-          cached = { ips: dbIps, port, protocol }
-        }
-      } catch {
-        // DB unavailable — continue without failover
-      }
-    }
+    const cached = await loadNodeIps(connId, opts.baseUrl)
 
     if (!cached || cached.ips.length === 0) {
       console.error(`[failover] No node IPs available for connection ${safeLog(connId)}. Visit Inventory or re-save the connection to discover nodes.`)
@@ -545,7 +645,9 @@ export async function pveFetch<T>(
         if (ip === currentHost) continue
         const candidateUrl = replaceHostInUrl(opts.baseUrl, ip)
         try {
-          await doRequest(candidateUrl, PVE_PROBE_TIMEOUT_MS, true)
+          // A liveness read, never the caller's request: the replay below
+          // sends it, and a write must reach Proxmox exactly once.
+          await doRequest(candidateUrl, PVE_PROBE_TIMEOUT_MS, true, true)
           await updateConnectionBaseUrl(connId, candidateUrl)
           return candidateUrl
         } catch {

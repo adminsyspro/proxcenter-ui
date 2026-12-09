@@ -1,25 +1,34 @@
 // src/app/api/v1/connections/[id]/route.ts
 import { NextResponse } from "next/server"
+import { migrationLimitFields } from "@/lib/migration/migration-limits"
 
 import { getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 import { tenantBaseUrlRefusal } from "@/lib/net/base-url-guard"
 import { prisma as globalPrisma } from "@/lib/db/prisma"
-import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
+import { maskingScope } from "@/lib/tenant/infraScope"
+import { resolveCallerInfraScope } from "@/lib/tenant/iaasGuard"
+import { iaasConnectionView } from "@/lib/connections/iaasView"
+import { cephVisibleTo } from "@/lib/ceph/tenantVisibility"
 import { encryptSecret, decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { invalidateConnectionCache } from "@/lib/connections/getConnection"
 import { invalidateInventoryCache } from "@/lib/cache/inventoryCache"
 import { invalidateGuestIpIndex } from "@/lib/cache/guestIpCache"
+import { evictGuestCoverage } from "@/lib/firewall/guestCoverage"
+import { evictGroupUsage } from "@/lib/firewall/groupUsage"
 import { updateConnectionSchema } from "@/lib/schemas"
 import { orchestratorFetch } from "@/lib/orchestrator/client"
+import { connectionUsage, isBlocked } from "@/lib/connections/connectionUsage"
 import { pveFetch } from "@/lib/proxmox/client"
+import { clearNodeIpCache } from "@/lib/ceph/exporter"
 import { discoverNodeIps } from "@/lib/proxmox/discoverNodeIps"
 import { xcpngSubTypeOf } from "@/lib/xcpng/source"
 import { normalizeXapiBaseUrl } from "@/lib/xcpng/xapi-client"
 import { hasServerFeature } from "@/lib/auth/requireEnterprise"
 import { Features } from "@/lib/license/features"
 import { withAudit } from "@/lib/audit/withAudit"
+import { forgetHostKeysOf, hostKeysOwnedBy } from "@/lib/ssh/hostKeyAccess"
 
 /** Warm migration settings are Enterprise (migration feature). */
 const migrationFeatureLicensed = () => hasServerFeature(Features.VMWARE_MIGRATION)
@@ -42,10 +51,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     // provider-owned connection referenced by their vDC scope (PVE via
     // vdcs.connection_id, PBS via vdc_pbs_namespaces). Mutations stay
     // tenant-scoped via getSessionPrisma() in PATCH/DELETE below.
-    const tenantId = await getCurrentTenantId()
     // Object route (design ruling §5): full union — a deep link to another
-    // vDC's resource must keep working in any view context.
-    const infra = await getTenantInfrastructureScope(tenantId, { ignoreVdcContext: true })
+    // vDC's resource must keep working in any view context. The scope is the
+    // one of the tenant the principal carries (lib/tenant/iaasGuard).
+    const caller = await resolveCallerInfraScope()
+    if (caller.ok === false) return caller.response
+    const { infra, tenantId } = caller
     const vdcScope = maskingScope(infra)
 
     const connection = await globalPrisma.connection.findUnique({
@@ -63,7 +74,19 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       return NextResponse.json({ error: "Connection not found" }, { status: 404 })
     }
 
+    // An IaaS tenant reaches this provider connection through its vDC: it
+    // gets the name and type, never the address or the SSH settings.
+    if (infra.kind === "iaas") {
+      return NextResponse.json({ data: iaasConnectionView(connection as any) })
+    }
+
     const { sshKeyEnc, sshPassEnc, apiTokenEnc, ...rest } = connection as any
+    // Ceph is a whole-cluster object: for an IaaS tenant (vDC slice of a
+    // provider cluster) the connection reads as having no Ceph at all.
+    if (!cephVisibleTo(infra)) {
+      rest.hasCeph = false
+      delete rest.cephExporterPort
+    }
 
     return NextResponse.json({
       data: {
@@ -134,6 +157,11 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
     if (body.baseUrl !== undefined) data.baseUrl = body.baseUrl
     if (body.behindProxy !== undefined) data.behindProxy = !!body.behindProxy
     if (body.insecureTLS !== undefined) data.insecureTLS = body.insecureTLS
+    if (body.cephExporterPort !== undefined) {
+      // PVE only, like the create: the exporter runs on Ceph nodes.
+      const row = await prisma.connection.findUnique({ where: { id }, select: { type: true } })
+      if (row?.type === 'pve') data.cephExporterPort = body.cephExporterPort
+    }
     if (body.latitude !== undefined) data.latitude = body.latitude
     if (body.longitude !== undefined) data.longitude = body.longitude
     if (body.locationLabel !== undefined) data.locationLabel = body.locationLabel || null
@@ -209,12 +237,16 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
     // clears it. A Community server ignores it rather than failing the save.
     // The post-copy integrity settings (roadmap#1) follow the same gate; null
     // puts a value back to its default.
+    // The bulk migration limits (ui#1332) follow the same gate: the cluster
+    // and per-node limits of a PVE target, the per-host limit of a VMware source.
     const migrationFields = ['warmZeroRateLimitMBps', 'integrityCheckEnabled', 'integrityRegionCount', 'integrityRegionSizeMiB'] as const
-    if (migrationFields.some(f => body[f] !== undefined) && await migrationFeatureLicensed()) {
+    const limitFieldSent = ([body.migrationMaxParallel, body.migrationMaxPerNode, body.migrationMaxPerSourceHost, body.migrationSyncIntervalSec, body.migrationCopyRateLimitPerHostMBps] as const).some(v => v !== undefined)
+    if ((migrationFields.some(f => body[f] !== undefined) || limitFieldSent) && await migrationFeatureLicensed()) {
       const current = await prisma.connection.findUnique({ where: { id }, select: { type: true } })
       if (current?.type === 'pve') {
         for (const f of migrationFields) if (body[f] !== undefined) data[f] = body[f]
       }
+      Object.assign(data, migrationLimitFields(current?.type, body))
     }
     if (body.sshAuthMethod !== undefined) {
       data.sshAuthMethod = body.sshAuthMethod || null
@@ -293,6 +325,7 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
 
     // Invalidate caches after update
     invalidateConnectionCache(id)
+    clearNodeIpCache(id)
     invalidateInventoryCache()
     invalidateGuestIpIndex(id)
 
@@ -361,41 +394,58 @@ async function handleDelete(_req: Request, ctx: { params: Promise<{ id: string }
     // Récupérer le nom avant suppression pour l'audit
     const connection = await prisma.connection.findUnique({
       where: { id },
-      select: { name: true, type: true, baseUrl: true },
+      select: { name: true, type: true, baseUrl: true, tenantId: true },
     })
 
-    // Route PBS deletions through unbindFromVdc first: the DB delete-trigger
-    // cascades the binding rows (vdc_pbs_namespaces + vdc_pbs_pve_storages),
-    // but only the app-level unbind also removes the denormalized vdc_storages
-    // rows, the pbs-type storage definitions left on the PVE clusters and the
-    // PBS sub-token. Best-effort per binding: a failed unbind must not block
-    // the deletion (the trigger keeps the DB consistent either way).
-    if (connection?.type === "pbs") {
-      const bindings = await globalPrisma.vdcPbsNamespace.findMany({
-        where: { pbsConnectionId: id },
-        select: { id: true },
-      })
-      if (bindings.length > 0) {
-        const { unbindFromVdc } = await import("@/lib/vdc/pbsOrchestrator")
-        for (const b of bindings) {
-          try {
-            await unbindFromVdc(b.id)
-          } catch (e: any) {
-            console.error(`[connections] unbind ${b.id} before PBS delete failed:`, e?.message || e)
-          }
-        }
+    // Whatever still names this connection by id (a vDC, a tenant that owns
+    // it, Site Recovery, micro-segmentation, a running migration...) would be
+    // left stranded, or would make the delete fail half way (ui#1394). Refuse
+    // until those links are removed; the dialog lists them by name. A PBS that
+    // vDCs back up to is refused too, instead of being unbound behind the
+    // tenant's back.
+    // The provider's session reaches pool connections only: one an MSP tenant
+    // owns is read globally, so the answer names that tenant instead of a raw
+    // "Record not found".
+    const callerTenantId = await getCurrentTenantId()
+    const checked = connection ?? (callerTenantId === DEFAULT_TENANT_ID
+      ? await globalPrisma.connection.findUnique({ where: { id }, select: { name: true, type: true, baseUrl: true, tenantId: true } })
+      : null)
+
+    if (checked) {
+      const usage = await connectionUsage(id, checked, { callerTenantId })
+
+      if (isBlocked(usage)) {
+        return NextResponse.json(
+          {
+            error: "This connection is still in use: remove the links listed first.",
+            code: "CONNECTION_IN_USE",
+            usage,
+          },
+          { status: 409 }
+        )
       }
     }
+
+    // Host keys only this connection used, read while its nodes are still known.
+    const hostKeyHosts = await hostKeysOwnedBy(id).catch(() => [] as string[])
 
     // Option: supprime aussi les hosts gérés liés
     await prisma.managedHost.deleteMany({ where: { connectionId: id } }).catch(() => {})
 
     await prisma.connection.delete({ where: { id } })
 
+    // A host reinstalled and registered again must not meet the old key.
+    await forgetHostKeysOf(hostKeyHosts).catch((e: any) => {
+      console.error(`[connections] host key cleanup after deleting ${id} failed:`, e?.message || e)
+    })
+
     // Invalidate caches after deletion
     invalidateConnectionCache(id)
+    clearNodeIpCache(id)
     invalidateInventoryCache()
     invalidateGuestIpIndex(id)
+    evictGuestCoverage(id)
+    evictGroupUsage(id)
 
     // Audit
     const { audit } = await import("@/lib/audit")

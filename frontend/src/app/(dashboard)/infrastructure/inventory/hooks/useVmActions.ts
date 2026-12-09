@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
+import { guestType } from '@/lib/console/windows'
 
 import type { NodeRow, BulkAction } from '@/components/NodesTable'
 import type { VmRow } from '@/components/VmsTable'
@@ -7,9 +9,11 @@ import type { InventorySelection, DetailsPayload } from '../types'
 import type { AllVmItem, HostItem } from '../InventoryTree'
 import { parseVmId, fetchDetails, resolveVmPowerAction } from '../helpers'
 import { crossClusterMigrate } from '@/lib/migration/crossClusterMigrate'
+import { openTaskViewer } from '@/lib/tasks/taskViewer'
+import { bulkPowerMessage, bulkPowerSeverity, readPerNodePreference, runBulkGuestPower, type BulkPowerAction } from '@/lib/inventory/bulkGuestPower'
+import { gpuContingentMessage } from '@/lib/gpu/contingentErrors'
 import {
-  runInBatches,
-  startTrackedMigration,
+  startPlannedMigration,
   type MigrateGuestRef,
 } from '@/lib/migration/guestMigrateClient'
 
@@ -115,6 +119,7 @@ export function useVmActions({
   setConfirmActionLoading,
   setActionBusy,
 }: UseVmActionsParams) {
+  const openConsole = useOpenConsole()
 
   // Keep a ref to latest data/setData so closures always see current values
   const dataRef = useRef(data)
@@ -208,31 +213,40 @@ export function useVmActions({
     online: boolean,
     targetStorage?: string,
     withLocalDisks?: boolean,
+    moveFirst?: ReadonlyArray<string>,
   ) => {
-    const body: Record<string, any> = { target: targetNode, online }
+    const name = guest.name || `VM ${guest.vmid}`
+    const migrateDescription = `${name}: ${t('vmActions.migrate')}`
+    const moveDescription = (disk: string) => `${name}: ${t('vmActions.moveDiskBeforeMigrate', { disk, storage: targetStorage || '' })}`
 
-    if (targetStorage) {
-      body['targetstorage'] = targetStorage
-    }
-
-    if (withLocalDisks) {
-      body['withLocalDisks'] = true
-    }
-
-    const upid = await startTrackedMigration(trackTask, guest, body, {
-      description: `${guest.name || `VM ${guest.vmid}`}: ${t('vmActions.migrate')}`,
-      onDone: () => { void onRefresh?.() },
-    })
+    // #1402: an HA-managed guest has its disks moved first, then is migrated.
+    const { upid, first } = await startPlannedMigration(
+      trackTask,
+      guest,
+      { target: targetNode, online, targetStorage, withLocalDisks, moveFirst },
+      {
+        migrateDescription,
+        moveDescription,
+        onDone: () => { void onRefresh?.() },
+        onRequestError: message => toast.error(t('vmActions.migrateAfterMoveRefused', { error: message })),
+      },
+    )
 
     if (!upid) toast.success(t('vmActions.migrateSuccess'))
+    // Follow the migration on screen instead of leaving a blank page (#1392).
+    openTaskViewer({
+      upid,
+      connectionId: guest.connId,
+      description: first === 'move' && moveFirst?.[0] ? moveDescription(moveFirst[0]) : migrateDescription,
+    })
   }, [toast, t, trackTask, onRefresh])
 
-  const handleMigrateVm = useCallback(async (targetNode: string, online: boolean, targetStorage?: string, withLocalDisks?: boolean) => {
+  const handleMigrateVm = useCallback(async (targetNode: string, online: boolean, targetStorage?: string, withLocalDisks?: boolean, moveFirst?: ReadonlyArray<string>) => {
     if (selection?.type !== 'vm') throw new Error('No VM selected')
 
     const { connId, node, type, vmid } = parseVmId(selection.id)
 
-    await migrateAndTrack({ connId, node, type, vmid, name: data?.title }, targetNode, online, targetStorage, withLocalDisks)
+    await migrateAndTrack({ connId, node, type, vmid, name: data?.title }, targetNode, online, targetStorage, withLocalDisks, moveFirst)
 
     if (onSelect) {
       onSelect({ type: 'cluster', id: connId })
@@ -252,13 +266,14 @@ export function useVmActions({
 
     const { connId, node, type, vmid } = parseVmId(selection.id)
 
-    const { upid } = await crossClusterMigrate({ connId, node, type, vmid }, params)
+    // A move without copy (ui#1460) runs its start task on the target cluster.
+    const { upid, taskConnectionId, taskNode, startError } = await crossClusterMigrate({ connId, node, type, vmid }, params)
 
     if (upid) {
       trackTask({
         upid,
-        connId,
-        node,
+        connId: taskConnectionId,
+        node: taskNode,
         description: `VM ${vmid}: ${t('vmActions.migrate')} (cross-cluster)`,
         onSuccess: () => { void onRefresh?.() },
         onError: () => { void onRefresh?.() },
@@ -270,6 +285,9 @@ export function useVmActions({
     }
 
     toast.success(t('vmActions.migrateSuccess'))
+    // ui#1460: moved without copy, but the start on the target was refused.
+    if (startError) toast.warning(t('hardware.crossCluster.handover.startFailed', { error: startError }))
+    openTaskViewer({ upid, connectionId: taskConnectionId, description: `VM ${vmid}: ${t('vmActions.migrate')} (cross-cluster)` })
 
     if (onSelect) {
       onSelect({ type: 'cluster', id: connId })
@@ -278,7 +296,7 @@ export function useVmActions({
 
   // ── Clone (selected VM panel) ───────────────────────────────────────
 
-  const handleCloneVm = useCallback(async (params: { targetNode: string; newVmid: number; name: string; targetStorage?: string; format?: string; pool?: string; full: boolean; snapname?: string }) => {
+  const handleCloneVm = useCallback(async (params: { targetNode: string; newVmid: number; name: string; targetStorage?: string; format?: string; pool?: string; full: boolean; snapname?: string; ha?: boolean }) => {
     if (selection?.type !== 'vm') throw new Error('No VM selected')
 
     const { connId, node, type, vmid } = parseVmId(selection.id)
@@ -296,7 +314,8 @@ export function useVmActions({
           format: params.format || undefined,
           pool: params.pool || undefined,
           full: params.full,
-          snapname: params.snapname || undefined
+          snapname: params.snapname || undefined,
+          ha: params.ha || undefined,
         })
       }
     )
@@ -304,7 +323,7 @@ export function useVmActions({
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))
 
-      throw new Error(err?.error || `HTTP ${res.status}`)
+      throw new Error(gpuContingentMessage(t, err) || err?.error || `HTTP ${res.status}`)
     }
 
     const json = await res.json()
@@ -339,10 +358,10 @@ export function useVmActions({
 
   // ── Table migrate: submit ───────────────────────────────────────────
 
-  const handleTableMigrateVm = useCallback(async (targetNode: string, online: boolean, targetStorage?: string, withLocalDisks?: boolean) => {
+  const handleTableMigrateVm = useCallback(async (targetNode: string, online: boolean, targetStorage?: string, withLocalDisks?: boolean, moveFirst?: ReadonlyArray<string>) => {
     if (!tableMigrateVm) throw new Error('No VM selected for migration')
 
-    await migrateAndTrack(tableMigrateVm, targetNode, online, targetStorage, withLocalDisks)
+    await migrateAndTrack(tableMigrateVm, targetNode, online, targetStorage, withLocalDisks, moveFirst)
 
     await new Promise(resolve => setTimeout(resolve, 2000))
 
@@ -360,13 +379,13 @@ export function useVmActions({
 
     const { connId, node, type, vmid } = tableMigrateVm
 
-    const { upid } = await crossClusterMigrate({ connId, node, type, vmid }, params)
+    const { upid, taskConnectionId, taskNode, startError } = await crossClusterMigrate({ connId, node, type, vmid }, params)
 
     if (upid) {
       trackTask({
         upid,
-        connId,
-        node,
+        connId: taskConnectionId,
+        node: taskNode,
         description: `VM ${vmid}: ${t('vmActions.migrate')} (cross-cluster)`,
         onSuccess: () => { void onRefresh?.(); setTableMigrateVm(null) },
         onError: () => { void onRefresh?.(); setTableMigrateVm(null) },
@@ -378,12 +397,15 @@ export function useVmActions({
     }
 
     toast.success(t('vmActions.migrateSuccess'))
+    // ui#1460: moved without copy, but the start on the target was refused.
+    if (startError) toast.warning(t('hardware.crossCluster.handover.startFailed', { error: startError }))
+    openTaskViewer({ upid, connectionId: taskConnectionId, description: `VM ${vmid}: ${t('vmActions.migrate')} (cross-cluster)` })
     setTableMigrateVm(null)
   }, [tableMigrateVm, onRefresh, toast, t, trackTask])
 
   // ── Table clone ─────────────────────────────────────────────────────
 
-  const handleTableCloneVm = useCallback(async (params: { targetNode: string; newVmid: number; name: string; targetStorage?: string; format?: string; pool?: string; full: boolean; snapname?: string }) => {
+  const handleTableCloneVm = useCallback(async (params: { targetNode: string; newVmid: number; name: string; targetStorage?: string; format?: string; pool?: string; full: boolean; snapname?: string; ha?: boolean }) => {
     if (!tableCloneVm) throw new Error('No VM selected for cloning')
 
     const { connId, node, type, vmid } = tableCloneVm
@@ -411,6 +433,10 @@ export function useVmActions({
       body.snapname = params.snapname
     }
 
+    if (params.ha) {
+      body.ha = true
+    }
+
     const res = await fetch(
       `/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/clone`,
       {
@@ -423,7 +449,7 @@ export function useVmActions({
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))
 
-      throw new Error(err?.error || `HTTP ${res.status}`)
+      throw new Error(gpuContingentMessage(t, err) || err?.error || `HTTP ${res.status}`)
     }
 
     const json = await res.json()
@@ -468,8 +494,9 @@ export function useVmActions({
     const { action, node } = bulkActionDialog
     if (!action || !node || !data?.allVms) return
 
+    // The node of this connection only: two clusters may share a node name.
     const nodeVms = (data.allVms as any[]).filter((vm: any) =>
-      vm.node === node.name && !vm.template
+      vm.node === node.name && (!node.connId || vm.connId === node.connId) && !vm.template
     )
 
     if (nodeVms.length === 0) {
@@ -479,7 +506,7 @@ export function useVmActions({
     }
 
     let vmsToProcess: any[] = []
-    let apiAction = ''
+    let apiAction: BulkPowerAction = 'start'
     let description = ''
 
     switch (action) {
@@ -513,31 +540,14 @@ export function useVmActions({
     setBulkActionDialog({ open: false, action: null, node: null, targetNode: '' })
     toast.info(`${description} (${vmsToProcess.length} VMs)...`)
 
-    let successCount = 0
-    let errorCount = 0
+    // At most N tasks per host until each ends (roadmap#197), not five POSTs.
+    const outcome = await runBulkGuestPower(
+      vmsToProcess.map((vm: any) => ({ connId: vm.connId, node: vm.node, type: vm.type, vmid: vm.vmid })),
+      apiAction,
+      { perNode: readPerNodePreference() },
+    )
 
-    await runInBatches(vmsToProcess, 5, async (vm: any) => {
-      try {
-        const url = `/api/v1/connections/${encodeURIComponent(vm.connId)}/guests/${vm.type}/${encodeURIComponent(vm.node)}/${encodeURIComponent(vm.vmid)}/${apiAction}`
-        const res = await fetch(url, { method: 'POST' })
-
-        if (res.ok) {
-          successCount++
-        } else {
-          errorCount++
-        }
-      } catch {
-        errorCount++
-      }
-    })
-
-    if (errorCount === 0) {
-      toast.success(t('vmActions.bulkSuccess', { description, count: successCount }))
-    } else if (successCount > 0) {
-      toast.warning(t('vmActions.bulkPartial', { description, success: successCount, errors: errorCount }))
-    } else {
-      toast.error(t('vmActions.bulkFailed', { description, errors: errorCount }))
-    }
+    toast[bulkPowerSeverity(outcome)](bulkPowerMessage(outcome, description, t))
 
     if (onRefresh) {
       setTimeout(() => onRefresh(), 2000)
@@ -720,9 +730,7 @@ export function useVmActions({
     }
 
     if (action === 'console') {
-      const url = `/console/${encodeURIComponent(vm.type)}/${encodeURIComponent(vm.node)}/${encodeURIComponent(vm.vmid)}?connId=${encodeURIComponent(vm.connId)}`
-
-      window.open(url, '_blank')
+      openConsole({ connId: vm.connId, type: guestType(vm.type), node: vm.node, vmid: String(vm.vmid), name: vm.name || undefined })
 
       return
     }
@@ -828,7 +836,7 @@ export function useVmActions({
       const errorMsg = e?.message || e
       toast.error(`${t('common.error')} (${apiAction}) ${vm.name}: ${errorMsg}`)
     }
-  }, [onSelect, t, toast, trackTask, setConfirmAction, setConfirmActionLoading])
+  }, [onSelect, t, toast, trackTask, setConfirmAction, setConfirmActionLoading, openConsole])
 
   // ── Convenience wrappers ────────────────────────────────────────────
 

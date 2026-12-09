@@ -4,6 +4,7 @@ import { alertsApi } from '@/lib/orchestrator/client'
 import { demoResponse } from '@/lib/demo/demo-api'
 import { DEFAULT_TENANT_ID, getCurrentTenantId, getSessionPrisma, getTenantConnectionIds } from '@/lib/tenant'
 import { getTenantInfrastructureScope, maskingScope } from '@/lib/tenant/infraScope'
+import { hostNamesOfScope, redactHostNamesIn } from '@/lib/vdc/hostNames'
 import { checkPermission, PERMISSIONS, getCurrentRbacInfraScope } from '@/lib/rbac'
 import { isAlertVisibleToTenant } from '@/lib/alerts/visibility'
 import { getVdcVmidsByConnection } from '@/lib/alerts/vdcVmids'
@@ -148,7 +149,11 @@ export async function GET(req: Request) {
           isResolved(a) - isResolved(b) ||
           new Date(b.last_seen_at || 0).getTime() - new Date(a.last_seen_at || 0).getTime())
       : finalFiltered
-    const sliced = Array.isArray(sorted) ? sorted.slice(offset, offset + limit) : sorted
+    // A vDC tenant reads no host name in the message the orchestrator wrote.
+    const hostNames = hostNamesOfScope(infra)
+    const sliced = Array.isArray(sorted)
+      ? sorted.slice(offset, offset + limit).map((a: any) => redactHostNamesIn(a, ['message'], hostNames))
+      : sorted
 
     return NextResponse.json({
       data: sliced,
@@ -214,8 +219,16 @@ async function handleDelete(req: Request) {
     // Non-provider: the orchestrator's clearAll(connection) has no tenant
     // concept — on a shared cluster it would wipe the neighbours' alerts
     // too. Clear only the alerts this caller can actually see, one by one.
+    // A provider caller whose alerts.manage is scoped to a node or a VM
+    // resolves the alerts it sees, one by one: the fleet- or connection-wide
+    // clear needs an unrestricted grant (roadmap#223).
     if (tenantId !== DEFAULT_TENANT_ID) {
       const cleared = await clearVisibleTenantAlerts(connectionId)
+
+      return NextResponse.json({ cleared })
+    }
+    if ((await getCurrentRbacInfraScope(PERMISSIONS.ALERTS_MANAGE)) !== null) {
+      const cleared = await clearVisibleTenantAlerts(connectionId, 'resolve')
 
       return NextResponse.json({ cleared })
     }

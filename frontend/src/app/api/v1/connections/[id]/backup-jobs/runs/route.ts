@@ -6,6 +6,7 @@ import { getConnectionById } from '@/lib/connections/getConnection'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { getCurrentTenantId } from '@/lib/tenant'
 import { getAllowedJobPools } from '@/lib/vdc/backupJobs'
+import { redactHostNamesDeep, tenantHostNames } from '@/lib/vdc/hostNames'
 
 export const runtime = 'nodejs'
 
@@ -40,7 +41,11 @@ export async function GET(req: Request, ctx: RouteContext) {
 
     if (allowedPools === null) return NextResponse.json({ data: buildBackupRunsResult(raw) })
 
-    return NextResponse.json({ data: filterBackupRunsForTenant(raw, allowedPools, await loadPoolByVmid(conn)) })
+    // A vDC tenant reads no host name in what Proxmox wrote about a run; the
+    // identifiers the drawer sends back stay whole.
+    const runs = filterBackupRunsForTenant(raw, allowedPools, await loadPoolByVmid(conn))
+
+    return NextResponse.json({ data: redactHostNamesDeep(runs, await tenantHostNames(), ['node', 'upid', 'id', 'jobId']) })
   } catch (e: any) {
     console.error('[backup-jobs/runs] GET Error:', e)
 

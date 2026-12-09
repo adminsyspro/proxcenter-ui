@@ -1,52 +1,41 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { paletteColor } from '@/utils/paletteColor'
 import { useTranslations } from 'next-intl'
 import useSWR from 'swr'
 
 import {
   Box,
-  Button,
   Card,
   CardContent,
-  Chip,
   CircularProgress,
-  Divider,
   IconButton,
   LinearProgress,
-  List,
-  ListItem,
-  ListItemIcon,
-  ListItemText,
-  Menu,
-  MenuItem,
-  Select,
   Skeleton,
   Stack,
-  Tab,
-  Table,
   Tooltip as MuiTooltip,
   Typography,
   alpha,
   useTheme,
 } from '@mui/material'
 
-const PlayArrowIcon = (props: any) => <i className="ri-play-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const StopIcon = (props: any) => <i className="ri-stop-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const PowerSettingsNewIcon = (props: any) => <i className="ri-shut-down-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const MoveUpIcon = (props: any) => <i className="ri-upload-2-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
+const PlayArrowIcon = (props: any) => <i className="ri-play-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const StopIcon = (props: any) => <i className="ri-stop-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const PowerSettingsNewIcon = (props: any) => <i className="ri-shut-down-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const MoveUpIcon = (props: any) => <i className="ri-upload-2-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 
 import { useLicense } from '@/contexts/LicenseContext'
 import { useDRSStatus, useDRSMetrics } from '@/hooks/useDRS'
 import { useRBAC } from '@/contexts/RBACContext'
 import { computeDrsHealthScore } from '@/lib/utils/drs-health'
-import { PieChart, Pie, Cell, ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip as RechartsTooltip, CartesianGrid } from 'recharts'
+import { AreaChart, Area, XAxis, YAxis, Tooltip as RechartsTooltip, CartesianGrid } from 'recharts'
 import ChartContainer from '@/components/ChartContainer'
 import { BulkAction } from '@/components/NodesTable'
-import VmsTable, { VmRow, TrendPoint } from '@/components/VmsTable'
-import { ViewMode, AllVmItem, HostItem, PoolItem, TagItem } from './InventoryTree'
+import { VmRow, TrendPoint } from '@/components/VmsTable'
+import { AllVmItem, HostItem } from './InventoryTree'
 import type { InventorySelection } from './types'
-import { fetchRrd, fetchRrdBatch, buildSeriesFromRrd, formatRrdTick, formatRrdTooltipTs, formatBps } from './helpers'
+import { fetchRrdBatch, buildSeriesFromRrd, formatRrdTick, formatRrdTooltipTs, formatBps } from './helpers'
 import MetricsRangeSelector, { type MetricsRangeValue } from '@/components/metrics/MetricsRangeSelector'
 import type { RrdWindow } from '@/lib/metrics/rrdRange'
 import { useResourceData } from '../resources/hooks/useResourceData'
@@ -91,7 +80,7 @@ function RootInventoryView({
   onLoadTrendsBatch?: (vms: VmRow[]) => Promise<Record<string, TrendPoint[]>>
   showIpSnap?: boolean
   ipSnapLoading?: boolean
-  onLoadIpSnap?: () => void
+  onLoadIpSnap?: (vms: VmRow[]) => void
   onCreateVm?: () => void
   onCreateLxc?: () => void
   onBulkAction?: (host: HostItem, action: BulkAction) => void
@@ -105,8 +94,8 @@ function RootInventoryView({
   const { isEnterprise } = useLicense()
   const { hasPermission } = useRBAC()
   const drsEnabled = isEnterprise && hasPermission('automation.view')
-  const { data: drsStatus, isLoading: drsStatusLoading } = useDRSStatus(drsEnabled)
-  const { data: drsMetrics, isLoading: drsMetricsLoading } = useDRSMetrics(drsEnabled)
+  const { data: drsStatus } = useDRSStatus(drsEnabled)
+  const { data: drsMetrics } = useDRSMetrics(drsEnabled)
 
   // Resource data for health banner
   const { kpis, trends, loading: resourceLoading } = useResourceData()
@@ -220,77 +209,13 @@ function RootInventoryView({
     if (isHydrated) localStorage.setItem('rootViewExpandedHosts', JSON.stringify([...expandedHosts]))
   }, [expandedHosts, isHydrated])
 
-  // Context menu state for host bulk actions
-  const [hostContextMenu, setHostContextMenu] = useState<{
-    mouseX: number
-    mouseY: number
-    host: HostItem
-    isCluster: boolean
-  } | null>(null)
 
-  const handleHostContextMenu = useCallback((event: React.MouseEvent, host: HostItem, isCluster: boolean) => {
-    event.preventDefault()
-    event.stopPropagation()
-    setHostContextMenu({
-      mouseX: event.clientX,
-      mouseY: event.clientY,
-      host,
-      isCluster,
-    })
-  }, [])
 
-  const handleCloseHostContextMenu = useCallback(() => {
-    setHostContextMenu(null)
-  }, [])
 
-  const handleHostBulkAction = useCallback((action: BulkAction) => {
-    if (!hostContextMenu || !onBulkAction) return
-    onBulkAction(hostContextMenu.host, action)
-    handleCloseHostContextMenu()
-  }, [hostContextMenu, onBulkAction, handleCloseHostContextMenu])
 
   // Wrapper pour onToggleFavorite qui passe le VmRow directement
-  const handleToggleFavorite = useCallback((vm: VmRow) => {
-    onToggleFavorite?.({
-      id: vm.id,
-      connId: vm.connId,
-      node: vm.node,
-      type: vm.type,
-      vmid: vm.vmid,
-      name: vm.name
-    })
-  }, [onToggleFavorite])
   
   // Helper pour calculer les stats CPU/RAM d'un groupe de VMs
-  const calculateStats = (vms: AllVmItem[]) => {
-    const runningVms = vms.filter(vm => vm.status === 'running')
-    if (runningVms.length === 0) return { avgCpu: 0, avgRam: 0, totalMem: 0, usedMem: 0 }
-    
-    let totalCpu = 0
-    let totalMem = 0
-    let usedMem = 0
-    let cpuCount = 0
-    let memCount = 0
-    
-    runningVms.forEach(vm => {
-      if (vm.cpu !== undefined) {
-        totalCpu += vm.cpu * 100
-        cpuCount++
-      }
-      if (vm.mem !== undefined && vm.maxmem !== undefined && vm.maxmem > 0) {
-        usedMem += vm.mem
-        totalMem += vm.maxmem
-        memCount++
-      }
-    })
-    
-    return {
-      avgCpu: cpuCount > 0 ? totalCpu / cpuCount : 0,
-      avgRam: totalMem > 0 ? (usedMem / totalMem) * 100 : 0,
-      totalMem,
-      usedMem
-    }
-  }
   
   // Compter les VMs par statut
   const vmStats = useMemo(() => {
@@ -301,26 +226,8 @@ function RootInventoryView({
   }, [allVms])
   
   // VM type split (QEMU vs LXC)
-  const vmTypeSplit = useMemo(() => {
-    const qemu = allVms.filter(vm => vm.type === 'qemu').length
-    const lxc = allVms.filter(vm => vm.type === 'lxc').length
-    return { qemu, lxc, total: allVms.length }
-  }, [allVms])
 
   // Top 3 consumers (running VMs by CPU or RAM)
-  const topConsumers = useMemo(() => {
-    return allVms
-      .filter(vm => vm.status === 'running' && vm.cpu !== undefined)
-      .map(vm => ({
-        name: vm.name,
-        vmid: vm.vmid,
-        node: vm.node,
-        cpu: (vm.cpu ?? 0) * 100,
-        ram: vm.mem !== undefined && vm.maxmem ? (vm.mem / vm.maxmem) * 100 : 0,
-      }))
-      .sort((a, b) => Math.max(b.cpu, b.ram) - Math.max(a.cpu, a.ram))
-      .slice(0, 3)
-  }, [allVms])
 
   // DRS health score averaged across clusters
   const drsHealthScore = useMemo(() => {
@@ -350,21 +257,9 @@ function RootInventoryView({
   const [infraRrdNodeNames, setInfraRrdNodeNames] = useState<string[]>([])
   const [infraRrdSeries, setInfraRrdSeries] = useState<any[]>([])
   const [infraRrdLoading, setInfraRrdLoading] = useState(false)
-  const [infraRrdHiddenNodes, setInfraRrdHiddenNodes] = useState<Set<string>>(new Set())
   const [expandedGraph, setExpandedGraph] = useState<string | null>(null)
   const [infraRrdRefreshTick, setInfraRrdRefreshTick] = useState(0)
 
-  const toggleNodeVisibility = (name: string) => {
-    setInfraRrdHiddenNodes(prev => {
-      // If this node is already isolated (all others hidden), show all
-      const allOthersHidden = infraRrdNodeNames.every(n => n === name || prev.has(n))
-      if (allOthersHidden) {
-        return new Set()
-      }
-      // Isolate: hide all others, show only this one
-      return new Set(infraRrdNodeNames.filter(n => n !== name))
-    })
-  }
 
   const infraNodeColors = useMemo(() => {
     const palette = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#14b8a6', '#f97316', '#6366f1']
@@ -412,7 +307,7 @@ function RootInventoryView({
         byConn.get(host.connId)!.nodes.push(host.node)
       }
 
-      const results = await Promise.allSettled(
+      await Promise.allSettled(
         Array.from(byConn.values()).map(async ({ connId, nodes }) => {
           const paths = nodes.map(n => `/nodes/${n}`)
           const batchResult = await fetchRrdBatch(connId, paths, infraRrdTf, abortController.signal, infraRrdWindow)
@@ -429,7 +324,6 @@ function RootInventoryView({
       }
 
       const nodeNames = Object.keys(perNode).sort((a, b) => a.localeCompare(b))
-      const failed = currentHosts.filter(h => !perNode[h.node]).map(h => h.node)
       // console.log(`[infra-rrd] Done: ${nodeNames.length}/${currentHosts.length} OK, failed=[${failed.join(', ')}]`)
 
       setInfraRrdPerNode(perNode)
@@ -505,80 +399,14 @@ function RootInventoryView({
     return () => clearInterval(iv)
   }, [infraRrdSeries.length > 0])
 
-  const toggleCluster = (connId: string) => {
-    setExpandedClusters(prev => {
-      const next = new Set(prev)
-      if (next.has(connId)) next.delete(connId)
-      else next.add(connId)
-      return next
-    })
-  }
   
-  const toggleHost = (key: string) => {
-    setExpandedHosts(prev => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }
   
   // Expand/Collapse all
-  const expandAll = () => {
-    setExpandedClusters(new Set(clusters.map(c => c.connId)))
-    setExpandedHosts(new Set(hosts.map(h => h.key)))
-  }
   
-  const collapseAll = () => {
-    setExpandedClusters(new Set())
-    setExpandedHosts(new Set())
-  }
 
-  const isAllExpanded = expandedClusters.size > 0 || expandedHosts.size > 0
   
   // Composant mini barre de progression avec gradient
-  const MINI_GRADIENT = 'linear-gradient(90deg, #22c55e 0%, #eab308 50%, #ef4444 100%)'
 
-  const MiniProgressBar = ({ value, label }: { value: number; label: string }) => {
-    const v = Math.min(100, value)
-
-    return (
-      <MuiTooltip title={`${label}: ${value.toFixed(1)}%`}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 90 }}>
-          <Typography variant="caption" sx={{ fontSize: 11, opacity: 0.7, minWidth: 28 }}>{label}</Typography>
-          <Box sx={{
-            width: 60,
-            height: 14,
-            bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)',
-            borderRadius: 0,
-            overflow: 'hidden',
-            position: 'relative'
-          }}>
-            <Box sx={{
-              width: `${v}%`,
-              height: '100%',
-              background: MINI_GRADIENT,
-              backgroundSize: v > 0 ? `${(100 / v) * 100}% 100%` : '100% 100%',
-              borderRadius: 0,
-              transition: 'width 0.3s ease',
-              position: 'relative',
-              '&::after': {
-                content: '""',
-                position: 'absolute',
-                inset: 0,
-                borderRadius: 0,
-                background: 'linear-gradient(180deg, rgba(255,255,255,0.2) 0%, transparent 50%)',
-                pointerEvents: 'none',
-              },
-            }} />
-            <Typography variant="caption" sx={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.55rem', fontWeight: 700, color: '#fff', lineHeight: 1, textShadow: '0 0 2px rgba(0,0,0,0.5)' }}>
-              {value.toFixed(0)}%
-            </Typography>
-          </Box>
-        </Box>
-      </MuiTooltip>
-    )
-  }
 
   return (
     <Box sx={{ height: '100%', overflow: 'auto', p: 2.5 }}>
@@ -610,7 +438,7 @@ function RootInventoryView({
                   placement="bottom"
                 >
                   <Box sx={{ position: 'relative', width: 64, height: 64, flexShrink: 0, cursor: 'help' }}>
-                    <svg viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
+                    <svg aria-hidden="true" viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
                       <circle cx="18" cy="18" r="14" fill="none" stroke={theme.palette.divider} strokeWidth="2.5" opacity={0.3} />
                       <circle cx="18" cy="18" r="14" fill="none" stroke={scoreColor} strokeWidth="2.5"
                         strokeDasharray={`${scoreDashLen} ${scoreCircumference}`} strokeLinecap="round"
@@ -719,7 +547,6 @@ function RootInventoryView({
                       const gb = bytes / 1073741824
                       return gb >= 1024 ? `${(gb / 1024).toFixed(1)} TB` : `${Math.round(gb)} GB`
                     }
-                    const ramUsedBytes = kpis.ram.used / 100 * kpis.ram.total
                     const storUsed = kpis.storage.used
                     const storTotal = kpis.storage.total
                     return [
@@ -845,7 +672,7 @@ function RootInventoryView({
                       }}
                     />
                   {infraRrdNodeNames.map(name => (
-                    <Area key={name} type="monotone" dataKey={`cpu_${name}`} hide={infraRrdHiddenNodes.has(name)} name={`cpu_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradCpu_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
+                    <Area key={name} type="monotone" dataKey={`cpu_${name}`} name={`cpu_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradCpu_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                   ))}
                 </AreaChart>
               </ChartContainer>
@@ -896,7 +723,7 @@ function RootInventoryView({
                       }}
                     />
                   {infraRrdNodeNames.map(name => (
-                    <Area key={`load_${name}`} type="monotone" dataKey={`load_${name}`} hide={infraRrdHiddenNodes.has(name)} name={`load_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradLoad_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
+                    <Area key={`load_${name}`} type="monotone" dataKey={`load_${name}`} name={`load_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradLoad_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                   ))}
                 </AreaChart>
               </ChartContainer>
@@ -952,7 +779,7 @@ function RootInventoryView({
                       }}
                     />
                   {infraRrdNodeNames.map(name => (
-                    <Area key={name} type="monotone" dataKey={`ram_${name}`} hide={infraRrdHiddenNodes.has(name)} name={`ram_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradRam_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
+                    <Area key={name} type="monotone" dataKey={`ram_${name}`} name={`ram_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradRam_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                   ))}
                 </AreaChart>
               </ChartContainer>
@@ -1009,10 +836,10 @@ function RootInventoryView({
                       }}
                     />
                   {infraRrdNodeNames.map(name => (
-                    <Area key={`in_${name}`} type="monotone" dataKey={`netIn_${name}`} hide={infraRrdHiddenNodes.has(name)} name={`netIn_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradNetIn_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
+                    <Area key={`in_${name}`} type="monotone" dataKey={`netIn_${name}`} name={`netIn_${name}`} stroke={infraNodeColors[name]} fill={`url(#infraGradNetIn_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                   ))}
                   {infraRrdNodeNames.map(name => (
-                    <Area key={`out_${name}`} type="monotone" dataKey={`netOut_${name}`} hide={infraRrdHiddenNodes.has(name)} name={`netOut_${name}`} stroke={infraNodeColors[name]} fill="none" strokeWidth={1} strokeDasharray="3 3" dot={false} isAnimationActive={false} connectNulls />
+                    <Area key={`out_${name}`} type="monotone" dataKey={`netOut_${name}`} name={`netOut_${name}`} stroke={infraNodeColors[name]} fill="none" strokeWidth={1} strokeDasharray="3 3" dot={false} isAnimationActive={false} connectNulls />
                   ))}
                 </AreaChart>
               </ChartContainer>
@@ -1069,7 +896,7 @@ function RootInventoryView({
                     <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
                     <RechartsTooltip wrapperStyle={{ zIndex: 1400 }} content={({ active, payload, label }) => {
                       if (!active || !payload?.length) return null
-                      const sorted = [...payload].filter(e => !infraRrdHiddenNodes.has(String(e.name).replaceAll('cpu_', ''))).sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
+                      const sorted = [...payload].sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
                       return (
                         <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden', boxShadow: '0 4px 14px rgba(0,0,0,0.15)', fontSize: 11, minWidth: 220 }}>
                           <Box sx={{ px: 1.5, py: 0.75, bgcolor: 'rgba(33,150,243,0.1)', borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -1090,7 +917,7 @@ function RootInventoryView({
                       )
                     }} />
                     {infraRrdNodeNames.map(name => (
-                      <Area key={name} type="monotone" dataKey={`cpu_${name}`} name={`cpu_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradCpu_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls hide={infraRrdHiddenNodes.has(name)} />
+                      <Area key={name} type="monotone" dataKey={`cpu_${name}`} name={`cpu_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradCpu_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                     ))}
                   </AreaChart>
                 ) : expandedGraph === 'load' ? (
@@ -1108,7 +935,7 @@ function RootInventoryView({
                     <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
                     <RechartsTooltip wrapperStyle={{ zIndex: 1400 }} content={({ active, payload, label }) => {
                       if (!active || !payload?.length) return null
-                      const sorted = [...payload].filter(e => !infraRrdHiddenNodes.has(String(e.name).replaceAll('load_', ''))).sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
+                      const sorted = [...payload].sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
                       return (
                         <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden', boxShadow: '0 4px 14px rgba(0,0,0,0.15)', fontSize: 11, minWidth: 220 }}>
                           <Box sx={{ px: 1.5, py: 0.75, bgcolor: 'rgba(156,39,176,0.1)', borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -1129,7 +956,7 @@ function RootInventoryView({
                       )
                     }} />
                     {infraRrdNodeNames.map(name => (
-                      <Area key={`load_${name}`} type="monotone" dataKey={`load_${name}`} name={`load_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradLoad_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls hide={infraRrdHiddenNodes.has(name)} />
+                      <Area key={`load_${name}`} type="monotone" dataKey={`load_${name}`} name={`load_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradLoad_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                     ))}
                   </AreaChart>
                 ) : expandedGraph === 'ram' ? (
@@ -1147,7 +974,7 @@ function RootInventoryView({
                     <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
                     <RechartsTooltip wrapperStyle={{ zIndex: 1400 }} content={({ active, payload, label }) => {
                       if (!active || !payload?.length) return null
-                      const sorted = [...payload].filter(e => !infraRrdHiddenNodes.has(String(e.name).replaceAll('ram_', ''))).sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
+                      const sorted = [...payload].sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
                       return (
                         <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden', boxShadow: '0 4px 14px rgba(0,0,0,0.15)', fontSize: 11, minWidth: 220 }}>
                           <Box sx={{ px: 1.5, py: 0.75, bgcolor: 'rgba(76,175,80,0.1)', borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -1168,7 +995,7 @@ function RootInventoryView({
                       )
                     }} />
                     {infraRrdNodeNames.map(name => (
-                      <Area key={name} type="monotone" dataKey={`ram_${name}`} name={`ram_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradRam_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls hide={infraRrdHiddenNodes.has(name)} />
+                      <Area key={name} type="monotone" dataKey={`ram_${name}`} name={`ram_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradRam_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                     ))}
                   </AreaChart>
                 ) : (
@@ -1213,10 +1040,10 @@ function RootInventoryView({
                       )
                     }} />
                     {infraRrdNodeNames.map(name => (
-                      <Area key={`in_${name}`} type="monotone" dataKey={`netIn_${name}`} name={`netIn_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradNetIn_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls hide={infraRrdHiddenNodes.has(name)} />
+                      <Area key={`in_${name}`} type="monotone" dataKey={`netIn_${name}`} name={`netIn_${name}`} stroke={infraNodeColors[name]} fill={`url(#exGradNetIn_${name})`} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
                     ))}
                     {infraRrdNodeNames.map(name => (
-                      <Area key={`out_${name}`} type="monotone" dataKey={`netOut_${name}`} name={`netOut_${name}`} stroke={infraNodeColors[name]} fill="none" strokeWidth={1} strokeDasharray="3 3" dot={false} isAnimationActive={false} connectNulls hide={infraRrdHiddenNodes.has(name)} />
+                      <Area key={`out_${name}`} type="monotone" dataKey={`netOut_${name}`} name={`netOut_${name}`} stroke={infraNodeColors[name]} fill="none" strokeWidth={1} strokeDasharray="3 3" dot={false} isAnimationActive={false} connectNulls />
                     ))}
                   </AreaChart>
                 )}

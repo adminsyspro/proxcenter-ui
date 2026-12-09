@@ -27,20 +27,23 @@ import { releaseVmids } from "./vmid-reservation"
 import { isFileBasedStorage } from "@/lib/proxmox/storage"
 import { executeSSH, shellEscape } from "@/lib/ssh/exec"
 import { assertAbsPath } from "@/lib/ssh/validate"
-import { authorizedKeysDeployCommand, authorizedKeysRevokeCommand, curlConfigQuoted, esxiKeyLoginProbeCommand, parseBackgroundPid, sshpassEsxiCommand } from "./remote-commands"
+import { authorizedKeysDeployCommand, authorizedKeysRevokeCommand, curlConfigQuoted, detachedProcessGroupCommand, esxiKeyLoginProbeCommand, parseBackgroundPid, sshpassEsxiCommand, esxiPasswordStdin, stopProcessGroupCommand } from "./remote-commands"
 import { HyperVClient } from "@/lib/hyperv/client"
 import { resolveHypervDiskPaths } from "./hyperv-disks"
 import { applySourceSizing, hypervSourceSizing, nutanixSourceSizing, type SourceSizing } from "./source-sizing"
 import { ntfsCompressionPluginCheckCommand, ntfsCompressionPluginInstallScript } from "./ntfs-compression-plugin"
+import { downloadProxyPrefix } from "./node-downloads"
+import { readNodeDownloadProxy } from "./node-download-proxy"
 import { resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
 import { parseV2vLine, calculateOverallProgress } from "./v2v-progress"
 import { parseV2vXml, buildPveCreateParams } from "./v2vConfigMapper"
-import { describeOverrides, buildNetValue, resolveNicTarget, applyHardwareOverrides, planDiskTargets, planStorages, describeDiskPlan, type MigrationDiskMapping, type MigrationHardwareOverrides, type MigrationNicMapping } from "./target-overrides"
+import { describeOverrides, diskDriveOptions, buildNetValue, resolveNicTarget, targetNicMac, applyHardwareOverrides, planDiskTargets, planStorages, describeDiskPlan, type MigrationDiskMapping, type MigrationHardwareOverrides, type MigrationNicMapping, type MigrationNetworkMapEntry, type MigrationDiskOptions } from "./target-overrides"
 import { planV2vImports, v2vDiskSlot } from "./v2v-disk-targets"
 import type { V2vVmConfig } from "./v2vConfigMapper"
 import { allocateAndMapBlockVolume, nextFreeDiskName, type AllocatedVolume } from "./pvesm-alloc"
 import { adoptImportAndAttachFileVolume } from "./adopt-file-volume"
 import { convertDisksToQcow2 } from "./qcow2-convert"
+import { startMigratedVm } from "./start-migrated-vm"
 import { runVcenterNfcExport } from "./nfc-export"
 import { resolveNfcConcurrency, serializeByKey } from "./nfc-progress"
 // SOAP session, inventory, snapshot and power calls for the vCenter path. The
@@ -54,6 +57,7 @@ import {
   soapLogout,
   soapGetVmConfig,
   parseVmConfig,
+  soapNameDistributedNics,
   soapCreateSnapshot,
   soapRemoveSnapshot,
   SNAPSHOT_REMOVE_TERMINAL_TIMEOUT_MS,
@@ -62,16 +66,18 @@ import {
 } from "@/lib/vmware/soap"
 import type { SoapSession, EsxiVmConfig, EsxiDiskInfo } from "@/lib/vmware/soap"
 import { pveSetVmConfig, destroyPveVm } from "./pve-vm-config"
+import { withKeptNote } from "@/lib/proxmox/unreferencedDisks"
 import { startJobHeartbeat } from "./job-heartbeat"
 import { MIGRATION_CPU_TYPE_DEFAULT } from "./cpu-type"
 import { sanitizeV2vRoot, planV2vRootRetry } from "./v2v-root-select"
 import type { V2vRootCandidate } from "./v2v-root-select"
 import { formatSshEndpoint, type SshTarget } from '@/lib/ssh/node-endpoint-core'
-import { verifyDiskIntegrity, verifyConvertedImage, faultInjectionFromEnv, buildQemuImgInfoCmd, parseQemuImgInfo, type RegionSource } from "./integrity"
+import { verifyDiskIntegrity, verifyConvertedImage, faultInjectionFromEnv } from "./integrity"
 import { resolveIntegritySettings } from "./integrity-target"
 import { tpmstate0Param, vtpmPreflightWarning, vtpmCreatedLine } from "./vtpm"
 import { efiDiskValue } from "./configMapper"
 import { el10InspectionWarning } from "./el10-check"
+import { esxiHostKeyFailure, esxiHostKeyProbeCommand, esxiStrictSshConfigLines, esxiStrictSshOptions, knownHostsNames, loadEsxiHostTrust, stageEsxiKnownHosts } from "./esxi-host-trust"
 import { windowsOnlineDisksCommand, windowsOnlineDisksFailed, windowsOnlineDisksScheduled } from "./windows-online-disks"
 
 type MigrationStatus = "pending" | "preflight" | "creating_vm" | "transferring" | "configuring" | "converting_disks" | "completed" | "failed" | "cancelled"
@@ -109,6 +115,12 @@ export interface V2vMigrationConfig {
   hardware?: MigrationHardwareOverrides
   /** Per-source-NIC target bridge, VLAN tag and model (#317); unmapped NICs use networkBridge. */
   nics?: MigrationNicMapping[]
+  /** Bulk network table (ui#1333): source port group to target bridge. */
+  networkMap?: MigrationNetworkMapEntry[]
+  /** "regenerate": Proxmox assigns every NIC without its own MAC choice a new MAC (ui#1330). */
+  macPolicy?: "regenerate"
+  /** Profile of the target disks (ui#1331); absent options take the defaults. */
+  diskOptions?: MigrationDiskOptions
   /** Per-source-disk target storage or exclusion (#317, lot 2); unmapped disks use targetStorage. */
   disks?: MigrationDiskMapping[]
   /** vCenter datacenter name (libvirt vpx URI: vpx://VC/{datacenter}/...). Required for vcenter source. */
@@ -460,6 +472,9 @@ function buildSynthesizedLibvirtXml(
   )
 }
 
+/** SSH budget of the stop command: its 15 s grace plus the connection itself. */
+const V2V_STOP_SSH_TIMEOUT_MS = 60_000
+
 /**
  * Launch a virt-v2v command in the background, poll its `--machine-readable`
  * output for progress events, and return the final output + exit status when
@@ -485,9 +500,12 @@ function buildSynthesizedLibvirtXml(
  *      return SSHResult-shaped object so the caller's error handling doesn't
  *      change.
  *
- * Cancellation: `isCancelled(jobId)` is checked each poll; on cancel we SIGTERM
- * virt-v2v via `kill $pid` (best-effort — the orchestrator allowlist rejects
- * bare `kill` so it goes via ssh2 fallback, slower but works).
+ * Cancellation: `isCancelled(jobId)` is checked each poll. virt-v2v runs in a
+ * process group of its own, and a cancel, the global timeout or a stall stops
+ * that whole group (SIGTERM, then SIGKILL after a grace) before the caller's
+ * cleanup removes the directories under it. Signalling only the bash wrapper
+ * left virt-v2v, its nbdkit readers of the source and nbdcopy running, attached
+ * to init, with the source disk open on ESXi (roadmap#217).
  */
 async function runVirtV2vWithProgress(
   jobId: string,
@@ -539,13 +557,16 @@ async function runVirtV2vWithProgress(
   //    otherwise depend on when the SSH channel's stdin happens to close.
   //    See ./v2v-root-select and the automatic retry in the caller.
   const innerCmd = `stdbuf -oL ${v2vCommand} < /dev/null > ${shellEscape(logFile)} 2>&1; echo $? > ${shellEscape(exitFile)}`
-  const launchCmd = `nohup bash -c ${shellEscape(innerCmd)} > /dev/null 2>&1 & echo $!`
-  const launch = await executeSSH(config.targetConnectionId, nodeIp, launchCmd)
-  // The pid lands in `kill ${pid}` below: anything but digits is a failed launch.
+  const launch = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(innerCmd))
+  // The pid leads virt-v2v's process group and lands in the stop command below:
+  // anything but digits is a failed launch.
   const pid = parseBackgroundPid(launch.output)
   if (!launch.success || !pid) {
     return { success: false, output: "", error: `Failed to launch virt-v2v: ${launch.error || launch.output}` }
   }
+  /** Stop virt-v2v and everything under it; the grace lets it remove its own temporary files. */
+  const stopV2v = () =>
+    executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(pid), V2V_STOP_SSH_TIMEOUT_MS).catch(() => {})
   await appendLog(jobId, `virt-v2v launched in background (PID ${pid}), streaming progress...`, "info")
 
   // 3. Poll loop: tail log for progress + check exit marker. We tail a small
@@ -569,14 +590,15 @@ async function runVirtV2vWithProgress(
 
   while (true) {
     if (isCancelled(jobId)) {
-      await executeSSH(config.targetConnectionId, nodeIp, `kill ${pid} 2>/dev/null`).catch(() => {})
+      await stopV2v()
+      await appendLog(jobId, "virt-v2v stopped on the target node", "info").catch(() => {})
       throw new Error("Migration cancelled")
     }
     await new Promise(r => setTimeout(r, pollIntervalMs))
 
     // Global timeout: cap how long any single v2v run can occupy the pipeline.
     if (Date.now() - startedAt > globalTimeoutMs) {
-      await executeSSH(config.targetConnectionId, nodeIp, `kill -9 ${pid} 2>/dev/null; pkill -9 -P ${pid} 2>/dev/null || true`).catch(() => {})
+      await stopV2v()
       const elapsedH = ((Date.now() - startedAt) / 3600000).toFixed(1)
       return {
         success: false,
@@ -671,7 +693,7 @@ async function runVirtV2vWithProgress(
       lastActivitySignature = activitySignature
       lastActivitySignatureAt = Date.now()
     } else if (Date.now() - lastActivitySignatureAt > stallTimeoutMs) {
-      await executeSSH(config.targetConnectionId, nodeIp, `kill -9 ${pid} 2>/dev/null; pkill -9 -P ${pid} 2>/dev/null || true`).catch(() => {})
+      await stopV2v()
       const stallMin = Math.round(stallTimeoutMs / 60000)
       // Surface a df snapshot so the user can tell whether /tmp is the culprit.
       const dfRes = await executeSSH(
@@ -847,7 +869,7 @@ function buildV2vCommand(
         ? `${encodeURIComponent(config.vcenterCluster)}/`
         : ""
       const uri = `vpx://${userEnc}@${hostEnc}/${dcEnc}/host/${clusterSegment}${esxiEnc}?no_verify=1`
-      v2vCmd = `virt-v2v -ic ${shellEscape(uri)} -ip ${shellEscape(pwFile)} ${vmNameEsc} ${v2vOpts}`
+      v2vCmd = `virt-v2v -ic ${shellEscape(uri)} -ip ${shellEscape(pwFile)} ${v2vOpts} -- ${vmNameEsc}`
       break
     }
     case "hyperv": {
@@ -860,7 +882,7 @@ function buildV2vCommand(
         const userEnc = encodeURIComponent(username)
         const hostEnc = encodeURIComponent(host)
         const uri = `hyperv://${userEnc}@${hostEnc}`
-        v2vCmd = `virt-v2v -ic ${shellEscape(uri)} -ip ${shellEscape(pwFile)} ${vmNameEsc} ${v2vOpts}`
+        v2vCmd = `virt-v2v -ic ${shellEscape(uri)} -ip ${shellEscape(pwFile)} ${v2vOpts} -- ${vmNameEsc}`
       }
       break
     }
@@ -1034,7 +1056,7 @@ export async function runV2vMigrationPipeline(
   // ESXi host (because the connection was configured with password auth only),
   // we record the pubkey + ESXi auth details so cleanup can sed it out of the
   // remote authorized_keys files and not leave the key persisted after the job.
-  let esxiTempKeyBootstrap: { pubKey: string; esxiHost: string; esxiUser: string; esxiPort: number; esxiPass: string } | null = null
+  let esxiTempKeyBootstrap: { pubKey: string; esxiHost: string; esxiUser: string; esxiPort: number; esxiPass: string; knownHostsFile: string } | null = null
   // When we had to seed /root/.ssh/known_hosts for libssh (used by nbdkit-ssh, which
   // ignores $HOME and reads the system user's homedir via getpwuid), record the host
   // so cleanup removes our entry via ssh-keygen -R and doesn't leave trust pinned.
@@ -1043,6 +1065,68 @@ export async function runV2vMigrationPipeline(
   // authenticate without relying on /root/.ssh/id_* (which we don't want to clobber).
   // We record the sock + pid paths for cleanup; virt-v2v gets SSH_AUTH_SOCK via env.
   let esxiSshAgent: { sockPath: string; pidPath: string } | null = null
+
+  // Undo what the esxi-direct preparation left on the node and the ESXi host:
+  // the one-shot key in ESXi's authorized_keys, the per-job HOME (private key,
+  // ssh config, known_hosts), the ssh-agent and the host key lines libssh read.
+  // Runs at the end of a successful run and on failure; each part runs once.
+  // Returns what could not be cleaned.
+  async function cleanupEsxiDirectAccess(nodeIp: Parameters<typeof executeSSH>[1], timeoutMs: number): Promise<string[]> {
+    const failed: string[] = []
+    // If we bootstrapped a one-shot ESXi key (password-auth source), remove the
+    // corresponding line from ESXi's authorized_keys before we nuke the home dir —
+    // otherwise the key stays accepted on ESXi forever. We try both default
+    // locations since the deploy step also tried both.
+    if (esxiTempKeyBootstrap) {
+      const bootstrap = esxiTempKeyBootstrap
+      esxiTempKeyBootstrap = null
+      const { pubKey, esxiHost: ehost, esxiUser: euser, esxiPort: eport, esxiPass, knownHostsFile } = bootstrap
+      // sed pattern: match on the first 40 chars of the base64 body, which is unique
+      // enough to not collide with other keys but short enough to escape safely.
+      const pubFingerprint = pubKey.split(/\s+/)[1]?.substring(0, 40) || ""
+      if (pubFingerprint) {
+        const esxiSshOpts = `${esxiStrictSshOptions(knownHostsFile)} -o LogLevel=ERROR -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PreferredAuthentications=keyboard-interactive,password`
+        const revokeCmd = sshpassEsxiCommand(esxiSshOpts, eport, euser, ehost, authorizedKeysRevokeCommand(euser, pubFingerprint, "REVOKED"))
+        const revokeResult = await executeSSH(config.targetConnectionId, nodeIp, revokeCmd, timeoutMs, { stdin: esxiPasswordStdin(esxiPass) })
+        if (!revokeResult.output?.includes("REVOKED")) {
+          failed.push(`esxi-authorized-keys revoke: ${revokeResult.error || revokeResult.output?.substring(0, 150) || "unknown"}`)
+        }
+      }
+    }
+    // esxi-direct staged its SSH key under a per-job HOME; remove it whether we
+    // took that branch or not — rm -rf on a non-existent path succeeds silently.
+    const esxiHomeDir = `${tempBase}/v2v-home-${jobId}`
+    const rmHome = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(esxiHomeDir)}`, timeoutMs)
+    if (!rmHome.success) failed.push(`${esxiHomeDir}: ${rmHome.error || "unknown"}`)
+    // Kill the per-job ssh-agent and remove its socket/pidfile. Each step is a
+    // single-prefix executeSSH call (cat ', kill , rm -f 'v2v-agent-...') so it
+    // matches the orchestrator SSH allowlist without needing a shell wrapper.
+    if (esxiSshAgent) {
+      const agent = esxiSshAgent
+      esxiSshAgent = null
+      const readPid = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(agent.pidPath)}`, timeoutMs)
+      const rawPid = readPid.output?.trim() || ""
+      if (/^\d+$/.test(rawPid)) {
+        const killRes = await executeSSH(config.targetConnectionId, nodeIp, `kill ${rawPid}`, timeoutMs)
+        if (!killRes.success) failed.push(`kill ssh-agent ${rawPid}: ${killRes.error || killRes.output?.substring(0, 150) || "unknown"}`)
+      }
+      const rmSock = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(agent.sockPath)} ${shellEscape(agent.pidPath)}`, timeoutMs)
+      if (!rmSock.success) failed.push(`ssh-agent files: ${rmSock.error || rmSock.output?.substring(0, 150) || "unknown"}`)
+    }
+    // If we seeded /root/.ssh/known_hosts for libssh, strip the entries we added,
+    // one single-prefix ssh-keygen -R call per name (the allowlist prefers them
+    // over `;`-chained ones).
+    if (esxiKnownHostsSeeded) {
+      const seeded = esxiKnownHostsSeeded
+      esxiKnownHostsSeeded = null
+      for (const name of knownHostsNames(seeded.esxiHost, seeded.esxiPort)) {
+        await executeSSH(config.targetConnectionId, nodeIp,
+          `ssh-keygen -R ${shellEscape(name)} -f /root/.ssh/known_hosts`, timeoutMs).catch(() => {})
+      }
+    }
+
+    return failed
+  }
   // NFC transport state (used when source = vCenter and any disk is on vSAN).
   // We open a long-lived SOAP session for the duration of the NFC export and
   // logout in cleanup; the downloaded disks must also be removed in both
@@ -1055,7 +1139,8 @@ export async function runV2vMigrationPipeline(
   // in Phase 5 to override the sparse defaults virt-v2v would otherwise emit.
   let sourceVmwareConfig: EsxiVmConfig | null = null
   // Same gap for the other -i disk sources: the Hyper-V host (WinRM) or Prism
-  // Central knows the real CPU count and memory, virt-v2v writes 1 vCPU / 2 GB.
+  // Central knows the real CPU count, memory and NICs with their MACs, where
+  // virt-v2v writes 1 vCPU / 2 GB and a single NIC with no MAC.
   let sourceSizing: SourceSizing | null = null
   // Live migration state. When migrationType=="live" and the source VM is
   // powered on, we snapshot before the NFC export so transfer happens while
@@ -1097,7 +1182,7 @@ export async function runV2vMigrationPipeline(
       const pluginInstall = await executeSSH(
         config.targetConnectionId,
         nodeIp,
-        `bash -c ${shellEscape(ntfsCompressionPluginInstallScript())}`,
+        `bash -c ${shellEscape(downloadProxyPrefix(await readNodeDownloadProxy(config.targetConnectionId)) + ntfsCompressionPluginInstallScript())}`,
         10 * 60 * 1000,
       )
       if (pluginInstall.success) {
@@ -1234,6 +1319,9 @@ export async function runV2vMigrationPipeline(
         const smbPass = colonIdx > 0 ? creds.substring(colonIdx + 1) : creds
         const smbHost = (sourceConn.baseUrl || "").replace(/^https?:\/\//, "").replace(/:\d+\/?$/, "").split("/")[0]
         const shareName = (sourceConn as any).hypervShareName || "VMs"
+        // Disks attached to the VM as the host reports them, mapped under the
+        // mount. null when WinRM could not be read.
+        let attachedDisks: string[] | null = null
 
         // The offline path copies the disk files as they are: the VM must be
         // powered off and carry no checkpoint (the active disk would be a
@@ -1263,9 +1351,11 @@ export async function runV2vMigrationPipeline(
           }
           await appendLog(jobId, "Source VM is powered off with no checkpoint", "success")
           try {
-            sourceSizing = hypervSourceSizing(await hyperv.getVM(config.sourceVmId))
+            const sourceVm = await hyperv.getVM(config.sourceVmId, { shareName })
+            sourceSizing = hypervSourceSizing(sourceVm)
+            attachedDisks = sourceVm.diskMountPaths
           } catch (sizingErr: any) {
-            await appendLog(jobId, `Could not read the source VM sizing over WinRM: ${sizingErr?.message || String(sizingErr)}`, "warn")
+            await appendLog(jobId, `Could not read the source VM sizing and disks over WinRM: ${sizingErr?.message || String(sizingErr)}`, "warn")
           }
         } catch (probeErr: any) {
           const msg = probeErr?.message || String(probeErr)
@@ -1299,32 +1389,33 @@ export async function runV2vMigrationPipeline(
           await appendLog(jobId, "Hyper-V SMB share already mounted at /mnt/hyperv")
         }
 
-        // Locate the configured disk files on the mounted share. The dialog
-        // derives these from the host's paths; a share rooted elsewhere, or a
-        // job created before relative paths were mapped, still resolves by
-        // file name as long as it is unambiguous.
-        if (config.diskPaths && config.diskPaths.length > 0) {
-          const resolution = await resolveHypervDiskPaths(
-            config.diskPaths,
-            (cmd) => executeSSH(config.targetConnectionId, nodeIp, cmd),
-          )
-          for (const note of resolution.notes) await appendLog(jobId, note, "warn")
-          config.diskPaths = resolution.paths
+        // Without paths from the dialog (bulk migration, or a host that
+        // reported none) the job takes the disks attached to the VM, read over
+        // WinRM above. Never a scan of the share by file name: a disk need not
+        // carry the VM name, and one that does may belong to another VM (#1255).
+        let requestedDisks = config.diskPaths ?? []
+        if (requestedDisks.length === 0) {
+          if (attachedDisks === null) {
+            throw new Error("Could not read the disks attached to this VM from the Hyper-V host over WinRM, so they cannot be located on the share. Check the Hyper-V connection, or migrate the VM on its own and enter its VHDX paths.")
+          }
+          if (attachedDisks.length === 0) {
+            throw new Error(`Hyper-V VM "${config.sourceVmName || config.sourceVmId}" has no virtual hard disk attached.`)
+          }
+          await appendLog(jobId, `Disks attached to the VM on the Hyper-V host: ${attachedDisks.join(", ")}`)
+          requestedDisks = attachedDisks
         }
 
-        // Auto-detect disk paths if not provided
-        if (!config.diskPaths || config.diskPaths.length === 0) {
-          const vmName = config.sourceVmName.replaceAll(/[^a-zA-Z0-9._-]/g, "*")
-          const findResult = await executeSSH(config.targetConnectionId, nodeIp,
-            `find /mnt/hyperv -iname "*${vmName}*" \\( -iname "*.vhdx" -o -iname "*.vhd" \\) 2>/dev/null || true`)
-          const detected = (findResult.output || "").split("\n").map(l => l.trim()).filter(l => l && l.startsWith("/"))
-          if (detected.length > 0) {
-            config.diskPaths = detected
-            await appendLog(jobId, `Auto-detected ${detected.length} disk(s): ${detected.join(", ")}`)
-          } else {
-            throw new Error("No VHDX/VHD files found for this VM in /mnt/hyperv/. Ensure the Hyper-V SMB share contains the VM disks.")
-          }
-        }
+        // Locate the disk files on the mounted share. The paths derive from
+        // the host's; a share rooted elsewhere, or a job created before
+        // relative paths were mapped, still resolves by file name as long as
+        // it is unambiguous.
+        const resolution = await resolveHypervDiskPaths(
+          requestedDisks,
+          (cmd) => executeSSH(config.targetConnectionId, nodeIp, cmd),
+        )
+        // appendLog queues per job, so the notes land in order.
+        await Promise.all(resolution.notes.map(note => appendLog(jobId, note, "warn")))
+        config.diskPaths = resolution.paths
       }
     }
 
@@ -1442,16 +1533,27 @@ export async function runV2vMigrationPipeline(
       const sshDir = `${homeDir}/.ssh`
       const keyPath = `${sshDir}/id_rsa`
       const configPath = `${sshDir}/config`
+      // The ESXi host keys confirmed in ProxCenter, read before anything is
+      // staged: an unconfirmed host stops the job before a secret moves.
+      const perJobKnownHosts = `${sshDir}/known_hosts`
+      const esxiTrust = await loadEsxiHostTrust(host, esxiSshPort, perJobKnownHosts)
 
       // mkdir + chmod the per-job .ssh directory
       const mkResult = await executeSSH(config.targetConnectionId, nodeIp,
         `mkdir -p ${shellEscape(sshDir)} && chmod 700 ${shellEscape(sshDir)}`)
       if (!mkResult.success) throw new Error(`Failed to create ssh dir: ${mkResult.error || mkResult.output}`)
+      const khStage = stageEsxiKnownHosts(esxiTrust)
+      const khWrite = await executeSSH(config.targetConnectionId, nodeIp, khStage.command, 30_000, { stdin: khStage.stdin })
+      if (!khWrite.success) throw new Error(`Failed to write the ESXi host keys: ${khWrite.error || khWrite.output}`)
+      const khProbe = await executeSSH(config.targetConnectionId, nodeIp, esxiHostKeyProbeCommand(perJobKnownHosts, username, host, esxiSshPort))
+      const khRefusal = esxiHostKeyFailure(esxiTrust.endpoint, khProbe.output, khProbe.error)
+      if (khRefusal) throw new Error(khRefusal)
+      await appendLog(jobId, `ESXi host key checked against ProxCenter: ${esxiTrust.keyTypes.join(", ")} of ${esxiTrust.endpoint}`, "info")
 
       if (hasStoredKey) {
         // Path A: admin configured a private key → use it as-is.
         const esxiKey = decryptSecret(sourceConn.sshKeyEnc!)
-        const keyEscaped = esxiKey.replaceAll("'", "'\\''")
+        const keyEscaped = esxiKey.replaceAll("'", String.raw`'\''`)
         const keyWrite = await executeSSH(config.targetConnectionId, nodeIp,
           `printf '%s' '${keyEscaped}' > ${shellEscape(keyPath)} && chmod 600 ${shellEscape(keyPath)}`)
         if (!keyWrite.success) throw new Error(`Failed to write SSH key: ${keyWrite.error || keyWrite.output}`)
@@ -1472,18 +1574,20 @@ export async function runV2vMigrationPipeline(
         if (!pubKey) throw new Error("Failed to read generated public key")
 
         const esxiPass = decryptSecret(sourceConn.sshPassEnc!)
-        const esxiSshOpts = `-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PreferredAuthentications=keyboard-interactive,password`
+        const esxiSshOpts = `${esxiStrictSshOptions(perJobKnownHosts)} -o LogLevel=ERROR -o ConnectTimeout=15 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PreferredAuthentications=keyboard-interactive,password`
 
         // ESXi keeps per-user authorized_keys under /etc/ssh/keys-<user>/ by default.
         // Some setups (nested ESXi, lab images) drop that dir and use ~/.ssh instead —
         // try both so we don't fail on non-default layouts. The login and the remote
         // command are escaped for both shells (the user and host come from the record).
-        const deployCmd = sshpassEsxiCommand(esxiPass, esxiSshOpts, esxiSshPort, username, host, authorizedKeysDeployCommand(username, pubKey, "etc"))
-        const deployResult = await executeSSH(config.targetConnectionId, nodeIp, deployCmd)
+        const deployCmd = sshpassEsxiCommand(esxiSshOpts, esxiSshPort, username, host, authorizedKeysDeployCommand(username, pubKey, "etc"))
+        const deployResult = await executeSSH(config.targetConnectionId, nodeIp, deployCmd, undefined, { stdin: esxiPasswordStdin(esxiPass) })
         let deployed = !!deployResult.output?.includes("DEPLOYED")
+        const deployRefusal = esxiHostKeyFailure(esxiTrust.endpoint, deployResult.output, deployResult.error)
+        if (deployRefusal) throw new Error(deployRefusal)
         if (!deployed) {
-          const deployCmd2 = sshpassEsxiCommand(esxiPass, esxiSshOpts, esxiSshPort, username, host, authorizedKeysDeployCommand(username, pubKey, "home"))
-          const deployResult2 = await executeSSH(config.targetConnectionId, nodeIp, deployCmd2)
+          const deployCmd2 = sshpassEsxiCommand(esxiSshOpts, esxiSshPort, username, host, authorizedKeysDeployCommand(username, pubKey, "home"))
+          const deployResult2 = await executeSSH(config.targetConnectionId, nodeIp, deployCmd2, undefined, { stdin: esxiPasswordStdin(esxiPass) })
           deployed = !!deployResult2.output?.includes("DEPLOYED")
         }
         if (!deployed) {
@@ -1492,22 +1596,23 @@ export async function runV2vMigrationPipeline(
 
         // Verify the new key actually logs in before we hand off to virt-v2v.
         const verifyResult = await executeSSH(config.targetConnectionId, nodeIp,
-          esxiKeyLoginProbeCommand(keyPath, "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=10 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-ed25519", esxiSshPort, username, host))
+          esxiKeyLoginProbeCommand(keyPath, `${esxiStrictSshOptions(perJobKnownHosts)} -o BatchMode=yes -o ConnectTimeout=10 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-ed25519`, esxiSshPort, username, host))
         if (!verifyResult.output?.includes("KEYOK")) {
+          const probeRefusal = esxiHostKeyFailure(esxiTrust.endpoint, verifyResult.output, verifyResult.error)
+          if (probeRefusal) throw new Error(probeRefusal)
           throw new Error(`Deployed temp SSH key did not authenticate: ${verifyResult.output?.substring(0, 200) || verifyResult.error}`)
         }
         // Record what we pushed so cleanup can remove it from ESXi authorized_keys.
-        esxiTempKeyBootstrap = { pubKey, esxiHost: host, esxiUser: username, esxiPort: esxiSshPort, esxiPass }
+        esxiTempKeyBootstrap = { pubKey, esxiHost: host, esxiUser: username, esxiPort: esxiSshPort, esxiPass, knownHostsFile: perJobKnownHosts }
         await appendLog(jobId, "Temp SSH key deployed and verified on ESXi", "success")
       }
 
-      // Permissive ssh config so the system `ssh` (used by virt-v2v for -i vmx)
-      // auto-picks the key, skips host key prompt, and negotiates ESXi-compatible
-      // algorithms (older ESXi requires ssh-rsa / DH-group14-sha1).
+      // ssh config so the system `ssh` (used by virt-v2v for -i vmx) picks the
+      // key, checks the ESXi host key against the confirmed one, and negotiates
+      // ESXi-compatible algorithms (older ESXi requires ssh-rsa / DH-group14-sha1).
       const sshConfig = [
         `Host *`,
-        `    StrictHostKeyChecking no`,
-        `    UserKnownHostsFile /dev/null`,
+        ...esxiStrictSshConfigLines(perJobKnownHosts),
         `    IdentityFile ${keyPath}`,
         `    IdentitiesOnly yes`,
         `    LogLevel ERROR`,
@@ -1515,34 +1620,27 @@ export async function runV2vMigrationPipeline(
         `    KexAlgorithms +diffie-hellman-group14-sha1,diffie-hellman-group14-sha256`,
         `    PubkeyAcceptedAlgorithms +ssh-rsa,ssh-ed25519`,
       ].join('\n')
-      const configEscaped = sshConfig.replaceAll("'", "'\\''")
+      const configEscaped = sshConfig.replaceAll("'", String.raw`'\''`)
       const configWrite = await executeSSH(config.targetConnectionId, nodeIp,
         `printf '%s' '${configEscaped}' > ${shellEscape(configPath)} && chmod 600 ${shellEscape(configPath)}`)
       if (!configWrite.success) throw new Error(`Failed to write ssh config: ${configWrite.error || configWrite.output}`)
 
       // virt-v2v reads the VMDK disks through `nbdkit ssh` which uses libssh, NOT the
       // system `ssh` binary. libssh ignores $HOME and resolves the user's homedir via
-      // getpwuid(), so it always looks at /root/.ssh/known_hosts on the PVE node. If
-      // the file is missing or doesn't contain the ESXi host key, nbdkit fails with
-      // "the host key is unknown". We append the ESXi key there via ssh-keyscan, and
-      // cleanup removes exactly that entry at job end (no persistent trust pinning).
-      //
-      // We still write a per-job known_hosts inside $HOME for the system ssh used by
-      // virt-v2v's vmx-read step — belt + suspenders.
+      // getpwuid(), so it always looks at /root/.ssh/known_hosts on the PVE node and
+      // fails with "the host key is unknown" without an entry. The confirmed keys
+      // are appended there (after dropping any older entry of the host, which would
+      // read as a changed key), and cleanup removes them at job end.
       // Each step below is kept as a single-prefix executeSSH call so each command
       // matches a prefix in the orchestrator SSH allowlist (ssh_allowlist.go). Long
       // `;`-chained one-liners get 403'd when the first non-matching prefix hits.
-      const perJobKnownHosts = `${sshDir}/known_hosts`
-      const keyscanPerJob = await executeSSH(config.targetConnectionId, nodeIp,
-        `ssh-keyscan -T 10 -p ${esxiSshPort} ${shellEscape(host)} > ${shellEscape(perJobKnownHosts)} && chmod 600 ${shellEscape(perJobKnownHosts)}`)
-      if (!keyscanPerJob.success) {
-        throw new Error(`Failed to fetch ESXi host key via ssh-keyscan: ${keyscanPerJob.error || keyscanPerJob.output?.substring(0, 200)}`)
-      }
-
-      // Seed /root/.ssh/known_hosts with the same data for libssh/nbdkit.
       await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p /root/.ssh && chmod 700 /root/.ssh`)
+      for (const name of knownHostsNames(host, esxiSshPort)) {
+        await executeSSH(config.targetConnectionId, nodeIp,
+          `ssh-keygen -R ${shellEscape(name)} -f /root/.ssh/known_hosts`).catch(() => undefined)
+      }
       const seedRoot = await executeSSH(config.targetConnectionId, nodeIp,
-        `ssh-keyscan -T 10 -p ${esxiSshPort} ${shellEscape(host)} >> /root/.ssh/known_hosts && chmod 600 /root/.ssh/known_hosts`)
+        `umask 077; cat >> /root/.ssh/known_hosts`, 30_000, { stdin: khStage.stdin })
       if (!seedRoot.success) {
         throw new Error(`Failed to seed /root/.ssh/known_hosts: ${seedRoot.error || seedRoot.output?.substring(0, 200)}. Required for nbdkit (virt-v2v's SSH disk transport) to verify the remote host.`)
       }
@@ -1562,7 +1660,7 @@ export async function runV2vMigrationPipeline(
       if (!agentStart.success) {
         throw new Error(`Failed to start ssh-agent: ${agentStart.error || agentStart.output?.substring(0, 200)}`)
       }
-      const agentPidMatch = (agentStart.output || "").match(/SSH_AGENT_PID=(\d+)/)
+      const agentPidMatch = /SSH_AGENT_PID=(\d+)/.exec(agentStart.output || "")
       if (!agentPidMatch) {
         throw new Error(`ssh-agent did not report a PID in stdout: ${agentStart.output?.substring(0, 200)}`)
       }
@@ -1641,11 +1739,9 @@ export async function runV2vMigrationPipeline(
         const downloadUrl = ntxClient.getDiskDownloadUrl(imageUuid)
         const authHeader = ntxClient.getAuthHeader()
         const diskPath = `${downloadDir}/disk-${i}.raw`
-        const insecureFlag = insecureTLS ? "-k" : ""
 
         // Launch curl in background via nohup
         // Credentials stored in a curl config file (chmod 600), deleted after download
-        const pidFile = `${downloadDir}/curl-${i}.pid`
         const curlCfg = `${downloadDir}/.curlcfg-${i}`
         await appendLog(jobId, `Downloading disk ${i + 1} to ${diskPath} (${(disk.sizeBytes / 1073741824).toFixed(1)} GB)...`)
 
@@ -1663,11 +1759,15 @@ export async function runV2vMigrationPipeline(
         // The inner command is one argument to bash: inside "..." the outer shell
         // would still expand `$(...)` found in the (request-supplied) temp path.
         const downloadInner = `curl -K ${shellEscape(curlCfg)} && rm -f ${shellEscape(curlCfg)} && echo done > ${shellEscape(`${diskPath}.complete`)}`
-        const launchResult = await executeSSH(config.targetConnectionId, nodeIp,
-          `nohup bash -c ${shellEscape(downloadInner)} > /dev/null 2>&1 & echo $! > ${shellEscape(pidFile)}`)
-        if (!launchResult.success) {
-          throw new Error(`Failed to start disk ${i + 1} download: ${launchResult.error}`)
+        // In a process group of its own, so a cancel or a stall stops curl
+        // instead of leaving it downloading into a removed directory (roadmap#217).
+        const launchResult = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(downloadInner))
+        const curlPid = parseBackgroundPid(launchResult.output)
+        if (!launchResult.success || !curlPid) {
+          throw new Error(`Failed to start disk ${i + 1} download: ${launchResult.error || launchResult.output}`)
         }
+        const stopDownload = () =>
+          executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(curlPid, 5), V2V_STOP_SSH_TIMEOUT_MS).catch(() => {})
 
         // Poll download progress until complete
         const expectedSize = disk.sizeBytes
@@ -1676,7 +1776,10 @@ export async function runV2vMigrationPipeline(
         let stallCount = 0
         const maxStallChecks = 60 // 60 * 5s = 5 minutes without progress = stalled
         while (true) {
-          if (isCancelled(jobId)) throw new Error("Migration cancelled")
+          if (isCancelled(jobId)) {
+            await stopDownload()
+            throw new Error("Migration cancelled")
+          }
           await new Promise(r => setTimeout(r, 5000))
 
           // Check if download completed
@@ -1693,6 +1796,7 @@ export async function runV2vMigrationPipeline(
           if (currentSize === lastSize) {
             stallCount++
             if (stallCount >= maxStallChecks) {
+              await stopDownload()
               throw new Error(`Disk ${i + 1} download stalled: no progress for 5 minutes at ${(currentSize / 1073741824).toFixed(1)} GB`)
             }
           } else {
@@ -1723,7 +1827,7 @@ export async function runV2vMigrationPipeline(
         const fileSize = Number(statResult.output.trim())
         await appendLog(jobId, `Disk ${i + 1} downloaded: ${(fileSize / 1073741824).toFixed(1)} GB`, "success")
 
-        // pid and complete files cleaned up with the nutanix download dir at end of pipeline
+        // complete marker cleaned up with the nutanix download dir at end of pipeline
 
         diskPaths.push(diskPath)
       }
@@ -1767,6 +1871,8 @@ export async function runV2vMigrationPipeline(
 
       const vmConfigXml = await soapGetVmConfig(vmwareSession, config.sourceVmId)
       sourceVmwareConfig = parseVmConfig(vmConfigXml)
+      // Port group names of distributed-switch NICs, for the bulk network table (ui#1333).
+      await soapNameDistributedNics(vmwareSession, sourceVmwareConfig.nics)
       const datastoreNames = sourceVmwareConfig.disks.map(d => d.datastoreName).filter(Boolean)
       await appendLog(
         jobId,
@@ -1938,6 +2044,7 @@ export async function runV2vMigrationPipeline(
         targetConnectionId: config.targetConnectionId,
         sourceVmId: config.sourceVmId,
         nodeIp,
+        nodeName: config.targetNode,
         session: vmwareSession,
         // Source VMDKs land on the TEMP storage even in direct-write mode:
         // only the converted output moves to the target storage (#292).
@@ -2291,7 +2398,7 @@ export async function runV2vMigrationPipeline(
             // Inject the exe into the disk and schedule silent install at firstboot
             `virt-customize -a ${shellEscape(convertedDisk)}` +
               ` --copy-in ${shellEscape(mountDir)}/virtio-win-guest-tools.exe:/Windows/Temp/` +
-              ` --firstboot-command 'C:\\Windows\\Temp\\virtio-win-guest-tools.exe /S /v"/qn REBOOT=ReallySuppress"'`,
+              String.raw` --firstboot-command 'C:\Windows\Temp\virtio-win-guest-tools.exe /S /v"/qn REBOOT=ReallySuppress"'`,
             `umount ${shellEscape(mountDir)}`,
             `rmdir ${shellEscape(mountDir)}`,
           ].join(" && ")
@@ -2424,7 +2531,7 @@ export async function runV2vMigrationPipeline(
         )
         const fixOut = (fixResult.output || "").trim()
         if (fixOut.includes("EFI_FALLBACK_FIXED:")) {
-          const match = fixOut.match(/EFI_FALLBACK_FIXED:([^:]+):(.+)/)
+          const match = /EFI_FALLBACK_FIXED:([^:]+):(.+)/.exec(fixOut)
           await appendLog(
             jobId,
             `EFI fallback fix applied: bootmgfw.efi copied to \\EFI\\Boot\\BOOTX64.EFI on ${match?.[2] || "ESP partition"}`,
@@ -2450,7 +2557,7 @@ export async function runV2vMigrationPipeline(
 
     // Build PVE creation params
     let createParams: Record<string, any>
-    const overrides = { hardware: config.hardware, nics: config.nics }
+    const overrides = { hardware: config.hardware, nics: config.nics, networkMap: config.networkMap, macPolicy: config.macPolicy }
 
     if (vmConfig) {
       // Override name from source VM (virt-v2v may use disk filename as name in -i disk mode)
@@ -2508,6 +2615,7 @@ export async function runV2vMigrationPipeline(
           vmConfig.nics = sourceVmwareConfig.nics.map(n => ({
             model: "virtio",
             mac: n.macAddress || undefined,
+            network: n.network || undefined,
           }))
         }
       } else if (sourceSizing) {
@@ -2534,7 +2642,7 @@ export async function runV2vMigrationPipeline(
         machine: "q35",
         boot: "order=scsi0",
         agent: "enabled=0",
-        net0: buildNetValue(fallbackNic.model ?? "virtio", fallbackNic.bridge, undefined, fallbackNic.vlanTag),
+        net0: buildNetValue(fallbackNic.model ?? "virtio", fallbackNic.bridge, targetNicMac(undefined, fallbackNic), fallbackNic.vlanTag),
       }, overrides.hardware)
     }
     const overridesLine = describeOverrides(overrides)
@@ -2713,6 +2821,13 @@ export async function runV2vMigrationPipeline(
     const useWinSataBoot = isWindowsVm && !useVirtioBlk
     const bus = { winSataBoot: useWinSataBoot, virtioBlk: useVirtioBlk }
 
+    // Drive options of one imported disk (ui#1331): the operator's choice for
+    // that disk, else the job profile, else discard on a thin storage and
+    // iothread where the bus supports it.
+    const diskDriveOpts = (disk: { options?: MigrationDiskOptions }, slot: string, storageType: string): string => diskDriveOptions({
+      slot, storageType, scsihw: createParams.scsihw, profile: config.diskOptions, disk: disk.options,
+    })
+
     for (const disk of importPlan.imports) {
       const diskFile = disk.file
       const diskPath = `${outputDir}/${diskFile}`
@@ -2778,7 +2893,7 @@ export async function runV2vMigrationPipeline(
           format: "qcow2",
           sourceFormat: stagedFormat,
           slot: diskSlot,
-          driveOpts: ",discard=on",
+          driveOpts: diskDriveOpts(disk, diskSlot, target.type),
           diskLabel,
           taken: adoptedVolumes,
           onLog: (m, level) => appendLog(jobId, m, level),
@@ -2871,7 +2986,7 @@ export async function runV2vMigrationPipeline(
 
         // Attach disk via PVE API
         const attachBody = new URLSearchParams({
-          [diskSlot]: volumeId,
+          [diskSlot]: `${volumeId}${diskDriveOpts(disk, diskSlot, target.type)}`,
         })
         try {
           await pveSetVmConfig(pveConn, config.targetNode, targetVmid!, attachBody)
@@ -2898,6 +3013,10 @@ export async function runV2vMigrationPipeline(
     // ── PHASE 7: Finish ──
     await appendLog(jobId, "Cleaning up temporary files...")
     await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(outputDir)}`).catch(() => {})
+    if (config.sourceType === "esxi-direct") {
+      const left = await cleanupEsxiDirectAccess(nodeIp, 120_000)
+      if (left.length > 0) await appendLog(jobId, `ESXi access cleanup incomplete: ${left.join("; ")}`, "warn")
+    }
     if (directWriteDir) {
       // Direct-write mode (#292): the rm above removed the staging dir on the
       // target storage; the temp dir (NFC downloads, synthesized XML) is a
@@ -2913,12 +3032,7 @@ export async function runV2vMigrationPipeline(
 
     if (config.startAfterMigration) {
       await appendLog(jobId, "Starting VM on Proxmox...")
-      await pveFetch<any>(
-        pveConn,
-        `/nodes/${encodeURIComponent(config.targetNode)}/qemu/${targetVmid}/status/start`,
-        { method: "POST" }
-      )
-      await appendLog(jobId, "VM started", "success")
+      await startMigratedVm({ conn: pveConn, node: config.targetNode, vmid: targetVmid!, log: (m, l) => appendLog(jobId, m, l), startedMessage: "VM started" })
     }
 
     // Optional qcow2 conversion (#595): after the disks are attached and after
@@ -2993,7 +3107,9 @@ export async function runV2vMigrationPipeline(
     // read-modify-write of the unbounded logs JSONB, and when it used to run
     // first a failing log write skipped the "failed" write entirely, leaving
     // the row "in progress" forever (#608). Cleanup below must also still run.
-    await updateJob(jobId, "failed", { error: errorMsg }).catch(() => {})
+    // A cancelled job stays "cancelled": the cancel route wrote it, this run
+    // used to overwrite it with "failed".
+    await updateJob(jobId, isCancelled(jobId) ? "cancelled" : "failed", { error: errorMsg }).catch(() => {})
     await appendLog(jobId, `Migration failed: ${errorMsg}`, "error").catch(() => {})
 
     // Live migration: we may have left a snapshot on the source VM. Remove it
@@ -3040,52 +3156,7 @@ export async function runV2vMigrationPipeline(
       }
       const rmPw = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(pwFile)}`, CLEANUP_TIMEOUT_MS)
       if (!rmPw.success) failedCleanups.push(`${pwFile}: ${rmPw.error || "unknown"}`)
-      // If we bootstrapped a one-shot ESXi key (password-auth source), remove the
-      // corresponding line from ESXi's authorized_keys before we nuke the home dir —
-      // otherwise the key stays accepted on ESXi forever. We try both default
-      // locations since the deploy step also tried both.
-      if (esxiTempKeyBootstrap) {
-        const { pubKey, esxiHost: ehost, esxiUser: euser, esxiPort: eport, esxiPass } = esxiTempKeyBootstrap
-        // sed pattern: match on the first 40 chars of the base64 body, which is unique
-        // enough to not collide with other keys but short enough to escape safely.
-        const pubFingerprint = pubKey.split(/\s+/)[1]?.substring(0, 40) || ""
-        if (pubFingerprint) {
-          const esxiSshOpts = `-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PreferredAuthentications=keyboard-interactive,password`
-          const revokeCmd = sshpassEsxiCommand(esxiPass, esxiSshOpts, eport, euser, ehost, authorizedKeysRevokeCommand(euser, pubFingerprint, "REVOKED"))
-          const revokeResult = await executeSSH(config.targetConnectionId, nodeIp, revokeCmd, CLEANUP_TIMEOUT_MS)
-          if (!revokeResult.output?.includes("REVOKED")) {
-            failedCleanups.push(`esxi-authorized-keys revoke: ${revokeResult.error || revokeResult.output?.substring(0, 150) || "unknown"}`)
-          }
-        }
-      }
-      // esxi-direct staged its SSH key under a per-job HOME; remove it whether we
-      // took that branch or not — rm -rf on a non-existent path succeeds silently.
-      const esxiHomeDir = `${tempBase}/v2v-home-${jobId}`
-      const rmHome = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(esxiHomeDir)}`, CLEANUP_TIMEOUT_MS)
-      if (!rmHome.success) failedCleanups.push(`${esxiHomeDir}: ${rmHome.error || "unknown"}`)
-      // Kill the per-job ssh-agent and remove its socket/pidfile. Each step is a
-      // single-prefix executeSSH call (cat ', kill , rm -f 'v2v-agent-...') so it
-      // matches the orchestrator SSH allowlist without needing a shell wrapper.
-      if (esxiSshAgent) {
-        const readPid = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(esxiSshAgent.pidPath)}`, CLEANUP_TIMEOUT_MS)
-        const rawPid = readPid.output?.trim() || ""
-        if (/^\d+$/.test(rawPid)) {
-          const killRes = await executeSSH(config.targetConnectionId, nodeIp, `kill ${rawPid}`, CLEANUP_TIMEOUT_MS)
-          if (!killRes.success) failedCleanups.push(`kill ssh-agent ${rawPid}: ${killRes.error || killRes.output?.substring(0, 150) || "unknown"}`)
-        }
-        const rmSock = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(esxiSshAgent.sockPath)} ${shellEscape(esxiSshAgent.pidPath)}`, CLEANUP_TIMEOUT_MS)
-        if (!rmSock.success) failedCleanups.push(`ssh-agent files: ${rmSock.error || rmSock.output?.substring(0, 150) || "unknown"}`)
-      }
-      // If we seeded /root/.ssh/known_hosts for libssh, strip the entries we added.
-      // Two separate calls because ssh-keygen -R only removes one host form per run
-      // and the allowlist prefers simple single-prefix commands over `;`-chained ones.
-      if (esxiKnownHostsSeeded) {
-        const hostBracket = `[${esxiKnownHostsSeeded.esxiHost}]:${esxiKnownHostsSeeded.esxiPort}`
-        await executeSSH(config.targetConnectionId, nodeIp,
-          `ssh-keygen -R ${shellEscape(hostBracket)} -f /root/.ssh/known_hosts`, CLEANUP_TIMEOUT_MS).catch(() => {})
-        await executeSSH(config.targetConnectionId, nodeIp,
-          `ssh-keygen -R ${shellEscape(esxiKnownHostsSeeded.esxiHost)} -f /root/.ssh/known_hosts`, CLEANUP_TIMEOUT_MS).catch(() => {})
-      }
+      failedCleanups.push(...await cleanupEsxiDirectAccess(nodeIp, CLEANUP_TIMEOUT_MS))
       const nutanixDownloadDir = `${tempBase}/nutanix-${jobId}`
       const rmNut = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(nutanixDownloadDir)}`, CLEANUP_TIMEOUT_MS)
       if (!rmNut.success) failedCleanups.push(`${nutanixDownloadDir}: ${rmNut.error || "unknown"}`)
@@ -3143,8 +3214,8 @@ export async function runV2vMigrationPipeline(
     if (vmCreated && targetVmid && config.targetConnectionId) {
       try {
         const pveConn = await getConnectionById(config.targetConnectionId)
-        await destroyPveVm(pveConn, config.targetNode, targetVmid)
-        await appendLog(jobId, `Cleaned up partial VM ${targetVmid}`, "warn")
+        const disks = await destroyPveVm(pveConn, config.targetNode, targetVmid)
+        await appendLog(jobId, withKeptNote(`Cleaned up partial VM ${targetVmid}`, disks), "warn")
       } catch (delErr: any) {
         const delMsg = delErr?.message || String(delErr)
         // PVE reports a missing guest config as a 500 on the DELETE. Nothing is

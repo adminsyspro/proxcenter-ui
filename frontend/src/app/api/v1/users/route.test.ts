@@ -30,6 +30,10 @@ const transactionMock = vi.fn(async (ops: any[]) => ops)
 const sessionGroupByMock = vi.fn()
 const sessionCountMock = vi.fn()
 
+// API token guard: pass-through, these tests drive the session path (token
+// paths: routeGuard.test.ts, tenancyTokenScope.test.ts).
+vi.mock("@/lib/api-tokens/routeGuard", () => ({ withPublicApiGuard: (_entryId: string, handler: any) => handler }))
+vi.mock("@/lib/auth/actingUser", async () => (await import("@/__tests__/fixtures/actingUserFromNextAuth")).actingUserFromNextAuth())
 vi.mock("next-auth", () => ({ getServerSession: vi.fn(async () => ({ user: { id: "admin" } })) }))
 vi.mock("@/lib/auth/config", () => ({ authOptions: {} }))
 vi.mock("@/lib/auth/password", () => ({ hashPassword: hashPasswordMock }))
@@ -39,7 +43,9 @@ vi.mock("@/lib/db/prisma", () => ({
     user: { findUnique: userFindUniqueMock, create: userCreateMock, findMany: userFindManyMock },
     userTenant: { create: userTenantCreateMock, findMany: userTenantFindManyMock },
     rbacUserRole: { create: rbacUserRoleCreateMock, findMany: rbacUserRoleFindManyMock },
-    tenant: { findMany: tenantFindManyMock },
+    // Genuine Community installs are single-tenant, so the non-default-tenant
+    // guard (community super-admin fail-closed) never trips here.
+    tenant: { findMany: tenantFindManyMock, findFirst: vi.fn(async () => null) },
     session: { groupBy: sessionGroupByMock, count: sessionCountMock },
     $transaction: transactionMock,
   },
@@ -338,7 +344,7 @@ describe("/api/v1/users English error messages", () => {
   it("GET 500 'Server error' when the permission check throws without a message", async () => {
     checkPermissionMock.mockRejectedValue({})
     const GET = await importGET()
-    await expectError(await GET(), 500, "Server error")
+    await expectError(await GET(new Request("http://t/api/v1/users")), 500, "Server error")
   })
 
   it("POST 400 'Email and password are required'", async () => {
@@ -409,5 +415,41 @@ describe("GET /api/v1/users, the tenants field", () => {
     const body = await readJson<any>(res)
     expect(body.data[0].tenants).toEqual([{ id: "t1", name: "Acme", isDefault: false }])
     expect(userTenantFindManyMock.mock.calls[1][0].where).toEqual({ userId: { in: ["u1"] }, tenantId: "t1" })
+  })
+})
+
+describe("/api/v1/users keeps service accounts out (#1404)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    checkPermissionMock.mockResolvedValue(null)
+    isUserSuperAdminMock.mockResolvedValue(true)
+    rbacUserRoleFindManyMock.mockResolvedValue([])
+    sessionGroupByMock.mockResolvedValue([])
+    userTenantFindManyMock.mockResolvedValue([])
+    userFindManyMock.mockResolvedValue([])
+    userFindUniqueMock.mockResolvedValue(null)
+    getServerLicenseMock.mockResolvedValue({ enterprise: true, edition: "enterprise", licensed: true, features: [], resolved: true })
+  })
+
+  it("never lists a service account in the provider view", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("default")
+    const GET = await importGET()
+    await callRoute(GET as any, { method: "GET" })
+    expect(userFindManyMock.mock.calls[0][0].where).toMatchObject({ serviceAccount: false })
+  })
+
+  it("never lists a service account among the members of a tenant", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("t1")
+    const GET = await importGET()
+    await callRoute(GET as any, { method: "GET" })
+    expect(userTenantFindManyMock.mock.calls[0][0].where).toMatchObject({ tenantId: "t1", user: { serviceAccount: false } })
+  })
+
+  it("refuses to create a user on the service account domain", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("default")
+    const res = await createUser({ email: "someone@service-account.invalid" })
+    expect(res.status).toBe(400)
+    expect((await readJson<any>(res))?.error).toBe("This address is reserved for service accounts")
+    expect(userCreateMock).not.toHaveBeenCalled()
   })
 })

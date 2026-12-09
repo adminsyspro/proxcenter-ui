@@ -7,6 +7,7 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { cleanup } from '@testing-library/react'
+import { SWRConfig } from 'swr'
 import { renderWithProviders, screen, waitFor, fireEvent, within } from '@/__tests__/setup/renderWithProviders'
 import { server, http, HttpResponse } from '@/__tests__/setup/msw-server'
 import { connections, nodes, pools, networkChoices, vmStorage, vdcs } from '@/__tests__/fixtures/pveProvisioning'
@@ -59,7 +60,7 @@ function seed(preflightBodies: any[], ifaces: any = IFACES) {
       const address = IFACES.vnics.find((v: any) => v.device === body.copyVmk)?.address
       const reachable = address !== '10.42.53.21'
       const copy = address ? { address, ports: { 902: reachable }, ok: reachable } : undefined
-      return HttpResponse.json({ ok: true, missing: [], kind: 'vddk', vddkTokenConfigured: false, space: { sufficient: true, availableBytes: 1e12, requiredBytes: 1e9, storage: 'san-lvm' }, ...(copy && { copy }) })
+      return HttpResponse.json({ ok: true, missing: [], kind: 'vddk', vddkSetupAvailable: false, space: { sufficient: true, availableBytes: 1e12, requiredBytes: 1e9, storage: 'san-lvm' }, ...(copy && { copy }) })
     }),
   )
 }
@@ -296,6 +297,8 @@ function makeProps(overrides: Partial<InventoryDialogsProps> = {}): InventoryDia
 
     migZeroRateLimit: '',
     setMigZeroRateLimit: vi.fn(),
+    migCopyRateLimit: null,
+    setMigCopyRateLimit: vi.fn(),
     migCpuType: 'x86-64-v2-AES',
     setMigCpuType: vi.fn(),
     migStep: 'config',
@@ -348,7 +351,12 @@ describe('warm copy network (roadmap#53)', () => {
     expect(await screen.findByText(DEFAULT_RE)).toBeInTheDocument()
     // The preflight was asked to probe the default adapter from the node (vCenter source: 902 only).
     await waitFor(() => expect(preflights.some(b => b.copyVmk === 'vmk0' && b.sourceVmId === 'vm-1' && b.copyAddress === undefined)).toBe(true))
-    expect(await screen.findByText(/Port 902 reachable from pve1/)).toBeInTheDocument()
+    // The explanation and the reachability verdict sit in the tooltip of the
+    // field, not under it: read once, they pushed the rest of the dialog down.
+    const help = (await screen.findAllByTestId('warm-copy-vmk-help'))[0] // MUI renders the label twice (label + notch legend)
+    await waitFor(() => expect(help).toHaveAttribute('aria-label', expect.stringMatching(/Port 902 reachable from pve1/)))
+    expect(help).toHaveAttribute('aria-label', expect.stringMatching(/tagged vSphereBackupNFC/))
+    expect(screen.queryByText(/tagged vSphereBackupNFC/)).toBeNull()
   })
 
   it('re-probes the chosen adapter, shows the unreachable verdict and blocks the launch', async () => {
@@ -370,11 +378,11 @@ describe('warm copy network (roadmap#53)', () => {
     await pickWarm()
     const select = await screen.findByTestId('warm-copy-vmk')
     await screen.findByText(DEFAULT_RE)
-    expect(await screen.findByText(/reads the source disks from 10\.42\.0\.21/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByTestId('warm-copy-vmk-help')[0]).toHaveAttribute('aria-label', expect.stringMatching(/reads the source disks from 10\.42\.0\.21/)))
     fireEvent.mouseDown(within(select.parentElement as HTMLElement).getByRole('combobox'))
     fireEvent.click(await screen.findByRole('option', { name: /vmk1\s+192\.168\.1\.103/ }))
     await waitFor(() => expect(preflights.some(b => b.copyVmk === 'vmk1' && b.sourceVmId === 'vm-3')).toBe(true))
-    expect(await screen.findByText(/Port 902 reachable from pve1/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByTestId('warm-copy-vmk-help')[0]).toHaveAttribute('aria-label', expect.stringMatching(/Port 902 reachable from pve1/)))
     await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeEnabled())
   })
 
@@ -402,6 +410,64 @@ describe('warm copy network (roadmap#53)', () => {
     // The server reads the adapter's address from vSphere: the browser never sends one.
     expect(bodies[0]).not.toHaveProperty('copyAddress')
     expect(bodies[0].vms.map((v: any) => v.sourceVmId)).toEqual(['468', '469'])
+  })
+
+  const AUTO_CUTOVER = 'Automatic cutover'
+  const cutoverSwitch = () => (screen.getByText(AUTO_CUTOVER).closest('.MuiFormControlLabel-root') as HTMLElement).querySelector('input[type="checkbox"]') as HTMLInputElement
+  const bulkWarm = { hostType: 'vmware', connectionId: 'esxi-1', connectionName: 'ESXi1', vms: [{ vmid: '468', name: 'r53-src-1', status: 'poweredOn' }, { vmid: '469', name: 'r53-src-2', status: 'poweredOn' }] }
+  const captureBatches = (bodies: any[], sourceSetting: number | null = null) => server.use(
+    http.get(`*/api/v1/vmware/esxi-1/vms/468/copy-interfaces`, () => HttpResponse.json({ data: { ...IFACES, source: 'esxi' } })),
+    http.get('*/api/v1/migrations/sync-interval', () => HttpResponse.json({ data: { defaultSyncIntervalSec: sourceSetting ?? 60 } })),
+    http.post('*/api/v1/migrations/batches', async ({ request }) => { bodies.push(await request.json()); return HttpResponse.json({ data: { batchId: 'b1', jobIds: ['job-1', 'job-2'] } }) }),
+  )
+
+  it('sends the downtime budget of a warm batch left on automatic cutover', async () => {
+    const bodies: any[] = []
+    captureBatches(bodies)
+    renderWithProviders(<Harness bulk overrides={{ bulkMigHostInfo: bulkWarm, bulkMigSelected: new Set(['468', '469']) }} />)
+    await pickWarm()
+    await screen.findByTestId('warm-copy-vmk')
+    expect(cutoverSwitch().checked).toBe(true)
+    expect(screen.queryByTestId('warm-sync-interval')).toBeNull()
+    await waitFor(() => expect(screen.getByRole('button', { name: /migrate to proxmox/i })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: /migrate to proxmox/i }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ migrationType: 'warm', downtimeBudgetSec: 300 })
+    expect(bodies[0]).not.toHaveProperty('cutoverMode')
+    expect(bodies[0]).not.toHaveProperty('syncIntervalSec')
+  })
+
+  it('holds a warm batch for a manual cutover, showing the sync interval of the source and sending it only once changed', async () => {
+    const bodies: any[] = []
+    captureBatches(bodies, 900)
+    // The shared test SWRConfig skips the fetch on mount: this test needs the source connection read.
+    renderWithProviders(<SWRConfig value={{ revalidateOnMount: true }}><Harness bulk overrides={{ bulkMigHostInfo: bulkWarm, bulkMigSelected: new Set(['468', '469']) }} /></SWRConfig>)
+    await pickWarm()
+    await screen.findByTestId('warm-copy-vmk')
+    fireEvent.click(cutoverSwitch())
+    expect(cutoverSwitch().checked).toBe(false)
+    await waitFor(() => expect(screen.getByTestId('warm-sync-interval-value')).toHaveTextContent('15 min'), { timeout: 4000 })
+    fireEvent.change(screen.getByTestId('warm-sync-interval').querySelector('input[type="range"]') as HTMLInputElement, { target: { value: '6' } })
+    await waitFor(() => expect(screen.getByTestId('warm-sync-interval-value')).toHaveTextContent('1 h'))
+    await waitFor(() => expect(screen.getByRole('button', { name: /migrate to proxmox/i })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: /migrate to proxmox/i }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    // the downtime field stays with a manual cutover, as the target it aims at
+    expect(bodies[0]).toMatchObject({ migrationType: 'warm', cutoverMode: 'manual', syncIntervalSec: 3600, downtimeBudgetSec: 300 })
+  })
+
+  it('leaves the interval to the source connection when a manual warm batch does not touch it', async () => {
+    const bodies: any[] = []
+    captureBatches(bodies, 900)
+    renderWithProviders(<Harness bulk overrides={{ bulkMigHostInfo: bulkWarm, bulkMigSelected: new Set(['468', '469']) }} />)
+    await pickWarm()
+    await screen.findByTestId('warm-copy-vmk')
+    fireEvent.click(cutoverSwitch())
+    await waitFor(() => expect(screen.getByRole('button', { name: /migrate to proxmox/i })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: /migrate to proxmox/i }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ cutoverMode: 'manual' })
+    expect(bodies[0]).not.toHaveProperty('syncIntervalSec')
   })
 
   it('says so when the adapters cannot be read and keeps the launch possible', async () => {
@@ -456,6 +522,15 @@ describe('bulk concurrency (roadmap#53)', () => {
     expect(jobs.map((j: any) => j.status)).toEqual(['queued', 'queued', 'queued'])
   })
 
+  it('goes up to the limit of the target cluster and says how many run per node (ui#1332)', async () => {
+    server.use(http.get(`*/api/v1/connections/${CONN_ID}`, () => HttpResponse.json({ data: { id: CONN_ID, migrationMaxParallel: 12, migrationMaxPerNode: 3 } })))
+    // The shared test SWRConfig skips the fetch on mount: this test needs the target connection read.
+    renderWithProviders(<SWRConfig value={{ revalidateOnMount: true }}><Harness bulk overrides={{ bulkMigHostInfo: HOST, bulkMigSelected: new Set(['1', '2', '3']) }} /></SWRConfig>)
+    const slider = (await screen.findByTestId('bulk-concurrency-slider')).querySelector('input[type="range"]') as HTMLInputElement
+    await waitFor(() => expect(slider.max).toBe('12'))
+    expect(screen.getByTestId('bulk-concurrency-limits').textContent).toBe('At most 3 per target node and 12 into this cluster, all bulk and single migrations included. Change these limits in Settings > Connections.')
+  })
+
   it('sizes the temporary storage need to the N biggest VMs running at once', async () => {
     renderWithProviders(<Harness bulk overrides={{
       bulkMigHostInfo: { ...HOST, hostType: 'vcenter' }, bulkMigSelected: new Set(['1', '2', '3']), migTempStorage: '/mnt/tmp',
@@ -465,5 +540,102 @@ describe('bulk concurrency (roadmap#53)', () => {
     const slider = screen.getByTestId('bulk-concurrency-slider').querySelector('input[type="range"]') as HTMLInputElement
     fireEvent.change(slider, { target: { value: '2' } })
     expect(await screen.findByText(/Insufficient space: 70\.0 GB available, ~100\.0 GB required for the 2 largest VM\(s\) running at once/)).toBeInTheDocument()
+  })
+})
+
+describe('source reachability from the node (cold vCenter, warm hosted vCenter)', () => {
+  const preflights: any[] = []
+  beforeEach(() => { preflights.length = 0; seed(preflights) })
+  afterEach(() => cleanup())
+
+  const coldVm = (vmid: string) => ({ ...warmVm(vmid), name: 'c7-i1000', status: 'poweredOff' })
+  const DOWN = { host: '10.42.0.22', port: 443, resolved: true, open: false }
+  /** cold-source-check answers `verdict`, every other preflight the seed's ready node. */
+  const answerCold = (verdict: any) => server.use(http.post('*/api/v1/migrations/preflight', async ({ request }) => {
+    const body: any = await request.json()
+    preflights.push(body)
+    if (body.action === 'cold-source-check') return HttpResponse.json(verdict)
+    return HttpResponse.json({ ok: true, missing: [], kind: 'vddk', vddkSetupAvailable: false, errors: [] })
+  }))
+
+  it('tests a powered-off vCenter VM from the node picked, and blocks the launch when the node cannot reach the download address', async () => {
+    answerCold({ status: 'blocked', node: NODE_NAME, endpoints: [DOWN], message: 'x' })
+    renderWithProviders(<Harness vm={coldVm('vm-20446')} />)
+    expect((await screen.findByTestId('mig-cold-source-blocked')).textContent).toContain('10.42.0.22:443')
+    expect(preflights.find(b => b.action === 'cold-source-check')).toEqual({ targetConnectionId: CONN_ID, targetNode: NODE_NAME, action: 'cold-source-check', sourceConnectionId: VC_CONN, sourceVmId: 'vm-20446' })
+    expect(screen.getByTestId('migration-launch')).toBeDisabled()
+  })
+
+  it('lets the launch through when the address answers, or when the test could not run', async () => {
+    answerCold({ status: 'ok', node: NODE_NAME, endpoints: [{ ...DOWN, open: true }] })
+    renderWithProviders(<Harness vm={coldVm('vm-1')} />)
+    await screen.findByTestId('mig-cold-source-ok')
+    await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeEnabled())
+    cleanup()
+    answerCold({ status: 'error', node: NODE_NAME, error: 'ExportVm failed: busy' })
+    renderWithProviders(<Harness vm={coldVm('vm-2')} />)
+    await screen.findByTestId('mig-cold-source-error')
+    await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeEnabled())
+    cleanup()
+    server.use(http.post('*/api/v1/migrations/preflight', () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
+    renderWithProviders(<Harness vm={coldVm('vm-3')} />)
+    await waitFor(() => expect(screen.queryByTestId('mig-cold-source-checking')).toBeNull())
+    await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeEnabled())
+  })
+
+  it('does not test a running VM, nor a cold migration of a standalone ESXi source', async () => {
+    answerCold({ status: 'ok', node: NODE_NAME, endpoints: [] })
+    renderWithProviders(<Harness vm={warmVm('vm-9')} />)
+    await screen.findByText('Warm Migration', { exact: true })
+    cleanup()
+    renderWithProviders(<Harness vm={{ ...coldVm('468'), hostType: 'vmware', connId: 'esxi-1' }} />)
+    await screen.findByText('Warm Migration', { exact: true })
+    expect(preflights.some(b => b.action === 'cold-source-check')).toBe(false)
+  })
+
+  it('holds a cold vCenter batch whose node cannot reach a source host, the reason kept in view above the buttons', async () => {
+    const checks: any[] = []
+    server.use(http.post('*/api/v1/migrations/batches/cold-source-check', async ({ request }) => {
+      checks.push(await request.json())
+      return HttpResponse.json({ data: { problems: [{ node: NODE_NAME, endpoints: [DOWN], vms: ['c7-i1000'] }], unchecked: [], errors: [] } })
+    }))
+    renderWithProviders(<Harness bulk overrides={{
+      bulkMigHostInfo: { hostType: 'vcenter', connectionId: VC_CONN, connectionName: 'vCenter', vms: [{ vmid: 'vm-20446', name: 'c7-i1000', status: 'poweredOff' }] },
+      bulkMigSelected: new Set(['vm-20446']),
+    }} />)
+    const alert = await screen.findByTestId('bulk-cold-source-error')
+    expect(alert.textContent).toContain('c7-i1000')
+    expect(alert.closest('[data-testid="bulk-blocking-alerts"]')).not.toBeNull()
+    expect(checks[0]).toEqual({ sourceConnectionId: VC_CONN, targetConnectionId: CONN_ID, nodes: [NODE_NAME], vms: [{ sourceVmId: 'vm-20446', sourceVmName: 'c7-i1000' }] })
+    expect(screen.getByRole('button', { name: /migrate to proxmox/i })).toBeDisabled()
+  })
+
+  it('lets a cold vCenter batch through when every node answers, or when the check cannot be read', async () => {
+    server.use(http.post('*/api/v1/migrations/batches/cold-source-check', () => HttpResponse.json({ data: { problems: [], unchecked: [], errors: [] } })))
+    const props = { bulkMigHostInfo: { hostType: 'vcenter', connectionId: VC_CONN, connectionName: 'vCenter', vms: [{ vmid: 'vm-1', name: 'a', status: 'poweredOff' }] }, bulkMigSelected: new Set(['vm-1']) }
+    renderWithProviders(<Harness bulk overrides={props} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /migrate to proxmox/i })).toBeEnabled())
+    cleanup()
+    server.use(http.post('*/api/v1/migrations/batches/cold-source-check', () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
+    renderWithProviders(<Harness bulk overrides={props} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /migrate to proxmox/i })).toBeEnabled())
+    cleanup()
+    server.use(http.post('*/api/v1/migrations/batches/cold-source-check', () => HttpResponse.error()))
+    renderWithProviders(<Harness bulk overrides={props} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /migrate to proxmox/i })).toBeEnabled())
+  })
+
+  it('no longer says the node is ready when it cannot reach the copy adapter, and points a hosted vCenter to the offline path', async () => {
+    server.use(http.post('*/api/v1/migrations/preflight', async ({ request }) => {
+      const body: any = await request.json()
+      const copy = body.copyVmk ? { address: '10.42.0.21', ports: { 902: false }, ok: false, vcenter: { host: 'vc.lab', resolved: true, open: true } } : undefined
+      return HttpResponse.json({ ok: true, missing: [], kind: 'vddk', vddkSetupAvailable: false, space: { sufficient: true, availableBytes: 1e12, requiredBytes: 1e9, storage: 'san-lvm' }, ...(copy && { copy }) })
+    }))
+    renderWithProviders(<Harness vm={warmVm('vm-7')} />)
+    await pickWarm()
+    expect((await screen.findByTestId('mig-warm-prereq-copy')).textContent).toContain('not reachable from the node: 10.42.0.21:902')
+    expect(screen.getByTestId('mig-warm-prereqs').textContent).toContain(`${NODE_NAME} cannot run this warm migration`)
+    expect(await screen.findByText(/use an offline migration, which downloads through the vCenter/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeDisabled())
   })
 })

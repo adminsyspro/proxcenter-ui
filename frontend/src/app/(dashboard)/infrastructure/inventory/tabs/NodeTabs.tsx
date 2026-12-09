@@ -18,22 +18,14 @@ import {
   Button,
   Card,
   CardContent,
-  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControl,
-  FormControlLabel,
   IconButton,
-  InputLabel,
   LinearProgress,
-  List,
-  Menu,
-  MenuItem,
-  Select,
   Stack,
   Tab,
   Table,
@@ -54,7 +46,8 @@ import ChartContainer from '@/components/ChartContainer'
 
 import { formatBytes } from '@/utils/format'
 import { useCopyToClipboard } from '@/lib/clipboard'
-import VmsTable, { VmRow, TrendPoint } from '@/components/VmsTable'
+import VmsTable, { VmRow } from '@/components/VmsTable'
+import { useGuestSelection, GuestSelectionBar } from '@/components/GuestSelection'
 import BackupJobsPanel from '../BackupJobsPanel'
 import CveTab from '@/components/CveTab'
 import ChangeTrackingTab from './ChangeTrackingTab'
@@ -76,14 +69,12 @@ import MetricServerTab from '@/components/MetricServerTab'
 import NotificationsTab from '@/components/NotificationsTab'
 import NetworkInterfaceDialog from '@/components/network/NetworkInterfaceDialog'
 
-import type { InventorySelection, DetailsPayload, RrdTimeframe, SeriesPoint, Status } from '../types'
-import { formatBps, formatRrdTick, formatRrdTooltipTs, formatUptime, parseMarkdown, markdownSx, parseNodeId, parseVmId, cpuPct, pct, buildSeriesFromRrd, fetchRrd } from '../helpers'
-import { AreaPctChart, AreaBpsChart2 } from '../components/RrdCharts'
-import InventorySummary from '../components/InventorySummary'
-import EntityTagManager from '../components/EntityTagManager'
+import GpuInventoryPanel, { GPU_TAB_VALUE } from '@/components/gpu/GpuInventoryPanel'
+import { formatBps, formatRrdTick, formatRrdTooltipTs, parseMarkdown, markdownSx, parseNodeId, pct } from '../helpers'
 import { flattenVdevs } from '@/lib/disks/zfsTree'
 import { summarizeScan } from '@/lib/disks/normalize'
 import SmartDetail from '@/components/hardware/SmartDetail'
+import { DETAIL_TABS_MIN_HEIGHT } from '../detailLayout'
 
 /**
  * Renders a Ceph config-style text verbatim (indentation preserved) with light
@@ -179,11 +170,11 @@ export default function NodeTabs(props: any) {
   const theme = useTheme()
   const { branding } = useBranding()
   const { isAdmin, hasPermission } = useRBAC()
-  const chartTooltipStyle = { backgroundColor: theme.palette.background.paper, border: `1px solid ${theme.palette.divider}`, borderRadius: 4, color: theme.palette.text.primary }
   const systemReportCopy = useCopyToClipboard()
 
   const {
     clusterConfigLoaded,
+    allVms,
     canShowRrd,
     clusterConfigLoading,
     cveAvailable,
@@ -204,7 +195,6 @@ export default function NodeTabs(props: any) {
     hostsFormData,
     loadClusterConfig,
     loadVmTrendsBatch,
-    loading,
     migratingVmIds,
     nodeCephData,
     nodeCephLoading,
@@ -232,9 +222,6 @@ export default function NodeTabs(props: any) {
     nodeSystemSubTab,
     nodeTab,
     onSelect,
-    pools,
-    primaryColor,
-    primaryColorLight,
     removeSubscriptionDialogOpen,
     removeSubscriptionLoading,
     replicationDeleting,
@@ -293,7 +280,6 @@ export default function NodeTabs(props: any) {
     setSystemReportDialogOpen,
     setSystemReportLoading,
     setSystemSaving,
-    setTf,
     onRrdRangeChange,
     onRrdWindowSelect,
     rrdWindow,
@@ -314,7 +300,6 @@ export default function NodeTabs(props: any) {
     nodeUpdates,
     setNodeUpdates,
     nodeLocalVms,
-    setNodeLocalVms,
     rollingUpdateAvailable,
     rollingUpdateWizardOpen,
     setRollingUpdateWizardOpen,
@@ -464,15 +449,8 @@ export default function NodeTabs(props: any) {
 
   // Node tags
   // Node tags via shared SWR (dedup with InventoryDetails)
-  const { data: hostsData } = useHostsByConnection(nodeConnId || null)
+  useHostsByConnection(nodeConnId || null)
 
-  const nodeTags = useMemo(() => {
-    if (!nodeNodeName || !hostsData?.data?.hosts) return []
-    const hosts = hostsData.data.hosts
-    const host = hosts.find((h: any) => h.node === nodeNodeName)
-    const tags = host?.managedHost?.tags || host?.tags
-    return tags ? String(tags).split(';').filter(Boolean) : []
-  }, [hostsData, nodeNodeName])
 
   // #666: node status lookup for the VmsTable node column pastille (full
   // view), reusing the `hosts` prop InventoryDetails already passes down.
@@ -481,11 +459,20 @@ export default function NodeTabs(props: any) {
     [hosts]
   )
 
+  // "Migrate selection" (#1218): some guests of this node, each to its own target.
+  const guestSelection = useGuestSelection({
+    vms: (data?.vmsData || []) as VmRow[],
+    nodes: hosts || [],
+    migratingVmIds,
+    resetKey: selection?.id,
+    liveVms: allVms,
+  })
+
   return (
     <>
           {/* Onglets pour Node: Summary / Notes / Shell / VMs / Disks / System / Ceph (si cluster) / Backups / Cluster (si standalone) / Replication / Subscription */}
           {selection?.type === 'node' && data.vmsData ? (
-            <Card variant="outlined" sx={{ width: '100%', borderRadius: 2, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <Card variant="outlined" sx={{ width: '100%', borderRadius: 2, flex: 1, minHeight: DETAIL_TABS_MIN_HEIGHT, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
               <Tabs
                 value={nodeTab}
                 onChange={(_e, v) => setNodeTab(v)}
@@ -687,6 +674,16 @@ export default function NodeTabs(props: any) {
                     }
                   />
                 )}
+                {/* GPU inventory (#672): last, with an explicit value, so the conditional tabs above keep their indexes */}
+                <Tab
+                  value={GPU_TAB_VALUE}
+                  label={
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                      <i className="ri-cpu-line" style={{ fontSize: 16 }} />
+                      {t('gpu.tab')}
+                    </Box>
+                  }
+                />
               </Tabs>
 
               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 }, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
@@ -1251,8 +1248,10 @@ export default function NodeTabs(props: any) {
                       borderColor: 'divider',
                       display: 'flex',
                       alignItems: 'center',
-                      justifyContent: 'flex-end'
+                      justifyContent: 'flex-end',
+                      gap: 1
                     }}>
+                      <GuestSelectionBar selection={guestSelection} inline />
                       <Button
                         size="small"
                         variant={expandedVmsTable ? 'contained' : 'outlined'}
@@ -1306,6 +1305,7 @@ export default function NodeTabs(props: any) {
                           favorites={favorites}
                           onToggleFavorite={toggleFavorite}
                           migratingVmIds={migratingVmIds}
+                          {...guestSelection.tableProps}
                         />
                       </Box>
                     ) : (
@@ -4241,6 +4241,10 @@ export default function NodeTabs(props: any) {
 
                 {isAdmin && nodeTab === 18 && !data.clusterName && (
                   <NotificationsTab connectionId={parseNodeId(selection?.id || '').connId} />
+                )}
+
+                {nodeTab === GPU_TAB_VALUE && (
+                  <GpuInventoryPanel connId={parseNodeId(selection?.id || '').connId} node={parseNodeId(selection?.id || '').node} />
                 )}
               </CardContent>
             </Card>

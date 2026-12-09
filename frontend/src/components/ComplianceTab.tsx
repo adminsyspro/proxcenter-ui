@@ -9,13 +9,14 @@ import {
 } from '@mui/material'
 
 import { useHardeningChecks } from '@/hooks/useHardeningChecks'
+import RiskAcceptanceNote from '@/components/compliance/RiskAcceptanceNote'
 
 const severityColors: Record<string, 'error' | 'warning' | 'info' | 'default'> = {
   critical: 'error', high: 'error', medium: 'warning', low: 'info',
 }
 
-const statusColors: Record<string, 'success' | 'error' | 'warning' | 'default'> = {
-  pass: 'success', fail: 'error', warning: 'warning', skip: 'default',
+const statusColors: Record<string, 'success' | 'error' | 'warning' | 'info' | 'default'> = {
+  pass: 'success', fail: 'error', warning: 'warning', accepted: 'info', skip: 'default',
 }
 
 const categoryIcons: Record<string, string> = {
@@ -44,6 +45,7 @@ const CHECK_INFO: Record<string, { description: string; recommendation: string; 
   cluster_policy_out: { description: 'Checks that the default outbound policy restricts egress.', recommendation: 'Set Output Policy to DROP in Datacenter > Firewall > Options.' },
   pve_version: { description: 'Ensures PVE is on the latest major release.', recommendation: 'Upgrade to the latest Proxmox VE version via apt update && apt dist-upgrade.' },
   backup_schedule: { description: 'Verifies backup jobs are configured.', recommendation: 'Create a backup job in Datacenter > Backup with a regular schedule.' },
+  backup_encryption: { description: 'Verifies backups go to an encrypted PBS storage.', recommendation: 'Send backups to a Proxmox Backup Server storage with an encryption key (Datacenter > Storage > PBS > Encryption).' },
   ha_enabled: { description: 'Checks if HA is configured for critical VMs.', recommendation: 'Add critical VMs/CTs to HA in Datacenter > HA > Resources > Add.' },
   storage_replication: { description: 'Verifies storage replication jobs exist.', recommendation: 'Configure replication in VM > Replication > Add for cross-node data safety.' },
   pool_isolation: { description: 'Checks that resource pools are used for isolation.', recommendation: 'Create resource pools in Datacenter > Permissions > Pools to separate workloads.' },
@@ -101,7 +103,7 @@ const CHECK_INFO: Record<string, { description: string; recommendation: string; 
   // CIS Benchmark: Filesystem
   fs_permissions: { cisRef: 'CIS 6.1', cisUrl: CIS_BENCHMARK_URL, description: 'Checks permissions on /etc/passwd, /etc/shadow, /etc/group.', recommendation: 'Fix permissions: chmod 644 /etc/passwd /etc/group && chmod 640 /etc/shadow /etc/gshadow.' },
   fs_suid_audit: { cisRef: 'CIS 6.1.10', cisUrl: CIS_BENCHMARK_URL, description: 'Counts SUID/SGID binaries on the system.', recommendation: 'Audit SUID/SGID files: find / -perm /6000 -type f and remove unnecessary setuid bits.' },
-  fs_world_writable: { cisRef: 'CIS 6.1.11', cisUrl: CIS_BENCHMARK_URL, description: 'Detects world-writable files outside /tmp.', recommendation: 'Find and fix: find / -xdev -type f -perm -0002 -exec chmod o-w {} \\;.' },
+  fs_world_writable: { cisRef: 'CIS 6.1.11', cisUrl: CIS_BENCHMARK_URL, description: 'Detects world-writable files outside /tmp.', recommendation: String.raw`Find and fix: find / -xdev -type f -perm -0002 -exec chmod o-w {} \;.` },
   fs_integrity: { cisRef: 'CIS 1.3.1', cisUrl: `${PVE_GUIDE_BASE}#531-system-audits`, description: 'Verifies AIDE or debsums is installed for integrity monitoring.', recommendation: 'Install AIDE: apt install aide && aideinit && systemctl enable aide-check.timer.' },
   // CIS Benchmark: Logging
   log_journald_persistent: { cisRef: 'CIS 4.2.1', cisUrl: `${PVE_GUIDE_BASE}#511-centralized-logging`, description: 'Checks journald is configured with Storage=persistent.', recommendation: 'Set Storage=persistent in /etc/systemd/journald.conf and restart systemd-journald.' },
@@ -122,13 +124,13 @@ interface ComplianceTabProps {
 
 export default function ComplianceTab({ connectionId, node }: ComplianceTabProps) {
   const t = useTranslations()
-  const { data, isLoading, mutate } = useHardeningChecks(connectionId || undefined, null, node || null)
+  const { data, isLoading, rescan, isScanning } = useHardeningChecks(connectionId || undefined, null, node || null)
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set())
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
 
-  const statusOrder: Record<string, number> = { fail: 0, warning: 1, pass: 2, skip: 3 }
+  const statusOrder: Record<string, number> = { fail: 0, warning: 1, accepted: 2, pass: 3, skip: 4 }
   const allChecks = [...(data?.checks || [])].sort(
-    (a: any, b: any) => (statusOrder[a.status] ?? 4) - (statusOrder[b.status] ?? 4)
+    (a: any, b: any) => (statusOrder[a.status] ?? 5) - (statusOrder[b.status] ?? 5)
   )
 
   // When node param is set, the API already filters to node-relevant checks only
@@ -180,11 +182,11 @@ export default function ComplianceTab({ connectionId, node }: ComplianceTabProps
                     <IconButton
                       aria-label={t('compliance.runScan')}
                       size="small"
-                      onClick={() => mutate()}
-                      disabled={isLoading}
+                      onClick={() => void rescan()}
+                      disabled={isLoading || isScanning}
                       sx={{ position: 'absolute', top: 4, left: 4 }}
                     >
-                      {isLoading ? <CircularProgress size={16} /> : <i className="ri-refresh-line" style={{ fontSize: 16 }} />}
+                      {isLoading || isScanning ? <CircularProgress size={16} /> : <i className="ri-refresh-line" style={{ fontSize: 16 }} />}
                     </IconButton>
                   </span>
                 </Tooltip>
@@ -380,6 +382,7 @@ export default function ComplianceTab({ connectionId, node }: ComplianceTabProps
                                 <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
                                   {check.details || '—'}
                                 </Typography>
+                                {check.status === 'accepted' && check.acceptance && <RiskAcceptanceNote acceptance={check.acceptance} />}
                               </Box>
                               {check.status !== 'pass' && check.status !== 'skip' && info?.recommendation && (
                                 <>

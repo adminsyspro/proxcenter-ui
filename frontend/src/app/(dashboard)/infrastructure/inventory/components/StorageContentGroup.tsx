@@ -16,13 +16,15 @@ import {
   Typography,
 } from '@mui/material'
 
-function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDownloadTemplate, vmNames }: {
+function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDownloadTemplate, vmNames, hint }: {
   group: { label: string; icon: string; items: any[]; contentType?: string }
   formatBytes: (n: number) => string
   onUpload?: () => void
   onDelete?: (volid: string) => Promise<void>
   onDownloadTemplate?: () => void
   vmNames?: Record<string, string>
+  /** A line under the header, e.g. how a file of this type gets onto the storage. */
+  hint?: string
 }) {
   const [search, setSearch] = React.useState('')
   const [sortDir, setSortDir] = React.useState<'asc' | 'desc' | null>(null)
@@ -139,6 +141,11 @@ function StorageContentGroup({ group, formatBytes: fmt, onUpload, onDelete, onDo
             </IconButton>
           )}
         </Box>
+        {hint && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 2, py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
+            {hint}
+          </Typography>
+        )}
         <Box sx={{ maxHeight: 600, overflow: 'auto' }}>
           {filtered.length === 0 ? (
             <Box sx={{ px: 2, py: 2, textAlign: 'center' }}>

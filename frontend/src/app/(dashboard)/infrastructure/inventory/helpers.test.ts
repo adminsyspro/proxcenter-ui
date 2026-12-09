@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 
 import { RRD_BATCH_MAX_PATHS } from '@/lib/metrics/rrdBatchLimit'
 
@@ -13,6 +13,7 @@ import {
   safeJson,
   asArray,
   parseTags,
+  parseGuestNic,
   pct,
   cpuPct,
   formatBps,
@@ -33,6 +34,7 @@ import {
   canEditLxcFeature,
   humanizePveError,
   optionSaveBody,
+  memoryChipLabel,
   guestNameOptionEdit,
   formatRrdTick,
   formatRrdTooltipTs,
@@ -48,6 +50,7 @@ import {
   fetchRrdRange,
   fetchRrd,
   fetchRrdBatch,
+  migrationSourceApiPrefix,
 } from './helpers'
 
 /* ------------------------------------------------------------------ */
@@ -818,6 +821,31 @@ describe('fetchDetails — cluster allVms isCluster', () => {
 /* fetchDetails — section/network selections have no generic details   */
 /* ------------------------------------------------------------------ */
 
+describe('fetchDetails — cancellation (roadmap#184)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('hands the caller signal to every request of the load', async () => {
+    const fetchMock = vi.fn((input: any) => Promise.resolve({ ok: true, json: async () => ({ data: String(input).endsWith('/nodes') ? [{ node: 'pve1', status: 'online' }] : [] }) } as Response))
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+
+    await fetchDetails({ type: 'cluster', id: 'conn1' } as any, controller.signal)
+
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(0)
+    for (const call of fetchMock.mock.calls as any[]) expect(call[1]?.signal).toBe(controller.signal)
+  })
+
+  it('stays callable without a signal', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve({ ok: true, json: async () => ({ data: [] }) } as Response))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await fetchDetails({ type: 'cluster', id: 'conn1' } as any)
+    for (const call of fetchMock.mock.calls as any[]) expect(call[1]).toMatchObject({ cache: 'no-store', signal: undefined })
+  })
+})
+
 describe('fetchDetails — section selections return null (no generic CPU/RAM panel)', () => {
   // net-bridge is a host-bridge selection (#490); like the other net-*/section
   // types it must NOT fall through to the generic 'UNKNOWN' details payload.
@@ -1371,6 +1399,9 @@ describe('optionSaveBody', () => {
 
   it('turns an emptied features string into a delete, which PVE accepts', () => {
     expect(optionSaveBody('features', '')).toEqual({ delete: 'features' })
+    // roadmap#201: an emptied state storage goes back to automatic.
+    expect(optionSaveBody('vmstatestorage', '')).toEqual({ delete: 'vmstatestorage' })
+    expect(optionSaveBody('vmstatestorage', 'local-lvm')).toEqual({ vmstatestorage: 'local-lvm' })
   })
 })
 
@@ -1847,5 +1878,96 @@ describe('fetchDetails: storage content listing refused', () => {
     const payload = await fetchDetails({ type: 'storage', id: 'conn1:local:pve1' } as any)
 
     expect(payload?.storageInfo?.contentDenied).toBe(false)
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* fetchDetails: Hyper-V host pages read the Hyper-V API (#1255)       */
+/* ------------------------------------------------------------------ */
+
+describe('migrationSourceApiPrefix', () => {
+  it('routes each migration source to its own API, VMware and vCenter to the vmware one', () => {
+    expect(['xcpng', 'nutanix', 'hyperv', 'vmware', 'vcenter', undefined].map(migrationSourceApiPrefix))
+      .toEqual(['xcpng', 'nutanix', 'hyperv', 'vmware', 'vmware', 'vmware'])
+  })
+})
+
+describe('fetchDetails: Hyper-V host and hypervisor group', () => {
+  const hvConn = { id: 'conn-hv', name: 'Hyper-V', type: 'hyperv', baseUrl: '10.42.0.61' }
+  const hvVm = { vmid: 'guid-1', name: 'TestVM01', status: 'stopped', diskPaths: ['D:\\HV\\TestVM01\\disk01.vhdx'] }
+  let urls: string[]
+
+  beforeEach(() => {
+    urls = []
+    vi.stubGlobal('fetch', vi.fn((input: any) => {
+      const url = String(input)
+      urls.push(url)
+      const body = url.startsWith('/api/v1/hyperv/conn-hv/vms') ? { data: { vms: [hvVm] } }
+        : url === '/api/v1/connections' ? { data: [hvConn] }
+        : url.startsWith('/api/v1/connections/') ? { data: hvConn }
+        : { data: [] }
+      return Promise.resolve({ ok: true, json: async () => body } as Response)
+    }))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('lists the host VMs from the Hyper-V API, so they can be selected for a bulk migration', async () => {
+    const payload = await fetchDetails({ type: 'ext', id: 'conn-hv' } as any)
+
+    expect(payload?.esxiHostInfo?.hostType).toBe('hyperv')
+    expect(payload?.esxiHostInfo?.vms).toEqual([hvVm])
+    expect(urls).toContain('/api/v1/hyperv/conn-hv/vms')
+    expect(urls.some(u => u.startsWith('/api/v1/vmware/'))).toBe(false)
+  })
+
+  it('counts the VMs of every Hyper-V host from the Hyper-V API', async () => {
+    const payload = await fetchDetails({ type: 'ext-type', id: 'hyperv' } as any)
+
+    expect(payload?.kpis?.[1]).toEqual({ label: 'VMs', value: '1' })
+    expect(payload?.extTypeInfo?.hosts[0].vms).toEqual([hvVm])
+    expect(urls).toContain('/api/v1/hyperv/conn-hv/vms')
+    expect(urls.some(u => u.startsWith('/api/v1/vmware/'))).toBe(false)
+  })
+})
+
+describe('memoryChipLabel', () => {
+  it('shows MB under 1 GB and GB with one decimal above', () => {
+    expect(memoryChipLabel(128)).toBe('128 MB')
+    expect(memoryChipLabel(1024)).toBe('1 GB')
+    expect(memoryChipLabel(1536)).toBe('1.5 GB')
+    expect(memoryChipLabel(0)).toBe('0 MB')
+    expect(memoryChipLabel(Number.NaN)).toBe('0 MB')
+  })
+})
+
+describe('parseGuestNic', () => {
+  it('reads the VLAN trunks of a QEMU NIC in the Proxmox VE syntax', () => {
+    const nic = parseGuestNic('net1', 'virtio=BC:24:11:D0:12:A9,bridge=vmbr0,trunks=225;230;605;606')
+    expect(nic).toMatchObject({
+      id: 'net1',
+      model: 'virtio',
+      macaddr: 'BC:24:11:D0:12:A9',
+      bridge: 'vmbr0',
+      trunks: '225;230;605;606',
+      rawValue: 'virtio=BC:24:11:D0:12:A9,bridge=vmbr0,trunks=225;230;605;606',
+    })
+    expect(nic.tag).toBeUndefined()
+  })
+
+  it('keeps a tag and trunk ranges side by side', () => {
+    const nic = parseGuestNic('net0', 'e1000=BC:24:11:00:00:01,bridge=vmbr1,tag=10,trunks=20-25;30,firewall=1,link_down=1,rate=50,mtu=9000,queues=4')
+    expect(nic).toMatchObject({ tag: 10, trunks: '20-25;30', firewall: true, linkDown: true, rate: 50, mtu: 9000, queues: 4, model: 'e1000' })
+  })
+
+  it('reads an LXC NIC, trunks included', () => {
+    const nic = parseGuestNic('net0', 'name=eth0,bridge=vmbr0,hwaddr=BC:24:11:00:00:02,ip=dhcp,gw=10.0.0.1,ip6=auto,gw6=fe80::1,host-managed=1,trunks=100;200')
+    expect(nic).toMatchObject({ name: 'eth0', macaddr: 'BC:24:11:00:00:02', ip: 'dhcp', gw: '10.0.0.1', ip6: 'auto', gw6: 'fe80::1', hostmanaged: true, trunks: '100;200' })
+  })
+
+  it('leaves trunks unset on an access NIC', () => {
+    expect(parseGuestNic('net0', 'virtio=BC:24:11:00:00:03,bridge=vmbr0').trunks).toBeUndefined()
   })
 })

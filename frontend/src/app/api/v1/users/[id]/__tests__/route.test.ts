@@ -17,6 +17,10 @@ const getCurrentTenantIdMock = vi.fn()
 const checkPermissionMock = vi.fn()
 const hashPasswordMock = vi.fn(async () => "hashed")
 
+// API token guard: pass-through, these tests drive the session path (token
+// paths: routeGuard.test.ts, tenancyTokenScope.test.ts).
+vi.mock("@/lib/api-tokens/routeGuard", () => ({ withPublicApiGuard: (_entryId: string, handler: any) => handler }))
+vi.mock("@/lib/auth/actingUser", async () => (await import("@/__tests__/fixtures/actingUserFromNextAuth")).actingUserFromNextAuth())
 vi.mock("next-auth", () => ({ getServerSession: getServerSessionMock }))
 vi.mock("@/lib/auth/config", () => ({ authOptions: {} }))
 vi.mock("@/lib/auth/password", () => ({ hashPassword: hashPasswordMock }))
@@ -71,4 +75,31 @@ describe("PATCH /users/[id] — external-IdP password guard", () => {
       expect(hashPasswordMock).not.toHaveBeenCalled()
     },
   )
+})
+
+describe("/users/[id] never reaches a service account (#1404)", () => {
+  const SA = { id: "sa1", email: "sa1@service-account.invalid", authProvider: "service_account", serviceAccount: true, enabled: true }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    getServerSessionMock.mockResolvedValue({ user: { id: "admin", email: "admin@example.com" } })
+    checkPermissionMock.mockResolvedValue(null)
+    isUserProtectedMock.mockResolvedValue(false)
+    isUserSuperAdminMock.mockResolvedValue(true)
+    getCurrentTenantIdMock.mockResolvedValue("default")
+    userFindUniqueMock.mockResolvedValue(SA)
+  })
+
+  it.each([
+    ["PATCH", { enabled: false }],
+    ["PATCH", { password: "longenoughpw" }],
+    ["DELETE", undefined],
+    ["GET", undefined],
+  ] as const)("%s answers 404 like a missing user and writes nothing", async (method, body) => {
+    const mod: any = await import("../route")
+    const res = await callRoute(mod[method], { method, params: { id: "sa1" }, ...(body ? { body: body as any } : {}) })
+    expect(res.status).toBe(404)
+    expect(userUpdateMock).not.toHaveBeenCalled()
+    expect(hashPasswordMock).not.toHaveBeenCalled()
+  })
 })

@@ -19,7 +19,7 @@ import { getConnectionById } from '@/lib/connections/getConnection'
 import { prisma } from '@/lib/db/prisma'
 import { pveFetch } from '@/lib/proxmox/client'
 
-import { checkVdcQuota, getVdcStorageUsedMb } from './quota'
+import { checkVdcQuota, getVdcStorageUsedMb, QuotaUnverifiableError } from './quota'
 
 const pveFetchMock = vi.mocked(pveFetch)
 const getConnectionByIdMock = vi.mocked(getConnectionById)
@@ -116,19 +116,28 @@ describe('checkVdcQuota: per-storage-policy (tier) metering', () => {
     expect(result.violations).toHaveLength(0)
   })
 
-  it('fails open (allowed) and warns when the storage content listing errors', async () => {
+  it('refuses when the storage content listing errors and the operation adds to that tier', async () => {
     contentResponse = new Error('storage offline')
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const policies = [{ policyId: 'p1', name: 'Gold', storageId: 'ceph-nvme', quotaMb: 40960 }]
-    const result = await checkVdcQuota(
+    await expect(checkVdcQuota(
       CONNECTION_ID, POOL_NAME, NO_QUOTA,
       { type: 'create', addStorageMbByStorage: { 'ceph-nvme': 10240 } },
       policies,
-    )
-    expect(result.allowed).toBe(true)
-    expect(result.violations).toHaveLength(0)
+    )).rejects.toBeInstanceOf(QuotaUnverifiableError)
     expect(warnSpy).toHaveBeenCalled()
     warnSpy.mockRestore()
+  })
+
+  it('does not read the tier, and allows, when the operation adds nothing to it', async () => {
+    contentResponse = new Error('storage offline')
+    const policies = [{ policyId: 'p1', name: 'Gold', storageId: 'ceph-nvme', quotaMb: 40960 }]
+    const result = await checkVdcQuota(
+      CONNECTION_ID, POOL_NAME, NO_QUOTA,
+      { type: 'config', addVcpus: 1 },
+      policies,
+    )
+    expect(result.allowed).toBe(true)
   })
 
   it('meters the tier even when the vDC has no VdcQuota row at all (quota === null)', async () => {

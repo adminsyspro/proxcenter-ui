@@ -45,8 +45,7 @@ interface VM {
 interface CreateJobDialogProps {
   open: boolean
   onClose: () => void
-  // Rejects with the orchestrator's message when it refuses the job (a
-  // container it cannot replicate, for one): the dialog then stays open on it.
+  /** Rejects with the server's reason: the dialog then stays open and shows it. */
   onSubmit: (data: CreateReplicationJobRequest) => Promise<void> | void
   connections: Connection[]
   allVMs: VM[]
@@ -85,6 +84,8 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
   const t = useTranslations()
   const theme = useTheme()
   const [name, setName] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [engine, setEngine] = useState<StorageEngine>('rbd')
   const [targetNode, setTargetNode] = useState('')
   const [vmPage, setVmPage] = useState(0)
@@ -110,8 +111,6 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
   const [bandwidthWindows, setBandwidthWindows] = useState<BandwidthWindow[]>([])
   const [keepSource, setKeepSource] = useState(3)
   const [keepTarget, setKeepTarget] = useState(3)
-  const [submitting, setSubmitting] = useState(false)
-  const [submitError, setSubmitError] = useState('')
 
   // Spell out the cadence the schedule will really produce and how far back the
   // kept points reach. Without this the user has no way to know that an RPO of
@@ -154,12 +153,21 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
   }
 
   // Results carry their request key so a previous selection can never enable creation.
+  // context carries the values of detail so a check can be rendered in the operator's language.
   type PreflightCheck = {
-    id: 'target_vmids' | 'target_qemu' | 'target_pve_container' | 'container_idmap' | 'container_raw_mount' | 'unreplicable_container' | 'source_health' | 'target_health' | 'target_space' | 'target_storage' | 'reverse_ssh'
+    id: 'target_vmids' | 'target_qemu' | 'target_pve_container' | 'container_idmap' | 'container_raw_mount' | 'unreplicable_container' | 'source_health' | 'target_health' | 'target_space' | 'target_storage' | 'reverse_ssh' | 'mounted_iso'
     status: 'ok' | 'warn' | 'error'
     label?: string
     detail?: string
     message?: string
+    context?: Record<string, string | number>
+  }
+  const checkDetail = (c: PreflightCheck): string | undefined => {
+    if (c.id === 'mounted_iso' && c.context && typeof c.context.count === 'number') {
+      if (c.context.count > 0) return t('siteRecovery.preflight.detail.mounted_iso_missing', c.context)
+      return c.context.node ? t('siteRecovery.preflight.detail.mounted_iso_present', c.context) : t('siteRecovery.preflight.detail.mounted_iso_none')
+    }
+    return c.detail || c.message
   }
   const [checkResult, setCheckResult] = useState<{
     key: string
@@ -368,18 +376,20 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
       : { ...base, schedule_spec: scheduleValue.scheduleSpec, timezone: scheduleValue.timezone }
 
     setSubmitting(true)
-    setSubmitError('')
+    setSubmitError(null)
     try {
       await onSubmit(request)
       handleClose()
-    } catch (error) {
-      setSubmitError(error instanceof Error && error.message ? error.message : t('common.error'))
+    } catch (e) {
+      // The job was not created: keep the form as filled in and say why.
+      setSubmitError(e instanceof Error ? e.message : String(e))
     } finally {
       setSubmitting(false)
     }
   }
 
   const handleClose = () => {
+    setSubmitError(null)
     setName('')
     setEngine('rbd')
     setVmPage(0)
@@ -406,7 +416,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
     setVmSearch('')
     setCheckResult(null)
     setTargetNode('')
-    setSubmitError('')
+    setSubmitError(null)
     onClose()
   }
 
@@ -860,15 +870,18 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
                 {(preflight?.checks || []).map(c => {
                   const color = c.status === 'ok' ? 'success.main' : c.status === 'warn' ? 'warning.main' : 'error.main'
                   const icon = c.status === 'ok' ? 'ri-check-line' : c.status === 'warn' ? 'ri-error-warning-line' : 'ri-close-circle-line'
+                  const detail = checkDetail(c)
                   return (
                     <Box key={c.id} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
                       <i className={icon} style={{ color: `var(--mui-palette-${c.status === 'ok' ? 'success' : c.status === 'warn' ? 'warning' : 'error'}-main)`, fontSize: 16, marginTop: 2 }} />
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography variant='body2' sx={{ fontWeight: 500 }}>{t(`siteRecovery.preflight.checks.${c.id}`)}</Typography>
-                        {(c.detail || c.message) && (
-                          <Typography variant='caption' sx={{ color, display: 'block', lineHeight: 1.3 }}>
-                            {c.detail || c.message}
-                          </Typography>
+                        {detail && (
+                          <Tooltip title={c.detail && c.detail !== detail ? c.detail : ''} arrow>
+                            <Typography variant='caption' sx={{ color, display: 'block', lineHeight: 1.3 }}>
+                              {detail}
+                            </Typography>
+                          </Tooltip>
                         )}
                       </Box>
                     </Box>
@@ -994,7 +1007,11 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
             </Alert>
           )}
 
-          {submitError && <Alert severity='error'>{submitError}</Alert>}
+          {submitError && (
+            <Alert severity='error' onClose={() => setSubmitError(null)}>
+              {t('siteRecovery.createJob.createFailed', { error: submitError })}
+            </Alert>
+          )}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -1003,6 +1020,7 @@ export default function CreateJobDialog({ open, onClose, onSubmit, connections, 
           variant='contained'
           onClick={() => { void handleSubmit() }}
           disabled={!canSubmit || submitting}
+          startIcon={submitting ? <CircularProgress size={16} /> : undefined}
         >
           {t('siteRecovery.createJob.create')}
         </Button>

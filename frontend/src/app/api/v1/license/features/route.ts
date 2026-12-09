@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
 
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 // Default community features when orchestrator is unavailable
 const DEFAULT_COMMUNITY_FEATURES = {
@@ -20,6 +20,7 @@ const DEFAULT_COMMUNITY_FEATURES = {
     { id: 'microsegmentation', name: 'Microsegmentation', enabled: false },
     { id: 'rolling_updates', name: 'Rolling Updates', enabled: false },
     { id: 'ai_insights', name: 'AI Insights', enabled: false },
+    { id: 'ai_actions', name: 'AI Approved Actions', enabled: false },
     { id: 'predictive_alerts', name: 'Predictive Alerts', enabled: false },
     { id: 'green_metrics', name: 'Green Metrics', enabled: false },
     { id: 'cross_cluster_migration', name: 'Cross Cluster Migration', enabled: false },
@@ -30,9 +31,12 @@ const DEFAULT_COMMUNITY_FEATURES = {
     { id: 'task_center', name: 'Task Center', enabled: false },
     { id: 'notifications', name: 'Notifications', enabled: false },
     { id: 'syslog_forwarding', name: 'Syslog / SIEM Forwarding', enabled: false },
+    { id: 'platform_status', name: 'Platform Status', enabled: false },
     { id: 'cve_scanner', name: 'CVE Scanner', enabled: false },
     { id: 'white_label', name: 'White Label', enabled: false },
     { id: 'backup_restore_drills', name: 'Backup Restore Drills', enabled: false },
+    { id: 'gpu_management', name: 'GPU Management', enabled: false },
+    { id: 'showback', name: 'vDC Showback', enabled: false },
   ],
   options: [],
 }

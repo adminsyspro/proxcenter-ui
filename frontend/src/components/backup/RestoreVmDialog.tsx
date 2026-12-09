@@ -34,7 +34,9 @@ import { formatDateTime } from '@/lib/i18n/date'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
 import { useTaskTracker } from '@/hooks/useTaskTracker'
 import { checkRestoredTagsOmitted, restoredTagsCheckMessage } from '@/lib/backups/restoreTags'
+import { gpuContingentMessage } from '@/lib/gpu/contingentErrors'
 import RestoreTagsSwitch from '@/components/backup/RestoreTagsSwitch'
+import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
 
 interface BackupRef {
   /** Full PVE volid, e.g. `pbs:backup/vm/100/2025-04-01T10:00:00Z`.
@@ -116,6 +118,8 @@ export default function RestoreVmDialog({
   const [storage, setStorage] = useState('')
   const [storages, setStorages] = useState<StorageOption[]>([])
   const [usedVmIds, setUsedVmIds] = useState<Set<number>>(new Set())
+  // Where each guest of the connection lives: an overwrite goes to that node.
+  const [guestNodes, setGuestNodes] = useState<Map<number, string>>(new Map())
   const [unique, setUnique] = useState(false)
   const [start, setStart] = useState(false)
   const [live, setLive] = useState(false)
@@ -134,6 +138,11 @@ export default function RestoreVmDialog({
   // A tenant without vm.delete can only restore as a new VM.
   const restoreAsNew = restoreAsNewChoice || (isVdcTenant && !canOverwrite)
   const [awaitingConfirm, setAwaitingConfirm] = useState(false)
+  // PVE 9.3 guest identity: the route said the backup belongs to another
+  // guest than the one it would overwrite; overwriting then needs an
+  // explicit opt-in, and the guest keeps its own identity.
+  const [otherGuestBackup, setOtherGuestBackup] = useState(false)
+  const [allowOtherGuest, setAllowOtherGuest] = useState(false)
 
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -154,6 +163,8 @@ export default function RestoreVmDialog({
     setError(null)
     setRestoreAsNewChoice(false)
     setAwaitingConfirm(false)
+    setOtherGuestBackup(false)
+    setAllowOtherGuest(false)
     if (!callerLocksConn) setPickedConnectionId('')
     if (!callerLocksNode) setPickedNode('')
   }, [open, sourceVmid, callerLocksConn, callerLocksNode, isVdcTenant])
@@ -161,14 +172,17 @@ export default function RestoreVmDialog({
   // Reset the destructive-confirm guard whenever the tenant flips the
   // mode toggle so a "yes, overwrite" intent can't carry over to a
   // "create new" submission.
-  useEffect(() => { setAwaitingConfirm(false) }, [restoreAsNew])
+  useEffect(() => {
+    setAwaitingConfirm(false)
+    setOtherGuestBackup(false)
+    setAllowOtherGuest(false)
+  }, [restoreAsNew])
 
+  // The node of a vDC restore is the server's pick (lib/vdc/placement), asked
+  // by the effect below once the connection is known.
   const applyVdc = (v: any) => {
     setPickedVdcId(v.id)
     if (!callerLocksConn) setPickedConnectionId(v.connectionId)
-    if (!callerLocksNode && Array.isArray(v.nodes) && v.nodes.length > 0) {
-      setPickedNode(v.nodes[0])
-    }
   }
 
   // Tenant mode + cross-PVE caller (no locked connection) → resolve the
@@ -227,9 +241,32 @@ export default function RestoreVmDialog({
     return () => { cancelled = true }
   }, [open, callerLocksConn])
 
-  // Load nodes when a connection is known and the caller didn't lock the node.
+  // vDC tenant: neither sees nor chooses the hosts. The server places the
+  // restored guest (GET vdc-placement); no host available disables the submit.
+  const [placementFailed, setPlacementFailed] = useState(false)
+  // Bumped when a restore is refused for its host: asks the server again.
+  const [placementRound, setPlacementRound] = useState(0)
   useEffect(() => {
-    if (!open || callerLocksNode || !connectionId) return
+    if (!open || !isVdcTenant || callerLocksNode || !connectionId) return
+    let cancelled = false
+    void (async () => {
+      let placed = ''
+      try {
+        const r = await fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/vdc-placement`, { cache: 'no-store' })
+        const j = r.ok ? await r.json() : null
+        placed = typeof j?.data?.node === 'string' ? j.data.node : ''
+      } catch { /* no host */ }
+      if (cancelled) return
+      setPickedNode(placed)
+      setPlacementFailed(!placed)
+    })()
+    return () => { cancelled = true }
+  }, [open, isVdcTenant, callerLocksNode, connectionId, placementRound])
+
+  // Load nodes when a connection is known and the caller didn't lock the node
+  // (provider and MSP only: a vDC tenant never loads the node list).
+  useEffect(() => {
+    if (!open || isVdcTenant || callerLocksNode || !connectionId) return
     let cancelled = false
     void (async () => {
       try {
@@ -243,7 +280,7 @@ export default function RestoreVmDialog({
       } catch { /* ignore */ }
     })()
     return () => { cancelled = true }
-  }, [open, callerLocksNode, connectionId])
+  }, [open, isVdcTenant, callerLocksNode, connectionId])
 
   // Load target storages + used VMIDs when (connectionId, node) become known.
   useEffect(() => {
@@ -273,6 +310,11 @@ export default function RestoreVmDialog({
               .filter((n: number) => Number.isFinite(n)),
           )
           setUsedVmIds(ids)
+          setGuestNodes(new Map(
+            (Array.isArray(j?.data) ? j.data : [])
+              .filter((x: any) => Number.isFinite(Number(x?.vmid)) && typeof x?.node === 'string')
+              .map((x: any) => [Number(x.vmid), x.node as string]),
+          ))
         }
       } catch { /* ignore */ }
     })()
@@ -296,6 +338,8 @@ export default function RestoreVmDialog({
     if (isCloneVmid(next) !== isCloneVmid(vmid)) setUnique(isCloneVmid(next))
     setVmid(next)
     setAwaitingConfirm(false)
+    setOtherGuestBackup(false)
+    setAllowOtherGuest(false)
   }
 
   // PVE refuses a restore onto a VMID that already exists unless `force=1`
@@ -319,7 +363,7 @@ export default function RestoreVmDialog({
   // Tenant: vmid is derived (sourceVmid for overwrite, /cluster/nextid
   // for new VM) so we don't gate on `vmid` being typed in. Provider:
   // unchanged, the field is required.
-  const canSubmit = !submitting && !!connectionId && !!node && !overwriteBlocked && (
+  const canSubmit = !submitting && !!connectionId && !!node && !overwriteBlocked && (!otherGuestBackup || allowOtherGuest) && (
     isVdcTenant ? true : (!!vmid && vmidValid)
   )
 
@@ -375,6 +419,7 @@ export default function RestoreVmDialog({
       // VMID. New-VM branch never sets it (the VMID is fresh).
       if (overwriting) {
         body.force = true
+        if (allowOtherGuest) body.allowIdentityMismatch = true
       }
       // Tenant + new VM → ensure unique MACs to avoid an L2 collision
       // with the still-running source.
@@ -411,8 +456,21 @@ export default function RestoreVmDialog({
       if (wantName && name) body.name = name
       if (!restoreTags) body.restoreTags = false
 
+      // A vDC tenant's node is the one placed for a NEW guest. Overwriting an
+      // existing VM has to happen on the node it lives on, or PVE refuses.
+      let overwriteNode: string | undefined
+      if (isVdcTenant && overwriting && !callerLocksNode) {
+        overwriteNode = guestNodes.get(overwriteVmid)
+        // The guest list may not have landed yet when the submit comes early.
+        if (!overwriteNode) {
+          const rr = await fetch(`/api/v1/connections/${encodeURIComponent(connectionId)}/resources`, { cache: 'no-store' }).catch(() => null)
+          const rj = rr?.ok ? await rr.json().catch(() => null) : null
+          const found = (Array.isArray(rj?.data) ? rj.data : []).find((x: any) => Number(x?.vmid) === overwriteVmid)
+          if (typeof found?.node === 'string') overwriteNode = found.node
+        }
+      }
       const r = await fetch(
-        `/api/v1/connections/${encodeURIComponent(connectionId)}/nodes/${encodeURIComponent(node)}/restore`,
+        `/api/v1/connections/${encodeURIComponent(connectionId)}/nodes/${encodeURIComponent(overwriteNode ?? node)}/restore`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -421,7 +479,14 @@ export default function RestoreVmDialog({
       )
       const j = await r.json().catch(() => ({}))
       if (!r.ok) {
-        setError(j?.error || `HTTP ${r.status}`)
+        if (r.status === 409 && j?.code === 'BACKUP_OF_ANOTHER_GUEST') {
+          setOtherGuestBackup(true)
+          return
+        }
+        // The host can no longer take the guest: ask the server for another
+        // one; the form stays as filled for the next attempt.
+        if (isPlacementUnavailable(j)) setPlacementRound(n => n + 1)
+        setError(gpuContingentMessage(t, j) || j?.error || `HTTP ${r.status}`)
         return
       }
       if (typeof j?.data === 'string') {
@@ -483,6 +548,9 @@ export default function RestoreVmDialog({
               flags — exposing them would break the cloud-style abstraction
               the tenant signed up for. Provider / 'default' tenant keeps
               the full surface so the operator can drive every option. */}
+          {isVdcTenant && placementFailed && (
+            <Alert severity="warning">{t('inventory.createVm.noVdcNode')}</Alert>
+          )}
           {!isVdcTenant && !callerLocksConn && (
             <FormControl size="small" fullWidth>
               <InputLabel>{t('inventory.pbsRestoreTargetCluster')}</InputLabel>
@@ -619,6 +687,17 @@ export default function RestoreVmDialog({
           {overwriting && awaitingConfirm && (
             <Alert severity="warning" icon={<i className="ri-alert-line" style={{ fontSize: 18 }} />}>
               {t('inventory.pbsRestoreOverwriteConfirm', { vmid: overwriteVmid })}
+            </Alert>
+          )}
+
+          {overwriting && otherGuestBackup && (
+            <Alert severity="warning" icon={<i className="ri-fingerprint-line" style={{ fontSize: 18 }} />}>
+              {t('inventory.pbsRestoreOtherGuest', { vmid: overwriteVmid })}
+              <FormControlLabel
+                sx={{ display: 'flex', mt: 0.5 }}
+                control={<Switch size="small" checked={allowOtherGuest} onChange={(_, v) => setAllowOtherGuest(v)} />}
+                label={<Typography variant="body2">{t('inventory.pbsRestoreAllowOtherGuest')}</Typography>}
+              />
             </Alert>
           )}
 

@@ -1,7 +1,8 @@
-import { pveFetch } from "@/lib/proxmox/client"
-import { keepTargetVm, type AllocatedVolume } from "../pvesm-alloc"
+import { keepTargetVm, volumesToFree, volumesToKeep, PVESM_FREE_TIMEOUT_MS, type AllocatedVolume } from "../pvesm-alloc"
 import { destroyPveVm, pveSetVmConfig } from "../pve-vm-config"
+import { withKeptNote } from "@/lib/proxmox/unreferencedDisks"
 import { convertDisksToQcow2 } from "../qcow2-convert"
+import { startMigratedVm } from "../start-migrated-vm"
 import { verifyDiskIntegrity, type FaultInjection, type IntegritySettings } from "../integrity"
 import { scanBlockChecksums } from "./checksum-detector"
 import { updateJob, appendLog } from "./job-control"
@@ -11,7 +12,7 @@ import { executeSSH, shellEscape } from "@/lib/ssh/exec"
 /**
  * Attach the copied volumes to the target VM, optionally start it, then run the
  * opt-in qcow2 conversion. The attach is fatal (never boot a VM with unattached
- * disks); the conversion never fails the migration.
+ * disks); neither the start nor the conversion fails the migration.
  */
 export async function attachDisksAndBoot(a: {
   jobId: string; pveConn: any; node: string; vmid: number; diskCount: number
@@ -20,6 +21,8 @@ export async function attachDisksAndBoot(a: {
   allocatedVolumes: AllocatedVolume[]; startAfterMigration: boolean; convertDisksToQcow2: boolean; targetStorage: string
   /** NIC values to set with the attach, when the cutover changed them (VirtIO after a guest conversion, #1000). */
   nets?: Record<string, string>
+  /** Drive options of disk i on its slot (ui#1331), appended to its volume id. */
+  driveOpts?: (i: number, slot: string) => string
 }): Promise<void> {
   const { jobId, pveConn, node, vmid, diskCount, diskSlots, bootDiskSlot, allocatedVolumes, startAfterMigration, targetStorage } = a
   await appendLog(jobId, "Attaching target disks…")
@@ -29,7 +32,7 @@ export async function attachDisksAndBoot(a: {
   for (let i = 0; i < diskCount; i++) {
     const slot = diskSlots[i] ?? (i === 0 ? bootDiskSlot : `scsi${i}`)
     slots.push(slot)
-    reconfig.set(slot, allocatedVolumes[i].volumeId)
+    reconfig.set(slot, `${allocatedVolumes[i].volumeId}${a.driveOpts?.(i, slot) ?? ""}`)
   }
   reconfig.set("boot", `order=${bootDiskSlot}`)
   for (const [key, value] of Object.entries(a.nets ?? {})) reconfig.set(key, value)
@@ -43,8 +46,7 @@ export async function attachDisksAndBoot(a: {
   await appendLog(jobId, `Attached ${diskCount} disk(s) as ${slots.join(", ")}; boot order ${bootDiskSlot}`, "success")
 
   if (startAfterMigration) {
-    await pveFetch<any>(pveConn, `/nodes/${encodeURIComponent(node)}/qemu/${vmid}/status/start`, { method: "POST" })
-    await appendLog(jobId, "Target VM started", "success")
+    await startMigratedVm({ conn: pveConn, node, vmid, log: (m, l) => appendLog(jobId, m, l), startedMessage: "Target VM started" })
   }
 
   // Post-cutover qcow2 conversion (#595): runs after the disks are attached
@@ -97,19 +99,23 @@ export async function verifySampledFirstBlock(a: {
  * Before any copy completes, the VM is an empty shell: leaving it behind blocks
  * the VMID, so a retry with the same target VMID fails until someone removes it
  * by hand. Once a volume holds a completed copy the VM is kept, together with
- * that volume (#612), and the log says so. Never throws.
+ * that volume (#612), and the log says so, unless the operator cancelled and
+ * asked to remove the target (`removeCopies`). Never throws.
  */
 export async function removeTargetVmOnFailure(a: {
-  jobId: string; pveConn: any; node: string; vmid: number; allocatedVolumes: AllocatedVolume[]
+  jobId: string; pveConn: any; node: string; vmid: number; allocatedVolumes: AllocatedVolume[]; removeCopies?: boolean
 }): Promise<void> {
   const { jobId, pveConn, node, vmid, allocatedVolumes } = a
-  if (keepTargetVm(allocatedVolumes)) {
+  const removeCopies = a.removeCopies === true
+  if (keepTargetVm(allocatedVolumes, { removeCopies })) {
     await appendLog(jobId, `Kept target VM ${vmid}: it holds a completed copy of the source disk. Remove it with 'qm destroy ${vmid} --purge --destroy-unreferenced-disks' if you do not want it.`, "warn").catch(() => {})
     return
   }
   try {
-    await destroyPveVm(pveConn, node, vmid)
-    await appendLog(jobId, `Removed target VM ${vmid} created by this migration`, "warn").catch(() => {})
+    const disks = await destroyPveVm(pveConn, node, vmid)
+    const held = removeCopies && keepTargetVm(allocatedVolumes)
+    const removed = held ? `Removed target VM ${vmid} and the copy it held, as asked when cancelling` : `Removed target VM ${vmid} created by this migration`
+    await appendLog(jobId, withKeptNote(removed, disks), "warn").catch(() => {})
   } catch (e: any) {
     const msg = e?.message || String(e)
     // PVE answers a missing guest config with a 500: nothing is left behind.
@@ -133,6 +139,38 @@ export async function unmapTargetVolumes(connectionId: string, nodeIp: SshTarget
     if (!v.rbdMapped || !v.devicePath) continue
     const r = await executeSSH(connectionId, nodeIp, `rbd unmap ${shellEscape(v.devicePath)} 2>/dev/null`).catch(() => null)
     if (r?.success) v.rbdMapped = false
+  }
+}
+
+/**
+ * Failure cleanup of the target volumes, shared by the warm pipelines: unmap
+ * every RBD volume (a kept one too), free the ones the VM never referenced,
+ * and log each completed copy kept (#612), or removed when the operator
+ * cancelled and asked for it. Never throws.
+ */
+export async function releaseTargetVolumes(a: {
+  jobId: string; connectionId: string; nodeIp: SshTarget; allocatedVolumes: AllocatedVolume[]; removeCopies: boolean
+}): Promise<void> {
+  const { jobId, connectionId, nodeIp, allocatedVolumes, removeCopies } = a
+  // nodeIp is empty when the job failed before planning: nothing was allocated on the node.
+  if (!nodeIp) return
+  await unmapTargetVolumes(connectionId, nodeIp, allocatedVolumes)
+  for (const v of volumesToFree(allocatedVolumes, { removeCopies })) {
+    // A `saferemove` LVM storage zeroes the volume before removing it, which takes
+    // far longer than the 30 s executeSSH default.
+    const r = await executeSSH(connectionId, nodeIp, `pvesm free ${shellEscape(v.volumeId)} 2>/dev/null`, PVESM_FREE_TIMEOUT_MS).catch((e: any) => ({ success: false, output: "", error: e?.message || String(e) }))
+    if (!v.copied) continue
+    const line = r.success
+      ? `Removed target volume ${v.volumeId}, as asked when cancelling`
+      : `Could not remove target volume ${v.volumeId} (${r.error || r.output || "pvesm free failed"}): remove it from the storage`
+    await appendLog(jobId, line, "warn").catch(() => {})
+  }
+  // Volumes holding a completed copy are deliberately NOT freed on a failure: the
+  // copy is bootable and worth hours of transfer, and deleting it on a post-copy
+  // failure is what destroyed 3.4 TB on a customer cluster (#612). Say so in the
+  // job log, one line per volume, so nothing silently lingers on the storage.
+  for (const v of volumesToKeep(allocatedVolumes, { removeCopies })) {
+    await appendLog(jobId, `Kept target volume ${v.volumeId}: it holds a completed copy of the source disk. Remove it manually from the storage if you do not want it.`, "warn").catch(() => {})
   }
 }
 

@@ -17,6 +17,9 @@ let brandingOwner = 'tenant-1'
 const getSettingMock = vi.fn<(key: string, tenantId: string) => Promise<any>>()
 const getAssetMock = vi.fn<(tenantId: string, kind: string, slot: string) => Promise<any>>()
 
+// roadmap#224: the IaaS gate is covered by lib/tenant/iaasGuard.complianceRoutes.test.ts;
+// here the caller is a provider or MSP tenant.
+vi.mock('@/lib/tenant/iaasGuard', () => ({ denyIaasTenant: vi.fn(async () => null) }))
 vi.mock('@/lib/tenant', () => ({
   getSessionPrisma: async () => ({
     connection: { findUnique: findUniqueMock },
@@ -78,8 +81,10 @@ vi.mock('node:fs', () => ({
 // ---------------------------------------------------------------------------
 
 describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks()
+    // The collection cache is process-wide: every test starts from an empty one.
+    ;(await import('@/lib/compliance/collectionCache')).resetCollectionCache()
     brandingOwner = 'tenant-1'
     // Default: enterprise permitted, RBAC permitted, ownership OK
     requireEnterpriseMock.mockResolvedValue(null)
@@ -109,7 +114,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
 
     const { GET } = await import('./route')
     const res = await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' },
+      params: { frameworkId: 'nist-800-171-r3' },
       searchParams: { connectionId: 'c1' },
     })
 
@@ -145,7 +150,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
   it('returns 400 when connectionId is missing', async () => {
     const { GET } = await import('./route')
     const res = await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' },
+      params: { frameworkId: 'nist-800-171-r3' },
     })
     expect(res.status).toBe(400)
   })
@@ -166,7 +171,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
     )
     const { GET } = await import('./route')
     const res = await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' },
+      params: { frameworkId: 'nist-800-171-r3' },
       searchParams: { connectionId: 'c1' },
     })
     expect(res.status).toBe(403)
@@ -179,7 +184,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
     )
     const { GET } = await import('./route')
     const res = await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' },
+      params: { frameworkId: 'nist-800-171-r3' },
       searchParams: { connectionId: 'c1' },
     })
     expect(res.status).toBe(403)
@@ -192,7 +197,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
     )
     const { GET } = await import('./route')
     const res = await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' },
+      params: { frameworkId: 'nist-800-171-r3' },
       searchParams: { connectionId: 'c1' },
     })
     expect(res.status).toBe(404)
@@ -202,7 +207,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
     getConnectionByIdMock.mockResolvedValue(null)
     const { GET } = await import('./route')
     const res = await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' },
+      params: { frameworkId: 'nist-800-171-r3' },
       searchParams: { connectionId: 'c1' },
     })
     expect(res.status).toBe(404)
@@ -212,7 +217,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
     renderPdfMock.mockResolvedValue({ ok: false, error: 'down' })
     const { GET } = await import('./route')
     const res = await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' },
+      params: { frameworkId: 'nist-800-171-r3' },
       searchParams: { connectionId: 'c1' },
     })
     expect(res.status).toBe(503)
@@ -222,7 +227,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
     renderPdfMock.mockResolvedValue({ ok: true })
     const { GET } = await import('./route')
     const res = await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' },
+      params: { frameworkId: 'nist-800-171-r3' },
       searchParams: { connectionId: 'c1' },
     })
     expect(res.status).toBe(503)
@@ -232,7 +237,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
     findUniqueMock.mockResolvedValue({ sshEnabled: true })
     const { GET } = await import('./route')
     await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' },
+      params: { frameworkId: 'nist-800-171-r3' },
       searchParams: { connectionId: 'c1' },
     })
     expect(collectHardeningDataMock).toHaveBeenCalledWith(
@@ -275,7 +280,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
 
     const { GET } = await import('./route')
     const res = await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' },
+      params: { frameworkId: 'nist-800-171-r3' },
       searchParams: { connectionId: 'c1' },
     })
 
@@ -296,7 +301,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
     }))
     const { GET } = await import('./route')
     const response = await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' }, searchParams: { connectionId: 'c1' },
+      params: { frameworkId: 'nist-800-171-r3' }, searchParams: { connectionId: 'c1' },
     })
     expect(response.status).toBe(200)
     expect(renderPdfMock.mock.calls[0][0]).toContain('data:image/png;base64,cHJvdmlkZXI=')
@@ -319,7 +324,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
 
     const { GET } = await import('./route')
     const res = await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' },
+      params: { frameworkId: 'nist-800-171-r3' },
       searchParams: { connectionId: 'c1' },
     })
 
@@ -344,7 +349,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
 
       const { GET } = await import('./route')
       const res = await callRoute(GET, {
-        params: { frameworkId: 'nist-800-171-r2' },
+        params: { frameworkId: 'nist-800-171-r3' },
         searchParams: { connectionId: 'c1' },
       })
 
@@ -408,7 +413,7 @@ describe('GET /api/v1/compliance/frameworks/[frameworkId]/report', () => {
     getSettingMock.mockRejectedValue(new Error('DB connection lost'))
     const { GET } = await import('./route')
     const res = await callRoute(GET, {
-      params: { frameworkId: 'nist-800-171-r2' },
+      params: { frameworkId: 'nist-800-171-r3' },
       searchParams: { connectionId: 'c1' },
     })
     expect(res.status).toBe(200)

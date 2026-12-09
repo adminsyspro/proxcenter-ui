@@ -25,6 +25,9 @@ import { server, http, HttpResponse } from '@/__tests__/setup/msw-server'
 
 import { AddDiskDialog } from './AddDiskDialog'
 
+const { vdcTenant } = vi.hoisted(() => ({ vdcTenant: { value: false } }))
+vi.mock('@/hooks/useIsVdcTenant', () => ({ useIsVdcTenant: () => vdcTenant.value }))
+
 const CONN_ID = 'conn-1'
 const NODE_NAME = 'pve1'
 
@@ -173,7 +176,7 @@ describe('AddDiskDialog, storage policy locks QoS fields', () => {
   }
 
   // Same "find the <label>, grab the sibling combobox" helper used across
-  // the repo's other MUI-Select tests (see HostRulesPanel.test.tsx).
+  // the repo's other MUI-Select tests.
   function storageCombobox() {
     const el = screen.queryAllByText('Storage').find(n => n.tagName === 'LABEL')
 
@@ -192,6 +195,31 @@ describe('AddDiskDialog, storage policy locks QoS fields', () => {
     fireEvent.mouseDown(storageCombobox())
     fireEvent.click(await screen.findByRole('option', { name: /ceph-gold/ }))
   }
+
+  it('a vDC tenant reads the policy name, never the storage id nor its capacity', async () => {
+    vdcTenant.value = true
+    server.use(
+      http.get(`*/api/v1/connections/${CONN_ID}/nodes/${NODE_NAME}/storages`, () =>
+        HttpResponse.json({ data: [
+          { storage: 'ceph-gold', content: 'images', type: 'rbd', policy: { name: 'Gold' } },
+          { storage: 'ceph-std', content: 'images', type: 'rbd' },
+        ] }),
+      ),
+    )
+    try {
+      renderWithProviders(<AddDiskDialog {...makeProps()} />)
+
+      await waitFor(() => expect(addButton()).not.toBeDisabled())
+      fireEvent.mouseDown(storageCombobox())
+
+      expect(await screen.findByRole('option', { name: /^Gold/ })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: /^Standard storage/ })).toBeInTheDocument()
+      expect(screen.queryByText(/ceph-gold|ceph-std/)).toBeNull()
+      expect(screen.queryByText(/free/)).toBeNull()
+    } finally {
+      vdcTenant.value = false
+    }
+  })
 
   it('shows the policy chip on the MenuItem', async () => {
     seedPolicyHandlers()

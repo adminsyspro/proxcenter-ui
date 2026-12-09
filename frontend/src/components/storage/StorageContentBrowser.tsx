@@ -67,7 +67,8 @@ const CONTENT_MAP: Record<string, { label: string; icon: string; uploadable: boo
   rootdir:  { label: 'CT Volumes',    icon: 'ri-archive-line',      uploadable: false },
   iso:      { label: 'ISO Images',    icon: 'ri-disc-line',         uploadable: true },
   backup:   { label: 'Backups',       icon: 'ri-shield-check-line', uploadable: false },
-  snippets: { label: 'Snippets',      icon: 'ri-code-s-slash-line', uploadable: true },
+  // Proxmox accepts no snippet through its API (roadmap#289).
+  snippets: { label: 'Snippets',      icon: 'ri-code-s-slash-line', uploadable: false },
   vztmpl:   { label: 'CT Templates',  icon: 'ri-file-copy-line',    uploadable: true },
   import:   { label: 'Import',        icon: 'ri-import-line',       uploadable: true },
 }
@@ -312,7 +313,7 @@ export function UploadDialog({ open, onClose, onOpen, connId, node, storage, con
   initialContentType?: string
   onUploaded: () => void
 }) {
-  const { addTask, updateTask, registerOnRestore, unregisterOnRestore, registerOnCancel, unregisterOnCancel } = useProxCenterTasks()
+  const { addTask, updateTask, registerOnRestore, registerOnCancel, unregisterOnCancel } = useProxCenterTasks()
   const [mode, setMode] = useState<'file' | 'url'>('file')
   // The node fetches the URL itself: a vDC tenant may not have it download
   // anything (the route refuses it), only the provider and msp tenants may.
@@ -516,10 +517,6 @@ export function UploadDialog({ open, onClose, onOpen, connId, node, storage, con
     onClose()
   }
 
-  const handleRestore = () => {
-    setMinimized(false)
-    onOpen()
-  }
 
   if (uploadableTypes.length === 0) return null
 

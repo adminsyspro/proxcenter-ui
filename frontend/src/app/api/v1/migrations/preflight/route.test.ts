@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 // RBAC allows; the route gates on VM_MIGRATE.
 vi.mock("@/lib/rbac", () => ({
+  getCurrentRbacInfraScope: vi.fn(async () => null),
   checkPermission: vi.fn(async () => null),
   PERMISSIONS: { VM_MIGRATE: "vm.migrate", CONNECTION_VIEW: "connection.view" },
 }))
@@ -40,19 +41,16 @@ vi.mock("@/lib/migration/warm/nfc-reachability", async (io) => {
   const actual = await io<typeof import("@/lib/migration/warm/nfc-reachability")>()
   return { ...actual, runWarmCopyReachability: vi.fn() }
 })
+// Cold vCenter source: the test lease and the probe live in cold-source-reach.
+const coldReach = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/migration/cold-source-reach", () => ({ checkColdSourceReach: (...a: any[]) => coldReach(...a) }))
 vi.mock("@/lib/db/prisma", () => ({
   prisma: { connection: { findUnique: vi.fn(async () => ({ type: "vmware" })) } },
-}))
-// Only the boolean flag is consumed here; mocking also keeps the module's
-// ssh2/prisma import chain out of this test.
-vi.mock("@/lib/migration/warm/vddk-provision", () => ({
-  isVddkPackageTokenConfigured: vi.fn(() => false),
 }))
 
 import { POST } from "./route"
 import { callRoute, readJson } from "@/__tests__/setup/route-test"
 import { runWarmNodePreflight } from "@/lib/migration/warm/vddk-preflight"
-import { isVddkPackageTokenConfigured } from "@/lib/migration/warm/vddk-provision"
 import { installVirtV2vBackport, runV2vPreflight } from "@/lib/migration/v2v-preflight"
 import { runXcpngWarmNodePreflight } from "@/lib/migration/warm/xcpng-node-preflight"
 import { checkTargetStorageSpace, type TargetSpaceResult } from "@/lib/migration/warm/target-space"
@@ -62,7 +60,6 @@ import { prisma } from "@/lib/db/prisma"
 
 const mockWarm = runWarmNodePreflight as unknown as ReturnType<typeof vi.fn>
 const mockV2v = runV2vPreflight as unknown as ReturnType<typeof vi.fn>
-const mockTokenConfigured = isVddkPackageTokenConfigured as unknown as ReturnType<typeof vi.fn>
 const mockSpace = vi.mocked(checkTargetStorageSpace)
 const mockSource = prisma.connection.findUnique as unknown as ReturnType<typeof vi.fn>
 const spaceVerdict: TargetSpaceResult = {
@@ -89,7 +86,7 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
     expect(res.status).toBe(200)
     expect(mockSource).toHaveBeenCalledWith({ where: { id: "src" }, select: { type: true } })
     expect(mockSpace).toHaveBeenCalledExactlyOnceWith("c1", "pve1", "ZFS-Pool", spaceVerdict.requiredBytes)
-    expect(await res.json()).toEqual({ ok: true, missing: [], kind: "vddk", vddkTokenConfigured: false, space: spaceVerdict, guestConversion: { linux: [], windows: ["the VirtIO drivers for Windows (/usr/share/virtio-win/virtio-win.iso)"] } })
+    expect(await res.json()).toEqual({ ok: true, missing: [], kind: "vddk", vddkSetupAvailable: true, space: spaceVerdict, guestConversion: { linux: [], windows: ["the VirtIO drivers for Windows (/usr/share/virtio-win/virtio-win.iso)"] } })
     expect(runXcpngWarmNodePreflight).not.toHaveBeenCalled()
   })
 
@@ -123,7 +120,7 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
     expect(runXcpngWarmNodePreflight).toHaveBeenCalledExactlyOnceWith("c1", "pve1")
     expect(mockWarm).not.toHaveBeenCalled()
     expect(await res.json()).toEqual({
-      ok: true, missing: [], kind: "nbd", vddkTokenConfigured: false, space: spaceVerdict,
+      ok: true, missing: [], kind: "nbd", vddkSetupAvailable: false, space: spaceVerdict,
       // #1000: the guest conversion is offered on XCP-ng warm too
       guestConversion: { linux: [], windows: ["the VirtIO drivers for Windows (/usr/share/virtio-win/virtio-win.iso)"] },
     })
@@ -158,7 +155,7 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
   // roadmap#53: reachability of the VMkernel adapter the copy will use. The
   // address comes from vSphere for the adapter named, never from the request.
   const ifaces = (source: "esxi" | "vcenter") => ({
-    hostName: "esxi1", source, defaultDevice: "vmk0",
+    hostName: "esxi1", source, connectionHost: "vcenter.corp.local", defaultDevice: "vmk0",
     vnics: [{ device: "vmk0", address: "10.42.0.21", services: ["management"] }, { device: "vmk2", address: "10.42.53.21", services: [] }],
   })
   const copyBody = { ...warmBody, sourceConnectionId: "src", sourceVmId: "vm-14" }
@@ -171,13 +168,14 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
     expect(res.status).toBe(200)
     expect(readIfaces).toHaveBeenCalledWith(expect.anything(), "src", "vm-14")
     // a copyAddress sent by the browser is ignored: the node probes the host's own adapter
-    expect(mockReach).toHaveBeenCalledExactlyOnceWith("c1", "pve1", "10.42.53.21", true)
+    expect(mockReach).toHaveBeenCalledExactlyOnceWith("c1", "pve1", "10.42.53.21", true, undefined)
     expect((await readJson<{ copy: unknown }>(res))?.copy).toEqual(verdict)
 
     readIfaces.mockResolvedValueOnce(ifaces("vcenter"))
     mockReach.mockResolvedValueOnce({ address: "10.42.0.21", ports: { 902: false }, ok: false })
     const res2 = await callRoute(POST, { body: { ...copyBody, copyVmk: "vmk0" } })
-    expect(mockReach).toHaveBeenLastCalledWith("c1", "pve1", "10.42.0.21", false)
+    // roadmap#175: on a vCenter source the node also probes the vCenter on 443
+    expect(mockReach).toHaveBeenLastCalledWith("c1", "pve1", "10.42.0.21", false, "vcenter.corp.local")
     expect((await readJson<{ copy: { ok: boolean } }>(res2))?.copy.ok).toBe(false)
   })
 
@@ -233,6 +231,41 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
     }
   })
 
+  it("probes the host's default adapter when none is named, and only reports a probe that ran", async () => {
+    readIfaces.mockResolvedValueOnce(ifaces("vcenter"))
+    const verdict = { address: "10.42.0.21", ports: { 902: false }, ok: false, vcenter: { host: "vcenter.corp.local", resolved: true, open: true } }
+    mockReach.mockResolvedValueOnce(verdict)
+    const res = await callRoute(POST, { body: copyBody })
+    expect(mockReach).toHaveBeenCalledExactlyOnceWith("c1", "pve1", "10.42.0.21", false, "vcenter.corp.local")
+    expect((await readJson<{ copy: unknown }>(res))?.copy).toEqual({ ...verdict, device: "vmk0" })
+
+    // the probe could not run (SSH), the adapters could not be read, no addressed default: no verdict
+    readIfaces.mockResolvedValueOnce(ifaces("esxi"))
+    mockReach.mockResolvedValueOnce({ address: "10.42.0.21", ports: {}, ok: false, error: "ssh down" })
+    readIfaces.mockRejectedValueOnce(new Error("vCenter unreachable"))
+    readIfaces.mockResolvedValueOnce({ ...ifaces("esxi"), defaultDevice: undefined })
+    for (let i = 0; i < 3; i++) {
+      const r = await callRoute(POST, { body: copyBody })
+      expect(r.status).toBe(200)
+      expect("copy" in ((await r.json()) as object)).toBe(false)
+    }
+  })
+
+  it("skips the default probe for a caller who may not view the source, and for a non VMware source", async () => {
+    const { checkPermission } = await import("@/lib/rbac")
+    vi.mocked(checkPermission).mockImplementation(async (perm: string) => (perm === "connection.view" ? Response.json({ error: "denied" }, { status: 403 }) as any : null))
+    try {
+      const res = await callRoute(POST, { body: copyBody })
+      expect(res.status).toBe(200)
+      expect(readIfaces).not.toHaveBeenCalled()
+    } finally {
+      vi.mocked(checkPermission).mockImplementation(async () => null)
+    }
+    mockSource.mockResolvedValue({ type: "hyperv" })
+    await callRoute(POST, { body: copyBody })
+    expect(readIfaces).not.toHaveBeenCalled()
+  })
+
   it("reads the source adapters through the tenant-scoped client", async () => {
     readIfaces.mockResolvedValueOnce(ifaces("esxi"))
     mockReach.mockResolvedValueOnce({ address: "10.42.53.21", ports: { 902: true, 443: true }, ok: true })
@@ -246,21 +279,21 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
     expect(mockWarm).not.toHaveBeenCalled()
   })
 
-  it("reports whether the Enterprise VDDK package token is configured — boolean only, never the token", async () => {
-    mockTokenConfigured.mockReturnValueOnce(true)
-    mockWarm.mockResolvedValueOnce({ ok: false, missing: ["vddk-lib"], error: "node not prepared" })
+  // roadmap#177: "Prepare this node" installs OpenVDDK in its own directory, no token involved.
+  it("offers the automated setup for OpenVDDK's directory", async () => {
+    mockWarm.mockResolvedValueOnce({ ok: false, missing: ["vddk-lib"], error: "node not prepared", libdir: "/usr/lib/openvddk" })
     const res = await callRoute(POST, { body: { action: "warm-check", targetConnectionId: "c1", targetNode: "pve1" } })
-    const json = await readJson<{ ok: boolean; vddkTokenConfigured?: boolean }>(res)
-    expect(json?.vddkTokenConfigured).toBe(true)
-    // The flag is route-layer only: the preflight helper itself is untouched.
+    const json = await readJson<{ vddkSetupAvailable?: boolean; libdir?: string }>(res)
+    expect(json?.vddkSetupAvailable).toBe(true)
+    expect(json?.libdir).toBe("/usr/lib/openvddk")
     expect(mockWarm).toHaveBeenCalledWith("c1", "pve1", undefined)
   })
 
-  it("hides the automated-setup offer when no token is configured", async () => {
-    mockTokenConfigured.mockReturnValueOnce(false)
-    const res = await callRoute(POST, { body: { action: "warm-check", targetConnectionId: "c1", targetNode: "pve1" } })
-    const json = await readJson<{ vddkTokenConfigured?: boolean }>(res)
-    expect(json?.vddkTokenConfigured).toBe(false)
+  it("never offers the setup for an explicit libdir, which may be a Broadcom VDDK", async () => {
+    mockWarm.mockResolvedValueOnce({ ok: false, missing: ["vddk-lib"], libdir: "/opt/vddk" })
+    const res = await callRoute(POST, { body: { action: "warm-check", targetConnectionId: "c1", targetNode: "pve1", vddkLibdir: "/opt/vddk" } })
+    const json = await readJson<{ vddkSetupAvailable?: boolean }>(res)
+    expect(json?.vddkSetupAvailable).toBe(false)
   })
 
   it("leaves the default v2v preflight path intact", async () => {
@@ -335,5 +368,38 @@ describe("POST /api/v1/migrations/preflight: install-virt-v2v-backport action (#
     expect(vi.mocked(installVirtV2vBackport)).toHaveBeenCalledWith("c1", "pve3")
     expect(await res.json()).toEqual({ success: true, output: "virt-v2v 2.6.0-1+deb13u1~proxcenter1 installed (Windows Server 2025 support)" })
     expect(mockV2v).not.toHaveBeenCalled()
+  })
+})
+
+describe("POST /api/v1/migrations/preflight — cold-source-check action", () => {
+  const coldBody = { action: "cold-source-check", sourceConnectionId: "src", sourceVmId: "vm-20446", targetConnectionId: "c1", targetNode: "pve3" }
+
+  it("tests the download address of the source VM from the node, through the tenant-scoped client", async () => {
+    const verdict = { status: "blocked", node: "pve3", endpoints: [{ host: "10.42.0.22", port: 443, resolved: true, open: false }], message: "m" }
+    coldReach.mockResolvedValueOnce(verdict)
+    const res = await callRoute(POST, { body: coldBody })
+    expect(res.status).toBe(200)
+    expect(await readJson(res)).toEqual(verdict)
+    expect(coldReach).toHaveBeenCalledWith({ prisma: { session: true }, sourceConnectionId: "src", sourceVmId: "vm-20446", targetConnectionId: "c1", node: "pve3" })
+    expect(mockV2v).not.toHaveBeenCalled()
+  })
+
+  it("refuses a request without a valid source VM", async () => {
+    for (const bad of [{ ...coldBody, sourceVmId: undefined }, { ...coldBody, sourceVmId: "vm 1;" }, { ...coldBody, sourceConnectionId: undefined }]) {
+      expect((await callRoute(POST, { body: bad })).status).toBe(400)
+    }
+    expect(coldReach).not.toHaveBeenCalled()
+  })
+
+  it("needs the right to view the source connection it opens a lease on", async () => {
+    const { checkPermission } = await import("@/lib/rbac")
+    vi.mocked(checkPermission).mockImplementation(async (perm: string) => (perm === "connection.view" ? Response.json({ error: "denied" }, { status: 403 }) as any : null))
+    try {
+      expect((await callRoute(POST, { body: coldBody })).status).toBe(403)
+      expect(checkPermission).toHaveBeenCalledWith("connection.view", "connection", "src")
+      expect(coldReach).not.toHaveBeenCalled()
+    } finally {
+      vi.mocked(checkPermission).mockImplementation(async () => null)
+    }
   })
 })

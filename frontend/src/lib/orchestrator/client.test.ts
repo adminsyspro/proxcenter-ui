@@ -186,6 +186,22 @@ describe('orchestratorFetch', () => {
     const { orchestratorFetch } = await import('./client')
     await expect(orchestratorFetch('/slow')).rejects.toThrow('Orchestrator request timeout')
   })
+
+  it('aborts the fetch when the caller signal fires, and when it already fired', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}))
+    const { orchestratorFetch } = await import('./client')
+    const caller = new AbortController()
+
+    await orchestratorFetch('/microseg/c1/clusters', { signal: caller.signal })
+    const sent = fetchMock.mock.calls[0][1].signal as AbortSignal
+
+    expect(sent.aborted).toBe(false)
+    caller.abort()
+    expect(sent.aborted).toBe(true)
+
+    await orchestratorFetch('/microseg/c1/clusters', { signal: caller.signal })
+    expect((fetchMock.mock.calls[1][1].signal as AbortSignal).aborted).toBe(true)
+  })
 })
 
 describe('OrchestratorClient axios-style wrapper', () => {
@@ -430,12 +446,36 @@ describe('leader routing (ui#803 defect 2)', () => {
     return localFetch.mock.calls[0][0] as string
   }
 
+  it('routes /microseg to the leader URL when set, and only /microseg', async () => {
+    const leader = 'http://127.0.0.1:8081'
+    expect(await fetchPathWithLeaderUrl('/microseg/c1/policy', leader)).toBe(`${leader}/api/v1/microseg/c1/policy`)
+    expect(await fetchPathWithLeaderUrl('/microseg/c1/runs?limit=5', leader)).toBe(`${leader}/api/v1/microseg/c1/runs?limit=5`)
+    expect(await fetchPathWithLeaderUrl('/microsegment', leader)).toBe('http://localhost:8080/api/v1/microsegment')
+    expect(await fetchPathWithLeaderUrl('/firewall/microseg/c1/vms', leader)).toBe('http://localhost:8080/api/v1/firewall/microseg/c1/vms')
+  })
+
+  // The receiver of the firewall log forwarders and the runs that install
+  // them live on the leader, like the micro-segmentation engine they feed.
+  it('routes /logfwd to the leader URL when set, and only /logfwd', async () => {
+    const leader = 'http://127.0.0.1:8081'
+    expect(await fetchPathWithLeaderUrl('/logfwd/c1', leader)).toBe(`${leader}/api/v1/logfwd/c1`)
+    expect(await fetchPathWithLeaderUrl('/logfwd/c1/nodes/pve1/retry', leader)).toBe(`${leader}/api/v1/logfwd/c1/nodes/pve1/retry`)
+    expect(await fetchPathWithLeaderUrl('/logfwdx/c1', leader)).toBe('http://localhost:8080/api/v1/logfwdx/c1')
+  })
+
   it('routes /metrics and /drs to the leader URL when set', async () => {
     const leader = 'http://127.0.0.1:8081'
     expect(await fetchPathWithLeaderUrl('/metrics', leader)).toBe(`${leader}/api/v1/metrics`)
     expect(await fetchPathWithLeaderUrl('/metrics/abc/history', leader)).toBe(`${leader}/api/v1/metrics/abc/history`)
     expect(await fetchPathWithLeaderUrl('/drs/status', leader)).toBe(`${leader}/api/v1/drs/status`)
     expect(await fetchPathWithLeaderUrl('/drs/recommendations?validate=true', leader)).toBe(`${leader}/api/v1/drs/recommendations?validate=true`)
+  })
+
+  it('routes /availability to the leader URL: it reads the latest metrics sample', async () => {
+    const leader = 'http://127.0.0.1:8081'
+    expect(await fetchPathWithLeaderUrl('/availability/current', leader)).toBe(`${leader}/api/v1/availability/current`)
+    expect(await fetchPathWithLeaderUrl('/availability/query', leader)).toBe(`${leader}/api/v1/availability/query`)
+    expect(await fetchPathWithLeaderUrl('/availability-other', leader)).toBe('http://localhost:8080/api/v1/availability-other')
   })
 
   it('keeps non-leader endpoints on the local orchestrator', async () => {
@@ -584,11 +624,17 @@ describe('restore drill schedules (roadmap#35)', () => {
   it('reads a 204 as no content instead of failing on an empty body', async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 204, json: async () => { throw new SyntaxError('Unexpected end of JSON input') }, text: async () => '' })
     const { getOrchestratorClient } = await import('./client')
-    const res = await getOrchestratorClient().deleteRestoreDrillSchedule('s/1')
+    const res = await getOrchestratorClient().deleteRestoreDrillSchedule('s-1')
     expect(res.data).toBeUndefined()
     const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe('http://localhost:8080/api/v1/restore-drills/schedules/s%2F1')
+    expect(url).toBe('http://localhost:8080/api/v1/restore-drills/schedules/s-1')
     expect(init.method).toBe('DELETE')
+  })
+
+  it('refuses a schedule id that is not a plain identifier before any request', async () => {
+    const { getOrchestratorClient, OrchestratorPathError } = await import('./client')
+    expect(() => getOrchestratorClient().deleteRestoreDrillSchedule('s/1')).toThrow(OrchestratorPathError)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('maps every schedule call to its orchestrator route', async () => {
@@ -613,5 +659,133 @@ describe('restore drill schedules (roadmap#35)', () => {
       'PUT /restore-drills/schedules/s1',
       'POST /restore-drills/schedules/s1/run',
     ])
+  })
+})
+
+describe('Ceph history calls', () => {
+  it('getCephHistory sends osds as a comma list only when given', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ points: [], slowest_osds: [] }))
+    const { getOrchestratorClient } = await import('./client')
+    const c = getOrchestratorClient()
+    await c.getCephHistory('c1', { from: 'F', to: 'T', step: 60, top: 1, osds: [0, 4, 7] })
+    await c.getCephHistory('c1', { from: 'F', to: 'T', step: 60 })
+    const urls = fetchMock.mock.calls.map(([url]: any) => String(url).replace('http://localhost:8080/api/v1', ''))
+    expect(urls[0]).toBe('/ceph/c1/history?from=F&to=T&step=60&top=1&osds=0%2C4%2C7')
+    expect(urls[1]).toBe('/ceph/c1/history?from=F&to=T&step=60')
+  })
+})
+
+describe('orchestratorRelay', () => {
+  it('sends the method, the raw body and the headers, and returns the response untouched', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('t-1')
+    getPrincipalMock.mockResolvedValue({ principal: { kind: 'session', userId: 'u1', userEmail: 'a@b.c' } })
+    fetchMock.mockResolvedValue(new Response('{"version":4}', { status: 409 }))
+    const { orchestratorRelay } = await import('./client')
+
+    const res = await orchestratorRelay('/microseg/c1/zones/z1', { method: 'DELETE', body: '{"version":3}' })
+
+    expect(res.status).toBe(409)
+    expect(await res.text()).toBe('{"version":4}')
+    const [url, init] = fetchMock.mock.calls[0]
+
+    expect(url).toBe('http://localhost:8080/api/v1/microseg/c1/zones/z1')
+    expect(init.method).toBe('DELETE')
+    expect(init.body).toBe('{"version":3}')
+    expect(init.headers['Content-Type']).toBe('application/json')
+    expect(init.headers['X-Tenant-ID']).toBe('t-1')
+    expect(init.headers['X-ProxCenter-Actor-Id']).toBe('u1')
+    expect(init.headers['X-ProxCenter-Actor-Email']).toBe('a@b.c')
+  })
+
+  it('refuses a path that would be re-interpreted, before any call', async () => {
+    const { orchestratorRelay, OrchestratorPathError } = await import('./client')
+
+    await expect(orchestratorRelay('/microseg/../drs')).rejects.toBeInstanceOf(OrchestratorPathError)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('tags a refused connection as ORCHESTRATOR_UNAVAILABLE', async () => {
+    fetchMock.mockRejectedValue(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }))
+    const { orchestratorRelay } = await import('./client')
+
+    await expect(orchestratorRelay('/microseg/c1/policy')).rejects.toMatchObject({ code: 'ORCHESTRATOR_UNAVAILABLE' })
+  })
+
+  it('sends the server API key', async () => {
+    const orig = process.env.ORCHESTRATOR_API_KEY
+
+    process.env.ORCHESTRATOR_API_KEY = 'srv-key'
+    vi.resetModules()
+    try {
+      fetchMock.mockResolvedValue(new Response('{}', { status: 200 }))
+      const { orchestratorRelay } = await import('./client')
+
+      await orchestratorRelay('/microseg/c1/policy')
+      expect(fetchMock.mock.calls[0][1].headers['X-API-Key']).toBe('srv-key')
+    } finally {
+      if (orig === undefined) delete process.env.ORCHESTRATOR_API_KEY
+      else process.env.ORCHESTRATOR_API_KEY = orig
+      vi.resetModules()
+    }
+  })
+
+  it('aborts the fetch when the caller signal fires, and when it already fired', async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 200 }))
+    const { orchestratorRelay } = await import('./client')
+    const caller = new AbortController()
+
+    await orchestratorRelay('/microseg/c1/policy', { signal: caller.signal })
+    const sent = fetchMock.mock.calls[0][1].signal as AbortSignal
+
+    expect(sent.aborted).toBe(false)
+    caller.abort()
+    expect(sent.aborted).toBe(true)
+
+    await orchestratorRelay('/microseg/c1/policy', { signal: caller.signal })
+    expect((fetchMock.mock.calls[1][1].signal as AbortSignal).aborted).toBe(true)
+  })
+
+  it('leaves no listener on the caller signal, whether the call answered or failed', async () => {
+    const { getEventListeners } = await import('node:events')
+    const { orchestratorFetch, orchestratorRelay } = await import('./client')
+    const caller = new AbortController()
+
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }))
+    await orchestratorRelay('/microseg/c1/policy', { signal: caller.signal })
+    fetchMock.mockRejectedValueOnce(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }))
+    await expect(orchestratorRelay('/microseg/c1/policy', { signal: caller.signal })).rejects.toMatchObject({ code: 'ORCHESTRATOR_UNAVAILABLE' })
+    fetchMock.mockResolvedValueOnce(jsonResponse({ clusters: [] }))
+    await orchestratorFetch('/microseg/c1/clusters', { signal: caller.signal })
+    fetchMock.mockResolvedValueOnce(textErrorResponse(500, 'boom'))
+    await expect(orchestratorFetch('/microseg/c1/clusters', { signal: caller.signal })).rejects.toThrow('Orchestrator 500')
+
+    expect(getEventListeners(caller.signal, 'abort')).toHaveLength(0)
+  })
+
+  it('still aborts the answer being read when the caller goes away after the headers came', async () => {
+    let bodySignal: AbortSignal | undefined
+    fetchMock.mockImplementationOnce(async (_url: string, init: RequestInit) => {
+      bodySignal = init.signal as AbortSignal
+      return new Response('{}', { status: 200 })
+    })
+    const { orchestratorRelay } = await import('./client')
+    const caller = new AbortController()
+
+    await orchestratorRelay('/microseg/c1/policy', { signal: caller.signal })
+    expect(bodySignal?.aborted).toBe(false)
+    caller.abort()
+    expect(bodySignal?.aborted).toBe(true)
+  })
+
+  it('adds the headers a caller gives, never in place of the server ones', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('t-1')
+    fetchMock.mockResolvedValue(new Response('{}', { status: 200 }))
+    const { orchestratorRelay } = await import('./client')
+
+    await orchestratorRelay('/microseg/c1/policy', { headers: { 'X-Microseg-Clusters': 'c1,c2', 'X-Tenant-ID': 't-9' } })
+    const { headers } = fetchMock.mock.calls[0][1]
+
+    expect(headers['X-Microseg-Clusters']).toBe('c1,c2')
+    expect(headers['X-Tenant-ID']).toBe('t-1')
   })
 })

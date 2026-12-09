@@ -8,8 +8,11 @@ import { checkPermission, PERMISSIONS, getCurrentRbacInfraScope } from '@/lib/rb
 import { filterCandidateConnections, isFlatRecordVisible } from '@/lib/rbac/infraScope'
 import { getTenantInfrastructureScope, inventoryConnectionPlan, maskingScope } from '@/lib/tenant/infraScope'
 import { getVdcVmidsByConnection } from "@/lib/alerts/vdcVmids"
-import { extractTaskVmid } from "@/lib/tasks/scope"
+import { scopeConnectionTasks } from "@/lib/tasks/scopeTasks"
+import { formatTaskDuration } from "@/lib/tasks/archive"
+import { limitKeepingInProgress } from "@/lib/tasks/jobListCap"
 import { findTaskInitiators } from "@/lib/audit/taskInitiators"
+import { hostNamesOfScope, redactHostNamesIn } from '@/lib/vdc/hostNames'
 import { getPrincipal } from "@/lib/auth/principal"
 
 export const runtime = 'nodejs'
@@ -36,14 +39,6 @@ type ProxmoxClusterLog = {
   tag: string
   pid?: number
   user?: string
-}
-
-function formatUptime(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`
-  
-return `${Math.floor(seconds / 86400)}d ${Math.floor((seconds % 86400) / 3600)}h`
 }
 
 function getTaskLevel(status?: string): 'info' | 'warning' | 'error' {
@@ -168,35 +163,20 @@ export async function GET(req: Request) {
               }
             } catch {}
 
-            // Tenant vDC scope: drop tasks that ran on a node outside the
-            // tenant's authorised set. Super admin keeps the full list.
-            const allowedNodes = vdcScope?.nodesByConnection.get(conn.id)
-            if (allowedNodes) {
-              tasks = tasks.filter(t => !t.node || allowedNodes.has(t.node))
-            }
-            // Pool-membership filter: on a shared-node cluster the node
-            // filter above is a no-op, so apply vmid → vDC pool isolation.
-            // VM tasks must target a tenant vmid; non-VM tasks (cluster /
-            // node level, e.g. ceph, package updates) are provider-only.
-            const allowedVmids = vdcVmids?.get(conn.id)
-            if (allowedVmids) {
-              tasks = tasks.filter(t => {
-                const vmid = extractTaskVmid(t.id)
-                if (!vmid) return false
-                return allowedVmids.has(vmid)
-              })
-            }
-            // RBAC infra scope: only tasks that ran on a granted node, or that
-            // target a directly granted guest, survive.
-            if (rbacScope) {
-              tasks = tasks.filter(t =>
-                isFlatRecordVisible(rbacScope, { connId: conn.id, node: t.node, vmid: extractTaskVmid(t.id) }),
-              )
-            }
+            // Tenant vDC nodes and pools, then the caller's RBAC infra scope.
+            tasks = scopeConnectionTasks(tasks, {
+              connId: conn.id,
+              allowedNodes: vdcScope?.nodesByConnection.get(conn.id),
+              allowedVmids: vdcVmids?.get(conn.id),
+              rbacScope,
+            })
 
             // Traiter les tâches - trier par date décroissante d'abord
             tasks.sort((a, b) => (b.starttime || 0) - (a.starttime || 0))
-            const limitedTasks = tasks.slice(0, limit)
+            // A task still running is kept however many tasks are newer
+            // (roadmap#287): a node maintenance writes one task per guest,
+            // which pushed a long migration out of the task bar.
+            const limitedTasks = limitKeepingInProgress(tasks, limit, t => !t.endtime)
 
             for (const task of limitedTasks) {
               const duration = task.endtime
@@ -222,7 +202,7 @@ export async function GET(req: Request) {
                 node: task.node,
                 user: task.user,
                 status: task.status || 'running',
-                duration: formatUptime(duration),
+                duration: formatTaskDuration(duration),
                 durationSec: duration,
                 message: `${task.type}${task.id ? ` (${vmName || task.id})` : ''} - ${task.status || 'running'}`,
                 connectionId: conn.id,
@@ -318,7 +298,9 @@ export async function GET(req: Request) {
     })
 
     // Limiter le nombre de résultats (dedupKey is internal, strip it)
-    const limitedEvents = dedupedEvents.slice(0, limit).map(({ dedupKey, ...event }) => event)
+    // Same rule across connections: the running tasks are never cut.
+    const limitedEvents = limitKeepingInProgress(dedupedEvents, limit, e => e.source === 'proxmox-task' && !e.endTs)
+      .map(({ dedupKey, ...event }) => event)
 
     // Attach the ProxCenter user behind each task (roadmap#41). `user` stays
     // the technical PVE identity; `initiatedBy` is added next to it. A tenant
@@ -346,8 +328,11 @@ export async function GET(req: Request) {
       }
     }
 
+    // A vDC tenant reads no host name in what Proxmox wrote about a task.
+    const hostNames = hostNamesOfScope(infra)
+
     return NextResponse.json({
-      data: limitedEvents,
+      data: limitedEvents.map(event => redactHostNamesIn(event, ['status', 'message'], hostNames)),
       meta: {
         total: dedupedEvents.length,
         returned: limitedEvents.length,

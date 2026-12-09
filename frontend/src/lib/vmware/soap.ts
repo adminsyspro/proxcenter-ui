@@ -40,15 +40,15 @@ export async function soapRetrieveServiceContent(
 
   const result = await soapRequest(baseUrl, body, "", insecureTLS)
   if (result.text.includes("faultstring") && !result.text.includes("returnval")) {
-    const fault = result.text.match(/<faultstring>([^<]*)<\/faultstring>/)?.[1] || "Unknown error"
+    const fault = /<faultstring>([^<]*)<\/faultstring>/.exec(result.text)?.[1] || "Unknown error"
     throw new Error(`RetrieveServiceContent failed: ${fault}`)
   }
 
-  const sessionManager = result.text.match(/<sessionManager[^>]*>([^<]+)<\/sessionManager>/)?.[1] || "ha-sessionmgr"
-  const propertyCollector = result.text.match(/<propertyCollector[^>]*>([^<]+)<\/propertyCollector>/)?.[1] || "ha-property-collector"
-  const rootFolder = result.text.match(/<rootFolder[^>]*>([^<]+)<\/rootFolder>/)?.[1] || "ha-folder-root"
-  const apiType = result.text.match(/<apiType>([^<]+)<\/apiType>/)?.[1] || "HostAgent"
-  const apiVersion = result.text.match(/<version>([^<]+)<\/version>/)?.[1] || ""
+  const sessionManager = /<sessionManager[^>]*>([^<]+)<\/sessionManager>/.exec(result.text)?.[1] || "ha-sessionmgr"
+  const propertyCollector = /<propertyCollector[^>]*>([^<]+)<\/propertyCollector>/.exec(result.text)?.[1] || "ha-property-collector"
+  const rootFolder = /<rootFolder[^>]*>([^<]+)<\/rootFolder>/.exec(result.text)?.[1] || "ha-folder-root"
+  const apiType = /<apiType>([^<]+)<\/apiType>/.exec(result.text)?.[1] || "HostAgent"
+  const apiVersion = /<version>([^<]+)<\/version>/.exec(result.text)?.[1] || ""
   const isVcenter = apiType === "VirtualCenter"
 
   return { sessionManager, propertyCollector, rootFolder, isVcenter, apiVersion }
@@ -81,8 +81,8 @@ export async function soapRetrieveServiceContent(
  * rather than the wrapper around it. Null when the payload holds no fault.
  */
 export function describeSoapFault(xml: string): string | null {
-  const faultstring = xml.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1]?.trim()
-  const detail = xml.match(/<detail>([\s\S]*?)<\/detail>/)?.[1]
+  const faultstring = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(xml)?.[1]?.trim()
+  const detail = /<detail>([\s\S]*?)<\/detail>/.exec(xml)?.[1]
   if (!faultstring && !detail) return null
 
   const parts: string[] = []
@@ -94,8 +94,8 @@ export function describeSoapFault(xml: string): string | null {
     // prefix stripped and reads the same as the API reference.
     // `[\s/>]` so a self-closing `<NotSupported/>` is recognised too, which is how
     // vSphere writes most faults that carry no extra fields.
-    const type = detail.match(/<(?:\w+:)?(\w+)[\s/>]/)?.[1]
-    const localized = detail.match(/<localizedMessage>([\s\S]*?)<\/localizedMessage>/)?.[1]?.trim()
+    const type = /<(?:\w+:)?(\w+)[\s/>]/.exec(detail)?.[1]
+    const localized = /<localizedMessage>([\s\S]*?)<\/localizedMessage>/.exec(detail)?.[1]?.trim()
     if (type && !["faultcause", "localizedmessage"].includes(type.toLowerCase())) parts.push(`fault type: ${type}`)
     if (localized && localized !== faultstring) parts.push(localized)
   }
@@ -173,7 +173,7 @@ export async function soapLogin(
 
   const result = await soapRequest(baseUrl, loginBody, "", insecureTLS)
   if (result.text.includes("InvalidLogin") || (result.text.includes("faultstring") && !result.text.includes("returnval"))) {
-    const fault = result.text.match(/<faultstring>([^<]*)<\/faultstring>/)?.[1] || "Authentication failed"
+    const fault = /<faultstring>([^<]*)<\/faultstring>/.exec(result.text)?.[1] || "Authentication failed"
     throw new Error(`VMware login failed: ${fault}`)
   }
   return {
@@ -199,12 +199,35 @@ export async function soapLogout(session: SoapSession): Promise<void> {
   await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS).catch(() => {})
 }
 
-/** Extract a property value from SOAP XML */
+/** Extract a property value from SOAP XML (raw: a nested value keeps its child elements) */
 export function extractProp(xml: string, propName: string): string {
   const regex = new RegExp(
     `<propSet>\\s*<name>${propName.replaceAll(".", "\\.")}</name>\\s*<val[^>]*>([\\s\\S]*?)</val>\\s*</propSet>`
   )
   return regex.exec(xml)?.[1] || ""
+}
+
+const XML_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }
+
+/**
+ * The text of an XML text node: the five predefined entities and numeric
+ * character references are decoded. vSphere escapes `'`, `"`, `&`, `<` and
+ * `>` in every name it returns (VM names, datastore paths, labels), so a
+ * value read from the answer and then used as a path or shown to the user
+ * must go through here, once.
+ */
+export function decodeXmlText(value: string): string {
+  if (!value.includes("&")) return value
+  return value.replaceAll(/&(#x[0-9a-fA-F]{1,6}|#\d{1,7}|amp|lt|gt|quot|apos);/g, (match, ref: string) => {
+    if (ref[0] !== "#") return XML_ENTITIES[ref] ?? match
+    const code = ref[1] === "x" || ref[1] === "X" ? Number.parseInt(ref.slice(2), 16) : Number.parseInt(ref.slice(1), 10)
+    return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match
+  })
+}
+
+/** A text property of the answer, decoded. For leaf values only, never for a nested one. */
+export function extractTextProp(xml: string, propName: string): string {
+  return decodeXmlText(extractProp(xml, propName))
 }
 
 /** Get full VM config via SOAP PropertyCollector */
@@ -268,7 +291,7 @@ export async function soapPowerOffVm(session: SoapSession, vmid: string): Promis
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring") && !result.text.includes("InvalidPowerState")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || result.text.substring(0, 500)
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || result.text.substring(0, 500)
     throw new Error(`Failed to power off VM: ${fault}`)
   }
 
@@ -419,12 +442,12 @@ export async function soapCreateSnapshot(session: SoapSession, vmid: string, nam
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || result.text.substring(0, 500)
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || result.text.substring(0, 500)
     throw new Error(`Failed to create snapshot: ${fault}`)
   }
 
   // Extract task MOR and wait for completion
-  const taskMor = result.text.match(/<returnval type="Task">([^<]+)<\/returnval>/)?.[1]
+  const taskMor = /<returnval type="Task">([^<]+)<\/returnval>/.exec(result.text)?.[1]
   if (!taskMor) throw new Error("No task returned from CreateSnapshot_Task")
 
   const status = await waitForSoapTask(session, taskMor, {
@@ -435,9 +458,9 @@ export async function soapCreateSnapshot(session: SoapSession, vmid: string, nam
   })
   if (status.text.includes("success")) {
     // Extract snapshot MOR from result
-    return status.text.match(/<val[^>]*type="VirtualMachineSnapshot"[^>]*>([^<]+)<\/val>/)?.[1] || ""
+    return (/<val[^>]*type="VirtualMachineSnapshot"[^>]*>([^<]+)<\/val>/.exec(status.text))?.[1] || ""
   }
-  const fault = status.text.match(/<localizedMessage>([^<]*)<\/localizedMessage>/)?.[1] || "Unknown error"
+  const fault = /<localizedMessage>([^<]*)<\/localizedMessage>/.exec(status.text)?.[1] || "Unknown error"
   throw new Error(`Snapshot creation failed: ${fault}`)
 }
 
@@ -462,12 +485,12 @@ export async function soapRemoveAllSnapshots(session: SoapSession, vmid: string,
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || ""
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || ""
     throw new Error(`Failed to remove snapshots: ${fault}`)
   }
 
   // Wait for task completion
-  const taskMor = result.text.match(/<returnval type="Task">([^<]+)<\/returnval>/)?.[1]
+  const taskMor = /<returnval type="Task">([^<]+)<\/returnval>/.exec(result.text)?.[1]
   if (!taskMor) return
 
   await waitForSoapTask(session, taskMor, {
@@ -534,13 +557,13 @@ export async function soapRemoveSnapshot(session: SoapSession, snapshotMor: stri
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || ""
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || ""
     throw new Error(`Failed to remove snapshot ${snapshotMor}: ${fault}`)
   }
 
   // Wait for task completion: merging a multi-terabyte delta takes hours, not
   // the 2 min this used to allow before returning as if it had worked.
-  const taskMor = result.text.match(/<returnval type="Task">([^<]+)<\/returnval>/)?.[1]
+  const taskMor = /<returnval type="Task">([^<]+)<\/returnval>/.exec(result.text)?.[1]
   if (!taskMor) return
 
   await waitForSoapTask(session, taskMor, {
@@ -615,6 +638,23 @@ export async function soapWaitForConsolidation(
  * pending: until it runs, the next warm run of the VM waits on it.
  */
 export async function soapConsolidateVmDisks(session: SoapSession, vmid: string, opts: SoapTaskWaitOptions = {}): Promise<void> {
+  const taskMor = await soapStartConsolidateVmDisks(session, vmid)
+  if (!taskMor) return
+  await waitForSoapTask(session, taskMor, {
+    ...opts,
+    timeoutMs: opts.timeoutMs ?? SNAPSHOT_REMOVE_TIMEOUT_MS,
+    label: `Disk consolidation of ${vmid}`,
+  })
+}
+
+/**
+ * Start ConsolidateVMDisks_Task and return its task MOR without waiting for it.
+ * For a caller that already polls runtime.consolidationNeeded in short slices so
+ * a cancel stays responsive: a multi-terabyte merge can take hours, and waiting
+ * on the task would hold the job that long. Throws on a SOAP fault, which is
+ * what vSphere answers when a merge is already running on the VM.
+ */
+export async function soapStartConsolidateVmDisks(session: SoapSession, vmid: string): Promise<string | undefined> {
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:urn="urn:vim25">
   <soapenv:Body>
@@ -626,16 +666,10 @@ export async function soapConsolidateVmDisks(session: SoapSession, vmid: string,
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || ""
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || ""
     throw new Error(`Failed to consolidate the disks of ${vmid}: ${fault}`)
   }
-  const taskMor = result.text.match(/<returnval type="Task">([^<]+)<\/returnval>/)?.[1]
-  if (!taskMor) return
-  await waitForSoapTask(session, taskMor, {
-    ...opts,
-    timeoutMs: opts.timeoutMs ?? SNAPSHOT_REMOVE_TIMEOUT_MS,
-    label: `Disk consolidation of ${vmid}`,
-  })
+  return (/<returnval type="Task">([^<]+)<\/returnval>/.exec(result.text))?.[1]
 }
 
 /**
@@ -723,10 +757,10 @@ export async function soapExportVm(session: SoapSession, vmid: string): Promise<
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || result.text.substring(0, 500)
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || result.text.substring(0, 500)
     throw new Error(`ExportVm failed: ${fault}`)
   }
-  const leaseMor = result.text.match(/<returnval type="HttpNfcLease">([^<]+)<\/returnval>/)?.[1]
+  const leaseMor = /<returnval type="HttpNfcLease">([^<]+)<\/returnval>/.exec(result.text)?.[1]
   if (!leaseMor) throw new Error("ExportVm did not return an NFC lease")
   return leaseMor
 }
@@ -750,10 +784,10 @@ export async function soapExportSnapshot(session: SoapSession, snapshotMor: stri
 
   const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (result.text.includes("faultstring")) {
-    const fault = result.text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] || result.text.substring(0, 500)
+    const fault = /<faultstring>([\s\S]*?)<\/faultstring>/.exec(result.text)?.[1] || result.text.substring(0, 500)
     throw new Error(`ExportSnapshot failed: ${fault}`)
   }
-  const leaseMor = result.text.match(/<returnval type="HttpNfcLease">([^<]+)<\/returnval>/)?.[1]
+  const leaseMor = /<returnval type="HttpNfcLease">([^<]+)<\/returnval>/.exec(result.text)?.[1]
   if (!leaseMor) throw new Error("ExportSnapshot did not return an NFC lease")
   return leaseMor
 }
@@ -787,11 +821,11 @@ export async function soapWaitForNfcLease(session: SoapSession, leaseMor: string
 </soapenv:Envelope>`
 
     const result = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
-    const stateMatch = result.text.match(/<name>state<\/name>\s*<val[^>]*>([^<]+)<\/val>/)
+    const stateMatch = /<name>state<\/name>\s*<val[^>]*>([^<]+)<\/val>/.exec(result.text)
     const state = stateMatch?.[1] || ""
 
     if (state === "error") {
-      const errorMsg = result.text.match(/<localizedMessage>([^<]*)<\/localizedMessage>/)?.[1] || "Unknown lease error"
+      const errorMsg = /<localizedMessage>([^<]*)<\/localizedMessage>/.exec(result.text)?.[1] || "Unknown lease error"
       throw new Error(`NFC lease error: ${errorMsg}`)
     }
 
@@ -854,16 +888,25 @@ export async function soapNfcLeaseComplete(session: SoapSession, leaseMor: strin
   await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS).catch(() => {})
 }
 
-/** Abort an NFC lease (on error/cancellation) */
-export async function soapNfcLeaseAbort(session: SoapSession, leaseMor: string, reason = "Migration aborted"): Promise<void> {
+/**
+ * Abort an NFC lease (on error, cancellation, or after a pre-flight test).
+ * `fault` is a LocalizedMethodFault: a MethodFault (SystemError carries a
+ * reason) plus the message vCenter shows on the export task. A bare
+ * `<faultMessage>` there is not part of the schema: vCenter refused the whole
+ * call (InvalidRequestFault) and every lease stayed open until it timed out.
+ * Without a reason the lease is aborted with no fault ("canceled by a user").
+ */
+export async function soapNfcLeaseAbort(session: SoapSession, leaseMor: string, reason?: string): Promise<void> {
+  const fault = reason
+    ? `<urn:fault><urn:fault xsi:type="urn:SystemError" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><urn:reason>${xmlEscape(reason.slice(0, 500))}</urn:reason></urn:fault>` +
+      `<urn:localizedMessage>${xmlEscape(reason.slice(0, 500))}</urn:localizedMessage></urn:fault>`
+    : ""
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:urn="urn:vim25">
   <soapenv:Body>
     <urn:HttpNfcLeaseAbort>
-      <urn:_this type="HttpNfcLease">${leaseMor}</urn:_this>
-      <urn:fault>
-        <faultMessage>${reason}</faultMessage>
-      </urn:fault>
+      <urn:_this type="HttpNfcLease">${xmlEscape(leaseMor)}</urn:_this>
+      ${fault}
     </urn:HttpNfcLeaseAbort>
   </soapenv:Body>
 </soapenv:Envelope>`
@@ -891,10 +934,10 @@ export interface EsxiDiskInfo {
 /** Extract CBT-relevant fields from one <VirtualDisk> block of config.hardware.device. */
 export function parseDiskCbtFields(d: string): { deviceKey: number; diskMode: string; sharing: string; changeId: string } {
   return {
-    deviceKey: Number.parseInt(d.match(/<key>(\d+)<\/key>/)?.[1] || "0", 10),
-    diskMode: d.match(/<diskMode>([^<]*)<\/diskMode>/)?.[1] || "",
-    sharing: d.match(/<sharing>([^<]*)<\/sharing>/)?.[1] || "",
-    changeId: d.match(/<changeId>([^<]*)<\/changeId>/)?.[1] || "",
+    deviceKey: Number.parseInt(/<key>(\d+)<\/key>/.exec(d)?.[1] || "0", 10),
+    diskMode: /<diskMode>([^<]*)<\/diskMode>/.exec(d)?.[1] || "",
+    sharing: /<sharing>([^<]*)<\/sharing>/.exec(d)?.[1] || "",
+    changeId: /<changeId>([^<]*)<\/changeId>/.exec(d)?.[1] || "",
   }
 }
 
@@ -905,6 +948,12 @@ export interface EsxiNicInfo {
   network: string
   /** `pciSlotNumber` of the adapter: a Linux guest names it `ens<slot>` (ens160, ens192, ...). */
   pciSlot?: number
+  /**
+   * Distributed port group of an adapter on a vSphere Distributed Switch: its
+   * `summary` only names the switch, so `network` gets the port group's name
+   * from soapNameDistributedNics (ui#1333).
+   */
+  portgroupKey?: string
 }
 
 export interface EsxiVmConfig {
@@ -969,7 +1018,23 @@ export function vmwareToolsState(c: Pick<EsxiVmConfig, "toolsStatus" | "toolsRun
   return "unknown"
 }
 
-/** Parse full VM config from SOAP XML */
+/**
+ * Every subtype of VirtualEthernetCard in the vSphere API, `PCNet32` being the
+ * "Flexible" adapter. An adapter missing from this list is invisible to the
+ * migration: its MAC is lost and the next adapters shift to a lower netN.
+ */
+export const VMWARE_NIC_TYPES = ["Vmxnet3Vrdma", "Vmxnet3", "Vmxnet2", "Vmxnet", "E1000e", "E1000", "PCNet32", "SriovEthernetCard"] as const
+
+/**
+ * One match per network adapter of a `config.hardware.device` property:
+ * group 1 is the model (a VMWARE_NIC_TYPES entry), group 2 the device body.
+ * The closing quote makes the model exact (VirtualVmxnet3 is not
+ * VirtualVmxnet3Vrdma), and the element may carry more attributes than its type.
+ */
+export function nicDeviceRegex(): RegExp {
+  return new RegExp(`xsi:type="Virtual(${VMWARE_NIC_TYPES.join("|")})"[^>]*>([\\s\\S]*?)(?=<VirtualDevice|$)`, "g")
+}
+
 /**
  * Network adapters of a `config.hardware.device` property, in device order.
  *
@@ -980,38 +1045,121 @@ export function vmwareToolsState(c: Pick<EsxiVmConfig, "toolsStatus" | "toolsRun
  */
 export function parseNicDevices(devicesXml: string): EsxiNicInfo[] {
   const nics: EsxiNicInfo[] = []
-  const nicRegex = /xsi:type="Virtual(Vmxnet3|E1000e|E1000|Vmxnet2|Vmxnet)">([\s\S]*?)(?=<VirtualDevice|$)/g
+  const nicRegex = nicDeviceRegex()
   let nicMatch
   while ((nicMatch = nicRegex.exec(devicesXml)) !== null) {
     const n = nicMatch[2]
     const slot = Number(n.match(/<pciSlotNumber>(\d+)<\/pciSlotNumber>/)?.[1])
+    const portgroupKey = n.match(/<portgroupKey>([^<]+)<\/portgroupKey>/)?.[1]
     nics.push({
-      label: n.match(/<label>([^<]*)<\/label>/)?.[1] || "",
+      label: decodeXmlText(n.match(/<label>([^<]*)<\/label>/)?.[1] || ""),
       type: nicMatch[1],
       macAddress: n.match(/<macAddress>([^<]*)<\/macAddress>/)?.[1] || "",
-      network: n.match(/<summary>([^<]*)<\/summary>/)?.[1] || "",
+      network: decodeXmlText(n.match(/<summary>([^<]*)<\/summary>/)?.[1] || ""),
       ...(Number.isInteger(slot) && slot > 0 && { pciSlot: slot }),
+      ...(portgroupKey && { portgroupKey: decodeXmlText(portgroupKey) }),
     })
   }
   return nics
 }
 
+/** A managed object id as vSphere writes them (`dvportgroup-42`, `vm-1001`). */
+const MOID_RE = /^[A-Za-z0-9_.:-]+$/
+
+/** Names of distributed port groups by key (the key is the port group's object id). */
+export async function soapResolvePortgroupNames(session: SoapSession, keys: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const ids = [...new Set(keys.filter(k => MOID_RE.test(k)))]
+  if (ids.length === 0) return out
+  const body = `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:urn="urn:vim25">
+  <soapenv:Body>
+    <urn:RetrievePropertiesEx>
+      <urn:_this type="PropertyCollector">${session.propertyCollector}</urn:_this>
+      <urn:specSet>
+        <urn:propSet><urn:type>DistributedVirtualPortgroup</urn:type><urn:pathSet>name</urn:pathSet></urn:propSet>
+${ids.map(id => `        <urn:objectSet><urn:obj type="DistributedVirtualPortgroup">${id}</urn:obj><urn:skip>false</urn:skip></urn:objectSet>`).join("\n")}
+      </urn:specSet>
+      <urn:options/>
+    </urn:RetrievePropertiesEx>
+  </soapenv:Body>
+</soapenv:Envelope>`
+  const text = await retrieveAllPropertiesEx(b => soapRequest(session.baseUrl, b, session.cookie, session.insecureTLS), body, session.propertyCollector)
+  for (const m of text.matchAll(/<objects>([\s\S]*?)<\/objects>/g)) {
+    const key = /<obj type="DistributedVirtualPortgroup">([^<]+)<\/obj>/.exec(m[1])?.[1]
+    const name = /<name>name<\/name>\s*<val[^>]*>([^<]*)<\/val>/.exec(m[1])?.[1]
+    if (key && name) out.set(key, decodeXmlText(name))
+  }
+  return out
+}
+
+/**
+ * Give each adapter on a distributed switch its port group name as `network`
+ * (ui#1333), in place. Best effort: a lookup that fails leaves the vSphere
+ * summary, so the NIC falls back to the default bridge.
+ */
+export async function soapNameDistributedNics(session: SoapSession, nics: EsxiNicInfo[]): Promise<void> {
+  const keys = nics.flatMap(n => (n.portgroupKey ? [n.portgroupKey] : []))
+  if (keys.length === 0) return
+  const names = await soapResolvePortgroupNames(session, keys).catch(() => new Map<string, string>())
+  for (const n of nics) {
+    const name = n.portgroupKey ? names.get(n.portgroupKey) : undefined
+    if (name) n.network = name
+  }
+}
+
+/**
+ * The network adapters of several VMs in one read (ui#1333, bulk dialog),
+ * named as the pipelines name them: the port group of each adapter, distributed
+ * ones included. VMs that do not answer are left out.
+ */
+export async function soapGetVmsNics(session: SoapSession, moIds: string[]): Promise<Map<string, EsxiNicInfo[]>> {
+  const out = new Map<string, EsxiNicInfo[]>()
+  const ids = [...new Set(moIds.filter(id => MOID_RE.test(id)))]
+  if (ids.length === 0) return out
+  const body = `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:urn="urn:vim25">
+  <soapenv:Body>
+    <urn:RetrievePropertiesEx>
+      <urn:_this type="PropertyCollector">${session.propertyCollector}</urn:_this>
+      <urn:specSet>
+        <urn:propSet><urn:type>VirtualMachine</urn:type><urn:pathSet>config.hardware.device</urn:pathSet></urn:propSet>
+${ids.map(id => `        <urn:objectSet><urn:obj type="VirtualMachine">${id}</urn:obj><urn:skip>false</urn:skip></urn:objectSet>`).join("\n")}
+      </urn:specSet>
+      <urn:options/>
+    </urn:RetrievePropertiesEx>
+  </soapenv:Body>
+</soapenv:Envelope>`
+  const text = await retrieveAllPropertiesEx(b => soapRequest(session.baseUrl, b, session.cookie, session.insecureTLS), body, session.propertyCollector)
+  const all: EsxiNicInfo[] = []
+  for (const m of text.matchAll(/<objects>([\s\S]*?)<\/objects>/g)) {
+    const moId = /<obj type="VirtualMachine">([^<]+)<\/obj>/.exec(m[1])?.[1]
+    if (!moId) continue
+    const nics = parseNicDevices(m[1])
+    out.set(moId, nics)
+    all.push(...nics)
+  }
+  await soapNameDistributedNics(session, all)
+  return out
+}
+
+/** Parse full VM config from SOAP XML */
 export function parseVmConfig(xml: string): EsxiVmConfig {
-  const name = extractProp(xml, "name")
-  const guestOS = extractProp(xml, "config.guestFullName")
-  const guestId = extractProp(xml, "config.guestId")
+  const name = extractTextProp(xml, "name")
+  const guestOS = extractTextProp(xml, "config.guestFullName")
+  const guestId = extractTextProp(xml, "config.guestId")
   const numCPU = Number.parseInt(extractProp(xml, "config.hardware.numCPU"), 10) || 1
   const numCoresPerSocket = Number.parseInt(extractProp(xml, "config.hardware.numCoresPerSocket"), 10) || 1
   const memoryMB = Number.parseInt(extractProp(xml, "config.hardware.memoryMB"), 10) || 512
   const firmware = extractProp(xml, "config.firmware") || "bios"
-  const uuid = extractProp(xml, "config.uuid")
+  const uuid = extractTextProp(xml, "config.uuid")
   const vmxVersion = extractProp(xml, "config.version")
-  const vmPathName = extractProp(xml, "config.files.vmPathName")
+  const vmPathName = extractTextProp(xml, "config.files.vmPathName")
   const powerState = extractProp(xml, "runtime.powerState")
 
   // Storage
   const storageXml = extractProp(xml, "storage.perDatastoreUsage")
-  const committedMatch = storageXml.match(/<committed>(\d+)<\/committed>/)
+  const committedMatch = /<committed>(\d+)<\/committed>/.exec(storageXml)
   const committed = committedMatch ? Number.parseInt(committedMatch[1], 10) : 0
 
   // Disks
@@ -1042,14 +1190,14 @@ export function parseVmConfig(xml: string): EsxiVmConfig {
   let diskMatch
   while ((diskMatch = diskRegex.exec(devicesXml)) !== null) {
     const d = diskMatch[1]
-    const label = d.match(/<label>([^<]*)<\/label>/)?.[1] || ""
+    const label = decodeXmlText(d.match(/<label>([^<]*)<\/label>/)?.[1] || "")
     const capacityBytes = Number.parseInt(d.match(/<capacityInBytes>(\d+)<\/capacityInBytes>/)?.[1] || "0", 10) ||
       (Number.parseInt(d.match(/<capacityInKB>(\d+)<\/capacityInKB>/)?.[1] || "0", 10) * 1024)
-    const fileName = d.match(/<fileName>([^<]*)<\/fileName>/)?.[1] || ""
+    const fileName = decodeXmlText(d.match(/<fileName>([^<]*)<\/fileName>/)?.[1] || "")
     const thinProvisioned = d.includes("<thinProvisioned>true</thinProvisioned>")
 
     // Parse "[datastoreName] relative/path.vmdk"
-    const dsMatch = fileName.match(/^\[([^\]]+)\]\s+(\S.*)$/)
+    const dsMatch = /^\[([^\]]+)\]\s+(\S.*)$/.exec(fileName)
     const datastoreName = dsMatch?.[1] || ""
     const relativePath = dsMatch?.[2] || ""
 
@@ -1325,7 +1473,7 @@ export async function soapListVMs(
 </soapenv:Envelope>`
 
   const viewResult = await soapRequest(session.baseUrl, createViewBody, session.cookie, session.insecureTLS)
-  const viewRef = viewResult.text.match(/<returnval type="ContainerView">([^<]+)<\/returnval>/)?.[1]
+  const viewRef = /<returnval type="ContainerView">([^<]+)<\/returnval>/.exec(viewResult.text)?.[1]
   if (!viewRef) return []
 
   // Step 2: RetrievePropertiesEx with TraversalSpec through the ContainerView
@@ -1396,7 +1544,7 @@ export async function soapListVMs(
 
   while ((match = objRegex.exec(propsResult.text)) !== null) {
     const block = match[1]
-    const moId = block.match(/<obj type="VirtualMachine">([^<]+)<\/obj>/)?.[1] || ""
+    const moId = /<obj type="VirtualMachine">([^<]+)<\/obj>/.exec(block)?.[1] || ""
     if (!moId) continue
 
     let name = ""
@@ -1420,16 +1568,16 @@ export async function soapListVMs(
       const propVal = propMatch[2]
 
       switch (propName) {
-        case "name": name = propVal; break
+        case "name": name = decodeXmlText(propVal); break
         case "runtime.powerState": powerState = propVal; break
-        case "config.guestId": guestId = propVal; break
-        case "config.guestFullName": guestOS = propVal; break
+        case "config.guestId": guestId = decodeXmlText(propVal); break
+        case "config.guestFullName": guestOS = decodeXmlText(propVal); break
         case "config.hardware.numCPU": cpu = Number.parseInt(propVal, 10) || 0; break
         case "config.hardware.memoryMB": memoryMB = Number.parseInt(propVal, 10) || 0; break
         case "config.template": template = propVal === "true"; break
         case "storage.perDatastoreUsage": {
-          const c = propVal.match(/<committed>(\d+)<\/committed>/)
-          const u = propVal.match(/<uncommitted>(\d+)<\/uncommitted>/)
+          const c = /<committed>(\d+)<\/committed>/.exec(propVal)
+          const u = /<uncommitted>(\d+)<\/uncommitted>/.exec(propVal)
           if (c) committedStorage += Number.parseInt(c[1], 10) || 0
           if (u) uncommittedStorage += Number.parseInt(u[1], 10) || 0
           break
@@ -1538,7 +1686,7 @@ async function soapBatchProps(
   // request specifies a base type (this is how we detect ClusterComputeResource).
   for (const objBlock of result.text.matchAll(/<objects>([\s\S]*?)<\/objects>/g)) {
     const block = objBlock[1]
-    const morMatch = block.match(/<obj\b[^>]*>([^<]+)<\/obj>/)
+    const morMatch = /<obj\b[^>]*>([^<]+)<\/obj>/.exec(block)
     if (!morMatch) continue
     const mor = morMatch[1].trim()
 
@@ -1550,7 +1698,7 @@ async function soapBatchProps(
       // ManagedObjectReference vals carry BOTH xsi:type="ManagedObjectReference"
       // (the schema type) and type="HostSystem" (the MOR target type). We want the
       // latter, so the lookbehind skips colon-prefixed attribute names like xsi:type.
-      const typeAttr = attrs.match(/(?<![\w:])type=(?:"([^"]*)"|'([^']*)')/)
+      const typeAttr = /(?<![\w:])type=(?:"([^"]*)"|'([^']*)')/.exec(attrs)
       props[name] = { value, refType: typeAttr ? (typeAttr[1] || typeAttr[2]) : undefined }
     }
     out.set(mor, props)
@@ -1656,7 +1804,7 @@ export async function soapResolveHostInventoryPaths(
     // values are documented in vSphere's vim API reference.
     const connectionState = hp?.["runtime.connectionState"]?.value
     const powerState = hp?.["runtime.powerState"]?.value
-    let status: "ok" | "warn" | "crit" | "unknown" = "unknown"
+    let status: "ok" | "warn" | "crit" | "unknown"
     if (!connectionState && !powerState) {
       status = "unknown"
     } else if (connectionState === "disconnected" || powerState === "poweredOff") {

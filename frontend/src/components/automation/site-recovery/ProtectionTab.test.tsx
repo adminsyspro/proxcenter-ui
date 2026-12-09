@@ -8,7 +8,7 @@
  */
 
 import { useState } from 'react'
-import { describe, expect, it, vi, afterEach } from 'vitest'
+import { describe, expect, it, vi, afterEach, onTestFinished } from 'vitest'
 import { cleanup } from '@testing-library/react'
 
 import { renderWithProviders, screen, userEvent, fireEvent, within, waitFor } from '@/__tests__/setup/renderWithProviders'
@@ -88,6 +88,7 @@ type VMStatus = {
   last_error?: string
   bytes_sent: number
   duration_ms: number
+  throughput_history?: { timestamp: string; bytes_per_sec: number }[]
 }
 
 // Opening the drawer triggers both requests for every job that protects a VM.
@@ -306,12 +307,18 @@ describe('ProtectionTab job details', () => {
       expect(getComputedStyle(state.querySelector('span')!).backgroundColor).toBe(dotColor)
     }
 
-    expect(screen.getByText('100 · synced-vm').parentElement).toHaveTextContent('2.0 KB · 2m')
+    expect(screen.getByText('100 · synced-vm').parentElement).toHaveTextContent('2.0 KB')
+    expect(screen.getByText('100 · synced-vm').parentElement).toHaveTextContent('2m')
+    // An error row folds its reason into the red status icon's tooltip: the
+    // row stays one line of plain text, and the old run figures stay hidden.
     const errorRow = screen.getByText('102 · error-vm').parentElement!
-    expect(errorRow).toHaveTextContent('snapshot failed')
+    expect(errorRow).not.toHaveTextContent('snapshot failed')
     expect(errorRow).not.toHaveTextContent('4.0 KB')
+    await userEvent.hover(screen.getByTestId('vm-status-icon-102'))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Error: snapshot failed')
+    await userEvent.unhover(screen.getByTestId('vm-status-icon-102'))
     await userEvent.hover(screen.getByRole('img', { name: 'Error' }))
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Error — snapshot failed')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Error: snapshot failed')
     expect(screen.getByText('VM 104')).toBeInTheDocument()
   })
 
@@ -368,6 +375,55 @@ describe('ProtectionTab job details', () => {
 
     expect(await screen.findByText('Per-guest status')).toBeInTheDocument()
     expect(screen.getByText('100 · web-01')).toBeInTheDocument()
+  })
+
+  it('shows each guest its own bandwidth sparkline and last sync duration', async () => {
+    stubDrawerFetch([
+      { vmid: 100, vm_name: 'web-01', status: 'synced', last_sync: '2026-01-02T03:04:05Z', bytes_sent: 2048, duration_ms: 95000, throughput_history: [
+        { timestamp: '2026-01-02T01:00:00Z', bytes_per_sec: 1024 },
+        { timestamp: '2026-01-02T02:00:00Z', bytes_per_sec: 4096 },
+      ] },
+      { vmid: 101, vm_name: 'db-01', status: 'synced', last_sync: null, bytes_sent: 0, duration_ms: 0, throughput_history: [{ timestamp: '2026-01-02T01:00:00Z', bytes_per_sec: 1024 }] },
+    ])
+    renderTab([job({ name: 'Spark job', vm_ids: [100, 101], vm_names: ['web-01', 'db-01'] })])
+
+    await openDrawer('Spark job')
+
+    const spark = await screen.findByTestId('vm-sparkline-100')
+    // A single point draws no line.
+    expect(screen.queryByTestId('vm-sparkline-101')).not.toBeInTheDocument()
+    await userEvent.hover(spark)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Bandwidth over the last 24 h, peak 4.0 KB/s')
+    await userEvent.unhover(spark)
+
+    const duration = screen.getByText('2m')
+    expect(duration.parentElement?.querySelector('.ri-timer-line')).toBeInTheDocument()
+    await userEvent.hover(duration)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Duration of the last sync')
+  })
+
+  it('pages per-VM status by the rows the dialog height holds', async () => {
+    // jsdom lays nothing out: report a 400px list, rows keep their 34px default.
+    class FixedObserver {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe(target: Element) { this.callback([{ target, contentRect: { height: 400 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver) }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', FixedObserver)
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const statuses = Array.from({ length: 13 }, (_, index) => ({
+      vmid: 300 + index, vm_name: `wide-${index + 1}`, status: 'pending', last_sync: null, bytes_sent: 0, duration_ms: 0,
+    }))
+    stubDrawerFetch(statuses)
+    renderTab([job({ name: 'Wide job', vm_ids: statuses.map(row => row.vmid), vm_names: statuses.map(row => row.vm_name) })])
+
+    await openDrawer('Wide job')
+
+    // (400 - 2 - 40 pagination) / 34 = 10 rows a page.
+    expect(await screen.findByText('309 · wide-10')).toBeInTheDocument()
+    expect(screen.queryByText('310 · wide-11')).not.toBeInTheDocument()
+    expect(screen.getByText('1–10 of 13')).toBeInTheDocument()
   })
 
   it('paginates per-VM status beyond five guests', async () => {
@@ -494,4 +550,46 @@ describe('ProtectionTab — a re-seed the orchestrator has accepted but not star
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Re-seed' })).not.toBeInTheDocument())
   })
 
+})
+
+describe('ProtectionTab: a job whose connection was deleted (ui#1394)', () => {
+  const orphan = () => job({ status: 'error', target_cluster: 'gone', missing_connections: ['target'], error_message: 'failed to get PVE client for gone: connection not found' })
+
+  it('names the missing end once, in the group header, instead of its raw id', () => {
+    renderTab([orphan()])
+
+    expect(screen.getAllByText(/Deleted connection|Connection deleted/)).toHaveLength(1)
+    expect(screen.getByText(/→ Deleted connection/)).toBeInTheDocument()
+    expect(screen.queryByText(/gone/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the card on one line: no retry badge, Delete in place of Edit', async () => {
+    renderTab([job({ ...orphan(), retry_count: 1, next_retry_at: new Date(Date.now() + 60000).toISOString() })])
+
+    expect(screen.queryByText(/retry/i)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText(/Delete replication job|delete this replication job/i)).toBeInTheDocument()
+  })
+
+  it('shows the retry badge beside the status of a job that can still retry, on the same line', () => {
+    renderTab([job({ status: 'error', retry_count: 1, next_retry_at: new Date(Date.now() + 60000).toISOString() })])
+
+    const status = screen.getByText('Error').closest('.MuiChip-root')!.parentElement!
+    expect(status).toHaveStyle({ flexDirection: 'row' })
+    expect(status.textContent).toMatch(/1\/3/)
+  })
+
+  it('offers only Delete in the drawer, with the reason', async () => {
+    stubDrawerFetch()
+    renderTab([orphan()])
+
+    await openDrawer('100 - web-01')
+
+    expect(await screen.findByText(/it can no longer run/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete' })).not.toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Sync Now' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+  })
 })

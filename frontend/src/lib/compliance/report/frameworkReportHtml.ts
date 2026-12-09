@@ -31,7 +31,7 @@ export interface ReportMeta {
 function cssString(value: string): string {
   return value
     .replace(/[\\"]/g, m => `\\${m}`)
-    .replace(/</g, '\\3c ')
+    .replace(/</g, String.raw`\3c `)
     .replace(/[\r\n]+/g, ' ')
 }
 
@@ -64,6 +64,7 @@ const STATUS_LABEL: Record<string, string> = {
   fail: 'Fail',
   warning: 'Warning',
   skip: 'Skip',
+  accepted: 'Risk accepted',
 }
 
 function buildCss(primary: string, appName: string): string {

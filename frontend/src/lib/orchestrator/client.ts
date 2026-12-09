@@ -1,11 +1,12 @@
 import type { Drill, DrillEvent, DrillRequest, DrillSettings, Preflight, Schedule, ScheduleInput, ScheduleRun } from '@/lib/backups/restoreDrills/types'
 import type { CleanupStarted, RecoveryExecutionEvent, ReplicationJob, ReplicationCheckRequest, ReplicationHealthStatus, SnapshotIdentity, SSHConnectivityResult } from './site-recovery.types'
 import { actorHeaders } from './actor'
+import { assertOrchestratorPath, OrchestratorPathError, orchestratorPath, orchestratorSegment } from './path'
+import { ORCHESTRATOR_URL } from '@/lib/orchestrator/url'
 
 // src/lib/orchestrator/client.ts
 // Client pour communiquer avec le backend Go d'orchestration
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || 'http://localhost:8080'
 // DRS metrics and recommendations live in the memory of the single leader
 // orchestrator. In HA, ORCHESTRATOR_LEADER_URL points at an HAProxy frontend
 // that forwards to whichever node currently holds leadership, so the DRS page
@@ -15,30 +16,36 @@ const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || 'http://localhost:8080'
 const ORCHESTRATOR_LEADER_URL = process.env.ORCHESTRATOR_LEADER_URL || ORCHESTRATOR_URL
 const ORCHESTRATOR_API_KEY = process.env.ORCHESTRATOR_API_KEY || ''
 
-// Leader-only endpoints: DRS (/drs/*) and metrics (/metrics/*) read or act on
-// state that only the leader holds. Everything else stays on the local
-// orchestrator (ORCHESTRATOR_URL).
+// Leader-only endpoints: DRS (/drs/*), metrics (/metrics/*), availability
+// (/availability/*, which reads the latest metrics sample), the GPU readings
+// (/gpu/*, whose latest round lives in the leader's collector), micro-
+// segmentation (/microseg/*, whose engine and run state live on the leader)
+// and the firewall log forwarding that feeds it (/logfwd/*, whose receiver
+// and installation runs live on the leader) read or act on state that only
+// the leader holds. Everything else stays on the local orchestrator
+// (ORCHESTRATOR_URL).
 function orchestratorBaseUrlForPath(path: string): string {
-  return /^\/(metrics|drs)(\/|$|\?)/.test(path) ? ORCHESTRATOR_LEADER_URL : ORCHESTRATOR_URL
+  return /^\/(metrics|drs|availability|gpu|microseg|logfwd)(\/|$|\?)/.test(path) ? ORCHESTRATOR_LEADER_URL : ORCHESTRATOR_URL
 }
 
 export interface OrchestratorRequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: any
   timeout?: number
+  /** See OrchestratorPathOptions.encodedSlash. */
+  encodedSlash?: boolean
+  /** Aborts the call when it fires (the caller's own request being dropped). */
+  signal?: AbortSignal
 }
 
+// The path grammar lives in ./path (no dependency, so a route under test keeps
+// the real checks when this client is mocked); re-exported for its importers.
+export { OrchestratorPathError, orchestratorPath, orchestratorSegment }
+
 /**
- * Fait une requête vers le backend Go d'orchestration
+ * The headers of every orchestrator call: API key, current tenant and actor.
  */
-export async function orchestratorFetch<T>(
-  path: string,
-  options: OrchestratorRequestOptions = {}
-): Promise<T> {
-  const { method = 'GET', body, timeout = 30000 } = options
-
-  const url = `${orchestratorBaseUrlForPath(path)}/api/v1${path}`
-
+async function orchestratorRequestHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   }
@@ -71,6 +78,23 @@ export async function orchestratorFetch<T>(
   // Left out outside a request, where the orchestrator names itself.
   Object.assign(headers, await actorHeaders())
 
+  return headers
+}
+
+/**
+ * Fait une requête vers le backend Go d'orchestration
+ */
+export async function orchestratorFetch<T>(
+  path: string,
+  options: OrchestratorRequestOptions = {}
+): Promise<T> {
+  const { method = 'GET', body, timeout = 30000, signal } = options
+
+  assertOrchestratorPath(path, { encodedSlash: options.encodedSlash })
+  const url = `${orchestratorBaseUrlForPath(path)}/api/v1${path}`
+
+  const headers = await orchestratorRequestHeaders()
+
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), timeout)
 
@@ -79,7 +103,7 @@ export async function orchestratorFetch<T>(
       method,
       headers,
       body: body ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
+      signal: callSignal(controller, signal),
       cache: 'no-store',
     })
 
@@ -97,20 +121,78 @@ export async function orchestratorFetch<T>(
     return (await res.json()) as T
   } catch (error: any) {
     clearTimeout(timeoutId)
+    throw translateFetchFailure(error, signal)
+  }
+}
 
-    if (error.name === 'AbortError') {
-      throw new Error('Orchestrator request timeout')
-    }
+/**
+ * The signal of one call: its timeout, and the caller's own signal when there is one (the caller's request being
+ * dropped). AbortSignal.any adds no listener to the caller's signal, so a call leaves nothing behind on it once it is
+ * over, and a caller that goes away still aborts the request and the reading of its answer.
+ */
+function callSignal(timeout: AbortController, caller: AbortSignal | undefined): AbortSignal {
+  return caller ? AbortSignal.any([timeout.signal, caller]) : timeout.signal
+}
 
-    // Tag connection errors so API routes can avoid noisy logging
-    const isConnError = error?.cause?.code === 'ECONNREFUSED' || error?.cause?.code === 'ENOTFOUND' || error?.message?.includes('fetch failed')
-    if (isConnError) {
-      const err: any = new Error('Orchestrator unavailable')
-      err.code = 'ORCHESTRATOR_UNAVAILABLE'
-      throw err
-    }
+/**
+ * The error to throw for a failed call to the orchestrator: a timeout, an
+ * unreachable orchestrator (tagged so API routes can avoid noisy logging) or
+ * the error itself.
+ */
+function translateFetchFailure(error: any, caller?: AbortSignal): any {
+  // A dropped caller rejects the fetch with the reason it was aborted with, whatever its shape.
+  if (error?.name === 'AbortError' || caller?.aborted) {
+    return new Error('Orchestrator request timeout')
+  }
 
-    throw error
+  const isConnError = error?.cause?.code === 'ECONNREFUSED' || error?.cause?.code === 'ENOTFOUND' || error?.message?.includes('fetch failed')
+
+  if (isConnError) {
+    const err: any = new Error('Orchestrator unavailable')
+
+    err.code = 'ORCHESTRATOR_UNAVAILABLE'
+
+    return err
+  }
+
+  return error
+}
+
+export interface OrchestratorRelayOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  /** Sent as is: a relay does not re-serialise what the caller sent. */
+  body?: string
+  timeout?: number
+  /** Aborts the call when it fires (the caller's own request being dropped). */
+  signal?: AbortSignal
+  /** Sent with the server headers; never in place of one of them (API key, tenant, actor, content type). */
+  headers?: Record<string, string>
+}
+
+/**
+ * Like orchestratorFetch, but hands back the orchestrator's Response whatever
+ * its status (a 202, a 409 with its code, a 503), for the routes that relay
+ * the answer unchanged. Same path checks, headers and leader routing; a call
+ * that never got an answer throws as orchestratorFetch does.
+ */
+export async function orchestratorRelay(
+  path: string,
+  options: OrchestratorRelayOptions = {}
+): Promise<Response> {
+  const { method = 'GET', body, timeout = 30000, signal } = options
+
+  assertOrchestratorPath(path)
+  const url = `${orchestratorBaseUrlForPath(path)}/api/v1${path}`
+  const headers = { ...options.headers, ...(await orchestratorRequestHeaders()) }
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), timeout)
+
+  try {
+    return await fetch(url, { method, headers, body, signal: callSignal(controller, signal), cache: 'no-store' })
+  } catch (error: any) {
+    throw translateFetchFailure(error, signal)
+  } finally {
+    clearTimeout(timeoutId)
   }
 }
 
@@ -125,6 +207,9 @@ export async function orchestratorFetch<T>(
  * failures, etc.) — callers should fall back to a 500 in that case.
  */
 export function parseOrchestratorError(error: unknown): { status: number; message: string; details?: Record<string, unknown> } | null {
+  // A path refused before any call: answered 400 like an upstream validation error.
+  if (error instanceof OrchestratorPathError) return { status: error.status, message: error.message }
+
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   const match = /^Orchestrator (\d+): ([\s\S]*)$/.exec(raw)
 
@@ -201,7 +286,7 @@ export interface DRSMigration {
 export interface AffinityRule {
   id: string
   name: string
-  type: 'affinity' | 'anti-affinity' | 'node-affinity'
+  type: 'affinity' | 'anti-affinity' | 'node-affinity' | 'node-anti-affinity'
   connection_id: string
   enabled: boolean
   required: boolean
@@ -209,6 +294,8 @@ export interface AffinityRule {
   nodes?: string[]
   from_tag?: boolean
   from_pool?: boolean
+  /** A read-only copy of a Proxmox VE HA rule (ui#1503). */
+  from_proxmox_ha?: boolean
 }
 
 export interface ClusterMetrics {
@@ -256,6 +343,57 @@ export interface DiskLatencySeries {
   to?: string
   step: number
   points: DiskLatencySeriesPoint[]
+}
+
+/** One bucket of the Ceph history (Enterprise); `time` is the bucket start in Unix seconds. Latencies are null when the bucket has no OSD sample. */
+export interface CephHistoryPoint {
+  time: number
+  /** Worst health of the bucket: 0 OK, 1 WARN, 2 ERR. */
+  health: 0 | 1 | 2
+  read_ops: number
+  write_ops: number
+  read_bytes: number
+  write_bytes: number
+  recovering_bytes: number
+  degraded_objects: number
+  misplaced_objects: number
+  pgs_total: number
+  pgs_clean: number
+  raw_used_bytes: number
+  raw_total_bytes: number
+  osd_total: number
+  osd_up: number
+  osd_in: number
+  osd_lat_avg_ms: number | null
+  osd_lat_max_ms: number | null
+}
+
+export interface CephHistory {
+  from: string
+  to: string
+  step: number
+  points: CephHistoryPoint[]
+  slowest_osds: { osd_id: number; avg_ms: number; max_ms: number }[]
+  /** Latency curve per OSD (<= 60 points, `time` in Unix seconds), only when `osds` was asked; an OSD with no sample is absent. */
+  osd_series?: Record<string, CephOsdSeriesPoint[]>
+  /** I/O rates per OSD (<= 60 points, `time` in Unix seconds), only when `osd_io` and `osds` were asked (ceph-exporter). */
+  osd_io_series?: Record<string, CephOsdIoPoint[]>
+  /** State of the ceph-exporter of each node, only with `osd_io`. */
+  exporter?: { nodes: Record<string, { ok: boolean; last_ok: number | null }> }
+}
+
+export interface CephOsdIoPoint {
+  time: number
+  read_ops: number
+  write_ops: number
+  read_bytes: number
+  write_bytes: number
+}
+
+export interface CephOsdSeriesPoint {
+  time: number
+  avg_ms: number
+  max_ms: number
 }
 
 /** Latency of a storage, aggregated over the guest disks it backs (#881). */
@@ -403,8 +541,8 @@ class OrchestratorClient {
   /**
    * GET request - retourne { data: T }
    */
-  async get<T = any>(path: string): Promise<OrchestratorResponse<T>> {
-    const data = await orchestratorFetch<T>(path, { method: 'GET' })
+  async get<T = any>(path: string, timeout?: number): Promise<OrchestratorResponse<T>> {
+    const data = await orchestratorFetch<T>(path, { method: 'GET', timeout })
 
     
 return { data, status: 200 }
@@ -433,8 +571,8 @@ return { data, status: 200 }
   /**
    * DELETE request - retourne { data: T }
    */
-  async delete<T = any>(path: string): Promise<OrchestratorResponse<T>> {
-    const data = await orchestratorFetch<T>(path, { method: 'DELETE' })
+  async delete<T = any>(path: string, options: Pick<OrchestratorRequestOptions, 'encodedSlash'> = {}): Promise<OrchestratorResponse<T>> {
+    const data = await orchestratorFetch<T>(path, { method: 'DELETE', ...options })
 
     
 return { data, status: 200 }
@@ -467,20 +605,20 @@ return this.get<DRSRecommendation[]>(`/drs/recommendations${query}`)
   }
 
   approveRecommendation(id: string) {
-    return this.post<{ status: string }>(`/drs/recommendations/${id}/approve`)
+    return this.post<{ status: string }>(orchestratorPath`/drs/recommendations/${id}/approve`)
   }
 
   rejectRecommendation(id: string) {
-    return this.post<{ status: string }>(`/drs/recommendations/${id}/reject`)
+    return this.post<{ status: string }>(orchestratorPath`/drs/recommendations/${id}/reject`)
   }
 
   executeRecommendation(id: string) {
-    return this.post<{ status: string }>(`/drs/recommendations/${id}/execute`)
+    return this.post<{ status: string }>(orchestratorPath`/drs/recommendations/${id}/execute`)
   }
 
   // Migrations
   getMigrations(limit?: number) {
-    return this.get<DRSMigration[]>(limit ? `/drs/migrations?limit=${limit}` : '/drs/migrations')
+    return this.get<DRSMigration[]>(limit ? `/drs/migrations?${new URLSearchParams({ limit: String(limit) })}` : '/drs/migrations')
   }
 
   getActiveMigrations() {
@@ -514,11 +652,11 @@ return this.get<DRSRecommendation[]>(`/drs/recommendations${query}`)
   }
 
   updateRule(id: string, rule: Partial<AffinityRule>) {
-    return this.put<AffinityRule>(`/rules/${id}`, rule)
+    return this.put<AffinityRule>(orchestratorPath`/rules/${id}`, rule)
   }
 
   deleteRule(id: string) {
-    return this.delete<{ status: string }>(`/rules/${id}`)
+    return this.delete<{ status: string }>(orchestratorPath`/rules/${id}`)
   }
 
   // Metrics
@@ -527,7 +665,7 @@ return this.get<DRSRecommendation[]>(`/drs/recommendations${query}`)
   }
 
   getMetrics(connectionId: string) {
-    return this.get<ClusterMetrics>(`/metrics/${connectionId}`)
+    return this.get<ClusterMetrics>(orchestratorPath`/metrics/${connectionId}`)
   }
 
   /** Guest disk latency history, per disk and bucket, for the Disk I/O chart (#881). */
@@ -539,7 +677,18 @@ return this.get<DRSRecommendation[]>(`/drs/recommendations${query}`)
     if (opts.step) params.set('step', String(opts.step))
     const query = params.toString()
 
-    return this.get<DiskLatencySeries>(`/metrics/${connectionId}/vms/${vmid}/disk-latency${query ? `?${query}` : ''}`)
+    return this.get<DiskLatencySeries>(`${orchestratorPath`/metrics/${connectionId}/vms/${vmid}/disk-latency`}${query ? `?${query}` : ''}`)
+  }
+
+  /** Ceph history of a connection (Enterprise): cluster series per step and the slowest OSDs. */
+  getCephHistory(connectionId: string, opts: { from: string; to: string; step: number; top?: number; osds?: number[]; osdIo?: boolean }) {
+    const params = new URLSearchParams({ from: opts.from, to: opts.to, step: String(opts.step) })
+
+    if (opts.top !== undefined) params.set('top', String(opts.top))
+    if (opts.osds !== undefined) params.set('osds', opts.osds.join(','))
+    if (opts.osdIo) params.set('osd_io', '1')
+
+    return this.get<CephHistory>(`${orchestratorPath`/ceph/${connectionId}/history`}?${params.toString()}`)
   }
 
   /**
@@ -556,7 +705,7 @@ return this.get<DRSRecommendation[]>(`/drs/recommendations${query}`)
     if (opts.limit !== undefined) params.set('limit', String(opts.limit))
     if (opts.pools) params.set('pools', opts.pools.join(','))
 
-    return this.get<TopGuests>(`/metrics/${connectionId}/top?${params.toString()}`)
+    return this.get<TopGuests>(`${orchestratorPath`/metrics/${connectionId}/top`}?${params.toString()}`)
   }
 
   getMetricsHistory(connectionId: string, from?: string, to?: string) {
@@ -567,7 +716,7 @@ return this.get<DRSRecommendation[]>(`/drs/recommendations${query}`)
     const query = params.toString()
 
     
-return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?${query}` : ''}`)
+return this.get<ClusterMetrics[]>(`${orchestratorPath`/metrics/${connectionId}/history`}${query ? `?${query}` : ''}`)
   }
 
   // Clusters
@@ -576,11 +725,11 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
   }
 
   getClusterNodes(connectionId: string) {
-    return this.get<any[]>(`/clusters/${connectionId}/nodes`)
+    return this.get<any[]>(orchestratorPath`/clusters/${connectionId}/nodes`)
   }
 
   getClusterVMs(connectionId: string) {
-    return this.get<any[]>(`/clusters/${connectionId}/vms`)
+    return this.get<any[]>(orchestratorPath`/clusters/${connectionId}/vms`)
   }
 
   // Health check
@@ -599,7 +748,7 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
         error?: string
       }>
       error?: string
-    }>(`/connections/${connectionId}/test-ssh`)
+    }>(orchestratorPath`/connections/${connectionId}/test-ssh`)
   }
 
   // ============================================
@@ -615,7 +764,7 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
   }
 
   getReplicationJob(id: string) {
-    return this.get<any>(`/replication/jobs/${id}`)
+    return this.get<any>(orchestratorPath`/replication/jobs/${id}`)
   }
 
   createReplicationJob(body: any) {
@@ -623,11 +772,11 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
   }
 
   updateReplicationJob(id: string, body: any) {
-    return this.put<any>(`/replication/jobs/${id}`, body)
+    return this.put<any>(orchestratorPath`/replication/jobs/${id}`, body)
   }
 
   deleteReplicationJob(id: string) {
-    return this.delete<{ status: string; purged_snapshots?: number }>(`/replication/jobs/${id}`)
+    return this.delete<{ status: string; purged_snapshots?: number }>(orchestratorPath`/replication/jobs/${id}`)
   }
 
   // The orchestrator applies these filters before touching any node, so passing
@@ -651,15 +800,15 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
   }
 
   syncReplicationJob(id: string) {
-    return this.post<{ status: string }>(`/replication/jobs/${id}/sync`)
+    return this.post<{ status: string }>(orchestratorPath`/replication/jobs/${id}/sync`)
   }
 
   pauseReplicationJob(id: string) {
-    return this.post<{ status: string }>(`/replication/jobs/${id}/pause`)
+    return this.post<{ status: string }>(orchestratorPath`/replication/jobs/${id}/pause`)
   }
 
   resumeReplicationJob(id: string) {
-    return this.post<{ status: string }>(`/replication/jobs/${id}/resume`)
+    return this.post<{ status: string }>(orchestratorPath`/replication/jobs/${id}/resume`)
   }
 
   /**
@@ -669,7 +818,7 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
    * the call, which in HA can mean another one owns it.
    */
   cancelReplicationJob(id: string) {
-    return this.post<{ status: string }>(`/replication/jobs/${id}/cancel`)
+    return this.post<{ status: string }>(orchestratorPath`/replication/jobs/${id}/cancel`)
   }
 
   /**
@@ -678,23 +827,23 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
    * guest. Answers 409 with the reason otherwise.
    */
   cancelRecoveryExecution(id: string) {
-    return this.post<{ status: string }>(`/replication/executions/${id}/cancel`)
+    return this.post<{ status: string }>(orchestratorPath`/replication/executions/${id}/cancel`)
   }
 
   getReplicationJobLogs(id: string) {
-    return this.get<any[]>(`/replication/jobs/${id}/logs`)
+    return this.get<any[]>(orchestratorPath`/replication/jobs/${id}/logs`)
   }
 
   getReplicationJobVMs(id: string) {
-    return this.get<any[]>(`/replication/jobs/${id}/vms`)
+    return this.get<any[]>(orchestratorPath`/replication/jobs/${id}/vms`)
   }
 
   reseedReplicationJobVM(id: string, vmid: number) {
-    return this.post<{ status: string }>(`/replication/jobs/${encodeURIComponent(id)}/vms/${vmid}/reseed`, { confirm: true })
+    return this.post<{ status: string }>(orchestratorPath`/replication/jobs/${id}/vms/${vmid}/reseed`, { confirm: true })
   }
 
   getReplicationJobThroughput(id: string, window: string) {
-    return this.get<any[]>(`/replication/jobs/${id}/throughput?window=${encodeURIComponent(window)}`)
+    return this.get<any[]>(`${orchestratorPath`/replication/jobs/${id}/throughput`}?${new URLSearchParams({ window })}`)
   }
 
   preflightReplication(body: ReplicationCheckRequest & { target_pool: string; estimated_size_bytes: number; rpo_target?: number; schedule_spec?: ReplicationJob['schedule_spec']; timezone?: string }) {
@@ -714,18 +863,18 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
   }
 
   getRecoveryPlan(id: string) {
-    return this.get<any>(`/replication/plans/${id}`)
+    return this.get<any>(orchestratorPath`/replication/plans/${id}`)
   }
 
   getPlanRestorePoints(planId: string) {
-    return this.get<any>(`/replication/plans/${planId}/restore-points`)
+    return this.get<any>(orchestratorPath`/replication/plans/${planId}/restore-points`)
   }
 
   // Restore points of a single replicated guest, addressed by its job and its
   // SOURCE vmid: the Emergency DR tab starts one replica at a time, and most
   // of the guests it lists belong to no recovery plan.
   getJobVMRestorePoints(jobId: string, vmId: number) {
-    return this.get<any>(`/replication/jobs/${jobId}/vms/${vmId}/restore-points`)
+    return this.get<any>(orchestratorPath`/replication/jobs/${jobId}/vms/${vmId}/restore-points`)
   }
 
   createRecoveryPlan(body: any) {
@@ -733,50 +882,50 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
   }
 
   updateRecoveryPlan(id: string, body: any) {
-    return this.put<any>(`/replication/plans/${id}`, body)
+    return this.put<any>(orchestratorPath`/replication/plans/${id}`, body)
   }
 
   deleteRecoveryPlan(id: string) {
-    return this.delete<{ status: string }>(`/replication/plans/${id}`)
+    return this.delete<{ status: string }>(orchestratorPath`/replication/plans/${id}`)
   }
 
   testFailover(planId: string, body?: { network_isolated?: boolean; restore_points?: Record<number, string>; screenshot_delay_seconds?: number }) {
-    return this.post<any>(`/replication/plans/${planId}/test-failover`, body)
+    return this.post<any>(orchestratorPath`/replication/plans/${planId}/test-failover`, body)
   }
 
   executeFailover(planId: string, body?: { restore_points?: Record<number, string> }) {
-    return this.post<any>(`/replication/plans/${planId}/failover`, body)
+    return this.post<any>(orchestratorPath`/replication/plans/${planId}/failover`, body)
   }
 
   executeFailback(planId: string) {
-    return this.post<any>(`/replication/plans/${planId}/failback`)
+    return this.post<any>(orchestratorPath`/replication/plans/${planId}/failback`)
   }
 
   failbackCutover(planId: string) {
-    return this.post<any>(`/replication/plans/${planId}/failback-cutover`)
+    return this.post<any>(orchestratorPath`/replication/plans/${planId}/failback-cutover`)
   }
 
   failbackCancel(planId: string) {
-    return this.post<any>(`/replication/plans/${planId}/failback-cancel`)
+    return this.post<any>(orchestratorPath`/replication/plans/${planId}/failback-cancel`)
   }
 
   // Per-guest failover and failback (ui#943): one guest of the plan, its
   // siblings keep replicating. Each call only claims the guest and starts
   // the work in the background, so the default budget is ample.
   guestFailover(planId: string, vmid: number, body?: { restore_point?: string }) {
-    return this.post<any>(`/replication/plans/${planId}/guests/${vmid}/failover`, body)
+    return this.post<any>(orchestratorPath`/replication/plans/${planId}/guests/${vmid}/failover`, body)
   }
 
   guestFailback(planId: string, vmid: number) {
-    return this.post<any>(`/replication/plans/${planId}/guests/${vmid}/failback`)
+    return this.post<any>(orchestratorPath`/replication/plans/${planId}/guests/${vmid}/failback`)
   }
 
   guestFailbackCutover(planId: string, vmid: number) {
-    return this.post<any>(`/replication/plans/${planId}/guests/${vmid}/failback-cutover`)
+    return this.post<any>(orchestratorPath`/replication/plans/${planId}/guests/${vmid}/failback-cutover`)
   }
 
   guestFailbackCancel(planId: string, vmid: number) {
-    return this.post<any>(`/replication/plans/${planId}/guests/${vmid}/failback-cancel`)
+    return this.post<any>(orchestratorPath`/replication/plans/${planId}/guests/${vmid}/failback-cancel`)
   }
 
   cleanupTestFailover(planId: string) {
@@ -786,7 +935,7 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
     // ~46s measured at a customer site on terabyte-scale images, so the
     // request was abandoned mid-rollback with guests still up and the partial
     // result thrown away (ui#958). Progress is polled from the execution.
-    return this.post<CleanupStarted>(`/replication/plans/${planId}/cleanup-test`)
+    return this.post<CleanupStarted>(orchestratorPath`/replication/plans/${planId}/cleanup-test`)
   }
 
   startDRVM(body: { vm_id: number; target_cluster: string; replication_job_id: string; restore_point?: string }) {
@@ -806,24 +955,24 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
   }
 
   getRecoveryHistory(planId: string) {
-    return this.get<any[]>(`/replication/plans/${planId}/history`)
+    return this.get<any[]>(orchestratorPath`/replication/plans/${planId}/history`)
   }
 
   clearRecoveryHistory(planId: string) {
-    return this.delete<any>(`/replication/plans/${planId}/history`)
+    return this.delete<any>(orchestratorPath`/replication/plans/${planId}/history`)
   }
 
   getExecution(id: string) {
-    return this.get<any>(`/replication/executions/${id}`)
+    return this.get<any>(orchestratorPath`/replication/executions/${id}`)
   }
 
   // The step log of a failover or failback (ui#943), the lines after `after` when given.
   getExecutionEvents(id: string, after = 0) {
-    return this.get<RecoveryExecutionEvent[]>(`/replication/executions/${id}/events${after > 0 ? `?after=${after}` : ''}`)
+    return this.get<RecoveryExecutionEvent[]>(`${orchestratorPath`/replication/executions/${id}/events`}${after > 0 ? `?after=${Math.trunc(after)}` : ''}`)
   }
 
   getExecutionScreenshots(id: string) {
-    return this.get<{ vm_id: number; target_vmid: number; captured_at: string }[]>(`/replication/executions/${id}/screenshots`)
+    return this.get<{ vm_id: number; target_vmid: number; captured_at: string }[]>(orchestratorPath`/replication/executions/${id}/screenshots`)
   }
 
   // ============================================
@@ -844,15 +993,15 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
   }
 
   getRestoreDrill(id: string) {
-    return this.get<{ drill: Drill; events: DrillEvent[] }>(`/restore-drills/${encodeURIComponent(id)}`)
+    return this.get<{ drill: Drill; events: DrillEvent[] }>(orchestratorPath`/restore-drills/${id}`)
   }
 
   cancelRestoreDrill(id: string) {
-    return this.post<{ drill: Drill }>(`/restore-drills/${encodeURIComponent(id)}/cancel`)
+    return this.post<{ drill: Drill }>(orchestratorPath`/restore-drills/${id}/cancel`)
   }
 
   cleanupRestoreDrill(id: string) {
-    return this.post<{ drill: Drill }>(`/restore-drills/${encodeURIComponent(id)}/cleanup`)
+    return this.post<{ drill: Drill }>(orchestratorPath`/restore-drills/${id}/cleanup`)
   }
 
   getRestoreDrillSettings() {
@@ -872,19 +1021,19 @@ return this.get<ClusterMetrics[]>(`/metrics/${connectionId}/history${query ? `?$
   }
 
   getRestoreDrillSchedule(id: string) {
-    return this.get<{ schedule: Schedule; runs: ScheduleRun[]; events: DrillEvent[] }>(`/restore-drills/schedules/${encodeURIComponent(id)}`)
+    return this.get<{ schedule: Schedule; runs: ScheduleRun[]; events: DrillEvent[] }>(orchestratorPath`/restore-drills/schedules/${id}`)
   }
 
   updateRestoreDrillSchedule(id: string, body: ScheduleInput) {
-    return this.put<{ schedule: Schedule }>(`/restore-drills/schedules/${encodeURIComponent(id)}`, body)
+    return this.put<{ schedule: Schedule }>(orchestratorPath`/restore-drills/schedules/${id}`, body)
   }
 
   deleteRestoreDrillSchedule(id: string) {
-    return this.delete<void>(`/restore-drills/schedules/${encodeURIComponent(id)}`)
+    return this.delete<void>(orchestratorPath`/restore-drills/schedules/${id}`)
   }
 
   runRestoreDrillSchedule(id: string) {
-    return this.post<{ run: ScheduleRun }>(`/restore-drills/schedules/${encodeURIComponent(id)}/run`)
+    return this.post<{ run: ScheduleRun }>(orchestratorPath`/restore-drills/schedules/${id}/run`)
   }
 }
 
@@ -1028,6 +1177,8 @@ export interface AlertThresholds {
   disk_latency_peak_critical: number
   /** Days of per-disk latency history kept for the Disk I/O charts (#881). */
   disk_latency_retention_days: number
+  /** Days of Ceph cockpit history kept (Enterprise), 1 to 365; 0 or less falls back to 30 on the Go side. */
+  ceph_metrics_retention_days: number
   /** Days of metrics collections kept, the history the dashboard top consumers and charts can look back on (#1129), 1 to 365. */
   metrics_retention_days: number
   /** 1 = the orchestrator reads QEMU block statistics of every running VM (#881); 0 stops the collection, charts and alert included. */
@@ -1082,45 +1233,45 @@ return orchestratorClient.get<AlertsResponse>(`/alerts${query ? `?${query}` : ''
 
   // Get active alerts only
   async getActiveAlerts(connectionId?: string): Promise<OrchestratorResponse<Alert[]>> {
-    const query = connectionId ? `?connection_id=${connectionId}` : ''
+    const query = connectionId ? `?${new URLSearchParams({ connection_id: connectionId })}` : ''
 
-    
+
 return orchestratorClient.get<Alert[]>(`/alerts/active${query}`)
   },
 
   // Get alert summary
   async getSummary(connectionId?: string): Promise<OrchestratorResponse<AlertSummary>> {
-    const query = connectionId ? `?connection_id=${connectionId}` : ''
+    const query = connectionId ? `?${new URLSearchParams({ connection_id: connectionId })}` : ''
 
-    
+
 return orchestratorClient.get<AlertSummary>(`/alerts/summary${query}`)
   },
 
   // Get single alert
   async getAlert(id: string): Promise<OrchestratorResponse<Alert>> {
-    return orchestratorClient.get<Alert>(`/alerts/${id}`)
+    return orchestratorClient.get<Alert>(orchestratorPath`/alerts/${id}`)
   },
 
   // Acknowledge an alert
   async acknowledge(id: string, acknowledgedBy?: string): Promise<OrchestratorResponse<{ status: string }>> {
-    return orchestratorClient.post<{ status: string }>(`/alerts/${id}/acknowledge`, { acknowledged_by: acknowledgedBy })
+    return orchestratorClient.post<{ status: string }>(orchestratorPath`/alerts/${id}/acknowledge`, { acknowledged_by: acknowledgedBy })
   },
 
   // Resolve an alert manually
   async resolve(id: string): Promise<OrchestratorResponse<{ status: string }>> {
-    return orchestratorClient.post<{ status: string }>(`/alerts/${id}/resolve`)
+    return orchestratorClient.post<{ status: string }>(orchestratorPath`/alerts/${id}/resolve`)
   },
 
   // Delete a single alert by ID
   async deleteAlert(id: string): Promise<OrchestratorResponse<{ status: string }>> {
-    return orchestratorClient.delete<{ status: string }>(`/alerts/${id}`)
+    return orchestratorClient.delete<{ status: string }>(orchestratorPath`/alerts/${id}`)
   },
 
   // Clear all active alerts
   async clearAll(connectionId?: string): Promise<OrchestratorResponse<{ status: string }>> {
-    const query = connectionId ? `?connection_id=${connectionId}` : ''
+    const query = connectionId ? `?${new URLSearchParams({ connection_id: connectionId })}` : ''
 
-    
+
 return orchestratorClient.delete<{ status: string }>(`/alerts${query}`)
   },
 
@@ -1239,7 +1390,7 @@ export const eventRulesApi = {
 
   // Get single rule
   async getRule(id: string): Promise<OrchestratorResponse<EventRule>> {
-    return orchestratorClient.get<EventRule>(`/alerts/rules/${id}`)
+    return orchestratorClient.get<EventRule>(orchestratorPath`/alerts/rules/${id}`)
   },
 
   // Create a new rule
@@ -1249,17 +1400,17 @@ export const eventRulesApi = {
 
   // Update a rule
   async updateRule(id: string, rule: Partial<EventRule>): Promise<OrchestratorResponse<{ status: string }>> {
-    return orchestratorClient.put<{ status: string }>(`/alerts/rules/${id}`, rule)
+    return orchestratorClient.put<{ status: string }>(orchestratorPath`/alerts/rules/${id}`, rule)
   },
 
   // Delete a rule
   async deleteRule(id: string): Promise<OrchestratorResponse<{ status: string }>> {
-    return orchestratorClient.delete<{ status: string }>(`/alerts/rules/${id}`)
+    return orchestratorClient.delete<{ status: string }>(orchestratorPath`/alerts/rules/${id}`)
   },
 
   // Toggle a rule (enable/disable)
   async toggleRule(id: string): Promise<OrchestratorResponse<{ status: string }>> {
-    return orchestratorClient.post<{ status: string }>(`/alerts/rules/${id}/toggle`)
+    return orchestratorClient.post<{ status: string }>(orchestratorPath`/alerts/rules/${id}/toggle`)
   },
 
   // Process events (send events to orchestrator for analysis)

@@ -17,6 +17,7 @@ import { NextRequest } from 'next/server'
 // Static instance: module-scope env constants (HA_ENABLED, VIP, ...) are baked
 // at file load, BEFORE any vi.stubEnv from the VIP describes below runs.
 import { proxy } from './proxy'
+import { MAX_REQUEST_BODY_BYTES } from '@/lib/http/requestBodyLimit'
 
 function makeRequest(url: string, host: string) {
   return {
@@ -33,6 +34,8 @@ function apiRequest(path: string, init: { method?: string; headers?: Record<stri
     headers: init.headers,
   })
 }
+
+const UPLOAD_PATH = '/api/v1/connections/c1/nodes/n1/storage/local/upload'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -57,6 +60,67 @@ describe('VIP redirect', () => {
 
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe('http://192.0.2.100:3000/home')
+  })
+
+  // The host must stay the VIP; only the scheme and the port follow APP_URL.
+  // Hard-coded http://VIP:3000 drops an HTTPS session out of TLS, and with
+  // HSTS on the browser rewrites it to https://VIP:3000 where nothing listens.
+  describe('target scheme and port follow what is actually served', () => {
+    async function redirectTargetFor(appUrl: string | undefined) {
+      vi.stubEnv('HA_ENABLED', 'true')
+      vi.stubEnv('VIP', '192.0.2.100')
+      vi.stubEnv('NEXTAUTH_SECRET', 'test-secret')
+      vi.stubEnv('APP_URL', appUrl)
+
+      const { proxy } = await import('./proxy')
+      const res = await proxy(makeRequest('http://192.0.2.101/home?a=1', '192.0.2.101') as any)
+
+      expect(res.status).toBe(302)
+
+      return res.headers.get('location')
+    }
+
+    it('keeps the explicit HTTPS port of APP_URL', async () => {
+      expect(await redirectTargetFor('https://pcx.lab:8443')).toBe('https://192.0.2.100:8443/home?a=1')
+    })
+
+    it('omits the port when APP_URL is HTTPS on the default one', async () => {
+      expect(await redirectTargetFor('https://pcx.lab')).toBe('https://192.0.2.100/home?a=1')
+    })
+
+    it('omits the port for an explicit :443 too', async () => {
+      expect(await redirectTargetFor('https://pcx.lab:443')).toBe('https://192.0.2.100/home?a=1')
+    })
+
+    it('keeps the legacy target for a plain-http APP_URL, so a non-TLS HA install is unchanged', async () => {
+      expect(await redirectTargetFor('http://pcx.lab:3000')).toBe('http://192.0.2.100:3000/home?a=1')
+    })
+
+    it('keeps the legacy target when APP_URL is unset', async () => {
+      expect(await redirectTargetFor(undefined)).toBe('http://192.0.2.100:3000/home?a=1')
+    })
+
+    it('keeps the legacy target when APP_URL does not parse', async () => {
+      expect(await redirectTargetFor('not a url')).toBe('http://192.0.2.100:3000/home?a=1')
+    })
+
+    it('control: a request already addressed to the VIP is passed through, never redirected onto itself', async () => {
+      vi.stubEnv('HA_ENABLED', 'true')
+      vi.stubEnv('VIP', '192.0.2.100')
+      vi.stubEnv('NEXTAUTH_SECRET', 'test-secret')
+      vi.stubEnv('APP_URL', 'https://pcx.lab:8443')
+
+      const { proxy } = await import('./proxy')
+
+      // Both the bare VIP and the VIP carrying the HTTPS port: the loop guard
+      // strips the port before comparing, and a redirect that can fire on its
+      // own target is an infinite loop in a browser.
+      for (const host of ['192.0.2.100', '192.0.2.100:8443']) {
+        const res = await proxy(makeRequest(`https://${host}/home`, host) as any)
+
+        expect(res.status).not.toBe(302)
+      }
+    })
   })
 
   it('does not redirect when host matches VIP', async () => {
@@ -105,6 +169,35 @@ describe('VIP redirect', () => {
     const res = await proxy(req as any)
 
     expect(res.status).not.toBe(302)
+  })
+
+  // A certificate for any name other than the NEXTAUTH_URL host arrives on a
+  // host the exempt list does not cover, and the CA fetches it from the public
+  // internet. Redirected to the VIP it never reaches the handler, so the order
+  // fails validation and no certificate is ever issued on an HA install.
+  it('exempts the ACME HTTP-01 challenge from redirect, whatever name it is fetched on', async () => {
+    vi.stubEnv('HA_ENABLED', 'true')
+    vi.stubEnv('VIP', '192.0.2.100')
+    vi.stubEnv('NEXTAUTH_SECRET', 'test-secret')
+
+    const { proxy } = await import('./proxy')
+
+    for (const path of ['/.well-known/acme-challenge/tok3n', '/api/acme/challenge/tok3n']) {
+      const res = await proxy(makeRequest(`http://pcx.lab${path}`, 'pcx.lab') as any)
+
+      expect(res.status, path).not.toBe(302)
+    }
+  })
+
+  it('control: another well-known path on the same host is still redirected', async () => {
+    vi.stubEnv('HA_ENABLED', 'true')
+    vi.stubEnv('VIP', '192.0.2.100')
+    vi.stubEnv('NEXTAUTH_SECRET', 'test-secret')
+
+    const { proxy } = await import('./proxy')
+    const res = await proxy(makeRequest('http://pcx.lab/.well-known/security.txt', 'pcx.lab') as any)
+
+    expect(res.status).toBe(302)
   })
 
   it('exempts localhost from redirect', async () => {
@@ -257,17 +350,17 @@ describe('VIP redirect host exemptions', () => {
 })
 
 describe('gesture 1: unconditional x-pxc-* strip on /api/*', () => {
-  it('strips forged x-pxc-* headers on the storage upload bypass path', async () => {
+  it('strips forged x-pxc-* headers on the storage upload path', async () => {
+    getTokenMock.mockResolvedValue({ sub: 'u1' })
     const res = await proxy(
-      apiRequest('/api/v1/connections/c1/nodes/n1/storage/local/upload', {
+      apiRequest(UPLOAD_PATH, {
         method: 'POST',
-        headers: { 'x-pxc-entry': 'vms-list', 'x-pxc-path': '/api/v1/vms', 'x-pxc-method': 'GET' },
+        headers: { cookie: 'x', 'x-pxc-entry': 'vms-list', 'x-pxc-path': '/api/v1/vms', 'x-pxc-method': 'GET' },
       }),
     )
     // NextResponse.next({request}) encodes forwarded request headers. The
-    // override list must exist (proof the strip ran on the bypass path, a
-    // bare NextResponse.next() would forward the forged headers untouched)
-    // and must not carry any x-pxc-* name.
+    // override list must exist (a bare NextResponse.next() would forward the
+    // forged headers untouched) and must not carry any x-pxc-* name.
     const overridden = res.headers.get('x-middleware-override-headers')
     expect(overridden).not.toBeNull()
     expect(overridden).not.toContain('x-pxc-entry')
@@ -349,7 +442,7 @@ describe('gesture 3: bounded derogation', () => {
   })
 
   it('answers the existing cookie 401 to an OPTIONS preflight on a non-allowlisted path', async () => {
-    const res = await proxy(apiRequest('/api/v1/users', { method: 'OPTIONS' }))
+    const res = await proxy(apiRequest('/api/v1/audit', { method: 'OPTIONS' }))
     expect(res.status).toBe(401)
     expect(await res.json()).toEqual({ error: 'Not authenticated' })
   })
@@ -399,5 +492,65 @@ describe('cookie-authenticated behavior unchanged', () => {
       error: 'ENROLLMENT_REQUIRED',
       redirect: '/profile/2fa/enrollment',
     })
+  })
+})
+
+// GHSA-hh9f-5mj2-8jfp: the storage upload route used to return before the
+// session read, so nothing the proxy decides after it applied to that route.
+// It now goes through the same checks as every other API route.
+describe('storage upload route goes through the session checks', () => {
+  const ENROLLMENT_REQUIRED = { error: 'ENROLLMENT_REQUIRED', redirect: '/profile/2fa/enrollment' }
+
+  it('refuses the upload while 2FA enrollment is pending', async () => {
+    getTokenMock.mockResolvedValue({ sub: 'u1', mustEnroll2fa: true })
+    const res = await proxy(apiRequest(UPLOAD_PATH, { method: 'POST', headers: { cookie: 'x' } }))
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual(ENROLLMENT_REQUIRED)
+  })
+
+  it('answers 401 to an upload without a session', async () => {
+    const res = await proxy(apiRequest(UPLOAD_PATH, { method: 'POST' }))
+    expect(res.status).toBe(401)
+    expect(await res.json()).toEqual({ error: 'Not authenticated' })
+  })
+
+  it('lets an enrolled session through to the upload route', async () => {
+    getTokenMock.mockResolvedValue({ sub: 'u1', mustEnroll2fa: false })
+    const res = await proxy(apiRequest(UPLOAD_PATH, { method: 'POST', headers: { cookie: 'x' } }))
+    expect(res.status).toBe(200)
+    expect(res.headers.get('x-middleware-next')).toBe('1')
+  })
+
+  it.each([
+    ['a storage named "upload"', '/api/v1/connections/c1/storage/upload'],
+    ['a volume named "upload"', '/api/v1/connections/c1/nodes/n1/storage/local/content/upload'],
+    ['a node named "storage"', '/api/v1/connections/c1/guests/qemu/storage/100/snapshots/upload'],
+  ])('holds a path that only spells the upload shape to the same checks: %s', async (_label, path) => {
+    getTokenMock.mockResolvedValue({ sub: 'u1', mustEnroll2fa: true })
+    const pending = await proxy(apiRequest(path, { headers: { cookie: 'x' } }))
+    expect(pending.status).toBe(403)
+
+    getTokenMock.mockResolvedValue(null)
+    const anonymous = await proxy(apiRequest(path))
+    expect(anonymous.status).toBe(401)
+  })
+})
+
+describe('request body size', () => {
+  it('refuses a body declared past the buffered size before reading the session', async () => {
+    const res = await proxy(apiRequest('/api/v1/settings/branding/logo', {
+      method: 'POST',
+      headers: { 'content-length': String(MAX_REQUEST_BODY_BYTES + 1) },
+    }))
+    expect(res.status).toBe(413)
+    expect(getTokenMock).not.toHaveBeenCalled()
+  })
+
+  it('lets a body within the size through to the usual checks', async () => {
+    const res = await proxy(apiRequest('/api/v1/settings/branding/logo', {
+      method: 'POST',
+      headers: { 'content-length': String(MAX_REQUEST_BODY_BYTES) },
+    }))
+    expect(res.status).toBe(401)
   })
 })

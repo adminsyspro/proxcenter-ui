@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { bulkBatchFromPayload, bulkJobState, bulkRowsFromBatch, countBulkJobs, migrationChipLabelKey, migrationChipTone, orderBulkJobs } from './bulkJobList'
+import { bulkBatchFromPayload, bulkJobRowTone, bulkJobState, bulkJobsAwaitingCutover, bulkJobsWithSyncInterval, bulkRowsFromBatch, countBulkJobs, migrationChipLabelKey, migrationChipTone, orderBulkJobs } from './bulkJobList'
 
 const jobs = [
   { vmid: 'a', status: 'completed' },
@@ -113,5 +113,105 @@ describe('bulk batch follow-up helpers (roadmap#53)', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('asks only for the log lines past the ones each row shows', async () => {
+    const { fetchBulkBatch } = await import('./bulkJobList')
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: { id: 'b1', jobs: [] } })))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      await fetchBulkBatch('b1', [4, 0, 12])
+      await fetchBulkBatch('b1', [])
+      expect(fetchMock.mock.calls.map(c => (c as unknown[])[0])).toEqual([
+        '/api/v1/migrations/batches/b1?logsAfter=4,0,12',
+        '/api/v1/migrations/batches/b1',
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('extends the log of each row with the new lines a read sent', async () => {
+    const { bulkLogOffsets } = await import('./bulkJobList')
+    const line = (msg: string) => ({ ts: 't', msg, level: 'info' })
+    const shown = bulkRowsFromBatch([
+      { id: 'j1', sourceVmId: 'vm-1', status: 'full_copy', logs: [line('a'), line('b')] },
+      { id: 'j2', sourceVmId: 'vm-2', status: 'queued' },
+    ])
+    expect(bulkLogOffsets(shown)).toEqual([2, 0])
+
+    const next = bulkRowsFromBatch([
+      { id: 'j1', sourceVmId: 'vm-1', status: 'full_copy', logs: [line('c')], logOffset: 2 },
+      { id: 'j2', sourceVmId: 'vm-2', status: 'pending', logs: [line('x')], logOffset: 0 },
+    ], shown)
+
+    expect(next[0].logs?.map(l => l.msg)).toEqual(['a', 'b', 'c'])
+    expect(next[1].logs?.map(l => l.msg)).toEqual(['x'])
+    expect(bulkLogOffsets(next)).toEqual([3, 1])
+
+    // No new line: the row keeps its log.
+    const idle = bulkRowsFromBatch([{ id: 'j1', sourceVmId: 'vm-1', status: 'full_copy', logs: [], logOffset: 3 }], next)
+    expect(idle[0].logs).toHaveLength(3)
+  })
+})
+
+describe('bulkJobsAwaitingCutover', () => {
+  const job = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ id, sourceVmId: id, sourceVmName: id, status, ...extra })
+
+  it('keeps the hold and its projection on the rows of a batch read', () => {
+    const rows = bulkRowsFromBatch([
+      job('a', 'delta_sync', { projectedDowntimeSec: 95, cutoverMode: 'manual' }),
+      job('b', 'delta_sync', { projectedDowntimeSec: 80, cutoverMode: 'auto' }),
+    ] as any)
+    expect(rows[0]).toMatchObject({ manualHold: true, projectedDowntimeSec: 95 })
+    expect(rows[1].manualHold).toBeUndefined()
+  })
+
+  it('lists the VMs held for a manual cutover once a first sync gave a projection, and the ones at the operator gate', () => {
+    const rows = bulkRowsFromBatch([
+      job('held', 'delta_sync', { projectedDowntimeSec: 95, cutoverMode: 'manual' }),
+      job('first-pass', 'delta_sync', { projectedDowntimeSec: null, cutoverMode: 'manual' }),
+      job('auto', 'delta_sync', { projectedDowntimeSec: 80, cutoverMode: 'auto' }),
+      job('gate', 'awaiting_cutover', { projectedDowntimeSec: 900, cutoverMode: 'auto' }),
+      job('copy', 'full_copy', { cutoverMode: 'manual' }),
+      job('done', 'completed', { cutoverMode: 'manual' }),
+    ] as any)
+    expect(bulkJobsAwaitingCutover(rows).map(r => r.jobId)).toEqual(['held', 'gate'])
+  })
+})
+
+describe('sync interval of a batch', () => {
+  it('carries the interval and the suggestion of the manual jobs only', () => {
+    const rows = bulkRowsFromBatch([
+      { id: 'a', sourceVmId: 'vm-a', status: 'delta_sync', cutoverMode: 'manual', syncIntervalSec: 300, suggestedSyncIntervalSec: 900 },
+      { id: 'b', sourceVmId: 'vm-b', status: 'delta_sync', cutoverMode: 'manual', syncIntervalSec: 60, suggestedSyncIntervalSec: null },
+      { id: 'c', sourceVmId: 'vm-c', status: 'delta_sync', cutoverMode: 'auto', syncIntervalSec: 60, suggestedSyncIntervalSec: 900 },
+    ])
+
+    expect(rows.map(r => [r.syncIntervalSec, r.suggestedSyncIntervalSec])).toEqual([[300, 900], [60, undefined], [undefined, undefined]])
+  })
+
+  it('offers the change for the manual jobs that are not over, queued ones included', () => {
+    const row = (jobId: string, status: string, manualHold = true) => ({ vmid: jobId, name: jobId, jobId, status, progress: 0, manualHold })
+    const rows = [row('queued', 'queued'), row('copy', 'full_copy'), row('hold', 'delta_sync'), row('cut', 'cutover'), row('done', 'completed'), row('auto', 'delta_sync', false)]
+
+    expect(bulkJobsWithSyncInterval(rows).map(r => r.jobId)).toEqual(['queued', 'copy', 'hold'])
+  })
+})
+
+describe('a VM of a batch whose copy is under test', () => {
+  const job = (over: Record<string, unknown> = {}) => ({ id: 'j1', sourceVmId: 'vm-1', sourceVmName: 'web-1', status: 'delta_sync', progress: 90, cutoverMode: 'manual', ...over })
+
+  it('is marked while its test runs, and only then', () => {
+    expect(bulkRowsFromBatch([job({ testState: { phase: 'running', testVmid: 9001 } }) as any])[0].inTest).toBe(true)
+    expect(bulkRowsFromBatch([job({ testState: { phase: 'ended' } }) as any])[0]).not.toHaveProperty('inTest')
+    expect(bulkRowsFromBatch([job({ status: 'cancelled', testState: { phase: 'running' } }) as any])[0]).not.toHaveProperty('inTest')
+  })
+
+  it('shows a test chip instead of its progress', () => {
+    const flags = { isDone: false, isFailed: false, isCancelled: false, isQueued: false, isPaused: false }
+    expect(bulkJobRowTone({ ...flags, inTest: true })).toMatchObject({ labelKey: 'testRowLabel', chipBg: 'info.main', chipColor: 'info.contrastText' })
+    expect(bulkJobRowTone(flags).labelKey).toBeUndefined()
+    expect(bulkJobRowTone({ ...flags, isDone: true }).labelKey).toBe('completed')
   })
 })

@@ -6,6 +6,7 @@ import { useMemo } from 'react'
 // MUI Imports
 import { deepmerge } from '@mui/utils'
 import { ThemeProvider, lighten, darken, createTheme } from '@mui/material/styles'
+import { colorChannel } from '@mui/system/colorManipulator'
 import { AppRouterCacheProvider } from '@mui/material-nextjs/v14-appRouter'
 import CssBaseline from '@mui/material/CssBaseline'
 import GlobalStyles from '@mui/material/GlobalStyles'
@@ -22,128 +23,488 @@ import themeConfig from '@configs/themeConfig'
 import primaryColorConfig from '@configs/primaryColorConfig'
 import globalThemesConfig, { getGlobalTheme, densityConfig, transitionConfig } from '@configs/globalThemesConfig'
 import lightBackgroundConfig, { getLightBackground } from '@configs/lightBackgroundConfig'
+import { getThemeTokens } from '@configs/globalThemeTokens'
+import { getThemeSignature } from '@configs/globalThemeSignatures'
 
 // Hook Imports
 import { useSettings } from '@core/hooks/useSettings'
 import { useBranding } from '@/contexts/BrandingContext'
 import { resolveHexColor } from '@/lib/theme/hexColor'
+import { buildGlobalThemeOverrides } from '@/lib/theme/globalThemePalette'
+import { buildSignatureTypography } from '@/lib/theme/globalThemeTypography'
 
 // Core Theme Imports
 import defaultCoreTheme from '@core/theme'
 
-// Helper: generates 17-group content area overrides from CSS variable names
-// Each theme provides a mapping of semantic names to its own CSS variable names
-const createContentOverrides = (vars) => ({
-  'main, .ts-vertical-layout-content': {
-    backgroundColor: `var(${vars.bg}) !important`
-  },
-  '.MuiCard-root': {
-    backgroundColor: `var(${vars.surface}) !important`,
-    borderColor: `var(${vars.border}) !important`
-  },
-  '.MuiTableHead-root .MuiTableCell-root': {
-    backgroundColor: `var(${vars.surfaceAlt || vars.surface}) !important`,
-    borderBottom: `1px solid var(${vars.border}) !important`,
-    color: `var(${vars.text}) !important`,
-    fontWeight: '600 !important'
-  },
-  '.MuiTableBody-root .MuiTableRow-root': {
-    backgroundColor: `var(${vars.surface}) !important`,
-    '&:hover': {
-      backgroundColor: `var(${vars.hover}) !important`
+// Selectors of the application chrome
+const NAV = '.ts-vertical-nav-root, .ts-vertical-nav-container, .ts-vertical-nav-bg-color-container'
+const NAV_LABEL = '.ts-vertical-nav-root .ts-menu-section-label'
+const NAV_HOVER = '.ts-vertical-nav-root .ts-menuitem-root > .ts-menu-button:hover'
+const NAV_ACTIVE = '.ts-vertical-nav-root .ts-menuitem-root.ts-active > .ts-menu-button'
+const NOT_FLOATING = ':not(.MuiPopover-paper):not(.MuiMenu-paper):not(.MuiAutocomplete-paper):not(.MuiDialog-paper)'
+
+// Surfaces floating above the page: they must stay readable whatever is under them
+const OVERLAYS = '.MuiDialog-paper, .MuiPopover-paper, .MuiMenu-paper, .MuiPopper-root > .MuiPaper-root, .MuiAutocomplete-paper, .MuiDrawer-paper'
+const THEMED_CARD = '.MuiCard-root:not([style*="background"]):not(.no-theme-override)'
+
+const ACCENT = 'var(--mui-palette-primary-main)'
+const DIVIDER = 'var(--mui-palette-divider)'
+const TEXT = 'var(--mui-palette-text-primary)'
+const glow = opacity => `rgb(var(--mui-palette-primary-mainChannel) / ${opacity})`
+
+// Glassmorphism: fine grain over the light spots, the frosted look of real glass
+const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
+
+// Light spots behind the content, so that the blur of the translucent surfaces
+// has something to show. They start from the chosen primary colour, with a
+// touch of violet and pink, kept faint so the page does not take a tint.
+const glassBackdrop = isLightMode => {
+  const a = isLightMode ? [0.16, 0.12, 0.1, 0.08] : [0.16, 0.2, 0.12, 0.08]
+
+  return [
+    GRAIN,
+    `radial-gradient(circle at 10% 14%, ${glow(a[0])} 0, transparent 34%)`,
+    `radial-gradient(circle at 88% 8%, rgba(139, 92, 246, ${a[1]}) 0, transparent 36%)`,
+    `radial-gradient(circle at 72% 92%, rgba(236, 72, 153, ${a[2]}) 0, transparent 34%)`,
+    `radial-gradient(circle at 26% 78%, ${glow(a[3])} 0, transparent 30%)`
+  ].join(', ')
+}
+
+const glassStyles = (isLightMode, blur, tokens) => {
+  // Glass of the sidebar. Channel based, so the semi-dark sidebar (data-dark)
+  // keeps a dark glass in light mode. The header bar stays as in ProxCenter:
+  // it blends into the page background.
+  const chromeGlass = 'rgb(var(--mui-palette-background-paperChannel) / 0.5)'
+  const overlay = isLightMode ? 'rgba(255, 255, 255, 0.82)' : 'rgba(26, 27, 35, 0.86)'
+  const edge = isLightMode ? 'rgba(255, 255, 255, 0.75)' : 'rgba(255, 255, 255, 0.09)'
+  const highlight = isLightMode ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0.1)'
+  const depth = isLightMode ? 'rgba(31, 38, 135, 0.12)' : 'rgba(0, 0, 0, 0.35)'
+  const glassPaper = tokens?.paper || 'var(--mui-palette-background-paper)'
+  const nestedGlass = isLightMode ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.03)'
+
+  return {
+    body: {
+      backgroundImage: `${glassBackdrop(isLightMode)} !important`,
+      backgroundAttachment: 'fixed !important'
+    },
+    'main, .ts-vertical-layout-content': {
+      backgroundColor: 'transparent !important'
+    },
+    // The sidebar nests three layers: only the innermost one carries the glass,
+    // otherwise the translucent layers stack up into an opaque panel
+    '.ts-vertical-nav-root, .ts-vertical-nav-container': {
+      backgroundColor: 'transparent !important'
+    },
+    '.ts-vertical-nav-bg-color-container': {
+      backgroundColor: `${chromeGlass} !important`,
+      backdropFilter: `${blur} !important`
+    },
+    '.ts-vertical-nav-root': {
+      borderRight: `1px solid ${DIVIDER} !important`
+    },
+    // Only the surfaces laid on the page carry the glass. Inside them the paper
+    // colour turns transparent: everything that paints background.paper (grids,
+    // panels, nested boxes) inherits the glass instead of adding a layer, since
+    // stacked translucent layers add up to white
+    [`main .MuiPaper-root:not(main .MuiPaper-root .MuiPaper-root)${NOT_FLOATING}`]: {
+      backgroundColor: `${glassPaper} !important`,
+      '--mui-palette-background-paper': 'transparent'
+    },
+    // A card inside another one: a light veil without its own blur (a nested
+    // backdrop blur only sees the white of its parent)
+    [`.MuiPaper-root .MuiPaper-root${NOT_FLOATING}`]: {
+      backgroundColor: `${nestedGlass} !important`,
+      backdropFilter: 'none !important'
+    },
+    [THEMED_CARD]: {
+      backdropFilter: `${blur} !important`,
+      border: `1px solid ${edge} !important`,
+      boxShadow: `inset 0 1px 0 0 ${highlight}, 0 8px 32px 0 ${depth} !important`
+    },
+    // Layers floating above the page (portals: poppers, popovers, modals, rich
+    // tooltips) paint background.paper as the near opaque overlay glass, so
+    // they stay readable whatever is under them
+    '.MuiPopper-root, .MuiPopover-root, .MuiModal-root, .MuiTooltip-popper': {
+      '--mui-palette-background-paper': overlay
+    },
+    '.MuiTooltip-tooltip': {
+      backdropFilter: blur
+    },
+    [OVERLAYS]: {
+      backgroundColor: `${overlay} !important`,
+      '--mui-palette-background-paper': 'transparent',
+      backgroundImage: 'none !important',
+      backdropFilter: `${blur} !important`,
+      border: `1px solid ${edge} !important`
+    },
+
+    // Sticky headers and pinned columns sit above scrolling rows: rather than an
+    // opaque band, they blur what passes under them
+    '.MuiTableCell-stickyHeader': {
+      backgroundColor: 'transparent !important',
+      backdropFilter: 'blur(14px)'
+    },
+    '.MuiDataGrid-root': {
+      '--DataGrid-containerBackground': 'transparent',
+      '--DataGrid-pinnedBackground': 'transparent'
+    },
+    '.MuiDataGrid-columnHeaders, .MuiDataGrid-cell--pinnedLeft, .MuiDataGrid-cell--pinnedRight, .MuiDataGrid-columnHeader--pinnedLeft, .MuiDataGrid-columnHeader--pinnedRight': {
+      backdropFilter: 'blur(14px)'
+    },
+    '.MuiButton-containedPrimary:hover': {
+      filter: 'brightness(1.08)'
     }
-  },
-  '.MuiTableBody-root .MuiTableRow-root:nth-of-type(even)': {
-    backgroundColor: `var(${vars.bg}) !important`
-  },
-  '.MuiTableBody-root .MuiTableCell-root': {
-    borderBottom: `1px solid var(${vars.border}) !important`,
-    color: `var(${vars.text}) !important`
+  }
+}
+
+const neumorphismStyles = () => ({
+  [THEMED_CARD]: {
+    border: 'none !important',
+    boxShadow: 'var(--neu-card-shadow) !important'
   },
   '.MuiOutlinedInput-root': {
-    backgroundColor: `var(${vars.surface}) !important`,
+    boxShadow: 'var(--neu-input-shadow) !important',
     '& .MuiOutlinedInput-notchedOutline': {
-      borderColor: `var(${vars.border}) !important`
-    },
-    '&:hover .MuiOutlinedInput-notchedOutline': {
-      borderColor: `var(${vars.accent}) !important`
+      borderColor: 'transparent !important'
     },
     '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-      borderColor: `var(${vars.accent}) !important`
+      borderColor: `${ACCENT} !important`
     }
   },
-  '.MuiInputBase-input': {
-    color: `var(${vars.text}) !important`
+  '.MuiButton-contained': {
+    boxShadow: 'var(--neu-button-shadow) !important'
   },
-  '.MuiInputLabel-root': {
-    color: `var(${vars.textSecondary || vars.text}) !important`
+  '.MuiChip-filled': {
+    boxShadow: 'var(--neu-chip-shadow) !important'
   },
-  '.MuiButton-containedPrimary': {
-    backgroundColor: `var(${vars.accent}) !important`,
-    color: `var(${vars.accentText || vars.bg}) !important`,
-    '&:hover': {
-      backgroundColor: `var(${vars.accentHover || vars.accent}) !important`
-    }
+  [OVERLAYS]: {
+    boxShadow: 'var(--neu-dialog-shadow) !important',
+    border: 'none !important'
   },
-  '.MuiTab-root.Mui-selected': {
-    color: `var(${vars.accent}) !important`
-  },
-  '.MuiTabs-indicator': {
-    backgroundColor: `var(${vars.accent}) !important`
-  },
-  '.MuiDialog-paper, .MuiPopover-paper, .MuiMenu-paper': {
-    backgroundColor: `var(${vars.surface}) !important`,
-    border: `1px solid var(${vars.border}) !important`
-  },
-  '.MuiMenuItem-root': {
-    color: `var(${vars.text}) !important`,
-    '&:hover': {
-      backgroundColor: `var(${vars.hover}) !important`
-    }
-  },
-  '.MuiDivider-root': {
-    borderColor: `var(${vars.border}) !important`
-  },
-  '*::-webkit-scrollbar-track': {
-    backgroundColor: `var(${vars.bg}) !important`
+  [NAV]: {
+    boxShadow: 'inset -4px 0 8px var(--neu-inset-dark), inset 4px 0 8px var(--neu-inset-light) !important'
   },
   '*::-webkit-scrollbar-thumb': {
-    backgroundColor: `var(${vars.border}) !important`,
-    '&:hover': {
-      backgroundColor: `var(${vars.accent}) !important`
-    }
-  },
-  '.MuiLinearProgress-bar': {
-    backgroundColor: `var(${vars.accent}) !important`
-  },
-  '.MuiTreeItem-root, .MuiListItem-root': {
-    '&:hover': {
-      backgroundColor: `var(${vars.hover}) !important`
-    }
+    borderRadius: '10px !important'
   }
 })
 
-// Generate global CSS based on theme
+const terminalStyles = isLightMode => ({
+  [THEMED_CARD]: {
+    border: `1px solid ${DIVIDER} !important`
+  },
+  '.MuiButton-root, .MuiTab-root, .MuiTableHead-root .MuiTableCell-root': {
+    textTransform: 'uppercase !important'
+  },
+  ...(!isLightMode && {
+    [NAV_ACTIVE]: { textShadow: `0 0 10px ${ACCENT}` },
+    '.MuiTab-root.Mui-selected': { textShadow: `0 0 10px ${ACCENT}` },
+    '.MuiTabs-indicator': { boxShadow: `0 0 10px ${ACCENT}` },
+    '.MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline': {
+      boxShadow: `0 0 10px ${glow(0.3)}`
+    },
+    '.MuiButton-containedPrimary:hover': {
+      boxShadow: `0 0 15px ${glow(0.4)} !important`
+    }
+  })
+})
+
+const cyberpunkStyles = isLightMode => {
+  const line = glow(isLightMode ? 0.3 : 0.35)
+
+  return {
+    '.ts-vertical-nav-root': {
+      borderRight: `1px solid ${line} !important`
+    },
+    [NAV_LABEL]: {
+      textTransform: 'uppercase !important',
+      letterSpacing: '0.1em !important'
+    },
+    [THEMED_CARD]: {
+      border: `1px solid ${line} !important`,
+      ...(!isLightMode && {
+        backgroundImage: `linear-gradient(180deg, ${glow(0.05)} 0%, transparent 100%) !important`
+      })
+    },
+    [OVERLAYS]: {
+      border: `1px solid ${line} !important`
+    },
+    '.MuiTableHead-root .MuiTableCell-root': {
+      textTransform: 'uppercase !important',
+      letterSpacing: '0.05em !important'
+    },
+    ...(!isLightMode && {
+      [NAV_HOVER]: { textShadow: `0 0 10px ${ACCENT}` },
+      '.MuiTab-root.Mui-selected': { textShadow: `0 0 10px ${ACCENT}` },
+      '.MuiTabs-indicator': { boxShadow: `0 0 10px ${ACCENT}` },
+      '.MuiButton-containedPrimary': {
+        boxShadow: `0 0 15px ${glow(0.4)} !important`,
+        '&:hover': { boxShadow: `0 0 25px ${glow(0.6)} !important` }
+      },
+      '.MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline': {
+        boxShadow: `0 0 10px ${glow(0.3)}`
+      }
+    })
+  }
+}
+
+// Proxmox VE (ExtJS Crisp): flat panels with a thin border, grey title bars,
+// grey grid headers
+const proxmoxClassicStyles = () => ({
+  [THEMED_CARD]: {
+    boxShadow: 'none !important'
+  },
+  '.MuiCardHeader-root': {
+    backgroundColor: 'var(--mui-palette-customColors-tableHeaderBg)',
+    borderBottom: `1px solid ${DIVIDER}`,
+    paddingBlock: '8px'
+  },
+  '.MuiTableHead-root .MuiTableCell-root, .MuiDataGrid-columnHeader': {
+    backgroundColor: 'var(--mui-palette-customColors-tableHeaderBg)',
+    fontWeight: '700 !important'
+  },
+  '.MuiButton-root': {
+    boxShadow: 'none !important'
+  },
+  [NAV_LABEL]: {
+    textTransform: 'uppercase !important',
+    fontSize: '11px !important',
+    fontWeight: '600 !important'
+  }
+})
+
+const minimalStyles = () => ({
+  [THEMED_CARD]: {
+    boxShadow: 'none !important'
+  },
+  '.MuiButton-containedPrimary, .MuiButton-containedPrimary:hover': {
+    boxShadow: 'none !important'
+  },
+  [OVERLAYS]: {
+    border: `1px solid ${DIVIDER} !important`,
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15) !important'
+  }
+})
+
+const highContrastStyles = () => ({
+  '.ts-vertical-nav-root': {
+    borderRight: `2px solid ${TEXT} !important`
+  },
+  [THEMED_CARD]: {
+    border: `2px solid ${TEXT} !important`,
+    boxShadow: 'none !important'
+  },
+  '.MuiTableHead-root .MuiTableCell-root': {
+    borderBottom: `2px solid ${TEXT} !important`,
+    fontWeight: '700 !important'
+  },
+  '.MuiOutlinedInput-root': {
+    '& .MuiOutlinedInput-notchedOutline': {
+      borderColor: `${TEXT} !important`,
+      borderWidth: '2px !important'
+    },
+    '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+      borderColor: `${ACCENT} !important`,
+      borderWidth: '3px !important'
+    }
+  },
+  '.MuiButton-contained': {
+    fontWeight: '700 !important',
+    boxShadow: 'none !important',
+    border: `2px solid ${TEXT} !important`
+  },
+  '.MuiChip-root': {
+    border: '2px solid currentColor !important',
+    fontWeight: '600 !important'
+  },
+  '.MuiTabs-indicator': {
+    height: '3px !important'
+  },
+  '.MuiTab-root.Mui-selected': {
+    fontWeight: '700 !important'
+  },
+  [OVERLAYS]: {
+    border: `2px solid ${TEXT} !important`,
+    boxShadow: 'none !important'
+  },
+  // Links in the page content; the menu and the logo are links too but read as navigation
+  'main a:not(.MuiButtonBase-root), .MuiLink-root': {
+    textDecoration: 'underline !important'
+  },
+  '*:focus-visible': {
+    outline: `3px solid ${ACCENT} !important`,
+    outlineOffset: '2px !important'
+  }
+})
+
+// ============================================================
+// SIGNATURES - the personality of each theme beyond its colours
+// (configs/globalThemeSignatures.ts)
+// ============================================================
+
+const HTABS = '.MuiTabs-root:not(.MuiTabs-vertical)'
+const CUT = size => `polygon(0 0, calc(100% - ${size}px) 0, 100% ${size}px, 100% 100%, ${size}px 100%, 0 calc(100% - ${size}px))`
+
+const tabStyles = {
+  pill: {
+    [`${HTABS} .MuiTabs-indicator`]: { display: 'none' },
+    [`${HTABS} .MuiTab-root`]: {
+      borderRadius: '999px !important',
+      minHeight: '34px !important',
+      margin: '6px 4px',
+      paddingInline: '14px'
+    },
+    [`${HTABS} .MuiTab-root.Mui-selected`]: { backgroundColor: glow(0.14) }
+  },
+  editor: {
+    [`${HTABS} .MuiTabs-indicator`]: { top: 0, bottom: 'auto' },
+    [`${HTABS} .MuiTab-root`]: { borderRight: `1px solid ${DIVIDER}` },
+    [`${HTABS} .MuiTab-root.Mui-selected`]: { backgroundColor: 'var(--mui-palette-action-selected)' }
+  },
+  // Proxmox VE tab strip: grey tabs, the active one takes the panel colour
+  block: {
+    [`${HTABS} .MuiTabs-indicator`]: { display: 'none' },
+    [`${HTABS} .MuiTab-root`]: {
+      backgroundColor: 'var(--mui-palette-customColors-tableHeaderBg)',
+      border: `1px solid ${DIVIDER}`,
+      borderRadius: '2px 2px 0 0',
+      marginInlineEnd: '2px',
+      marginTop: '4px'
+    },
+    [`${HTABS} .MuiTab-root.Mui-selected`]: {
+      backgroundColor: 'var(--mui-palette-background-paper)',
+      borderBottomColor: 'transparent'
+    }
+  }
+}
+
+const navSelectionStyles = {
+  pill: {
+    [NAV_ACTIVE]: {
+      borderRadius: '999px !important',
+      backgroundColor: `${glow(0.16)} !important`,
+      boxShadow: 'none !important'
+    }
+  },
+  text: {
+    [NAV_ACTIVE]: {
+      backgroundColor: 'transparent !important',
+      boxShadow: 'none !important',
+      color: `${ACCENT} !important`
+    }
+  }
+}
+
+const tableStyles = {
+  striped: {
+    '.MuiTableBody-root .MuiTableRow-root:nth-of-type(even), .MuiDataGrid-row.Mui-even': {
+      backgroundColor: 'var(--mui-palette-action-hover)'
+    }
+  },
+  ruled: {
+    '.MuiTableCell-root:not(:last-of-type), .MuiDataGrid-cell, .MuiDataGrid-columnHeader': {
+      borderRight: `1px solid ${DIVIDER}`
+    }
+  },
+  plain: {
+    '.MuiTableBody-root .MuiTableCell-root': { borderBottomColor: 'transparent !important' },
+    '.MuiDataGrid-root': { '--DataGrid-rowBorderColor': 'transparent' }
+  }
+}
+
+// Two classes, to win over the MUI defaults of the cells and menu items
+const densityStyles = {
+  compact: {
+    '.MuiTableCell-root.MuiTableCell-sizeMedium': { paddingBlock: '8px' },
+    '.MuiMenuItem-root.MuiMenuItem-gutters': { minHeight: '30px' }
+  },
+  spacious: {
+    '.MuiTableCell-root.MuiTableCell-sizeMedium': { paddingBlock: '18px' },
+    '.MuiTableCell-root.MuiTableCell-sizeSmall': { paddingBlock: '10px' },
+    '.MuiMenuItem-root.MuiMenuItem-gutters': { minHeight: '42px' }
+  }
+}
+
+const textureStyles = {
+  grid: {
+    body: {
+      backgroundImage: `linear-gradient(${glow(0.06)} 1px, transparent 1px), linear-gradient(90deg, ${glow(0.06)} 1px, transparent 1px)`,
+      backgroundSize: '44px 44px',
+      backgroundAttachment: 'fixed'
+    }
+  },
+  scanlines: {
+    body: {
+      backgroundImage: 'repeating-linear-gradient(0deg, rgb(var(--mui-palette-text-primaryChannel) / 0.035) 0 1px, transparent 1px 3px)',
+      backgroundAttachment: 'fixed'
+    }
+  }
+}
+
+const hoverStyles = {
+  lift: {
+    '.MuiButton-root:hover, .MuiChip-clickable:hover, .MuiToggleButton-root:hover': { transform: 'translateY(-1px)' }
+  },
+  glow: {
+    [`${THEMED_CARD}:hover`]: { boxShadow: `0 0 0 1px ${glow(0.35)}, 0 8px 28px ${glow(0.16)} !important` }
+  },
+  blur: {
+    [`${THEMED_CARD}:hover`]: { backdropFilter: 'blur(20px) saturate(190%) !important' }
+  },
+  press: {
+    '.MuiButton-root:active, .MuiIconButton-root:active, .MuiToggleButton-root:active': {
+      boxShadow: 'var(--neu-input-shadow) !important',
+      transform: 'translateY(1px)'
+    }
+  }
+}
+
+const promptStyles = {
+  '.pc-page-title::before': { content: '"> "', color: ACCENT },
+  '.pc-page-title::after': {
+    content: '"_"',
+    marginLeft: '2px',
+    color: ACCENT,
+    animation: 'pc-cursor-blink 1.1s steps(1) infinite'
+  },
+  '@keyframes pc-cursor-blink': { '50%': { opacity: 0 } },
+  '@media (prefers-reduced-motion: reduce)': { '.pc-page-title::after': { animation: 'none' } }
+}
+
+const cutCornerStyles = {
+  [THEMED_CARD]: { clipPath: CUT(12), borderRadius: '0 !important' },
+  '.MuiButton-contained, .MuiButton-outlined': { clipPath: CUT(6), borderRadius: '0 !important' }
+}
+
+const signatureStyles = signature => [
+  signature.font.heading ? { '.ts-menu-section-label': { fontFamily: signature.font.heading } } : {},
+  tabStyles[signature.tabs] || {},
+  navSelectionStyles[signature.navSelection] || {},
+  tableStyles[signature.tables] || {},
+  densityStyles[signature.density] || {},
+  textureStyles[signature.texture] || {},
+  hoverStyles[signature.hover] || {},
+  signature.prompt ? promptStyles : {},
+  signature.cutCorners ? cutCornerStyles : {}
+].reduce((acc, part) => deepmerge(acc, part), {})
+
+// Generate global CSS based on theme. Colours come from the palette (see
+// configs/globalThemeTokens.ts); this only carries shapes and the effects that
+// make a theme what it is.
 const getGlobalThemeStyles = (globalTheme, mode, customBorderRadius, blurIntensity, fontSize, uiScale) => {
   const themeStyles = globalTheme.styles
   const cssOverrides = globalTheme.cssOverrides?.[mode] || {}
+  const tokens = getThemeTokens(globalTheme.id)
+  const signature = getThemeSignature(globalTheme.id)
   const densityValue = densityConfig[themeStyles.density]?.multiplier || 1
   const transitions = transitionConfig[themeStyles.transitions] || transitionConfig.normal
-  
+  const hasCustomRadius = customBorderRadius !== null && customBorderRadius !== undefined
+
   // Use custom border radius if provided, otherwise use theme default
-  const cardRadius = customBorderRadius !== null && customBorderRadius !== undefined 
-    ? customBorderRadius 
-    : themeStyles.card.borderRadius
-
-  const buttonRadius = customBorderRadius !== null && customBorderRadius !== undefined
-    ? Math.max(customBorderRadius - 2, 0)
-    : themeStyles.button.borderRadius
-
+  const cardRadius = hasCustomRadius ? customBorderRadius : themeStyles.card.borderRadius
+  const buttonRadius = hasCustomRadius ? Math.max(customBorderRadius - 2, 0) : themeStyles.button.borderRadius
   const badgeRadius = Math.max(buttonRadius * 2, 12)
-
-  const inputRadius = customBorderRadius !== null && customBorderRadius !== undefined
-    ? Math.max(customBorderRadius - 2, 0)
-    : themeStyles.input.borderRadius
+  const inputRadius = hasCustomRadius ? Math.max(customBorderRadius - 2, 0) : themeStyles.input.borderRadius
 
   // Use custom blur intensity if provided and theme supports it
   const effectiveBlur = globalTheme.id === 'glassmorphism' && blurIntensity !== null && blurIntensity !== undefined
@@ -151,44 +512,35 @@ const getGlobalThemeStyles = (globalTheme, mode, customBorderRadius, blurIntensi
     : themeStyles.card.backdropFilter
 
   // Font size and UI scale
-  const baseFontSize = fontSize || 14
+  const baseFontSize = (fontSize || 14) + (signature?.textBoost || 0)
   const scale = (uiScale || 100) / 100
 
-  // En mode light, on n'applique pas les backgrounds custom des thèmes pour éviter les problèmes de contraste
   const isLightMode = mode === 'light'
-  const shouldApplyCustomBackground = !isLightMode && themeStyles.card.background !== 'var(--mui-palette-background-paper)'
 
-  // Thèmes avec header/sidebar toujours sombres (même en mode clair)
-  const themesWithDarkChrome = ['proxmoxClassic', 'terminal', 'cyberpunk', 'nord', 'dracula', 'oneDark']
-  const hasDarkChrome = themesWithDarkChrome.includes(globalTheme.id)
 
-  // Font families par thème
-  const themeFonts = {
-    proxmoxClassic: '"Lato", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif',
-    terminal: '"JetBrains Mono", "Fira Code", "Consolas", "Monaco", monospace',
-    cyberpunk: '"Orbitron", "Rajdhani", "Share Tech", "Segoe UI", sans-serif',
-    nord: '"Inter", "Nunito Sans", "Segoe UI", -apple-system, sans-serif',
-    dracula: '"Fira Sans", "Source Sans Pro", "Segoe UI", sans-serif',
-    oneDark: '"Source Sans Pro", "Segoe UI", -apple-system, sans-serif',
-    glassmorphism: '"SF Pro Display", "Inter", "Segoe UI", -apple-system, sans-serif',
-    neumorphism: '"Poppins", "Inter", "Segoe UI", sans-serif'
-  }
+  const themeEffects = {
+    glassmorphism: () => glassStyles(isLightMode, effectiveBlur, tokens?.[mode]),
+    neumorphism: neumorphismStyles,
+    terminal: () => terminalStyles(isLightMode),
+    cyberpunk: () => cyberpunkStyles(isLightMode),
+    proxmoxClassic: proxmoxClassicStyles,
+    minimal: minimalStyles,
+    highContrast: highContrastStyles
+  }[globalTheme.id]
 
-  const themeFont = themeFonts[globalTheme.id]
-
-  return {
+  const base = {
     ':root': {
       // Density
       '--proxcenter-density': densityValue,
 
-      // Transitions  
+      // Transitions
       '--proxcenter-transition-duration': transitions.duration,
       '--proxcenter-transition-easing': transitions.easing,
 
       // Card styles
       '--proxcenter-card-radius': `${cardRadius}px`,
-      '--proxcenter-card-shadow': isLightMode 
-        ? '0 2px 8px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06)' 
+      '--proxcenter-card-shadow': isLightMode
+        ? '0 2px 8px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06)'
         : themeStyles.card.boxShadow,
       '--proxcenter-card-backdrop': effectiveBlur,
       '--proxcenter-card-border': themeStyles.card.border,
@@ -204,73 +556,29 @@ const getGlobalThemeStyles = (globalTheme, mode, customBorderRadius, blurIntensi
       '--proxcenter-font-size': `${baseFontSize}px`,
       '--proxcenter-ui-scale': scale,
 
+      // Gap between side by side panels (Settings menu and content)
+      '--proxcenter-panel-gap': `${tokens?.panelGap || 0}px`,
+
       // Theme-specific CSS vars
       ...cssOverrides
     },
-    
+
     // Apply base font size globally
     'html': {
       fontSize: `${baseFontSize}px !important`
     },
-    
+
     // Apply UI scale
     'body': {
       zoom: scale !== 1 ? scale : undefined
     },
-    
-    // Apply theme font globally
-    ...(themeFont && {
-      'body, .MuiTypography-root, .MuiButton-root, .MuiInputBase-root, .MuiMenuItem-root': {
-        fontFamily: `${themeFont} !important`
-      }
-    }),
-    
-    // ============================================================
-    // DARK CHROME FIX - For themes with dark header in light mode
-    // Forces header icons/text to be white when header is dark
-    // ============================================================
-    ...(hasDarkChrome && isLightMode && {
-      // Force all header elements to have light text
-      '.ts-vertical-layout-header, .ts-horizontal-layout-header': {
-        '& *': {
-          color: '#ffffff !important'
-        },
-        '& .MuiIconButton-root': {
-          color: '#ffffff !important'
-        },
-        '& .MuiTypography-root': {
-          color: '#ffffff !important'
-        },
-        '& .MuiBadge-badge': {
-          color: '#ffffff !important'
-        }
-      },
-      '.ts-vertical-layout-navbar, .ts-horizontal-layout-navbar': {
-        '& *': {
-          color: '#ffffff !important'
-        },
-        '& .MuiIconButton-root': {
-          color: '#ffffff !important'
-        },
-        '& i': {
-          color: '#ffffff !important'
-        }
-      }
-    }),
-    
-    
+
     // Apply card styles globally - mais PAS aux cartes qui ont un style inline ou une classe spécifique
-    '.MuiCard-root:not([style*="background"]):not(.no-theme-override)': {
+    [THEMED_CARD]: {
       borderRadius: 'var(--proxcenter-card-radius) !important',
       boxShadow: 'var(--proxcenter-card-shadow) !important',
-      backdropFilter: !isLightMode && effectiveBlur !== 'none' 
-        ? `${effectiveBlur} !important` 
-        : undefined,
-      background: shouldApplyCustomBackground 
-        ? `${themeStyles.card.background} !important` 
-        : undefined,
-      border: themeStyles.card.border !== 'none' 
-        ? `${themeStyles.card.border} !important` 
+      border: themeStyles.card.border !== 'none'
+        ? `${themeStyles.card.border} !important`
         : undefined,
       transition: `all var(--proxcenter-transition-duration) var(--proxcenter-transition-easing) !important`
     },
@@ -299,9 +607,6 @@ const getGlobalThemeStyles = (globalTheme, mode, customBorderRadius, blurIntensi
       transition: `all var(--proxcenter-transition-duration) var(--proxcenter-transition-easing) !important`,
       ...(themeStyles.input.boxShadow && !isLightMode && {
         boxShadow: themeStyles.input.boxShadow
-      }),
-      ...(themeStyles.input.backdropFilter && !isLightMode && {
-        backdropFilter: themeStyles.input.backdropFilter
       })
     },
 
@@ -317,21 +622,12 @@ const getGlobalThemeStyles = (globalTheme, mode, customBorderRadius, blurIntensi
 
     // Dialog styles
     '.MuiDialog-paper': {
-      borderRadius: 'var(--proxcenter-card-radius) !important',
-      backdropFilter: !isLightMode && effectiveBlur !== 'none' 
-        ? effectiveBlur 
-        : undefined,
-      background: shouldApplyCustomBackground 
-        ? themeStyles.card.background 
-        : undefined
+      borderRadius: 'var(--proxcenter-card-radius) !important'
     },
 
     // Menu styles
     '.MuiMenu-paper, .MuiPopover-paper': {
       borderRadius: 'var(--proxcenter-card-radius) !important',
-      backdropFilter: !isLightMode && effectiveBlur !== 'none' 
-        ? effectiveBlur 
-        : undefined,
       boxShadow: 'var(--proxcenter-card-shadow) !important'
     },
 
@@ -350,1244 +646,16 @@ const getGlobalThemeStyles = (globalTheme, mode, customBorderRadius, blurIntensi
       borderRadius: 'var(--proxcenter-card-radius) !important'
     },
 
-    // Apply font override for terminal theme
-    ...(globalTheme.fontOverride && {
-      'body, .MuiTypography-root': {
-        fontFamily: `${globalTheme.fontOverride.body} !important`
-      },
-      'h1, h2, h3, h4, h5, h6, .MuiTypography-h1, .MuiTypography-h2, .MuiTypography-h3, .MuiTypography-h4, .MuiTypography-h5, .MuiTypography-h6': {
-        fontFamily: `${globalTheme.fontOverride.heading} !important`
-      }
-    }),
-    
-    // ============================================================
-    // THEME-SPECIFIC STYLES - Header, Sidebar, and accent colors
-    // ============================================================
-    
-    // Proxmox Classic Theme
-    ...(globalTheme.id === 'proxmoxClassic' && {
-      // Header - Proxmox blue-grey
-      '.ts-vertical-layout-header, .ts-horizontal-layout-header': {
-        backgroundColor: '#354759 !important',
-        borderBottom: '1px solid #4a6785 !important'
-      },
-      '.ts-vertical-layout-navbar, .ts-horizontal-layout-navbar': {
-        backgroundColor: '#354759 !important'
-      },
-      '.ts-vertical-layout-navbar *, .ts-horizontal-layout-navbar *': {
-        color: '#ffffff !important'
-      },
-
-      // Sidebar - Dark Proxmox
-      '.ts-vertical-nav-root, .ts-vertical-nav-container, .ts-vertical-nav-bg-color-container': {
-        backgroundColor: '#2a3a4a !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-button': {
-        color: '#c8d4e0 !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-icon': {
-        color: '#e57000 !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-section-label': {
-        color: '#6a8aa8 !important',
-        textTransform: 'uppercase !important',
-        fontSize: '11px !important',
-        fontWeight: '600 !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root > .ts-menu-button:hover': {
-        backgroundColor: 'rgba(229, 112, 0, 0.15) !important',
-        color: '#ffffff !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root.ts-active > .ts-menu-button': {
-        backgroundColor: 'rgba(229, 112, 0, 0.25) !important',
-        color: '#ffffff !important',
-        borderLeft: '3px solid #e57000 !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root.ts-active > .ts-menu-button .ts-menu-icon': {
-        color: '#e57000 !important'
-      },
-
-      // Content area
-      'main, .ts-vertical-layout-content': {
-        backgroundColor: `${isLightMode ? '#f5f5f5' : '#1e2a38'} !important`
-      },
-
-      // Cards
-      '.MuiCard-root': {
-        backgroundColor: `${isLightMode ? '#ffffff' : '#2a3a4a'} !important`,
-        borderColor: `${isLightMode ? '#ddd' : '#4a6785'} !important`
-      },
-
-      // Tables
-      '.MuiTableHead-root .MuiTableCell-root': {
-        backgroundColor: `${isLightMode ? '#f0f0f0' : '#354759'} !important`,
-        borderBottom: `1px solid ${isLightMode ? '#ddd' : '#4a6785'} !important`,
-        color: `${isLightMode ? '#333' : '#c8d4e0'} !important`,
-        fontWeight: '600 !important'
-      },
-      '.MuiTableBody-root .MuiTableRow-root': {
-        backgroundColor: `${isLightMode ? '#ffffff' : '#2a3a4a'} !important`,
-        '&:hover': {
-          backgroundColor: `${isLightMode ? '#fff5eb' : '#354759'} !important`
-        }
-      },
-      '.MuiTableBody-root .MuiTableRow-root:nth-of-type(even)': {
-        backgroundColor: `${isLightMode ? '#fafafa' : '#2f4050'} !important`
-      },
-      '.MuiTableBody-root .MuiTableCell-root': {
-        borderBottom: `1px solid ${isLightMode ? '#eee' : '#4a6785'} !important`
-      },
-
-      // Inputs
-      '.MuiOutlinedInput-root': {
-        backgroundColor: `${isLightMode ? '#ffffff' : '#2a3a4a'} !important`,
-        '& .MuiOutlinedInput-notchedOutline': {
-          borderColor: `${isLightMode ? '#ccc' : '#4a6785'} !important`
-        },
-        '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-          borderColor: '#e57000 !important'
-        }
-      },
-
-      // Buttons
-      '.MuiButton-containedPrimary': {
-        backgroundColor: '#e57000 !important',
-        '&:hover': {
-          backgroundColor: '#c96000 !important'
-        }
-      },
-
-      // Tabs
-      '.MuiTab-root.Mui-selected': {
-        color: '#e57000 !important'
-      },
-      '.MuiTabs-indicator': {
-        backgroundColor: '#e57000 !important'
-      },
-
-      // Dividers
-      '.MuiDivider-root': {
-        borderColor: `${isLightMode ? '#ddd' : '#4a6785'} !important`
-      }
-    }),
-
-    // Terminal Theme - Hacker style - TOUT EN VERT
-    ...(globalTheme.id === 'terminal' && {
-      // Header
-      '.ts-vertical-layout-header, .ts-horizontal-layout-header': {
-        backgroundColor: '#0d1117 !important',
-        borderBottom: '1px solid #30363d !important'
-      },
-      '.ts-vertical-layout-navbar, .ts-horizontal-layout-navbar': {
-        backgroundColor: '#0d1117 !important'
-      },
-      '.ts-vertical-layout-navbar *, .ts-horizontal-layout-navbar *': {
-        color: '#00ff00 !important'
-      },
-
-      // Sidebar
-      '.ts-vertical-nav-root, .ts-vertical-nav-container, .ts-vertical-nav-bg-color-container': {
-        backgroundColor: '#0d1117 !important',
-        borderRight: '1px solid #30363d !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-button': {
-        color: '#00ff00 !important',
-        fontFamily: '"JetBrains Mono", "Fira Code", monospace !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-icon': {
-        color: '#00cc00 !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-section-label': {
-        color: '#008800 !important',
-        fontFamily: '"JetBrains Mono", "Fira Code", monospace !important',
-        textTransform: 'uppercase !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root > .ts-menu-button:hover': {
-        backgroundColor: 'rgba(0, 255, 0, 0.1) !important',
-        color: '#00ff00 !important',
-        textShadow: '0 0 10px #00ff00 !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root.ts-active > .ts-menu-button': {
-        backgroundColor: 'rgba(0, 255, 0, 0.15) !important',
-        color: '#00ff00 !important',
-        borderLeft: '3px solid #00ff00 !important',
-        textShadow: '0 0 10px #00ff00 !important'
-      },
-
-      // ============================================================
-      // GLOBAL - Tout le contenu en vert sur fond noir
-      // ============================================================
-      'main, .ts-vertical-layout-content, .ts-vertical-layout-content-wrapper': {
-        backgroundColor: '#0d1117 !important'
-      },
-      'body': {
-        backgroundColor: '#0d1117 !important'
-      },
-
-      // ALL TEXT GREEN
-      'body, p, span, div, h1, h2, h3, h4, h5, h6, label, a': {
-        color: '#00ff00 !important',
-        fontFamily: '"JetBrains Mono", "Fira Code", monospace !important'
-      },
-      '.MuiTypography-root': {
-        color: '#00ff00 !important',
-        fontFamily: '"JetBrains Mono", "Fira Code", monospace !important'
-      },
-
-      // Muted text (secondary)
-      '.MuiTypography-colorTextSecondary, [class*="text-secondary"], [class*="textSecondary"]': {
-        color: '#00aa00 !important'
-      },
-
-      // ============================================================
-      // CARDS - Fond noir, bordure verte
-      // ============================================================
-      '.MuiCard-root, .MuiPaper-root': {
-        backgroundColor: '#0d1117 !important',
-        borderColor: '#30363d !important',
-        border: '1px solid #30363d !important'
-      },
-      '.MuiCardContent-root, .MuiCardHeader-root': {
-        backgroundColor: '#0d1117 !important'
-      },
-
-      // ============================================================
-      // TABLES - Terminal style complet
-      // ============================================================
-      '.MuiTable-root, .MuiTableContainer-root': {
-        backgroundColor: '#0d1117 !important'
-      },
-      '.MuiTableHead-root': {
-        backgroundColor: '#161b22 !important'
-      },
-      '.MuiTableHead-root .MuiTableCell-root': {
-        backgroundColor: '#161b22 !important',
-        borderBottom: '1px solid #30363d !important',
-        color: '#00ff00 !important',
-        fontFamily: '"JetBrains Mono", monospace !important',
-        textTransform: 'uppercase !important',
-        fontWeight: '600 !important'
-      },
-      '.MuiTableBody-root .MuiTableRow-root': {
-        backgroundColor: '#0d1117 !important',
-        '&:hover': {
-          backgroundColor: '#1a2332 !important'
-        }
-      },
-      '.MuiTableBody-root .MuiTableRow-root:nth-of-type(even)': {
-        backgroundColor: '#111922 !important'
-      },
-      '.MuiTableBody-root .MuiTableCell-root': {
-        borderBottom: '1px solid #21262d !important',
-        color: '#00ff00 !important',
-        fontFamily: '"JetBrains Mono", monospace !important'
-      },
-
-      // ============================================================
-      // INPUTS - Terminal style
-      // ============================================================
-      '.MuiOutlinedInput-root, .MuiInputBase-root': {
-        backgroundColor: '#0d1117 !important',
-        fontFamily: '"JetBrains Mono", monospace !important',
-        '& .MuiOutlinedInput-notchedOutline': {
-          borderColor: '#30363d !important'
-        },
-        '&:hover .MuiOutlinedInput-notchedOutline': {
-          borderColor: '#00aa00 !important'
-        },
-        '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-          borderColor: '#00ff00 !important',
-          boxShadow: '0 0 10px rgba(0, 255, 0, 0.3) !important'
-        }
-      },
-      '.MuiInputBase-input': {
-        color: '#00ff00 !important',
-        fontFamily: '"JetBrains Mono", monospace !important'
-      },
-      '.MuiInputLabel-root': {
-        color: '#00aa00 !important',
-        fontFamily: '"JetBrains Mono", monospace !important'
-      },
-      '.MuiSelect-select': {
-        color: '#00ff00 !important',
-        backgroundColor: '#0d1117 !important'
-      },
-
-      // ============================================================
-      // BUTTONS - Terminal style
-      // ============================================================
-      '.MuiButton-root': {
-        fontFamily: '"JetBrains Mono", monospace !important',
-        textTransform: 'uppercase !important',
-        borderRadius: '0 !important'
-      },
-      '.MuiButton-containedPrimary': {
-        backgroundColor: '#238636 !important',
-        color: '#ffffff !important',
-        '&:hover': {
-          backgroundColor: '#2ea043 !important',
-          boxShadow: '0 0 15px rgba(0, 255, 0, 0.4) !important'
-        }
-      },
-      '.MuiButton-outlinedPrimary': {
-        borderColor: '#00ff00 !important',
-        color: '#00ff00 !important',
-        '&:hover': {
-          backgroundColor: 'rgba(0, 255, 0, 0.1) !important'
-        }
-      },
-      '.MuiButton-text': {
-        color: '#00ff00 !important'
-      },
-      '.MuiIconButton-root': {
-        color: '#00ff00 !important',
-        '&:hover': {
-          backgroundColor: 'rgba(0, 255, 0, 0.1) !important'
-        }
-      },
-
-      // ============================================================
-      // CHIPS - Terminal style (carrés)
-      // ============================================================
-      '.MuiChip-root': {
-        fontFamily: '"JetBrains Mono", monospace !important',
-        borderRadius: 'var(--proxcenter-badge-radius) !important',
-        backgroundColor: '#161b22 !important',
-        color: '#00ff00 !important',
-        border: '1px solid #30363d !important'
-      },
-      '.MuiChip-colorSuccess': {
-        backgroundColor: 'rgba(0, 255, 0, 0.15) !important',
-        color: '#00ff00 !important',
-        border: '1px solid #00ff00 !important'
-      },
-      '.MuiChip-colorError': {
-        backgroundColor: 'rgba(255, 0, 0, 0.15) !important',
-        color: '#ff4444 !important',
-        border: '1px solid #ff4444 !important'
-      },
-      '.MuiChip-colorWarning': {
-        backgroundColor: 'rgba(255, 165, 0, 0.15) !important',
-        color: '#ffa500 !important',
-        border: '1px solid #ffa500 !important'
-      },
-      '.MuiChip-colorInfo': {
-        backgroundColor: 'rgba(0, 255, 255, 0.15) !important',
-        color: '#00ffff !important',
-        border: '1px solid #00ffff !important'
-      },
-
-      // ============================================================
-      // TABS - Terminal style
-      // ============================================================
-      '.MuiTabs-root': {
-        borderBottom: '1px solid #30363d !important'
-      },
-      '.MuiTab-root': {
-        color: '#00aa00 !important',
-        fontFamily: '"JetBrains Mono", monospace !important',
-        textTransform: 'uppercase !important',
-        '&.Mui-selected': {
-          color: '#00ff00 !important',
-          textShadow: '0 0 10px #00ff00 !important'
-        }
-      },
-      '.MuiTabs-indicator': {
-        backgroundColor: '#00ff00 !important',
-        boxShadow: '0 0 10px #00ff00 !important'
-      },
-
-      // ============================================================
-      // DIALOGS & MENUS - Terminal style
-      // ============================================================
-      '.MuiDialog-paper, .MuiPopover-paper, .MuiMenu-paper': {
-        backgroundColor: '#0d1117 !important',
-        border: '1px solid #30363d !important',
-        color: '#00ff00 !important'
-      },
-      '.MuiMenuItem-root': {
-        color: '#00ff00 !important',
-        fontFamily: '"JetBrains Mono", monospace !important',
-        '&:hover': {
-          backgroundColor: 'rgba(0, 255, 0, 0.1) !important'
-        }
-      },
-      '.MuiListItemIcon-root': {
-        color: '#00ff00 !important'
-      },
-
-      // ============================================================
-      // DIVIDERS & BORDERS
-      // ============================================================
-      '.MuiDivider-root': {
-        borderColor: '#30363d !important'
-      },
-
-      // ============================================================
-      // TOOLTIPS
-      // ============================================================
-      '.MuiTooltip-tooltip': {
-        backgroundColor: '#161b22 !important',
-        color: '#00ff00 !important',
-        border: '1px solid #30363d !important',
-        fontFamily: '"JetBrains Mono", monospace !important'
-      },
-
-      // ============================================================
-      // PROGRESS BARS
-      // ============================================================
-      '.MuiLinearProgress-root': {
-        backgroundColor: '#30363d !important'
-      },
-      '.MuiLinearProgress-bar': {
-        backgroundColor: '#00ff00 !important'
-      },
-
-      // ============================================================
-      // SCROLLBARS
-      // ============================================================
-      '*::-webkit-scrollbar': {
-        width: '8px !important',
-        height: '8px !important'
-      },
-      '*::-webkit-scrollbar-track': {
-        backgroundColor: '#0d1117 !important'
-      },
-      '*::-webkit-scrollbar-thumb': {
-        backgroundColor: '#30363d !important',
-        '&:hover': {
-          backgroundColor: '#00ff00 !important'
-        }
-      },
-
-      // ============================================================
-      // ICONS
-      // ============================================================
-      'i, [class^="ri-"], [class*=" ri-"], .MuiSvgIcon-root': {
-        color: '#00ff00 !important'
-      },
-
-      // ============================================================
-      // LINKS
-      // ============================================================
-      'a, .MuiLink-root': {
-        color: '#00ff00 !important',
-        '&:hover': {
-          color: '#44ff44 !important',
-          textShadow: '0 0 5px #00ff00 !important'
-        }
-      },
-
-      // ============================================================
-      // ALERTS
-      // ============================================================
-      '.MuiAlert-root': {
-        backgroundColor: '#161b22 !important',
-        border: '1px solid #30363d !important'
-      },
-      '.MuiAlert-message': {
-        color: '#00ff00 !important'
-      },
-
-      // ============================================================
-      // BADGES
-      // ============================================================
-      '.MuiBadge-badge': {
-        backgroundColor: '#00ff00 !important',
-        color: '#0d1117 !important'
-      },
-
-      // ============================================================
-      // TREE VIEW / LISTS
-      // ============================================================
-      '.MuiTreeItem-root, .MuiListItem-root, .MuiListItemButton-root': {
-        color: '#00ff00 !important',
-        '&:hover': {
-          backgroundColor: 'rgba(0, 255, 0, 0.1) !important'
-        }
-      },
-      '.MuiTreeItem-label': {
-        color: '#00ff00 !important',
-        fontFamily: '"JetBrains Mono", monospace !important'
-      }
-    }),
-
-    // Cyberpunk Theme - Neon style - MAGENTA/CYAN COMPLET
-    ...(globalTheme.id === 'cyberpunk' && {
-      // Header
-      '.ts-vertical-layout-header, .ts-horizontal-layout-header': {
-        backgroundColor: '#0a0a0f !important',
-        borderBottom: '1px solid rgba(255, 0, 255, 0.4) !important',
-        boxShadow: '0 0 20px rgba(255, 0, 255, 0.2), inset 0 -1px 0 rgba(0, 255, 255, 0.2) !important'
-      },
-      '.ts-vertical-layout-navbar, .ts-horizontal-layout-navbar': {
-        backgroundColor: '#0a0a0f !important'
-      },
-      '.ts-vertical-layout-navbar *, .ts-horizontal-layout-navbar *': {
-        color: '#ff00ff !important'
-      },
-
-      // Sidebar
-      '.ts-vertical-nav-root, .ts-vertical-nav-container, .ts-vertical-nav-bg-color-container': {
-        backgroundColor: '#0a0a0f !important',
-        borderRight: '1px solid rgba(255, 0, 255, 0.3) !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-button': {
-        color: '#e0e0e0 !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-icon': {
-        color: '#ff00ff !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-section-label': {
-        color: '#00ffff !important',
-        textTransform: 'uppercase !important',
-        letterSpacing: '0.1em !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root > .ts-menu-button:hover': {
-        backgroundColor: 'rgba(255, 0, 255, 0.15) !important',
-        color: '#ff00ff !important',
-        textShadow: '0 0 10px #ff00ff !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root.ts-active > .ts-menu-button': {
-        backgroundColor: 'rgba(255, 0, 255, 0.2) !important',
-        color: '#00ffff !important',
-        borderLeft: '3px solid #ff00ff !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root.ts-active > .ts-menu-button .ts-menu-icon': {
-        color: '#00ffff !important'
-      },
-
-      // ============================================================
-      // GLOBAL - Fond noir, texte magenta/cyan
-      // ============================================================
-      'main, .ts-vertical-layout-content, .ts-vertical-layout-content-wrapper, body': {
-        backgroundColor: '#0a0a0f !important'
-      },
-      'body, p, span, div, h1, h2, h3, h4, h5, h6, label': {
-        color: '#e0e0e0 !important'
-      },
-      '.MuiTypography-root': {
-        color: '#e0e0e0 !important'
-      },
-      '.MuiTypography-colorTextSecondary': {
-        color: '#888 !important'
-      },
-
-      // ============================================================
-      // CARDS - Cyberpunk style
-      // ============================================================
-      '.MuiCard-root, .MuiPaper-root': {
-        backgroundColor: '#12121a !important',
-        border: '1px solid rgba(255, 0, 255, 0.2) !important',
-        boxShadow: '0 0 10px rgba(255, 0, 255, 0.1) !important'
-      },
-
-      // ============================================================
-      // TABLES - Cyberpunk style
-      // ============================================================
-      '.MuiTable-root, .MuiTableContainer-root': {
-        backgroundColor: '#0a0a0f !important'
-      },
-      '.MuiTableHead-root .MuiTableCell-root': {
-        backgroundColor: '#12121a !important',
-        borderBottom: '1px solid rgba(255, 0, 255, 0.3) !important',
-        color: '#00ffff !important',
-        textTransform: 'uppercase !important',
-        letterSpacing: '0.05em !important'
-      },
-      '.MuiTableBody-root .MuiTableRow-root': {
-        backgroundColor: '#0a0a0f !important',
-        '&:hover': {
-          backgroundColor: 'rgba(255, 0, 255, 0.1) !important'
-        }
-      },
-      '.MuiTableBody-root .MuiTableRow-root:nth-of-type(even)': {
-        backgroundColor: '#0f0f18 !important'
-      },
-      '.MuiTableBody-root .MuiTableCell-root': {
-        borderBottom: '1px solid rgba(255, 0, 255, 0.15) !important',
-        color: '#e0e0e0 !important'
-      },
-
-      // ============================================================
-      // INPUTS - Cyberpunk style
-      // ============================================================
-      '.MuiOutlinedInput-root, .MuiInputBase-root': {
-        backgroundColor: '#12121a !important',
-        '& .MuiOutlinedInput-notchedOutline': {
-          borderColor: 'rgba(255, 0, 255, 0.3) !important'
-        },
-        '&:hover .MuiOutlinedInput-notchedOutline': {
-          borderColor: '#ff00ff !important'
-        },
-        '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-          borderColor: '#00ffff !important',
-          boxShadow: '0 0 10px rgba(0, 255, 255, 0.3) !important'
-        }
-      },
-      '.MuiInputBase-input': {
-        color: '#e0e0e0 !important'
-      },
-      '.MuiInputLabel-root': {
-        color: '#888 !important'
-      },
-
-      // ============================================================
-      // BUTTONS - Cyberpunk style
-      // ============================================================
-      '.MuiButton-containedPrimary': {
-        backgroundColor: '#ff00ff !important',
-        color: '#ffffff !important',
-        boxShadow: '0 0 15px rgba(255, 0, 255, 0.4) !important',
-        '&:hover': {
-          backgroundColor: '#cc00cc !important',
-          boxShadow: '0 0 25px rgba(255, 0, 255, 0.6) !important'
-        }
-      },
-      '.MuiButton-outlinedPrimary': {
-        borderColor: '#ff00ff !important',
-        color: '#ff00ff !important',
-        '&:hover': {
-          backgroundColor: 'rgba(255, 0, 255, 0.1) !important',
-          boxShadow: '0 0 10px rgba(255, 0, 255, 0.3) !important'
-        }
-      },
-      '.MuiIconButton-root': {
-        color: '#ff00ff !important',
-        '&:hover': {
-          backgroundColor: 'rgba(255, 0, 255, 0.1) !important'
-        }
-      },
-
-      // ============================================================
-      // CHIPS - Cyberpunk style
-      // ============================================================
-      '.MuiChip-root': {
-        backgroundColor: 'rgba(255, 0, 255, 0.15) !important',
-        color: '#ff00ff !important',
-        border: '1px solid rgba(255, 0, 255, 0.3) !important'
-      },
-      '.MuiChip-colorSuccess': {
-        backgroundColor: 'rgba(0, 255, 255, 0.15) !important',
-        color: '#00ffff !important',
-        border: '1px solid #00ffff !important'
-      },
-      '.MuiChip-colorError': {
-        backgroundColor: 'rgba(255, 50, 50, 0.15) !important',
-        color: '#ff3232 !important',
-        border: '1px solid #ff3232 !important'
-      },
-      '.MuiChip-colorWarning': {
-        backgroundColor: 'rgba(255, 200, 0, 0.15) !important',
-        color: '#ffc800 !important',
-        border: '1px solid #ffc800 !important'
-      },
-
-      // ============================================================
-      // TABS - Cyberpunk style
-      // ============================================================
-      '.MuiTabs-root': {
-        borderBottom: '1px solid rgba(255, 0, 255, 0.3) !important'
-      },
-      '.MuiTab-root': {
-        color: '#888 !important',
-        '&.Mui-selected': {
-          color: '#00ffff !important',
-          textShadow: '0 0 10px #00ffff !important'
-        }
-      },
-      '.MuiTabs-indicator': {
-        backgroundColor: '#ff00ff !important',
-        boxShadow: '0 0 10px #ff00ff !important'
-      },
-
-      // ============================================================
-      // DIALOGS & MENUS
-      // ============================================================
-      '.MuiDialog-paper, .MuiPopover-paper, .MuiMenu-paper': {
-        backgroundColor: '#12121a !important',
-        border: '1px solid rgba(255, 0, 255, 0.3) !important'
-      },
-      '.MuiMenuItem-root': {
-        color: '#e0e0e0 !important',
-        '&:hover': {
-          backgroundColor: 'rgba(255, 0, 255, 0.15) !important',
-          color: '#ff00ff !important'
-        }
-      },
-
-      // ============================================================
-      // DIVIDERS
-      // ============================================================
-      '.MuiDivider-root': {
-        borderColor: 'rgba(255, 0, 255, 0.2) !important'
-      },
-
-      // ============================================================
-      // SCROLLBARS
-      // ============================================================
-      '*::-webkit-scrollbar-track': {
-        backgroundColor: '#0a0a0f !important'
-      },
-      '*::-webkit-scrollbar-thumb': {
-        backgroundColor: 'rgba(255, 0, 255, 0.3) !important',
-        '&:hover': {
-          backgroundColor: '#ff00ff !important'
-        }
-      },
-
-      // ============================================================
-      // ICONS
-      // ============================================================
-      'i, [class^="ri-"], [class*=" ri-"], .MuiSvgIcon-root': {
-        color: '#ff00ff !important'
-      },
-
-      // ============================================================
-      // PROGRESS & BADGES
-      // ============================================================
-      '.MuiLinearProgress-bar': {
-        backgroundColor: '#ff00ff !important'
-      },
-      '.MuiBadge-badge': {
-        backgroundColor: '#ff00ff !important'
-      },
-
-      // ============================================================
-      // TREE VIEW / LISTS
-      // ============================================================
-      '.MuiTreeItem-root, .MuiListItem-root': {
-        color: '#e0e0e0 !important',
-        '&:hover': {
-          backgroundColor: 'rgba(255, 0, 255, 0.1) !important'
-        }
-      }
-    }),
-
-    // Nord Theme - Arctic palette
-    ...(globalTheme.id === 'nord' && {
-      // Header - Polar Night
-      '.ts-vertical-layout-header, .ts-horizontal-layout-header': {
-        backgroundColor: '#2e3440 !important',
-        borderBottom: '1px solid #3b4252 !important'
-      },
-      '.ts-vertical-layout-navbar, .ts-horizontal-layout-navbar': {
-        backgroundColor: '#2e3440 !important'
-      },
-      '.ts-vertical-layout-navbar *, .ts-horizontal-layout-navbar *': {
-        color: '#eceff4 !important'
-      },
-
-      // Sidebar
-      '.ts-vertical-nav-root, .ts-vertical-nav-container, .ts-vertical-nav-bg-color-container': {
-        backgroundColor: '#3b4252 !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-button': {
-        color: '#d8dee9 !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-icon': {
-        color: '#81a1c1 !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-section-label': {
-        color: '#4c566a !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root > .ts-menu-button:hover': {
-        backgroundColor: '#434c5e !important',
-        color: '#eceff4 !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root.ts-active > .ts-menu-button': {
-        backgroundColor: 'rgba(136, 192, 208, 0.2) !important',
-        color: '#88c0d0 !important',
-        borderLeft: '3px solid #88c0d0 !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root.ts-active > .ts-menu-button .ts-menu-icon': {
-        color: '#88c0d0 !important'
-      },
-
-      // Content area overrides via CSS vars
-      ...createContentOverrides({
-        bg: '--nord-bg-primary',
-        surface: '--nord-bg-secondary',
-        surfaceAlt: '--nord-bg-secondary',
-        border: '--nord-border',
-        text: '--nord-text',
-        textSecondary: '--nord-text-secondary',
-        accent: '--nord-accent',
-        accentHover: '--nord-accent-secondary',
-        accentText: '--nord-bg-primary',
-        hover: '--nord-bg-tertiary'
-      }),
-      // #538 : badges pleins (couleurs sémantiques par défaut), lisibles en clair comme en sombre
-      '.MuiChip-colorSuccess': { backgroundColor: 'var(--mui-palette-success-main) !important', color: 'var(--mui-palette-success-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorError': { backgroundColor: 'var(--mui-palette-error-main) !important', color: 'var(--mui-palette-error-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorWarning': { backgroundColor: 'var(--mui-palette-warning-main) !important', color: 'var(--mui-palette-warning-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorInfo': { backgroundColor: 'var(--mui-palette-info-main) !important', color: 'var(--mui-palette-info-contrastText) !important', border: 'none !important' }
-    }),
-
-    // Dracula Theme
-    ...(globalTheme.id === 'dracula' && {
-      // Header
-      '.ts-vertical-layout-header, .ts-horizontal-layout-header': {
-        backgroundColor: '#282a36 !important',
-        borderBottom: '1px solid #44475a !important'
-      },
-      '.ts-vertical-layout-navbar, .ts-horizontal-layout-navbar': {
-        backgroundColor: '#282a36 !important'
-      },
-      '.ts-vertical-layout-navbar *, .ts-horizontal-layout-navbar *': {
-        color: '#f8f8f2 !important'
-      },
-
-      // Sidebar
-      '.ts-vertical-nav-root, .ts-vertical-nav-container, .ts-vertical-nav-bg-color-container': {
-        backgroundColor: '#21222c !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-button': {
-        color: '#f8f8f2 !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-icon': {
-        color: '#bd93f9 !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-section-label': {
-        color: '#6272a4 !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root > .ts-menu-button:hover': {
-        backgroundColor: '#44475a !important',
-        color: '#f8f8f2 !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root.ts-active > .ts-menu-button': {
-        backgroundColor: 'rgba(189, 147, 249, 0.2) !important',
-        color: '#bd93f9 !important',
-        borderLeft: '3px solid #bd93f9 !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root.ts-active > .ts-menu-button .ts-menu-icon': {
-        color: '#ff79c6 !important'
-      },
-
-      // Content area overrides via CSS vars
-      ...createContentOverrides({
-        bg: '--dracula-bg',
-        surface: '--dracula-surface',
-        surfaceAlt: '--dracula-surface',
-        border: '--dracula-border',
-        text: '--dracula-text',
-        textSecondary: '--dracula-comment',
-        accent: '--dracula-accent',
-        accentText: '--dracula-bg',
-        hover: '--dracula-hover'
-      }),
-      // #538 : badges pleins (couleurs sémantiques par défaut), lisibles en clair comme en sombre
-      '.MuiChip-colorSuccess': { backgroundColor: 'var(--mui-palette-success-main) !important', color: 'var(--mui-palette-success-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorError': { backgroundColor: 'var(--mui-palette-error-main) !important', color: 'var(--mui-palette-error-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorWarning': { backgroundColor: 'var(--mui-palette-warning-main) !important', color: 'var(--mui-palette-warning-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorInfo': { backgroundColor: 'var(--mui-palette-info-main) !important', color: 'var(--mui-palette-info-contrastText) !important', border: 'none !important' }
-    }),
-
-    // One Dark Theme (Atom/VS Code)
-    ...(globalTheme.id === 'oneDark' && {
-      // Header
-      '.ts-vertical-layout-header, .ts-horizontal-layout-header': {
-        backgroundColor: '#21252b !important',
-        borderBottom: '1px solid #181a1f !important'
-      },
-      '.ts-vertical-layout-navbar, .ts-horizontal-layout-navbar': {
-        backgroundColor: '#21252b !important'
-      },
-      '.ts-vertical-layout-navbar *, .ts-horizontal-layout-navbar *': {
-        color: '#abb2bf !important'
-      },
-
-      // Sidebar
-      '.ts-vertical-nav-root, .ts-vertical-nav-container, .ts-vertical-nav-bg-color-container': {
-        backgroundColor: '#282c34 !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-button': {
-        color: '#abb2bf !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-icon': {
-        color: '#61afef !important'
-      },
-      '.ts-vertical-nav-root .ts-menu-section-label': {
-        color: '#5c6370 !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root > .ts-menu-button:hover': {
-        backgroundColor: '#2c313a !important',
-        color: '#d7dae0 !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root.ts-active > .ts-menu-button': {
-        backgroundColor: 'rgba(97, 175, 239, 0.15) !important',
-        color: '#61afef !important',
-        borderLeft: '3px solid #61afef !important'
-      },
-      '.ts-vertical-nav-root .ts-menuitem-root.ts-active > .ts-menu-button .ts-menu-icon': {
-        color: '#61afef !important'
-      },
-
-      // Content area overrides via CSS vars
-      ...createContentOverrides({
-        bg: '--onedark-bg',
-        surface: '--onedark-bg-secondary',
-        surfaceAlt: '--onedark-bg-secondary',
-        border: '--onedark-border',
-        text: '--onedark-text',
-        textSecondary: '--onedark-text-secondary',
-        accent: '--onedark-accent',
-        accentText: '--onedark-bg',
-        hover: '--onedark-hover'
-      }),
-      // #538 : badges pleins (couleurs sémantiques par défaut), lisibles en clair comme en sombre
-      '.MuiChip-colorSuccess': { backgroundColor: 'var(--mui-palette-success-main) !important', color: 'var(--mui-palette-success-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorError': { backgroundColor: 'var(--mui-palette-error-main) !important', color: 'var(--mui-palette-error-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorWarning': { backgroundColor: 'var(--mui-palette-warning-main) !important', color: 'var(--mui-palette-warning-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorInfo': { backgroundColor: 'var(--mui-palette-info-main) !important', color: 'var(--mui-palette-info-contrastText) !important', border: 'none !important' }
-    }),
-
-    // Glassmorphism Theme - special glass effects on sidebar too
-    ...(globalTheme.id === 'glassmorphism' && !isLightMode && {
-      // Sidebar with glass effect
-      '.ts-vertical-nav-root, .ts-vertical-nav-container, .ts-vertical-nav-bg-color-container': {
-        backgroundColor: 'rgba(30, 30, 45, 0.8) !important',
-        backdropFilter: `${effectiveBlur} !important`,
-        borderRight: '1px solid rgba(255, 255, 255, 0.08) !important'
-      },
-      '.ts-vertical-layout-header, .ts-horizontal-layout-header': {
-        backgroundColor: 'rgba(30, 30, 45, 0.85) !important',
-        backdropFilter: `${effectiveBlur} !important`,
-        borderBottom: '1px solid rgba(255, 255, 255, 0.08) !important'
-      },
-      '.ts-vertical-layout-navbar, .ts-horizontal-layout-navbar': {
-        backgroundColor: 'transparent !important'
-      }
-    }),
-
-    // Neumorphism Theme - soft shadows (sidebar only, dark mode)
-    ...(globalTheme.id === 'neumorphism' && !isLightMode && {
-      '.ts-vertical-nav-root, .ts-vertical-nav-container, .ts-vertical-nav-bg-color-container': {
-        backgroundColor: '#1e1e2d !important',
-        boxShadow: 'inset -4px 0 8px rgba(0,0,0,0.3), inset 4px 0 8px rgba(255,255,255,0.02) !important'
-      }
-    }),
-
-    // ============================================================
-    // GLASSMORPHISM CONTENT OVERRIDES - via CSS vars + backdrop-blur
-    // ============================================================
-    ...(globalTheme.id === 'glassmorphism' && {
-      ...createContentOverrides({
-        bg: '--glass-body',
-        surface: '--glass-card',
-        surfaceAlt: '--glass-surface',
-        border: '--glass-border',
-        text: '--glass-text',
-        textSecondary: '--glass-text-secondary',
-        accent: '--glass-accent',
-        hover: '--glass-hover'
-      }),
-      // Override selectors that need backdrop-filter
-      '.MuiCard-root': {
-        backgroundColor: 'var(--glass-card) !important',
-        borderColor: 'var(--glass-border) !important',
-        backdropFilter: `${effectiveBlur} !important`
-      },
-      '.MuiTableHead-root .MuiTableCell-root': {
-        backgroundColor: 'var(--glass-surface) !important',
-        borderBottom: '1px solid var(--glass-border) !important',
-        color: 'var(--glass-text) !important',
-        fontWeight: '600 !important',
-        backdropFilter: 'blur(8px) !important'
-      },
-      '.MuiOutlinedInput-root': {
-        backgroundColor: 'var(--glass-surface) !important',
-        backdropFilter: 'blur(8px) !important',
-        '& .MuiOutlinedInput-notchedOutline': {
-          borderColor: 'var(--glass-border) !important'
-        },
-        '&:hover .MuiOutlinedInput-notchedOutline': {
-          borderColor: 'var(--glass-accent) !important'
-        },
-        '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-          borderColor: 'var(--glass-accent) !important'
-        }
-      },
-      '.MuiButton-containedPrimary': {
-        backgroundColor: 'var(--glass-accent) !important',
-        color: '#ffffff !important',
-        backdropFilter: 'blur(8px) !important',
-        '&:hover': {
-          filter: 'brightness(1.1) !important'
-        }
-      },
-      '.MuiChip-root': {
-        backdropFilter: 'blur(4px) !important'
-      },
-      '.MuiDialog-paper, .MuiPopover-paper, .MuiMenu-paper': {
-        backgroundColor: 'var(--glass-dialog) !important',
-        backdropFilter: `${effectiveBlur} !important`,
-        border: '1px solid var(--glass-border) !important'
-      }
-    }),
-
-    // ============================================================
-    // NEUMORPHISM CONTENT OVERRIDES - via CSS vars + neumorphic shadows
-    // ============================================================
-    ...(globalTheme.id === 'neumorphism' && {
-      ...createContentOverrides({
-        bg: '--neu-bg',
-        surface: '--neu-surface',
-        surfaceAlt: '--neu-surface-alt',
-        border: '--neu-border',
-        text: '--neu-text',
-        textSecondary: '--neu-text-secondary',
-        accent: '--neu-accent',
-        accentHover: '--neu-accent-hover',
-        hover: '--neu-hover'
-      }),
-      // Override with neumorphic shadows
-      '.MuiCard-root': {
-        backgroundColor: 'var(--neu-surface) !important',
-        border: 'none !important',
-        boxShadow: 'var(--neu-card-shadow) !important'
-      },
-      '.MuiOutlinedInput-root': {
-        backgroundColor: 'var(--neu-surface) !important',
-        boxShadow: 'var(--neu-input-shadow) !important',
-        '& .MuiOutlinedInput-notchedOutline': {
-          borderColor: 'transparent !important'
-        },
-        '&:hover .MuiOutlinedInput-notchedOutline': {
-          borderColor: 'var(--neu-accent) !important'
-        },
-        '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-          borderColor: 'var(--neu-accent) !important'
-        }
-      },
-      '.MuiButton-containedPrimary': {
-        backgroundColor: 'var(--neu-accent) !important',
-        color: '#ffffff !important',
-        boxShadow: 'var(--neu-button-shadow) !important',
-        '&:hover': {
-          backgroundColor: 'var(--neu-accent-hover) !important'
-        }
-      },
-      '.MuiChip-root': {
-        boxShadow: 'var(--neu-chip-shadow) !important',
-        border: 'none !important'
-      },
-      '.MuiDialog-paper, .MuiPopover-paper, .MuiMenu-paper': {
-        backgroundColor: 'var(--neu-surface) !important',
-        boxShadow: 'var(--neu-dialog-shadow) !important',
-        border: 'none !important'
-      },
-      '*::-webkit-scrollbar-thumb': {
-        backgroundColor: 'var(--neu-border) !important',
-        borderRadius: '10px !important',
-        '&:hover': {
-          backgroundColor: 'var(--neu-accent) !important'
-        }
-      }
-    }),
-
-    // ============================================================
-    // CORPORATE THEME - via CSS vars
-    // ============================================================
-    ...(globalTheme.id === 'corporate' && {
-      ...createContentOverrides({
-        bg: '--corp-bg',
-        surface: '--corp-surface',
-        surfaceAlt: '--corp-surface-alt',
-        border: '--corp-border',
-        text: '--corp-text',
-        textSecondary: '--corp-text-secondary',
-        accent: '--corp-accent',
-        accentHover: '--corp-accent-hover',
-        hover: '--corp-hover'
-      }),
-      // #538 : badges pleins (couleurs sémantiques par défaut), lisibles en clair comme en sombre
-      '.MuiChip-colorSuccess': { backgroundColor: 'var(--mui-palette-success-main) !important', color: 'var(--mui-palette-success-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorError': { backgroundColor: 'var(--mui-palette-error-main) !important', color: 'var(--mui-palette-error-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorWarning': { backgroundColor: 'var(--mui-palette-warning-main) !important', color: 'var(--mui-palette-warning-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorInfo': { backgroundColor: 'var(--mui-palette-info-main) !important', color: 'var(--mui-palette-info-contrastText) !important', border: 'none !important' },
-      '.MuiButton-containedPrimary': {
-        backgroundColor: 'var(--corp-accent) !important',
-        color: '#ffffff !important',
-        '&:hover': {
-          backgroundColor: 'var(--corp-accent-hover) !important'
-        }
-      }
-    }),
-
-    // ============================================================
-    // MINIMAL THEME - via CSS vars
-    // ============================================================
-    ...(globalTheme.id === 'minimal' && {
-      ...createContentOverrides({
-        bg: '--min-bg',
-        surface: '--min-surface',
-        surfaceAlt: '--min-surface-alt',
-        border: '--min-border',
-        text: '--min-text',
-        textSecondary: '--min-text-secondary',
-        accent: '--min-accent',
-        accentHover: '--min-accent-hover',
-        hover: '--min-hover'
-      }),
-      '.MuiCard-root': {
-        backgroundColor: 'var(--min-surface) !important',
-        borderColor: 'var(--min-border) !important',
-        boxShadow: 'none !important'
-      },
-      '.MuiButton-containedPrimary': {
-        backgroundColor: 'var(--min-accent) !important',
-        color: '#ffffff !important',
-        boxShadow: 'none !important',
-        '&:hover': {
-          backgroundColor: 'var(--min-accent-hover) !important',
-          boxShadow: 'none !important'
-        }
-      },
-      '.MuiDialog-paper, .MuiPopover-paper, .MuiMenu-paper': {
-        backgroundColor: 'var(--min-surface) !important',
-        border: '1px solid var(--min-border) !important',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.15) !important'
-      }
-    }),
-
-    // ============================================================
-    // ROUNDED THEME - via CSS vars
-    // ============================================================
-    ...(globalTheme.id === 'rounded' && {
-      ...createContentOverrides({
-        bg: '--round-bg',
-        surface: '--round-surface',
-        surfaceAlt: '--round-surface-alt',
-        border: '--round-border',
-        text: '--round-text',
-        textSecondary: '--round-text-secondary',
-        accent: '--round-accent',
-        accentHover: '--round-accent-hover',
-        hover: '--round-hover'
-      }),
-      // #538 : badges pleins (couleurs sémantiques par défaut), lisibles en clair comme en sombre
-      '.MuiChip-colorSuccess': { backgroundColor: 'var(--mui-palette-success-main) !important', color: 'var(--mui-palette-success-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorError': { backgroundColor: 'var(--mui-palette-error-main) !important', color: 'var(--mui-palette-error-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorWarning': { backgroundColor: 'var(--mui-palette-warning-main) !important', color: 'var(--mui-palette-warning-contrastText) !important', border: 'none !important' },
-      '.MuiChip-colorInfo': { backgroundColor: 'var(--mui-palette-info-main) !important', color: 'var(--mui-palette-info-contrastText) !important', border: 'none !important' },
-      '.MuiButton-containedPrimary': {
-        backgroundColor: 'var(--round-accent) !important',
-        color: 'var(--round-bg) !important',
-        '&:hover': {
-          backgroundColor: 'var(--round-accent-hover) !important'
-        }
-      }
-    }),
-
-    // ============================================================
-    // HIGH CONTRAST THEME - via CSS vars, WCAG AAA
-    // ============================================================
-    ...(globalTheme.id === 'highContrast' && {
-      ...createContentOverrides({
-        bg: '--hc-bg',
-        surface: '--hc-surface',
-        surfaceAlt: '--hc-surface-alt',
-        border: '--hc-border',
-        text: '--hc-text',
-        accent: '--hc-focus',
-        hover: '--hc-hover'
-      }),
-      // Override with thick borders and no shadows
-      '.MuiCard-root': {
-        backgroundColor: 'var(--hc-surface) !important',
-        border: '2px solid var(--hc-border) !important',
-        boxShadow: 'none !important'
-      },
-      '.MuiTableHead-root .MuiTableCell-root': {
-        backgroundColor: 'var(--hc-hover) !important',
-        borderBottom: '2px solid var(--hc-border) !important',
-        color: 'var(--hc-text) !important',
-        fontWeight: '700 !important'
-      },
-      '.MuiTableBody-root .MuiTableCell-root': {
-        borderBottom: '2px solid var(--hc-border) !important',
-        color: 'var(--hc-text) !important'
-      },
-      '.MuiOutlinedInput-root': {
-        backgroundColor: 'var(--hc-surface) !important',
-        '& .MuiOutlinedInput-notchedOutline': {
-          borderColor: 'var(--hc-border) !important',
-          borderWidth: '2px !important'
-        },
-        '&:hover .MuiOutlinedInput-notchedOutline': {
-          borderColor: 'var(--hc-focus) !important'
-        },
-        '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-          borderColor: 'var(--hc-focus) !important',
-          borderWidth: '3px !important'
-        }
-      },
-      '.MuiButton-containedPrimary': {
-        backgroundColor: 'var(--hc-focus) !important',
-        color: 'var(--hc-bg) !important',
-        fontWeight: '700 !important',
-        boxShadow: 'none !important',
-        border: '2px solid var(--hc-border) !important',
-        '&:hover': {
-          filter: 'brightness(0.85) !important'
-        }
-      },
-      '.MuiButton-root:focus-visible': {
-        outline: '3px solid var(--hc-focus) !important',
-        outlineOffset: '2px !important'
-      },
-      '.MuiChip-root': {
-        border: '2px solid var(--hc-border) !important',
-        fontWeight: '600 !important',
-        boxShadow: 'none !important'
-      },
-      '.MuiChip-colorSuccess': {
-        backgroundColor: 'var(--hc-success) !important',
-        color: 'var(--hc-bg) !important'
-      },
-      '.MuiChip-colorError': {
-        backgroundColor: 'var(--hc-error) !important',
-        color: '#ffffff !important'
-      },
-      '.MuiChip-colorWarning': {
-        backgroundColor: 'var(--hc-warning) !important',
-        color: 'var(--hc-bg) !important'
-      },
-      '.MuiTabs-indicator': {
-        backgroundColor: 'var(--hc-focus) !important',
-        height: '3px !important'
-      },
-      '.MuiTab-root.Mui-selected': {
-        color: 'var(--hc-focus) !important',
-        fontWeight: '700 !important'
-      },
-      '.MuiDialog-paper, .MuiPopover-paper, .MuiMenu-paper': {
-        backgroundColor: 'var(--hc-surface) !important',
-        border: '2px solid var(--hc-border) !important',
-        boxShadow: 'none !important'
-      },
-      '.MuiDivider-root': {
-        borderColor: 'var(--hc-border) !important',
-        borderWidth: '1px !important'
-      },
-      'a, .MuiLink-root': {
-        color: 'var(--hc-link) !important',
-        textDecoration: 'underline !important'
-      },
-      '*::-webkit-scrollbar-thumb': {
-        backgroundColor: 'var(--hc-text) !important',
-        border: '2px solid var(--hc-border) !important',
-        '&:hover': {
-          backgroundColor: 'var(--hc-focus) !important'
-        }
-      },
-      '*:focus-visible': {
-        outline: '3px solid var(--hc-focus) !important',
-        outlineOffset: '2px !important'
-      }
-    })
   }
+
+  if (tokens) {
+    // The modal backdrop of the dark scheme is tinted with the ProxCenter purple in globals.css
+    base['html[data-dark]'] = { '--backdrop-color': `rgb(${colorChannel(tokens.dark.bg)} / 0.6)` }
+  }
+
+  // Deep merge: the effects and the signature refine selectors of the base, they do not replace them
+  return [themeEffects ? themeEffects() : {}, signature ? signatureStyles(signature) : {}]
+    .reduce((acc, part) => deepmerge(acc, part), base)
 }
 
 const CustomThemeProvider = props => {
@@ -1632,7 +700,7 @@ const CustomThemeProvider = props => {
     const baseStyles = getGlobalThemeStyles(globalTheme, currentMode, customBorderRadius, blurIntensity, fontSize, uiScale)
     
     // Add light background overrides if in light mode (for non-neutral tints)
-    if (currentMode === 'light' && lightBg.id !== 'neutral') {
+    if (currentMode === 'light' && lightBg.id !== 'neutral' && !getThemeTokens(globalTheme.id)) {
       return {
         ...baseStyles,
         ':root': {
@@ -1876,7 +944,20 @@ const CustomThemeProvider = props => {
       }
     }
 
-    const coreTheme = deepmerge(defaultCoreTheme(settings, currentMode, direction), newTheme)
+    // A global theme other than ProxCenter brings its own palette, so every
+    // component reading the palette follows it (the light tint is a ProxCenter
+    // setting and does not apply on top of it).
+    const themeTokens = getThemeTokens(settings.globalTheme)
+
+    const themedPalette = themeTokens ? buildGlobalThemeOverrides(themeTokens, effectivePrimaryColor) : null
+
+    const themeSignature = getThemeSignature(settings.globalTheme)
+
+    const coreTheme = [
+      themedPalette ? { ...newTheme, colorSchemes: {} } : newTheme,
+      themedPalette || {},
+      themeSignature ? buildSignatureTypography(themeSignature) : {}
+    ].reduce((acc, part) => deepmerge(acc, part), defaultCoreTheme(settings, currentMode, direction))
 
     return createTheme(coreTheme)
     // eslint-disable-next-line react-hooks/exhaustive-deps

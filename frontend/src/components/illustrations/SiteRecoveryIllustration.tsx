@@ -9,7 +9,7 @@ export default function SiteRecoveryIllustration() {
   const muted = theme.palette.text.secondary
 
   return (
-    <svg width="240" height="160" viewBox="0 0 240 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <svg aria-hidden="true" width="240" height="160" viewBox="0 0 240 160" fill="none" xmlns="http://www.w3.org/2000/svg">
       {/* Source site rack — left */}
       <rect x="16" y="24" width="72" height="96" rx="6" fill={muted} fillOpacity={0.07} stroke={muted} strokeOpacity={0.18} strokeWidth="1.5" />
       {/* Label "SOURCE" */}

@@ -2,11 +2,14 @@ import { NextResponse } from "next/server"
 import { licenseExcludedResponse } from "@/lib/api/response"
 
 import { pveFetch } from "@/lib/proxmox/client"
+import { decideUnreferencedDiskPurge, type UnreferencedDiskDecision } from "@/lib/proxmox/unreferencedDisks"
+import { isVmConfigNotFoundError, locateVmOrMissing, type GuestType } from "@/lib/proxmox/locateVm"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { releaseAllocationsForVm } from "@/lib/vdc/ipam"
 import { deleteGuestIpEntry, guestKey } from "@/lib/cache/guestIpCache"
-import { guardSessionGuest } from "@/lib/vdc/guestGuard"
+import { forgetCachedGuest } from "@/lib/cache/inventoryCache"
+import { guardSessionGuest, sessionIsVdcTenant } from "@/lib/vdc/guestGuard"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
 
@@ -41,11 +44,25 @@ async function handler(
     if (scopeDenied) return scopeDenied
 
     // Vérifier que la VM est arrêtée et non verrouillée
-    const status = await pveFetch<any>(
-      conn,
-      `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/status/current`,
-      { method: "GET" }
-    )
+    let status: any
+    try {
+      status = await pveFetch<any>(
+        conn,
+        `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/status/current`,
+        { method: "GET" }
+      )
+    } catch (err) {
+      if (!isVmConfigNotFoundError(err)) throw err
+      // Gone from the URL node: 404 only when no node of the cluster hosts it
+      // (an API client takes 404 as "already deleted", roadmap#265); a guest
+      // DRS moved is named so the caller deletes it where it is.
+      const located = await locateVmOrMissing(conn, vmid, type as GuestType)
+      if (located === "missing") return NextResponse.json({ error: "Guest not found" }, { status: 404 })
+      // The new node is named only to a caller who may view the guest there.
+      const destinationDenied = await checkPermission(PERMISSIONS.VM_VIEW, "vm", buildVmResourceId(id, located.node, type, vmid))
+      if (destinationDenied) return destinationDenied
+      return NextResponse.json({ error: `The guest is now on node ${located.node}`, code: "vm_moved", node: located.node }, { status: 409 })
+    }
 
     // A residual lock (postmigrate, snapshot, backup, ...) makes PVE refuse the
     // delete even if the VM looks stopped. Surface this distinctly so the UI
@@ -65,38 +82,17 @@ async function handler(
       }, { status: 400 })
     }
 
-    // Construire les paramètres de suppression
+    // Same two options for QEMU and LXC; the guest is stopped, never forced.
     const params = new URLSearchParams()
-    
-    // Options pour QEMU
-    if (type === 'qemu') {
-      // purge: Remove vmid from backup cron jobs
-      if (searchParams.get('purge') === '1') {
-        params.append('purge', '1')
-      }
+    if (searchParams.get('purge') === '1') params.append('purge', '1')
 
-
-      // destroy-unreferenced-disks: Destroy also unreferenced disks
-      if (searchParams.get('destroy-unreferenced-disks') === '1') {
-        params.append('destroy-unreferenced-disks', '1')
-      }
-    }
-    
-    // Options pour LXC
-    if (type === 'lxc') {
-      // purge: Remove container from all related configurations
-      if (searchParams.get('purge') === '1') {
-        params.append('purge', '1')
-      }
-
-
-      // destroy-unreferenced-disks
-      if (searchParams.get('destroy-unreferenced-disks') === '1') {
-        params.append('destroy-unreferenced-disks', '1')
-      }
-
-      // force: Force destroy, even if running
-      // Note: On ne force pas, on vérifie que c'est arrêté
+    // destroy-unreferenced-disks deletes every volume named after the VMID on
+    // every storage of the node: on a storage another cluster reaches, a guest
+    // of that cluster with this VMID owns some of them (ui#1460).
+    let disks: UnreferencedDiskDecision | undefined
+    if (searchParams.get('destroy-unreferenced-disks') === '1') {
+      disks = await decideUnreferencedDiskPurge({ conn, connectionId: id, node, type: type as GuestType, vmid })
+      if (disks.destroyUnreferenced) params.append('destroy-unreferenced-disks', '1')
     }
 
     const queryString = params.toString()
@@ -111,6 +107,10 @@ async function handler(
 
     // A guest created later with the same vmid must not inherit these addresses.
     deleteGuestIpEntry(id, guestKey(type, vmid))
+
+    // roadmap#192: out of every cached inventory now, so a reload during or
+    // after the destroy task never brings it back. No Proxmox call.
+    forgetCachedGuest(id, type, vmid)
 
     // Release every IPAM reservation tied to this (connection, vmid).
     // Our IPAM is keyed on vmid so we don't need to re-parse netN/ipconfigN
@@ -129,6 +129,11 @@ async function handler(
       }
     }
 
+    // Unreferenced disks left in place: named to the provider and MSP, not to
+    // a vDC session, whose cluster storages may lie outside its vDC.
+    let keptVolumes: string[] | undefined
+    if (disks && !disks.destroyUnreferenced) keptVolumes = (await sessionIsVdcTenant()) ? [] : disks.keptVolumes
+
     // Audit
     const { audit } = await import("@/lib/audit")
 
@@ -139,7 +144,7 @@ async function handler(
       resourceId: vmid,
       // The destroy task: a vDC tenant follows it by this line once the
       // guest, and with it its vDC scope, is gone (task status route).
-      details: { node, connectionId: id, upid: result, ipamReleaseError: ipamWarning },
+      details: { node, connectionId: id, upid: result, ipamReleaseError: ipamWarning, ...(keptVolumes ? { keptVolumes } : {}) },
     })
 
     return NextResponse.json({
@@ -147,6 +152,7 @@ async function handler(
       data: result,
       message: `VM ${vmid} deleted`,
       ...(ipamWarning ? { warning: ipamWarning } : {}),
+      ...(keptVolumes ? { keptVolumes } : {}),
     })
   } catch (e: any) {
     const excluded = licenseExcludedResponse(e)

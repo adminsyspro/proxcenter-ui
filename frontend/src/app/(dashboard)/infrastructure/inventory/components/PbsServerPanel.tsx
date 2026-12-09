@@ -10,6 +10,7 @@ import { useToast } from '@/contexts/ToastContext'
 import { useTaskTracker } from '@/hooks/useTaskTracker'
 import RestoreTagsSwitch from '@/components/backup/RestoreTagsSwitch'
 import { checkRestoredTagsOmitted, restoredTagsCheckMessage } from '@/lib/backups/restoreTags'
+import { gpuContingentMessage } from '@/lib/gpu/contingentErrors'
 import RestoreToGuestDialog from '@/components/backups/RestoreToGuestDialog'
 import { isRestorableItemPath } from '@/lib/guestFileRestore/paths'
 
@@ -266,7 +267,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
         }
       )
       const json = await res.json()
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`)
+      if (!res.ok) throw new Error(gpuContingentMessage(t, json) || json.error || `HTTP ${res.status}`)
 
       if (json.data) {
         const restoredType = pbsRestoreDialog.storageType === 'lxc' ? 'lxc' : 'qemu'
@@ -977,7 +978,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
                             <i className={isExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 16, opacity: 0.5 }} />
                             <i
                               className={isVm ? 'ri-computer-line' : isCt ? 'ri-instance-line' : 'ri-server-line'}
-                              style={{ fontSize: 14, color: isVm ? '#ff9800' : isCt ? '#9c27b0' : '#757575' }}
+                              style={{ fontSize: 14, opacity: 0.7 }}
                             />
                             <Typography variant="body2" fontWeight={600} noWrap sx={{ fontSize: 11, flex: 1, minWidth: 0 }}>
                               {latestBackup.vmName || groupId} <Typography component="span" sx={{ opacity: 0.4, fontSize: 9 }}>({groupId})</Typography>
@@ -1204,7 +1205,7 @@ const PbsServerPanel = React.forwardRef<PbsServerPanelHandle, PbsServerPanelProp
           }}>
             <i
               className={pbsRestoreDialog.storageType === 'lxc' ? 'ri-instance-line' : 'ri-computer-line'}
-              style={{ fontSize: 20, color: pbsRestoreDialog.storageType === 'lxc' ? '#9c27b0' : '#ff9800' }}
+              style={{ fontSize: 20, opacity: 0.7 }}
             />
           </Box>
           {t('inventory.pbsRestoreTitle', {

@@ -1,26 +1,30 @@
-import { NextRequest, NextResponse } from "next/server"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth/config"
+import { NextResponse } from "next/server"
+import { getActingSession } from "@/lib/auth/actingUser"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { listVdcs, createVdc } from "@/lib/vdc"
 import { mapCreateVdcError } from "@/lib/vdc/httpErrors"
 import { audit } from "@/lib/audit"
 import { requireProviderTenant } from "@/lib/tenant"
+import type { Principal } from "@/lib/auth/principal"
+import { filterToTokenPerimeter } from "@/lib/api-tokens/scope"
 import { normalizeIdList } from "@/lib/templates/catalogGrants"
 import { withAudit } from "@/lib/audit/withAudit"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { getConnectionById } from "@/lib/connections/getConnection"
+import { pveFetch } from "@/lib/proxmox/client"
 
 export const runtime = "nodejs"
 
 // GET /api/v1/admin/vdcs — list all vDCs (optionally filtered by ?tenantId=xxx)
-export async function GET(req: NextRequest) {
+async function handleGet(req: Request, ctx: { principal?: Principal }) {
   try {
     const providerGate = await requireProviderTenant()
     if (providerGate) return providerGate
-    const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS)
+    const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS_VIEW)
     if (denied) return denied
 
-    const tenantId = req.nextUrl.searchParams.get("tenantId") || undefined
-    const vdcs = await listVdcs(tenantId)
+    const tenantId = new URL(req.url).searchParams.get("tenantId") || undefined
+    const vdcs = await filterToTokenPerimeter(await listVdcs(tenantId), ctx?.principal, v => [v.connectionId])
 
     return NextResponse.json({ data: vdcs })
   } catch (e: any) {
@@ -28,15 +32,17 @@ export async function GET(req: NextRequest) {
   }
 }
 
+export const GET = withPublicApiGuard("admin-vdcs-list", handleGet)
+
 // POST /api/v1/admin/vdcs — create a vDC
-async function handlePost(req: NextRequest) {
+async function handlePost(req: Request) {
   try {
     const providerGate = await requireProviderTenant()
     if (providerGate) return providerGate
-    const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS)
+    const denied = await checkPermission(PERMISSIONS.ADMIN_SETTINGS_VDCS)
     if (denied) return denied
 
-    const session = await getServerSession(authOptions)
+    const session = await getActingSession()
     const body = await req.json()
 
     // Validate required fields
@@ -55,12 +61,26 @@ async function handlePost(req: NextRequest) {
       )
     }
 
-    // Validate nodes and storages
-    if (!Array.isArray(body.nodes) || body.nodes.length === 0) {
-      return NextResponse.json(
-        { error: "nodes must be a non-empty array" },
-        { status: 400 }
-      )
+    // A vDC covers its whole cluster (nodes that join it later are added by
+    // lib/vdc/nodeSync), so `nodes` is optional: absent or empty, it is the
+    // cluster's node list now.
+    let nodes: string[]
+    if (Array.isArray(body.nodes) && body.nodes.length > 0) {
+      nodes = body.nodes
+    } else {
+      try {
+        const conn = await getConnectionById(body.connectionId)
+        const live = await pveFetch<Array<{ node?: string }>>(conn, "/nodes")
+        nodes = (live || []).map(n => n?.node).filter((n): n is string => typeof n === "string" && n !== "")
+      } catch {
+        nodes = []
+      }
+      if (nodes.length === 0) {
+        return NextResponse.json(
+          { error: "The cluster nodes could not be read. Retry, or send nodes explicitly." },
+          { status: 502 }
+        )
+      }
     }
 
     if (typeof body.primaryStorage !== "string" || !body.primaryStorage.trim()) {
@@ -77,7 +97,7 @@ async function handlePost(req: NextRequest) {
         name: body.name,
         slug: body.slug,
         description: body.description,
-        nodes: body.nodes,
+        nodes,
         primaryStorage: body.primaryStorage.trim(),
         sdnZoneName: body.sdnZoneName || undefined,
         sharedBridges: body.sharedBridges,
@@ -91,6 +111,8 @@ async function handlePost(req: NextRequest) {
           : undefined,
         transport: body.transport && typeof body.transport === 'object' ? body.transport : undefined,
         edgeModel: typeof body.edgeModel === 'string' ? body.edgeModel : undefined,
+        evpnZoneId: typeof body.evpnZoneId === 'string' && body.evpnZoneId ? body.evpnZoneId : null,
+        ownVxlanZone: body.ownVxlanZone === false ? false : undefined,
         quota: body.quota,
       },
       session?.user?.id ?? null
@@ -106,7 +128,7 @@ async function handlePost(req: NextRequest) {
         tenantId: body.tenantId,
         connectionId: body.connectionId,
         slug: body.slug,
-        nodes: body.nodes,
+        nodes,
         primaryStorage: body.primaryStorage,
       },
       status: "success",
@@ -119,4 +141,4 @@ async function handlePost(req: NextRequest) {
   }
 }
 
-export const POST = withAudit({ category: "admin", resourceType: "vdc" }, handlePost)
+export const POST = withAudit({ category: "admin", resourceType: "vdc" }, withPublicApiGuard("admin-vdc-create", handlePost))

@@ -1,24 +1,22 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
+import { paletteColor } from '@/utils/paletteColor'
 import { useTranslations } from 'next-intl'
 
 import {
   Alert,
   Box,
   Button,
-  Checkbox,
   CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
-  FormControl,
   List,
   ListItemButton,
   ListItemIcon,
   ListItemText,
   FormControlLabel,
-  Select,
   Stack,
   Switch,
   TextField,
@@ -27,12 +25,12 @@ import {
 
 import AppDialogTitle from '@/components/ui/AppDialogTitle'
 
-const SaveIcon = (props: any) => <i className="ri-save-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
+const SaveIcon = (props: any) => <i className="ri-save-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 
 type HaGroupDialogProps = {
   open: boolean
   onClose: () => void
-  group: any | null // null = création, sinon = édition
+  group: any // null = création, sinon = édition
   connId: string
   availableNodes: string[]
   onSaved: () => void

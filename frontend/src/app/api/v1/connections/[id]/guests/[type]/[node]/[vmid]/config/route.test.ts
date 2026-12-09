@@ -6,7 +6,7 @@ vi.mock('@/lib/api-tokens/routeGuard', () => ({
   withPublicApiGuard: (_entryId: string, handler: any) => handler,
 }))
 
-import { callRoute } from '@/__tests__/setup/route-test'
+import { callRoute, readJson } from '@/__tests__/setup/route-test'
 
 const checkPermissionMock = vi.fn<(...args: any[]) => Promise<Response | null>>()
 const checkPermissionsMock = vi.fn<(...args: any[]) => Promise<Response | null>>()
@@ -17,6 +17,7 @@ const checkVdcQuotaMock = vi.fn<(...args: any[]) => Promise<any>>()
 const getAllowedNetworksForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const syncIpamForVmConfigMock = vi.fn<(...args: any[]) => Promise<any>>()
 const getTenantInfrastructureScopeMock = vi.fn<(...args: any[]) => Promise<any>>()
+const tenantAddsGpuMock = vi.fn<(...args: any[]) => Promise<'adds' | 'none' | 'unknown'>>()
 
 vi.mock('@/lib/rbac', () => ({
   checkPermission: checkPermissionMock,
@@ -64,6 +65,17 @@ vi.mock('@/lib/vdc/ipamSync', () => ({
   IpamExhaustedError: class IpamExhaustedError extends Error {},
 }))
 vi.mock('@/lib/audit', () => ({ audit: vi.fn() }))
+// The GPU guard runs for real on one test (#672): its collection and the
+// connection row it reads are stubbed.
+const { getConnectionGpusMock } = vi.hoisted(() => ({ getConnectionGpusMock: vi.fn() }))
+vi.mock('@/lib/gpu/collect', () => ({ getConnectionGpus: (...a: any[]) => getConnectionGpusMock(...a) }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: { connection: { findFirst: async () => ({ id: 'conn-1', tenantId: 'default', name: 'PROD' }) } } }))
+vi.mock('@/lib/gpu/vdcGuard', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/gpu/vdcGuard')>('@/lib/gpu/vdcGuard')
+  return { tenantAddsGpu: tenantAddsGpuMock, gpuAddRefusal: actual.gpuAddRefusal, heldHostpci: actual.heldHostpci }
+})
+const enforceGuestTagAccessMock = vi.fn<(...args: any[]) => Promise<Response | null>>()
+vi.mock('@/lib/proxmox/tagAccessServer', () => ({ enforceGuestTagAccess: enforceGuestTagAccessMock }))
 
 async function loadPut() {
   const mod = await import('./route')
@@ -93,10 +105,12 @@ function configWriteMethod() {
 
 beforeEach(() => {
   checkPermissionMock.mockReset().mockResolvedValue(null)
+  enforceGuestTagAccessMock.mockReset().mockResolvedValue(null)
   checkPermissionsMock.mockReset().mockResolvedValue(null)
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: 'conn-1' })
   resolveVdcForTenantMock.mockReset().mockResolvedValue(null)
   checkVdcQuotaMock.mockReset().mockResolvedValue({ allowed: true })
+  tenantAddsGpuMock.mockReset().mockResolvedValue('none')
   getAllowedNetworksForTenantMock.mockReset().mockResolvedValue(null)
   syncIpamForVmConfigMock.mockReset().mockResolvedValue({ bodyOverrides: {}, rollback: vi.fn() })
   // This suite is about the net0 allow-list; the disk-drive guard (Task 8) is
@@ -324,6 +338,33 @@ describe('PUT config: keys the Options tab edits (#566)', () => {
     expect(configWriteBody()).toBeNull()
   })
 
+  it.each([
+    ['startdate', '2026-01-01T00:00:00'],
+    ['vmstatestorage', 'local-lvm'],
+  ])('forwards the VM option %s the Options tab edits (roadmap#201)', async (key, value) => {
+    const PUT = await loadPut()
+    const res = await callRoute(PUT, { method: 'PUT', params: baseParams, body: { [key]: value } })
+
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get(key)).toBe(value)
+  })
+
+  it.each(['spice_enhancements', 'amd-sev'])('drops the root-only VM option %s instead of forwarding it', async key => {
+    const PUT = await loadPut()
+    const res = await callRoute(PUT, { method: 'PUT', params: baseParams, body: { [key]: 'x' } })
+
+    expect(res.status).toBe(400)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('drops those VM options for a container', async () => {
+    const PUT = await loadPut()
+    const res = await callRoute(PUT, { method: 'PUT', params: { ...baseParams, type: 'lxc' }, body: { startdate: 'now' } })
+
+    expect(res.status).toBe(400)
+    expect(configWriteBody()).toBeNull()
+  })
+
   it('forwards the startup order for a VM', async () => {
     const PUT = await loadPut()
     const res = await callRoute(PUT, { method: 'PUT', params: baseParams, body: { startup: 'order=1,up=30' } })
@@ -511,17 +552,19 @@ describe('GET/PUT config: tenant vDC guest containment', () => {
       expect((await request(method)).status).toBe(200)
       expect(getTenantInfrastructureScopeMock).toHaveBeenCalledWith('tenant-1', { ignoreVdcContext: true })
     })
-    for (const [label, resources] of [
-      ['another tenant pool', [{ ...mine, pool: 'pool-b' }]],
-      ['no pool', [{ ...mine, pool: '' }]],
-      ['foreign node on the same connection', [{ ...mine, node: 'pve9' }]],
-      ['wrong guest type', [{ ...mine, type: 'lxc' }]],
-      ['unknown VM', [{ ...mine, vmid: 101 }]],
+    // A guest that is not the tenant's answers 404 like a missing one
+    // (roadmap#265); its own guest on a node outside the vDC stays a 403.
+    for (const [label, resources, status] of [
+      ['another tenant pool', [{ ...mine, pool: 'pool-b' }], 404],
+      ['no pool', [{ ...mine, pool: '' }], 404],
+      ['foreign node on the same connection', [{ ...mine, node: 'pve9' }], 403],
+      ['wrong guest type', [{ ...mine, type: 'lxc' }], 404],
+      ['unknown VM', [{ ...mine, vmid: 101 }], 404],
     ] as const) {
       it(`${method}: refuses ${label} before reading or writing config`, async () => {
         getTenantInfrastructureScopeMock.mockResolvedValue(tenantScope())
         inventory(resources)
-        expect((await request(method)).status).toBe(403)
+        expect((await request(method)).status).toBe(status)
         expect(pveFetchMock.mock.calls.some(c => String(c[1]).includes('/config'))).toBe(false)
       })
     }
@@ -559,6 +602,23 @@ describe('GET/PUT config: tenant vDC guest containment', () => {
     expect(res.status).toBe(200)
     expect(pveFetchMock.mock.calls.some(c => String(c[1]).startsWith('/nodes/pve4/'))).toBe(true)
   })
+  it('GET: 404 when the guest is in no node of the cluster (roadmap#265)', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'provider' })
+    pveFetchMock.mockImplementation(async (_conn, path: string) => {
+      if (path === '/cluster/resources?type=vm') return []
+      throw new Error("PVE 500 /nodes/pve3/qemu/100/config: Configuration file 'nodes/pve3/qemu-server/100.conf' does not exist")
+    })
+    const res = await request('GET')
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'Guest not found' })
+  })
+  it('GET: 500, never 404, when the cluster cannot be listed after a missing config', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'provider' })
+    pveFetchMock.mockImplementation(async () => {
+      throw new Error("PVE 500 /nodes/pve3/qemu/100/config: Configuration file 'nodes/pve3/qemu-server/100.conf' does not exist")
+    })
+    expect((await request('GET')).status).toBe(500)
+  })
   it('GET: refuses a VM moved outside the tenant pool before the fallback config read', async () => {
     getTenantInfrastructureScopeMock.mockResolvedValue(tenantScope(['pve3', 'pve4']))
     let lookups = 0
@@ -570,7 +630,7 @@ describe('GET/PUT config: tenant vDC guest containment', () => {
       if (path.startsWith('/nodes/pve3/')) throw new Error('Configuration file does not exist')
       return { sata0: 'none,media=cdrom' }
     })
-    expect((await request('GET')).status).toBe(403)
+    expect((await request('GET')).status).toBe(404)
     expect(pveFetchMock.mock.calls.some(c => String(c[1]).startsWith('/nodes/pve4/'))).toBe(false)
   })
 
@@ -627,5 +687,185 @@ describe('PUT config: tenant NIC identity authorization', () => {
     const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { net0: original.replace('tag=100', 'tag=900') } })
     expect(res.status).toBe(403)
     expect(configWriteBody()).toBeNull()
+  })
+})
+
+describe('PUT config: datacenter User Tag Access (#1208)', () => {
+  const withTags = (tags: string) => pveFetchMock.mockImplementation(async (_conn, _path, opts?: any) => {
+    if (opts?.method === 'POST' || opts?.method === 'PUT') return null
+    return { tags }
+  })
+
+  it('checks the change against the current tags and writes it when allowed', async () => {
+    withTags('web')
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { tags: 'web;db' } })
+
+    expect(res.status).toBe(200)
+    expect(enforceGuestTagAccessMock).toHaveBeenCalledWith({ connId: 'conn-1', conn: { id: 'conn-1' }, oldTags: 'web', newTags: 'web;db' })
+    expect(configWriteBody()?.get('tags')).toBe('web;db')
+  })
+
+  it('treats delete=tags as clearing every tag', async () => {
+    withTags('web')
+    await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { delete: 'onboot, tags' } })
+
+    expect(enforceGuestTagAccessMock).toHaveBeenCalledWith(expect.objectContaining({ oldTags: 'web', newTags: '' }))
+  })
+
+  it('answers the refusal and never writes the config', async () => {
+    enforceGuestTagAccessMock.mockResolvedValue(new Response(JSON.stringify({ error: 'no', code: 'TAG_ACCESS_DENIED' }), { status: 403 }))
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { tags: 'nope' } })
+
+    expect(res.status).toBe(403)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('does not look at tag access for an edit without tags', async () => {
+    await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { onboot: 1, delete: 'description' } })
+
+    expect(enforceGuestTagAccessMock).not.toHaveBeenCalled()
+  })
+})
+
+const gpuSnapshot = {
+  error: null, mappingsError: null, guestsError: null,
+  nodes: [{ node: 'pve1', online: true, error: null }, { node: 'pve3', online: true, error: null }, { node: 'pve9', online: true, error: null }],
+  devices: [{ key: 'conn-1:pve9:0000:03:00', connId: 'conn-1', node: 'pve9', id: '0000:03:00.0', slot: '0000:03:00', functions: ['0000:03:00.0'], displayFunctions: ['0000:03:00.0'], vendorId: '0x10de', deviceId: '0x2231', kind: 'gpu', mappings: ['gpu-pve9-03-00'] }],
+  allocations: [],
+}
+
+describe('PUT config: GPUs of a vDC go through its GPU section (#672)', () => {
+  const vdc = { vdcId: 'v1', poolName: 'vdc-a', quota: null, storagePolicies: [], computePolicy: { cpuModelMode: 'unrestricted', cpuAllowedModels: [], cpuDefaultModel: null, cpuAdvancedSettings: true } }
+  /** The VM as PVE reads it: /config (pending values) and /pending rows (current and pending). */
+  const pveConfig = (config: Record<string, unknown>, rows?: unknown[]) =>
+    pveFetchMock.mockImplementation(async (_conn: any, path: any, opts?: any) => {
+      if (opts?.method) return null
+      if (String(path).endsWith('/pending')) return rows ?? Object.entries(config).map(([key, value]) => ({ key, value }))
+      return config
+    })
+
+  beforeEach(() => {
+    pveConfig({})
+  })
+
+  it('409 gpu_via_my_vdc: a vDC tenant adding a GPU never reaches PVE', async () => {
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    tenantAddsGpuMock.mockResolvedValue('adds')
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { hostpci0: 'mapping=gpu-n1-03-00' } })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'gpu_via_my_vdc' })
+    expect(tenantAddsGpuMock).toHaveBeenCalledWith('conn-1', 'pve3', { hostpci0: 'mapping=gpu-n1-03-00' }, {}, {})
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('409 gpu_via_my_vdc: a GPU mapping of another node of the cluster, on the real guard', async () => {
+    const real = await vi.importActual<typeof import('@/lib/gpu/vdcGuard')>('@/lib/gpu/vdcGuard')
+    tenantAddsGpuMock.mockImplementation(real.tenantAddsGpu)
+    getConnectionGpusMock.mockResolvedValue(gpuSnapshot)
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { hostpci0: 'mapping=gpu-pve9-03-00' } })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'gpu_via_my_vdc' })
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('503 gpu_check_unavailable: the GPU collection cannot tell, nothing reaches PVE', async () => {
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    tenantAddsGpuMock.mockResolvedValue('unknown')
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { hostpci0: 'mapping=nic' } })
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: 'gpu_check_unavailable' })
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('a hostpciN that adds no GPU (a NIC) reaches PVE, compared with the current value', async () => {
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    pveConfig({ hostpci1: '0000:05:00' })
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { hostpci1: '0000:06:00' } })
+    expect(res.status).toBe(200)
+    expect(tenantAddsGpuMock).toHaveBeenCalledWith('conn-1', 'pve3', { hostpci1: '0000:06:00' }, { hostpci1: '0000:05:00' }, { hostpci1: ['0000:05:00'] })
+    expect(configWriteBody()?.get('hostpci1')).toBe('0000:06:00')
+  })
+
+  it('409 gpu_via_my_vdc: a write over a slot whose GPU removal is pending, on the real guard', async () => {
+    const real = await vi.importActual<typeof import('@/lib/gpu/vdcGuard')>('@/lib/gpu/vdcGuard')
+    tenantAddsGpuMock.mockImplementation(real.tenantAddsGpu)
+    getConnectionGpusMock.mockResolvedValue(gpuSnapshot)
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    // The VM runs the GPU of hostpci0: /config no longer shows it, /pending does.
+    pveConfig({ digest: 'd1' }, [{ key: 'digest', value: 'd1' }, { key: 'hostpci0', value: 'mapping=gpu-pve9-03-00', delete: 1 }])
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { hostpci0: 'mapping=nic' } })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'gpu_via_my_vdc' })
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('503 gpu_check_unavailable when the pending view of the VM cannot be read', async () => {
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    pveFetchMock.mockImplementation(async (_conn: any, path: any, opts?: any) => {
+      if (opts?.method) return null
+      if (String(path).endsWith('/pending')) throw new Error('PVE 500')
+      return {}
+    })
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { hostpci0: 'mapping=nic' } })
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: 'gpu_check_unavailable' })
+    expect(tenantAddsGpuMock).not.toHaveBeenCalled()
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('reads /pending once, and only when a hostpciN is written', async () => {
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { hostpci0: 'mapping=nic' } })
+    expect(pveFetchMock.mock.calls.filter((c) => String(c[1]).endsWith('/pending'))).toHaveLength(1)
+    pveFetchMock.mockClear()
+    await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { onboot: 1 } })
+    expect(pveFetchMock.mock.calls.filter((c) => String(c[1]).endsWith('/pending'))).toHaveLength(0)
+  })
+
+  it('a removal or an unchanged entry is never looked at', async () => {
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    pveConfig({ hostpci0: 'mapping=a5000' })
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { hostpci0: 'mapping=a5000', delete: 'hostpci1' } })
+    expect(res.status).toBe(200)
+    expect(tenantAddsGpuMock).not.toHaveBeenCalled()
+    expect(checkVdcQuotaMock).not.toHaveBeenCalled()
+  })
+
+  it('the provider adds a GPU without the check', async () => {
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { hostpci0: 'mapping=gpu-n1-03-00' } })
+    expect(res.status).toBe(200)
+    expect(tenantAddsGpuMock).not.toHaveBeenCalled()
+    expect(configWriteBody()?.get('hostpci0')).toBe('mapping=gpu-n1-03-00')
+  })
+})
+
+
+describe('GET config: provisioning of a clone (roadmap#265)', () => {
+  async function loadGet() {
+    const mod = await import('./route')
+    return mod.GET as Parameters<typeof callRoute>[0]
+  }
+  beforeEach(async () => {
+    const { resetGuestProvisioning } = await import('@/lib/vdc/guestProvisioning')
+    resetGuestProvisioning()
+  })
+
+  it('reports the steps a clone still goes through, then nothing once they are done', async () => {
+    const { beginProvisioning } = await import('@/lib/vdc/guestProvisioning')
+    const done = beginProvisioning('conn-1', '100', ['ipam'])
+    let json = await readJson<any>(await callRoute(await loadGet(), { method: 'GET', params: baseParams }))
+    expect(json.provisioning).toEqual({ state: 'running', failures: [] })
+
+    done('ipam')
+    json = await readJson<any>(await callRoute(await loadGet(), { method: 'GET', params: baseParams }))
+    expect(json.provisioning).toBeUndefined()
+  })
+
+  it('reports a failed step', async () => {
+    const { beginProvisioning } = await import('@/lib/vdc/guestProvisioning')
+    beginProvisioning('conn-1', '100', ['ipam'])('ipam', 'subnet exhausted')
+    const json = await readJson<any>(await callRoute(await loadGet(), { method: 'GET', params: baseParams }))
+    expect(json.provisioning).toEqual({ state: 'failed', failures: ['ipam: subnet exhausted'] })
   })
 })

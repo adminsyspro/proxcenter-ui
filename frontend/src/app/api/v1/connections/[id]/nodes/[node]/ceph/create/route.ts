@@ -3,6 +3,7 @@ import { licenseExcludedResponse } from "@/lib/api/response"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById, isConnectionNotFoundError } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
 import { assertNodeName } from "@/lib/ssh/validate"
 import { withAudit } from "@/lib/audit/withAudit"
 import { isDaemonId, parseCreateMonBody } from "@/lib/ceph/service"
@@ -15,9 +16,10 @@ export const runtime = "nodejs"
      mon  POST /nodes/{node}/ceph/mon/{node}  optional mon-address
      mgr  POST /nodes/{node}/ceph/mgr/{node}
    Both carry the node's name, as the PVE GUI does, and answer a task UPID.
-   No OSD creation: PVE refuses it to an API token ("Permission check failed
-   (user != root@pam)", measured on PVE 9.2), and running it as root over SSH
-   would sidestep that guard on purpose (product decision, 21/10/2026).
+   OSD creation lives in ../osd/route.ts: PVE refuses it to an API token
+   ("Permission check failed (user != root@pam)", measured on PVE 9.2), so it
+   runs pveceph over SSH under the ceph-provisioning sudo profile (ui#1450,
+   decided 28/11/2026, reversing the decision of 21/10/2026).
 */
 
 type Ctx = { params: Promise<{ id: string; node: string }> }
@@ -65,6 +67,9 @@ async function handlePost(req: Request, ctx: Ctx) {
 
     const denied = await checkPermission(PERMISSIONS.STORAGE_ADMIN, "connection", id)
     if (denied) return denied
+    // Ceph is a whole-cluster object: an IaaS tenant gets 404, before any PVE call.
+    const cephDenied = await denyIaasTenantCeph()
+    if (cephDenied) return cephDenied
 
     const body = await req.json().catch(() => ({}))
     const kind = body?.kind

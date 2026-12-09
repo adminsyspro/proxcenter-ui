@@ -17,7 +17,7 @@ vi.mock('@/contexts/TenantContext', () => ({
   useTenant: () => ({ currentTenant: { id: tenantState.id, name: tenantState.id, slug: tenantState.id }, loading: tenantState.loading }),
 }))
 vi.mock('@/contexts/RBACContext', () => ({
-  useRBAC: () => ({ hasPermission: () => true, isAdmin: true, permissions: [] }),
+  useRBAC: () => ({ hasPermission: () => true, hasPermissionOn: () => true, isAdmin: true, permissions: [] }),
 }))
 vi.mock('@/contexts/ToastContext', () => ({
   useToast: () => ({ showToast: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }),
@@ -54,6 +54,8 @@ function seed(opts: { iso?: any[]; isoFails?: boolean; plainFails?: boolean } = 
     http.get('*/api/v1/vdcs', () => HttpResponse.json({ data: [] })),
     http.get(`*/api/v1/connections/${CONN}/nodes`, () =>
       HttpResponse.json({ data: [{ node: NODE, status: 'online', cpu: 0.1, mem: 1, maxmem: 10, maxcpu: 4 }] })),
+    // A vDC tenant's node is the server's pick (lib/vdc/placement).
+    http.get(`*/api/v1/connections/${CONN}/vdc-placement`, () => HttpResponse.json({ data: { node: NODE } })),
     http.get(`*/api/v1/connections/${CONN}/cluster/nextid`, () => HttpResponse.json({ data: 100 })),
     http.get(`*/api/v1/connections/${CONN}/network-choices`, () => HttpResponse.json({ data: [] })),
     http.get(`*/api/v1/connections/${CONN}/nodes/${NODE}/storages`, ({ request }) => {

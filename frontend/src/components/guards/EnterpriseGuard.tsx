@@ -22,7 +22,7 @@ export default function EnterpriseGuard({
   requiredFeature,
   featureName
 }: EnterpriseGuardProps) {
-  const { hasFeature, loading, isEnterprise } = useLicense()
+  const { hasFeature, loading } = useLicense()
   const router = useRouter()
   const t = useTranslations()
 

@@ -15,9 +15,12 @@ import { sanitizeV2vRoot } from "@/lib/migration/v2v-root-select"
 import { persistedV2vInputs } from "@/lib/migration/retry-dispatch"
 import { parseNfcConcurrency, NFC_CONCURRENCY_MIN, NFC_CONCURRENCY_MAX } from "@/lib/migration/nfc-progress"
 import { MIGRATION_CPU_TYPES, resolveMigrationCpuType } from "@/lib/migration/cpu-type"
-import { parseHardwareOverrides, parseNicMappings, parseDiskMappings, isAcceptableCpuType } from "@/lib/migration/target-overrides"
+import { findTargetMacConflicts } from "@/lib/migration/mac-conflicts"
+import { parseHardwareOverrides, parseNicMappings, parseDiskMappings, parseMacPolicy, parseDiskOptions, parseNetworkMap, customMacs, isAcceptableCpuType } from "@/lib/migration/target-overrides"
 import { parseZeroRateLimit, ZERO_RATE_LIMIT_MIN_MBPS, ZERO_RATE_LIMIT_MAX_MBPS } from "@/lib/migration/warm/zero-rate"
+import { parseSyncInterval, SYNC_INTERVAL_MIN_SEC, SYNC_INTERVAL_MAX_SEC } from "@/lib/migration/warm/sync-interval"
 import { hasServerFeature } from "@/lib/auth/requireEnterprise"
+import { COPY_RATE_MAX_MBPS, COPY_RATE_MIN_MBPS, parseCopyRateLimit } from "@/lib/migration/warm/copy-rate"
 import { Features } from "@/lib/license/features"
 import { TERMINAL_STATUSES } from "@/lib/tasks/sharedTask"
 import { authorizeMigrationTarget } from "@/lib/migration/authorize"
@@ -154,9 +157,21 @@ export async function validateMigrationRequest(
   const disksParsed = parseDiskMappings(body.disks)
   if (disksParsed.ok === false) return bad(disksParsed.error)
   const disks = disksParsed.value
+  // MAC policy, disk profile and bulk network table (ui#1330, #1331, #1333).
+  const macPolicyParsed = parseMacPolicy(body.macPolicy)
+  if (macPolicyParsed.ok === false) return bad(macPolicyParsed.error)
+  const macPolicy = macPolicyParsed.value
+  const diskOptionsParsed = parseDiskOptions(body.diskOptions)
+  if (diskOptionsParsed.ok === false) return bad(diskOptionsParsed.error)
+  const diskOptions = diskOptionsParsed.value
+  const networkMapParsed = parseNetworkMap(body.networkMap)
+  if (networkMapParsed.ok === false) return bad(networkMapParsed.error)
+  const networkMap = networkMapParsed.value
+  const macs = customMacs(nics)
+  if (new Set(macs).size !== macs.length) return bad("nics[].mac lists the same MAC address on two adapters")
 
   const unauthorized = await authorizeMigrationTarget({
-    tenantId, sourceConnectionId, targetConnectionId, targetNode, targetVmid, networkBridge, vlanTag, nics,
+    tenantId, sourceConnectionId, targetConnectionId, targetNode, targetVmid, networkBridge, vlanTag, nics, networkMap,
     copyVmk: typeof body.copyVmk === "string" && body.copyVmk !== "" ? body.copyVmk : undefined,
   })
   if (unauthorized) return { ok: false, response: unauthorized }
@@ -186,6 +201,16 @@ export async function validateMigrationRequest(
   // With it, the engine still only lets it tighten the target cluster's cap.
   const zeroRateLimitMBps = parsedZeroRate !== undefined && await hasServerFeature(Features.VMWARE_MIGRATION) ? parsedZeroRate : undefined
 
+  // Warm only: cap on the copy's read rate, MB/s, with an optional time window
+  // (lib/migration/warm/copy-rate). Refused on a bad value, like the zeroing
+  // cap; dropped without the migration feature. A batch keeps it on its own
+  // row (batches route), shared by its jobs.
+  const parsedCopyRate = parseCopyRateLimit(body.copyRateLimit)
+  if (parsedCopyRate === null) {
+    return bad(`copyRateLimit must be { mbps } with mbps 0 (unlimited) or an integer between ${COPY_RATE_MIN_MBPS} and ${COPY_RATE_MAX_MBPS} MB/s, and an optional schedule { from: "HH:MM", to: "HH:MM", tz, offHoursMbps }`)
+  }
+  const copyRateLimit = parsedCopyRate !== undefined && await hasServerFeature(Features.VMWARE_MIGRATION) ? parsedCopyRate : undefined
+
   // Warm only (roadmap#53): the VMkernel adapter of the source host the NFC
   // copy must use, as "vmkN". Only the device is kept: the engine reads its
   // address from vSphere at run time (lib/migration/warm/copy-path), so an
@@ -208,6 +233,15 @@ export async function validateMigrationRequest(
       return bad('cutoverMode must be "auto" or "manual"')
     }
     cutoverMode = body.cutoverMode
+  }
+
+  // Warm with a manual cutover: seconds between two delta passes of the hold.
+  // Absent means the setting of the source connection, resolved by the engine
+  // at each pass (lib/migration/warm/sync-interval-source). Accepted and
+  // ignored on an automatic cutover, whose passes follow one another.
+  const syncIntervalSec = parseSyncInterval(body.syncIntervalSec)
+  if (syncIntervalSec === null) {
+    return bad(`syncIntervalSec must be an integer between ${SYNC_INTERVAL_MIN_SEC} and ${SYNC_INTERVAL_MAX_SEC} seconds`)
   }
 
   // Optional virt-v2v root filesystem (`--root`). Only used by the cold
@@ -239,7 +273,7 @@ export async function validateMigrationRequest(
   // Verify connections exist
   const [sourceConn, pveConn] = await Promise.all([
     prisma.connection.findUnique({ where: { id: sourceConnectionId }, select: { id: true, type: true, subType: true, name: true, baseUrl: true } }),
-    prisma.connection.findUnique({ where: { id: targetConnectionId }, select: { id: true, type: true, name: true } }),
+    prisma.connection.findUnique({ where: { id: targetConnectionId }, select: { id: true, type: true, name: true, baseUrl: true } }),
   ])
 
   const validSourceTypes = ["vmware", "xcpng", "hyperv", "nutanix"]
@@ -255,8 +289,8 @@ export async function validateMigrationRequest(
   if (sourceConn.type === "vmware" && sourceConn.subType === "vcenter") {
     effectiveSourceType = "vcenter"
   }
-  if ((hardware || nics || disks) && effectiveSourceType !== "vmware" && effectiveSourceType !== "vcenter") {
-    return bad("hardware, nics and disks overrides are only supported for VMware sources (ESXi and vCenter)")
+  if ((hardware || nics || disks || networkMap) && effectiveSourceType !== "vmware" && effectiveSourceType !== "vcenter") {
+    return bad("hardware, nics, disks and networkMap overrides are only supported for VMware sources (ESXi and vCenter)")
   }
 
   // Warm migration (CBT) is available for VMware sources (ESXi-direct and
@@ -296,6 +330,17 @@ export async function validateMigrationRequest(
   // "Cutover now" dialog shows it and a retry replays it.
   const convertGuest = warm ? body.convertGuest !== false : undefined
 
+  // A custom MAC must not already be on a guest of the target cluster
+  // (ui#1330): two guests with one MAC on a bridge break both. One grep on
+  // the target node reads every guest config of the cluster.
+  if (macs.length > 0) {
+    const check = await findTargetMacConflicts(prisma, { connectionId: targetConnectionId, node: targetNode, baseUrl: pveConn.baseUrl }, macs)
+    if (check.ok === false) return bad(`Could not check the custom MAC addresses against the target cluster: ${check.error}`, 502)
+    if (check.conflicts.length > 0) {
+      return bad(`MAC address already used on the target cluster: ${check.conflicts.map(c => `${c.mac} (VM ${c.vmid})`).join(", ")}`, 409)
+    }
+  }
+
   // One migration per source VM at a time (roadmap#23). The warm engine already
   // refuses a second run through its in-memory lock, but only after the job row
   // exists, so a client that posts twice (the bulk dispatcher did, on a slow
@@ -332,10 +377,12 @@ export async function validateMigrationRequest(
       // Warm-only options (vddkLibdir, downtimeBudgetSec) are persisted here so a
       // retry — which rebuilds the config from job.config — keeps them instead of
       // silently reverting to the defaults.
-      config: { sourceConnectionId, sourceVmId, sourceVmName: body.sourceVmName, targetConnectionId, targetNode, targetStorage, networkBridge, vlanTag, startAfterMigration, convertDisksToQcow2, cpuType, migrationType, transferMode, ...(targetVmid !== undefined && { targetVmid }), ...(body.vddkLibdir && { vddkLibdir: body.vddkLibdir }), ...(downtimeBudgetSec !== undefined && { downtimeBudgetSec }), ...(cutoverMode !== undefined && { cutoverMode }), ...(convertGuest !== undefined && { convertGuest }), ...(zeroRateLimitMBps !== undefined && { zeroRateLimitMBps }), ...(copyVmk && { copyVmk }),
+      config: { sourceConnectionId, sourceVmId, sourceVmName: body.sourceVmName, targetConnectionId, targetNode, targetStorage, networkBridge, vlanTag, startAfterMigration, convertDisksToQcow2, cpuType, migrationType, transferMode, ...(targetVmid !== undefined && { targetVmid }), ...(body.vddkLibdir && { vddkLibdir: body.vddkLibdir }), ...(downtimeBudgetSec !== undefined && { downtimeBudgetSec }), ...(cutoverMode !== undefined && { cutoverMode }), ...(syncIntervalSec !== undefined && { syncIntervalSec }), ...(convertGuest !== undefined && { convertGuest }), ...(zeroRateLimitMBps !== undefined && { zeroRateLimitMBps }), ...(warm && copyRateLimit !== undefined && { copyRateLimit }), ...(copyVmk && { copyVmk }),
         // Review-step overrides (#317), persisted so a retry keeps the same
         // hardware, NIC layout and disk placement.
         ...(hardware && { hardware }), ...(nics && { nics }), ...(disks && { disks }),
+        // MAC policy, disk profile and network table (ui#1330, #1331, #1333).
+        ...(macPolicy && { macPolicy }), ...(diskOptions && { diskOptions }), ...(networkMap && { networkMap }),
         // Source type and virt-v2v inputs (disk paths, vCenter placement, temp
         // storage, root override): persisted so a retry rebuilds the same job.
         sourceType: effectiveSourceType,

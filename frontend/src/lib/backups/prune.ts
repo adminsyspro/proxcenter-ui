@@ -16,7 +16,7 @@
  */
 export function extractKeepLastFromPruneBackups(pruneBackups: unknown): number | undefined {
   if (typeof pruneBackups === 'string') {
-    const m = pruneBackups.match(/keep-last=(\d+)/)
+    const m = /keep-last=(\d+)/.exec(pruneBackups)
     if (m) return Number.parseInt(m[1], 10)
     return undefined
   }

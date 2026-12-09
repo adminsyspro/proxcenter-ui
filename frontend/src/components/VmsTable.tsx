@@ -1,7 +1,10 @@
 'use client'
 
 import React, { useMemo, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
+import { paletteColor } from '@/utils/paletteColor'
 import { useTranslations } from 'next-intl'
+import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
+import { guestType } from '@/lib/console/windows'
 import { getOsSvgIcon } from '@/lib/utils/osIcons'
 import { tagsSortValue } from '@/lib/inventory/guestSearch'
 import {
@@ -23,14 +26,11 @@ import { GuestBandwidthCell, GuestIoPressureCell, GuestLatencyCell } from '@/com
 
 import { createPortal } from 'react-dom'
 import {
-  Avatar,
   Box,
-  Button,
   Chip,
   CircularProgress,
   Checkbox,
   Divider,
-  FormControlLabel,
   IconButton,
   LinearProgress,
   ListItemIcon,
@@ -44,20 +44,21 @@ import {
   useTheme,
   useMediaQuery
 } from '@mui/material'
-import { DataGrid, GridColDef } from '@mui/x-data-grid'
+import { DataGrid, GridColDef, gridPaginatedVisibleSortedGridRowIdsSelector, useGridApiRef, type GridRowId, type GridRowSelectionModel } from '@mui/x-data-grid'
+import { resolveSelectedRowIds } from '@/utils/gridSelection'
 import { AreaChart, Area, XAxis, YAxis, Tooltip as RTooltip } from 'recharts'
 import ChartContainer from '@/components/ChartContainer'
 // XLSX is dynamically imported in handleExportExcel to reduce bundle size
 
 // RemixIcon replacements for @mui/icons-material
-const PlayArrowIcon = (props: any) => <i className="ri-play-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const StopIcon = (props: any) => <i className="ri-stop-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const PowerSettingsNewIcon = (props: any) => <i className="ri-shut-down-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const PauseIcon = (props: any) => <i className="ri-pause-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const RestartAltIcon = (props: any) => <i className="ri-restart-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const TerminalIcon = (props: any) => <i className="ri-terminal-box-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const ContentCopyIcon = (props: any) => <i className="ri-file-copy-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const MoveUpIcon = (props: any) => <i className="ri-upload-2-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
+const PlayArrowIcon = (props: any) => <i className="ri-play-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const StopIcon = (props: any) => <i className="ri-stop-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const PowerSettingsNewIcon = (props: any) => <i className="ri-shut-down-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const PauseIcon = (props: any) => <i className="ri-pause-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const RestartAltIcon = (props: any) => <i className="ri-restart-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const TerminalIcon = (props: any) => <i className="ri-terminal-box-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const ContentCopyIcon = (props: any) => <i className="ri-file-copy-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const MoveUpIcon = (props: any) => <i className="ri-upload-2-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 
 /* -----------------------------
   Types
@@ -95,7 +96,7 @@ export function guestDiskBytes(row: { diskTotal?: number; maxdisk?: number }): n
 }
 
 const secondsToUptime = (s: any) => {
-  if (typeof s === 'string' && s.match(/^\d+[dhdms]/)) return s
+  if (typeof s === 'string' && /^\d+[dhms]/.exec(s)) return s
 
   const sec = Number(s || 0)
 
@@ -506,7 +507,7 @@ type VmsTableProps = {
   showActions?: boolean
   showIpSnap?: boolean  // Afficher les colonnes IP et Snapshots
   ipSnapLoading?: boolean  // Loading en cours pour IP/Snap
-  onLoadIpSnap?: () => void  // Callback pour charger IP/Snap
+  onLoadIpSnap?: (vms: VmRow[]) => void  // Charge IP/Snap des lignes affichées (roadmap#179)
   onLoadTrends?: (vm: VmRow) => Promise<TrendPoint[]>
   onLoadTrendsBatch?: (vms: VmRow[]) => Promise<Record<string, TrendPoint[]>>  // Batch loading
   autoPageSize?: boolean  // Calculer automatiquement le nombre de lignes
@@ -521,6 +522,13 @@ type VmsTableProps = {
   defaultHiddenColumns?: string[]
   // vDC — tenant IaaS union view only (see the column block in the columns useMemo)
   showVdcColumn?: boolean
+  // Selection (#1218): checkboxes, controlled by the parent so it can gather
+  // the guests of several tables. Ids are VmRow ids.
+  selectedIds?: ReadonlySet<string>
+  onSelectionChange?: (ids: Set<string>) => void
+  isRowSelectable?: (vm: VmRow) => boolean
+  /** A right click on a ticked row while several are ticked: the selection's menu (roadmap#197). */
+  onSelectionContextMenu?: (event: React.MouseEvent) => void
 }
 
 /* -----------------------------
@@ -554,10 +562,15 @@ function VmsTable({
   onToggleFavorite,
   migratingVmIds,
   defaultHiddenColumns,
-  showVdcColumn = false
+  showVdcColumn = false,
+  selectedIds,
+  onSelectionChange,
+  isRowSelectable,
+  onSelectionContextMenu
 }: VmsTableProps) {
   const theme = useTheme()
   const t = useTranslations()
+  const openConsole = useOpenConsole()
   const { getColor, getShape, loadConnection } = useTagColors()
   const primaryColor = theme.palette.primary.main
   // Migration is allowed for provider AND MSP tenants (full-cluster view).
@@ -583,6 +596,29 @@ function VmsTable({
   }, [getColor])
 
   // Helper pour vérifier si une VM est en migration
+  // Checkboxes only when the parent follows the selection (#1218), which may
+  // span several tables: the ids of the other tables are kept as they are,
+  // this table only answers for its own rows. The grid's "select all" may
+  // answer with an exclusion list: resolved against the rows that can be
+  // selected, so templates and migrating guests never slip in.
+  const selectionProps = useMemo(() => {
+    if (!onSelectionChange) return {}
+    const canSelect = (vm: VmRow) => (isRowSelectable ? isRowSelectable(vm) : true)
+    const here = new Set(vms.map(vm => vm.id))
+    const elsewhere = [...(selectedIds ?? [])].filter(id => !here.has(id))
+    return {
+      checkboxSelection: true,
+      // The parent shows the count of the whole selection.
+      hideFooterSelectedRowCount: true,
+      isRowSelectable: (params: { row: VmRow }) => canSelect(params.row),
+      rowSelectionModel: { type: 'include', ids: new Set([...(selectedIds ?? [])].filter(id => here.has(id))) } as GridRowSelectionModel,
+      onRowSelectionModelChange: (model: GridRowSelectionModel) => {
+        const mine = resolveSelectedRowIds(model, vms.filter(canSelect)).filter(id => here.has(id))
+        onSelectionChange(new Set([...elsewhere, ...mine]))
+      },
+    }
+  }, [onSelectionChange, isRowSelectable, selectedIds, vms])
+
   const isVmMigrating = useCallback((connId: string, vmid: string | number) => {
     if (!migratingVmIds) return false
     
@@ -710,36 +746,47 @@ return migratingVmIds.has(`${connId}:${vmid}`)
   }, [contextMenu, effectiveOnMigrate, handleCloseContextMenu])
   
   // Calculer le pageSize selon la hauteur - remplir l'écran
-  const calculatedPageSize = useMemo(() => {
-    // Estimer la hauteur d'une ligne
-    const rowHeight = isCompact ? 36 : 52
-    const headerHeight = 56
-    const footerHeight = 56
-    const toggleHeight = showDensityToggle ? 44 : 0
-    
-    // Hauteur disponible estimée (viewport - éléments fixes)
-    const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 900
-    const availableHeight = viewportHeight - 180 - headerHeight - footerHeight - toggleHeight
-    
-    const rows = Math.floor(availableHeight / rowHeight)
-
-    
-return Math.max(10, Math.min(rows, 50))
-  }, [isCompact, showDensityToggle])
   
   // État local pour les trends
   const [trendsData, setTrendsData] = useState<Record<string, TrendPoint[]>>({})
   const [trendsLoading, setTrendsLoading] = useState<Record<string, boolean>>({})
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 10 })
   
-  // Calculer les VMs visibles sur la page actuelle
-  const visibleVms = useMemo(() => {
-    const start = paginationModel.page * paginationModel.pageSize
-    const end = start + paginationModel.pageSize
+  // Les lignes de la page affichée, dans l'ordre de la grille : elle trie et
+  // pagine elle-même (autoPageSize compris), découper `vms` donnerait d'autres
+  // lignes dès qu'une colonne est triée.
+  const apiRef = useGridApiRef()
+  const [pageRowIds, setPageRowIds] = useState<GridRowId[]>([])
 
-    
-return vms.slice(start, end)
-  }, [vms, paginationModel.page, paginationModel.pageSize])
+  useEffect(() => {
+    const api = apiRef.current
+
+    if (!api) return
+
+    const sync = () => {
+      const ids = gridPaginatedVisibleSortedGridRowIdsSelector(apiRef)
+
+      setPageRowIds(prev => (prev.length === ids.length && prev.every((id, i) => id === ids[i]) ? prev : ids))
+    }
+
+    const unsubscribe = (['paginationModelChange', 'sortedRowsSet', 'filteredRowsSet', 'rowsSet'] as const).map(event => api.subscribeEvent(event, sync))
+
+    sync()
+
+    return () => unsubscribe.forEach(stop => stop())
+  }, [apiRef])
+
+  const visibleVms = useMemo(() => {
+    const byId = new Map(vms.map(vm => [vm.id, vm]))
+
+    return pageRowIds.map(id => byId.get(String(id))).filter((vm): vm is VmRow => vm !== undefined)
+  }, [vms, pageRowIds])
+
+  // Une fois les détails demandés, chaque page affichée charge les siens, et
+  // seulement les siens : le coût suit la taille de la page, pas celle du parc.
+  useEffect(() => {
+    if (showIpSnap && onLoadIpSnap && visibleVms.length > 0) onLoadIpSnap(visibleVms)
+  }, [showIpSnap, onLoadIpSnap, visibleVms])
   
   // Charger les trends uniquement pour les VMs visibles et running
   useEffect(() => {
@@ -1862,9 +1909,9 @@ return (
           flexShrink: 0
         }}>
           {/* Bouton charger détails (à gauche) */}
-          {onLoadIpSnap && !showIpSnap ? (
+          {onLoadIpSnap && (!showIpSnap || ipSnapLoading) ? (
             <Box
-              onClick={ipSnapLoading ? undefined : onLoadIpSnap}
+              onClick={ipSnapLoading ? undefined : () => onLoadIpSnap(visibleVms)}
               sx={{
                 display: 'flex',
                 alignItems: 'center',
@@ -2022,11 +2069,13 @@ return (
       )}
       
       <DataGrid
+        apiRef={apiRef}
         rows={vms}
         columns={columns}
         loading={loading}
         density={isCompact ? 'compact' : 'standard'}
-        disableRowSelectionOnClick={!onVmClick}
+        {...selectionProps}
+        disableRowSelectionOnClick={!onVmClick || !!onSelectionChange}
         onRowClick={onVmClick ? (params) => {
           const vm = params.row as VmRow
 
@@ -2070,6 +2119,11 @@ return [
               if (vm) {
                 // Bloquer le menu contextuel si la VM est en migration
                 if (isVmMigrating(vm.connId, vm.vmid)) return
+                // A ticked row among several opens the menu of the whole selection.
+                if (onSelectionContextMenu && selectedIds?.has(vm.id) && selectedIds.size > 1) {
+                  onSelectionContextMenu(event)
+                  return
+                }
                 handleContextMenu(event, vm)
               }
             },
@@ -2124,13 +2178,20 @@ return [
           '& .MuiDataGrid-columnHeaderTitle': {
             fontWeight: 600,
           },
+          // Une seule ligne entre deux rangées et sous la dernière : la grille
+          // trace aussi un trait en haut de chaque cellule, de sa zone de
+          // remplissage et du pied, qui doublaient cette bordure basse.
           '& .MuiDataGrid-cell': {
+            borderTop: 'none',
             borderBottom: '1px solid',
             borderColor: 'divider',
             py: isCompact ? 0.25 : 0.75,
             display: 'flex',
             alignItems: 'center',
             overflow: 'hidden',
+          },
+          '& .MuiDataGrid-filler > div': {
+            borderTop: 'none',
           },
           '& .MuiDataGrid-row.highlighted-row': {
             bgcolor: `${primaryColor}22`,
@@ -2145,8 +2206,7 @@ return [
             '100%': { bgcolor: `${primaryColor}22` },
           },
           '& .MuiDataGrid-footerContainer': {
-            borderTop: '1px solid',
-            borderColor: 'divider',
+            borderTop: 'none',
             minHeight: '40px !important',
             maxHeight: '40px !important',
             overflow: 'hidden',
@@ -2254,10 +2314,9 @@ return [
             key="console"
             onClick={() => {
               if (contextMenu?.vm) {
-                const { connId, node, type, vmid } = contextMenu.vm
-                const url = `/novnc/console.html?connId=${encodeURIComponent(connId)}&type=${encodeURIComponent(type)}&node=${encodeURIComponent(node)}&vmid=${encodeURIComponent(vmid)}`
+                const { connId, node, type, vmid, name } = contextMenu.vm
 
-                window.open(url, `console-${vmid}`, 'width=1024,height=768,menubar=no,toolbar=no,location=no,status=no')
+                openConsole({ connId, type: guestType(type), node, vmid: String(vmid), name: name || undefined })
               }
 
               handleCloseContextMenu()

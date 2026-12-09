@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { paletteColor } from '@/utils/paletteColor'
 import { useTranslations } from 'next-intl'
 
 import {
@@ -34,8 +35,8 @@ import {
   alpha,
 } from '@mui/material'
 // RemixIcon replacements for @mui/icons-material
-const SaveIcon = (props: any) => <i className="ri-save-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const InfoIcon = (props: any) => <i className="ri-information-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
+const SaveIcon = (props: any) => <i className="ri-save-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const InfoIcon = (props: any) => <i className="ri-information-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 
 // Help tooltip component
 const HelpTip = ({ text }: { text: string }) => (
@@ -766,9 +767,9 @@ export default function DRSSettingsPanel({
               const s = settings.migration_cooldown || '5m'
               // Parse Go duration format: "5m", "5m0s", "1h30m", "30s"
               let totalMinutes = 0
-              const hMatch = s.match(/(?<!\d)(\d+)h/)
-              const mMatch = s.match(/(?<!\d)(\d+)m/)
-              const sMatch = s.match(/^(\d+)s$/)
+              const hMatch = /(?<!\d)(\d+)h/.exec(s)
+              const mMatch = /(?<!\d)(\d+)m/.exec(s)
+              const sMatch = /^(\d+)s$/.exec(s)
               if (hMatch) totalMinutes += Number.parseInt(hMatch[1]) * 60
               if (mMatch) totalMinutes += Number.parseInt(mMatch[1])
               if (sMatch) totalMinutes = Math.max(1, Math.round(Number.parseInt(sMatch[1]) / 60))

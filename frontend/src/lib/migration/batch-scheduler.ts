@@ -25,6 +25,8 @@ import { startMigrationJob, type StartableJob } from "@/lib/migration/start-job"
 import { releaseLease, tryAcquireLease } from "@/lib/scheduler/lease"
 import { TERMINAL_STATUSES } from "@/lib/tasks/sharedTask"
 import { clampBulkConcurrency } from "@/app/(dashboard)/infrastructure/inventory/bulkMigrationConfig"
+import { MIGRATION_LIMIT_MAX, effectiveMigrationLimits, pickJobsToStart, sourceHostKey } from "@/lib/migration/migration-limits"
+import { lockLimitScope, sourceLimitScope, targetLimitScope } from "@/lib/migration/limit-locks"
 import { hasPermission, PERMISSIONS } from "@/lib/rbac"
 import { migrationNicPermissions } from "@/lib/migration/authorize"
 import { canMigrateConnections, getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
@@ -45,9 +47,21 @@ const LEASE_TTL_MS = 3 * BATCH_PUMP_INTERVAL_MS
 
 const isTerminal = (status: string) => (TERMINAL_STATUSES as readonly string[]).includes(status)
 
-/** A job of a batch that holds a slot: started and not finished. */
-export function holdsBatchSlot(status: string): boolean {
+/** A job that was started and has not ended. */
+export function isUnfinished(status: string): boolean {
   return status !== QUEUED_STATUS && !isTerminal(status)
+}
+
+/**
+ * A job of a batch that holds a slot: started, not finished, and not asleep
+ * between two delta passes of a manual hold. A warm job waiting for its
+ * cutover would otherwise keep its slot for days and the wave would stop at
+ * `concurrency` replicated VMs; it gives the slot back while it sleeps
+ * (`holdIdleAt`, lib/migration/warm/hold-slot) and takes a place again, under
+ * the cluster, node and source-host limits, for each pass.
+ */
+export function holdsBatchSlot(job: { status: string; holdIdleAt: Date | null }): boolean {
+  return isUnfinished(job.status) && job.holdIdleAt === null
 }
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
@@ -131,6 +145,7 @@ export async function jobStillAuthorized(b: BatchAuthorizationInput, job: Pick<S
     targetVmid: typeof c.targetVmid === "number" ? c.targetVmid : undefined,
     networkBridge: String(c.networkBridge ?? ""), vlanTag: typeof c.vlanTag === "number" ? c.vlanTag : undefined,
     nics: Array.isArray(c.nics) ? c.nics : undefined,
+    networkMap: Array.isArray(c.networkMap) ? c.networkMap : undefined,
   })
   for (const need of needs) {
     if (!(await hasPermission({ userId, permission: need.permission, resourceType: need.resourceType, resourceId: need.resourceId, tenantId: b.tenantId }))) return false
@@ -181,27 +196,60 @@ export async function pumpBatch(batchId: string, deps: PumpDeps = {}): Promise<P
 
   const { claimed, tenantId, status } = await prisma.$transaction(async (tx) => {
     if (!(await lockBatch(tx, batchId))) return { claimed: [] as StartableJob[], tenantId: "", status: null }
-    const batch = await tx.migrationBatch.findUnique({ where: { id: batchId }, select: { status: true, concurrency: true, tenantId: true } })
+    const batch = await tx.migrationBatch.findUnique({
+      where: { id: batchId },
+      select: { status: true, concurrency: true, tenantId: true, sourceConnectionId: true, targetConnectionId: true },
+    })
     if (!batch) return { claimed: [] as StartableJob[], tenantId: "", status: null }
     if (batch.status !== "running") return { claimed: [] as StartableJob[], tenantId: batch.tenantId, status: batch.status as BatchStatus }
 
     const jobs = await tx.migrationJob.findMany({
       where: { batchId },
-      select: { id: true, status: true, batchOrder: true },
+      select: { id: true, status: true, holdIdleAt: true, batchOrder: true, targetNode: true, sourceConnectionId: true, config: true },
       orderBy: [{ batchOrder: "asc" }, { createdAt: "asc" }],
     })
-    const running = jobs.filter(j => holdsBatchSlot(j.status)).length
+    const batchRunning = jobs.filter(holdsBatchSlot).length
     const queued = jobs.filter(j => j.status === QUEUED_STATUS)
 
-    if (running === 0 && queued.length === 0) {
+    // A job asleep in a manual hold holds no slot but is not over: the batch
+    // stays open until its cutover.
+    if (queued.length === 0 && !jobs.some(j => isUnfinished(j.status))) {
       await tx.migrationBatch.update({ where: { id: batchId }, data: { status: "completed" } })
       return { claimed: [] as StartableJob[], tenantId: batch.tenantId, status: "completed" as BatchStatus }
     }
 
+    // The cluster, node and source-host limits (ui#1332) count the migrations
+    // of every batch and the single ones: two batches into the same cluster, or
+    // reading from the same source, take these locks in the same order (target,
+    // then source) so they read each other's starts.
+    await lockLimitScope(tx, targetLimitScope(batch.targetConnectionId))
+    await lockLimitScope(tx, sourceLimitScope(batch.sourceConnectionId))
+    const [target, source] = await Promise.all([
+      tx.connection.findUnique({ where: { id: batch.targetConnectionId }, select: { migrationMaxParallel: true, migrationMaxPerNode: true } }),
+      tx.connection.findUnique({ where: { id: batch.sourceConnectionId }, select: { type: true, migrationMaxPerSourceHost: true } }),
+    ])
+    const limits = effectiveMigrationLimits(target, source)
+    const active = await tx.migrationJob.findMany({
+      where: {
+        status: { notIn: [QUEUED_STATUS, ...TERMINAL_STATUSES] },
+        // Jobs asleep in a manual hold count against no limit (see holdsBatchSlot).
+        holdIdleAt: null,
+        OR: [{ targetConnectionId: batch.targetConnectionId }, { sourceConnectionId: batch.sourceConnectionId }],
+      },
+      select: { targetConnectionId: true, targetNode: true, sourceConnectionId: true, config: true },
+    })
+    const hostKey = (j: { sourceConnectionId: string; config: unknown }) =>
+      j.sourceConnectionId === batch.sourceConnectionId ? sourceHostKey(j.sourceConnectionId, j.config) : null
+    const toStart = new Set(pickJobsToStart({
+      queued: queued.map(j => ({ id: j.id, targetNode: j.targetNode, sourceHostKey: hostKey(j) })),
+      running: active.map(j => ({ targetNode: j.targetNode, sourceHostKey: hostKey(j), sameTarget: j.targetConnectionId === batch.targetConnectionId })),
+      batchRunning,
+      limits: { ...limits, batch: clampBulkConcurrency(batch.concurrency, MIGRATION_LIMIT_MAX) },
+    }))
+
     const picked: StartableJob[] = []
-    let slots = clampBulkConcurrency(batch.concurrency) - running
     for (const job of queued) {
-      if (slots <= 0) break
+      if (!toStart.has(job.id)) continue
       // The status guard is what makes a start happen once: a pump that lost
       // the row (cancelled meanwhile, or claimed elsewhere) touches nothing.
       const { count } = await tx.migrationJob.updateMany({
@@ -214,7 +262,6 @@ export async function pumpBatch(batchId: string, deps: PumpDeps = {}): Promise<P
         select: { id: true, sourceConnectionId: true, sourceVmId: true, sourceVmName: true, targetConnectionId: true, targetNode: true, targetStorage: true, config: true },
       })
       if (row) picked.push(row)
-      slots--
     }
     return { claimed: picked, tenantId: batch.tenantId, status: "running" as BatchStatus }
   })

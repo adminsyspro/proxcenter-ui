@@ -5,6 +5,7 @@
 // RateLimit-* on token responses.
 import { headers } from "next/headers"
 
+import { APP_VERSION } from "@/config/version"
 import { getPrincipal, rejectionToResponse, type Principal } from "@/lib/auth/principal"
 import { getAllowlistEntryById, matchEntryParams } from "./allowlist"
 import { auditTokenDenied, auditTokenWrite, runTokenEntryGuards } from "./writeGuards"
@@ -16,6 +17,9 @@ export type GuardedRouteContext = {
 
 type GuardedHandler<C extends GuardedRouteContext> = (req: Request, ctx: C) => Promise<Response>
 
+/** The wrapped export: `ctx` may be absent (a static route), the guard then hands the handler `{}`. */
+type GuardedExport<C extends GuardedRouteContext> = (req: Request, ctx?: C) => Promise<Response>
+
 /**
  * Generic over the handler context so a wrapped export keeps the exact
  * `{ params }` type Next checks route handlers against.
@@ -23,7 +27,7 @@ type GuardedHandler<C extends GuardedRouteContext> = (req: Request, ctx: C) => P
 export function withPublicApiGuard<C extends GuardedRouteContext = GuardedRouteContext>(
   entryId: string,
   handler: GuardedHandler<C>,
-): GuardedHandler<C & GuardedRouteContext> {
+): GuardedExport<C & GuardedRouteContext> {
   return async (req, ctx) => {
     const result = await getPrincipal({ recordUsage: true })
     if (!result.ok) {
@@ -57,7 +61,7 @@ export function withPublicApiGuard<C extends GuardedRouteContext = GuardedRouteC
     if (!params) return rejectionToResponse()
 
     const denied = await runTokenEntryGuards(entry, principal, req, params)
-    if (denied) return denied
+    if (denied) return withVersion(denied)
 
     let res: Response
     try {
@@ -68,6 +72,7 @@ export function withPublicApiGuard<C extends GuardedRouteContext = GuardedRouteC
       throw err
     }
     await auditTokenWrite(entry, principal, req, res)
+    withVersion(res)
     if (result.rateLimit) {
       res.headers.set("RateLimit-Limit", String(result.rateLimit.limit))
       res.headers.set("RateLimit-Remaining", String(result.rateLimit.remaining))
@@ -75,4 +80,14 @@ export function withPublicApiGuard<C extends GuardedRouteContext = GuardedRouteC
     }
     return res
   }
+}
+
+/**
+ * Every answer to a token names the ProxCenter version that served it, so an
+ * API client (the Terraform provider, roadmap#265) can check the minimum
+ * version it needs without a scope of its own.
+ */
+function withVersion(res: Response): Response {
+  res.headers.set("ProxCenter-Version", APP_VERSION)
+  return res
 }

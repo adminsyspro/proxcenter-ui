@@ -187,6 +187,51 @@ install_docker() {
 }
 
 # ============================================
+# Host addresses (micro-segmentation preflight)
+# ============================================
+# Behind Docker's bridge network the orchestrator only sees its container
+# address, while the Proxmox nodes see ProxCenter coming from this host's.
+# The installer writes the host's addresses to PROXCENTER_HOST_IPS so the
+# preflight checks the right ones.
+
+# docker_bridge_ips: the addresses of the container interfaces of this host,
+# which Proxmox never sees ProxCenter come from (Docker bridges and veth
+# pairs, CNI, flannel, calico), one per line. Without `ip`, the default
+# docker0 gateway. Any other address is kept: the preflight then asks the
+# rules to accept it too, which can only be stricter (Tailscale, a libvirt
+# NAT or an overlay may be how this host reaches Proxmox).
+docker_bridge_ips() {
+    if ! command -v ip > /dev/null 2>&1; then
+        echo "172.17.0.1"
+        return 0
+    fi
+    ip -o addr show 2>/dev/null \
+        | awk '$2 ~ /^(docker[0-9]*|docker_gwbridge|br-[0-9a-f]+|veth[^ ]*|cni[^ ]*|flannel[^ ]*|cali[^ ]*)(@.*)?:?$/ { split($4, a, "/"); print a[1] }'
+}
+
+# filter_host_ips CANDIDATES EXCLUDED: the CANDIDATES (space separated, as
+# `hostname -I` prints them) without loopback, link-local, the EXCLUDED ones
+# (space or newline separated) and duplicates, comma separated.
+filter_host_ips() {
+    local candidates="$1" excluded out="" ip
+    excluded=" $(echo "$2" | tr '\n' ' ') "
+    for ip in $candidates; do
+        case "$ip" in
+            127.*|::1|169.254.*|[fF][eE]80:*) continue ;;
+        esac
+        case "$excluded" in *" $ip "*) continue ;; esac
+        case ",$out," in *",$ip,"*) continue ;; esac
+        out="${out:+$out,}$ip"
+    done
+    echo "$out"
+}
+
+# host_ips: this host's addresses for PROXCENTER_HOST_IPS.
+host_ips() {
+    filter_host_ips "$(hostname -I 2>/dev/null)" "$(docker_bridge_ips)"
+}
+
+# ============================================
 # Step 2: Configure ProxCenter
 # ============================================
 
@@ -214,6 +259,7 @@ setup_proxcenter() {
     if [ -z "$SERVER_IP" ]; then
         SERVER_IP="localhost"
     fi
+    HOST_IPS=$(host_ips)
 
     # Create .env file
     cat > "$INSTALL_DIR/.env" << EOF
@@ -222,11 +268,26 @@ setup_proxcenter() {
 
 APP_SECRET=$APP_SECRET
 NEXTAUTH_SECRET=$NEXTAUTH_SECRET
-NEXTAUTH_URL=http://$SERVER_IP:3000
+NEXTAUTH_URL=https://$SERVER_IP
+APP_URL=https://$SERVER_IP
 VERSION=latest
+
+# Fresh install: nothing else owns 80/443 on this host, so serve the
+# standard ports and start in HTTPS with a self-signed certificate. An
+# upgrade never reaches this block, so an existing install keeps its
+# unprivileged mapping.
+HTTP_BIND=80
+HTTPS_BIND=443
+TLS_PORT=8443
+TLS_ENABLED=true
 
 # Postgres
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+
+# Addresses of this host, as the Proxmox nodes see ProxCenter coming from
+# (micro-segmentation preflight). Empty lets ProxCenter detect it; an
+# address forced in Settings > Advanced wins over this one.
+PROXCENTER_HOST_IPS=$HOST_IPS
 EOF
 
     chmod 600 "$INSTALL_DIR/.env"
@@ -266,6 +327,25 @@ pull_and_init() {
 # Step 4: Start Services
 # ============================================
 
+# The port the stack actually publishes on the host. A fresh install writes
+# HTTP_BIND=80 into its .env; an install made before that variable existed, or
+# upgraded without it, has no such line and the compose default applies, which
+# is 3000. Probing 80 in both cases made a perfectly healthy start on 3000 time
+# out and report a failure it never had.
+served_http_port() {
+    local port=""
+
+    if [ -f "$INSTALL_DIR/.env" ]; then
+        port=$(grep -E '^HTTP_BIND=' "$INSTALL_DIR/.env" | tail -1 | cut -d= -f2- | tr -d "\"' ")
+    fi
+
+    if [ -z "$port" ]; then
+        port=3000
+    fi
+
+    echo "$port"
+}
+
 start_and_wait() {
     step 4 "Starting ProxCenter"
 
@@ -275,10 +355,15 @@ start_and_wait() {
 
     # Wait for frontend with spinner
     log_info "Waiting for service to be ready..."
+    local http_port
+    http_port=$(served_http_port)
     (
         local attempt=1
         while [ $attempt -le 60 ]; do
-            if curl -s -f http://localhost:3000/api/health > /dev/null 2>&1; then
+            # The published HTTP port, whichever this install serves.
+            # /api/health stays reachable in plain HTTP even with
+            # TLS_ENABLED=true: it is exempt from the HTTPS redirect.
+            if curl -s -f "http://localhost:${http_port}/api/health" > /dev/null 2>&1; then
                 exit 0
             fi
             sleep 2
@@ -308,9 +393,12 @@ print_summary() {
     echo -e "${GREEN}${BOLD}  │      ProxCenter Community is ready!         │${NC}"
     echo -e "${GREEN}${BOLD}  └─────────────────────────────────────────────┘${NC}"
     echo ""
-    echo -e "    ${BOLD}URL${NC}         ${CYAN}http://$SERVER_IP:3000${NC}"
+    echo -e "    ${BOLD}URL${NC}         ${CYAN}https://$SERVER_IP/${NC}"
     echo -e "    ${BOLD}Install${NC}     $INSTALL_DIR"
     echo -e "    ${BOLD}Duration${NC}    $(format_duration $duration)"
+    echo ""
+    echo -e "    ${YELLOW}!${NC} ${DIM}The certificate is self-signed: your browser will warn until you${NC}"
+    echo -e "      ${DIM}install an ACME or imported certificate from Settings > HTTPS.${NC}"
     echo ""
     echo -e "    ${DIM}Features: Dashboard, Inventory, VM/CT Management, Backups, Storage${NC}"
     echo ""

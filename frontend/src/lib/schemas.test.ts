@@ -115,3 +115,73 @@ describe('connection schemas warmZeroRateLimitMBps (roadmap#45)', () => {
     }
   })
 })
+
+describe('connection schemas per-host copy rate cap', () => {
+  it('accepts 0 to 100000 MB/s and null', () => {
+    for (const v of [0, 1, 50, 100_000, null]) expect(updateConnectionSchema.safeParse({ migrationCopyRateLimitPerHostMBps: v }).success, `${v}`).toBe(true)
+  })
+  it('refuses a negative value, more than 100000, a fraction or a string', () => {
+    for (const v of [-1, 100_001, 2.5, '4']) expect(updateConnectionSchema.safeParse({ migrationCopyRateLimitPerHostMBps: v }).success, `${v}`).toBe(false)
+  })
+})
+
+describe('connection schemas migration limits (ui#1332)', () => {
+  const fields = ['migrationMaxParallel', 'migrationMaxPerNode', 'migrationMaxPerSourceHost']
+  const pve = { name: 'p', type: 'pve' as const, baseUrl: 'https://10.0.0.1:8006', apiToken: 't' }
+  it('accepts 1 to 20 and null', () => {
+    for (const f of fields) for (const v of [1, 7, 20, null]) {
+      expect(createConnectionSchema.safeParse({ ...pve, [f]: v }).success, `${f}=${v}`).toBe(true)
+      expect(updateConnectionSchema.safeParse({ [f]: v }).success, `${f}=${v}`).toBe(true)
+    }
+  })
+  it('refuses 0, more than 20, a fraction or a string', () => {
+    for (const f of fields) for (const v of [0, 21, 2.5, '4']) {
+      expect(updateConnectionSchema.safeParse({ [f]: v }).success, `${f}=${v}`).toBe(false)
+    }
+  })
+})
+
+describe('connection schemas sync interval of a warm hold', () => {
+  const vc = { name: 'v', type: 'vmware' as const, subType: 'vcenter', baseUrl: 'https://10.0.0.2', vmwareUser: 'u', vmwarePassword: 'p' }
+  it('accepts 60 to 86400 seconds and null', () => {
+    for (const v of [60, 900, 86400, null]) {
+      expect(createConnectionSchema.safeParse({ ...vc, migrationSyncIntervalSec: v }).success, String(v)).toBe(true)
+      expect(updateConnectionSchema.safeParse({ migrationSyncIntervalSec: v }).success, String(v)).toBe(true)
+    }
+  })
+  it('refuses less than a minute, more than a day, a fraction or a string', () => {
+    for (const v of [59, 86401, 90.5, '900']) {
+      expect(updateConnectionSchema.safeParse({ migrationSyncIntervalSec: v }).success, String(v)).toBe(false)
+    }
+  })
+})
+
+describe('connection schemas cephExporterPort', () => {
+  const pveBody = { name: 'p', type: 'pve', baseUrl: 'https://10.0.0.1:8006', apiToken: 'root@pam!t=s' }
+
+  it('defaults to 9926 on create when absent', () => {
+    const r = createConnectionSchema.safeParse(pveBody)
+    expect(r.success && r.data.cephExporterPort).toBe(9926)
+  })
+
+  it('accepts 1..65535 on create and update', () => {
+    for (const port of [1, 9100, 65535]) {
+      const c = createConnectionSchema.safeParse({ ...pveBody, cephExporterPort: port })
+      expect(c.success && c.data.cephExporterPort).toBe(port)
+      const u = updateConnectionSchema.safeParse({ cephExporterPort: port })
+      expect(u.success && u.data.cephExporterPort).toBe(port)
+    }
+  })
+
+  it('refuses 0, 65536, 1.5 and the string "9926" on create and update', () => {
+    for (const bad of [0, 65536, 1.5, -1, '9926', null]) {
+      expect(createConnectionSchema.safeParse({ ...pveBody, cephExporterPort: bad }).success, `create ${String(bad)}`).toBe(false)
+      expect(updateConnectionSchema.safeParse({ cephExporterPort: bad }).success, `update ${String(bad)}`).toBe(false)
+    }
+  })
+
+  it('stays absent on update when not sent', () => {
+    const u = updateConnectionSchema.safeParse({ name: 'x' })
+    expect(u.success && 'cephExporterPort' in u.data).toBe(false)
+  })
+})

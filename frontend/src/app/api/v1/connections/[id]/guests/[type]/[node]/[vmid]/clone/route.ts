@@ -5,14 +5,21 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { cloneVmSchema } from "@/lib/schemas"
-import { invalidateInventoryCache } from "@/lib/cache/inventoryCache"
+import { refreshCachedGuests } from "@/lib/cache/guestSetRefresh"
 import { getCurrentTenantId } from "@/lib/tenant"
-import { resolveVdcForTenant, checkVdcQuota } from "@/lib/vdc/quota"
+import { resolveVdcForTenant, checkAndReserveVdcQuota } from "@/lib/vdc/quota"
+import { hostpciEntries } from "@/lib/gpu/quota"
+import { readQemuConfig } from "@/lib/gpu/guestConfigSource"
+import { cloneContingentCheck, contingentRefusal, tenantAddsGpu } from "@/lib/gpu/vdcGuard"
+import { holdVdcLock } from "@/lib/gpu/vdcLock"
+import { releaseWhenTaskStops, reserveVdcGpus } from "@/lib/gpu/vdcPending"
+import type { GpuDemand } from "@/lib/gpu/vdcQuota"
 import { getAllowedNetworksForTenant, validateNetAgainstScope, parseBridgeFromNet, resolveSubnetForBridge } from "@/lib/vdc/vnets"
 import { syncIpamForVmConfig } from "@/lib/vdc/ipamSync"
 import { stripMacFromNet } from "@/lib/vdc/ipamScan"
 import { releaseAllocationsForVm } from "@/lib/vdc/ipam"
 import { waitForTask } from "@/lib/proxmox/tasks"
+import { parseMemoryProperty } from "@/lib/proxmox/memoryProperty"
 import { checkVmidAgainstTenantRange } from "@/lib/tenant/vmidRange"
 import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { writableStoragesFor, readOnlyLibraryError } from "@/lib/vdc/scope"
@@ -21,9 +28,12 @@ import {
 } from "@/lib/vdc/drives"
 import { restampGuestDrives } from "@/lib/vdc/driveGuard"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
+import { beginProvisioning } from "@/lib/vdc/guestProvisioning"
 import { safeLog } from "@/lib/log/sanitize"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { driveStoragesOf, haPermissionDenied, nonSharedStorages, registerHaResource, HA_LOCAL_STORAGE_ERROR } from "@/lib/proxmox/haRegistration"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
 
 export const runtime = "nodejs"
 
@@ -33,6 +43,13 @@ async function handler(
   req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> | { id: string; type: string; node: string; vmid: string } }
 ) {
+  // GPUs of the clone (#672): the vDC lock is held from the contingent check
+  // until PVE accepted the clone, then the GPUs stay reserved until its task ends.
+  let releaseGpuLock: (() => void) | null = null
+  let gpuClone: { vdcId: string; demand: GpuDemand[] } | null = null
+  // Quota of the clone (roadmap#265): reserved from the check until its task
+  // ends, released here when the clone is not started.
+  let releaseQuota: (() => void) | null = null
   try {
     const params = await Promise.resolve(ctx.params)
     const { id, type, node, vmid } = params as { id: string; type: string; node: string; vmid: string }
@@ -112,7 +129,10 @@ async function handler(
           `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`
         )
         const vcpus = (vmConfig?.cores || 1) * (vmConfig?.sockets || 1)
-        const ramMb = vmConfig?.memory || 512
+        // PVE sends `memory` as a property string ("2048", "current=2048"):
+        // added raw to the vDC usage it concatenated (5760 + "256" = "5760256") and
+        // refused the clone as soon as the vDC already used some RAM.
+        const ramMb = parseMemoryProperty(vmConfig?.memory).current || 512
 
         // PVE forces a full clone for non-template sources regardless of the
         // `full` param, so metering only on body.full would undercount.
@@ -133,14 +153,15 @@ async function handler(
           }
         }
 
-        const quotaCheck = await checkVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
+        const quotaCheck = await checkAndReserveVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
           type: 'clone',
           addVcpus: vcpus,
           addRamMb: ramMb,
           addVms: 1,
           addStorageMb: addMb,
           addStorageMbByStorage: Object.keys(addByStorage).length > 0 ? addByStorage : undefined,
-        }, vdcInfo.storagePolicies, node)
+        }, vdcInfo.storagePolicies, node, String(body.newid))
+        releaseQuota = quotaCheck.release
 
         if (!quotaCheck.allowed) {
           return NextResponse.json({
@@ -150,10 +171,25 @@ async function handler(
           }, { status: 409 })
         }
 
+        // GPUs (#672): the clone keeps the GPUs of its source, each drawn on
+        // the line of its profile in the vDC contingent. PVE clones the
+        // current config: a GPU released while the source runs (a pending
+        // delete, absent from the config read above) goes with the clone.
+        const sourceGpus = type === 'qemu' ? hostpciEntries((await readQemuConfig(conn, node, vmid)) ?? vmConfig) : {}
+        // A source the cached collection cannot judge goes to the fresh check.
+        if (type === 'qemu' && await tenantAddsGpu(id, node, sourceGpus, {}) !== 'none') {
+          releaseGpuLock = await holdVdcLock(vdcInfo.vdcId)
+          const gpuCheck = await cloneContingentCheck(vdcInfo.vdcId, id, vdcInfo.poolName, node, sourceGpus)
+          if (gpuCheck.ok === false) return contingentRefusal(gpuCheck)
+          if (gpuCheck.demand.length > 0) gpuClone = { vdcId: vdcInfo.vdcId, demand: gpuCheck.demand }
+        }
+
         // Remember pool name for formData injection below
         vdcPoolName = vdcInfo.poolName
       }
     } catch (e: any) {
+      const unverifiable = quotaUnverifiableResponse(e)
+      if (unverifiable) return unverifiable
       if (e?.message === 'NODE_NOT_AUTHORIZED') {
         return NextResponse.json({ error: 'This node is not authorized for your vDC' }, { status: 403 })
       }
@@ -194,6 +230,24 @@ async function handler(
       } catch { /* tolerate — fall through, sync will detect drift later */ }
     }
 
+    // HA on the clone (#181): same rights as the HA tab, and every disk of
+    // the clone on shared storage. Without a target storage the clone keeps
+    // the source's storages (always for a linked clone).
+    if (body.ha) {
+      const haDenied = await haPermissionDenied(id)
+      if (haDenied) return haDenied
+      let haStorages: string[]
+      if (body.storage) {
+        haStorages = [body.storage]
+      } else {
+        const sourceConfig = await pveFetch<any>(conn, `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`)
+        haStorages = driveStoragesOf(sourceConfig)
+      }
+      if ((await nonSharedStorages(conn, haStorages)).length > 0) {
+        return NextResponse.json({ error: HA_LOCAL_STORAGE_ERROR }, { status: 400 })
+      }
+    }
+
     // Construire l'URL Proxmox pour le clone
     const endpoint = `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/clone`
 
@@ -202,8 +256,11 @@ async function handler(
 
     for (const [key, value] of Object.entries(body)) {
       if (key === 'full') continue // normalized below to a canonical 1/0
+      if (key === 'ha') continue // ProxCenter-only, applied after the clone
+      // pct clone names the copy `hostname` and has no image format.
+      if (type === 'lxc' && key === 'format') continue
       if (value !== undefined && value !== null && value !== '') {
-        formData.append(key, String(value))
+        formData.append(type === 'lxc' && key === 'name' ? 'hostname' : key, String(value))
       }
     }
 
@@ -235,7 +292,43 @@ async function handler(
       }
     })
 
-    invalidateInventoryCache()
+    // roadmap#192: one read of this connection patches the cached inventories
+    // with the new guest, instead of a full fan-out per tenant on the next read.
+    await refreshCachedGuests(id, conn, body.newid ? { type, vmid: body.newid } : undefined)
+
+    // The clone task runs on the source node, also for a clone to another
+    // node, and its status is only known there.
+    const taskNode = node
+
+    // The clone writes its hostpciN and joins the pool from inside its task:
+    // its quota and its GPUs stay reserved until the task is seen stopped
+    // (one wait for both), then the lock goes.
+    const taskReleases: Array<() => void> = []
+    if (releaseQuota) {
+      taskReleases.push(releaseQuota)
+      releaseQuota = null
+    }
+    if (gpuClone) taskReleases.push(reserveVdcGpus(gpuClone.vdcId, String(body.newid), gpuClone.demand))
+    if (taskReleases.length > 0) {
+      const taskUpid = String(result || '')
+      const releaseAll = () => taskReleases.forEach(release => release())
+      if (taskUpid) after(() => releaseWhenTaskStops(conn, taskUpid, taskNode, releaseAll))
+      else releaseAll()
+    }
+    releaseGpuLock?.()
+    releaseGpuLock = null
+
+    // What the clone still goes through once its task ended (roadmap#265):
+    // the config read reports it, so an API client waits before writing.
+    const clonePolicies = isIaas ? (iaasScope!.storagePoliciesByConnection.get(id) ?? new Map()) : new Map()
+    const cloneTouchesIpamQemu = cloneTouchesIpam && type === 'qemu' && !!body.newid
+    const provisioned = body.newid
+      ? beginProvisioning(id, String(body.newid), [
+          ...(cloneTouchesIpamQemu ? ['ipam'] : []),
+          ...(clonePolicies.size > 0 ? ['qos'] : []),
+          ...(body.ha ? ['ha'] : []),
+        ])
+      : () => {}
 
     // ── Post-clone IPAM sync ──
     // The clone runs as a PVE task (UPID returned in `result`). We schedule
@@ -243,7 +336,7 @@ async function handler(
     // the client immediately and the sync runs once PVE actually finished
     // cloning. Failures are logged + auto-rollback'd; we don't try to roll
     // back the clone itself (data loss risk).
-    if (cloneTouchesIpam && type === 'qemu' && body.newid) {
+    if (cloneTouchesIpamQemu) {
       const newVmid = Number(body.newid)
       const upid = String(result || '')
       const cloneNode = String(body.target || node)
@@ -252,8 +345,9 @@ async function handler(
       const cloneConfigPath = `/nodes/${encodeURIComponent(cloneNode)}/qemu/${encodeURIComponent(String(newVmid))}/config`
 
       after(async () => {
+        let ipamError: string | undefined
         try {
-          if (upid) await waitForTask(conn, cloneNode, upid)
+          if (upid) await waitForTask(conn, taskNode, upid)
           let cloneConfig = await pveFetch<any>(conn, cloneConfigPath)
 
           // ── Regenerate MACs on IPAM-managed NICs ──
@@ -262,12 +356,14 @@ async function handler(
           // the sync below would hit, so strip the pinned MAC and let PVE
           // assign a fresh one, then re-read the config before allocating.
           const macPatch = new URLSearchParams()
+          const managedSlots: string[] = []
           for (const k of Object.keys(cloneConfig || {})) {
             if (!/^net\d+$/.test(k)) continue
             const val = String(cloneConfig[k] || '')
             const bridge = parseBridgeFromNet(val)
             if (bridge && await resolveSubnetForBridge(id, bridge)) {
               macPatch.set(k, stripMacFromNet(val))
+              managedSlots.push(k.slice(3))
             }
           }
           if (Array.from(macPatch.keys()).length > 0) {
@@ -279,9 +375,15 @@ async function handler(
             cloneConfig = await pveFetch<any>(conn, cloneConfigPath)
           }
 
+          // The ipconfigN of a managed NIC is the source's address, held by
+          // the source: handed to the allocator as a wish it fails the whole
+          // sync and the clone kept that address (roadmap#265). Without it the
+          // allocator picks a free one and the override below writes it.
+          const cloneAfter = { ...cloneConfig }
+          for (const slot of managedSlots) delete cloneAfter[`ipconfig${slot}`]
           const sync = await syncIpamForVmConfig({
             before: null,
-            after: cloneConfig,
+            after: cloneAfter,
             conn,
             connectionId: id,
             vmid: newVmid,
@@ -302,15 +404,19 @@ async function handler(
               })
             } catch (err: any) {
               console.error(`[clone-ipam-sync] PVE PUT config failed for vmid=${newVmid}: ${err?.message ?? err}`)
+              ipamError = `the clone config could not take its addresses: ${err?.message ?? err}`
               try { await sync.rollback() } catch { /* tolerate */ }
               try { await releaseAllocationsForVm(id, newVmid) } catch { /* tolerate */ }
             }
           }
         } catch (err: any) {
           console.error(`[clone-ipam-sync] post-clone IPAM sync failed for vmid=${body.newid}: ${err?.message ?? err}`)
+          ipamError = String(err?.message ?? err)
           // Best-effort cleanup so a failed sync doesn't leak partial
           // allocations. The clone itself stays, data loss > drift.
           try { await releaseAllocationsForVm(id, newVmid) } catch { /* tolerate */ }
+        } finally {
+          provisioned('ipam', ipamError)
         }
       })
     }
@@ -320,7 +426,6 @@ async function handler(
     // runs outside the request context. Separate from the IPAM after() block
     // above: gated on the tenant actually having tier policies, runs its own
     // waitForTask on the clone's UPID, and only PUTs if something changed.
-    const clonePolicies = isIaas ? (iaasScope!.storagePoliciesByConnection.get(id) ?? new Map()) : new Map()
     if (clonePolicies.size > 0 && body.newid) {
       const stampNode = String(body.target || node)
       const stampPath = `/nodes/${encodeURIComponent(stampNode)}/${type}/${encodeURIComponent(String(body.newid))}/config`
@@ -328,14 +433,41 @@ async function handler(
       const cloneLogTag = `[clone-qos-stamp] vmid=${safeLog(body.newid)}`
       after(async () => {
         try {
-          if (stampUpid) await waitForTask(conn, stampNode, stampUpid)
+          if (stampUpid) await waitForTask(conn, taskNode, stampUpid)
         } catch (err: any) {
           console.error(`${cloneLogTag} waitForTask failed: ${safeLog(err?.message ?? err)}`)
+          provisioned('qos', `the clone task did not end: ${err?.message ?? err}`)
           return
         }
-        await restampGuestDrives({
-          conn, configPath: stampPath, policies: clonePolicies, logTag: cloneLogTag,
-        })
+        try {
+          await restampGuestDrives({
+            conn, configPath: stampPath, policies: clonePolicies, logTag: cloneLogTag,
+          })
+          provisioned('qos')
+        } catch (err: any) {
+          provisioned('qos', String(err?.message ?? err))
+          throw err
+        }
+      })
+    }
+
+    // ── Post-clone HA registration ──
+    // The clone holds a lock until PVE finishes copying: register it only
+    // once the task is done, so HA never tries to start a half-cloned guest.
+    // The task runs on the source node, even when the clone lands on another
+    // one (#1293): waiting on the target failed and left the clone off HA.
+    if (body.ha && body.newid) {
+      const haUpid = String(result || '')
+      const haVmid = Number(body.newid)
+      after(async () => {
+        try {
+          if (haUpid) await waitForTask(conn, taskNode, haUpid, { acceptWarnings: true })
+          await registerHaResource(conn, haVmid, 'started', type as 'qemu' | 'lxc')
+          provisioned('ha')
+        } catch (err: any) {
+          console.error(`[clone-ha] vmid=${safeLog(haVmid)} HA registration failed: ${safeLog(err?.message ?? err)}`)
+          provisioned('ha', String(err?.message ?? err))
+        }
       })
     }
 
@@ -347,7 +479,7 @@ async function handler(
       category: type === 'lxc' ? 'containers' : 'vms',
       resourceType: type,
       resourceId: vmid,
-      details: { node, connectionId: id, newVmId: body.newid, newName: body.name },
+      details: { node, connectionId: id, newVmId: body.newid, newName: body.name, ...(body.ha ? { ha: true } : {}) },
     })
 
     return NextResponse.json({
@@ -360,6 +492,9 @@ async function handler(
     console.error('Error cloning VM:', e)
 
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
+  } finally {
+    releaseGpuLock?.()
+    releaseQuota?.()
   }
 }
 

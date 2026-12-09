@@ -5,6 +5,7 @@ import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { putSingleUse, takeSingleUse } from "@/lib/console/session"
 import { withAudit } from "@/lib/audit/withAudit"
+import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 
 export const runtime = "nodejs"
 
@@ -48,6 +49,9 @@ async function handlePost(
   _req: Request,
   ctx: { params: Promise<{ id: string; node: string }> }
 ) {
+  const iaasDenied = await denyIaasTenant()
+  if (iaasDenied) return iaasDenied
+
   try {
     const { id, node } = await ctx.params
 
@@ -66,7 +70,7 @@ async function handlePost(
       host = url.hostname
       pvePort = url.port ? Number.parseInt(url.port) : 8006
     } catch {
-      const match = conn.baseUrl.match(/https?:\/\/([^:/]+)(?::(\d+))?/)
+      const match = /https?:\/\/([^:/]+)(?::(\d+))?/.exec(conn.baseUrl)
       if (match) {
         host = match[1]
         pvePort = match[2] ? Number.parseInt(match[2]) : 8006

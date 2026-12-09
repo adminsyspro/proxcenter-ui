@@ -11,10 +11,10 @@ import {
 import { useTheme } from '@mui/material/styles'
 
 import type { GuestType, RecoveryExecution, RecoveryPlanGuestState, VMRestorePoints } from '@/lib/orchestrator/site-recovery.types'
-import { GuestGlyph } from '@/components/common/GuestGlyph'
-import { NodeGlyph } from '@/components/automation/drs/glyphs'
+import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 
 import ExecutionTrace, { CUTOVER_STEPS, FAILOVER_STEPS } from './ExecutionTrace'
+import ReverseSyncPassProgress from './ReverseSyncPassProgress'
 
 /**
  * The guest a per-VM dialog acts on: one row of the Emergency DR tab, with
@@ -419,6 +419,7 @@ export default function GuestFailoverDialog({
                 lastSyncBytes={result?.last_reverse_sync_bytes}
                 error={result?.error}
               />
+              {result?.reverse_sync_progress && <ReverseSyncPassProgress progress={result.reverse_sync_progress} />}
               {result?.error && result.step === '' && (
                 <Alert severity='warning' sx={{ mt: 1.5 }}>{t('siteRecovery.guestDR.cutoverFailed', { name })}</Alert>
               )}

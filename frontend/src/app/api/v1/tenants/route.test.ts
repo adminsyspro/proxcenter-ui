@@ -9,6 +9,10 @@ const { createTenantMock, requireProviderTenantMock, checkPermissionMock, findVm
   findVmidRangeConflictMock: vi.fn(),
 }))
 
+// API token guard: pass-through, these tests drive the session path (token
+// paths: routeGuard.test.ts, tenancyTokenScope.test.ts).
+vi.mock("@/lib/api-tokens/routeGuard", () => ({ withPublicApiGuard: (_entryId: string, handler: any) => handler }))
+vi.mock("@/lib/auth/actingUser", async () => (await import("@/__tests__/fixtures/actingUserFromNextAuth")).actingUserFromNextAuth())
 vi.mock('@/lib/tenant', () => ({
   createTenant: (...a: any[]) => createTenantMock(...a),
   listTenants: vi.fn(),
@@ -84,5 +88,20 @@ describe('POST /api/v1/tenants vmidRange', () => {
     const { POST } = await import('./route')
     const res = await callRoute(POST, { body: { slug: 'acme', name: 'Acme', operatingModel: 'msp', vmidRangeStart: 100, vmidRangeEnd: 200 } })
     expect(res.status).toBe(409)
+  })
+})
+
+describe('POST /api/v1/tenants provider switches', () => {
+  it('forwards the built-in catalogue and API self-service switches', async () => {
+    const { POST } = await import('./route')
+    const res = await callRoute(POST, { body: { slug: 'acme', name: 'Acme', builtInCatalog: false, apiSelfService: true } })
+    expect(res.status).toBe(201)
+    expect(createTenantMock).toHaveBeenCalledWith(expect.objectContaining({ builtInCatalog: false, apiSelfService: true }))
+  })
+
+  it('keeps the defaults when the switches are absent', async () => {
+    const { POST } = await import('./route')
+    await callRoute(POST, { body: { slug: 'acme', name: 'Acme' } })
+    expect(createTenantMock).toHaveBeenCalledWith(expect.objectContaining({ builtInCatalog: true, apiSelfService: false }))
   })
 })

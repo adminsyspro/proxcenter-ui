@@ -3,17 +3,17 @@ import { NextResponse } from "next/server"
 
 import { nanoid } from "nanoid"
 
-import { getServerSession } from "next-auth"
-
 import { prisma } from "@/lib/db/prisma"
+import { isServiceAccountEmail } from "@/lib/service-accounts"
 import { hashPassword } from "@/lib/auth/password"
-import { authOptions } from "@/lib/auth/config"
+import { getActingSession } from "@/lib/auth/actingUser"
 import { checkPermission, PERMISSIONS, isUserSuperAdmin, PROTECTED_ROLE_IDS } from "@/lib/rbac"
 import { DEFAULT_TENANT_ID, getCurrentTenantId } from "@/lib/tenant"
 import { getServerLicense } from "@/lib/auth/requireEnterprise"
-import { isCommunityDeployment } from "@/lib/auth/communitySuperAdmin"
+import { isCommunityDeployment, hasNonDefaultTenant } from "@/lib/auth/communitySuperAdmin"
 import { aliveWhere } from "@/lib/auth/sessions"
 import { withAudit } from "@/lib/audit/withAudit"
+import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 
 export const runtime = "nodejs"
 
@@ -35,10 +35,10 @@ async function loadProtectedUserIds(): Promise<Set<string>> {
 }
 
 // GET /api/v1/users - Liste des utilisateurs
-export async function GET() {
+async function handleGet() {
   try {
-    // RBAC: Check admin.users permission
-    const denied = await checkPermission(PERMISSIONS.ADMIN_USERS)
+    // RBAC: admin.users.view, implied by admin.users (API tokens: users:read)
+    const denied = await checkPermission(PERMISSIONS.ADMIN_USERS_VIEW)
     if (denied) return denied
 
     const tenantId = await getCurrentTenantId()
@@ -48,7 +48,7 @@ export async function GET() {
     // wildcard) from non-super-admin callers so a tenant admin — who holds
     // admin.users scoped to their tenant — can't enumerate, edit, or delete
     // a provider operator.
-    const session = await getServerSession(authOptions)
+    const session = await getActingSession()
     const callerIsSuperAdmin = session?.user?.id ? await isUserSuperAdmin(session.user.id) : false
     const protectedIds = callerIsSuperAdmin ? new Set<string>() : await loadProtectedUserIds()
 
@@ -59,12 +59,14 @@ export async function GET() {
     // memberships, matching the historical behaviour.
     const visibleUsers = isProviderView
       ? await prisma.user.findMany({
-          where: protectedIds.size > 0 ? { id: { notIn: Array.from(protectedIds) } } : undefined,
+          // Service accounts live in Settings > API, never in the user list (issue #1404).
+          where: { serviceAccount: false, ...(protectedIds.size > 0 ? { id: { notIn: Array.from(protectedIds) } } : {}) },
           orderBy: { createdAt: "desc" },
         })
       : (await prisma.userTenant.findMany({
           where: {
             tenantId,
+            user: { serviceAccount: false },
             ...(protectedIds.size > 0 ? { userId: { notIn: Array.from(protectedIds) } } : {}),
           },
           include: { user: true },
@@ -129,6 +131,7 @@ export async function GET() {
       name: m.user.name,
       role: m.user.role,
       auth_provider: m.user.authProvider,
+      local_login_allowed: m.user.localLoginAllowed,
       enabled: m.user.enabled,
       totp_enabled: m.user.totpEnabled,
       require_2fa_enrollment: m.user.require2faEnrollment,
@@ -157,6 +160,8 @@ export async function GET() {
     return NextResponse.json({ error: error?.message || "Server error" }, { status: 500 })
   }
 }
+
+export const GET = withPublicApiGuard("users-list", handleGet)
 
 // POST /api/v1/users - Créer un utilisateur
 async function handlePost(req: Request) {
@@ -187,6 +192,9 @@ async function handlePost(req: Request) {
     }
 
     const normalisedEmail = email.toLowerCase().trim()
+    if (isServiceAccountEmail(normalisedEmail)) {
+      return NextResponse.json({ error: "This address is reserved for service accounts" }, { status: 400 })
+    }
 
     // Vérifier si l'email existe déjà
     const existing = await prisma.user.findUnique({
@@ -248,7 +256,10 @@ async function handlePost(req: Request) {
     // A Community install has no orchestrator to answer at all, so "resolved"
     // alone would never fire there. See isCommunityDeployment (issue #755).
     const license = await getServerLicense()
-    const grantSuperAdmin = isCommunityDeployment(license)
+    // An Enterprise install read as Community (lapsed/revoked licence) still
+    // has its tenants; auto-granting super-admin there would silently and
+    // permanently escalate a tenant-created account platform-wide.
+    const grantSuperAdmin = isCommunityDeployment(license) && !(await hasNonDefaultTenant())
 
     await prisma.$transaction([
       prisma.user.create({
@@ -320,4 +331,4 @@ async function handlePost(req: Request) {
   }
 }
 
-export const POST = withAudit({ category: "users", resourceType: "user" }, handlePost)
+export const POST = withAudit({ category: "users", resourceType: "user" }, withPublicApiGuard("user-create", handlePost))

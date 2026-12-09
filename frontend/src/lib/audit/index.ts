@@ -10,7 +10,9 @@ import { getPrincipal, getTokenPrincipalContext } from "@/lib/auth/principal"
 import { forwardAuditEvent } from "@/lib/syslog/forwarder"
 import { clientIpFromHeaders } from "@/lib/net/clientIp"
 
+import { withAuditOrigin } from "./origin"
 import { markAuditExplicit } from "./scope"
+import { isServiceAccountEmail } from "@/lib/service-accounts"
 
 export type AuditCategory =
   | "auth"           // Connexion, déconnexion, changement de mot de passe
@@ -82,6 +84,11 @@ export type AuditAction =
   // RBAC
   | "rbac_role_created"
   | "rbac_role_updated"
+  | "rbac_role_publication_changed"
+  | "rbac_role_ceiling_refused"
+  | "rbac_service_desk_assigned"
+  | "rbac_service_desk_updated"
+  | "rbac_service_desk_revoked"
   | "rbac_role_deleted"
   | "rbac_role_assigned"
   | "rbac_role_revoked"
@@ -97,6 +104,10 @@ export type AuditAction =
 
   // SDN
   | "sdn.apply"
+
+  // An action the assistant proposed and the user approved on its card
+  // (roadmap#188), written by /api/v1/ai/actions/execute for every outcome
+  | "ai.action"
 
   // Site Recovery, one guest of a plan (ui#943)
   | "dr.guest_failover"
@@ -115,9 +126,17 @@ export type AuditAction =
   // because journal entries written before that change still carry it, and an
   // audit vocabulary may never lose a term it has already published.
   | "apitoken.delete"
+  | "apitoken.rotate"
   | "apitoken.revoke"
   | "apitoken.denied"
   | "apitoken.write"
+
+  // TLS
+  | "tls.issue"
+  | "tls.import"
+  | "tls.selfsign"
+  | "tls.activate"
+  | "tls.settings"
 
   // 2FA
   | "2fa_enrolled"
@@ -138,7 +157,17 @@ export type AuditAction =
   | "ceph_noout"
   // Ceph daemon started, stopped or restarted, and OSD / monitor / manager created from the node Ceph tab (ui#1164)
   | "ceph_service"
+  // OSD in, out, scrub or deep-scrub from the Ceph cockpit; the details name which one
+  | "ceph_osd"
   | "ceph_create"
+  // Ceph provisioning from the cockpit (ui#1450): pools, OSD creation and destruction, package install, initialization
+  | "ceph_pool_create"
+  | "ceph_pool_update"
+  | "ceph_pool_delete"
+  | "ceph_osd_create"
+  | "ceph_osd_destroy"
+  | "ceph_install"
+  | "ceph_init"
   | "execute"
   | "apply"
   | "sync"
@@ -163,6 +192,41 @@ export type AuditAction =
   | "replication.sync"
   | "replication.fix"
   | "drill.run"
+  // Micro-segmentation lifecycle, written by the orchestrator (internal/microseg/audit.go)
+  | "microseg.apply"
+  | "microseg.state"
+  | "microseg.egress_state"
+  | "microseg.emergency_stop"
+  | "microseg.restore"
+  | "microseg.remove"
+  // Micro-segmentation draft writes, written by the Next relay (lib/microseg/proxyRoutes.ts)
+  | "microseg.policy.update"
+  | "microseg.policy.discard"
+  | "microseg.zone.create"
+  | "microseg.zone.update"
+  | "microseg.zone.delete"
+  | "microseg.flow.create"
+  | "microseg.flow.update"
+  | "microseg.flow.delete"
+  | "microseg.assignment.create"
+  | "microseg.assignment.update"
+  | "microseg.assignment.delete"
+  | "microseg.assignment.move"
+  | "microseg.selection.create"
+  | "microseg.selection.update"
+  | "microseg.selection.delete"
+  | "microseg.exception.create"
+  | "microseg.exception.update"
+  | "microseg.exception.delete"
+  | "microseg.members.set"
+  | "microseg.suggestions.resolve"
+  | "microseg.confirm_writes"
+  | "microseg.check"
+  | "microseg.cluster.associate"
+  | "microseg.cluster.dissociate"
+  | "microseg.cluster_firewall.enable"
+  // Firewalling draft published in one call (app/api/v1/firewall/publish)
+  | "firewall.publish"
 
 export type AuditStatus = "success" | "failure" | "warning"
 
@@ -208,6 +272,12 @@ export async function audit(entry: AuditLogEntry, tx?: Prisma.TransactionClient)
   // scope after the handler returns (issue #1105).
   markAuditExplicit()
 
+  // An approved assistant action tags every row it causes (roadmap#188);
+  // outside one this is entry.details itself. Read before any await: the
+  // origin is switched off as soon as the dispatch returns, and a row the
+  // handler fired without awaiting it belongs to the action all the same.
+  const details = withAuditOrigin(entry.details)
+
   const id = nanoid()
   const timestamp = new Date()
 
@@ -235,6 +305,24 @@ export async function audit(entry: AuditLogEntry, tx?: Prisma.TransactionClient)
       // rejected: best-effort, leave both user and token attribution null.
     } catch {
       // Pas de session (ex: login)
+    }
+  }
+
+  // A row written for a service account's token, a refusal included, also
+  // names the account (issue #1404): it keeps saying who acted once the
+  // token is deleted.
+  if (apiTokenId && !userId) {
+    try {
+      const token = await prisma.apiToken.findUnique({
+        where: { id: apiTokenId },
+        select: { serviceAccount: { select: { id: true, email: true } } },
+      })
+      if (token?.serviceAccount) {
+        userId = token.serviceAccount.id
+        userEmail = userEmail || token.serviceAccount.email
+      }
+    } catch {
+      // Attribution is best effort: the row is written anyway.
     }
   }
 
@@ -274,7 +362,7 @@ export async function audit(entry: AuditLogEntry, tx?: Prisma.TransactionClient)
       resourceType: entry.resourceType || null,
       resourceId: entry.resourceId || null,
       resourceName: entry.resourceName || null,
-      details: (entry.details ?? null) as Prisma.InputJsonValue,
+      details: (details ?? null) as Prisma.InputJsonValue,
       ipAddress: ipAddress || null,
       userAgent: userAgent || null,
       status: entry.status || "success",
@@ -304,7 +392,7 @@ export async function audit(entry: AuditLogEntry, tx?: Prisma.TransactionClient)
     resourceType: entry.resourceType || null,
     resourceId: entry.resourceId || null,
     resourceName: entry.resourceName || null,
-    details: entry.details ?? null,
+    details: details ?? null,
     ipAddress: ipAddress || null,
     userAgent: userAgent || null,
     status: entry.status || "success",
@@ -442,6 +530,14 @@ export async function getAuditLogs(options: {
     : []
   const tokensById = new Map(tokens.map(token => [token.id, token]))
 
+  // Rows written by a service account token name the account (issue #1404);
+  // a deleted account keeps its address on the row.
+  const accountIds = [...new Set(rows.filter(row => row.apiTokenId && isServiceAccountEmail(row.userEmail)).map(row => row.userId as string))]
+  const accounts = accountIds.length
+    ? await prisma.user.findMany({ where: { id: { in: accountIds }, serviceAccount: true }, select: { id: true, name: true } })
+    : []
+  const accountNames = new Map(accounts.map(account => [account.id, account.name]))
+
   // Re-map Prisma camelCase + JSONB → legacy SQLite snake_case + JSON-string
   // shape so the public response wire contract is unchanged.
   const data = rows.map(row => ({
@@ -463,6 +559,7 @@ export async function getAuditLogs(options: {
     api_token_id: row.apiTokenId,
     api_token_name: (row.apiTokenId && tokensById.get(row.apiTokenId)?.name) || null,
     api_token_prefix: (row.apiTokenId && tokensById.get(row.apiTokenId)?.tokenPrefix) || null,
+    service_account_name: (row.userId && accountNames.get(row.userId)) || null,
   }))
 
   return { data, meta: { total, limit, offset } }

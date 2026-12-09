@@ -40,6 +40,14 @@ vi.mock("ssh2", async () => {
   }
   return { Client }
 })
+// The ESXi host key is confirmed in ProxCenter (the SSH test of the connection).
+const esxiTrust = vi.hoisted(() => ({
+  value: { lines: ["10.0.0.5 ecdsa-sha2-nistp256 AAAAtest"], keyTypes: ["ecdsa-sha2-nistp256"], sha256Hex: ["ab"] },
+}))
+vi.mock("@/lib/ssh/host-key-store", async importOriginal => {
+  const actual = await importOriginal<typeof import("@/lib/ssh/host-key-store")>()
+  return { ...actual, trustedKnownHosts: vi.fn(async () => esxiTrust.value) }
+})
 vi.mock("@/lib/ssh/exec", async importOriginal => {
   const actual = await importOriginal<typeof import("@/lib/ssh/exec")>()
   return { ...actual, executeSSH: vi.fn() } // keep the real shellEscape
@@ -89,7 +97,8 @@ import { verifyDiskIntegrity } from "./integrity"
 import { startJobHeartbeat } from "./job-heartbeat"
 import { pveSetVmConfig, destroyPveVm } from "./pve-vm-config"
 import { audit } from "@/lib/audit"
-import { runMigrationPipeline } from "./pipeline"
+import { cancelMigrationJob, runMigrationPipeline } from "./pipeline"
+import { pvesmFreeVerifiedCommand, stopProcessGroupCommand } from "./remote-commands"
 
 type ColdConfig = Parameters<typeof runMigrationPipeline>[1]
 
@@ -274,6 +283,219 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe("runMigrationPipeline ESXi host key", () => {
+  it("checks the ESXi host key against the confirmed one in every SSH and SSHFS call, staged before the secret", { timeout: 20000 }, async () => {
+    const jobId = "hk-sshfs"
+    await runPipelineToEnd(jobId, makeConfig())
+
+    expect(prisma.row.status).toBe("completed")
+    const knownHosts = `/tmp/proxcenter-mig-${jobId}-esxi.known_hosts`
+    const calls = vi.mocked(executeSSH).mock.calls
+    const stageKh = calls.findIndex(c => String(c[2]) === `umask 077; cat > '${knownHosts}'`)
+    const stageSecret = calls.findIndex(c => String(c[2]).includes(`-esxi.secret`) && String(c[2]).startsWith("umask 077; cat >"))
+    expect(stageKh).toBeGreaterThanOrEqual(0)
+    expect((calls[stageKh][4] as any).stdin).toBe("10.0.0.5 ecdsa-sha2-nistp256 AAAAtest\n")
+    expect(stageSecret).toBeGreaterThan(stageKh)
+
+    const commands = sshCommands()
+    const reachesEsxi = (c: string) => c.includes("sshfs -o") || c.includes("sshpass -e ssh") || c.includes("exec ssh ")
+    const esxiCalls = commands.filter(reachesEsxi)
+    expect(esxiCalls.length).toBeGreaterThan(0)
+    for (const c of esxiCalls) {
+      expect(c).toContain(`StrictHostKeyChecking=yes`)
+      expect(c).toContain(`UserKnownHostsFile=${knownHosts}`)
+    }
+    expect(commands.some(c => c.includes("StrictHostKeyChecking=no") || c.includes("UserKnownHostsFile=/dev/null"))).toBe(false)
+    expect(commands).toContain(`rm -f '${knownHosts}'`)
+  })
+
+  it("stops before any ESXi credential is staged when another host answers for the ESXi", { timeout: 20000 }, async () => {
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => String(a[2]).startsWith("ssh -i /dev/null ")
+      ? Promise.resolve({ success: false, error: "Exit code 255", output: "Host key verification failed." })
+      : (sshRouter as any)(...a)) as any)
+    await runPipelineToEnd("hk-impostor", makeConfig())
+
+    expect(prisma.row.status).toBe("failed")
+    expect(messages().join("\n")).toMatch(/10\.42\.0\.21:22 presented an SSH host key that is not the one confirmed/)
+    const commands = sshCommands()
+    const probe = commands.find(c => c.startsWith("ssh -i /dev/null ")) || ""
+    expect(probe).toContain("StrictHostKeyChecking=yes")
+    expect(probe).toContain("BatchMode=yes")
+    expect(commands.some(c => c.includes("-esxi.secret") || c.includes("sshfs -o") || c.includes("sshpass -e ssh"))).toBe(false)
+    expect(vi.mocked(executeSSH).mock.calls.some(c => (c[4] as any)?.stdin === "esxipw")).toBe(false)
+  })
+
+  it("stops before any ESXi credential is staged when no key is confirmed", { timeout: 20000 }, async () => {
+    const saved = esxiTrust.value
+    esxiTrust.value = { lines: [], keyTypes: [], sha256Hex: [] }
+    try {
+      await runPipelineToEnd("hk-none", makeConfig())
+    } finally {
+      esxiTrust.value = saved
+    }
+
+    expect(prisma.row.status).toBe("failed")
+    expect(String(prisma.row.error ?? messages().join("\n"))).toMatch(/SSH host key of the ESXi host 10\.42\.0\.21:22 is not confirmed/)
+    const commands = sshCommands()
+    expect(commands.some(c => c.includes("-esxi.secret") || c.includes("sshfs -o") || c.includes("sshpass -e ssh"))).toBe(false)
+    expect(vi.mocked(executeSSH).mock.calls.some(c => (c[4] as any)?.stdin === "esxipw")).toBe(false)
+  })
+})
+
+describe("runMigrationPipeline cancel", () => {
+  it("a job cancelled while its disk copy runs ends cancelled, not failed (roadmap#217)", { timeout: 20000 }, async () => {
+    const jobId = "cold-cancel"
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => {
+      // The cancel arrives once the first background transfer is launched.
+      if (String(a[2]).startsWith("nohup bash ")) cancelMigrationJob(jobId)
+      return (sshRouter as any)(...a)
+    }) as any)
+
+    await runPipelineToEnd(jobId, makeConfig())
+
+    expect(prisma.row.status).toBe("cancelled")
+  })
+})
+
+describe("runMigrationPipeline stops each copy's whole process group (roadmap#217)", () => {
+  /** The stop of a copy launched with the fake pid: SIGTERM to the group, 5 s, then SIGKILL. */
+  const STOP = stopProcessGroupCommand("4242", 5)
+  const launches = () => sshCommands().filter(c => c.startsWith("nohup bash "))
+  /**
+   * Cancel the job when the launch of the script matching `script` is sent,
+   * and answer `pvesm free` with `free` (the output of pvesmFreeVerifiedCommand).
+   */
+  function cancelAtLaunch(jobId: string, script: RegExp, free = `Removed volume 'x'\nVOLUME_FREED`) {
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => {
+      const c = String(a[2])
+      if (c.startsWith("nohup bash ") && script.test(c)) cancelMigrationJob(jobId)
+      if (c.startsWith("pvesm free ")) return Promise.resolve(ok(free))
+      return (sshRouter as any)(...a)
+    }) as any)
+  }
+  /** Commands the ESXi cleanup scripts (executeOnEsxi cleanup mode) were written with. */
+  const esxiCleanupScripts = (jobId: string) => sshCommands().filter(c => c.startsWith(`cat > "/tmp/proxcenter-mig-${jobId}-esxiclean.sh"`))
+
+  const cases: Array<{ name: string; config: Partial<ColdConfig>; script: RegExp; block: boolean; clone: boolean }> = [
+    { name: "SSHFS to a block volume (dd)", config: {}, script: /-sshfsblk0\.sh/, block: true, clone: false },
+    { name: "HTTPS to a block volume (curl | dd)", config: { transferMode: "https" }, script: /-ctrl0\.dl\.sh/, block: true, clone: false },
+    { name: "HTTPS to a file (curl)", config: { transferMode: "https", targetStorage: "ISO" }, script: /-disk0\.dl\.sh/, block: false, clone: false },
+    { name: "SSHFS to a file (qemu-img)", config: { targetStorage: "ISO" }, script: /-sshfs0\.sh/, block: false, clone: false },
+    { name: "live, ssh dd of the clone to a block volume", config: { migrationType: "live" }, script: /-ctrl0\.dl\.sh/, block: true, clone: true },
+    { name: "live, ssh dd of the clone to a file", config: { migrationType: "live", targetStorage: "ISO" }, script: /-disk0\.dl\.sh/, block: false, clone: true },
+  ]
+
+  for (const c of cases) {
+    it(`${c.name}: runs in its own group and is stopped as a whole before its files go`, { timeout: 20000 }, async () => {
+      const jobId = `pg-${c.script.source.replaceAll(/\W/g, "")}-${c.block ? "b" : "f"}${c.clone ? "c" : ""}`
+      cancelAtLaunch(jobId, c.script)
+
+      await runPipelineToEnd(jobId, makeConfig(c.config))
+
+      expect(prisma.row.status).toBe("cancelled")
+      // every background step leads a process group of its own
+      expect(launches().length).toBeGreaterThan(0)
+      for (const l of launches()) expect(l).toMatch(/^nohup bash -c 'exec setsid bash -c /)
+      const commands = sshCommands()
+      // the copy is stopped as a group, then its control files are removed in the same call
+      expect(commands.some(x => x.startsWith(`${STOP}; rm -f `))).toBe(true)
+      // the script alone used to be signalled, and dd/curl/qemu-img went on writing
+      expect(commands.some(x => /(^|; )kill 4242\b/.test(x))).toBe(false)
+      const logs = messages()
+      expect(logs).toContain("Migration cancelled")
+      expect(logs.some(m => m.startsWith("Migration failed"))).toBe(false)
+      if (c.block) {
+        // the never-attached block volume is freed, and the free is checked
+        const stopAt = commands.findIndex(x => x.startsWith(`${STOP}; rm -f `))
+        const freeAt = commands.indexOf(pvesmFreeVerifiedCommand(`local-lvm:vm-${VMID}-disk-0`, VMID))
+        expect(freeAt).toBeGreaterThan(stopAt)
+        expect(logs).toContain(`Freed orphan volume local-lvm:vm-${VMID}-disk-0`)
+      }
+      if (c.clone) {
+        // the clone is removed even though the job is cancelled, its readers stopped first
+        const cleanup = esxiCleanupScripts(jobId)
+        expect(cleanup).toHaveLength(1)
+        // esxiStopCloneWorkersCommand, quoted once more inside the ssh command of the script
+        expect(cleanup[0]).toContain("for w in $(ps -c | grep -F -- ")
+        expect(cleanup[0]).toContain(`kill -9 "$w"`)
+        expect(cleanup[0].indexOf("ps -c")).toBeLessThan(cleanup[0].indexOf("vmkfstools -U"))
+        expect(cleanup[0]).toContain(`vmkfstools -U`)
+        expect(cleanup[0]).toContain(`.proxcenter-clone-${jobId}-disk0.vmdk`)
+      }
+    })
+  }
+
+  it("live: a cancel during the vmkfstools clone stops it on the node and on the ESXi host, and removes the partial clone", { timeout: 20000 }, async () => {
+    const jobId = "pg-live-clone"
+    // The clone never finishes: its exit file is never written.
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => {
+      const c = String(a[2])
+      if (c.startsWith("nohup bash ") && /-clone0\.sh/.test(c)) cancelMigrationJob(jobId)
+      if (c.includes(`-clone0.exit`) && c.includes("|| echo RUNNING")) return Promise.resolve(ok("RUNNING"))
+      return (sshRouter as any)(...a)
+    }) as any)
+
+    await runPipelineToEnd(jobId, makeConfig({ migrationType: "live" }))
+
+    expect(prisma.row.status).toBe("cancelled")
+    const commands = sshCommands()
+    const stopAt = commands.findIndex(x => x.startsWith(`${STOP}; rm -f "/tmp/proxcenter-mig-${jobId}-clone0.sh"`))
+    expect(stopAt).toBeGreaterThan(-1)
+    const cleanup = esxiCleanupScripts(jobId)
+    expect(cleanup).toHaveLength(1)
+    expect(commands.indexOf(cleanup[0])).toBeGreaterThan(stopAt)
+    expect(cleanup[0]).toContain(`.proxcenter-clone-${jobId}-disk0.vmdk`)
+    // nothing was streamed from the partial clone
+    expect(launches().some(l => /-ctrl0\.dl\.sh/.test(l))).toBe(false)
+    expect(messages()).toContain("Migration cancelled")
+  })
+
+  it("says the volume could not be freed when it is still there after pvesm free", { timeout: 20000 }, async () => {
+    const jobId = "pg-free-kept"
+    cancelAtLaunch(jobId, /-sshfsblk0\.sh/, `Removed volume 'local-lvm:vm-${VMID}-disk-0'\nVOLUME_STILL_PRESENT`)
+
+    await runPipelineToEnd(jobId, makeConfig())
+
+    const logs = messages()
+    expect(logs).toContain(`Could not free local-lvm:vm-${VMID}-disk-0: still present after pvesm free (Removed volume 'local-lvm:vm-${VMID}-disk-0')`)
+    expect(logs.some(m => m.startsWith("Freed orphan volume"))).toBe(false)
+  })
+
+  it("says the removal is not confirmed when the storage cannot be listed", { timeout: 20000 }, async () => {
+    const jobId = "pg-free-unverified"
+    cancelAtLaunch(jobId, /-sshfsblk0\.sh/, "VOLUME_UNVERIFIED")
+
+    await runPipelineToEnd(jobId, makeConfig())
+
+    expect(messages()).toContain(`Freed orphan volume local-lvm:vm-${VMID}-disk-0 (not confirmed: the storage could not be listed)`)
+  })
+
+  it("reports the error when pvesm free itself fails", { timeout: 20000 }, async () => {
+    const jobId = "pg-free-error"
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => {
+      const c = String(a[2])
+      if (c.startsWith("nohup bash ") && /-sshfsblk0\.sh/.test(c)) cancelMigrationJob(jobId)
+      if (c.startsWith("pvesm free ")) return Promise.resolve({ success: false, output: "", error: "Exit code 255" })
+      return (sshRouter as any)(...a)
+    }) as any)
+
+    await runPipelineToEnd(jobId, makeConfig())
+
+    expect(messages()).toContain(`Could not free local-lvm:vm-${VMID}-disk-0: Exit code 255`)
+  })
+
+  it("a completed live migration still removes its clones, with the cleanup mode", { timeout: 20000 }, async () => {
+    const jobId = "pg-live-done"
+    await runPipelineToEnd(jobId, makeConfig({ migrationType: "live" }))
+
+    expect(prisma.row.status).toBe("completed")
+    const cleanup = esxiCleanupScripts(jobId)
+    expect(cleanup).toHaveLength(2)
+    expect(cleanup[0]).toContain(`.proxcenter-clone-${jobId}-disk0.vmdk`)
+    expect(cleanup[1]).toContain(`.proxcenter-clone-${jobId}-disk1.vmdk`)
+  })
+})
+
 describe("runMigrationPipeline per-disk target storage (#317 lot 2)", () => {
   it("SSHFS: streams disk 1 raw to the block default and converts disk 2 to qcow2 on the file-based ISO", { timeout: 20000 }, async () => {
     const jobId = "pd-sshfs-mixed"
@@ -292,7 +514,7 @@ describe("runMigrationPipeline per-disk target storage (#317 lot 2)", () => {
     expect(pvePaths()).toContain("/storage/local-lvm")
     expect(pvePaths()).toContain("/storage/ISO")
     const commands = sshCommands()
-    expect(commands.filter(c => c === `mkdir -p "/var/lib/vz/images/${VMID}"`)).toHaveLength(1)
+    expect(commands.filter(c => c === `mkdir -p '/var/lib/vz/images/${VMID}'`)).toHaveLength(1)
     expect(logs).toContain(`Temp directory: /var/lib/vz/images/${VMID} (on target storage "ISO")`)
     // disk 1: one raw volume on the block storage, dd'd from the SSHFS mount
     const allocs = commands.filter(c => c.startsWith("pvesm alloc "))
@@ -306,8 +528,8 @@ describe("runMigrationPipeline per-disk target storage (#317 lot 2)", () => {
     expect(logs).toContain('Adding disk to storage "ISO"...')
     expect(commands.some(c => c.startsWith("qm disk import "))).toBe(false)
     // attached on their own storage, discard only on the file volume
-    expect(slotValue("scsi0")).toBe(`local-lvm:vm-${VMID}-disk-0`)
-    expect(slotValue("scsi1")).toBe(`ISO:${VMID}/vm-${VMID}-disk-1.qcow2,discard=on`)
+    expect(slotValue("scsi0")).toBe(`local-lvm:vm-${VMID}-disk-0,discard=on,iothread=1`)
+    expect(slotValue("scsi1")).toBe(`ISO:${VMID}/vm-${VMID}-disk-1.qcow2,discard=on,iothread=1`)
     // the integrity check targets each disk's own copy
     const verified = vi.mocked(verifyDiskIntegrity).mock.calls.map(c => c[0])
     expect(verified).toHaveLength(2)
@@ -328,18 +550,18 @@ describe("runMigrationPipeline per-disk target storage (#317 lot 2)", () => {
       `pvesm alloc 'local-lvm' ${VMID} 'vm-${VMID}-disk-0' ${10 * GIB / 1024} --format raw 2>&1`,
     ])
     expect(commands.some(c => c.includes("curl -sk --fail -b 'vmware_soap_session=abc' 'https://10.42.0.21/folder/web-01/web-01-flat.vmdk?dcPath=ha-datacenter&dsName=ds1'")
-      && c.includes(`| dd of="/dev/pve/vm-${VMID}-disk-0"`))).toBe(true)
+      && c.includes(`| dd of='/dev/pve/vm-${VMID}-disk-0'`))).toBe(true)
     // disk 2 is downloaded onto ISO's own images dir, not into the temp base
     const tmp1 = `/var/lib/vz/images/${VMID}/proxcenter-mig-${jobId}-disk1`
-    expect(commands.some(c => c.includes(`-o "${tmp1}.vmdk"`) && c.includes("web-01_1-flat.vmdk"))).toBe(true)
+    expect(commands.some(c => c.includes(`-o '${tmp1}.vmdk'`) && c.includes("web-01_1-flat.vmdk"))).toBe(true)
     expect(commands.some(c => c.includes(`/tmp/proxcenter-mig-${jobId}-disk1`))).toBe(false)
     // converted to qcow2 (the format of ISO) over the long-timeout SSH session
     expect(ssh2Commands).toEqual([`qemu-img convert -f raw -O qcow2 "${tmp1}.vmdk" "${tmp1}.qcow2" 2>&1 && echo CONVERT_OK`])
     expect(messages()).toContain("[Disk 2/2] Converting to qcow2 format...")
     const adopt = commands.find(c => c.includes("echo ADOPT_OK")) || ""
     expect(adopt).toContain(`mv -n '${tmp1}.qcow2' '/var/lib/vz/images/${VMID}/vm-${VMID}-disk-1.qcow2'`)
-    expect(slotValue("scsi0")).toBe(`local-lvm:vm-${VMID}-disk-0`)
-    expect(slotValue("scsi1")).toBe(`ISO:${VMID}/vm-${VMID}-disk-1.qcow2,discard=on`)
+    expect(slotValue("scsi0")).toBe(`local-lvm:vm-${VMID}-disk-0,discard=on,iothread=1`)
+    expect(slotValue("scsi1")).toBe(`ISO:${VMID}/vm-${VMID}-disk-1.qcow2,discard=on,iothread=1`)
   })
 
   it("live: clones both disks on ESXi, streams disk 1 to the block volume and converts disk 2 on ISO after the power-off", { timeout: 20000 }, async () => {
@@ -367,8 +589,8 @@ describe("runMigrationPipeline per-disk target storage (#317 lot 2)", () => {
     const logs = messages()
     expect(logs).toContain("Attaching pre-streamed volumes to VM...")
     expect(logs).toContain("Converting and importing disks to Proxmox...")
-    expect(slotValue("scsi0")).toBe(`local-lvm:vm-${VMID}-disk-0`)
-    expect(slotValue("scsi1")).toBe(`ISO:${VMID}/vm-${VMID}-disk-1.qcow2,discard=on`)
+    expect(slotValue("scsi0")).toBe(`local-lvm:vm-${VMID}-disk-0,discard=on,iothread=1`)
+    expect(slotValue("scsi1")).toBe(`ISO:${VMID}/vm-${VMID}-disk-1.qcow2,discard=on,iothread=1`)
     // live mode never verifies (the clone is gone): the converted disk says so,
     // the SSH-dd block stream has no check point at all
     expect(verifyDiskIntegrity).not.toHaveBeenCalled()
@@ -390,7 +612,7 @@ describe("runMigrationPipeline per-disk target storage (#317 lot 2)", () => {
     const commands = sshCommands()
     expect(commands.filter(c => c.startsWith("pvesm alloc "))).toHaveLength(1)
     expect(commands.some(c => c.includes("web-01_1-flat.vmdk"))).toBe(false)
-    expect(slotValue("scsi0")).toBe(`local-lvm:vm-${VMID}-disk-0`)
+    expect(slotValue("scsi0")).toBe(`local-lvm:vm-${VMID}-disk-0,discard=on,iothread=1`)
     expect(slotValue("scsi1")).toBeUndefined()
   })
 
@@ -423,7 +645,7 @@ describe("runMigrationPipeline per-disk target storage (#317 lot 2)", () => {
     expect(commands.some(c => c.startsWith(`qm disk import ${VMID} '/var/lib/vz/images/${VMID}/proxcenter-mig-${jobId}-disk1.qcow2' 'ISO' --format qcow2`))).toBe(true)
     // and the failure path swept that storage's images dir
     expect(commands).toContain(
-      `rm -f "/var/lib/vz/images/${VMID}"/proxcenter-mig-${jobId}-disk*.vmdk "/var/lib/vz/images/${VMID}"/proxcenter-mig-${jobId}-disk*.qcow2 "/var/lib/vz/images/${VMID}"/proxcenter-mig-${jobId}-disk*.raw`,
+      `rm -f '/var/lib/vz/images/${VMID}'/proxcenter-mig-${jobId}-disk*.vmdk '/var/lib/vz/images/${VMID}'/proxcenter-mig-${jobId}-disk*.qcow2 '/var/lib/vz/images/${VMID}'/proxcenter-mig-${jobId}-disk*.raw`,
     )
     expect(destroyPveVm).toHaveBeenCalledTimes(1)
   })
@@ -447,8 +669,8 @@ describe("runMigrationPipeline without per-disk choices (unchanged behaviour)", 
     ])
     expect(commands.some(c => c.startsWith("mkdir -p \"/var/lib/vz/images/"))).toBe(false)
     expect(logs.some(m => m.startsWith("Temp directory:"))).toBe(false)
-    expect(slotValue("scsi0")).toBe(`local-lvm:vm-${VMID}-disk-0`)
-    expect(slotValue("scsi1")).toBe(`local-lvm:vm-${VMID}-disk-1`)
+    expect(slotValue("scsi0")).toBe(`local-lvm:vm-${VMID}-disk-0,discard=on,iothread=1`)
+    expect(slotValue("scsi1")).toBe(`local-lvm:vm-${VMID}-disk-1,discard=on,iothread=1`)
   })
 
   it("file-based default: every disk is converted into one images dir and adopted with discard", { timeout: 20000 }, async () => {
@@ -461,12 +683,12 @@ describe("runMigrationPipeline without per-disk choices (unchanged behaviour)", 
     expect(logs.filter(m => m.startsWith("Temp directory:"))).toEqual([`Temp directory: /var/lib/vz/images/${VMID} (on target storage "ISO")`])
     const commands = sshCommands()
     expect(commands.some(c => c.startsWith("pvesm alloc "))).toBe(false)
-    expect(commands.filter(c => c === `mkdir -p "/var/lib/vz/images/${VMID}"`)).toHaveLength(1)
+    expect(commands.filter(c => c === `mkdir -p '/var/lib/vz/images/${VMID}'`)).toHaveLength(1)
     const dir = `/var/lib/vz/images/${VMID}`
     expect(commands.some(c => c.includes(`-O qcow2 '/tmp/proxcenter-sshfs-${jobId}/web-01/web-01-flat.vmdk' '${dir}/proxcenter-mig-${jobId}-disk0.qcow2'`))).toBe(true)
     expect(commands.some(c => c.includes(`-O qcow2 '/tmp/proxcenter-sshfs-${jobId}/web-01/web-01_1-flat.vmdk' '${dir}/proxcenter-mig-${jobId}-disk1.qcow2'`))).toBe(true)
     expect(logs.filter(m => m === 'Adding disk to storage "ISO"...')).toHaveLength(2)
-    expect(slotValue("scsi0")).toBe(`ISO:${VMID}/vm-${VMID}-disk-0.qcow2,discard=on`)
-    expect(slotValue("scsi1")).toBe(`ISO:${VMID}/vm-${VMID}-disk-1.qcow2,discard=on`)
+    expect(slotValue("scsi0")).toBe(`ISO:${VMID}/vm-${VMID}-disk-0.qcow2,discard=on,iothread=1`)
+    expect(slotValue("scsi1")).toBe(`ISO:${VMID}/vm-${VMID}-disk-1.qcow2,discard=on,iothread=1`)
   })
 })

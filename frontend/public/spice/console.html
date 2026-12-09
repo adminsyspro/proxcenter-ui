@@ -22,6 +22,8 @@
     #dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; flex-shrink: 0; }
     #dot.connected { background: #22c55e; } #dot.connecting { background: #f59e0b; } #dot.error { background: #ef4444; }
     #title { font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    /* In a window of the dashboard: the window's title bar shows the label (src/lib/console/embed.ts). */
+    .console-embedded #title { display: none; }
     /* Le texte de statut cède avant le nom: la pastille dit déjà l'état. */
     #status { color: #888; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 100; }
     #toolbar .vm-actions { display: flex; gap: 4px; margin: 0 4px; flex-shrink: 0; }
@@ -109,6 +111,10 @@
     const type = params.get('type');
     const node = params.get('node');
     const vmid = params.get('vmid');
+    // A vDC tenant neither chooses nor reads its hosts: its label names none.
+    const hideHost = params.get('nohost') === '1';
+    // Framed by the dashboard (task bar consoles): talk to it, see src/lib/console/embed.ts.
+    const embed = ConsoleUI.createEmbedBridge(window);
     const toolbar = document.getElementById('toolbar');
     const dot = document.getElementById('dot');
     const status = document.getElementById('status');
@@ -137,7 +143,7 @@
     let vmName = null;
 
     function renderVmLabel() {
-      const suffix = `SPICE ${vmid} • ${node}`;
+      const suffix = hideHost ? `SPICE ${vmid}` : `SPICE ${vmid} • ${node}`;
       const label = vmName ? `${vmName} • ${suffix}` : suffix;
 
       document.title = label;
@@ -174,14 +180,27 @@
           renderVmLabel();
         }
         vmStatus = ConsoleUI.parseVmStatus(json?.data?.status);
+        embed.post({ type: 'status', name: json?.data?.name || undefined, status: vmStatus });
         updateVmButtons();
       } catch (e) {
         console.error('Failed to fetch VM status:', e);
       }
     }
 
+    // Lecteur CD/DVD (#1309): le même menu que la console noVNC.
+    if (connId && type && node && vmid) {
+      ConsoleUI.mountMediaMenu({
+        doc: document,
+        container: toolbar.querySelector('.buttons'),
+        host: toolbar,
+        ref: { connId, type, node, vmid },
+        fetchFn: (url, init) => fetch(url, init),
+      });
+    }
+
     function setStatus(s, text) { dot.className = s; status.textContent = '• ' + text; }
     function fail(big, small) {
+      embed.post({ type: 'failed' });
       setStatus('error', 'Error');
       document.getElementById('msg-big').textContent = big;
       document.getElementById('msg-small').textContent = small || '';
@@ -322,7 +341,8 @@
 
     btnClose.addEventListener('click', () => {
       disconnect();
-      window.close();
+      if (embed.embedded) embed.post({ type: 'close' });
+      else window.close();
     });
 
     // Même API que la console noVNC. Un échec se lit dans la ligne de statut
@@ -419,6 +439,7 @@
             'Check that ProxCenter can reach the node on TCP 3128, or use the noVNC console.'),
           onsuccess: () => {
             setStatus('connected', 'Connected');
+            embed.post({ type: 'connected' });
             btnCad.disabled = false;
             applyFitScale();
           },
@@ -435,6 +456,7 @@
 
     syncScalingAvailability();
     updateVmButtons();
+    embed.post({ type: 'ready' });
     connect();
   </script>
 </body>

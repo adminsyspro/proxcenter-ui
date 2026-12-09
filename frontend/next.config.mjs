@@ -46,12 +46,12 @@ const nextConfig = {
         // already type checked that commit.
         ignoreBuildErrors: process.env.PROXCENTER_SKIP_TYPECHECK === '1',
     },
-    serverExternalPackages: ['ssh2', 'undici'],
+    serverExternalPackages: ['ssh2', 'undici', 'exceljs'],
     experimental: {
-        serverActions: {
-            bodySizeLimit: '10gb',
-        },
-        proxyClientMaxBodySize: '10gb',
+        // Each request body is held in memory up to this size, before the
+        // proxy authenticates anything: MAX_REQUEST_BODY_BYTES in
+        // src/lib/http/requestBodyLimit.ts, which the proxy enforces.
+        proxyClientMaxBodySize: 100 * 1024 * 1024,
     },
     turbopack: {
         root: resolveTurbopackRoot(),
@@ -76,7 +76,16 @@ const nextConfig = {
                 locale: false
             }
         ];
-    }
+    },
+    rewrites: async () => [
+        {
+            // The canonical ACME path. A directory literally named
+            // `.well-known` is invisible to the Next router, so the real
+            // handler lives under /api and is rewritten onto here.
+            source: '/.well-known/acme-challenge/:token',
+            destination: '/api/acme/challenge/:token'
+        }
+    ],
 };
 
 export default withNextIntl(nextConfig);

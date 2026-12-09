@@ -18,6 +18,9 @@ const getProfileChecksMock = vi.fn<(id: string, tenantId: string) => Promise<any
 const executeSSHMock = vi.fn<(connId: string, ip: string, cmd: string) => Promise<any>>()
 const getNodeIpMock = vi.fn<(conn: any, node: string) => Promise<string>>()
 
+// roadmap#224: the IaaS gate is covered by lib/tenant/iaasGuard.complianceRoutes.test.ts;
+// here the caller is a provider or MSP tenant.
+vi.mock('@/lib/tenant/iaasGuard', () => ({ denyIaasTenant: vi.fn(async () => null) }))
 vi.mock('@/lib/tenant', () => ({
   getSessionPrisma: async () => ({
     connection: { findUnique: findUniqueMock },
@@ -47,6 +50,12 @@ vi.mock('@/lib/compliance/profiles', () => ({
 
 vi.mock('@/lib/demo/demo-api', () => ({
   demoResponse: () => null,
+}))
+
+const listRiskAcceptancesMock = vi.fn<(tenantId: string, connectionId: string) => Promise<any[]>>(async () => [])
+vi.mock('@/lib/compliance/riskAcceptance', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/compliance/riskAcceptance')>()),
+  listRiskAcceptances: listRiskAcceptancesMock,
 }))
 
 vi.mock('@/lib/ssh/exec', () => ({
@@ -95,8 +104,10 @@ function stubPveFetch() {
 // ---------------------------------------------------------------------------
 
 describe('GET /api/v1/compliance/hardening/[connectionId]', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks()
+    // The collection cache is process-wide: every test starts from an empty one.
+    ;(await import('@/lib/compliance/collectionCache')).resetCollectionCache()
     checkPermissionMock.mockResolvedValue(null)
     verifyConnectionOwnershipMock.mockResolvedValue(null)
     getConnectionByIdMock.mockResolvedValue({ id: 'conn-1', name: 'Test Cluster' })
@@ -123,6 +134,54 @@ describe('GET /api/v1/compliance/hardening/[connectionId]', () => {
     expect(Array.isArray(body.checks)).toBe(true)
     expect(typeof body.score).toBe('number')
     expect(body.sshStatus).toMatchObject({ enabled: false })
+  })
+
+  it('reports an accepted risk as accepted and takes it out of the score, with and without a profile', async () => {
+    const { GET } = await import('./route')
+    const before = await readJson<any>(await callRoute(GET, { params: { connectionId: 'conn-1' } }))
+    const failing = before.checks.find((c: any) => c.status === 'fail')
+    expect(failing).toBeDefined()
+
+    listRiskAcceptancesMock.mockResolvedValue([
+      { checkId: failing.id, justification: 'Handled elsewhere', acceptedBy: 'admin@example.test', acceptedAt: new Date('2026-11-25T10:00:00Z'), expiresAt: null },
+    ])
+    const after = await readJson<any>(await callRoute(GET, { params: { connectionId: 'conn-1' } }))
+    expect(listRiskAcceptancesMock).toHaveBeenLastCalledWith('tenant-1', 'conn-1')
+    expect(after.checks.find((c: any) => c.id === failing.id)).toMatchObject({
+      status: 'accepted', rawStatus: 'fail', acceptance: { justification: 'Handled elsewhere', acceptedBy: 'admin@example.test' },
+    })
+    expect(after.summary).toMatchObject({ accepted: 1, failed: before.summary.failed - 1 })
+    expect(after.summary.maxApplicable).toBe(before.summary.maxApplicable - failing.maxPoints)
+
+    getActiveProfileMock.mockResolvedValue({ id: 'p1', checks: [{ check_id: failing.id, enabled: 1, weight: 2, control_ref: null, category: null }] })
+    const weighted = await readJson<any>(await callRoute(GET, { params: { connectionId: 'conn-1' } }))
+    expect(weighted.checks).toMatchObject([{ id: failing.id, status: 'accepted', weight: 2 }])
+    expect(weighted.summary).toMatchObject({ accepted: 1, failed: 0, maxApplicable: 0 })
+  })
+
+  it('reuses the collection of a second read, and collects afresh on refresh=1', async () => {
+    const { GET } = await import('./route')
+    const collections = () => pveFetchMock.mock.calls.filter(c => c[1] === '/access/tfa').length
+
+    const first = await readJson<any>(await callRoute(GET, { params: { connectionId: 'conn-1' } }))
+    const second = await readJson<any>(await callRoute(GET, { params: { connectionId: 'conn-1' } }))
+    expect(collections()).toBe(1)
+    // The scan date is the date of the collection, not of the answer.
+    expect(second.scannedAt).toBe(first.scannedAt)
+
+    await callRoute(GET, { params: { connectionId: 'conn-1' }, searchParams: { refresh: '1' } })
+    expect(collections()).toBe(2)
+  })
+
+  it('collects again for another tenant even when one is cached', async () => {
+    const { GET } = await import('./route')
+    const collections = () => pveFetchMock.mock.calls.filter(c => c[1] === '/access/tfa').length
+
+    await callRoute(GET, { params: { connectionId: 'conn-1' } })
+    getCurrentTenantIdMock.mockResolvedValue('tenant-2')
+    await callRoute(GET, { params: { connectionId: 'conn-1' } })
+
+    expect(collections()).toBe(2)
   })
 
   it('returns 403 when permission check fails', async () => {

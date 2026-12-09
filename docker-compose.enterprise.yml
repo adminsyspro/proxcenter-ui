@@ -12,7 +12,19 @@ services:
     container_name: proxcenter-frontend
     restart: unless-stopped
     ports:
-      - "3000:3000"  # Unified HTTP + WebSocket
+      # Published ports. The defaults are deliberately unprivileged so that
+      # upgrading a host that already runs nginx on 80/443 cannot fail to
+      # start. Set HTTP_BIND=80 and HTTPS_BIND=443 in .env to serve the
+      # standard ports directly.
+      - "${HTTP_BIND:-3000}:3000"
+      # HTTPS has NO default host port on purpose. An upgrade pulls this file
+      # without ever having asked for TLS, and a hard-coded 8443 on a host that
+      # already uses that port makes the whole stack fail to start. Empty, the
+      # container's HTTPS port is published on a free host port Docker picks,
+      # so an upgrade always comes up. The install scripts write HTTPS_BIND
+      # themselves: 443 on a fresh install, which is what makes HTTPS work out
+      # of the box, and 8443 on an upgrade when nothing else holds it.
+      - "${HTTPS_BIND:-}:${TLS_PORT:-8443}"
     environment:
       - NODE_ENV=production
       # ProxCenter speaks Postgres only since the SQLite cutover. The
@@ -22,6 +34,12 @@ services:
       - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
       - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:3000}
       - APP_URL=${APP_URL:-http://localhost:3000}
+      # Built-in HTTPS. TLS_PORT is the port INSIDE the container and must stay
+      # in step with the mapping above. TLS_ENABLED is read once, on the very
+      # first boot, to seed the setting; afterwards /settings is the source of
+      # truth.
+      - TLS_PORT=${TLS_PORT:-8443}
+      - TLS_ENABLED=${TLS_ENABLED:-false}
       # Identity this instance stamps on the migration jobs it runs, so a boot
       # can fail the ones its previous incarnation left behind (#608). Fixed on
       # purpose: the container id changes on every image upgrade, which would
@@ -62,15 +80,6 @@ services:
       # Optional: the frontend image already defaults to this address, so set it only to
       # point at a different renderer host/port.
       - PROXCENTER_REPORTING_URL=http://weasyprint:5000
-      # Private GHCR package carrying the VDDK the warm migration path needs.
-      # Broadcom closed the public download in August 2026, so the product
-      # installs it on the target node itself. install-enterprise.sh already
-      # writes GHCR_TOKEN to this .env; without it in the container, the
-      # "Prepare the node" action of the migrate dialog stays disabled.
-      - GHCR_TOKEN=${GHCR_TOKEN:-}
-      # Override only to pin another package or tag than the shipped default.
-      - PROXCENTER_VDDK_PACKAGE=${PROXCENTER_VDDK_PACKAGE:-}
-      - PROXCENTER_VDDK_TAG=${PROXCENTER_VDDK_TAG:-}
       # Proxmox API budgets in milliseconds. Empty keeps the defaults: 8000 for
       # a regular call, 30000 for the reads that enumerate every storage. Raise
       # the slow one on a datacenter declaring many PBS targets.
@@ -148,6 +157,10 @@ services:
     restart: unless-stopped
     ports:
       - "6343:6343/udp"  # sFlow collector (receives from OVS agents)
+      # Firewall log forwarders of the Proxmox nodes (micro-segmentation,
+      # forwarder mode). Nothing listens behind it until a cluster is put in
+      # that mode; then only its nodes, each known by its key, are answered.
+      - "6344:6344"
     environment:
       - APP_SECRET=${APP_SECRET}
       - LICENSE_KEY=${LICENSE_KEY:-}
@@ -161,6 +174,11 @@ services:
       # sFlow collector
       - PROXCENTER_SFLOW_ENABLED=true
       - PROXCENTER_SFLOW_LISTEN_ADDRESS=0.0.0.0:6343
+      # Firewall log forwarders: the receiver drops, before any handshake, a
+      # source that is not a node of a cluster in forwarder mode. When the
+      # nodes reach this host through a NAT, list here the addresses or
+      # networks they are seen from (comma separated).
+      - PROXCENTER_LOGFWD_EXTRA_SOURCES=${PROXCENTER_LOGFWD_EXTRA_SOURCES:-}
       # PDF report renderer (WeasyPrint sidecar — see weasyprint service below).
       - PROXCENTER_REPORTING_URL=http://weasyprint:5000
       # CVE scanner sources. Empty keeps the public Debian hosts; an
@@ -171,6 +189,11 @@ services:
       # Air-gapped instance: the orchestrator never calls proxcenter.io (no
       # portal connection, no check-in). Written by install-airgap.sh.
       - PROXCENTER_OFFLINE=${PROXCENTER_OFFLINE:-}
+      # This host's addresses, as the Proxmox nodes see ProxCenter coming
+      # from (micro-segmentation preflight): behind the bridge network the
+      # orchestrator only sees its container address. Written to .env by the
+      # installers, refreshed on upgrade; empty lets the orchestrator detect it.
+      - PROXCENTER_HOST_IPS=${PROXCENTER_HOST_IPS:-}
       # Outbound HTTP proxy for the Internet downloads (CVE feeds, portal).
       # Written to .env by the installer when it runs behind a proxy; empty
       # keeps direct connections. Proxmox API calls never use it.

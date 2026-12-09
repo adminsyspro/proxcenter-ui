@@ -3,8 +3,9 @@ import { act, cleanup, within } from '@testing-library/react'
 import { renderWithProviders, screen, userEvent, waitFor } from '@/__tests__/setup/renderWithProviders'
 import { server, http, HttpResponse } from '@/__tests__/setup/msw-server'
 
-vi.mock('@/contexts/TenantContext', () => ({ useTenant: () => ({ currentTenant: { id: 'tenant-storage', name: 'Tenant' }, loading: false, isFullClusterView: false }) }))
-vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: () => true, isAdmin: false, permissions: [] }) }))
+const tenantState = vi.hoisted(() => ({ operatingModel: undefined as string | undefined }))
+vi.mock('@/contexts/TenantContext', () => ({ useTenant: () => ({ currentTenant: { id: 'tenant-storage', name: 'Tenant', operatingModel: tenantState.operatingModel }, loading: false, isFullClusterView: false }) }))
+vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: () => true, hasPermissionOn: () => true, isAdmin: false, permissions: [] }) }))
 vi.mock('./DeploymentProgress', () => ({ default: () => <div>Deployment started</div> }))
 import DeployWizard from './DeployWizard'
 
@@ -31,12 +32,22 @@ const diskStorages = [
   { storage: 'disabled', type: 'nfs', content: 'images', active: 1, enabled: false },
 ]
 let posted: any = null
+let nodesCalls = 0
+let placedNode = 'pve1'
+let placementCalls = 0
+let deployRefusesPlacement = false
 function seed(options: { vdcs?: any[]; disks?: (connection: string) => Response | Promise<Response> } = {}) {
   const vdcs = options.vdcs ?? [vdcA]
   server.use(
     http.get('*/api/v1/connections', () => HttpResponse.json({ data: vdcs.map(v => ({ id: v.connectionId, name: v.name })) })),
     http.get('*/api/v1/vdcs', () => HttpResponse.json({ data: vdcs })),
-    http.get('*/api/v1/connections/:id/nodes', () => HttpResponse.json({ data: [{ node: 'pve1', status: 'online', cpu: 0.1, maxcpu: 4, mem: 1, maxmem: 10 }] })),
+    http.get('*/api/v1/connections/:id/nodes', () => {
+      nodesCalls++
+      return HttpResponse.json({ data: [{ node: 'pve1', status: 'online', cpu: 0.1, maxcpu: 4, mem: 1, maxmem: 10 }] })
+    }),
+    http.get('*/api/v1/connections/:id/vdc-placement', () => (placementCalls++, placedNode)
+      ? HttpResponse.json({ data: { node: placedNode } })
+      : HttpResponse.json({ error: 'No host', code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 })),
     http.get('*/api/v1/connections/:id/cluster/nextid', () => HttpResponse.json({ data: 101 })),
     http.get('*/api/v1/connections/:id/network-choices', () => HttpResponse.json({ data: [{ name: 'tenant-net', kind: 'vnet', displayName: 'Tenant network' }] })),
     http.get('*/api/v1/connections/:id/nodes/:node/storages', ({ request, params }) => {
@@ -45,6 +56,9 @@ function seed(options: { vdcs?: any[]; disks?: (connection: string) => Response 
     }),
     http.post('*/api/v1/templates/deploy', async ({ request }) => {
       posted = await request.json()
+      if (deployRefusesPlacement) {
+        return HttpResponse.json({ error: 'No host of this virtual datacenter can take a new guest right now.', code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 })
+      }
       return HttpResponse.json({ data: { id: 'deployment-15', vmid: 101 } })
     }),
   )
@@ -58,7 +72,7 @@ async function chooseStorage(name: RegExp) {
   await userEvent.click(screen.getByRole('combobox', { name: 'Storage' }))
   await userEvent.click(await screen.findByRole('option', { name }))
 }
-beforeEach(() => { posted = null; document.cookie = 'pc_vdc_context=; Max-Age=0; path=/' })
+beforeEach(() => { tenantState.operatingModel = undefined; posted = null; nodesCalls = 0; placedNode = 'pve1'; placementCalls = 0; deployRefusesPlacement = false; document.cookie = 'pc_vdc_context=; Max-Age=0; path=/' })
 afterEach(cleanup)
 
 describe('DeployWizard tenant target storage', () => {
@@ -69,20 +83,54 @@ describe('DeployWizard tenant target storage', () => {
     await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled', 'true'))
     await userEvent.click(select)
     const options = within(await screen.findByRole('listbox'))
-    expect(await options.findByRole('option', { name: /fast.*Gold.*80.0 GB quota remaining/ })).toBeInTheDocument()
-    expect(options.getByRole('option', { name: /archive.*Archive.*No storage quota/ })).toBeInTheDocument()
+    // The tenant reads the policy name and its quota, never the provider storage id.
+    expect(await options.findByRole('option', { name: /^Gold.*80.0 GB quota remaining/ })).toBeInTheDocument()
+    expect(options.getByRole('option', { name: /^Archive.*No storage quota/ })).toBeInTheDocument()
+    expect(options.queryByText('fast')).toBeNull()
+    expect(options.queryByText('archive')).toBeNull()
     expect(options.queryByRole('option', { name: /iso-library|ct-only|offline|disabled/ })).toBeNull()
+  })
+
+  it('numbers the storages that carry no policy, without showing their id', async () => {
+    const plain = (storage: string) => ({ storage, type: 'rbd', content: 'images', active: 1, enabled: 1, shared: 1 })
+    seed({
+      vdcs: [{ ...vdcA, storages: ['ceph-b', 'ceph-a', 'fast'], storagePolicies: [vdcA.storagePolicies[0]] }],
+      disks: () => HttpResponse.json({ data: [plain('ceph-b'), plain('ceph-a'), diskStorages[0]] }),
+    })
+    renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
+    const select = await target()
+    await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled', 'true'))
+    await userEvent.click(select)
+    const options = within(await screen.findByRole('listbox'))
+
+    expect(await options.findByRole('option', { name: /^Standard storage 2/ })).toBeInTheDocument()
+    expect(options.getAllByRole('option', { name: /^Standard storage/ })).toHaveLength(2)
+    expect(options.queryByText(/ceph-/)).toBeNull()
+  })
+
+  it('an MSP tenant, which owns its clusters, keeps reading the storage ids', async () => {
+    tenantState.operatingModel = 'msp'
+    seed({ vdcs: [] })
+    server.use(http.get('*/api/v1/connections', () => HttpResponse.json({ data: [{ id: 'conn-a', name: 'DC A' }] })))
+    renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
+    const select = await target()
+    await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled', 'true'))
+    await userEvent.click(select)
+    const options = within(await screen.findByRole('listbox'))
+
+    expect(await options.findByText('fast')).toBeInTheDocument()
+    expect(options.queryByText('Gold')).toBeNull()
   })
 
   it('keeps a valid explicit choice across refetch and sends it in the deployment request', async () => {
     seed()
     const view = renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
     await target()
-    await chooseStorage(/archive/)
+    await chooseStorage(/^Archive/)
     view.rerender(<DeployWizard open={false} image={image} onClose={() => {}} />)
     view.rerender(<DeployWizard open image={image} onClose={() => {}} />)
     const select = await target()
-    await waitFor(() => expect(select).toHaveTextContent('archive'))
+    await waitFor(() => expect(select).toHaveTextContent('Archive'))
     await userEvent.type(screen.getByLabelText('VM Name'), 'tenant-storage-test')
     for (let step = 0; step < 3; step++) {
       const next = screen.getByRole('button', { name: 'Next' })
@@ -92,6 +140,70 @@ describe('DeployWizard tenant target storage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Deploy Now' }))
     await waitFor(() => expect(posted?.storage).toBe('archive'))
     expect(posted.connectionId).toBe('conn-a')
+  })
+
+  it('the review names the vDC and the storage policy, never the host or the storage id', async () => {
+    placedNode = 'hv-secret-7'
+    seed()
+    renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
+    await target()
+    await chooseStorage(/^Archive/)
+    await userEvent.type(screen.getByLabelText('VM Name'), 'tenant-review-test')
+    for (let step = 0; step < 3; step++) {
+      const next = screen.getByRole('button', { name: 'Next' })
+      await waitFor(() => expect(next).toBeEnabled())
+      await userEvent.click(next)
+    }
+    await screen.findByRole('button', { name: 'Deploy Now' })
+
+    expect(screen.getByText(/DC A.*Archive/)).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('hv-secret-7')
+    expect(screen.queryByText(/→ archive/)).toBeNull()
+  })
+
+  it('asks the server for another host when the deploy is refused for its host', async () => {
+    deployRefusesPlacement = true
+    seed()
+    renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
+    await target()
+    await chooseStorage(/^Archive/)
+    await userEvent.type(screen.getByLabelText('VM Name'), 'replaced-vm')
+    for (let step = 0; step < 3; step++) {
+      const next = screen.getByRole('button', { name: 'Next' })
+      await waitFor(() => expect(next).toBeEnabled())
+      await userEvent.click(next)
+    }
+    const before = placementCalls
+    await userEvent.click(screen.getByRole('button', { name: 'Deploy Now' }))
+
+    expect(await screen.findByText(/No host of this virtual datacenter/)).toBeInTheDocument()
+    await waitFor(() => expect(placementCalls).toBe(before + 1))
+  })
+
+  it('says so when no host of the vDC can take the VM', async () => {
+    placedNode = ''
+    seed()
+    renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+    expect(await screen.findByText(/No node of this vDC is available/)).toBeInTheDocument()
+  })
+
+  it('deploys on the node the server picks, without loading the node list', async () => {
+    placedNode = 'pve-placed'
+    seed()
+    renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
+    await target()
+    await chooseStorage(/^Archive/)
+    await userEvent.type(screen.getByLabelText('VM Name'), 'placed-vm')
+    for (let step = 0; step < 3; step++) {
+      const next = screen.getByRole('button', { name: 'Next' })
+      await waitFor(() => expect(next).toBeEnabled())
+      await userEvent.click(next)
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Deploy Now' }))
+    await waitFor(() => expect(posted?.node).toBe('pve-placed'))
+    expect(nodesCalls).toBe(0)
   })
 
   it('rejects a late storage response from the previously selected vDC and uses the new vDC quota', async () => {
@@ -120,7 +232,7 @@ describe('DeployWizard tenant target storage', () => {
     seed({ disks: () => fail ? new HttpResponse(null, { status: 503 }) : HttpResponse.json({ data: diskStorages }) })
     const view = renderWithProviders(<DeployWizard open image={image} onClose={() => {}} />)
     await target()
-    await chooseStorage(/archive/)
+    await chooseStorage(/^Archive/)
     fail = true
     view.rerender(<DeployWizard open={false} image={image} onClose={() => {}} />)
     view.rerender(<DeployWizard open image={image} onClose={() => {}} />)
@@ -130,7 +242,7 @@ describe('DeployWizard tenant target storage', () => {
     await screen.findByText('The storage list could not be loaded. Retry, or contact your provider.')
     expect(screen.queryByText('No writable VM disk storage is available in this vDC.')).toBeNull()
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
-    expect(screen.getByRole('combobox', { name: 'Storage' })).not.toHaveTextContent('archive')
+    expect(screen.getByRole('combobox', { name: 'Storage' })).not.toHaveTextContent('Archive')
   })
 
   it('offers only the storages the selected vDC grants when several vDCs share the connection', async () => {
@@ -143,8 +255,8 @@ describe('DeployWizard tenant target storage', () => {
     await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled', 'true'))
     await userEvent.click(select)
     const options = within(await screen.findByRole('listbox'))
-    expect(await options.findByRole('option', { name: /fast/ })).toBeInTheDocument()
-    expect(options.getByRole('option', { name: /archive/ })).toBeInTheDocument()
+    expect(await options.findByRole('option', { name: /^Gold/ })).toBeInTheDocument()
+    expect(options.getByRole('option', { name: /^Archive/ })).toBeInTheDocument()
     expect(options.queryByRole('option', { name: /other|Bronze/ })).toBeNull()
   })
 

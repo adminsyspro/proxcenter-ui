@@ -1,19 +1,21 @@
 import { NextResponse } from "next/server"
 
 import { prisma as globalPrisma } from "@/lib/db/prisma"
-import { getCurrentTenantId, getTenantConnectionIds } from "@/lib/tenant"
-import { canMigrateConnections, getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
+import { getTenantConnectionIds } from "@/lib/tenant"
+import { canMigrateConnections, maskingScope } from "@/lib/tenant/infraScope"
+import { resolveCallerInfraScope } from "@/lib/tenant/iaasGuard"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { TERMINAL_STATUSES, sourceTypeLabel } from "@/lib/tasks/sharedTask"
 import { replicationJobStatus } from "@/lib/tasks/replicationJobStatus"
 import { hostDrainJobRows } from "@/lib/tasks/hostDrainRows"
+import { capJobHistory, dedupeById } from "@/lib/tasks/jobListCap"
 import { rollingUpdateNeutralDetail } from "@/lib/tasks/rollingUpdateDetail"
 import { filterViewableDrains } from "@/lib/hostDrain/access"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 /**
  * How many DRS migrations may be asked for their real progress in one poll.
@@ -25,6 +27,9 @@ const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
  * indeterminate bar.
  */
 const MAX_DRS_PROGRESS_LOOKUPS = 8
+
+/** Unfinished external migrations read in one poll (a bulk run holds at most 1000 guests). */
+const MAX_UNFINISHED_MIGRATION_JOBS = 1000
 
 /** Extract hostname from a baseUrl like "https://pve1.example.com:8006" */
 function extractHostname(baseUrl: string): string {
@@ -80,8 +85,12 @@ export async function GET(req: Request) {
     // returns connections owned DIRECTLY by the tenant, which is empty for
     // iaas tenants (provider-pool connections via vDC binding) and
     // under-inclusive for the provider (excludes MSP-owned connections).
-    const tenantId = await getCurrentTenantId()
-    const infra = await getTenantInfrastructureScope(tenantId)
+    //
+    // The tenant is the one the principal carries (lib/tenant/iaasGuard),
+    // never getCurrentTenantId() and its silent fallback to the provider.
+    const caller = await resolveCallerInfraScope({ ignoreVdcContext: false })
+    if (caller.ok === false) return caller.response
+    const { infra, tenantId } = caller
     const vdcScope = maskingScope(infra)
     const tenantConnectionIds = await getTenantConnectionIds()
     const perimeterConnectionIds = vdcScope ? vdcScope.connectionIds : tenantConnectionIds
@@ -98,8 +107,10 @@ export async function GET(req: Request) {
     const connById = new Map<string, string>()
     const connByName = new Map<string, string>()
 
+    // An IaaS tenant is told the cluster by its name, never by the address of
+    // the provider's API (roadmap#189).
     for (const c of connections) {
-      const host = extractHostname(c.baseUrl)
+      const host = infra.kind === "iaas" ? c.name : extractHostname(c.baseUrl)
       connById.set(c.id, host)
       connByName.set(c.name, host)
     }
@@ -192,15 +203,23 @@ export async function GET(req: Request) {
       }
     }
 
-    // Fetch DRS migrations
+    // Fetch DRS migrations: the 50 latest, plus every one still in flight
+    // (roadmap#287). The evacuation of a node in maintenance writes one
+    // migration per guest, so 50 newer rows pushed an older migration that
+    // was still running out of the list. The active ones are the
+    // orchestrator's in-memory set, reloaded from its database on restart.
     try {
-      const drsRes = await fetch(`${ORCHESTRATOR_URL}/api/v1/drs/migrations?limit=50`, {
-        headers: await orchestratorHeaders({ "Content-Type": "application/json" }),
-      })
+      const drsHeaders = await orchestratorHeaders({ "Content-Type": "application/json" })
+      const [drsRes, drsActiveRes] = await Promise.all([
+        fetch(`${ORCHESTRATOR_URL}/api/v1/drs/migrations?limit=50`, { headers: drsHeaders }),
+        fetch(`${ORCHESTRATOR_URL}/api/v1/drs/migrations/active`, { headers: drsHeaders }).catch(() => null),
+      ])
 
       if (drsRes.ok) {
-        const drsData = await drsRes.json()
-        const migrations: any[] = Array.isArray(drsData) ? drsData : (drsData?.data || [])
+        const asList = (body: any): any[] => (Array.isArray(body) ? body : (body?.data || []))
+        const recent = asList(await drsRes.json())
+        const inFlightRows = drsActiveRes?.ok ? asList(await drsActiveRes.json().catch(() => [])) : []
+        const migrations: any[] = dedupeById(recent, inFlightRows)
 
         // Real progress for the migrations still in flight (#818).
         //
@@ -224,7 +243,7 @@ export async function GET(req: Request) {
 
         await Promise.all(inFlight.map(async (m: any) => {
           try {
-            const progRes = await fetch(`${ORCHESTRATOR_URL}/api/v1/drs/migrations/${m.id}/progress`, {
+            const progRes = await fetch(`${ORCHESTRATOR_URL}/api/v1/drs/migrations/${encodeURIComponent(String(m.id))}/progress`, {
               headers: await orchestratorHeaders({ "Content-Type": "application/json" }),
             })
             if (!progRes.ok) return
@@ -312,13 +331,32 @@ export async function GET(req: Request) {
     // owns, so also requiring it inside the perimeter would hide every
     // migration from iaas tenants. Provider keeps the fleet view.
     try {
-      const migrationJobs = await globalPrisma.migrationJob.findMany({
-        where: infra.kind === "provider"
-          ? {}
-          : { targetConnectionId: { in: Array.from(perimeterConnectionIds) } },
-        orderBy: { createdAt: "desc" },
-        take: 50,
-      })
+      // An IaaS tenant shares the target cluster with other customers and
+      // the provider: it lists the migrations of its own tenant only
+      // (roadmap#189), never every migration landing on that cluster.
+      const inPerimeterTarget = { targetConnectionId: { in: Array.from(perimeterConnectionIds) } }
+      let migrationWhere = {}
+      if (infra.kind === "iaas") migrationWhere = { tenantId, ...inPerimeterTarget }
+      else if (infra.kind === "msp") migrationWhere = inPerimeterTarget
+      // The 50 latest, plus every run that has not ended (roadmap#287): a
+      // bulk migration queues one job per guest, so a long run started
+      // earlier must not drop out of the list behind them.
+      const [recentMigrationJobs, unfinishedMigrationJobs] = await Promise.all([
+        globalPrisma.migrationJob.findMany({
+          where: migrationWhere,
+          omit: { logs: true },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+        }),
+        globalPrisma.migrationJob.findMany({
+          where: { ...migrationWhere, status: { notIn: [...TERMINAL_STATUSES] } },
+          omit: { logs: true },
+          orderBy: { createdAt: "desc" },
+          // A bound, not a page: no fleet has this many runs in flight.
+          take: MAX_UNFINISHED_MIGRATION_JOBS,
+        }),
+      ])
+      const migrationJobs = dedupeById(recentMigrationJobs, unfinishedMigrationJobs)
 
       for (const mj of migrationJobs) {
         const migTarget = resolve(mj.targetConnectionId)
@@ -343,11 +381,22 @@ export async function GET(req: Request) {
           target: migTarget,
           metadata: {
             connectionId: mj.targetConnectionId,
+            // What reopens the dialog the run was started from: its source
+            // host, and its batch for a bulk migration (migrationJobOpen).
+            sourceConnectionId: mj.sourceConnectionId,
+            batchId: mj.batchId ?? null,
             sourceVmName: mj.sourceVmName,
             sourceHost: mj.sourceHost,
             targetNode: mj.targetNode,
             targetVmid: mj.targetVmid,
             currentStep: mj.currentStep,
+            // The page shows "route • step" with the step translated
+            // (migrationStepText); a warm run's cancel offers to remove its copy.
+            route,
+            migrationStatus: mj.status,
+            migrationType: (mj.config as any)?.migrationType ?? null,
+            cutoverMode: (mj.config as any)?.cutoverMode ?? null,
+            projectedDowntimeSec: mj.projectedDowntimeSec ?? null,
             totalDisks: mj.totalDisks,
             currentDisk: mj.currentDisk,
             transferSpeed: mj.transferSpeed,
@@ -428,7 +477,7 @@ export async function GET(req: Request) {
         for (const plan of plans) {
           if (!plan.last_failover && !plan.last_test) continue
           try {
-            const histRes = await fetch(`${ORCHESTRATOR_URL}/api/v1/replication/plans/${plan.id}/history`, {
+            const histRes = await fetch(`${ORCHESTRATOR_URL}/api/v1/replication/plans/${encodeURIComponent(String(plan.id))}/history`, {
               headers: await orchestratorHeaders({ "Content-Type": "application/json" }),
             })
             if (!histRes.ok) continue
@@ -499,9 +548,14 @@ export async function GET(req: Request) {
       [j.metadata?.connectionId, j.metadata?.sourceCluster, j.metadata?.targetCluster].filter(Boolean)
     const inPerimeter = (ref: string) => tenantConnIds.has(ref) || connByName.has(ref)
 
+    // An IaaS tenant rents a vDC slice of shared provider clusters: rolling
+    // updates, DRS moves (other customers' guests among them), Site Recovery
+    // replications and failovers are the provider's operations on the whole
+    // cluster, so it keeps its own migrations only (roadmap#189).
     const tenantJobs = infra.kind === "provider"
       ? jobs
       : jobs.filter((j: any) => {
+          if (infra.kind === "iaas" && j.type !== "migration") return false
           const refs = jobConnectionRefs(j)
           if (refs.length === 0) return false
           return refs.every(inPerimeter)
@@ -525,11 +579,9 @@ export async function GET(req: Request) {
       return dateB - dateA
     })
 
-    // Apply limit
-    const limitNum = Number.parseInt(limit, 10)
-    if (limitNum > 0) {
-      filtered = filtered.slice(0, limitNum)
-    }
+    // The limit caps the history only (roadmap#287): a task still in
+    // progress is always listed, first, however many rows are newer.
+    filtered = capJobHistory(filtered, Number.parseInt(limit, 10))
 
     // Calculate stats from tenant-filtered jobs
     const stats = {

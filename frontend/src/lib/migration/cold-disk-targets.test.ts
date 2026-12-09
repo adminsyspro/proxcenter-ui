@@ -8,16 +8,16 @@ import { planDiskTargets } from "./target-overrides"
 const GIB = 1073741824
 
 describe("coldStorageTarget", () => {
-  it("imports as qcow2 into <path>/images/<vmid> with discard on a file-based storage", () => {
+  it("imports as qcow2 into <path>/images/<vmid> on a file-based storage", () => {
     expect(coldStorageTarget("nfs-slow", { type: "nfs", path: "/mnt/pve/nfs-slow" }, 120)).toEqual({
       storage: "nfs-slow", type: "nfs", isFileBased: true, importFormat: "qcow2",
-      imagesDir: "/mnt/pve/nfs-slow/images/120", driveOpts: ",discard=on",
+      imagesDir: "/mnt/pve/nfs-slow/images/120",
     })
   })
 
-  it("allocates raw, with no temp dir and no discard, on a block storage", () => {
+  it("allocates raw, with no temp dir, on a block storage", () => {
     expect(coldStorageTarget("local-lvm", { type: "lvmthin" }, 120)).toEqual({
-      storage: "local-lvm", type: "lvmthin", isFileBased: false, importFormat: "raw", imagesDir: "", driveOpts: "",
+      storage: "local-lvm", type: "lvmthin", isFileBased: false, importFormat: "raw", imagesDir: "",
     })
   })
 
@@ -82,5 +82,16 @@ describe("free-space check per storage", () => {
 
   it("refuses, naming the storage, when the margin is not met", () => {
     expect(storageSpaceShortfall("ISO", 21 * GIB, 20 * GIB)).toBe('Insufficient disk space on "ISO": 21.0 GB free, need 20.0 GB')
+  })
+})
+
+describe("coldStorageTarget images directory", () => {
+  it("refuses a storage path that is not a plain absolute path, since it lands in node shell commands", () => {
+    expect(() => coldStorageTarget("odd", { type: "dir", path: "/mnt/pve/odd name" }, 120)).toThrow(/Invalid absolute path/)
+    expect(() => coldStorageTarget("odd", { type: "dir", path: "relative/path" }, 120)).toThrow(/Invalid absolute path/)
+    expect(() => coldStorageTarget("odd", { type: "dir", path: "/mnt/pve/$(id)" }, 120)).toThrow(/Invalid absolute path/)
+    expect(coldStorageTarget("ok", { type: "dir", path: "/mnt/pve/ISO/dir-images" }, 120).imagesDir).toBe("/mnt/pve/ISO/dir-images/images/120")
+    // A block storage has no images directory and no path to judge.
+    expect(coldStorageTarget("lvm", { type: "lvm", path: "/not used" }, 120).imagesDir).toBe("")
   })
 })

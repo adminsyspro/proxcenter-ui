@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { asRoot } from "@/lib/ssh/sudo"
 import { licenseExcludedResponse } from "@/lib/api/response"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById, isConnectionNotFoundError } from "@/lib/connections/getConnection"
@@ -8,6 +9,7 @@ import { assertNodeName } from "@/lib/ssh/validate"
 import { safeLog } from "@/lib/log/sanitize"
 import { formatSshEndpoint, resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
 import { withAudit } from "@/lib/audit/withAudit"
+import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 
 export const runtime = "nodejs"
 
@@ -57,7 +59,7 @@ async function toggleMaintenance(
     const command = `ha-manager crm-command node-maintenance ${enable ? 'enable' : 'disable'} ${safeNode}`
 
     console.log(`[maintenance] ${label} ${safeLog(safeNode)}: executing via SSH on ${safeLog(formatSshEndpoint(nodeIp))}: ${safeLog(command)}`)
-    const result = await executeSSH(id, nodeIp, command)
+    const result = await executeSSH(id, nodeIp, asRoot(command))
 
     if (result.success) {
       return NextResponse.json({ success: true, method: 'ssh', output: result.output })
@@ -80,6 +82,9 @@ export async function GET(
   _req: Request,
   ctx: { params: Promise<{ id: string; node: string }> }
 ) {
+  const iaasDenied = await denyIaasTenant()
+  if (iaasDenied) return iaasDenied
+
   try {
     const { id, node } = await ctx.params
 
@@ -104,10 +109,13 @@ export async function GET(
  *
  * Enter maintenance mode via SSH: ha-manager crm-command node-maintenance enable <node>
  */
-function handlePost(
+async function handlePost(
   _req: Request,
   ctx: { params: Promise<{ id: string; node: string }> }
 ) {
+  const iaasDenied = await denyIaasTenant()
+  if (iaasDenied) return iaasDenied
+
   return toggleMaintenance(ctx, true)
 }
 
@@ -116,10 +124,13 @@ function handlePost(
  *
  * Exit maintenance mode via SSH: ha-manager crm-command node-maintenance disable <node>
  */
-function handleDelete(
+async function handleDelete(
   _req: Request,
   ctx: { params: Promise<{ id: string; node: string }> }
 ) {
+  const iaasDenied = await denyIaasTenant()
+  if (iaasDenied) return iaasDenied
+
   return toggleMaintenance(ctx, false)
 }
 

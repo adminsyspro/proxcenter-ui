@@ -6,15 +6,19 @@ const importDiskAssetsMock = vi.fn()
 const sweepMock = vi.fn()
 const startSamplerMock = vi.fn()
 const startBatchPumpMock = vi.fn()
+const startVdcMoveReconcilerMock = vi.fn()
 const warmCleanupMock = vi.fn(async () => {})
+const sealPbsSecretsMock = vi.fn(async () => 0)
 
 vi.mock('@/lib/branding/importDiskAssets', () => ({
   importDiskAssets: importDiskAssetsMock,
 }))
 
 vi.mock('@/lib/db/prisma', () => ({ prisma: {} }))
+vi.mock('@/lib/db/vdcPbsBindings', () => ({ sealLegacyPbsTokenSecrets: sealPbsSecretsMock }))
 
 vi.mock('@/lib/vdc/usageHistory/sampler', () => ({ startVdcUsageSampler: startSamplerMock }))
+vi.mock('@/lib/gpu/billing/sampler', () => ({ startGpuUsageSampler: vi.fn() }))
 
 vi.mock('@/lib/migration/orphan-sweep', () => ({
   sweepOrphanedMigrationJobs: sweepMock,
@@ -22,6 +26,7 @@ vi.mock('@/lib/migration/orphan-sweep', () => ({
 }))
 
 vi.mock('@/lib/migration/batch-scheduler', () => ({ startBatchPump: startBatchPumpMock }))
+vi.mock('@/lib/vdc/move/runner', () => ({ startVdcMoveReconciler: startVdcMoveReconcilerMock }))
 vi.mock('@/lib/migration/warm/orphan-cleanup', () => ({ cleanupOrphanedWarmSources: warmCleanupMock }))
 
 const { register } = await import('./instrumentation')
@@ -107,6 +112,47 @@ describe('instrumentation register (orphaned migration sweep)', () => {
   })
 })
 
+// vDC PBS token secrets stored in clear by an earlier version are encrypted at boot.
+describe('instrumentation register (legacy PBS token secrets)', () => {
+  beforeEach(() => {
+    importDiskAssetsMock.mockReset()
+    importDiskAssetsMock.mockResolvedValue({ imported: 0, skipped: 0 })
+    sweepMock.mockReset()
+    sweepMock.mockResolvedValue({ owned: 0, foreign: 0, total: 0 })
+    sealPbsSecretsMock.mockReset()
+    sealPbsSecretsMock.mockResolvedValue(0)
+    vi.unstubAllEnvs()
+  })
+
+  it('encrypts them on the nodejs runtime and says how many', async () => {
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs')
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    sealPbsSecretsMock.mockResolvedValue(2)
+    await register()
+    expect(sealPbsSecretsMock).toHaveBeenCalledTimes(1)
+    expect(log).toHaveBeenCalledWith('[startup] vDC PBS token secrets encrypted: 2')
+    log.mockRestore()
+  })
+
+  it('never throws when it fails (boot must not depend on it)', async () => {
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    sealPbsSecretsMock.mockRejectedValue(new Error('db down'))
+    await expect(register()).resolves.toBeUndefined()
+    expect(error).toHaveBeenCalledWith('[startup] vDC PBS token secret encryption failed (non-fatal):', expect.any(Error))
+    error.mockRestore()
+  })
+
+  it('does not run on the edge runtime or in demo mode', async () => {
+    vi.stubEnv('NEXT_RUNTIME', 'edge')
+    await register()
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs')
+    vi.stubEnv('DEMO_MODE', 'true')
+    await register()
+    expect(sealPbsSecretsMock).not.toHaveBeenCalled()
+  })
+})
+
 // #902: the vDC usage history is collected whether or not anybody opens a page.
 describe('instrumentation register (vDC usage sampler)', () => {
   beforeEach(() => {
@@ -158,6 +204,8 @@ describe('instrumentation register (bulk migration batches)', () => {
     sweepMock.mockResolvedValue({ owned: 0, foreign: 0, total: 0, jobIds: [] })
     await register()
     expect(startBatchPumpMock).toHaveBeenCalledTimes(1)
+    // #1335: the moves between vDCs resume after a restart too.
+    expect(startVdcMoveReconcilerMock).toHaveBeenCalled()
     expect(warmCleanupMock).not.toHaveBeenCalled()
   })
 

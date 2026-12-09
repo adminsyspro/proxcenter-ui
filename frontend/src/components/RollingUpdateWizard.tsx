@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useCallback, useEffect, useState } from 'react'
+import { paletteColor } from '@/utils/paletteColor'
 import { useTranslations } from 'next-intl'
 
 import ConfirmCloseDialog from '@/components/ConfirmCloseDialog'
@@ -27,12 +28,9 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   FormControlLabel,
-  FormHelperText,
   IconButton,
   InputAdornment,
-  InputLabel,
   LinearProgress,
   List,
   ListItem,
@@ -44,9 +42,6 @@ import {
   StepLabel,
   Stepper,
   Switch,
-  Tab,
-  Tabs,
-  TextField,
   Tooltip,
   Typography,
 } from '@mui/material'
@@ -55,12 +50,13 @@ import { alpha } from '@mui/material/styles'
 import NumericTextField from '@/components/ui/NumericTextField'
 import NodeSshEndpointsEditor, { type NodeSshValue } from '@/components/ssh/NodeSshEndpointsEditor'
 import { NodeIcon } from '@/app/(dashboard)/infrastructure/inventory/components/TreeIcons'
+import { preflightRepoIssueKind, REPO_ISSUE_DESCRIPTION_KEY, type RepoIssueKind } from '@/lib/proxmox/aptRepositories'
 
 // RemixIcon replacements for @mui/icons-material
-const CheckCircleIcon = (props: any) => <i className="ri-checkbox-circle-fill" style={{ fontSize: props?.sx?.fontSize || 20, color: props?.sx?.color, ...props?.style }} />
-const ErrorIcon = (props: any) => <i className="ri-error-warning-fill" style={{ fontSize: props?.sx?.fontSize || 20, color: props?.sx?.color, ...props?.style }} />
-const WarningIcon = (props: any) => <i className="ri-alert-line" style={{ fontSize: props?.sx?.fontSize || 20, color: props?.sx?.color, ...props?.style }} />
-const InfoIcon = (props: any) => <i className="ri-information-line" style={{ fontSize: props?.sx?.fontSize || 20, color: props?.sx?.color, ...props?.style }} />
+const CheckCircleIcon = (props: any) => <i className="ri-checkbox-circle-fill" style={{ fontSize: props?.sx?.fontSize || 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const ErrorIcon = (props: any) => <i className="ri-error-warning-fill" style={{ fontSize: props?.sx?.fontSize || 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const WarningIcon = (props: any) => <i className="ri-alert-line" style={{ fontSize: props?.sx?.fontSize || 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const InfoIcon = (props: any) => <i className="ri-information-line" style={{ fontSize: props?.sx?.fontSize || 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 
 // Small "i" carrying the explanation of a configuration parameter. Every
 // switch, slider and field of the Configuration step gets one so the user
@@ -180,13 +176,13 @@ function EstimateBreakdownTable({ rows, t }: { rows: NodeEstimate[]; t: ReturnTy
     </Box>
   )
 }
-const PlayArrowIcon = (props: any) => <i className="ri-play-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const PauseIcon = (props: any) => <i className="ri-pause-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const StopIcon = (props: any) => <i className="ri-stop-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const RefreshIcon = (props: any) => <i className="ri-refresh-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const ExpandMoreIcon = (props: any) => <i className="ri-arrow-down-s-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const ExpandLessIcon = (props: any) => <i className="ri-arrow-up-s-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const DragIndicatorIcon = (props: any) => <i className="ri-drag-move-2-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
+const PlayArrowIcon = (props: any) => <i className="ri-play-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const PauseIcon = (props: any) => <i className="ri-pause-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const StopIcon = (props: any) => <i className="ri-stop-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const RefreshIcon = (props: any) => <i className="ri-refresh-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const ExpandMoreIcon = (props: any) => <i className="ri-arrow-down-s-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const ExpandLessIcon = (props: any) => <i className="ri-arrow-up-s-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const DragIndicatorIcon = (props: any) => <i className="ri-drag-move-2-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 
 // Types
 interface NodeInfo {
@@ -239,6 +235,7 @@ interface PreflightResult {
   findings?: PreflightFinding[]
   repo_issues: Array<{
     node: string
+    kind?: RepoIssueKind
     message: string
   }>
   cluster_health: {
@@ -1104,9 +1101,13 @@ export default function RollingUpdateWizard({
                     <i className="ri-archive-line" style={{ fontSize: 18, marginRight: 8, verticalAlign: 'text-bottom' }} />
                     {t('updates.repoIssuesTitle', { count: preflightResult.repo_issues.length })}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-                    {t('updates.repoIssuesDescription')}
-                  </Typography>
+                  {(Object.keys(REPO_ISSUE_DESCRIPTION_KEY) as RepoIssueKind[])
+                    .filter(kind => preflightResult.repo_issues.some(issue => preflightRepoIssueKind(issue) === kind))
+                    .map(kind => (
+                      <Typography key={kind} variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                        {t(REPO_ISSUE_DESCRIPTION_KEY[kind])}
+                      </Typography>
+                    ))}
                   <List dense>
                     {preflightResult.repo_issues.map((issue, i) => (
                       <ListItem key={i}>

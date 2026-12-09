@@ -7,6 +7,7 @@ import { SCOPE_DEFINITIONS } from "./scopes"
 // Same order as the ApiTag union.
 const API_TAGS: ApiTag[] = [
   "Monitoring", "VMs", "Snapshots", "Backups", "Storage", "HA", "Pools", "Network", "Firewall", "Tasks",
+  "Tenants", "vDCs", "RBAC", "Users", "Identity", "Templates",
 ]
 
 const REFUSAL_METHODS: HttpMethod[] = ["POST", "DELETE", "PUT", "PATCH", "GET"]
@@ -26,6 +27,9 @@ function forbiddenResponse(entry: AllowlistEntry) {
   if (entry.connectionSegment || entry.vmKeySegment || entry.connectionField) {
     examples.perimeter = { error: "Connection not in token scope", connection: "conn-1" }
   }
+  if (entry.perimeter === "fleet") {
+    examples.fleet = { error: "This operation reaches every connection: it needs a token not restricted to connections" }
+  }
   if (entry.clusterObject) {
     examples.clusterObject = { error: "Cluster-level object not available to a vDC tenant token" }
   }
@@ -36,12 +40,15 @@ function forbiddenResponse(entry: AllowlistEntry) {
   return jsonErrorExamples("Token holds none of the required scopes, or the target is outside the token perimeter", examples)
 }
 
+/** Responses that are not JSON, by response schema. */
+const TEXT_MEDIA_TYPES: Record<string, string> = { PrometheusExposition: "text/plain", ShowbackCsv: "text/csv" }
+
 type SchemaSets = { request: Record<string, Record<string, unknown>>; response: Record<string, Record<string, unknown>> }
 
 function successResponse(entry: AllowlistEntry, schemas: SchemaSets) {
   const schema = schemas.response[entry.responseSchemaRef]
   if (!schema) throw new Error(`Unknown responseSchemaRef ${entry.responseSchemaRef} for ${entry.id}`)
-  const mediaType = entry.responseSchemaRef === "PrometheusExposition" ? "text/plain" : "application/json"
+  const mediaType = TEXT_MEDIA_TYPES[entry.responseSchemaRef] ?? "application/json"
   return {
     description: entry.responseSchemaRef === "TaskStartedResponse"
       ? "Proxmox task started; poll GET /api/v1/tasks/{connectionId}/{node}/{upid} with the returned UPID"
@@ -50,6 +57,7 @@ function successResponse(entry: AllowlistEntry, schemas: SchemaSets) {
       "RateLimit-Limit": { description: "Requests allowed per minute", schema: { type: "integer" } },
       "RateLimit-Remaining": { description: "Requests left in the window", schema: { type: "integer" } },
       "RateLimit-Reset": { description: "Seconds until the window resets", schema: { type: "integer" } },
+      "ProxCenter-Version": { description: "ProxCenter version that served the request", schema: { type: "string" } },
     },
     content: { [mediaType]: { schema } },
   }
@@ -119,6 +127,11 @@ function operation(entry: AllowlistEntry, refusedMethod: HttpMethod, schemas: Sc
       error: "Invalid or expired API token",
     }),
     "403": forbiddenResponse(entry),
+    ...(entry.guestScope ? {
+      "404": jsonError("vDC tenant token: the guest does not exist, or belongs to another tenant (both answer alike)", {
+        error: "Guest not found",
+      }),
+    } : {}),
     "405": jsonError("Method not allowed for this API token route", {
       error: "Method not allowed for this API token route",
       method: refusedMethod,
@@ -131,9 +144,11 @@ function operation(entry: AllowlistEntry, refusedMethod: HttpMethod, schemas: Sc
   return op
 }
 
+const DEFAULT_SCHEMAS: SchemaSets = { request: REQUEST_SCHEMAS, response: RESPONSE_SCHEMAS }
+
 export function buildOpenApiDocument(
   entries: AllowlistEntry[] = PUBLIC_API_ALLOWLIST,
-  schemas: SchemaSets = { request: REQUEST_SCHEMAS, response: RESPONSE_SCHEMAS },
+  schemas: SchemaSets = DEFAULT_SCHEMAS,
 ): Record<string, unknown> {
   const declared = new Map<string, Set<HttpMethod>>()
   for (const entry of entries) {

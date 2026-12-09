@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag for the images (staging: staging or X.Y.Z-staging)'
+        description: 'Version tag for the images (from main: latest or X.Y.Z-rcN; staging: staging or X.Y.Z-staging)'
         required: false
         default: 'latest'
       staging:
@@ -29,6 +29,18 @@ on:
         required: false
         default: ''
 
+# Jobs that publish or release declare their own grants; the test jobs only
+# read the code.
+permissions:
+  contents: read
+
+# A new push to a pull request supersedes the run of the previous push. Every
+# other run (push to main, tag, schedule, dispatch) gets a group of its own, so
+# it is never cancelled nor queued behind another.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   REGISTRY: ghcr.io
   FRONTEND_IMAGE: ghcr.io/${{ github.repository_owner }}/proxcenter-frontend
@@ -37,21 +49,24 @@ env:
 
 jobs:
   # ========================================
-  # Staging dispatch guard
+  # Dispatch guard
   # ========================================
-  # Runs the checker from the dispatched ref: a staging build checks out
-  # older sources (frontend_ref) that do not carry this script.
+  # Refuses a manual dispatch that could publish under a release tag: a
+  # staging build with the wrong inputs, or any other dispatch outside main
+  # or with a version that is not a release candidate. Runs the checker from
+  # the dispatched ref: a staging build checks out older sources
+  # (frontend_ref) that do not carry this script.
   dispatch-guard:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Check staging inputs
+      - name: Check dispatch inputs
         env:
           GH_EVENT: ${{ github.event_name }}
           GH_REF: ${{ github.ref }}
@@ -88,17 +103,18 @@ jobs:
           --health-retries 5
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.staging && inputs.frontend_ref || '' }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
+          # No dependency cache in a workflow that publishes images: a
+          # poisoned cache entry would reach the release run.
+          package-manager-cache: false
 
       - name: Install dependencies
         run: npm ci --legacy-peer-deps --ignore-scripts
@@ -131,15 +147,17 @@ jobs:
   # ========================================
   build-frontend:
     needs: [test, test-backend]
-    if: ${{ always() && needs.test.result == 'success' && (needs.test-backend.result == 'success' || github.actor == 'dependabot[bot]') }}
+    if: ${{ always() && needs.test.result == 'success' && (needs.test-backend.result == 'success' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.staging && inputs.frontend_ref || '' }}
@@ -160,7 +178,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -197,7 +215,13 @@ jobs:
             type=raw,value=${{ steps.resolve.outputs.version }},enable=${{ steps.resolve.outputs.version != 'dev' }}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !inputs.staging }}
 
+      # Rebuilds the package upgrade layer once a day (PACKAGES_REFRESH).
+      - name: Package refresh key
+        id: refresh
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push Frontend
+        id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./frontend
@@ -208,8 +232,12 @@ jobs:
           build-args: |
             GIT_SHA=${{ steps.src.outputs.sha }}
             APP_VERSION=${{ steps.resolve.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            PACKAGES_REFRESH=${{ steps.refresh.outputs.day }}
+          # One cache scope per image. With the default scope shared by every
+          # build, each export replaced the index of the others, and the
+          # orchestrator and WeasyPrint builds started cold on every run.
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
           platforms: linux/amd64
 
       - name: Make Frontend package public
@@ -221,12 +249,52 @@ jobs:
             https://api.github.com/user/packages/container/proxcenter-frontend \
             -d '{"visibility":"public"}'
 
+      # Signed SLSA provenance (Sigstore, public transparency log) bound to the
+      # pushed digest: `gh attestation verify oci://<image>:<tag> --owner adminsyspro`.
+      - name: Attest build provenance
+        if: github.event_name != 'pull_request'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.FRONTEND_IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      # CycloneDX inventory of the published image (OS and npm packages),
+      # attested against the same digest and attached to the release.
+      - name: Generate the Frontend SBOM
+        if: github.event_name != 'pull_request'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.FRONTEND_IMAGE }}@${{ steps.push.outputs.digest }}
+          format: cyclonedx
+          output: proxcenter-frontend-${{ steps.resolve.outputs.version }}.cdx.json
+
+      - name: Attest the Frontend SBOM
+        if: github.event_name != 'pull_request'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.FRONTEND_IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: proxcenter-frontend-${{ steps.resolve.outputs.version }}.cdx.json
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Keep the Frontend SBOM
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-frontend
+          path: proxcenter-frontend-${{ steps.resolve.outputs.version }}.cdx.json
+          if-no-files-found: error
+
   # ========================================
   # Build Demo Image
   # ========================================
   build-demo:
     needs: [test, test-backend]
-    if: ${{ always() && !inputs.staging && needs.test.result == 'success' && (needs.test-backend.result == 'success' || github.actor == 'dependabot[bot]') }}
+    if: ${{ always() && !inputs.staging && needs.test.result == 'success' && (needs.test-backend.result == 'success' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -234,7 +302,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -242,11 +310,16 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Rebuilds the package upgrade layer once a day (PACKAGES_REFRESH).
+      - name: Package refresh key
+        id: refresh
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       - name: Build and push Demo
         if: github.event_name != 'pull_request'
@@ -260,8 +333,11 @@ jobs:
             GIT_SHA=${{ github.sha }}
             APP_VERSION=demo
             DEMO_MODE=true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            PACKAGES_REFRESH=${{ steps.refresh.outputs.day }}
+          cache-from: |
+            type=gha,scope=frontend-demo
+            type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend-demo
           platforms: linux/amd64
 
   # ========================================
@@ -273,15 +349,17 @@ jobs:
   # locally on every `docker-compose up`.
   build-weasyprint:
     needs: [test, test-backend]
-    if: ${{ always() && needs.test.result == 'success' && (needs.test-backend.result == 'success' || github.actor == 'dependabot[bot]') }}
+    if: ${{ always() && needs.test.result == 'success' && (needs.test-backend.result == 'success' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.staging && inputs.frontend_ref || '' }}
@@ -290,7 +368,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -327,7 +405,13 @@ jobs:
             type=raw,value=${{ steps.resolve.outputs.version }},enable=${{ steps.resolve.outputs.version != 'dev' }}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !inputs.staging }}
 
+      # Rebuilds the package upgrade layer once a day (PACKAGES_REFRESH).
+      - name: Package refresh key
+        id: refresh
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push WeasyPrint
+        id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./weasyprint
@@ -335,9 +419,22 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          build-args: |
+            PACKAGES_REFRESH=${{ steps.refresh.outputs.day }}
+          cache-from: type=gha,scope=weasyprint
+          cache-to: type=gha,mode=max,scope=weasyprint
           platforms: linux/amd64
+
+      # Signed SLSA provenance (Sigstore, public transparency log) bound to the
+      # pushed digest: `gh attestation verify oci://<image>:<tag> --owner adminsyspro`.
+      - name: Attest build provenance
+        if: github.event_name != 'pull_request'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.WEASYPRINT_IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
 
       # The proxcenter-weasyprint package stays PRIVATE on GHCR (Enterprise
       # only). A previous version of this workflow PATCHed it back to
@@ -349,14 +446,14 @@ jobs:
   # ========================================
   # Build HA Infrastructure Images
   # ========================================
-  # Patroni (postgres:16-alpine + patroni[etcd3]) and Keepalived images for
+  # Patroni (PostgreSQL 16 on Alpine + patroni[etcd3]) and Keepalived images for
   # the 3-node HA control plane, built from config/ha/. Prebuilt and pulled
   # from GHCR so the HA conversion never runs `docker build` on customer
   # nodes: nodes need ghcr.io egress only. Both packages stay PRIVATE
   # (Enterprise-only); nodes authenticate with GHCR_TOKEN from .env.
   build-ha-images:
     needs: [test, test-backend]
-    if: ${{ always() && !inputs.staging && needs.test.result == 'success' && (needs.test-backend.result == 'success' || github.actor == 'dependabot[bot]') }}
+    if: ${{ always() && !inputs.staging && needs.test.result == 'success' && (needs.test-backend.result == 'success' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -371,7 +468,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -379,7 +476,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -416,6 +513,11 @@ jobs:
             type=raw,value=${{ steps.resolve.outputs.version }},enable=${{ steps.resolve.outputs.version != 'dev' }}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
 
+      # Rebuilds the package upgrade layer once a day (PACKAGES_REFRESH).
+      - name: Package refresh key
+        id: refresh
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push ${{ matrix.image }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -424,6 +526,8 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            PACKAGES_REFRESH=${{ steps.refresh.outputs.day }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
           platforms: linux/amd64
@@ -434,9 +538,11 @@ jobs:
   # etcd and haproxy are re-hosted under ghcr.io/adminsyspro so converted
   # nodes only ever need ghcr.io egress (no quay.io / docker.io at
   # conversion time). Idempotent: a tag that already exists on GHCR is
-  # skipped, which also freezes the mirrored haproxy:2.9-alpine at the
-  # digest first copied (re-mirroring is a deliberate manual act: delete
-  # the GHCR tag, then re-run the workflow).
+  # skipped, which also freezes each mirrored tag at the digest first copied
+  # (re-mirroring is a deliberate manual act: delete the GHCR tag, then
+  # re-run the workflow). A fix therefore ships as a NEW, exact upstream tag
+  # (never a floating one), here and in docker-compose.ha.yml; the tags
+  # mirrored before stay on GHCR for the clusters that still name them.
   mirror-ha-images:
     if: ${{ github.event_name != 'pull_request' && !inputs.staging }}
     runs-on: ubuntu-latest
@@ -445,7 +551,7 @@ jobs:
 
     steps:
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -466,16 +572,20 @@ jobs:
             docker tag "$src" "$dst"
             docker push "$dst"
           }
-          mirror "quay.io/coreos/etcd:v3.5.17" "ghcr.io/${OWNER}/etcd:v3.5.17"
-          mirror "haproxy:2.9-alpine" "ghcr.io/${OWNER}/haproxy:2.9-alpine"
+          mirror "quay.io/coreos/etcd:v3.5.36" "ghcr.io/${OWNER}/etcd:v3.5.36"
+          mirror "haproxy:3.4.8-alpine" "ghcr.io/${OWNER}/haproxy:3.4.8-alpine"
 
   # ========================================
   # Run Backend Tests
-  # Skipped for Dependabot PRs: they cannot access ORCHESTRATOR_PAT
-  # and don't modify backend code.
+  # Skipped on pull requests: the backend is checked out at its own main, so
+  # nothing in a pull request of this repository can change the outcome, and
+  # no pull request run then needs ORCHESTRATOR_PAT. The frontend-side builds
+  # accept the skip for a pull request of a branch of this repository only: a
+  # pull request from a fork never reaches them, as before. Push, tag and
+  # dispatch runs still test before they build.
   # ========================================
   test-backend:
-    if: github.actor != 'dependabot[bot]'
+    if: github.event_name != 'pull_request'
     needs: [dispatch-guard]
     runs-on: ubuntu-latest
     # Replication tests open a per-run schema on this Postgres via
@@ -497,7 +607,7 @@ jobs:
           --health-retries 5
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -530,7 +640,7 @@ jobs:
           echo "ref=$REF" >> "$GITHUB_OUTPUT"
 
       - name: Checkout backend repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: adminsyspro/proxcenter-backend
@@ -538,10 +648,18 @@ jobs:
           path: backend
           token: ${{ secrets.ORCHESTRATOR_PAT }}
 
+      # The Go line of the orchestrator's builder image (golang:1.27-alpine in
+      # its Dockerfile) and of its own CI: bump the three together. Reading the
+      # version from go.mod installed its minimum, 1.26.0, so these tests ran
+      # on another compiler and standard library than the image they gate.
       - name: Setup Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: backend/go.mod
+          go-version: '1.27.x'
+          check-latest: true
+          # The Go build cache is kept for branch runs, where it saves minutes,
+          # and skipped on the tag runs that publish a release.
+          cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
           cache-dependency-path: backend/go.sum
 
       - name: Run backend tests
@@ -552,18 +670,22 @@ jobs:
 
   # ========================================
   # Build Orchestrator Image
+  # Skipped on pull requests, like the backend tests: its build context is
+  # the backend repository alone.
   # ========================================
   build-orchestrator:
-    if: github.actor != 'dependabot[bot]'
+    if: github.event_name != 'pull_request'
     needs: [test, test-backend]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -593,7 +715,7 @@ jobs:
           echo "ref=$REF" >> "$GITHUB_OUTPUT"
 
       - name: Checkout backend repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: adminsyspro/proxcenter-backend
@@ -651,7 +773,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -688,7 +810,13 @@ jobs:
             type=raw,value=${{ steps.resolve.outputs.version }},enable=${{ steps.resolve.outputs.version != 'dev' }}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !inputs.staging }}
 
+      # Rebuilds the package upgrade layer once a day (PACKAGES_REFRESH).
+      - name: Package refresh key
+        id: refresh
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push Orchestrator
+        id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./backend
@@ -696,11 +824,23 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           build-args: |
             VERSION=${{ steps.resolve.outputs.version }}
+            PACKAGES_REFRESH=${{ steps.refresh.outputs.day }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=orchestrator
+          cache-to: type=gha,mode=max,scope=orchestrator
           platforms: linux/amd64
+
+      # Signed SLSA provenance (Sigstore, public transparency log) bound to the
+      # pushed digest: `gh attestation verify oci://<image>:<tag> --owner adminsyspro`.
+      - name: Attest build provenance
+        if: github.event_name != 'pull_request'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.ORCHESTRATOR_IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
 
   # ========================================
   # Create GitHub Release (on version tags)
@@ -714,7 +854,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -752,18 +892,35 @@ jobs:
             echo "docker pull ghcr.io/adminsyspro/proxcenter-weasyprint:${TAG}"
             echo '```'
             echo ''
+            echo '## Verify the images'
+            echo ''
+            echo '```bash'
+            echo "gh attestation verify oci://ghcr.io/adminsyspro/proxcenter-frontend:${TAG} --owner adminsyspro"
+            echo '```'
+            echo ''
+            echo "The CycloneDX SBOM of the frontend image is attached below."
+            echo ''
             echo '## Air-gapped bundle'
             echo ''
             echo "Community: the \`proxcenter-community-${TAG#v}.tar.gz\` asset below. Enterprise: your account on proxcenter.io, Air-gapped tab. Guide: https://docs.proxcenter.io/getting-started/air-gapped-installation"
           } >> /tmp/release-body.md
           echo "body_path=/tmp/release-body.md" >> "$GITHUB_OUTPUT"
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+      - name: Fetch the Frontend SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-frontend
+          path: sbom
+
+      # Kept over `gh release`: pinned by SHA, it creates or updates the
+      # release of a re-pushed tag in one step.
+      - name: Create GitHub Release # zizmor: ignore[superfluous-actions]
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
           body_path: ${{ steps.notes.outputs.body_path }}
+          files: sbom/*.cdx.json
           draft: false
           prerelease: false
           make_latest: true
@@ -796,12 +953,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}

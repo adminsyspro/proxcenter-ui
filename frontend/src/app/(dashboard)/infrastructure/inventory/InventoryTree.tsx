@@ -1,10 +1,16 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { paletteColor } from '@/utils/paletteColor'
 import { useTranslations } from 'next-intl'
+import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
+import { guestType } from '@/lib/console/windows'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { fetchConnectionsNetworks, type HostBridgeItem, type HostVlanItem, type SdnVnetItem } from '@/lib/proxmox/fetchConnectionsNetworks'
 import { guestMatchesSearch } from '@/lib/inventory/guestSearch'
+import { bulkPowerMessage, bulkPowerSeverity, readPerNodePreference, runBulkGuestPower, type BulkPowerAction } from '@/lib/inventory/bulkGuestPower'
+import { GuestSelectionBar, hasPowerRight, useGuestPowerRights, usePickedGuestSelection } from '@/components/GuestSelection'
+import { useTreeGuestPick } from './hooks/useTreeGuestPick'
 import { bridgeLabel } from '@/lib/proxmox/hostVlanMap'
 import { sdnSegmentLabel, type SdnVnet } from '@/lib/proxmox/sdnVnetMap'
 
@@ -12,30 +18,16 @@ import { SimpleTreeView, TreeItem } from '@mui/x-tree-view'
 import { 
   Alert,
   Box,
-  Button,
-  Checkbox,
-  Chip,
   CircularProgress,
   Collapse,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
   Divider,
-  FormControl,
   IconButton, 
   InputAdornment,
-  InputLabel,
   ListItemIcon,
   ListItemText,
   Menu,
   MenuItem,
-  Select,
-  FormControlLabel,
   LinearProgress,
-  Snackbar,
-  Switch,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -44,17 +36,18 @@ import {
   useTheme
 } from '@mui/material'
 // RemixIcon replacements for @mui/icons-material
-const RefreshIcon = (props: any) => <i className="ri-refresh-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const SearchIcon = (props: any) => <i className="ri-search-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const ClearIcon = (props: any) => <i className="ri-close-circle-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const PlayArrowIcon = (props: any) => <i className="ri-play-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const StopIcon = (props: any) => <i className="ri-stop-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
-const PowerSettingsNewIcon = (props: any) => <i className="ri-shut-down-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: props?.sx?.color, ...props?.style }} />
+const RefreshIcon = (props: any) => <i className="ri-refresh-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const SearchIcon = (props: any) => <i className="ri-search-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const ClearIcon = (props: any) => <i className="ri-close-circle-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const PlayArrowIcon = (props: any) => <i className="ri-play-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const StopIcon = (props: any) => <i className="ri-stop-fill" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
+const PowerSettingsNewIcon = (props: any) => <i className="ri-shut-down-line" style={{ fontSize: props?.fontSize === 'small' ? 18 : 20, color: paletteColor(props?.sx?.color), ...props?.style }} />
 /* PauseIcon, TerminalIcon, MoveUpIcon, ContentCopyIcon, DescriptionIcon → ./components/TreeDialogs */
 
-import EntityTagManager from './components/EntityTagManager'
 import { resolveVmPowerAction } from './helpers'
 import { applyInventoryEvents } from './applyInventoryEvents'
+import { GuestSortContext, sortClusterGuests } from './guestSort'
+import { useExpectedVmStatuses } from './hooks/useExpectedVmStatuses'
 import { networkConnKey } from './networkConnKey'
 import { useRBAC } from '@/contexts/RBACContext'
 import { showsClusterLevel } from '@/lib/rbac/scopeKinds'
@@ -64,13 +57,15 @@ import { useTaskTracker } from '@/hooks/useTaskTracker'
 import { useMyVdcs } from '@/hooks/useMyVdcs'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
 import { describeVmLoadFailure, describeVmLoadTimeout, externalVmFetchTimeoutMs } from '@/lib/inventory/externalVmFetch'
-import { MigrateVmDialog, CrossClusterMigrateParams } from '@/components/MigrateVmDialog'
-import { CloneVmDialog } from '@/components/hardware/CloneVmDialog'
-import { StatusIcon, NodeIcon, ClusterIcon, getVmIcon } from './components/TreeIcons'
+import { StatusIcon, NodeIcon, ClusterIcon } from './components/TreeIcons'
 import { VmItem } from './components/VmItem'
 import TreeDialogs from './components/TreeDialogs'
+import { ContextMenuHeader, contextMenuPaperSx, MenuIcon } from './components/contextMenuParts'
 import { waitForNodeMaintenance } from '@/lib/inventory/waitForNodeMaintenance'
 import PoolDialog, { type PoolDialogState, type PoolOwner } from './components/PoolDialog'
+import PoolMembersDialog, { type PoolMembersState } from './components/PoolMembersDialog'
+import { isVdcPool } from './components/poolMembers'
+import { InventoryLoadedContext } from './inventoryLoadedContext'
 
 // Re-export for external consumers (e.g. InventoryDetails.tsx)
 export { StatusIcon, NodeIcon, ClusterIcon, getVmIcon } from './components/TreeIcons'
@@ -147,6 +142,9 @@ export type HostItem = {
   vms: AllVmItem[]
 }
 
+/** What the Pools view of the details panel can ask the tree, which owns the pool dialogs. */
+export type PoolActions = { create: () => void; members: (poolid: string) => void }
+
 export type PoolItem = {
   pool: string
   // Commentaire Proxmox (le premier non vide si le pool existe sur plusieurs clusters).
@@ -163,6 +161,8 @@ type Props = {
   selected: InventorySelection | null
   onSelect: (sel: InventorySelection | null) => void
   onRefreshRef?: (refresh: () => void) => void  // callback pour exposer la fonction refresh
+  /** Pool actions the details panel offers (roadmap#200); null once the tree unmounts. */
+  onPoolActions?: (actions: PoolActions | null) => void
   onOptimisticVmStatusRef?: (fn: (connId: string, vmid: string, status: string) => void) => void
   onOptimisticVmTagsRef?: (fn: (connId: string, vmid: string, tags: string[]) => void) => void
   viewMode?: ViewMode  // viewMode contrôlé depuis le parent
@@ -309,9 +309,10 @@ const tooltipSlotProps = {
 
 function TooltipHeader({ icon, iconElement, label, color }: { icon?: string; iconElement?: React.ReactNode; label: string; color: string }) {
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.75, bgcolor: color }}>
-      {iconElement || <i className={icon} style={{ fontSize: 14, color: '#fff' }} />}
-      <Typography variant="caption" sx={{ fontWeight: 600, fontSize: 12, color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+    // Header in the colours of the theme; the icon carries the kind
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.75, bgcolor: 'action.hover', borderBottom: 1, borderColor: 'divider' }}>
+      {iconElement || <Box component='i' className={icon} sx={{ fontSize: 14, color }} />}
+      <Typography variant="caption" sx={{ fontWeight: 600, fontSize: 12, color: 'text.primary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {label}
       </Typography>
     </Box>
@@ -361,7 +362,7 @@ function NodeTooltipContent({ name, status, cpu, mem, maxmem, maintenance }: {
     <Box>
       <TooltipHeader
         iconElement={<img src={logoSrc} alt="" style={{ width: 14, height: 14 }} />}
-        label={name} color="#5b6abf"
+        label={name} color="primary.main"
       />
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, px: 1.5, py: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -388,7 +389,7 @@ function ClusterTooltipContent({ name, nodes }: {
 
   return (
     <Box>
-      <TooltipHeader icon="ri-server-fill" label={name} color="#2e7d6f" />
+      <TooltipHeader icon="ri-server-fill" label={name} color="info.main" />
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, px: 1.5, py: 1 }}>
         <TooltipRow icon="ri-node-tree">{onlineCount}/{nodes.length} nodes online</TooltipRow>
         {avgCpu > 0 && <UsageBar value={avgCpu} label="CPU" icon="ri-cpu-line" />}
@@ -463,14 +464,16 @@ function safeJson<T>(x: any): T {
   return (x?.data ?? x) as T
 }
 
-export default function InventoryTree({ selected, onSelect, onRefreshRef, onOptimisticVmStatusRef, onOptimisticVmTagsRef, viewMode: controlledViewMode, onViewModeChange, onAllVmsChange, onHostsChange, onPoolsChange, onTagsChange, onPbsServersChange, favorites: propFavorites, onToggleFavorite, migratingVmIds, pendingActionVmIds, onRefresh, refreshLoading, onCollapse, isCollapsed, allowedViewModes, onCreateVm, onCreateLxc, onNodeAction, onStoragesChange, onExternalHypervisorsChange, showVmId, onToggleShowVmId }: Props) {
+export default function InventoryTree({ selected, onSelect, onRefreshRef, onPoolActions, onOptimisticVmStatusRef, onOptimisticVmTagsRef, viewMode: controlledViewMode, onViewModeChange, onAllVmsChange, onHostsChange, onPoolsChange, onTagsChange, onPbsServersChange, favorites: propFavorites, onToggleFavorite, migratingVmIds, pendingActionVmIds, onRefresh, refreshLoading, onCollapse, isCollapsed, allowedViewModes, onCreateVm, onCreateLxc, onNodeAction, onStoragesChange, onExternalHypervisorsChange, showVmId, onToggleShowVmId }: Readonly<Props>) {
   const t = useTranslations()
+  const openConsole = useOpenConsole()
   const theme = useTheme()
   const { isAdmin, scopeTypes, hasPermission } = useRBAC()
   // Proxmox pools are per connection; the API re-checks connection.manage on each one.
   const canManagePools = hasPermission('connection.manage')
   const [poolDialog, setPoolDialog] = useState<PoolDialogState>(null)
-  const [poolMenu, setPoolMenu] = useState<{ anchor?: HTMLElement; mouseX?: number; mouseY?: number; path: string } | null>(null)
+  const [poolMembersDialog, setPoolMembersDialog] = useState<PoolMembersState>(null)
+  const [poolMenu, setPoolMenu] = useState<{ anchor?: HTMLElement; mouseX?: number; mouseY?: number; path: string; count?: number } | null>(null)
   // Tenants other than the provider get the cloud-style abstraction —
   // shared storages on a multi-tenant cluster would leak other tenants'
   // VMID metadata, so we hide the STORAGES section from them entirely
@@ -530,12 +533,20 @@ export default function InventoryTree({ selected, onSelect, onRefreshRef, onOpti
   const { trackTask } = useTaskTracker()
   const { getColor: getTagColor, loadConnection } = useTagColors()
   const [loading, setLoading] = useState(true)
+  // `loading` drops at the first streamed item, before the other servers
+  // answered: an empty guest list only means "no guest" once the stream ended.
+  const [inventoryLoaded, setInventoryLoaded] = useState(false)
+  const onInventoryLoadedChange = React.useContext(InventoryLoadedContext)
+  const { mode: guestSort, toggle: onToggleGuestSort } = React.useContext(GuestSortContext)
   const [error, setError] = useState<string | null>(null)
   const [clusters, setClusters] = useState<TreeCluster[]>([])
   const [pbsServers, setPbsServers] = useState<TreePbsServer[]>([])
   const [externalHypervisors, setExternalHypervisors] = useState<{ id: string; name: string; type: string; vms?: { vmid: string; name: string; status: string; cpu?: number; memory_size_MiB?: number; guest_OS?: string; vcenterDatacenter?: string; vcenterCluster?: string; vcenterHost?: string; vcenterHostStatus?: 'ok' | 'warn' | 'crit' | 'unknown'; vcenterHostConnectionState?: string; vcenterHostPowerState?: string }[]; vmsLoading?: boolean; vmsLoadError?: string }[]>([])
   const [clusterStorages, setClusterStorages] = useState<TreeClusterStorage[]>([])
   const [reloadTick, setReloadTick] = useState(0)
+  // A forced refresh keeps the current tree until the stream ends, which can
+  // take as long as the slowest server: show that it is still running.
+  const [refreshing, setRefreshing] = useState(false)
 
   // Load PVE tag color overrides for all connections
   useEffect(() => {
@@ -813,25 +824,15 @@ return migratingVmIds.has(`${connId}:${vmid}`)
     }
   }, [onRefreshRef])
 
+  // Optimistic status after a power action, from the tree menu or the details
+  // panel, held against the live stream until Proxmox reports it.
+  const { show: showExpectedVmStatus, hold: holdExpectedStatuses } = useExpectedVmStatuses(setClusters)
+
   useEffect(() => {
     if (onOptimisticVmStatusRef) {
-      onOptimisticVmStatusRef((connId: string, vmid: string, status: string) => {
-        setClusters(prev => prev.map(clu => {
-          if (clu.connId !== connId) return clu
-          let changed = false
-          const nodes = clu.nodes.map(n => {
-            const vms = n.vms.map(vm => {
-              if (String(vm.vmid) !== String(vmid)) return vm
-              changed = true
-              return { ...vm, status }
-            })
-            return changed ? { ...n, vms } : n
-          })
-          return changed ? { ...clu, nodes } : clu
-        }))
-      })
+      onOptimisticVmStatusRef((connId: string, vmid: string, status: string) => showExpectedVmStatus(connId, vmid, status))
     }
-  }, [onOptimisticVmStatusRef])
+  }, [onOptimisticVmStatusRef, showExpectedVmStatus])
 
   // Expose optimistic VM tags update function to parent
   useEffect(() => {
@@ -866,7 +867,7 @@ return migratingVmIds.has(`${connId}:${vmid}`)
   const [snapshotVmstate, setSnapshotVmstate] = useState(false)
   const [creatingSnapshot, setCreatingSnapshot] = useState(false)
   const [snapshotTarget, setSnapshotTarget] = useState<{ connId: string; type: string; node: string; vmid: string } | null>(null)
-  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' }>({ open: false, message: '', severity: 'success' })
+  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }>({ open: false, message: '', severity: 'success' })
   const [backupDialogOpen, setBackupDialogOpen] = useState(false)
   const [backupTarget, setBackupTarget] = useState<{ connId: string; type: string; node: string; vmid: string; name: string } | null>(null)
   const [backupStorages, setBackupStorages] = useState<any[]>([])
@@ -877,7 +878,7 @@ return migratingVmIds.has(`${connId}:${vmid}`)
   const [cloneDialogOpen, setCloneDialogOpen] = useState(false)
   const [cloneTarget, setCloneTarget] = useState<VmContextMenu>(null)
 
-  const handleCloneVm = useCallback(async (params: { targetNode: string; newVmid: number; name: string; targetStorage?: string; format?: string; pool?: string; full: boolean; snapname?: string }) => {
+  const handleCloneVm = useCallback(async (params: { targetNode: string; newVmid: number; name: string; targetStorage?: string; format?: string; pool?: string; full: boolean; snapname?: string; ha?: boolean }) => {
     if (!cloneTarget) throw new Error('No VM selected for cloning')
 
     const payload: Record<string, any> = {
@@ -889,6 +890,7 @@ return migratingVmIds.has(`${connId}:${vmid}`)
       pool: params.pool || undefined,
       full: params.full ? 1 : 0,
       snapname: params.snapname || undefined,
+      ha: params.ha || undefined,
     }
 
     const res = await fetch(
@@ -966,7 +968,7 @@ return migratingVmIds.has(`${connId}:${vmid}`)
   }, [templateTarget, onRefresh, trackTask, t])
 
   // Node shell dialog state
-  const [shellDialog, setShellDialog] = useState<{ open: boolean; connId: string; node: string; loading: boolean; data: any | null; error: string | null }>({ open: false, connId: '', node: '', loading: false, data: null, error: null })
+  const [shellDialog, setShellDialog] = useState<{ open: boolean; connId: string; node: string; loading: boolean; data: any; error: string | null }>({ open: false, connId: '', node: '', loading: false, data: null, error: null })
 
   const handleOpenShell = async (connId: string, node: string) => {
     setShellDialog({ open: true, connId, node, loading: true, data: null, error: null })
@@ -1031,7 +1033,6 @@ return migratingVmIds.has(`${connId}:${vmid}`)
     node: string
     targetNode: string
   }>({ open: false, action: null, connId: '', node: '', targetNode: '' })
-  const [bulkActionBusy, setBulkActionBusy] = useState(false)
 
   const [unlocking, setUnlocking] = useState(false)
   const [unlockErrorDialog, setUnlockErrorDialog] = useState<{
@@ -1044,7 +1045,7 @@ return migratingVmIds.has(`${connId}:${vmid}`)
   const handleUnlock = async () => {
     if (!contextMenu) return
     
-    const { connId, node, type, vmid, name } = contextMenu
+    const { connId, node, type, vmid } = contextMenu
     
     setUnlocking(true)
     setActionBusy(true)
@@ -1076,8 +1077,9 @@ return migratingVmIds.has(`${connId}:${vmid}`)
       if (res.ok) {
         const data = await res.json()
         if (data.data?.unlocked) {
-          // Rafraîchir l'inventaire
-          setReloadTick(x => x + 1)
+          // The lock is all that changed: the live deltas carry it (#125),
+          // no need to read the whole inventory again.
+          fetch('/api/v1/inventory/poll', { method: 'POST' }).catch(() => {})
         }
       } else {
         const err = await res.json().catch(() => ({}))
@@ -1232,16 +1234,19 @@ return migratingVmIds.has(`${connId}:${vmid}`)
 
     const vms = getNodeVms(connId, node)
     let vmsToProcess: typeof vms = []
-    let apiAction = ''
+    let apiAction: BulkPowerAction = 'start'
+    let description = ''
 
     switch (action) {
       case 'start-all':
         vmsToProcess = vms.filter(v => v.status === 'stopped')
         apiAction = 'start'
+        description = t('bulkActions.startingVms')
         break
       case 'shutdown-all':
         vmsToProcess = vms.filter(v => v.status === 'running')
         apiAction = 'shutdown'
+        description = t('bulkActions.stoppingVms')
         break
       case 'migrate-all':
         // Handled by HostDrainDialog (#248): never reaches this path.
@@ -1253,23 +1258,21 @@ return migratingVmIds.has(`${connId}:${vmid}`)
       return
     }
 
-    setBulkActionBusy(true)
-    try {
-      const batchSize = 5
-      for (let i = 0; i < vmsToProcess.length; i += batchSize) {
-        const batch = vmsToProcess.slice(i, i + batchSize)
-        await Promise.all(batch.map(async (vm) => {
-          try {
-            await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/guests/${vm.type}/${encodeURIComponent(node)}/${encodeURIComponent(vm.vmid)}/${apiAction}`, { method: 'POST' })
-          } catch {}
-        }))
-      }
-      // Trigger immediate SSE poll — tree will be updated via persistent EventSource
-      setTimeout(() => fetch('/api/v1/inventory/poll', { method: 'POST' }).catch(() => {}), 2000)
-    } finally {
-      setBulkActionBusy(false)
-      setBulkActionDialog({ open: false, action: null, connId: '', node: '', targetNode: '' })
-    }
+    // The batch runs until its last task ends (roadmap#197): the dialog closes
+    // at once and the verdict comes as a snackbar, as in the host view.
+    setBulkActionDialog({ open: false, action: null, connId: '', node: '', targetNode: '' })
+    setSnackbar({ open: true, message: `${description} (${vmsToProcess.length})...`, severity: 'info' })
+
+    // Every refused guest is counted, at most N tasks per host at a time.
+    const outcome = await runBulkGuestPower(
+      vmsToProcess.map(vm => ({ connId, node, type: vm.type, vmid: vm.vmid })),
+      apiAction,
+      { perNode: readPerNodePreference() },
+    )
+
+    setSnackbar({ open: true, message: bulkPowerMessage(outcome, description, t), severity: bulkPowerSeverity(outcome) })
+    // Trigger immediate SSE poll — tree will be updated via persistent EventSource
+    if (outcome.success > 0) setTimeout(() => fetch('/api/v1/inventory/poll', { method: 'POST' }).catch(() => {}), 2000)
   }
 
   // Exécuter une action sur la VM
@@ -1321,21 +1324,7 @@ return migratingVmIds.has(`${connId}:${vmid}`)
         resume: 'running',
       }
       const newStatus = optimisticStatus[effectiveAction]
-      if (newStatus) {
-        setClusters(prev => prev.map(clu => {
-          if (clu.connId !== connId) return clu
-          let changed = false
-          const nodes = clu.nodes.map(n => {
-            const vms = n.vms.map(vm => {
-              if (String(vm.vmid) !== String(vmid) || vm.type !== type) return vm
-              changed = true
-              return { ...vm, status: newStatus }
-            })
-            return changed ? { ...n, vms } : n
-          })
-          return changed ? { ...clu, nodes } : clu
-        }))
-      }
+      if (newStatus) showExpectedVmStatus(connId, String(vmid), newStatus, type)
 
       // Also trigger SSE poll for full data sync
       fetch('/api/v1/inventory/poll', { method: 'POST' }).catch(() => {})
@@ -1379,7 +1368,9 @@ return migratingVmIds.has(`${connId}:${vmid}`)
 
       setSnapshotDialogOpen(false)
       setSnapshotTarget(null)
-      setReloadTick(x => x + 1)
+      // Only the guest's lock moves in the tree, and the live deltas carry it
+      // (#125): poll once the task has taken the lock, no full reload.
+      setTimeout(() => fetch('/api/v1/inventory/poll', { method: 'POST' }).catch(() => {}), 2000)
       setSnackbar({ open: true, message: t('inventory.snapshotCreated'), severity: 'success' })
     } catch (e: any) {
       setVmActionError(`${t('common.error')} (snapshot): ${e?.message || e}`)
@@ -1432,7 +1423,8 @@ return migratingVmIds.has(`${connId}:${vmid}`)
 
       setBackupDialogOpen(false)
       setBackupTarget(null)
-      setReloadTick(x => x + 1)
+      // Same as a snapshot: the backup lock reaches the tree through the live deltas.
+      setTimeout(() => fetch('/api/v1/inventory/poll', { method: 'POST' }).catch(() => {}), 2000)
       setSnackbar({ open: true, message: `${t('inventory.backupStarted')} — ${backupTarget.name}`, severity: 'success' })
     } catch (e: any) {
       setVmActionError(`${t('common.error')} (backup): ${e?.message || e}`)
@@ -1451,16 +1443,10 @@ return migratingVmIds.has(`${connId}:${vmid}`)
 
   // Ouvrir la console (appel direct, ex: double-clic)
   const openConsoleWindow = (connId: string, node: string, type: string, vmid: string) => {
-    const url = `/novnc/console.html?connId=${encodeURIComponent(connId)}&type=${encodeURIComponent(type)}&node=${encodeURIComponent(node)}&vmid=${encodeURIComponent(vmid)}`
-
-    window.open(url, `console-${vmid}`, 'width=1024,height=768,menubar=no,toolbar=no,location=no,status=no')
+    openConsole({ connId, type: guestType(type), node, vmid: String(vmid) })
   }
 
   // Actions non implémentées (placeholder)
-  const handleNotImplemented = (action: string) => {
-    alert(`${action}: ${t('common.notAvailable')}`)
-    handleCloseContextMenu()
-  }
 
   // Charger les favoris (mode local seulement)
   const loadFavorites = async () => {
@@ -1630,12 +1616,15 @@ return next
       const accPbs: TreePbsServer[] = []
       const accStorages: TreeClusterStorage[] = []
 
+      setRefreshing(isRefresh)
+
       if (!isRefresh) {
         setClusters([])
         setPbsServers([])
         setExternalHypervisors([])
         setClusterStorages([])
         setLoading(true)
+        setInventoryLoaded(false)
       }
 
       eventSource.addEventListener('cluster', (e) => {
@@ -1744,7 +1733,9 @@ return next
 
       eventSource.addEventListener('done', () => {
         if (!alive) return
+        setRefreshing(false)
         if (!gotFirstData) setLoading(false)
+        setInventoryLoaded(true)
         // On refresh, swap all data at once to avoid flicker
         if (isRefresh) {
           setClusters(sortClusters([...accClusters]))
@@ -1757,6 +1748,7 @@ return next
 
       eventSource.addEventListener('error', (e) => {
         if (!alive) return
+        setRefreshing(false)
         try {
           const err = JSON.parse((e as any).data || '{}')
           setError(err.message || 'Connection error')
@@ -1797,8 +1789,9 @@ return next
       es.addEventListener('batch', (e) => {
         if (!alive) return
         try {
-          const events = JSON.parse(e.data)
-          if (!Array.isArray(events) || events.length === 0) return
+          const parsed = JSON.parse(e.data)
+          if (!Array.isArray(parsed) || parsed.length === 0) return
+          const events = holdExpectedStatuses(parsed)
           setClusters(prev => applyInventoryEvents(prev, events))
         } catch { /* ignore */ }
       })
@@ -1838,7 +1831,7 @@ return next
       es?.close()
       es = null
     }
-  }, [])
+  }, [holdExpectedStatuses])
 
   const selectedItemId = selected ? itemKey(selected) : undefined
 
@@ -1925,6 +1918,9 @@ return null
       })
       .filter((clu): clu is NonNullable<typeof clu> => clu !== null)
   }, [clusters, search])
+
+  // Guests of each node in the order picked in the toolbar (#1373)
+  const treeClusters = useMemo(() => sortClusterGuests(filteredClusters, guestSort), [filteredClusters, guestSort])
 
   // Calculer les items à expand automatiquement lors d'une recherche
   const expandedItems = useMemo(() => {
@@ -2215,6 +2211,34 @@ return vms
     return owners
   }, [clusters])
 
+  // What the members dialog offers, built only while it is open.
+  const poolMemberSources = useMemo(() => {
+    if (!poolMembersDialog) return null
+    const guests: Array<{ connId: string; vmid: number; type: string; node: string; name: string | null; status: string | null; template: boolean; pool: string | null }> = []
+    const nodeStatus = new Map<string, string>()
+
+    clusters.forEach(clu => clu.nodes.forEach(n => {
+      if (n.status) nodeStatus.set(`${clu.connId}:${n.node}`, n.status)
+      n.vms.forEach(vm => guests.push({
+        connId: clu.connId,
+        vmid: Number(vm.vmid),
+        type: vm.type,
+        node: n.node,
+        name: vm.name || null,
+        status: vm.status || null,
+        template: !!vm.template,
+        pool: vm.pool || null,
+      }))
+    }))
+
+    const storages = clusterStorages.flatMap(cs => [
+      ...(cs.sharedStorages || []).map(st => ({ connId: cs.connId, storage: st.storage })),
+      ...(cs.nodes || []).flatMap(n => n.storages.map(st => ({ connId: cs.connId, storage: st.storage }))),
+    ])
+
+    return { guests, storages, nodeStatus }
+  }, [poolMembersDialog, clusters, clusterStorages])
+
   const openCreatePool = useCallback((parent?: string) => {
     setPoolDialog({
       mode: 'create',
@@ -2223,6 +2247,21 @@ return vms
       clusters: parent ? (poolOwners.get(parent) || []) : clusters.map(c => ({ connId: c.connId, connName: c.name })),
     })
   }, [clusters, poolOwners])
+
+  // Le panneau de droite (vue Pools) ouvre les mêmes dialogues que le menu du pool.
+  useEffect(() => {
+    if (!onPoolActions) return
+    onPoolActions({
+      create: () => openCreatePool(),
+      members: poolid => {
+        const owners = poolOwners.get(poolid)
+
+        if (owners?.length) setPoolMembersDialog({ poolid, owners })
+      },
+    })
+  }, [onPoolActions, openCreatePool, poolOwners])
+
+  useEffect(() => () => onPoolActions?.(null), [onPoolActions])
 
   // Liste des pools uniques avec leurs VMs (filtrées, sans templates)
   const poolsList = useMemo(() => {
@@ -2311,6 +2350,15 @@ return a.pool.localeCompare(b.pool)
     node.vms.some(vm => `${vm.connId}:${vm.node}:${vm.type}:${vm.vmid}` === vmId) ||
     node.children.some(child => poolSubtreeHasVm(child, vmId))
 
+  // roadmap#197: Ctrl/Cmd+click picks guests for a power action or the drain planner.
+  const powerRights = useGuestPowerRights()
+  const guestPick = useTreeGuestPick(allVms, hasPowerRight(powerRights) || hasPermission('vm.migrate'), selected?.type === 'vm' ? selected.id : null)
+  const pickNodes = useMemo(
+    () => clusters.flatMap(c => c.nodes.map(n => ({ connId: c.connId, connName: c.name, node: n.node, status: n.status }))),
+    [clusters],
+  )
+  const pickSelection = usePickedGuestSelection({ vms: guestPick.pickedVms, nodes: pickNodes, menuAt: guestPick.menuAt, closeMenu: guestPick.closeMenu, clear: guestPick.clear })
+
   // Props communes aux six sites de rendu de VmItem (modes vms, favoris, hôtes, pools, tags, templates)
   type VmRowSource = {
     connId: string
@@ -2374,7 +2422,7 @@ return a.pool.localeCompare(b.pool)
           onContextMenu={e => {
             if (!canManagePools || !poolOwners.has(node.path)) return
             e.preventDefault()
-            setPoolMenu({ mouseX: e.clientX, mouseY: e.clientY, path: node.path })
+            setPoolMenu({ mouseX: e.clientX, mouseY: e.clientY, path: node.path, count: node.totalCount })
           }}
           onClick={() => {
             const willCollapse = !isCollapsed
@@ -2412,9 +2460,9 @@ return a.pool.localeCompare(b.pool)
               aria-label={t('common.actions')}
               onClick={e => {
                 e.stopPropagation()
-                setPoolMenu({ anchor: e.currentTarget, path: node.path })
+                setPoolMenu({ anchor: e.currentTarget, path: node.path, count: node.totalCount })
               }}
-              sx={{ p: 0.25, opacity: 0, '.pool-header:hover &, &:focus-visible': { opacity: 1 } }}
+              sx={{ p: 0.25, opacity: 0.6, '.pool-header:hover &, &:focus-visible': { opacity: 1 } }}
             >
               <i className="ri-more-2-fill" style={{ fontSize: 16 }} />
             </IconButton>
@@ -3061,6 +3109,10 @@ return favorites.has(vmKey)
     onExternalHypervisorsChange?.(externalHypervisors)
   }, [externalHypervisors, onExternalHypervisorsChange])
 
+  useEffect(() => {
+    onInventoryLoadedChange?.(inventoryLoaded)
+  }, [inventoryLoaded, onInventoryLoadedChange])
+
   type VdcHeaderRow = { __vdcHeader: { vdcId: string; vdcName: string; count: number } }
 
   // Per-vDC guest grouping for the flat list tenants actually see (`vms`
@@ -3102,11 +3154,15 @@ return favorites.has(vmKey)
     return null
   }, [viewMode, vmsGroupedRows, displayVms, favoritesList, filteredVms])
 
+  // Only the flat views are virtualized. Left enabled in the tree view, the
+  // virtualizer still listens to the shared scroll container and re-renders
+  // the whole tree on every scroll event (#1373).
   const virtualizer = useVirtualizer({
     count: flatItems?.length ?? 0,
     getScrollElement: () => virtualScrollRef.current,
     estimateSize: () => 30,
     overscan: 10,
+    enabled: flatItems !== null,
   })
 
   const isTreeExpanded = manualExpandedItems.length > 1 || storageExpandedItems.length > 0 || backupExpandedItems.length > 0 || migrationExpandedItems.length > 0 || expandedNetSections.size > 0
@@ -3150,7 +3206,14 @@ return favorites.has(vmKey)
           {onRefresh && (
             <Tooltip title={t('common.refresh')}>
               <span>
-                <IconButton aria-label={t('common.refresh')} size='small' onClick={onRefresh} disabled={refreshLoading}>
+                <IconButton
+                  aria-label={t('common.refresh')}
+                  size='small'
+                  onClick={onRefresh}
+                  disabled={refreshLoading || refreshing}
+                  aria-busy={refreshing}
+                  sx={{ '@keyframes spin': { '0%': { transform: 'rotate(0deg)' }, '100%': { transform: 'rotate(360deg)' } }, ...(refreshing && { '& i': { animation: 'spin 1s linear infinite' } }) }}
+                >
                   <RefreshIcon fontSize='small' />
                 </IconButton>
               </span>
@@ -3190,6 +3253,13 @@ return favorites.has(vmKey)
             <Tooltip title={showVmId ? t('inventory.hideVmId') : t('inventory.showVmId')}>
               <IconButton size='small' onClick={onToggleShowVmId} sx={{ color: showVmId ? 'primary.main' : 'text.disabled' }}>
                 <i className="ri-hashtag" style={{ fontSize: 16 }} />
+              </IconButton>
+            </Tooltip>
+          )}
+          {viewMode === 'tree' && onToggleGuestSort && (
+            <Tooltip title={guestSort === 'name' ? t('inventory.sortGuestsByVmid') : t('inventory.sortGuestsByName')}>
+              <IconButton size='small' onClick={onToggleGuestSort} sx={{ color: guestSort === 'name' ? 'primary.main' : 'text.disabled' }}>
+                <i className={guestSort === 'name' ? 'ri-sort-alphabet-asc' : 'ri-sort-number-asc'} style={{ fontSize: 16 }} />
               </IconButton>
             </Tooltip>
           )}
@@ -3290,7 +3360,7 @@ return favorites.has(vmKey)
         </ToggleButtonGroup>
       </Box>
     ),
-    [loading, searchInput, viewMode, displayVms.length, hostsList.length, poolsTree, tagsList.length, templatesCount, favoritesList.length, onRefresh, refreshLoading, onCollapse, isCollapsed, allowedViewModes, theme.palette.mode, expandAll, collapseAll, expandAllSections, collapseAllSections, isTreeExpanded, isSectionsAllExpanded, showVmId, onToggleShowVmId, canManagePools, clusters.length, openCreatePool]
+    [loading, searchInput, viewMode, displayVms.length, hostsList.length, poolsTree, tagsList.length, templatesCount, favoritesList.length, onRefresh, refreshLoading, refreshing, onCollapse, isCollapsed, allowedViewModes, theme.palette.mode, expandAll, collapseAll, expandAllSections, collapseAllSections, isTreeExpanded, isSectionsAllExpanded, showVmId, onToggleShowVmId, guestSort, onToggleGuestSort, canManagePools, clusters.length, openCreatePool]
   )
 
   return (
@@ -3298,7 +3368,13 @@ return favorites.has(vmKey)
       <Box sx={{ flexShrink: 0 }}>
         {header}
       </Box>
-      <Box ref={virtualScrollRef} sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+      <Box
+        ref={virtualScrollRef}
+        onClickCapture={guestPick.onClickCapture}
+        onContextMenuCapture={guestPick.onContextMenuCapture}
+        sx={{ flex: 1, minHeight: 0, overflow: 'auto', ...guestPick.rowsSx }}
+      >
+      <GuestSelectionBar selection={pickSelection} sticky compact />
 
       {error ? <Alert severity='error'>{error}</Alert> : null}
 
@@ -3764,7 +3840,7 @@ return (
             if (sel) onSelect(sel)
           }}
         >
-        {filteredClusters.map(clu => {
+        {treeClusters.map(clu => {
           // Shared VM leaf for the tenant-facing flat non-admin branch below
           // (it used to also serve a per-vDC tree root, removed — the vDC
           // grouping now lives in the `vms` view those tenants actually see,
@@ -4114,12 +4190,6 @@ return (
               if (type === 'zfspool' || type === 'zfs') return '#2ecc71'
               if (type === 'lvm' || type === 'lvmthin') return '#e67e22'
               return '#95a5a6'
-            }
-            const formatSize = (bytes: number) => {
-              if (bytes >= 1099511627776) return `${(bytes / 1099511627776).toFixed(1)}T`
-              if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(0)}G`
-              if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(0)}M`
-              return `${bytes}B`
             }
             const storageLabel = (s: TreeStorageItem) => (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, width: '100%' }}>
@@ -4994,7 +5064,6 @@ return (
         getOtherNodes={getOtherNodes}
         bulkActionDialog={bulkActionDialog}
         setBulkActionDialog={setBulkActionDialog}
-        bulkActionBusy={bulkActionBusy}
         handleBulkActionConfirm={handleBulkActionConfirm}
         handleTakeSnapshot={handleTakeSnapshot}
         handleBackupNow={handleBackupNow}
@@ -5007,29 +5076,70 @@ return (
         anchorEl={poolMenu?.anchor}
         anchorReference={poolMenu?.anchor ? 'anchorEl' : 'anchorPosition'}
         anchorPosition={poolMenu && !poolMenu.anchor ? { top: poolMenu.mouseY ?? 0, left: poolMenu.mouseX ?? 0 } : undefined}
+        slotProps={{ paper: { sx: contextMenuPaperSx } }}
       >
+        {/* Même en-tête que le menu d'un invité : le pool, puis son nombre d'invités. */}
+        <ContextMenuHeader
+          icon={<MenuIcon name="ri-folder-fill" tone="primary.main" />}
+          label={poolMenu?.path}
+          hint={poolMenu?.count !== undefined ? String(poolMenu.count) : undefined}
+        />
         {/* PVE limite l'imbrication à 3 niveaux */}
         {poolMenu && poolMenu.path.split('/').length < 3 && (
           <MenuItem onClick={() => { openCreatePool(poolMenu.path); setPoolMenu(null) }}>
-            <ListItemIcon><i className="ri-folder-add-line" style={{ fontSize: 18 }} /></ListItemIcon>
+            <ListItemIcon><MenuIcon name="ri-folder-add-line" tone="primary.main" /></ListItemIcon>
             <ListItemText>{t('inventory.createSubPool')}</ListItemText>
           </MenuItem>
         )}
+        {/* Un pool vDC appartient au vDC : ses membres ne se changent pas d'ici,
+            l'entrée reste visible, grisée, avec la raison. */}
+        {poolMenu && (isVdcPool(poolMenu.path) ? (
+          <Tooltip title={t('inventory.guestPoolVdc')} placement="right">
+            <span>
+              <MenuItem disabled>
+                <ListItemIcon><MenuIcon name="ri-folder-user-line" tone="info.main" /></ListItemIcon>
+                <ListItemText>{t('inventory.poolMembersMenu')}</ListItemText>
+              </MenuItem>
+            </span>
+          </Tooltip>
+        ) : (
+          <MenuItem onClick={() => {
+            setPoolMembersDialog({ poolid: poolMenu.path, owners: poolOwners.get(poolMenu.path) || [] })
+            setPoolMenu(null)
+          }}>
+            <ListItemIcon><MenuIcon name="ri-folder-user-line" tone="info.main" /></ListItemIcon>
+            <ListItemText>{t('inventory.poolMembersMenu')}</ListItemText>
+          </MenuItem>
+        ))}
         <MenuItem onClick={() => {
           if (poolMenu) setPoolDialog({ mode: 'edit', poolid: poolMenu.path, owners: poolOwners.get(poolMenu.path) || [] })
           setPoolMenu(null)
         }}>
-          <ListItemIcon><i className="ri-edit-line" style={{ fontSize: 18 }} /></ListItemIcon>
+          <ListItemIcon><MenuIcon name="ri-edit-line" tone="warning.main" /></ListItemIcon>
           <ListItemText>{t('inventory.editPoolComment')}</ListItemText>
         </MenuItem>
+        <Divider />
         <MenuItem onClick={() => {
           if (poolMenu) setPoolDialog({ mode: 'delete', poolid: poolMenu.path, owners: poolOwners.get(poolMenu.path) || [] })
           setPoolMenu(null)
         }} sx={{ color: 'error.main' }}>
-          <ListItemIcon><i className="ri-delete-bin-line" style={{ fontSize: 18, color: 'inherit' }} /></ListItemIcon>
+          <ListItemIcon><MenuIcon name="ri-delete-bin-line" tone="error.main" /></ListItemIcon>
           <ListItemText>{t('common.delete')}</ListItemText>
         </MenuItem>
       </Menu>
+      {poolMemberSources && (
+        <PoolMembersDialog
+          state={poolMembersDialog}
+          guests={poolMemberSources.guests}
+          storages={poolMemberSources.storages}
+          nodeStatus={poolMemberSources.nodeStatus}
+          onClose={() => setPoolMembersDialog(null)}
+          onDone={message => {
+            setSnackbar({ open: true, message, severity: 'success' })
+            setReloadTick(x => x + 1)
+          }}
+        />
+      )}
       <PoolDialog
         state={poolDialog}
         onClose={() => setPoolDialog(null)}

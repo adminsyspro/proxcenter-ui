@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 
+import { constantTimeStringEqual } from '@/lib/crypto/constantTime'
 import { prisma } from '@/lib/db/prisma'
 import { getSetting } from '@/lib/db/settings'
 import { DEFAULT_TENANT_ID } from '@/lib/tenant'
@@ -39,6 +40,7 @@ const DEFAULT_THRESHOLDS = {
   disk_latency_peak_warning: 0,
   disk_latency_peak_critical: 500,
   disk_latency_retention_days: 7,
+  ceph_metrics_retention_days: 30,
   disk_latency_collection: 1,
   // Metrics collection cadence in seconds (#881), an int on the Go side too.
   metrics_interval_seconds: 60,
@@ -66,6 +68,7 @@ const INT_THRESHOLD_KEYS: ReadonlySet<keyof Thresholds> = new Set([
   'recovery_confirmations',
   'disk_latency_window_minutes',
   'disk_latency_retention_days',
+  'ceph_metrics_retention_days',
   'metrics_interval_seconds',
   'metrics_retention_days',
   'backup_coverage_grace_hours',
@@ -120,7 +123,7 @@ export async function GET(req: Request) {
   const expectedKey = process.env.ORCHESTRATOR_API_KEY
   const providedKey = req.headers.get('X-API-Key')
 
-  if (!expectedKey || !providedKey || providedKey !== expectedKey) {
+  if (!expectedKey || !providedKey || !constantTimeStringEqual(providedKey, expectedKey)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 

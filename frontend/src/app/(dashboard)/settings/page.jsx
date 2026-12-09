@@ -26,6 +26,7 @@ import {
   MenuItem,
   Select,
   FormControl,
+  FormHelperText,
   InputLabel,
   Switch,
   Tab,
@@ -42,16 +43,24 @@ import { DataGrid } from '@mui/x-data-grid'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useLicense, Features } from '@/contexts/LicenseContext'
+import { isSettingsTabVisible } from '@/lib/settings/tabGating'
 import { useRBAC } from '@/contexts/RBACContext'
 import EmptyState from '@/components/EmptyState'
 import { CountryFlag } from '@/components/ui/CountryFlag'
 import { interpretConnectionStatusResponse } from '@/components/settings/connectionStatusResult'
+import DeleteConnectionDialog, { usageConflictOf } from '@/components/settings/DeleteConnectionDialog'
 import { findCountry } from '@/lib/utils/countries'
 
 
 import LicenseTab from '@/components/settings/license/LicenseTab'
+import LlmModelLabel from '@/components/settings/LlmModelLabel'
+import SettingsNav from '@/components/settings/SettingsNav'
+import { useSettings } from '@core/hooks/useSettings'
+import { getThemeTokens } from '@configs/globalThemeTokens'
+import SshSudoCell, { sudoMode } from '@/components/settings/SshSudoCell'
 import { useConnectionsManagement } from '@/hooks/useConnectionsManagement'
 import { useAISettings } from '@/hooks/useAISettings'
+import { isQualifiedOllamaModel, QUALIFIED_OLLAMA_MODELS } from '@/lib/ai/qualifiedModels'
 import { useGreenSettings } from '@/hooks/useGreenSettings'
 
 // Import dynamique pour éviter les erreurs SSR
@@ -74,7 +83,17 @@ const SyslogTab = dynamic(() => import('@/components/settings/SyslogTab'), {
   loading: tabLoading
 })
 
+const AvailabilitySettingsTab = dynamic(() => import('@/components/settings/AvailabilitySettingsTab'), {
+  ssr: false,
+  loading: tabLoading
+})
+
 const GuestFileRestoreTab = dynamic(() => import('@/components/settings/GuestFileRestoreTab'), {
+  ssr: false,
+  loading: tabLoading
+})
+
+const AIActionsTab = dynamic(() => import('@/components/settings/AIActionsTab'), {
   ssr: false,
   loading: tabLoading
 })
@@ -89,7 +108,12 @@ const LdapConfigTab = dynamic(() => import('@/components/settings/LdapConfigTab'
   loading: tabLoading
 })
 
-const OidcConfigTab = dynamic(() => import('@/components/settings/OidcConfigTab'), {
+const OidcConfigTab = dynamic(() => import('@/components/settings/oidc/OidcSettingsTab'), {
+  ssr: false,
+  loading: tabLoading
+})
+
+const TenantIdentityTab = dynamic(() => import('@/components/settings/oidc/TenantIdentityTab'), {
   ssr: false,
   loading: tabLoading
 })
@@ -99,6 +123,11 @@ const ConnectionDialog = dynamic(() => import('@/components/settings/ConnectionD
 })
 
 const HaTab = dynamic(() => import('@/components/settings/ha/HaTab'), {
+  ssr: false,
+  loading: tabLoading
+})
+
+const TlsTab = dynamic(() => import('@/components/settings/TlsTab'), {
   ssr: false,
   loading: tabLoading
 })
@@ -146,6 +175,20 @@ const BroadcastTab = dynamic(() => import('@/components/settings/BroadcastTab'),
   loading: tabLoading
 })
 
+const ConfigBackupTab = dynamic(() => import('@/components/settings/ConfigBackupTab'), {
+  ssr: false,
+  loading: tabLoading
+})
+
+const PlatformStatusTab = dynamic(() => import('@/components/settings/platform/PlatformStatusTab'), {
+  ssr: false,
+  loading: tabLoading
+})
+const SFlowSettingsTab = dynamic(() => import('@/components/settings/SFlowSettingsTab'), {
+  ssr: false,
+  loading: tabLoading
+})
+
 const DatacentersSection = dynamic(() => import('@/components/settings/green/DatacentersSection'), {
   ssr: false,
   loading: () => <Box sx={{ p: 2, textAlign: 'center' }}><LinearProgress /></Box>
@@ -182,7 +225,8 @@ async function fetchJson(url, init) {
         .map(([k, v]) => `${k}: ${v.join(', ')}`)
       if (fields.length) msg += ' — ' + fields.join('; ')
     }
-    throw new Error(msg)
+    // Keep the body: some refusals carry structured detail (ui#1394).
+    throw Object.assign(new Error(msg), { body: json })
   }
 
   return json
@@ -425,6 +469,8 @@ function ConnectionsTab() {
   const [addConnOpen, setAddConnOpen] = useState(false)
   const [addConnType, setAddConnType] = useState('pve')
   const [editingConn, setEditingConn] = useState(null)
+  // The tab the connection dialog opens on, when a link asks for one.
+  const [editingTab, setEditingTab] = useState(undefined)
   const [detectingCephId, setDetectingCephId] = useState(null)
 
   // Diagnostic modal state
@@ -453,14 +499,32 @@ function ConnectionsTab() {
   const openAddDialog = (type) => {
     setAddConnType(type)
     setEditingConn(null)
+    setEditingTab(undefined)
     setAddConnOpen(true)
   }
 
-  const openEditDialog = (connection) => {
+  const openEditDialog = (connection, tab) => {
     setAddConnType(connection.type)
     setEditingConn(connection)
+    setEditingTab(tab)
     setAddConnOpen(true)
   }
+
+  // A link from elsewhere (the micro-segmentation checks) opens the dialog of
+  // one cluster on one of its tabs: ?tab=connections&connection=<id>&connectionTab=logs.
+  // Once: closing the dialog must not open it again.
+  const linkedConnection = searchParams.get('connection')
+  const linkedTab = searchParams.get('connectionTab')
+  const linkOpened = useRef(null)
+
+  useEffect(() => {
+    if (!linkedConnection || linkOpened.current === linkedConnection) return
+    const connection = pveConnections.find(c => c.id === linkedConnection)
+
+    if (!connection) return
+    linkOpened.current = linkedConnection
+    openEditDialog(connection, linkedTab || undefined)
+  }, [linkedConnection, linkedTab, pveConnections])
 
   const handleSaveConnection = async (formData) => {
     const isExtHypervisor = addConnType === 'vmware' || addConnType === 'xcpng' || addConnType === 'nutanix' || addConnType === 'hyperv'
@@ -470,6 +534,7 @@ function ConnectionsTab() {
       baseUrl: formData.baseUrl.trim(),
       behindProxy: isExtHypervisor ? false : !!formData.behindProxy,
       insecureTLS: !!formData.insecureTLS,
+      ...(addConnType === 'pve' && { cephExporterPort: formData.cephExporterPort }),
       // Location fields
       latitude: formData.latitude !== '' && !Number.isNaN(Number.parseFloat(formData.latitude)) ? Number.parseFloat(formData.latitude) : null,
       longitude: formData.longitude !== '' && !Number.isNaN(Number.parseFloat(formData.longitude)) ? Number.parseFloat(formData.longitude) : null,
@@ -508,7 +573,16 @@ function ConnectionsTab() {
         integrityCheckEnabled: formData.integrityCheckEnabled,
         integrityRegionCount: formData.integrityRegionCount,
         integrityRegionSizeMiB: formData.integrityRegionSizeMiB,
+        // Bulk migration limits of this target cluster (ui#1332)
+        migrationMaxParallel: formData.migrationMaxParallel,
+        migrationMaxPerNode: formData.migrationMaxPerNode,
       }),
+      // Bulk migration limit of a VMware source, per ESXi host (ui#1332), Enterprise only
+      ...(addConnType === 'vmware' && migrationAvailable && { migrationMaxPerSourceHost: formData.migrationMaxPerSourceHost }),
+      // Sync interval of a warm migration waiting for a manual cutover, VMware and XCP-ng sources
+      ...((addConnType === 'vmware' || addConnType === 'xcpng') && migrationAvailable && { migrationSyncIntervalSec: formData.migrationSyncIntervalSec }),
+      // Cap on the warm copies reading from one host of a VMware or XCP-ng source (copy-rate-governor)
+      ...((addConnType === 'vmware' || addConnType === 'xcpng') && migrationAvailable && { migrationCopyRateLimitPerHostMBps: formData.migrationCopyRateLimitPerHostMBps }),
       // Provider-only create-with-owner: own the connection by an MSP tenant
       ...(!editingConn?.id && formData.ownerTenantId && { ownerTenantId: formData.ownerTenantId }),
     }
@@ -587,9 +661,15 @@ function ConnectionsTab() {
   // dialog rendered below.
   const [deleteConnectionDialog, setDeleteConnectionDialog] = useState(null)
   const [deletingConnection, setDeletingConnection] = useState(false)
+  // Why the deletion was refused: the links that still use the connection
+  // (ui#1394), or any other error message.
+  const [deleteConnectionConflict, setDeleteConnectionConflict] = useState(null)
+  const [deleteConnectionError, setDeleteConnectionError] = useState(null)
 
   const deleteConnection = (id, type) => {
     const typeName = type === 'pbs' ? 'PBS' : type === 'vmware' ? 'VMware ESXi' : type === 'xcpng' ? 'XCP-ng' : type === 'nutanix' ? 'Nutanix' : type === 'hyperv' ? 'Hyper-V' : 'PVE'
+    setDeleteConnectionConflict(null)
+    setDeleteConnectionError(null)
     setDeleteConnectionDialog({ id, type, typeName })
   }
 
@@ -614,6 +694,10 @@ function ConnectionsTab() {
         await loadHypervConnections()
       }
       setDeleteConnectionDialog(null)
+    } catch (e) {
+      const conflict = usageConflictOf(e?.body)
+      setDeleteConnectionConflict(conflict)
+      setDeleteConnectionError(conflict ? null : e?.message || String(e))
     } finally {
       setDeletingConnection(false)
     }
@@ -897,6 +981,13 @@ function ConnectionsTab() {
             )}
           </Box>
         )
+      },
+      {
+        field: 'sshUseSudo',
+        headerName: t('settings.sudoColumn.header'),
+        width: 120,
+        valueGetter: (_value, row) => sudoMode(row),
+        renderCell: params => <SshSudoCell connection={params.row} />
       },
       {
         field: 'bridgeType',
@@ -1740,6 +1831,7 @@ function ConnectionsTab() {
         type={addConnType}
         initialData={editingConn}
         mode={editingConn ? 'edit' : 'create'}
+        initialTab={editingTab}
         // The Migrations tab only matters once a source hypervisor is set up.
         migrationSourcesConfigured={migrationSourcesConfigured}
       />
@@ -1763,42 +1855,81 @@ function ConnectionsTab() {
       {/* Dialog confirmation suppression connexion — remplace l'ancien
           window.confirm. Le titre i18n existant t('settings.deleteConnectionConfirm')
           est interpolé avec le typeName (PVE / PBS / VMware / …). */}
-      <Dialog
+      <DeleteConnectionDialog
         open={!!deleteConnectionDialog}
-        onClose={() => !deletingConnection && setDeleteConnectionDialog(null)}
-        maxWidth='xs'
-        fullWidth
-      >
-        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'error.main' }}>
-          <i className='ri-delete-bin-line' style={{ fontSize: 20 }} />
-          {t('settings.deleteConnectionConfirm', { type: deleteConnectionDialog?.typeName || '' })}
-        </DialogTitle>
-        <DialogContent>
-          <Alert severity='warning' sx={{ mt: 1 }}>
-            {t('common.deleteConfirmation')}
-          </Alert>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDeleteConnectionDialog(null)} disabled={deletingConnection}>
-            {t('common.cancel')}
-          </Button>
-          <Button
-            variant='contained'
-            color='error'
-            onClick={confirmDeleteConnection}
-            disabled={deletingConnection}
-          >
-            {deletingConnection ? t('common.loading') : t('common.delete')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        connectionId={deleteConnectionDialog?.id || null}
+        typeName={deleteConnectionDialog?.typeName || ''}
+        deleting={deletingConnection}
+        conflict={deleteConnectionConflict}
+        error={deleteConnectionError}
+        onCancel={() => setDeleteConnectionDialog(null)}
+        onConfirm={confirmDeleteConnection}
+      />
     </>
   )
 }
 
 /* ==================== AITab Component ==================== */
 
+// One "Artificial Intelligence" tab, two sub-tabs: the model the assistant
+// runs on, and the actions it may propose (#188). The actions keep their own
+// feature id, so the sub-tab only shows when that capability is licensed.
+const AI_SUB_TABS = ['model', 'actions']
+
 function AITab() {
+  const t = useTranslations()
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  const { hasFeature } = useLicense()
+  const actionsAvailable = hasFeature(Features.AI_ACTIONS)
+  const requested = AI_SUB_TABS.indexOf(searchParams.get('sub') || '')
+  const subTab = requested === 1 && !actionsAvailable ? 0 : Math.max(0, requested)
+
+  const changeSubTab = (_, index) => {
+    const params = new URLSearchParams(searchParams.toString())
+
+    params.set('sub', AI_SUB_TABS[index])
+    router.replace(`?${params.toString()}`, { scroll: false })
+  }
+
+  return (
+    <>
+      <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+        <Tabs value={subTab} onChange={changeSubTab} sx={{ '& .MuiTab-root': { minHeight: 48 } }}>
+          <Tab
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <i className='ri-cpu-line' style={{ fontSize: 18 }} />
+                <span>{t('settings.aiModelSubTab')}</span>
+              </Box>
+            }
+          />
+          {actionsAvailable && (
+            <Tab
+              label={
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <i className='ri-flashlight-line' style={{ fontSize: 18 }} />
+                  <span>{t('settings.aiActions.subTabLabel')}</span>
+                </Box>
+              }
+            />
+          )}
+        </Tabs>
+      </Box>
+
+      <SubTabPanel value={subTab} index={0}>
+        <AIModelSettings />
+      </SubTabPanel>
+      {actionsAvailable && (
+        <SubTabPanel value={subTab} index={1}>
+          <AIActionsTab />
+        </SubTabPanel>
+      )}
+    </>
+  )
+}
+
+function AIModelSettings() {
   const t = useTranslations()
 
   const {
@@ -1809,6 +1940,7 @@ function AITab() {
     setTestResult,
     saving,
     availableModels,
+    modelToolCalling,
     loadingModels,
     saveSettings: hookSaveSettings,
     testConnection: hookTestConnection,
@@ -1825,11 +1957,44 @@ function AITab() {
     }
   }
 
+  // #459: what the probe measured on the Ollama server, one line per finding.
+  const preflightLines = preflight => {
+    if (!preflight) return []
+
+    const lines = []
+    const gpu = preflight.gpuShare === null ? null : Math.round(preflight.gpuShare * 100)
+    const speed = preflight.tokensPerSecond
+
+    if (gpu !== null && speed !== null) lines.push(t('settings.preflightMeasured', { gpu, speed }))
+    if (preflight.issues.includes('cpu-offload')) lines.push(t('settings.preflightCpuOffload', { gpu }))
+    if (preflight.issues.includes('slow')) lines.push(t('settings.preflightSlow', { speed }))
+    if (preflight.issues.includes('not-qualified')) lines.push(t('settings.preflightNotQualified'))
+
+    if (preflight.issues.length > 0) {
+      lines.push(preflight.fits.length > 0
+        ? t('settings.preflightFits', { models: preflight.fits.join(', ') })
+        : t('settings.preflightNoneFits'))
+    }
+
+    return lines
+  }
+
   const testConnection = async () => {
     const result = await hookTestConnection()
 
     if (result.success) {
-      setTestResult({ type: 'success', message: `${t('settings.connectionOk')} "${result.response?.substring(0, 100)}..."` })
+      const message = `${t('settings.connectionOk')} "${result.response?.substring(0, 100)}..."`
+      const details = preflightLines(result.preflight)
+
+      // #459: connected, but the model cannot call tools, so the assistant will
+      // only see the live snapshot. Worth a warning, not an error: it still works.
+      if (result.toolCalling === false) {
+        setTestResult({ type: 'warning', message: `${message} ${t('settings.testNoToolCalling')}`, details })
+      } else {
+        setTestResult({ type: result.preflight?.issues.length > 0 ? 'warning' : 'success', message, details })
+      }
+    } else if (result.code === 'probe-timeout') {
+      setTestResult({ type: 'warning', message: t('settings.preflightTimeout') })
     } else {
       setTestResult({ type: 'error', message: result.error || t('settings.connectionError') })
     }
@@ -1926,7 +2091,7 @@ function AITab() {
                   </MenuItem>
                   <MenuItem value='anthropic'>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <i className='ri-sparkling-line' />
+                      <i className='simple-icons-anthropic' />
                       {t('settings.anthropicCloudOption')}
                     </Box>
                   </MenuItem>
@@ -1967,15 +2132,21 @@ function AITab() {
                     >
                       {availableModels.length > 0
                         ? availableModels.map(m => (
-                          <MenuItem key={m} value={m}>{m}</MenuItem>
+                          <MenuItem key={m} value={m}>
+                            <LlmModelLabel model={m}>
+                              {m}
+                              {isQualifiedOllamaModel(m) ? ` (${t('settings.recommended')})` : ''}
+                              {modelToolCalling[m] === false ? ` (${t('settings.modelNoToolCalling')})` : ''}
+                            </LlmModelLabel>
+                          </MenuItem>
                         ))
-                        : [
-                          <MenuItem key='mistral:7b' value='mistral:7b'>mistral:7b ({t('settings.recommended')})</MenuItem>,
-                          <MenuItem key='llama3.1:8b' value='llama3.1:8b'>llama3.1:8b</MenuItem>,
-                          <MenuItem key='qwen2.5:7b' value='qwen2.5:7b'>qwen2.5:7b</MenuItem>,
-                          <MenuItem key='phi3:14b' value='phi3:14b'>phi3:14b</MenuItem>,
-                        ]}
+                        : QUALIFIED_OLLAMA_MODELS.map(q => (
+                          <MenuItem key={q.model} value={q.model}>
+                            <LlmModelLabel model={q.model}>{q.model} ({t('settings.recommended')})</LlmModelLabel>
+                          </MenuItem>
+                        ))}
                     </Select>
+                    <FormHelperText>{t('settings.ollamaToolModelHelp')}</FormHelperText>
                   </FormControl>
 
                   {loadingModels && <LinearProgress sx={{ mb: 2 }} />}
@@ -2029,15 +2200,19 @@ function AITab() {
                     >
                       {availableModels.length > 0 ? (
                         availableModels.map(m => (
-                          <MenuItem key={m} value={m}>{m}</MenuItem>
+                          <MenuItem key={m} value={m}><LlmModelLabel model={m} /></MenuItem>
                         ))
                       ) : (
-                        <>
-                          <MenuItem value='gpt-4.1-nano'>{t('settings.openaiModels.gpt41Nano')}</MenuItem>
-                          <MenuItem value='gpt-4.1-mini'>{t('settings.openaiModels.gpt41Mini')}</MenuItem>
-                          <MenuItem value='gpt-4.1'>{t('settings.openaiModels.gpt41')}</MenuItem>
-                          <MenuItem value='o3-mini'>{t('settings.openaiModels.o3Mini')}</MenuItem>
-                        </>
+                        [
+                          ['gpt-4.1-nano', 'gpt41Nano'],
+                          ['gpt-4.1-mini', 'gpt41Mini'],
+                          ['gpt-4.1', 'gpt41'],
+                          ['o3-mini', 'o3Mini'],
+                        ].map(([model, key]) => (
+                          <MenuItem key={model} value={model}>
+                            <LlmModelLabel model={model}>{t(`settings.openaiModels.${key}`)}</LlmModelLabel>
+                          </MenuItem>
+                        ))
                       )}
                     </Select>
                   </FormControl>
@@ -2083,14 +2258,18 @@ function AITab() {
                     >
                       {availableModels.length > 0 ? (
                         availableModels.map(m => (
-                          <MenuItem key={m} value={m}>{m}</MenuItem>
+                          <MenuItem key={m} value={m}><LlmModelLabel model={m} /></MenuItem>
                         ))
                       ) : (
-                        <>
-                          <MenuItem value='claude-haiku-4-5-20251001'>{t('settings.anthropicModels.haiku')}</MenuItem>
-                          <MenuItem value='claude-sonnet-4-6-20250514'>{t('settings.anthropicModels.sonnet')}</MenuItem>
-                          <MenuItem value='claude-opus-4-6-20250918'>{t('settings.anthropicModels.opus')}</MenuItem>
-                        </>
+                        [
+                          ['claude-haiku-4-5-20251001', 'haiku'],
+                          ['claude-sonnet-4-6-20250514', 'sonnet'],
+                          ['claude-opus-4-6-20250918', 'opus'],
+                        ].map(([model, key]) => (
+                          <MenuItem key={model} value={model}>
+                            <LlmModelLabel model={model}>{t(`settings.anthropicModels.${key}`)}</LlmModelLabel>
+                          </MenuItem>
+                        ))
                       )}
                     </Select>
                   </FormControl>
@@ -2136,6 +2315,13 @@ function AITab() {
               {testResult && (
                 <Alert severity={testResult.type} sx={{ mt: 2 }}>
                   {testResult.message}
+                  {testResult.details?.length > 0 && (
+                    <Box component='ul' sx={{ m: 0, mt: 1, pl: 2.5 }}>
+                      {testResult.details.map(line => (
+                        <Typography key={line} component='li' variant='body2'>{line}</Typography>
+                      ))}
+                    </Box>
+                  )}
                 </Alert>
               )}
             </CardContent>
@@ -2370,12 +2556,16 @@ export default function SettingsPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { hasFeature, loading: licenseLoading } = useLicense()
-  const { isAdmin: isSuperAdmin } = useRBAC()
+  const { isAdmin: isSuperAdmin, hasPermission } = useRBAC()
   const { data: session } = useSession()
   const currentTenantId = session?.user?.tenantId || 'default'
   const isProviderTenant = currentTenantId === 'default'
 
   const { setPageInfo } = usePageTitle()
+  const { settings: uiSettings } = useSettings()
+
+  // Themes with a panel gap show the menu and the content as two panels
+  const panelGap = getThemeTokens(uiSettings.globalTheme)?.panelGap || 0
 
   // Mode onboarding : l'utilisateur doit configurer une connexion
   const isOnboarding = searchParams.get('onboarding') === 'true'
@@ -2391,27 +2581,34 @@ export default function SettingsPage() {
     return () => setPageInfo('', '', '')
   }, [setPageInfo, t, isOnboarding])
 
-  const allTabNames = ['connections', 'appearance', 'alert-thresholds', 'notifications', 'syslog', 'guest-file-restore', 'broadcast', 'ldap', 'oidc', 'license', 'ai', 'green', 'white-label', 'vdc', 'tenants', 'ssh-commands', 'ha', 'api']
-
+  // `name` is the ?tab= value, `group` the section of the side navigation
+  // (SETTINGS_NAV_GROUPS). Listed group by group so the mobile tab row runs in
+  // the same order as the side list.
   const allTabs = [
-    { label: t('settings.connections'), icon: 'ri-link', component: ConnectionsTab, providerOnly: true },
-    { label: t('settings.appearance'), icon: 'ri-palette-line', component: AppearanceTab },
-    { label: t('settings.alertThresholds.title'), icon: 'ri-alarm-warning-line', component: AlertThresholdsTab, providerOnly: true },
-    { label: t('settings.notifications'), icon: 'ri-notification-3-line', component: NotificationsTab, requiredFeature: Features.NOTIFICATIONS, providerOnly: true },
-    { label: t('settings.syslog.tabLabel'), icon: 'ri-broadcast-line', component: SyslogTab, requiredFeature: Features.SYSLOG_FORWARDING, providerOnly: true },
-    { label: t('guestFileRestore.tabLabel'), icon: 'ri-folder-transfer-line', component: GuestFileRestoreTab, providerOnly: true },
-    { label: t('settings.broadcast.tabLabel'), icon: 'ri-megaphone-line', component: BroadcastTab, providerOnly: true },
-    { label: 'LDAP / Active Directory', icon: 'ri-server-line', component: LdapConfigTab, requiredFeature: Features.LDAP, providerOnly: true },
-    { label: 'OIDC / SSO', icon: 'ri-shield-keyhole-line', component: OidcConfigTab, requiredFeature: Features.OIDC, providerOnly: true },
-    { label: t('settings.license'), icon: 'ri-key-2-line', component: LicenseTab, providerOnly: true },
-    { label: t('settings.ai'), icon: 'ri-robot-line', component: AITab, requiredFeature: Features.AI_INSIGHTS, providerOnly: true },
-    { label: 'RSE / Green IT', icon: 'ri-leaf-line', component: GreenTab, requiredFeature: Features.GREEN_METRICS, providerOnly: true },
-    { label: 'White Label', icon: 'ri-pantone-line', component: WhiteLabelTab, requiredFeature: Features.WHITE_LABEL, superAdminOnly: true },
-    { label: t('vdc.title'), icon: 'ri-cloud-line', component: VdcTab, requiredFeature: Features.MULTI_TENANCY, providerOnly: true },
-    { label: 'Tenants', icon: 'ri-building-line', component: TenantsTab, requiredFeature: Features.MULTI_TENANCY, providerOnly: true },
-    { label: t('settings.sshCommands.tabLabel'), icon: 'ri-terminal-line', component: SshCommandsTab, providerOnly: true },
-    { label: t('ha.tabLabel'), icon: 'ri-shield-check-line', component: HaTab, providerOnly: true },
-    { label: t('settings.apiTokens.tabLabel'), icon: 'ri-key-2-line', component: ApiTokensTab, providerOnly: true },
+    { name: 'connections', group: 'infrastructure', label: t('settings.connections'), icon: 'ri-link', component: ConnectionsTab, providerOnly: true },
+    { name: 'vdc', group: 'infrastructure', label: t('vdc.title'), icon: 'ri-cloud-line', component: VdcTab, requiredFeature: Features.MULTI_TENANCY, providerOnly: true },
+    { name: 'tenants', group: 'infrastructure', label: 'Tenants', icon: 'ri-building-line', component: TenantsTab, requiredFeature: Features.MULTI_TENANCY, providerOnly: true },
+    { name: 'ha', group: 'infrastructure', label: t('ha.tabLabel'), icon: 'ri-shield-check-line', component: HaTab, providerOnly: true },
+    { name: 'ssh-commands', group: 'infrastructure', label: t('settings.sshCommands.tabLabel'), icon: 'ri-terminal-line', component: SshCommandsTab, providerOnly: true },
+    { name: 'guest-file-restore', group: 'infrastructure', label: t('guestFileRestore.tabLabel'), icon: 'ri-folder-transfer-line', component: GuestFileRestoreTab, providerOnly: true },
+    { name: 'ldap', group: 'access', label: 'LDAP / Active Directory', icon: 'ri-server-line', component: LdapConfigTab, requiredFeature: Features.LDAP, providerOnly: true },
+    { name: 'oidc', group: 'access', label: 'OIDC / SSO', icon: 'ri-shield-keyhole-line', component: OidcConfigTab, requiredFeature: Features.OIDC, providerOnly: true },
+    { name: 'identity', group: 'access', label: t('oidc.tenantConnections.tenantTabLabel'), icon: 'ri-shield-user-line', component: TenantIdentityTab, requiredFeature: Features.OIDC, customerTenantPermission: 'admin.identity' },
+    { name: 'api', group: 'access', label: t('settings.apiTokens.tabLabel'), icon: 'ri-code-box-line', component: ApiTokensTab, providerOnly: true, orCustomerTenantPermission: 'admin.apitokens' },
+    { name: 'tls', group: 'access', label: t('settings.tls.tabLabel'), icon: 'ri-lock-line', component: TlsTab, providerOnly: true },
+    { name: 'alert-thresholds', group: 'monitoring', label: t('settings.alertThresholds.title'), icon: 'ri-alarm-warning-line', component: AlertThresholdsTab, providerOnly: true },
+    { name: 'notifications', group: 'monitoring', label: t('settings.notifications'), icon: 'ri-notification-3-line', component: NotificationsTab, requiredFeature: Features.NOTIFICATIONS, providerOnly: true },
+    { name: 'syslog', group: 'monitoring', label: t('settings.syslog.tabLabel'), icon: 'ri-broadcast-line', component: SyslogTab, requiredFeature: Features.SYSLOG_FORWARDING, providerOnly: true },
+    { name: 'availability', group: 'monitoring', label: t('availability.settings.tabLabel'), icon: 'ri-heart-pulse-line', component: AvailabilitySettingsTab, requiredFeature: Features.SLA_MONITORING, providerOnly: true },
+    { name: 'sflow', group: 'monitoring', label: t('settings.sflow.tabLabel'), icon: 'ri-radar-line', component: SFlowSettingsTab, requiredFeature: Features.SFLOW_MONITORING, providerOnly: true },
+    { name: 'broadcast', group: 'monitoring', label: t('settings.broadcast.tabLabel'), icon: 'ri-megaphone-line', component: BroadcastTab, providerOnly: true },
+    { name: 'ai', group: 'insights', label: t('settings.ai'), icon: 'ri-robot-line', component: AITab, requiredFeature: Features.AI_INSIGHTS, providerOnly: true },
+    { name: 'green', group: 'insights', label: 'RSE / Green IT', icon: 'ri-leaf-line', component: GreenTab, requiredFeature: Features.GREEN_METRICS, providerOnly: true },
+    { name: 'appearance', group: 'personalization', label: t('settings.appearance'), icon: 'ri-palette-line', component: AppearanceTab },
+    { name: 'white-label', group: 'personalization', label: 'White Label', icon: 'ri-pantone-line', component: WhiteLabelTab, requiredFeature: Features.WHITE_LABEL, superAdminOnly: true },
+    { name: 'license', group: 'system', label: t('settings.license'), icon: 'ri-award-line', component: LicenseTab, providerOnly: true },
+    { name: 'backup', group: 'system', label: t('settings.configBackup.tabLabel'), icon: 'ri-save-3-line', component: ConfigBackupTab, providerOnly: true },
+    { name: 'platform', group: 'system', label: t('platformStatus.tabLabel'), icon: 'ri-pulse-line', component: PlatformStatusTab, requiredFeature: Features.PLATFORM_STATUS, providerOnly: true },
   ]
 
   // Two different gates, deliberately:
@@ -2429,16 +2626,11 @@ export default function SettingsPage() {
   // they can actually use, no greyed-out chips. While the license is still
   // loading we keep gated tabs visible to avoid a visible→hidden flicker
   // once the response lands.
-  const visibleIndices = allTabs.reduce((acc, tab, idx) => {
-    if (tab.providerOnly && !(isSuperAdmin && isProviderTenant)) return acc
-    if (tab.superAdminOnly && !isSuperAdmin) return acc
-    if (!licenseLoading && tab.requiredFeature && !hasFeature(tab.requiredFeature)) return acc
-    acc.push(idx)
-    return acc
-  }, [])
+  const tabs = allTabs.filter(tab =>
+    isSettingsTabVisible(tab, { isSuperAdmin, isProviderTenant, licenseLoading, hasFeature, hasPermission })
+  )
 
-  const tabs = visibleIndices.map(i => allTabs[i])
-  const tabNames = visibleIndices.map(i => allTabNames[i])
+  const tabNames = tabs.map(tab => tab.name)
 
   // Resolve tab index from URL param
   const resolveTabIndex = () => {
@@ -2466,6 +2658,18 @@ export default function SettingsPage() {
     router.replace(`/settings?${params.toString()}`, { scroll: false })
   }
 
+  const panelsHeight = isOnboarding ? 'calc(100vh - 220px)' : 'calc(100vh - 145px)'
+
+  const tabContent = tabs.map((tab, idx) => {
+    if (mainTab !== idx) return null
+    const TabComponent = tab.component
+    return (
+      <Box key={tabNames[idx]}>
+        <TabComponent />
+      </Box>
+    )
+  })
+
   return (
     <Box sx={{ p: 0 }}>
       {/* Onboarding Banner */}
@@ -2488,52 +2692,27 @@ export default function SettingsPage() {
         </Alert>
       )}
 
-      <Card variant='outlined' sx={{ height: isOnboarding ? 'calc(100vh - 220px)' : 'calc(100vh - 145px)' }}>
-        <CardContent sx={{ height: '100%', display: 'flex', flexDirection: 'column', p: 0 }}>
-          {/* Main Tabs */}
-          <Box sx={{ borderBottom: 1, borderColor: 'divider', px: 3, pt: 2 }}>
-            <Tabs
-              value={mainTab}
-              onChange={(_, v) => handleTabChange(v)}
-              variant="scrollable"
-              scrollButtons="auto"
-              allowScrollButtonsMobile
-              sx={{
-                '& .MuiTab-root': {
-                  minHeight: 56,
-                  textTransform: 'none',
-                  fontSize: '0.95rem'
-                }
-              }}
-            >
-              {tabs.map((tab, idx) => (
-                <Tab
-                  key={idx}
-                  label={
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <i className={tab.icon} style={{ fontSize: 18 }} />
-                      <span>{tab.label}</span>
-                    </Box>
-                  }
-                />
-              ))}
-            </Tabs>
-          </Box>
+      {panelGap > 0 ? (
+        <Box sx={{ height: panelsHeight, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: `${panelGap}px` }}>
+          <Card variant='outlined' sx={{ flexShrink: 0, display: 'flex', overflow: 'hidden' }}>
+            <SettingsNav tabs={tabs} value={mainTab} onChange={handleTabChange} bordered={false} />
+          </Card>
+          <Card variant='outlined' sx={{ flex: 1, minWidth: 0, overflow: 'auto', p: 3 }}>
+            {tabContent}
+          </Card>
+        </Box>
+      ) : (
+        <Card variant='outlined' sx={{ height: panelsHeight }}>
+          <CardContent sx={{ height: '100%', display: 'flex', flexDirection: { xs: 'column', md: 'row' }, p: 0, '&:last-child': { pb: 0 } }}>
+            <SettingsNav tabs={tabs} value={mainTab} onChange={handleTabChange} />
 
-          {/* Tab Content */}
-          <Box sx={{ flex: 1, overflow: 'auto', p: 3 }}>
-            {tabs.map((tab, idx) => {
-              if (mainTab !== idx) return null
-              const TabComponent = tab.component
-              return (
-                <Box key={tabNames[idx]}>
-                  <TabComponent />
-                </Box>
-              )
-            })}
-          </Box>
-        </CardContent>
-      </Card>
+            {/* Tab Content */}
+            <Box sx={{ flex: 1, minWidth: 0, overflow: 'auto', p: 3 }}>
+              {tabContent}
+            </Box>
+          </CardContent>
+        </Card>
+      )}
     </Box>
   )
 }

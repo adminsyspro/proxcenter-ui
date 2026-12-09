@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { formatBytes } from '@/utils/format'
 import {
@@ -370,7 +369,6 @@ export default function VmWaffleChart({
   showLegend = true,
   compact = false,
 }: VmWaffleChartProps) {
-  const theme = useTheme()
   const t = useTranslations()
 
   // Group VMs by cluster

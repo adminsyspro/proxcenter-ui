@@ -9,6 +9,8 @@
 
 import { signOut } from "next-auth/react"
 
+import { clearConsoleWindows } from "@/lib/console/windowsStorage"
+
 /**
  * The end-session URL has to be fetched BEFORE the local sign-out: the route
  * reads the id_token out of the session cookie, which signOut() is about to
@@ -29,6 +31,9 @@ async function fetchEndSessionUrl(): Promise<string | null> {
 
 export async function federatedSignOut(callbackUrl = "/login"): Promise<void> {
   const endSessionUrl = await fetchEndSessionUrl()
+
+  // The next person to sign in on this tab must not get these consoles back.
+  clearConsoleWindows()
 
   if (!endSessionUrl) {
     await signOut({ callbackUrl })

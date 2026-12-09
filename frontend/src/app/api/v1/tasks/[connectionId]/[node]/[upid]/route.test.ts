@@ -59,6 +59,16 @@ vi.mock('@/lib/auth/principal', async io => ({
   getPrincipal: async () => ({ ok: true, principal: principalMock.session }),
 }))
 
+const { findStoredTaskMock } = vi.hoisted(() => ({ findStoredTaskMock: vi.fn<(...a: any[]) => Promise<any>>() }))
+vi.mock('@/lib/tasks/history', () => ({ findStoredTask: (...a: any[]) => findStoredTaskMock(...a) }))
+
+// What tenantHostNames answers: null (provider) unless a test says otherwise.
+const { hostNamesMock } = vi.hoisted(() => ({ hostNamesMock: vi.fn<() => Promise<string[] | null>>() }))
+vi.mock('@/lib/vdc/hostNames', async io => ({
+  ...await io<typeof import('@/lib/vdc/hostNames')>(),
+  tenantHostNames: () => hostNamesMock(),
+}))
+
 import { GET } from './route'
 import { checkPermission } from '@/lib/rbac'
 import { getConnectionById } from '@/lib/connections/getConnection'
@@ -67,6 +77,7 @@ import { prisma } from '@/lib/db/prisma'
 import { executeSSH } from '@/lib/ssh/exec'
 import { getNodeIp } from '@/lib/ssh/node-ip'
 import { formatBytes as formatSize } from '@/utils/format'
+import { asRoot } from '@/lib/ssh/sudo'
 
 const checkPermissionMock = checkPermission as any
 const getConnectionByIdMock = getConnectionById as any
@@ -102,6 +113,7 @@ function sawSourceVmDelete() {
 beforeEach(() => {
   vi.clearAllMocks()
   principalMock.session = PROVIDER_SESSION
+  hostNamesMock.mockResolvedValue(null)
   getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'provider' })
   checkPermissionMock.mockResolvedValue(null)
   getConnectionByIdMock.mockResolvedValue(CONN)
@@ -154,7 +166,7 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid] — source-VM cleanup (
     const res = await GET(req, { params })
 
     expect(res.status).toBe(200)
-    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), 'qm unlock 100')
+    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'))
     expect(sawSourceVmDelete()).toBe(false)
   })
 
@@ -257,7 +269,7 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid] — source-VM cleanup (
     const res = await GET(req, { params })
 
     expect(res.status).toBe(200)
-    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), 'qm unlock 100')
+    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'))
     expect(sawSourceVmDelete()).toBe(false)
   })
 })
@@ -353,7 +365,7 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid] — progress of a runni
     })
 
     it('parses a "transferred X of Y (N%)" line and a plain speed line', async () => {
-      const body = await progressOf('qmmove', [
+      const body = await progressOf('imgcopy', [
         'create full clone of drive scsi0 (local-lvm:vm-100-disk-0)',
         'transferred 1.0 GiB of 4.0 GiB (25.00%)',
         'average rate 110.5 MiB/s',
@@ -379,6 +391,98 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid] — progress of a runni
 
       expect(body).toMatchObject({ progress: 0, message: '', speed: '', eta: '' })
     })
+  })
+
+  describe('disk and volume moves (roadmap#196)', () => {
+    it('an online move reads the newest mirror line, its throughput and what is left', async () => {
+      const body = await progressOf('qmmove', [
+        'drive mirror is starting for drive-scsi0',
+        'mirror-scsi0: transferred 128.0 MiB of 1.0 GiB (12.50%) in 1s',
+        'mirror-scsi0: transferred 512.0 MiB of 1.0 GiB (50.00%) in 2s',
+      ])
+
+      expect(body.progress).toBe(50)
+      expect(body.message).toBe(`Transfer: ${formatSize(512 * 1024 ** 2)} / ${formatSize(GiB)}`)
+      expect(body.speed).toBe('256.0 MiB/s')
+      expect(body.eta).toBe('2s')
+    })
+
+    it('a move that has not copied anything yet reports no progress', async () => {
+      const body = await progressOf('move_volume', ['moving volume to storage local-lvm'])
+
+      expect(body).toMatchObject({ progress: 0, message: '', speed: '', eta: '' })
+    })
+
+    it('a percentage-only line moves the bar without bytes nor speed', async () => {
+      const body = await progressOf('move_volume', ['  1,234,567  45%  12.34MB/s  0:00:10'])
+
+      expect(body).toMatchObject({ progress: 45, message: '', speed: '', eta: '' })
+    })
+  })
+})
+
+describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]?tail=1: progress from the log tail (roadmap#196)', () => {
+  /** A log of `count` lines whose last one is `last`, paged like PVE with its `total`. */
+  function servedLog(count: number, last: string) {
+    pveFetchMock.mockImplementation((_conn: any, path: string, _init: any, opts: any) => {
+      if (!path.includes('/log')) return Promise.resolve(undefined)
+      const q = new URL(`http://x${path}`).searchParams
+      const start = Number(q.get('start'))
+      const limit = Number(q.get('limit'))
+      const all = Array.from({ length: count }, (_, i) => ({ n: i + 1, t: i === count - 1 ? last : `line ${i}` }))
+      const data = all.slice(start, start + limit)
+      return Promise.resolve(opts?.envelope ? { data, total: count } : data)
+    })
+  }
+
+  it('reads only the window after `from`, never the status nor the whole log', async () => {
+    servedLog(12, 'mirror-scsi0: transferred 512.0 MiB of 1.0 GiB (50.00%) in 2s')
+    const { req, params } = ctx('?tail=1&from=10')
+    const res = await GET(req, { params })
+    const body = await readJson<any>(res)
+
+    expect(res.status).toBe(200)
+    expect(body).toMatchObject({ upid: UPID, total: 12, finished: false })
+    expect(body.progress).toMatchObject({ percent: 50, doneBytes: 512 * 1024 ** 2, bytesPerSec: 256 * 1024 ** 2, etaSec: 2 })
+    expect(pveFetchMock).toHaveBeenCalledTimes(1)
+    expect(pveFetchMock.mock.calls[0][1]).toContain('/log?start=10&limit=50')
+  })
+
+  it('says the task ended once the closing line shows', async () => {
+    servedLog(3, 'TASK OK')
+    const { req, params } = ctx('?tail=1')
+    const body = await readJson<any>(await GET(req, { params }))
+
+    expect(body).toMatchObject({ total: 3, finished: true, progress: null })
+  })
+
+  it('a bad `from` reads from the first line', async () => {
+    servedLog(2, 'transferred 8.0 GiB of 32.0 GiB (25.00%)')
+    const { req, params } = ctx('?tail=1&from=abc')
+    const body = await readJson<any>(await GET(req, { params }))
+
+    expect(pveFetchMock.mock.calls[0][1]).toContain('/log?start=0&limit=50')
+    expect(body.progress.percent).toBe(25)
+    // The UPID start time stands in for the copy time of a plain copy.
+    expect(body.progress.bytesPerSec).toBeGreaterThan(0)
+  })
+
+  it('answers 502 when the log cannot be read', async () => {
+    pveFetchMock.mockRejectedValue(new Error('node down'))
+    const { req, params } = ctx('?tail=1')
+    const res = await GET(req, { params })
+
+    expect(res.status).toBe(502)
+    expect((await readJson<any>(res)).error).toContain('node down')
+  })
+
+  it('is judged on the same access rules as the full read', async () => {
+    checkPermissionMock.mockResolvedValue(new Response(null, { status: 401 }))
+    const { req, params } = ctx('?tail=1')
+    const res = await GET(req, { params })
+
+    expect(res.status).toBe(401)
+    expect(pveFetchMock).not.toHaveBeenCalled()
   })
 })
 
@@ -447,11 +551,64 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: failure reason (#926)'
   it('omits the log lines in summary mode but still extracts the reason', async () => {
     stoppedTask('migration aborted', ['TASK ERROR: CT is locked (backup)'])
 
-    const json = await body('?summary=1')
+    const json = await body('?log=0')
 
     expect(json.failureReason).toBe('CT is locked (backup)')
     expect(json.logs).toEqual([])
     expect(json.totalLogLines).toBe(1)
+  })
+})
+
+describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]?log=0: the outcome without the log (roadmap#265)', () => {
+  function task(status: Record<string, unknown>) {
+    pveFetchMock.mockImplementation((_conn: any, path: string) => {
+      if (typeof path === 'string') {
+        if (path.includes('/status')) return Promise.resolve({ type: 'qmclone', id: '100', starttime: 1000, ...status })
+        if (path.includes('/log')) return Promise.resolve([{ n: 1, t: 'TASK ERROR: clone failed: no space left on device' }])
+      }
+      return Promise.resolve(undefined)
+    })
+  }
+  const logReads = () => pveFetchMock.mock.calls.filter((c: any[]) => String(c[1]).includes('/log')).length
+
+  async function body(query: string) {
+    const { req, params } = ctx(query)
+    const res = await GET(req, { params })
+    expect(res.status).toBe(200)
+    return readJson<any>(res)
+  }
+
+  it('does not read the log of a running task', async () => {
+    task({ status: 'running' })
+    const json = await body('?log=0')
+    expect(json.status).toBe('running')
+    expect(logReads()).toBe(0)
+  })
+
+  it('does not read the log of a task that ended OK', async () => {
+    task({ status: 'stopped', exitstatus: 'OK', endtime: 1004 })
+    const json = await body('?log=0')
+    expect(json.exitstatus).toBe('OK')
+    expect(logReads()).toBe(0)
+  })
+
+  it('still reads the log of a failed task, for its failure reason', async () => {
+    task({ status: 'stopped', exitstatus: 'clone failed', endtime: 1004 })
+    const json = await body('?log=0')
+    expect(json.failureReason).toContain('no space left on device')
+    expect(logReads()).toBe(1)
+  })
+
+  it('summary=1 still reads the log of a running task, for the progress the action cards show', async () => {
+    task({ status: 'running' })
+    await body('?summary=1')
+    expect(logReads()).toBe(1)
+  })
+
+  it('reads the log as before without the parameter', async () => {
+    task({ status: 'running' })
+    await body('')
+    expect(logReads()).toBe(1)
   })
 })
 
@@ -709,6 +866,179 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: connection and vDC per
   it('a token with vms:migrate releases it, as a session does', async () => {
     configResult = { name: 'vm100', lock: 'migrate' }
     expect((await tokenGet(UPID, { ...token, scopes: ['vms:migrate'] })).status).toBe(200)
-    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), 'qm unlock 100')
+    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'))
+  })
+})
+
+describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: duration of a finished task (#1225)', () => {
+  // PVE's task status has no end time: the route reads it from the node's task list.
+  function finishedWithoutEndtime(listed: any) {
+    pveFetchMock.mockImplementation((_conn: any, path: string) => {
+      if (path.includes('/status')) return Promise.resolve({ status: 'stopped', exitstatus: 'OK', type: 'qmigrate', id: '100', starttime: 1000 })
+      if (path.includes('/tasks?source=archive')) return listed
+      if (path.includes('/log')) return Promise.resolve([])
+      if (path.includes('/config')) return Promise.resolve(configResult)
+      return Promise.resolve(undefined)
+    })
+  }
+
+  async function body() {
+    const { req, params } = ctx()
+
+    return readJson<any>(await GET(req, { params }))
+  }
+
+  it('takes the end time from the task list, not now', async () => {
+    finishedWithoutEndtime(Promise.resolve([{ upid: 'UPID:other', endtime: 9999 }, { upid: UPID, endtime: 1005 }]))
+
+    expect(await body()).toMatchObject({ endtime: 1005, durationSec: 5 })
+    expect(pveFetchMock).toHaveBeenCalledWith(CONN, `/nodes/${NODE}/tasks?source=archive&since=1000&until=1000&limit=50`)
+  })
+
+  it('falls back to now when the task list cannot say', async () => {
+    finishedWithoutEndtime(Promise.reject(new Error('down')))
+    const now = Math.floor(Date.now() / 1000)
+
+    const b = await body()
+
+    expect(b.endtime).toBeNull()
+    expect(b.durationSec).toBeGreaterThanOrEqual(now - 1000)
+  })
+
+  it('does not query the list when the status already has an end time', async () => {
+    const { req, params } = ctx()
+
+    expect(await readJson<any>(await GET(req, { params }))).toMatchObject({ durationSec: 50 })
+    expect(pveFetchMock.mock.calls.some((c: any[]) => String(c[1]).includes('source=archive'))).toBe(false)
+  })
+})
+
+describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: node down, ProxCenter\'s copy (#1225)', () => {
+  const stored = {
+    upid: UPID,
+    connectionId: CONN.id,
+    startTime: new Date(1000 * 1000).toISOString(),
+    endTime: new Date(1090 * 1000).toISOString(),
+    node: NODE,
+    type: 'qmigrate',
+    guestId: '100',
+    user: 'root@pam',
+    status: 'migration aborted',
+    logTail: '2026-10-28 12:00:00 start migrate\nERROR: storage CephPool not available on target\nTASK ERROR: migration aborted',
+  }
+
+  async function body() {
+    const { req, params } = ctx()
+    const res = await GET(req, { params })
+
+    return { status: res.status, body: await readJson<any>(res) }
+  }
+
+  beforeEach(() => {
+    findStoredTaskMock.mockReset()
+    pveFetchMock.mockImplementation((_conn: any, path: string) =>
+      path.includes('/status') ? Promise.reject(new Error('595 no route to host')) : Promise.resolve([]))
+  })
+
+  it('answers from the copy, with the end of the log and the failure reason', async () => {
+    findStoredTaskMock.mockResolvedValue(stored)
+
+    const { status, body: b } = await body()
+
+    expect(status).toBe(200)
+    expect(findStoredTaskMock).toHaveBeenCalledWith(CONN.id, NODE, UPID)
+    expect(b).toMatchObject({
+      fromHistory: true,
+      status: 'stopped',
+      exitstatus: 'migration aborted',
+      starttime: 1000,
+      endtime: 1090,
+      durationSec: 90,
+      progress: 100,
+      totalLogLines: 3,
+    })
+    expect(b.failureReason).toContain('CephPool not available')
+    expect(b.message).toContain('Failed:')
+    expect(b.logs[1]).toEqual({ n: 2, t: 'ERROR: storage CephPool not available on target' })
+  })
+
+  it('reads a finished task without log, and a task still running when the node fell', async () => {
+    findStoredTaskMock.mockResolvedValue({ ...stored, status: 'OK', logTail: '-' })
+    expect((await body()).body).toMatchObject({ message: 'Completed successfully', failureReason: null, logs: [], totalLogLines: 0 })
+
+    findStoredTaskMock.mockResolvedValue({ ...stored, status: '', endTime: null, logTail: undefined })
+    expect((await body()).body).toMatchObject({ status: 'unknown', endtime: null, progress: 0, message: '', duration: '' })
+  })
+
+  it('keeps the error when the copy does not hold the task', async () => {
+    findStoredTaskMock.mockResolvedValue(null)
+
+    expect((await body()).status).toBe(500)
+  })
+})
+
+describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: a vDC tenant reads no host name', () => {
+  const lines = [
+    "starting VM 100 on node 'pve1'",
+    "ERROR: storage 'tank' is not available on node 'pve2'",
+    'TASK ERROR: start failed on pve2',
+  ]
+
+  function failedTask() {
+    pveFetchMock.mockImplementation((_conn: any, path: string) => {
+      if (path.includes('/status')) return Promise.resolve({ status: 'stopped', exitstatus: 'start failed on pve2', type: 'qmstart', id: '100', starttime: 1000, endtime: 1004 })
+      if (path.includes('/log')) return Promise.resolve(lines.map((t, i) => ({ n: i + 1, t })))
+      return Promise.resolve(undefined)
+    })
+  }
+
+  async function body() {
+    const { req, params } = ctx()
+    const res = await GET(req, { params })
+    expect(res.status).toBe(200)
+    return readJson<any>(res)
+  }
+
+  it('in the log, the exit status, the failure reason or the message; the identifiers it sends back stay whole', async () => {
+    failedTask()
+    hostNamesMock.mockResolvedValue(['pve1', 'pve2'])
+
+    const json = await body()
+
+    expect(json.logs.map((l: any) => l.t)).toEqual([
+      "starting VM 100 on node '(host)'",
+      "ERROR: storage 'tank' is not available on node '(host)'",
+      'TASK ERROR: start failed on (host)',
+    ])
+    expect(json.exitstatus).toBe('start failed on (host)')
+    expect(json.failureReason).toBe('start failed on (host)')
+    expect(json.message).toBe('Failed: start failed on (host)')
+    expect(json.upid).toBe(UPID)
+    expect(json.node).toBe(NODE)
+  })
+
+  it('the provider reads the task as Proxmox wrote it', async () => {
+    failedTask()
+
+    const json = await body()
+
+    expect(json.logs[1].t).toBe(lines[1])
+    expect(json.exitstatus).toBe('start failed on pve2')
+  })
+
+  it('nor in the copy served when the host cannot answer', async () => {
+    hostNamesMock.mockResolvedValue(['pve1', 'pve2'])
+    pveFetchMock.mockImplementation((_conn: any, path: string) =>
+      path.includes('/status') ? Promise.reject(new Error('595 no route to host')) : Promise.resolve([]))
+    findStoredTaskMock.mockResolvedValue({
+      upid: UPID, type: 'qmstart', guestId: '100', user: 'root@pam', status: 'start failed on pve2',
+      startTime: '2026-12-06T10:00:00.000Z', endTime: '2026-12-06T10:00:04.000Z', logTail: lines.join('\n'),
+    })
+
+    const json = await body()
+
+    expect(json.fromHistory).toBe(true)
+    expect(JSON.stringify({ ...json, upid: '', node: '' })).not.toMatch(/pve[12]/)
+    expect(json.logs).toHaveLength(3)
   })
 })

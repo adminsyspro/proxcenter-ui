@@ -1,10 +1,13 @@
 // src/app/api/v1/connections/route.ts
 import { NextResponse } from "next/server"
-import type { Prisma } from "@prisma/client"
+import { migrationLimitFields } from "@/lib/migration/migration-limits"
 
 import { getSessionPrisma, getCurrentTenantId, DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { prisma as globalPrisma } from "@/lib/db/prisma"
 import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
+import { resolveCallerInfraScope } from "@/lib/tenant/iaasGuard"
+import { iaasConnectionView } from "@/lib/connections/iaasView"
+import { cephVisibleTo } from "@/lib/ceph/tenantVisibility"
 import { encryptSecret, decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS, getRBACContext, getRbacInfraScope, filterVisibleConnections, getGuestVisibleConnectionIds } from "@/lib/rbac"
 import { createConnectionSchema } from "@/lib/schemas"
@@ -48,9 +51,12 @@ export async function GET(req: Request) {
     if (hasCephFilter === 'true') where.hasCeph = true
 
     // Tenant scope: provider sees all; iaas sees its vDC-referenced connections;
-    // msp sees the connections it directly owns (Connection.tenant_id).
-    const tenantId = await getCurrentTenantId()
-    const infra = await getTenantInfrastructureScope(tenantId)
+    // msp sees the connections it directly owns (Connection.tenant_id). Taken
+    // from the tenant the principal carries, never getCurrentTenantId() and
+    // its silent fallback to the provider tenant.
+    const caller = await resolveCallerInfraScope({ ignoreVdcContext: false })
+    if (caller.ok === false) return caller.response
+    const infra = caller.infra
 
     // RBAC infra-scope: resolve once before the query so post-fetch filtering
     // is O(1). Null means unrestricted (admin or global-scope grant).
@@ -87,6 +93,7 @@ export async function GET(req: Request) {
       behindProxy: boolean
       insecureTLS: boolean
       hasCeph: boolean
+      cephExporterPort: number
       latitude: number | null
       longitude: number | null
       locationLabel: string | null
@@ -129,6 +136,7 @@ export async function GET(req: Request) {
         behindProxy: true,
         insecureTLS: true,
         hasCeph: true,
+        cephExporterPort: true,
         latitude: true,
         longitude: true,
         locationLabel: true,
@@ -144,6 +152,9 @@ export async function GET(req: Request) {
         integrityCheckEnabled: true,
         integrityRegionCount: true,
         integrityRegionSizeMiB: true,
+        migrationMaxParallel: true,
+        migrationMaxPerNode: true,
+        migrationMaxPerSourceHost: true, migrationSyncIntervalSec: true, migrationCopyRateLimitPerHostMBps: true,
         apiTokenEnc: true,
         sshKeyEnc: true,
         sshPassEnc: true,
@@ -173,7 +184,18 @@ export async function GET(req: Request) {
       for (const connId of guestConnIds) visibleIds.add(connId)
     }
 
-    const visibleConnections = connections.filter(c => visibleIds.has(c.id))
+    // Ceph is a whole-cluster object: for an IaaS tenant (vDC slice of a
+    // provider cluster) every connection reads as having no Ceph, so a
+    // ?hasCeph=true listing is empty.
+    const cephVisible = cephVisibleTo(infra)
+    const visibleConnections = connections
+      .filter(c => visibleIds.has(c.id))
+      .filter(() => cephVisible || hasCephFilter !== 'true')
+      .map(c => {
+        if (cephVisible) return c
+        const { cephExporterPort: _port, ...noCeph } = c
+        return { ...noCeph, hasCeph: false }
+      })
 
     // Calculer sshConfigured en mémoire sans N+1 queries
     // External hypervisors keep their credentials as "user:password" inside
@@ -205,6 +227,12 @@ export async function GET(req: Request) {
       }
     })
 
+    // An IaaS tenant rents a vDC slice of these provider clusters: it gets
+    // their name and type, never their address, nodes or SSH settings.
+    if (infra.kind === "iaas") {
+      return NextResponse.json({ data: connectionsWithSSHStatus.map(c => iaasConnectionView(c)) })
+    }
+
     return NextResponse.json({ data: connectionsWithSSHStatus })
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
@@ -233,7 +261,7 @@ async function handlePost(req: Request) {
     }
 
     const {
-      name, type, baseUrl, behindProxy, insecureTLS, hasCeph, apiToken,
+      name, type, baseUrl, behindProxy, insecureTLS, hasCeph, cephExporterPort, apiToken,
       subType, vmwareUser, vmwarePassword, vmwareDatacenter, hypervShareName,
       latitude, longitude, locationLabel, country,
       sshEnabled, sshPort, sshUser, sshAuthMethod,
@@ -310,6 +338,9 @@ async function handlePost(req: Request) {
       country: country ?? null,
     }
 
+    // ceph-exporter port: PVE only; the column default (9926) covers the rest.
+    if (type === 'pve') data.cephExporterPort = cephExporterPort
+
     // XCP-ng mode: "xapi" (direct pool master) or "xo" (Xen Orchestra, the legacy default).
     // The schema types subType after the VMware enum, hence the widening.
     const xcpngMode: XcpngSubType | null = type === 'xcpng' ? xcpngSubTypeOf({ subType: subType as string | undefined }) : null
@@ -348,6 +379,10 @@ async function handlePost(req: Request) {
       if (typeof integrityRegionCount === 'number') data.integrityRegionCount = integrityRegionCount
       if (typeof integrityRegionSizeMiB === 'number') data.integrityRegionSizeMiB = integrityRegionSizeMiB
     }
+    // Bulk migration limits (ui#1332): same gate; the cluster and per-node
+    // limits of a PVE target, the per-host limit of a VMware source.
+    const limitFields = migrationLimitFields(type, parseResult.data)
+    if (Object.keys(limitFields).length && await migrationFeatureLicensed()) Object.assign(data, limitFields)
 
     // SSH config (PVE + VMware)
     if (type !== 'xcpng' && type !== 'hyperv' && type !== 'nutanix') {
@@ -497,11 +532,12 @@ async function handlePost(req: Request) {
         data: { ...data, tenantId },
         select: {
           id: true, name: true, type: true, baseUrl: true, behindProxy: true,
-          insecureTLS: true, hasCeph: true, latitude: true, longitude: true,
+          insecureTLS: true, hasCeph: true, cephExporterPort: true, latitude: true, longitude: true,
           locationLabel: true, country: true, sshEnabled: true, sshPort: true,
           sshUser: true, sshAuthMethod: true, sshUseSudo: true, replicationNetwork: true,
           warmZeroRateLimitMBps: true,
           integrityCheckEnabled: true, integrityRegionCount: true, integrityRegionSizeMiB: true,
+          migrationMaxParallel: true, migrationMaxPerNode: true, migrationMaxPerSourceHost: true, migrationSyncIntervalSec: true, migrationCopyRateLimitPerHostMBps: true,
           createdAt: true, updatedAt: true,
         },
       })

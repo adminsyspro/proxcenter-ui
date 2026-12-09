@@ -77,4 +77,11 @@ describe('pinnedReasonText', () => {
     expect(pinnedReasonText(guest, translator('fr'))).toBe('Réseau vdmz indisponible sur le nœud n2')
     expect(pinnedReasonText({ reason_code: 'noTarget' }, translator('en'))).toBe('No other node carries this guest\'s network or storage')
   })
+
+  it('names the Proxmox HA rule that keeps a guest in place (ui#1503)', () => {
+    const guest = { reason: 'x', reason_code: 'haRule', reason_params: { resource: 'drs1503-pin', node: 'pve3-dr' } }
+
+    expect(pinnedReasonText(guest, translator('fr'))).toBe('La règle HA Proxmox drs1503-pin écarte cet invité du nœud pve3-dr')
+    expect(pinnedReasonText(guest, translator('en'))).toBe('Proxmox HA rule drs1503-pin keeps this guest off node pve3-dr')
+  })
 })

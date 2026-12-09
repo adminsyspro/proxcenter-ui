@@ -28,6 +28,10 @@ const {
   sessionMock: vi.fn(),
 }))
 
+// API token guard: pass-through, these tests drive the session path (token
+// paths: routeGuard.test.ts, tenancyTokenScope.test.ts).
+vi.mock("@/lib/api-tokens/routeGuard", () => ({ withPublicApiGuard: (_entryId: string, handler: any) => handler }))
+vi.mock("@/lib/auth/actingUser", async () => (await import("@/__tests__/fixtures/actingUserFromNextAuth")).actingUserFromNextAuth())
 vi.mock("@/lib/rbac", () => ({
   checkPermission: (...a: any[]) => checkPermissionMock(...a),
   isUserSuperAdmin: (...a: any[]) => isUserSuperAdminMock(...a),
@@ -45,6 +49,7 @@ vi.mock("@/lib/tenant", () => ({
 }))
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
+    user: { findUnique: async ({ where }: any) => (where.id === "ghost" ? null : { id: where.id, serviceAccount: where.id === "svc" }) },
     rbacRole: { findUnique: (...a: any[]) => roleFindUniqueMock(...a) },
     rbacUserRole: { findFirst: (...a: any[]) => grantFindFirstMock(...a), create: (...a: any[]) => grantCreateMock(...a) },
   },
@@ -79,7 +84,7 @@ describe("POST /api/v1/tenants/[id]/users", () => {
   it("adds the member and grants role_tenant_viewer in a customer tenant when no role is named (TenantsTab payload)", async () => {
     const res = await post("t1", { userId: "u1" })
     expect(res.status).toBe(200)
-    expect(roleFindUniqueMock).toHaveBeenCalledWith({ where: { id: "role_tenant_viewer" }, select: { id: true } })
+    expect(roleFindUniqueMock).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "role_tenant_viewer" } }))
     expect(addUserToTenantMock).toHaveBeenCalledWith("u1", "t1", false)
     expect(grantCreateMock.mock.calls[0][0].data).toMatchObject({ userId: "u1", roleId: "role_tenant_viewer", tenantId: "t1", scopeType: "inherit" })
   })
@@ -122,6 +127,30 @@ describe("POST /api/v1/tenants/[id]/users", () => {
     expect(res.status).toBe(404)
     expect((await readJson<any>(res)).error).toBe("Role not found")
     expect(addUserToTenantMock).not.toHaveBeenCalled()
+  })
+
+  it("refuses a custom role of another tenant, before any write (roadmap#97)", async () => {
+    roleFindUniqueMock.mockResolvedValueOnce({ id: "role_custom", tenantId: "t-other", permissions: [] })
+    const res = await post("t1", { userId: "u1", roleId: "role_custom" })
+    expect(res.status).toBe(404)
+    expect((await readJson<any>(res)).error).toBe("Role not found")
+    expect(addUserToTenantMock).not.toHaveBeenCalled()
+  })
+
+  it("keeps NIC identity rights to a super admin (roadmap#97)", async () => {
+    roleFindUniqueMock.mockResolvedValue({ id: "role_nic", tenantId: null, permissions: [{ permissionId: "vm.config.nic.mac" }] })
+    const res = await post("t1", { userId: "u1", roleId: "role_nic" })
+    expect(res.status).toBe(403)
+    expect(addUserToTenantMock).not.toHaveBeenCalled()
+    sessionMock.mockResolvedValue({ user: { id: "sa", email: "sa@x" } })
+    expect((await post("t1", { userId: "u1", roleId: "role_nic" })).status).toBe(200)
+  })
+
+  it("never adds a service account to another tenant: it belongs to one tenant only (#1404)", async () => {
+    const res = await post("t1", { userId: "svc" })
+    expect(res.status).toBe(404)
+    expect(addUserToTenantMock).not.toHaveBeenCalled()
+    expect(grantCreateMock).not.toHaveBeenCalled()
   })
 
   it("stays behind the provider tenant gate", async () => {

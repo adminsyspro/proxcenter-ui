@@ -86,7 +86,9 @@ describe('GET /api/v1/settings/api-tokens', () => {
     expect(body.data[0].tenant).toEqual({ name: 'Provider' })
   })
 
-  it('non super admin sees only the current tenant', async () => {
+  // Issue #1404: the provider reaches every tenant's tokens; a customer
+  // tenant its own, once the provider opened self-service.
+  it('a provider tenant caller who is not super admin sees every tenant\'s tokens', async () => {
     getRBACContextMock.mockResolvedValue({ userId: 'u1', isAdmin: false, tenantId: 'default' })
     const now = new Date()
     await prismaTest.tenant.create({ data: { id: 't2', slug: 't2', name: 'T2', operatingModel: 'msp', createdAt: now, updatedAt: now } })
@@ -94,8 +96,33 @@ describe('GET /api/v1/settings/api-tokens', () => {
     await seedApiToken({ tenantId: 't2' })
     const { GET } = await import('./route')
     const body = await readJson<any>(await callRoute(GET))
-    expect(body.data).toHaveLength(1)
-    expect(body.data[0].tenantId).toBe('default')
+    expect(body.data.map((t: any) => t.tenantId).sort()).toEqual(['default', 't2'])
+  })
+
+  it('a customer tenant caller sees its own tokens once self-service is open, and is refused before', async () => {
+    getRBACContextMock.mockResolvedValue({ userId: 'u1', isAdmin: false, tenantId: 't2' })
+    getCurrentTenantIdMock.mockResolvedValue('t2')
+    const now = new Date()
+    await prismaTest.tenant.create({ data: { id: 't2', slug: 't2', name: 'T2', operatingModel: 'msp', createdAt: now, updatedAt: now } })
+    await seedApiToken({ tenantId: 'default' })
+    await seedApiToken({ tenantId: 't2' })
+    const { GET } = await import('./route')
+    const closed = await callRoute(GET)
+    expect(closed.status).toBe(403)
+    expect(await readJson<any>(closed)).toEqual({ error: "The provider manages this tenant's service accounts and API tokens" })
+
+    await prismaTest.tenant.update({ where: { id: 't2' }, data: { apiSelfService: true } })
+    const body = await readJson<any>(await callRoute(GET))
+    expect(body.data.map((t: any) => t.tenantId)).toEqual(['t2'])
+  })
+
+  it('never mints a provider-only scope on a customer tenant token', async () => {
+    const now = new Date()
+    await prismaTest.tenant.create({ data: { id: 't2', slug: 't2', name: 'T2', operatingModel: 'msp', createdAt: now, updatedAt: now } })
+    const { POST } = await import('./route')
+    const res = await callRoute(POST, { method: 'POST', body: { name: 'x', scopes: ['tenants:read'], tenantId: 't2' } })
+    expect(res.status).toBe(400)
+    expect(await readJson<any>(res)).toMatchObject({ scope: 'tenants:read' })
   })
 
   // _shared.ts's requireApiTokenAdmin: the permission check can pass while
@@ -142,6 +169,17 @@ describe('POST /api/v1/settings/api-tokens', () => {
     const res = await callRoute(POST, { body: { ...validBody, connectionIds: 'conn-a' } })
     expect(res.status).toBe(400)
     expect(await readJson<any>(res)).toEqual({ error: 'connectionIds must be null or an array of connection ids' })
+    expect(await prismaTest.apiToken.findFirst({ where: { name: validBody.name } })).toBeNull()
+  })
+
+  it('rejects vdcs:write on a token restricted to connections (issue #1360): its writes reach every connection', async () => {
+    const { POST } = await import('./route')
+    const res = await callRoute(POST, { body: { ...validBody, scopes: ['vdcs:write'], connectionIds: ['conn-a'] } })
+    expect(res.status).toBe(400)
+    expect(await readJson<any>(res)).toEqual({
+      error: 'vdcs:write reaches every connection: it needs a token not restricted to connections',
+      scope: 'vdcs:write',
+    })
     expect(await prismaTest.apiToken.findFirst({ where: { name: validBody.name } })).toBeNull()
   })
 
@@ -392,10 +430,12 @@ describe('DELETE /api/v1/settings/api-tokens/{id}', () => {
     )
   })
 
-  it('404 on a token invisible to a non-admin of another tenant', async () => {
-    getRBACContextMock.mockResolvedValue({ userId: 'u1', isAdmin: false, tenantId: 'default' })
+  it('404 on a token of another tenant for a customer tenant caller', async () => {
+    getRBACContextMock.mockResolvedValue({ userId: 'u1', isAdmin: false, tenantId: 't3' })
+    getCurrentTenantIdMock.mockResolvedValue('t3')
     const now = new Date()
     await prismaTest.tenant.create({ data: { id: 't2', slug: 't2', name: 'T2', operatingModel: 'msp', createdAt: now, updatedAt: now } })
+    await prismaTest.tenant.create({ data: { id: 't3', slug: 't3', name: 'T3', operatingModel: 'msp', apiSelfService: true, createdAt: now, updatedAt: now } })
     const { id } = await seedApiToken({ tenantId: 't2' })
     const { DELETE } = await import('./[id]/route')
     expect((await callRoute(DELETE, { method: 'DELETE', params: { id } })).status).toBe(404)
@@ -465,5 +505,138 @@ describe('DELETE /api/v1/settings/api-tokens/{id}', () => {
     expect(await readJson<any>(res)).toEqual({ error: 'Internal server error' })
     // Rolled back with the audit insert: the credential is still there.
     expect(await prismaTest.apiToken.findUnique({ where: { id } })).not.toBeNull()
+  })
+})
+
+describe('POST /api/v1/settings/api-tokens/{id}/rotate', () => {
+  const rotate = async (id: string) => {
+    const { POST } = await import('./[id]/rotate/route')
+    return callRoute(POST, { method: 'POST', params: { id } })
+  }
+
+  it('replaces the secret and the prefix, keeps everything else, and makes the caller the creator', async () => {
+    const expiresAt = new Date(Date.now() + 86_400_000)
+    const { id, secret, prefix } = await seedApiToken({ scopes: ['vms:read', 'vms:power'], connectionIds: ['c1'], expiresAt, rateLimitPerMin: 42 })
+    const before = await prismaTest.apiToken.findUnique({ where: { id } })
+
+    const res = await rotate(id)
+    expect(res.status).toBe(200)
+    const body = await readJson<any>(res)
+    expect(body.data.secret).toMatch(/^pxc_/)
+    expect(body.data.secret).not.toBe(secret)
+    expect(body.data.token.tokenPrefix).toBe(body.data.secret.slice(0, 12))
+    expect(body.data.token.tokenHash).toBeUndefined()
+
+    const after = await prismaTest.apiToken.findUnique({ where: { id } })
+    expect(after!.tokenPrefix).not.toBe(prefix)
+    expect(after!.tokenHash).not.toBe(before!.tokenHash)
+    expect(after).toMatchObject({
+      name: before!.name, tenantId: 'default', scopes: ['vms:read', 'vms:power'], connectionIds: ['c1'],
+      rateLimitPerMin: 42, createdByUserId: 'admin-1', createdByEmail: 'admin-1@test.local',
+    })
+    expect(after!.expiresAt?.getTime()).toBe(expiresAt.getTime())
+    expect(JSON.stringify(after)).not.toContain(body.data.secret)
+    expect(auditMock).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'apitoken.rotate', resourceId: id, details: { previousPrefix: prefix, tokenPrefix: after!.tokenPrefix } }),
+      expect.anything(),
+    )
+  })
+
+  it('is refused without admin.apitokens, and without the licence option', async () => {
+    const { id, prefix } = await seedApiToken()
+    checkPermissionMock.mockResolvedValue(new Response(JSON.stringify({ error: 'nope' }), { status: 403 }))
+    expect((await rotate(id)).status).toBe(403)
+    checkPermissionMock.mockResolvedValue(null)
+    requireFeatureMock.mockResolvedValue(new Response(JSON.stringify({ error: 'licence' }), { status: 402 }))
+    expect((await rotate(id)).status).toBe(402)
+    expect((await prismaTest.apiToken.findUnique({ where: { id } }))!.tokenPrefix).toBe(prefix)
+  })
+
+  it('404 on an unknown token and on a token of another tenant for a customer tenant caller', async () => {
+    expect((await rotate('nope')).status).toBe(404)
+    getRBACContextMock.mockResolvedValue({ userId: 'admin-1', isAdmin: false, tenantId: 't3' })
+    getCurrentTenantIdMock.mockResolvedValue('t3')
+    const now = new Date()
+    await prismaTest.tenant.create({ data: { id: 't2', slug: 't2', name: 'T2', operatingModel: 'msp', createdAt: now, updatedAt: now } })
+    await prismaTest.tenant.create({ data: { id: 't3', slug: 't3', name: 'T3', operatingModel: 'msp', apiSelfService: true, createdAt: now, updatedAt: now } })
+    const { id, prefix } = await seedApiToken({ tenantId: 't2' })
+    expect((await rotate(id)).status).toBe(404)
+    expect((await prismaTest.apiToken.findUnique({ where: { id } }))!.tokenPrefix).toBe(prefix)
+  })
+
+  it('refuses a legacy revoked token', async () => {
+    const { id, prefix } = await seedApiToken({ revokedAt: new Date() })
+    expect((await rotate(id)).status).toBe(409)
+    expect((await prismaTest.apiToken.findUnique({ where: { id } }))!.tokenPrefix).toBe(prefix)
+  })
+
+  describe('anti-escalation', () => {
+    const asUser = (userId: string | undefined = 'admin-1') => getRBACContextMock.mockResolvedValue({ userId, isAdmin: false, tenantId: 'default' })
+
+    it('refuses a token carrying a scope the caller does not hold, naming it, and changes nothing', async () => {
+      asUser()
+      holdsMock.mockImplementation(async (_u, _t, key) => key === 'vm.view')
+      const { id, prefix } = await seedApiToken({ scopes: ['vms:read', 'vms:power'] })
+      const res = await rotate(id)
+      expect(res.status).toBe(403)
+      expect(await readJson<any>(res)).toEqual({ error: 'You cannot rotate a token carrying a scope you do not hold', scope: 'vms:power' })
+      expect((await prismaTest.apiToken.findUnique({ where: { id } }))!.tokenPrefix).toBe(prefix)
+      expect(auditMock).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'apitoken.rotate' }), expect.anything())
+    })
+
+    it('checks the held rights against the tenant and the connections of the token', async () => {
+      asUser()
+      const { id } = await seedApiToken({ scopes: ['vms:power'], connectionIds: ['c9'] })
+      expect((await rotate(id)).status).toBe(200)
+      expect(holdsMock).toHaveBeenCalledWith('admin-1', 'default', expect.any(String), ['c9'])
+    })
+
+    it('a held-rights lookup that fails is a 503, and nothing changes', async () => {
+      asUser()
+      holdsMock.mockRejectedValue(new Error('db down: secret details'))
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { id, prefix } = await seedApiToken({ scopes: ['vms:power'] })
+      const res = await rotate(id)
+      expect(res.status).toBe(503)
+      expect(await readJson<any>(res)).toEqual({ error: 'Unable to verify the scopes you can grant' })
+      expect((await prismaTest.apiToken.findUnique({ where: { id } }))!.tokenPrefix).toBe(prefix)
+      errSpy.mockRestore()
+    })
+
+    it('a provider user never rotates the token of a tenant they are not a member of, even a read-only one', async () => {
+      asUser()
+      const now = new Date()
+      await prismaTest.tenant.create({ data: { id: 't2', slug: 't2', name: 'T2', operatingModel: 'msp', createdAt: now, updatedAt: now } })
+      const { id, prefix } = await seedApiToken({ tenantId: 't2', scopes: ['vms:read'] })
+      userHasAccessToTenantMock.mockResolvedValue(false)
+      const res = await rotate(id)
+      expect(res.status).toBe(403)
+      expect(await readJson<any>(res)).toEqual({ error: 'Tenant not accessible' })
+      expect((await prismaTest.apiToken.findUnique({ where: { id } }))!.tokenPrefix).toBe(prefix)
+      expect(userHasAccessToTenantMock).toHaveBeenCalledWith('admin-1', 't2')
+
+      userHasAccessToTenantMock.mockResolvedValue(true)
+      expect((await rotate(id)).status).toBe(200)
+    })
+
+    it('fails closed for a non-admin without a user id, but lets read-only scopes through with no creator', async () => {
+      getRBACContextMock.mockResolvedValue({ isAdmin: false, tenantId: 'default' })
+      const write = await seedApiToken({ scopes: ['vms:power'] })
+      expect((await rotate(write.id)).status).toBe(403)
+      const read = await seedApiToken({ scopes: ['vms:read'], createdByUserId: 'admin-1' })
+      expect((await rotate(read.id)).status).toBe(200)
+      expect((await prismaTest.apiToken.findUnique({ where: { id: read.id } }))!.createdByUserId).toBeNull()
+    })
+  })
+
+  it('answers a generic 500 and keeps the old secret when the journal row cannot be written', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    auditMock.mockRejectedValue(new Error('audit store down at /srv/app'))
+    const { id, prefix } = await seedApiToken()
+    const res = await rotate(id)
+    expect(res.status).toBe(500)
+    expect(await readJson<any>(res)).toEqual({ error: 'Internal server error' })
+    expect((await prismaTest.apiToken.findUnique({ where: { id } }))!.tokenPrefix).toBe(prefix)
+    errSpy.mockRestore()
   })
 })

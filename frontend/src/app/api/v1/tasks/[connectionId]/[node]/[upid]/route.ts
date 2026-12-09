@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 
 import { pveFetch } from '@/lib/proxmox/client'
 import { isVmConfigNotFoundError } from '@/lib/proxmox/locateVm'
-import { fetchTaskLog } from '@/lib/proxmox/taskLog'
+import { fetchTaskLog, fetchTaskLogTail, TASK_LOG_MAX_LINES } from '@/lib/proxmox/taskLog'
+import { isMoveTaskType, isTaskLogEnd, parseMoveProgress, upidStartSec } from '@/lib/tasks/moveProgress'
 import { extractTaskFailureReason } from '@/lib/proxmox/taskFailureReason'
 import { getConnectionById, type PveConn } from '@/lib/connections/getConnection'
 import { formatBytes as formatSize } from '@/utils/format'
@@ -15,6 +16,8 @@ import { prisma } from '@/lib/db/prisma'
 import { checkTenantGuestScope } from '@/lib/vdc/guestScope'
 import { getTenantInfrastructureScope } from '@/lib/tenant/infraScope'
 import { withAudit } from '@/lib/audit/withAudit'
+import { findStoredTask, type StoredTask } from '@/lib/tasks/history'
+import { redactHostNamesIn, tenantHostNames } from '@/lib/vdc/hostNames'
 
 export const runtime = 'nodejs'
 
@@ -75,7 +78,8 @@ async function handleSourceVmCleanupAfterMigration(args: {
       const { executeSSH } = await import('@/lib/ssh/exec')
       const { resolveNodeSshEndpoint } = await import('@/lib/ssh/node-endpoint')
       const nodeIp = await resolveNodeSshEndpoint(connection, node)
-      const result = await executeSSH(connectionId, nodeIp, `qm unlock ${safeVmid}`)
+      const { asRoot } = await import('@/lib/ssh/sudo')
+      const result = await executeSSH(connectionId, nodeIp, asRoot(`qm unlock ${safeVmid}`))
       if (result.success) {
         console.log(`[task-api] Auto-unlocked VM ${vmid} on ${node} after cross-cluster migration`)
       } else {
@@ -194,20 +198,17 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
   // import settles, so we track both per-disk size and per-disk completion
   // even when no per-second zfs send -v output is captured to the task log.
   const zfsEstimatedRegex = /(?:full|incremental) send of \S+\/(?:vm|base|subvol)-\d+-(disk-\d+)(?:@\S+)? estimated size is\s+([\d.]+)\s*([KMGT]?)/i
-  const totalEstimatedRegex = /^total estimated size is\s+([\d.]+)\s*([KMGT]?)/i
   const zfsTimeProgressRegex = /^\d{2}:\d{2}:\d{2}\s+([\d.]+)(?:\s*([KMGT]))?\s+\S+\/(?:vm|base|subvol)-\d+-(disk-\d+)/i
   const volumeImportedRegex = /volume\s+'[^']*:(?:vm|base|subvol)-\d+-(disk-\d+)'\s+is\s+'[^']+'\s+on the target/i
   const remoteMigrateStartRegex = /starting (?:remote )?(?:storage )?migration/i
 
-  let lastDiskName = ''
-  let lastTransferTime = 0
   let startTime = 0
 
   for (const entry of logs) {
     const text = entry?.t || ''
 
     // Extraire le timestamp si présent (format: 2026-01-23 15:42:29)
-    const timeMatch = text.match(/^(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/)
+    const timeMatch = /^(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/.exec(text)
 
     if (timeMatch && startTime === 0) {
       startTime = new Date(timeMatch[1]).getTime() / 1000
@@ -221,7 +222,7 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
     }
 
     // Progression transfert disque
-    const transferMatch = text.match(transferRegex)
+    const transferMatch = transferRegex.exec(text)
 
     if (transferMatch) {
       const diskName = transferMatch[1]
@@ -251,8 +252,6 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
         speed: speed
       })
 
-      lastDiskName = diskName
-      lastTransferTime = timeInSec
       state.phase = 'storage'
       state.currentSpeed = speed
       state.message = `${diskName}: ${formatSize(transferred)} / ${formatSize(total)}`
@@ -260,7 +259,7 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
     }
 
     // Disque ready
-    const readyMatch = text.match(diskReadyRegex)
+    const readyMatch = diskReadyRegex.exec(text)
 
     if (readyMatch) {
       const diskName = readyMatch[1]
@@ -294,7 +293,7 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
     }
 
     // Progression migration live
-    const liveMatch = text.match(liveProgressRegex)
+    const liveMatch = liveProgressRegex.exec(text)
 
     if (liveMatch) {
       state.phase = 'live'
@@ -307,7 +306,7 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
     }
 
     // Vitesse moyenne
-    const avgMatch = text.match(avgSpeedRegex)
+    const avgMatch = avgSpeedRegex.exec(text)
 
     if (avgMatch) {
       state.averageSpeed = parseSize(avgMatch[1], avgMatch[2])
@@ -334,7 +333,7 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
 
     // ── Offline cross-cluster (zfs send / storage_migrate) ──
     // Per-disk total size announced before the transfer kicks off.
-    const zfsEstMatch = text.match(zfsEstimatedRegex)
+    const zfsEstMatch = zfsEstimatedRegex.exec(text)
     if (zfsEstMatch) {
       const diskName = zfsEstMatch[1]
       const total = parseSize(zfsEstMatch[2], zfsEstMatch[3] || 'b')
@@ -354,7 +353,7 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
 
     // Per-second `zfs send -v` progress lines (rare — PVE doesn't always
     // capture stderr to the task log, but parse them when present).
-    const zfsTimeMatch = text.match(zfsTimeProgressRegex)
+    const zfsTimeMatch = zfsTimeProgressRegex.exec(text)
     if (zfsTimeMatch) {
       const sent = parseSize(zfsTimeMatch[1], zfsTimeMatch[2] || 'b')
       const diskName = zfsTimeMatch[3]
@@ -372,7 +371,7 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
     // other storage types we may not, so synthesize a 1-byte total so the
     // disk still contributes to "N of M completed" math (we'd otherwise
     // ignore it because totalBytes=0).
-    const volumeImportedMatch = text.match(volumeImportedRegex)
+    const volumeImportedMatch = volumeImportedRegex.exec(text)
     if (volumeImportedMatch) {
       const diskName = volumeImportedMatch[1]
       const existing = state.disks.get(diskName)
@@ -474,6 +473,39 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
   }
 }
 
+/** A disk or volume move (roadmap#196): the newest transfer line, its throughput and what is left. */
+function parseMoveTaskProgress(logs: TaskLogEntry[], elapsedSec: number): { progress: number; message: string; speed: string; eta: string } {
+  const p = parseMoveProgress(logs.map(l => l?.t || ''), { elapsedSec })
+  if (!p) return { progress: 0, message: '', speed: '', eta: '' }
+
+  return {
+    progress: Math.round(p.percent * 10) / 10,
+    message: p.doneBytes !== null && p.totalBytes !== null ? `Transfer: ${formatSize(p.doneBytes)} / ${formatSize(p.totalBytes)}` : '',
+    speed: p.bytesPerSec ? formatSpeed(p.bytesPerSec) : '',
+    eta: p.etaSec ? formatDuration(p.etaSec) : '',
+  }
+}
+
+/**
+ * ?tail=1&from=N: the progress of a running task from the end of its log
+ * only, for lists that draw a progress bar per row (roadmap#196). One window
+ * read per poll once the caller passes back the `total` it got; no status
+ * read, the closing "TASK ..." line says the task ended.
+ */
+async function tailProgressResponse(connection: PveConn, node: string, upid: string, fromParam: string | null) {
+  const from = Math.min(Math.max(Number.parseInt(fromParam || '0', 10) || 0, 0), TASK_LOG_MAX_LINES)
+  try {
+    const { lines, total } = await fetchTaskLogTail(connection, node, upid, from)
+    const texts = lines.map(l => l?.t || '')
+    const started = upidStartSec(upid)
+    const elapsedSec = started ? Math.max(0, Math.floor(Date.now() / 1000) - started) : undefined
+
+    return NextResponse.json({ upid, total, finished: isTaskLogEnd(texts), progress: parseMoveProgress(texts, { elapsedSec }) })
+  } catch (e: any) {
+    return NextResponse.json({ error: `Failed to read task log: ${e?.message || e}` }, { status: 502 })
+  }
+}
+
 function parseGenericProgress(logs: TaskLogEntry[]): { progress: number; message: string; speed: string; eta: string } {
   if (!logs || !Array.isArray(logs) || logs.length === 0) {
     return { progress: 0, message: '', speed: '', eta: '' }
@@ -498,7 +530,7 @@ function parseGenericProgress(logs: TaskLogEntry[]): { progress: number; message
   for (const entry of logs) {
     const text = entry?.t || ''
 
-    const progressMatch = text.match(progressRegex)
+    const progressMatch = progressRegex.exec(text)
 
     if (progressMatch) {
       const pct = Number.parseFloat(progressMatch[1])
@@ -508,20 +540,20 @@ function parseGenericProgress(logs: TaskLogEntry[]): { progress: number; message
       }
     }
 
-    const transferMatch = text.match(transferRegex)
+    const transferMatch = transferRegex.exec(text)
 
     if (transferMatch) {
       message = `Transfer: ${transferMatch[1]} ${transferMatch[2]} / ${transferMatch[3]} ${transferMatch[4]}`
     }
 
-    const speedMatch = text.match(speedRegex)
+    const speedMatch = speedRegex.exec(text)
 
     if (speedMatch) {
       speed = `${speedMatch[1]} ${speedMatch[2]}/s`
     }
 
     // Parse wget-style speed + ETA (e.g., "5% 2.22M 4m16s")
-    const wgetMatch = text.match(wgetProgressRegex)
+    const wgetMatch = wgetProgressRegex.exec(text)
 
     if (wgetMatch) {
       const unitMap: Record<string, string> = { K: 'KiB/s', M: 'MiB/s', G: 'GiB/s' }
@@ -639,10 +671,84 @@ async function taskOutsideVdcScope(
     }
     const refused = await checkTenantGuestScope(principal.tenantId, connection, connectionId, null, node, task.vmid, true)
     // null: inside the vDC (or not a vDC tenant). A 503 (scope unverifiable) is returned as is.
-    if (!refused || refused.status !== 403) return refused
+    // 404 is a guest gone (or another tenant's): its destroy task may be ours.
+    if (!refused || (refused.status !== 403 && refused.status !== 404)) return refused
     return (await startedByCaller(principal, upid)) ? null : outside()
   } catch {
     return NextResponse.json({ error: 'Unable to verify guest vDC scope' }, { status: 503 })
+  }
+}
+
+/**
+ * End of a finished task. PVE's task status carries no end time, so it is
+ * read from the node's task list (filtered on the start second); without it
+ * the duration of a finished task kept growing with "now".
+ */
+async function finishedTaskEndtime(connection: any, node: string, upid: string, starttime: number): Promise<number | undefined> {
+  try {
+    const tasks = await pveFetch<{ upid: string; endtime?: number }[]>(
+      connection,
+      `/nodes/${encodeURIComponent(node)}/tasks?source=archive&since=${starttime}&until=${starttime}&limit=50`
+    )
+
+    return Array.isArray(tasks) ? tasks.find(t => t.upid === upid)?.endtime : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * A task read from ProxCenter's copy (#1225) when its node cannot answer:
+ * the node is down or gone, but the task's row and the end of its log, kept
+ * when it failed, are still known.
+ */
+function storedTaskResponse(t: StoredTask, node: string) {
+  const start = Math.floor(Date.parse(t.startTime) / 1000)
+  const end = t.endTime ? Math.floor(Date.parse(t.endTime) / 1000) : null
+  const lines = t.logTail && t.logTail !== '-' ? t.logTail.split('\n') : []
+  const finished = !!t.status
+  const failed = finished && t.status !== 'OK'
+  const durationSec = end ? end - start : 0
+  const reason = failed ? extractTaskFailureReason(lines.map((line, i) => ({ n: i + 1, t: line }))) || t.status : null
+  let message = ''
+
+  if (finished) message = failed ? `Failed: ${reason}` : 'Completed successfully'
+
+  return {
+    upid: t.upid,
+    node,
+    type: t.type || null,
+    id: t.guestId || null,
+    user: t.user || null,
+    status: finished ? 'stopped' : 'unknown',
+    exitstatus: t.status || null,
+    failureReason: reason,
+    starttime: start,
+    endtime: end,
+    duration: end ? formatDuration(durationSec) : '',
+    durationSec,
+    progress: finished ? 100 : 0,
+    message,
+    speed: '',
+    eta: '',
+    totalLogLines: lines.length,
+    logs: lines.map((line, i) => ({ n: i + 1, t: line })),
+    fromHistory: true,
+  }
+}
+
+/**
+ * The task as its caller may read it: a vDC tenant reads no host name in the
+ * log, the exit status or the failure reason. `upid` and `node` stay whole,
+ * the client sends them back to follow the task.
+ */
+async function taskForCaller<T extends { exitstatus: string | null; failureReason: string | null; message: string; logs: { n: number; t: string }[] }>(task: T) {
+  const hostNames = await tenantHostNames()
+  if (!hostNames) return task
+
+  return {
+    ...redactHostNamesIn(task, ['exitstatus', 'failureReason', 'message'], hostNames),
+    logs: task.logs.map(line => redactHostNamesIn(line, ['t'], hostNames)),
   }
 }
 
@@ -675,6 +781,9 @@ async function handler(
       if (outside) return outside
     }
 
+    const query = new URL(req.url).searchParams
+    if (query.get('tail') === '1') return tailProgressResponse(connection, node, decodedUpid, query.get('from'))
+
     // Reading a finished migration releases the source lock (SSH qm unlock):
     // a token only triggers that side effect when it may migrate.
     const mayReleaseMigrationLock = !isToken || !!principal.scopes?.includes('vms:migrate')
@@ -688,21 +797,35 @@ async function handler(
       )
     } catch (e: any) {
       console.error('Failed to fetch task status:', e)
-      
-return NextResponse.json({ error: `Failed to fetch task status: ${e.message}` }, { status: 500 })
+      const stored = await findStoredTask(connectionId, node, decodedUpid)
+
+      if (stored) return NextResponse.json(await taskForCaller(storedTaskResponse(stored, node)))
+
+      return NextResponse.json({ error: `Failed to fetch task status: ${e.message}` }, { status: 500 })
     }
 
+    // ?log=0 (an API client that only waits for the outcome, roadmap#265):
+    // the log of a running or successful task is not read from Proxmox at
+    // all; a failed one still is, for its failure reason. ?summary=1 still
+    // reads it: the in-app action cards show the progress parsed from it.
+    const failed = status?.status === 'stopped' && status?.exitstatus !== 'OK'
+    const readLog = query.get('log') !== '0' || failed
     let logs: TaskLogEntry[] = []
 
-    try {
-      logs = await fetchTaskLog(connection, node, decodedUpid) as TaskLogEntry[]
-    } catch (e: any) {
-      console.warn('Failed to fetch task logs:', e.message)
+    if (readLog) {
+      try {
+        logs = await fetchTaskLog(connection, node, decodedUpid) as TaskLogEntry[]
+      } catch (e: any) {
+        console.warn('Failed to fetch task logs:', e.message)
+      }
     }
 
     const now = Math.floor(Date.now() / 1000)
     const startTime = status?.starttime || now
-    const endTime = status?.endtime || (status?.status === 'stopped' ? now : undefined)
+    const listedEnd = status?.status === 'stopped' && !status.endtime && status.starttime
+      ? await finishedTaskEndtime(connection, node, decodedUpid, status.starttime)
+      : undefined
+    const endTime = status?.endtime || listedEnd || (status?.status === 'stopped' ? now : undefined)
     const duration = endTime ? endTime - startTime : now - startTime
 
     let progressData: { progress: number; message: string; speed: string; eta: string }
@@ -760,6 +883,8 @@ return NextResponse.json({ error: `Failed to fetch task status: ${e.message}` },
 
       if (taskType.includes('migrate') || taskType === 'qmigrate' || taskType === 'vzmigrate') {
         progressData = parseMigrationProgress(logs)
+      } else if (isMoveTaskType(taskType)) {
+        progressData = parseMoveTaskProgress(logs, duration)
       } else {
         progressData = parseGenericProgress(logs)
       }
@@ -767,7 +892,7 @@ return NextResponse.json({ error: `Failed to fetch task status: ${e.message}` },
 
     // Send at most 5000 log lines to the frontend to avoid huge payloads
     // ?summary=1 (lists that only want the outcome) skips the lines entirely.
-    const MAX_FRONTEND_LOGS = new URL(req.url).searchParams.get('summary') === '1' ? 0 : 5000
+    const MAX_FRONTEND_LOGS = query.get('summary') === '1' || query.get('log') === '0' ? 0 : 5000
     const totalLogLines = logs.length
     const truncatedLogs = totalLogLines > MAX_FRONTEND_LOGS
       ? logs.slice(totalLogLines - MAX_FRONTEND_LOGS)
@@ -783,7 +908,7 @@ return NextResponse.json({ error: `Failed to fetch task status: ${e.message}` },
       exitstatus: status?.exitstatus || null,
       failureReason,
       starttime: status?.starttime || null,
-      endtime: status?.endtime || null,
+      endtime: status?.endtime || listedEnd || null,
       duration: formatDuration(duration),
       durationSec: duration,
       progress: progressData.progress,
@@ -794,7 +919,7 @@ return NextResponse.json({ error: `Failed to fetch task status: ${e.message}` },
       logs: truncatedLogs.map(l => ({ n: l?.n || 0, t: l?.t || '' }))
     }
 
-    return NextResponse.json(response)
+    return NextResponse.json(await taskForCaller(response))
   } catch (error: any) {
     console.error('Error in task details API:', error)
 

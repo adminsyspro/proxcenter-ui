@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 
-import { orchestratorFetch } from '@/lib/orchestrator/client'
+import { orchestratorFetch, orchestratorPath } from '@/lib/orchestrator/client'
 import { demoResponse } from '@/lib/demo/demo-api'
 import { getCurrentTenantId, DEFAULT_TENANT_ID } from '@/lib/tenant'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
@@ -12,7 +12,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 async function verifyRuleBelongsToTenant(id: string): Promise<{ rule: any; allowed: boolean }> {
-  const rule = await orchestratorFetch(`/alerts/rules/${id}`) as any
+  const rule = await orchestratorFetch(orchestratorPath`/alerts/rules/${id}`) as any
   const tenantId = await getCurrentTenantId()
   // Visibility is derived from alert_rule_owners. A vDC tenant only sees
   // and edits rules they authored; the provider sees everything they own
@@ -62,10 +62,10 @@ async function handlePut(
   if (demo) return demo
 
   try {
-    // Relaxed from ALERTS_MANAGE; ownership of the rule is enforced via
-    // verifyRuleBelongsToTenant below, which also blocks vDC tenants from
-    // touching provider-level (no connection_id) rules.
-    const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW)
+    // A write needs alerts.manage (roadmap#278). Ownership of the rule is
+    // enforced via verifyRuleBelongsToTenant below, which also blocks vDC
+    // tenants from touching provider-level (no connection_id) rules.
+    const denied = await checkPermission(PERMISSIONS.ALERTS_MANAGE)
     if (denied) return denied
 
     const { id } = await params
@@ -88,7 +88,7 @@ async function handlePut(
       await injectVdcNodeScope(body, tenantId)
     }
 
-    const result = await orchestratorFetch(`/alerts/rules/${id}`, {
+    const result = await orchestratorFetch(orchestratorPath`/alerts/rules/${id}`, {
       method: 'PUT',
       body
     })
@@ -117,17 +117,15 @@ async function handleDelete(
   if (demo) return demo
 
   try {
-    // Relaxed from ALERTS_MANAGE; ownership of the rule is enforced via
-    // verifyRuleBelongsToTenant below, which also blocks vDC tenants from
-    // touching provider-level (no connection_id) rules.
-    const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW)
+    // A write needs alerts.manage (roadmap#278), ownership as in PUT.
+    const denied = await checkPermission(PERMISSIONS.ALERTS_MANAGE)
     if (denied) return denied
 
     const { id } = await params
     const { allowed } = await verifyRuleBelongsToTenant(id)
     if (!allowed) return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
 
-    const result = await orchestratorFetch(`/alerts/rules/${id}`, {
+    const result = await orchestratorFetch(orchestratorPath`/alerts/rules/${id}`, {
       method: 'DELETE'
     })
 

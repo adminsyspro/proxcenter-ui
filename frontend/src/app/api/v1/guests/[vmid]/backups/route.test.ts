@@ -89,6 +89,17 @@ describe('GET /api/v1/guests/[vmid]/backups — pbsConfigured (PBS connection ma
     expect(body.data.pbsConfigured).toBe(true)
   })
 
+  it('is true when the cluster names the PBS by FQDN and ProxCenter by IP, with the same pinned certificate (ui#1308)', async () => {
+    findManyMock.mockResolvedValue([
+      { id: 'pbs-1', name: 'PBS', baseUrl: 'https://10.42.0.201:8007', insecureTLS: false, apiTokenEnc: 'enc', fingerprint: '17:44:52:4E:99:EA:D8:04:7E:15:CB:EA:F3:7D:43:56:8F:23:D2:D7:B2:43:26:F4:E6:13:C8:9C:4A:E4:AC:21' },
+    ])
+    pveFetchMock.mockResolvedValue([
+      { storage: 'WH-PBS-Store', type: 'pbs', server: 'pbs.test.com', datastore: 'test-vdc', fingerprint: '17:44:52:4e:99:ea:d8:04:7e:15:cb:ea:f3:7d:43:56:8f:23:d2:d7:b2:43:26:f4:e6:13:c8:9c:4a:e4:ac:21' },
+    ])
+    const body = await call('pve-1')
+    expect(body.data.pbsConfigured).toBe(true)
+  })
+
   it('falls back to "a PBS connection exists" when no connectionId is provided', async () => {
     findManyMock.mockResolvedValue([
       { id: 'pbs-1', name: 'PBS', baseUrl: 'https://10.99.99.204:8007', insecureTLS: false, apiTokenEnc: 'enc' },
@@ -312,5 +323,60 @@ describe('GET /api/v1/guests/[vmid]/backups — both collections run concurrentl
     const body = await callScan('pve-1')
 
     expect(body.data.backups.map((b: any) => b.source)).toEqual(['pbs', 'vzdump'])
+  })
+})
+
+describe('GET /api/v1/guests/[vmid]/backups — snapshot name from the PBS group notes', () => {
+  const PBS_ROW = { id: 'pbs-1', name: 'PBS', baseUrl: 'https://10.0.0.1:8007', insecureTLS: false, apiTokenEnc: 'enc' }
+
+  it('names a snapshot without notes after the notes of its own group, in its own namespace', async () => {
+    findManyMock.mockResolvedValue([PBS_ROW])
+    pbsFetchMock.mockImplementation(async (_c: any, path: string) => {
+      if (path === '/admin/datastore') return [{ store: 'store1' }]
+      if (path === '/admin/datastore/store1/namespace') return [{ ns: 'HTC' }]
+      if (path === '/admin/datastore/store1/snapshots') return []
+      if (path === '/admin/datastore/store1/snapshots?ns=HTC') {
+        return [
+          { 'backup-id': '1105', 'backup-type': 'vm', 'backup-time': 1786100000 },
+          { 'backup-id': '1105', 'backup-type': 'ct', 'backup-time': 1786000000 },
+          { 'backup-id': '9', 'backup-type': 'vm', 'backup-time': 1786000000 },
+        ]
+      }
+      if (path === '/admin/datastore/store1/groups?ns=HTC') {
+        return [
+          { 'backup-id': '1105', 'backup-type': 'vm', comment: 'HTC-TASKHOST' },
+          { 'backup-id': '9', 'backup-type': 'vm', comment: 'other guest' },
+        ]
+      }
+      throw new Error(`unexpected path ${path}`)
+    })
+
+    const body = await call()
+    const byType = (type: string) => body.data.backups.find((b: any) => b.backupType === type)
+
+    expect(body.data.backups).toHaveLength(2)
+    expect(byType('vm').vmName).toBe('HTC-TASKHOST')
+    expect(byType('vm').comment).toBe('')
+    expect(byType('ct').vmName).toBe('')
+  })
+
+  it('does not read the group list of a namespace where the guest has no nameless snapshot', async () => {
+    findManyMock.mockResolvedValue([PBS_ROW])
+    pbsFetchMock.mockImplementation(async (_c: any, path: string) => {
+      if (path === '/admin/datastore') return [{ store: 'store1' }]
+      if (path === '/admin/datastore/store1/namespace') return [{ ns: 'OKC' }]
+      if (path === '/admin/datastore/store1/snapshots') {
+        return [{ 'backup-id': '1105', 'backup-type': 'vm', 'backup-time': 1786100000, comment: 'own-name' }]
+      }
+      if (path === '/admin/datastore/store1/snapshots?ns=OKC') {
+        return [{ 'backup-id': '9', 'backup-type': 'vm', 'backup-time': 1786000000 }]
+      }
+      throw new Error(`unexpected path ${path}`)
+    })
+
+    const body = await call()
+
+    expect(body.data.backups.map((b: any) => b.vmName)).toEqual(['own-name'])
+    expect(pbsFetchMock.mock.calls.some(([, path]) => String(path).includes('/groups'))).toBe(false)
   })
 })

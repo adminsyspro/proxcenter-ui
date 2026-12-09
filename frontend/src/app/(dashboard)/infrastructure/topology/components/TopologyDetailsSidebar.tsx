@@ -168,8 +168,8 @@ function HostRrdCharts({ connectionId, nodeName }: {
   const [series, setSeries] = useState<SeriesPoint[]>([])
   const [loading, setLoading] = useState(true)
   const isDark = theme.palette.mode === 'dark'
-  const tooltipStyle = { backgroundColor: isDark ? '#1e1e2d' : '#fff', border: `1px solid ${isDark ? '#444' : '#ccc'}`, color: isDark ? '#e7e3fc' : '#333', borderRadius: 8 }
-  const tooltipLabelStyle = { color: isDark ? '#e7e3fc' : '#333' }
+  const tooltipStyle = { backgroundColor: theme.palette.background.paper, border: `1px solid ${isDark ? '#444' : '#ccc'}`, color: theme.palette.text.primary, borderRadius: 8 }
+  const tooltipLabelStyle = { color: theme.palette.text.primary }
 
   useEffect(() => {
     let cancelled = false
@@ -570,7 +570,6 @@ function HostDetails({ data, connections }: { data: HostNodeData; connections: I
 }
 
 function VmDetails({ data }: { data: VmNodeData }) {
-  const t = useTranslations('topology')
   const statusColor = getVmStatusColor(data.vmStatus)
 
   return (

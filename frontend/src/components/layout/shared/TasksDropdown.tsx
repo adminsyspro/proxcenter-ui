@@ -11,23 +11,27 @@ import {
   CircularProgress,
   IconButton,
   Menu,
-  MenuItem,
   Tooltip,
   Typography,
   Divider,
   Chip,
   Button,
   Switch,
-  FormControlLabel,
 } from '@mui/material'
 
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { useRunningTasks } from '@/hooks/useRunningTasks'
 import { useRecentChanges } from '@/hooks/useChanges'
 import { useRollingUpdates } from '@/contexts/RollingUpdateContext'
 import { useBranding } from '@/contexts/BrandingContext'
 import { buildTabAlertTitle, buildTabTitle, undecorateTabTitle } from '@/lib/tasks/tabTitle'
+import { INFRA_TYPES } from '@/lib/changes/infra'
 import { useTenant } from '@/contexts/TenantContext'
 import { useActiveDeployments } from '@/hooks/useNavbarNotifications'
+import { useSharedTasks } from '@/hooks/useSharedTasks'
+import { openMigration } from '@/lib/migration/migrationJobOpen'
+import { useProxCenterTasks } from '@/contexts/ProxCenterTasksContext'
+import { activeMigrations, isWaitingForCutover, migrationStepText } from '@/lib/tasks/activeMigrations'
 import { useRouter } from 'next/navigation'
 
 type RunningTask = {
@@ -61,6 +65,7 @@ const changeActionIcons: Record<string, string> = {
   created: 'ri-add-circle-line',
   deleted: 'ri-delete-bin-line',
   migrated: 'ri-swap-box-line',
+  backup: 'ri-archive-line',
 }
 
 const resourceTypeIcons: Record<string, string> = {
@@ -68,6 +73,9 @@ const resourceTypeIcons: Record<string, string> = {
   ct: 'ri-instance-line',
   node: 'ri-server-line',
   storage: 'ri-database-2-line',
+  firewall: 'ri-shield-line',
+  access: 'ri-key-2-line',
+  network: 'ri-router-line',
 }
 
 function formatDuration(seconds: number): string {
@@ -159,8 +167,13 @@ const stopTitleBlink = () => {
   }
 }
 
+/** Rows of the Migrations section before "N more". */
+const MIGRATIONS_SHOWN = 5
+
 export default function TasksDropdown() {
   const t = useTranslations()
+  // A vDC tenant neither chooses nor reads its hosts.
+  const isVdcTenant = useIsVdcTenant()
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
   const [tasks, setTasks] = useState<RunningTask[]>([])
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
@@ -211,6 +224,17 @@ export default function TasksDropdown() {
   const activeDeployments: any[] = Array.isArray(deploymentsResponse?.data) ? deploymentsResponse.data : []
   const router = useRouter()
 
+  // Migrations under way (any pipeline, waiting ones included), the same list
+  // the ProxCenter task bar reads: one SWR key, so no extra poll. A big wave
+  // shows its first rows, the rest on demand.
+  const { data: sharedResponse } = useSharedTasks()
+  const migrations = activeMigrations(sharedResponse?.data ?? [])
+  const [allMigrations, setAllMigrations] = useState(false)
+  const shownMigrations = allMigrations ? migrations : migrations.slice(0, MIGRATIONS_SHOWN)
+  // A click opens the dialog the run was started from, like the task bar
+  // (lib/migration/migrationJobOpen): migrate dialog, or batch follow-up.
+  const { restoreTask } = useProxCenterTasks()
+
   // Sync SWR data to local state and handle notifications
   useEffect(() => {
     if (!tasksResponse?.data) return
@@ -226,7 +250,7 @@ export default function TasksDropdown() {
         if (!previousTaskIds.has(task.id)) {
           // Nouvelle tâche - notification système
           sendNotification(`🚀 ${task.typeLabel}`, {
-            body: `${task.entity || task.node} - ${task.connectionName}`,
+            body: [task.entity || (isVdcTenant ? '' : task.node), task.connectionName].filter(Boolean).join(' - '),
             tag: `task-start-${task.id}`
           })
 
@@ -240,7 +264,7 @@ export default function TasksDropdown() {
         if (!currentTaskIds.has(prevTask.id)) {
           // Tâche terminée - notification système
           sendNotification(`✅ ${t('tasks.notifications.taskCompleted', { type: prevTask.typeLabel })}`, {
-            body: `${prevTask.entity || prevTask.node} - ${prevTask.connectionName}`,
+            body: [prevTask.entity || (isVdcTenant ? '' : prevTask.node), prevTask.connectionName].filter(Boolean).join(' - '),
             tag: `task-end-${prevTask.id}`
           })
 
@@ -361,7 +385,7 @@ return () => window.removeEventListener('focus', handleFocus)
     setAnchorEl(null)
   }
 
-  const taskCount = tasks.length + activeUpdates.length + activeDeployments.length
+  const taskCount = tasks.length + activeUpdates.length + activeDeployments.length + migrations.length
 
   return (
     <>
@@ -444,14 +468,14 @@ return () => window.removeEventListener('focus', handleFocus)
 
         {/* Tasks list */}
         <Box sx={{ flex: 1, overflow: 'auto' }}>
-          {tasks.length === 0 ? (
+          {tasks.length === 0 ? (taskCount > 0 ? null : (
             <Box sx={{ px: 2, py: 4, textAlign: 'center' }}>
               <i className="ri-check-double-line" style={{ fontSize: 32, opacity: 0.3 }} />
               <Typography variant="body2" sx={{ mt: 1, opacity: 0.6 }}>
                 {t('common.noData')}
               </Typography>
             </Box>
-          ) : (
+          )) : (
             tasks.map((task, idx) => (
               <Box key={task.id}>
                 <Box
@@ -509,10 +533,14 @@ return () => window.removeEventListener('focus', handleFocus)
                           <Typography variant="caption" sx={{ opacity: 0.4 }}>•</Typography>
                         </>
                       )}
-                      <Typography variant="caption" sx={{ opacity: 0.6 }}>
-                        {task.node}
-                      </Typography>
-                      <Typography variant="caption" sx={{ opacity: 0.4 }}>•</Typography>
+                      {!isVdcTenant && (
+                        <>
+                          <Typography variant="caption" sx={{ opacity: 0.6 }}>
+                            {task.node}
+                          </Typography>
+                          <Typography variant="caption" sx={{ opacity: 0.4 }}>•</Typography>
+                        </>
+                      )}
                       <Typography variant="caption" sx={{ opacity: 0.6 }} noWrap>
                         {task.connectionName}
                       </Typography>
@@ -591,6 +619,61 @@ return () => window.removeEventListener('focus', handleFocus)
                 {idx < activeUpdates.length - 1 && <Divider />}
               </Box>
             ))}
+          </Box>
+        )}
+
+        {/* Migrations into Proxmox under way, from any source and any
+            pipeline. A click opens the dialog the run was started from. */}
+        {migrations.length > 0 && (
+          <Box data-testid="tasks-dropdown-migrations">
+            <Box sx={{ px: 2, py: 1, borderTop: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 1 }}>
+              <i className="ri-arrow-left-right-line" style={{ fontSize: 16, opacity: 0.6 }} />
+              <Typography variant="subtitle2" fontWeight={600} sx={{ opacity: 0.8 }}>
+                {t('notifications.migrations')}
+              </Typography>
+              <Chip label={migrations.length} size="small" color="primary" sx={{ height: 18, fontSize: '0.65rem' }} />
+            </Box>
+            {shownMigrations.map((m, idx) => {
+              const waiting = isWaitingForCutover(m)
+              const step = migrationStepText(k => t(k as any), m) ?? m.status
+              return (
+                <Box key={m.id}>
+                  <Box
+                    data-testid="tasks-dropdown-migration"
+                    sx={{ px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1.5, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}
+                    onClick={() => {
+                      handleClose()
+                      openMigration(m, { restore: restoreTask, navigate: url => router.push(url) })
+                    }}
+                  >
+                    <Box sx={{ width: 28, height: 28, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: waiting ? 'warning.main' : 'primary.main', color: 'primary.contrastText', borderRadius: 1, position: 'relative' }}>
+                      <i className={waiting ? 'ri-pause-line' : 'ri-arrow-left-right-line'} style={{ fontSize: 15 }} />
+                      {!waiting && <CircularProgress size={28} thickness={2} sx={{ position: 'absolute', color: 'primary.light', opacity: 0.5 }} />}
+                    </Box>
+                    <Typography variant="body2" fontWeight={500} noWrap sx={{ flex: 1, minWidth: 0 }}>
+                      {m.sourceVmName || m.label}
+                    </Typography>
+                    <Chip label={step} size="small" color={waiting ? 'warning' : 'default'} sx={{ height: 18, fontSize: '0.65rem', maxWidth: 150 }} />
+                    <Typography variant="caption" sx={{ opacity: 0.7, width: 32, textAlign: 'right', flexShrink: 0 }}>
+                      {`${Math.round(m.progress)}%`}
+                    </Typography>
+                    <i className="ri-arrow-right-s-line" style={{ fontSize: 18, opacity: 0.4 }} />
+                  </Box>
+                  {idx < shownMigrations.length - 1 && <Divider />}
+                </Box>
+              )
+            })}
+            {migrations.length > shownMigrations.length && (
+              <Box
+                data-testid="tasks-dropdown-migrations-more"
+                sx={{ px: 2, py: 0.75, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}
+                onClick={() => setAllMigrations(true)}
+              >
+                <Typography variant="caption" color="primary">
+                  {t('tasks.shared.moreMigrations', { count: migrations.length - shownMigrations.length })}
+                </Typography>
+              </Box>
+            )}
           </Box>
         )}
 
@@ -702,8 +785,9 @@ return () => window.removeEventListener('focus', handleFocus)
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <i className={changeActionIcons[change.action] || 'ri-edit-line'} style={{ fontSize: 12, opacity: 0.6 }} />
                         <Typography variant="caption" fontWeight={500} noWrap>
-                          {change.resourceType.toUpperCase()} {change.resourceId}
-                          {change.resourceName ? ` "${change.resourceName}"` : ''}
+                          {INFRA_TYPES.has(change.resourceType)
+                            ? `${change.resourceType.toUpperCase()} ${change.resourceName || change.resourceId}`
+                            : `${change.resourceType.toUpperCase()} ${change.resourceId}${change.resourceName ? ` "${change.resourceName}"` : ''}`}
                         </Typography>
                       </Box>
                       <Typography variant="caption" sx={{ opacity: 0.5, display: 'block' }} noWrap>

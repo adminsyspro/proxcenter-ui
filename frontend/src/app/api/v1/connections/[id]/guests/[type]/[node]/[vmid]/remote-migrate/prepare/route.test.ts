@@ -2,6 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 // The API token guard is covered by routeGuard.test.ts and writeContract.test.ts:
 // pass-through so this file keeps testing the handler, as for a session caller.
+// The audit wrapper asks who the caller is to clear a refusal of host names
+// (lib/vdc/hostNames): left out here, these tests count the lookups of the route.
+vi.mock('@/lib/vdc/hostNames', async io => ({
+  ...await io<typeof import('@/lib/vdc/hostNames')>(),
+  withoutHostNamesInErrorResponse: async (res: Response) => res,
+}))
+
 vi.mock("@/lib/api-tokens/routeGuard", () => ({
   withPublicApiGuard: (_entryId: string, handler: any) => handler,
 }))
@@ -33,6 +40,8 @@ vi.mock("@/lib/tenant/infraScope", () => ({
   getTenantInfrastructureScope: (...a: any[]) => getInfraMock(...a),
   canMigrateConnections: (...a: any[]) => canMigrateConnectionsMock(...a),
 }))
+const guardSessionGuestMock = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/vdc/guestGuard", () => ({ guardSessionGuest: (...a: any[]) => guardSessionGuestMock(...a) }))
 vi.mock("@/lib/audit", async () => {
   // audit() flips the request's audit scope so withAudit() adds no row of its
   // own (#1105); the stand-in must do the same or every explicit row doubles.
@@ -40,7 +49,7 @@ vi.mock("@/lib/audit", async () => {
   return { audit: (...a: any[]) => { markAuditExplicit(); return auditMock(...a) } }
 })
 
-import { POST } from "./route"
+import { GET, POST } from "./route"
 
 const PARAMS = { id: "conn-src", type: "qemu", node: "pve1", vmid: "100" }
 const CONN = { id: "conn-src", baseUrl: "https://source:8006", apiToken: "token" }
@@ -104,6 +113,7 @@ function expectWrapperRow(status: "success" | "failure", httpStatus: number, err
 }
 
 beforeEach(() => {
+  guardSessionGuestMock.mockReset().mockResolvedValue(null)
   vi.resetAllMocks()
   checkPermissionMock.mockResolvedValue(null)
   getConnectionByIdMock.mockResolvedValue(CONN)
@@ -280,5 +290,116 @@ describe("POST .../remote-migrate/prepare", () => {
     expect(deletes()).toHaveLength(1)
     expect(auditMock).toHaveBeenCalledOnce()
     expect(checkPermissionMock.mock.calls.map(([permission]) => permission)).toEqual(["vm.migrate", "vm.snapshot"])
+  })
+})
+
+// Proxmox VE 9.3 migration tunnel (lab 26/11: PVE-DR 9.3.1 to PVE-PROD 9.2).
+describe("POST .../remote-migrate/prepare with the migration target", () => {
+  const TARGET_CONN = { id: "conn-tgt", baseUrl: "https://target:8006", apiToken: "token" }
+  const withTarget = { removeSnapshots: ["snap1"], target: { connectionId: "conn-tgt", node: "pve2" } }
+
+  function wireVersions(target: string) {
+    const base = pveFetchMock.getMockImplementation()!
+    pveFetchMock.mockImplementation(async (conn: any, path: string, init?: any) => {
+      if (path.endsWith("/apt/versions")) {
+        return [{ Package: "qemu-server", Version: "9.2.24", OldVersion: conn === TARGET_CONN ? target : "9.2.24" }]
+      }
+      return base(conn, path, init)
+    })
+  }
+
+  beforeEach(async () => {
+    const { clearTunnelVersionCache } = await import("@/lib/migration/tunnelVersion")
+    clearTunnelVersionCache()
+    getConnectionByIdMock.mockImplementation(async (id: string) => (id === "conn-tgt" ? TARGET_CONN : CONN))
+  })
+
+  it("409 and nothing deleted when a 9.3 source meets an older target", async () => {
+    wireVersions("9.2.15")
+
+    const res = await prepare(withTarget)
+
+    expect(res.status).toBe(409)
+    expect((await res.json()).code).toBe("TARGET_TUNNEL_TOO_OLD")
+    expect(deletes()).toHaveLength(0)
+    expect(checkPermissionMock).toHaveBeenCalledWith("vm.migrate", "connection", "conn-tgt")
+  })
+
+  it("clears as before once the target is on the new tunnel", async () => {
+    wireVersions("9.2.24")
+
+    const res = await prepare(withTarget)
+
+    expect(res.status).toBe(200)
+    expect(deletes().map(([, path]) => path)).toEqual([expect.stringContaining("/snapshot/snap1")])
+  })
+
+  it("403 when the target is outside the tenant's migration scope", async () => {
+    canMigrateConnectionsMock.mockImplementation((_infra: any, _id: string, target?: string) => target === undefined)
+
+    const res = await prepare(withTarget)
+
+    expect(res.status).toBe(403)
+    expect(deletes()).toHaveLength(0)
+  })
+
+  it.each([{ target: "conn-tgt" }, { target: { connectionId: "conn-tgt" } }, { target: { connectionId: "conn-tgt", node: "pve2;rm" } }])(
+    "400 for a malformed target: %j", async body => {
+      const res = await prepare({ removeSnapshots: ["snap1"], ...body })
+
+      expect(res.status).toBe(400)
+      expect(deletes()).toHaveLength(0)
+    })
+})
+
+describe("GET .../remote-migrate/prepare tenant guards", () => {
+  const get = async (params = PARAMS) => callRoute(GET, { method: "GET", params })
+
+  beforeEach(() => {
+    getCurrentTenantIdMock.mockResolvedValue("tenant-vdc")
+    getInfraMock.mockResolvedValue({ kind: "iaas" })
+    getConnectionByIdMock.mockResolvedValue(CONN)
+    pveFetchMock.mockResolvedValue([])
+  })
+
+  it("answers 403 to a tenant whose scope cannot migrate, before reading the guest", async () => {
+    canMigrateConnectionsMock.mockReturnValue(false)
+    const res = await get()
+    expect(res.status).toBe(403)
+    expect(canMigrateConnectionsMock).toHaveBeenCalledWith({ kind: "iaas" }, PARAMS.id)
+    expect(pveFetchMock).not.toHaveBeenCalled()
+    expect(getConnectionByIdMock).not.toHaveBeenCalled()
+  })
+
+  it("relays the guest guard refusal for a guest outside the session's pools", async () => {
+    canMigrateConnectionsMock.mockReturnValue(true)
+    guardSessionGuestMock.mockResolvedValue(new Response(JSON.stringify({ error: "Guest outside your vDC scope" }), { status: 403 }))
+    const res = await get()
+    expect(res.status).toBe(403)
+    expect(guardSessionGuestMock).toHaveBeenCalledWith(expect.objectContaining({ connectionId: PARAMS.id, node: PARAMS.node, vmid: PARAMS.vmid, type: "qemu" }))
+    expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+
+  it("answers the prerequisites when every guard passes", async () => {
+    canMigrateConnectionsMock.mockReturnValue(true)
+    const res = await get()
+    expect(res.status).toBe(200)
+    expect(guardSessionGuestMock).toHaveBeenCalledTimes(1)
+    expect(await res.json()).toMatchObject({ replication: [], snapshots: [], siteRecoveryJobs: [] })
+    // The guest itself was read once the guards passed.
+    expect(pveFetchMock).toHaveBeenCalled()
+  })
+})
+
+describe("POST .../remote-migrate/prepare guest guard", () => {
+  it("relays the guest guard refusal before capturing anything", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("tenant-vdc")
+    getInfraMock.mockResolvedValue({ kind: "msp", connectionIds: new Set([PARAMS.id]) })
+    canMigrateConnectionsMock.mockReturnValue(true)
+    getConnectionByIdMock.mockResolvedValue(CONN)
+    guardSessionGuestMock.mockResolvedValue(new Response(JSON.stringify({ error: "Guest outside your vDC scope" }), { status: 403 }))
+    const res = await callRoute(POST, { method: "POST", params: PARAMS, body: { removeHa: true } })
+    expect(res.status).toBe(403)
+    expect(pveFetchMock).not.toHaveBeenCalled()
   })
 })

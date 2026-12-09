@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 
-import { Box, Card, CardContent, CircularProgress, Skeleton, Typography, IconButton, Tooltip } from '@mui/material'
+import { Box, Card, CardContent, Skeleton, Typography, IconButton, Tooltip } from '@mui/material'
 import { useSearchParams } from 'next/navigation'
 
 import { useTranslations } from 'next-intl'
@@ -15,16 +15,11 @@ import { useSWRFetch } from '@/hooks/useSWRFetch'
 import { extractTaskVmid } from '@/lib/tasks/scope'
 
 import { findDeepLinkedVm, hasDeepLinkSelection } from './deepLink'
-import InventoryTree, { InventorySelection, ViewMode, AllVmItem, HostItem, PoolItem, TagItem, TreePbsServer, TreeClusterStorage } from './InventoryTree'
+import { GUEST_SORT_STORAGE_KEY, GuestSortContext, parseGuestSortMode, type GuestSortMode } from './guestSort'
+import InventoryTree, { InventorySelection, ViewMode, AllVmItem, HostItem, PoolItem, PoolActions, TagItem, TreePbsServer, TreeClusterStorage } from './InventoryTree'
 import InventoryDetails from './InventoryDetails'
+import { InventoryLoadedContext } from './inventoryLoadedContext'
 
-type Connection = {
-  id: string
-  name: string
-  baseUrl: string
-  behindProxy?: boolean
-  insecureTLS?: boolean
-}
 
 // Type pour les VMs en migration
 type MigratingVm = {
@@ -39,6 +34,15 @@ const MAX_LEFT_WIDTH = 500
 const DEFAULT_LEFT_WIDTH = 340
 const COLLAPSED_WIDTH = 52
 
+type EnrichedGuest = { ip?: string | null; snapshots?: number | null; osInfo?: AllVmItem['osInfo'] }
+
+type IpSnapTarget = { connId: string; type: string; node: string; vmid: string | number; status?: string }
+
+/** Rounds of `pending` re-asks per page, each bounded by the route's time budget. */
+const IP_SNAP_ROUNDS = 5
+
+const ipSnapKey = (vm: IpSnapTarget) => `${vm.connId}:${vm.type}:${vm.node}:${vm.vmid}`
+
 export default function InventoryPage() {
   const t = useTranslations()
   const { setPageInfo } = usePageTitle()
@@ -47,8 +51,7 @@ export default function InventoryPage() {
   const [err, setErr] = useState<string | null>(null)
 
   // Connections via shared SWR (dedup with other consumers)
-  const { data: connectionsData, isLoading: connectionsLoading, error: connectionsError } = usePVEConnections()
-  const connections: Connection[] = connectionsData?.data ?? []
+  const { error: connectionsError } = usePVEConnections()
 
   // Favorites via shared SWR (dedup with InventoryTree/useFavorites)
   const { data: favoritesData, mutate: mutateFavorites } = useSWRFetch('/api/v1/favorites', { revalidateOnFocus: false })
@@ -62,6 +65,8 @@ export default function InventoryPage() {
   const [viewMode, setViewMode] = useState<ViewMode>('tree')
   const [hosts, setHosts] = useState<HostItem[]>([])
   const [pools, setPools] = useState<PoolItem[]>([])
+  // Pool dialogs live in the tree; the Pools view of the details panel reaches them here.
+  const [poolActions, setPoolActions] = useState<PoolActions | null>(null)
   const [tags, setTags] = useState<TagItem[]>([])
   const [pbsServers, setPbsServers] = useState<TreePbsServer[]>([])
   const [clusterStorages, setClusterStorages] = useState<TreeClusterStorage[]>([])
@@ -97,6 +102,24 @@ export default function InventoryPage() {
     })
   }, [])
 
+  // Order of the guests under each node of the tree (#1373)
+  const [guestSort, setGuestSort] = useState<GuestSortMode>(() => {
+    if (typeof window !== 'undefined') {
+      return parseGuestSortMode(localStorage.getItem(GUEST_SORT_STORAGE_KEY))
+    }
+    return 'vmid'
+  })
+
+  const toggleGuestSort = useCallback(() => {
+    setGuestSort(prev => {
+      const next: GuestSortMode = prev === 'name' ? 'vmid' : 'name'
+      localStorage.setItem(GUEST_SORT_STORAGE_KEY, next)
+      return next
+    })
+  }, [])
+
+  const guestSortContext = useMemo(() => ({ mode: guestSort, toggle: toggleGuestSort }), [guestSort, toggleGuestSort])
+
   // Create VM/LXC dialog requests from tree context menu
   const [createDialogRequest, setCreateDialogRequest] = useState<{ type: 'createVm' | 'createLxc'; connId: string; node: string; ts: number } | null>(null)
 
@@ -104,9 +127,10 @@ export default function InventoryPage() {
   const [nodeActionRequest, setNodeActionRequest] = useState<{ action: 'reboot' | 'shutdown'; connId: string; node: string; ts: number } | null>(null)
 
 
-  // Données brutes des VMs (depuis InventoryTree) et données enrichies (IP, snapshots, uptime)
+  // Données brutes des VMs (depuis InventoryTree) et données enrichies (IP, snapshots, OS)
   const [rawVms, setRawVms] = useState<AllVmItem[]>([])
-  const [enrichedData, setEnrichedData] = useState<Record<string, { ip?: string | null; snapshots?: number; uptime?: string | null; osInfo?: { type: 'linux' | 'windows' | 'other'; name: string | null; version: string | null; kernel: string | null } | null }>>({})
+  const [inventoryLoaded, setInventoryLoaded] = useState(false)
+  const [enrichedData, setEnrichedData] = useState<Record<string, EnrichedGuest>>({})
 
   // A node/cluster/pbs deep-link owns both the view and the selection, and it
   // runs at mount. The RBAC effect below settles later on a cold load — a
@@ -317,7 +341,6 @@ return () => setPageInfo('', '', '')
       if (enriched) {
         result.ip = enriched.ip ?? vm.ip
         result.snapshots = enriched.snapshots ?? vm.snapshots
-        result.uptime = enriched.uptime ?? vm.uptime
         result.osInfo = enriched.osInfo ?? (vm as any).osInfo
       }
       
@@ -474,64 +497,65 @@ return () => setPageInfo('', '', '')
     localStorage.setItem('pxc-inventory-tree-collapsed', String(isTreeCollapsed))
   }, [isTreeCollapsed])
 
-  // Charger les IP, Snapshots et Uptime pour toutes les VMs
-  const loadIpSnap = useCallback(async () => {
-    if (ipSnapLoading || rawVms.length === 0) return
-    
-    setIpSnapLoading(true)
-    
-    // Grouper les VMs par connexion
-    const byConnection: Record<string, typeof rawVms> = {}
+  // Charger IP, snapshots et OS des VMs affichées, page par page (roadmap#179) :
+  // la table passe les lignes de sa page, chaque VM n'est demandée qu'une
+  // fois, et celles que le budget de la route a laissées (`pending`) sont
+  // redemandées aussitôt, au plus IP_SNAP_ROUNDS fois.
+  const ipSnapAsked = useRef(new Set<string>())
+  const ipSnapInFlight = useRef(0)
 
-    rawVms.forEach(vm => {
-      if (!byConnection[vm.connId]) {
-        byConnection[vm.connId] = []
+  const loadIpSnap = useCallback(async (vms: IpSnapTarget[]) => {
+    setIpSnapLoaded(true)
+
+    let batch = vms.filter(vm => !ipSnapAsked.current.has(ipSnapKey(vm)))
+
+    if (batch.length === 0) return
+    batch.forEach(vm => ipSnapAsked.current.add(ipSnapKey(vm)))
+    ipSnapInFlight.current++
+    setIpSnapLoading(true)
+
+    try {
+      for (let round = 0; round < IP_SNAP_ROUNDS && batch.length > 0; round++) {
+        const byConnection = new Map<string, IpSnapTarget[]>()
+
+        batch.forEach(vm => byConnection.set(vm.connId, [...(byConnection.get(vm.connId) ?? []), vm]))
+
+        const answers = await Promise.all(
+          [...byConnection.entries()].map(async ([connId, connVms]) => {
+            try {
+              const res = await fetch('/api/v1/vms/ips', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ vms: connVms.map(v => ({ connId: v.connId, type: v.type, node: v.node, vmid: String(v.vmid), status: v.status })) })
+              })
+
+              if (!res.ok) return { data: {}, retry: [] as string[] }
+              const json = await res.json()
+
+              return { data: (json.data || {}) as Record<string, EnrichedGuest>, retry: (json.pending || []) as string[] }
+            } catch (e) {
+              console.error('Error loading IPs for connection:', connId, e)
+
+              return { data: {}, retry: [] as string[] }
+            }
+          })
+        )
+
+        const answered: Record<string, EnrichedGuest> = Object.assign({}, ...answers.map(a => a.data))
+        const retry = new Set(answers.flatMap(a => a.retry))
+
+        setEnrichedData(prev => ({ ...prev, ...answered }))
+        // Ni servie ni à redemander (erreur) : une prochaine page la redemandera.
+        batch.filter(vm => !answered[ipSnapKey(vm)] && !retry.has(ipSnapKey(vm))).forEach(vm => ipSnapAsked.current.delete(ipSnapKey(vm)))
+        batch = batch.filter(vm => retry.has(ipSnapKey(vm)))
       }
 
-      byConnection[vm.connId].push(vm)
-    })
-    
-    // Charger par connexion en parallèle
-    try {
-      const newEnrichedData: Record<string, { ip?: string | null; snapshots?: number; uptime?: string | null }> = { ...enrichedData }
-      
-      await Promise.all(
-        Object.entries(byConnection).map(async ([connId, vms]) => {
-          const vmsToFetch = vms.map(v => ({
-            connId: v.connId,
-            type: v.type,
-            node: v.node,
-            vmid: v.vmid,
-            status: v.status
-          }))
-          
-          try {
-            const res = await fetch('/api/v1/vms/ips', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ vms: vmsToFetch })
-            })
-            
-            if (!res.ok) return
-            const json = await res.json()
-            const data = json.data || {}
-            
-            // Stocker les données enrichies
-            for (const [key, value] of Object.entries(data)) {
-              newEnrichedData[key] = value as { ip?: string | null; snapshots?: number; uptime?: string | null; osInfo?: { type: 'linux' | 'windows' | 'other'; name: string | null; version: string | null; kernel: string | null } | null }
-            }
-          } catch (e) {
-            console.error('Error loading IPs for connection:', connId, e)
-          }
-        })
-      )
-      
-      setEnrichedData(newEnrichedData)
+      batch.forEach(vm => ipSnapAsked.current.delete(ipSnapKey(vm)))
     } finally {
-      setIpSnapLoading(false)
-      setIpSnapLoaded(true)
+      ipSnapInFlight.current--
+      if (ipSnapInFlight.current === 0) setIpSnapLoading(false)
     }
-  }, [rawVms, ipSnapLoading, enrichedData])
+  }, [])
 
   return (
     <Box
@@ -610,36 +634,41 @@ return () => setPageInfo('', '', '')
           ) : err ? (
             <Typography color='error'>{err}</Typography>
           ) : (
-            <InventoryTree
-              selected={selection}
-              onSelect={(sel) => setSelection(sel)}
-              onRefreshRef={handleRefreshRef}
-              onOptimisticVmStatusRef={handleOptimisticRef}
-              onOptimisticVmTagsRef={(fn) => { treeOptimisticVmTagsRef.current = fn }}
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
-              onAllVmsChange={setRawVms}
-              onHostsChange={setHosts}
-              onPoolsChange={setPools}
-              onTagsChange={setTags}
-              onPbsServersChange={setPbsServers}
-              favorites={favorites}
-              onToggleFavorite={toggleFavorite}
-              migratingVmIds={migratingVmIds}
-              pendingActionVmIds={pendingActionVmIds}
-              onRefresh={() => refreshTree?.()}
-              refreshLoading={loading}
-              onCollapse={() => setIsTreeCollapsed(!isTreeCollapsed)}
-              isCollapsed={isTreeCollapsed}
-              allowedViewModes={allowedViewModes}
-              onCreateVm={(connId, node) => setCreateDialogRequest({ type: 'createVm', connId, node, ts: Date.now() })}
-              onCreateLxc={(connId, node) => setCreateDialogRequest({ type: 'createLxc', connId, node, ts: Date.now() })}
-              onNodeAction={(connId, node, action) => setNodeActionRequest({ action, connId, node, ts: Date.now() })}
-              onStoragesChange={setClusterStorages}
-              onExternalHypervisorsChange={setExternalHypervisors}
-              showVmId={showVmId}
-              onToggleShowVmId={toggleShowVmId}
-            />
+            <InventoryLoadedContext.Provider value={setInventoryLoaded}>
+              <GuestSortContext.Provider value={guestSortContext}>
+              <InventoryTree
+                selected={selection}
+                onSelect={(sel) => setSelection(sel)}
+                onRefreshRef={handleRefreshRef}
+                onPoolActions={setPoolActions}
+                onOptimisticVmStatusRef={handleOptimisticRef}
+                onOptimisticVmTagsRef={(fn) => { treeOptimisticVmTagsRef.current = fn }}
+                viewMode={viewMode}
+                onViewModeChange={setViewMode}
+                onAllVmsChange={setRawVms}
+                onHostsChange={setHosts}
+                onPoolsChange={setPools}
+                onTagsChange={setTags}
+                onPbsServersChange={setPbsServers}
+                favorites={favorites}
+                onToggleFavorite={toggleFavorite}
+                migratingVmIds={migratingVmIds}
+                pendingActionVmIds={pendingActionVmIds}
+                onRefresh={() => refreshTree?.()}
+                refreshLoading={loading}
+                onCollapse={() => setIsTreeCollapsed(!isTreeCollapsed)}
+                isCollapsed={isTreeCollapsed}
+                allowedViewModes={allowedViewModes}
+                onCreateVm={(connId, node) => setCreateDialogRequest({ type: 'createVm', connId, node, ts: Date.now() })}
+                onCreateLxc={(connId, node) => setCreateDialogRequest({ type: 'createLxc', connId, node, ts: Date.now() })}
+                onNodeAction={(connId, node, action) => setNodeActionRequest({ action, connId, node, ts: Date.now() })}
+                onStoragesChange={setClusterStorages}
+                onExternalHypervisorsChange={setExternalHypervisors}
+                showVmId={showVmId}
+                onToggleShowVmId={toggleShowVmId}
+              />
+              </GuestSortContext.Provider>
+            </InventoryLoadedContext.Provider>
           )}
         </Box>
         )}
@@ -701,8 +730,10 @@ return () => setPageInfo('', '', '')
             viewMode={viewMode}
             onViewModeChange={setViewMode}
             allVms={allVms}
+            inventoryLoaded={inventoryLoaded}
             hosts={hosts}
             pools={pools}
+            poolActions={poolActions}
             tags={tags}
             pbsServers={pbsServers}
             showIpSnap={ipSnapLoaded}

@@ -100,8 +100,9 @@ function makeProps() {
 }
 
 async function waitForNodesLoaded() {
-  await screen.findByText('pve2')
-  await screen.findByText('pve3')
+  // A node name can show twice: its row, and the route line once it is picked.
+  await screen.findAllByText('pve2')
+  await screen.findAllByText('pve3')
 }
 
 beforeEach(() => {
@@ -159,7 +160,7 @@ describe('MigrateVmDialog - HA negative affinity conflict (running peer)', () =>
     await waitForNodesLoaded()
     await screen.findByText('HA affinity conflict')
 
-    fireEvent.click(screen.getByText('pve3'))
+    fireEvent.click(screen.getAllByText('pve3').at(-1) as HTMLElement)
 
     await waitFor(() => {
       expect(screen.queryByText('HA affinity conflict')).not.toBeInTheDocument()
@@ -183,6 +184,38 @@ describe('MigrateVmDialog - HA negative affinity with a stopped peer', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /migrate/i })).not.toBeDisabled()
     })
+  })
+})
+
+describe('MigrateVmDialog - live choice (#1392)', () => {
+  it('offers a VM the live switch', async () => {
+    seedHandlers({})
+    renderWithProviders(<MigrateVmDialog {...makeProps()} />)
+    await waitForNodesLoaded()
+
+    const row = screen.getByTestId('migrate-online-local')
+    expect(within(row).getByText('Online migration (no interruption)')).toBeInTheDocument()
+    expect(within(row).getByLabelText('Online migration (no interruption)')).toBeChecked()
+  })
+
+  it('tells a running container it will be restarted, never that it stays up', async () => {
+    seedHandlers({})
+    renderWithProviders(<MigrateVmDialog {...makeProps()} vmType="lxc" />)
+    await waitForNodesLoaded()
+
+    const row = screen.getByTestId('migrate-online-local')
+    expect(within(row).getByText('Restart migration (short interruption)')).toBeInTheDocument()
+    expect(within(row).queryByText('The VM will stay active during migration')).not.toBeInTheDocument()
+  })
+
+  it('shows the switch off for a stopped guest', async () => {
+    seedHandlers({})
+    renderWithProviders(<MigrateVmDialog {...makeProps()} vmStatus="stopped" />)
+    await waitForNodesLoaded()
+
+    const input = within(screen.getByTestId('migrate-online-local')).getByLabelText('Online migration (no interruption)')
+    expect(input).not.toBeChecked()
+    expect(input).toBeDisabled()
   })
 })
 
@@ -212,6 +245,176 @@ describe('MigrateVmDialog - no affinity involvement', () => {
   })
 })
 
+describe('MigrateVmDialog - target storage applies to local disks only (roadmap#193)', () => {
+  function seedDisks(config: Record<string, string>) {
+    seedHandlers({ haResources: [{ sid: 'vm:999', state: 'started' }] })
+    server.use(
+      http.get(`*/api/v1/connections/${CONN_ID}/guests/qemu/${CURRENT_NODE}/${VMID}/config`, () =>
+        HttpResponse.json({ data: { ...config, cpu: 'x86-64-v2-AES' } }),
+      ),
+    )
+  }
+
+  it('offers no target storage for a VM on shared storage only, lists its disks as staying, and sends none', async () => {
+    seedDisks({
+      scsi0: 'ceph:vm-100-disk-0,size=10G',
+      efidisk0: 'ceph:vm-100-disk-1,efitype=4m,size=1M',
+      tpmstate0: 'ceph:vm-100-disk-2,size=4M,version=v2.0',
+    })
+    const props = makeProps()
+    renderWithProviders(<MigrateVmDialog {...props} />)
+    await waitForNodesLoaded()
+
+    const notice = await screen.findByTestId('migrate-shared-disks')
+    expect(within(notice).getByText('Disks on shared storage stay where they are')).toBeInTheDocument()
+    for (const id of ['scsi0', 'efidisk0', 'tpmstate0']) {
+      expect(within(notice).getByText(new RegExp(`^${id}: ceph `))).toBeInTheDocument()
+    }
+    expect(screen.queryByText('Target storage:')).not.toBeInTheDocument()
+
+    const migrate = screen.getByRole('button', { name: /migrate/i })
+    await waitFor(() => expect(migrate).not.toBeDisabled())
+    fireEvent.click(migrate)
+
+    await waitFor(() => expect(props.onMigrate).toHaveBeenCalled())
+    const [, , targetStorage, withLocalDisks] = props.onMigrate.mock.calls[0]
+    expect(targetStorage).toBeUndefined()
+    expect(withLocalDisks).toBe(false)
+  })
+
+  it('offers the target storage for the local disks and still names the shared ones', async () => {
+    seedDisks({
+      scsi0: 'ceph:vm-100-disk-0,size=10G',
+      scsi1: 'local-lvm:vm-100-disk-3,size=20G',
+    })
+    renderWithProviders(<MigrateVmDialog {...makeProps()} />)
+    await waitForNodesLoaded()
+
+    expect(await screen.findByText('Target storage:')).toBeInTheDocument()
+    expect(screen.getByText('Applies to the local disks only')).toBeInTheDocument()
+    const notice = screen.getByTestId('migrate-shared-disks')
+    expect(within(notice).getByText(/^scsi0: ceph /)).toBeInTheDocument()
+    expect(within(notice).queryByText(/scsi1/)).not.toBeInTheDocument()
+    // "Keep current" names the storage of the local disk, not the shared one.
+    expect(screen.getByText('Keep: local-lvm')).toBeInTheDocument()
+  })
+
+  it('ignores a CD-ROM drive: a local ISO is not a disk to move', async () => {
+    seedDisks({
+      scsi0: 'ceph:vm-100-disk-0,size=10G',
+      ide2: 'local:iso/debian-13.iso,media=cdrom,size=700M',
+      ide0: 'none,media=cdrom',
+    })
+    renderWithProviders(<MigrateVmDialog {...makeProps()} />)
+    await waitForNodesLoaded()
+
+    const notice = await screen.findByTestId('migrate-shared-disks')
+    expect(within(notice).getByText(/^scsi0: ceph /)).toBeInTheDocument()
+    expect(screen.queryByText(/ide2/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Target storage:')).not.toBeInTheDocument()
+  })
+})
+
+describe('MigrateVmDialog - target storage PVE would drop (#1402)', () => {
+  const STORAGE_CHECK_URL = `*/api/v1/connections/${CONN_ID}/guests/qemu/${CURRENT_NODE}/${VMID}/migrate/storage-check`
+
+  /** An HA-managed VM with one local disk, and the storage check answering `plan`. */
+  function seedPlan(plan: unknown, status = 200) {
+    const asked: string[] = []
+    seedHandlers({ haResources: [{ sid: 'vm:100', state: 'started' }] })
+    server.use(
+      http.get(`*/api/v1/connections/${CONN_ID}/guests/qemu/${CURRENT_NODE}/${VMID}/config`, () =>
+        HttpResponse.json({ data: { scsi1: 'local-lvm:vm-100-disk-3,size=20G', cpu: 'x86-64-v2-AES' } }),
+      ),
+      http.get(STORAGE_CHECK_URL, ({ request }) => {
+        asked.push(new URL(request.url).search)
+        return status === 200 ? HttpResponse.json({ data: plan }) : HttpResponse.json({ error: 'pve down' }, { status })
+      }),
+    )
+    return asked
+  }
+
+  async function pickCeph() {
+    await screen.findByText('Target storage:')
+    fireEvent.mouseDown(await screen.findByRole('combobox'))
+    fireEvent.click(await screen.findByRole('option', { name: /ceph/ }))
+  }
+
+  it('asks nothing while the disks keep their storage', async () => {
+    const asked = seedPlan({ kind: 'direct' })
+    renderWithProviders(<MigrateVmDialog {...makeProps()} />)
+    await waitForNodesLoaded()
+    await screen.findByText('Target storage:')
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /migrate/i })).not.toBeDisabled())
+    expect(asked).toEqual([])
+  })
+
+  it('says the disks are moved first for an HA guest, and hands them to the migration', async () => {
+    const asked = seedPlan({ kind: 'move-first', disks: [{ id: 'scsi1', volid: 'local-lvm:vm-100-disk-3' }] })
+    const props = makeProps()
+    renderWithProviders(<MigrateVmDialog {...props} />)
+    await waitForNodesLoaded()
+    await pickCeph()
+
+    const notice = await screen.findByTestId('migrate-storage-move-first')
+    expect(within(notice).getByText('HA guest: disks moved to ceph before the migration')).toBeInTheDocument()
+    expect(within(notice).getByText('scsi1: local-lvm:vm-100-disk-3')).toBeInTheDocument()
+    expect(asked).toEqual(['?target=pve2&targetstorage=ceph'])
+
+    const migrate = screen.getByRole('button', { name: /migrate/i })
+    await waitFor(() => expect(migrate).not.toBeDisabled())
+    fireEvent.click(migrate)
+
+    await waitFor(() => expect(props.onMigrate).toHaveBeenCalled())
+    expect(props.onMigrate.mock.calls[0]).toEqual(['pve2', true, 'ceph', true, ['scsi1']])
+  })
+
+  it('refuses the migration with the reason when the storage cannot be honoured', async () => {
+    seedPlan({ kind: 'blocked', reason: 'replicated', volids: ['local-lvm:vm-100-disk-3'] })
+    renderWithProviders(<MigrateVmDialog {...makeProps()} />)
+    await waitForNodesLoaded()
+    await pickCeph()
+
+    const notice = await screen.findByTestId('migrate-storage-blocked')
+    expect(within(notice).getByText('Replicated disks stay on their storage')).toBeInTheDocument()
+    expect(within(notice).getByText('local-lvm:vm-100-disk-3')).toBeInTheDocument()
+    expect(within(notice).getByText(/Remove the job to change storage/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /migrate/i })).toBeDisabled()
+  })
+
+  it('migrates as asked when PVE applies the storage itself', async () => {
+    seedPlan({ kind: 'direct' })
+    const props = makeProps()
+    renderWithProviders(<MigrateVmDialog {...props} />)
+    await waitForNodesLoaded()
+    await pickCeph()
+
+    const migrate = screen.getByRole('button', { name: /migrate/i })
+    await waitFor(() => expect(migrate).not.toBeDisabled())
+    fireEvent.click(migrate)
+
+    await waitFor(() => expect(props.onMigrate).toHaveBeenCalled())
+    expect(props.onMigrate.mock.calls[0]).toEqual(['pve2', true, 'ceph', true, undefined])
+    expect(screen.queryByTestId('migrate-storage-move-first')).not.toBeInTheDocument()
+  })
+
+  it('leaves the verdict to the migrate route when the check fails', async () => {
+    seedPlan(null, 500)
+    const props = makeProps()
+    renderWithProviders(<MigrateVmDialog {...props} />)
+    await waitForNodesLoaded()
+    await pickCeph()
+
+    const migrate = screen.getByRole('button', { name: /migrate/i })
+    await waitFor(() => expect(migrate).not.toBeDisabled())
+    fireEvent.click(migrate)
+
+    await waitFor(() => expect(props.onMigrate).toHaveBeenCalled())
+    expect(props.onMigrate.mock.calls[0][4]).toBeUndefined()
+  })
+})
+
 
 const REMOTE_CONN_ID = 'conn-2'
 const REMOTE_MIGRATE_URL = `*/api/v1/connections/${CONN_ID}/guests/qemu/${CURRENT_NODE}/${VMID}/remote-migrate`
@@ -238,6 +441,11 @@ const vmidCollision = {
 const snapshotsBlocker = {
   type: 'error', code: 'SNAPSHOTS_PRESENT', message: 'Snapshots must be removed',
   remediation: { kind: 'snapshots', names: ['before-upgrade', 'release-2026'], reversible: false },
+}
+// Lab 26/11: PVE-DR 9.3.1 (qemu-server 9.2.24) to PVE-PROD 9.2 (qemu-server 9.2.15).
+const tunnelBlocker = {
+  type: 'error', code: 'TARGET_TUNNEL_TOO_OLD', message: 'The target cluster must be upgraded to Proxmox VE 9.3 first',
+  context: { pkg: 'qemu-server', source: '9.2.24', target: '9.2.15', required: '9.2.21' },
 }
 const haCapture: CcmPrereqCapture = {
   ha: { sid: 'vm:100', state: 'stopped', group: 'production' },
@@ -322,7 +530,11 @@ async function submitCrossCluster(onCrossClusterMigrate: ReturnType<typeof vi.fn
   })
 }
 
-async function renderPrereqs(rowLabel = /High Availability|Replication|Snapshots|Site Recovery/) {
+// `rowLabel` must match a check row only. A pattern that also matches the
+// dialog itself returns at once and waits for nothing: /VMID/ matched the
+// "VMID 100" of the source card, so the row was then looked up with the 1 s
+// default and missed on a slow run. Pass the exact label for such a row.
+async function renderPrereqs(rowLabel: RegExp | string = /High Availability|Replication|Snapshots|Site Recovery/) {
   useLicenseMock.mockReturnValue({ hasFeature: () => true, loading: false })
   const props = { ...makeProps(), isCluster: false, onCrossClusterMigrate: vi.fn().mockResolvedValue(undefined) }
   const view = renderWithProviders(<MigrateVmDialog {...props} />)
@@ -391,11 +603,65 @@ describe('MigrateVmDialog - cross-cluster prerequisites', () => {
     // English whatever the locale. The route sends the values, the row renders
     // them under its label.
     seedPrereqHandlers({ issues: [vmidCollision] })
-    await renderPrereqs(/VMID/)
+    await renderPrereqs('VMID')
 
     const row = (await screen.findByText('VMID')).closest('div') as HTMLElement
     expect(within(row).getByText('100 already used on remote1')).toBeInTheDocument()
     expect(row.textContent).not.toMatch(/VMID\s+VMID/)
+  })
+
+  it('says which storage types Proxmox cannot copy between, in the reader\'s language', async () => {
+    seedPrereqHandlers({ issues: [{
+      type: 'error', code: 'STORAGE_FORMAT_MISMATCH', message: 'Proxmox cannot copy a rbd disk to the zfspool storage "ZFS-Pool" offline',
+      context: { storage: 'ZFS-Pool', sourceType: 'rbd', targetType: 'zfspool' },
+    }] })
+    await renderPrereqs('Target storage')
+
+    const row = (await screen.findByText('Target storage')).closest('div') as HTMLElement
+    expect(within(row).getByText('rbd disks cannot be copied offline to zfspool (ZFS-Pool)')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start Cross-Cluster Migration' })).toBeDisabled()
+  })
+
+  it('fills the next free target VMID from the row that reports the collision (#1392)', async () => {
+    seedPrereqHandlers({ issues: [vmidCollision] })
+    const checkBodies: any[] = []
+    server.use(
+      http.get(`*/api/v1/connections/${REMOTE_CONN_ID}/cluster/nextid`, () => HttpResponse.json({ data: 101, available: true })),
+      http.post(`${REMOTE_MIGRATE_URL}/check`, async ({ request }) => {
+        const body = await request.json() as any
+        checkBodies.push(body)
+        return HttpResponse.json({ issues: body.targetVmid ? [] : [vmidCollision] })
+      }),
+    )
+    const { props } = await renderPrereqs('VMID')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Use next free ID' }, { timeout: 10_000 }))
+
+    // The chosen ID is shown, the preflight re-runs with it and the row clears.
+    await waitFor(() => expect(screen.getByLabelText('Target VM ID (optional)')).toHaveValue(101), { timeout: 10_000 })
+    await waitFor(() => expect(checkBodies.at(-1)?.targetVmid).toBe(101), { timeout: 10_000 })
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Use next free ID' })).not.toBeInTheDocument(), { timeout: 10_000 })
+
+    await submitCrossCluster(props.onCrossClusterMigrate)
+    expect(props.onCrossClusterMigrate.mock.calls[0][0]).toMatchObject({ targetVmid: 101 })
+  })
+
+  it('reports a failed next-ID lookup on its own row and leaves the field empty', async () => {
+    seedPrereqHandlers({ issues: [vmidCollision] })
+    server.use(http.get(`*/api/v1/connections/${REMOTE_CONN_ID}/cluster/nextid`, () =>
+      HttpResponse.json({ error: 'Target unreachable' }, { status: 503 })))
+    await renderPrereqs('VMID')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Use next free ID' }, { timeout: 10_000 }))
+
+    expect(await screen.findByText('Target unreachable', {}, { timeout: 10_000 })).toBeInTheDocument()
+  })
+
+  it('offers the live choice as a switch right under the target', async () => {
+    seedPrereqHandlers({ issues: [] })
+    await renderPrereqs(/Prerequisites|All checks/)
+
+    expect(within(screen.getByTestId('migrate-online-cross')).getByLabelText('Live Migration (Online)')).toBeInTheDocument()
   })
 
   it('keeps the route sentence when a check carries no values', async () => {
@@ -403,7 +669,7 @@ describe('MigrateVmDialog - cross-cluster prerequisites', () => {
     // the pattern would leave holes in the line, so the sentence stays.
     const { context, ...withoutContext } = vmidCollision
     seedPrereqHandlers({ issues: [withoutContext] })
-    await renderPrereqs(/VMID/)
+    await renderPrereqs('VMID')
 
     expect(await screen.findByText('VMID 100 already exists on target cluster', {}, { timeout: 10_000 })).toBeInTheDocument()
   })
@@ -442,8 +708,21 @@ describe('MigrateVmDialog - cross-cluster prerequisites', () => {
     await renderPrereqs()
     fireEvent.click(screen.getByRole('button', { name: 'Delete 2 snapshot(s)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }))
-    await waitFor(() => expect(prepare).toHaveBeenCalledExactlyOnceWith({ removeSnapshots: snapshotsBlocker.remediation.names }))
+    // The target goes along, so the route clears nothing for a migration PVE would refuse.
+    await waitFor(() => expect(prepare).toHaveBeenCalledExactlyOnceWith({
+      removeSnapshots: snapshotsBlocker.remediation.names,
+      target: { connectionId: REMOTE_CONN_ID, node: 'remote1' },
+    }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete snapshots permanently?' })).not.toBeInTheDocument())
+  })
+
+  it('offers no removal while the target is too old for a Proxmox VE 9.3 source', async () => {
+    const { prepare } = seedPrereqHandlers({ issues: [snapshotsBlocker, tunnelBlocker] })
+    await renderPrereqs('Proxmox VE version')
+    expect(screen.getByText(/target qemu-server 9\.2\.15, needs 9\.2\.21\+/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete 2 snapshot(s)' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start Cross-Cluster Migration' })).toBeDisabled()
+    expect(prepare).not.toHaveBeenCalled()
   })
 
   it('shows pending replication removals and continues blocking migration', async () => {
@@ -635,5 +914,146 @@ describe('crossClusterMigrate restore payload', () => {
     expect(post).toHaveBeenCalledExactlyOnceWith({
       targetConnectionId: REMOTE_CONN_ID, targetNode: 'remote1', targetStorage: 'target-storage', targetBridge: 'vmbr0', online: true, delete: true, restore,
     })
+  })
+})
+
+// ui#1460: a move without copy when the target cluster reaches the same storage.
+describe('MigrateVmDialog - move without copy (shared storage)', () => {
+  const LXC_MIGRATE_URL = `*/api/v1/connections/${CONN_ID}/guests/lxc/${CURRENT_NODE}/${VMID}/remote-migrate`
+  const proven = {
+    eligible: true, relevant: true, reasons: [],
+    storages: [{ storage: 'CephStoragePool', ok: true, target: 'XC-ProdCeph' }], blockers: [], isos: [],
+  }
+
+  function seedShared(answer: any = proven, opts: { url?: string; issues?: () => any[] } = {}) {
+    const base = opts.url ?? REMOTE_MIGRATE_URL
+    seedPrereqHandlers({ issues: [] })
+    const checks: any[] = []
+    const shutdown = vi.fn()
+    server.use(
+      http.post(`${base}/shared-storage`, () => HttpResponse.json(answer)),
+      http.post(`${base}/check`, async ({ request }) => {
+        checks.push(await request.json())
+        return HttpResponse.json({ issues: opts.issues ? opts.issues() : [] })
+      }),
+      http.get(`${base}/prepare`, () => HttpResponse.json({ ha: null, replication: [], snapshots: [], siteRecoveryJobs: [] })),
+      http.post(`*/api/v1/connections/${CONN_ID}/guests/:type/${CURRENT_NODE}/${VMID}/shutdown`, () => {
+        shutdown()
+        return HttpResponse.json({ data: 'UPID:pve1:qmshutdown:100' })
+      }),
+    )
+    return { checks, shutdown }
+  }
+
+  async function open(props: Partial<Omit<ReturnType<typeof makeProps>, 'vmType'>> & { vmType?: 'qemu' | 'lxc' } = {}) {
+    useLicenseMock.mockReturnValue({ hasFeature: () => true, loading: false })
+    const all = { ...makeProps(), isCluster: false, onCrossClusterMigrate: vi.fn().mockResolvedValue(undefined), ...props }
+    renderWithProviders(<MigrateVmDialog {...all} />)
+    await waitFor(() => expect(screen.getByRole('combobox')).toBeInTheDocument(), { timeout: 10_000 })
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    fireEvent.click(await screen.findByRole('option', { name: /Remote cluster/ }))
+    return all
+  }
+
+  const handoverSwitch = () => within(screen.getByTestId('migrate-handover')).getByRole('checkbox')
+
+  it('offers it with the storage it reads the disks through, and moves only the configuration', async () => {
+    const { checks } = seedShared()
+    const props = await open()
+
+    expect(await screen.findByText('CephStoragePool → XC-ProdCeph', {}, { timeout: 10_000 })).toBeInTheDocument()
+    fireEvent.click(handoverSwitch())
+
+    // No storage to pick, no live mode: the guest restarts on the target.
+    expect(screen.queryByText('Target Storage')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('migrate-online-cross')).not.toBeInTheDocument()
+    expect(screen.getByTestId('migrate-handover-start')).toBeInTheDocument()
+    await waitFor(() => expect(checks.at(-1)).toMatchObject({ handover: true, targetBridge: 'vmbr0' }), { timeout: 10_000 })
+
+    await waitFor(() => {
+      if (props.onCrossClusterMigrate.mock.calls.length === 0) fireEvent.click(screen.getByRole('button', { name: 'Move without copy' }))
+      expect(props.onCrossClusterMigrate).toHaveBeenCalled()
+    }, { timeout: 10_000 })
+    expect(props.onCrossClusterMigrate.mock.calls[0][0]).toMatchObject({
+      targetConnectionId: REMOTE_CONN_ID, targetNode: 'remote1', targetBridge: 'vmbr0', handover: true, start: true,
+    })
+  })
+
+  it('leaves a stopped guest stopped unless asked', async () => {
+    seedShared()
+    const props = await open({ vmStatus: 'stopped' })
+
+    fireEvent.click(await waitFor(() => handoverSwitch(), { timeout: 10_000 }))
+    await waitFor(() => {
+      if (props.onCrossClusterMigrate.mock.calls.length === 0) fireEvent.click(screen.getByRole('button', { name: 'Move without copy' }))
+      expect(props.onCrossClusterMigrate).toHaveBeenCalled()
+    }, { timeout: 10_000 })
+    expect(props.onCrossClusterMigrate.mock.calls[0][0]).toMatchObject({ handover: true, start: false })
+  })
+
+  it('keeps the start choice made when the move was chosen, whatever the inventory says next', async () => {
+    // Lab 27/11: the container shut down from its row turned "stopped" in the
+    // inventory a second before the click, and the guest landed stopped.
+    seedShared()
+    useLicenseMock.mockReturnValue({ hasFeature: () => true, loading: false })
+    const props = { ...makeProps(), isCluster: false, onCrossClusterMigrate: vi.fn().mockResolvedValue(undefined) }
+    const view = renderWithProviders(<MigrateVmDialog {...props} />)
+    await waitFor(() => expect(screen.getByRole('combobox')).toBeInTheDocument(), { timeout: 10_000 })
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    fireEvent.click(await screen.findByRole('option', { name: /Remote cluster/ }))
+    fireEvent.click(await waitFor(() => handoverSwitch(), { timeout: 10_000 }))
+
+    view.rerender(<MigrateVmDialog {...props} vmStatus="stopped" />)
+
+    await waitFor(() => {
+      if (props.onCrossClusterMigrate.mock.calls.length === 0) fireEvent.click(screen.getByRole('button', { name: 'Move without copy' }))
+      expect(props.onCrossClusterMigrate).toHaveBeenCalled()
+    }, { timeout: 10_000 })
+    expect(props.onCrossClusterMigrate.mock.calls[0][0]).toMatchObject({ handover: true, start: true })
+  })
+
+  it('says why it is closed instead of hiding it', async () => {
+    seedShared({ ...proven, eligible: false, reasons: ['SSH_TARGET'] })
+    await open()
+
+    expect(await screen.findByText('SSH must be enabled on the target connection', {}, { timeout: 10_000 })).toBeInTheDocument()
+    expect(handoverSwitch()).toBeDisabled()
+  })
+
+  it('is not offered for a guest on storages no other cluster reaches', async () => {
+    seedShared({ eligible: false, relevant: false, reasons: ['STORAGE_NOT_SHARED'], storages: [{ storage: 'local-zfs', ok: false, reason: 'local-type' }], blockers: [], isos: [] })
+    await open()
+
+    await screen.findAllByText('Target Storage', {}, { timeout: 10_000 })
+    expect(screen.queryByTestId('migrate-handover')).not.toBeInTheDocument()
+  })
+
+  it('shuts the guest down from the row that blocks the move', async () => {
+    let running = true
+    const { shutdown } = seedShared(proven, {
+      issues: () => (running ? [{ type: 'error', code: 'GUEST_RUNNING', message: 'must be stopped', context: { status: 'running' }, remediation: { kind: 'shutdown', reversible: true } }] : []),
+    })
+    shutdown.mockImplementation(() => { running = false })
+    await open()
+
+    fireEvent.click(await waitFor(() => handoverSwitch(), { timeout: 10_000 }))
+    expect(await screen.findByText('must be stopped first', {}, { timeout: 10_000 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Shut down' }))
+
+    await waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1), { timeout: 10_000 })
+    await waitFor(() => expect(screen.queryByText('must be stopped first')).not.toBeInTheDocument(), { timeout: 15_000 })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Move without copy' })).toBeEnabled(), { timeout: 10_000 })
+  })
+
+  it('opens a container to the move without copy, the only cross-cluster move it has', async () => {
+    seedShared(proven, { url: LXC_MIGRATE_URL })
+    const props = await open({ vmType: 'lxc' })
+
+    fireEvent.click(await waitFor(() => handoverSwitch(), { timeout: 10_000 }))
+    expect(screen.queryByText('LXC containers are not supported')).not.toBeInTheDocument()
+    await waitFor(() => {
+      if (props.onCrossClusterMigrate.mock.calls.length === 0) fireEvent.click(screen.getByRole('button', { name: 'Move without copy' }))
+      expect(props.onCrossClusterMigrate).toHaveBeenCalled()
+    }, { timeout: 10_000 })
   })
 })

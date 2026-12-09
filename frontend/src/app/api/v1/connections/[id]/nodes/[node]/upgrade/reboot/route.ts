@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { asRoot } from "@/lib/ssh/sudo"
 import { licenseExcludedResponse } from "@/lib/api/response"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
@@ -6,6 +7,7 @@ import { executeSSH, type SSHResult } from "@/lib/ssh/exec"
 import { checkPermission, PERMISSIONS, buildNodeResourceId } from "@/lib/rbac"
 import { verifyNodeTarget, sshTargetError } from "@/lib/ssh/verify-node-target"
 import { withAudit } from "@/lib/audit/withAudit"
+import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 
 export const runtime = "nodejs"
 
@@ -15,6 +17,9 @@ type Ctx = { params: Promise<{ id: string; node: string }> }
  * POST — Reboot a node after upgrade.
  */
 async function handlePost(_req: Request, ctx: Ctx) {
+  const iaasDenied = await denyIaasTenant()
+  if (iaasDenied) return iaasDenied
+
   const { id, node } = await ctx.params
 
   const denied = await checkPermission(
@@ -39,7 +44,7 @@ async function handlePost(_req: Request, ctx: Ctx) {
   // Use nohup so the SSH session returns before the reboot kills it
   let result: SSHResult
   try {
-    result = await executeSSH(id, nodeIp, "nohup bash -c 'sleep 1 && reboot' > /dev/null 2>&1 &")
+    result = await executeSSH(id, nodeIp, `nohup bash -c 'sleep 1 && ${asRoot("reboot")}' > /dev/null 2>&1 &`)
   } catch (e) {
     // The cluster is outside the license: executeSSH refused the reboot
     // itself (roadmap#58), with the code the UI recognises.

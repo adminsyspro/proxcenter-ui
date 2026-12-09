@@ -22,8 +22,8 @@ export interface BrandingConfig {
   browserTitle: string
   poweredByVisible: boolean
   showGithubStars: boolean
+  showDocs: boolean
   showWhatsNew: boolean
-  showAbout: boolean
   showSubscription: boolean
   loginTagline: string
   loginHighlights: BrandingHighlight[]
@@ -44,8 +44,8 @@ const DEFAULT_BRANDING: BrandingConfig = {
   browserTitle: '',
   poweredByVisible: true,
   showGithubStars: true,
+  showDocs: true,
   showWhatsNew: true,
-  showAbout: true,
   showSubscription: true,
   loginTagline: '',
   loginHighlights: [],

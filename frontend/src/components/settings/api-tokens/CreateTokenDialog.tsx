@@ -3,22 +3,27 @@
 import { useEffect, useState } from 'react'
 
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem,
   Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import { useTranslations } from 'next-intl'
 
+import TokenSecretReveal from './TokenSecretReveal'
 import { tooltipSlotProps } from '@/components/settings/ha/tooltipSlotProps'
 import NumericTextField from '@/components/ui/NumericTextField'
-import { ALL_SCOPE_IDS, DESTRUCTIVE_SCOPE_IDS, isWriteScope } from '@/lib/api-tokens/scopes'
-import { copyToClipboard } from '@/lib/clipboard'
-import { selectableTenants, sortTenantsProviderFirst } from '@/lib/storage/tenantFacets'
+import { ALL_SCOPE_IDS, FLEET_SCOPE_IDS, isCreatorCheckedScope, isWriteScope } from '@/lib/api-tokens/scopes'
+import { sortTenantsProviderFirst } from '@/lib/storage/tenantFacets'
+
+/** The service account a token is minted for (issue #1404): its tenant is fixed. */
+export type TokenServiceAccount = { id: string; name: string; tenantId: string; tenantName: string }
 
 type Props = {
   open: boolean
   onClose: () => void
   onCreated: () => void
+  /** Mint for this service account: its tenant, its route, only the scopes it holds. */
+  serviceAccount?: TokenServiceAccount
 }
 
 type TenantOption = { id: string; name: string }
@@ -41,8 +46,10 @@ export function filterToVisibleConnectionIds(selectedIds: string[], visible: Con
 
 // The scope picker groups the scopes of scopes.ts by domain: one read scope
 // each, and the write scopes that act on the same objects. A row is set to
-// None, Read or Write; Write always carries the domain's read scope too (a
-// write API is unusable without listing what it acts on). The icons reuse
+// None, Read or Write; Write grants every write scope of the domain the
+// creator may grant, all or nothing (roadmap#265), and always carries the
+// domain's read scope too (a write API is unusable without listing what it
+// acts on). The icons reuse
 // the app's vocabulary for each domain (inventory tabs, automation and
 // alert settings, compliance pages). SCOPE_DOMAINS.test pins that every
 // scope id of scopes.ts sits in exactly one domain.
@@ -53,7 +60,7 @@ export const SCOPE_DOMAINS: readonly ScopeDomain[] = [
     id: 'vms',
     icon: 'ri-computer-line',
     read: 'vms:read',
-    write: ['vms:power', 'vms:write', 'vms:snapshot', 'vms:migrate', 'vms:delete'],
+    write: ['vms:power', 'vms:write', 'vms:snapshot', 'vms:migrate', 'vms:nic', 'vms:delete'],
   },
   { id: 'backups', icon: 'ri-save-line', read: 'backups:read', write: ['backups:write', 'backups:restore', 'backups:delete'] },
   { id: 'storage', icon: 'ri-hard-drive-2-line', read: 'storage:read', write: ['storage:write'] },
@@ -66,24 +73,15 @@ export const SCOPE_DOMAINS: readonly ScopeDomain[] = [
   { id: 'automation', icon: 'ri-robot-line', read: 'automation:read', write: [] },
   { id: 'alerts', icon: 'ri-alarm-warning-line', read: 'alerts:read', write: [] },
   { id: 'reports', icon: 'ri-file-list-3-line', read: 'reports:read', write: [] },
+  // Multi-tenant layer (issue #1360).
+  { id: 'tenants', icon: 'ri-building-line', read: 'tenants:read', write: ['tenants:write'] },
+  { id: 'vdcs', icon: 'ri-cloud-line', read: 'vdcs:read', write: ['vdcs:write'] },
+  { id: 'ipam', icon: 'ri-router-line', read: 'ipam:read', write: [] },
+  { id: 'rbac', icon: 'ri-lock-2-line', read: 'rbac:read', write: ['rbac:write'] },
+  { id: 'users', icon: 'ri-user-line', read: 'users:read', write: ['users:write'] },
+  // Service accounts, their tokens, tenant IdP connections (issue #1404).
+  { id: 'identity', icon: 'ri-shield-user-line', read: 'identity:read', write: ['identity:write'] },
 ]
-
-// Short toggle labels (dialog.subScopes.*) of the write sub-scopes,
-// shown under a row on Write when its domain has more than one.
-export const SUB_SCOPE_LABEL_KEYS: Record<string, string> = {
-  'vms:power': 'vmsPower',
-  'vms:write': 'vmsWrite',
-  'vms:snapshot': 'vmsSnapshot',
-  'vms:migrate': 'vmsMigrate',
-  'vms:delete': 'vmsDelete',
-  'backups:write': 'backupsWrite',
-  'backups:restore': 'backupsRestore',
-  'backups:delete': 'backupsDelete',
-  'ha:write': 'haWrite',
-  'pools:write': 'poolsWrite',
-  'network:write': 'networkWrite',
-  'firewall:write': 'firewallWrite',
-}
 
 type AccessLevel = 'none' | 'read' | 'write'
 
@@ -123,7 +121,7 @@ async function fetchJsonArray(url: string): Promise<{ ok: boolean; value: any[] 
   }
 }
 
-export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
+export default function CreateTokenDialog({ open, onClose, onCreated, serviceAccount }: Props) {
   const t = useTranslations('settings.apiTokens')
   // A PVE connection is shown with the Proxmox mark, the same convention the
   // rest of the app uses (MigrateVmDialog's target-cluster selector). The
@@ -144,7 +142,6 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [secret, setSecret] = useState('')
-  const [copied, setCopied] = useState(false)
 
   // Tenant + connection plumbing (fix round 1, finding 1). A missing
   // tenantId on the request defaults to the ambient tenant server-side,
@@ -163,9 +160,8 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
     let active = true
 
     void (async () => {
-      const [tenantsRes, vdcsRes, connectionsRes] = await Promise.all([
+      const [tenantsRes, connectionsRes] = await Promise.all([
         fetchJsonArray('/api/v1/tenants'),
-        fetchJsonArray('/api/v1/admin/vdcs'),
         fetchJsonArray('/api/v1/admin/connections?type=pve'),
       ])
       if (!active) return
@@ -179,15 +175,14 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
         return
       }
 
-      const enabled = tenantsRes.value.filter((tenant: any) => tenant?.enabled)
-      // vDC-only exclusion needs to know real connection owners; without a
-      // reliable connections fetch we cannot tell a legitimately-empty
-      // tenant from a vDC-only one, so we skip the exclusion rather than
-      // risk hiding a valid tenant (issue #609's rule, best-effort here).
-      const selectable = connectionsRes.ok
-        ? selectableTenants(enabled, vdcsRes.value.map((vdc: any) => vdc.tenantId), connectionsRes.value)
-        : enabled
-      const sorted = sortTenantsProviderFirst(selectable)
+      // Every enabled tenant can hold a token, a tenant that only has vDCs
+      // included (#1404): its token reaches those vDCs, it simply has no
+      // connection of its own to be restricted to.
+      // A service account token lives in the account's tenant, nowhere else.
+      const enabled = serviceAccount
+        ? [{ id: serviceAccount.tenantId, name: serviceAccount.tenantName }]
+        : tenantsRes.value.filter((tenant: any) => tenant?.enabled)
+      const sorted = sortTenantsProviderFirst(enabled)
 
       setTenants(sorted)
       setTenantsAvailable(true)
@@ -197,7 +192,7 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
     return () => {
       active = false
     }
-  }, [open])
+  }, [open, serviceAccount])
 
   // Changing the tenant clears the connection selection: a selection carried
   // over from another tenant would be rejected or, worse, silently scope
@@ -220,7 +215,6 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
     setTenantId('')
     setError('')
     setSecret('')
-    setCopied(false)
   }
 
   function expiresInDays(): number | null {
@@ -262,7 +256,8 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
 
     void (async () => {
       const params = new URLSearchParams()
-      if (grantableTenantId) params.set('tenantId', grantableTenantId)
+      if (serviceAccount) params.set('serviceAccountId', serviceAccount.id)
+      else if (grantableTenantId) params.set('tenantId', grantableTenantId)
       if (perimeterKey) params.set('connectionIds', perimeterKey)
       const query = params.toString()
       let list: string[] | null = null
@@ -274,23 +269,33 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
         // Network failure: list stays null, the write scopes stay disabled.
       }
       if (!active) return
-      const allowed = list ?? []
+      // A perimeter never carries a fleet-wide scope, whatever the answer says.
+      const allowed = (list ?? []).filter(scope => !perimeterKey || !FLEET_SCOPE_IDS.includes(scope))
       setGrantableResult({ key: grantableKey, list })
-      setScopes(prev => prev.filter(scope => !isWriteScope(scope) || allowed.includes(scope)))
+      setScopes(prev => prev.filter(scope => !(serviceAccount || isCreatorCheckedScope(scope)) || allowed.includes(scope)))
     })()
 
     return () => {
       active = false
     }
-  }, [open, grantableKey, grantableTenantId, perimeterKey])
+  }, [open, grantableKey, grantableTenantId, perimeterKey, serviceAccount])
 
   // Loading (no answer yet for the current key) and failure both keep every
   // write scope disabled: the UI fails closed, the creation route stays the
   // judge either way.
   function writeScopeBlocker(scope: string): string {
+    if (perimeterKey && FLEET_SCOPE_IDS.includes(scope)) return t('dialog.fleetOnlyScope')
     if (grantableResult?.key !== grantableKey) return t('dialog.scopesLoading')
     if (!grantableResult.list) return t('dialog.grantableError')
     return grantableResult.list.includes(scope) ? '' : t('dialog.scopeNotGrantable')
+  }
+
+  // Read on a domain whose read scope reads administration data (users,
+  // roles, tenants, provider settings): the creator must hold it, like a
+  // write scope. Every other read scope is always grantable.
+  function domainReadBlocker(domain: ScopeDomain): string {
+    // A service account must hold every scope of its token, reads included.
+    return serviceAccount || isCreatorCheckedScope(domain.read) ? writeScopeBlocker(domain.read) : ''
   }
 
   // Write on a whole domain: unavailable on a read only domain, while the
@@ -298,18 +303,16 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
   // scopes is grantable.
   function domainWriteBlocker(domain: ScopeDomain): string {
     if (domain.write.length === 0) return t('dialog.readOnlyDomain')
+    if (perimeterKey && domain.write.every(scope => FLEET_SCOPE_IDS.includes(scope))) return t('dialog.fleetOnlyScope')
     if (grantableResult?.key !== grantableKey) return t('dialog.scopesLoading')
     if (!grantableResult.list) return t('dialog.grantableError')
     return domain.write.some(scope => grantableResult.list.includes(scope)) ? '' : t('dialog.domainNotGrantable')
   }
 
-  // Write preselects every grantable non destructive sub-scope; a domain
-  // whose only grantable ones are destructive gets the first of them, so a
-  // row on Write never carries zero write scopes.
-  function defaultWriteScopes(domain: ScopeDomain): string[] {
-    const grantable = domain.write.filter(scope => !writeScopeBlocker(scope))
-    const safe = grantable.filter(scope => !DESTRUCTIVE_SCOPE_IDS.includes(scope))
-    return safe.length ? safe : grantable.slice(0, 1)
+  // Write grants every write scope of the domain the creator may grant;
+  // Write is disabled when there is none, so the row never carries zero.
+  function grantableWriteScopes(domain: ScopeDomain): string[] {
+    return domain.write.filter(scope => !writeScopeBlocker(scope))
   }
 
   function setDomainLevel(domain: ScopeDomain, level: AccessLevel) {
@@ -320,28 +323,23 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
     } else if (level === 'read') {
       setScopes([...others, domain.read])
     } else {
-      setScopes([...others, domain.read, ...defaultWriteScopes(domain)])
+      setScopes([...others, domain.read, ...grantableWriteScopes(domain)])
       // Going back to Read or None later does not revert the expiry.
       if (!expirationTouched) setExpiration(WRITE_TOKEN_EXPIRATION)
     }
   }
 
-  // The read scope stays when a toggle is unselected, so unselecting the
-  // last one leaves the row on Read.
-  function toggleSubScope(scope: string) {
-    setScopes(prev => (prev.includes(scope) ? prev.filter(s => s !== scope) : [...prev, scope]))
-  }
-
   const hasWriteScope = scopes.some(isWriteScope)
-  // A write scope checked against an answer that is not (yet) a success for
-  // the current tenant and perimeter: the request would likely be refused.
-  const writeCheckPending = hasWriteScope && (grantableResult?.key !== grantableKey || !grantableResult.list)
+  // A scope the creator must hold (any write scope, an admin read scope)
+  // checked against an answer that is not (yet) a success for the current
+  // tenant and perimeter: the request would likely be refused.
+  const writeCheckPending = scopes.some(scope => serviceAccount || isCreatorCheckedScope(scope)) && (grantableResult?.key !== grantableKey || !grantableResult.list)
 
   async function handleCreate() {
     setSaving(true)
     setError('')
     try {
-      const res = await fetch('/api/v1/settings/api-tokens', {
+      const res = await fetch(serviceAccount ? `/api/v1/service-accounts/${serviceAccount.id}/tokens` : '/api/v1/settings/api-tokens', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -354,7 +352,7 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
           // Only a write token has a write bucket; the server default
           // applies otherwise.
           ...(hasWriteScope ? { writeRateLimitPerMin: writeRateLimit } : {}),
-          ...(tenantsAvailable && tenantId ? { tenantId } : {}),
+          ...(!serviceAccount && tenantsAvailable && tenantId ? { tenantId } : {}),
         }),
       })
       const json = await res.json()
@@ -374,25 +372,16 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
     onClose()
   }
 
+  const formTitle = serviceAccount ? t('dialog.titleForAccount', { name: serviceAccount.name }) : t('dialog.title')
+
   return (
     <Dialog open={open} onClose={secret ? undefined : handleClose} fullWidth maxWidth='sm'>
-      <DialogTitle>{secret ? t('reveal.title') : t('dialog.title')}</DialogTitle>
+      <DialogTitle>
+        {secret ? t('reveal.title') : formTitle}
+      </DialogTitle>
       <DialogContent>
         {secret ? (
-          <Stack spacing={2}>
-            <Alert severity='warning'>{t('reveal.warning')}</Alert>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, bgcolor: 'action.hover', borderRadius: 1, p: 1.5 }}>
-              <Typography sx={{ fontFamily: 'monospace', wordBreak: 'break-all', flex: 1 }}>{secret}</Typography>
-              <Tooltip title={copied ? t('reveal.copied') : t('reveal.copy')} slotProps={tooltipSlotProps}>
-                <IconButton
-                  aria-label={t('reveal.copy')}
-                  onClick={async () => setCopied(await copyToClipboard(secret))}
-                >
-                  <i className='ri-file-copy-line' />
-                </IconButton>
-              </Tooltip>
-            </Box>
-          </Stack>
+          <TokenSecretReveal secret={secret} />
         ) : (
           <Stack spacing={2} sx={{ mt: 1 }}>
             {error && <Alert severity='error'>{error}</Alert>}
@@ -417,7 +406,6 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
             )}
             <Box>
               <Typography variant='subtitle2' sx={{ mb: 1, color: 'text.primary' }}>{t('dialog.scopes')}</Typography>
-              {hasWriteScope && <Alert severity='warning' sx={{ mb: 1 }}>{t('dialog.writeWarning')}</Alert>}
               <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
                 {SCOPE_DOMAINS.map(domain => (
                   <ScopeDomainRow
@@ -425,11 +413,9 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
                     domain={domain}
                     label={t(`dialog.domains.${domain.id}`)}
                     level={accessLevelOf(domain, scopes)}
-                    scopes={scopes}
+                    readBlocker={domainReadBlocker(domain)}
                     writeBlocker={domainWriteBlocker(domain)}
-                    subScopeBlocker={writeScopeBlocker}
                     onLevel={level => setDomainLevel(domain, level)}
-                    onToggleSubScope={toggleSubScope}
                   />
                 ))}
               </Box>
@@ -447,7 +433,7 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
               )}
             </Box>
             {tenantsAvailable && (
-              <TextField select label={t('dialog.tenant')} value={tenantId} onChange={e => setTenantId(e.target.value)} fullWidth>
+              <TextField select label={t('dialog.tenant')} value={tenantId} onChange={e => setTenantId(e.target.value)} fullWidth disabled={!!serviceAccount}>
                 {tenants.map(tenant => (
                   <MenuItem key={tenant.id} value={tenant.id}>
                     <Stack direction='row' alignItems='center' spacing={1}>
@@ -462,7 +448,8 @@ export default function CreateTokenDialog({ open, onClose, onCreated }: Props) {
               <TextField
                 select
                 label={t('dialog.connections')}
-                helperText={t('dialog.connectionsAll')}
+                helperText={t(visibleConnections.length ? 'dialog.connectionsAll' : 'dialog.connectionsNone')}
+                disabled={visibleConnections.length === 0}
                 value={connectionIds}
                 onChange={e => {
                   const raw = e.target.value
@@ -538,23 +525,16 @@ type ScopeDomainRowProps = {
   domain: ScopeDomain
   label: string
   level: AccessLevel
-  scopes: string[]
+  readBlocker: string
   writeBlocker: string
-  subScopeBlocker: (scope: string) => string
   onLevel: (level: AccessLevel) => void
-  onToggleSubScope: (scope: string) => void
 }
 
-// One domain on one line (icon, label, None | Read | Write), and on Write,
-// when the domain has several write scopes, a wrap row of toggles to pick
-// them. The raw scope ids sit in tooltips, to match the API reference.
-function ScopeDomainRow({
-  domain, label, level, scopes, writeBlocker, subScopeBlocker, onLevel, onToggleSubScope,
-}: ScopeDomainRowProps) {
+// One domain on one line (icon, label, None | Read | Write). The raw scope
+// ids sit in the label tooltip, to match the API reference.
+function ScopeDomainRow({ domain, label, level, readBlocker, writeBlocker, onLevel }: ScopeDomainRowProps) {
   const t = useTranslations('settings.apiTokens')
   const labelId = `api-token-domain-${domain.id}`
-  const showChips = level === 'write' && domain.write.length > 1
-  const selectedWrites = domain.write.filter(scope => scopes.includes(scope))
 
   return (
     <Box
@@ -578,7 +558,11 @@ function ScopeDomainRow({
           sx={{ flexShrink: 0, '& .MuiToggleButton-root': { typography: 'body2', py: 1, px: 3, textTransform: 'none' } }}
         >
           <ToggleButton value='none'>{t('dialog.access.none')}</ToggleButton>
-          <ToggleButton value='read' color='primary'>{t('dialog.access.read')}</ToggleButton>
+          <Tooltip title={readBlocker} slotProps={tooltipSlotProps}>
+            <Box component='span' sx={{ display: 'inline-flex' }}>
+              <ToggleButton value='read' color='primary' disabled={!!readBlocker}>{t('dialog.access.read')}</ToggleButton>
+            </Box>
+          </Tooltip>
           {/* The span carries the tooltip: a disabled button fires no pointer events. */}
           <Tooltip title={writeBlocker} slotProps={tooltipSlotProps}>
             <Box component='span' sx={{ display: 'inline-flex' }}>
@@ -587,46 +571,6 @@ function ScopeDomainRow({
           </Tooltip>
         </ToggleButtonGroup>
       </Stack>
-      {showChips && (
-        <ToggleButtonGroup
-          size='small'
-          value={selectedWrites}
-          aria-label={t('dialog.subScopesLabel', { domain: label })}
-          sx={{
-            display: 'flex', flexWrap: 'wrap', gap: 1, pl: 7.5, pt: 1.5, pb: 1,
-            '& .MuiToggleButton-root': {
-              typography: 'body2', py: 1, px: 3, gap: 1, textTransform: 'none',
-              border: 1, borderColor: 'divider', borderRadius: 1, ml: 0,
-              '&.Mui-disabled': { borderColor: 'divider' },
-            },
-            '& .MuiToggleButton-root.Mui-selected': { borderColor: 'warning.main' },
-          }}
-        >
-          {domain.write.map(scope => {
-            const blocker = subScopeBlocker(scope)
-            const destructive = DESTRUCTIVE_SCOPE_IDS.includes(scope)
-            return (
-              <Tooltip key={scope} title={<SubScopeTitle scope={scope} blocker={blocker} />} slotProps={tooltipSlotProps}>
-                <Box component='span' sx={{ display: 'inline-flex' }}>
-                  <ToggleButton
-                    value={scope}
-                    color={destructive ? 'error' : 'warning'}
-                    disabled={!!blocker}
-                    onChange={() => onToggleSubScope(scope)}
-                    sx={destructive ? {
-                      '&&:not(.Mui-disabled)': { color: 'error.main' },
-                      '&:not(.Mui-disabled)': { borderColor: 'error.main' },
-                    } : undefined}
-                  >
-                    {destructive && <i className='ri-delete-bin-line' style={{ fontSize: 14 }} />}
-                    {t(`dialog.subScopes.${SUB_SCOPE_LABEL_KEYS[scope]}`)}
-                  </ToggleButton>
-                </Box>
-              </Tooltip>
-            )
-          })}
-        </ToggleButtonGroup>
-      )}
     </Box>
   )
 }
@@ -643,15 +587,6 @@ function ScopeIdsTitle({ domain }: { domain: ScopeDomain }) {
           {t('dialog.access.write')}: <Box component='span' sx={{ fontFamily: 'monospace' }}>{domain.write.join(', ')}</Box>
         </Box>
       )}
-    </Box>
-  )
-}
-
-function SubScopeTitle({ scope, blocker }: { scope: string; blocker: string }) {
-  return (
-    <Box component='span' sx={{ display: 'block', typography: 'caption' }}>
-      <Box component='span' sx={{ display: 'block', fontFamily: 'monospace' }}>{scope}</Box>
-      {blocker && <Box component='span' sx={{ display: 'block', mt: 0.5 }}>{blocker}</Box>}
     </Box>
   )
 }

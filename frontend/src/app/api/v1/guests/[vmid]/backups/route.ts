@@ -3,8 +3,10 @@ import { cookies } from "next/headers"
 
 import { getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
 import { prisma as globalPrisma } from "@/lib/db/prisma"
+import { pbsIdentityOf, samePbsServer } from "@/lib/guestFileRestore/pbsPveStorages"
 import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
 import { listGuestVzdumpBackups } from "@/lib/backups/pveVzdump"
+import { fetchPbsGroupNotes, pbsSnapshotName } from "@/lib/backups/pbsGroupNotes"
 import { pbsFetch } from "@/lib/proxmox/pbs-client"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
@@ -20,17 +22,6 @@ export const runtime = "nodejs"
 const GUEST_TYPE_BY_FILTER: Record<string, "qemu" | "lxc"> = { vm: "qemu", ct: "lxc" }
 
 /**
- * Strip scheme, path and port so a PBS connection baseUrl (e.g.
- * "https://10.0.0.1:8007") can be compared to a PVE pbs-storage `server`
- * (a bare host or IP, e.g. "10.0.0.1").
- */
-function normalizeHost(s?: string | null): string {
-  if (!s) return ''
-
-  return s.replace(/^https?:\/\//, '').split('/')[0].split(':')[0].trim().toLowerCase()
-}
-
-/**
  * GET /api/v1/guests/[vmid]/backups
  * 
  * Récupère toutes les sauvegardes d'une VM depuis tous les PBS configurés.
@@ -41,6 +32,43 @@ function normalizeHost(s?: string | null): string {
  * - node: nœud courant du guest (optionnel, priorise son balayage)
  * - scanVzdump: '1' pour balayer les stockages PVE (opt-in, voir plus bas)
  */
+type NamespacePlan = Array<{ storeName: string; namespaces: string[] }>
+
+/** The datastores and namespaces bound to a tenant's vDCs, nothing else. */
+function tenantNamespacePlan(pairs: ReadonlyArray<{ datastore: string; namespace: string }>): NamespacePlan {
+  const byStore = new Map<string, string[]>()
+
+  for (const { datastore, namespace } of pairs) {
+    const namespaces = byStore.get(datastore) ?? []
+    if (!namespaces.includes(namespace)) namespaces.push(namespace)
+    byStore.set(datastore, namespaces)
+  }
+
+  return [...byStore].map(([storeName, namespaces]) => ({ storeName, namespaces }))
+}
+
+/** Every datastore of the PBS, each with its root and sub-namespaces. */
+async function fullNamespacePlan(conn: any): Promise<NamespacePlan> {
+  const datastores = await pbsFetch<any[]>(conn, "/admin/datastore")
+  const storeNames = (datastores || []).map(ds => ds.store || ds.name).filter(Boolean)
+
+  return Promise.all(storeNames.map(async (storeName: string) => {
+    let namespaces: string[] = ['']
+
+    try {
+      const nsData = await pbsFetch<any[]>(conn, `/admin/datastore/${encodeURIComponent(storeName)}/namespace`)
+
+      if (Array.isArray(nsData)) {
+        namespaces = ['', ...nsData.map(n => n.ns || '').filter(Boolean)]
+      }
+    } catch {
+      // Older PBS versions may not support namespace endpoint
+    }
+
+    return { storeName, namespaces }
+  }))
+}
+
 export async function GET(
   req: Request,
   ctx: { params: Promise<{ vmid: string }> | { vmid: string } }
@@ -112,6 +140,7 @@ export async function GET(
         baseUrl: true,
         insecureTLS: true,
         apiTokenEnc: true,
+        fingerprint: true,
       }
     })
 
@@ -134,19 +163,19 @@ export async function GET(
     }
 
     // Is one of these PBS connections actually the backup target of THIS guest's
-    // cluster? We compare the cluster's pbs-type storage host(s) against the PBS
-    // connection hosts. A cluster that backs up to a PBS we are not connected to
+    // cluster? A pbs-type storage of the cluster must reach one of them, by host
+    // or by pinned certificate fingerprint (ui#1308). A cluster that backs up to a PBS we are not connected to
     // (different host) counts as "no PBS configured" — we cannot read its
     // snapshots — which is what drives the empty-state message.
     let pbsConfigured = pbsConnections.length > 0
 
     if (pveStorages) {
-      const connHosts = new Set(
-        pbsConnections.map(c => normalizeHost(c.baseUrl)).filter(Boolean)
-      )
+      const identities = pbsConnections
+        .filter(c => !!c.baseUrl)
+        .map(c => pbsIdentityOf({ baseUrl: c.baseUrl as string, fingerprint: c.fingerprint }))
 
       pbsConfigured = pveStorages.some(
-        (s: any) => s?.type === 'pbs' && connHosts.has(normalizeHost(s.server))
+        (s: any) => s?.type === 'pbs' && identities.some(id => samePbsServer(s, id))
       )
     }
 
@@ -181,50 +210,48 @@ export async function GET(
         insecureDev: !!pbs.insecureTLS,
       }
 
+      // An iaas tenant reaches a provider-owned PBS that also holds other
+      // tenants' namespaces: only its own vDC bindings are read, the same
+      // (datastore, namespace) rule as every /api/v1/pbs/[id] route.
+      const tenantPairs = infra.kind === 'iaas'
+        ? (infra.vdcScope.pbsNamespacesByConnection?.get(pbs.id) ?? [])
+        : null
+
+      if (tenantPairs?.length === 0) return []
+
       try {
-        // Récupérer la liste des datastores
-        const datastores = await pbsFetch<any[]>(conn, "/admin/datastore")
+        const plan = tenantPairs
+          ? tenantNamespacePlan(tenantPairs)
+          : await fullNamespacePlan(conn)
 
         // Pour chaque datastore, chercher les backups de cette VM
-        const datastorePromises = (datastores || []).map(async (ds) => {
-          const storeName = ds.store || ds.name
-
-          if (!storeName) return []
-
+        const datastorePromises = plan.map(async ({ storeName, namespaces }) => {
           try {
-            // List all namespaces (empty string = root, plus sub-namespaces)
-            let namespaces: string[] = ['']
-
-            try {
-              const nsData = await pbsFetch<any[]>(
-                conn,
-                `/admin/datastore/${encodeURIComponent(storeName)}/namespace`
-              )
-
-              if (Array.isArray(nsData)) {
-                const subNs = nsData.map(n => n.ns || '').filter(Boolean)
-                namespaces = ['', ...subNs]
-              }
-            } catch {
-              // Older PBS versions may not support namespace endpoint
-            }
-
             // Fetch snapshots for each namespace in parallel
             const nsPromises = namespaces.map(async (ns) => {
               const nsParam = ns ? `?ns=${encodeURIComponent(ns)}` : ''
               const snapshots = await pbsFetch<any[]>(
                 conn,
-                `/admin/datastore/${encodeURIComponent(storeName)}/snapshots${nsParam}`
+                `/admin/datastore/${encodeURIComponent(storeName)}/snapshots${nsParam}`,
+                {},
+                { slowRead: true }
               )
 
-              return (snapshots || [])
-                .filter(snap => {
-                  const backupId = String(snap['backup-id'] || '')
-                  const matchVmid = backupId === String(vmid)
-                  const matchType = !typeFilter || snap['backup-type'] === typeFilter
+              const guestSnapshots = (snapshots || []).filter(snap => {
+                const backupId = String(snap['backup-id'] || '')
+                const matchVmid = backupId === String(vmid)
+                const matchType = !typeFilter || snap['backup-type'] === typeFilter
 
-                  return matchVmid && matchType
-                })
+                return matchVmid && matchType
+              })
+
+              // Group notes only matter for a snapshot of this guest that has
+              // no notes of its own, so the other namespaces cost no call.
+              const groupNotes = guestSnapshots.some(snap => !pbsSnapshotName(snap))
+                ? await fetchPbsGroupNotes(conn, storeName, ns)
+                : undefined
+
+              return guestSnapshots
                 .map(snap => {
                   const backupTime = snap['backup-time']
                     ? new Date(snap['backup-time'] * 1000)
@@ -252,7 +279,7 @@ export async function GET(
                     // Infos backup
                     backupType: snap['backup-type'],
                     backupId: snap['backup-id'],
-                    vmName: snap.comment || '',
+                    vmName: pbsSnapshotName(snap, groupNotes),
                     backupTime: snap['backup-time'] || 0,
                     backupTimeFormatted: backupTime?.toLocaleString(dateLocale) || '-',
                     backupTimeIso: backupTimeIso,

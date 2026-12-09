@@ -20,6 +20,14 @@ vi.hoisted(() => {
   process.env.V2V_ROOT_CHOICE_TIMEOUT_MS = "9000"
 })
 
+// The ESXi host key is confirmed in ProxCenter (the SSH test of the connection).
+const esxiTrust = vi.hoisted(() => ({
+  value: { lines: ["10.0.0.5 ecdsa-sha2-nistp256 AAAAtest"], keyTypes: ["ecdsa-sha2-nistp256"], sha256Hex: ["ab"] },
+}))
+vi.mock("@/lib/ssh/host-key-store", async importOriginal => {
+  const actual = await importOriginal<typeof import("@/lib/ssh/host-key-store")>()
+  return { ...actual, trustedKnownHosts: vi.fn(async () => esxiTrust.value) }
+})
 vi.mock("@/lib/ssh/exec", async importOriginal => {
   const actual = await importOriginal<typeof import("@/lib/ssh/exec")>()
   return { ...actual, executeSSH: vi.fn() } // keep the real shellEscape
@@ -52,6 +60,30 @@ vi.mock("@/lib/vmware/soap", async importOriginal => {
 })
 vi.mock("@/lib/crypto/secret", () => ({ decryptSecret: vi.fn(() => "root:pw") }))
 vi.mock("./nfc-export", () => ({ runVcenterNfcExport: vi.fn() }))
+// Hyper-V source with credentials (#1255): the WinRM client answers from these fakes.
+const hypervFake = vi.hoisted(() => ({
+  getVmReadiness: async () => ({ state: "Off", checkpointCount: 0 }),
+  getVM: async (..._args: any[]): Promise<any> => ({}),
+}))
+vi.mock("@/lib/hyperv/client", () => ({
+  HyperVClient: class {
+    getVmReadiness(...args: any[]) { return (hypervFake.getVmReadiness as any)(...args) }
+    getVM(...args: any[]) { return hypervFake.getVM(...args) }
+  },
+}))
+
+// Nutanix source without diskPaths: the pipeline downloads each disk image with curl.
+const nutanixFake = vi.hoisted(() => ({ deleteImage: [] as string[] }))
+vi.mock("@/lib/nutanix/client", () => ({
+  NutanixClient: class {
+    async listDisks() { return [{ uuid: "disk-a", sizeBytes: 1073741824 }] }
+    async createDiskImage() { return { imageUuid: "img-a", taskUuid: "" } }
+    async waitForTask() {}
+    getDiskDownloadUrl(uuid: string) { return `https://prism.example:9440/api/nutanix/v3/images/${uuid}/file` }
+    getAuthHeader() { return "Basic eDp5" }
+    async deleteImage(uuid: string) { nutanixFake.deleteImage.push(uuid) }
+  },
+}))
 
 import { executeSSH } from "@/lib/ssh/exec"
 import { pveFetch } from "@/lib/proxmox/client"
@@ -63,7 +95,9 @@ import { pveSetVmConfig, destroyPveVm } from "./pve-vm-config"
 import { audit } from "@/lib/audit"
 import { soapLogin, soapLogout, soapGetVmConfig, parseVmConfig } from "@/lib/vmware/soap"
 import { runVcenterNfcExport } from "./nfc-export"
+import { stopProcessGroupCommand } from "./remote-commands"
 import {
+  __setCancelledForTest,
   runV2vMigrationPipeline,
   requestV2vRootChoice,
   V2V_AWAITING_ROOT_CHOICE_STEP,
@@ -121,8 +155,11 @@ virt-v2v: error: inspection could not detect the source guest (or physical machi
 // ── SSH command router ──
 
 interface ScriptedRun {
-  exit: number
+  /** null = virt-v2v never writes its exit marker: still running. */
+  exit: number | null
   log: string
+  /** Arm the cancel of this job the first time the exit marker is read (roadmap#217). */
+  cancelJobId?: string
 }
 
 const PVE_CONN = { id: "conn-target", baseUrl: "https://pve.example:8006", apiToken: "root@pam!t=x", insecureDev: true }
@@ -164,14 +201,23 @@ const NODE_SSH = { host: "203.0.113.10", port: 2202, source: "override" as const
 async function sshRouter(_connId: string, _host: string, command: string) {
   if (command.startsWith("nohup bash -c ")) {
     const tail = " > /dev/null 2>&1 & echo $!"
-    const inner = unescapeSingleQuoted(command.slice("nohup bash -c ".length, command.lastIndexOf(tail)))
+    let inner = unescapeSingleQuoted(command.slice("nohup bash -c ".length, command.lastIndexOf(tail)))
+    // virt-v2v leads a process group of its own (roadmap#217): one more level.
+    const grouped = "exec setsid bash -c "
+    if (inner.startsWith(grouped)) inner = unescapeSingleQuoted(inner.slice(grouped.length))
     v2vLaunches.push(inner)
     currentRun = scriptedRuns.shift() ?? { exit: 0, log: "" }
     return ok("4242") // fake pid
   }
   if (command.startsWith("which ")) return ok("/usr/bin/virt-v2v")
   if (command.startsWith("virt-v2v --help")) return ok("yes") // --block-driver probe
-  if (command.startsWith("cat ") && command.includes("/v2v.exit")) return ok(String(currentRun?.exit ?? 0))
+  if (command.startsWith("cat ") && command.includes("/v2v.exit")) {
+    if (currentRun?.exit === null) {
+      if (currentRun.cancelJobId) __setCancelledForTest(currentRun.cancelJobId, true)
+      return ok("RUNNING")
+    }
+    return ok(String(currentRun?.exit ?? 0))
+  }
   if ((command.startsWith("tail -c 4000 ") || command.startsWith("cat ")) && command.includes("/v2v.log")) {
     return ok(currentRun?.log ?? "")
   }
@@ -479,7 +525,7 @@ describe("runV2vMigrationPipeline direct storage write (#292)", () => {
     )
     // the adopted volume is what got attached
     const attach = vi.mocked(pveSetVmConfig).mock.calls.find(c => c[3].has("scsi0"))
-    expect(attach?.[3].get("scsi0")).toBe("local:120/vm-120-disk-0.qcow2,discard=on")
+    expect(attach?.[3].get("scsi0")).toBe("local:120/vm-120-disk-0.qcow2,discard=on,iothread=1")
     // both the staging dir on the storage AND the temp dir are cleaned up
     expect(commands).toContain("rm -rf '/mnt/pve/nfs-vmstore/proxcenter-v2v/v2v-it-adopt'")
     expect(commands).toContain("rm -rf '/tmp/v2v-v2v-it-adopt'")
@@ -502,7 +548,7 @@ describe("runV2vMigrationPipeline direct storage write (#292)", () => {
     )
     expect(messages().some(m => m.includes("falling back to qm disk import"))).toBe(true)
     const attach = vi.mocked(pveSetVmConfig).mock.calls.find(c => c[3].has("scsi0"))
-    expect(attach?.[3].get("scsi0")).toBe("local:120/vm-120-disk-0.qcow2,discard=on")
+    expect(attach?.[3].get("scsi0")).toBe("local:120/vm-120-disk-0.qcow2,discard=on,iothread=1")
   })
 
   it("keeps the legacy temp staging when the storage is not reported active", { timeout: 15000 }, async () => {
@@ -581,8 +627,8 @@ describe("runV2vMigrationPipeline per-disk target storage (#317, lot 2)", () => 
     expect(logs.some(m => m.includes('[Disk 2/2] Adding testvm-sdb to storage "thin"'))).toBe(true)
     // attached in order, each from its own storage
     const attached = attachedSlots()
-    expect(attached.scsi0).toBe("local:120/vm-120-disk-0.qcow2,discard=on")
-    expect(attached.scsi1).toBe("thin:vm-120-disk-1")
+    expect(attached.scsi0).toBe("local:120/vm-120-disk-0.qcow2,discard=on,iothread=1")
+    expect(attached.scsi1).toBe("thin:vm-120-disk-1,discard=on,iothread=1")
     expect(attached.boot).toBe("order=scsi0")
   })
 
@@ -662,8 +708,8 @@ describe("runV2vMigrationPipeline per-disk target storage (#317, lot 2)", () => 
       "qm disk import 120 '/var/lib/vz/proxcenter-v2v/v2v-it-default/testvm-sdb' 'local' --format qcow2 2>&1",
     ])
     const attached = attachedSlots()
-    expect(attached.scsi0).toBe("local:120/vm-120-disk-0.qcow2,discard=on")
-    expect(attached.scsi1).toBe("local:120/vm-120-disk-0.qcow2,discard=on")
+    expect(attached.scsi0).toBe("local:120/vm-120-disk-0.qcow2,discard=on,iothread=1")
+    expect(attached.scsi1).toBe("local:120/vm-120-disk-0.qcow2,discard=on,iothread=1")
     expect(messages().some(m => m.startsWith("Per-disk choices"))).toBe(false)
     expect(soapLogin).not.toHaveBeenCalled()
   })
@@ -692,7 +738,89 @@ describe("runV2vMigrationPipeline per-disk target storage (#317, lot 2)", () => 
     expect(v2vLaunches[0]).toContain("-i vmx -it ssh")
     expect(messages()).toContain("Per-disk choices: storage disk 1->local, disk 2->thin")
     expect(sshCommands()).toContain("pvesm alloc 'thin' 120 'vm-120-disk-1' 1048576 --format raw 2>&1")
-    expect(attachedSlots().scsi1).toBe("thin:vm-120-disk-1")
+    expect(attachedSlots().scsi1).toBe("thin:vm-120-disk-1,discard=on,iothread=1")
+  })
+
+  it("checks the ESXi host key against the confirmed one: per-job file, ssh config and libssh's known_hosts, no keyscan", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+    diskListing = "testvm-sda\n"
+    prisma.connection.findUnique.mockResolvedValue({
+      baseUrl: "https://esxi.local", apiTokenEnc: "enc", insecureTLS: true, hypervShareName: null,
+      sshEnabled: true, sshUser: "root", sshPort: 22, sshKeyEnc: "enc-key", sshPassEnc: null, sshAuthMethod: "key",
+    } as any)
+    vi.mocked(parseVmConfig).mockReturnValue(vmwareSource(1) as any)
+
+    await runPipelineToEnd("v2v-it-esxi-hk", makeConfig({
+      sourceType: "esxi-direct", diskPaths: undefined, migrationType: "cold",
+      vmxPath: "/vmfs/volumes/ds1/testvm/testvm.vmx", esxiHost: "esxi.local",
+    }))
+
+    expect(prisma.row.status).toBe("completed")
+    const calls = vi.mocked(executeSSH).mock.calls
+    const commands = calls.map(c => String(c[2]))
+    const stageKh = commands.findIndex(c => /^umask 077; cat > '[^']*\/v2v-home-v2v-it-esxi-hk\/\.ssh\/known_hosts'$/.test(c))
+    const keyWrite = commands.findIndex(c => c.includes("/.ssh/id_rsa'") && c.startsWith("printf"))
+    expect(stageKh).toBeGreaterThanOrEqual(0)
+    expect(keyWrite).toBeGreaterThan(stageKh)
+    expect((calls[stageKh][4] as any).stdin).toBe("10.0.0.5 ecdsa-sha2-nistp256 AAAAtest\n")
+    expect(commands.some(c => c.includes("StrictHostKeyChecking=no") || c.includes("UserKnownHostsFile=/dev/null"))).toBe(false)
+    const sshConfig = commands.find(c => c.includes("IdentitiesOnly yes")) || ""
+    expect(sshConfig).toContain("StrictHostKeyChecking yes")
+    expect(sshConfig).not.toContain("/dev/null")
+    expect(commands.some(c => c.includes("ssh-keyscan"))).toBe(false)
+    const seed = calls.find(c => String(c[2]) === "umask 077; cat >> /root/.ssh/known_hosts")
+    expect((seed?.[4] as any)?.stdin).toBe("10.0.0.5 ecdsa-sha2-nistp256 AAAAtest\n")
+    // the old entry of the host is dropped before, and the seeded one at the end
+    // of the successful run, with the per-job HOME holding the key
+    expect(commands.filter(c => c === "ssh-keygen -R 'esxi.local' -f /root/.ssh/known_hosts")).toHaveLength(2)
+    expect(commands.some(c => /^rm -rf '[^']*\/v2v-home-v2v-it-esxi-hk'$/.test(c))).toBe(true)
+  })
+
+  it("stops an esxi-direct run before the ESXi key or password moves when another host answers", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+    prisma.connection.findUnique.mockResolvedValue({
+      baseUrl: "https://esxi.local", apiTokenEnc: "enc", insecureTLS: true, hypervShareName: null,
+      sshEnabled: true, sshUser: "root", sshPort: 22, sshKeyEnc: "enc-key", sshPassEnc: null, sshAuthMethod: "key",
+    } as any)
+    vi.mocked(parseVmConfig).mockReturnValue(vmwareSource(1) as any)
+    const route = vi.mocked(executeSSH).getMockImplementation()!
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => String(a[2]).startsWith("ssh -i /dev/null ")
+      ? Promise.resolve({ success: false, error: "Exit code 255", output: "Host key verification failed." })
+      : (route as any)(...a)) as any)
+
+    await runPipelineToEnd("v2v-it-esxi-impostor", makeConfig({
+      sourceType: "esxi-direct", diskPaths: undefined, migrationType: "cold",
+      vmxPath: "/vmfs/volumes/ds1/testvm/testvm.vmx", esxiHost: "esxi.local",
+    }))
+
+    expect(prisma.row.status).toBe("failed")
+    expect(JSON.stringify(prisma.row)).toMatch(/esxi\.local:22 presented an SSH host key that is not the one confirmed/)
+    const commands = vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
+    expect(commands.some(c => c.includes("/.ssh/id_rsa'") && c.startsWith("printf"))).toBe(false)
+    expect(commands.some(c => c.includes("virt-v2v -v"))).toBe(false)
+  })
+
+  it("stops an esxi-direct run before anything is staged when the ESXi host key is not confirmed", { timeout: 15000 }, async () => {
+    const saved = esxiTrust.value
+    esxiTrust.value = { lines: [], keyTypes: [], sha256Hex: [] }
+    prisma.connection.findUnique.mockResolvedValue({
+      baseUrl: "https://esxi.local", apiTokenEnc: "enc", insecureTLS: true, hypervShareName: null,
+      sshEnabled: true, sshUser: "root", sshPort: 22, sshKeyEnc: null, sshPassEnc: "enc-pw", sshAuthMethod: "password",
+    } as any)
+    vi.mocked(parseVmConfig).mockReturnValue(vmwareSource(1) as any)
+    try {
+      await runPipelineToEnd("v2v-it-esxi-none", makeConfig({
+        sourceType: "esxi-direct", diskPaths: undefined, migrationType: "cold",
+        vmxPath: "/vmfs/volumes/ds1/testvm/testvm.vmx", esxiHost: "esxi.local",
+      }))
+    } finally {
+      esxiTrust.value = saved
+    }
+
+    expect(prisma.row.status).toBe("failed")
+    expect(JSON.stringify(prisma.row)).toMatch(/SSH host key of the ESXi host esxi\.local:22 is not confirmed/)
+    const commands = vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
+    expect(commands.some(c => c.includes("sshpass") || c.includes("ssh-keygen -t rsa") || c.includes("/.ssh/known_hosts"))).toBe(false)
   })
 })
 
@@ -737,5 +865,178 @@ describe("runV2vMigrationPipeline Windows data disks (lab 22/10)", () => {
 
     expect(customizeRuns()).toHaveLength(0)
     expect(messages().some(m => m.startsWith("Guest disks:"))).toBe(false)
+  })
+})
+
+describe("runV2vMigrationPipeline Hyper-V disks (#1255)", () => {
+  const ATTACHED = "/mnt/hyperv/TestVM01/Virtual Hard Disks/disk01.vhdx"
+  let getVmCalls: any[][]
+  let shareScans: string[]
+
+  /** Source connection with credentials, share already mounted, every path present on it. */
+  function hypervSource(getVM: (...args: any[]) => Promise<any>) {
+    getVmCalls = []
+    shareScans = []
+    hypervFake.getVM = async (...args: any[]) => { getVmCalls.push(args); return getVM(...args) }
+    prisma.connection.findUnique.mockResolvedValue({ baseUrl: "http://10.42.0.61", apiTokenEnc: "enc", hypervShareName: "VMs", insecureTLS: true } as any)
+    vi.mocked(executeSSH).mockImplementation((async (connId: string, host: string, command: string) => {
+      if (command.startsWith("mountpoint -q /mnt/hyperv")) return ok("mounted")
+      if (command.startsWith("test -f ")) return ok("yes")
+      if (command.startsWith("find /mnt/hyperv")) { shareScans.push(command); return ok("/mnt/hyperv/OtherVM/other-data.vhdx") }
+      return sshRouter(connId, host, command)
+    }) as any)
+  }
+
+  const vmWithDisks = (diskMountPaths: string[]) => async () => ({ cpuCount: 2, memoryMB: 4096, diskPaths: diskMountPaths, diskMountPaths, generation: 2 })
+  const config = (overrides: Partial<V2vMigrationConfig> = {}) => makeConfig({ sourceVmName: "TestVM01", diskPaths: undefined, ...overrides })
+
+  it("migrates the disks attached to the VM when the job carries none (bulk), with no scan of the share", { timeout: 15000 }, async () => {
+    hypervSource(vmWithDisks([ATTACHED]))
+    queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+
+    await runPipelineToEnd("v2v-it-hyperv-attached", config())
+
+    expect(prisma.row.status).toBe("completed")
+    expect(getVmCalls[0]).toEqual(["vm-1", { shareName: "VMs" }])
+    expect(v2vLaunches).toHaveLength(1)
+    expect(v2vLaunches[0]).toContain(ATTACHED)
+    expect(v2vLaunches[0]).not.toContain("other-data.vhdx")
+    expect(shareScans).toEqual([])
+    expect(messages()).toContain(`Disks attached to the VM on the Hyper-V host: ${ATTACHED}`)
+  })
+
+  it("keeps the dialog's paths when the job carries some", { timeout: 15000 }, async () => {
+    hypervSource(vmWithDisks(["/mnt/hyperv/elsewhere.vhdx"]))
+    queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+
+    await runPipelineToEnd("v2v-it-hyperv-dialog", config({ diskPaths: [ATTACHED] }))
+
+    expect(prisma.row.status).toBe("completed")
+    expect(v2vLaunches[0]).toContain(ATTACHED)
+    expect(v2vLaunches[0]).not.toContain("elsewhere.vhdx")
+  })
+
+  it("fails with the way out when WinRM cannot tell which disks are attached", { timeout: 15000 }, async () => {
+    hypervSource(async () => { throw new Error("WinRM timeout") })
+
+    await runPipelineToEnd("v2v-it-hyperv-nowinrm", config())
+
+    expect(prisma.row.status).toBe("failed")
+    expect(String(prisma.row.error)).toContain("Could not read the disks attached to this VM from the Hyper-V host over WinRM")
+    expect(v2vLaunches).toHaveLength(0)
+    expect(shareScans).toEqual([])
+  })
+
+  it("fails plainly when the VM has no disk attached", { timeout: 15000 }, async () => {
+    hypervSource(vmWithDisks([]))
+
+    await runPipelineToEnd("v2v-it-hyperv-nodisk", config())
+
+    expect(prisma.row.status).toBe("failed")
+    expect(String(prisma.row.error)).toContain('Hyper-V VM "TestVM01" has no virtual hard disk attached.')
+    expect(v2vLaunches).toHaveLength(0)
+  })
+})
+
+describe("runV2vMigrationPipeline stops the whole virt-v2v process group (roadmap#217)", () => {
+  const sshCommands = () => vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
+  const RUNNING_LOG = "[   1.5] Opening the source\n[ 136.0] Copying disk 1/1\n"
+
+  it("launches virt-v2v as the leader of its own process group", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: 0, log: SUCCESS_LOG }])
+
+    await runPipelineToEnd("v2v-it-group", makeConfig())
+
+    const launch = sshCommands().find(c => c.startsWith("nohup bash -c "))!
+    expect(launch).toMatch(/^nohup bash -c 'exec setsid bash -c /)
+    expect(v2vLaunches[0]).toMatch(/^stdbuf -oL virt-v2v /)
+  })
+
+  it("on cancel stops the group before the cleanup, and the job stays cancelled", { timeout: 15000 }, async () => {
+    queueV2vRuns([{ exit: null, log: RUNNING_LOG, cancelJobId: "v2v-it-cancel" }])
+
+    await runPipelineToEnd("v2v-it-cancel", makeConfig())
+
+    const commands = sshCommands()
+    const stop = commands.indexOf(stopProcessGroupCommand("4242"))
+    expect(stop).toBeGreaterThan(-1)
+    // The bash wrapper alone used to be signalled: virt-v2v went on running.
+    expect(commands).not.toContain("kill 4242 2>/dev/null")
+    // virt-v2v is gone before its directory is removed under it.
+    const rmOutput = commands.findIndex(c => /^rm -rf '[^']*\/v2v-v2v-it-cancel'$/.test(c))
+    expect(rmOutput).toBeGreaterThan(stop)
+    expect(prisma.row.status).toBe("cancelled")
+  })
+
+  it("stops the group when virt-v2v stalls", { timeout: 15000 }, async () => {
+    const previous = process.env.V2V_STALL_TIMEOUT_MS
+    process.env.V2V_STALL_TIMEOUT_MS = "30000"
+    try {
+      queueV2vRuns([{ exit: null, log: RUNNING_LOG }])
+
+      await runPipelineToEnd("v2v-it-stall", makeConfig())
+
+      expect(sshCommands()).toContain(stopProcessGroupCommand("4242"))
+      expect(sshCommands().some(c => c.startsWith("kill -9 "))).toBe(false)
+      expect(prisma.row.status).toBe("failed")
+      expect(String(prisma.row.error)).toContain("stalled")
+    } finally {
+      if (previous === undefined) delete process.env.V2V_STALL_TIMEOUT_MS
+      else process.env.V2V_STALL_TIMEOUT_MS = previous
+    }
+  })
+  it("stops the group when virt-v2v runs past the global timeout", { timeout: 15000 }, async () => {
+    const previous = process.env.V2V_GLOBAL_TIMEOUT_MS
+    process.env.V2V_GLOBAL_TIMEOUT_MS = "20000"
+    try {
+      queueV2vRuns([{ exit: null, log: RUNNING_LOG }])
+
+      await runPipelineToEnd("v2v-it-global", makeConfig())
+
+      expect(sshCommands()).toContain(stopProcessGroupCommand("4242"))
+      expect(sshCommands().some(c => c.startsWith("kill -9 "))).toBe(false)
+      expect(prisma.row.status).toBe("failed")
+    } finally {
+      if (previous === undefined) delete process.env.V2V_GLOBAL_TIMEOUT_MS
+      else process.env.V2V_GLOBAL_TIMEOUT_MS = previous
+    }
+  })
+})
+
+describe("runV2vMigrationPipeline Nutanix download stop (roadmap#217)", () => {
+  it("stops the curl download on cancel instead of leaving it writing into the removed directory", { timeout: 15000 }, async () => {
+    const jobId = "v2v-it-ntx-cancel"
+    nutanixFake.deleteImage.length = 0
+    prisma.connection.findUnique.mockResolvedValue({ baseUrl: "https://prism.example:9440", apiTokenEnc: "enc", insecureTLS: true } as any)
+    vi.mocked(executeSSH).mockImplementation(((...a: any[]) => {
+      // The cancel arrives while the first download is polled.
+      if (String(a[2]).startsWith("test -f ")) __setCancelledForTest(jobId, true)
+      return (sshRouter as any)(...a)
+    }) as any)
+
+    await runPipelineToEnd(jobId, makeConfig({ sourceType: "nutanix", diskPaths: undefined }))
+
+    const commands = vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
+    const launch = commands.find(c => c.startsWith("nohup bash -c ") && c.includes("curl -K"))!
+    expect(launch).toMatch(/^nohup bash -c 'exec setsid bash -c /)
+    const stop = commands.indexOf(stopProcessGroupCommand("4242", 5))
+    expect(stop).toBeGreaterThan(-1)
+    const rmDownloads = commands.findIndex(c => /^rm -rf '[^']*\/nutanix-v2v-it-ntx-cancel'$/.test(c))
+    expect(rmDownloads).toBeGreaterThan(stop)
+    expect(nutanixFake.deleteImage).toEqual(["img-a"])
+    expect(prisma.row.status).toBe("cancelled")
+  })
+
+  it("stops the curl download when it stalls", { timeout: 15000 }, async () => {
+    const jobId = "v2v-it-ntx-stall"
+    nutanixFake.deleteImage.length = 0
+    prisma.connection.findUnique.mockResolvedValue({ baseUrl: "https://prism.example:9440", apiTokenEnc: "enc", insecureTLS: true } as any)
+
+    await runPipelineToEnd(jobId, makeConfig({ sourceType: "nutanix", diskPaths: undefined }))
+
+    const commands = vi.mocked(executeSSH).mock.calls.map(c => String(c[2]))
+    expect(commands).toContain(stopProcessGroupCommand("4242", 5))
+    expect(prisma.row.status).toBe("failed")
+    expect(String(prisma.row.error)).toContain("download stalled")
   })
 })

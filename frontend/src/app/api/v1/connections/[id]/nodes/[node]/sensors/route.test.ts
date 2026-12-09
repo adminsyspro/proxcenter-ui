@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+
+// The IaaS tenant gate of this route is covered by lib/tenant/iaasGuard.routes.test.ts (roadmap#189).
+vi.mock("@/lib/tenant/iaasGuard", () => ({ denyIaasTenant: async () => null }))
+
 import { callRoute, readJson } from '@/__tests__/setup/route-test'
 
 const { checkPermissionMock, getConnByIdMock, getNodeIpMock, executeSSHMock } = vi.hoisted(() => ({
@@ -81,7 +85,7 @@ describe('GET .../nodes/[node]/sensors', () => {
     expect(command).toContain('/sys/class/hwmon/')
     expect(command).not.toContain('pve')
     // A sysfs read: still answers on a cluster outside the license (roadmap#58).
-    expect(execOpts).toEqual({ readOnly: true })
+    expect(execOpts).toEqual({ readOnly: true, asAccount: true })
   })
 
   it('reports unavailable rather than failing when SSH is off', async () => {
@@ -155,5 +159,16 @@ describe('GET .../nodes/[node]/sensors', () => {
     getConnByIdMock.mockResolvedValue(null)
 
     expect((await get()).status).toBe(404)
+  })
+})
+
+describe('GET .../nodes/[node]/sensors: failures (roadmap#99)', () => {
+  it('answers a generic 500 without the underlying message', async () => {
+    getConnByIdMock.mockRejectedValueOnce(new Error('connect ECONNREFUSED 10.42.0.250:8006'))
+
+    const res = await get()
+
+    expect(res.status).toBe(500)
+    expect(await readJson<any>(res)).toEqual({ error: 'Failed to read sensors' })
   })
 })

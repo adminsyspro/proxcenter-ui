@@ -10,6 +10,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // The API token guard is covered by routeGuard.test.ts and writeContract.test.ts:
 // pass-through so this file keeps testing the handler, as for a session caller.
+// after() needs a request scope: collected here, run by the tests that look at it.
+const afterCbs: Array<() => Promise<void>> = []
+vi.mock('next/server', async (io) => {
+  const actual = await io<typeof import('next/server')>()
+  return { ...actual, after: (fn: () => Promise<void>) => { afterCbs.push(fn) } }
+})
+const releaseWhenTaskStopsMock = vi.fn(async (_conn: unknown, _upid: string, _node: string, release: () => void) => release())
+vi.mock('@/lib/gpu/vdcPending', () => ({ releaseWhenTaskStops: releaseWhenTaskStopsMock }))
+
 vi.mock('@/lib/api-tokens/routeGuard', () => ({
   withPublicApiGuard: (_entryId: string, handler: any) => handler,
 }))
@@ -22,8 +31,10 @@ const getConnectionByIdMock = vi.fn<(id: string) => Promise<any>>()
 const pveFetchMock = vi.fn<(...args: any[]) => Promise<any>>()
 const resolveVdcForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const checkVdcQuotaMock = vi.fn<(...args: any[]) => Promise<any>>()
+const releaseQuotaMock = vi.fn()
 const getAllowedNetworksForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const getTenantInfrastructureScopeMock = vi.fn<(...args: any[]) => Promise<any>>()
+const tenantAddsGpuMock = vi.fn<(...args: any[]) => Promise<'adds' | 'none' | 'unknown'>>()
 const { checkVmidAgainstTenantRangeMock } = vi.hoisted(() => ({ checkVmidAgainstTenantRangeMock: vi.fn() }))
 
 vi.mock('@/lib/rbac', () => ({
@@ -34,9 +45,15 @@ vi.mock('@/lib/rbac', () => ({
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: getConnectionByIdMock }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: pveFetchMock }))
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'tenant-1' }))
+// Placement (lib/vdc/placement) has its own tests: the node of these vDC
+// creations can take the guest.
+vi.mock('@/lib/vdc/placement', () => ({ vdcPlacementRefusal: async () => null }))
 vi.mock('@/lib/vdc/quota', () => ({
   resolveVdcForTenant: resolveVdcForTenantMock,
   checkVdcQuota: checkVdcQuotaMock,
+  // The creation paths reserve what they are admitted for (roadmap#265): same
+  // check, same arguments, plus the VMID and a release handle.
+  checkAndReserveVdcQuota: async (...a: any[]) => ({ ...(await checkVdcQuotaMock(...a.slice(0, 6))), release: releaseQuotaMock }),
 }))
 vi.mock('@/lib/tenant/infraScope', () => ({
   getTenantInfrastructureScope: getTenantInfrastructureScopeMock,
@@ -50,8 +67,17 @@ vi.mock('@/lib/vdc/vnets', async (io) => {
     parseBridgeFromNet: () => null,
   }
 })
+// The GPU guard runs for real on one test (#672): its collection and the
+// connection row it reads are stubbed.
+const { getConnectionGpusMock } = vi.hoisted(() => ({ getConnectionGpusMock: vi.fn() }))
+vi.mock('@/lib/gpu/collect', () => ({ getConnectionGpus: (...a: any[]) => getConnectionGpusMock(...a) }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: { connection: { findFirst: async () => ({ id: 'conn-1', tenantId: 'default', name: 'PROD' }) } } }))
+vi.mock('@/lib/gpu/vdcGuard', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/gpu/vdcGuard')>('@/lib/gpu/vdcGuard')
+  return { tenantAddsGpu: tenantAddsGpuMock, gpuAddRefusal: actual.gpuAddRefusal }
+})
 vi.mock('@/lib/vdc/sdn', () => ({ generatePveMacAddress: () => 'BC:24:11:00:00:01' }))
-vi.mock('@/lib/vdc/ipam', () => ({ allocateIp: vi.fn(), releaseIp: vi.fn(), IpamExhaustedError: class extends Error {} }))
+vi.mock('@/lib/vdc/ipam', () => ({ allocateIp: vi.fn(), allocateIpTracked: vi.fn(), releaseIp: vi.fn(), IpamExhaustedError: class extends Error {} }))
 vi.mock('@/lib/vdc/network', () => ({ parseCidr: () => null }))
 vi.mock('@/lib/tenant/vmidRange', () => ({ checkVmidAgainstTenantRange: (...a: any[]) => checkVmidAgainstTenantRangeMock(...a) }))
 vi.mock('@/lib/vdc/scope', async (io) => ({
@@ -88,6 +114,9 @@ function createdBody(node: string, type: string) {
 }
 
 beforeEach(() => {
+  afterCbs.length = 0
+  releaseQuotaMock.mockReset()
+  releaseWhenTaskStopsMock.mockClear()
   checkPermissionMock.mockReset().mockResolvedValue(null)
   getRequestGuestScopePerimeterMock.mockReset().mockResolvedValue(null)
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: 'conn-1' })
@@ -96,6 +125,7 @@ beforeEach(() => {
   getAllowedNetworksForTenantMock.mockReset().mockResolvedValue(null)
   resolveVdcForTenantMock.mockReset().mockResolvedValue(null)
   checkVdcQuotaMock.mockReset().mockResolvedValue({ allowed: true })
+  tenantAddsGpuMock.mockReset().mockResolvedValue('none')
   getTenantInfrastructureScopeMock.mockReset().mockResolvedValue({ kind: 'provider' })
 })
 
@@ -203,7 +233,7 @@ describe('POST guests create: import-from metering (Finding I2 -- meter, never r
     checkVdcQuotaMock.mockResolvedValue({ allowed: false, violations: ['Storage policy "Gold" (gold): over quota'] })
     pveFetchMock.mockReset().mockImplementation(async (_conn, path: string) => {
       if (String(path).endsWith('/storage/gold/content')) {
-        return [{ volid: 'gold:vm-100-disk-0', size: 32 * 1024 * 1024 * 1024, content: 'images' }]
+        return [{ volid: 'gold:import/img.qcow2', size: 32 * 1024 * 1024 * 1024, content: 'images' }]
       }
       return 'UPID:x'
     })
@@ -211,7 +241,7 @@ describe('POST guests create: import-from metering (Finding I2 -- meter, never r
     const POST = await loadPost()
     const res = await callRoute(POST, {
       params: qemuParams,
-      body: { vmid: 105, scsi0: 'gold:0,import-from=gold:vm-100-disk-0' },
+      body: { vmid: 105, scsi0: 'gold:0,import-from=gold:import/img.qcow2' },
     })
     expect(res.status).toBe(409)
 
@@ -238,7 +268,7 @@ describe('POST guests create: import-from metering (Finding I2 -- meter, never r
     const POST = await loadPost()
     const res = await callRoute(POST, {
       params: qemuParams,
-      body: { vmid: 105, scsi0: 'gold:0,import-from=gold:vm-100-disk-0' },
+      body: { vmid: 105, scsi0: 'gold:0,import-from=gold:import/img.qcow2' },
     })
     expect(res.status).toBe(200)
     expect(checkVdcQuotaMock).toHaveBeenCalled()
@@ -324,5 +354,89 @@ describe('POST guests create: blank VMs and the cdrom alias (#1171)', () => {
     const lxc = await callRoute(POST, { params: lxcParams, body: { vmid: 106, cdrom: 'x' } })
     expect(lxc.status).toBe(200)
     expect(createdBody('pve1', 'lxc').cdrom).toBe('x')
+  })
+})
+
+describe('POST guests create: GPUs of a vDC go through its GPU section (#672)', () => {
+  it('409 gpu_via_my_vdc: a vDC tenant creating a VM with a GPU never reaches PVE', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['ceph-nvme'], { 'ceph-nvme': gold }))
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-1', allowBlankVms: true, quota: null, storagePolicies: [] })
+    tenantAddsGpuMock.mockResolvedValue('adds')
+    const res = await callRoute(await loadPost(), { params: qemuParams, body: { vmid: 105, scsi0: 'ceph-nvme:10', hostpci0: 'mapping=gpu-n1-03-00,pcie=1' } })
+    expect(res.status).toBe(409)
+    expect(await readJson(res)).toEqual({ error: 'gpu_via_my_vdc' })
+    expect(tenantAddsGpuMock).toHaveBeenCalledWith('conn-1', 'pve1', { hostpci0: 'mapping=gpu-n1-03-00,pcie=1' }, {})
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+  })
+
+  it('409 gpu_via_my_vdc: a GPU mapping of another node of the cluster, on the real guard', async () => {
+    const real = await vi.importActual<typeof import('@/lib/gpu/vdcGuard')>('@/lib/gpu/vdcGuard')
+    tenantAddsGpuMock.mockImplementation(real.tenantAddsGpu)
+    getConnectionGpusMock.mockResolvedValue({
+      error: null, mappingsError: null, guestsError: null,
+      nodes: [{ node: 'pve1', online: true, error: null }, { node: 'pve9', online: true, error: null }],
+      devices: [{ key: 'conn-1:pve9:0000:03:00', connId: 'conn-1', node: 'pve9', id: '0000:03:00.0', slot: '0000:03:00', functions: ['0000:03:00.0'], displayFunctions: ['0000:03:00.0'], vendorId: '0x10de', deviceId: '0x2231', kind: 'gpu', mappings: ['gpu-pve9-03-00'] }],
+      allocations: [],
+    })
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['ceph-nvme'], { 'ceph-nvme': gold }))
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-1', allowBlankVms: true, quota: null, storagePolicies: [] })
+    const res = await callRoute(await loadPost(), { params: qemuParams, body: { vmid: 105, scsi0: 'ceph-nvme:10', hostpci0: 'mapping=gpu-pve9-03-00' } })
+    expect(res.status).toBe(409)
+    expect(await readJson(res)).toEqual({ error: 'gpu_via_my_vdc' })
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+  })
+
+  it('503 gpu_check_unavailable: the GPU collection cannot tell, nothing reaches PVE', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['ceph-nvme'], { 'ceph-nvme': gold }))
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-1', allowBlankVms: true, quota: null, storagePolicies: [] })
+    tenantAddsGpuMock.mockResolvedValue('unknown')
+    const res = await callRoute(await loadPost(), { params: qemuParams, body: { vmid: 105, scsi0: 'ceph-nvme:10', hostpci0: 'mapping=nic' } })
+    expect(res.status).toBe(503)
+    expect(await readJson(res)).toEqual({ error: 'gpu_check_unavailable' })
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+  })
+
+  it('a create adding no GPU goes through, the provider is never looked at', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['ceph-nvme'], { 'ceph-nvme': gold }))
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-1', allowBlankVms: true, quota: null, storagePolicies: [] })
+    expect((await callRoute(await loadPost(), { params: qemuParams, body: { vmid: 105, scsi0: 'ceph-nvme:10' } })).status).toBe(200)
+    expect(tenantAddsGpuMock).toHaveBeenCalledWith('conn-1', 'pve1', {}, {})
+    tenantAddsGpuMock.mockClear()
+    resolveVdcForTenantMock.mockResolvedValue(null)
+    getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'provider' })
+    expect((await callRoute(await loadPost(), { params: qemuParams, body: { vmid: 106, hostpci0: 'mapping=gpu-n1-03-00' } })).status).toBe(200)
+    expect(tenantAddsGpuMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST guests create: the vDC quota stays reserved until the task ends (roadmap#265)', () => {
+  const metered = { poolName: 'pool-1', allowBlankVms: true, quota: { maxVms: 5 }, storagePolicies: [] }
+
+  it('reserves under the new VMID and releases once the creation task ends', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['ceph-nvme'], { 'ceph-nvme': gold }))
+    resolveVdcForTenantMock.mockResolvedValue(metered)
+    checkVdcQuotaMock.mockResolvedValue({ allowed: true })
+    const res = await callRoute(await loadPost(), { params: qemuParams, body: { vmid: 105, scsi0: 'ceph-nvme:10' } })
+
+    expect(res.status).toBe(200)
+    expect(releaseQuotaMock).not.toHaveBeenCalled()
+    for (const cb of afterCbs) await cb()
+    expect(releaseWhenTaskStopsMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'UPID:x', 'pve1', expect.any(Function))
+    expect(releaseQuotaMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('releases at once when PVE refuses the creation', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['ceph-nvme'], { 'ceph-nvme': gold }))
+    resolveVdcForTenantMock.mockResolvedValue(metered)
+    checkVdcQuotaMock.mockResolvedValue({ allowed: true })
+    pveFetchMock.mockImplementation(async (_conn: any, _path: any, opts?: any) => {
+      if (opts?.method === 'POST') throw new Error('VM 105 already exists')
+      return 'UPID:x'
+    })
+    const res = await callRoute(await loadPost(), { params: qemuParams, body: { vmid: 105, scsi0: 'ceph-nvme:10' } })
+
+    expect(res.status).toBe(500)
+    expect(releaseQuotaMock).toHaveBeenCalledTimes(1)
+    expect(afterCbs).toHaveLength(0)
   })
 })

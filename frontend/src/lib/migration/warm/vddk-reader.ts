@@ -1,6 +1,7 @@
 import { executeSSH, shellEscape } from "@/lib/ssh/exec"
 import { NBD_RELEASE_HOLDERS_FN, nbdReleaseHoldersCall } from "../nbd-holders"
 import { buildNbdkitVddkCmd, type VddkOpts } from "./vddk-cmd"
+import { rateFileOf } from "./rate-file"
 import { type SshTarget } from "@/lib/ssh/node-endpoint-core"
 
 /** The only shape a kernel NBD device parsed from remote output may take before it reaches a command. */
@@ -38,6 +39,11 @@ export interface VddkReaderHandle {
  * attach, our `nbd-client -unix` simply fails (the device is in use) and we move
  * on to the next candidate — detaching it here would disconnect the other job's
  * live reader and corrupt its copy. So no node-wide lock is needed.
+ * A failure on a device that is still clean afterwards (no pid, size 0) is the
+ * server's: nbdkit could not open the disk. The loop stops there instead of
+ * offering the same socket to the fifteen other devices, which behind the retry
+ * filter cost a minute each (roadmap#177), and says so with NBD_SERVER_REFUSED
+ * rather than NBD_ALLOC_FAILED: no device was missing, the source refused.
  * `sock` is a system-generated path, escaped all the same so the builder does
  * not depend on its callers for safety.
  */
@@ -45,12 +51,37 @@ export function buildNbdConnectCmd(sock: string): string {
   return [
     "modprobe nbd max_part=0 2>/dev/null",
     "ATTACHED=",
+    "REFUSED=",
     "for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do",
     "  [ -s /sys/block/nbd$i/pid ] && continue",
     `  if err=$(nbd-client -unix ${shellEscape(sock)} /dev/nbd$i 2>&1); then ATTACHED=/dev/nbd$i; echo "NBD_DEV=$ATTACHED"; break; fi`,
+    // Next device only when this one was taken meanwhile (pid or size set). A
+    // clean device that still failed means nbdkit refused the open: every other
+    // device would get the same answer, one retry window each.
+    `  [ -s /sys/block/nbd$i/pid ] || [ "$(cat /sys/block/nbd$i/size 2>/dev/null)" != 0 ] || { REFUSED=1; break; }`,
     "done",
-    '[ -n "$ATTACHED" ] || { echo "NBD_ALLOC_FAILED: ${err}"; exit 1; }',
+    `[ -n "$ATTACHED" ] || { if [ -n "$REFUSED" ]; then echo "${NBD_SERVER_REFUSED} \${err}"; else echo "NBD_ALLOC_FAILED: \${err}"; fi; exit 1; }`,
   ].join("\n")
+}
+
+/** What the attach command prints when nbdkit refused to open the source disk. */
+export const NBD_SERVER_REFUSED = "NBD_SERVER_REFUSED:"
+
+/**
+ * The message a failed attach is reported with. When nbdkit refused the open,
+ * the cause is its log (the VDDK library's or the NBD server's answer), not the
+ * kernel NBD devices: the message says so and gives each distinct error line of
+ * the log once, since the retry filter repeats the same open, and with it the
+ * same lines, several times. nbd-client's own negotiation chatter adds nothing
+ * there and is left out.
+ */
+export function nbdAttachError(connectOutput: string, nbdkitLog: string): string {
+  const log = nbdkitLog.trim()
+  if (connectOutput.includes(NBD_SERVER_REFUSED)) {
+    const errors = nbdkitLogErrors(log)
+    return `nbdkit could not open the source disk: ${errors.length ? errors.join("\n") : log || "(empty)"}`
+  }
+  return `nbd-client failed to attach a free NBD device: ${connectOutput.trim()} | nbdkit log: ${log || "(empty)"}`
 }
 
 /**
@@ -62,7 +93,7 @@ export function buildNbdConnectCmd(sock: string): string {
  * an already-gone resource.
  */
 export function buildReaderTeardownCmd(h: VddkReaderHandle): string {
-  const files = [h.sock, h.pwFile, h.logFile].filter((f): f is string => !!f).map(shellEscape).join(" ")
+  const files = [h.sock, h.sock && rateFileOf(h.sock), h.pwFile, h.logFile].filter((f): f is string => !!f).map(shellEscape).join(" ")
   // Only detach a device we actually own. When attach failed before any device
   // was chosen (h.nbdDev === ""), a bare `nbd-client -d` would error and could
   // target an unintended device — so skip it entirely in that case. The device
@@ -89,6 +120,17 @@ export interface PollOpts { intervalMs?: number; maxAttempts?: number }
  * command went on to start nbdkit anyway (#1028).
  */
 export const VDDK_LAUNCH_TIMEOUT_MS = 120_000
+
+/**
+ * Budget for the attach. nbd-client returns only once nbdkit has opened the
+ * disk during the NBD handshake, and the retry filter (vddk-cmd.ts) reopens a
+ * failed open with delays of 2 to 32 s, about a minute in all. Under the 30 s
+ * executeSSH default the attach was cut off in the middle of those retries,
+ * with an empty nbdkit log instead of the VDDK error (roadmap#177, lab, an open
+ * right after a source consolidation). Past this budget the error is real and
+ * the log holds it.
+ */
+export const VDDK_ATTACH_TIMEOUT_MS = 180_000
 
 /**
  * Stop every nbdkit reader of one job and remove its socket, password and log
@@ -132,7 +174,7 @@ export async function startVddkReader(
   // part of the password.
   const launch =
     `(umask 077; printf '%s' ${shellEscape(esxiPassword)} > ${shellEscape(opts.passwordFile)}); ` +
-    `fuser -k ${shellEscape(opts.sock)} 2>/dev/null; rm -f ${shellEscape(opts.sock)}; ` +
+    `fuser -k ${shellEscape(opts.sock)} 2>/dev/null; rm -f ${shellEscape(opts.sock)} ${shellEscape(rateFileOf(opts.sock))}; ` +
     `nohup ${buildNbdkitVddkCmd(opts)} > ${shellEscape(logFile)} 2>&1 & echo $!`
   const launchRes = await executeSSH(connectionId, nodeIp, launch, VDDK_LAUNCH_TIMEOUT_MS)
   if (!launchRes.success) {
@@ -160,7 +202,7 @@ export async function startVddkReader(
 
   // Attach the socket to the first free kernel NBD device; the command echoes
   // the device it chose as "NBD_DEV=/dev/nbdN".
-  const connect = await executeSSH(connectionId, nodeIp, buildNbdConnectCmd(opts.sock))
+  const connect = await executeSSH(connectionId, nodeIp, buildNbdConnectCmd(opts.sock), VDDK_ATTACH_TIMEOUT_MS)
   const reported = (connect.output ?? "")
     .split("\n").map(l => l.trim())
     .find(l => l.startsWith("NBD_DEV="))?.slice("NBD_DEV=".length).trim() ?? ""
@@ -172,10 +214,35 @@ export async function startVddkReader(
     // exit message — read both before teardown removes the log.
     const log = await executeSSH(connectionId, nodeIp, `cat ${shellEscape(logFile)} 2>/dev/null | tail -n 40`)
     await stopVddkReader(connectionId, nodeIp, { nbdDev, sock: opts.sock, pwFile: opts.passwordFile, logFile }).catch(() => {})
-    throw new Error(`nbd-client failed to attach a free NBD device: ${(connect.output || connect.error || "").trim()} | nbdkit log: ${log.output?.trim() || "(empty)"}`)
+    throw new Error(nbdAttachError(connect.output || connect.error || "", log.output ?? ""))
   }
 
   return { nbdDev, sock: opts.sock, pwFile: opts.passwordFile, logFile }
+}
+
+/** The distinct `error:` lines of an nbdkit log, in order (the retry filter repeats each one). */
+export function nbdkitLogErrors(nbdkitLog: string): string[] {
+  return [...new Set(nbdkitLog.split("\n").map(l => l.trim()).filter(l => /\berror:/.test(l)))]
+}
+
+/**
+ * The error of a copy that failed while its reader was up, with what nbdkit
+ * logged about it. The copy's own message is dd's ("Input/output error" on the
+ * nbd device); the reason, the VDDK library's answer, is in the reader's log,
+ * which the teardown removes. Call it before stopVddkReader. Returns the error
+ * unchanged for a cancellation, a reader without a log, or a log without errors.
+ */
+export async function withReaderLog(connectionId: string, nodeIp: SshTarget, handle: VddkReaderHandle, error: unknown): Promise<unknown> {
+  if (!(error instanceof Error) || !handle.logFile || error.message === "Migration cancelled") return error
+  let log = ""
+  try {
+    log = (await executeSSH(connectionId, nodeIp, `tail -n 40 ${shellEscape(handle.logFile)} 2>/dev/null`)).output ?? ""
+  } catch {
+    // The log could not be read: the copy's own error stands.
+  }
+  const errors = nbdkitLogErrors(log)
+  if (errors.length === 0) return error
+  return new Error(`${error.message} | nbdkit log: ${errors.join(" | ")}`, { cause: error })
 }
 
 /** Tear down a reader started by startVddkReader. Best-effort; safe to call twice. */

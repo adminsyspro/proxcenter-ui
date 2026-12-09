@@ -169,7 +169,10 @@ async function fetchAPI<T>(url: string, options?: RequestInit): Promise<T> {
     throw new Error(error.error || `HTTP ${response.status}`)
   }
 
-  return response.json()
+  // A write may answer with an empty body: that is a success, not a parse error.
+  const text = await response.text()
+
+  return (text ? JSON.parse(text) : undefined) as T
 }
 
 // ================================================================================
@@ -228,6 +231,17 @@ export async function createIPSet(connectionId: string, data: CreateIPSetRequest
   await fetchAPI(`/api/v1/firewall/ipsets/${connectionId}`, {
     method: 'POST',
     body: JSON.stringify(data),
+  })
+}
+
+/**
+ * Changes the comment of an IP set. PVE has no PUT on an IP set: its create
+ * call takes `rename` and, set to the current name, only updates the comment.
+ */
+export async function updateIPSetComment(connectionId: string, name: string, comment: string): Promise<void> {
+  await fetchAPI(`/api/v1/firewall/ipsets/${connectionId}/${encodeURIComponent(name)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ comment }),
   })
 }
 
@@ -317,6 +331,14 @@ export async function addClusterRule(connectionId: string, data: CreateRuleReque
   })
 }
 
+/** Edits, toggles (`enable`) or moves (`moveto`) the cluster rule at `pos`. */
+export async function updateClusterRule(connectionId: string, pos: number, data: CreateRuleRequest): Promise<void> {
+  await fetchAPI(`/api/v1/firewall/cluster/${connectionId}/rules/${pos}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  })
+}
+
 export async function deleteClusterRule(connectionId: string, pos: number): Promise<void> {
   await fetchAPI(`/api/v1/firewall/cluster/${connectionId}/rules/${pos}`, {
     method: 'DELETE',
@@ -345,6 +367,14 @@ export async function updateNodeOptions(connectionId: string, node: string, data
 export async function addNodeRule(connectionId: string, node: string, data: CreateRuleRequest): Promise<void> {
   await fetchAPI(`/api/v1/firewall/nodes/${connectionId}/${node}/rules`, {
     method: 'POST',
+    body: JSON.stringify(data),
+  })
+}
+
+/** Edits, toggles (`enable`) or moves (`moveto`) the host rule at `pos`. */
+export async function updateNodeRule(connectionId: string, node: string, pos: number, data: CreateRuleRequest): Promise<void> {
+  await fetchAPI(`/api/v1/firewall/nodes/${connectionId}/${node}/rules/${pos}`, {
+    method: 'PUT',
     body: JSON.stringify(data),
   })
 }
@@ -436,4 +466,32 @@ export async function deleteVMRule(connectionId: string, node: string, vmType: s
   await fetchAPI(`/api/v1/firewall/vms/${connectionId}/${node}/${vmType}/${vmid}/rules/${pos}`, {
     method: 'DELETE',
   })
+}
+
+/** One page of a guest's firewall log, newest page first: `lines` oldest first, `total` the lines PVE counted. */
+export interface GuestLogPage {
+  total: number
+  lines: { n: number; t: string }[]
+}
+
+/**
+ * The page `page` of a guest's firewall log, `size` lines, page 0 the newest. Hand back the `total` of the first page
+ * to read the next ones in one PVE call each, the pages then staying put while new lines come in.
+ */
+export async function getGuestLogPage(connectionId: string, guest: { node: string; type: 'qemu' | 'lxc'; vmid: number }, page: number, size: number, total?: number): Promise<GuestLogPage> {
+  const q = new URLSearchParams({ page: String(page), size: String(size) })
+
+  if (total !== undefined) q.set('total', String(total))
+
+  return fetchAPI<GuestLogPage>(`/api/v1/firewall/vms/${encodeURIComponent(connectionId)}/${encodeURIComponent(guest.node)}/${guest.type}/${guest.vmid}/log?${q}`)
+}
+
+/**
+ * The lines of a guest's firewall log written after the first `after` (the count the caller holds), `size` at most, in
+ * one PVE read: the live mode of the guest panel. A `total` below `after` means the log was rotated.
+ */
+export async function getGuestLogAfter(connectionId: string, guest: { node: string; type: 'qemu' | 'lxc'; vmid: number }, after: number, size: number): Promise<GuestLogPage> {
+  const q = new URLSearchParams({ page: '0', after: String(after), size: String(size) })
+
+  return fetchAPI<GuestLogPage>(`/api/v1/firewall/vms/${encodeURIComponent(connectionId)}/${encodeURIComponent(guest.node)}/${guest.type}/${guest.vmid}/log?${q}`)
 }

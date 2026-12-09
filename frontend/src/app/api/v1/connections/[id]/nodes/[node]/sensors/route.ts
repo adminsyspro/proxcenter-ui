@@ -5,6 +5,7 @@ import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { parseHwmon } from "@/lib/sensors/hwmon"
 import { executeSSH } from "@/lib/ssh/exec"
 import { resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
+import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 
 export const runtime = "nodejs"
 
@@ -53,6 +54,9 @@ export async function GET(
   req: Request,
   ctx: { params: Promise<{ id: string; node: string }> | { id: string; node: string } }
 ) {
+  const iaasDenied = await denyIaasTenant()
+  if (iaasDenied) return iaasDenied
+
   try {
     const params = await Promise.resolve(ctx.params)
     const id = (params as any)?.id
@@ -81,7 +85,7 @@ export async function GET(
 
     const nodeIp = await resolveNodeSshEndpoint(conn, node)
     // A sysfs read: still answers on a cluster outside the license (roadmap#58).
-    const result = await executeSSH(id, nodeIp, HWMON_COMMAND, SSH_TIMEOUT_MS, { readOnly: true })
+    const result = await executeSSH(id, nodeIp, HWMON_COMMAND, SSH_TIMEOUT_MS, { readOnly: true, asAccount: true })
 
     // SSH disabled on the connection, host unreachable, credentials rejected:
     // all indistinguishable to the caller and all mean the same thing on
@@ -94,7 +98,10 @@ export async function GET(
 
     return NextResponse.json({ data: body })
   } catch (e: any) {
-    return NextResponse.json({ error: e?.message || "Failed to read sensors" }, { status: 500 })
+    // A failed SSH or connection lookup names hosts and ports: the detail
+    // stays in the server log (roadmap#99).
+    console.error("[sensors] read failed:", e?.message ?? e)
+    return NextResponse.json({ error: "Failed to read sensors" }, { status: 500 })
   }
 }
 

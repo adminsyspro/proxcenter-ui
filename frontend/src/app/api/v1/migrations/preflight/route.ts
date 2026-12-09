@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server"
 
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { authorizeMigrationNode } from "@/lib/migration/authorize"
 import { runV2vPreflight, installV2vPackages, installVirtV2vBackport, startVirtioWinDownload, checkVirtioWinProgress } from "@/lib/migration/v2v-preflight"
 import { runWarmNodePreflight } from "@/lib/migration/warm/vddk-preflight"
 import { runXcpngWarmNodePreflight } from "@/lib/migration/warm/xcpng-node-preflight"
-import { isVddkPackageTokenConfigured } from "@/lib/migration/warm/vddk-provision"
 import { checkTargetStorageSpace } from "@/lib/migration/warm/target-space"
 import { MAX_DISKS } from "@/lib/migration/target-overrides"
 import { assertStorageName } from "@/lib/ssh/validate"
@@ -13,9 +13,10 @@ import { runWarmCopyReachability } from "@/lib/migration/warm/nfc-reachability"
 import { checkGuestConversionNode } from "@/lib/migration/warm/guest-conversion-node"
 import { readClusterCpuLevels } from "@/lib/migration/cpu-level-nodes"
 import { readVmCopyInterfaces } from "@/lib/vmware/copy-interfaces-server"
+import { checkColdSourceReach } from "@/lib/migration/cold-source-reach"
+import { isValidSourceVmId } from "@/lib/migration/source-vm-id"
 import { prisma } from "@/lib/db/prisma"
 import { getCurrentTenantId, getSessionPrisma } from "@/lib/tenant"
-import { canMigrateConnections, getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { safeLog } from "@/lib/log/sanitize"
 
 export const runtime = "nodejs"
@@ -59,11 +60,9 @@ export async function POST(req: Request) {
   // The preflight runs commands on the target node and opens sessions on the
   // source with its stored credentials: only for clusters the caller may
   // migrate between, as the migration itself (a vDC tenant never, an MSP only
-  // on its own connections). 404 so nothing is learnt about other connections.
-  const infra = await getTenantInfrastructureScope(await getCurrentTenantId())
-  if (!canMigrateConnections(infra, targetConnectionId, ...(sourceConnectionId ? [sourceConnectionId] : []))) {
-    return NextResponse.json({ error: "Connection not found" }, { status: 404 })
-  }
+  // on its own connections), the same gate as "Prepare this node".
+  const deniedNode = await authorizeMigrationNode({ tenantId: await getCurrentTenantId(), targetConnectionId, targetNode, sourceConnectionId })
+  if (deniedNode) return deniedNode
 
   try {
     if (action === "install") {
@@ -109,23 +108,35 @@ export async function POST(req: Request) {
     }
 
     // Warm migration go/no-go: report whether the target node has the VDDK
-    // runtime the engine needs, plus whether this server holds the Enterprise
-    // VDDK package token — a boolean only, added here in the route layer so
-    // the dialog can offer the automated "Prepare this node" action
-    // (POST /api/v1/migrations/warm-node-setup) without the token ever
-    // reaching the client. Manual node prep stays documented as the fallback.
+    // runtime the engine needs (OpenVDDK, roadmap#177), and whether "Prepare
+    // this node" (POST /api/v1/migrations/warm-node-setup) can install it: always
+    // in OpenVDDK's own directory, never for an explicit libdir, which may name a
+    // Broadcom VDDK. Manual node prep stays documented as the fallback.
     //
     // Which runtime is needed depends on the SOURCE: VMware warm reads through
     // nbdkit-vddk, XCP-ng warm re-exports xapi-nbd through nbdkit's nbd plugin,
     // so the two need different probes. The source connection type decides which
     // one runs, and `kind` tells the dialog which one answered. On the nbd path
-    // there is nothing to install from the Enterprise repo, so the VDDK token
-    // flag is always false there.
+    // there is no VDDK to install, so the setup flag is always false there.
     //
     // `space` is the target storage's live free space against the source disks
     // (requiredDiskBytes, the dialog's committed size) plus the 10 % margin the
     // cold engine applies. Only computed when the dialog names a storage; it is
     // independent of the runtime verdict so the dialog can show both.
+    // Cold vCenter source: can the node reach the address the disks are
+    // downloaded from? A test export lease on a powered-off VM names it, the
+    // node probes it (lib/migration/cold-source-reach). Same right to read the
+    // source as the copy adapter probe below.
+    if (action === "cold-source-check") {
+      if (!sourceConnectionId || !isValidSourceVmId(sourceVmId)) {
+        return NextResponse.json({ error: "sourceConnectionId and sourceVmId are required" }, { status: 400 })
+      }
+      const deniedSource = await checkPermission(PERMISSIONS.CONNECTION_VIEW, "connection", sourceConnectionId)
+      if (deniedSource) return deniedSource
+      const reach = await checkColdSourceReach({ prisma: await getSessionPrisma(), sourceConnectionId, sourceVmId, targetConnectionId, node: targetNode })
+      return NextResponse.json(reach)
+    }
+
     if (action === "warm-check") {
       const sourceConn = sourceConnectionId
         ? await prisma.connection.findUnique({ where: { id: sourceConnectionId }, select: { type: true } })
@@ -147,7 +158,7 @@ export async function POST(req: Request) {
           runXcpngWarmNodePreflight(targetConnectionId, targetNode),
           checkGuestConversionNode(targetConnectionId, targetNode),
         ])
-        return NextResponse.json({ ...nbdResult, kind: "nbd", guestConversion, vddkTokenConfigured: false, space })
+        return NextResponse.json({ ...nbdResult, kind: "nbd", guestConversion, vddkSetupAvailable: false, space })
       }
       // #1000: whether the node can convert the guest at cutover. Advisory:
       // without it the cutover keeps the compatible hardware, so it never
@@ -159,10 +170,21 @@ export async function POST(req: Request) {
       // roadmap#53: can the node reach the VMkernel adapter the copy will use?
       // Probed from the node itself; a vCenter source only needs the NFC data
       // port there, a standalone host also serves the VDDK's API calls at it.
+      // On a vCenter source those API calls go to the vCenter, probed on 443
+      // from the same node (roadmap#175).
       // Independent of the runtime verdict, like `space`, so the dialog shows both.
       // The address is read from vSphere for the adapter named, never taken from
       // the request: the node only ever probes the source host's own adapters.
-      const copy = copyVmk ? await probeCopyAdapter(await getSessionPrisma(), sourceConnectionId!, sourceVmId!, copyVmk, targetConnectionId, targetNode) : undefined
+      // Without an adapter named, the host's default one (the one the job will
+      // use) is probed when the caller may read the source: only a probe that
+      // ran is reported, an unreadable source never blocks here.
+      let copy: Awaited<ReturnType<typeof probeCopyAdapter>> | undefined
+      if (copyVmk) {
+        copy = await probeCopyAdapter(await getSessionPrisma(), sourceConnectionId!, sourceVmId!, copyVmk, targetConnectionId, targetNode)
+      } else if (sourceConn?.type === "vmware" && sourceConnectionId && isValidSourceVmId(sourceVmId)
+        && !(await checkPermission(PERMISSIONS.CONNECTION_VIEW, "connection", sourceConnectionId))) {
+        copy = await probeDefaultCopyAdapter(await getSessionPrisma(), sourceConnectionId, sourceVmId, targetConnectionId, targetNode)
+      }
       // #946: the node can be perfectly provisioned and the run still be hopeless,
       // because the VDDK reads the SOURCE and Broadcom supports each generation
       // against its own vSphere release and the two before it. An ESXi 5.5 source
@@ -179,7 +201,7 @@ export async function POST(req: Request) {
         ok: result.ok && !source?.blocked,
         kind: "vddk",
         guestConversion,
-        vddkTokenConfigured: isVddkPackageTokenConfigured(),
+        vddkSetupAvailable: !vddkLibdir,
         space,
         ...(copy && { copy }),
         source: source && (source.blocked || source.warning)
@@ -226,13 +248,26 @@ function parseStorageNeeds(raw: unknown): { needs: { storage: string; requiredBy
   return { needs }
 }
 
+/** The host's default copy adapter, probed; undefined when it cannot be read or the probe could not run. */
+async function probeDefaultCopyAdapter(prisma: any, sourceConnectionId: string, sourceVmId: string, targetConnectionId: string, targetNode: string) {
+  try {
+    const ifaces = await readVmCopyInterfaces(prisma, sourceConnectionId, sourceVmId)
+    const vnic = ifaces.vnics.find(v => v.device === ifaces.defaultDevice)
+    if (!vnic?.address) return undefined
+    const r = await runWarmCopyReachability(targetConnectionId, targetNode, vnic.address, ifaces.source === "esxi", ifaces.source === "vcenter" ? ifaces.connectionHost : undefined)
+    return r.error ? undefined : { ...r, device: vnic.device }
+  } catch {
+    return undefined
+  }
+}
+
 /** Reachability of the source host's adapter `device`, at the address vSphere reports for it. */
 async function probeCopyAdapter(prisma: any, sourceConnectionId: string, sourceVmId: string, device: string, targetConnectionId: string, targetNode: string) {
   try {
     const ifaces = await readVmCopyInterfaces(prisma, sourceConnectionId, sourceVmId)
     const vnic = ifaces.vnics.find(v => v.device === device)
     if (!vnic?.address) return { address: "", ports: {}, ok: false, error: `VMkernel adapter ${device} has no address on the source host` }
-    return await runWarmCopyReachability(targetConnectionId, targetNode, vnic.address, ifaces.source === "esxi")
+    return await runWarmCopyReachability(targetConnectionId, targetNode, vnic.address, ifaces.source === "esxi", ifaces.source === "vcenter" ? ifaces.connectionHost : undefined)
   } catch (e: any) {
     return { address: "", ports: {}, ok: false, error: String(e?.message || e) }
   }

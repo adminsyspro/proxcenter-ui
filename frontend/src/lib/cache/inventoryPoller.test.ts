@@ -135,6 +135,31 @@ describe("inventoryPoller tag threading", () => {
 })
 
 /**
+ * The guest lock rides on vm:update, so the tree shows a backup or snapshot
+ * lock and clears it without reading the whole inventory again (#125).
+ * Proxmox omits `lock` when there is none: the release goes out as null.
+ */
+describe("inventoryPoller guest lock", () => {
+  const vm = (over: object = {}) => ({ type: "qemu", vmid: 100, node: "n1", status: "running", ...over })
+
+  it("sends the lock a guest takes", async () => {
+    const events = await pollTwice([vm()], [vm({ lock: "backup" })])
+
+    expect(events).toEqual([expect.objectContaining({ event: "vm:update", vmid: 100, lock: "backup" })])
+  })
+
+  it("sends null when the lock is released", async () => {
+    const events = await pollTwice([vm({ lock: "snapshot" })], [vm()])
+
+    expect(events).toEqual([expect.objectContaining({ event: "vm:update", vmid: 100, lock: null })])
+  })
+
+  it("sends nothing while the lock stays the same", async () => {
+    expect(await pollTwice([vm({ lock: "backup" })], [vm({ lock: "backup" })])).toEqual([])
+  })
+})
+
+/**
  * A DR replica lands on its target cluster as a brand new guest, so Auto-HA
  * handed it to the CRM with state "started". That overrides the onboot: 0 the
  * replica config carries on purpose and undoes every `qm stop` a test failover
@@ -168,5 +193,141 @@ describe("inventoryPoller Auto-HA", () => {
     const calls = await haCallsFor({ type: "qemu", vmid: 101, node: "n1", status: "running", tags: "proxcenter-replicated" })
 
     expect(calls).toHaveLength(1)
+  })
+})
+
+/**
+ * POST /api/v1/inventory/poll after every VM action and the 15 s tick used to
+ * start cycles on top of each other (#126): one more /cluster/resources read
+ * per trigger, and a cycle that read Proxmox first could finish last and send
+ * the older state.
+ */
+describe("inventoryPoller cycles", () => {
+  const vm = (status: string) => ({ type: "qemu", vmid: 100, node: "n1", status })
+  const resourceReads = () => pveFetchMock.mock.calls.filter(call => call[1] === "/cluster/resources").length
+
+  /** The next /cluster/resources read hangs until the returned function resolves it. */
+  function holdNextRead(): (value: any[]) => void {
+    let release!: (value: any[]) => void
+    pveFetchMock.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+    return value => release(value)
+  }
+
+  async function bootstrap(received: InventoryEvent[]) {
+    pveFetchMock.mockResolvedValue([vm("stopped")])
+    const unsubscribe = poller.subscribe(events => received.push(...events))
+    await settle()
+    return unsubscribe
+  }
+
+  it("answers any number of triggers during a cycle with a single follow-up", async () => {
+    const unsubscribe = await bootstrap([])
+    const release = holdNextRead()
+
+    poller.triggerPoll()
+    await settle()
+    for (let i = 0; i < 5; i++) poller.triggerPoll()
+    await settle()
+    expect(resourceReads()).toBe(2)
+
+    release([vm("stopped")])
+    await settle()
+    expect(resourceReads()).toBe(3)
+
+    await settle()
+    expect(resourceReads()).toBe(3)
+    unsubscribe()
+  })
+
+  it("never sends the state a slower, older cycle read", async () => {
+    const received: InventoryEvent[] = []
+    const unsubscribe = await bootstrap(received)
+
+    // A cycle reads the guest stopped, then the user starts it and the action
+    // triggers again while that read is still out.
+    const release = holdNextRead()
+    poller.triggerPoll()
+    await settle()
+    pveFetchMock.mockResolvedValue([vm("running")])
+    poller.triggerPoll()
+    await settle()
+
+    release([vm("stopped")])
+    await settle()
+
+    expect(received).toEqual([expect.objectContaining({ event: "vm:update", vmid: 100, status: "running" })])
+    unsubscribe()
+  })
+
+  it("skips the interval tick while a cycle runs", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval"] })
+    try {
+      const release = holdNextRead()
+      const unsubscribe = poller.subscribe(() => {})
+      await settle()
+
+      vi.advanceTimersByTime(15_000)
+      await settle()
+      expect(resourceReads()).toBe(1)
+
+      release([vm("stopped")])
+      await settle()
+      expect(resourceReads()).toBe(1)
+
+      pveFetchMock.mockResolvedValue([vm("stopped")])
+      vi.advanceTimersByTime(15_000)
+      await settle()
+      expect(resourceReads()).toBe(2)
+      unsubscribe()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+/**
+ * roadmap#192: the poll that sees a guest gone or new also corrects the cached
+ * inventory, so a reload never brings a destroyed guest back. The vm:removed
+ * event alone only reached a tree that was open at the time.
+ */
+describe("inventoryPoller cache patching", () => {
+  async function cacheWith(vmids: number[]) {
+    const cache = await import("./inventoryCache")
+    cache.invalidateInventoryCache()
+    cache.setCachedInventory({
+      clusters: [{ id: "connA", nodes: [{ node: "n1", status: "online", guests: vmids.map(vmid => ({ vmid, type: "qemu", node: "n1", status: "running", name: `vm-${vmid}`, template: false })) }] }],
+      pbsServers: [], externalHypervisors: [], storageResources: [],
+      stats: { totalClusters: 1, totalNodes: 1, totalGuests: vmids.length, onlineNodes: 1, runningGuests: vmids.length, totalPbsServers: 0, totalDatastores: 0, totalBackups: 0 },
+    })
+    return () => {
+      const hit = cache.getInventoryFromCache()
+      return hit.status === "miss" ? null : hit.data.clusters[0].nodes[0].guests.map((g: any) => g.vmid)
+    }
+  }
+  const row = (vmid: number) => ({ type: "qemu", vmid, node: "n1", status: "running", name: `vm-${vmid}` })
+
+  it("drops a destroyed guest and adds a created one on the poll that sees it", async () => {
+    const cachedVmids = await cacheWith([100, 101])
+    await pollTwice([row(100), row(101)], [row(100), row(102)])
+    expect(cachedVmids()).toEqual([100, 102])
+  })
+
+  it("corrects the cache on the bootstrap poll too, which emits nothing", async () => {
+    const cachedVmids = await cacheWith([100, 101])
+    pveFetchMock.mockResolvedValue([row(100)])
+    const unsubscribe = poller.subscribe(() => {})
+    await settle()
+    unsubscribe()
+    expect(cachedVmids()).toEqual([100])
+  })
+
+  it("leaves the cache alone when the read fails", async () => {
+    const cachedVmids = await cacheWith([100, 101])
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    pveFetchMock.mockRejectedValue(new Error("down"))
+    const unsubscribe = poller.subscribe(() => {})
+    await settle()
+    unsubscribe()
+    expect(cachedVmids()).toEqual([100, 101])
   })
 })

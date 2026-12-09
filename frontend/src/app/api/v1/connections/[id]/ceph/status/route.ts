@@ -4,6 +4,7 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { osdUpInList } from "@/lib/ceph/osdList"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
 
 export const runtime = "nodejs"
 
@@ -17,6 +18,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> |
 
     const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW, "connection", id)
     if (denied) return denied
+    // Ceph is a whole-cluster object: an IaaS tenant gets 404, before any PVE call.
+    const cephDenied = await denyIaasTenantCeph()
+    if (cephDenied) return cephDenied
 
     const conn = await getConnectionById(id)
 
@@ -58,7 +62,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> |
       if (fsmap?.filesystems) {
         for (const fs of fsmap.filesystems) {
           if (fs.mdsmap?.info) {
-            for (const [key, mds] of Object.entries(fs.mdsmap.info as Record<string, any>)) {
+            for (const [, mds] of Object.entries(fs.mdsmap.info as Record<string, any>)) {
               if (!mdsServers.find(m => m.name === mds.name)) {
                 mdsServers.push({
                   name: mds.name,
@@ -67,12 +71,6 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> |
                   rank: mds.rank,
                 })
               }
-            }
-          }
-          // Aussi vérifier dans standby_count_wanted et up:standby
-          if (fs.mdsmap?.up) {
-            for (const [key, gid] of Object.entries(fs.mdsmap.up as Record<string, any>)) {
-              // up contient des références aux MDS actifs
             }
           }
         }

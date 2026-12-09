@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+
+// The IaaS tenant gate of this route is covered by lib/tenant/iaasGuard.routes.test.ts
+// and lib/connections/iaasView.routes.test.ts (roadmap#189); the caller here is the provider.
+vi.mock("@/lib/tenant/iaasGuard", () => ({
+  denyIaasTenant: async () => null,
+  resolveCallerInfraScope: async () => ({ ok: true, tenantId: "default", infra: { kind: "provider" } }),
+}))
+
 // The API token guard is covered by routeGuard.test.ts and writeContract.test.ts:
 // pass-through so this file keeps testing the handler, as for a session caller.
 vi.mock('@/lib/api-tokens/routeGuard', () => ({
@@ -26,9 +34,18 @@ vi.mock('@/lib/connections/getConnection', () => ({
   getConnectionById: vi.fn<(id: string) => Promise<any>>(),
 }))
 
-vi.mock('@/lib/proxmox/client', () => ({
-  pveFetch: vi.fn<(...args: any[]) => Promise<any>>(),
-}))
+vi.mock('@/lib/proxmox/client', () => {
+  class PveApplicationError extends Error {
+    statusCode: number
+
+    constructor(message: string, statusCode: number) {
+      super(message)
+      this.statusCode = statusCode
+    }
+  }
+
+  return { pveFetch: vi.fn<(...args: any[]) => Promise<any>>(), PveApplicationError }
+})
 
 vi.mock('@/lib/tenant', () => ({
   getCurrentTenantId: vi.fn<() => Promise<string>>(),
@@ -52,6 +69,10 @@ vi.mock('@/lib/storage/attachPbsStorage', () => ({
   },
 }))
 
+// G20: the Ceph verdict of the caller; `allowed` flips it per test.
+const cephGate = vi.hoisted(() => ({ allowed: true }))
+vi.mock('@/lib/ceph/tenantGuard', () => ({ cephAllowedForCaller: async () => cephGate.allowed }))
+
 vi.mock('@/lib/tenant/infraScope', () => ({
   getTenantInfrastructureScope: vi.fn<(tenantId: string) => Promise<any>>(),
   maskingScope: vi.fn<(infra: any) => any>(),
@@ -61,7 +82,7 @@ import { GET, POST } from './route'
 import { checkPermission, getCurrentRbacInfraScope, getRequestGuestScopePerimeter, PERMISSIONS } from '@/lib/rbac'
 import { deriveRbacInfraScope } from '@/lib/rbac/infraScope'
 import { getConnectionById } from '@/lib/connections/getConnection'
-import { pveFetch } from '@/lib/proxmox/client'
+import { pveFetch, PveApplicationError } from '@/lib/proxmox/client'
 import { getCurrentTenantId, getSessionPrisma } from '@/lib/tenant'
 import { getTenantInfrastructureScope, maskingScope } from '@/lib/tenant/infraScope'
 import { audit } from '@/lib/audit'
@@ -271,13 +292,23 @@ describe('POST /api/v1/connections/[id]/storage', () => {
     expect(attachPbsStorage).not.toHaveBeenCalled()
   })
 
-  it('rejects a non-PBS storage type', async () => {
+  it('rejects a storage type it does not know', async () => {
+    const res = await callRoute(POST, {
+      method: 'POST', params: { id: 'c1' }, body: { ...registeredBody, type: 'glusterfs' },
+    })
+
+    expect(res.status).toBe(400)
+    expect(await readJson(res)).toEqual({ error: 'Unsupported storage type' })
+    expect(attachPbsStorage).not.toHaveBeenCalled()
+  })
+
+  it('sends another type to the cluster storage path, never to the PBS attach (roadmap#202)', async () => {
     const res = await callRoute(POST, {
       method: 'POST', params: { id: 'c1' }, body: { ...registeredBody, type: 'nfs' },
     })
 
     expect(res.status).toBe(400)
-    expect(await readJson(res)).toEqual({ error: expect.stringContaining('Unsupported storage type "nfs"') })
+    expect(await readJson(res)).toEqual({ error: 'server is required', code: 'invalid_request' })
     expect(attachPbsStorage).not.toHaveBeenCalled()
   })
 
@@ -376,6 +407,98 @@ describe('POST /api/v1/connections/[id]/storage', () => {
 
 // Issue #921: a caller granted connection.view on a node or a storage of the
 // cluster gets the storages that grant covers instead of a 403.
+describe('POST /api/v1/connections/[id]/storage: cluster storage types (roadmap#202)', () => {
+  const nfs = { type: 'nfs', storage: 'nfs-main', fields: { server: '10.0.0.5', export: '/srv' }, content: ['images', 'iso'], nodes: ['n1'], bwlimit: { default: 10 } }
+  const cifs = { type: 'cifs', storage: 'smb', fields: { server: 's', share: 'x', username: 'u', password: 'pa55-word' }, content: ['iso'] }
+
+  beforeEach(() => {
+    vi.mocked(audit).mockReset()
+    getConnectionByIdMock.mockResolvedValue({ id: 'c1', name: 'prod' })
+  })
+
+  it('creates the storage in one Proxmox call and audits it without its secrets', async () => {
+    const calls: Array<{ path: string; body?: Record<string, string> }> = []
+    pveFetchMock.mockImplementation(async (_c: any, path: string, init?: any) => {
+      calls.push({ path, body: init?.body ? Object.fromEntries(init.body) : undefined })
+      if (path === '/nodes') return [{ node: 'n1' }]
+      return path.endsWith('/status') ? { active: 1 } : null
+    })
+
+    const res = await callRoute(POST, { method: 'POST', params: { id: 'c1' }, body: nfs })
+
+    expect(res.status).toBe(201)
+    expect(await readJson(res)).toEqual({ data: { storage: 'nfs-main', type: 'nfs', inactive: [], unverified: [] } })
+    expect(calls).toEqual([
+      { path: '/nodes', body: undefined },
+      { path: '/storage', body: { storage: 'nfs-main', type: 'nfs', server: '10.0.0.5', export: '/srv', content: 'images,iso', nodes: 'n1', bwlimit: 'default=10240' } },
+      { path: '/nodes/n1/storage/nfs-main/status', body: undefined },
+    ])
+    expect(vi.mocked(audit).mock.calls[0][0]).toMatchObject({ action: 'create', status: 'success', resourceId: 'nfs-main' })
+
+    pveFetchMock.mockResolvedValue(null)
+    await callRoute(POST, { method: 'POST', params: { id: 'c1' }, body: cifs })
+    expect(JSON.stringify(vi.mocked(audit).mock.calls)).not.toContain('pa55-word')
+  })
+
+  it('names the nodes where the new storage is not active, and audits them', async () => {
+    const lvm = { type: 'lvm', storage: 'san-lvm', fields: { base: 'san:0.0.0.scsi-3600', vgname: 'vg1' }, content: ['images'], shared: true }
+    pveFetchMock.mockImplementation(async (_c: any, path: string) => {
+      if (path === '/nodes') return [{ node: 'n1', status: 'online' }, { node: 'n2', status: 'online' }]
+      if (path === '/nodes/n1/storage/san-lvm/status') return { active: 1 }
+      if (path === '/nodes/n2/storage/san-lvm/status') return { active: 0 }
+      return null
+    })
+
+    // n2 stays inactive through the re-reads, spaced by real-time delays.
+    vi.useFakeTimers()
+    const pending = callRoute(POST, { method: 'POST', params: { id: 'c1' }, body: lvm })
+    await vi.advanceTimersByTimeAsync(60_000)
+    const res = await pending
+    vi.useRealTimers()
+
+    expect(res.status).toBe(201)
+    expect(await readJson(res)).toEqual({ data: { storage: 'san-lvm', type: 'lvm', inactive: ['n2'], unverified: [] } })
+    expect(vi.mocked(audit).mock.calls[0][0]).toMatchObject({ status: 'success', details: { inactiveOn: ['n2'] } })
+  })
+
+  it('checks nothing on a storage added disabled', async () => {
+    pveFetchMock.mockResolvedValue([{ node: 'n1' }])
+
+    const res = await callRoute(POST, { method: 'POST', params: { id: 'c1' }, body: { ...nfs, enabled: false } })
+
+    expect(await readJson(res)).toEqual({ data: { storage: 'nfs-main', type: 'nfs', inactive: [], unverified: [] } })
+    expect(pveFetchMock.mock.calls.map((c: any[]) => c[1]).filter((p: string) => p.endsWith('/status'))).toEqual([])
+  })
+
+  it('refuses a node that is not part of the cluster', async () => {
+    pveFetchMock.mockResolvedValue([{ node: 'n1' }])
+
+    const res = await callRoute(POST, { method: 'POST', params: { id: 'c1' }, body: { ...nfs, nodes: ['n9'] } })
+
+    expect(res.status).toBe(400)
+    expect(await readJson(res)).toEqual({ error: 'Unknown node(s) on this cluster: n9' })
+  })
+
+  it('relays a Proxmox refusal with the password masked, and audits the failure', async () => {
+    pveFetchMock.mockRejectedValue(new (PveApplicationError as any)('PVE 400 /storage: {"message":"mount failed for pa55-word"}', 400))
+
+    const res = await callRoute(POST, { method: 'POST', params: { id: 'c1' }, body: cifs })
+
+    expect(res.status).toBe(400)
+    expect(await readJson(res)).toEqual({ error: 'mount failed for ***' })
+    expect(vi.mocked(audit).mock.calls[0][0]).toMatchObject({ status: 'failure', errorMessage: 'mount failed for ***' })
+  })
+
+  it('answers 500 for an error that is not a Proxmox refusal', async () => {
+    pveFetchMock.mockRejectedValue(new Error('socket hang up'))
+
+    const res = await callRoute(POST, { method: 'POST', params: { id: 'c1' }, body: { ...nfs, nodes: [] } })
+
+    expect(res.status).toBe(500)
+    expect(await readJson(res)).toEqual({ error: 'socket hang up' })
+  })
+})
+
 describe('GET /api/v1/connections/[id]/storage: node- and storage-scoped callers', () => {
   const cluster = () => {
     pveFetchMock.mockImplementation((_conn: any, path: string) => {
@@ -433,5 +556,47 @@ describe('GET /api/v1/connections/[id]/storage: node- and storage-scoped callers
     getCurrentRbacInfraScopeMock.mockResolvedValue(deriveRbacInfraScope({ superAdmin: false, byScope: [{ scopeType: 'vm', scopeTarget: 'c1:n1:qemu:100' }] }))
     expect((await rows()).status).toBe(403)
     expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+})
+
+// G20: the monitor addresses of a Ceph storage never reach a caller the Ceph
+// gate refuses (IaaS tenant on a shared provider cluster); everything else of
+// the row is unchanged.
+describe('GET /api/v1/connections/[id]/storage, monhost (G20)', () => {
+  beforeEach(() => {
+    pveFetchMock.mockImplementation((_conn: any, path: string) => {
+      if (path === '/cluster/resources') {
+        return Promise.resolve([
+          { type: 'storage', storage: 'rbd-ext', node: 'n1', disk: 1, maxdisk: 2, status: 'available' },
+        ])
+      }
+      if (path === '/storage') {
+        return Promise.resolve([{ storage: 'rbd-ext', type: 'rbd', content: 'images', pool: 'vm', monhost: '192.0.2.11 192.0.2.12' }])
+      }
+      return Promise.resolve([])
+    })
+  })
+
+  async function rows() {
+    const res = await callRoute(GET, { method: 'GET', params: { id: 'c1' } })
+    expect(res.status).toBe(200)
+    return (await readJson<any>(res)).data
+  }
+
+  it('provider or msp (gate passes): the monitor addresses are listed', async () => {
+    cephGate.allowed = true
+    const data = await rows()
+    expect(data).toHaveLength(1)
+    expect(data[0].monhost).toBe('192.0.2.11 192.0.2.12')
+  })
+
+  it('iaas (gate refuses): monhost is null, the rest of the row unchanged', async () => {
+    cephGate.allowed = true
+    const before = await rows()
+    cephGate.allowed = false
+    const after = await rows()
+    expect(after[0].monhost).toBeNull()
+    expect({ ...after[0], monhost: before[0].monhost }).toEqual(before[0])
+    expect(JSON.stringify(after)).not.toContain('192.0.2.')
   })
 })

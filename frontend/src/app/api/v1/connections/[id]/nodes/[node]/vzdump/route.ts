@@ -6,8 +6,10 @@ import { checkPermission, buildNodeResourceId, buildStorageResourceId, PERMISSIO
 import { getCurrentTenantId, DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { writableStoragesFor, readOnlyLibraryError } from "@/lib/vdc/scope"
+import { checkTenantGuestsScope } from "@/lib/vdc/guestScope"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { vdcBackupQuotaRefusal } from "@/lib/vdc/backupUsage"
 
 export const runtime = "nodejs"
 
@@ -37,12 +39,18 @@ async function handler(
       return NextResponse.json({ error: "Storage is required" }, { status: 400 })
     }
 
+    // Proxmox backs a guest up once per mention ("vzdump 100 100" makes two
+    // backups): each guest is kept once, for the request and for the quota.
+    const vmids = [...new Set(String(vmid).split(',').map(s => s.trim()).filter(Boolean))]
+
     // The destination is judged on its own (issue #921): a connection grant of
     // vm.backup covers every storage of the cluster, a `storage` scope covers
     // the one it names, a node or vm grant covers the guest but no storage.
     const storageDenied = await checkPermission(PERMISSIONS.VM_BACKUP, "storage", buildStorageResourceId(id, String(storage)))
 
     if (storageDenied) return storageDenied
+
+    const conn = await getConnectionById(id)
 
     const tenantId = await getCurrentTenantId()
     if (tenantId && tenantId !== DEFAULT_TENANT_ID) {
@@ -58,14 +66,24 @@ async function handler(
             { status: 403 },
           )
         }
+        // Ownership: the storage permission above covers the DESTINATION, not
+        // the guests. Without this a tenant could back up a neighbour's VM on a
+        // shared node (then read its disk via restore). Every named vmid must
+        // sit inside the tenant's vDC, and "all" is never a tenant request.
+        if (body.all !== undefined && String(body.all) !== '0') {
+          return NextResponse.json({ error: 'A tenant backup must name its own guests, not "all".' }, { status: 403 })
+        }
+        const guestDenied = await checkTenantGuestsScope(tenantId, conn, id, null, null, vmids, true, infra)
+        if (guestDenied) return guestDenied
+        // Backup quota of the vDC (maxBackups): one backup per guest named.
+        const quotaDenied = await vdcBackupQuotaRefusal(tenantId, id, conn, vmids.length, storage)
+        if (quotaDenied) return quotaDenied
       }
     }
 
-    const conn = await getConnectionById(id)
-    
     // Construire les paramètres pour vzdump
     const vzdumpParams: Record<string, any> = {
-      vmid: vmid,
+      vmid: vmids.join(','),
       storage: storage,
       mode: mode,
       compress: compress,

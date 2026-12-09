@@ -23,6 +23,9 @@ import { fetchDashboardOrchAlerts } from "@/lib/alerts/dashboardOrchAlerts"
 import { demoResponse } from "@/lib/demo/demo-api"
 import { getSetting } from "@/lib/db/settings"
 import { osdUpInList } from '@/lib/ceph/osdList'
+import { cephVisibleTo } from '@/lib/ceph/tenantVisibility'
+import { filterAlertsVisibleToTenant } from '@/lib/alerts/tenantAlertFilter'
+import { autoResolveWhere, unreadAlertScope, type UnreadAlertScope } from '@/lib/alerts/unreadSources'
 
 export const runtime = "nodejs"
 
@@ -31,7 +34,7 @@ function round1(n: number) {
 }
 
 // Synchroniser les alertes en base de données
-async function syncAlertsToDatabase(alerts: any[]) {
+async function syncAlertsToDatabase(alerts: any[], unread: UnreadAlertScope) {
   const prisma = await getSessionPrisma()
   const tenantId = await getCurrentTenantId()
   const now = new Date()
@@ -102,14 +105,8 @@ async function syncAlertsToDatabase(alerts: any[]) {
   // Résoudre automatiquement les alertes actives qui ne sont plus présentes
   try {
     await prisma.alert.updateMany({
-      where: {
-        status: 'active',
-        ...(currentFingerprints.length > 0 
-          ? { fingerprint: { notIn: currentFingerprints } }
-          : {}
-        ),
-        lastSeenAt: { lt: new Date(now.getTime() - 120000) } // 2 min de grace
-      },
+      // 2 min de grace ; jamais les alertes d'une connexion illisible à ce passage.
+      where: autoResolveWhere(currentFingerprints, new Date(now.getTime() - 120000), unread),
       data: {
         status: 'resolved',
         resolvedAt: now
@@ -139,6 +136,10 @@ export async function GET(req: Request) {
     const infra = await getTenantInfrastructureScope(tenantId)
     const plan = inventoryConnectionPlan(infra)
     const vdcScope = maskingScope(infra)
+    // Ceph is a whole-cluster object: an IaaS tenant only rents a vDC slice of
+    // a provider cluster, so its Ceph is never read nor reported (no health,
+    // OSD, capacity, throughput or alert).
+    const cephVisible = cephVisibleTo(infra)
 
     // Thresholds configurés par l'utilisateur (via Settings > Alert thresholds)
     // Stockés localement en SQLite, fonctionne sans orchestrator (Community + Enterprise).
@@ -218,7 +219,7 @@ export async function GET(req: Request) {
             pveFetch<any[]>(connData, "/nodes", {}, pveTimeout),
             pveFetch<any[]>(connData, "/cluster/resources", {}, pveTimeout),
             pveFetch<any[]>(connData, "/cluster/status", {}, pveTimeout),
-            conn.hasCeph ? pveFetch<any>(connData, "/cluster/ceph/status", {}, pveTimeout) : Promise.resolve(null),
+            conn.hasCeph && cephVisible ? pveFetch<any>(connData, "/cluster/ceph/status", {}, pveTimeout) : Promise.resolve(null),
             pveFetch<any[]>(connData, "/storage", {}, pveTimeout),
           ])
 
@@ -293,7 +294,11 @@ return {
             }
           }))
 
-          return { conn, clusterName, isCluster: nodes.length > 1, quorum: quorumRow, nodes: nodeStatuses, vms, lxcs, cephStatus, cephOsds, connStorageUsed, connStorageMax }
+          // Read in full: what is missing from this pass is really gone, so its
+          // alerts may be resolved (see syncAlertsToDatabase).
+          const read = [nodesResult, resourcesResult, statusResult].every(r => r.status === 'fulfilled')
+
+          return { conn, clusterName, isCluster: nodes.length > 1, quorum: quorumRow, nodes: nodeStatuses, vms, lxcs, cephStatus, cephOsds, connStorageUsed, connStorageMax, read }
         } catch (e) {
           console.error(`[dashboard] PVE error ${conn.id}:`, e)
           
@@ -496,13 +501,18 @@ return null
           })
         : data.lxcs
 
+      // A vDC tenant sees neither the hosts nor the size of the provider
+      // cluster, as in a cloud: no node rows, no storage capacity. Its
+      // resources come from its own guests (useVmAggregates below).
+      const hostsVisible = infraGranted && !vdcScope
+
       // Aggregate real storage per connection
-      if (infraGranted) {
+      if (hostsVisible) {
         globalStorageUsed += data.connStorageUsed || 0
         globalStorageMax += data.connStorageMax || 0
       }
 
-      for (const node of infraGranted ? scopedNodes : []) {
+      for (const node of hostsVisible ? scopedNodes : []) {
         allNodes.push({
           connId: data.conn.id, node: node.node,
           name: node.node, connection: data.conn.name || data.conn.id, connectionId: data.conn.id,
@@ -784,7 +794,11 @@ return null
     // sync auto-resolves every active alert missing from `alerts`, and a scoped
     // caller's list is a subset of the tenant's (issue #525 review finding).
     if (rbacScope === null) {
-      syncAlertsToDatabase(alerts).catch(err => console.error('[dashboard] Alert sync error:', err))
+      const unread = unreadAlertScope([
+        ...pveConnections.map((conn, i) => ({ conn, read: pveResults[i]?.read === true })),
+        ...pbsConnections.map((conn, i) => ({ conn, read: pbsResults[i] != null })),
+      ])
+      syncAlertsToDatabase(alerts, unread).catch(err => console.error('[dashboard] Alert sync error:', err))
     }
 
     // ============================================
@@ -886,9 +900,15 @@ return null
 
     // Merge orchestrator alerts in (Enterprise only) + drop muted entries.
     // All logic lives in lib/alerts/dashboardAlertMerge.ts for testability.
-    const { active: orchAlerts, acknowledged: acknowledgedAlerts } = process.env.ORCHESTRATOR_URL
+    const { active: fetchedOrchAlerts, acknowledged: acknowledgedAlerts } = process.env.ORCHESTRATOR_URL
       ? await fetchDashboardOrchAlerts(rbacScope ? (a: any) => isAlertInRbacScope(a, rbacScope, tenantId) : undefined)
       : {}
+    // The orchestrator answers the alerts of the whole fleet: the ones merged
+    // and shown go through the bell's tenant rule (isAlertVisibleToTenant), so
+    // an IaaS tenant gets none of the shared cluster's built-in alerts (Ceph
+    // noout, OSD latency) nor those of another connection (G20). The
+    // acknowledged ones are never shown, they only hide local copies.
+    const orchAlerts = fetchedOrchAlerts ? await filterAlertsVisibleToTenant(fetchedOrchAlerts) : fetchedOrchAlerts
     const visibleNodeNames = new Set<string>(filteredNodes.map((n: any) => n.name))
     const filteredAlerts = mergeAndFilterDashboardAlerts({
       baseAlerts: alerts,

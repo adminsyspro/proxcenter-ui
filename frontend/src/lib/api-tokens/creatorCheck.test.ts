@@ -66,6 +66,12 @@ describe("creatorStillHolds", () => {
     expect(mocks.holds).toHaveBeenCalledWith("u1", "ten1", KEYS[0], ["c1"])
   })
 
+  it("vms:nic needs the creator to hold the NIC keys themselves (roadmap#265)", async () => {
+    mocks.holds.mockImplementation(async (_u: string, _t: string, key: string) => !key.startsWith("vm.config.nic."))
+    expect(await creatorStillHolds(token, "vms:nic")).toBe(false)
+    expect(mocks.holds).toHaveBeenCalledWith("u1", "ten1", "vm.config.nic.mac", ["c1"])
+  })
+
   it("is true when the creator holds every key", async () => {
     expect(await creatorStillHolds(token, SCOPE)).toBe(true)
     expect(mocks.holds).toHaveBeenCalledTimes(KEYS.length)
@@ -87,6 +93,26 @@ describe("creatorStillHolds", () => {
     mocks.hasTenant.mockResolvedValue(true)
     expect(await creatorStillHolds(token, SCOPE)).toBe(false)
     expect(mocks.hasTenant).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("creatorStillHolds for a service account token (#1404)", () => {
+  const saToken = { ...token, creatorUserId: "sa1", serviceAccountId: "sa1" }
+
+  it("checks a read scope too: the account must hold each of its keys broadly", async () => {
+    expect(await creatorStillHolds(saToken, "nodes:read")).toBe(true)
+    expect(mocks.holds).toHaveBeenCalledWith("sa1", "ten1", "node.view", ["c1"])
+    expect(mocks.holds).toHaveBeenCalledWith("sa1", "ten1", "connection.view", ["c1"])
+  })
+
+  it("is false on a read scope whose key the account lost", async () => {
+    mocks.holds.mockImplementation(async (_u: string, _t: string, key: string) => key !== "connection.view")
+    expect(await creatorStillHolds(saToken, "nodes:read")).toBe(false)
+  })
+
+  it("is false for an unknown scope", async () => {
+    expect(await creatorStillHolds(saToken, "nope:read")).toBe(false)
+    expect(mocks.holds).not.toHaveBeenCalled()
   })
 })
 

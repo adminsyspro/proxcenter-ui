@@ -81,7 +81,7 @@ export interface NfcStreamProbe {
   eos: boolean
 }
 
-const q = (arg: string) => "'" + arg.replaceAll("'", "'\\''") + "'"
+const q = (arg: string) => "'" + arg.replaceAll("'", String.raw`'\''`) + "'"
 
 /** Shell command running the probe on the node. Prints PROBE_FAILED when perl or the file is missing. */
 export function probeCommand(scriptPath: string, filePath: string, pos: number, position: number): string {

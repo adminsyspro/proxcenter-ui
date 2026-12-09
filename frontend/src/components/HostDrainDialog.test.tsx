@@ -3,7 +3,7 @@ import { cleanup } from '@testing-library/react'
 
 import { renderWithProviders, screen, fireEvent, userEvent, waitFor, within } from '@/__tests__/setup/renderWithProviders'
 
-import HostDrainDialog, { buildHostDrainConfig, KEEP_ON_NODE } from './HostDrainDialog'
+import HostDrainDialog, { buildHostDrainConfig, KEEP_ON_NODE, readHostDrainPlan } from './HostDrainDialog'
 
 /*
    #248: the drain dialog previews the orchestrator's plan (one line per guest,
@@ -97,6 +97,18 @@ describe('HostDrainDialog', () => {
     // The eligible targets live in the info tooltip, the summary on the title line.
     expect(screen.getByTestId('drain-plan-candidates')).toHaveAttribute('aria-label', 'Eligible targets: pve1, pve2')
     expect(screen.queryByText('Eligible targets: pve1, pve2')).toBeNull()
+  })
+
+  it('reads an answer without a plan as the orchestrator out of reach, never as a crash', async () => {
+    expect(readHostDrainPlan({ success: true, demo: true })).toBeNull()
+    expect(readHostDrainPlan(null)).toBeNull()
+    expect(readHostDrainPlan({ node: 'n', guests: [], blocked: null })).toMatchObject({ candidates: [], projection: [], blocked: [] })
+    expect(readHostDrainPlan({ node: 'n', guests: [] })).not.toHaveProperty('blocked')
+
+    fetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ success: true, demo: true, message: 'Action disabled in demo mode' }) }))
+    renderWithProviders(<HostDrainDialog open mode="maintenance" connId="c1" node="pve3" otherNodes={['pve1']} onClose={vi.fn()} />)
+
+    expect(await screen.findByText('The orchestrator is unreachable, the drain cannot run.')).toBeInTheDocument()
   })
 
   it('paginates a long plan, refused guests first', async () => {
@@ -440,5 +452,116 @@ describe('HostDrainDialog with Ceph noout (ui#1164)', () => {
     renderWithProviders(<HostDrainDialog open mode="maintenance" connId="c1" node="pve3" otherNodes={['pve1']} sshEnabled onClose={vi.fn()} />)
     await screen.findByTestId('drain-plan-guest-92481')
     expect(screen.queryByTestId('ceph-noout-option')).toBeNull()
+  })
+})
+
+describe('HostDrainDialog, Migrate selection (#1218)', () => {
+  const SELECTION_PLAN = {
+    node: '',
+    candidates: ['pve1', 'pve2', 'pve3'],
+    movable: 2,
+    skipped: 0,
+    guests: [
+      { vmid: 101, name: 'a', type: 'qemu', status: 'pending', mode: 'live', running: true, ha: false, source_node: 'pve1', target_node: 'pve3', reason: 'best_fit' },
+      { vmid: 102, name: 'b', type: 'qemu', status: 'pending', mode: 'offline', running: false, ha: false, source_node: 'pve2', target_node: 'pve1', reason: 'best_fit' },
+    ],
+    projection: [
+      { node: 'pve1', mem_total: 100, mem_before: 40, mem_after: 30, cpu_before: 0.2, cpu_after: 0.1, guests_out: 1, guests_in: 1 },
+      { node: 'pve3', mem_total: 100, mem_before: 40, mem_after: 50, cpu_before: 0.1, cpu_after: 0.2, guests_in: 1 },
+    ],
+  }
+
+  beforeEach(() => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (String(url).endsWith('/plan')) return { ok: true, status: 200, json: async () => ({ data: SELECTION_PLAN }) }
+      return { ok: true, status: 200, json: async () => ({ data: { id: 'd-2' } }) }
+    })
+  })
+
+  it('builds a config naming the guests, always moving the stopped ones', () => {
+    expect(buildHostDrainConfig({ mode: 'selection', maxParallel: 2, memCeiling: 90, includeStopped: false, vmids: [101, 102], overrides: { 101: 'pve2' } }))
+      .toEqual({ max_concurrent_migrations: 2, mem_ceiling_percent: 90, include_stopped: true, enter_maintenance: false, guest_targets: { 101: 'pve2' }, vmids: [101, 102] })
+  })
+
+  it('plans without a node, routes each guest from its own node and never offers that node', async () => {
+    renderWithProviders(<HostDrainDialog open mode="selection" connId="c1" node="" vmids={[101, 102]} otherNodes={['pve1', 'pve2', 'pve3']} onClose={() => {}} />)
+    await screen.findByTestId('drain-plan-guest-101')
+
+    const body = JSON.parse(planCalls()[0][1].body)
+    expect(body).toEqual({ connection_id: 'c1', config: expect.objectContaining({ vmids: [101, 102], enter_maintenance: false }) })
+    expect(screen.getByText('Migrate selection (2)')).toBeInTheDocument()
+    expect(screen.queryByText('Also move stopped guests (offline migration)')).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('drain-plan-route-101')).getByText('pve1')).toBeInTheDocument()
+    expect(within(screen.getByTestId('drain-plan-route-102')).getByText('pve2')).toBeInTheDocument()
+
+    await userEvent.click(within(screen.getByTestId('drain-plan-target-101')).getByRole('combobox'))
+    const options = (await screen.findAllByRole('option')).map(o => o.textContent)
+    expect(options).toEqual(['pve2', 'pve3'])
+    expect(screen.getByText('Projected load after the migration')).toBeInTheDocument()
+  })
+
+  it('starts the migration of the selection and reports it', async () => {
+    const onStarted = vi.fn()
+    renderWithProviders(<HostDrainDialog open mode="selection" connId="c1" node="" vmids={[101, 102]} otherNodes={['pve1', 'pve2', 'pve3']} onClose={() => {}} onStarted={onStarted} />)
+    await screen.findByTestId('drain-plan-guest-101')
+
+    const start = await screen.findByRole('button', { name: 'Start the migration' })
+    await waitFor(() => expect(start).toBeEnabled())
+    fireEvent.click(start)
+
+    await waitFor(() => expect(startCalls()).toHaveLength(1))
+    const sent = JSON.parse(startCalls()[0][1].body)
+    expect(sent.node).toBeUndefined()
+    expect(sent.config.vmids).toEqual([101, 102])
+    await waitFor(() => expect(onStarted).toHaveBeenCalledWith({ id: 'd-2' }))
+    expect(toast.success).toHaveBeenCalledWith('Migration of 2 guest(s) started')
+  })
+})
+
+describe('HostDrainDialog, a group of nodes (roadmap#198)', () => {
+  const GROUP_PLAN = { ...PLAN, node: '', candidates: ['pve1'], guests: PLAN.guests.map(g => ({ ...g, source_node: 'pve3' })) }
+
+  it('plans and starts the group without a node, always evacuating, with the Ceph hint', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (String(url).endsWith('/plan')) return { ok: true, status: 200, json: async () => ({ data: GROUP_PLAN }) }
+      return { ok: true, status: 200, json: async () => ({ data: { id: 'g-1' } }) }
+    })
+    const onStarted = vi.fn()
+    renderWithProviders(
+      <HostDrainDialog open mode="maintenance" connId="c1" node="" nodes={['pve2', 'pve3']} otherNodes={['pve1']} onClose={vi.fn()} onStarted={onStarted} />,
+    )
+
+    expect(screen.getByText('Maintenance: pve2, pve3')).toBeInTheDocument()
+    expect(screen.getByTestId('host-group-ceph-hint')).toBeInTheDocument()
+    expect(screen.queryByText('Evacuate the guests')).toBeNull()
+    await screen.findByTestId('drain-plan-guest-92481')
+    expect(JSON.parse(planCalls()[0][1].body)).toEqual({ connection_id: 'c1', config: expect.objectContaining({ nodes: ['pve2', 'pve3'], enter_maintenance: true }) })
+
+    const start = await screen.findByRole('button', { name: 'Start the drain' })
+    await waitFor(() => expect(start).toBeEnabled())
+    fireEvent.click(start)
+    await waitFor(() => expect(startCalls()).toHaveLength(1))
+    expect(JSON.parse(startCalls()[0][1].body)).toEqual({ connection_id: 'c1', config: expect.objectContaining({ nodes: ['pve2', 'pve3'] }) })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Maintenance of pve2, pve3 started, follow each guest in the Task Center'))
+    expect(onStarted).toHaveBeenCalledWith({ id: 'g-1' })
+  })
+
+  it('lists what the nodes left outside cannot take and holds Start', async () => {
+    const blocked = Array.from({ length: 10 }, (_, i) => `VM ${200 + i} (big) on pve2: no target with enough free memory`)
+    fetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ data: { ...GROUP_PLAN, blocked } }) }))
+    renderWithProviders(
+      <HostDrainDialog open mode="maintenance" connId="c1" node="" nodes={['pve2', 'pve3']} otherNodes={['pve1']} onClose={vi.fn()} />,
+    )
+
+    const alert = await screen.findByTestId('host-group-blocked')
+    expect(alert.textContent).toContain('cannot take 10 guest(s)')
+    expect(within(alert).getAllByRole('listitem')).toHaveLength(8)
+    expect(alert.textContent).toContain('and 2 more')
+    expect(screen.getByRole('button', { name: 'Start the drain' })).toBeDisabled()
+  })
+
+  it('keeps a single node out of the group config', () => {
+    expect(buildHostDrainConfig({ mode: 'maintenance', maxParallel: 2, memCeiling: 90, includeStopped: true, nodes: ['pve1'] })).not.toHaveProperty('nodes')
+    expect(buildHostDrainConfig({ mode: 'migrate-all', maxParallel: 2, memCeiling: 90, includeStopped: true, nodes: ['pve1', 'pve2'] })).not.toHaveProperty('nodes')
   })
 })

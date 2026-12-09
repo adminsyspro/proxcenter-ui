@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useMemo, useState, useCallback } from 'react'
+import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 
 import { drsReasonText } from '@/components/automation/drs/drsReason'
@@ -25,7 +26,6 @@ import {
   IconButton,
   InputLabel,
   LinearProgress,
-  List,
   Menu,
   MenuItem,
   Select,
@@ -51,8 +51,9 @@ import ChartContainer from '@/components/ChartContainer'
 import { formatBytes } from '@/utils/format'
 import { useCopyToClipboard } from '@/lib/clipboard'
 import ExpandableChart from '../components/ExpandableChart'
-import NodesTable, { NodeRow, BulkAction } from '@/components/NodesTable'
-import VmsTable, { VmRow, TrendPoint, guestDiskBytes } from '@/components/VmsTable'
+import NodesTable, { NodeRow } from '@/components/NodesTable'
+import VmsTable, { VmRow, guestDiskBytes } from '@/components/VmsTable'
+import { useGuestSelection, GuestSelectionBar } from '@/components/GuestSelection'
 import ClusterFirewallTab from '@/components/ClusterFirewallTab'
 import ClusterSdnTab from '@/components/cluster-sdn/ClusterSdnTab'
 import BackupJobsPanel from '../BackupJobsPanel'
@@ -66,16 +67,15 @@ import MetricServerTab from '@/components/MetricServerTab'
 import NotificationsTab from '@/components/NotificationsTab'
 import SnapshotsTab from '@/components/SnapshotsTab'
 import AttachPbsStorageDialog from '@/components/storage/AttachPbsStorageDialog'
+import ClusterStorageDialog from '@/components/storage/ClusterStorageDialog'
+import RemoveClusterStorageDialog from '@/components/storage/RemoveClusterStorageDialog'
+import { isClusterStorageType } from '@/lib/storage/clusterStorageTypes'
 import DetachPbsStorageDialog from '@/components/storage/DetachPbsStorageDialog'
 import RollingUpdateWizard from '@/components/RollingUpdateWizard'
 
-import type { InventorySelection, DetailsPayload, RrdTimeframe, SeriesPoint, Status } from '../types'
-import { formatBps, formatRrdTick, formatRrdTooltipTs, formatUptime, parseMarkdown, markdownSx, parseNodeId, parseVmId, cpuPct, pct, buildSeriesFromRrd, fetchRrd, fetchRrdRange } from '../helpers'
-import { AreaPctChart, AreaBpsChart2 } from '../components/RrdCharts'
-import InventorySummary from '../components/InventorySummary'
-import HaGroupDialog from '../HaGroupDialog'
-import HaRuleDialog from '../HaRuleDialog'
-import EntityTagManager from '../components/EntityTagManager'
+import type { SeriesPoint } from '../types'
+import { formatBps, formatRrdTick, formatRrdTooltipTs, parseMarkdown, markdownSx, cpuPct, pct, buildSeriesFromRrd, fetchRrd, fetchRrdRange } from '../helpers'
+import { AreaPctChart } from '../components/RrdCharts'
 import CephTopology from '../components/CephTopology'
 import { AddIcon } from '../components/IconWrappers'
 import NumericTextField from '@/components/ui/NumericTextField'
@@ -84,6 +84,8 @@ import { useToast } from '@/contexts/ToastContext'
 import { useRollingUpdates } from '@/contexts/RollingUpdateContext'
 import { useDRSStatus, useDRSMetrics, useDRSSettings, useDRSRecommendations } from '@/hooks/useDRS'
 import { useRBAC } from '@/contexts/RBACContext'
+import { useTenant } from '@/contexts/TenantContext'
+import HostGroupBar from '@/components/HostGroupBar'
 import { computeDrsHealthScore } from '@/lib/utils/drs-health'
 import { aggregatePermissionErrors } from '@/lib/proxmox/loadNodeAptUpdates'
 import MetricsRangeSelector, { type MetricsRangeValue } from '@/components/metrics/MetricsRangeSelector'
@@ -94,6 +96,9 @@ import { normalizeScopedFlags, scopedFlagEntries, withScopedFlag, type ScopedFla
 import { CephScopedFlagChips } from '@/components/ceph/CephFlagChips'
 import CephHealthCheckDetail from '@/components/ceph/CephHealthCheckDetail'
 import { isNodeReachable, nodeStatusMeta } from '../nodeStatusMeta'
+import { jsonInit, requireOk } from '@/lib/api/fetchJsonSafe'
+import GpuInventoryPanel, { GPU_TAB_VALUE } from '@/components/gpu/GpuInventoryPanel'
+import { DETAIL_TABS_MIN_HEIGHT } from '../detailLayout'
 
 const INVENTORY_OSD_STYLE: Record<OsdGridState, { color: string; label: string; opacity: number }> = {
   down: { color: '#ef4444', label: 'Down', opacity: 1 },
@@ -176,16 +181,12 @@ function HaResourceStateCell({ sid, state, group, connId, t }: {
     setDisplayState(newState)
     setSaving(true)
     try {
-      await fetch(
+      await requireOk(
         `/api/v1/connections/${encodeURIComponent(connId)}/ha/${encodeURIComponent(sid)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ state: newState, group: group || undefined }),
-        }
+        jsonInit('POST', { state: newState, group: group || undefined }),
       )
     } catch {
-      setDisplayState(state) // revert on error
+      setDisplayState(state) // revert on error, HTTP refusals included
     }
     setSaving(false)
   }
@@ -247,7 +248,6 @@ export default function ClusterTabs(props: any) {
   const [evaluating, setEvaluating] = useState(false)
   const [recsExpanded, setRecsExpanded] = useState(false)
   const [executingRecId, setExecutingRecId] = useState<string | null>(null)
-  const [executingAll, setExecutingAll] = useState(false)
   const [executedRecIds, setExecutedRecIds] = useState<Set<string>>(new Set())
   const [expandedRecId, setExpandedRecId] = useState<string | null>(null)
   const [recSeries, setRecSeries] = useState<SeriesPoint[]>([])
@@ -270,8 +270,10 @@ export default function ClusterTabs(props: any) {
   const [clusterTagsLoaded, setClusterTagsLoaded] = useState<string | null>(null)
   const [attachPbsOpen, setAttachPbsOpen] = useState(false)
   const [detachPbsTarget, setDetachPbsTarget] = useState<{ connId: string; connName?: string | null; storage: string } | null>(null)
+  // roadmap#202: edit and removal of the other storage types.
+  const [editStorage, setEditStorage] = useState<string | null>(null)
+  const [removeStorage, setRemoveStorage] = useState<string | null>(null)
   const theme = useTheme()
-  const chartTooltipStyle = { backgroundColor: theme.palette.background.paper, border: `1px solid ${theme.palette.divider}`, borderRadius: 4, color: theme.palette.text.primary }
   const toast = useToast()
 
   const {
@@ -319,7 +321,6 @@ export default function ClusterTabs(props: any) {
     joinClusterInfo,
     joinClusterPassword,
     joinInfoDialogOpen,
-    loading,
     localVmsDialogNode,
     localVmsDialogOpen,
     migratingVmIds,
@@ -328,7 +329,6 @@ export default function ClusterTabs(props: any) {
     nodeLocalVms,
     nodeUpdates,
     onSelect,
-    primaryColor,
     rollingUpdateAvailable,
     rollingUpdateWizardOpen,
     selection,
@@ -374,6 +374,21 @@ export default function ClusterTabs(props: any) {
   // Unsetting an OSD flag is a storage.admin action on the API side (#920).
   const canSetCephFlags = hasPermission('storage.admin')
   const activeRollingUpdateId = hasActiveUpdate(clusterConnId)
+
+  // "Migrate selection" (#1218): guests ticked in the node tables of the Guests tab.
+  const selectionNodes = useMemo(
+    () => ((data?.nodesData || []) as NodeRow[]).map(n => ({ connId: clusterConnId, node: n.name, status: n.status })),
+    [data?.nodesData, clusterConnId],
+  )
+  const guestSelection = useGuestSelection({ vms: (data?.allVms || []) as VmRow[], nodes: selectionNodes, migratingVmIds, resetKey: clusterConnId, liveVms: allVms })
+
+  // Several nodes in maintenance at once (roadmap#198): node.manage, on a
+  // cluster the tenant owns, of three nodes at least (two leave, one stays).
+  const { isFullClusterView } = useTenant()
+  const canGroupHosts = isFullClusterView && hasPermission('node.manage') && (data?.nodesData?.length ?? 0) > 2
+  const [pickedHosts, setPickedHosts] = useState<{ conn: string; ids: Set<string> }>(() => ({ conn: clusterConnId, ids: new Set() }))
+  const hostIds = pickedHosts.conn === clusterConnId ? pickedHosts.ids : new Set<string>()
+  const setHostIds = useCallback((ids: Set<string>) => setPickedHosts({ conn: clusterConnId, ids }), [clusterConnId])
 
   const drsHealth = useMemo(() => {
     if (!isEnterprise || !(drsStatus as any)?.enabled || !metricsData) return null
@@ -483,32 +498,6 @@ export default function ClusterTabs(props: any) {
     }
   }, [mutateRecs, toast, t])
 
-  const handleExecuteAll = useCallback(async () => {
-    setExecutingAll(true)
-    const recsToExecute = [...clusterRecs]
-    let success = 0
-    let errors = 0
-    for (const rec of recsToExecute) {
-      try {
-        const res = await fetch(`/api/v1/orchestrator/drs/recommendations/${rec.id}/execute`, { method: 'POST' })
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}))
-          throw new Error(data.error || 'Action failed')
-        }
-        setExecutedRecIds(prev => new Set(prev).add(rec.id))
-        success++
-      } catch {
-        errors++
-      }
-    }
-    if (errors === 0) {
-      toast.success(t('inventory.drsExecAllSuccess', { count: success }))
-    } else {
-      toast.warning(t('inventory.drsExecAllPartial', { success, errors }))
-    }
-    setTimeout(() => mutateRecs(), 2000)
-    setExecutingAll(false)
-  }, [clusterRecs, mutateRecs, toast, t])
 
   const connId = selection?.type === 'cluster' ? selection.id : ''
 
@@ -718,7 +707,7 @@ export default function ClusterTabs(props: any) {
     <>
           {/* Onglets pour Cluster: Summary / Nodes / VMs / HA / Backups / Snapshots / Notes / Ceph / Storage / Firewall / SDN / Cluster / Rolling Update / ... */}
           {selection?.type === 'cluster' && data.nodesData ? (
-            <Card variant="outlined" sx={{ width: '100%', borderRadius: 2, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <Card variant="outlined" sx={{ width: '100%', borderRadius: 2, flex: 1, minHeight: DETAIL_TABS_MIN_HEIGHT, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
               <Tabs
                 value={clusterTab}
                 onChange={(_e, v) => setClusterTab(v)}
@@ -882,6 +871,16 @@ export default function ClusterTabs(props: any) {
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                       <i className="ri-notification-3-line" style={{ fontSize: 16 }} />
                       {t('inventory.tabNotifications')}
+                    </Box>
+                  }
+                />
+                {/* GPU inventory (#672): explicit value, so it never shifts the indexed tabs above */}
+                <Tab
+                  value={GPU_TAB_VALUE}
+                  label={
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                      <i className="ri-cpu-line" style={{ fontSize: 16 }} />
+                      {t('gpu.tab')}
                     </Box>
                   }
                 />
@@ -1073,7 +1072,6 @@ export default function ClusterTabs(props: any) {
                                 
                                 // Compter les CPU totaux depuis nodesData
                                 const nodes = (data.nodesData as any[]) || []
-                                const totalCpuCores = nodes.length > 0 ? nodes.length * 8 : 0 // Approximation, ou utiliser les vraies valeurs si disponibles
                                 
                                 return (
                                   <>
@@ -1317,7 +1315,7 @@ export default function ClusterTabs(props: any) {
                                               <IconButton
                                                 size="small"
                                                 color="primary"
-                                                disabled={isExecuting || executingAll || (executingRecId !== null && !isExecuting)}
+                                                disabled={isExecuting || (executingRecId !== null && !isExecuting)}
                                                 onClick={(e) => { e.stopPropagation(); void handleExecuteRec(rec.id, rec.vm_name || `VM ${rec.vmid}`) }}
                                                 sx={{ width: 28, height: 28 }}
                                               >
@@ -1566,6 +1564,9 @@ export default function ClusterTabs(props: any) {
                 )}
 
                 {/* Onglet Nodes - Index 1 */}
+                {clusterTab === 1 && data.nodesData.length > 0 && canGroupHosts && (
+                  <HostGroupBar connId={clusterConnId} nodes={data.nodesData as NodeRow[]} selectedIds={hostIds} onClear={() => setHostIds(new Set())} />
+                )}
                 {clusterTab === 1 && data.nodesData.length > 0 && (
                   <NodesTable
                     nodes={(enrichedNodesData as NodeRow[]).map(n => ({
@@ -1588,12 +1589,14 @@ export default function ClusterTabs(props: any) {
                     onBulkAction={handleNodeBulkAction}
                     showMigrateOption={data.nodesData.length > 1}
                     showTrends
+                    {...(canGroupHosts ? { selectedIds: hostIds, onSelectionChange: setHostIds } : {})}
                   />
                 )}
 
                 {/* Onglet VMs - Liste complète avec collapse par node - Index 2 */}
                 {clusterTab === 2 && (
                   <Box sx={{ p: 0 }}>
+                    <GuestSelectionBar selection={guestSelection} sticky />
                     {data.nodesData && data.nodesData.length > 0 ? (
                       <Box>
                         {(data.nodesData as NodeRow[]).map((node) => {
@@ -1693,6 +1696,7 @@ export default function ClusterTabs(props: any) {
                                     favorites={favorites}
                                     onToggleFavorite={toggleFavorite}
                                     migratingVmIds={migratingVmIds}
+                                    {...guestSelection.tableProps}
                                   />
                                 </Box>
                               )}
@@ -2030,7 +2034,7 @@ export default function ClusterTabs(props: any) {
                                   {/* Header */}
                                   <Box sx={{ 
                                     display: 'grid', 
-                                    gridTemplateColumns: '60px 60px 50px 1fr 1fr 80px', alignItems: 'center', columnGap: 2,
+                                    gridTemplateColumns: '60px 60px 50px 60px 1fr 1fr 80px', alignItems: 'center', columnGap: 2,
                                     gap: 1,
                                     px: 1.5,
                                     py: 1,
@@ -2042,6 +2046,7 @@ export default function ClusterTabs(props: any) {
                                     <Typography variant="caption" sx={{ textAlign: 'center' }}>{t('common.enabled')}</Typography>
                                     <Typography variant="caption" sx={{ textAlign: 'center' }}>{t('cluster.state')}</Typography>
                                     <Typography variant="caption" sx={{ textAlign: 'center' }}>{t('cluster.strict')}</Typography>
+                                    <Typography variant="caption" sx={{ textAlign: 'center' }}>{t('cluster.affinity')}</Typography>
                                     <Typography variant="caption">{t('cluster.haResourcesCol')}</Typography>
                                     <Typography variant="caption">{t('inventory.nodesLabel')}</Typography>
                                     <Typography variant="caption" sx={{ textAlign: 'center' }}>{t('common.actions')}</Typography>
@@ -2052,7 +2057,7 @@ export default function ClusterTabs(props: any) {
                                       key={rule.rule}
                                       sx={{ 
                                         display: 'grid', 
-                                        gridTemplateColumns: '60px 60px 50px 1fr 1fr 80px', alignItems: 'center', columnGap: 2,
+                                        gridTemplateColumns: '60px 60px 50px 60px 1fr 1fr 80px', alignItems: 'center', columnGap: 2,
                                         gap: 1,
                                         px: 1.5,
                                         py: 0.75,
@@ -2075,6 +2080,15 @@ export default function ClusterTabs(props: any) {
                                       <MuiTooltip title={rule.strict ? 'Strict' : 'Not strict'}>
                                         <Box sx={{ display: 'flex', justifyContent: 'center' }}>
                                           <i className={rule.strict ? 'ri-lock-line' : 'ri-lock-unlock-line'} style={{ fontSize: 16, color: rule.strict ? '#f59e0b' : '#9ca3af' }} />
+                                        </Box>
+                                      </MuiTooltip>
+                                      {/* Proxmox VE 9.3: a negative rule keeps the resources OFF its nodes. */}
+                                      <MuiTooltip title={rule.affinity === 'negative' ? t('inventoryPage.keepOffSelectedNodes') : t('inventoryPage.runOnSelectedNodes')}>
+                                        <Box
+                                          aria-label={rule.affinity === 'negative' ? t('inventoryPage.keepOffSelectedNodes') : t('inventoryPage.runOnSelectedNodes')}
+                                          sx={{ display: 'flex', justifyContent: 'center' }}
+                                        >
+                                          <i className={rule.affinity === 'negative' ? 'ri-forbid-line' : 'ri-map-pin-line'} style={{ fontSize: 16, color: rule.affinity === 'negative' ? '#f59e0b' : '#3b82f6' }} />
                                         </Box>
                                       </MuiTooltip>
                                       <HaResourceChips resources={rule.resources} allVms={allVms || []} connId={clusterConnId} />
@@ -2310,6 +2324,20 @@ export default function ClusterTabs(props: any) {
                       </Box>
                     ) : clusterCephData ? (
                       <Stack spacing={3}>
+                        {/* The cockpit page is gated by storage.admin: no link to a page the user cannot open. */}
+                        {canSetCephFlags && connId && (
+                          <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                            <Button
+                              component={Link}
+                              href={`/storage/ceph?conn=${encodeURIComponent(connId)}`}
+                              size="small"
+                              variant="text"
+                              startIcon={<i className="ri-dashboard-3-line" style={{ fontSize: 16 }} />}
+                            >
+                              {t('cluster.openCephCockpit')}
+                            </Button>
+                          </Box>
+                        )}
                         {/* Health & Status */}
                         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
                           {/* Health Card - avec Summary comme Proxmox */}
@@ -3048,7 +3076,7 @@ export default function ClusterTabs(props: any) {
                           <TableBody>
                             {clusterStorageData.length > 0 ? (
                               clusterStorageData.map((storage: any) => (
-                                <TableRow key={storage.storage} hover>
+                                <TableRow key={storage.id || `${storage.storage}:${storage.node}`} hover>
                                   <TableCell sx={{ fontWeight: 600 }}>{storage.storage}</TableCell>
                                   <TableCell>
                                     <Chip 
@@ -3065,21 +3093,16 @@ export default function ClusterTabs(props: any) {
                                       }} 
                                     />
                                   </TableCell>
+                                  {/* Same font as the ID column: the cell's own (#1436). */}
                                   <TableCell>
-                                    <Typography variant="caption" sx={{ opacity: 0.9 }}>
-                                      {typeof storage.content === 'string' ? storage.content.split(',').join(', ') : (storage.content || '—')}
-                                    </Typography>
+                                    {(Array.isArray(storage.content) ? storage.content : String(storage.content || '').split(',')).filter(Boolean).join(', ') || '—'}
                                   </TableCell>
-                                  <TableCell>
-                                    <Typography variant="caption" sx={{ fontFamily: 'monospace', opacity: 0.8 }}>
-                                      {storage.path || storage.server || storage.pool || '—'}
-                                    </Typography>
-                                  </TableCell>
+                                  <TableCell>{storage.path || storage.server || storage.pool || '—'}</TableCell>
                                   <TableCell align="center">
                                     {storage.shared ? (
                                       <i className="ri-checkbox-circle-fill" style={{ color: '#4caf50', fontSize: 18 }} />
                                     ) : (
-                                      <Typography variant="caption" sx={{ opacity: 0.5 }}>{t('common.no')}</Typography>
+                                      <Box component="span" sx={{ color: 'text.secondary' }}>{t('common.no')}</Box>
                                     )}
                                   </TableCell>
                                   <TableCell align="center">
@@ -3090,10 +3113,24 @@ export default function ClusterTabs(props: any) {
                                     )}
                                   </TableCell>
                                   {canManageCluster && (
-                                    <TableCell align="right">
-                                      {/* Seul un stockage PBS se détache d'ici: les autres
-                                          types ne sont pas rattachables depuis ProxCenter,
-                                          donc les proposer au retrait serait un piège. */}
+                                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                                      {/* Un PBS se détache (jeton révoqué) ; les autres types
+                                          s'éditent et se retirent, avec le contrôle d'usage
+                                          (roadmap#202). */}
+                                      {isClusterStorageType(storage.type) && (
+                                        <MuiTooltip title={t('storage.clusterStorage.edit')}>
+                                          <IconButton size="small" aria-label={t('storage.clusterStorage.edit')} onClick={() => setEditStorage(storage.storage)}>
+                                            <i className="ri-pencil-line" style={{ fontSize: 16 }} />
+                                          </IconButton>
+                                        </MuiTooltip>
+                                      )}
+                                      {storage.type !== 'pbs' && (
+                                        <MuiTooltip title={t('storage.clusterStorage.remove')}>
+                                          <IconButton size="small" color="error" aria-label={t('storage.clusterStorage.remove')} onClick={() => setRemoveStorage(storage.storage)}>
+                                            <i className="ri-delete-bin-line" style={{ fontSize: 16 }} />
+                                          </IconButton>
+                                        </MuiTooltip>
+                                      )}
                                       {storage.type === 'pbs' && (
                                         <MuiTooltip title={t('storage.attachPbs.detach')}>
                                           <IconButton
@@ -3136,6 +3173,24 @@ export default function ClusterTabs(props: any) {
                         onClose={() => setAttachPbsOpen(false)}
                         cluster={{ id: clusterConnId, name: data?.title }}
                         onAttached={() => loadClusterStorage?.(clusterConnId)}
+                      />
+                    )}
+
+                    {editStorage && (
+                      <ClusterStorageDialog
+                        cluster={{ id: clusterConnId, name: data?.title }}
+                        mode="edit"
+                        storage={editStorage}
+                        onClose={() => setEditStorage(null)}
+                        onSaved={() => loadClusterStorage?.(clusterConnId)}
+                      />
+                    )}
+
+                    {removeStorage && (
+                      <RemoveClusterStorageDialog
+                        target={{ connId: clusterConnId, storage: removeStorage }}
+                        onClose={() => setRemoveStorage(null)}
+                        onRemoved={() => loadClusterStorage?.(clusterConnId)}
                       />
                     )}
 
@@ -4108,6 +4163,10 @@ export default function ClusterTabs(props: any) {
                   <NotificationsTab
                     connectionId={selection?.id || ''}
                   />
+                )}
+
+                {clusterTab === GPU_TAB_VALUE && selection?.id && (
+                  <GpuInventoryPanel connId={selection.id} />
                 )}
               </CardContent>
             </Card>

@@ -1,21 +1,29 @@
-import { NextResponse } from "next/server"
+import { NextResponse, after } from "next/server"
 import { licenseExcludedResponse } from "@/lib/api/response"
 
 import { pveFetch } from "@/lib/proxmox/client"
+import { hostpciEntries } from "@/lib/gpu/quota"
+import { gpuAddRefusal, tenantAddsGpu } from "@/lib/gpu/vdcGuard"
 import { getConnectionById } from "@/lib/connections/getConnection"
+import { refreshCachedGuests } from "@/lib/cache/guestSetRefresh"
 import { checkPermission, getRequestGuestScopePerimeter, PERMISSIONS } from "@/lib/rbac"
+import { enforceGuestTagAccess } from "@/lib/proxmox/tagAccessServer"
 import { sensitiveNicPermissions, NicConfigError } from "@/lib/rbac/nicPermissions"
 import { getCurrentTenantId } from "@/lib/tenant"
-import { resolveVdcForTenant, checkVdcQuota } from "@/lib/vdc/quota"
+import { resolveVdcForTenant, checkAndReserveVdcQuota } from "@/lib/vdc/quota"
+import { releaseWhenTaskStops } from "@/lib/gpu/vdcPending"
 import { validateCpuAgainstPolicy, pickPolicyDefaultModel } from "@/lib/vdc/computePolicy"
 import { getAllowedNetworksForTenant, validateNetAgainstScope, resolveSubnetForBridge, parseBridgeFromNet } from "@/lib/vdc/vnets"
 import { generatePveMacAddress } from "@/lib/vdc/sdn"
-import { allocateIp, releaseIp, IpamExhaustedError } from "@/lib/vdc/ipam"
+import { allocateIpTracked, releaseIp, IpamExhaustedError } from "@/lib/vdc/ipam"
 import { parseCidr } from "@/lib/vdc/network"
 import { checkVmidAgainstTenantRange } from "@/lib/tenant/vmidRange"
 import { enforceTenantDrives, meterImportRefs, DriveScopeError } from "@/lib/vdc/driveGuard"
+import { cicustomRefusal, foreignVolumeRefusal } from "@/lib/proxmox/volumeOwnership"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { vdcPlacementRefusal } from "@/lib/vdc/placement"
 
 export const runtime = "nodejs"
 
@@ -36,7 +44,7 @@ function sumNewDiskStorageMb(body: Record<string, any>): number {
     if (typeof raw !== 'string') continue
     if (/\bmedia=cdrom\b/.test(raw)) continue
     const [head] = raw.split(',')
-    const m = head.match(sizeRe)
+    const m = sizeRe.exec(head)
     if (!m) continue
     const gb = Number.parseFloat(m[1])
     if (Number.isFinite(gb) && gb > 0) totalMb += Math.round(gb * 1024)
@@ -46,10 +54,44 @@ function sumNewDiskStorageMb(body: Record<string, any>): number {
 
 // POST /api/v1/connections/{id}/guests/{type}/{node}
 // Create a new VM (qemu) or LXC container
+const RESTORE_REFUSED = 'Restoring from a backup must go through the restore endpoint.'
+
+/** True for a value PVE reads as a set flag (1, true, "1", "yes", "on"). */
+function isSetFlag(value: unknown): boolean {
+  return value === true || value === 1 || ['1', 'true', 'yes', 'on'].includes(String(value ?? '').trim().toLowerCase())
+}
+
+/**
+ * The 403 for a create call that is in fact a restore: `archive` on a VM,
+ * `restore` or a backup volume as `ostemplate` on a container.
+ */
+function restoreThroughCreateRefusal(type: 'qemu' | 'lxc', body: Record<string, unknown>): NextResponse | null {
+  const hasArchive = body.archive !== undefined && body.archive !== null && String(body.archive) !== ''
+  const restoresContainer = type === 'lxc' && (
+    isSetFlag(body.restore) || /^[^:]+:(?:.*\/)?backup\//.test(String(body.ostemplate ?? '')) || /(?:^|[:/])vzdump-/.test(String(body.ostemplate ?? ''))
+  )
+
+  return hasArchive || restoresContainer ? NextResponse.json({ error: RESTORE_REFUSED }, { status: 403 }) : null
+}
+
+const CONTAINER_TEMPLATE_RE = /^[A-Za-z][A-Za-z0-9._-]*:vztmpl\/[^/]+$/
+
+/** A container is created from a template of a storage, nothing else. */
+function containerTemplateRefusal(type: 'qemu' | 'lxc', body: Record<string, unknown>): NextResponse | null {
+  if (type !== 'lxc' || body.ostemplate === undefined || body.ostemplate === null) return null
+
+  return CONTAINER_TEMPLATE_RE.test(String(body.ostemplate))
+    ? null
+    : NextResponse.json({ error: 'ostemplate: expected a container template (storage:vztmpl/file).' }, { status: 400 })
+}
+
 async function handler(
   req: Request, 
   ctx: { params: Promise<{ id: string; type: string; node: string }> | { id: string; type: string; node: string } }
 ) {
+  // Quota of the new guest (roadmap#265): reserved from the check until its
+  // task ends, released here when the creation is not started.
+  let releaseQuota: (() => void) | null = null
   try {
     const params = await Promise.resolve(ctx.params)
     const { id, type, node } = params as { id: string; type: string; node: string }
@@ -80,6 +122,11 @@ async function handler(
       return NextResponse.json({ error: "vmid is required" }, { status: 400 })
     }
 
+    // Datacenter User Tag Access / Registered Tags (#1208), as PVE checks
+    // them on create for its own users.
+    const tagDenied = await enforceGuestTagAccess({ connId: id, conn, oldTags: '', newTags: body.tags })
+    if (tagDenied) return tagDenied
+
     // Pool containment for flat-scoped creators: a guest created outside their
     // pools would be invisible to them the moment it exists. A single
     // accessible pool is applied implicitly, mirroring the vDC forcing below.
@@ -96,6 +143,17 @@ async function handler(
         return NextResponse.json({ error: "A resource pool within your scope is required" }, { status: 400 })
       }
     }
+
+    // PVE's create call also restores: a VM from `archive`, a container from
+    // a backup handed as `ostemplate` (with `restore`). That path skips what
+    // the restore route checks (vm.backup and backup.restore on the node, the
+    // scope of the source backup), so a creator could rebuild any guest's
+    // backup into a guest of its own. Every restore goes through the restore
+    // route, whoever asks.
+    const restoreRefused = restoreThroughCreateRefusal(type, body)
+    if (restoreRefused) return restoreRefused
+    const templateRefused = containerTemplateRefusal(type, body)
+    if (templateRefused) return templateRefused
 
     // vDC quota enforcement
     const tenantId = await getCurrentTenantId()
@@ -132,10 +190,21 @@ async function handler(
 
     let drives: Awaited<ReturnType<typeof enforceTenantDrives>> = null
     try {
-      drives = await enforceTenantDrives({ tenantId, connectionId: id, type, body })
+      drives = await enforceTenantDrives({ tenantId, connectionId: id, type, body, targetVmid: String(body.vmid ?? '') })
     } catch (e: any) {
       if (e instanceof DriveScopeError) return NextResponse.json({ error: e.message }, { status: 403 })
       throw e
+    }
+
+    // An existing volume of another guest, attached or imported into the new
+    // one, needs the hardware right on that guest; cicustom needs a right on
+    // the storage it reads from. vDC tenants were already held to their own
+    // guest above.
+    const foreignDenied = await foreignVolumeRefusal({ connectionId: id, conn, tenantId, type, body, targetVmid: String(body.vmid ?? '') })
+    if (foreignDenied) return foreignDenied
+    if (type === 'qemu' && body.cicustom !== undefined) {
+      const cicustomDenied = await cicustomRefusal(id, body.cicustom)
+      if (cicustomDenied) return cicustomDenied
     }
 
     try {
@@ -146,6 +215,16 @@ async function handler(
         // template catalogue only, whatever client sends the request.
         if (type === 'qemu' && !vdcInfo.allowBlankVms) {
           return NextResponse.json({ error: 'This vDC does not allow blank VMs: deploy from the template catalogue.' }, { status: 403 })
+        }
+
+        // A privileged LXC maps container root (uid 0) to host root on the
+        // shared node: a container-escape surface that reaches every tenant on
+        // that node. Tenants only ever get unprivileged containers.
+        if (type === 'lxc') {
+          if (body.unprivileged !== undefined && String(body.unprivileged) !== '1') {
+            return NextResponse.json({ error: 'Tenants may only create unprivileged containers.' }, { status: 403 })
+          }
+          body.unprivileged = 1
         }
 
         // vDC compute policy (#893): the model must sit inside the allowed
@@ -179,19 +258,33 @@ async function handler(
           drives.totalAddMb += imported.totalAddMb
         }
 
+        // GPUs (#672): a vDC tenant gets a GPU from the GPU section of its
+        // vDC, which draws on the contingent, never with the create.
+        if (type === 'qemu') {
+          const gpuRefused = gpuAddRefusal(await tenantAddsGpu(id, node, hostpciEntries(body), {}))
+          if (gpuRefused) return gpuRefused
+        }
+
+        // A vDC tenant does not choose its host (lib/vdc/placement): the node
+        // it sends must still be able to take the guest. Checked before the
+        // quota reserves anything.
+        const placementDenied = await vdcPlacementRefusal(conn, node)
+        if (placementDenied) return placementDenied
+
         // Estimate resources from body
         const vcpus = Number.parseInt(body.cores || '1') * Number.parseInt(body.sockets || '1')
         const ramMb = Number.parseInt(body.memory || '512')
         const storageMb = drives ? drives.totalAddMb : sumNewDiskStorageMb(body)
 
-        const quotaCheck = await checkVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
+        const quotaCheck = await checkAndReserveVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
           type: 'create',
           addVcpus: vcpus,
           addRamMb: ramMb,
           addStorageMb: storageMb,
           addStorageMbByStorage: drives?.addStorageMbByStorage,
           addVms: 1,
-        }, vdcInfo.storagePolicies, node)
+        }, vdcInfo.storagePolicies, node, String(body.vmid))
+        releaseQuota = quotaCheck.release
 
         if (!quotaCheck.allowed) {
           return NextResponse.json({
@@ -205,6 +298,8 @@ async function handler(
         body.pool = vdcInfo.poolName
       }
     } catch (e: any) {
+      const unverifiable = quotaUnverifiableResponse(e)
+      if (unverifiable) return unverifiable
       if (e?.message === 'NODE_NOT_AUTHORIZED') {
         return NextResponse.json({ error: 'This node is not authorized for your vDC' }, { status: 403 })
       }
@@ -235,7 +330,7 @@ async function handler(
     let injectedDns: string[] = []
     if (type === 'qemu') {
       for (const key of Object.keys(body || {})) {
-        const m = key.match(/^net(\d+)$/)
+        const m = /^net(\d+)$/.exec(key)
         if (!m) continue
         const idx = m[1]
         const ipconfigKey = `ipconfig${idx}`
@@ -253,7 +348,7 @@ async function handler(
         // it and a future re-create of the same VM with the same MAC
         // reuses the same IP. PVE accepts both "<model>=MAC,bridge=…" and
         // "<model>,bridge=…,macaddr=…" syntaxes; we normalise to the first.
-        const existingMacMatch = netStr.match(/(?:^|=)(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}/)
+        const existingMacMatch = /(?:^|=)(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}/.exec(netStr)
         let mac = existingMacMatch ? existingMacMatch[0].replace(/^=/, '').toUpperCase() : null
         if (!mac) {
           mac = generatePveMacAddress()
@@ -269,7 +364,7 @@ async function handler(
 
         try {
           const vmidNum = body.vmid != null ? Number(body.vmid) : null
-          const allocated = await allocateIp({
+          const { allocation: allocated, created } = await allocateIpTracked({
             vdcId: subnet.vdcId,
             subnetId: subnet.subnetId,
             vnetId: subnet.vnetId,
@@ -285,7 +380,10 @@ async function handler(
             `gw=${subnet.gateway}`,
           ].join(',')
           body[ipconfigKey] = ipconfig
-          allocations.push({ subnetId: subnet.subnetId, ip: allocated.ip })
+          // Only what this request inserted is rolled back on failure: a MAC
+          // the caller pinned may already hold its reservation (re-create of
+          // the same guest), and releasing that row would drop it.
+          if (created) allocations.push({ subnetId: subnet.subnetId, ip: allocated.ip })
           // DNS resolvers live at the VM level in PVE CloudInit (`nameserver`
           // is shared across NICs). Take the first non-empty list we see;
           // if multiple NICs declare different DNS the first one wins —
@@ -335,6 +433,19 @@ async function handler(
       throw err
     }
 
+    // The guest joins the pool from inside its task: its quota stays reserved
+    // until the task is seen stopped.
+    if (releaseQuota) {
+      const release = releaseQuota
+      const quotaUpid = typeof result === 'string' ? result : ''
+      releaseQuota = null
+      if (quotaUpid) after(() => releaseWhenTaskStops(conn, quotaUpid, node, release))
+      else release()
+    }
+
+    // roadmap#192: the new guest shows on the next reload, not after the TTL.
+    await refreshCachedGuests(id, conn, { type, vmid: body.vmid })
+
     return NextResponse.json({
       data: result,
       message: `${type === 'qemu' ? 'VM' : 'Container'} creation started`,
@@ -347,6 +458,8 @@ async function handler(
     console.error('Error creating guest:', e)
 
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
+  } finally {
+    releaseQuota?.()
   }
 }
 

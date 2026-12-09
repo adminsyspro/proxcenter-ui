@@ -40,7 +40,7 @@ import type { AddressInfo } from "node:net"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { errors as undiciErrors } from "undici"
 
-import { classifyPveError, isFailoverWorthy, pveFetch, PveApplicationError, PveLicenseExcludedError, type PveErrorClass } from "./client"
+import { classifyPveError, isConnectPhaseFailure, isFailoverWorthy, pveFetch, PveApplicationError, PveLicenseExcludedError, type PveErrorClass } from "./client"
 import { isConnectionLicenseExcluded } from "../license/exclusions"
 import { isVmConfigNotFoundError } from "./locateVm"
 
@@ -412,6 +412,28 @@ describe("isFailoverWorthy", () => {
     for (const [cls, hasLongBudget, expected] of matrix) {
       expect(isFailoverWorthy(cls, hasLongBudget), `${cls} with hasLongBudget=${hasLongBudget}`).toBe(expected)
     }
+  })
+})
+
+// roadmap#194: what lets a request below the failover threshold go through a
+// peer node, for itself only.
+describe("isConnectPhaseFailure", () => {
+  it("accepts a refused connection and a handshake that never completed, read or write", () => {
+    for (const replaySafe of [true, false]) {
+      expect(isConnectPhaseFailure(errorWith({ code: "ECONNREFUSED" }), replaySafe)).toBe(true)
+      expect(isConnectPhaseFailure(errorWith({ code: "UND_ERR_CONNECT_TIMEOUT" }), replaySafe)).toBe(true)
+    }
+  })
+
+  it("accepts a reset for a read only: a write may already have landed", () => {
+    expect(isConnectPhaseFailure(errorWith({ cause: { code: "ECONNRESET" } }), true)).toBe(true)
+    expect(isConnectPhaseFailure(errorWith({ cause: { code: "ECONNRESET" } }), false)).toBe(false)
+  })
+
+  it("refuses everything that proves the host answered or the caller left", () => {
+    expect(isConnectPhaseFailure(new PveApplicationError("PVE 500 /nodes: ECONNREFUSED", 500), true)).toBe(false)
+    expect(isConnectPhaseFailure(errorWith({ name: "TimeoutError" }), true)).toBe(false)
+    expect(isConnectPhaseFailure(errorWith({ name: "AbortError", code: "ECONNREFUSED" }), true)).toBe(false)
   })
 })
 
@@ -838,5 +860,37 @@ describe("the license exclusion guard inside pveFetch (roadmap#58)", () => {
 
     expect(classifyPveError(err)).toBe("application")
     expect(isFailoverWorthy(classifyPveError(err), false, false)).toBe(false)
+  })
+})
+
+describe("pveFetch envelope (ui#1190)", () => {
+  let server: Server
+  let baseUrl = ""
+
+  beforeAll(async () => {
+    const { createServer } = await import("node:http")
+    // A paged log read: PVE puts the line count next to `data`.
+    server = createServer((_req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" })
+      res.end(JSON.stringify({ data: [{ n: 1, t: "line" }], total: 300000 }))
+    })
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", () => resolve()))
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  })
+
+  afterAll(async () => {
+    server.closeAllConnections()
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  })
+
+  it("answers data alone by default, the whole body with envelope", async () => {
+    // A fresh module: the tests above destroy the agent of theirs.
+    vi.resetModules()
+    const { pveFetch, getDefaultAgent } = await import("./client")
+    const conn = { baseUrl, apiToken: "root@pam!vitest=secret" }
+
+    expect(await pveFetch(conn, "/nodes/pve1/firewall/log?start=0&limit=1")).toEqual([{ n: 1, t: "line" }])
+    expect(await pveFetch(conn, "/nodes/pve1/firewall/log?start=0&limit=1", {}, { envelope: true })).toEqual({ data: [{ n: 1, t: "line" }], total: 300000 })
+    await getDefaultAgent().destroy()
   })
 })

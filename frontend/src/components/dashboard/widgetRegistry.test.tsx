@@ -10,7 +10,7 @@ import {
  * unknown widget card. These checks are cheap insurance on every entry.
  */
 
-const entries = Object.entries(WIDGET_REGISTRY) as [string, Record<string, unknown>][]
+const entries = Object.entries(WIDGET_REGISTRY)
 const categoryIds = new Set(WIDGET_CATEGORIES.map(c => c.id))
 
 describe('WIDGET_REGISTRY', () => {
@@ -29,7 +29,7 @@ describe('WIDGET_REGISTRY', () => {
   })
 
   it('files every entry under a declared category', () => {
-    for (const [key, def] of entries) expect(categoryIds.has(def.category as string), key).toBe(true)
+    for (const [key, def] of entries) expect(categoryIds.has(def.category), key).toBe(true)
   })
 
   it('registers the ZFS ARC widget under Resources, behind the infrastructure scope', () => {

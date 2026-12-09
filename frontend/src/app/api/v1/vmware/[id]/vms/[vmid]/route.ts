@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import { getSessionPrisma } from "@/lib/tenant"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
-import { soapLogin, soapLogout, soapRequest, extractProp, soapResolveHostInventoryPaths, parseNicDevices, hasVirtualTpm, soapGetGuestIdentities } from "@/lib/vmware/soap"
+import { soapLogin, soapLogout, soapRequest, extractProp, soapResolveHostInventoryPaths, parseNicDevices, nicDeviceRegex, hasVirtualTpm, soapGetGuestIdentities, soapNameDistributedNics } from "@/lib/vmware/soap"
 import { isEl10Guest } from "@/lib/migration/cpu-level"
 
 export const runtime = "nodejs"
@@ -114,8 +114,8 @@ export async function GET(
 
       // Storage usage
       const storageXml = extractProp(xml, 'storage.perDatastoreUsage')
-      const committedMatch = storageXml.match(/<committed>(\d+)<\/committed>/)
-      const uncommittedMatch = storageXml.match(/<uncommitted>(\d+)<\/uncommitted>/)
+      const committedMatch = /<committed>(\d+)<\/committed>/.exec(storageXml)
+      const uncommittedMatch = /<uncommitted>(\d+)<\/uncommitted>/.exec(storageXml)
       const committed = committedMatch ? Number.parseInt(committedMatch[1], 10) : 0
       const uncommitted = uncommittedMatch ? Number.parseInt(uncommittedMatch[1], 10) : 0
 
@@ -150,10 +150,10 @@ export async function GET(
       }
 
       // Parse VirtualEthernetCard (network adapters)
-      const netRegex = /xsi:type="Virtual(?:Vmxnet3|E1000e?|Vmxnet2?)">([\s\S]*?)(?=<VirtualDevice|$)/g
+      const netRegex = nicDeviceRegex()
       let netMatch
       while ((netMatch = netRegex.exec(devicesXml)) !== null) {
-        const n = netMatch[1]
+        const n = netMatch[2]
         const label = n.match(/<label>([^<]*)<\/label>/)?.[1] || ''
         const mac = n.match(/<macAddress>([^<]*)<\/macAddress>/)?.[1] || ''
         const network = n.match(/<summary>([^<]*)<\/summary>/)?.[1] || ''
@@ -165,6 +165,8 @@ export async function GET(
       // parser as parseVmConfig, in device order, so row N of the review step
       // is the mapper's netN. `networks` above stays for the inventory views.
       const nics = parseNicDevices(devicesXml)
+      // A distributed-switch NIC is shown by its port group name (ui#1333).
+      await soapNameDistributedNics(session, nics)
       // A vTPM on the source: the review step warns that its state is never
       // copied and that the target gets an empty TPM 2.0 (roadmap#1).
       const hasVtpm = hasVirtualTpm(devicesXml)

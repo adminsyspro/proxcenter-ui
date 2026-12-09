@@ -10,7 +10,7 @@ const GUEST_SCOPE: GuestScopeSpec = { connection: "id", node: "node", type: "typ
 const VM_KEY = "/api/v1/guests/{vmid}"
 const VM_KEY_FILE = "src/app/api/v1/guests/[vmid]"
 /** GET neighbours of the VM write routes: the read scope or any VM write scope. */
-const VM_READ_SCOPES = ["vms:read", "vms:power", "vms:write", "vms:snapshot", "vms:migrate", "vms:delete"]
+export const VM_READ_SCOPES = ["vms:read", "vms:power", "vms:write", "vms:snapshot", "vms:migrate", "vms:delete"]
 const NIC_IDENTITY_PERMISSIONS = ["vm.config.nic.mac", "vm.config.nic.vlan"]
 const VM_POWER_ACTIONS = ["start", "stop", "shutdown", "reboot", "reset", "suspend", "resume"] as const
 const TARGET_CONNECTION = [{ source: "body", field: "targetConnectionId" }] satisfies BodyOrQueryField[]
@@ -57,6 +57,17 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     responseSchemaRef: "VmConfigResponse",
   }, { ...GUEST_SCOPE, allowMovedNode: true }),
   guestEntry({
+    id: "vm-status",
+    method: "GET",
+    file: "/status",
+    pattern: `${GUEST}/status`,
+    requiredScopes: VM_READ_SCOPES,
+    summary: "Guest power status",
+    description:
+      "The live status of the guest (`running`, `stopped`, `paused`...) read from Proxmox, with its uptime and usage. Unlike GET /api/v1/vms, it reflects a power change at once. When the guest has moved to another node of the cluster, it is read there and `movedTo` names it; a guest in no node of the cluster is 404.",
+    responseSchemaRef: "VmStatusResponse",
+  }, { ...GUEST_SCOPE, allowMovedNode: true }),
+  guestEntry({
     id: "vm-config-update",
     method: "PUT",
     file: "/config",
@@ -80,6 +91,23 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     description: "Starts, stops (hard), shuts down (ACPI), reboots, resets, suspends or resumes the guest. No body.",
     responseSchemaRef: "VmPowerResponse",
   }),
+  {
+    id: "vm-nextid",
+    method: "GET",
+    tag: "VMs",
+    pattern: `${CONN}/cluster/nextid`,
+    requiredScopes: VM_READ_SCOPES,
+    connectionSegment: "id",
+    routeFile: "src/app/api/v1/connections/[id]/cluster/nextid/route.ts",
+    summary: "Next free VMID",
+    description:
+      "The next free VMID for a create or a clone. A tenant with a VMID range gets one inside its range, unique across all its clusters (503 when one of them cannot be reached, so a duplicate cannot hide). With `vmid`, tells whether that VMID is free without reserving it.",
+    queryParams: [
+      { name: "vmid", description: "Check this VMID instead of picking one" },
+      { name: "targetVdcId", description: "Provider only: pick inside the VMID range of this vDC's tenant" },
+    ],
+    responseSchemaRef: "VmNextIdResponse",
+  },
   guestEntry({
     id: "vm-clone",
     method: "POST",
@@ -88,7 +116,7 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     requiredScopes: ["vms:write"],
     summary: "Clone a guest",
     description:
-      "Clones the guest (or a template) to `newid`. Other Proxmox clone parameters pass through. A vDC tenant clone stays in its pool, storages and quota.",
+      "Clones the guest (or a template) to `newid`. Other Proxmox clone parameters pass through. A vDC tenant clone stays in its pool, storages and quota. Once the task ends, read the clone config: `provisioning` tells when the clone still sets up its IPAM addresses, storage QoS or HA.",
     requestSchemaRef: "VmCloneRequest",
     responseSchemaRef: "VmTaskMessageResponse",
   }),
@@ -151,7 +179,7 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     pattern: `${GUEST}/migrate`,
     requiredScopes: ["vms:migrate"],
     summary: "Migrate a guest to another node of its cluster",
-    description: "Intra-cluster migration to `target`. Refused while snapshots block the migration.",
+    description: "Intra-cluster migration to `target`. Refused while snapshots block the migration, and with a `targetstorage` that Proxmox VE would silently drop: an HA-managed guest (409 `TARGET_STORAGE_NEEDS_DISK_MOVE` names the disks to move first with the disk move endpoint) or volumes held by a replication job (409 `TARGET_STORAGE_NOT_APPLICABLE`).",
     requestSchemaRef: "VmMigrateRequest",
     responseSchemaRef: "VmSuccessTaskResponse",
   }),
@@ -164,7 +192,7 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     secondaryConnections: TARGET_CONNECTION,
     summary: "Migrate a VM to another cluster",
     description:
-      "Cross-cluster migration (Proxmox remote_migrate) of a QEMU VM. `targetConnectionId` must also be inside the token perimeter. Reserved to the provider and to the MSP tenant that owns both connections.",
+      "Cross-cluster migration (Proxmox remote_migrate) of a QEMU VM. `targetConnectionId` must also be inside the token perimeter. Refused with 409 `TARGET_TUNNEL_TOO_OLD` when the source runs Proxmox VE 9.3 and the target node an older version. Reserved to the provider and to the MSP tenant that owns both connections.",
     requestSchemaRef: "VmRemoteMigrateRequest",
     responseSchemaRef: "VmRemoteMigrateResponse",
   }),
@@ -177,7 +205,7 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     secondaryConnections: TARGET_CONNECTION,
     summary: "Preflight a cross-cluster migration",
     description:
-      "Validates a cross-cluster migration before launching it: blocking errors and warnings (HA, replication, snapshots, CPU, storage, bridge, VMID collision). Changes nothing. `targetConnectionId` must also be inside the token perimeter.",
+      "Validates a cross-cluster migration before launching it: blocking errors and warnings (HA, replication, snapshots, CPU, storage, bridge, VMID collision, a Proxmox VE 9.3 source with an older target). Changes nothing. `targetConnectionId` must also be inside the token perimeter.",
     requestSchemaRef: "VmRemoteMigrateCheckRequest",
     responseSchemaRef: "VmRemoteMigrateCheckResponse",
   }),
@@ -205,6 +233,32 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     responseSchemaRef: "VmRemoteMigratePrepareResponse",
   }),
   guestEntry({
+    id: "vm-remote-migrate-shared-storage",
+    method: "POST",
+    file: "/remote-migrate/shared-storage",
+    pattern: `${GUEST}/remote-migrate/shared-storage`,
+    requiredScopes: ["vms:migrate"],
+    secondaryConnections: TARGET_CONNECTION,
+    summary: "Prove a storage shared with another cluster",
+    description:
+      "Tells whether a guest can move to another cluster without copying its disks: for each storage of the guest, a 4 MiB probe volume is allocated on the source, looked for on the target storages of the same type, then removed. A storage name proves nothing. `targetConnectionId` must also be inside the token perimeter.",
+    requestSchemaRef: "VmRemoteMigrateSharedStorageRequest",
+    responseSchemaRef: "VmRemoteMigrateSharedStorageResponse",
+  }),
+  guestEntry({
+    id: "vm-remote-migrate-handover",
+    method: "POST",
+    file: "/remote-migrate/handover",
+    pattern: `${GUEST}/remote-migrate/handover`,
+    requiredScopes: ["vms:migrate"],
+    secondaryConnections: TARGET_CONNECTION,
+    summary: "Move a stopped guest to another cluster without copying its disks",
+    description:
+      "For a stopped QEMU VM or container whose every disk sits on a storage the target cluster is proven to reach: the configuration file and firewall rules move over SSH (enabled on both connections), the source file is archived on its node before the target one is written, and the guest keeps its VMID. Refused with 409 before anything changes (GUEST_RUNNING, VMID_TAKEN, STORAGE_NOT_SHARED, SSH_REQUIRED...); a failure after the detach puts the source back. Reserved to the provider and to the MSP tenant that owns both connections.",
+    requestSchemaRef: "VmRemoteMigrateHandoverRequest",
+    responseSchemaRef: "VmRemoteMigrateHandoverResponse",
+  }),
+  guestEntry({
     id: "vm-delete",
     method: "DELETE",
     file: "",
@@ -214,7 +268,7 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     description: "Destroys the guest. It must be stopped and unlocked. Its IPAM addresses are released.",
     queryParams: [
       { name: "purge", description: "Set to '1' to also remove the guest from backup jobs, replication and HA" },
-      { name: "destroy-unreferenced-disks", description: "Set to '1' to also destroy disks not referenced in the config" },
+      { name: "destroy-unreferenced-disks", description: "Set to '1' to also destroy disks not referenced in the config. Not applied when a shared storage holds such a volume and another managed cluster has a guest with this VMID: the response lists those volumes in keptVolumes" },
     ],
     responseSchemaRef: "VmDeleteResponse",
   }),
@@ -324,7 +378,10 @@ export const VM_ENTRIES: AllowlistEntry[] = [
     summary: "Status of a Proxmox task",
     description:
       "Status, progress and log of the task {upid} started on {node}, as returned by every write that answers with a UPID. Poll it until `status` is `stopped`, then read `exitstatus` (`OK` on success) and `failureReason`. Any write scope opens it. A vDC tenant token only reads the tasks of its own guests.",
-    queryParams: [{ name: "summary", description: "Set to '1' to skip the log lines" }],
+    queryParams: [
+      { name: "summary", description: "Set to '1' to skip the log lines (the progress is still parsed from the log)" },
+      { name: "log", description: "Set to '0' when only the outcome matters: no log lines, no progress, and the Proxmox log is read only for a failed task (its failureReason)" },
+    ],
     responseSchemaRef: "TaskStatusResponse",
   },
 ]

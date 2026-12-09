@@ -22,6 +22,7 @@ import {
   getIPSets,
   createIPSet,
   deleteIPSet,
+  updateIPSetComment,
   addIPSetEntry,
   deleteIPSetEntry,
   getSecurityGroups,
@@ -49,7 +50,7 @@ import {
   updateVMRule,
   deleteVMRule,
   getVMFirewallLog,
-  getNodeFirewallLog,
+  getFirewallLogPage,
   toggleVMNICFirewall,
   getFirewallStatus,
 } from './pveDirect'
@@ -415,6 +416,25 @@ describe('IP sets', () => {
     expect(callAt().path).toBe('/cluster/firewall/ipset/blocklist')
   })
 
+  it('updateIPSetComment renames the set onto itself, the only way PVE edits a comment', async () => {
+    expect(await updateIPSetComment(conn, 'blocklist', 'known bad')).toEqual({ status: 'updated' })
+
+    let { path, init } = callAt()
+
+    expect(path).toBe('/cluster/firewall/ipset')
+    expect(init.method).toBe('POST')
+    expect(formOf(init).get('name')).toBe('blocklist')
+    expect(formOf(init).get('rename')).toBe('blocklist')
+    expect(formOf(init).get('comment')).toBe('known bad')
+
+    await updateIPSetComment(conn, 'blocklist', '')
+    ;({ path, init } = callAt())
+
+    // An empty comment is sent, so clearing the field clears it on PVE.
+    expect(formOf(init).has('comment')).toBe(true)
+    expect(formOf(init).get('comment')).toBe('')
+  })
+
   it('deleteIPSetEntry escapes the CIDR slash like the Go url.PathEscape', async () => {
     expect(await deleteIPSetEntry(conn, 'blocklist', '10.9.8.0/24')).toEqual({ status: 'deleted' })
 
@@ -514,12 +534,21 @@ describe('getVMFirewallLog', () => {
   })
 })
 
-describe('getNodeFirewallLog', () => {
-  it('reads the node log with the window', async () => {
-    mockPve.mockResolvedValue([{ n: 1, t: 'line' }] as any)
+describe('getFirewallLogPage (ui#1190)', () => {
+  it('pages the node log from the end of its current file, with the line count', async () => {
+    mockPve.mockResolvedValue({ data: [{ n: 280001, t: 'line' }], total: 300000 } as any)
 
-    expect(await getNodeFirewallLog(conn, 'pve2', 0, { since: 1760565600 })).toEqual([{ n: 1, t: 'line' }])
-    expect(callAt().path).toBe('/nodes/pve2/firewall/log?limit=0&since=1760565600')
+    expect(await getFirewallLogPage(conn, 'pve2', { start: 280000, limit: 20000 })).toEqual({ total: 300000, lines: [{ n: 280001, t: 'line' }] })
+    expect(callAt().path).toBe('/nodes/pve2/firewall/log?limit=20000&start=280000')
+    expect(mockPve.mock.calls[0][3]).toEqual({ envelope: true, slowRead: true })
+  })
+
+  it('reads a guest log window over the rotated logs', async () => {
+    mockPve.mockResolvedValue({ data: [] } as any)
+
+    expect(await getFirewallLogPage(conn, 'pve1', { limit: 0, since: 1760565600, until: 1760569200 }, { vmType: 'qemu', vmid: 100 })).toEqual({ total: 0, lines: [] })
+    expect(callAt().path).toBe('/nodes/pve1/qemu/100/firewall/log?limit=0&since=1760565600&until=1760569200')
+    expect(mockPve.mock.calls[0][3]).toEqual({ envelope: true, slowRead: true })
   })
 })
 
@@ -644,5 +673,81 @@ describe('getFirewallStatus', () => {
       protected_vms: 0,
       total_vms: 0,
     })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Path segments: validated and encoded where the PVE path is built
+// ---------------------------------------------------------------------------
+
+describe('path segments', () => {
+  const rule = { type: 'in', action: 'ACCEPT' } as any
+
+  it('refuses a node, guest type, guest id or position that is not one plain segment, before any PVE call', async () => {
+    const calls: Array<[string, () => Promise<unknown>]> = [
+      ['node backslash', () => getNodeOptions(conn, 'pve1\\..\\..\\version?')],
+      ['node slash', () => getNodeRules(conn, 'pve1/lxc/101')],
+      ['node dot-dot', () => updateNodeOptions(conn, '..', { enable: 1 })],
+      ['node encoded dot', () => addNodeRule(conn, '%2e%2e', rule)],
+      ['node query', () => getNodeRules(conn, 'pve1?x=1')],
+      ['node rule pos slash', () => updateNodeRule(conn, 'pve1', '0/../../../pve2/firewall/rules/9', {})],
+      ['node rule pos backslash', () => deleteNodeRule(conn, 'pve1', '0\\..\\..\\..\\pve2\\firewall\\rules\\9')],
+      ['cluster rule pos', () => deleteClusterRule(conn, '0\\..\\..\\..\\nodes\\pve2\\firewall\\rules\\9')],
+      ['cluster rule pos update', () => updateClusterRule(conn, '..', {})],
+      ['group rule pos', () => updateSecurityGroupRule(conn, 'web', '0/..', {})],
+      ['group rule pos delete', () => deleteSecurityGroupRule(conn, 'web', '-1')],
+      ['guest type', () => getVMOptions(conn, 'pve1', 'qemu/100', 100)],
+      ['guest id', () => getVMRules(conn, 'pve1', 'qemu', '100/../101')],
+      ['guest node', () => addVMRule(conn, 'pve1\\..\\pve2', 'qemu', 100, rule)],
+      ['guest rule pos', () => updateVMRule(conn, 'pve1', 'lxc', 101, '0?x', {})],
+      ['guest rule pos delete', () => deleteVMRule(conn, 'pve1', 'lxc', 101, '0#')],
+      ['guest options', () => updateVMOptions(conn, 'pve1', 'kvm', 100, { enable: 1 })],
+      ['guest log', () => getVMFirewallLog(conn, 'pve1/..', 'qemu', 100)],
+      ['log page node', () => getFirewallLogPage(conn, 'pve1\\..', { limit: 50 })],
+      ['log page guest', () => getFirewallLogPage(conn, 'pve1', { limit: 50 }, { vmType: 'qemu', vmid: '1/..' })],
+      ['nic toggle', () => toggleVMNICFirewall(conn, 'pve1', 'qemu', '100/config/..', true)],
+    ]
+
+    for (const [label, run] of calls) {
+      await expect((async () => run())(), label).rejects.toMatchObject({ name: 'FirewallParamError', status: 400 })
+    }
+    expect(mockPve).not.toHaveBeenCalled()
+  })
+
+  it('refuses an empty or dot-segment object name, which no encoding makes safe', async () => {
+    const calls: Array<[string, () => Promise<unknown>]> = [
+      ['alias ..', () => deleteAlias(conn, '..')],
+      ['alias .', () => updateAlias(conn, '.', { cidr: '10.0.0.1' })],
+      ['ipset ..', () => deleteIPSet(conn, '..')],
+      ['ipset empty', () => addIPSetEntry(conn, '', { cidr: '10.0.0.1' } as any)],
+      ['ipset entry ..', () => deleteIPSetEntry(conn, 'blacklist', '..')],
+      ['group ..', () => deleteSecurityGroup(conn, '..')],
+      ['group rule ..', () => addSecurityGroupRule(conn, '..', rule)],
+    ]
+
+    for (const [label, run] of calls) {
+      await expect((async () => run())(), label).rejects.toMatchObject({ name: 'FirewallParamError', status: 400 })
+    }
+    expect(mockPve).not.toHaveBeenCalled()
+  })
+
+  it('encodes an object name so it stays one segment whatever it holds', async () => {
+    await deleteAlias(conn, 'a/b\\c?d#e')
+    expect(callAt().path).toBe('/cluster/firewall/aliases/a%2Fb%5Cc%3Fd%23e')
+    await deleteSecurityGroupRule(conn, 'sg-web', 4)
+    expect(callAt().path).toBe('/cluster/firewall/groups/sg-web/4')
+  })
+
+  it('builds node and guest paths unchanged for well-formed values, numbers included', async () => {
+    await getNodeRules(conn, 'pve-node-01.lab_x')
+    expect(callAt().path).toBe('/nodes/pve-node-01.lab_x/firewall/rules')
+    await updateNodeRule(conn, 'pve1', 0, { moveto: 2 })
+    expect(callAt().path).toBe('/nodes/pve1/firewall/rules/0')
+    await deleteVMRule(conn, 'pve1', 'lxc', 7001, '12')
+    expect(callAt().path).toBe('/nodes/pve1/lxc/7001/firewall/rules/12')
+    await getVMOptions(conn, 'pve2', 'qemu', '100')
+    expect(callAt().path).toBe('/nodes/pve2/qemu/100/firewall/options')
+    await getFirewallLogPage(conn, 'pve1', { limit: 50 }, { vmType: 'qemu', vmid: 100 })
+    expect(callAt().path).toMatch(/^\/nodes\/pve1\/qemu\/100\/firewall\/log\?/)
   })
 })

@@ -3,10 +3,12 @@ import { NextResponse } from "next/server"
 import { getTenantConnectionIds } from "@/lib/tenant"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
+import { orchestratorSegment, OrchestratorPathError } from "@/lib/orchestrator/client"
+import { publicRollingUpdates } from "@/lib/rollingUpdate/publicRollingUpdate"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 
 // GET /api/v1/orchestrator/rolling-updates/[id] — tenant-scoped
 export async function GET(
@@ -19,7 +21,7 @@ export async function GET(
 
     const { id } = await ctx.params
 
-    const response = await fetch(`${ORCHESTRATOR_URL}/api/v1/rolling-updates/${id}`, {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/v1/rolling-updates/${orchestratorSegment(id)}`, {
       headers: await orchestratorHeaders({ "Content-Type": "application/json" }),
     })
 
@@ -41,8 +43,9 @@ export async function GET(
       }
     }
 
-    return NextResponse.json({ data })
+    return NextResponse.json({ data: publicRollingUpdates(data) })
   } catch (error: any) {
+    if (error instanceof OrchestratorPathError) return NextResponse.json({ error: error.message }, { status: 400 })
     if ((error as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
       console.error("Error getting rolling update:", error)
     }

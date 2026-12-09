@@ -11,16 +11,23 @@ import { Agent, setGlobalDispatcher } from 'undici'
 
 import { startAuditRetentionSweeper } from '@/lib/audit/retentionSweeper'
 import { startSessionSweeper } from '@/lib/auth/sessionSweeper'
+import { startHostHistorySampler } from '@/lib/platform/history'
+import { backfillEmailLogos } from '@/lib/branding/emailLogo'
 import { importDiskAssets } from '@/lib/branding/importDiskAssets'
 import { prisma } from '@/lib/db/prisma'
+import { sealLegacyPbsTokenSecrets } from '@/lib/db/vdcPbsBindings'
 import { startBatchPump } from '@/lib/migration/batch-scheduler'
+import { startVdcMoveReconciler } from '@/lib/vdc/move/runner'
 import { resolveInstanceId, sweepOrphanedMigrationJobs } from '@/lib/migration/orphan-sweep'
 import { cleanupOrphanedWarmSources } from '@/lib/migration/warm/orphan-cleanup'
-import { startSFlowReconciler } from '@/lib/sflow/reconciler'
+import { startPortMapRefresher, startSFlowReconciler } from '@/lib/sflow/reconciler'
 import { startOrchestratorAuditRelay } from '@/lib/syslog/orchestratorRelay'
 import { startCatalogRefresher } from '@/lib/templates/catalogRefresher'
 import { isCatalogAutoUpdateEnabled } from '@/lib/templates/catalogStore'
 import { startVdcUsageSampler } from '@/lib/vdc/usageHistory/sampler'
+import { startGpuUsageSampler } from '@/lib/gpu/billing/sampler'
+import { startTlsListener } from '@/lib/tls/bootstrap'
+import { startTlsReconciler } from '@/lib/tls/reconciler'
 
 export async function registerNode(): Promise<void> {
   // undici 8 negotiates HTTP/2 through ALPN by default. Every hypervisor API we
@@ -41,6 +48,28 @@ export async function registerNode(): Promise<void> {
     // Boot must never depend on this import: the assets are also served
     // from disk on node 1, and the next boot retries.
     console.error('[startup] disk-asset import failed (non-fatal):', err)
+  }
+
+  try {
+    // After the disk import, so imported logos get their copy too: logos
+    // uploaded before the emails carried one get the PNG copy they need.
+    const created = await backfillEmailLogos()
+    if (created > 0) console.log(`[startup] email logo copies created: ${created}`)
+  } catch (err) {
+    // Boot must never depend on this: until a copy exists the emails show
+    // the brand name, and the next boot retries.
+    console.error('[startup] email logo backfill failed (non-fatal):', err)
+  }
+
+  try {
+    // vDC PBS token secrets written before they were encrypted are still in
+    // clear in the database: encrypted in place, once.
+    const sealed = await sealLegacyPbsTokenSecrets()
+    if (sealed > 0) console.log(`[startup] vDC PBS token secrets encrypted: ${sealed}`)
+  } catch (err) {
+    // Boot must never depend on this: a plaintext row is still read as is,
+    // and the next boot retries.
+    console.error('[startup] vDC PBS token secret encryption failed (non-fatal):', err)
   }
 
   try {
@@ -85,6 +114,9 @@ export async function registerNode(): Promise<void> {
     // so a reboot silently stops the flow panels. Nothing used to notice.
     // Idempotent, so it runs on every replica without leader election.
     startSFlowReconciler()
+    // The port maps attribute the sFlow samples to guests, so to the zones of the volume history: pushed on a timer,
+    // not only when somebody opens Settings > sFlow.
+    startPortMapRefresher()
   } catch (err) {
     // Boot must never depend on this: the nodes simply stay as they are and
     // the next boot retries starting the reconciler.
@@ -103,6 +135,23 @@ export async function registerNode(): Promise<void> {
   }
 
   try {
+    // Platform status: host load and memory of the last 24 hours, kept in
+    // memory so the charts are already drawn when an administrator opens the
+    // tab. Every replica samples its own host.
+    startHostHistorySampler()
+  } catch (err) {
+    console.error('[startup] host history sampler failed to start (non-fatal):', err)
+  }
+
+  try {
+    // GPU chargeback (#672): GPU-hours per VM and owner, Enterprise
+    // (gpu_management) only. A database lease lets one replica count.
+    startGpuUsageSampler()
+  } catch (err) {
+    console.error('[startup] GPU usage sampler failed to start (non-fatal):', err)
+  }
+
+  try {
     // Bulk migrations (roadmap#53): starts the queued jobs of every running
     // batch, so a batch carries on after this restart and without the
     // browser that launched it. Every replica starts it; a database lease
@@ -112,6 +161,17 @@ export async function registerNode(): Promise<void> {
     // Boot must never depend on this: the batches stay queued and the next
     // job end, resume or boot pumps them.
     console.error('[startup] migration batch pump failed to start (non-fatal):', err)
+  }
+
+  try {
+    // Moves between vDCs (#1335): resumes the moves whose follower died
+    // (restart, lost replica) so the guest still joins its target vDC. Every
+    // replica starts it; a database lease lets exactly one reconcile.
+    startVdcMoveReconciler()
+  } catch (err) {
+    // Boot must never depend on this: the moves stay in the database and the
+    // next boot resumes them.
+    console.error('[startup] vDC move reconciler failed to start (non-fatal):', err)
   }
 
   try {
@@ -134,5 +194,19 @@ export async function registerNode(): Promise<void> {
     // Boot must never depend on this: the rows stay in the database and the
     // next boot resumes from the cursor.
     console.error('[startup] orchestrator audit relay failed to start (non-fatal):', err)
+  }
+
+  try {
+    // Opens the built-in HTTPS listener when the operator turned it on, and
+    // forges the first self-signed certificate on a fresh database. A failure
+    // leaves the plain HTTP listener up, which is the way back in.
+    await startTlsListener()
+
+    // Hourly: reload a certificate renewed by another replica, renew an ACME
+    // one before it expires, purge spent challenges. Idempotent, and the
+    // renewal itself is taken under an advisory lock.
+    startTlsReconciler()
+  } catch (err) {
+    console.error('[startup] TLS listener failed to start (non-fatal):', err)
   }
 }

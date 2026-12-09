@@ -48,6 +48,8 @@ interface Tenant {
   operatingModel?: string | null
   vmidRangeStart?: number | null
   vmidRangeEnd?: number | null
+  apiSelfService?: boolean
+  builtInCatalog?: boolean
 }
 
 interface TenantUser {
@@ -76,6 +78,28 @@ interface Connection {
 }
 
 const MEMBER_CHIP_SX = { height: 18, fontSize: '0.6rem' }
+
+/** One provider switch of a customer tenant, on a single line; its help is the info tooltip. */
+function TenantSwitchRow({ checked, onChange, label, help }: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  label: string
+  help: string
+}) {
+  return (
+    <FormControlLabel
+      control={<Switch checked={checked} onChange={(e) => onChange(e.target.checked)} />}
+      label={
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <Typography variant="body2" noWrap>{label}</Typography>
+          <Tooltip title={help}>
+            <i className="ri-information-line" aria-label={help} style={{ fontSize: 16, opacity: 0.6 }} />
+          </Tooltip>
+        </Box>
+      }
+    />
+  )
+}
 
 /**
  * Effective RBAC roles of a tenant member, never the legacy users.role column:
@@ -118,6 +142,8 @@ export default function TenantsTab() {
     operatingModel: 'iaas',
     vmidRangeStart: '',
     vmidRangeEnd: '',
+    apiSelfService: false,
+    builtInCatalog: true,
   })
   const [saving, setSaving] = useState(false)
 
@@ -211,6 +237,8 @@ export default function TenantsTab() {
       operatingModel: 'iaas',
       vmidRangeStart: '',
       vmidRangeEnd: '',
+      apiSelfService: false,
+      builtInCatalog: true,
     })
     setTenantUsers([])
     setAllUsers([])
@@ -231,6 +259,8 @@ export default function TenantsTab() {
       operatingModel: tenant.operatingModel || 'iaas',
       vmidRangeStart: tenant.vmidRangeStart != null ? String(tenant.vmidRangeStart) : '',
       vmidRangeEnd: tenant.vmidRangeEnd != null ? String(tenant.vmidRangeEnd) : '',
+      apiSelfService: tenant.apiSelfService === true,
+      builtInCatalog: tenant.builtInCatalog !== false,
     })
     setSelectedUser(null)
     setSelectedConnection('')
@@ -281,6 +311,13 @@ export default function TenantsTab() {
         description: form.description,
         enabled: form.enabled,
       }
+
+      // The provider decides whether a customer tenant manages its own
+      // service accounts and API tokens (issue #1404).
+      if (supportsVmidRange) body.apiSelfService = form.apiSelfService
+      // The provider may keep its built-in image catalogue from a customer
+      // tenant, leaving its own images and the tenant's.
+      if (supportsVmidRange) body.builtInCatalog = form.builtInCatalog
 
       // operatingModel only sent on create (immutable after creation)
       if (!editingTenant) {
@@ -702,6 +739,24 @@ export default function TenantsTab() {
                 {vmidRangeError ?? t('tenants.vmidRangeHelp')}
               </Typography>
             </Box>
+          )}
+
+          {supportsVmidRange && (
+            <TenantSwitchRow
+              checked={form.apiSelfService}
+              onChange={(checked) => setForm((f) => ({ ...f, apiSelfService: checked }))}
+              label={t('tenants.apiSelfService')}
+              help={t('tenants.apiSelfServiceHelp')}
+            />
+          )}
+
+          {supportsVmidRange && (
+            <TenantSwitchRow
+              checked={form.builtInCatalog}
+              onChange={(checked) => setForm((f) => ({ ...f, builtInCatalog: checked }))}
+              label={t('tenants.builtInCatalog')}
+              help={t('tenants.builtInCatalogHelp')}
+            />
           )}
 
           <FormControlLabel

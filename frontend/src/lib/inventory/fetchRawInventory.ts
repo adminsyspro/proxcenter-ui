@@ -22,14 +22,19 @@ import {
   setCachedInventory,
   getInflightFetch,
   setInflightFetch,
+  clearInflightFetch,
+  inventoryCacheEpoch,
   type CachedInventory,
 } from "@/lib/cache/inventoryCache"
 import { inventoryConnectionPlan, type InfraScope } from "@/lib/tenant/infraScope"
+import { cephVisibleTo } from "@/lib/ceph/tenantVisibility"
 
 export type NodeData = {
   node: string
   status: string
   cpu?: number
+  /** Physical cores the host exposes, straight from /nodes. */
+  maxcpu?: number
   mem?: number
   maxmem?: number
   disk?: number
@@ -63,6 +68,8 @@ export type GuestData = {
   status: string
   node: string
   cpu?: number
+  /** vCPUs *assigned* to the guest (cores x sockets), not the usage ratio. */
+  maxcpu?: number
   mem?: number
   maxmem?: number
   disk?: number
@@ -180,6 +187,7 @@ export type RawInventory = {
 export async function fetchRawInventory(infra: InfraScope): Promise<RawInventory> {
   const sessionPrisma = await getSessionPrisma()
   const plan = inventoryConnectionPlan(infra)
+  const readCeph = cephVisibleTo(infra)
   const pveClient = plan.pveClient === 'global' ? globalPrisma : sessionPrisma
   const pbsExtClient = plan.pbsExtClient === 'global' ? globalPrisma : sessionPrisma
   const pveWhere = plan.pveConnectionIds
@@ -229,7 +237,9 @@ export async function fetchRawInventory(infra: InfraScope): Promise<RawInventory
         pveFetch<NodeData[]>(connConfig, '/nodes'),
         pveFetch<GuestData[]>(connConfig, '/cluster/resources?type=vm'),
         pveFetch<HaResource[]>(connConfig, '/cluster/ha/resources'),
-        pveFetch<any>(connConfig, '/cluster/ceph/status'),
+        // Ceph is a whole-cluster object: never read for an IaaS tenant (vDC
+        // slice of a provider cluster), so no cephHealth reaches its cache.
+        readCeph ? pveFetch<any>(connConfig, '/cluster/ceph/status') : Promise.resolve(null),
         pveFetch<any[]>(connConfig, '/cluster/resources?type=node'),
         // #925: the ONE call this module gains. `storages` has been declared on
         // RawInventory since the beginning and never filled, and
@@ -243,6 +253,19 @@ export async function fetchRawInventory(infra: InfraScope): Promise<RawInventory
       ])
 
       const nodes: NodeData[] = nodesResult.status === 'fulfilled' ? nodesResult.value || [] : []
+
+      // A node that joined the cluster after one of its vDCs was created must
+      // join that vDC too, or the tenant loses the guests placed on it while
+      // its quota still counts them. Reuses this read, so no Proxmox call is
+      // added; it only ever adds nodes (lib/vdc/nodeSync). Imported on use:
+      // lib/vdc pulls the tenant/RBAC graph.
+      if (nodes.length > 0) {
+        const nodeNames = nodes.map(n => n.node)
+
+        void import('@/lib/vdc/nodeSync')
+          .then(({ syncVdcNodesWithCluster }) => syncVdcNodesWithCluster(conn.id, nodeNames))
+          .catch(err => console.warn(`[inventory] vDC node sync failed for ${conn.name}:`, err?.message))
+      }
       const guests: GuestData[] = guestsResult.status === 'fulfilled' ? guestsResult.value || [] : []
       const haResources: HaResource[] = haResult.status === 'fulfilled' ? haResult.value || [] : []
       const nodeResources: any[] = nodeResourcesResult.status === 'fulfilled' ? nodeResourcesResult.value || [] : []
@@ -355,6 +378,7 @@ export async function fetchRawInventory(infra: InfraScope): Promise<RawInventory
           status: g.status || 'unknown',
           node: g.node,
           cpu: g.cpu,
+          maxcpu: g.maxcpu,
           mem: g.mem,
           maxmem: g.maxmem,
           disk: g.disk,
@@ -657,17 +681,19 @@ export async function blockingFetch(tenantId: string, infra: InfraScope, vdcCont
 
   if (inflight === null) {
     const startTime = Date.now()
-    inflight = fetchRawInventory(infra)
+    const epoch = inventoryCacheEpoch()
+    const fetching: Promise<CachedInventory> = fetchRawInventory(infra)
       .then(result => {
         console.log(`[inventory] Fetched from Proxmox in ${Date.now() - startTime}ms`)
-        setCachedInventory(result, tenantId, vdcContext)
-        setInflightFetch(null, tenantId, vdcContext)
+        setCachedInventory(result, tenantId, vdcContext, epoch)
+        clearInflightFetch(fetching, tenantId, vdcContext)
         return result
       })
       .catch(err => {
-        setInflightFetch(null, tenantId, vdcContext)
+        clearInflightFetch(fetching, tenantId, vdcContext)
         throw err
       })
+    inflight = fetching
     setInflightFetch(inflight, tenantId, vdcContext)
   }
 
@@ -687,6 +713,7 @@ export function triggerBackgroundRevalidation(tenantId: string, infra: InfraScop
   if (getInflightFetch(tenantId, vdcContext) !== null) return
 
   const startTime = Date.now()
+  const epoch = inventoryCacheEpoch()
 
   // This promise goes into the SHARED in-flight slot, which blockingFetch
   // hands straight back to its callers. So it must resolve to the inventory
@@ -701,17 +728,17 @@ export function triggerBackgroundRevalidation(tenantId: string, infra: InfraScop
   // Reproduced on the first inventory call after a server start, but the same
   // window opens on EVERY stale revalidation, so under a polling monitor it
   // was an intermittent 500 with no explanation.
-  const revalidation = fetchRawInventory(infra)
+  const revalidation: Promise<CachedInventory> = fetchRawInventory(infra)
     .then(result => {
       console.log(`[inventory] Background revalidation completed in ${Date.now() - startTime}ms`)
-      setCachedInventory(result, tenantId, vdcContext)
-      setInflightFetch(null, tenantId, vdcContext)
+      setCachedInventory(result, tenantId, vdcContext, epoch)
+      clearInflightFetch(revalidation, tenantId, vdcContext)
 
       return result
     })
     .catch(err => {
       console.error('[inventory] Background revalidation failed:', err?.message)
-      setInflightFetch(null, tenantId, vdcContext)
+      clearInflightFetch(revalidation, tenantId, vdcContext)
       // Rethrow so a piggybacking blockingFetch caller learns the fetch
       // failed. Answering it with `undefined` is what produced the bogus
       // TypeError instead of the real cause.

@@ -4,6 +4,7 @@ import React from 'react'
 import { useTranslations } from 'next-intl'
 
 import {
+  Alert,
   Box,
   Card,
   CardContent,
@@ -27,6 +28,7 @@ import StorageContentGroup from './StorageContentGroup'
 import { UploadDialog } from '@/components/storage/StorageContentBrowser'
 import TemplateDownloadDialog from '@/components/storage/TemplateDownloadDialog'
 import StorageTypeIcon, { isCephStorage } from '@/components/storage/StorageTypeIcon'
+import DeleteBackupDialog, { type BackupDeleteTarget } from '@/components/backups/DeleteBackupDialog'
 import type { PbsServerPanelHandle } from './PbsServerPanel'
 import type { InventorySelection, DetailsPayload, RrdTimeframe } from '../types'
 
@@ -107,6 +109,8 @@ export default function StorageDetailPanel({
   const theme = useTheme()
   // Content type of the section whose upload button opened the dialog.
   const [storageUploadType, setStorageUploadType] = React.useState<string | undefined>()
+  // PBS snapshot whose delete confirmation is open (issue #1495).
+  const [deleteBackupTarget, setDeleteBackupTarget] = React.useState<BackupDeleteTarget | null>(null)
   // Write controls follow the rights their routes enforce (#920), judged on
   // THIS storage: a storage-scoped grant opens the storages it names and no
   // other (#921).
@@ -159,6 +163,11 @@ export default function StorageDetailPanel({
 
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      {/* An iSCSI storage has no capacity of its own: say why it reads 0 B (#1436). */}
+      {si.type === 'iscsi' && !(si.total > 0) && (
+        <Alert severity="info" variant="outlined" sx={{ flexShrink: 0 }}>{t('storage.clusterStorage.iscsiZeroHint')}</Alert>
+      )}
+
       {/* Usage chart card - fixed, never cropped */}
       {si.total > 0 && (
         <Card variant="outlined" sx={{ borderRadius: 2, flexShrink: 0 }}>
@@ -531,7 +540,6 @@ export default function StorageDetailPanel({
                   const latest = groupItems[0]
                   const isVm = latest.format === 'pbs-vm'
                   const isCt = latest.format === 'pbs-ct'
-                  const backupType = isVm ? 'vm' : isCt ? 'ct' : 'host'
                   const totalSize = groupItems.reduce((sum: number, i: any) => sum + (i.size || 0), 0)
                   const verifiedCount = groupItems.filter((i: any) => i.verification?.state === 'ok').length
                   const vmName = latest.notes || (latest.vmid ? `VM ${latest.vmid}` : groupId)
@@ -560,7 +568,7 @@ export default function StorageDetailPanel({
                         <i className={isExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 16, opacity: 0.5 }} />
                         <i
                           className={isVm ? 'ri-computer-line' : isCt ? 'ri-instance-line' : 'ri-server-line'}
-                          style={{ fontSize: 14, color: isVm ? '#ff9800' : isCt ? '#9c27b0' : '#757575' }}
+                          style={{ fontSize: 14, opacity: 0.7 }}
                         />
                         <Typography variant="body2" fontWeight={600} noWrap sx={{ fontSize: 11, flex: 1, minWidth: 0 }}>
                           {vmName} <Typography component="span" sx={{ opacity: 0.4, fontSize: 9 }}>({groupId})</Typography>
@@ -594,7 +602,7 @@ export default function StorageDetailPanel({
                           {/* Column headers */}
                           <Box sx={{
                             display: 'grid',
-                            gridTemplateColumns: '1fr 80px 30px 80px 30px',
+                            gridTemplateColumns: '1fr 80px 30px 96px 30px',
                             gap: 0.25, px: 1.5, pl: 5, py: 0.3,
                             borderBottom: '1px solid', borderColor: 'divider',
                             bgcolor: 'background.paper',
@@ -622,7 +630,7 @@ export default function StorageDetailPanel({
                                 key={item.volid || idx}
                                 sx={{
                                   display: 'grid',
-                                  gridTemplateColumns: '1fr 80px 30px 80px 30px',
+                                  gridTemplateColumns: '1fr 80px 30px 96px 30px',
                                   gap: 0.25, px: 1.5, pl: 5, py: 0.15,
                                   borderBottom: idx < groupItems.length - 1 ? '1px solid' : 'none',
                                   borderColor: 'divider',
@@ -658,6 +666,29 @@ export default function StorageDetailPanel({
                                       <i className="ri-folder-open-line" style={{ fontSize: 13, color: '#ff9800' }} />
                                     </IconButton>
                                   </MuiTooltip>
+                                  {canDelete && (
+                                    <MuiTooltip title={item.protected ? t('backups.deleteBackupProtected') : t('backups.deleteBackupAction')}>
+                                      <span>
+                                        <IconButton
+                                          size="small"
+                                          aria-label={t('backups.deleteBackupAction')}
+                                          disabled={!!item.protected}
+                                          sx={{ p: 0.15, '&:hover': { color: 'error.main' } }}
+                                          onClick={() => setDeleteBackupTarget({
+                                            kind: 'pve',
+                                            connId: si.connId,
+                                            node: si.node,
+                                            storage: si.storage,
+                                            volid: String(item.volid),
+                                            when: dateStr,
+                                            location: `${si.node} / ${si.storage}`,
+                                          })}
+                                        >
+                                          <i className="ri-delete-bin-line" style={{ fontSize: 13 }} />
+                                        </IconButton>
+                                      </span>
+                                    </MuiTooltip>
+                                  )}
                                 </Box>
                                 <Box sx={{ textAlign: 'center' }}>
                                   {verifyOk ? (
@@ -702,7 +733,9 @@ export default function StorageDetailPanel({
               group={group}
               formatBytes={formatBytes}
               vmNames={vmNamesMap}
-              onUpload={canUpload && ['iso', 'snippets', 'vztmpl', 'import'].includes(contentType) ? () => { setStorageUploadType(contentType); setStorageUploadOpen(true) } : undefined}
+              onUpload={canUpload && ['iso', 'vztmpl', 'import'].includes(contentType) ? () => { setStorageUploadType(contentType); setStorageUploadOpen(true) } : undefined}
+              // Proxmox accepts no snippet through its API (roadmap#289): say where the file goes.
+              hint={contentType === 'snippets' ? t('inventory.storageSnippetsHint') : undefined}
               onDownloadTemplate={canUpload && contentType === 'vztmpl' ? () => setTemplateDialogOpen(true) : undefined}
               onDelete={canDelete ? async (volid: string) => {
                 const res = await fetch(
@@ -746,6 +779,14 @@ export default function StorageDetailPanel({
           }}
         />
       )}
+
+      <DeleteBackupDialog
+        target={deleteBackupTarget}
+        onClose={() => setDeleteBackupTarget(null)}
+        onDeleted={() => {
+          if (selection) void fetchDetails(selection).then(d => { if (d) setData(d) })
+        }}
+      />
 
       {/* Template download dialog */}
       {canUpload && (si.content || []).includes('vztmpl') && (

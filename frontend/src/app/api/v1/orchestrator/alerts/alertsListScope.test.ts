@@ -209,3 +209,28 @@ describe('status handling (#1086)', () => {
     expect(body.data.map((a: any) => a.status)).toEqual(['active', 'resolved'])
   })
 })
+
+describe('GET /api/v1/orchestrator/alerts: a vDC tenant reads no host name in the message of an alert', () => {
+  const vmAlert = { connection_id: 'conn-1', type: 'cpu', severity: 'warning', resource_type: 'vm', resource: '100', status: 'active', message: 'VM web-01 on pve-node-1: CPU at 97%', last_seen_at: '2026-01-01T00:00:00Z' }
+
+  it('the alert itself is unchanged', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'iaas', vdcScope: { nodesByConnection: new Map([['conn-1', new Set(['pve-node-1'])]]) } })
+    maskingScopeMock.mockReturnValue({ connectionIds: new Set(['conn-1']) })
+    getAlertsMock.mockResolvedValue({ data: { data: [vmAlert] } })
+
+    const body = await (await GET(makeReq())).json()
+
+    expect(body.data).toHaveLength(1)
+    expect(body.data[0]).toMatchObject({ ...vmAlert, message: 'VM web-01 on (host): CPU at 97%' })
+  })
+
+  it('the provider reads the message whole', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'provider' })
+    maskingScopeMock.mockReturnValue(null)
+    getAlertsMock.mockResolvedValue({ data: { data: [vmAlert] } })
+
+    const body = await (await GET(makeReq())).json()
+
+    expect(body.data[0].message).toBe(vmAlert.message)
+  })
+})

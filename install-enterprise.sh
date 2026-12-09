@@ -20,6 +20,8 @@ NC='\033[0m'
 # Configuration
 INSTALL_DIR="/opt/proxcenter"
 COMPOSE_URL="https://raw.githubusercontent.com/adminsyspro/proxcenter-ui/main/docker-compose.enterprise.yml"
+SUPPORT_TOOL_URL="https://raw.githubusercontent.com/adminsyspro/proxcenter-ui/main/proxcenter-support-bundle.sh"
+SUPPORT_TOOL_INSTALLED="false"
 REGISTRY="ghcr.io"
 REGISTRY_USER="adminsyspro"
 FRONTEND_IMAGE="ghcr.io/adminsyspro/proxcenter-frontend:latest"
@@ -285,6 +287,23 @@ authenticate_registry() {
     log_success "Authenticated to ghcr.io"
 }
 
+# install_support_tool: put the support bundle script next to the compose
+# file, fresh install and upgrade alike, so the latest masking rules ship with
+# every upgrade. Never fatal: a host that cannot fetch it can still run
+# ProxCenter, and the script can be fetched later.
+install_support_tool() {
+    if curl -fsSL "$SUPPORT_TOOL_URL" -o "$INSTALL_DIR/proxcenter-support-bundle.sh.new" 2>/dev/null \
+        && head -n 1 "$INSTALL_DIR/proxcenter-support-bundle.sh.new" | grep -q '^#!'; then
+        chmod 700 "$INSTALL_DIR/proxcenter-support-bundle.sh.new"
+        mv "$INSTALL_DIR/proxcenter-support-bundle.sh.new" "$INSTALL_DIR/proxcenter-support-bundle.sh"
+        SUPPORT_TOOL_INSTALLED="true"
+        log_success "Support bundle tool installed"
+    else
+        rm -f "$INSTALL_DIR/proxcenter-support-bundle.sh.new"
+        log_warning "Could not download the support bundle tool (optional)"
+    fi
+}
+
 # ============================================
 # Step 4: Configure ProxCenter
 # ============================================
@@ -314,6 +333,7 @@ setup_proxcenter() {
     if [ -z "$SERVER_IP" ]; then
         SERVER_IP="localhost"
     fi
+    HOST_IPS=$(host_ips)
 
     # Create .env file
     cat > "$INSTALL_DIR/.env" << EOF
@@ -329,7 +349,8 @@ VERSION=$VERSION
 # Secrets
 APP_SECRET=$APP_SECRET
 NEXTAUTH_SECRET=$NEXTAUTH_SECRET
-NEXTAUTH_URL=http://$SERVER_IP:3000
+NEXTAUTH_URL=https://$SERVER_IP
+APP_URL=https://$SERVER_IP
 
 # License (optional - can be activated via UI)
 LICENSE_KEY=${LICENSE_KEY:-}
@@ -338,8 +359,22 @@ LICENSE_KEY=${LICENSE_KEY:-}
 ORCHESTRATOR_URL=http://orchestrator:8080
 ORCHESTRATOR_API_KEY=$ORCHESTRATOR_API_KEY
 
+# Fresh install: nothing else owns 80/443 on this host, so serve the
+# standard ports and start in HTTPS with a self-signed certificate. An
+# upgrade never reaches this block, so an existing install keeps its
+# unprivileged mapping.
+HTTP_BIND=80
+HTTPS_BIND=443
+TLS_PORT=8443
+TLS_ENABLED=true
+
 # Postgres
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+
+# Addresses of this host, as the Proxmox nodes see ProxCenter coming from
+# (micro-segmentation preflight). Empty lets ProxCenter detect it; an
+# address forced in Settings > Advanced wins over this one.
+PROXCENTER_HOST_IPS=$HOST_IPS
 EOF
 
     # Create orchestrator config. The compose file injects
@@ -378,6 +413,51 @@ EOF
     chmod 600 "$INSTALL_DIR/config/orchestrator.yaml"
 
     log_success "Secrets generated and configuration saved"
+}
+
+# ============================================
+# Host addresses (micro-segmentation preflight)
+# ============================================
+# Behind Docker's bridge network the orchestrator only sees its container
+# address, while the Proxmox nodes see ProxCenter coming from this host's.
+# The installer writes the host's addresses to PROXCENTER_HOST_IPS so the
+# preflight checks the right ones.
+
+# docker_bridge_ips: the addresses of the container interfaces of this host,
+# which Proxmox never sees ProxCenter come from (Docker bridges and veth
+# pairs, CNI, flannel, calico), one per line. Without `ip`, the default
+# docker0 gateway. Any other address is kept: the preflight then asks the
+# rules to accept it too, which can only be stricter (Tailscale, a libvirt
+# NAT or an overlay may be how this host reaches Proxmox).
+docker_bridge_ips() {
+    if ! command -v ip > /dev/null 2>&1; then
+        echo "172.17.0.1"
+        return 0
+    fi
+    ip -o addr show 2>/dev/null \
+        | awk '$2 ~ /^(docker[0-9]*|docker_gwbridge|br-[0-9a-f]+|veth[^ ]*|cni[^ ]*|flannel[^ ]*|cali[^ ]*)(@.*)?:?$/ { split($4, a, "/"); print a[1] }'
+}
+
+# filter_host_ips CANDIDATES EXCLUDED: the CANDIDATES (space separated, as
+# `hostname -I` prints them) without loopback, link-local, the EXCLUDED ones
+# (space or newline separated) and duplicates, comma separated.
+filter_host_ips() {
+    local candidates="$1" excluded out="" ip
+    excluded=" $(echo "$2" | tr '\n' ' ') "
+    for ip in $candidates; do
+        case "$ip" in
+            127.*|::1|169.254.*|[fF][eE]80:*) continue ;;
+        esac
+        case "$excluded" in *" $ip "*) continue ;; esac
+        case ",$out," in *",$ip,"*) continue ;; esac
+        out="${out:+$out,}$ip"
+    done
+    echo "$out"
+}
+
+# host_ips: this host's addresses for PROXCENTER_HOST_IPS.
+host_ips() {
+    filter_host_ips "$(hostname -I 2>/dev/null)" "$(docker_bridge_ips)"
 }
 
 # ============================================
@@ -444,6 +524,62 @@ refresh_compose() {
         sed -i "s|^ORCHESTRATOR_API_KEY=your-orchestrator-api-key-change-me|ORCHESTRATOR_API_KEY=$orch_key|" .env
         log_info "Replaced placeholder ORCHESTRATOR_API_KEY in .env"
     fi
+
+    # The HTTPS mapping. The compose file deliberately publishes it on no fixed
+    # port when HTTPS_BIND is unset, so that an upgrade of a host already using
+    # 8443 still starts. Pin it to 8443 here when nothing holds that port, so an
+    # upgraded install has a predictable HTTPS port the day its operator turns
+    # HTTPS on; when it IS taken, leave the variable out and let Docker pick a
+    # free one rather than fail to start.
+    if ! grep -q '^HTTPS_BIND=' .env; then
+        local listening=""
+        if command -v ss > /dev/null 2>&1; then
+            listening=$(ss -ltn 2>/dev/null)
+        elif command -v netstat > /dev/null 2>&1; then
+            listening=$(netstat -ltn 2>/dev/null)
+        fi
+
+        if [ -z "$listening" ]; then
+            # No way to tell whether the port is free, so do not gamble the
+            # upgrade on it: an unset HTTPS_BIND always starts.
+            log_info "Could not check port 8443: HTTPS will be published on a free port chosen by Docker"
+        elif echo "$listening" | grep -qE '[:.]8443[[:space:]]'; then
+            log_warning "Port 8443 is in use: HTTPS will be published on a free port chosen by Docker"
+            log_info "Set HTTPS_BIND in $INSTALL_DIR/.env to pin it"
+        else
+            printf '\n# Published HTTPS port (added by upgrade)\nHTTPS_BIND=8443\n' >> .env
+            log_info "Added HTTPS_BIND=8443 to .env"
+        fi
+    fi
+
+    refresh_host_ips
+}
+
+# refresh_host_ips: write this host's current addresses to
+# PROXCENTER_HOST_IPS in .env (the current directory), replacing the value
+# an earlier install wrote. A node of an HA cluster is left alone: the HA
+# deploy sets its own address in its managed block.
+refresh_host_ips() {
+    local ips
+    if grep -q '^# --- Managed by ProxCenter HA deploy' .env; then
+        return 0
+    fi
+    ips=$(host_ips)
+    if [ -z "$ips" ]; then
+        log_warning "Could not list this host's addresses: PROXCENTER_HOST_IPS left as is"
+        return 0
+    fi
+    if grep -q '^PROXCENTER_HOST_IPS=' .env; then
+        local previous
+        previous=$(sed -n 's/^PROXCENTER_HOST_IPS=//p' .env | head -1)
+        if [ -n "$previous" ] && [ "$previous" != "$ips" ]; then
+            log_warning "PROXCENTER_HOST_IPS was $previous: every upgrade rewrites it, force other addresses in Micro-segmentation > Settings > Advanced instead"
+        fi
+        sed -i "s|^PROXCENTER_HOST_IPS=.*|PROXCENTER_HOST_IPS=$ips|" .env
+    else
+        printf '\n# Addresses of this host, as the Proxmox nodes see ProxCenter (added by upgrade)\nPROXCENTER_HOST_IPS=%s\n' "$ips" >> .env
+    fi
+    log_info "Set PROXCENTER_HOST_IPS=$ips in .env"
 }
 
 # ============================================
@@ -465,7 +601,6 @@ pull_and_init() {
     docker volume create proxcenter_data > /dev/null 2>&1 || true
     docker volume create orchestrator_data > /dev/null 2>&1 || true
     docker volume create postgres_data > /dev/null 2>&1 || true
-    docker volume create influxdb_data > /dev/null 2>&1 || true
 
     # Init the frontend data directory so the non-root container user
     # (uid 1001) can write into it. Postgres + Prisma migrations run on
@@ -483,6 +618,25 @@ pull_and_init() {
 # Step 6: Start Services
 # ============================================
 
+# The port the stack actually publishes on the host. A fresh install writes
+# HTTP_BIND=80 into its .env; an install made before that variable existed, or
+# upgraded without it, has no such line and the compose default applies, which
+# is 3000. Probing 80 in both cases made a perfectly healthy start on 3000 time
+# out and report a failure it never had.
+served_http_port() {
+    local port=""
+
+    if [ -f "$INSTALL_DIR/.env" ]; then
+        port=$(grep -E '^HTTP_BIND=' "$INSTALL_DIR/.env" | tail -1 | cut -d= -f2- | tr -d "\"' ")
+    fi
+
+    if [ -z "$port" ]; then
+        port=3000
+    fi
+
+    echo "$port"
+}
+
 start_and_wait() {
     step 6 "Starting ProxCenter Enterprise"
 
@@ -492,10 +646,15 @@ start_and_wait() {
 
     # Wait for frontend with spinner
     log_info "Waiting for services to be ready..."
+    local http_port
+    http_port=$(served_http_port)
     (
         local attempt=1
         while [ $attempt -le 60 ]; do
-            if curl -s -f http://localhost:3000/api/health > /dev/null 2>&1; then
+            # The published HTTP port, whichever this install serves.
+            # /api/health stays reachable in plain HTTP even with
+            # TLS_ENABLED=true: it is exempt from the HTTPS redirect.
+            if curl -s -f "http://localhost:${http_port}/api/health" > /dev/null 2>&1; then
                 exit 0
             fi
             sleep 2
@@ -543,10 +702,25 @@ print_summary() {
     echo -e "${GREEN}${BOLD}  │     ProxCenter Enterprise is ready!         │${NC}"
     echo -e "${GREEN}${BOLD}  └─────────────────────────────────────────────┘${NC}"
     echo ""
-    echo -e "    ${BOLD}URL${NC}         ${CYAN}http://$SERVER_IP:3000${NC}"
-    echo -e "    ${BOLD}Install${NC}     $INSTALL_DIR"
-    echo -e "    ${BOLD}Duration${NC}    $(format_duration $duration)"
-    echo ""
+    # A fresh install serves 80/443 with HTTPS on from the first boot; an
+    # upgrade keeps the ports and the scheme it already had, and announcing
+    # https:// there sends the operator to a port nothing answers on.
+    if [ "$UPGRADE_MODE" = "true" ]; then
+        echo -e "    ${BOLD}URL${NC}         ${CYAN}http://$SERVER_IP:$(served_http_port)/${NC}"
+        echo -e "    ${BOLD}Install${NC}     $INSTALL_DIR"
+        echo -e "    ${BOLD}Duration${NC}    $(format_duration $duration)"
+        echo ""
+        echo -e "    ${DIM}HTTPS is available in Settings > HTTPS, and is off until you turn it on.${NC}"
+        echo ""
+    else
+        echo -e "    ${BOLD}URL${NC}         ${CYAN}https://$SERVER_IP/${NC}"
+        echo -e "    ${BOLD}Install${NC}     $INSTALL_DIR"
+        echo -e "    ${BOLD}Duration${NC}    $(format_duration $duration)"
+        echo ""
+        echo -e "    ${YELLOW}!${NC} ${DIM}The certificate is self-signed: your browser will warn until you${NC}"
+        echo -e "      ${DIM}install an ACME or imported certificate from Settings > HTTPS.${NC}"
+        echo ""
+    fi
 
     if [ -z "$LICENSE_KEY" ]; then
         echo -e "    ${YELLOW}${BOLD}!${NC} ${YELLOW}No license key provided${NC}"
@@ -557,6 +731,9 @@ print_summary() {
     echo -e "    ${DIM}Manage:${NC}"
     echo -e "      ${DIM}docker compose -f $INSTALL_DIR/docker-compose.yml logs -f${NC}     ${DIM}# Logs${NC}"
     echo -e "      ${DIM}docker compose -f $INSTALL_DIR/docker-compose.yml down${NC}        ${DIM}# Stop${NC}"
+    if [ "$SUPPORT_TOOL_INSTALLED" = "true" ]; then
+        echo -e "      ${DIM}sudo $INSTALL_DIR/proxcenter-support-bundle.sh${NC}                ${DIM}# Support bundle${NC}"
+    fi
     echo ""
     echo -e "    ${DIM}Upgrade (refreshes docker-compose.yml and pulls latest images):${NC}"
     echo -e "      ${DIM}curl -fsSL https://proxcenter.io/install/enterprise | sudo bash -s -- --token \$GHCR_TOKEN --upgrade${NC}"
@@ -581,6 +758,7 @@ main() {
     else
         setup_proxcenter
     fi
+    install_support_tool
     pull_and_init
     start_and_wait
 

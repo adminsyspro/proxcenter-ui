@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db/prisma"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { syncProviderRoleAssignment, type ProviderSyncDb } from "./roleSync"
 import { normalizeGroupRoleEntries, type GroupRoleEntry } from "./groupMapping"
+import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export interface LdapUser {
   dn: string
@@ -35,7 +36,6 @@ export interface LdapConfig {
   allowedGroups: string[]
 }
 
-const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || "http://localhost:8080"
 const ORCHESTRATOR_API_KEY = process.env.ORCHESTRATOR_API_KEY || ""
 
 /**
@@ -256,7 +256,7 @@ export function matchLdapRoleEntry(groups: string[], mapping: GroupRoleEntry[] |
     const group = String(rawGroup).trim()
     if (!group) continue
     claimed.add(group)
-    const cnMatch = group.match(/^CN=([^,]+)/i)
+    const cnMatch = /^CN=([^,]+)/i.exec(group)
     const cn = cnMatch ? cnMatch[1].trim() : ""
     if (cn) claimed.add(cn)
   }

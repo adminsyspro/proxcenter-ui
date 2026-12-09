@@ -9,7 +9,7 @@
 import { escapeHtml } from '@/lib/compliance/report/escapeHtml'
 import type { ReportBranding } from '@/lib/reporting/reportBranding'
 
-import { cleanupBadge, drillOrigin, formatDuration, resultChip, secondsBetween, stageLabelKey, stepLabelKey } from './display'
+import { cleanupBadge, drillOrigin, formatDuration, resultChip, secondsBetween, stageLabelKey } from './display'
 import type { Drill, DrillEvent, DrillStageStatus } from './types'
 
 const P = 'backups.restoreDrills'

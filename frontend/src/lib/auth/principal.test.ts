@@ -58,6 +58,16 @@ describe('getPrincipal, session fallback (step 2)', () => {
     })
   })
 
+  it('carries the pending 2FA enrollment of the session onto the principal', async () => {
+    setHeaders(new Headers())
+    getServerSessionMock.mockResolvedValue({
+      user: { id: 'user-1', email: 'a@b.c', tenantId: 'tenant-x', mustEnroll2fa: true },
+    })
+    const result = await getPrincipal()
+    expect(result.ok).toBe(true)
+    expect(result.principal?.mustEnroll2fa).toBe(true)
+  })
+
   it('falls back to the provider (default) tenant when the session carries no tenantId', async () => {
     setHeaders(new Headers())
     getServerSessionMock.mockResolvedValue({ user: { id: 'user-1', email: 'a@b.c' } })
@@ -182,6 +192,53 @@ describe('getPrincipal, method check (step 4)', () => {
 })
 
 describe('getPrincipal, token validation (steps 5-7)', () => {
+  describe('a service account token (#1404)', () => {
+    async function seedAccount(opts: { enabled?: boolean; serviceAccount?: boolean } = {}) {
+      const now = new Date()
+      await prismaTest.user.create({ data: { id: 'human', email: 'human@example.com', createdAt: now, updatedAt: now } })
+      await prismaTest.user.create({
+        data: {
+          id: 'sa1', email: 'sa1@service-account.invalid', name: 'ci', createdAt: now, updatedAt: now,
+          serviceAccount: opts.serviceAccount ?? true, enabled: opts.enabled ?? true, password: null,
+        },
+      })
+      return seedApiToken({ createdByUserId: 'human', serviceAccountId: 'sa1' })
+    }
+
+    it('takes the rights of its service account, not of its creator', async () => {
+      const { secret } = await seedAccount()
+      setHeaders(tokenHeaders(secret, 'vms-list', '/api/v1/vms'))
+      const { principal } = await getPrincipal()
+      expect(principal?.creatorUserId).toBe('sa1')
+      expect(principal?.serviceAccountId).toBe('sa1')
+    })
+
+    it('stops at once when its service account is disabled: 401 like an unknown token', async () => {
+      const { secret } = await seedAccount({ enabled: false })
+      setHeaders(tokenHeaders(secret, 'vms-list', '/api/v1/vms'))
+      const result = await getPrincipal()
+      expect(result.ok).toBe(false)
+      expect(result.rejection?.status).toBe(401)
+      expect(result.rejection?.body).toEqual({ error: 'Invalid or expired API token' })
+    })
+
+    it('is refused when the account it names is not a service account', async () => {
+      const { secret } = await seedAccount({ serviceAccount: false })
+      setHeaders(tokenHeaders(secret, 'vms-list', '/api/v1/vms'))
+      expect((await getPrincipal()).rejection?.status).toBe(401)
+    })
+
+    it('keeps a human-created token on its creator, with no service account', async () => {
+      const now = new Date()
+      await prismaTest.user.create({ data: { id: 'u2', email: 'u2@example.com', createdAt: now, updatedAt: now } })
+      const { secret } = await seedApiToken({ createdByUserId: 'u2' })
+      setHeaders(tokenHeaders(secret, 'vms-list', '/api/v1/vms'))
+      const { principal } = await getPrincipal()
+      expect(principal?.creatorUserId).toBe('u2')
+      expect(principal?.serviceAccountId).toBeNull()
+    })
+  })
+
   it('resolves a valid token into a token principal with expanded scopes', async () => {
     const { id, secret } = await seedApiToken({ scopes: ['vms:read', 'nodes:read'], connectionIds: ['conn-a'] })
     setHeaders(tokenHeaders(secret, 'vms-list', '/api/v1/vms'))
@@ -255,6 +312,41 @@ describe('getPrincipal, license (step 8, D6)', () => {
     const result = await getPrincipal()
     expect(result.rejection?.status).toBe(403)
     expect(result.rejection?.body).toEqual({ error: 'Feature not licensed', feature: 'api_access' })
+  })
+
+  // roadmap#208: the real license call builds its orchestrator headers, and
+  // the actor headers used to resolve the principal again, which reached
+  // step 8 again with the verdict still uncached: an endless async loop.
+  it('settles against the real license call, without re-entering the principal resolution', async () => {
+    vi.restoreAllMocks()
+    _resetLicenseVerdictCache()
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify({ licensed: true, edition: 'enterprise', options: ['api_access'] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const { secret } = await seedApiToken()
+      setHeaders(tokenHeaders(secret, 'vms-list', '/api/v1/vms'))
+      const result = await Promise.race([
+        getPrincipal({ recordUsage: true }),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => reject(new Error('getPrincipal did not settle')), 3000)
+        }),
+      ])
+      expect(result.ok).toBe(true)
+      expect(result.principal?.kind).toBe('token')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const sent = fetchMock.mock.calls[0][1]?.headers as Record<string, string>
+      expect(Object.keys(sent)).not.toContain('X-ProxCenter-Actor-Email')
+      expect(Object.keys(sent)).not.toContain('X-ProxCenter-Actor-Id')
+    } finally {
+      clearTimeout(timer)
+      vi.unstubAllGlobals()
+    }
   })
 })
 

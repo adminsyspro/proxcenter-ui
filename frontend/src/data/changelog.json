@@ -1,7 +1,146 @@
 [
   {
+    "version": "1.5.1",
+    "date": "2026-11-28",
+    "title": "Micro-segmentation improvements and fixes",
+    "summary": [
+      "Micro-segmentation shares one policy between several clusters, shows sFlow traffic volumes on the map, matrix, Sankey and dashboard, sets the IP filter of zone members, collects firewall logs through a forwarder on each Proxmox node and draws the map as a constellation, with many fixes from field use.",
+      "Ceph can now be deployed on a cluster that has none, then its pools and OSDs managed from the Ceph cockpit. iSCSI storages use the managed multipath of Proxmox VE 9.3, a stopped guest moves to another cluster without a disk copy when both reach the same storage, a Proxmox Backup Server is updated from its Updates tab, and service accounts give a tenant API identities that outlive the person who created their tokens.",
+      "Alert rule and report writes now need a write permission, 2FA enforcement reaches sessions already open, SSO can require a mapped group, and a failed compliance check can be accepted as a risk."
+    ],
+    "items": [
+      { "type": "new", "text": "One micro-segmentation policy shared between several clusters" },
+      { "type": "new", "text": "sFlow traffic volumes on the micro-segmentation map, matrix, Sankey and dashboard" },
+      { "type": "new", "text": "IP filter of micro-segmentation zone members" },
+      { "type": "new", "text": "Firewall logs collected by a forwarder on each Proxmox node" },
+      { "type": "new", "text": "Constellation view of the micro-segmentation map" },
+      { "type": "new", "text": "Deploy Ceph on a cluster that has none, then manage its pools and OSDs" },
+      { "type": "new", "text": "Proxmox VE 9.3 managed multipath for iSCSI, with LUN paths and their health" },
+      { "type": "new", "text": "Cross-cluster migration without a disk copy when both clusters reach the same storage" },
+      { "type": "new", "text": "Update a Proxmox Backup Server from its Updates tab" },
+      { "type": "new", "text": "Service accounts and per-tenant API self-service" },
+      { "type": "new", "text": "SSO can require a mapped group; a failed compliance check can be accepted as a risk" },
+      { "type": "new", "text": "Live progress of a failback reverse sync pass" },
+      { "type": "new", "text": "Platform status tab and notification history retention" },
+      { "type": "improved", "text": "Proxmox VE 9.3: restore over another guest, migration tunnel, negative node affinity" },
+      { "type": "improved", "text": "Migrations check that the Proxmox node reaches the VMware source before the run" },
+      { "type": "improved", "text": "Warm migration copies disks with more than 2 TiB of data" },
+      { "type": "improved", "text": "Compliance scans read Proxmox VE more gently; NIST SP 800-171 Revision 3" },
+      { "type": "improved", "text": "Rolling update of the HA images from the HA tab" },
+      { "type": "improved", "text": "Alert rule and report writes need a write permission, 2FA reaches open sessions" },
+      { "type": "fix", "text": "Destroying a guest keeps the disks another cluster may own on a shared storage" },
+      { "type": "fix", "text": "A failback after a point-in-time failover no longer stalls" },
+      { "type": "fix", "text": "HA clusters deployed by the wizard render PDF reports" }
+    ]
+  },
+  {
+    "version": "1.5.0",
+    "date": "2026-11-16",
+    "title": "Managed micro-segmentation",
+    "summary": [
+      "ProxCenter now manages micro-segmentation on the Proxmox firewall: group guests into zones, declare the flows allowed between them, watch in observation what would be blocked, then enforce. Every change is a plan you review before anything is written, with outbound control, per-VM exceptions, a zone map and a posture dashboard.",
+      "An EVPN zone can be shared between clusters with self-service tenant networks, each tenant signs in through its own OIDC identity provider, a VM moves to another vDC of its tenant, and the GPU page shows load, history and alerts. Warm migrations that wait for a manual cutover can be paced, tested, capped in MB/s and cancelled cleanly, and API tokens now manage tenants, vDCs and role assignments.",
+      "SSH host keys are confirmed by an operator instead of trusted on first use, node commands can run through a restricted sudoers file, HA clusters get a hardened layout with a rolling upgrade, and accounts that sign in through OIDC or LDAP lose their local password."
+    ],
+    "items": [
+      { "type": "new", "text": "Managed micro-segmentation: zones, allowed flows, observation, then enforcement on the Proxmox firewall" },
+      { "type": "new", "text": "Outbound control, per-VM exceptions, zone map and posture dashboard for micro-segmentation" },
+      { "type": "new", "text": "Firewalling in draft then publish, and a wizard that turns the cluster firewall on" },
+      { "type": "new", "text": "An EVPN zone shared between clusters, with self-service tenant networks and per-vDC quotas" },
+      { "type": "new", "text": "Each tenant signs in through its own OIDC identity provider" },
+      { "type": "new", "text": "A provider role catalogue published to tenants, with service desk assignments" },
+      { "type": "new", "text": "Move a VM to another vDC of its tenant, with a target storage policy per disk" },
+      { "type": "new", "text": "GPU page with load, history and alerts, and GPU contingents for vDCs" },
+      { "type": "new", "text": "Mount and eject ISO images from the VM console toolbar" },
+      { "type": "improved", "text": "API tokens manage tenants, vDCs, quotas, EVPN zones, users and role assignments, and can be rotated" },
+      { "type": "improved", "text": "Warm migrations waiting for a manual cutover can be paced, tested and cancelled with their copy removed" },
+      { "type": "new", "text": "A read rate cap for warm migrations, per batch, per migration and per source host" },
+      { "type": "improved", "text": "MAC addresses, disk options and network mapping are chosen when migrating to Proxmox" },
+      { "type": "improved", "text": "Bulk migrations run more than 5 at once, bounded per target node and per source ESXi host" },
+      { "type": "improved", "text": "SSH host keys are confirmed by an operator instead of trusted on first use" },
+      { "type": "improved", "text": "Node commands can run through a dedicated SSH account with a restricted sudoers file" },
+      { "type": "improved", "text": "HA clusters get a hardened layout, with a rolling security upgrade from the HA tab" },
+      { "type": "improved", "text": "Accounts that sign in through OIDC or LDAP lose their local password" },
+      { "type": "fix", "text": "XenServer Windows guests boot on Proxmox after a migration" },
+      { "type": "fix", "text": "VMs whose name holds a '+' warm migrate" },
+      { "type": "fix", "text": "The frontend starts on CPUs without x86-64-v2" },
+      { "type": "fix", "text": "A finished backup is notified once" }
+    ]
+  },
+  {
+    "version": "1.4.14",
+    "date": "2026-11-04",
+    "title": "A Ceph cockpit, bulk power actions, multi-node maintenance",
+    "summary": [
+      "The Ceph page becomes a Ceph cockpit: a host map, an OSD table with latency, IOPS and throughput, pools, CRUSH, services and history, at a fraction of the former Proxmox calls. Power actions apply to any selection of guests, across nodes and clusters, and several nodes of a cluster go into maintenance as one drain.",
+      "Requests made with a valid API token answer again after hanging since 1.4.13, and scheduled reports now actually run. Every notification email carries your brand name and logo, pending Proxmox VE updates can be notified, and Inventory > Network lists the guests behind each VNet, bridge and VLAN.",
+      "IaaS tenants no longer reach the provider's cluster and node routes, the AI assistant is off for them, and a guest's backups stay within the tenant's PBS namespaces. A deleted guest no longer comes back after a reload, and a clone sent to another node joins HA."
+    ],
+    "items": [
+      { "type": "new", "text": "Ceph cockpit: host map, OSD table with latency, IOPS and throughput, pools, CRUSH, services and history" },
+      { "type": "new", "text": "Power actions on a selection of guests, across nodes and clusters" },
+      { "type": "new", "text": "Several nodes of a cluster in maintenance as one drain" },
+      { "type": "new", "text": "Notification of the package updates pending on the Proxmox VE nodes" },
+      { "type": "new", "text": "Brand name and logo in every notification email" },
+      { "type": "new", "text": "Inventory > Network lists the guests behind each VNet, bridge and VLAN" },
+      { "type": "improved", "text": "One searchable bridge and VLAN picker in every NIC, create and migration dialog" },
+      { "type": "improved", "text": "Running disk moves show their progress, speed and ETA" },
+      { "type": "improved", "text": "IaaS tenants are kept out of the provider's cluster and node routes, and have no AI assistant" },
+      { "type": "improved", "text": "A guest's backups stay within the tenant's PBS namespaces" },
+      { "type": "fix", "text": "Requests authenticated with a valid API token no longer hang" },
+      { "type": "fix", "text": "Scheduled reports run, with no restart after an edit" },
+      { "type": "fix", "text": "A deleted guest no longer comes back after a reload" },
+      { "type": "fix", "text": "HA is registered on a clone that lands on another node" },
+      { "type": "fix", "text": "PBS backups keep their name from the group notes" },
+      { "type": "fix", "text": "VMware adapters of every model keep their source MAC" },
+      { "type": "fix", "text": "A fresh install sends plain HTTP to HTTPS so sign-in works" },
+      { "type": "fix", "text": "Drains and rolling updates never move a container on local storage" }
+    ]
+  },
+  {
+    "version": "1.4.13",
+    "date": "2026-11-01",
+    "title": "Built-in HTTPS, an AI assistant, Availability & SLA, a capacity cockpit and configuration backup",
+    "summary": [
+      "ProxCenter now serves itself over HTTPS, with self-signed, uploaded or ACME certificates managed from Settings. The whole configuration can be backed up and restored from the settings page, which moves to a grouped side navigation, and every action that goes through ProxCenter is audited.",
+      "New views help you run the estate. The Availability & SLA page draws uptime per node and cluster, evaluates SLA policies with maintenance windows and budget notifications, and keeps an incident register. The Resources page becomes a capacity cockpit with a forecast drawn from up to a year of history, and the AI assistant answers with charts and proposes actions, guided plans and choices you approve.",
+      "The change journal shows readable diffs, who made each change, and firewall, access, storage and network changes. Warm VMware migration runs on OpenVDDK and survives network blips, Windows Server 2025 converts on PVE 9, local passwords are hashed with argon2id, and protected Proxmox calls are capped per node."
+    ],
+    "items": [
+      { "type": "new", "text": "Built-in HTTPS with self-signed, uploaded or ACME certificates" },
+      { "type": "new", "text": "AI assistant with charts and scoped tools, proposing actions you approve" },
+      { "type": "new", "text": "Availability & SLA page: uptime timelines, SLA policies, maintenance windows and an incident register" },
+      { "type": "new", "text": "Capacity cockpit on the Resources page, with a forecast from up to a year of history" },
+      { "type": "new", "text": "Back up and restore the whole configuration from the settings page" },
+      { "type": "new", "text": "Every action that goes through ProxCenter is audited" },
+      { "type": "new", "text": "Task archive on the Events page and search in the taskbar" },
+      { "type": "new", "text": "Migrate a hand-picked selection of guests through the drain planner" },
+      { "type": "new", "text": "vDC tenants create blank VMs and install them from their own ISO" },
+      { "type": "new", "text": "Several RBAC roles for one user in the same tenant" },
+      { "type": "improved", "text": "The change journal shows readable diffs, who made each change, and firewall, access, storage and network changes" },
+      { "type": "improved", "text": "Warm VMware migration runs on OpenVDDK, installed by Prepare this node, and survives network blips" },
+      { "type": "improved", "text": "Windows Server 2025 converts on PVE 9 nodes, with its data disks online at first boot" },
+      { "type": "improved", "text": "Hyper-V and Nutanix migrations keep every network card and MAC address" },
+      { "type": "improved", "text": "Node maintenance keeps Ceph OSDs in and manages Ceph daemons" },
+      { "type": "improved", "text": "The VM creation wizard adds Multiqueue, bridge MTU, machine version and CPU flags" },
+      { "type": "improved", "text": "Settings move to a grouped side navigation" },
+      { "type": "improved", "text": "Local passwords are hashed with argon2id, and published images are attested" },
+      { "type": "improved", "text": "Protected Proxmox calls are capped per node, and inventory polls run one cycle at a time" },
+      { "type": "fix", "text": "Hyper-V migrates only the disks attached to the VM" },
+      { "type": "fix", "text": "The DRS page no longer rejects evacuation and affinity recommendations" },
+      { "type": "fix", "text": "A disabled tenant is cut off and sign-out ends the session" },
+      { "type": "fix", "text": "The firewall log is read from the end of the file, without stacking scans on a node" }
+    ]
+  },
+  {
     "version": "1.4.12",
+    "date": "2026-10-19",
     "title": "Backup restore drills, alert notifications to Slack, Teams and webhooks, host drain, per VM failover and write access for API tokens",
+    "summary": [
+      "This release is about proving that your recovery works. Backup restore drills test PBS restores in an isolated VM, on demand or on a schedule, guests covered by no backup job are listed and alerted on, and files can be restored straight into a running guest. Site Recovery can now fail over and fail back a single VM of a DR plan.",
+      "Day to day operations get lighter. Drain a host from the inventory through one evacuation plan, send alert notifications to Slack, Teams, ntfy, Discord and webhooks, and give API tokens write access with per creator rights, tenant confinement and audit. Migrations gain a review step with per NIC networks and a target storage per disk, run in parallel from a server side queue, and warm migrations convert the guest at cutover.",
+      "Providers get vDC usage history with CSV export, pure L2 networks for tenants and catalogue grants per tenant or per vDC. Fixes cover replication across the end of daylight saving time, rolling updates that wait for a real evacuation, and disk verification before a VMware VM is handed over."
+    ],
     "items": [
       { "type": "new", "text": "Backup restore drills: test restores of PBS backups in an isolated VM, on demand or on a schedule" },
       { "type": "new", "text": "Send alert notifications to Slack, Teams, ntfy, Discord and webhooks" },
@@ -31,7 +170,12 @@
   },
   {
     "version": "1.4.11",
+    "date": "2026-10-05",
     "title": "Licenses delivered from your proxcenter.io account, a redesigned License tab, air-gapped installs and PVE backup job history",
+    "summary": [
+      "Licenses now come straight from your proxcenter.io account: connect the instance from Settings, License, and the license is delivered within seconds, renewed by a daily sync, and carries the HA and API add-ons. A license follows one install, a partner license shows its reseller, and the License tab is rebuilt around one summary card with its alerts and actions.",
+      "ProxCenter installs and upgrades from an air-gapped bundle. PVE backup jobs gain a run history with the log per guest, guest disk bandwidth and IO pressure reach the VM list and charts, metrics can be read over a custom time range, and the audit log forwards to syslog and SIEM collectors. Fixes cover node updates, console failover, warm delta retries and disk sizes."
+    ],
     "items": [
       { "type": "new", "text": "Connect the instance to your proxcenter.io account from Settings > License: licenses are delivered within seconds and renewed by a daily sync" },
       { "type": "new", "text": "A license follows one install, and a license bound to another install raises an alert instead of a silent drop to Community" },
@@ -60,7 +204,12 @@
   },
   {
     "version": "1.4.10",
+    "date": "2026-09-16",
     "title": "Site Recovery on ZFS with recovery per guest, the vDC tenant model, and a Grafana ready metrics exposition",
+    "summary": [
+      "Site Recovery runs on ZFS as well as Ceph RBD and works per guest: test failover by clone, emergency start from a chosen restore point, a dedicated replication network, and thin disks that sync as sparse diffs. Migrations from vCenter download disks in parallel, and cross-cluster prerequisites such as HA, replication and snapshots are lifted and restored from the dialog.",
+      "The vDC tenant model gains compute policies, read-only ISO libraries, VXLAN transports and provider SDN uplinks, with SSO groups mapped to a role per tenant or per vDC. The Prometheus exposition grows to 53 metric families with five Grafana dashboards, and DRS gets a history tab with the reason behind each migration."
+    ],
     "items": [
       { "type": "new", "text": "Site Recovery runs on ZFS storage as well as Ceph RBD, with test failover by clone and a fixed target node" },
       { "type": "new", "text": "DR replicas can be named apart from production, with a prefix or a suffix editable after creation" },
@@ -115,7 +264,12 @@
   },
   {
     "version": "1.4.9",
+    "date": "2026-08-29",
     "title": "In-app API reference, warm migration from XCP-ng and rolling update enhancements",
+    "summary": [
+      "Rolling updates show live apt progress per node, can require an approval before each node, and stay in the Task Center with their full log. XCP-ng pools connect directly through XAPI and migrate warm with CBT, while Hyper-V, Nutanix and Compact OS Windows guests convert more reliably.",
+      "Consoles gain fullscreen and scaling, SPICE gets power controls with automatic reconnect, and the public API reference is rendered inside the product with Try-it. HA elects a single orchestrator leader on the Postgres primary, and PBS 4.x, Network Flows and Site Recovery receive a round of fixes."
+    ],
     "items": [
       { "type": "new", "text": "Rolling updates show live apt progress per node, with the apt output on screen when a step fails" },
       { "type": "new", "text": "Rolling updates can require an explicit approval before each node, from the wizard or the Task Center" },
@@ -150,7 +304,12 @@
   },
   {
     "version": "1.4.8",
+    "date": "2026-08-24",
     "title": "vDC storage policies, tenant VLAN networks and a complete Task Center",
+    "summary": [
+      "vDC storage policies put IOPS and bandwidth caps plus a quota on a storage tier and stamp them on every disk a tenant creates, and tenants create their own VLAN networks inside the ranges their provider hands them. The Task Center becomes complete, with logs and actions for migrations, rolling updates, replication, DRS and Site Recovery.",
+      "Warm migrations prepare their nodes themselves, let the operator choose the cutover moment and recover from a guest that refuses to shut down. Alerts cover replication RPO drift and Ceph OSD latency and send a recovery notification when they clear, and node views gain SMART disk health, ZFS pool state and temperatures."
+    ],
     "items": [
       { "type": "new", "text": "vDC storage policies: a policy on a connection and one of its storages carries read and write IOPS and bandwidth caps plus a quota for that tier, is assigned to vDCs, and is stamped on the disks a tenant creates, deploys, clones, restores, imports or moves, with per-tier usage bars and a one-click apply to existing disks" },
       { "type": "new", "text": "Tenant VLAN networks: a provider hands each vDC one or more VLAN ranges and a shared SDN zone, and the tenant then creates its own networks inside those ranges, self-service, with the tag allocated from its pool" },
@@ -195,7 +354,12 @@
   },
   {
     "version": "1.4.7",
+    "date": "2026-08-14",
     "title": "Authentication fixes, revocable sessions, disaster recovery failback",
+    "summary": [
+      "This release closes two authentication flaws and adds revocable server-side sessions, read-only API tokens and a rate limited first-run setup. Site Recovery gains failback with a reverse incremental sync and operator-driven cutover, boot screenshots on test failovers, point-in-time recovery and fencing of the source before a real failover.",
+      "Tenants can hold several vDCs and MSP tenants optional VMID ranges. Warm migrations handle large guests and report live progress, migrated Windows guests boot from SATA, and security groups attach to guests. Reports carry the tenant's white label and a CIS Controls v8.1 card joins the compliance frameworks."
+    ],
     "items": [
       { "type": "fix", "text": "Security: an API path containing a dot no longer skips authentication. The middleware treated any dotted path as a static asset and answered before the session check, so a cluster with an FQDN node name exposed guest notes and task data to unauthenticated callers (GHSA-79j6-v2r5-5pw5)" },
       { "type": "fix", "text": "Security: the guest notes, tasks and features routes now carry their own permission checks, evaluated before the Proxmox connection is resolved, so a refused caller never causes the stored API token to be decrypted" },
@@ -239,6 +403,7 @@
   },
   {
     "version": "1.4.6",
+    "date": "2026-07-27",
     "title": "Control-plane HA, warm migration reliability & license add-ons",
     "items": [
       { "type": "new", "text": "ProxCenter HA (required license): turn a standalone installation into a three-node control plane with replicated PostgreSQL, etcd quorum and a virtual IP that fails over" },
@@ -277,6 +442,7 @@
   },
   {
     "version": "1.4.5",
+    "date": "2026-06-27",
     "title": "Compliance frameworks, DRS load balancing & OIDC role fix",
     "items": [
       { "type": "new", "text": "Security compliance frameworks (Enterprise): assess a connection against NIST 800-53, NIST 800-171, CMMC Level 2 and ISO/IEC 27001 from a new Frameworks tab, with a score donut, satisfied / partial / failed breakdown, per-node results and a styled PDF report" },
@@ -302,6 +468,7 @@
   },
   {
     "version": "1.4.4",
+    "date": "2026-06-22",
     "title": "Stability, security & shared migration tasks",
     "items": [
       { "type": "new", "text": "Header tenant switcher with per-tenant dashboards for MSP: switch the active tenant from the navbar and see dashboards scoped to that tenant" },
@@ -321,6 +488,7 @@
   },
   {
     "version": "1.4.3",
+    "date": "2026-06-15",
     "title": "MSP mode, multi-license stacking & connection diagnostics",
     "items": [
       { "type": "new", "text": "MSP mode: an MSP tenant can own entire Proxmox clusters (full-cluster view) alongside vDC / IaaS slicing; the provider / NOC sees the whole fleet for supervision and license aggregation" },
@@ -338,6 +506,7 @@
   },
   {
     "version": "1.4.2",
+    "date": "2026-06-14",
     "title": "Warm migration, SPICE consoles, Ceph topology & security",
     "items": [
       { "type": "new", "text": "Warm migration for VMware with changed-block tracking and a final delta sync: no data loss on large or busy disks, for ESXi-direct and vCenter (including vSAN), single and bulk, with a go/no-go preflight" },
@@ -365,6 +534,7 @@
   },
   {
     "version": "1.4.0",
+    "date": "2026-05-12",
     "title": "MSP / IaaS — vDC, IPAM, PBS multi-tenant & Postgres",
     "items": [
       { "type": "new", "text": "vDC tenant cockpit (My vDC) with live consumption: hosts, VMs metrics, donut quotas (CPU, RAM, Storage, Snapshots, Backups), datacenter map and green KPIs" },
@@ -395,6 +565,7 @@
   },
   {
     "version": "1.3.0",
+    "date": "2026-04-09",
     "title": "Multi-Hypervisor Migration, Dashboard Overhaul & More",
     "items": [
       { "type": "new", "text": "Hyper-V migration — connect to Hyper-V hosts, browse VMs, and migrate to Proxmox via virt-v2v" },
@@ -431,6 +602,7 @@
   },
   {
     "version": "1.2.0",
+    "date": "2026-03-29",
     "title": "Network Flows — sFlow Monitoring",
     "items": [
       { "type": "new", "text": "Real-time network traffic visualization powered by sFlow and Open vSwitch" },
@@ -451,6 +623,7 @@
   },
   {
     "version": "1.1.0",
+    "date": "2026-03-14",
     "title": "Multi-Tenancy",
     "items": [
       { "type": "new", "text": "Multi-tenant support — isolate and manage multiple environments from a single ProxCenter instance" },
@@ -461,6 +634,7 @@
   },
   {
     "version": "1.0.0",
+    "date": "2026-02-06",
     "title": "VMware ESXi & XCP-ng Migration",
     "items": [
       { "type": "new", "text": "Bulk migration — migrate multiple VMs at once from ESXi or XCP-ng to Proxmox" },

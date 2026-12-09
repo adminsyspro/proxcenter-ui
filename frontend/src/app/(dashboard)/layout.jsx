@@ -19,6 +19,7 @@ import Header from '@components/layout/horizontal/Header'
 import Navbar from '@components/layout/vertical/Navbar'
 import ScrollToTop from '@core/components/scroll-to-top'
 import TasksFooter from '@components/TasksFooter'
+import ReportJobsWatcher from '@/components/compliance/ReportJobsWatcher'
 import OnboardingGuard from '@components/OnboardingGuard'
 import SessionExpiryGuard from '@components/SessionExpiryGuard'
 import TopBannerStack from '@components/broadcast/TopBannerStack'
@@ -26,6 +27,7 @@ import DemoInterceptor from '@components/DemoInterceptor'
 import { ProxCenterTasksProvider } from '@/contexts/ProxCenterTasksContext'
 import { RollingUpdateProvider } from '@/contexts/RollingUpdateContext'
 import { TagColorProvider } from '@/contexts/TagColorContext'
+import { ConsoleWindowsProvider } from '@/components/console-windows/ConsoleWindowsProvider'
 
 // Auth Imports
 import { authOptions } from '@/lib/auth/config'
@@ -57,6 +59,7 @@ const Layout = async props => {
       <TopBannerStack />
       <DemoInterceptor />
       <TagColorProvider>
+      <ConsoleWindowsProvider>
       <ProxCenterTasksProvider>
       <RollingUpdateProvider>
       <LayoutWrapper
@@ -77,8 +80,10 @@ const Layout = async props => {
         }
       />
       <TasksFooter />
+      <ReportJobsWatcher />
       </RollingUpdateProvider>
       </ProxCenterTasksProvider>
+      </ConsoleWindowsProvider>
       </TagColorProvider>
       <ScrollToTop className='mui-fixed'>
         <Button variant='contained' className='is-10 bs-10 rounded-full p-0 min-is-0 flex items-center justify-center'>

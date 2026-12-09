@@ -180,7 +180,8 @@ export function passthroughLabel(kind: 'USB' | 'PCI', value: string): string {
  * as the PVE UI does (#566).
  */
 export function optionSaveBody(key: string, value: unknown): Record<string, unknown> {
-  if (key === 'features' && !value) return { delete: 'features' }
+  // An emptied value clears the key: PVE then falls back to its default.
+  if ((key === 'features' || key === 'vmstatestorage') && !value) return { delete: key }
 
   return { [key]: value }
 }
@@ -193,6 +194,12 @@ export function guestNameOptionEdit(vmType: 'qemu' | 'lxc' | undefined, name: st
   return vmType === 'lxc'
     ? { key: 'hostname', label: t('inventory.createLxc.hostname'), value: name || '', type: 'text' as const }
     : { key: 'name', label: t('common.name'), value: name || '', type: 'text' as const }
+}
+
+/** A memory size in MB as the Memory card header shows it: MB under 1 GB (a 128 MB container used to read « 0 GB »). */
+export function memoryChipLabel(mb: number): string {
+  if (!Number.isFinite(mb) || mb <= 0) return '0 MB'
+  return mb < 1024 ? `${Math.round(mb)} MB` : `${Math.round((mb / 1024) * 10) / 10} GB`
 }
 
 /** Flips one toggle of a `features` string, leaving everything else untouched. */
@@ -490,7 +497,7 @@ const DISK_FORMAT_SUFFIXES = new Set(['raw', 'qcow2', 'vmdk', 'subvol'])
  */
 export function parseDiskFormat(diskStr: string | undefined | null): string {
   const value = String(diskStr ?? '')
-  const explicit = value.match(/(?:^|,)format=(\w+)/)
+  const explicit = /(?:^|,)format=(\w+)/.exec(value)
 
   if (explicit) return explicit[1]
 
@@ -991,7 +998,57 @@ async function postRrdBatch(
   return dataMap
 }
 
-export async function fetchDetails(sel: InventorySelection): Promise<DetailsPayload | null> {
+const MIGRATION_SOURCE_API_PREFIXES = new Set(['xcpng', 'nutanix', 'hyperv'])
+
+/** API prefix of a migration source's routes (/api/v1/<prefix>/<id>/vms); VMware and vCenter share 'vmware'. */
+export function migrationSourceApiPrefix(type: string | null | undefined): string {
+  return type && MIGRATION_SOURCE_API_PREFIXES.has(type) ? type : 'vmware'
+}
+
+/**
+ * One `netN` entry of a QEMU or LXC config, as the Hardware tab lists it.
+ * `trunks` keeps the Proxmox VE syntax ("225;230;605-606"): the VLANs a trunk
+ * NIC carries, shown next to the bridge and the VLAN tag.
+ */
+export function parseGuestNic(id: string, netStr: unknown): Record<string, any> {
+  const netInfoItem: Record<string, any> = { id, rawValue: String(netStr) }
+
+  for (const part of String(netStr).split(',')) {
+    const [k, v] = part.split('=')
+
+    // Common to QEMU and LXC
+    if (k === 'bridge') netInfoItem.bridge = v
+    else if (k === 'tag') netInfoItem.tag = Number(v)
+    else if (k === 'trunks') netInfoItem.trunks = v
+    else if (k === 'firewall') netInfoItem.firewall = v === '1'
+    else if (k === 'link_down') netInfoItem.linkDown = v === '1'
+    else if (k === 'rate') netInfoItem.rate = Number(v)
+    else if (k === 'mtu') netInfoItem.mtu = Number(v)
+    // QEMU-only
+    else if (k === 'queues') netInfoItem.queues = Number(v)
+    else if (QEMU_NIC_MODELS.has(k)) {
+      netInfoItem.model = k
+      netInfoItem.macaddr = v
+    }
+    // LXC-only
+    else if (k === 'name') netInfoItem.name = v
+    else if (k === 'hwaddr') netInfoItem.macaddr = v
+    else if (k === 'ip') netInfoItem.ip = v
+    else if (k === 'gw') netInfoItem.gw = v
+    else if (k === 'ip6') netInfoItem.ip6 = v
+    else if (k === 'gw6') netInfoItem.gw6 = v
+    else if (k === 'host-managed') netInfoItem.hostmanaged = v === '1'
+  }
+
+  return netInfoItem
+}
+
+/**
+ * Detail payload of one inventory selection. `signal` cancels every request
+ * of the load, including the follow-up ones it has not sent yet, once the
+ * selection it was started for is no longer the current one.
+ */
+export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal): Promise<DetailsPayload | null> {
   // Root / section selections don't have details — skip fetching
   if (sel.type === 'root' || sel.type === 'storage-root' || sel.type === 'network-root' || sel.type === 'backup-root' || sel.type === 'migration-root' || sel.type === 'net-conn' || sel.type === 'net-node' || sel.type === 'net-vlan' || sel.type === 'net-bridge' || sel.type === 'tvnet' || sel.type === 'storage-cluster' || sel.type === 'storage-node') return null
 
@@ -999,11 +1056,11 @@ export async function fetchDetails(sel: InventorySelection): Promise<DetailsPayl
 
   if (sel.type === 'cluster') {
     const [connR, nodesR, resourcesR, cephR, storageR] = await Promise.all([
-      fetch(`/api/v1/connections/${encodeURIComponent(sel.id)}`, { cache: 'no-store' }),
-      fetch(`/api/v1/connections/${encodeURIComponent(sel.id)}/nodes`, { cache: 'no-store' }),
-      fetch(`/api/v1/connections/${encodeURIComponent(sel.id)}/resources`, { cache: 'no-store' }),
-      fetch(`/api/v1/connections/${encodeURIComponent(sel.id)}/ceph/status`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/connections/${encodeURIComponent(sel.id)}/storage`, { cache: 'no-store' }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(sel.id)}`, { cache: 'no-store', signal }),
+      fetch(`/api/v1/connections/${encodeURIComponent(sel.id)}/nodes`, { cache: 'no-store', signal }),
+      fetch(`/api/v1/connections/${encodeURIComponent(sel.id)}/resources`, { cache: 'no-store', signal }),
+      fetch(`/api/v1/connections/${encodeURIComponent(sel.id)}/ceph/status`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(sel.id)}/storage`, { cache: 'no-store', signal }).catch(() => null),
     ])
 
     let connName = sel.id
@@ -1159,7 +1216,7 @@ export async function fetchDetails(sel: InventorySelection): Promise<DetailsPayl
     const { connId, node } = parseNodeId(sel.id)
 
     // First: fetch nodes list to check if node is online
-    const nodesR = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes`, { cache: 'no-store' })
+    const nodesR = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes`, { cache: 'no-store', signal })
     let nodes: any[]
     try {
       nodes = asArray<any>(safeJson(await nodesR.json()))
@@ -1194,12 +1251,12 @@ export async function fetchDetails(sel: InventorySelection): Promise<DetailsPayl
 
     // Node is online — fetch all details in parallel
     const [statusR, resourcesR, versionR, subscriptionR, updatesR, maintenanceR] = await Promise.all([
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/status`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/resources`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/version`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/subscription`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/apt`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/maintenance`, { cache: 'no-store' }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/status`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/resources`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/version`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/subscription`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/apt`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/maintenance`, { cache: 'no-store', signal }).catch(() => null),
     ])
 
     let vmsData: DetailsPayload['vmsData'] = []
@@ -1341,7 +1398,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
 
     if (isPartOfCluster) {
       try {
-        const clusterStatusR = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/cluster`, { cache: 'no-store' })
+        const clusterStatusR = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/cluster`, { cache: 'no-store', signal })
         if (clusterStatusR.ok) {
           const clusterData = await clusterStatusR.json()
           clusterName = clusterData?.data?.name || 'Cluster'
@@ -1394,10 +1451,10 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     const { connId, node, type, vmid } = parseVmId(sel.id)
 
     const [resourcesR, nodesR, configR, nodeStatusR] = await Promise.all([
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/resources`, { cache: 'no-store' }),
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes`, { cache: 'no-store' }),
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/config`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/status`, { cache: 'no-store' }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/resources`, { cache: 'no-store', signal }),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes`, { cache: 'no-store', signal }),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/config`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/status`, { cache: 'no-store', signal }).catch(() => null),
     ])
 
     let resources: any[]
@@ -1441,7 +1498,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     } else if (effectiveNode !== node) {
       // VM moved — refetch the host node status for the new location.
       try {
-        const r = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(effectiveNode)}/status`, { cache: 'no-store' })
+        const r = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(effectiveNode)}/status`, { cache: 'no-store', signal })
         if (r.ok) {
           const json = await r.json()
           nodeStatusData = json?.data || json
@@ -1548,7 +1605,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
         }
 
         Object.keys(config).forEach(key => {
-          if (key.match(/^(scsi|ide|sata|virtio)\d+$/) || key === 'rootfs' || key.match(/^mp\d+$/)) {
+          if (/^(scsi|ide|sata|virtio)\d+$/.exec(key) || key === 'rootfs' || /^mp\d+$/.exec(key)) {
             const diskStr = config[key]
 
             const parts = String(diskStr).split(',')
@@ -1561,7 +1618,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
             // real `vm-<vmid>-cloudinit` volume, so it is not a CD-ROM at all and
             // must not be offered the ISO editor (issue #735 recette).
             const isCloudInit = /vm-\d+-cloudinit(\.\w+)?$/.test(parts[0])
-            const isMountpoint = key === 'rootfs' || key.match(/^mp\d+$/)
+            const isMountpoint = key === 'rootfs' || /^mp\d+$/.exec(key)
             const mountpointMatch = isMountpoint ? diskStr.match(/mp=([^,]+)/) : null
 
             disksInfo.push({
@@ -1593,37 +1650,8 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
         })
 
         Object.keys(config).forEach(key => {
-          if (key.match(/^net\d+$/)) {
-            const netStr = config[key]
-
-            const parts = String(netStr).split(',')
-            const netInfoItem: any = { id: key, rawValue: String(netStr) }
-
-            parts.forEach(part => {
-              const [k, v] = part.split('=')
-
-              // Common to QEMU and LXC
-              if (k === 'bridge') netInfoItem.bridge = v
-              else if (k === 'tag') netInfoItem.tag = Number(v)
-              else if (k === 'firewall') netInfoItem.firewall = v === '1'
-              else if (k === 'link_down') netInfoItem.linkDown = v === '1'
-              else if (k === 'rate') netInfoItem.rate = Number(v)
-              else if (k === 'mtu') netInfoItem.mtu = Number(v)
-              // QEMU-only
-              else if (k === 'queues') netInfoItem.queues = Number(v)
-              else if (QEMU_NIC_MODELS.has(k)) {
-                netInfoItem.model = k
-                netInfoItem.macaddr = v
-              }
-              // LXC-only
-              else if (k === 'name') netInfoItem.name = v
-              else if (k === 'hwaddr') netInfoItem.macaddr = v
-              else if (k === 'ip') netInfoItem.ip = v
-              else if (k === 'gw') netInfoItem.gw = v
-              else if (k === 'ip6') netInfoItem.ip6 = v
-              else if (k === 'gw6') netInfoItem.gw6 = v
-              else if (k === 'host-managed') netInfoItem.hostmanaged = v === '1'
-            })
+          if (/^net\d+$/.exec(key)) {
+            const netInfoItem = parseGuestNic(key, config[key])
 
             networkInfo.push(netInfoItem)
           }
@@ -1631,7 +1659,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
 
         // Parse unused disks (unused0, unused1, ...)
         Object.keys(config).forEach(key => {
-          if (key.match(/^unused\d+$/)) {
+          if (/^unused\d+$/.exec(key)) {
             disksInfo.push({
               id: key,
               storage: String(config[key]).split(':')[0] || 'unknown',
@@ -1648,7 +1676,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
           const val = String(config[key])
           if (/^efidisk\d+$/.test(key)) {
             const storagePart = val.split(',')[0].split(':')
-            const sizeMatch = val.match(/(?:^|,)size=(\d+(?:\.\d+)?[KMGT]?)/i)
+            const sizeMatch = /(?:^|,)size=(\d+(?:\.\d+)?[KMGT]?)/i.exec(val)
             disksInfo.push({
               id: key,
               storage: storagePart[0] || 'unknown',
@@ -1660,7 +1688,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
             })
           } else if (/^tpmstate\d+$/.test(key)) {
             const storagePart = val.split(',')[0].split(':')
-            const versionMatch = val.match(/version=v(\d+\.\d+)/)
+            const versionMatch = /version=v(\d+\.\d+)/.exec(val)
             disksInfo.push({
               id: key,
               storage: storagePart[0] || 'unknown',
@@ -1698,8 +1726,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
               rawValue: val,
             })
           } else if (/^audio\d+$/.test(key)) {
-            const deviceMatch = val.match(/device=([^,]+)/)
-            const driverMatch = val.match(/driver=([^,]+)/)
+            const deviceMatch = /device=([^,]+)/.exec(val)
             otherHardwareInfo.push({
               id: key,
               type: 'audio',
@@ -1747,8 +1774,11 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
           smbiosUuid: config.smbios1?.match(/uuid=([^,]+)/)?.[1] || 'Auto-generated',
           agentEnabled: config.agent && (String(config.agent).startsWith('1') || String(config.agent).includes('enabled=1')),
           spiceEnhancements: config.spice_enhancements || 'none',
-          vmStateStorage: config.vmstatestorage || 'Automatic',
-          amdSEV: config.sev ? 'enabled' : 'default',
+          // Empty = automatic: the edit dialog starts blank and an emptied
+          // field clears the key (roadmap#201).
+          vmStateStorage: config.vmstatestorage || '',
+          // PVE names the key `amd-sev` (type=std|es|snp,...).
+          amdSEV: config['amd-sev'] ? String(config['amd-sev']) : '',
           // LXC-only (#566): the display name lives in `hostname`, the privilege
           // level is fixed at creation, `features` is the raw property string
           // the Features dialog edits.
@@ -1843,9 +1873,9 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     const pbsId = sel.id
 
     const [connR, statusR, datastoresR] = await Promise.all([
-      fetch(`/api/v1/connections/${encodeURIComponent(pbsId)}`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/pbs/${encodeURIComponent(pbsId)}/status`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/pbs/${encodeURIComponent(pbsId)}/datastores`, { cache: 'no-store' }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(pbsId)}`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/pbs/${encodeURIComponent(pbsId)}/status`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/pbs/${encodeURIComponent(pbsId)}/datastores`, { cache: 'no-store', signal }).catch(() => null),
     ])
 
     let connName = pbsId
@@ -1875,7 +1905,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
 
     let rrdData: any[] = []
     try {
-      const rrdR = await fetch(`/api/v1/pbs/${encodeURIComponent(pbsId)}/rrd?timeframe=hour`, { cache: 'no-store' })
+      const rrdR = await fetch(`/api/v1/pbs/${encodeURIComponent(pbsId)}/rrd?timeframe=hour`, { cache: 'no-store', signal })
       if (rrdR.ok) {
         const json = await rrdR.json()
         rrdData = json?.data || []
@@ -1932,9 +1962,9 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     const [pbsId, datastoreName] = sel.id.split(':')
 
     const [connR, datastoresR, backupsR] = await Promise.all([
-      fetch(`/api/v1/connections/${encodeURIComponent(pbsId)}`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/pbs/${encodeURIComponent(pbsId)}/datastores`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/pbs/${encodeURIComponent(pbsId)}/backups?datastore=${encodeURIComponent(datastoreName)}&pageSize=5000`, { cache: 'no-store' }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(pbsId)}`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/pbs/${encodeURIComponent(pbsId)}/datastores`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/pbs/${encodeURIComponent(pbsId)}/backups?datastore=${encodeURIComponent(datastoreName)}&pageSize=5000`, { cache: 'no-store', signal }).catch(() => null),
     ])
 
     let connName = pbsId
@@ -1967,7 +1997,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     try {
       const rrdR = await fetch(
         `/api/v1/pbs/${encodeURIComponent(pbsId)}/datastores/${encodeURIComponent(datastoreName)}/rrd?timeframe=hour`,
-        { cache: 'no-store' }
+        { cache: 'no-store', signal }
       )
       if (rrdR.ok) {
         const json = await rrdR.json()
@@ -2021,10 +2051,10 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
   if (sel.type === 'ext-type') {
     const hypervisorType = sel.id // 'vmware' or 'xcpng'
     const label = hypervisorType === 'vmware' ? 'VMware ESXi' : hypervisorType === 'xcpng' ? 'XCP-ng' : hypervisorType === 'nutanix' ? 'Nutanix AHV' : hypervisorType === 'hyperv' ? 'Microsoft Hyper-V' : hypervisorType.toUpperCase()
-    const apiPrefix = hypervisorType === 'xcpng' ? 'xcpng' : hypervisorType === 'nutanix' ? 'nutanix' : 'vmware'
+    const apiPrefix = migrationSourceApiPrefix(hypervisorType)
 
     // Fetch all connections of this type
-    const connsR = await fetch('/api/v1/connections', { cache: 'no-store' }).catch(() => null)
+    const connsR = await fetch('/api/v1/connections', { cache: 'no-store', signal }).catch(() => null)
     const connsData = connsR?.ok ? await connsR.json().catch(() => ({})) : {}
     const allConns = (connsData?.data || []).filter((c: any) => c.type === hypervisorType)
 
@@ -2032,7 +2062,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     const hostsWithVms = await Promise.all(
       allConns.map(async (conn: any) => {
         try {
-          const vmsR = await fetch(`/api/v1/${apiPrefix}/${encodeURIComponent(conn.id)}/vms`, { cache: 'no-store' })
+          const vmsR = await fetch(`/api/v1/${apiPrefix}/${encodeURIComponent(conn.id)}/vms`, { cache: 'no-store', signal })
           const vmsData = vmsR.ok ? await vmsR.json().catch(() => ({})) : {}
           return {
             connectionId: conn.id,
@@ -2051,11 +2081,11 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
 
     // Fetch migration history for all connections of this type
     const connIds = new Set(allConns.map((c: any) => c.id))
-    const migsR = await fetch('/api/v1/migrations', { cache: 'no-store' }).catch(() => null)
+    const migsR = await fetch('/api/v1/migrations', { cache: 'no-store', signal }).catch(() => null)
     const migsData = migsR?.ok ? await migsR.json().catch(() => ({})) : {}
     const migrations = ((migsData?.data || []) as any[]).filter((j: any) => connIds.has(j.sourceConnectionId))
     // Counters over the whole history: the list above is the last 50 jobs only.
-    const statsR = await fetch('/api/v1/migrations/stats', { cache: 'no-store' }).catch(() => null)
+    const statsR = await fetch('/api/v1/migrations/stats', { cache: 'no-store', signal }).catch(() => null)
     const statsData = statsR?.ok ? await statsR.json().catch(() => ({})) : {}
     const migrationStats = sumMigrationStats(statsData?.data?.bySource, connIds as Set<string>)
 
@@ -2088,14 +2118,14 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
   if (sel.type === 'ext') {
     const connId = sel.id
     // First fetch the connection to know its type
-    const connR = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}`, { cache: 'no-store' })
+    const connR = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}`, { cache: 'no-store', signal })
     const connData = await connR.json().catch(() => ({}))
     const conn = connData?.data || connData || {}
-    const apiPrefix = conn.type === 'xcpng' ? 'xcpng' : conn.type === 'nutanix' ? 'nutanix' : 'vmware'
+    const apiPrefix = migrationSourceApiPrefix(conn.type)
 
     const [statusR, vmsR] = await Promise.all([
-      fetch(`/api/v1/${apiPrefix}/${encodeURIComponent(connId)}/status`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/${apiPrefix}/${encodeURIComponent(connId)}/vms`, { cache: 'no-store' }).catch(() => null),
+      fetch(`/api/v1/${apiPrefix}/${encodeURIComponent(connId)}/status`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/${apiPrefix}/${encodeURIComponent(connId)}/vms`, { cache: 'no-store', signal }).catch(() => null),
     ])
 
     const statusData = statusR?.ok ? await statusR.json().catch(() => ({})) : {}
@@ -2152,7 +2182,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     const vmid = vmidParts.join(':')
 
     // Determine API prefix from connection type
-    const connTypeR = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}`, { cache: 'no-store' }).catch(() => null)
+    const connTypeR = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}`, { cache: 'no-store', signal }).catch(() => null)
     const connTypeData = connTypeR?.ok ? await connTypeR.json().catch(() => ({})) : {}
     // Same vCenter-disambiguation rule as in the host panel above (sel.type === 'ext'):
     // promote subType='vcenter' to hostType='vcenter' so all UI gates that key off
@@ -2160,11 +2190,11 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
     const rawConnType = connTypeData?.data?.type || connTypeData?.type || 'vmware'
     const rawConnSubType = connTypeData?.data?.subType || connTypeData?.subType
     const connType = (rawConnType === 'vmware' && rawConnSubType === 'vcenter') ? 'vcenter' : rawConnType
-    const apiPrefix = connType === 'xcpng' ? 'xcpng' : connType === 'nutanix' ? 'nutanix' : connType === 'hyperv' ? 'hyperv' : 'vmware'
+    const apiPrefix = migrationSourceApiPrefix(connType)
 
     const [vmR, statusR] = await Promise.all([
-      fetch(`/api/v1/${apiPrefix}/${encodeURIComponent(connId)}/vms/${encodeURIComponent(vmid)}`, { cache: 'no-store' }),
-      fetch(`/api/v1/${apiPrefix}/${encodeURIComponent(connId)}/status`, { cache: 'no-store' }).catch(() => null),
+      fetch(`/api/v1/${apiPrefix}/${encodeURIComponent(connId)}/vms/${encodeURIComponent(vmid)}`, { cache: 'no-store', signal }),
+      fetch(`/api/v1/${apiPrefix}/${encodeURIComponent(connId)}/status`, { cache: 'no-store', signal }).catch(() => null),
     ])
     const vmJson = await vmR.json().catch(() => ({}))
     const vm = vmJson?.data || {}
@@ -2229,9 +2259,9 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
 
     // Fetch connection info + storage details
     const [connR, storageR, nodesR] = await Promise.all([
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/storage`, { cache: 'no-store' }).catch(() => null),
-      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes`, { cache: 'no-store' }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/storage`, { cache: 'no-store', signal }).catch(() => null),
+      fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes`, { cache: 'no-store', signal }).catch(() => null),
     ])
 
     let connName = connId
@@ -2274,7 +2304,7 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
       try {
         const contentR = await fetch(
           `/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(contentNode)}/storage/${encodeURIComponent(storageName)}/content`,
-          { cache: 'no-store' }
+          { cache: 'no-store', signal }
         )
         if (contentR.ok) {
           const json = await contentR.json()

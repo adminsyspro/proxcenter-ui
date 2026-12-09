@@ -31,6 +31,38 @@ updates:
     labels:
       - "dependencies"
 
+  # Report renderer sidecar: the pinned Python tree (pip-compile of
+  # requirements.in, with hashes) and its digest-pinned base image.
+  - package-ecosystem: "pip"
+    directory: "/weasyprint"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+
+  - package-ecosystem: "docker"
+    directory: "/weasyprint"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+
+  # Base images of the HA images (Dockerfile.patroni, Dockerfile.keepalived).
+  - package-ecosystem: "docker"
+    directory: "/config/ha"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+    # PostgreSQL stays on its major: a major upgrade is a migration of the
+    # data directory of every cluster, never a base image bump.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -38,3 +70,11 @@ updates:
       day: "monday"
     labels:
       - "dependencies"
+    # init, analyze and upload-sarif are separate actions of one repository
+    # and must run at the same version: CodeQL refuses a configuration file
+    # written by another version. Ungrouped, Dependabot opens one PR per
+    # action and each one fails CodeQL on its own.
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"

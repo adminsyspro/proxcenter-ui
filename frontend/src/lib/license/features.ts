@@ -9,6 +9,9 @@ export const Features = {
   MICROSEGMENTATION: 'microsegmentation',
   ROLLING_UPDATES: 'rolling_updates',
   AI_INSIGHTS: 'ai_insights',
+  // Approved actions of the assistant (roadmap#188): it proposes, the user
+  // clicks. Always paired with AI_INSIGHTS on its routes.
+  AI_ACTIONS: 'ai_actions',
   PREDICTIVE_ALERTS: 'predictive_alerts',
   ALERTS: 'alerts',
   GREEN_METRICS: 'green_metrics',
@@ -34,6 +37,25 @@ export const Features = {
   // network-isolated VM, boot it, record the evidence and clean up. Routes
   // under /api/v1/backups/restore-drills and the Backups page gate on it.
   BACKUP_RESTORE_DRILLS: 'backup_restore_drills',
+  // Availability and SLA: availability registry history beyond 24 h, SLA
+  // policies, maintenance windows and reports. Community keeps the live
+  // health and 24 h node and cluster availability.
+  SLA_MONITORING: 'sla_monitoring',
+  // Platform status: the state of the ProxCenter installation itself
+  // (services, host load, database, scheduled tasks, cluster nodes). Own
+  // tab in /settings, routes under /api/v1/system/status.
+  PLATFORM_STATUS: 'platform_status',
+  // Incident register: alerts grouped into incidents with a journal, corrective
+  // actions and a post-mortem. Default tenant only. Routes under /api/v1/incidents.
+  INCIDENTS: 'incidents',
+  // GPU page (#672): fleet view of the GPUs of every cluster, their load, the
+  // VMs that hold them and the actions on them. The GPU tab of the inventory
+  // and the dashboard widget stay in Community.
+  GPU_MANAGEMENT: 'gpu_management',
+  // vDC showback (roadmap#286): the usage history of the vDCs priced with a
+  // grid, reported per tenant and exported as FOCUS for FinOps tools. Sub-tab
+  // of the vDC settings, routes under /api/v1/admin/showback.
+  SHOWBACK: 'showback',
   // Option capabilities (granted by stackable add-on licenses, never by an
   // edition). NEVER add these to EDITION_FEATURES.
   // ProxCenter control-plane HA (this paid add-on): multi-node conversion of
@@ -43,7 +65,7 @@ export const Features = {
   // cluster), which lives under the `connections/[id]/ha/**` routes and is
   // not gated by this capability.
   HA: 'control_plane_ha',
-  // Read-only public API access via pxc_ service-account tokens (paid add-on,
+  // Public API access, read and write, via pxc_ service-account tokens (paid add-on,
   // spec 2026-07-28). Enforcement lives in getPrincipal(), UI gate in the
   // Settings API tab FeatureGuard.
   API_ACCESS: 'api_access',
@@ -59,6 +81,7 @@ export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
     'microsegmentation',
     'rolling_updates',
     'ai_insights',
+    'ai_actions',
     'predictive_alerts',
     'alerts',
     'green_metrics',
@@ -79,6 +102,11 @@ export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
     'multi_tenancy',
     'sflow_monitoring',
     'backup_restore_drills',
+    'sla_monitoring',
+    'platform_status',
+    'incidents',
+    'gpu_management',
+    'showback',
   ],
   enterprise_plus: [
     'drs',
@@ -86,6 +114,7 @@ export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
     'microsegmentation',
     'rolling_updates',
     'ai_insights',
+    'ai_actions',
     'predictive_alerts',
     'alerts',
     'green_metrics',
@@ -106,6 +135,11 @@ export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
     'multi_tenancy',
     'sflow_monitoring',
     'backup_restore_drills',
+    'sla_monitoring',
+    'platform_status',
+    'incidents',
+    'gpu_management',
+    'showback',
   ],
 }
 
@@ -154,7 +188,7 @@ export const OPTION_REGISTRY: Record<string, OptionInfo> = {
   },
   api_access: {
     name: 'ProxCenter API Access',
-    description: 'Read-only public API: autonomous service-account tokens for Prometheus, Zabbix, PRTG, CI and custom monitoring integrations.',
+    description: 'Public API, read and write: scoped service-account tokens for monitoring (Prometheus, Zabbix, PRTG) and automation (CI, scripts, Terraform, Ansible) across every connected cluster.',
     docsUrl: 'https://proxcenter.io/pricing',
   },
 }

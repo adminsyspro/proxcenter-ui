@@ -20,7 +20,7 @@ export const MAX_DOCUMENTS = 50
 export const MAX_YAML_BYTES = 1024 * 1024
 
 type OpResult<T> = { ok: boolean; errorCode?: K8sErrorCode | ManifestError; message?: string; value?: T }
-export type ManifestError = 'invalid_yaml' | 'too_large' | 'too_many' | 'not_an_object' | 'not_one_object' | 'other_object'
+export type ManifestError = 'invalid_yaml' | 'too_large' | 'too_many' | 'not_an_object' | 'not_one_object' | 'other_object' | 'out_of_project'
 
 function withDeadline<T>(p: Promise<T>, ms = PER_CALL_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -178,16 +178,37 @@ const errText = (err: unknown) => {
 }
 
 /**
+ * The first object (as "Kind/name") that is not a namespaced object of one of
+ * `namespaces`, the namespace an import gives counting for those that have
+ * none; null when every one is. An unknown kind is refused with it.
+ */
+async function outsideNamespaces(
+  api: KubernetesObjectApi,
+  objects: KubernetesObject[],
+  namespaces: ReadonlySet<string>,
+  opts: { mode: 'edit' | 'import'; namespace?: string },
+): Promise<string | null> {
+  for (const o of objects) {
+    const res = await (api as any).resource(o.apiVersion, o.kind).catch(() => null)
+    const ns = o.metadata?.namespace ?? (opts.mode === 'import' ? opts.namespace : undefined)
+    if (!res?.namespaced || !ns || !namespaces.has(ns)) return `${o.kind ?? '?'}/${o.metadata?.name ?? '?'}`
+  }
+  return null
+}
+
+/**
  * Applies YAML. "edit": one object, replaced as written, refused (conflict) when
  * it changed since it was read. "import": each document applied server-side,
  * taking over the fields another writer set,
  * created when it does not exist, the namespace given for namespaced objects
  * that have none. With dryRun, Kubernetes checks everything and changes nothing.
+ * `namespaces` (a project member's): every object must be a namespaced one of
+ * these, else nothing is applied (`out_of_project`, the message naming it).
  */
 export async function applyManifest(
   input: BuildKubeClientInput,
   text: string,
-  opts: { mode: 'edit' | 'import'; dryRun: boolean; namespace?: string; expect?: { kind: string; namespace?: string; name: string } },
+  opts: { mode: 'edit' | 'import'; dryRun: boolean; namespace?: string; expect?: { kind: string; namespace?: string; name: string }; namespaces?: ReadonlySet<string> },
 ): Promise<OpResult<{ results: ApplyResult[] }>> {
   const parsed = parseObjects(text)
   if ('error' in parsed) return { ok: false, errorCode: parsed.error, message: parsed.message }
@@ -201,6 +222,10 @@ export async function applyManifest(
   const built = buildKubeClient(input)
   if (!built.ok || !built.kc) return { ok: false, errorCode: 'config' }
   const api = KubernetesObjectApi.makeApiClient(built.kc)
+  if (opts.namespaces) {
+    const outside = await outsideNamespaces(api, objects, opts.namespaces, opts)
+    if (outside) return { ok: false, errorCode: 'out_of_project', message: outside }
+  }
   const dry = opts.dryRun ? 'All' : undefined
   const results: ApplyResult[] = []
   // Namespaces this YAML creates: a dry run cannot create them, so what goes in them waits for the real apply.

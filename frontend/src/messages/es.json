@@ -6498,7 +6498,10 @@
       "role_tenant_operator": "Operador de tenant",
       "role_tenant_viewer": "Viewer de tenant",
       "role_k8s_operator": "Operador de Kubernetes",
-      "role_k8s_viewer": "Lector de Kubernetes"
+      "role_k8s_viewer": "Lector de Kubernetes",
+      "role_k8s_project_owner": "Propietario de proyecto Kubernetes",
+      "role_k8s_project_member": "Miembro de proyecto Kubernetes",
+      "role_k8s_project_viewer": "Lector de proyecto Kubernetes"
     },
     "roleDesc": {
       "role_super_admin": "Acceso completo a todas las funciones",
@@ -6521,7 +6524,8 @@
       "pool": "Pool",
       "storage": "Almacenamiento",
       "inherit": "Heredado del rol",
-      "k8sCluster": "Clúster Kubernetes"
+      "k8sCluster": "Clúster Kubernetes",
+      "k8sProject": "Proyecto Kubernetes"
     },
     "cannotModifySystem": "No se puede modificar un rol de sistema",
     "cannotDeleteSystem": "No se puede eliminar un rol de sistema",
@@ -9524,7 +9528,9 @@
       "serviceDeskChip": "Service desk"
     },
     "limitedToK8sCluster": "Limitado a uno o varios clústeres Kubernetes (solo derechos Kubernetes)",
-    "k8sClusters": "clústeres Kubernetes"
+    "k8sClusters": "clústeres Kubernetes",
+    "limitedToK8sProject": "Limitado a uno o varios proyectos Kubernetes (solo sus namespaces)",
+    "k8sProjects": "Proyectos Kubernetes"
   },
   "drsPage": {
     "balanced": "Equilibrado",
@@ -19820,9 +19826,14 @@
           "forbidden": "La credencial del clúster no tiene permiso para hacerlo.",
           "not_found": "El namespace ya no existe.",
           "unreachable": "El clúster no responde.",
-          "generic": "La operación ha fallado."
+          "generic": "La operación ha fallado.",
+          "project_not_found": "Este proyecto ya no existe."
         },
-        "podsValue": "{count, plural, one {# pod} other {# pods}}"
+        "podsValue": "{count, plural, one {# pod} other {# pods}}",
+        "project": "Proyecto",
+        "projectNone": "Ningún proyecto",
+        "projectQuota": "Cuota del proyecto: {cpu} CPU, {memory} de memoria, {pods} pods",
+        "projectNoQuota": "El proyecto no fija cuota"
       },
       "content": {
         "title": "Contenido",
@@ -19917,7 +19928,8 @@
         "not_found": "El objeto ya no existe.",
         "unreachable": "El clúster no responde.",
         "invalid_request": "La solicitud no es válida.",
-        "generic": "La operación ha fallado."
+        "generic": "La operación ha fallado.",
+        "out_of_project": "No se aplicó nada: cada objeto debe pertenecer a un namespace de sus proyectos. Rechazado:"
       },
       "pendingNamespace": "Se comprobará cuando exista el namespace {namespace} que crea este YAML.",
       "showChanges": "Mostrar los cambios",
@@ -19931,6 +19943,89 @@
     },
     "diff": {
       "folded": "{count, plural, one {# línea sin cambios} other {# líneas sin cambios}}"
+    },
+    "projects": {
+      "title": "Proyectos",
+      "intro": "Un proyecto confía namespaces de este clúster a un equipo: sus miembros solo ven y usan esos namespaces.",
+      "introMember": "Los proyectos de los que es miembro en este clúster, y sus namespaces.",
+      "create": "Nuevo proyecto",
+      "empty": "Aún no hay proyectos. Cree uno y añada namespaces y miembros.",
+      "emptyMember": "Aquí no es miembro de ningún proyecto con namespaces.",
+      "noQuota": "Sin cuota para sus namespaces",
+      "quota": "Cada namespace: {cpu} CPU, {memory} de memoria, {pods} pods",
+      "memberCount": "{count, plural, =0 {ningún miembro} one {# miembro} other {# miembros}}",
+      "manageMembers": "Miembros",
+      "edit": "Modificar",
+      "delete": "Eliminar",
+      "noNamespace": "Aún no hay namespaces",
+      "addNamespace": "Añadir un namespace",
+      "addNamespaceTitle": "Añadir un namespace a {name}",
+      "noFreeNamespace": "Todos los namespaces del clúster ya están en un proyecto o son de Kubernetes.",
+      "namespace": "Namespace",
+      "addNamespaceHelp": "Los miembros del proyecto acceden a él de inmediato. Los namespaces de Kubernetes nunca entran en un proyecto.",
+      "cancel": "Cancelar",
+      "add": "Añadir",
+      "deleteTitle": "¿Eliminar el proyecto {name}?",
+      "deleteBody": "{count, plural, =0 {El proyecto no tiene namespaces.} one {Su namespace se queda en el clúster, fuera del proyecto.} other {Sus # namespaces se quedan en el clúster, fuera del proyecto.}} Sus miembros pierden el acceso.",
+      "deleteConfirm": "Eliminar",
+      "error": {
+        "in_other_project": "Este namespace ya está en otro proyecto.",
+        "protected": "Los namespaces de Kubernetes nunca entran en un proyecto.",
+        "forbidden": "No tiene permiso para hacerlo.",
+        "not_found": "Este namespace ya no existe.",
+        "project_not_found": "Este proyecto ya no existe.",
+        "generic": "El clúster no respondió. Inténtelo de nuevo.",
+        "load": "No se pudieron leer los proyectos."
+      },
+      "form": {
+        "createTitle": "Nuevo proyecto",
+        "editTitle": "Modificar el proyecto {name}",
+        "name": "Nombre",
+        "nameHelp": "Minúsculas, cifras y guiones, 63 caracteres como máximo.",
+        "description": "Descripción",
+        "quota": "Cuota",
+        "quotaOn": "Dar una cuota a cada uno de sus namespaces",
+        "quotaHelp": "Se escribe en cada namespace creado en el proyecto a partir de ahora.",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "create": "Crear",
+        "error": {
+          "invalid_name": "Este nombre no es válido.",
+          "invalid_description": "La descripción es demasiado larga.",
+          "invalid_quota": "Esta cuota no es válida.",
+          "conflict": "El clúster ya tiene un proyecto con este nombre.",
+          "forbidden": "No tiene permiso para hacerlo.",
+          "project_not_found": "Este proyecto ya no existe.",
+          "generic": "No se pudo guardar el proyecto. Inténtelo de nuevo."
+        }
+      },
+      "members": {
+        "title": "Miembros de {name}",
+        "empty": "Aún no hay miembros.",
+        "cancel": "Cancelar",
+        "confirmRemove": "Quitar",
+        "remove": "Quitar este miembro",
+        "addTitle": "Añadir un miembro",
+        "user": "Usuario",
+        "roleLabel": "Rol",
+        "close": "Cerrar",
+        "add": "Añadir",
+        "role": {
+          "role_k8s_project_owner": "Propietario",
+          "role_k8s_project_member": "Miembro",
+          "role_k8s_project_viewer": "Solo lectura"
+        },
+        "roleHelp": {
+          "role_k8s_project_owner": "Crea y elimina los namespaces del proyecto, despliega en ellos",
+          "role_k8s_project_member": "Despliega y opera las cargas de sus namespaces",
+          "role_k8s_project_viewer": "Ve sus namespaces, no cambia nada"
+        },
+        "error": {
+          "load": "No se pudieron leer los miembros.",
+          "add": "No se pudo añadir el miembro.",
+          "remove": "No se pudo quitar el miembro."
+        }
+      }
     }
   }
 }

@@ -15321,7 +15321,8 @@
       ],
       "k8s:write": [
         "k8s.view",
-        "k8s.manage"
+        "k8s.manage",
+        "k8s.namespaces"
       ],
       "k8s:provision": [
         "k8s.view",

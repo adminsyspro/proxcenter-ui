@@ -6496,7 +6496,10 @@
       "role_viewer": "Betrachter",
       "role_vm_user": "VM-Benutzer",
       "role_k8s_operator": "Kubernetes-Operator",
-      "role_k8s_viewer": "Kubernetes-Betrachter"
+      "role_k8s_viewer": "Kubernetes-Betrachter",
+      "role_k8s_project_owner": "Kubernetes-Projektbesitzer",
+      "role_k8s_project_member": "Kubernetes-Projektmitglied",
+      "role_k8s_project_viewer": "Kubernetes-Projektleser"
     },
     "roleDesc": {
       "role_super_admin": "Vollzugriff auf alle Funktionen",
@@ -6515,7 +6518,8 @@
       "pool": "Pool",
       "storage": "Speicher",
       "inherit": "Von Rolle geerbt",
-      "k8sCluster": "Kubernetes-Cluster"
+      "k8sCluster": "Kubernetes-Cluster",
+      "k8sProject": "Kubernetes-Projekt"
     },
     "cannotModifySystem": "Systemrolle kann nicht geändert werden",
     "cannotDeleteSystem": "Cannot löschen a system role",
@@ -9508,7 +9512,9 @@
       "serviceDeskChip": "Service Desk"
     },
     "limitedToK8sCluster": "Auf einen oder mehrere Kubernetes-Cluster beschränkt (nur Kubernetes-Rechte)",
-    "k8sClusters": "Kubernetes-Cluster"
+    "k8sClusters": "Kubernetes-Cluster",
+    "limitedToK8sProject": "Auf ein oder mehrere Kubernetes-Projekte beschränkt (nur deren Namespaces)",
+    "k8sProjects": "Kubernetes-Projekte"
   },
   "drsPage": {
     "balanced": "Ausgewogen",
@@ -19405,9 +19411,14 @@
           "forbidden": "Die Anmeldedaten des Clusters erlauben das nicht.",
           "not_found": "Der Namespace existiert nicht mehr.",
           "unreachable": "Der Cluster antwortet nicht.",
-          "generic": "Der Vorgang ist fehlgeschlagen."
+          "generic": "Der Vorgang ist fehlgeschlagen.",
+          "project_not_found": "Dieses Projekt existiert nicht mehr."
         },
-        "podsValue": "{count, plural, one {# Pod} other {# Pods}}"
+        "podsValue": "{count, plural, one {# Pod} other {# Pods}}",
+        "project": "Projekt",
+        "projectNone": "Kein Projekt",
+        "projectQuota": "Kontingent des Projekts: {cpu} CPU, {memory} Speicher, {pods} Pods",
+        "projectNoQuota": "Das Projekt legt kein Kontingent fest"
       },
       "content": {
         "title": "Inhalt",
@@ -19502,7 +19513,8 @@
         "not_found": "Das Objekt existiert nicht mehr.",
         "unreachable": "Der Cluster antwortet nicht.",
         "invalid_request": "Die Anfrage ist ungültig.",
-        "generic": "Der Vorgang ist fehlgeschlagen."
+        "generic": "Der Vorgang ist fehlgeschlagen.",
+        "out_of_project": "Nichts wurde angewendet: Jedes Objekt muss zu einem Namespace Ihrer Projekte gehören. Abgelehnt:"
       },
       "pendingNamespace": "Wird geprüft, sobald der Namespace {namespace} existiert, den dieses YAML erstellt.",
       "showChanges": "Änderungen anzeigen",
@@ -19516,6 +19528,89 @@
     },
     "diff": {
       "folded": "{count, plural, one {# unveränderte Zeile} other {# unveränderte Zeilen}}"
+    },
+    "projects": {
+      "title": "Projekte",
+      "intro": "Ein Projekt überlässt einem Team Namespaces dieses Clusters: seine Mitglieder sehen und nutzen nur diese Namespaces.",
+      "introMember": "Die Projekte, denen Sie in diesem Cluster angehören, und ihre Namespaces.",
+      "create": "Neues Projekt",
+      "empty": "Noch kein Projekt. Legen Sie eines an, fügen Sie Namespaces und Mitglieder hinzu.",
+      "emptyMember": "Sie gehören hier keinem Projekt mit Namespaces an.",
+      "noQuota": "Kein Kontingent für seine Namespaces",
+      "quota": "Jeder Namespace: {cpu} CPU, {memory} Speicher, {pods} Pods",
+      "memberCount": "{count, plural, =0 {kein Mitglied} one {# Mitglied} other {# Mitglieder}}",
+      "manageMembers": "Mitglieder",
+      "edit": "Ändern",
+      "delete": "Löschen",
+      "noNamespace": "Noch kein Namespace",
+      "addNamespace": "Namespace hinzufügen",
+      "addNamespaceTitle": "Namespace zu {name} hinzufügen",
+      "noFreeNamespace": "Alle Namespaces des Clusters sind bereits in einem Projekt oder gehören zu Kubernetes selbst.",
+      "namespace": "Namespace",
+      "addNamespaceHelp": "Die Projektmitglieder erreichen ihn sofort. Die Namespaces von Kubernetes kommen nie in ein Projekt.",
+      "cancel": "Abbrechen",
+      "add": "Hinzufügen",
+      "deleteTitle": "Projekt {name} löschen?",
+      "deleteBody": "{count, plural, =0 {Das Projekt hat keinen Namespace.} one {Sein Namespace bleibt im Cluster, ohne Projekt.} other {Seine # Namespaces bleiben im Cluster, ohne Projekt.}} Seine Mitglieder verlieren ihren Zugang.",
+      "deleteConfirm": "Löschen",
+      "error": {
+        "in_other_project": "Dieser Namespace ist bereits in einem anderen Projekt.",
+        "protected": "Die Namespaces von Kubernetes kommen nie in ein Projekt.",
+        "forbidden": "Das dürfen Sie nicht.",
+        "not_found": "Dieser Namespace existiert nicht mehr.",
+        "project_not_found": "Dieses Projekt existiert nicht mehr.",
+        "generic": "Der Cluster hat nicht geantwortet. Versuchen Sie es erneut.",
+        "load": "Die Projekte konnten nicht gelesen werden."
+      },
+      "form": {
+        "createTitle": "Neues Projekt",
+        "editTitle": "Projekt {name} ändern",
+        "name": "Name",
+        "nameHelp": "Kleinbuchstaben, Ziffern und Bindestriche, höchstens 63 Zeichen.",
+        "description": "Beschreibung",
+        "quota": "Kontingent",
+        "quotaOn": "Jedem seiner Namespaces ein Kontingent geben",
+        "quotaHelp": "Wird ab jetzt in jeden im Projekt angelegten Namespace geschrieben.",
+        "cancel": "Abbrechen",
+        "save": "Speichern",
+        "create": "Anlegen",
+        "error": {
+          "invalid_name": "Dieser Name ist ungültig.",
+          "invalid_description": "Die Beschreibung ist zu lang.",
+          "invalid_quota": "Dieses Kontingent ist ungültig.",
+          "conflict": "Der Cluster hat bereits ein Projekt mit diesem Namen.",
+          "forbidden": "Das dürfen Sie nicht.",
+          "project_not_found": "Dieses Projekt existiert nicht mehr.",
+          "generic": "Das Projekt konnte nicht gespeichert werden. Versuchen Sie es erneut."
+        }
+      },
+      "members": {
+        "title": "Mitglieder von {name}",
+        "empty": "Noch kein Mitglied.",
+        "cancel": "Abbrechen",
+        "confirmRemove": "Entfernen",
+        "remove": "Dieses Mitglied entfernen",
+        "addTitle": "Mitglied hinzufügen",
+        "user": "Benutzer",
+        "roleLabel": "Rolle",
+        "close": "Schließen",
+        "add": "Hinzufügen",
+        "role": {
+          "role_k8s_project_owner": "Besitzer",
+          "role_k8s_project_member": "Mitglied",
+          "role_k8s_project_viewer": "Nur lesen"
+        },
+        "roleHelp": {
+          "role_k8s_project_owner": "Legt die Namespaces des Projekts an und löscht sie, deployt darin",
+          "role_k8s_project_member": "Deployt und betreibt die Workloads seiner Namespaces",
+          "role_k8s_project_viewer": "Sieht seine Namespaces, ändert nichts"
+        },
+        "error": {
+          "load": "Die Mitglieder konnten nicht gelesen werden.",
+          "add": "Das Mitglied konnte nicht hinzugefügt werden.",
+          "remove": "Das Mitglied konnte nicht entfernt werden."
+        }
+      }
     }
   }
 }

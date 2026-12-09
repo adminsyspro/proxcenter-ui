@@ -42,6 +42,8 @@ const removeRulesMock = vi.fn()
 vi.mock('@/lib/k8s/infra/drsRules', () => ({ removeClusterRules: (...a: any[]) => removeRulesMock(...a) }))
 const csiVolumesMock = vi.fn()
 const cleanupMock = vi.fn()
+const deleteAssignmentsMock = vi.fn(async (..._a: unknown[]) => {})
+vi.mock('@/lib/k8s/projects/repository', () => ({ deleteClusterAssignments: (...a: any[]) => deleteAssignmentsMock(...a) }))
 vi.mock('@/lib/k8s/infra/cleanup', () => ({ clusterCsiVolumes: (...a: any[]) => csiVolumesMock(...a), cleanupClusterInfra: (...a: any[]) => cleanupMock(...a) }))
 beforeEach(() => {
   removeRulesMock.mockReset().mockResolvedValue(undefined)
@@ -146,6 +148,8 @@ describe('DELETE [id]', () => {
     const res = await callRoute(DELETE, { params })
     expect(res.status).toBe(200)
     expect(deleteClusterMock).toHaveBeenCalledWith('t1', 'c1')
+    // The assignments naming the cluster or its projects go with it.
+    expect(deleteAssignmentsMock).toHaveBeenCalledWith('t1', 'c1')
     expect(invalidateMock).toHaveBeenCalledWith('c1')
     expect(auditMock).toHaveBeenCalled()
   })

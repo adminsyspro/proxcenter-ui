@@ -300,12 +300,15 @@ export function ResourceDrawer({
   onOpenView,
   onNamespaceChanged,
   onNamespaceDeleted,
+  canDeleteNamespace,
 }: {
   clusterId: string
   kind: KindDef
   item: ResourceListItem | null
   /** hasPermission('k8s.manage') from the explorer; cosmetic gate (routes re-check). */
   canManage?: boolean
+  /** Deleting the namespace shown, when it differs from canManage (a project owner's). */
+  canDeleteNamespace?: boolean
   /** Background drain progress for the selected node (from the explorer). */
   drainState?: DrainRowState
   onNodeMutated?: () => void
@@ -577,7 +580,7 @@ export function ResourceDrawer({
             <Box>
               {kind.apiKind === 'namespace' && (
                 <NamespacePanel
-                  clusterId={clusterId} name={item.name} canManage={!!canManage} refreshKey={opTick} onOpenView={onOpenView}
+                  clusterId={clusterId} name={item.name} canManage={!!canManage} canDelete={canDeleteNamespace ?? !!canManage} refreshKey={opTick} onOpenView={onOpenView}
                   onChanged={() => { setOpTick((n) => n + 1); onNamespaceChanged?.() }}
                   onDeleted={() => onNamespaceDeleted?.()}
                 />

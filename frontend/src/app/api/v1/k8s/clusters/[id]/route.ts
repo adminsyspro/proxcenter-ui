@@ -3,6 +3,8 @@ export const runtime = 'nodejs'
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
 import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sNamespaceScope } from '@/lib/k8s/namespaceScope'
+import { deleteClusterAssignments } from '@/lib/k8s/projects/repository'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { sanitizeKubeconfig } from '@/lib/k8s/kubeconfig'
 import {
@@ -21,8 +23,9 @@ import { cleanupClusterInfra, clusterCsiVolumes, type Leftovers } from '@/lib/k8
 
 type Ctx = { params: Promise<{ id: string }> }
 
+/** The cluster's row, its health probed afresh with ?refresh=1. A project member reads it too. */
 async function handleGet(req: Request, ctx: Ctx) {
-  const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_VIEW, (await ctx.params).id); if (denied) return denied
+  const access = await requireK8sNamespaceScope(PERMISSIONS.K8S_VIEW, (await ctx.params).id); if (access.response) return access.response
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
   const { id } = await ctx.params
 
@@ -116,6 +119,8 @@ async function handleDelete(req: Request, ctx: Ctx) {
   // Always drop the node-mapping rows: kubernetes_cluster_nodes has no FK
   // cascade from the cluster row, so skipping this orphans them.
   await deleteClusterNodes(id)
+  // The assignments naming the cluster or one of its projects would name nothing.
+  await deleteClusterAssignments(tenant.tenantId, id)
   await deleteCluster(tenant.tenantId, id)
   // The DRS rules of a deployed cluster go with it.
   if (existing.row.source === 'deployed') {

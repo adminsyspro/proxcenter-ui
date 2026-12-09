@@ -13,7 +13,7 @@ export async function GET(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
   const q = filesQuery(req)
   if (!q.ok) return q.response
-  const access = await requirePodAccess(id)
+  const access = await requirePodAccess(id, q.target.namespace)
   if (!access.ok) return access.response
   const r = await listDirectory(access.credential, q.target, q.path)
   await audit({

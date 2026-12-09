@@ -6498,7 +6498,10 @@
       "role_tenant_operator": "테넌트 운영자",
       "role_tenant_viewer": "테넌트 뷰어",
       "role_k8s_operator": "Kubernetes 운영자",
-      "role_k8s_viewer": "Kubernetes 조회자"
+      "role_k8s_viewer": "Kubernetes 조회자",
+      "role_k8s_project_owner": "Kubernetes 프로젝트 소유자",
+      "role_k8s_project_member": "Kubernetes 프로젝트 멤버",
+      "role_k8s_project_viewer": "Kubernetes 프로젝트 뷰어"
     },
     "roleDesc": {
       "role_super_admin": "모든 기능에 대한 전체 접근 권한",
@@ -6521,7 +6524,8 @@
       "pool": "풀",
       "storage": "스토리지",
       "inherit": "역할에서 상속됨",
-      "k8sCluster": "Kubernetes 클러스터"
+      "k8sCluster": "Kubernetes 클러스터",
+      "k8sProject": "Kubernetes 프로젝트"
     },
     "cannotModifySystem": "시스템 역할은 수정할 수 없습니다",
     "cannotDeleteSystem": "시스템 역할은 삭제할 수 없습니다",
@@ -9524,7 +9528,9 @@
       "serviceDeskChip": "서비스 데스크"
     },
     "limitedToK8sCluster": "하나 이상의 Kubernetes 클러스터로 제한(Kubernetes 권한만)",
-    "k8sClusters": "Kubernetes 클러스터"
+    "k8sClusters": "Kubernetes 클러스터",
+    "limitedToK8sProject": "하나 이상의 Kubernetes 프로젝트로 제한 (해당 네임스페이스만)",
+    "k8sProjects": "Kubernetes 프로젝트"
   },
   "drsPage": {
     "balanced": "균형",
@@ -19820,9 +19826,14 @@
           "forbidden": "클러스터 자격 증명에 이 작업 권한이 없습니다.",
           "not_found": "네임스페이스가 더 이상 없습니다.",
           "unreachable": "클러스터가 응답하지 않습니다.",
-          "generic": "작업에 실패했습니다."
+          "generic": "작업에 실패했습니다.",
+          "project_not_found": "이 프로젝트는 더 이상 존재하지 않습니다."
         },
-        "podsValue": "파드 {count}개"
+        "podsValue": "파드 {count}개",
+        "project": "프로젝트",
+        "projectNone": "프로젝트 없음",
+        "projectQuota": "프로젝트 할당량: CPU {cpu}, 메모리 {memory}, 파드 {pods}",
+        "projectNoQuota": "프로젝트에 할당량이 없습니다"
       },
       "content": {
         "title": "내용",
@@ -19917,7 +19928,8 @@
         "not_found": "객체가 더 이상 없습니다.",
         "unreachable": "클러스터가 응답하지 않습니다.",
         "invalid_request": "요청이 올바르지 않습니다.",
-        "generic": "작업에 실패했습니다."
+        "generic": "작업에 실패했습니다.",
+        "out_of_project": "아무것도 적용되지 않았습니다. 모든 객체는 내 프로젝트의 네임스페이스에 속해야 합니다. 거부됨:"
       },
       "pendingNamespace": "이 YAML이 만드는 네임스페이스 {namespace}가 생긴 뒤 확인됩니다.",
       "showChanges": "변경 사항 보기",
@@ -19931,6 +19943,89 @@
     },
     "diff": {
       "folded": "변경되지 않은 줄 {count}개"
+    },
+    "projects": {
+      "title": "프로젝트",
+      "intro": "프로젝트는 이 클러스터의 네임스페이스를 팀에 맡깁니다. 멤버는 해당 네임스페이스만 보고 사용합니다.",
+      "introMember": "이 클러스터에서 속한 프로젝트와 그 네임스페이스입니다.",
+      "create": "새 프로젝트",
+      "empty": "아직 프로젝트가 없습니다. 프로젝트를 만든 뒤 네임스페이스와 멤버를 추가하세요.",
+      "emptyMember": "여기에서 네임스페이스가 있는 프로젝트에 속해 있지 않습니다.",
+      "noQuota": "네임스페이스 할당량 없음",
+      "quota": "네임스페이스마다: CPU {cpu}, 메모리 {memory}, 파드 {pods}",
+      "memberCount": "{count, plural, =0 {멤버 없음} other {멤버 #명}}",
+      "manageMembers": "멤버",
+      "edit": "수정",
+      "delete": "삭제",
+      "noNamespace": "아직 네임스페이스가 없습니다",
+      "addNamespace": "네임스페이스 추가",
+      "addNamespaceTitle": "{name}에 네임스페이스 추가",
+      "noFreeNamespace": "클러스터의 모든 네임스페이스가 이미 프로젝트에 속해 있거나 Kubernetes 자체의 것입니다.",
+      "namespace": "네임스페이스",
+      "addNamespaceHelp": "프로젝트 멤버가 즉시 접근합니다. Kubernetes 자체 네임스페이스는 프로젝트에 넣을 수 없습니다.",
+      "cancel": "취소",
+      "add": "추가",
+      "deleteTitle": "{name} 프로젝트를 삭제할까요?",
+      "deleteBody": "{count, plural, =0 {프로젝트에 네임스페이스가 없습니다.} other {네임스페이스 #개는 프로젝트 없이 클러스터에 남습니다.}} 멤버는 접근 권한을 잃습니다.",
+      "deleteConfirm": "삭제",
+      "error": {
+        "in_other_project": "이 네임스페이스는 이미 다른 프로젝트에 있습니다.",
+        "protected": "Kubernetes 자체 네임스페이스는 프로젝트에 넣을 수 없습니다.",
+        "forbidden": "권한이 없습니다.",
+        "not_found": "이 네임스페이스는 더 이상 존재하지 않습니다.",
+        "project_not_found": "이 프로젝트는 더 이상 존재하지 않습니다.",
+        "generic": "클러스터가 응답하지 않았습니다. 다시 시도하세요.",
+        "load": "프로젝트를 읽을 수 없습니다."
+      },
+      "form": {
+        "createTitle": "새 프로젝트",
+        "editTitle": "{name} 프로젝트 수정",
+        "name": "이름",
+        "nameHelp": "소문자, 숫자, 하이픈, 최대 63자.",
+        "description": "설명",
+        "quota": "할당량",
+        "quotaOn": "각 네임스페이스에 할당량 부여",
+        "quotaHelp": "지금부터 프로젝트에 만들어지는 모든 네임스페이스에 적용됩니다.",
+        "cancel": "취소",
+        "save": "저장",
+        "create": "만들기",
+        "error": {
+          "invalid_name": "유효하지 않은 이름입니다.",
+          "invalid_description": "설명이 너무 깁니다.",
+          "invalid_quota": "유효하지 않은 할당량입니다.",
+          "conflict": "클러스터에 같은 이름의 프로젝트가 이미 있습니다.",
+          "forbidden": "권한이 없습니다.",
+          "project_not_found": "이 프로젝트는 더 이상 존재하지 않습니다.",
+          "generic": "프로젝트를 저장할 수 없습니다. 다시 시도하세요."
+        }
+      },
+      "members": {
+        "title": "{name} 멤버",
+        "empty": "아직 멤버가 없습니다.",
+        "cancel": "취소",
+        "confirmRemove": "제거",
+        "remove": "이 멤버 제거",
+        "addTitle": "멤버 추가",
+        "user": "사용자",
+        "roleLabel": "역할",
+        "close": "닫기",
+        "add": "추가",
+        "role": {
+          "role_k8s_project_owner": "소유자",
+          "role_k8s_project_member": "멤버",
+          "role_k8s_project_viewer": "읽기 전용"
+        },
+        "roleHelp": {
+          "role_k8s_project_owner": "프로젝트 네임스페이스를 만들고 삭제하며 배포합니다",
+          "role_k8s_project_member": "네임스페이스의 워크로드를 배포하고 운영합니다",
+          "role_k8s_project_viewer": "네임스페이스를 보기만 하고 변경하지 않습니다"
+        },
+        "error": {
+          "load": "멤버를 읽을 수 없습니다.",
+          "add": "멤버를 추가할 수 없습니다.",
+          "remove": "멤버를 제거할 수 없습니다."
+        }
+      }
     }
   }
 }

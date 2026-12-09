@@ -13,7 +13,7 @@ async function handleGet() {
   if (denied) return denied
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return tenant.response
-  const perimeter = await k8sClusterPerimeter(PERMISSIONS.K8S_VIEW)
+  const perimeter = await k8sClusterPerimeter(PERMISSIONS.K8S_VIEW, { projects: true })
   if ('response' in perimeter) return perimeter.response
   // Only the clusters the caller may view: all of them, or those of its cluster grants.
   const clusters = (await listClusters(tenant.tenantId)).filter((c: { id: string }) => inPerimeter(perimeter, c.id))

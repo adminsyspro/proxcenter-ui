@@ -107,6 +107,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   { id: "k8s.manage", name: "k8s.manage", category: "k8s", description: "Manage Kubernetes clusters", isDangerous: true },
   { id: "k8s.provision", name: "k8s.provision", category: "k8s", description: "Deploy Kubernetes clusters onto Proxmox and destroy their VMs", isDangerous: true },
   { id: "k8s.exec", name: "k8s.exec", category: "k8s", description: "Open a shell in a pod's containers and read their files", isDangerous: true },
+  { id: "k8s.namespaces", name: "k8s.namespaces", category: "k8s", description: "Create and delete the namespaces of a Kubernetes project" },
 
   // SDN / VNet
   { id: "sdn.vnet.view", name: "sdn.vnet.view", category: "sdn", description: "List and view VNets in own vDCs" },
@@ -277,5 +278,26 @@ export const ROLES: RoleSeed[] = [
     description: "Manage Kubernetes clusters",
     color: "#f59e0b",
     permissions: ["k8s.view", "k8s.manage", "k8s.provision", "k8s.exec"],
+  },
+  {
+    id: "role_k8s_project_owner",
+    name: "Kubernetes Project Owner",
+    description: "Manage a Kubernetes project: its namespaces and everything in them",
+    color: "#7c3aed",
+    permissions: ["k8s.view", "k8s.manage", "k8s.exec", "k8s.namespaces"],
+  },
+  {
+    id: "role_k8s_project_member",
+    name: "Kubernetes Project Member",
+    description: "Deploy and operate the workloads of a Kubernetes project's namespaces",
+    color: "#0ea5e9",
+    permissions: ["k8s.view", "k8s.manage", "k8s.exec"],
+  },
+  {
+    id: "role_k8s_project_viewer",
+    name: "Kubernetes Project Viewer",
+    description: "View the namespaces of a Kubernetes project",
+    color: "#64748b",
+    permissions: ["k8s.view"],
   },
 ]

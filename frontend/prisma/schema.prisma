@@ -2200,6 +2200,7 @@ model KubernetesCluster {
   infraBricks           KubernetesInfraBrick[]
   csiIdentity           KubernetesCsiIdentity?
   helmReleaseSources    KubernetesHelmReleaseSource[]
+  projects              KubernetesProject[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -2363,6 +2364,43 @@ model KubernetesHelmReleaseSource {
   @@unique([clusterId, namespace, release])
   @@index([tenantId])
   @@map("k8s_helm_release_sources")
+}
+
+/// A project: namespaces of one cluster handed to a team. Its members are the
+/// RBAC assignments scoped `k8s_project` to its id; they see and act on its
+/// namespaces only. The quota is written on every namespace created in it.
+model KubernetesProject {
+  id          String                       @id @default(cuid())
+  tenantId    String                       @map("tenant_id")
+  clusterId   String                       @map("cluster_id")
+  cluster     KubernetesCluster            @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  quotaCpu    String?                      @map("quota_cpu")
+  quotaMemory String?                      @map("quota_memory")
+  quotaPods   Int?                         @map("quota_pods")
+  createdBy   String?                      @map("created_by")
+  createdAt   DateTime                     @default(now()) @map("created_at")
+  updatedAt   DateTime                     @updatedAt @map("updated_at")
+  namespaces  KubernetesProjectNamespace[]
+
+  @@unique([clusterId, name])
+  @@index([tenantId])
+  @@map("k8s_projects")
+}
+
+/// A namespace of a project; a namespace belongs to one project at most.
+model KubernetesProjectNamespace {
+  id        String            @id @default(cuid())
+  projectId String            @map("project_id")
+  project   KubernetesProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  clusterId String            @map("cluster_id")
+  namespace String
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  @@unique([clusterId, namespace])
+  @@index([projectId])
+  @@map("k8s_project_namespaces")
 }
 
 /// The Proxmox identity the CSI driver of a cluster uses: a user, a role, a

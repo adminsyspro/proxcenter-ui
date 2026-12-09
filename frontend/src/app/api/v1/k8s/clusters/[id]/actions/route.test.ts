@@ -14,6 +14,11 @@ const auditMock = vi.fn()
 vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => requireK8sPermissionMock(...a), requireK8sClusterPermission: (...a: any[]) => requireK8sPermissionMock(...a), requireK8sTenantPermission: (...a: any[]) => requireK8sPermissionMock(...a), requireK8sSharedPermission: (...a: any[]) => requireK8sPermissionMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
 vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_MANAGE: 'k8s.manage' } }))
+const scopeMock = vi.fn()
+vi.mock('@/lib/k8s/namespaceScope', () => ({
+  requireK8sNamespaceScope: (...a: any[]) => scopeMock(...a),
+  namespaceInScope: (s: any, ns: string) => s.all || s.namespaces.has(ns),
+}))
 vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: (...a: any[]) => resolveStrictTenantMock(...a) }))
 vi.mock('@/lib/k8s/repository', () => ({ getClusterWithCredential: (...a: any[]) => getWithCredMock(...a) }))
 vi.mock('@/lib/k8s/orchestrator', () => ({
@@ -28,6 +33,11 @@ const cred = { apiServerUrl: 'https://10.0.0.1:6443', insecureSkipTlsVerify: fal
 const params = { id: 'c1' }
 
 beforeEach(() => {
+  // By default the namespace guard says what the cluster check says.
+  scopeMock.mockReset().mockImplementation(async (...a: any[]) => {
+    const denied = await requireK8sPermissionMock(...a)
+    return denied ? { response: denied } : { scope: { all: true } }
+  })
   requireK8sPermissionMock.mockReset().mockResolvedValue(null)
   resolveStrictTenantMock.mockReset().mockResolvedValue({ ok: true, tenantId: 't1' })
   getWithCredMock.mockReset().mockResolvedValue({ row: { id: 'c1', name: 'dev', credentialVersion: 4 }, credential: cred })
@@ -84,5 +94,16 @@ describe('POST actions', () => {
     restartMock.mockResolvedValue({ ok: false, error: 'unreachable' })
     const res = await post({ action: 'restart', kind: 'deployment', namespace: 'shop', name: 'web' })
     expect(res.status).toBe(502)
+  })
+})
+
+describe('POST actions as a project member', () => {
+  it('acts in its namespaces only', async () => {
+    scopeMock.mockResolvedValue({ scope: { all: false, namespaces: new Set(['web-prod']), projects: [{ id: 'p1', name: 'web' }] } })
+    const POST = (await import('./route')).POST
+    const out = await callRoute(POST, { params, body: { action: 'restart', kind: 'deployment', namespace: 'kube-system', name: 'coredns' } })
+    expect(out.status).toBe(403)
+    expect(restartMock).not.toHaveBeenCalled()
+    expect(scopeMock).toHaveBeenCalledWith('k8s.manage', 'c1')
   })
 })

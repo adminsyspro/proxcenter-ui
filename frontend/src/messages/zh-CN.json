@@ -6498,7 +6498,10 @@
       "role_tenant_operator": "租户操作员",
       "role_tenant_viewer": "租户查看者",
       "role_k8s_operator": "Kubernetes 操作员",
-      "role_k8s_viewer": "Kubernetes 查看者"
+      "role_k8s_viewer": "Kubernetes 查看者",
+      "role_k8s_project_owner": "Kubernetes 项目所有者",
+      "role_k8s_project_member": "Kubernetes 项目成员",
+      "role_k8s_project_viewer": "Kubernetes 项目查看者"
     },
     "roleDesc": {
       "role_super_admin": "拥有所有功能的完全访问权限",
@@ -6521,7 +6524,8 @@
       "pool": "资源池",
       "storage": "存储",
       "inherit": "继承自角色",
-      "k8sCluster": "Kubernetes 集群"
+      "k8sCluster": "Kubernetes 集群",
+      "k8sProject": "Kubernetes 项目"
     },
     "cannotModifySystem": "无法修改系统角色",
     "cannotDeleteSystem": "无法删除系统角色",
@@ -9524,7 +9528,9 @@
       "serviceDeskChip": "服务台"
     },
     "limitedToK8sCluster": "限于一个或多个 Kubernetes 集群（仅 Kubernetes 权限）",
-    "k8sClusters": "Kubernetes 集群"
+    "k8sClusters": "Kubernetes 集群",
+    "limitedToK8sProject": "限于一个或多个 Kubernetes 项目（仅其命名空间）",
+    "k8sProjects": "Kubernetes 项目"
   },
   "drsPage": {
     "balanced": "已平衡",
@@ -19821,9 +19827,14 @@
           "forbidden": "集群凭据无权执行此操作。",
           "not_found": "命名空间已不存在。",
           "unreachable": "集群无响应。",
-          "generic": "操作失败。"
+          "generic": "操作失败。",
+          "project_not_found": "该项目已不存在。"
         },
-        "podsValue": "{count} 个 Pod"
+        "podsValue": "{count} 个 Pod",
+        "project": "项目",
+        "projectNone": "无项目",
+        "projectQuota": "项目配额：{cpu} CPU，{memory} 内存，{pods} 个 Pod",
+        "projectNoQuota": "该项目未设置配额"
       },
       "content": {
         "title": "内容",
@@ -19918,7 +19929,8 @@
         "not_found": "对象已不存在。",
         "unreachable": "集群无响应。",
         "invalid_request": "请求无效。",
-        "generic": "操作失败。"
+        "generic": "操作失败。",
+        "out_of_project": "未应用任何内容：每个对象都必须属于您项目的某个命名空间。被拒绝："
       },
       "pendingNamespace": "将在此 YAML 创建的命名空间 {namespace} 存在后检查。",
       "showChanges": "显示变更",
@@ -19932,6 +19944,89 @@
     },
     "diff": {
       "folded": "{count} 行未更改"
+    },
+    "projects": {
+      "title": "项目",
+      "intro": "项目将此集群的命名空间交给一个团队：其成员只能查看和使用这些命名空间。",
+      "introMember": "您在此集群上所属的项目及其命名空间。",
+      "create": "新建项目",
+      "empty": "尚无项目。请创建一个，然后添加命名空间和成员。",
+      "emptyMember": "您在此处不属于任何包含命名空间的项目。",
+      "noQuota": "其命名空间无配额",
+      "quota": "每个命名空间：{cpu} CPU，{memory} 内存，{pods} 个 Pod",
+      "memberCount": "{count, plural, =0 {无成员} other {# 名成员}}",
+      "manageMembers": "成员",
+      "edit": "修改",
+      "delete": "删除",
+      "noNamespace": "尚无命名空间",
+      "addNamespace": "添加命名空间",
+      "addNamespaceTitle": "向 {name} 添加命名空间",
+      "noFreeNamespace": "集群的所有命名空间都已在项目中，或属于 Kubernetes 自身。",
+      "namespace": "命名空间",
+      "addNamespaceHelp": "项目成员立即可以访问。Kubernetes 自身的命名空间不能加入项目。",
+      "cancel": "取消",
+      "add": "添加",
+      "deleteTitle": "删除项目 {name}？",
+      "deleteBody": "{count, plural, =0 {该项目没有命名空间。} other {其 # 个命名空间保留在集群中，脱离项目。}} 其成员将失去访问权限。",
+      "deleteConfirm": "删除",
+      "error": {
+        "in_other_project": "该命名空间已在另一个项目中。",
+        "protected": "Kubernetes 自身的命名空间不能加入项目。",
+        "forbidden": "您无权执行此操作。",
+        "not_found": "该命名空间已不存在。",
+        "project_not_found": "该项目已不存在。",
+        "generic": "集群未响应，请重试。",
+        "load": "无法读取项目。"
+      },
+      "form": {
+        "createTitle": "新建项目",
+        "editTitle": "修改项目 {name}",
+        "name": "名称",
+        "nameHelp": "小写字母、数字和连字符，最多 63 个字符。",
+        "description": "描述",
+        "quota": "配额",
+        "quotaOn": "为其每个命名空间设置配额",
+        "quotaHelp": "从现在起写入在该项目中创建的每个命名空间。",
+        "cancel": "取消",
+        "save": "保存",
+        "create": "创建",
+        "error": {
+          "invalid_name": "名称无效。",
+          "invalid_description": "描述过长。",
+          "invalid_quota": "配额无效。",
+          "conflict": "集群中已有同名项目。",
+          "forbidden": "您无权执行此操作。",
+          "project_not_found": "该项目已不存在。",
+          "generic": "无法保存项目，请重试。"
+        }
+      },
+      "members": {
+        "title": "{name} 的成员",
+        "empty": "尚无成员。",
+        "cancel": "取消",
+        "confirmRemove": "移除",
+        "remove": "移除此成员",
+        "addTitle": "添加成员",
+        "user": "用户",
+        "roleLabel": "角色",
+        "close": "关闭",
+        "add": "添加",
+        "role": {
+          "role_k8s_project_owner": "所有者",
+          "role_k8s_project_member": "成员",
+          "role_k8s_project_viewer": "只读"
+        },
+        "roleHelp": {
+          "role_k8s_project_owner": "创建和删除项目的命名空间并在其中部署",
+          "role_k8s_project_member": "部署和运维其命名空间中的工作负载",
+          "role_k8s_project_viewer": "查看其命名空间，不做任何更改"
+        },
+        "error": {
+          "load": "无法读取成员。",
+          "add": "无法添加成员。",
+          "remove": "无法移除成员。"
+        }
+      }
     }
   }
 }

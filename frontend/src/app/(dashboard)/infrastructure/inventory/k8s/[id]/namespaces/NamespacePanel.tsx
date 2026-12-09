@@ -17,10 +17,13 @@ import { NamespaceDeleteDialog } from './NamespaceDeleteDialog'
  * its view, filtered), its Pod Security level, what manages it, and with
  * k8s.manage, Edit and Delete.
  */
-export function NamespacePanel({ clusterId, name, canManage, refreshKey, onOpenView, onChanged, onDeleted }: {
+export function NamespacePanel({ clusterId, name, canManage, canDelete = canManage, refreshKey, onOpenView, onChanged, onDeleted }: {
   clusterId: string
   name: string
+  /** Changing the namespace (labels, Pod Security, quota): an administrator of the cluster. */
   canManage: boolean
+  /** Deleting it: the same, or the owner of the project holding it. */
+  canDelete?: boolean
   /** Changes when the drawer is refreshed. */
   refreshKey: number
   onOpenView?: (view: string, namespace: string) => void
@@ -58,19 +61,21 @@ export function NamespacePanel({ clusterId, name, canManage, refreshKey, onOpenV
 
   return (
     <Box data-testid='namespace-panel'>
-      {canManage && (
+      {(canManage || canDelete) && (
         <Box data-actions sx={{ ...SIDE_PANEL_ACTIONS, mt: 1 }}>
-          <Button size='small' variant='outlined' color='inherit' startIcon={<i className='ri-edit-line' />} onClick={() => setDialog('edit')}>
-            {t('edit')}
-          </Button>
-          <Tooltip title={ns.protected ? t('protected') : ''} slotProps={tooltipSlotProps}>
+          {canManage && (
+            <Button size='small' variant='outlined' color='inherit' startIcon={<i className='ri-edit-line' />} onClick={() => setDialog('edit')}>
+              {t('edit')}
+            </Button>
+          )}
+          {canDelete && <Tooltip title={ns.protected ? t('protected') : ''} slotProps={tooltipSlotProps}>
             {/* The span carries the action buttons' share of the row, the tooltip needs it on a disabled button. */}
             <Box component='span' sx={{ flex: '1 1 0', minWidth: 'max-content', display: 'flex' }}>
               <Button fullWidth size='small' variant='outlined' color='error' startIcon={<i className='ri-delete-bin-line' />} disabled={ns.protected} onClick={() => setDialog('delete')}>
                 {t('delete.action')}
               </Button>
             </Box>
-          </Tooltip>
+          </Tooltip>}
         </Box>
       )}
       {notice && <Alert severity='warning' sx={{ mt: 1 }} onClose={() => setNotice(null)}>{notice}</Alert>}

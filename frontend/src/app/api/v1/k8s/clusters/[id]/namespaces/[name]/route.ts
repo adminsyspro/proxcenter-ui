@@ -3,6 +3,7 @@ export const runtime = 'nodejs'
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
 import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
+import { namespaceInScope, requireK8sNamespaceScope } from '@/lib/k8s/namespaceScope'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { credToInput } from '@/lib/k8s/orchestrator'
@@ -10,6 +11,7 @@ import { getBricks } from '@/lib/k8s/infra/repo'
 import { BRICK_NAMESPACE, type BrickId } from '@/lib/k8s/infra/bricks'
 import { isProtectedNamespace, parseNamespaceSettings, validNamespaceName } from '@/lib/k8s/namespaces/spec'
 import { deleteNamespace, readNamespaceState, updateNamespace } from '@/lib/k8s/server/namespaceOps'
+import { forgetNamespace, projectOfNamespace } from '@/lib/k8s/projects/repository'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
@@ -23,12 +25,22 @@ type Target =
   | { response: Response }
   | { id: string; name: string; tenantId: string; cluster: NonNullable<Awaited<ReturnType<typeof getClusterWithCredential>>>; input: ReturnType<typeof credToInput> }
 
-async function target(ctx: Ctx, permission: string): Promise<Target> {
-  const denied = await requireK8sClusterPermission(permission, (await ctx.params).id)
-  if (denied) return { response: denied }
+/**
+ * The namespace of the path and its cluster, for a caller holding `permission`
+ * on the whole cluster or, when `project` says so, in the project that holds
+ * this namespace (k8s.view to read it, k8s.namespaces to delete it). A
+ * namespace outside the caller's projects is refused as the cluster is.
+ */
+async function target(ctx: Ctx, permission: string, project?: string): Promise<Target> {
+  const { id, name } = await ctx.params
+  const denied = await requireK8sClusterPermission(permission, id)
+  if (denied) {
+    if (!project || denied.status !== 403) return { response: denied }
+    const access = await requireK8sNamespaceScope(project, id)
+    if (access.response || access.scope.all || !namespaceInScope(access.scope, name)) return { response: denied }
+  }
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return { response: tenant.response as Response }
-  const { id, name } = await ctx.params
   if (!validNamespaceName(name)) return { response: NextResponse.json({ error: 'invalid_name' }, { status: 400 }) }
   const cluster = await getClusterWithCredential(tenant.tenantId, id)
   if (!cluster) return { response: NextResponse.json({ error: 'Cluster not found' }, { status: 404 }) }
@@ -42,14 +54,15 @@ async function target(ctx: Ctx, permission: string): Promise<Target> {
  * (a ProxCenter brick, Helm releases, Argo CD or Flux).
  */
 async function handleGet(_req: Request, ctx: Ctx) {
-  const t = await target(ctx, PERMISSIONS.K8S_VIEW)
+  const t = await target(ctx, PERMISSIONS.K8S_VIEW, PERMISSIONS.K8S_VIEW)
   if ('response' in t) return t.response
   const r = await readNamespaceState(t.input, t.name)
   if (!r.ok || !r.value) return failure(r.errorCode)
   const bricks = await getBricks(t.tenantId, t.id).catch(() => [])
   const brick = (Object.entries(BRICK_NAMESPACE) as [BrickId, string][])
     .find(([b, ns]) => ns === t.name && bricks.some(row => row.brick === b))?.[0] ?? null
-  return NextResponse.json({ ...r.value, brick })
+  const project = await projectOfNamespace(t.id, t.name)
+  return NextResponse.json({ ...r.value, brick, project })
 }
 
 export const GET = withPublicApiGuard("k8s-cluster-namespace-get", handleGet)
@@ -73,9 +86,13 @@ async function handlePatch(req: Request, ctx: Ctx) {
 
 export const PATCH = withAudit({ category: 'k8s', resourceType: 'kubernetesNamespace', resourceParam: 'name' }, withPublicApiGuard("k8s-cluster-namespace-update", handlePatch))
 
-/** Deletes a namespace and everything in it. Kubernetes' own namespaces are 409 `protected`. */
+/**
+ * Deletes a namespace and everything in it, and takes it out of its project.
+ * Kubernetes' own namespaces are 409 `protected`. A project owner deletes the
+ * namespaces of its project.
+ */
 async function handleDelete(_req: Request, ctx: Ctx) {
-  const t = await target(ctx, PERMISSIONS.K8S_MANAGE)
+  const t = await target(ctx, PERMISSIONS.K8S_MANAGE, PERMISSIONS.K8S_NAMESPACES)
   if ('response' in t) return t.response
   if (isProtectedNamespace(t.name)) return NextResponse.json({ error: 'protected' }, { status: 409 })
   const r = await deleteNamespace(t.input, t.name)
@@ -84,6 +101,7 @@ async function handleDelete(_req: Request, ctx: Ctx) {
     await audit({ ...auditBase, status: 'failure', details: { cluster: t.cluster.row.name, error: r.errorCode } })
     return failure(r.errorCode)
   }
+  await forgetNamespace(t.id, t.name)
   await audit({ ...auditBase, status: 'success', details: { cluster: t.cluster.row.name } })
   return NextResponse.json({ deleted: true })
 }

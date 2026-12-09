@@ -2,8 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { stringify } from 'yaml'
-import { PERMISSIONS } from '@/lib/rbac'
-import { requireHelmCluster, readFailure, releaseTarget } from '@/lib/k8s/helm/routeAccess'
+import { requireHelmRelease, readFailure, releaseTarget } from '@/lib/k8s/helm/routeAccess'
 import { getHelmReleaseCurrent } from '@/lib/k8s/server/helm'
 import { getReleaseSource } from '@/lib/k8s/helm/sourceRepo'
 import { sourceOfChart } from '@/lib/k8s/helm/sourceMatch'
@@ -24,7 +23,7 @@ async function handleGet(_req: Request, ctx: Ctx) {
   const { id, namespace, name } = await ctx.params
   const target = releaseTarget(namespace, name)
   if (!target.ok) return target.response
-  const access = await requireHelmCluster(id, PERMISSIONS.K8S_VIEW)
+  const access = await requireHelmRelease(id, namespace)
   if (!access.ok) return access.response
   const current = await getHelmReleaseCurrent(access.input, namespace, name)
   if (!current.ok || !current.value) return readFailure(current.errorCode)

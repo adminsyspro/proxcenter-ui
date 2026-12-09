@@ -4,7 +4,10 @@ import { callRoute, readJson } from '@/__tests__/setup/route-test'
 const gateMock = vi.fn()
 const logsMock = vi.fn()
 const auditMock = vi.fn()
-vi.mock('@/lib/k8s/requireK8sViewCluster', () => ({ requireK8sViewCluster: (...a: any[]) => gateMock(...a) }))
+/** A granted gate reads the whole cluster, as for a caller with the right on it. */
+const withScope = (r: any) => (r?.ok ? { scope: { all: true }, ...r } : r)
+
+vi.mock('@/lib/k8s/requireK8sViewCluster', () => ({ requireK8sViewCluster: async (...a: any[]) => withScope(await gateMock(...a)) }))
 vi.mock('@/lib/k8s/orchestrator', () => ({ fetchPodLogs: (...a: any[]) => logsMock(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
 
@@ -53,5 +56,17 @@ describe('GET logs', () => {
     const GET = (await import('./route')).GET
     await callRoute(GET, { params: { id: 'c1' }, searchParams: { namespace: 'demo', pod: 'p1' } })
     expect(logsMock).toHaveBeenCalledWith(expect.objectContaining({ credentialVersion: 3 }))
+  })
+})
+
+describe('GET logs as a project member', () => {
+  it('reads the pods of its namespaces only', async () => {
+    const GET = (await import('./route')).GET
+    gateMock.mockResolvedValue({ ok: true, tenantId: 't1', cluster: { id: 'c1', name: 'dev', credentialVersion: 3 }, credential: {}, scope: { all: false, namespaces: new Set(['web-prod', 'web-dev']), projects: [{ id: 'p1', name: 'web' }] } })
+    logsMock.mockResolvedValue({ ok: true, value: { container: 'app', logs: 'x', truncated: false } })
+    expect((await callRoute(GET, { params: { id: 'c1' }, searchParams: { namespace: 'kube-system', pod: 'p1' } })).status).toBe(403)
+    expect(logsMock).not.toHaveBeenCalled()
+    expect((await callRoute(GET, { params: { id: 'c1' }, searchParams: { namespace: 'web-prod', pod: 'p1' } })).status).toBe(200)
+    expect(gateMock).toHaveBeenCalledWith('c1', { projects: true })
   })
 })

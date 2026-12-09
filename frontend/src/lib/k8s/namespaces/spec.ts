@@ -13,6 +13,9 @@ export const DEFAULTS_NAME = 'proxcenter-defaults'
 /** Default requests of a container that sets none: a quota on requests refuses such a pod otherwise. */
 export const DEFAULT_REQUESTS = { cpu: '100m', memory: '128Mi' } as const
 
+/** The label naming the ProxCenter project a namespace belongs to; ProxCenter writes it, never by hand. */
+export const PROJECT_LABEL = 'proxcenter.io/project'
+
 /** Kubernetes' own namespaces: never deleted from ProxCenter. */
 export const PROTECTED_NAMESPACES = ['default', 'kube-system', 'kube-public', 'kube-node-lease'] as const
 export const isProtectedNamespace = (name: string) => (PROTECTED_NAMESPACES as readonly string[]).includes(name)
@@ -95,10 +98,12 @@ export function validKey(key: string): boolean {
 /**
  * Keys Kubernetes and its tools write (kubernetes.io/metadata.name, the Pod
  * Security labels, kubectl's last applied configuration, Argo CD's and Flux's
- * tracking): shown, kept, never edited by hand, which would detach the
- * namespace from its tool. The Pod Security level has its own field.
+ * tracking, ProxCenter's project label): shown, kept, never edited by hand,
+ * which would detach the namespace from its tool or its project. The Pod
+ * Security level has its own field.
  */
 export function isReservedKey(key: string): boolean {
+  if (key === PROJECT_LABEL) return true
   const slash = key.indexOf('/')
   if (slash < 0) return false
   const prefix = key.slice(0, slash)
@@ -124,7 +129,8 @@ export const MAX_QUOTA_PODS = MAX_PODS
 export const validCpu = (v: string) => CPU.test(v) && v !== '0' && v !== '0m'
 export const validMemory = (v: string) => MEMORY.test(v) && !/^0+(\.0+)?[A-Za-z]*$/.test(v)
 
-function readQuota(raw: unknown): NamespaceQuota | null | undefined {
+/** A quota from a request body: null when none is asked, undefined when it is invalid. */
+export function readQuota(raw: unknown): NamespaceQuota | null | undefined {
   if (raw === undefined || raw === null) return null
   if (typeof raw !== 'object' || Array.isArray(raw)) return undefined
   const q = raw as Record<string, unknown>

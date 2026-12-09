@@ -10,14 +10,16 @@ import { handleReleaseWrite } from '@/lib/k8s/helm/releaseWrite'
 
 type Ctx = { params: Promise<{ id: string }> }
 
-/** The cluster's Helm releases, each with its latest revision. */
+/** The cluster's Helm releases, each with its latest revision; a project member's, those of its projects' namespaces. */
 async function handleGet(_req: Request, ctx: Ctx) {
   const { id } = await ctx.params
-  const access = await requireHelmCluster(id, PERMISSIONS.K8S_VIEW)
+  const access = await requireHelmCluster(id, PERMISSIONS.K8S_VIEW, { projects: true })
   if (!access.ok) return access.response
   const r = await listHelmReleases(access.input)
   if (!r.ok || !r.value) return readFailure(r.errorCode)
-  return NextResponse.json(r.value)
+  const scope = access.scope
+  if (scope.all) return NextResponse.json(r.value)
+  return NextResponse.json({ ...r.value, releases: r.value.releases.filter(x => scope.namespaces.has(x.namespace)) })
 }
 
 export const GET = withPublicApiGuard("k8s-helm-releases", handleGet)

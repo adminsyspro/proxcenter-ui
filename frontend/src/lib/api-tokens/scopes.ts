@@ -113,7 +113,7 @@ export const WRITE_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
   // restart, scale, rollback, pod deletion), and apart from them the
   // deployment of clusters onto Proxmox with their workers, upgrades and
   // destruction, which create and destroy VMs.
-  "k8s:write": ["k8s.view", "k8s.manage"],
+  "k8s:write": ["k8s.view", "k8s.manage", "k8s.namespaces"],
   "k8s:provision": ["k8s.view", "k8s.provision"],
 }
 

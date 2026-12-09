@@ -12,6 +12,7 @@ import { NextResponse } from "next/server"
 import { SENSITIVE_NIC_PERMISSIONS } from './nicPermissions'
 import { PROTECTED_ROLE_IDS, PROVIDER_ONLY_ROLE_IDS } from './roleIds'
 import { isRoleAvailableInTenant } from './rolePublication'
+import { K8S_CLUSTER_SCOPE, K8S_PROJECT_SCOPE } from './k8sScopes'
 
 /**
  * Prisma `select` fragment carrying what isRoleAvailableInTenant reads, with
@@ -225,14 +226,15 @@ async function loadUserGrants(userId: string, tenantId: string): Promise<LoadedG
   return { superAdmin: false, byScope: Array.from(map.values()) }
 }
 
-/** Scope of an assignment on one Kubernetes cluster; its target is the cluster id. */
-export const K8S_CLUSTER_SCOPE = "k8s_cluster"
+export { K8S_CLUSTER_SCOPE, K8S_PROJECT_SCOPE }
+
+const isKubernetesScope = (scopeType: string) => scopeType === K8S_CLUSTER_SCOPE || scopeType === K8S_PROJECT_SCOPE
 
 const isKubernetesPermission = (name: string) => name.startsWith("k8s.")
 
 /**
- * Kubernetes rights live on two scopes only: global, and a cluster
- * (`k8s_cluster`). A cluster scope carries nothing but Kubernetes rights, and
+ * Kubernetes rights live on three scopes only: global, a cluster
+ * (`k8s_cluster`) and a project (`k8s_project`). A Kubernetes scope carries nothing but Kubernetes rights, and
  * a Proxmox scope (connection, node, guest, tag, pool, storage) carries none:
  * a role with k8s.manage scoped to a node never opens a cluster, and a role
  * with vm.* scoped to a cluster never opens a guest. Applied where grants are
@@ -246,7 +248,7 @@ export function confineKubernetes(entry: { scopeType: string; permissions: Set<s
 
 /** Whether a grant on `scopeType` may carry `permission` (see confineKubernetes). */
 export function kubernetesScopeAllows(scopeType: string, permission: string): boolean {
-  return scopeType === "global" || isKubernetesPermission(permission) === (scopeType === K8S_CLUSTER_SCOPE)
+  return scopeType === "global" || isKubernetesPermission(permission) === isKubernetesScope(scopeType)
 }
 
 /**
@@ -445,26 +447,83 @@ export type KubernetesClusterPerimeter = { all: true; clusters?: undefined } | {
 /**
  * The clusters on which the caller holds `permission`: all of the tenant's for
  * a super admin, a global grant or an API token (its scopes are tenant-wide),
- * else the targets of its `k8s_cluster` grants. Lists of clusters filter on it.
+ * else the targets of its `k8s_cluster` grants. With `projects`, also the
+ * clusters of its `k8s_project` grants: only for a list that names clusters,
+ * never for one that reads across a whole cluster (fleet views, alerts).
  */
 export async function kubernetesClusterPerimeter(
   principalOrUserId: string | Principal,
   permission: string,
   tenantId?: string,
+  opts: { projects?: boolean } = {},
 ): Promise<KubernetesClusterPerimeter> {
   const token = asTokenPrincipal(principalOrUserId)
   if (token) {
     return grantsPermission(new Set(token.permissions ?? []), permission) ? { all: true } : { all: false, clusters: new Set() }
   }
-  const grants = await loadUserGrants(toUserId(principalOrUserId), resolveGrantTenantId(principalOrUserId, tenantId))
+  const grantTenantId = resolveGrantTenantId(principalOrUserId, tenantId)
+  const grants = await loadUserGrants(toUserId(principalOrUserId), grantTenantId)
   if (grants.superAdmin) return { all: true }
   const clusters = new Set<string>()
+  const projectIds: string[] = []
   for (const g of grants.byScope) {
     if (!grantsPermission(g.permissions, permission)) continue
     if (g.scopeType === "global") return { all: true }
     if (g.scopeType === K8S_CLUSTER_SCOPE && g.scopeTarget) clusters.add(g.scopeTarget)
+    if (opts.projects && g.scopeType === K8S_PROJECT_SCOPE && g.scopeTarget) projectIds.push(g.scopeTarget)
+  }
+  if (projectIds.length > 0) {
+    const projects = await prisma.kubernetesProject.findMany({
+      where: { id: { in: projectIds }, tenantId: grantTenantId },
+      select: { clusterId: true },
+    })
+    for (const p of projects) clusters.add(p.clusterId)
   }
   return { all: false, clusters }
+}
+
+/**
+ * The namespaces of one cluster a caller holds `permission` in: every one for
+ * a super admin, a global grant, an API token or a grant on the whole cluster
+ * (`k8s_cluster`); else the namespaces of the projects of that cluster its
+ * `k8s_project` grants name, which may be none. `projects` names those
+ * projects, the explorer shows them.
+ */
+export type KubernetesNamespaceScope =
+  | { all: true; namespaces?: undefined; projects?: undefined }
+  | { all: false; namespaces: Set<string>; projects: { id: string; name: string }[] }
+
+export async function kubernetesNamespaceScope(
+  principalOrUserId: string | Principal,
+  permission: string,
+  clusterId: string,
+  tenantId?: string,
+): Promise<KubernetesNamespaceScope> {
+  const token = asTokenPrincipal(principalOrUserId)
+  if (token) {
+    return grantsPermission(new Set(token.permissions ?? []), permission)
+      ? { all: true }
+      : { all: false, namespaces: new Set(), projects: [] }
+  }
+  const grantTenantId = resolveGrantTenantId(principalOrUserId, tenantId)
+  const grants = await loadUserGrants(toUserId(principalOrUserId), grantTenantId)
+  if (grants.superAdmin) return { all: true }
+  const projectIds: string[] = []
+  for (const g of grants.byScope) {
+    if (!grantsPermission(g.permissions, permission)) continue
+    if (g.scopeType === "global") return { all: true }
+    if (g.scopeType === K8S_CLUSTER_SCOPE && g.scopeTarget === clusterId) return { all: true }
+    if (g.scopeType === K8S_PROJECT_SCOPE && g.scopeTarget) projectIds.push(g.scopeTarget)
+  }
+  if (projectIds.length === 0) return { all: false, namespaces: new Set(), projects: [] }
+  const projects = await prisma.kubernetesProject.findMany({
+    where: { id: { in: projectIds }, tenantId: grantTenantId, clusterId },
+    select: { id: true, name: true, namespaces: { select: { namespace: true } } },
+    orderBy: { name: "asc" },
+  })
+  const namespaces = new Set<string>()
+  for (const p of projects) for (const n of p.namespaces) namespaces.add(n.namespace)
+  return { all: false, namespaces, projects: projects.map(p => ({ id: p.id, name: p.name })) }
 }
 
 /**
@@ -666,6 +725,7 @@ export const PERMISSIONS = {
   K8S_PROVISION: "k8s.provision",
   // A shell and the files inside a pod's containers: as much as the imported credential can do there.
   K8S_EXEC: "k8s.exec",
+  K8S_NAMESPACES: "k8s.namespaces",
 
   // Admin
   ADMIN_USERS: "admin.users",

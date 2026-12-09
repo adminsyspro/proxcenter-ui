@@ -9,10 +9,21 @@ const updateMock = vi.fn()
 const deleteMock = vi.fn()
 const bricksMock = vi.fn()
 const auditMock = vi.fn()
+const scopeMock = vi.fn()
+const projectOfMock = vi.fn()
+const forgetMock = vi.fn()
 
 vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => permMock(...a), requireK8sClusterPermission: (p: unknown) => permMock(p), requireK8sTenantPermission: (...a: any[]) => permMock(...a), requireK8sSharedPermission: (...a: any[]) => permMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
-vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_MANAGE: 'k8s.manage', K8S_VIEW: 'k8s.view' } }))
+vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_MANAGE: 'k8s.manage', K8S_VIEW: 'k8s.view', K8S_NAMESPACES: 'k8s.namespaces' } }))
+vi.mock('@/lib/k8s/namespaceScope', () => ({
+  requireK8sNamespaceScope: (...a: any[]) => scopeMock(...a),
+  namespaceInScope: (scope: any, ns: string) => scope.all || scope.namespaces.has(ns),
+}))
+vi.mock('@/lib/k8s/projects/repository', () => ({
+  projectOfNamespace: (...a: any[]) => projectOfMock(...a),
+  forgetNamespace: (...a: any[]) => forgetMock(...a),
+}))
 vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: (...a: any[]) => tenantMock(...a) }))
 vi.mock('@/lib/k8s/repository', () => ({ getClusterWithCredential: (...a: any[]) => getWithCredMock(...a) }))
 vi.mock('@/lib/k8s/orchestrator', () => ({ credToInput: (a: any) => ({ clusterId: a.clusterId }) }))
@@ -37,13 +48,16 @@ beforeEach(() => {
   deleteMock.mockReset().mockResolvedValue({ ok: true, value: { deleted: true } })
   bricksMock.mockReset().mockResolvedValue([{ brick: 'metallb', status: 'installed' }])
   auditMock.mockReset().mockResolvedValue('a1')
+  scopeMock.mockReset().mockResolvedValue({ response: new Response(null, { status: 403 }) })
+  projectOfMock.mockReset().mockResolvedValue(null)
+  forgetMock.mockReset().mockResolvedValue(undefined)
 })
 
 describe('GET a namespace', () => {
   it('reads it with k8s.view and names the ProxCenter brick installed in it', async () => {
     const res = await call('GET', 'metallb-system')
     expect(res.status).toBe(200)
-    expect(await readJson(res)).toEqual({ name: 'metallb-system', protected: false, brick: 'metallb' })
+    expect(await readJson(res)).toEqual({ name: 'metallb-system', protected: false, brick: 'metallb', project: null })
     expect(permMock).toHaveBeenCalledWith('k8s.view')
     bricksMock.mockResolvedValue([])
     expect(((await readJson(await call('GET', 'metallb-system'))) as { brick: unknown }).brick).toBeNull()
@@ -78,6 +92,8 @@ describe('DELETE a namespace', () => {
     const res = await call('DELETE', 'shop')
     expect(res.status).toBe(200)
     expect(deleteMock).toHaveBeenCalledWith({ clusterId: 'c1' }, 'shop')
+    // Out of its project with it.
+    expect(forgetMock).toHaveBeenCalledWith('c1', 'shop')
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'delete', resourceId: 'c1/shop', status: 'success' }))
   })
 
@@ -95,5 +111,32 @@ describe('DELETE a namespace', () => {
     getWithCredMock.mockResolvedValue(null)
     expect((await call('DELETE', 'shop')).status).toBe(404)
     expect(deleteMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('a namespace and a project member', () => {
+  const member = { scope: { all: false, namespaces: new Set(['web-prod']), projects: [{ id: 'p1', name: 'web' }] } }
+  beforeEach(() => { permMock.mockResolvedValue(new Response(null, { status: 403 })) })
+
+  it('reads a namespace of its projects with its project named, never another', async () => {
+    scopeMock.mockResolvedValue(member)
+    projectOfMock.mockResolvedValue({ id: 'p1', name: 'web' })
+    const res = await call('GET', 'web-prod')
+    expect(res.status).toBe(200)
+    expect(((await readJson(res)) as { project: unknown }).project).toEqual({ id: 'p1', name: 'web' })
+    expect(scopeMock).toHaveBeenCalledWith('k8s.view', 'c1')
+    expect((await call('GET', 'kube-system')).status).toBe(403)
+  })
+
+  it('an owner deletes a namespace of its project; nobody but an administrator changes one', async () => {
+    scopeMock.mockResolvedValue(member)
+    expect((await call('DELETE', 'web-prod')).status).toBe(200)
+    expect(scopeMock).toHaveBeenCalledWith('k8s.namespaces', 'c1')
+    expect((await call('DELETE', 'other')).status).toBe(403)
+    expect((await call('PATCH', 'web-prod', { labels: {} })).status).toBe(403)
+    expect(updateMock).not.toHaveBeenCalled()
+    // The right under another name on the whole cluster does not stand in for k8s.manage.
+    scopeMock.mockResolvedValue({ scope: { all: true } })
+    expect((await call('DELETE', 'web-prod')).status).toBe(403)
   })
 })

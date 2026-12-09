@@ -114,12 +114,12 @@ export function useRBACScopeProfile(): ScopeProfile {
       })
     }
 
-    // Kubernetes clusters only (a team with no Proxmox right): its clusters
+    // Kubernetes clusters or projects only (a team with no Proxmox right): its clusters
     // live in the tree, which then holds Kubernetes alone (the Proxmox
     // inventory is not read without vm.view). With guest scopes next to it,
     // the tree stays hidden: it would show the nodes of those guests.
     // Not restricted for a vDC tenant: this tree shows no Proxmox topology.
-    if ([...scopeTypes].every(s => s === 'k8s_cluster')) {
+    if ([...scopeTypes].every(s => s === 'k8s_cluster' || s === 'k8s_project')) {
       return {
         defaultViewMode: 'tree' as ViewMode,
         allowedViewModes: new Set<ViewMode>(['tree']),

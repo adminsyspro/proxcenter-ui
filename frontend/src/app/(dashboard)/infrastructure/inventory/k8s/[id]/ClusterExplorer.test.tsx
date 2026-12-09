@@ -3,7 +3,10 @@ import { cleanup } from '@testing-library/react'
 import { fireEvent, renderWithProviders, screen } from '@/__tests__/setup/renderWithProviders'
 import type { ResourceListItem } from '@/lib/k8s/types'
 
-vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: () => true, hasPermissionOn: () => true }) }))
+const rbac = vi.hoisted(() => ({ clusterWide: true }))
+vi.mock('@/contexts/RBACContext', () => ({
+  useRBAC: () => ({ loading: false, hasPermission: () => rbac.clusterWide, hasPermissionOn: () => rbac.clusterWide }),
+}))
 vi.mock('@/contexts/LicenseContext', () => ({ useLicense: () => ({ hasFeature: () => true }), Features: { KUBERNETES: 'kubernetes' } }))
 const mocked = vi.hoisted(() => ({
   resource: { items: [] as unknown[], status: 'ok', errorMessage: undefined as string | undefined },
@@ -43,6 +46,7 @@ import { ClusterExplorer } from './ClusterExplorer'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  rbac.clusterWide = true
   mocked.resource = { items: [], status: 'ok', errorMessage: undefined }
   mocked.worker = null
   mocked.refresh = () => {}
@@ -116,5 +120,29 @@ describe('ClusterExplorer while the Kubernetes API does not answer', () => {
     renderWithProviders(<ClusterExplorer clusterId="c1" initialView="node" />)
     expect(screen.getByRole('alert').textContent).toBe('Cluster unreachable.')
     expect(screen.queryByTestId('api-restarting')).toBeNull()
+  })
+})
+
+describe('ClusterExplorer for a project member', () => {
+  const access = { all: false, view: ['web-prod'], manage: ['web-prod'], exec: [], namespaceProjects: ['p1'] }
+  const projects = [{ id: 'p1', name: 'web', description: null, quota: null, namespaces: ['web-prod'], members: null, createdAt: '' }]
+
+  it('opens on its projects, offers its namespaces, Helm and the namespaced kinds, nothing of the whole cluster', async () => {
+    rbac.clusterWide = false
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+      ok: true, status: 200,
+      json: async () => (String(url).endsWith('/projects') ? { projects, access } : {}),
+    })))
+    renderWithProviders(<ClusterExplorer clusterId="c1" />)
+    expect(await screen.findByTestId('project-web')).toBeTruthy()
+    expect(screen.getAllByText('Projects').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Helm').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Pods').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Overview')).toBeNull()
+    expect(screen.queryByText('Nodes')).toBeNull()
+    expect(screen.queryByText('Topology')).toBeNull()
+    // No kubectl console until ProxCenter relays it with the member's own rights.
+    expect(screen.queryByRole('button', { name: 'kubectl console' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Import YAML' })).toBeTruthy()
   })
 })

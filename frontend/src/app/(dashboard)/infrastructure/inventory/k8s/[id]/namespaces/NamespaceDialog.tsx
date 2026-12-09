@@ -7,20 +7,18 @@ import {
 import { useTranslations } from 'next-intl'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
-import { SizeSlider, formatCores, formatMemory } from '@/components/k8s/SizeSlider'
 import {
-  DEFAULT_REQUESTS, MAX_ANNOTATION_LENGTH, POD_SECURITY_LEVELS, QUOTA_DEFAULTS, cpuToCores, isReservedKey, memoryToMiB, validKey,
-  validLabelValue, validNamespaceName, type NamespaceState, type PodSecurityLevel,
+  MAX_ANNOTATION_LENGTH, POD_SECURITY_LEVELS, QUOTA_DEFAULTS, cpuToCores, isReservedKey, memoryToMiB, validKey,
+  validLabelValue, validNamespaceName, type NamespaceQuota, type NamespaceState, type PodSecurityLevel,
 } from '@/lib/k8s/namespaces/spec'
+import { DEFAULT_PROJECT_POD_SECURITY, PROJECT_POD_SECURITY } from '@/lib/k8s/projects/spec'
 import { FormRow, LABEL_WIDTH } from '../../registries/FormRow'
+import { QuotaSliders } from './QuotaSliders'
 
 type Row = { key: string; value: string }
 
-const QUOTA_CORES_MARKS = [1, 2, 4, 8, 16, 32, 64]
-const QUOTA_MEMORY_MARKS = [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536]
-const QUOTA_PODS_MARKS = [10, 20, 50, 100, 200, 500]
-/** Label column of the quota sliders, inside the quota row. */
-const QUOTA_LABEL_WIDTH = 80
+/** A project a namespace may be created in, as the dialog offers it. */
+export interface NamespaceProjectChoice { id: string; name: string; quota: NamespaceQuota | null }
 const toRows = (m: Record<string, string> | undefined): Row[] => Object.entries(m ?? {}).map(([key, value]) => ({ key, value }))
 const toMap = (rows: Row[]) => Object.fromEntries(rows.filter(r => r.key.trim()).map(r => [r.key.trim(), r.value]))
 
@@ -67,16 +65,24 @@ function KeyValueRows({ rows, onChange, value, testId }: { rows: Row[]; onChange
   )
 }
 
-const ERRORS = ['invalid_name', 'invalid_labels', 'invalid_annotations', 'invalid_pod_security', 'invalid_quota', 'conflict', 'forbidden', 'not_found', 'unreachable'] as const
+const ERRORS = ['invalid_name', 'invalid_labels', 'invalid_annotations', 'invalid_pod_security', 'invalid_quota', 'conflict', 'forbidden', 'not_found', 'project_not_found', 'unreachable'] as const
 
 /**
  * Creates a namespace (name, labels, annotations, Pod Security level, quota)
  * or changes one (all but the name, which Kubernetes cannot rename).
  */
-export function NamespaceDialog({ clusterId, initial, onClose, onSaved }: {
+export function NamespaceDialog({ clusterId, initial, projects = [], ownerOnly = false, defaultProject, onClose, onSaved }: {
   clusterId: string
   /** The namespace to change; absent to create one. */
   initial?: NamespaceState
+  /** Projects a new namespace may be created in. */
+  projects?: NamespaceProjectChoice[]
+  /**
+   * A project owner creates: in one of `projects` only, with the project's
+   * quota, at a Pod Security level that is never privileged.
+   */
+  ownerOnly?: boolean
+  defaultProject?: string
   onClose: () => void
   onSaved: (name: string, quotaError: string | null) => void
 }) {
@@ -85,17 +91,26 @@ export function NamespaceDialog({ clusterId, initial, onClose, onSaved }: {
   const [name, setName] = useState(initial?.name ?? '')
   const [labels, setLabels] = useState<Row[]>(() => toRows(initial?.labels))
   const [annotations, setAnnotations] = useState<Row[]>(() => toRows(initial?.annotations))
-  const [podSecurity, setPodSecurity] = useState<PodSecurityLevel | ''>(initial?.podSecurity ?? '')
+  const [project, setProject] = useState(defaultProject ?? (ownerOnly && projects.length === 1 ? projects[0].id : ''))
+  const [podSecurity, setPodSecurity] = useState<PodSecurityLevel | ''>(initial?.podSecurity ?? (ownerOnly ? DEFAULT_PROJECT_POD_SECURITY : ''))
   const [quotaOn, setQuotaOn] = useState(!!initial?.quota)
   // Whole cores, MiB and pods on sliders; a quota written elsewhere in millicores or G is rounded up.
-  const [cores, setCores] = useState(cpuToCores(initial?.quota?.cpu) ?? QUOTA_DEFAULTS.cores)
-  const [memoryMiB, setMemoryMiB] = useState(memoryToMiB(initial?.quota?.memory) ?? QUOTA_DEFAULTS.memoryMiB)
-  const [pods, setPods] = useState(initial?.quota?.pods ?? QUOTA_DEFAULTS.pods)
+  const [quota, setQuota] = useState(() => ({
+    cores: cpuToCores(initial?.quota?.cpu) ?? QUOTA_DEFAULTS.cores,
+    memoryMiB: memoryToMiB(initial?.quota?.memory) ?? QUOTA_DEFAULTS.memoryMiB,
+    pods: initial?.quota?.pods ?? QUOTA_DEFAULTS.pods,
+  }))
+  const { cores, memoryMiB, pods } = quota
+  const chosenProject = projects.find(p => p.id === project) ?? null
+  // The project's quota stands for an owner's namespace; an administrator may set another.
+  const quotaFromProject = !editing && !!chosenProject && (ownerOnly || !quotaOn)
+  const levels: readonly PodSecurityLevel[] = ownerOnly ? PROJECT_POD_SECURITY : POD_SECURITY_LEVELS
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const quotaOk = !quotaOn || (cores >= 1 && memoryMiB >= 1 && pods >= 1)
   const nameOk = editing || validNamespaceName(name)
+  const projectOk = !ownerOnly || !!chosenProject
   const rowsOk = labels.every((_, i) => !rowError(labels, i, validLabelValue)) && annotations.every((_, i) => !rowError(annotations, i, v => v.length <= MAX_ANNOTATION_LENGTH))
   const reservedCount = Object.keys(initial?.reserved ?? {}).filter(k => k !== 'pod-security.kubernetes.io/enforce').length
 
@@ -107,7 +122,8 @@ export function NamespaceDialog({ clusterId, initial, onClose, onSaved }: {
       labels: toMap(labels),
       annotations: toMap(annotations),
       podSecurity: podSecurity || null,
-      quota: quotaOn ? { cpu: String(cores), memory: `${memoryMiB}Mi`, pods } : null,
+      quota: quotaOn && !ownerOnly ? { cpu: String(cores), memory: `${memoryMiB}Mi`, pods } : null,
+      ...(!editing && chosenProject ? { project: chosenProject.id } : {}),
     }
     const url = editing
       ? `/api/v1/k8s/clusters/${clusterId}/namespaces/${encodeURIComponent(initial!.name)}`
@@ -139,6 +155,17 @@ export function NamespaceDialog({ clusterId, initial, onClose, onSaved }: {
               </Typography>
             </Box>
           )}
+          {!editing && projects.length > 0 && (
+            <FormRow icon='ri-folders-line' label={t('project')}>
+              <Select
+                size='small' fullWidth displayEmpty value={project} onChange={e => setProject(e.target.value)}
+                sx={SMALL_SELECT_SX} inputProps={{ 'aria-label': t('project') }}
+              >
+                {!ownerOnly && <MenuItem value=''>{t('projectNone')}</MenuItem>}
+                {projects.map(p => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
+              </Select>
+            </FormRow>
+          )}
           <FormRow icon='ri-price-tag-3-line' label={t('labels')} top>
             <KeyValueRows rows={labels} onChange={setLabels} value={validLabelValue} testId='ns-labels' />
           </FormRow>
@@ -153,22 +180,24 @@ export function NamespaceDialog({ clusterId, initial, onClose, onSaved }: {
               size='small' fullWidth displayEmpty value={podSecurity} onChange={e => setPodSecurity(e.target.value as PodSecurityLevel | '')}
               sx={SMALL_SELECT_SX} inputProps={{ 'aria-label': t('podSecurity') }}
             >
-              <MenuItem value=''>{t('podSecurityNone')}</MenuItem>
-              {POD_SECURITY_LEVELS.map(l => <MenuItem key={l} value={l}>{t(`level.${l}`)}</MenuItem>)}
+              {!ownerOnly && <MenuItem value=''>{t('podSecurityNone')}</MenuItem>}
+              {levels.map(l => <MenuItem key={l} value={l}>{t(`level.${l}`)}</MenuItem>)}
             </Select>
           </FormRow>
           <FormRow icon='ri-pie-chart-line' label={t('quota')} top>
-            <FormControlLabel
-              control={<Checkbox size='small' checked={quotaOn} onChange={e => setQuotaOn(e.target.checked)} />}
-              label={<Typography variant='body2'>{t('quotaOn')}</Typography>}
-            />
-            {quotaOn && (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 0.5 }} data-testid='ns-quota'>
-                <SizeSlider labelWidth={QUOTA_LABEL_WIDTH} label={t('cpu')} value={cores} min={1} marks={QUOTA_CORES_MARKS} unit='vCPU' onChange={setCores} formatValue={formatCores} />
-                <SizeSlider labelWidth={QUOTA_LABEL_WIDTH} label={t('memory')} value={memoryMiB} min={128} marks={QUOTA_MEMORY_MARKS} unit='MB' onChange={setMemoryMiB} formatValue={formatMemory} />
-                <SizeSlider labelWidth={QUOTA_LABEL_WIDTH} label={t('pods')} value={pods} min={1} marks={QUOTA_PODS_MARKS} onChange={setPods} formatValue={v => t('podsValue', { count: v })} />
-                <Typography variant='caption' color='text.secondary'>{t('quotaHelp', { cpu: DEFAULT_REQUESTS.cpu, memory: DEFAULT_REQUESTS.memory })}</Typography>
-              </Box>
+            {!ownerOnly && (
+              <FormControlLabel
+                control={<Checkbox size='small' checked={quotaOn} onChange={e => setQuotaOn(e.target.checked)} />}
+                label={<Typography variant='body2'>{t('quotaOn')}</Typography>}
+              />
+            )}
+            {quotaOn && !ownerOnly && <QuotaSliders value={quota} onChange={setQuota} testId='ns-quota' />}
+            {quotaFromProject && (
+              <Typography variant='body2' color='text.secondary' sx={{ mt: ownerOnly ? 0.75 : 0 }} data-testid='ns-project-quota'>
+                {chosenProject!.quota
+                  ? t('projectQuota', { cpu: chosenProject!.quota.cpu ?? '-', memory: chosenProject!.quota.memory ?? '-', pods: chosenProject!.quota.pods ?? '-' })
+                  : t('projectNoQuota')}
+              </Typography>
             )}
           </FormRow>
         </Box>
@@ -177,7 +206,7 @@ export function NamespaceDialog({ clusterId, initial, onClose, onSaved }: {
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>{t('cancel')}</Button>
         <Button
-          variant='contained' onClick={() => { void submit() }} disabled={busy || !nameOk || !name || !rowsOk || !quotaOk}
+          variant='contained' onClick={() => { void submit() }} disabled={busy || !nameOk || !name || !rowsOk || !quotaOk || !projectOk}
           startIcon={busy ? <K8sSpinner size={14} /> : <i className={editing ? 'ri-save-line' : 'ri-add-line'} />}
         >
           {editing ? t('save') : t('create')}

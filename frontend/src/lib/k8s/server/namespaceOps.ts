@@ -9,7 +9,7 @@ import { buildKubeClient, type BuildKubeClientInput } from './client'
 import { MANAGED_BY, MANAGED_BY_LABEL } from './registryOps'
 import { HELM_OWNER_SELECTOR, HELM_SECRET_TYPE } from '../helm/release'
 import {
-  DEFAULTS_NAME, DEFAULT_REQUESTS, POD_SECURITY_LABEL, POD_SECURITY_LEVELS, QUOTA_NAME, isProtectedNamespace, isReservedKey, quotaHard, quotaOf,
+  DEFAULTS_NAME, DEFAULT_REQUESTS, POD_SECURITY_LABEL, POD_SECURITY_LEVELS, PROJECT_LABEL, QUOTA_NAME, isProtectedNamespace, isReservedKey, quotaHard, quotaOf,
   type NamespaceContents, type NamespaceCreate, type NamespaceQuota, type NamespaceSettings, type NamespaceState, type PodSecurityLevel,
 } from '../namespaces/spec'
 
@@ -164,13 +164,20 @@ function withLevel(labels: Record<string, string>, level: PodSecurityLevel | nul
 /**
  * Creates a namespace with its labels, annotations and level, then its quota.
  * A quota that fails leaves the namespace created: quotaError says why.
+ * `project`: the project label it is created with.
  */
-export async function createNamespace(input: BuildKubeClientInput, spec: NamespaceCreate): Promise<OpResult<{ quotaError: K8sErrorCode | null }>> {
+export async function createNamespace(
+  input: BuildKubeClientInput,
+  spec: NamespaceCreate,
+  opts: { project?: string } = {},
+): Promise<OpResult<{ quotaError: K8sErrorCode | null }>> {
   const c = clients(input)
   if (!c) return { ok: false, errorCode: 'config' }
+  const labels = { ...withLevel(spec.labels, spec.podSecurity) }
+  if (opts.project) labels[PROJECT_LABEL] = opts.project
   try {
     await withDeadline(c.core.createNamespace({
-      body: { metadata: { name: spec.name, labels: withLevel(spec.labels, spec.podSecurity), annotations: spec.annotations } },
+      body: { metadata: { name: spec.name, labels, annotations: spec.annotations } },
     }))
   } catch (err) {
     return { ok: false, errorCode: classifyK8sError(err) }
@@ -212,6 +219,18 @@ export async function updateNamespace(input: BuildKubeClientInput, name: string,
     await withDeadline(c.core.patchNamespace({ name, body: patch }, MERGE_PATCH))
     await applyQuota(c.core, name, settings.quota)
     return { ok: true, value: { updated: true } }
+  } catch (err) {
+    return { ok: false, errorCode: classifyK8sError(err) }
+  }
+}
+
+/** Writes (a project name) or removes (null) the project label of a namespace. */
+export async function setProjectLabel(input: BuildKubeClientInput, name: string, project: string | null): Promise<OpResult<{ labelled: true }>> {
+  const c = clients(input)
+  if (!c) return { ok: false, errorCode: 'config' }
+  try {
+    await withDeadline(c.core.patchNamespace({ name, body: { metadata: { labels: { [PROJECT_LABEL]: project } } } }, MERGE_PATCH))
+    return { ok: true, value: { labelled: true } }
   } catch (err) {
     return { ok: false, errorCode: classifyK8sError(err) }
   }

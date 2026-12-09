@@ -21,6 +21,7 @@ export const ASSIGNMENT_SCOPE_TYPES = [
   "storage",
   // One Kubernetes cluster (target: its id); carries Kubernetes rights only.
   "k8s_cluster",
+  "k8s_project",
   "inherit",
 ] as const
 
@@ -36,6 +37,7 @@ const NO_TARGET = new Set<string>(["global", "inherit"])
 const SCOPE_BREADTH: Record<string, number> = {
   vm: 0,
   storage: 0,
+  k8s_project: 0,
   k8s_cluster: 1,
   tag: 1,
   pool: 1,
@@ -124,14 +126,19 @@ export function scopeIncludes(outer: ScopeRef, inner: ScopeRef): boolean {
 }
 
 /**
- * A `k8s_cluster` scope must name a Kubernetes cluster of the tenant the
- * assignment is written in. Another tenant's cluster would never open
- * anything (grants load per tenant, routes look clusters up in the session's
- * tenant), but the assignment would stand there, dead: refused instead.
+ * A `k8s_cluster` scope must name a Kubernetes cluster, and a `k8s_project`
+ * scope a Kubernetes project, of the tenant the assignment is written in.
+ * Another tenant's would never open anything (grants load per tenant, routes
+ * look clusters and projects up in the session's tenant), but the assignment
+ * would stand there, dead: refused instead.
  */
 export async function kubernetesClusterTargetError(scopeType: string | null | undefined, scopeTarget: string | null | undefined, tenantId: string): Promise<string | null> {
-  if (scopeType !== "k8s_cluster") return null
+  if (scopeType !== "k8s_cluster" && scopeType !== "k8s_project") return null
   const { prisma } = await import("@/lib/db/prisma")
+  if (scopeType === "k8s_project") {
+    const project = scopeTarget ? await prisma.kubernetesProject.findFirst({ where: { id: scopeTarget, tenantId }, select: { id: true } }) : null
+    return project ? null : "Kubernetes project not found in this tenant"
+  }
   const row = scopeTarget ? await prisma.kubernetesCluster.findFirst({ where: { id: scopeTarget, tenantId }, select: { id: true } }) : null
   return row ? null : "Kubernetes cluster not found in this tenant"
 }

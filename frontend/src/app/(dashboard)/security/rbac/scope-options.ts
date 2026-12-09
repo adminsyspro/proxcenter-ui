@@ -52,6 +52,14 @@ export function buildScopeOptions(inventory: any, scopeType: string, t: any): Sc
         icon: '/images/kubernetes-logo.svg',
       }))
 
+    case 'k8s_project':
+      return (inventory.k8sProjects ?? []).map((p: any) => ({
+        id: p.id,
+        label: p.name,
+        sublabel: p.clusterName,
+        icon: '/images/kubernetes-logo.svg',
+      }))
+
     case 'connection':
       return inventory.clusters.map((c: any) => ({
         id: c.id,

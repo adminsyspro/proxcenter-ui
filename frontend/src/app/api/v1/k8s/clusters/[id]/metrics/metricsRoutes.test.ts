@@ -4,8 +4,11 @@ import { callRoute, readJson } from '@/__tests__/setup/route-test'
 const m = vi.hoisted(() => ({
   view: vi.fn(), helm: vi.fn(), get: vi.fn(), save: vi.fn(), del: vi.fn(), pod: vi.fn(), workload: vi.fn(), top: vi.fn(), test: vi.fn(), clear: vi.fn(), list: vi.fn(),
 }))
-vi.mock('@/lib/k8s/requireK8sViewCluster', () => ({ requireK8sViewCluster: (...a: unknown[]) => m.view(...a) }))
-vi.mock('@/lib/k8s/helm/routeAccess', () => ({ requireHelmCluster: (...a: unknown[]) => m.helm(...a) }))
+/** A granted gate reads the whole cluster, as for a caller with the right on it. */
+const withScope = (r: any) => (r?.ok ? { scope: { all: true }, ...r } : r)
+
+vi.mock('@/lib/k8s/requireK8sViewCluster', () => ({ requireK8sViewCluster: async (...a: unknown[]) => withScope(await m.view(...a)) }))
+vi.mock('@/lib/k8s/helm/routeAccess', () => ({ requireHelmCluster: async (...a: unknown[]) => withScope(await m.helm(...a)) }))
 vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_VIEW: 'k8s.view', K8S_MANAGE: 'k8s.manage' }, getRBACContext: async () => ({ principal: { userEmail: 'a@b' } }) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_o: unknown, h: unknown) => h }))
 vi.mock('@/lib/k8s/metrics/sourceRepo', async importOriginal => ({
@@ -110,5 +113,13 @@ describe('source', () => {
     expect(m.test.mock.calls[1][1].token).toBeUndefined()
     await callRoute(sourcePOST as any, { params: { id: 'c1' }, method: 'POST', body: { mode: 'external', externalUrl: 'https://p.example', insecureSkipTlsVerify: true } })
     expect(m.test.mock.calls[2][1].token).toBeUndefined()
+  })
+})
+
+describe('series as a project member', () => {
+  it('reads its namespaces only', async () => {
+    m.view.mockResolvedValue({ ...gate, scope: { all: false, namespaces: new Set(['web-prod', 'web-dev']), projects: [{ id: 'p1', name: 'web' }] } })
+    expect((await callRoute(seriesGET as any, { params: { id: 'c1' }, searchParams: { kind: 'pod', namespace: 'kube-system', name: 'b', period: '1h' } })).status).toBe(403)
+    expect(m.view).toHaveBeenCalledWith('c1', { projects: true })
   })
 })

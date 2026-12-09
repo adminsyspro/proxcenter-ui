@@ -51,6 +51,8 @@ import K8sSpinner from '@/components/k8s/K8sSpinner'
 import K8sLoading from '@/components/k8s/K8sLoading'
 import ClusterPullSecretButton from '../registries/ClusterPullSecretButton'
 import { NamespaceDialog } from './namespaces/NamespaceDialog'
+import { PROJECTS_ICON, ProjectsView } from './projects/ProjectsView'
+import { useProjects } from './projects/useProjects'
 import { CUSTOM_ICON, CustomResourcesView } from './CustomResourcesView'
 import { YamlApplyDialog } from './yaml/YamlApplyDialog'
 import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
@@ -67,6 +69,11 @@ function useCanAuditCluster(): boolean {
 }
 
 /** The handler that opens a pod's terminal or files, none without k8s.exec. */
+/** The views a project member may open: its projects, Helm (read-only), the namespaces and the namespaced kinds. */
+function memberView(view: string): boolean {
+  return view === 'projects' || view === 'helm' || view === 'namespace' || kindByApiKind(view)?.scope === 'namespaced'
+}
+
 function podAccessOpener(canExec: boolean, set: (v: { mode: PodAccessMode; item: ResourceListItem }) => void) {
   if (!canExec) return undefined
   return (mode: PodAccessMode, item: ResourceListItem) => set({ mode, item })
@@ -104,9 +111,10 @@ export function ClusterExplorer({
   const tWorkers = useTranslations('kubernetes.workers')
   const tNamespaces = useTranslations('kubernetes.namespaces')
   const tUpgrade = useTranslations('kubernetes.upgrade')
+  const tProjects = useTranslations('kubernetes.projects')
   // The caller's rights on THIS cluster (a role can be scoped to one cluster):
   // cosmetic gates, every route checks again.
-  const { hasPermissionOn } = useRBAC()
+  const { hasPermissionOn, hasPermission, loading: rbacLoading } = useRBAC()
   // Day-2 actions, YAML, the kubectl console: k8s.manage on the cluster.
   const canManage = hasPermissionOn('k8s.manage', 'k8sCluster', clusterId)
   // Adding or removing workers creates and destroys VMs: k8s.provision held
@@ -117,9 +125,24 @@ export function ClusterExplorer({
   const canAudit = useCanAuditCluster()
   const tExplorerAudit = useTranslations('compliance.kubernetes')
   const [podAccess, setPodAccess] = useState<{ mode: PodAccessMode; item: ResourceListItem } | null>(null)
-  const openPodAccess = podAccessOpener(canExec, setPodAccess)
+  // A project member holds no right on the whole cluster, only in the
+  // namespaces of its projects: the explorer shows those, Helm read-only, and
+  // neither the cluster-wide views nor the kubectl console.
+  const clusterWide = hasPermissionOn('k8s.view', 'k8sCluster', clusterId)
+  const memberMode = !rbacLoading && !clusterWide
+  const projects = useProjects(clusterId)
+  const memberAccess = memberMode ? projects.access : null
+  const manageInProject = (memberAccess?.manage?.length ?? 0) > 0
+  const execInProject = (memberAccess?.exec?.length ?? 0) > 0
+  const ownerProjects = projects.projects.filter(p => memberAccess?.namespaceProjects?.includes(p.id))
+  const ownerNamespaces = new Set(ownerProjects.flatMap(p => p.namespaces))
+  // Managing a project's members writes role assignments.
+  const canAssign = hasPermission('admin.rbac')
+  const openPodAccess = podAccessOpener(canExec || (memberMode && execInProject), setPodAccess)
 
-  const [view, setView] = useState<string>(initialView ?? 'overview') // 'overview' | apiKind
+  const [pickedView, setView] = useState<string>(initialView ?? 'overview') // 'overview' | apiKind
+  // A project member never sees a cluster-wide view: it lands on its projects.
+  const view = memberMode && !memberView(pickedView) ? 'projects' : pickedView
   // The subject the access view opens with (from a binding's or a service account's drawer).
   const [accessSubject, setAccessSubject] = useState<string | undefined>(undefined)
   const [namespace, setNamespace] = useState('')
@@ -548,7 +571,7 @@ export function ClusterExplorer({
             </span>
           </Tooltip>
         )}
-        {canManage && (
+        {(canManage || (memberMode && manageInProject)) && (
           <Tooltip title={t('importYaml')}>
             <IconButton size="small" onClick={() => setImportYamlOpen(true)} aria-label={t('importYaml')}>
               <i className="ri-file-upload-line" style={{ fontSize: 18 }} />
@@ -556,10 +579,16 @@ export function ClusterExplorer({
           </Tooltip>
         )}
         {importYamlOpen && (
-          <YamlApplyDialog clusterId={clusterId} namespace={namespace} onClose={() => setImportYamlOpen(false)} onApplied={() => { refresh(); setOverviewTick(n => n + 1) }} />
+          <YamlApplyDialog
+            clusterId={clusterId}
+            // A project member imports into one of the namespaces it manages, never "default".
+            namespace={namespace || (memberMode ? memberAccess?.manage?.[0] ?? '' : '')}
+            onClose={() => setImportYamlOpen(false)}
+            onApplied={() => { refresh(); setOverviewTick(n => n + 1) }}
+          />
         )}
 
-        {view === 'namespace' && canManage && (
+        {view === 'namespace' && (canManage || ownerProjects.length > 0) && (
           <Button size="small" variant="outlined" startIcon={<i className="ri-add-line" />} onClick={() => setCreateNamespaceOpen(true)}>
             {tNamespaces('create')}
           </Button>
@@ -594,11 +623,15 @@ export function ClusterExplorer({
         <ExplorerNav
           view={view}
           onPick={id => { setView(id); setSelected(null); setAccessSubject(undefined) }}
-          top={[
+          top={memberMode ? [
+            { id: 'projects', label: tProjects('title'), icon: <i className={PROJECTS_ICON} style={{ fontSize: 17 }} /> },
+            { id: 'helm', label: tHelm('title'), icon: <i className={HELM_ICON} style={{ fontSize: 16 }} /> },
+          ] : [
             { id: 'overview', label: t('overview.title'), icon: <i className={OVERVIEW_ICON} style={{ fontSize: 17 }} /> },
             { id: 'applications', label: tApps('title'), icon: <i className={APPLICATIONS_ICON} style={{ fontSize: 17 }} /> },
             { id: 'topology', label: t('topology.title'), icon: <i className="ri-git-branch-line" style={{ fontSize: 17 }} /> },
             { id: 'access', label: tAccess('title'), icon: <i className={ACCESS_ICON} style={{ fontSize: 17 }} /> },
+            { id: 'projects', label: tProjects('title'), icon: <i className={PROJECTS_ICON} style={{ fontSize: 17 }} /> },
             { id: 'history', label: tHistory('title'), icon: <i className="ri-time-line" style={{ fontSize: 17 }} /> },
             { id: 'helm', label: tHelm('title'), icon: <i className={HELM_ICON} style={{ fontSize: 16 }} /> },
             { id: 'gitops', label: tGitOps('title'), icon: <i className={GITOPS_ICON} style={{ fontSize: 17 }} /> },
@@ -611,13 +644,13 @@ export function ClusterExplorer({
             ...NAV_GROUPS.map(g => ({
               id: g.group,
               title: t(`group.${g.group}`),
-              entries: g.kinds.map(k => ({
+              entries: g.kinds.filter(k => !memberMode || memberView(k)).map(k => ({
                 id: k,
                 label: t(`kind.${k}`),
                 icon: <KindIcon icon={kindByApiKind(k)?.icon ?? 'ri-circle-line'} iconImg={kindByApiKind(k)?.iconImg} size={16} />,
               })),
-            })),
-            { id: 'extensions', title: t('group.extensions'), entries: [{ id: 'custom', label: t('kind.custom'), icon: <KindIcon icon={CUSTOM_ICON} size={16} /> }] },
+            })).filter(g => g.entries.length > 0),
+            ...(memberMode ? [] : [{ id: 'extensions', title: t('group.extensions'), entries: [{ id: 'custom', label: t('kind.custom'), icon: <KindIcon icon={CUSTOM_ICON} size={16} /> }] }]),
           ]}
         />
 
@@ -641,6 +674,20 @@ export function ClusterExplorer({
               refreshTick={overviewTick}
               onOpenResource={(k, item) => { setView(k); setSelected(item) }}
               onOpenView={(v, ns) => { setNamespace(ns); setSelected(null); setView(v) }}
+            />
+          )}
+
+          {view === 'projects' && (
+            <ProjectsView
+              clusterId={clusterId}
+              state={projects}
+              namespaces={namespaces}
+              canAdmin={canManage}
+              canAssign={canAssign && canManage}
+              onOpenNamespace={ns => {
+                setView('namespace')
+                setSelected({ kind: 'namespace', name: ns, namespace: undefined, uid: '', createdAt: '', summary: {} })
+              }}
             />
           )}
 
@@ -754,7 +801,7 @@ export function ClusterExplorer({
                   // Workers being added show at once, waiting, until Kubernetes lists them.
                   items={kind.apiKind === 'node' && workerChange.pending.length > 0 ? [...displayItems, ...pendingRows(workerChange.pending, items)] : displayItems}
                   onRowClick={handleRowClick}
-                  canManage={canManage}
+                  canManage={canManage || (manageInProject && kind.scope === 'namespaced')}
                   drainStates={drainStates}
                   upgradingNode={workerChange.state?.status === 'scaling' ? workerChange.state.upgrade?.current ?? null : null}
                   onCordonToggle={handleNodeCordonToggle}
@@ -816,7 +863,8 @@ export function ClusterExplorer({
                 clusterId={clusterId}
                 kind={kind}
                 item={selected}
-                canManage={canManage}
+                canManage={canManage || (manageInProject && kind.scope === 'namespaced')}
+                canDeleteNamespace={canManage || (!!selected && ownerNamespaces.has(selected.name))}
                 drainState={selected ? drainStateOf(drainStates, selected) : undefined}
                 onNodeMutated={refresh}
                 onOpenDrainDialog={() => { if (selected) handleNodeDrain(selected) }}
@@ -834,12 +882,15 @@ export function ClusterExplorer({
                   if (selected) setNamespaceNotice({ severity: 'success', text: tNamespaces('deleted', { name: selected.name }) })
                   setSelected(null)
                   refresh()
+                  projects.reload()
                 }}
               />
 
               {createNamespaceOpen && (
                 <NamespaceDialog
                   clusterId={clusterId}
+                  projects={canManage ? projects.projects : ownerProjects}
+                  ownerOnly={!canManage}
                   onClose={() => setCreateNamespaceOpen(false)}
                   onSaved={(name, quotaError) => {
                     setCreateNamespaceOpen(false)
@@ -847,6 +898,7 @@ export function ClusterExplorer({
                       ? { severity: 'warning', text: tNamespaces('quotaFailed', { error: quotaError }) }
                       : { severity: 'success', text: tNamespaces('created', { name }) })
                     refresh()
+                    projects.reload()
                     setSelected({ kind: 'namespace', name, namespace: undefined, uid: '', createdAt: '', summary: {} })
                   }}
                 />

@@ -95,7 +95,9 @@ describe('cluster, tenant and shared guards', () => {
     principalMock.mockResolvedValue({ ok: true, principal: { kind: 'session', userId: 'u1', tenantId: 't1' } })
     perimeterMock.mockResolvedValue({ all: false, clusters: new Set(['cl-a']) })
     const p = await k8sClusterPerimeter('k8s.view')
-    expect(perimeterMock).toHaveBeenCalledWith({ kind: 'session', userId: 'u1', tenantId: 't1' }, 'k8s.view')
+    expect(perimeterMock).toHaveBeenCalledWith({ kind: 'session', userId: 'u1', tenantId: 't1' }, 'k8s.view', undefined, {})
+    await k8sClusterPerimeter('k8s.view', { projects: true })
+    expect(perimeterMock).toHaveBeenLastCalledWith({ kind: 'session', userId: 'u1', tenantId: 't1' }, 'k8s.view', undefined, { projects: true })
     expect('response' in p).toBe(false)
     if (!('response' in p)) {
       expect(inPerimeter(p, 'cl-a')).toBe(true)

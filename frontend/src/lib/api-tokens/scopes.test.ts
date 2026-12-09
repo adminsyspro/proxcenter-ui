@@ -144,7 +144,7 @@ describe('scope to permission resolver (spec section 7)', () => {
       'users:write': ['admin.users.view', 'admin.users'],
       'rbac:write': ['admin.rbac.view', 'admin.rbac'],
       'identity:write': ['admin.apitokens.view', 'admin.apitokens', 'admin.settings.view', 'admin.settings.identity'],
-      'k8s:write': ['k8s.view', 'k8s.manage'],
+      'k8s:write': ['k8s.view', 'k8s.manage', 'k8s.namespaces'],
       'k8s:provision': ['k8s.view', 'k8s.provision'],
     })
   })

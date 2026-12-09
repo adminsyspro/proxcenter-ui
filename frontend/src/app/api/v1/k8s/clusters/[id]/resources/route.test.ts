@@ -5,9 +5,19 @@ const gateMock = vi.fn()
 const listMock = vi.fn()
 const getMock = vi.fn()
 // The API token guard is covered by routeGuard.test.ts and writeContract.test.ts.
+/** A granted gate reads the whole cluster, as for a caller with the right on it. */
+const withScope = (r: any) => (r?.ok ? { scope: { all: true }, ...r } : r)
+
 vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
-vi.mock('@/lib/k8s/requireK8sViewCluster', () => ({ requireK8sViewCluster: (...a: any[]) => gateMock(...a) }))
-vi.mock('@/lib/k8s/orchestrator', () => ({ listResources: (...a: any[]) => listMock(...a), getResource: (...a: any[]) => getMock(...a) }))
+vi.mock('@/lib/k8s/requireK8sViewCluster', () => ({ requireK8sViewCluster: async (...a: any[]) => withScope(await gateMock(...a)) }))
+vi.mock('@/lib/k8s/orchestrator', () => ({ listResources: (...a: any[]) => listMock(...a), getResource: (...a: any[]) => getMock(...a), credToInput: (a: any) => ({ clusterId: a.clusterId }) }))
+const crListMock = vi.fn()
+const crGetMock = vi.fn()
+vi.mock('@/lib/k8s/server/customResources', () => ({
+  parseCustomKind: (k: string) => (k.startsWith('cr:') ? { group: 'g', version: 'v1', plural: 'things' } : null),
+  listCustomObjects: (...a: any[]) => crListMock(...a),
+  getCustomObject: (...a: any[]) => crGetMock(...a),
+}))
 
 const okGate = { ok: true, tenantId: 't1', cluster: { id: 'c1', credentialVersion: 3 }, credential: {} }
 
@@ -63,5 +73,59 @@ describe('GET resources', () => {
     expect((await ask()).status).toBe(403)
     getMock.mockResolvedValue({ ok: false, error: 'unreachable' })
     expect((await ask()).status).toBe(502)
+  })
+})
+
+describe('GET resources as a project member', () => {
+  const member = { all: false, namespaces: new Set(['web-prod', 'web-dev']), projects: [{ id: 'p1', name: 'web' }] }
+  beforeEach(() => { gateMock.mockResolvedValue({ ...okGate, scope: member }) })
+  const get = async (searchParams: Record<string, string>) => callRoute((await import('./route')).GET, { params: { id: 'c1' }, searchParams })
+
+  it('asks the gate for projects', async () => {
+    await get({ kind: 'pod', namespace: 'web-prod' })
+    expect(gateMock).toHaveBeenCalledWith('c1', { projects: true })
+  })
+
+  it('lists every namespace of its projects one by one, never the whole cluster', async () => {
+    listMock.mockImplementation(async (a: any) => ({ ok: true, value: { items: [{ kind: 'pod', name: `${a.namespace}-pod`, namespace: a.namespace }], truncated: false } }))
+    const res = await get({ kind: 'pod' })
+    expect(res.status).toBe(200)
+    expect(((await readJson(res)) as any).items.map((i: any) => i.name)).toEqual(['web-dev-pod', 'web-prod-pod'])
+    expect(listMock.mock.calls.map(c => c[0].namespace)).toEqual(['web-dev', 'web-prod'])
+  })
+
+  it('refuses a namespace outside its projects, and the cluster-wide kinds', async () => {
+    expect((await get({ kind: 'pod', namespace: 'kube-system' })).status).toBe(403)
+    expect((await get({ kind: 'pod', namespace: 'kube-system', name: 'x' })).status).toBe(403)
+    expect((await get({ kind: 'node' })).status).toBe(403)
+    expect(listMock).not.toHaveBeenCalled()
+    expect(getMock).not.toHaveBeenCalled()
+  })
+
+  it('sees the Namespace objects of its projects only', async () => {
+    listMock.mockResolvedValue({ ok: true, value: { items: [{ kind: 'namespace', name: 'web-prod' }, { kind: 'namespace', name: 'kube-system' }], truncated: false } })
+    const res = await get({ kind: 'namespace' })
+    expect(((await readJson(res)) as any).items.map((i: any) => i.name)).toEqual(['web-prod'])
+    expect((await get({ kind: 'namespace', name: 'web-prod' })).status).toBe(200)
+    expect((await get({ kind: 'namespace', name: 'kube-system' })).status).toBe(403)
+  })
+
+  it('fails whole when one namespace cannot be read', async () => {
+    listMock.mockImplementation(async (a: any) => (a.namespace === 'web-dev' ? { ok: false, error: 'unreachable' } : { ok: true, value: { items: [], truncated: false } }))
+    expect((await get({ kind: 'pod' })).status).toBe(502)
+  })
+
+  it('reads custom objects of its namespaces only, never a cluster-scoped one', async () => {
+    crListMock.mockImplementation(async (_i: unknown, _k: string, ns: string) => ({ ok: true, value: { items: [{ name: `${ns}-x`, namespace: ns }, { name: 'global' }], truncated: false } }))
+    const res = await get({ kind: 'cr:g/v1/things' })
+    expect(((await readJson(res)) as any).items.map((i: any) => i.name)).toEqual(['web-dev-x', 'web-prod-x'])
+    expect((await get({ kind: 'cr:g/v1/things', namespace: 'kube-system' })).status).toBe(403)
+    crGetMock.mockResolvedValue({ ok: true, value: { ref: { kind: 'Thing', name: 'x', namespace: 'web-prod' } } })
+    expect((await get({ kind: 'cr:g/v1/things', namespace: 'web-prod', name: 'x' })).status).toBe(200)
+    crGetMock.mockResolvedValue({ ok: true, value: { ref: { kind: 'Thing', name: 'x' } } })
+    expect((await get({ kind: 'cr:g/v1/things', namespace: 'web-prod', name: 'x' })).status).toBe(403)
+    expect((await get({ kind: 'cr:g/v1/things', name: 'x' })).status).toBe(403)
+    crGetMock.mockResolvedValue({ ok: false, errorCode: 'not_found' })
+    expect((await get({ kind: 'cr:g/v1/things', namespace: 'web-prod', name: 'x' })).status).toBe(404)
   })
 })

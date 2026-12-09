@@ -18,13 +18,13 @@ describe('the shared guards of the cluster routes', () => {
     expect(clusterPerm).toHaveBeenLastCalledWith('k8s.view', 'cl-a')
     expect((await requireHelmCluster('cl-a', 'k8s.manage')).ok).toBe(true)
     expect(clusterPerm).toHaveBeenLastCalledWith('k8s.manage', 'cl-a')
-    expect((await requirePodAccess('cl-a')).ok).toBe(true)
+    expect((await requirePodAccess('cl-a', 'shop')).ok).toBe(true)
     expect(clusterPerm).toHaveBeenLastCalledWith('k8s.exec', 'cl-a')
   })
 
   it('stop at the refusal of the cluster check', async () => {
     clusterPerm.mockResolvedValue(new Response(null, { status: 403 }))
-    for (const r of [await requireK8sViewCluster('cl-b'), await requireHelmCluster('cl-b', 'k8s.view'), await requirePodAccess('cl-b')]) {
+    for (const r of [await requireK8sViewCluster('cl-b'), await requireHelmCluster('cl-b', 'k8s.view'), await requirePodAccess('cl-b', 'shop')]) {
       expect(r.ok).toBe(false)
       expect(r.response?.status).toBe(403)
     }

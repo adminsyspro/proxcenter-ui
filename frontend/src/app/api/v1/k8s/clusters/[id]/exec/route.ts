@@ -44,7 +44,7 @@ async function handlePost(req: Request, ctx: Ctx) {
   const target = parsePodTarget(body ?? {})
   const shell = parseShell(body?.shell)
   if (!target || !shell) return NextResponse.json({ error: 'invalid_target' }, { status: 400 })
-  const access = await requirePodAccess(id)
+  const access = await requirePodAccess(id, target.namespace)
   if (!access.ok) return access.response
 
   const refused = await checkContainer(access.input, target.namespace, target.pod, target.container)

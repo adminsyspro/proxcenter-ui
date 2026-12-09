@@ -30,6 +30,7 @@ export const AUTHZ_GUARDS: readonly string[] = [
   'requireK8sClusterPermission',
   'requireK8sTenantPermission',
   'requireK8sSharedPermission',
+  'requireK8sNamespaceScope',
 ]
 
 const PUBLIC_SIGN_IN = 'Public: read by the sign-in page before any session exists'

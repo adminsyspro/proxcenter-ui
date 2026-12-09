@@ -51,7 +51,7 @@ interface Assignment { id: string; user: User; role: { id: string; name: string;
 
 // Constants
 const KUBERNETES_LOGO = '/images/kubernetes-logo.svg'
-const scopeIcons = { global: 'ri-global-line', connection: 'ri-server-line', node: 'ri-computer-line', vm: 'ri-instance-line', tag: 'ri-price-tag-3-line', pool: 'ri-folder-shared-line', storage: 'ri-hard-drive-3-line', k8s_cluster: KUBERNETES_LOGO, inherit: 'ri-links-line' }
+const scopeIcons = { global: 'ri-global-line', connection: 'ri-server-line', node: 'ri-computer-line', vm: 'ri-instance-line', tag: 'ri-price-tag-3-line', pool: 'ri-folder-shared-line', storage: 'ri-hard-drive-3-line', k8s_cluster: KUBERNETES_LOGO, k8s_project: KUBERNETES_LOGO, inherit: 'ri-links-line' }
 const catIcons = { vm: 'ri-instance-line', storage: 'ri-hard-drive-3-line', node: 'ri-computer-line', connection: 'ri-server-line', backup: 'ri-archive-line', admin: 'ri-shield-user-line' }
 
 // Roles that must NEVER be assigned in a non-default tenant. Two reasons
@@ -88,6 +88,7 @@ const getScopeLabels = (t: any) => ({
   pool: t('rbac.scopes.pool'),
   storage: t('rbac.scopes.storage'),
   k8s_cluster: t('rbac.scopes.k8sCluster'),
+  k8s_project: t('rbac.scopes.k8sProject'),
   inherit: t('rbac.scopes.inherit')
 })
 
@@ -429,6 +430,25 @@ return n })}>
   )
 }
 
+/** Kubernetes project id -> "cluster / project", to name the targets of "k8s_project" assignments; empty without Kubernetes. */
+function useK8sProjectNames(): Map<string, string> {
+  const [names, setNames] = useState<Map<string, string>>(() => new Map())
+
+  useEffect(() => {
+    let active = true
+    fetch('/api/v1/k8s/projects')
+      .then(res => (res.ok ? res.json() : { projects: [] }))
+      .then(json => {
+        if (active && Array.isArray(json?.projects)) setNames(new Map(json.projects.map((p: any) => [p.id, `${p.clusterName} / ${p.name}`])))
+      })
+      .catch(() => {})
+
+    return () => { active = false }
+  }, [])
+
+  return names
+}
+
 /** Kubernetes cluster id -> name, to name the targets of "k8s_cluster" assignments; empty without Kubernetes. */
 function useK8sClusterNames(): Map<string, string> {
   const [names, setNames] = useState<Map<string, string>>(() => new Map())
@@ -457,6 +477,19 @@ function useInventoryWithStorages(open: boolean, inventory: any) {
   // The tenant's Kubernetes clusters, for the "k8s_cluster" scope: none when
   // Kubernetes is not licensed or the caller cannot list them.
   const [k8sClusters, setK8sClusters] = useState<any[] | null>(null)
+  // Their projects, for the "k8s_project" scope.
+  const [k8sProjects, setK8sProjects] = useState<any[] | null>(null)
+
+  useEffect(() => {
+    if (!open || k8sProjects) return
+    let active = true
+    fetch('/api/v1/k8s/projects')
+      .then(res => (res.ok ? res.json() : { projects: [] }))
+      .then(json => { if (active) setK8sProjects(Array.isArray(json?.projects) ? json.projects : []) })
+      .catch(() => { if (active) setK8sProjects([]) })
+
+    return () => { active = false }
+  }, [open, k8sProjects])
 
   useEffect(() => {
     if (!open || k8sClusters) return
@@ -480,7 +513,10 @@ function useInventoryWithStorages(open: boolean, inventory: any) {
     return () => { active = false }
   }, [open, storages])
 
-  return useMemo(() => (inventory ? { ...inventory, storages: storages ?? [], k8sClusters: k8sClusters ?? [] } : inventory), [inventory, storages, k8sClusters])
+  return useMemo(
+    () => (inventory ? { ...inventory, storages: storages ?? [], k8sClusters: k8sClusters ?? [], k8sProjects: k8sProjects ?? [] } : inventory),
+    [inventory, storages, k8sClusters, k8sProjects],
+  )
 }
 
 // Assignment Dialog avec sélection dynamique des ressources
@@ -929,6 +965,17 @@ return
                   <Box>
                     <Typography variant='body2'>{t('rbac.scopes.k8sCluster')}</Typography>
                     <Typography variant='caption' sx={{ opacity: 0.6 }}>{t('rbacPage.limitedToK8sCluster')}</Typography>
+                  </Box>
+                </Box>
+              </MenuItem>
+            )}
+            {(inventoryWithStorages?.k8sProjects?.length ?? 0) > 0 && (
+              <MenuItem value='k8s_project'>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <ScopeGlyph icon={KUBERNETES_LOGO} size={16} />
+                  <Box>
+                    <Typography variant='body2'>{t('rbac.scopes.k8sProject')}</Typography>
+                    <Typography variant='caption' sx={{ opacity: 0.6 }}>{t('rbacPage.limitedToK8sProject')}</Typography>
                   </Box>
                 </Box>
               </MenuItem>
@@ -1440,6 +1487,7 @@ function AssignmentsTab({ assignments, roles, users, tenants = [] as TenantOptio
 
   const scopeLabels = getScopeLabels(t)
   const k8sClusterNames = useK8sClusterNames()
+  const k8sProjectNames = useK8sProjectNames()
 
   // Formater l'affichage des ressources
   const formatScopeTargets = (row: any) => {
@@ -1497,6 +1545,8 @@ function AssignmentsTab({ assignments, roles, users, tenants = [] as TenantOptio
         displayName = parts[1]
       } else if (row.scope_type === 'k8s_cluster') {
         displayName = k8sClusterNames.get(target) ?? target
+      } else if (row.scope_type === 'k8s_project') {
+        displayName = k8sProjectNames.get(target) ?? target
       }
 
 
@@ -1515,6 +1565,7 @@ return (
       node: 'rbac.scopes.node',
       storage: 'rbacPage.storages',
       k8s_cluster: 'rbacPage.k8sClusters',
+      k8s_project: 'rbacPage.k8sProjects',
     }
 
     return (
@@ -2165,6 +2216,17 @@ return
                   <Box>
                     <Typography variant='body2'>{t('rbac.scopes.k8sCluster')}</Typography>
                     <Typography variant='caption' sx={{ opacity: 0.6 }}>{t('rbacPage.limitedToK8sCluster')}</Typography>
+                  </Box>
+                </Box>
+              </MenuItem>
+            )}
+            {(inventoryWithStorages?.k8sProjects?.length ?? 0) > 0 && (
+              <MenuItem value='k8s_project'>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <ScopeGlyph icon={KUBERNETES_LOGO} size={16} />
+                  <Box>
+                    <Typography variant='body2'>{t('rbac.scopes.k8sProject')}</Typography>
+                    <Typography variant='caption' sx={{ opacity: 0.6 }}>{t('rbacPage.limitedToK8sProject')}</Typography>
                   </Box>
                 </Box>
               </MenuItem>

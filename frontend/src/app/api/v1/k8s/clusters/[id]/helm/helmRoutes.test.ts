@@ -17,6 +17,11 @@ const deleteSourceMock = vi.fn()
 vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => permMock(...a), requireK8sClusterPermission: (p: unknown) => permMock(p), requireK8sTenantPermission: (...a: any[]) => permMock(...a), requireK8sSharedPermission: (...a: any[]) => permMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
 vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_VIEW: 'k8s.view', K8S_MANAGE: 'k8s.manage' } }))
+const scopeMock = vi.fn()
+vi.mock('@/lib/k8s/namespaceScope', () => ({
+  requireK8sNamespaceScope: (...a: any[]) => scopeMock(...a),
+  namespaceInScope: (s: any, ns: string) => s.all || s.namespaces.has(ns),
+}))
 vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: (...a: any[]) => tenantMock(...a) }))
 vi.mock('@/lib/k8s/repository', () => ({ getClusterWithCredential: (...a: any[]) => getWithCredMock(...a) }))
 vi.mock('@/lib/k8s/orchestrator', () => ({ credToInput: (a: any) => ({ clusterId: a.clusterId, credentialVersion: a.credentialVersion }) }))
@@ -41,6 +46,11 @@ const op = { id: OP_ID, kind: 'rollback', clusterId: 'c1', namespace: 'web', rel
 
 beforeEach(() => {
   permMock.mockReset().mockResolvedValue(null)
+  // By default the namespace guard says what the cluster check says.
+  scopeMock.mockReset().mockImplementation(async (p: unknown) => {
+    const denied = await permMock(p)
+    return denied ? { response: denied } : { scope: { all: true } }
+  })
   tenantMock.mockReset().mockResolvedValue({ ok: true, tenantId: 't1' })
   getWithCredMock.mockReset().mockResolvedValue({ row: { id: 'c1', name: 'prod', credentialVersion: 3 }, credential: cred })
   listMock.mockReset().mockResolvedValue({ ok: true, value: { releases: [{ name: 'shop' }], truncated: false } })
@@ -195,5 +205,33 @@ describe('GET operation', () => {
     expect((await callRoute(GET, { params: { id: 'c1', opId: OP_ID } })).status).toBe(404)
     expect((await callRoute(GET, { params: { id: 'c1', opId: '../x' } })).status).toBe(404)
     expect(operationMock).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('Helm for a project member', () => {
+  const member = { all: false, namespaces: new Set(['web']), projects: [{ id: 'p1', name: 'team' }] }
+  beforeEach(() => {
+    permMock.mockResolvedValue(new Response('no', { status: 403 }))
+    scopeMock.mockResolvedValue({ scope: member })
+  })
+
+  it('lists the releases of its namespaces only', async () => {
+    listMock.mockResolvedValueOnce({ ok: true, value: { releases: [{ name: 'shop', namespace: 'web' }, { name: 'ingress', namespace: 'kube-system' }], truncated: false } })
+    const res = await callRoute((await import('./releases/route')).GET, { params: { id: 'c1' } })
+    expect(res.status).toBe(200)
+    expect(await readJson(res)).toEqual({ releases: [{ name: 'shop', namespace: 'web' }], truncated: false })
+    expect(scopeMock).toHaveBeenCalledWith('k8s.view', 'c1')
+  })
+
+  it('reads a release of its namespaces, never another', async () => {
+    const { GET } = await import('./releases/[namespace]/[name]/route')
+    expect((await callRoute(GET, { params: { id: 'c1', namespace: 'kube-system', name: 'ingress' } })).status).toBe(403)
+  })
+
+  it('never installs, upgrades, rolls back or uninstalls: a chart writes cluster-wide objects with the cluster credential', async () => {
+    const install = await callRoute((await import('./releases/route')).POST, { params: { id: 'c1' }, body: { namespace: 'web', release: 'x', chart: 'nginx', repo: 'https://charts.example' } })
+    expect(install.status).toBe(403)
+    const rollback = await callRoute((await import('./releases/[namespace]/[name]/rollback/route')).POST, { params: { id: 'c1', namespace: 'web', name: 'shop' }, body: { revision: 1 } })
+    expect(rollback.status).toBe(403)
   })
 })

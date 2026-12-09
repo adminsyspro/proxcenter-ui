@@ -121,3 +121,29 @@ describe('applyManifest', () => {
     expect(other.value!.results[0]).toMatchObject({ action: 'failed', error: 'not_found' })
   })
 })
+
+describe('applyManifest for a project member', () => {
+  const ns = new Set(['web-prod'])
+  const deployment = (namespace?: string) => `apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n${namespace ? `  namespace: ${namespace}\n` : ''}spec:\n  replicas: 1\n`
+
+  it('applies namespaced objects of its namespaces, the import namespace counting for those with none', async () => {
+    api.read.mockRejectedValue(apiError(404))
+    api.patch.mockResolvedValue({ apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name: 'web', namespace: 'web-prod' } })
+    const r = await applyManifest({} as any, deployment(), { mode: 'import', dryRun: true, namespace: 'web-prod', namespaces: ns })
+    expect(r.ok).toBe(true)
+    expect(api.patch).toHaveBeenCalled()
+  })
+
+  it('applies nothing when one object leaves them: another namespace, none, or a cluster-wide kind', async () => {
+    const binding = 'apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRoleBinding\nmetadata:\n  name: take-over\nroleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin }\n'
+    api.resource.mockImplementation(async (_v: string, kind: string) => ({ namespaced: kind !== 'ClusterRoleBinding' }))
+    const mixed = await applyManifest({} as any, `${deployment('web-prod')}---\n${binding}`, { mode: 'import', dryRun: false, namespaces: ns })
+    expect(mixed).toEqual({ ok: false, errorCode: 'out_of_project', message: 'ClusterRoleBinding/take-over' })
+    expect((await applyManifest({} as any, deployment('kube-system'), { mode: 'import', dryRun: true, namespaces: ns })).errorCode).toBe('out_of_project')
+    expect((await applyManifest({} as any, deployment(), { mode: 'edit', dryRun: true, namespaces: ns })).errorCode).toBe('out_of_project')
+    api.resource.mockResolvedValue(null)
+    expect((await applyManifest({} as any, deployment('web-prod'), { mode: 'import', dryRun: true, namespaces: ns })).errorCode).toBe('out_of_project')
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(api.replace).not.toHaveBeenCalled()
+  })
+})

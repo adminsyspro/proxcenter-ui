@@ -2,7 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
+import { namespaceInScope, requireK8sNamespaceScope } from '@/lib/k8s/namespaceScope'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { parseWorkloadAction, type WorkloadActionRequest } from '@/lib/k8s/workloadActions'
@@ -38,14 +38,18 @@ function auditDetails(req: WorkloadActionRequest): Record<string, unknown> {
 }
 
 async function handlePost(req: Request, ctx: Ctx) {
-  const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_MANAGE, (await ctx.params).id)
-  if (denied) return denied
+  const access = await requireK8sNamespaceScope(PERMISSIONS.K8S_MANAGE, (await ctx.params).id)
+  if (access.response) return access.response
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
   const { id } = await ctx.params
 
   const parsed = parseWorkloadAction(await req.json().catch(() => null))
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
   const action = parsed.value
+  // A project member acts in its projects' namespaces only.
+  if (!namespaceInScope(access.scope, action.namespace)) {
+    return NextResponse.json({ error: `Permission denied: ${PERMISSIONS.K8S_MANAGE}` }, { status: 403 })
+  }
 
   const found = await getClusterWithCredential(tenant.tenantId, id)
   if (!found) return NextResponse.json({ error: 'Cluster not found' }, { status: 404 })

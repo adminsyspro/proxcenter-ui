@@ -42,11 +42,15 @@ export async function requireK8sSharedPermission(permission: string): Promise<Re
   return permission === 'k8s.view' ? requireK8sPermission(permission) : requireK8sTenantPermission(permission)
 }
 
-/** The clusters the caller holds `permission` on, to filter a list; the refusal when the caller cannot be resolved (fail closed). */
-export async function k8sClusterPerimeter(permission: string): Promise<KubernetesClusterPerimeter | { response: Response }> {
+/**
+ * The clusters the caller holds `permission` on, to filter a list; the refusal
+ * when the caller cannot be resolved (fail closed). `projects`: also the
+ * clusters of its projects, for a list that only names clusters.
+ */
+export async function k8sClusterPerimeter(permission: string, opts: { projects?: boolean } = {}): Promise<KubernetesClusterPerimeter | { response: Response }> {
   const result = await getPrincipal()
   if (!result.ok || !result.principal) return { response: rejectionToResponse(result.rejection!) }
-  return kubernetesClusterPerimeter(result.principal, permission)
+  return kubernetesClusterPerimeter(result.principal, permission, undefined, opts)
 }
 
 /** Whether a cluster id is inside a perimeter. */

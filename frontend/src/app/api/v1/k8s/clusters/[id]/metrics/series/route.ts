@@ -6,6 +6,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { requireK8sViewCluster } from '@/lib/k8s/requireK8sViewCluster'
+import { namespaceInScope } from '@/lib/k8s/namespaceScope'
 import { credToInput } from '@/lib/k8s/orchestrator'
 import { getMetricsSource } from '@/lib/k8s/metrics/sourceRepo'
 import { podSeries, workloadSeries } from '@/lib/k8s/metrics/series'
@@ -34,8 +35,9 @@ export async function GET(req: Request, ctx: Ctx) {
   if (kind !== 'pod' && !(WORKLOADS as string[]).includes(kind)) return NextResponse.json({ error: 'invalid_kind' }, { status: 400 })
   if (!isPeriod(period)) return NextResponse.json({ error: 'invalid_period' }, { status: 400 })
   if (!validName(namespace, true) || !validName(name, false)) return NextResponse.json({ error: 'invalid_name' }, { status: 400 })
-  const gate = await requireK8sViewCluster(id)
+  const gate = await requireK8sViewCluster(id, { projects: true })
   if (!gate.ok) return gate.response
+  if (!namespaceInScope(gate.scope, namespace)) return NextResponse.json({ error: 'forbidden' }, { status: 403 })
   const input = credToInput({ clusterId: id, credentialVersion: gate.cluster.credentialVersion, cred: gate.credential })
   const row = await getMetricsSource(gate.tenantId, id)
   const value = kind === 'pod'

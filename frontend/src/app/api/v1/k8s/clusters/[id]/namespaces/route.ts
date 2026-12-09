@@ -3,10 +3,13 @@ export const runtime = 'nodejs'
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
 import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sNamespaceScope } from '@/lib/k8s/namespaceScope'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { credToInput } from '@/lib/k8s/orchestrator'
 import { parseNamespaceCreate } from '@/lib/k8s/namespaces/spec'
+import { DEFAULT_PROJECT_POD_SECURITY, PROJECT_POD_SECURITY } from '@/lib/k8s/projects/spec'
+import { addProjectNamespace, forgetNamespace, getProject } from '@/lib/k8s/projects/repository'
 import { createNamespace } from '@/lib/k8s/server/namespaceOps'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
@@ -17,30 +20,69 @@ type Ctx = { params: Promise<{ id: string }> }
 const STATUS_BY_ERROR: Record<string, number> = { conflict: 409, forbidden: 403, not_found: 404, auth_failed: 502, unreachable: 502, config: 502 }
 
 /**
+ * Who creates the namespace: k8s.manage on the whole cluster creates any,
+ * in a project or not; a project owner (k8s.namespaces in that project)
+ * creates one in its project only, with the project's quota and a Pod
+ * Security level that is never privileged.
+ */
+async function creator(id: string, projectId: string | null): Promise<{ ownerOnly: boolean } | { response: Response }> {
+  const clusterDenied = await requireK8sClusterPermission(PERMISSIONS.K8S_MANAGE, id)
+  if (!clusterDenied) return { ownerOnly: false }
+  if (!projectId || clusterDenied.status !== 403) return { response: clusterDenied }
+  const access = await requireK8sNamespaceScope(PERMISSIONS.K8S_NAMESPACES, id)
+  if (access.response) return { response: access.response }
+  if (access.scope.all || !access.scope.projects.some(p => p.id === projectId)) return { response: clusterDenied }
+  return { ownerOnly: true }
+}
+
+/**
  * Creates a namespace with its labels, annotations, Pod Security level and
  * quota (plus default requests for the containers that set none). A quota the
- * cluster refuses leaves the namespace created: `quotaError` says why.
+ * cluster refuses leaves the namespace created: `quotaError` says why. With
+ * `project`, the namespace is created in that project of the cluster: its
+ * label, its quota unless one is given (always for a project owner).
  */
 async function handlePost(req: Request, ctx: Ctx) {
-  const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_MANAGE, (await ctx.params).id)
-  if (denied) return denied
+  const { id } = await ctx.params
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null
+  const projectId = typeof body?.project === 'string' && body.project ? body.project : null
+  const who = await creator(id, projectId)
+  if ('response' in who) return who.response
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return tenant.response
-  const { id } = await ctx.params
 
-  const parsed = parseNamespaceCreate(await req.json().catch(() => null))
+  const parsed = parseNamespaceCreate(body)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
   const spec = parsed.value
 
+  const project = projectId ? await getProject(tenant.tenantId, id, projectId) : null
+  if (projectId && !project) return NextResponse.json({ error: 'project_not_found' }, { status: 404 })
+  if (project) {
+    if (who.ownerOnly) {
+      spec.quota = project.quota
+      spec.podSecurity = spec.podSecurity ?? DEFAULT_PROJECT_POD_SECURITY
+      if (!PROJECT_POD_SECURITY.includes(spec.podSecurity)) return NextResponse.json({ error: 'invalid_pod_security' }, { status: 400 })
+    } else {
+      spec.quota = spec.quota ?? project.quota
+    }
+  }
+
   const cluster = await getClusterWithCredential(tenant.tenantId, id)
   if (!cluster) return NextResponse.json({ error: 'Cluster not found' }, { status: 404 })
-  const r = await createNamespace(credToInput({ clusterId: id, credentialVersion: cluster.row.credentialVersion, cred: cluster.credential }), spec)
+  const r = await createNamespace(
+    credToInput({ clusterId: id, credentialVersion: cluster.row.credentialVersion, cred: cluster.credential }),
+    spec,
+    project ? { project: project.name } : {},
+  )
   const auditBase = { action: 'create' as const, category: 'k8s' as const, resourceType: 'kubernetesNamespace', resourceId: `${id}/${spec.name}`, resourceName: spec.name }
-  const details = { cluster: cluster.row.name, labels: Object.keys(spec.labels), podSecurity: spec.podSecurity, quota: spec.quota }
+  const details = { cluster: cluster.row.name, labels: Object.keys(spec.labels), podSecurity: spec.podSecurity, quota: spec.quota, project: project?.name ?? null }
   if (!r.ok || !r.value) {
     await audit({ ...auditBase, status: 'failure', details: { ...details, error: r.errorCode } })
     return NextResponse.json({ error: r.errorCode }, { status: STATUS_BY_ERROR[r.errorCode ?? ''] ?? 502 })
   }
+  // The namespace did not exist: a row naming it is left from one deleted outside ProxCenter.
+  await forgetNamespace(id, spec.name)
+  if (project) await addProjectNamespace(project.id, id, spec.name)
   await audit({ ...auditBase, status: 'success', details: { ...details, quotaError: r.value.quotaError } })
   return NextResponse.json({ name: spec.name, quotaError: r.value.quotaError }, { status: 201 })
 }

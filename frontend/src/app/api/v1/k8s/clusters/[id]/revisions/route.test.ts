@@ -3,7 +3,10 @@ import { callRoute, readJson } from '@/__tests__/setup/route-test'
 
 const gateMock = vi.fn()
 const revisionsMock = vi.fn()
-vi.mock('@/lib/k8s/requireK8sViewCluster', () => ({ requireK8sViewCluster: (...a: any[]) => gateMock(...a) }))
+/** A granted gate reads the whole cluster, as for a caller with the right on it. */
+const withScope = (r: any) => (r?.ok ? { scope: { all: true }, ...r } : r)
+
+vi.mock('@/lib/k8s/requireK8sViewCluster', () => ({ requireK8sViewCluster: async (...a: any[]) => withScope(await gateMock(...a)) }))
 vi.mock('@/lib/k8s/orchestrator', () => ({ listDeploymentRevisions: (...a: any[]) => revisionsMock(...a) }))
 
 const params = { id: 'c1' }
@@ -32,5 +35,15 @@ describe('GET revisions', () => {
     revisionsMock.mockResolvedValue({ ok: false, error: 'not_found' })
     const res = await callRoute((await import('./route')).GET, { params, searchParams: { namespace: 'shop', name: 'web' } })
     expect(res.status).toBe(404)
+  })
+})
+
+describe('GET revisions as a project member', () => {
+  it('reads the Deployments of its namespaces only', async () => {
+    gateMock.mockResolvedValue({ ok: true, tenantId: 't1', cluster: { id: 'c1', credentialVersion: 1 }, credential: {}, scope: { all: false, namespaces: new Set(['web-prod', 'web-dev']), projects: [{ id: 'p1', name: 'web' }] } })
+    const GET = (await import('./route')).GET
+    expect((await callRoute(GET, { params, searchParams: { namespace: 'shop', name: 'web' } })).status).toBe(403)
+    expect(revisionsMock).not.toHaveBeenCalled()
+    expect(gateMock).toHaveBeenCalledWith('c1', { projects: true })
   })
 })

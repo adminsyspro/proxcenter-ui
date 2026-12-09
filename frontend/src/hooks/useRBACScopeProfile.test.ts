@@ -202,6 +202,14 @@ describe("useRBACScopeProfile", () => {
     expect([...useProfileUnderTest().allowedViewModes]).toEqual(["tree"])
   })
 
+  it("Kubernetes projects, alone or next to clusters → the tree alone as well", () => {
+    mockUseRBAC.mockReturnValue(makeRbac({ scopeTypes: ["k8s_project"] }))
+    mockUseTenant.mockReturnValue(makeTenant())
+    expect([...useProfileUnderTest().allowedViewModes]).toEqual(["tree"])
+    mockUseRBAC.mockReturnValue(makeRbac({ scopeTypes: ["k8s_project", "k8s_cluster"] }))
+    expect(useProfileUnderTest().defaultViewMode).toBe("tree")
+  })
+
   it("a cluster scope next to guest scopes keeps the tree hidden (it would show their nodes)", () => {
     mockUseRBAC.mockReturnValue(makeRbac({ scopeTypes: ["k8s_cluster", "vm"] }))
     mockUseTenant.mockReturnValue(makeTenant())

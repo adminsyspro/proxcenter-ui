@@ -489,7 +489,11 @@ export default function InventoryTree({ selected, onSelect, onRefreshRef, onPool
   const t = useTranslations()
   const openConsole = useOpenConsole()
   const theme = useTheme()
-  const { isAdmin, scopeTypes, hasPermission } = useRBAC()
+  const { isAdmin, scopeTypes, hasPermission, loading: rbacLoading } = useRBAC()
+  // The Proxmox estate is read with vm.view (the inventory routes check it).
+  // A team with Kubernetes rights only has none: its tree holds Kubernetes
+  // alone, and the Proxmox streams are not opened (they would be refused).
+  const proxmoxReadable = isAdmin || hasPermission('vm.view')
   // Proxmox pools are per connection; the API re-checks connection.manage on each one.
   const canManagePools = hasPermission('connection.manage')
   const [poolDialog, setPoolDialog] = useState<PoolDialogState>(null)
@@ -1759,6 +1763,14 @@ return next
   }, [])
 
   useEffect(() => {
+    if (rbacLoading) return
+    if (!proxmoxReadable) {
+      setError(null)
+      setClusters([])
+      setLoading(false)
+      setInventoryLoaded(true)
+      return
+    }
     let alive = true
     let eventSource: EventSource | null = null
 
@@ -1912,6 +1924,7 @@ return next
         try {
           const err = JSON.parse((e as any).data || '{}')
           setError(err.message || 'Connection error')
+          if (!gotFirstData) setLoading(false)
         } catch {
           if (!gotFirstData) {
             setError('Failed to load inventory')
@@ -1930,10 +1943,11 @@ return next
       eventSource?.close()
       eventSource = null
     }
-  }, [reloadTick, mapClusterToTree, mapPbsToTree, sortClusters])
+  }, [reloadTick, mapClusterToTree, mapPbsToTree, sortClusters, rbacLoading, proxmoxReadable])
 
   // ---------- Persistent SSE for real-time updates ----------
   useEffect(() => {
+    if (rbacLoading || !proxmoxReadable) return
     let alive = true
     let es: EventSource | null = null
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -1991,7 +2005,7 @@ return next
       es?.close()
       es = null
     }
-  }, [holdExpectedStatuses])
+  }, [holdExpectedStatuses, rbacLoading, proxmoxReadable])
 
   const selectedItemId = selected ? itemKey(selected) : undefined
 

@@ -6496,7 +6496,9 @@
       "role_provider_admin": "Admin de proveedor",
       "role_tenant_admin": "Admin de tenant",
       "role_tenant_operator": "Operador de tenant",
-      "role_tenant_viewer": "Viewer de tenant"
+      "role_tenant_viewer": "Viewer de tenant",
+      "role_k8s_operator": "Operador de Kubernetes",
+      "role_k8s_viewer": "Lector de Kubernetes"
     },
     "roleDesc": {
       "role_super_admin": "Acceso completo a todas las funciones",
@@ -6518,7 +6520,8 @@
       "tag": "Etiqueta",
       "pool": "Pool",
       "storage": "Almacenamiento",
-      "inherit": "Heredado del rol"
+      "inherit": "Heredado del rol",
+      "k8sCluster": "Clúster Kubernetes"
     },
     "cannotModifySystem": "No se puede modificar un rol de sistema",
     "cannotDeleteSystem": "No se puede eliminar un rol de sistema",
@@ -9519,7 +9522,9 @@
       "serviceDeskAllTenantsShort": "Todos los publicados ({count})",
       "serviceDeskManaged": "Cuenta de service desk del proveedor: gestionada por el proveedor",
       "serviceDeskChip": "Service desk"
-    }
+    },
+    "limitedToK8sCluster": "Limitado a uno o varios clústeres Kubernetes (solo derechos Kubernetes)",
+    "k8sClusters": "clústeres Kubernetes"
   },
   "drsPage": {
     "balanced": "Equilibrado",

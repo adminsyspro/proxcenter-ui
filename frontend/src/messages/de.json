@@ -6494,7 +6494,9 @@
       "role_operator": "Operator",
       "role_vm_admin": "VM-Admin",
       "role_viewer": "Betrachter",
-      "role_vm_user": "VM-Benutzer"
+      "role_vm_user": "VM-Benutzer",
+      "role_k8s_operator": "Kubernetes-Operator",
+      "role_k8s_viewer": "Kubernetes-Betrachter"
     },
     "roleDesc": {
       "role_super_admin": "Vollzugriff auf alle Funktionen",
@@ -6512,7 +6514,8 @@
       "tag": "Tag",
       "pool": "Pool",
       "storage": "Speicher",
-      "inherit": "Von Rolle geerbt"
+      "inherit": "Von Rolle geerbt",
+      "k8sCluster": "Kubernetes-Cluster"
     },
     "cannotModifySystem": "Systemrolle kann nicht geändert werden",
     "cannotDeleteSystem": "Cannot löschen a system role",
@@ -9503,7 +9506,9 @@
       "serviceDeskAllTenantsShort": "Alle veröffentlichten ({count})",
       "serviceDeskManaged": "Service-Desk-Konto des Anbieters: vom Anbieter verwaltet",
       "serviceDeskChip": "Service Desk"
-    }
+    },
+    "limitedToK8sCluster": "Auf einen oder mehrere Kubernetes-Cluster beschränkt (nur Kubernetes-Rechte)",
+    "k8sClusters": "Kubernetes-Cluster"
   },
   "drsPage": {
     "balanced": "Ausgewogen",

@@ -1,14 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const checkPermissionMock = vi.fn()
+const perimeterMock = vi.fn()
+const principalMock = vi.fn()
 
 vi.mock('@/lib/rbac', () => ({
   checkPermission: (...a: any[]) => checkPermissionMock(...a),
+  kubernetesClusterPerimeter: (...a: any[]) => perimeterMock(...a),
   PERMISSIONS: { K8S_VIEW: 'k8s.view', K8S_PROVISION: 'k8s.provision' },
+}))
+vi.mock('@/lib/auth/principal', () => ({
+  getPrincipal: (...a: any[]) => principalMock(...a),
+  rejectionToResponse: (r: { status: number }) => new Response(null, { status: r.status }),
 }))
 
 import { _impl } from '@/lib/auth/requireEnterprise'
-import { requireK8sPermission } from './requireK8sPermission'
+import { inPerimeter, k8sClusterPerimeter, requireK8sClusterPermission, requireK8sPermission, requireK8sSharedPermission, requireK8sTenantPermission } from './requireK8sPermission'
 import { requireK8sProvision } from './requireK8sProvision'
 
 const license = (over: Record<string, unknown>) =>
@@ -51,7 +58,8 @@ describe('requireK8sProvision', () => {
   it('asks for k8s.provision on Enterprise', async () => {
     license({ enterprise: true, edition: 'enterprise', licensed: true })
     expect(await requireK8sProvision()).toBeNull()
-    expect(checkPermissionMock).toHaveBeenCalledWith('k8s.provision', 'global')
+    // Deploying or destroying cluster VMs acts on the tenant's Proxmox estate: a global grant only.
+    expect(checkPermissionMock).toHaveBeenCalledWith('k8s.provision', 'k8sTenant', 'tenant')
   })
   it('refuses on Community', async () => {
     license({})
@@ -59,3 +67,44 @@ describe('requireK8sProvision', () => {
     expect(checkPermissionMock).not.toHaveBeenCalled()
   })
 })
+
+describe('cluster, tenant and shared guards', () => {
+  beforeEach(() => { license({ enterprise: true, edition: 'enterprise', licensed: true }) })
+
+  it('checks a cluster route on that cluster', async () => {
+    expect(await requireK8sClusterPermission('k8s.manage', 'cl-a')).toBeNull()
+    expect(checkPermissionMock).toHaveBeenCalledWith('k8s.manage', 'k8sCluster', 'cl-a')
+  })
+
+  it('checks a tenant-wide route on the tenant, and a shared object by its right', async () => {
+    await requireK8sTenantPermission('k8s.manage')
+    expect(checkPermissionMock).toHaveBeenLastCalledWith('k8s.manage', 'k8sTenant', 'tenant')
+    await requireK8sSharedPermission('k8s.view')
+    expect(checkPermissionMock).toHaveBeenLastCalledWith('k8s.view', 'global')
+    await requireK8sSharedPermission('k8s.manage')
+    expect(checkPermissionMock).toHaveBeenLastCalledWith('k8s.manage', 'k8sTenant', 'tenant')
+  })
+
+  it('refuses every guard on Community', async () => {
+    license({})
+    for (const r of [await requireK8sClusterPermission('k8s.view', 'cl-a'), await requireK8sTenantPermission('k8s.manage')]) expect(r?.status).toBe(403)
+    expect(checkPermissionMock).not.toHaveBeenCalled()
+  })
+
+  it('reads the perimeter of the caller, and refuses when it cannot be resolved', async () => {
+    principalMock.mockResolvedValue({ ok: true, principal: { kind: 'session', userId: 'u1', tenantId: 't1' } })
+    perimeterMock.mockResolvedValue({ all: false, clusters: new Set(['cl-a']) })
+    const p = await k8sClusterPerimeter('k8s.view')
+    expect(perimeterMock).toHaveBeenCalledWith({ kind: 'session', userId: 'u1', tenantId: 't1' }, 'k8s.view')
+    expect('response' in p).toBe(false)
+    if (!('response' in p)) {
+      expect(inPerimeter(p, 'cl-a')).toBe(true)
+      expect(inPerimeter(p, 'cl-b')).toBe(false)
+    }
+    expect(inPerimeter({ all: true }, 'cl-b')).toBe(true)
+    principalMock.mockResolvedValue({ ok: false, rejection: { status: 401, body: {} } })
+    const refused = await k8sClusterPerimeter('k8s.view')
+    expect('response' in refused && refused.response.status).toBe(401)
+  })
+})
+

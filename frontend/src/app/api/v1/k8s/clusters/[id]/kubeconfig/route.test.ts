@@ -7,7 +7,7 @@ const getWithCredMock = vi.fn()
 const buildKubeconfigYamlMock = vi.fn()
 const auditMock = vi.fn()
 
-vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => requireK8sPermissionMock(...a) }))
+vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => requireK8sPermissionMock(...a), requireK8sClusterPermission: (...a: any[]) => requireK8sPermissionMock(...a), requireK8sTenantPermission: (...a: any[]) => requireK8sPermissionMock(...a), requireK8sSharedPermission: (...a: any[]) => requireK8sPermissionMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
 vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_VIEW: 'k8s.view', K8S_MANAGE: 'k8s.manage' } }))
 vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: (...a: any[]) => resolveStrictTenantMock(...a) }))
 vi.mock('@/lib/k8s/repository', () => ({ getClusterWithCredential: (...a: any[]) => getWithCredMock(...a) }))
@@ -36,7 +36,7 @@ describe('GET [id]/kubeconfig', () => {
   it('requires the manage permission, not plain view (it exposes admin creds)', async () => {
     const GET = (await import('./route')).GET
     await callRoute(GET, { params })
-    expect(requireK8sPermissionMock).toHaveBeenCalledWith('k8s.manage')
+    expect(requireK8sPermissionMock).toHaveBeenCalledWith('k8s.manage', 'c1')
   })
   it('404 when the cluster is not in the tenant, without building a kubeconfig', async () => {
     getWithCredMock.mockResolvedValue(null)

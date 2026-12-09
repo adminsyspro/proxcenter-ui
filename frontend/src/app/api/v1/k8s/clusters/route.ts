@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { inPerimeter, k8sClusterPerimeter, requireK8sPermission, requireK8sTenantPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { sanitizeKubeconfig } from '@/lib/k8s/kubeconfig'
 import { listClusters, createCluster } from '@/lib/k8s/repository'
@@ -13,12 +13,15 @@ async function handleGet() {
   if (denied) return denied
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return tenant.response
-  const clusters = await listClusters(tenant.tenantId)
+  const perimeter = await k8sClusterPerimeter(PERMISSIONS.K8S_VIEW)
+  if ('response' in perimeter) return perimeter.response
+  // Only the clusters the caller may view: all of them, or those of its cluster grants.
+  const clusters = (await listClusters(tenant.tenantId)).filter((c: { id: string }) => inPerimeter(perimeter, c.id))
   return NextResponse.json({ clusters }, { status: 200 })
 }
 
 async function handlePost(req: Request) {
-  const denied = await requireK8sPermission(PERMISSIONS.K8S_MANAGE)
+  const denied = await requireK8sTenantPermission(PERMISSIONS.K8S_MANAGE)
   if (denied) return denied
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return tenant.response

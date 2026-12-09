@@ -8,7 +8,7 @@ const setMock = vi.fn()
 const clearMock = vi.fn()
 const auditMock = vi.fn()
 
-vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: unknown[]) => permissionMock(...a) }))
+vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: unknown[]) => permissionMock(...a), requireK8sClusterPermission: (p: unknown) => permissionMock(p), requireK8sTenantPermission: (...a: unknown[]) => permissionMock(...a), requireK8sSharedPermission: (...a: unknown[]) => permissionMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
 vi.mock('@/lib/tenant', () => ({ DEFAULT_TENANT_ID: 'default', getCurrentTenantId: (...a: unknown[]) => tenantMock(...a) }))
 vi.mock('@/lib/db/settings', () => ({ getSetting: (...a: unknown[]) => getMock(...a), setSetting: (...a: unknown[]) => setMock(...a) }))
 vi.mock('@/lib/k8s/audit/service', () => ({ clearAuditCache: (...a: unknown[]) => clearMock(...a) }))

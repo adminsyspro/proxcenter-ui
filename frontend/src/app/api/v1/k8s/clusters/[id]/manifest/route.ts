@@ -2,7 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { credToInput } from '@/lib/k8s/orchestrator'
@@ -26,7 +26,7 @@ type Target =
 
 /** k8s.manage on a cluster of the tenant: the guarded client input, or the refusal. */
 async function target(ctx: Ctx): Promise<Target> {
-  const denied = await requireK8sPermission(PERMISSIONS.K8S_MANAGE)
+  const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_MANAGE, (await ctx.params).id)
   if (denied) return { response: denied }
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return { response: tenant.response as Response }

@@ -37,7 +37,7 @@ const k8sPermMock = vi.fn()
 vi.mock("@/lib/orchestrator/client", () => ({
   alertsApi: { clearAll: (...a: any[]) => clearAllMock(...a), getActiveAlerts: (...a: any[]) => getActiveMock(...a) },
 }))
-vi.mock("@/lib/k8s/requireK8sPermission", () => ({ requireK8sPermission: (...a: any[]) => k8sPermMock(...a) }))
+vi.mock("@/lib/k8s/requireK8sPermission", () => ({ requireK8sPermission: (...a: any[]) => k8sPermMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
 
 vi.mock("@/lib/alerts/clearVisible", () => ({
   clearVisibleTenantAlerts: (...a: any[]) => clearVisibleMock(...a),

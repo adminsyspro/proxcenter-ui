@@ -50,11 +50,15 @@ type Props = {
 
 export default function KubernetesDashboard({ onClusterClick, onClustersChanged }: Props) {
   const t = useTranslations()
-  const { hasPermission } = useRBAC()
-  const canManage = hasPermission('k8s.manage')
-  // Deploying a cluster creates VMs: its own permission, on top of the feature.
+  const { hasPermissionOn } = useRBAC()
+  // Adding a cluster and managing the registries are tenant-wide: a global
+  // grant. Deleting a cluster or taking its kubeconfig: k8s.manage on it,
+  // which a role scoped to that cluster gives.
+  const canManage = hasPermissionOn('k8s.manage', 'k8sTenant', 'tenant')
+  const canManageCluster = (id: string) => hasPermissionOn('k8s.manage', 'k8sCluster', id)
+  // Deploying a cluster creates VMs: its own permission, held globally, on top of the feature.
   const { hasFeature } = useLicense()
-  const canProvision = hasFeature(Features.KUBERNETES) && hasPermission('k8s.provision')
+  const canProvision = hasFeature(Features.KUBERNETES) && hasPermissionOn('k8s.provision', 'k8sTenant', 'tenant')
   const [clusters, setClusters] = useState<K8sClusterRow[]>([])
   const [connectionNames, setConnectionNames] = useState<Record<string, string>>({})
   const [enrichment, setEnrichment] = useState<Record<string, Enrichment>>({})
@@ -354,10 +358,10 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
                   connectionName={c.proxmoxConnectionId ? (connectionNames[c.proxmoxConnectionId] ?? null) : null}
                   problems={fleet.summary ? (problemsOf.get(c.id) ?? { critical: 0, warning: 0 }) : null}
                   onClick={() => onClusterClick?.({ type: 'kubernetes-cluster', id: c.id })}
-                  onDelete={canManage ? () => setDeleteId(c.id) : undefined}
+                  onDelete={canManageCluster(c.id) ? () => setDeleteId(c.id) : undefined}
                   onRecheck={recheck}
                   rechecking={rechecking.has(c.id)}
-                  onDownloadKubeconfig={canManage ? handleDownloadKubeconfig : undefined}
+                  onDownloadKubeconfig={canManageCluster(c.id) ? handleDownloadKubeconfig : undefined}
                 />
               )
             })}

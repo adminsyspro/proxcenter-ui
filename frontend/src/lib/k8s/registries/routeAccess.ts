@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireK8sPermission } from '../requireK8sPermission'
+import { requireK8sSharedPermission } from '../requireK8sPermission'
 import { resolveStrictTenant } from '../strictTenant'
 import { findRegistry } from './repository'
 import { RegistryError } from './http'
@@ -19,7 +19,7 @@ export type RegistryAccess =
 
 /** Permission, strict tenant, then the tenant's registry (404 for another tenant's). */
 export async function requireRegistry(id: string, permission: string): Promise<RegistryAccess> {
-  const denied = await requireK8sPermission(permission)
+  const denied = await requireK8sSharedPermission(permission)
   if (denied) return { ok: false, response: denied }
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return { ok: false, response: tenant.response }

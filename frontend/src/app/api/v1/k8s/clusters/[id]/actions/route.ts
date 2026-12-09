@@ -2,7 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { parseWorkloadAction, type WorkloadActionRequest } from '@/lib/k8s/workloadActions'
@@ -38,7 +38,7 @@ function auditDetails(req: WorkloadActionRequest): Record<string, unknown> {
 }
 
 async function handlePost(req: Request, ctx: Ctx) {
-  const denied = await requireK8sPermission(PERMISSIONS.K8S_MANAGE)
+  const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_MANAGE, (await ctx.params).id)
   if (denied) return denied
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
   const { id } = await ctx.params

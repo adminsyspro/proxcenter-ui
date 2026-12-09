@@ -3,7 +3,7 @@ import { cleanup } from '@testing-library/react'
 import { fireEvent, renderWithProviders, screen } from '@/__tests__/setup/renderWithProviders'
 import type { ResourceListItem } from '@/lib/k8s/types'
 
-vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: () => true }) }))
+vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: () => true, hasPermissionOn: () => true }) }))
 vi.mock('@/contexts/LicenseContext', () => ({ useLicense: () => ({ hasFeature: () => true }), Features: { KUBERNETES: 'kubernetes' } }))
 const mocked = vi.hoisted(() => ({
   resource: { items: [] as unknown[], status: 'ok', errorMessage: undefined as string | undefined },

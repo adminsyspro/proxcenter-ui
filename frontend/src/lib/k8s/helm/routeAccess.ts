@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { credToInput } from '@/lib/k8s/orchestrator'
@@ -16,7 +16,7 @@ export type HelmAccess =
 
 /** The permission, the tenant and its cluster, as every Helm route needs them. */
 export async function requireHelmCluster(id: string, permission: Permission): Promise<HelmAccess> {
-  const denied = await requireK8sPermission(permission)
+  const denied = await requireK8sClusterPermission(permission, id)
   if (denied) return { ok: false, response: denied }
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return { ok: false, response: tenant.response }

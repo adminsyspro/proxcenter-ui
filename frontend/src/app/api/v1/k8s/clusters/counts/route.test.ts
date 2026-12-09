@@ -7,7 +7,7 @@ const listMock = vi.fn()
 const getWithCredMock = vi.fn()
 const countsMock = vi.fn()
 
-vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: unknown[]) => permMock(...a) }))
+vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: unknown[]) => permMock(...a), requireK8sClusterPermission: (p: unknown) => permMock(p), requireK8sTenantPermission: (...a: unknown[]) => permMock(...a), requireK8sSharedPermission: (...a: unknown[]) => permMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
 vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_VIEW: 'k8s.view' } }))
 vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: (...a: unknown[]) => tenantMock(...a) }))
 vi.mock('@/lib/k8s/repository', () => ({

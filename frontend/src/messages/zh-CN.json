@@ -6496,7 +6496,9 @@
       "role_provider_admin": "提供商管理员",
       "role_tenant_admin": "租户管理员",
       "role_tenant_operator": "租户操作员",
-      "role_tenant_viewer": "租户查看者"
+      "role_tenant_viewer": "租户查看者",
+      "role_k8s_operator": "Kubernetes 操作员",
+      "role_k8s_viewer": "Kubernetes 查看者"
     },
     "roleDesc": {
       "role_super_admin": "拥有所有功能的完全访问权限",
@@ -6518,7 +6520,8 @@
       "tag": "标签",
       "pool": "资源池",
       "storage": "存储",
-      "inherit": "继承自角色"
+      "inherit": "继承自角色",
+      "k8sCluster": "Kubernetes 集群"
     },
     "cannotModifySystem": "无法修改系统角色",
     "cannotDeleteSystem": "无法删除系统角色",
@@ -9519,7 +9522,9 @@
       "serviceDeskAllTenantsShort": "所有已发布 ({count})",
       "serviceDeskManaged": "提供商服务台账户：由提供商管理",
       "serviceDeskChip": "服务台"
-    }
+    },
+    "limitedToK8sCluster": "限于一个或多个 Kubernetes 集群（仅 Kubernetes 权限）",
+    "k8sClusters": "Kubernetes 集群"
   },
   "drsPage": {
     "balanced": "已平衡",

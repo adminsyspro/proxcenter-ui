@@ -10,7 +10,7 @@ const { permMock, listMock, ruleVisibleMock } = vi.hoisted(() => ({ permMock: vi
 vi.mock('@/lib/cache/vmMetaCache', () => ({ resolveVmMeta: vi.fn().mockReturnValue(null), findVmMetaByVmid: vi.fn() }))
 vi.mock('@/lib/alerts/ruleOwners', () => ({ ruleVisibleToTenant: (...a: unknown[]) => ruleVisibleMock(...a) }))
 vi.mock('@/lib/tenant', () => ({ DEFAULT_TENANT_ID: 'default' }))
-vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: unknown[]) => permMock(...a) }))
+vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: unknown[]) => permMock(...a), requireK8sClusterPermission: (p: unknown) => permMock(p), requireK8sTenantPermission: (...a: unknown[]) => permMock(...a), requireK8sSharedPermission: (...a: unknown[]) => permMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
 vi.mock('@/lib/k8s/repository', () => ({ listClusters: (...a: unknown[]) => listMock(...a) }))
 vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_VIEW: 'k8s.view' } }))
 

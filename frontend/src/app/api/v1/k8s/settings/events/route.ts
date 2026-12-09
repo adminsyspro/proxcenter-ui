@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sTenantPermission } from '@/lib/k8s/requireK8sPermission'
 import { DEFAULT_TENANT_ID, getCurrentTenantId } from '@/lib/tenant'
 import { getEventSettings, saveEventSettings } from '@/lib/k8s/storedEvents'
 import { audit } from '@/lib/audit'
@@ -19,7 +19,7 @@ export const MIN_RETENTION_DAYS = 1
 export const MAX_RETENTION_DAYS = 90
 
 async function providerOnly(permission: string): Promise<Response | null> {
-  const denied = await requireK8sPermission(permission)
+  const denied = await requireK8sTenantPermission(permission)
   if (denied) return denied
   if ((await getCurrentTenantId()) !== DEFAULT_TENANT_ID) return NextResponse.json({ error: 'not_found' }, { status: 404 })
   return null

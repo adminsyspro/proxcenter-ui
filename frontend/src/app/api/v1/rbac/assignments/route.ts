@@ -11,7 +11,7 @@ import { isUserSuperAdmin, PERMISSIONS, PROTECTED_ROLE_IDS } from "@/lib/rbac"
 import { guardRoleAssignment } from "@/lib/rbac/assignmentGuards"
 import { canReadRoleAssignments } from "@/lib/rbac/assignmentReadAccess"
 import { isServiceDeskManaged } from "@/lib/rbac/serviceDesk"
-import { validateAssignmentScope } from "@/lib/rbac/scope-validation"
+import { kubernetesClusterTargetError, validateAssignmentScope } from "@/lib/rbac/scope-validation"
 import { DEFAULT_TENANT_ID, getCurrentTenantId } from "@/lib/tenant"
 import { demoResponse } from "@/lib/demo/demo-api"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -296,6 +296,8 @@ async function handlePost(req: Request) {
     }
     const scopeType = scopeCheck.scopeType
     const scopeTarget = scopeCheck.scopeTarget
+    const clusterError = await kubernetesClusterTargetError(scopeType, scopeTarget, targetTenantId)
+    if (clusterError) return NextResponse.json({ error: clusterError }, { status: 400 })
 
     // Vérifier que l'utilisateur existe
     const user = await prisma.user.findUnique({

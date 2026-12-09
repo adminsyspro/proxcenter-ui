@@ -27,7 +27,8 @@ import type { VdcScope } from "@/lib/vdc/scope"
 import { resolveVmMeta, findVmMetaByVmid, type VmMeta } from "@/lib/cache/vmMetaCache"
 import { isFlatRecordVisible, type RbacInfraScope } from "@/lib/rbac/infraScope"
 import { PERMISSIONS } from "@/lib/rbac"
-import { requireK8sPermission } from "@/lib/k8s/requireK8sPermission"
+import { inPerimeter, k8sClusterPerimeter, requireK8sPermission } from "@/lib/k8s/requireK8sPermission"
+import type { KubernetesClusterPerimeter } from "@/lib/rbac"
 import { listClusters } from "@/lib/k8s/repository"
 
 export interface AlertVisibilityCtx {
@@ -52,7 +53,7 @@ export interface AlertVisibilityCtx {
    */
   rbacScope?: RbacInfraScope | null
   /** Filled on first use by the Kubernetes gate: one read per list, not per alert. */
-  k8sMemo?: { canView: Promise<boolean>; clusters: Promise<Set<string>> }
+  k8sMemo?: { canView: Promise<boolean>; clusters: Promise<Set<string>>; perimeter: Promise<KubernetesClusterPerimeter | null> }
 }
 
 interface OrchestratorAlertLike {
@@ -112,12 +113,17 @@ const K8S_PREFIX = 'k8s:'
 async function k8sAlertVisible(clusterId: string, ctx: AlertVisibilityCtx): Promise<boolean> {
   ctx.k8sMemo ??= {
     canView: requireK8sPermission(PERMISSIONS.K8S_VIEW).then(denied => denied === null, () => false),
+    // Fail closed: an unresolved perimeter shows no cluster's alert.
+    perimeter: k8sClusterPerimeter(PERMISSIONS.K8S_VIEW).then(p => ('response' in p ? null : p), () => null),
     clusters: listClusters(ctx.tenantId).then(
       (rows: Array<{ id: string }>) => new Set(rows.map(r => r.id)),
       () => new Set<string>(),
     ),
   }
   if (!(await ctx.k8sMemo.canView)) return debugDeny({ connection_id: K8S_PREFIX + clusterId }, 'k8s_view_missing')
+  // A cluster grant shows that cluster's alerts only.
+  const perimeter = await ctx.k8sMemo.perimeter
+  if (!perimeter || !inPerimeter(perimeter, clusterId)) return debugDeny({ connection_id: K8S_PREFIX + clusterId }, 'k8s_cluster_not_granted')
   if (ctx.infraKind === 'provider') return true
   if ((await ctx.k8sMemo.clusters).has(clusterId)) return true
   return debugDeny({ connection_id: K8S_PREFIX + clusterId }, 'k8s_cluster_not_owned')

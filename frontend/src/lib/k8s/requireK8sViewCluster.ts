@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import type { SanitizedCredential } from './types'
@@ -11,7 +11,7 @@ export async function requireK8sViewCluster(
   | { ok: true; tenantId: string; cluster: any; credential: SanitizedCredential; response?: undefined }
   | { ok: false; tenantId?: undefined; cluster?: undefined; credential?: undefined; response: Response }
 > {
-  const denied = await requireK8sPermission(PERMISSIONS.K8S_VIEW)
+  const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_VIEW, id)
   if (denied) return { ok: false, response: denied }
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return { ok: false, response: tenant.response }

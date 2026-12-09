@@ -2,7 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { credToInput } from '@/lib/k8s/orchestrator'
@@ -24,7 +24,7 @@ type Target =
   | { id: string; name: string; tenantId: string; cluster: NonNullable<Awaited<ReturnType<typeof getClusterWithCredential>>>; input: ReturnType<typeof credToInput> }
 
 async function target(ctx: Ctx, permission: string): Promise<Target> {
-  const denied = await requireK8sPermission(permission)
+  const denied = await requireK8sClusterPermission(permission, (await ctx.params).id)
   if (denied) return { response: denied }
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return { response: tenant.response as Response }

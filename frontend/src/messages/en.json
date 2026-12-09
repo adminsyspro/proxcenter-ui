@@ -6509,7 +6509,9 @@
       "role_provider_admin": "Provider Admin",
       "role_tenant_admin": "Tenant Admin",
       "role_tenant_operator": "Tenant Operator",
-      "role_tenant_viewer": "Tenant Viewer"
+      "role_tenant_viewer": "Tenant Viewer",
+      "role_k8s_operator": "Kubernetes Operator",
+      "role_k8s_viewer": "Kubernetes Viewer"
     },
     "roleDesc": {
       "role_super_admin": "Full access to all features",
@@ -6531,7 +6533,8 @@
       "tag": "Tag",
       "pool": "Pool",
       "storage": "Storage",
-      "inherit": "Inherited from role"
+      "inherit": "Inherited from role",
+      "k8sCluster": "Kubernetes cluster"
     },
     "cannotModifySystem": "Cannot modify a system role",
     "cannotDeleteSystem": "Cannot delete a system role",
@@ -9532,7 +9535,9 @@
       "serviceDeskAllTenantsShort": "All published ({count})",
       "serviceDeskManaged": "Provider service desk account: managed by the provider",
       "serviceDeskChip": "Service desk"
-    }
+    },
+    "limitedToK8sCluster": "Limited to one or more Kubernetes clusters (Kubernetes rights only)",
+    "k8sClusters": "Kubernetes clusters"
   },
   "drsPage": {
     "balanced": "Balanced",

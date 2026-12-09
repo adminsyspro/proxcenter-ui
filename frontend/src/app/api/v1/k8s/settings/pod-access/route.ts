@@ -10,14 +10,14 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sTenantPermission } from '@/lib/k8s/requireK8sPermission'
 import { DEFAULT_TENANT_ID, getCurrentTenantId } from '@/lib/tenant'
 import { isPodAccessEnabled, setPodAccessEnabled } from '@/lib/k8s/podAccess/settings'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 
 async function providerOnly(permission: string): Promise<Response | null> {
-  const denied = await requireK8sPermission(permission)
+  const denied = await requireK8sTenantPermission(permission)
   if (denied) return denied
   if ((await getCurrentTenantId()) !== DEFAULT_TENANT_ID) return NextResponse.json({ error: 'not_found' }, { status: 404 })
   return null

@@ -38,6 +38,7 @@ type ScopeProfile = {
  * - VM-only → vms, favorites, templates, default "vms"
  * - Mixed infra + non-infra → all views, default "tree"
  * - No scope → vms, favorites, templates, default "vms"
+ * - Kubernetes clusters only → tree (Kubernetes alone), default "tree"
  */
 export function useRBACScopeProfile(): ScopeProfile {
   const { scopeTypes: effectiveScopeTypes, isAdmin, loading } = useRBAC()
@@ -111,6 +112,19 @@ export function useRBACScopeProfile(): ScopeProfile {
         allowedViewModes: new Set<ViewMode>(['tree', 'vms', 'hosts', 'pools', 'tags', 'favorites', 'templates']),
         loading: false,
       })
+    }
+
+    // Kubernetes clusters only (a team with no Proxmox right): its clusters
+    // live in the tree, which then holds Kubernetes alone (the Proxmox
+    // inventory is not read without vm.view). With guest scopes next to it,
+    // the tree stays hidden: it would show the nodes of those guests.
+    // Not restricted for a vDC tenant: this tree shows no Proxmox topology.
+    if ([...scopeTypes].every(s => s === 'k8s_cluster')) {
+      return {
+        defaultViewMode: 'tree' as ViewMode,
+        allowedViewModes: new Set<ViewMode>(['tree']),
+        loading: false,
+      }
     }
 
     // Non-infra only

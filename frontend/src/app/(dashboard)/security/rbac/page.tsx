@@ -50,7 +50,8 @@ interface User { id: string; email: string; name: string | null }
 interface Assignment { id: string; user: User; role: { id: string; name: string; color: string }; scope_type: string; scope_target: string | null; granted_at: string; granted_by_email: string | null }
 
 // Constants
-const scopeIcons = { global: 'ri-global-line', connection: 'ri-server-line', node: 'ri-computer-line', vm: 'ri-instance-line', tag: 'ri-price-tag-3-line', pool: 'ri-folder-shared-line', storage: 'ri-hard-drive-3-line', inherit: 'ri-links-line' }
+const KUBERNETES_LOGO = '/images/kubernetes-logo.svg'
+const scopeIcons = { global: 'ri-global-line', connection: 'ri-server-line', node: 'ri-computer-line', vm: 'ri-instance-line', tag: 'ri-price-tag-3-line', pool: 'ri-folder-shared-line', storage: 'ri-hard-drive-3-line', k8s_cluster: KUBERNETES_LOGO, inherit: 'ri-links-line' }
 const catIcons = { vm: 'ri-instance-line', storage: 'ri-hard-drive-3-line', node: 'ri-computer-line', connection: 'ri-server-line', backup: 'ri-archive-line', admin: 'ri-shield-user-line' }
 
 // Roles that must NEVER be assigned in a non-default tenant. Two reasons
@@ -86,6 +87,7 @@ const getScopeLabels = (t: any) => ({
   tag: t('rbac.scopes.tag'),
   pool: t('rbac.scopes.pool'),
   storage: t('rbac.scopes.storage'),
+  k8s_cluster: t('rbac.scopes.k8sCluster'),
   inherit: t('rbac.scopes.inherit')
 })
 
@@ -101,6 +103,12 @@ return new Date(d).toLocaleDateString(locale)
 }
 
 /** Leading icon of a permission row: reserved to the provider (ui#1336), dangerous, or plain. */
+/** A scope or resource glyph: a Remix icon class, or an image path (the Kubernetes logo, as in the inventory tree). */
+function ScopeGlyph({ icon, size, opacity, className }: { icon?: string; size: number; opacity?: number; className?: string }) {
+  if (icon?.startsWith('/')) return <img src={icon} alt='' width={size} height={size} className={className} style={{ flexShrink: 0 }} />
+  return <i className={[icon, className].filter(Boolean).join(' ')} style={{ fontSize: size, opacity }} />
+}
+
 function permissionIcon(perm: { is_dangerous?: boolean }, reserved: boolean, t: (key: string) => string) {
   if (reserved) {
     return <Tooltip title={t('rbacPage.catalogue.ceilingHint')} arrow><i className='ri-building-2-line' style={{ fontSize: '1.1rem' }} /></Tooltip>
@@ -421,12 +429,45 @@ return n })}>
   )
 }
 
+/** Kubernetes cluster id -> name, to name the targets of "k8s_cluster" assignments; empty without Kubernetes. */
+function useK8sClusterNames(): Map<string, string> {
+  const [names, setNames] = useState<Map<string, string>>(() => new Map())
+
+  useEffect(() => {
+    let active = true
+    fetch('/api/v1/k8s/clusters')
+      .then(res => (res.ok ? res.json() : { clusters: [] }))
+      .then(json => {
+        if (active && Array.isArray(json?.clusters)) setNames(new Map(json.clusters.map((c: any) => [c.id, c.name])))
+      })
+      .catch(() => {})
+
+    return () => { active = false }
+  }, [])
+
+  return names
+}
+
 // Storage targets for the "storage" scope (issue #921). The inventory payload
 // carries clusters, nodes and guests only, so the dialogs attach the rows of
 // /api/v1/storage to it as `storages` for buildScopeOptions. Loaded once per
 // dialog opening, in parallel with the inventory, and never blocks it.
 function useInventoryWithStorages(open: boolean, inventory: any) {
   const [storages, setStorages] = useState<any[] | null>(null)
+  // The tenant's Kubernetes clusters, for the "k8s_cluster" scope: none when
+  // Kubernetes is not licensed or the caller cannot list them.
+  const [k8sClusters, setK8sClusters] = useState<any[] | null>(null)
+
+  useEffect(() => {
+    if (!open || k8sClusters) return
+    let active = true
+    fetch('/api/v1/k8s/clusters')
+      .then(res => (res.ok ? res.json() : { clusters: [] }))
+      .then(json => { if (active) setK8sClusters(Array.isArray(json?.clusters) ? json.clusters : []) })
+      .catch(() => { if (active) setK8sClusters([]) })
+
+    return () => { active = false }
+  }, [open, k8sClusters])
 
   useEffect(() => {
     if (!open || storages) return
@@ -439,7 +480,7 @@ function useInventoryWithStorages(open: boolean, inventory: any) {
     return () => { active = false }
   }, [open, storages])
 
-  return useMemo(() => (inventory ? { ...inventory, storages: storages ?? [] } : inventory), [inventory, storages])
+  return useMemo(() => (inventory ? { ...inventory, storages: storages ?? [], k8sClusters: k8sClusters ?? [] } : inventory), [inventory, storages, k8sClusters])
 }
 
 // Assignment Dialog avec sélection dynamique des ressources
@@ -881,6 +922,17 @@ return
                 </Box>
               </Box>
             </MenuItem>
+            {(inventoryWithStorages?.k8sClusters?.length ?? 0) > 0 && (
+              <MenuItem value='k8s_cluster'>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <ScopeGlyph icon={KUBERNETES_LOGO} size={16} />
+                  <Box>
+                    <Typography variant='body2'>{t('rbac.scopes.k8sCluster')}</Typography>
+                    <Typography variant='caption' sx={{ opacity: 0.6 }}>{t('rbacPage.limitedToK8sCluster')}</Typography>
+                  </Box>
+                </Box>
+              </MenuItem>
+            )}
             {buildVdcScopeOptions(vdcs, tenantId).length > 0 && (
               <MenuItem value='vdc'>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -966,7 +1018,7 @@ return
                         />
                       </ListItemIcon>
                       <ListItemIcon sx={{ minWidth: 32 }}>
-                        <i className={option.icon} style={{ fontSize: 18, opacity: 0.7 }} />
+                        <ScopeGlyph icon={option.icon} size={18} opacity={0.7} />
                       </ListItemIcon>
                       <ListItemText
                         primary={
@@ -1228,7 +1280,7 @@ return }
                       size='small'
                       color='primary'
                       variant='outlined'
-                      icon={<i className={scopeIcons[s.scopeType] || 'ri-price-tag-3-line'} style={{ fontSize: 14 }} />}
+                      icon={<ScopeGlyph icon={scopeIcons[s.scopeType] || 'ri-price-tag-3-line'} size={14} />}
                       label={formatScopeTarget(connNames, s.scopeType, s.scopeTarget)}
                       sx={{ height: 22, fontSize: '0.72rem' }}
                     />
@@ -1387,6 +1439,7 @@ function AssignmentsTab({ assignments, roles, users, tenants = [] as TenantOptio
   }
 
   const scopeLabels = getScopeLabels(t)
+  const k8sClusterNames = useK8sClusterNames()
 
   // Formater l'affichage des ressources
   const formatScopeTargets = (row: any) => {
@@ -1442,6 +1495,8 @@ function AssignmentsTab({ assignments, roles, users, tenants = [] as TenantOptio
         displayName = `${parts[2]}/${parts[3]}`
       } else if ((row.scope_type === 'node' || row.scope_type === 'storage') && parts.length >= 2) {
         displayName = parts[1]
+      } else if (row.scope_type === 'k8s_cluster') {
+        displayName = k8sClusterNames.get(target) ?? target
       }
 
 
@@ -1459,6 +1514,7 @@ return (
       vm: 'rbacPage.vmsCts',
       node: 'rbac.scopes.node',
       storage: 'rbacPage.storages',
+      k8s_cluster: 'rbacPage.k8sClusters',
     }
 
     return (
@@ -1508,7 +1564,7 @@ return (
 
   const scopeCell = (scopeType: string) => (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-      <i className={scopeIcons[scopeType]} style={{ opacity: 0.6, fontSize: 14 }} />
+      <ScopeGlyph icon={scopeIcons[scopeType]} size={14} opacity={0.6} />
       <Typography variant='body2' noWrap>{scopeLabels[scopeType]}</Typography>
     </Box>
   )
@@ -2102,6 +2158,17 @@ return
                 </Box>
               </Box>
             </MenuItem>
+            {(inventoryWithStorages?.k8sClusters?.length ?? 0) > 0 && (
+              <MenuItem value='k8s_cluster'>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <ScopeGlyph icon={KUBERNETES_LOGO} size={16} />
+                  <Box>
+                    <Typography variant='body2'>{t('rbac.scopes.k8sCluster')}</Typography>
+                    <Typography variant='caption' sx={{ opacity: 0.6 }}>{t('rbacPage.limitedToK8sCluster')}</Typography>
+                  </Box>
+                </Box>
+              </MenuItem>
+            )}
             {buildVdcScopeOptions(vdcs, assignmentGroup?.tenant_id || 'default').length > 0 && (
               <MenuItem value='vdc'>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -2172,7 +2239,7 @@ return
                         />
                       </ListItemIcon>
                       <ListItemIcon sx={{ minWidth: 32 }}>
-                        <i className={option.icon} style={{ fontSize: 18, opacity: 0.7 }} />
+                        <ScopeGlyph icon={option.icon} size={18} opacity={0.7} />
                       </ListItemIcon>
                       <ListItemText
                         primary={

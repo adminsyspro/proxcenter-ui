@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { credToInput } from '@/lib/k8s/orchestrator'
@@ -14,7 +14,7 @@ export type PodAccess =
 
 /** k8s.exec, the platform switch, then the tenant's cluster: what the terminal and the files need. */
 export async function requirePodAccess(id: string): Promise<PodAccess> {
-  const denied = await requireK8sPermission(PERMISSIONS.K8S_EXEC)
+  const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_EXEC, id)
   if (denied) return { ok: false, response: denied }
   if (!(await isPodAccessEnabled())) return { ok: false, response: NextResponse.json({ error: 'pod_access_disabled' }, { status: 403 }) }
   const tenant = await resolveStrictTenant()

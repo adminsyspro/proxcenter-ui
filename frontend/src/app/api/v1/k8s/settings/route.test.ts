@@ -7,7 +7,7 @@ const getMock = vi.fn()
 const saveMock = vi.fn()
 const auditMock = vi.fn()
 
-vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => permissionMock(...a) }))
+vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => permissionMock(...a), requireK8sClusterPermission: (p: unknown) => permissionMock(p), requireK8sTenantPermission: (...a: any[]) => permissionMock(...a), requireK8sSharedPermission: (...a: any[]) => permissionMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
 vi.mock('@/lib/tenant', () => ({ DEFAULT_TENANT_ID: 'default', getCurrentTenantId: (...a: any[]) => tenantMock(...a) }))
 vi.mock('@/lib/k8s/provisionOrchestrator', () => ({
   getProvisionSettings: (...a: any[]) => getMock(...a),

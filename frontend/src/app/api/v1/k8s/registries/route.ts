@@ -2,7 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sPermission, requireK8sTenantPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getPrincipal } from '@/lib/auth/principal'
 import { parseRegistryInput } from '@/lib/k8s/registries/validate'
@@ -21,7 +21,7 @@ async function handleGet() {
 
 /** Saves the registry, then checks it: a registry down for now is still saved, its check says so. */
 async function handlePost(req: Request) {
-  const denied = await requireK8sPermission(PERMISSIONS.K8S_MANAGE)
+  const denied = await requireK8sTenantPermission(PERMISSIONS.K8S_MANAGE)
   if (denied) return denied
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return tenant.response

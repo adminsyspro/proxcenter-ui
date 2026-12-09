@@ -19,6 +19,8 @@ export const ASSIGNMENT_SCOPE_TYPES = [
   "tag",
   "pool",
   "storage",
+  // One Kubernetes cluster (target: its id); carries Kubernetes rights only.
+  "k8s_cluster",
   "inherit",
 ] as const
 
@@ -34,6 +36,7 @@ const NO_TARGET = new Set<string>(["global", "inherit"])
 const SCOPE_BREADTH: Record<string, number> = {
   vm: 0,
   storage: 0,
+  k8s_cluster: 1,
   tag: 1,
   pool: 1,
   node: 2,
@@ -119,3 +122,17 @@ export function scopeIncludes(outer: ScopeRef, inner: ScopeRef): boolean {
   if (outer.scopeType === "node") return under && inner.scopeType === "vm"
   return false
 }
+
+/**
+ * A `k8s_cluster` scope must name a Kubernetes cluster of the tenant the
+ * assignment is written in. Another tenant's cluster would never open
+ * anything (grants load per tenant, routes look clusters up in the session's
+ * tenant), but the assignment would stand there, dead: refused instead.
+ */
+export async function kubernetesClusterTargetError(scopeType: string | null | undefined, scopeTarget: string | null | undefined, tenantId: string): Promise<string | null> {
+  if (scopeType !== "k8s_cluster") return null
+  const { prisma } = await import("@/lib/db/prisma")
+  const row = scopeTarget ? await prisma.kubernetesCluster.findFirst({ where: { id: scopeTarget, tenantId }, select: { id: true } }) : null
+  return row ? null : "Kubernetes cluster not found in this tenant"
+}
+

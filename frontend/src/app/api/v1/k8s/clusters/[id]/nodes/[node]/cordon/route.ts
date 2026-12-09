@@ -2,7 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { cordonNode } from '@/lib/k8s/orchestrator'
@@ -14,7 +14,7 @@ type Ctx = { params: Promise<{ id: string; node: string }> }
 const DNS1123 = /^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/
 
 async function handlePost(req: Request, ctx: Ctx) {
-  const denied = await requireK8sPermission(PERMISSIONS.K8S_MANAGE)
+  const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_MANAGE, (await ctx.params).id)
   if (denied) return denied
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
   const { id, node } = await ctx.params

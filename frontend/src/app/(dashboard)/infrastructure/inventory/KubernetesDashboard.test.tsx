@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/setup/renderWithProviders'
 
-vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: (p: string) => p === 'k8s.manage' || p === 'k8s.view' }) }))
+vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: (p: string) => p === 'k8s.manage' || p === 'k8s.view', hasPermissionOn: (p: string) => p === 'k8s.manage' || p === 'k8s.view' }) }))
 vi.mock('@/contexts/LicenseContext', () => ({ useLicense: () => ({ hasFeature: () => true }), Features: { KUBERNETES: 'kubernetes' } }))
 vi.mock('@/components/k8s/KubernetesDeployWizard', () => ({ default: () => null }))
 vi.mock('./k8s/ImportClusterDialog', () => ({ default: () => null }))

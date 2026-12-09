@@ -104,14 +104,16 @@ export function ClusterExplorer({
   const tWorkers = useTranslations('kubernetes.workers')
   const tNamespaces = useTranslations('kubernetes.namespaces')
   const tUpgrade = useTranslations('kubernetes.upgrade')
-  const { hasPermission } = useRBAC()
-  // Cosmetic gate for the node day-2 actions; the API routes re-check k8s.manage.
-  const canManage = hasPermission('k8s.manage')
-  // Adding or removing workers creates and destroys VMs: k8s.provision (and
-  // the VM rights on the connection, checked by the route).
-  const canProvision = hasPermission('k8s.provision')
+  // The caller's rights on THIS cluster (a role can be scoped to one cluster):
+  // cosmetic gates, every route checks again.
+  const { hasPermissionOn } = useRBAC()
+  // Day-2 actions, YAML, the kubectl console: k8s.manage on the cluster.
+  const canManage = hasPermissionOn('k8s.manage', 'k8sCluster', clusterId)
+  // Adding or removing workers creates and destroys VMs: k8s.provision held
+  // globally (and the VM rights on the connection, checked by the route).
+  const canProvision = hasPermissionOn('k8s.provision', 'k8sTenant', 'tenant')
   // A shell and the files of a pod's containers (the routes also check the platform switch).
-  const canExec = hasPermission('k8s.exec')
+  const canExec = hasPermissionOn('k8s.exec', 'k8sCluster', clusterId)
   const canAudit = useCanAuditCluster()
   const tExplorerAudit = useTranslations('compliance.kubernetes')
   const [podAccess, setPodAccess] = useState<{ mode: PodAccessMode; item: ResourceListItem } | null>(null)

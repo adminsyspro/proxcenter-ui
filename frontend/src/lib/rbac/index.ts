@@ -70,9 +70,13 @@ export {
  * `connectionId:storageId` (buildStorageResourceId, issue #921): a global or
  * connection grant covers it like any other resource of the cluster, a
  * `storage` scope covers exactly that pair, and node / vm / tag / pool grants
- * never reach it.
+ * never reach it. "k8sCluster" carries a Kubernetes cluster id (or
+ * `clusterId:...` for something inside it): a global grant or a `k8s_cluster`
+ * scope on that cluster covers it, nothing else. "k8sTenant" is a Kubernetes
+ * right over the whole tenant (settings, registries, provisioning): a global
+ * grant only.
  */
-export type RbacResourceType = "connection" | "node" | "vm" | "global" | "pbs" | "storage"
+export type RbacResourceType = "connection" | "node" | "vm" | "global" | "pbs" | "storage" | "k8sCluster" | "k8sTenant"
 
 export interface PermissionCheck {
   userId: string
@@ -217,7 +221,32 @@ async function loadUserGrants(userId: string, tenantId: string): Promise<LoadedG
     upsert(d.scopeType, d.scopeTarget).permissions.add(d.permission.name)
   }
 
+  for (const entry of map.values()) confineKubernetes(entry)
   return { superAdmin: false, byScope: Array.from(map.values()) }
+}
+
+/** Scope of an assignment on one Kubernetes cluster; its target is the cluster id. */
+export const K8S_CLUSTER_SCOPE = "k8s_cluster"
+
+const isKubernetesPermission = (name: string) => name.startsWith("k8s.")
+
+/**
+ * Kubernetes rights live on two scopes only: global, and a cluster
+ * (`k8s_cluster`). A cluster scope carries nothing but Kubernetes rights, and
+ * a Proxmox scope (connection, node, guest, tag, pool, storage) carries none:
+ * a role with k8s.manage scoped to a node never opens a cluster, and a role
+ * with vm.* scoped to a cluster never opens a guest. Applied where grants are
+ * loaded, so every check and every perimeter reads the same thing.
+ */
+export function confineKubernetes(entry: { scopeType: string; permissions: Set<string> }): void {
+  for (const name of [...entry.permissions]) {
+    if (!kubernetesScopeAllows(entry.scopeType, name)) entry.permissions.delete(name)
+  }
+}
+
+/** Whether a grant on `scopeType` may carry `permission` (see confineKubernetes). */
+export function kubernetesScopeAllows(scopeType: string, permission: string): boolean {
+  return scopeType === "global" || isKubernetesPermission(permission) === (scopeType === K8S_CLUSTER_SCOPE)
 }
 
 /**
@@ -410,6 +439,34 @@ export async function getEffectivePermissions(
   return Array.from(permissions)
 }
 
+/** The Kubernetes clusters a caller holds a permission on: every one, or these. */
+export type KubernetesClusterPerimeter = { all: true; clusters?: undefined } | { all: false; clusters: Set<string> }
+
+/**
+ * The clusters on which the caller holds `permission`: all of the tenant's for
+ * a super admin, a global grant or an API token (its scopes are tenant-wide),
+ * else the targets of its `k8s_cluster` grants. Lists of clusters filter on it.
+ */
+export async function kubernetesClusterPerimeter(
+  principalOrUserId: string | Principal,
+  permission: string,
+  tenantId?: string,
+): Promise<KubernetesClusterPerimeter> {
+  const token = asTokenPrincipal(principalOrUserId)
+  if (token) {
+    return grantsPermission(new Set(token.permissions ?? []), permission) ? { all: true } : { all: false, clusters: new Set() }
+  }
+  const grants = await loadUserGrants(toUserId(principalOrUserId), resolveGrantTenantId(principalOrUserId, tenantId))
+  if (grants.superAdmin) return { all: true }
+  const clusters = new Set<string>()
+  for (const g of grants.byScope) {
+    if (!grantsPermission(g.permissions, permission)) continue
+    if (g.scopeType === "global") return { all: true }
+    if (g.scopeType === K8S_CLUSTER_SCOPE && g.scopeTarget) clusters.add(g.scopeTarget)
+  }
+  return { all: false, clusters }
+}
+
 /**
  * Check if multiple permissions are granted
  */
@@ -473,6 +530,14 @@ function scopeMatches(
   // Global scope matches everything
   if (scopeType === "global") {
     return true
+  }
+
+  // A Kubernetes right over the whole tenant: a global grant only.
+  if (resourceType === "k8sTenant") return false
+  // A Kubernetes cluster: only a scope on that cluster, never a Proxmox one.
+  if (resourceType === "k8sCluster") {
+    return scopeType === K8S_CLUSTER_SCOPE && !!scopeTarget && !!resourceId &&
+      (resourceId === scopeTarget || resourceId.startsWith(scopeTarget + ":"))
   }
 
   // If no resource filter, include all scoped permissions
@@ -729,8 +794,10 @@ async function checkTokenPermission(
   }
   // Connection perimeter: only RESOURCE-BEARING checks are constrained.
   // Global and resource-less checks pass — aggregated routes rely on them
-  // and filter downstream through the enumeration helpers instead.
-  if (!resourceType || resourceType === "global" || !resourceId) return null
+  // and filter downstream through the enumeration helpers instead. A
+  // Kubernetes cluster is no connection: a token reaches its tenant's
+  // clusters, the route having looked the cluster up in the tenant.
+  if (!resourceType || resourceType === "global" || resourceType === "k8sCluster" || resourceType === "k8sTenant" || !resourceId) return null
   const confineToTenant = principal.tenantId !== DEFAULT_TENANT_ID
   if (!principal.connectionIds && !confineToTenant) return null
   const connId = resolveTokenConnectionId(resourceType, resourceId)

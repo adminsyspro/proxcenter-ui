@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const permMock = vi.fn()
 const tenantMock = vi.fn()
 const findMock = vi.fn()
-vi.mock('../requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => permMock(...a) }))
+vi.mock('../requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => permMock(...a), requireK8sClusterPermission: (p: unknown) => permMock(p), requireK8sTenantPermission: (...a: any[]) => permMock(...a), requireK8sSharedPermission: (...a: any[]) => permMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
 vi.mock('../strictTenant', () => ({ resolveStrictTenant: (...a: any[]) => tenantMock(...a) }))
 vi.mock('./repository', () => ({ findRegistry: (...a: any[]) => findMock(...a) }))
 

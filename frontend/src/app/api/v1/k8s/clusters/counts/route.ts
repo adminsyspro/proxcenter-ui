@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { inPerimeter, k8sClusterPerimeter, requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { listClusters, getClusterWithCredential } from '@/lib/k8s/repository'
 import { fetchCounts } from '@/lib/k8s/orchestrator'
@@ -18,7 +18,9 @@ export async function GET() {
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return tenant.response
 
-  const clusters: Array<{ id: string; healthState?: string }> = await listClusters(tenant.tenantId)
+  const perimeter = await k8sClusterPerimeter(PERMISSIONS.K8S_VIEW)
+  if ('response' in perimeter) return perimeter.response
+  const clusters: Array<{ id: string; healthState?: string }> = (await listClusters(tenant.tenantId)).filter((c: { id: string }) => inPerimeter(perimeter, c.id))
   const entries = await Promise.all(clusters.map(async c => {
     const unknown = { nodes: null, pods: null }
     if (c.healthState && DOWN.has(c.healthState)) return [c.id, unknown] as const

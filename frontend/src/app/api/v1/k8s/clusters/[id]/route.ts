@@ -2,7 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { sanitizeKubeconfig } from '@/lib/k8s/kubeconfig'
 import {
@@ -22,7 +22,7 @@ import { cleanupClusterInfra, clusterCsiVolumes, type Leftovers } from '@/lib/k8
 type Ctx = { params: Promise<{ id: string }> }
 
 async function handleGet(req: Request, ctx: Ctx) {
-  const denied = await requireK8sPermission(PERMISSIONS.K8S_VIEW); if (denied) return denied
+  const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_VIEW, (await ctx.params).id); if (denied) return denied
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
   const { id } = await ctx.params
 
@@ -44,7 +44,7 @@ async function handleGet(req: Request, ctx: Ctx) {
 }
 
 async function handlePatch(req: Request, ctx: Ctx) {
-  const denied = await requireK8sPermission(PERMISSIONS.K8S_MANAGE); if (denied) return denied
+  const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_MANAGE, (await ctx.params).id); if (denied) return denied
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
   const { id } = await ctx.params
 
@@ -78,7 +78,7 @@ function deleteBody(leftovers: Leftovers) {
 }
 
 async function handleDelete(req: Request, ctx: Ctx) {
-  const denied = await requireK8sPermission(PERMISSIONS.K8S_MANAGE); if (denied) return denied
+  const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_MANAGE, (await ctx.params).id); if (denied) return denied
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
   const { id } = await ctx.params
 

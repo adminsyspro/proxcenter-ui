@@ -192,4 +192,22 @@ describe("useRBACScopeProfile", () => {
     expect(result.loading).toBe(true)
     expect(result.defaultViewMode).toBe("tree")
   })
+
+  it("Kubernetes clusters only → the tree alone (Kubernetes inside), a vDC tenant included", () => {
+    mockUseRBAC.mockReturnValue(makeRbac({ scopeTypes: ["k8s_cluster"] }))
+    mockUseTenant.mockReturnValue(makeTenant())
+    expect(useProfileUnderTest().defaultViewMode).toBe("tree")
+    expect([...useProfileUnderTest().allowedViewModes]).toEqual(["tree"])
+    mockUseTenant.mockReturnValue(makeTenant({ currentTenant: { id: "t-vdc", operatingModel: "iaas" } }))
+    expect([...useProfileUnderTest().allowedViewModes]).toEqual(["tree"])
+  })
+
+  it("a cluster scope next to guest scopes keeps the tree hidden (it would show their nodes)", () => {
+    mockUseRBAC.mockReturnValue(makeRbac({ scopeTypes: ["k8s_cluster", "vm"] }))
+    mockUseTenant.mockReturnValue(makeTenant())
+    const result = useProfileUnderTest()
+    expect(result.allowedViewModes.has("tree")).toBe(false)
+    expect(result.defaultViewMode).toBe("vms")
+  })
 })
+

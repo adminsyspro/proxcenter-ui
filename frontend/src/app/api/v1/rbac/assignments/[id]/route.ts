@@ -11,6 +11,7 @@ import { canReadRoleAssignments } from "@/lib/rbac/assignmentReadAccess"
 import { isServiceDeskManaged } from "@/lib/rbac/serviceDesk"
 import { roleHasSensitiveNicPermissions } from "@/lib/rbac/nicPermissions"
 import { kubernetesClusterTargetError, scopeIncludes, validateAssignmentScope } from "@/lib/rbac/scope-validation"
+import { userRightsChanged } from "@/lib/k8s/userAccess/hooks"
 import { DEFAULT_TENANT_ID, getCurrentTenantId } from "@/lib/tenant"
 import { demoResponse } from "@/lib/demo/demo-api"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -168,6 +169,8 @@ async function handleDelete(req: Request, context: RouteContext) {
 
     // Supprimer l'assignation
     await prisma.rbacUserRole.deleteMany({ where: buildAssignmentWhere(id, tenantId) })
+    // A right taken back is taken out of the user's personal kubectl accesses at once.
+    await userRightsChanged(assignment.userId)
 
     // Audit
     await audit({
@@ -312,6 +315,7 @@ async function handlePatch(req: Request, context: RouteContext) {
     }
 
     await prisma.rbacUserRole.updateMany({ where: buildAssignmentWhere(id, tenantId), data })
+    await userRightsChanged(assignment.userId)
 
     // Récupérer l'assignation mise à jour
     const updated = await prisma.rbacUserRole.findFirst({

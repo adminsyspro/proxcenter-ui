@@ -12,6 +12,7 @@ import { guardRoleAssignment } from "@/lib/rbac/assignmentGuards"
 import { canReadRoleAssignments } from "@/lib/rbac/assignmentReadAccess"
 import { isServiceDeskManaged } from "@/lib/rbac/serviceDesk"
 import { kubernetesClusterTargetError, validateAssignmentScope } from "@/lib/rbac/scope-validation"
+import { userRightsChanged } from "@/lib/k8s/userAccess/hooks"
 import { DEFAULT_TENANT_ID, getCurrentTenantId } from "@/lib/tenant"
 import { demoResponse } from "@/lib/demo/demo-api"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -368,6 +369,8 @@ async function handlePost(req: Request) {
         expiresAt,
       },
     })
+    // A personal kubectl access follows the rights of its user.
+    await userRightsChanged(user_id)
 
     // Audit
     await audit({

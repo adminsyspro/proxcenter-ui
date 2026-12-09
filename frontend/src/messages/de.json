@@ -17498,7 +17498,8 @@
         "services": "Services"
       },
       "importYaml": "YAML importieren",
-      "kubectlConsole": "kubectl-Konsole"
+      "kubectlConsole": "kubectl-Konsole",
+      "userAccess": "Mein kubectl-Zugang"
     },
     "topology": {
       "title": "Topologie",
@@ -19610,6 +19611,68 @@
           "add": "Das Mitglied konnte nicht hinzugefügt werden.",
           "remove": "Das Mitglied konnte nicht entfernt werden."
         }
+      }
+    },
+    "userAccess": {
+      "title": "kubectl-Zugang zu {name}",
+      "off": "Persönliche kubectl-Zugänge sind für diesen Cluster deaktiviert. Wenden Sie sich an einen Administrator des Clusters.",
+      "offAdmin": "Persönliche kubectl-Zugänge sind für diesen Cluster deaktiviert. Sie können sie unten aktivieren.",
+      "whatYouGet": "Was Ihre Rechte Ihnen geben",
+      "noRights": "Ihre Rechte geben keinen kubectl-Zugang zu diesem Cluster.",
+      "level": {
+        "cluster": {
+          "cluster-admin": "Gesamter Cluster: Administrator",
+          "view": "Gesamter Cluster: nur lesen"
+        },
+        "namespace": {
+          "admin": "{namespace}: Projektbesitzer, volle Kontrolle über den Namespace",
+          "edit": "{namespace}: deployen und betreiben",
+          "view": "{namespace}: nur lesen"
+        }
+      },
+      "twoFactorRequired": "Zwei-Faktor-Authentifizierung ist erforderlich. Aktivieren Sie sie zuerst in Ihrem Profil.",
+      "activeUntil": "Sie haben einen Zugang, gültig bis {date}.",
+      "revokeMine": "Widerrufen",
+      "issued": "Ihre kubeconfig ist bereit, gültig bis {date}.",
+      "download": "Herunterladen",
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "shownOnce": "Sie wird nur einmal angezeigt und nirgends gespeichert. Behandeln Sie sie wie ein Passwort.",
+      "how": "Eine eigene kubeconfig, {hours} h gültig, für kubectl und Werkzeuge wie k9s oder Lens. Eine neue anzufordern beendet die vorherige. Sie folgt Ihren Rechten: Was Sie in ProxCenter verlieren, verliert sie auch.",
+      "create": "Meine kubeconfig erstellen",
+      "renew": "Neue kubeconfig erstellen",
+      "close": "Schließen",
+      "cancel": "Abbrechen",
+      "reauthTitle": "Bestätigen Sie Ihre Identität",
+      "state": {
+        "sync_pending": "Aktualisierung ausstehend",
+        "revoke_pending": "Widerruf ausstehend"
+      },
+      "admin": {
+        "title": "Verwaltung",
+        "enable": "Persönliche kubectl-Zugänge für diesen Cluster anbieten",
+        "confirmOn": "Aktivieren",
+        "warning": "Mit einer solchen kubeconfig spricht kubectl direkt mit dem Cluster: ProxCenter sieht diese Aufrufe nicht und sie erscheinen nicht in seinem Audit-Log (das Audit-Log des Clusters nennt jeden Benutzer). Jeder Benutzer erhält ein eigenes Konto im Cluster, auf seine ProxCenter-Rechte beschränkt, mit einem ablaufenden Token.",
+        "ttl": "Lebensdauer des Tokens",
+        "hours": "{count} h",
+        "accesses": "{count, plural, =0 {Niemand hat einen Zugang.} one {# Benutzer hat einen Zugang:} other {# Benutzer haben einen Zugang:}}",
+        "namespaces": "Namespaces: {list}",
+        "until": "bis {date}",
+        "revoke": "Diesen Zugang widerrufen"
+      },
+      "error": {
+        "load": "Der Zugang konnte nicht gelesen werden.",
+        "disabled": "Persönliche kubectl-Zugänge sind für diesen Cluster deaktiviert.",
+        "two_factor_required": "Zwei-Faktor-Authentifizierung ist erforderlich.",
+        "reauth_failed": "Falsches Passwort oder falscher Code.",
+        "no_rights": "Ihre Rechte geben keinen kubectl-Zugang zu diesem Cluster.",
+        "not_eligible": "Dieses Konto kann keinen kubectl-Zugang haben.",
+        "forbidden": "Der Cluster hat abgelehnt: Die Zugangsdaten von ProxCenter dürfen möglicherweise keine Konten anlegen.",
+        "unreachable": "Der Cluster hat nicht geantwortet. Versuchen Sie es erneut.",
+        "generic": "Die kubeconfig konnte nicht erstellt werden.",
+        "revoke": "Der Zugang konnte nicht widerrufen werden.",
+        "revokePending": "Der Cluster hat nicht geantwortet: Der Widerruf steht aus und wird erneut versucht; das Token läuft von selbst ab.",
+        "settings": "Die Einstellung konnte nicht gespeichert werden."
       }
     }
   }

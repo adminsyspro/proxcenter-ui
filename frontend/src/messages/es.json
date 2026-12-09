@@ -17913,7 +17913,8 @@
         "services": "Servicios"
       },
       "importYaml": "Importar YAML",
-      "kubectlConsole": "Consola kubectl"
+      "kubectlConsole": "Consola kubectl",
+      "userAccess": "Mi acceso kubectl"
     },
     "topology": {
       "title": "Topología",
@@ -20025,6 +20026,68 @@
           "add": "No se pudo añadir el miembro.",
           "remove": "No se pudo quitar el miembro."
         }
+      }
+    },
+    "userAccess": {
+      "title": "Acceso kubectl a {name}",
+      "off": "Los accesos kubectl personales están desactivados para este clúster. Pregunte a un administrador del clúster.",
+      "offAdmin": "Los accesos kubectl personales están desactivados para este clúster. Puede activarlos abajo.",
+      "whatYouGet": "Lo que le dan sus permisos",
+      "noRights": "Sus permisos no dan ningún acceso kubectl a este clúster.",
+      "level": {
+        "cluster": {
+          "cluster-admin": "Todo el clúster: administrador",
+          "view": "Todo el clúster: solo lectura"
+        },
+        "namespace": {
+          "admin": "{namespace}: propietario del proyecto, control total del namespace",
+          "edit": "{namespace}: desplegar y operar",
+          "view": "{namespace}: solo lectura"
+        }
+      },
+      "twoFactorRequired": "La autenticación de dos factores es obligatoria. Actívela primero en su perfil.",
+      "activeUntil": "Tiene un acceso, válido hasta {date}.",
+      "revokeMine": "Revocarlo",
+      "issued": "Su kubeconfig está listo, válido hasta {date}.",
+      "download": "Descargar",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "shownOnce": "Se muestra una sola vez y no se guarda en ningún sitio. Guárdelo como una contraseña.",
+      "how": "Un kubeconfig propio, válido {hours} h, para kubectl y herramientas como k9s o Lens. Pedir uno nuevo detiene el anterior. Sigue sus permisos: lo que pierde en ProxCenter, también lo pierde él.",
+      "create": "Crear mi kubeconfig",
+      "renew": "Crear un nuevo kubeconfig",
+      "close": "Cerrar",
+      "cancel": "Cancelar",
+      "reauthTitle": "Confirme que es usted",
+      "state": {
+        "sync_pending": "Actualización pendiente",
+        "revoke_pending": "Revocación pendiente"
+      },
+      "admin": {
+        "title": "Administración",
+        "enable": "Ofrecer accesos kubectl personales en este clúster",
+        "confirmOn": "Activar",
+        "warning": "Con un kubeconfig así, kubectl habla directamente con el clúster: ProxCenter no ve esas llamadas y no aparecen en su registro de auditoría (el registro de auditoría del clúster nombra a cada usuario). Cada usuario recibe una cuenta propia en el clúster, limitada a sus permisos de ProxCenter, con un token que caduca.",
+        "ttl": "Duración del token",
+        "hours": "{count} h",
+        "accesses": "{count, plural, =0 {Nadie tiene un acceso.} one {# usuario tiene un acceso:} other {# usuarios tienen un acceso:}}",
+        "namespaces": "Namespaces: {list}",
+        "until": "hasta {date}",
+        "revoke": "Revocar este acceso"
+      },
+      "error": {
+        "load": "No se pudo leer el acceso.",
+        "disabled": "Los accesos kubectl personales están desactivados para este clúster.",
+        "two_factor_required": "La autenticación de dos factores es obligatoria.",
+        "reauth_failed": "Contraseña o código incorrecto.",
+        "no_rights": "Sus permisos no dan ningún acceso kubectl a este clúster.",
+        "not_eligible": "Esta cuenta no puede tener un acceso kubectl.",
+        "forbidden": "El clúster lo rechazó: la credencial que tiene ProxCenter quizá no pueda crear cuentas.",
+        "unreachable": "El clúster no respondió. Inténtelo de nuevo.",
+        "generic": "No se pudo crear el kubeconfig.",
+        "revoke": "No se pudo revocar el acceso.",
+        "revokePending": "El clúster no respondió: la revocación queda pendiente y se reintentará; el token caduca por sí solo.",
+        "settings": "No se pudo guardar el ajuste."
       }
     }
   }

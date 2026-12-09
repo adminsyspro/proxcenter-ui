@@ -15,6 +15,7 @@ import { DEFAULT_TENANT_ID, getCurrentTenantId } from '@/lib/tenant'
 import { isPodAccessEnabled, setPodAccessEnabled } from '@/lib/k8s/podAccess/settings'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
+import { platformChanged } from '@/lib/k8s/userAccess/hooks'
 
 async function providerOnly(permission: string): Promise<Response | null> {
   const denied = await requireK8sTenantPermission(permission)
@@ -34,6 +35,8 @@ async function handlePut(req: Request) {
   if (typeof body?.enabled !== 'boolean') return NextResponse.json({ error: 'invalid_settings' }, { status: 400 })
   const before = await isPodAccessEnabled()
   await setPodAccessEnabled(body.enabled)
+  // Writing with a personal kubeconfig is opening shells too: the levels follow the switch.
+  if (before !== body.enabled) await platformChanged()
   await audit({
     action: 'update', category: 'k8s', resourceType: 'kubernetesSettings', resourceId: 'podAccess', resourceName: 'podAccess',
     status: 'success', details: { from: before, to: body.enabled },

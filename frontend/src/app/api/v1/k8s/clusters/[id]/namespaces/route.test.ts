@@ -123,3 +123,14 @@ describe('POST namespaces by a project owner', () => {
     expect(createMock).not.toHaveBeenCalled()
   })
 })
+
+describe('POST namespaces and the reserved names', () => {
+  it('never creates Kubernetes\' own namespaces nor the one of the personal kubectl accesses', async () => {
+    for (const name of ['kube-system', 'proxcenter-users']) {
+      const res = await post({ name, project: 'p1' })
+      expect(res.status).toBe(400)
+      expect(await readJson(res)).toEqual({ error: 'invalid_name' })
+    }
+    expect(createMock).not.toHaveBeenCalled()
+  })
+})

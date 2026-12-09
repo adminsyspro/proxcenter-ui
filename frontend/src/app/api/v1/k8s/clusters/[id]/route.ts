@@ -20,6 +20,7 @@ import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 import { cleanupClusterInfra, clusterCsiVolumes, type Leftovers } from '@/lib/k8s/infra/cleanup'
+import { clusterClosed } from '@/lib/k8s/userAccess/hooks'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -118,6 +119,8 @@ async function handleDelete(req: Request, ctx: Ctx) {
 
   // Always drop the node-mapping rows: kubernetes_cluster_nodes has no FK
   // cascade from the cluster row, so skipping this orphans them.
+  // A cluster that keeps running: the users' ServiceAccounts are taken out before it is forgotten.
+  if (!destroyingVms) await clusterClosed(id, 'cluster removed')
   await deleteClusterNodes(id)
   // The assignments naming the cluster or one of its projects would name nothing.
   await deleteClusterAssignments(tenant.tenantId, id)

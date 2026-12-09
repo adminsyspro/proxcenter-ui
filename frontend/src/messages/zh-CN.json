@@ -17914,7 +17914,8 @@
         "services": "Service"
       },
       "importYaml": "导入 YAML",
-      "kubectlConsole": "kubectl 控制台"
+      "kubectlConsole": "kubectl 控制台",
+      "userAccess": "我的 kubectl 访问"
     },
     "topology": {
       "title": "拓扑",
@@ -20026,6 +20027,68 @@
           "add": "无法添加成员。",
           "remove": "无法移除成员。"
         }
+      }
+    },
+    "userAccess": {
+      "title": "{name} 的 kubectl 访问",
+      "off": "此集群已关闭个人 kubectl 访问。请联系集群管理员。",
+      "offAdmin": "此集群已关闭个人 kubectl 访问。您可以在下方开启。",
+      "whatYouGet": "您的权限可获得",
+      "noRights": "您的权限无法获得此集群的 kubectl 访问。",
+      "level": {
+        "cluster": {
+          "cluster-admin": "整个集群：管理员",
+          "view": "整个集群：只读"
+        },
+        "namespace": {
+          "admin": "{namespace}：项目所有者，完全控制该命名空间",
+          "edit": "{namespace}：部署和运维",
+          "view": "{namespace}：只读"
+        }
+      },
+      "twoFactorRequired": "必须启用双因素认证。请先在个人资料中开启。",
+      "activeUntil": "您持有一个访问，有效期至 {date}。",
+      "revokeMine": "撤销",
+      "issued": "您的 kubeconfig 已就绪，有效期至 {date}。",
+      "download": "下载",
+      "copy": "复制",
+      "copied": "已复制",
+      "shownOnce": "仅显示一次，不会保存在任何地方。请像密码一样保管。",
+      "how": "属于您自己的 kubeconfig，有效 {hours} 小时，可用于 kubectl 以及 k9s、Lens 等工具。申请新的会使之前的失效。它跟随您的权限：您在 ProxCenter 中失去的，它也会失去。",
+      "create": "创建我的 kubeconfig",
+      "renew": "创建新的 kubeconfig",
+      "close": "关闭",
+      "cancel": "取消",
+      "reauthTitle": "确认是您本人",
+      "state": {
+        "sync_pending": "等待更新",
+        "revoke_pending": "等待撤销"
+      },
+      "admin": {
+        "title": "管理",
+        "enable": "在此集群上提供个人 kubectl 访问",
+        "confirmOn": "开启",
+        "warning": "使用这样的 kubeconfig，kubectl 直接与集群通信：ProxCenter 看不到这些调用，它们也不会出现在其审计日志中（集群自身的审计日志会记录每个用户）。每个用户在集群中获得自己的账户，受其 ProxCenter 权限限制，令牌会过期。",
+        "ttl": "令牌有效期",
+        "hours": "{count} 小时",
+        "accesses": "{count, plural, =0 {无人持有访问。} other {# 位用户持有访问：}}",
+        "namespaces": "命名空间：{list}",
+        "until": "至 {date}",
+        "revoke": "撤销此访问"
+      },
+      "error": {
+        "load": "无法读取访问。",
+        "disabled": "此集群已关闭个人 kubectl 访问。",
+        "two_factor_required": "必须启用双因素认证。",
+        "reauth_failed": "密码或验证码错误。",
+        "no_rights": "您的权限无法获得此集群的 kubectl 访问。",
+        "not_eligible": "此账户不能持有 kubectl 访问。",
+        "forbidden": "集群拒绝：ProxCenter 持有的凭据可能无权创建账户。",
+        "unreachable": "集群未响应，请重试。",
+        "generic": "无法创建 kubeconfig。",
+        "revoke": "无法撤销访问。",
+        "revokePending": "集群未响应：撤销处于等待状态并将重试；令牌会自行过期。",
+        "settings": "无法保存设置。"
       }
     }
   }

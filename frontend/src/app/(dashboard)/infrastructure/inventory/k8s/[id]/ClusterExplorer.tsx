@@ -53,6 +53,7 @@ import ClusterPullSecretButton from '../registries/ClusterPullSecretButton'
 import { NamespaceDialog } from './namespaces/NamespaceDialog'
 import { PROJECTS_ICON, ProjectsView } from './projects/ProjectsView'
 import { useProjects } from './projects/useProjects'
+import { UserAccessDialog } from './userAccess/UserAccessDialog'
 import { CUSTOM_ICON, CustomResourcesView } from './CustomResourcesView'
 import { YamlApplyDialog } from './yaml/YamlApplyDialog'
 import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
@@ -160,6 +161,7 @@ export function ClusterExplorer({
   const [workloadNotice, setWorkloadNotice] = useState<string | null>(null)
   const [createNamespaceOpen, setCreateNamespaceOpen] = useState(false)
   const [importYamlOpen, setImportYamlOpen] = useState(false)
+  const [userAccessOpen, setUserAccessOpen] = useState(false)
   const openConsole = useOpenConsole()
   const [namespaceNotice, setNamespaceNotice] = useState<{ severity: 'success' | 'warning'; text: string } | null>(null)
   useEffect(() => { setWorkloadNotice(null) }, [view])
@@ -570,6 +572,17 @@ export function ClusterExplorer({
               </IconButton>
             </span>
           </Tooltip>
+        )}
+        <Tooltip title={t('userAccess')}>
+          {/* The dialog is titled with the cluster's name: offered once it is read. */}
+          <span>
+            <IconButton size="small" disabled={!displayName} onClick={() => setUserAccessOpen(true)} aria-label={t('userAccess')}>
+              <i className="ri-key-2-line" style={{ fontSize: 18 }} />
+            </IconButton>
+          </span>
+        </Tooltip>
+        {userAccessOpen && displayName && (
+          <UserAccessDialog clusterId={clusterId} clusterName={displayName} onClose={() => setUserAccessOpen(false)} />
         )}
         {(canManage || (memberMode && manageInProject)) && (
           <Tooltip title={t('importYaml')}>

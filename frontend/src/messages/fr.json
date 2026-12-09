@@ -17928,7 +17928,8 @@
         "services": "Services"
       },
       "importYaml": "Importer du YAML",
-      "kubectlConsole": "Console kubectl"
+      "kubectlConsole": "Console kubectl",
+      "userAccess": "Mon accès kubectl"
     },
     "topology": {
       "title": "Topologie",
@@ -20040,6 +20041,68 @@
           "add": "Le membre n'a pas pu être ajouté.",
           "remove": "Le membre n'a pas pu être retiré."
         }
+      }
+    },
+    "userAccess": {
+      "title": "Accès kubectl à {name}",
+      "off": "Les accès kubectl personnels sont désactivés pour ce cluster. Demandez à un administrateur du cluster.",
+      "offAdmin": "Les accès kubectl personnels sont désactivés pour ce cluster. Vous pouvez les activer ci-dessous.",
+      "whatYouGet": "Ce que vos droits vous donnent",
+      "noRights": "Vos droits ne donnent aucun accès kubectl à ce cluster.",
+      "level": {
+        "cluster": {
+          "cluster-admin": "Tout le cluster : administrateur",
+          "view": "Tout le cluster : lecture seule"
+        },
+        "namespace": {
+          "admin": "{namespace} : propriétaire du projet, contrôle complet du namespace",
+          "edit": "{namespace} : déployer et exploiter",
+          "view": "{namespace} : lecture seule"
+        }
+      },
+      "twoFactorRequired": "L'authentification à deux facteurs est obligatoire. Activez-la d'abord dans votre profil.",
+      "activeUntil": "Vous avez un accès, valable jusqu'au {date}.",
+      "revokeMine": "Le révoquer",
+      "issued": "Votre kubeconfig est prêt, valable jusqu'au {date}.",
+      "download": "Télécharger",
+      "copy": "Copier",
+      "copied": "Copié",
+      "shownOnce": "Il est affiché une seule fois et n'est conservé nulle part. Gardez-le comme un mot de passe.",
+      "how": "Un kubeconfig à votre nom, valable {hours} h, pour kubectl et des outils comme k9s ou Lens. En demander un nouveau arrête le précédent. Il suit vos droits : ce que vous perdez dans ProxCenter, il le perd aussi.",
+      "create": "Créer mon kubeconfig",
+      "renew": "Créer un nouveau kubeconfig",
+      "close": "Fermer",
+      "cancel": "Annuler",
+      "reauthTitle": "Confirmez que c'est vous",
+      "state": {
+        "sync_pending": "Mise à jour en attente",
+        "revoke_pending": "Révocation en attente"
+      },
+      "admin": {
+        "title": "Administration",
+        "enable": "Proposer les accès kubectl personnels sur ce cluster",
+        "confirmOn": "Activer",
+        "warning": "Avec un tel kubeconfig, kubectl parle directement au cluster : ProxCenter ne voit pas ces appels et ils n'apparaissent pas dans son journal d'audit (le journal d'audit du cluster nomme chaque utilisateur). Chaque utilisateur reçoit un compte à lui dans le cluster, limité à ses droits ProxCenter, avec un jeton qui expire.",
+        "ttl": "Durée de vie du jeton",
+        "hours": "{count} h",
+        "accesses": "{count, plural, =0 {Personne n'a d'accès.} one {# utilisateur a un accès :} other {# utilisateurs ont un accès :}}",
+        "namespaces": "Namespaces : {list}",
+        "until": "jusqu'au {date}",
+        "revoke": "Révoquer cet accès"
+      },
+      "error": {
+        "load": "L'accès n'a pas pu être lu.",
+        "disabled": "Les accès kubectl personnels sont désactivés pour ce cluster.",
+        "two_factor_required": "L'authentification à deux facteurs est obligatoire.",
+        "reauth_failed": "Mot de passe ou code incorrect.",
+        "no_rights": "Vos droits ne donnent aucun accès kubectl à ce cluster.",
+        "not_eligible": "Ce compte ne peut pas avoir d'accès kubectl.",
+        "forbidden": "Le cluster a refusé : l'identifiant que détient ProxCenter ne peut peut-être pas créer de comptes.",
+        "unreachable": "Le cluster n'a pas répondu. Réessayez.",
+        "generic": "Le kubeconfig n'a pas pu être créé.",
+        "revoke": "L'accès n'a pas pu être révoqué.",
+        "revokePending": "Le cluster n'a pas répondu : la révocation est en attente et sera retentée ; le jeton expire de lui-même.",
+        "settings": "Le réglage n'a pas pu être enregistré."
       }
     }
   }

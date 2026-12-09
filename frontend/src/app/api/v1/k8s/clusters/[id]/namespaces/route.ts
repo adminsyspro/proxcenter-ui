@@ -7,13 +7,14 @@ import { requireK8sNamespaceScope } from '@/lib/k8s/namespaceScope'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { credToInput } from '@/lib/k8s/orchestrator'
-import { parseNamespaceCreate } from '@/lib/k8s/namespaces/spec'
+import { isProtectedNamespace, parseNamespaceCreate } from '@/lib/k8s/namespaces/spec'
 import { DEFAULT_PROJECT_POD_SECURITY, PROJECT_POD_SECURITY } from '@/lib/k8s/projects/spec'
 import { addProjectNamespace, forgetNamespace, getProject } from '@/lib/k8s/projects/repository'
 import { createNamespace } from '@/lib/k8s/server/namespaceOps'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
+import { clusterProjectsChanged } from '@/lib/k8s/userAccess/hooks'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -54,6 +55,8 @@ async function handlePost(req: Request, ctx: Ctx) {
   const parsed = parseNamespaceCreate(body)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
   const spec = parsed.value
+  // Kubernetes' own names and ProxCenter's: never created from here, least of all in a project.
+  if (isProtectedNamespace(spec.name)) return NextResponse.json({ error: 'invalid_name' }, { status: 400 })
 
   const project = projectId ? await getProject(tenant.tenantId, id, projectId) : null
   if (projectId && !project) return NextResponse.json({ error: 'project_not_found' }, { status: 404 })
@@ -82,7 +85,11 @@ async function handlePost(req: Request, ctx: Ctx) {
   }
   // The namespace did not exist: a row naming it is left from one deleted outside ProxCenter.
   await forgetNamespace(id, spec.name)
-  if (project) await addProjectNamespace(project.id, id, spec.name)
+  if (project) {
+    await addProjectNamespace(project.id, id, spec.name)
+    // The members' personal kubectl accesses reach the new namespace too.
+    await clusterProjectsChanged(id)
+  }
   await audit({ ...auditBase, status: 'success', details: { ...details, quotaError: r.value.quotaError } })
   return NextResponse.json({ name: spec.name, quotaError: r.value.quotaError }, { status: 201 })
 }

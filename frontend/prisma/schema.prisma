@@ -2201,6 +2201,11 @@ model KubernetesCluster {
   csiIdentity           KubernetesCsiIdentity?
   helmReleaseSources    KubernetesHelmReleaseSource[]
   projects              KubernetesProject[]
+  /// Personal kubectl access (a ServiceAccount per user, a token that expires):
+  /// off until an administrator of the cluster turns it on.
+  userAccessEnabled     Boolean  @default(false) @map("user_access_enabled")
+  userAccessTtlHours    Int      @default(8) @map("user_access_ttl_hours")
+  userAccesses          KubernetesUserAccess[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -2401,6 +2406,34 @@ model KubernetesProjectNamespace {
   @@unique([clusterId, namespace])
   @@index([projectId])
   @@map("k8s_project_namespaces")
+}
+
+/// A user's personal kubectl access to a cluster: a ServiceAccount of its own
+/// there, bound to what its ProxCenter rights allow, with one token that
+/// expires. No relation to the user on purpose: the row outlives a deleted
+/// user until its ServiceAccount is removed from the cluster. `state`:
+/// active, sync_pending (its bindings must be written again) or
+/// revoke_pending (its ServiceAccount must be deleted); the last two when the
+/// cluster did not answer.
+model KubernetesUserAccess {
+  id             String            @id @default(cuid())
+  tenantId       String            @map("tenant_id")
+  clusterId      String            @map("cluster_id")
+  cluster        KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  userId         String            @map("user_id")
+  userEmail      String            @map("user_email")
+  serviceAccount String            @map("service_account")
+  grants         Json
+  state          String            @default("active")
+  lastError      String?           @map("last_error")
+  issuedAt       DateTime          @map("issued_at")
+  expiresAt      DateTime          @map("expires_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  @@unique([clusterId, userId])
+  @@index([tenantId])
+  @@index([userId])
+  @@map("k8s_user_accesses")
 }
 
 /// The Proxmox identity the CSI driver of a cluster uses: a user, a role, a

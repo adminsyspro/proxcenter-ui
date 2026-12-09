@@ -16,8 +16,16 @@ export const DEFAULT_REQUESTS = { cpu: '100m', memory: '128Mi' } as const
 /** The label naming the ProxCenter project a namespace belongs to; ProxCenter writes it, never by hand. */
 export const PROJECT_LABEL = 'proxcenter.io/project'
 
-/** Kubernetes' own namespaces: never deleted from ProxCenter. */
-export const PROTECTED_NAMESPACES = ['default', 'kube-system', 'kube-public', 'kube-node-lease'] as const
+/**
+ * Where ProxCenter keeps the ServiceAccounts of the personal kubectl accesses.
+ * Whoever may edit that namespace may act as any of those accounts
+ * (Kubernetes' `edit` role lets one impersonate a namespace's ServiceAccounts):
+ * it is never created by hand, never put in a project, never deleted here.
+ */
+export const USER_ACCESS_NAMESPACE = 'proxcenter-users'
+
+/** Kubernetes' own namespaces, and ProxCenter's: never deleted from ProxCenter, never in a project. */
+export const PROTECTED_NAMESPACES = ['default', 'kube-system', 'kube-public', 'kube-node-lease', USER_ACCESS_NAMESPACE] as const
 export const isProtectedNamespace = (name: string) => (PROTECTED_NAMESPACES as readonly string[]).includes(name)
 
 export interface NamespaceQuota {

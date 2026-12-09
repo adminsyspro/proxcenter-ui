@@ -8,6 +8,7 @@ import type { BuildKubeClientInput } from '@/lib/k8s/server/client'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { projectTarget, type ProjectCtx } from './target'
+import { clusterProjectsChanged } from '@/lib/k8s/userAccess/hooks'
 
 /** Writes (or removes) the project label on each namespace; the ones the cluster refused. */
 async function relabel(input: BuildKubeClientInput, namespaces: string[], project: string | null): Promise<string[]> {
@@ -49,6 +50,8 @@ async function handleDelete(_req: Request, ctx: ProjectCtx) {
   const removed = await deleteProject(t.tenantId, t.id, t.project.id)
   if (!removed) return NextResponse.json({ error: 'project_not_found' }, { status: 404 })
   const labelErrors = await relabel(t.input, removed.namespaces, null)
+  // Its members' personal kubectl accesses lose the project's namespaces.
+  await clusterProjectsChanged(t.id)
   await audit({
     action: 'delete', category: 'k8s', resourceType: 'kubernetesProject', resourceId: t.project.id, resourceName: removed.name,
     status: 'success', details: { cluster: t.clusterName, namespaces: removed.namespaces, labelErrors },

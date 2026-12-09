@@ -7,6 +7,7 @@ import { setProjectLabel } from '@/lib/k8s/server/namespaceOps'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { projectTarget, type ProjectCtx } from '../target'
+import { clusterProjectsChanged } from '@/lib/k8s/userAccess/hooks'
 
 const STATUS_BY_ERROR: Record<string, number> = { forbidden: 403, not_found: 404, auth_failed: 502, unreachable: 502, config: 502 }
 
@@ -41,6 +42,8 @@ async function handlePost(req: Request, ctx: ProjectCtx) {
     await audit({ ...auditBase, status: 'failure', details: { cluster: t.clusterName, addNamespace: namespace, error: labelled.errorCode } })
     return NextResponse.json({ error: labelled.errorCode }, { status: STATUS_BY_ERROR[labelled.errorCode ?? ''] ?? 502 })
   }
+  // The members' personal kubectl accesses reach the namespace too.
+  await clusterProjectsChanged(t.id)
   await audit({ ...auditBase, status: 'success', details: { cluster: t.clusterName, addNamespace: namespace } })
   return NextResponse.json({ added: namespace }, { status: 201 })
 }
@@ -56,6 +59,8 @@ async function handleDelete(req: Request, ctx: ProjectCtx) {
   const removed = await removeProjectNamespace(t.project.id, t.id, namespace)
   if (!removed) return NextResponse.json({ error: 'not_in_project' }, { status: 404 })
   const unlabelled = await setProjectLabel(t.input, namespace, null)
+  // The members' personal kubectl accesses lose the namespace at once.
+  await clusterProjectsChanged(t.id)
   const labelError = unlabelled.ok || unlabelled.errorCode === 'not_found' ? null : unlabelled.errorCode ?? null
   await audit({
     action: 'update', category: 'k8s', resourceType: 'kubernetesProject', resourceId: t.project.id, resourceName: t.project.name,

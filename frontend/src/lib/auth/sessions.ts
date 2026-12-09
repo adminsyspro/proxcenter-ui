@@ -186,7 +186,18 @@ export async function revokeAllSessions(
     },
     data: { revokedAt: new Date() },
   })
+  // Whoever is signed out everywhere loses its personal kubectl accesses too.
+  await kubectlAccess(h => h.userLocked(userId, 'sessions revoked'))
   return res.count
+}
+
+/** The personal kubectl accesses follow a revocation; never a reason to fail it. */
+async function kubectlAccess(fn: (h: typeof import('@/lib/k8s/userAccess/hooks')) => Promise<unknown>): Promise<void> {
+  try {
+    await fn(await import('@/lib/k8s/userAccess/hooks'))
+  } catch (e) {
+    console.error('[k8s-user-access] revocation after a session revoke failed:', e instanceof Error ? e.message : 'unknown error')
+  }
 }
 
 /**
@@ -200,6 +211,7 @@ export async function revokeEverySession(): Promise<number> {
     where: { revokedAt: null },
     data: { revokedAt: new Date() },
   })
+  await kubectlAccess(h => h.everyoneOut())
   return res.count
 }
 

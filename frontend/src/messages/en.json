@@ -17927,7 +17927,8 @@
         "services": "Services"
       },
       "importYaml": "Import YAML",
-      "kubectlConsole": "kubectl console"
+      "kubectlConsole": "kubectl console",
+      "userAccess": "My kubectl access"
     },
     "topology": {
       "title": "Topology",
@@ -20039,6 +20040,68 @@
           "add": "The member could not be added.",
           "remove": "The member could not be removed."
         }
+      }
+    },
+    "userAccess": {
+      "title": "kubectl access to {name}",
+      "off": "Personal kubectl accesses are off for this cluster. Ask an administrator of the cluster.",
+      "offAdmin": "Personal kubectl accesses are off for this cluster. You can turn them on below.",
+      "whatYouGet": "What your rights give you",
+      "noRights": "Your rights give no kubectl access to this cluster.",
+      "level": {
+        "cluster": {
+          "cluster-admin": "Whole cluster: administrator",
+          "view": "Whole cluster: read-only"
+        },
+        "namespace": {
+          "admin": "{namespace}: project owner, full control of the namespace",
+          "edit": "{namespace}: deploy and operate",
+          "view": "{namespace}: read-only"
+        }
+      },
+      "twoFactorRequired": "Two-factor authentication is required. Turn it on in your profile first.",
+      "activeUntil": "You hold an access, valid until {date}.",
+      "revokeMine": "Revoke it",
+      "issued": "Your kubeconfig is ready, valid until {date}.",
+      "download": "Download",
+      "copy": "Copy",
+      "copied": "Copied",
+      "shownOnce": "It is shown once and kept nowhere. Keep it like a password.",
+      "how": "A kubeconfig of your own, valid {hours} h, for kubectl and tools like k9s or Lens. Asking for a new one stops the one before. It follows your rights: what you lose in ProxCenter, it loses too.",
+      "create": "Create my kubeconfig",
+      "renew": "Create a new kubeconfig",
+      "close": "Close",
+      "cancel": "Cancel",
+      "reauthTitle": "Confirm it is you",
+      "state": {
+        "sync_pending": "Update pending",
+        "revoke_pending": "Revocation pending"
+      },
+      "admin": {
+        "title": "Administration",
+        "enable": "Offer personal kubectl accesses on this cluster",
+        "confirmOn": "Turn on",
+        "warning": "With such a kubeconfig, kubectl talks straight to the cluster: ProxCenter does not see those calls and they do not appear in its audit log (the cluster's own audit log names each user). Each user gets an account of its own in the cluster, limited to its ProxCenter rights, with a token that expires.",
+        "ttl": "Token lifetime",
+        "hours": "{count} h",
+        "accesses": "{count, plural, =0 {Nobody holds an access.} one {# user holds an access:} other {# users hold an access:}}",
+        "namespaces": "Namespaces: {list}",
+        "until": "until {date}",
+        "revoke": "Revoke this access"
+      },
+      "error": {
+        "load": "The access could not be read.",
+        "disabled": "Personal kubectl accesses are off for this cluster.",
+        "two_factor_required": "Two-factor authentication is required.",
+        "reauth_failed": "Wrong password or code.",
+        "no_rights": "Your rights give no kubectl access to this cluster.",
+        "not_eligible": "This account cannot hold a kubectl access.",
+        "forbidden": "The cluster refused: the credential ProxCenter holds may not create accounts.",
+        "unreachable": "The cluster did not answer. Try again.",
+        "generic": "The kubeconfig could not be created.",
+        "revoke": "The access could not be revoked.",
+        "revokePending": "The cluster did not answer: the revocation is pending and tried again; the token expires on its own.",
+        "settings": "The setting could not be saved."
       }
     }
   }

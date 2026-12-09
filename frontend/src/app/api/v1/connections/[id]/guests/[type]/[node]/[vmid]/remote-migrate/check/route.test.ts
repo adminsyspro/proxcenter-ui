@@ -19,7 +19,7 @@ const { checkPermissionMock, getConnectionByIdMock, pveFetchMock, getInfraMock, 
 vi.mock("@/lib/rbac", () => ({
   checkPermission: (...a: any[]) => checkPermissionMock(...a),
   buildVmResourceId: (id: string, node: string, type: string, vmid: string) => `${id}/${node}/${type}/${vmid}`,
-  PERMISSIONS: { VM_MIGRATE: "vm.migrate" },
+  PERMISSIONS: { VM_MIGRATE: "vm.migrate", VM_DELETE: "vm.delete" },
 }))
 vi.mock("@/lib/connections/getConnection", () => ({
   getConnectionById: (...a: any[]) => getConnectionByIdMock(...a),
@@ -40,6 +40,9 @@ vi.mock("@/lib/migration/sharedHandover/server", async (orig) => ({
   ...(await orig<typeof import("@/lib/migration/sharedHandover/server")>()),
   sshReady: (...a: any[]) => sshReadyMock(...a),
 }))
+
+const { findVdcByPoolMock } = vi.hoisted(() => ({ findVdcByPoolMock: vi.fn() }))
+vi.mock("@/lib/vdc/move/context", () => ({ findVdcByPool: (...a: any[]) => findVdcByPoolMock(...a) }))
 
 const PARAMS = { id: "conn-src", type: "qemu", node: "pve1", vmid: "100" }
 const BODY = { targetConnectionId: "conn-tgt", targetNode: "pve2", targetStorage: "local-lvm", targetBridge: "vmbr0" }
@@ -77,6 +80,8 @@ beforeEach(() => {
   pveFetchMock.mockReset()
   getInfraMock.mockReset().mockResolvedValue({ kind: "provider" })
   guardSessionGuestMock.mockReset().mockResolvedValue(null)
+  sshReadyMock.mockReset().mockResolvedValue(true)
+  findVdcByPoolMock.mockReset().mockResolvedValue(null)
 })
 
 describe("POST .../remote-migrate/check — snapshot pre-flight", () => {
@@ -538,10 +543,11 @@ describe("POST .../remote-migrate/check — move without copy (handover)", () =>
     expect(pveFetchMock.mock.calls.some(([, path]: any[]) => path === "/nodes/pve1/lxc/101/config")).toBe(true)
   })
 
-  it("still turns a container away from the migration with copy", async () => {
-    const json = await check(BODY, { ...PARAMS, type: "lxc" })
+  it("answers 400 for a guest type Proxmox cannot remote-migrate", async () => {
+    const POST = (await import("./route")).POST as Parameters<typeof callRoute>[0]
+    const res = await callRoute(POST, { method: "POST", params: { ...PARAMS, type: "openvz" }, body: BODY })
 
-    expect(json.issues[0].code).toBe("LXC_NOT_SUPPORTED")
+    expect(res.status).toBe(400)
   })
 })
 
@@ -592,5 +598,202 @@ describe("POST .../remote-migrate/check — offline copy between storage types",
     const json = await check()
 
     expect(json.issues.some((i: any) => i.code === "STORAGE_FORMAT_MISMATCH")).toBe(false)
+  })
+})
+
+// Lab 09/12 (PVE-PROD 9.2.26 to PVE-DR 9.3.1): a container never moves live, and
+// Proxmox refuses a snapshot, a shared bind mount or a storage format only
+// after it stopped the container. The preflight says it before the downtime.
+describe("POST .../remote-migrate/check — containers with copy", () => {
+  const CT = { ...PARAMS, type: "lxc", vmid: "101" }
+  function wireContainer(opts: {
+    status?: string
+    config?: Record<string, unknown>
+    snapshots?: any[]
+    pool?: string
+    sourceType?: string
+    targetType?: string
+    targetContent?: string
+    permissions?: unknown
+  } = {}) {
+    pveFetchMock.mockImplementation((conn: any, path: string) => {
+      if (path.endsWith("/status/current")) return Promise.resolve({ status: opts.status ?? "running" })
+      if (path.endsWith("/status")) return Promise.resolve({ cpuinfo: { cpus: 8 }, memory: { free: 8 * 1024 ** 3 } })
+      if (path.endsWith("/config")) return Promise.resolve(opts.config ?? { hostname: "ct", memory: 512, rootfs: "Thin:vm-101-disk-0,size=8G", mp0: "Thin:vm-101-disk-1,mp=/data,size=2G", net0: "name=eth0,bridge=vmbr0" })
+      if (path.includes("/snapshot")) return Promise.resolve(opts.snapshots ?? [{ name: "current" }])
+      if (path === "/storage") return Promise.resolve([{ storage: "Thin", type: opts.sourceType ?? "lvmthin" }])
+      if (path === "/nodes") return Promise.resolve([{ node: BODY.targetNode, status: "online" }])
+      if (path.endsWith("/storage")) return Promise.resolve([{ storage: BODY.targetStorage, type: opts.targetType ?? "dir", content: opts.targetContent ?? "images,rootdir" }])
+      if (path.endsWith("/network")) return Promise.resolve([{ iface: BODY.targetBridge, type: "bridge" }])
+      // /cluster/resources says stopped: it lags behind a start (lab), the container's own status decides.
+      if (path === "/cluster/resources?type=vm") return Promise.resolve(conn === "tgt" ? [] : [{ vmid: 101, status: "stopped", pool: opts.pool }])
+      if (path.startsWith("/access/permissions")) return opts.permissions === undefined ? Promise.reject(new Error("403")) : Promise.resolve(opts.permissions)
+      return Promise.resolve([])
+    })
+  }
+  async function check(body: any = BODY) {
+    const POST = (await import("./route")).POST as Parameters<typeof callRoute>[0]
+
+    return (await callRoute(POST, { method: "POST", params: CT, body })).json()
+  }
+  const codes = (json: any) => json.issues.map((i: any) => `${i.type}:${i.code}`)
+
+  beforeEach(() => {
+    getConnectionByIdMock.mockReset().mockImplementation(async (id: string) => (id === "conn-tgt" ? "tgt" : "src"))
+  })
+
+  it("accepts a running container and warns of the restart with the size Proxmox will copy", async () => {
+    wireContainer()
+
+    const json = await check()
+
+    expect(json.valid).toBe(true)
+    expect(json.issues.find((i: any) => i.code === "CONTAINER_RESTART")).toMatchObject({ type: "warning", context: { size: 10 } })
+    expect(pveFetchMock.mock.calls.some(([, path]: any[]) => path === "/nodes/pve1/lxc/101/config")).toBe(true)
+  })
+
+  it("does not warn of a restart for a stopped container", async () => {
+    wireContainer({ status: "stopped" })
+
+    expect(codes(await check())).not.toContain("warning:CONTAINER_RESTART")
+  })
+
+  it("reads the snapshots of a container under its own path and blocks on them", async () => {
+    wireContainer({ snapshots: [{ name: "current" }, { name: "before-upgrade" }] })
+
+    const json = await check()
+
+    expect(pveFetchMock.mock.calls.some(([, path]: any[]) => path === "/nodes/pve1/lxc/101/snapshot")).toBe(true)
+    expect(json.issues.find((i: any) => i.code === "SNAPSHOTS_PRESENT")).toMatchObject({ type: "error", remediation: { names: ["before-upgrade"] } })
+  })
+
+  it("blocks bind mounts, shared or not, and host devices", async () => {
+    wireContainer({ config: { hostname: "ct", rootfs: "Thin:vm-101-disk-0,size=8G", mp0: "/srv/data,mp=/data,shared=1", dev0: "/dev/ttyUSB0" } })
+
+    const json = await check()
+
+    expect(json.issues.find((i: any) => i.code === "NOT_PORTABLE")).toMatchObject({ type: "error", context: { keys: "mp0, dev0" } })
+  })
+
+  it("blocks a copy format the two storages do not share, even for a running container", async () => {
+    wireContainer({ targetType: "zfspool" })
+
+    const json = await check()
+
+    expect(json.issues.find((i: any) => i.code === "STORAGE_FORMAT_MISMATCH")).toMatchObject({ type: "error", context: { sourceType: "lvmthin", targetType: "zfspool" } })
+    expect(pveFetchMock.mock.calls.some(([, path]: any[]) => path.includes("/qemu/"))).toBe(false)
+  })
+
+  it("blocks a target storage without the container content type", async () => {
+    wireContainer({ targetContent: "images,iso" })
+
+    const json = await check()
+
+    expect(codes(json)).toContain("error:TARGET_STORAGE_NO_ROOTDIR")
+    expect(codes(json)).not.toContain("error:TARGET_STORAGE_NO_IMAGES")
+  })
+
+  it("blocks a container of a vDC: it would land outside any vDC on the target", async () => {
+    wireContainer({ pool: "tenant-a" })
+    findVdcByPoolMock.mockResolvedValue({ id: "vdc-1", name: "Acme prod" })
+
+    const json = await check()
+
+    expect(findVdcByPoolMock).toHaveBeenCalledWith("conn-src", "tenant-a")
+    expect(json.issues.find((i: any) => i.code === "CONTAINER_IN_VDC")).toMatchObject({ type: "error", context: { vdc: "Acme prod" } })
+  })
+
+  it("uses the pve-container package for the 9.3 tunnel check", async () => {
+    wireContainer()
+    const base = pveFetchMock.getMockImplementation()!
+    pveFetchMock.mockImplementation((conn: any, path: string) => {
+      if (path.endsWith("/apt/versions")) {
+        return Promise.resolve(conn === "src"
+          ? [{ Package: "pve-container", Version: "6.1.28", OldVersion: "6.1.28" }]
+          : [{ Package: "pve-container", Version: "6.1.20", OldVersion: "6.1.20" }])
+      }
+      return base(conn, path)
+    })
+
+    const json = await check()
+
+    expect(json.issues.find((i: any) => i.code === "TARGET_TUNNEL_TOO_OLD")).toMatchObject({ context: { pkg: "pve-container" } })
+  })
+})
+
+describe("POST .../remote-migrate/check — source connection without SSH", () => {
+  function wire(permissions?: unknown) {
+    pveFetchMock.mockImplementation((_conn: any, path: string) => {
+      if (path.endsWith("/config")) return Promise.resolve({ memory: 512, scsi0: "Thin:vm-100-disk-0,size=8G", net0: "virtio=AA:BB:CC:DD:EE:FF,bridge=vmbr0" })
+      if (path === "/nodes") return Promise.resolve([{ node: BODY.targetNode, status: "online" }])
+      if (path.startsWith("/access/permissions")) return permissions === undefined ? Promise.reject(new Error("403")) : Promise.resolve(permissions)
+      return Promise.resolve([])
+    })
+  }
+  async function check(body: any) {
+    const POST = (await import("./route")).POST as Parameters<typeof callRoute>[0]
+
+    return (await callRoute(POST, { method: "POST", params: PARAMS, body })).json()
+  }
+
+  beforeEach(() => {
+    sshReadyMock.mockResolvedValue(false)
+  })
+
+  it("warns that the source stays locked when it is kept", async () => {
+    wire()
+
+    const json = await check(BODY)
+
+    expect(json.issues.find((i: any) => i.code === "SOURCE_STAYS_LOCKED")).toMatchObject({ type: "warning", context: { command: "qm unlock 100" } })
+  })
+
+  it("warns that the VMID stays in backup jobs when the token lacks Sys.Modify on /", async () => {
+    wire({ "/": { "VM.Migrate": 1, "Datastore.Audit": 1 } })
+
+    const json = await check({ ...BODY, deleteSource: true })
+
+    expect(pveFetchMock).toHaveBeenCalledWith(expect.anything(), "/access/permissions?path=%2F")
+    expect(json.issues.find((i: any) => i.code === "BACKUP_JOBS_NOT_CLEANED")).toMatchObject({ type: "warning" })
+    expect(json.issues.some((i: any) => i.code === "SOURCE_STAYS_LOCKED")).toBe(false)
+  })
+
+  it("blocks the source deletion of a user without vm.delete on the guest, and only when it is asked for", async () => {
+    wire({ "/": { "Sys.Modify": 1 } })
+    checkPermissionMock.mockImplementation(async (perm: string) =>
+      perm === "vm.delete" ? new Response(JSON.stringify({ error: "Permission denied: vm.delete" }), { status: 403 }) : null)
+
+    const deleting = await check({ ...BODY, deleteSource: true })
+    expect(checkPermissionMock).toHaveBeenCalledWith("vm.delete", "vm", "conn-src/pve1/qemu/100")
+    expect(deleting.issues.find((i: any) => i.code === "DELETE_NOT_ALLOWED")).toMatchObject({ type: "error", context: { permission: "vm.delete" } })
+
+    const keeping = await check(BODY)
+    expect(keeping.issues.some((i: any) => i.code === "DELETE_NOT_ALLOWED")).toBe(false)
+  })
+
+  it("says nothing when the token may edit backup jobs", async () => {
+    wire({ "/": { "Sys.Modify": 1 } })
+
+    const json = await check({ ...BODY, deleteSource: true })
+
+    expect(json.issues.some((i: any) => ["BACKUP_JOBS_NOT_CLEANED", "SOURCE_STAYS_LOCKED"].includes(i.code))).toBe(false)
+  })
+
+  it("says nothing it cannot verify when the permissions cannot be read", async () => {
+    wire()
+
+    const json = await check({ ...BODY, deleteSource: true })
+
+    expect(json.issues.some((i: any) => i.code === "BACKUP_JOBS_NOT_CLEANED")).toBe(false)
+  })
+
+  it("does not read permissions when SSH is there", async () => {
+    sshReadyMock.mockResolvedValue(true)
+    wire({ "/": {} })
+
+    const json = await check({ ...BODY, deleteSource: true })
+
+    expect(pveFetchMock.mock.calls.some(([, path]: any[]) => path.startsWith("/access/permissions"))).toBe(false)
+    expect(json.issues.some((i: any) => i.code === "SOURCE_STAYS_LOCKED")).toBe(false)
   })
 })

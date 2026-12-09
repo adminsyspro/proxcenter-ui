@@ -8605,7 +8605,6 @@
           "storage": "Ziel-Storage",
           "vmid": "VMID",
           "targetResources": "Zielkapazität",
-          "guestType": "Gasttyp",
           "sourceVm": "Quell-VM",
           "allClear": "Voraussetzungen",
           "actionFailed": "Aktion fehlgeschlagen",
@@ -8616,7 +8615,10 @@
           "ssh": "SSH",
           "portability": "Portabilität",
           "cdrom": "CD-ROM",
-          "pool": "Pool"
+          "pool": "Pool",
+          "vdc": "vDC",
+          "backupJobs": "Backup-Jobs",
+          "deleteSource": "Löschen der Quelle"
         },
         "siteRecoveryShared": "Durch den Replikationsjob „{name}“ abgedeckt, der auch {count} weitere Gäste umfasst",
         "siteRecoveryOnly": "Durch den Replikationsjob „{name}“ abgedeckt",
@@ -8624,7 +8626,6 @@
         "siteRecoveryHintShared": "Der Job repliziert auch {vmids}. Wenn Sie ihn löschen, wird die Replikation dieser Gäste ebenfalls beendet. Entfernen Sie diesen Gast nach der Migration aus dem Job oder weisen Sie dem Job ein neues Ziel zu.",
         "siteRecoveryHintTag": "Der Job wählt seine Gäste anhand von Tags aus, sodass dieser Gast nach dem Verlassen des Clusters nicht mehr ausgewählt wird. Entfernen Sie ihn nach der Migration aus dem Job oder weisen Sie dem Job ein neues Ziel zu.",
         "detail": {
-          "guestType": "Nur virtuelle QEMU-Maschinen",
           "sourceVm": "Konfiguration konnte nicht gelesen werden",
           "haRules": "{count} Regel(n), auf dem Ziel nicht neu erstellt",
           "checkFailed": "Konnte nicht überprüft werden",
@@ -8653,14 +8654,16 @@
           "isoDetached": "{isos} wird ausgeworfen",
           "poolNotCarried": "verlässt Pool {pool}, keiner auf dem Ziel",
           "vmidReusable": "{vmid} wird auf dem Quellcluster wieder frei, der neue IDs von {lower} bis {last} vergibt",
-          "storageFormat": "{sourceType}-Datenträger können nicht offline nach {targetType} kopiert werden ({storage})"
+          "storageFormat": "{sourceType}-Datenträger können nicht offline nach {targetType} kopiert werden ({storage})",
+          "storageNoRootdir": "{storage} kann keine Container speichern",
+          "containerInVdc": "im vDC {vdc}: nur virtuelle Maschinen treten dem vDC auf dem Ziel bei",
+          "containerRestart": "gestoppt, kopiert ({size} GiB), dann auf dem Ziel gestartet",
+          "backupJobsKept": "dem Quell-Token fehlt Sys.Modify: die VMID bleibt in den Backup-Jobs",
+          "deleteNotAllowed": "Ihnen fehlt {permission} für diesen Gast: Löschen der Quelle abwählen"
         }
       },
       "storage": "Speicher",
       "tabLabel": "Cross-Migration",
-      "source": "Quelle",
-      "lxcNotSupported": "LXC Container are not supported",
-      "lxcNotSupportedDesc": "Cross-Cluster-Migration funktioniert derzeit nur mit QEMU/KVM virtuellen Maschinen. Für LXC-Container nutzen Sie Backup/Wiederherstellung oder manuelle Migration.",
       "haNotSupported": "HA-verwaltete VM kann nicht clusterübergreifend migriert werden",
       "haNotSupportedDesc": "Diese VM wird durch High Availability (HA) verwaltet",
       "haInGroup": "in Gruppe \"{group}\"",
@@ -8683,9 +8686,8 @@
       "useNextFreeVmid": "Nächste freie ID verwenden",
       "bandwidthLimit": "Bandbreitenlimit (KiB/s)",
       "bandwidthLimitHelp": "Leer lassen für unbegrenzt",
-      "deleteSourceVm": "löschen source VM after Migration",
-      "deleteSourceVmDesc": "Standardmäßig wird die Quell-VM im gestoppten Zustand beibehalten",
-      "deleteSourceRequiresSsh": "Erfordert aktiviertes SSH auf der Quellverbindung zum Entsperren und Löschen der VM nach der Migration",
+      "deleteSourceVm": "Quelle nach der Migration löschen",
+      "deleteSourceVmDesc": "Standardmäßig bleibt die Quelle gestoppt erhalten",
       "liveMigration": "Live-Migration (Online)",
       "liveMigrationDesc": "VM bleibt während der Migration aktiv (minimale Ausfallzeit)",
       "vmStopped": "VM ist gestoppt - Offline-Migration wird verwendet",
@@ -8696,8 +8698,8 @@
       "disks": "{count} Festplatte ({size} GiB)",
       "disksPlural": "{count} Festplatten ({size} GiB)",
       "sshNotEnabled": "SSH auf der Quellverbindung nicht aktiviert",
-      "sshNotEnabledDesc": "Die Quell-VM bleibt nach der Migration gesperrt (lock: migrate). Sie müssen sie manuell entsperren:",
-      "sshUnlockCommand": "qm unlock {vmid}",
+      "sshNotEnabledDesc": "Die Quelle bleibt nach der Migration gesperrt (lock: migrate), sofern Sie sie nicht mit der Migration löschen. Manuell entsperren:",
+      "sshUnlockCommand": "{tool} unlock {vmid}",
       "handover": {
         "label": "Ohne Kopie (gemeinsamer Speicher)",
         "reasonSshSource": "SSH muss auf der Quellverbindung aktiviert sein",
@@ -8710,7 +8712,10 @@
         "submit": "Ohne Kopie verschieben",
         "shutdown": "Herunterfahren",
         "startFailed": "Ohne Kopie verschoben, aber der Start auf dem Ziel ist fehlgeschlagen: {error}"
-      }
+      },
+      "deleteSourceByTask": "Ohne SSH löscht Proxmox die Quelle selbst, danach entfernt ProxCenter ihre Einträge in Pool, ACL, Firewall und Backup-Jobs",
+      "ctStopped": "Container ist gestoppt: er wird kopiert und bleibt gestoppt",
+      "sourceDisks": "{count, plural, one {# Datenträger} other {# Datenträger}}, {size, number} GiB"
     },
     "confirmRemoveHardwareTitle": "Hardware entfernen",
     "confirmDeleteHardware": "Möchten Sie die Hardware {id} wirklich entfernen? Dies kann nicht rückgängig gemacht werden.",

@@ -8611,7 +8611,6 @@
           "storage": "Almacenamiento de destino",
           "vmid": "VMID",
           "targetResources": "Capacidad de destino",
-          "guestType": "Tipo de huésped",
           "sourceVm": "VM de origen",
           "allClear": "Requisitos previos",
           "actionFailed": "Acción fallida",
@@ -8622,7 +8621,10 @@
           "ssh": "SSH",
           "portability": "Portabilidad",
           "cdrom": "CD-ROM",
-          "pool": "Pool"
+          "pool": "Pool",
+          "vdc": "vDC",
+          "backupJobs": "Trabajos de copia de seguridad",
+          "deleteSource": "Eliminación del origen"
         },
         "siteRecoveryShared": "Cubierto por la tarea de replicación \"{name}\", que también incluye {count} huésped(es) más",
         "siteRecoveryOnly": "Cubierto por la tarea de replicación \"{name}\"",
@@ -8630,7 +8632,6 @@
         "siteRecoveryHintShared": "La tarea también replica {vmids}; si la elimina, también se detendrá la replicación de esos huéspedes. Después de la migración, elimine este huésped de la tarea o cambie el destino de la tarea.",
         "siteRecoveryHintTag": "La tarea selecciona los huéspedes por etiqueta, por lo que este huésped dejará de coincidir silenciosamente cuando salga del clúster. Después de la migración, elimínelo de la tarea o cambie el destino de la tarea.",
         "detail": {
-          "guestType": "Solo máquinas virtuales QEMU",
           "sourceVm": "No se pudo leer la configuración",
           "haRules": "{count} regla(s), no se recrean en el destino",
           "checkFailed": "No se pudo verificar",
@@ -8659,14 +8660,16 @@
           "isoDetached": "{isos} será expulsado",
           "poolNotCarried": "sale del pool {pool}, ninguno en el destino",
           "vmidReusable": "{vmid} vuelve a quedar libre en el clúster de origen, que asigna los nuevos ID de {lower} a {last}",
-          "storageFormat": "los discos {sourceType} no se pueden copiar en frío a {targetType} ({storage})"
+          "storageFormat": "los discos {sourceType} no se pueden copiar en frío a {targetType} ({storage})",
+          "storageNoRootdir": "{storage} no puede almacenar contenedores",
+          "containerInVdc": "en el vDC {vdc}: solo las máquinas virtuales se unen al vDC en el destino",
+          "containerRestart": "detenido, copiado ({size} GiB) y luego iniciado en el destino",
+          "backupJobsKept": "al token de origen le falta Sys.Modify: el VMID permanece en los trabajos de copia de seguridad",
+          "deleteNotAllowed": "no tiene {permission} sobre este invitado: desmarque la eliminación del origen"
         }
       },
       "storage": "Almacenamiento",
       "tabLabel": "Migración entre clústeres",
-      "source": "ORIGEN",
-      "lxcNotSupported": "Los contenedores LXC no son compatibles",
-      "lxcNotSupportedDesc": "La migración entre clústeres actualmente solo funciona con máquinas virtuales QEMU/KVM. Para contenedores LXC, considere usar backup/restore o migración manual.",
       "haNotSupported": "La VM gestionada por HA no se puede migrar entre clústeres",
       "haNotSupportedDesc": "Esta VM está gestionada por High Availability (HA)",
       "haInGroup": "en el grupo \"{group}\"",
@@ -8689,9 +8692,8 @@
       "useNextFreeVmid": "Usar el siguiente ID libre",
       "bandwidthLimit": "Límite de ancho de banda (KiB/s)",
       "bandwidthLimitHelp": "Dejar vacío para ilimitado",
-      "deleteSourceVm": "Eliminar VM de origen después de la migración",
-      "deleteSourceVmDesc": "De forma predeterminada, la VM de origen se conserva en estado detenido",
-      "deleteSourceRequiresSsh": "Requiere que SSH esté habilitado en la conexión de origen para desbloquear y eliminar la VM después de la migración",
+      "deleteSourceVm": "Eliminar el origen después de la migración",
+      "deleteSourceVmDesc": "De forma predeterminada, el origen se conserva detenido",
       "liveMigration": "Migración en vivo (online)",
       "liveMigrationDesc": "La VM seguirá ejecutándose durante la migración (tiempo de inactividad mínimo)",
       "vmStopped": "La VM está detenida - se usará migración offline",
@@ -8702,8 +8704,8 @@
       "disks": "{count} disco ({size} GiB)",
       "disksPlural": "{count} discos ({size} GiB)",
       "sshNotEnabled": "SSH no habilitado en la conexión de origen",
-      "sshNotEnabledDesc": "La VM de origen permanecerá bloqueada (lock: migrate) después de la migración. Tendrá que desbloquearla manualmente:",
-      "sshUnlockCommand": "qm unlock {vmid}",
+      "sshNotEnabledDesc": "El origen queda bloqueado (lock: migrate) después de la migración, salvo que lo elimine con la migración. Para desbloquearlo manualmente:",
+      "sshUnlockCommand": "{tool} unlock {vmid}",
       "handover": {
         "label": "Sin copia (almacenamiento compartido)",
         "reasonSshSource": "SSH debe estar activado en la conexión de origen",
@@ -8716,7 +8718,10 @@
         "submit": "Mover sin copia",
         "shutdown": "Apagar",
         "startFailed": "Movido sin copia, pero no se inició en el destino: {error}"
-      }
+      },
+      "deleteSourceByTask": "Sin SSH, Proxmox elimina el origen por sí mismo y luego ProxCenter quita sus entradas de pool, ACL, firewall y trabajos de copia de seguridad",
+      "ctStopped": "El contenedor está detenido: se copia y sigue detenido",
+      "sourceDisks": "{count, plural, one {# disco} other {# discos}}, {size, number} GiB"
     },
     "confirmRemoveHardwareTitle": "Eliminar hardware",
     "confirmDeleteHardware": "¿Seguro que quiere eliminar el hardware {id}? Esta acción no se puede deshacer.",

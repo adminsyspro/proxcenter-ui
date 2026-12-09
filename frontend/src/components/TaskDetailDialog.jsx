@@ -281,7 +281,7 @@ export default function TaskDetailDialog({ open, task, onClose }) {
   if (isRunning) stageTaskState = 'running'
   else if (statusColor === 'error') stageTaskState = 'failed'
   const stages = MIGRATION_TASK_TYPES.has(taskType) && details?.logs?.length
-    ? migrationStages(details.logs.map(l => l.t), stageTaskState)
+    ? migrationStages(details.logs.map(l => l.t), stageTaskState, taskType)
     : null
 
 

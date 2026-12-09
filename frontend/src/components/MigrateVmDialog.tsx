@@ -183,7 +183,6 @@ type SourcePrereqs = {
  * with the route's English sentence. Codes absent here fall back to `message`.
  */
 const CHECK_DETAIL_KEY: Record<string, string> = {
-  LXC_NOT_SUPPORTED: 'guestType',
   SOURCE_VM_NOT_FOUND: 'sourceVm',
   HA_RULES_NOT_PORTABLE: 'haRules',
   REPLICATION_CHECK_FAILED: 'checkFailed',
@@ -198,6 +197,7 @@ const CHECK_DETAIL_KEY: Record<string, string> = {
   TARGET_CLUSTER_UNREACHABLE: 'targetClusterUnreachable',
   TARGET_STORAGE_NOT_FOUND: 'storageNotFound',
   TARGET_STORAGE_NO_IMAGES: 'storageNoImages',
+  TARGET_STORAGE_NO_ROOTDIR: 'storageNoRootdir',
   TARGET_STORAGE_LOW_SPACE: 'storageLowSpace',
   STORAGE_FORMAT_MISMATCH: 'storageFormat',
   TARGET_STORAGE_CHECK_FAILED: 'checkFailed',
@@ -214,6 +214,10 @@ const CHECK_DETAIL_KEY: Record<string, string> = {
   ISO_DETACHED: 'isoDetached',
   POOL_NOT_CARRIED: 'poolNotCarried',
   VMID_REUSABLE_ON_SOURCE: 'vmidReusable',
+  CONTAINER_IN_VDC: 'containerInVdc',
+  CONTAINER_RESTART: 'containerRestart',
+  BACKUP_JOBS_NOT_CLEANED: 'backupJobsKept',
+  DELETE_NOT_ALLOWED: 'deleteNotAllowed',
 }
 
 const CHECK_LABEL_SLUG: Record<string, string> = {
@@ -238,6 +242,7 @@ const CHECK_LABEL_SLUG: Record<string, string> = {
   TARGET_CLUSTER_UNREACHABLE: 'targetNode',
   TARGET_STORAGE_NOT_FOUND: 'storage',
   TARGET_STORAGE_NO_IMAGES: 'storage',
+  TARGET_STORAGE_NO_ROOTDIR: 'storage',
   TARGET_STORAGE_LOW_SPACE: 'storage',
   STORAGE_FORMAT_MISMATCH: 'storage',
   TARGET_STORAGE_CHECK_FAILED: 'storage',
@@ -245,7 +250,6 @@ const CHECK_LABEL_SLUG: Record<string, string> = {
   INSUFFICIENT_CPU: 'targetResources',
   INSUFFICIENT_MEMORY: 'targetResources',
   TARGET_TUNNEL_TOO_OLD: 'pveVersion',
-  LXC_NOT_SUPPORTED: 'guestType',
   SOURCE_VM_NOT_FOUND: 'sourceVm',
   GUEST_RUNNING: 'guestState',
   SSH_REQUIRED: 'ssh',
@@ -253,6 +257,10 @@ const CHECK_LABEL_SLUG: Record<string, string> = {
   ISO_DETACHED: 'cdrom',
   POOL_NOT_CARRIED: 'pool',
   VMID_REUSABLE_ON_SOURCE: 'vmid',
+  CONTAINER_IN_VDC: 'vdc',
+  CONTAINER_RESTART: 'guestState',
+  BACKUP_JOBS_NOT_CLEANED: 'backupJobs',
+  DELETE_NOT_ALLOWED: 'deleteSource',
 }
 
 const CHECK_ROW_GLYPH: Record<string, { icon: string; color: string }> = {
@@ -343,6 +351,7 @@ function SwitchRow({
         gap: 1,
         pl: 1.25,
         pr: 0.5,
+        py: 0.75,
         minHeight: 40,
         border: 1,
         borderColor: on ? tone : 'divider',
@@ -350,12 +359,16 @@ function SwitchRow({
       }}
     >
       <Box component="i" className={icon} sx={{ fontSize: 16, flexShrink: 0, color: on ? tone : 'text.disabled' }} />
-      <Typography variant="body2" fontWeight={600} sx={{ flexShrink: 0 }}>
-        {label}
-      </Typography>
-      <Typography variant="caption" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>
-        {caption}
-      </Typography>
+      {/* Label above its caption, both free to wrap: a long caption (German,
+          a container restart) must never be cut off. */}
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="body2" fontWeight={600} sx={{ lineHeight: 1.4 }}>
+          {label}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.4 }}>
+          {caption}
+        </Typography>
+      </Box>
       <Switch
         size="small"
         checked={on}
@@ -606,13 +619,6 @@ export function MigrateVmDialog({
       setRestoreReplRate('')
     }
   }, [open])
-
-  // Reset deleteSourceAfter when SSH is not enabled on source
-  useEffect(() => {
-    if (sourceSSHEnabled === false) {
-      setDeleteSourceAfter(false)
-    }
-  }, [sourceSSHEnabled])
 
   // ========== LOCAL MIGRATION: Load nodes ==========
   useEffect(() => {
@@ -1194,6 +1200,9 @@ export function MigrateVmDialog({
                 targetStorage: selectedRemoteStorage,
                 targetBridge: selectedRemoteBridge,
                 targetVmid: targetVmid || undefined,
+                // Without SSH on the source, the task deletes it and the check
+                // tells whether its backup jobs can be cleaned afterwards.
+                deleteSource: deleteSourceAfter,
               })
         }
       )
@@ -1225,13 +1234,13 @@ export function MigrateVmDialog({
       }, 500) // Debounce
       return () => clearTimeout(timer)
     }
-  }, [activeTab, selectedRemoteConn, selectedRemoteNode, selectedRemoteStorage, selectedRemoteBridge, targetVmid, handover])
+  }, [activeTab, selectedRemoteConn, selectedRemoteNode, selectedRemoteStorage, selectedRemoteBridge, targetVmid, handover, deleteSourceAfter])
   
   const isVmRunning = vmStatus === 'running'
   // A running container cannot move live: PVE restarts it on the target.
   const isContainer = vmType === 'lxc'
   const onlineCaption = (liveText: string, stoppedText: string) => {
-    if (!isVmRunning) return stoppedText
+    if (!isVmRunning) return isContainer ? t('hardware.crossCluster.ctStopped') : stoppedText
 
     return isContainer ? t('hardware.restartMigrationDesc') : liveText
   }
@@ -1422,7 +1431,8 @@ export function MigrateVmDialog({
 
   // Errors before warnings, order otherwise preserved (Array.sort is stable).
   const orderedIssues = useMemo(() => {
-    const list = validationDone ? validationIssues : sourceIssues
+    // The SSH alert at the top of the tab already says the source stays locked.
+    const list = (validationDone ? validationIssues : sourceIssues).filter(i => i.code !== 'SOURCE_STAYS_LOCKED')
 
     return [...list].sort((a, b) => (a.type === b.type ? 0 : a.type === 'error' ? -1 : 1))
   }, [validationDone, validationIssues, sourceIssues])
@@ -1614,7 +1624,9 @@ export function MigrateVmDialog({
     }
 
     const remediation = issue.remediation
-    if (!remediation) return null
+    // A container's prerequisites are removed from the container itself: the
+    // row names them, ProxCenter does not clear them (roadmap#294).
+    if (!remediation || vmType === 'lxc') return null
     // Nothing is worth clearing for a migration the target would refuse.
     if (tunnelBlocked) return null
 
@@ -2070,20 +2082,8 @@ export function MigrateVmDialog({
         {/* ========== TAB 1: CROSS-CLUSTER MIGRATION ========== */}
         <TabPanel value={activeTab} index={1}>
           <Stack spacing={2.5}>
-            {/* Warning for LXC containers: only the move without copy takes them. */}
-            {vmType === 'lxc' && !handoverEligible && (
-              <Alert severity="warning" icon={<i className="ri-alert-line" />}>
-                <Typography variant="body2" fontWeight={600}>
-                  {t('hardware.crossCluster.lxcNotSupported')}
-                </Typography>
-                <Typography variant="caption">
-                  {t('hardware.crossCluster.lxcNotSupportedDesc')}
-                </Typography>
-              </Alert>
-            )}
-
-            {/* Warning: SSH not enabled on source — VM will stay locked */}
-            {sourceSSHEnabled === false && !handover && (
+            {/* Warning: SSH not enabled on source, a kept source stays locked */}
+            {sourceSSHEnabled === false && !handover && !deleteSourceAfter && (
               <Alert severity="info" icon={<i className="ri-information-line" />}>
                 <Typography variant="body2" fontWeight={500} sx={{ mb: 0.5 }}>
                   {t('hardware.crossCluster.sshNotEnabled')}
@@ -2092,45 +2092,62 @@ export function MigrateVmDialog({
                   {t('hardware.crossCluster.sshNotEnabledDesc')}
                 </Typography>
                 <Typography variant="caption" component="code" sx={{ display: 'block', mt: 0.5, fontFamily: '"JetBrains Mono", monospace', bgcolor: 'action.hover', px: 1, py: 0.5, borderRadius: 0.5 }}>
-                  {t('hardware.crossCluster.sshUnlockCommand', { vmid })}
+                  {t('hardware.crossCluster.sshUnlockCommand', { tool: vmType === 'lxc' ? 'pct' : 'qm', vmid })}
                 </Typography>
               </Alert>
             )}
             
             {/* Source info */}
-            <Box sx={{ p: 1.5, bgcolor: 'action.hover', borderRadius: 1.5 }}>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                {t('hardware.crossCluster.source')}
-              </Typography>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <i className="ri-computer-line" style={{ fontSize: 20 }} />
-                  <Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Typography variant="body2" fontWeight={600}>{vmName}</Typography>
-                      {isHaManaged && (
-                        <Chip
-                          icon={<i className="ri-shield-check-line" style={{ fontSize: 12 }} />}
-                          label={`HA: ${haState || 'managed'}`}
-                          size="small"
-                          color="error"
-                          sx={{ height: 20, fontSize: '0.65rem' }}
-                        />
-                      )}
-                    </Box>
-                    <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                      VMID {vmid} • {currentNode}
-                    </Typography>
-                  </Box>
-                </Box>
-                {vmDisks.length > 0 && (
+            {/* One line when it fits: icon, name, then VMID, node and disks;
+                the facts wrap under the name when the name is long. */}
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                columnGap: 2,
+                rowGap: 0.5,
+                px: 2.5,
+                py: 2.5,
+                bgcolor: 'action.hover',
+                borderRadius: 1.5,
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                <Box
+                  component="i"
+                  className={vmType === 'lxc' ? 'ri-instance-line' : 'ri-computer-line'}
+                  sx={{ fontSize: 18, flexShrink: 0, color: 'text.secondary' }}
+                />
+                <Typography variant="body2" fontWeight={600} noWrap>{vmName}</Typography>
+                {isHaManaged && (
                   <Chip
-                    icon={<i className="ri-hard-drive-2-line" style={{ fontSize: 12 }} />}
-                    label={`${vmDisks.length} disk${vmDisks.length > 1 ? 's' : ''} (${vmDisks.reduce((acc, d) => acc + d.size, 0).toFixed(1)} GiB)`}
+                    icon={<i className="ri-shield-check-line" style={{ fontSize: 12 }} />}
+                    label={`HA: ${haState || 'managed'}`}
                     size="small"
-                    variant="outlined"
-                    sx={{ height: 22, fontSize: '0.65rem' }}
+                    color="error"
+                    sx={{ height: 20, fontSize: '0.65rem' }}
                   />
+                )}
+              </Box>
+              <Box
+                data-testid="migrate-source-facts"
+                sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, color: 'text.secondary' }}
+              >
+                <Typography variant="caption">VMID {vmid}</Typography>
+                <Typography variant="caption">·</Typography>
+                <Typography variant="caption">{currentNode}</Typography>
+                {vmDisks.length > 0 && (
+                  <>
+                    <Typography variant="caption">·</Typography>
+                    <Box component="i" className="ri-hard-drive-2-line" sx={{ fontSize: 12 }} />
+                    <Typography variant="caption">
+                      {t('hardware.crossCluster.sourceDisks', {
+                        count: vmDisks.length,
+                        size: Math.round(vmDisks.reduce((acc, d) => acc + d.size, 0) * 10) / 10,
+                      })}
+                    </Typography>
+                  </>
                 )}
               </Box>
             </Box>
@@ -2526,17 +2543,16 @@ export function MigrateVmDialog({
                           checked={deleteSourceAfter}
                           onChange={(e) => setDeleteSourceAfter(e.target.checked)}
                           size="small"
-                          disabled={sourceSSHEnabled === false}
                         />
                       }
                       label={
                         <Box>
-                          <Typography variant="body2" sx={{ color: sourceSSHEnabled === false ? 'text.disabled' : undefined }}>
+                          <Typography variant="body2">
                             {t('hardware.crossCluster.deleteSourceVm')}
                           </Typography>
                           <Typography variant="caption" color="text.secondary">
                             {sourceSSHEnabled === false
-                              ? t('hardware.crossCluster.deleteSourceRequiresSsh')
+                              ? t('hardware.crossCluster.deleteSourceByTask')
                               : t('hardware.crossCluster.deleteSourceVmDesc')
                             }
                           </Typography>
@@ -2591,7 +2607,7 @@ export function MigrateVmDialog({
           <Button 
             variant="contained" 
             onClick={handleCrossClusterMigrate} 
-            disabled={migrating || !selectedRemoteConn || !selectedRemoteNode || (!handover && !selectedRemoteStorage) || !selectedRemoteBridge || (vmType === 'lxc' && !handover) || isHaManaged || hasValidationErrors || validationLoading || prereqBusy || shutdownBusy}
+            disabled={migrating || !selectedRemoteConn || !selectedRemoteNode || (!handover && !selectedRemoteStorage) || !selectedRemoteBridge || isHaManaged || hasValidationErrors || validationLoading || prereqBusy || shutdownBusy}
             startIcon={migrating ? <CircularProgress size={16} /> : <i className={crossClusterSubmitIcon} />}
           >
             {migrating && t('hardware.crossCluster.migrating')}

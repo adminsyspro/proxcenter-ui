@@ -297,12 +297,13 @@
           },
           "online": {
             "type": "boolean",
-            "default": true
+            "default": true,
+            "description": "A VM moves live. A running container cannot: true stops it, copies it and starts it on the target (Proxmox restart mode), false makes Proxmox refuse a running container"
           },
           "delete": {
             "type": "boolean",
             "default": false,
-            "description": "Delete the source VM once the migration succeeded"
+            "description": "Delete the source once the migration succeeded; needs vm.delete on the guest (scope vms:delete), else 403. With SSH on the source connection, ProxCenter unlocks and purges it; without, the Proxmox task deletes it and ProxCenter then removes its pool entry, ACLs, firewall and backup job entries (backup jobs need Sys.Modify on / for the source token)"
           },
           "bwlimit": {
             "type": "number",
@@ -310,7 +311,7 @@
           },
           "restore": {
             "type": "object",
-            "description": "Replay of the prerequisites cleared by remote-migrate/prepare once the VM landed. Ignored when malformed.",
+            "description": "Replay of the prerequisites cleared by remote-migrate/prepare once the VM landed (VMs only). Ignored when malformed.",
             "required": [
               "capture"
             ],
@@ -439,7 +440,19 @@
           "handover": {
             "type": "boolean",
             "default": false,
-            "description": "Preflight of the move without copy (remote-migrate/handover): containers accepted, no target storage, the VMID is kept"
+            "description": "Preflight of the move without copy (remote-migrate/handover): no target storage, the VMID is kept"
+          },
+          "targetVmid": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "The VMID the guest will take on the target; defaults to the source vmid"
+          },
+          "deleteSource": {
+            "type": "boolean",
+            "default": false,
+            "description": "The source will be deleted: without SSH on the source connection, warns (BACKUP_JOBS_NOT_CLEANED) when its token cannot edit backup jobs; when false, warns (SOURCE_STAYS_LOCKED) that the source stays locked; when true without vm.delete on the guest, fails (DELETE_NOT_ALLOWED)"
           }
         }
       },
@@ -4570,6 +4583,18 @@
               },
               "deleteSource": {
                 "type": "boolean"
+              },
+              "deletedBy": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "ssh",
+                  "task",
+                  null
+                ],
+                "description": "Who deletes the source: ProxCenter over SSH, or the Proxmox migration task (no SSH on the source connection)"
               }
             }
           }
@@ -14608,8 +14633,8 @@
     "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/remote-migrate": {
       "post": {
         "operationId": "vm-remote-migrate",
-        "summary": "Migrate a VM to another cluster",
-        "description": "Cross-cluster migration (Proxmox remote_migrate) of a QEMU VM. `targetConnectionId` must also be inside the token perimeter. Refused with 409 `TARGET_TUNNEL_TOO_OLD` when the source runs Proxmox VE 9.3 and the target node an older version. Reserved to the provider and to the MSP tenant that owns both connections.\n\nRequired scope: `vms:migrate`",
+        "summary": "Migrate a guest to another cluster",
+        "description": "Cross-cluster migration (Proxmox remote_migrate) of a QEMU VM ({type} = qemu) or an LXC container ({type} = lxc). A container never moves live: a running one is stopped, copied, then started on the target. `targetConnectionId` must also be inside the token perimeter. Refused with 409 `TARGET_TUNNEL_TOO_OLD` when the source runs Proxmox VE 9.3 and the target node an older version, and with 409 `CONTAINER_IN_VDC` for a container of a vDC. `delete: true` also needs vm.delete on the guest (scope `vms:delete`), else 403. Reserved to the provider and to the MSP tenant that owns both connections.\n\nRequired scope: `vms:migrate`",
         "tags": [
           "VMs"
         ],
@@ -14689,12 +14714,13 @@
                   },
                   "online": {
                     "type": "boolean",
-                    "default": true
+                    "default": true,
+                    "description": "A VM moves live. A running container cannot: true stops it, copies it and starts it on the target (Proxmox restart mode), false makes Proxmox refuse a running container"
                   },
                   "delete": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Delete the source VM once the migration succeeded"
+                    "description": "Delete the source once the migration succeeded; needs vm.delete on the guest (scope vms:delete), else 403. With SSH on the source connection, ProxCenter unlocks and purges it; without, the Proxmox task deletes it and ProxCenter then removes its pool entry, ACLs, firewall and backup job entries (backup jobs need Sys.Modify on / for the source token)"
                   },
                   "bwlimit": {
                     "type": "number",
@@ -14702,7 +14728,7 @@
                   },
                   "restore": {
                     "type": "object",
-                    "description": "Replay of the prerequisites cleared by remote-migrate/prepare once the VM landed. Ignored when malformed.",
+                    "description": "Replay of the prerequisites cleared by remote-migrate/prepare once the VM landed (VMs only). Ignored when malformed.",
                     "required": [
                       "capture"
                     ],
@@ -14880,6 +14906,18 @@
                         },
                         "deleteSource": {
                           "type": "boolean"
+                        },
+                        "deletedBy": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "ssh",
+                            "task",
+                            null
+                          ],
+                          "description": "Who deletes the source: ProxCenter over SSH, or the Proxmox migration task (no SSH on the source connection)"
                         }
                       }
                     }
@@ -14963,7 +15001,7 @@
       "post": {
         "operationId": "vm-remote-migrate-check",
         "summary": "Preflight a cross-cluster migration",
-        "description": "Validates a cross-cluster migration before launching it: blocking errors and warnings (HA, replication, snapshots, CPU, storage, bridge, VMID collision, a Proxmox VE 9.3 source with an older target). Changes nothing. `targetConnectionId` must also be inside the token perimeter.\n\nRequired scope: `vms:migrate`",
+        "description": "Validates a cross-cluster migration before launching it: blocking errors and warnings (HA, replication, snapshots, CPU, storage, bridge, VMID collision, a Proxmox VE 9.3 source with an older target; for a container, mount points bound to the node, storage copy format, vDC membership and the restart it goes through). Changes nothing. `targetConnectionId` must also be inside the token perimeter.\n\nRequired scope: `vms:migrate`",
         "tags": [
           "VMs"
         ],
@@ -15037,7 +15075,19 @@
                   "handover": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Preflight of the move without copy (remote-migrate/handover): containers accepted, no target storage, the VMID is kept"
+                    "description": "Preflight of the move without copy (remote-migrate/handover): no target storage, the VMID is kept"
+                  },
+                  "targetVmid": {
+                    "type": [
+                      "integer",
+                      "string"
+                    ],
+                    "description": "The VMID the guest will take on the target; defaults to the source vmid"
+                  },
+                  "deleteSource": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "The source will be deleted: without SSH on the source connection, warns (BACKUP_JOBS_NOT_CLEANED) when its token cannot edit backup jobs; when false, warns (SOURCE_STAYS_LOCKED) that the source stays locked; when true without vm.delete on the guest, fails (DELETE_NOT_ALLOWED)"
                   }
                 }
               }
@@ -15211,7 +15261,7 @@
     "/api/v1/connections/{id}/guests/{type}/{node}/{vmid}/remote-migrate/prepare": {
       "get": {
         "operationId": "vm-remote-migrate-prepare-get",
-        "summary": "Cross-cluster migration prerequisites of a VM",
+        "summary": "Cross-cluster migration prerequisites of a VM (empty for a container)",
         "description": "The HA resource, replication jobs, snapshots and Site Recovery jobs that stand in the way of a cross-cluster migration.\n\nRequired scope: `vms:read` or `vms:power` or `vms:write` or `vms:snapshot` or `vms:migrate` or `vms:delete`",
         "tags": [
           "VMs"
@@ -15464,7 +15514,7 @@
       "post": {
         "operationId": "vm-remote-migrate-prepare",
         "summary": "Clear cross-cluster migration prerequisites",
-        "description": "Captures, then removes, the requested blockers: HA resource and replication jobs (also need node.manage on the connection) and the named snapshots (also need vm.snapshot, irreversible). The capture is returned so the migration can restore it.\n\nRequired scope: `vms:migrate`",
+        "description": "Captures, then removes, the requested blockers of a VM: HA resource and replication jobs (also need node.manage on the connection) and the named snapshots (also need vm.snapshot, irreversible). The capture is returned so the migration can restore it. Answers 400 for a container: its prerequisites are removed from the container itself.\n\nRequired scope: `vms:migrate`",
         "tags": [
           "VMs"
         ],

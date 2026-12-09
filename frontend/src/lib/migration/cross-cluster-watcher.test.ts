@@ -12,6 +12,7 @@ const {
   safeLogMock,
   orchestratorHeadersMock,
   decideMock,
+  leftoversMock,
 } = vi.hoisted(() => ({
   applyRestorePlanMock: vi.fn(),
   rollbackPrereqsOnSourceMock: vi.fn(),
@@ -24,6 +25,11 @@ const {
   safeLogMock: vi.fn(),
   orchestratorHeadersMock: vi.fn(),
   decideMock: vi.fn(),
+  leftoversMock: vi.fn(),
+}))
+
+vi.mock('@/lib/migration/sourceLeftovers', () => ({
+  cleanSourceLeftovers: (...args: any[]) => leftoversMock(...args),
 }))
 
 vi.mock('@/lib/proxmox/unreferencedDisks', async (importActual) => ({
@@ -100,6 +106,7 @@ beforeEach(() => {
   safeLogMock.mockReset().mockImplementation((value: unknown) => String(value))
   orchestratorHeadersMock.mockReset().mockReturnValue({ 'Content-Type': 'application/json' })
   decideMock.mockReset().mockResolvedValue({ destroyUnreferenced: true, keptVolumes: [] })
+  leftoversMock.mockReset().mockResolvedValue({ cleaned: ['pool', 'acl', 'firewall', 'backup jobs'], left: [] })
 
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -297,6 +304,103 @@ describe('watchMigrationAndCleanup', () => {
         { method: 'DELETE' },
       ],
     ])
+  })
+
+  it('unlocks a container with pct and deletes it under its own path', async () => {
+    pveFetchMock
+      .mockResolvedValueOnce({ status: 'stopped', exitstatus: 'OK' })
+      .mockResolvedValueOnce({ lock: 'migrate' })
+      .mockResolvedValueOnce(undefined)
+    getTenantPrismaMock.mockReturnValue({
+      connection: {
+        findUnique: vi.fn().mockResolvedValue({ sshEnabled: true, sshPort: 22, sshUser: 'root', sshAuthMethod: 'password', sshPassEnc: 'enc', sshUseSudo: false }),
+      },
+    })
+    decryptSecretMock.mockReturnValue('password')
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ success: true }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const outcome = await watchMigrationAndCleanup({ ...BASE_OPTS, deleteSource: true, guestType: 'lxc' })
+
+    expect(outcome).toEqual({ outcome: 'completed', sourceLeft: false })
+    expect(pveFetchMock).toHaveBeenCalledWith(SOURCE_CONN, '/nodes/source-node/lxc/100/config')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://orchestrator.test:8080/api/v1/ssh/exec',
+      expect.objectContaining({ body: expect.stringContaining('pct unlock 100') }),
+    )
+    expect(decideMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'lxc' }))
+    expect(deleteCalls()).toEqual([[SOURCE_CONN, '/nodes/source-node/lxc/100?purge=1&destroy-unreferenced-disks=1', { method: 'DELETE' }]])
+  })
+
+  // Lab 09/12: with the task viewer open, the task route unlocks the source at
+  // the same time; one of the two pct unlock fails, the guest is unlocked.
+  it('goes on with the deletion when its unlock failed but the lock is gone anyway', async () => {
+    pveFetchMock
+      .mockResolvedValueOnce({ status: 'stopped', exitstatus: 'OK' })
+      .mockResolvedValueOnce({ lock: 'migrate' })
+      .mockResolvedValueOnce({ hostname: 'ct' })
+      .mockResolvedValueOnce(undefined)
+    getTenantPrismaMock.mockReturnValue({
+      connection: { findUnique: vi.fn().mockResolvedValue({ sshEnabled: true, sshPort: 22, sshUser: 'root', sshAuthMethod: 'password', sshPassEnc: 'enc', sshUseSudo: false }) },
+    })
+    decryptSecretMock.mockReturnValue('password')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ success: false, error: 'command failed: Process exited with status 255' }) }))
+
+    const outcome = await watchMigrationAndCleanup({ ...BASE_OPTS, deleteSource: true, guestType: 'lxc' })
+
+    expect(outcome).toEqual({ outcome: 'completed', sourceLeft: false })
+    expect(deleteCalls()).toEqual([[SOURCE_CONN, '/nodes/source-node/lxc/100?purge=1&destroy-unreferenced-disks=1', { method: 'DELETE' }]])
+  })
+
+  it('still keeps the source when its unlock failed and the lock is still there', async () => {
+    pveFetchMock
+      .mockResolvedValueOnce({ status: 'stopped', exitstatus: 'OK' })
+      .mockResolvedValueOnce({ lock: 'migrate' })
+      .mockResolvedValueOnce({ lock: 'migrate' })
+    getTenantPrismaMock.mockReturnValue({
+      connection: { findUnique: vi.fn().mockResolvedValue({ sshEnabled: true, sshPort: 22, sshUser: 'root', sshAuthMethod: 'password', sshPassEnc: 'enc', sshUseSudo: false }) },
+    })
+    decryptSecretMock.mockReturnValue('password')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ success: false, error: 'denied' }) }))
+
+    const outcome = await watchMigrationAndCleanup({ ...BASE_OPTS, deleteSource: true })
+
+    expect(outcome).toEqual({ outcome: 'completed', sourceLeft: true })
+    expect(deleteCalls()).toHaveLength(0)
+  })
+
+  it('removes the leftovers of a source the migration task deleted itself, without SSH', async () => {
+    pveFetchMock
+      .mockResolvedValueOnce({ status: 'stopped', exitstatus: 'OK' })
+      .mockRejectedValueOnce(new Error("PVE 500 /nodes/source-node/lxc/100/config: Configuration file 'nodes/source-node/lxc/100.conf' does not exist"))
+    leftoversMock.mockResolvedValueOnce({ cleaned: ['pool', 'acl', 'firewall'], left: ['backup job daily: PVE 403 Sys.Modify'] })
+
+    const outcome = await watchMigrationAndCleanup({ ...BASE_OPTS, deleteSource: true, guestType: 'lxc', nativeDelete: true, sourcePool: 'tenant-a' })
+
+    expect(outcome).toEqual({ outcome: 'completed', sourceLeft: false })
+    expect(leftoversMock).toHaveBeenCalledWith(SOURCE_CONN, { node: 'source-node', type: 'lxc', vmid: '100', pool: 'tenant-a' })
+    expect(getTenantPrismaMock).not.toHaveBeenCalled()
+    expect(deleteCalls()).toHaveLength(0)
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('leftover kept: backup job daily'))
+  })
+
+  it('leaves the source configuration alone when the migration was not asked to delete it', async () => {
+    pveFetchMock
+      .mockResolvedValueOnce({ status: 'stopped', exitstatus: 'OK' })
+      .mockRejectedValueOnce(new Error('HTTP 404: VM does not exist'))
+
+    await watchMigrationAndCleanup({ ...BASE_OPTS, deleteSource: true })
+
+    expect(leftoversMock).not.toHaveBeenCalled()
+  })
+
+  it('does not remove leftovers when the migration failed', async () => {
+    pveFetchMock.mockResolvedValueOnce({ status: 'stopped', exitstatus: 'migration aborted' })
+
+    const outcome = await watchMigrationAndCleanup({ ...BASE_OPTS, deleteSource: true, nativeDelete: true })
+
+    expect(outcome).toEqual({ outcome: 'failed', exitstatus: 'migration aborted' })
+    expect(leftoversMock).not.toHaveBeenCalled()
   })
 
   // ui#1460, measured on the lab: the target imported the disk as

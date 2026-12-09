@@ -8624,7 +8624,6 @@
           "storage": "Target storage",
           "vmid": "VMID",
           "targetResources": "Target capacity",
-          "guestType": "Guest type",
           "sourceVm": "Source VM",
           "allClear": "Prerequisites",
           "actionFailed": "Action failed",
@@ -8635,7 +8634,10 @@
           "ssh": "SSH",
           "portability": "Portability",
           "cdrom": "CD-ROM",
-          "pool": "Pool"
+          "pool": "Pool",
+          "vdc": "vDC",
+          "backupJobs": "Backup jobs",
+          "deleteSource": "Source deletion"
         },
         "siteRecoveryShared": "Covered by replication job \"{name}\", which also covers {count} other guest(s)",
         "siteRecoveryOnly": "Covered by replication job \"{name}\"",
@@ -8643,7 +8645,6 @@
         "siteRecoveryHintShared": "The job also replicates {vmids}, so deleting it would stop replicating those guests too. After the migration, remove this guest from the job or retarget the job.",
         "siteRecoveryHintTag": "The job selects its guests by tag, so this guest silently stops matching once it leaves the cluster. After the migration, remove it from the job or retarget the job.",
         "detail": {
-          "guestType": "QEMU virtual machines only",
           "sourceVm": "Configuration could not be read",
           "haRules": "{count} rule(s), not recreated on the target",
           "checkFailed": "Could not be verified",
@@ -8672,14 +8673,16 @@
           "isoDetached": "{isos} will be ejected",
           "poolNotCarried": "leaves pool {pool}, joins none on the target",
           "vmidReusable": "{vmid} becomes free again on the source cluster, which hands out new IDs from {lower} to {last}",
-          "storageFormat": "{sourceType} disks cannot be copied offline to {targetType} ({storage})"
+          "storageFormat": "{sourceType} disks cannot be copied offline to {targetType} ({storage})",
+          "storageNoRootdir": "{storage} cannot store containers",
+          "containerInVdc": "in vDC {vdc}: only virtual machines join the vDC on the target",
+          "containerRestart": "stopped, copied ({size} GiB), then started on the target",
+          "backupJobsKept": "the source token lacks Sys.Modify: the VMID stays in backup jobs",
+          "deleteNotAllowed": "you lack {permission} on this guest: untick the source deletion"
         }
       },
       "storage": "Storage",
       "tabLabel": "Cross-Migration",
-      "source": "SOURCE",
-      "lxcNotSupported": "LXC containers are not supported",
-      "lxcNotSupportedDesc": "Cross-cluster migration currently only works with QEMU/KVM virtual machines. For LXC containers, consider using backup/restore or manual migration.",
       "haNotSupported": "HA-managed VM cannot be migrated cross-cluster",
       "haNotSupportedDesc": "This VM is managed by High Availability (HA)",
       "haInGroup": "in group \"{group}\"",
@@ -8702,9 +8705,8 @@
       "useNextFreeVmid": "Use next free ID",
       "bandwidthLimit": "Bandwidth Limit (KiB/s)",
       "bandwidthLimitHelp": "Leave empty for unlimited",
-      "deleteSourceVm": "Delete source VM after migration",
-      "deleteSourceVmDesc": "By default, the source VM is kept in a stopped state",
-      "deleteSourceRequiresSsh": "Requires SSH to be enabled on the source connection to unlock and delete the VM after migration",
+      "deleteSourceVm": "Delete the source after migration",
+      "deleteSourceVmDesc": "By default, the source is kept, stopped",
       "liveMigration": "Live Migration (Online)",
       "liveMigrationDesc": "VM will stay running during migration (minimal downtime)",
       "vmStopped": "VM is stopped - offline migration will be used",
@@ -8715,8 +8717,8 @@
       "disks": "{count} disk ({size} GiB)",
       "disksPlural": "{count} disks ({size} GiB)",
       "sshNotEnabled": "SSH not enabled on source connection",
-      "sshNotEnabledDesc": "The source VM will stay locked (lock: migrate) after migration. You will need to unlock it manually:",
-      "sshUnlockCommand": "qm unlock {vmid}",
+      "sshNotEnabledDesc": "The source stays locked (lock: migrate) after the migration, unless you delete it with the migration. To unlock it by hand:",
+      "sshUnlockCommand": "{tool} unlock {vmid}",
       "handover": {
         "label": "Without copy (shared storage)",
         "reasonSshSource": "SSH must be enabled on the source connection",
@@ -8729,7 +8731,10 @@
         "submit": "Move without copy",
         "shutdown": "Shut down",
         "startFailed": "Moved without copy, but it did not start on the target: {error}"
-      }
+      },
+      "deleteSourceByTask": "Without SSH, Proxmox deletes the source itself, then ProxCenter removes its pool, ACL, firewall and backup job entries",
+      "ctStopped": "Container is stopped: it is copied, then stays stopped",
+      "sourceDisks": "{count, plural, one {# disk} other {# disks}}, {size, number} GiB"
     },
     "confirmRemoveHardwareTitle": "Remove hardware",
     "confirmDeleteHardware": "Are you sure you want to remove hardware {id}? This cannot be undone.",

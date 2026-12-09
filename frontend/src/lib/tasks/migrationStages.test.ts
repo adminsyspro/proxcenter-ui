@@ -54,8 +54,8 @@ const ABORTED_SCAN = [
   "TASK ERROR: migration aborted",
 ]
 
-const states = (logs: string[], task: Parameters<typeof migrationStages>[1]) =>
-  migrationStages(logs, task)?.map(s => `${s.id}:${s.state}`)
+const states = (logs: string[], task: Parameters<typeof migrationStages>[1], taskType?: string) =>
+  migrationStages(logs, task, taskType)?.map(s => `${s.id}:${s.state}`)
 
 describe('migrationStages', () => {
   it('follows a live migration on shared storage: no disk step', () => {
@@ -73,6 +73,23 @@ describe('migrationStages', () => {
   it('keeps a restart-mode container to preparation and finalisation', () => {
     expect(states(CONTAINER_RESTART.slice(0, 1), 'running')).toEqual(['prepare:active', 'finalize:pending'])
     expect(states(CONTAINER_RESTART, 'done')).toEqual(['prepare:done', 'finalize:done'])
+  })
+
+  // Lab 09/12, restart-mode container to another cluster: the tunnel's "start"
+  // command starts the container, it is no memory transfer.
+  it('never shows a memory transfer for a container moved to another cluster', () => {
+    const log = [
+      "2026-12-09 13:55:00 shutdown CT 9956",
+      "2026-12-09 13:55:02 starting migration of CT 9956 to node 'pve1-dr' (10.42.0.111)",
+      "2026-12-09 13:55:02 found local volume 'ZFS-Pool:subvol-9956-disk-0' (in current VM config)",
+      "full send of ZFS-Pool/subvol-9956-disk-0@__migration__ estimated size is 11.4M",
+      "2026-12-09 13:55:04 start final cleanup",
+      "2026-12-09 13:55:04 start container on target node",
+      "tunnel: -> sending command \"start\" to remote",
+      "2026-12-09 13:55:07 migration finished successfully (duration 00:00:08)",
+    ]
+    expect(states(log.slice(0, 7), 'running', 'vzmigrate')).toEqual(['prepare:done', 'disks:done', 'finalize:active'])
+    expect(states(log, 'done', 'vzmigrate')).toEqual(['prepare:done', 'disks:done', 'finalize:done'])
   })
 
   it('reads an offline cross-cluster migration: disks, no memory', () => {

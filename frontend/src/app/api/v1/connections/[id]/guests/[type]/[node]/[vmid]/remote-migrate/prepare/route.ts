@@ -49,7 +49,7 @@ async function postHandler(
     const { id, type, node, vmid } = await ctx.params
     if (type !== 'qemu') {
       return NextResponse.json(
-        { error: "Cross-cluster migration is currently only supported for QEMU VMs, not LXC containers" },
+        { error: "Clearing cross-cluster migration prerequisites is only available for virtual machines: remove them from the container itself" },
         { status: 400 },
       )
     }

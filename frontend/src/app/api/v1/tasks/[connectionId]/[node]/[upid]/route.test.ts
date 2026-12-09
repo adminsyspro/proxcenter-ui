@@ -170,6 +170,22 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid] — source-VM cleanup (
     expect(sawSourceVmDelete()).toBe(false)
   })
 
+  it('unlocks a locked source container with pct after a vzmigrate task, reading its lxc config', async () => {
+    configResult = { hostname: 'ct100', lock: 'migrate' }
+    const base = pveFetchMock.getMockImplementation()
+    pveFetchMock.mockImplementation((conn: any, path: string) =>
+      typeof path === 'string' && path.includes('/status')
+        ? Promise.resolve({ status: 'stopped', exitstatus: 'OK', type: 'vzmigrate', id: '100', starttime: 1000, endtime: 1050 })
+        : base(conn, path))
+    const { req, params } = ctx()
+    const res = await GET(req, { params })
+
+    expect(res.status).toBe(200)
+    expect(pveFetchMock).toHaveBeenCalledWith(CONN, '/nodes/pve1/lxc/100/config')
+    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('pct unlock 100'))
+    expect(sawSourceVmDelete()).toBe(false)
+  })
+
   it('does not delete when the migration finished with problems but completed', async () => {
     pveFetchMock.mockImplementation((_conn: any, path: string) => {
       if (typeof path === 'string') {

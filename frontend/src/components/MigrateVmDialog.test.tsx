@@ -1057,3 +1057,106 @@ describe('MigrateVmDialog - move without copy (shared storage)', () => {
     }, { timeout: 10_000 })
   })
 })
+
+// roadmap#294: a container moves with copy too (restart migration), and the
+// source can be deleted without SSH, by the migration task itself.
+describe('MigrateVmDialog - container with copy and source deletion without SSH', () => {
+  const LXC_URL = `*/api/v1/connections/${CONN_ID}/guests/lxc/${CURRENT_NODE}/${VMID}/remote-migrate`
+
+  function seedContainer({ issues = [] as any[], sourceSsh = true } = {}) {
+    seedPrereqHandlers({ issues: [] })
+    const checks: any[] = []
+    server.use(
+      http.get('*/api/v1/connections', () => HttpResponse.json({ data: [
+        { id: CONN_ID, type: 'pve', sshEnabled: sourceSsh, sshConfigured: sourceSsh },
+        { id: REMOTE_CONN_ID, type: 'pve', name: 'Remote cluster', baseUrl: 'https://remote', hosts: ['remote1', 'remote2'] },
+      ] })),
+      http.get(`*/api/v1/connections/${CONN_ID}/guests/lxc/${CURRENT_NODE}/${VMID}/config`, () =>
+        HttpResponse.json({ data: { rootfs: 'local-lvm:vm-100-disk-0,size=8G', net0: 'name=eth0,bridge=vmbr0' } })),
+      http.post(`${LXC_URL}/shared-storage`, () => HttpResponse.json({ eligible: false, relevant: false, reasons: [], storages: [], blockers: [], isos: [] })),
+      http.post(`${LXC_URL}/check`, async ({ request }) => {
+        checks.push(await request.json())
+        return HttpResponse.json({ issues })
+      }),
+    )
+    return { checks }
+  }
+
+  async function open(vmStatus = 'running') {
+    useLicenseMock.mockReturnValue({ hasFeature: () => true, loading: false })
+    const props = { ...makeProps(), vmType: 'lxc' as const, vmStatus, isCluster: false, onCrossClusterMigrate: vi.fn().mockResolvedValue(undefined) }
+    renderWithProviders(<MigrateVmDialog {...props} />)
+    await waitFor(() => expect(screen.getByRole('combobox')).toBeInTheDocument(), { timeout: 10_000 })
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    fireEvent.click(await screen.findByRole('option', { name: /Remote cluster/ }))
+    return props
+  }
+
+  it('starts the migration of a running container with a restart, no longer turned away', async () => {
+    seedContainer()
+    const props = await open()
+
+    expect(screen.queryByText('LXC containers are not supported')).not.toBeInTheDocument()
+    await submitCrossCluster(props.onCrossClusterMigrate)
+    expect(props.onCrossClusterMigrate.mock.calls[0][0]).toMatchObject({ targetConnectionId: REMOTE_CONN_ID, online: true, deleteSource: false })
+  })
+
+  it('names a container prerequisite without offering to remove it', async () => {
+    seedContainer({ issues: [haBlocker, {
+      type: 'warning', code: 'CONTAINER_RESTART', message: 'The container will be stopped',
+      context: { size: 10 },
+    }] })
+    await open()
+
+    expect(await screen.findByText('stopped, copied (10 GiB), then started on the target', {}, { timeout: 10_000 })).toBeInTheDocument()
+    expect(screen.getAllByText('High Availability').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Remove from HA' })).not.toBeInTheDocument()
+  })
+
+  it('lets the source be deleted without SSH, says the task deletes it, and asks the check about it', async () => {
+    const { checks } = seedContainer({ sourceSsh: false })
+    const props = await open()
+
+    fireEvent.click(await screen.findByText('Advanced Options', {}, { timeout: 10_000 }))
+    const deleteBox = screen.getByRole('checkbox', { name: /Delete the source after migration/ })
+    expect(deleteBox).toBeEnabled()
+    expect(screen.getByText(/Proxmox deletes the source itself/)).toBeInTheDocument()
+    expect(screen.getByText('SSH not enabled on source connection')).toBeInTheDocument()
+    expect(screen.getByText('pct unlock 100')).toBeInTheDocument()
+
+    fireEvent.click(deleteBox)
+
+    // A deleted source does not stay locked: the unlock reminder goes.
+    await waitFor(() => expect(screen.queryByText('SSH not enabled on source connection')).not.toBeInTheDocument())
+    await waitFor(() => expect(checks.at(-1)).toMatchObject({ deleteSource: true }), { timeout: 10_000 })
+    await submitCrossCluster(props.onCrossClusterMigrate)
+    expect(props.onCrossClusterMigrate.mock.calls[0][0]).toMatchObject({ deleteSource: true })
+  })
+
+  it('blocks the launch when the user may not delete the guest it asks to delete', async () => {
+    seedContainer({ issues: [{
+      type: 'error', code: 'DELETE_NOT_ALLOWED', message: 'You are not allowed to delete this guest',
+      context: { permission: 'vm.delete' },
+    }] })
+    await open()
+
+    expect(await screen.findByText('you lack vm.delete on this guest: untick the source deletion', {}, { timeout: 10_000 })).toBeInTheDocument()
+    expect(screen.getAllByText('Source deletion').length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: /Start Cross-Cluster Migration/i })).toBeDisabled()
+  })
+
+  it('sums up the source on one line, disks counted in the user language', async () => {
+    seedContainer()
+    await open()
+
+    await waitFor(() => expect(screen.getByTestId('migrate-source-facts')).toHaveTextContent(/1 disk, 8 GiB/), { timeout: 10_000 })
+    expect(screen.getByTestId('migrate-source-facts')).toHaveTextContent(`VMID ${VMID}`)
+  })
+
+  it('tells a stopped container it is copied and stays stopped', async () => {
+    seedContainer()
+    await open('stopped')
+
+    expect(await screen.findByText('Container is stopped: it is copied, then stays stopped', {}, { timeout: 10_000 })).toBeInTheDocument()
+  })
+})

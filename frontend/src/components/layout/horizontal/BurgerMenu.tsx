@@ -7,11 +7,7 @@ import { Box, Popover, Typography, Chip } from '@mui/material'
 import { useTheme, alpha } from '@mui/material/styles'
 
 import { menuData } from '@/@menu/menuData'
-import { useRBAC } from '@/contexts/RBACContext'
-import { hasInfraScope } from '@/lib/rbac/scopeKinds'
-import { useLicense } from '@/contexts/LicenseContext'
-import { useMyVdcs } from '@/hooks/useMyVdcs'
-import { useTenant } from '@/contexts/TenantContext'
+import { menuEntryAllowed, useMenuAccess } from '@/@menu/menuAccess'
 
 // Type Imports
 import type { MenuDataItem } from '@menu/types'
@@ -54,38 +50,21 @@ const BurgerMenu = ({ anchorEl, open, onClose }: BurgerMenuProps) => {
   const pathname = usePathname()
   const t = useTranslations()
   const theme = useTheme()
-  const { hasPermission, scopeTypes, isAdmin, loading: rbacLoading } = useRBAC()
-  const { hasFeature } = useLicense()
-  const { hasVdc, loading: vdcLoading } = useMyVdcs()
-  const { currentTenant, loading: tenantLoading } = useTenant()
-  const isProviderTenant = currentTenant?.id === 'default'
-  // A vDC tenant: neither the provider nor an MSP running its own clusters.
-  const isVdcTenant = !!currentTenant && !isProviderTenant && currentTenant.operatingModel !== 'msp'
-  const infraScoped = hasInfraScope(scopeTypes, isAdmin)
+  const access = useMenuAccess()
+  const { hasFeature } = access
 
   const sections = useMemo(() => {
     const data = menuData(t)
     const result: BurgerSection[] = []
 
-    // Mirrors the canView logic in GenerateMenu.jsx so the burger and the
-    // horizontal nav agree on visibility. Without this, items declaring
-    // requires.hasVdc were always shown in the burger (e.g. "My vDC"
-    // appeared on the default tenant even when no vDC existed).
-    const passesRequires = (entry: MenuDataItem) => {
-      if (rbacLoading || vdcLoading || tenantLoading) return true
-      if (entry.requires?.hasVdc === true && !hasVdc) return false
-      if (entry.requires?.hasVdc === false && hasVdc) return false
-      if (entry.requires?.isProviderTenant === true && !isProviderTenant) return false
-      if (entry.requires?.notVdcTenant === true && isVdcTenant) return false
-      if (entry.requires?.infraScope === true && !infraScoped) return false
-      return true
-    }
+    // Same rule as the sidebar (@menu/menuAccess), nothing listed before the
+    // rights are known. An unlicensed entry stays listed, shown locked.
+    const allowed = (entry: MenuDataItem) => menuEntryAllowed(entry, access, { feature: false })
 
     for (const item of data) {
-      if (!passesRequires(item)) continue
+      if (!allowed(item)) continue
 
       if (!item.isSection) {
-        if (item.permissions && !item.permissions.some(p => hasPermission(p))) continue
         result.push({
           standalone: true,
           label: item.label,
@@ -96,15 +75,9 @@ const BurgerMenu = ({ anchorEl, open, onClose }: BurgerMenuProps) => {
         continue
       }
 
-      if (item.permissions && !item.permissions.some(p => hasPermission(p))) continue
-
       const sectionLocked = Boolean(item.requiredFeature && !hasFeature(item.requiredFeature))
 
-      const children = (item.children || []).filter(child => {
-        if (!passesRequires(child)) return false
-        if (child.permissions && !child.permissions.some(p => hasPermission(p))) return false
-        return true
-      }).map(child => ({
+      const children = (item.children || []).filter(allowed).map(child => ({
         label: child.label,
         icon: child.icon,
         href: child.href,
@@ -122,7 +95,7 @@ const BurgerMenu = ({ anchorEl, open, onClose }: BurgerMenuProps) => {
     }
 
     return result
-  }, [t, hasPermission, hasFeature, hasVdc, isProviderTenant, isVdcTenant, infraScoped, rbacLoading, vdcLoading, tenantLoading])
+  }, [t, access, hasFeature])
 
   const handleNavigate = (href?: string, locked?: boolean) => {
     if (locked || !href) return

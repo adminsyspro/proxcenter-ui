@@ -65,12 +65,14 @@ export function useRBACScopeProfile(): ScopeProfile {
       return { ...profile, allowedViewModes: safe, defaultViewMode: defaultView }
     }
 
-    if (loading) {
-      return restrict({
+    // No view before the rights and the tenant are known: offering every view
+    // while they load showed a restricted user views it may not open.
+    if (loading || tenantLoading) {
+      return {
         defaultViewMode: 'tree' as ViewMode,
-        allowedViewModes: new Set<ViewMode>(['tree', 'vms', 'hosts', 'pools', 'tags', 'favorites', 'templates']),
+        allowedViewModes: new Set<ViewMode>(),
         loading: true,
-      })
+      }
     }
 
     // Admins get everything

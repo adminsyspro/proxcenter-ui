@@ -2,7 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/setup/renderWithProviders'
 
-vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: (p: string) => p === 'k8s.manage' || p === 'k8s.view', hasPermissionOn: (p: string) => p === 'k8s.manage' || p === 'k8s.view' }) }))
+const rbac = vi.hoisted(() => {
+  const state = { clusterWide: true }
+  // Stable functions, as the real context memoizes them.
+  const value = {
+    hasPermission: (p: string) => p === 'k8s.manage' || p === 'k8s.view',
+    hasPermissionOn: (p: string) => state.clusterWide && (p === 'k8s.manage' || p === 'k8s.view'),
+  }
+  return Object.assign(state, { value })
+})
+vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => rbac.value }))
 vi.mock('@/contexts/LicenseContext', () => ({ useLicense: () => ({ hasFeature: () => true }), Features: { KUBERNETES: 'kubernetes' } }))
 vi.mock('@/components/k8s/KubernetesDeployWizard', () => ({ default: () => null }))
 vi.mock('./k8s/ImportClusterDialog', () => ({ default: () => null }))
@@ -22,6 +31,7 @@ import KubernetesDashboard from './KubernetesDashboard'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  rbac.clusterWide = true
 })
 
 function stub() {
@@ -88,5 +98,27 @@ describe('KubernetesDashboard tabs', () => {
       type: 'kubernetes-cluster', id: 'c1', view: 'deployment',
       item: { kind: 'deployment', name: 'web', namespace: 'shop', uid: '', createdAt: '', summary: {} },
     })
+  })
+})
+
+describe('KubernetesDashboard for a project member', () => {
+  it('counts the pods it sees but never reads the nodes usage of the whole cluster', async () => {
+    rbac.clusterWide = false
+    stub()
+    renderWithProviders(<KubernetesDashboard />)
+    expect(await screen.findByText('card lab-k3s')).toBeTruthy()
+    const urls = () => (fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(c => String(c[0]))
+    await waitFor(() => expect(urls()).toContain('/api/v1/k8s/clusters/c1/resources?kind=pod'))
+    expect(urls().some(u => u.endsWith('/metrics'))).toBe(false)
+    // Nor the tenant's registries, which serve the pull secrets of a whole cluster.
+    expect(screen.queryByRole('tab', { name: /Registries/ })).toBeNull()
+    expect(urls()).not.toContain('/api/v1/k8s/registries')
+  })
+
+  it('reads the nodes usage with a right on the whole cluster', async () => {
+    stub()
+    renderWithProviders(<KubernetesDashboard />)
+    await screen.findByText('card lab-k3s')
+    await waitFor(() => expect((fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(c => String(c[0]))).toContain('/api/v1/k8s/clusters/c1/metrics'))
   })
 })

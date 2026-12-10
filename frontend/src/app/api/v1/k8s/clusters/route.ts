@@ -3,7 +3,7 @@ import { PERMISSIONS } from '@/lib/rbac'
 import { inPerimeter, k8sClusterPerimeter, requireK8sPermission, requireK8sTenantPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { sanitizeKubeconfig } from '@/lib/k8s/kubeconfig'
-import { listClusters, createCluster } from '@/lib/k8s/repository'
+import { listClusters, createCluster, toMemberView } from '@/lib/k8s/repository'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
@@ -15,8 +15,14 @@ async function handleGet() {
   if (!tenant.ok) return tenant.response
   const perimeter = await k8sClusterPerimeter(PERMISSIONS.K8S_VIEW, { projects: true })
   if ('response' in perimeter) return perimeter.response
-  // Only the clusters the caller may view: all of them, or those of its cluster grants.
-  const clusters = (await listClusters(tenant.tenantId)).filter((c: { id: string }) => inPerimeter(perimeter, c.id))
+  // Those it views as a whole; the others only through its projects.
+  const whole = await k8sClusterPerimeter(PERMISSIONS.K8S_VIEW)
+  if ('response' in whole) return whole.response
+  // Only the clusters the caller may view: all of them, or those of its cluster
+  // grants and of its projects; a project's cluster reduced to its name and state.
+  const clusters = (await listClusters(tenant.tenantId))
+    .filter((c: { id: string }) => inPerimeter(perimeter, c.id))
+    .map((c: { id: string }) => (inPerimeter(whole, c.id) ? c : toMemberView(c)))
   return NextResponse.json({ clusters }, { status: 200 })
 }
 

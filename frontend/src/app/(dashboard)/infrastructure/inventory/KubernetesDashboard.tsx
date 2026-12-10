@@ -50,7 +50,9 @@ type Props = {
 
 export default function KubernetesDashboard({ onClusterClick, onClustersChanged }: Props) {
   const t = useTranslations()
-  const { hasPermissionOn } = useRBAC()
+  const { hasPermission, hasPermissionOn } = useRBAC()
+  // The connection names on the cards: read with connection.view.
+  const canReadConnections = hasPermission('connection.view')
   // Adding a cluster and managing the registries are tenant-wide: a global
   // grant. Deleting a cluster or taking its kubeconfig: k8s.manage on it,
   // which a role scoped to that cluster gives.
@@ -70,6 +72,16 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
   const [tab, setTab] = useState<'clusters' | 'problems' | 'registries'>('clusters')
   const [registries, setRegistries] = useState<RegistryPublic[] | null>(null)
   const [registryAddOpen, setRegistryAddOpen] = useState(false)
+  // The clusters the caller reads as a whole (not only a project's namespaces):
+  // a string, so the effects below run again only when the set changes.
+  const wideIds = useMemo(
+    () => clusters.filter(c => hasPermissionOn('k8s.view', 'k8sCluster', c.id)).map(c => c.id).join(','),
+    [clusters, hasPermissionOn],
+  )
+
+  // The registries are the tenant's, offered for the pull secrets of a whole
+  // cluster: not for a project member, who works in namespaces only.
+  const canReadRegistries = hasPermissionOn('k8s.view', 'k8sTenant', 'tenant') || wideIds !== ''
   // Ref mirror of `rechecking` so recheck() can dedupe re-entrant calls
   // (auto-probe + manual click on the same id) without a stale closure.
   const recheckingRef = useRef<Set<string>>(new Set())
@@ -99,10 +111,11 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
   const loadRegistries = useCallback(async () => setRegistries(await fetchRegistries()), [])
 
   useEffect(() => {
+    if (!canReadRegistries) return
     let live = true
     void fetchRegistries().then(list => { if (live) setRegistries(list) })
     return () => { live = false }
-  }, [])
+  }, [canReadRegistries])
 
   const load = useCallback(async () => {
     try {
@@ -114,7 +127,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
     } catch {
       /* network error: leave the existing list untouched */
     }
-    try {
+    if (canReadConnections) try {
       const res = await fetch('/api/v1/connections', { cache: 'no-store' })
       if (res.ok) {
         const data = await res.json()
@@ -126,7 +139,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
     } catch {
       /* network error: chip falls back to the raw connection id */
     }
-  }, [])
+  }, [canReadConnections])
 
   useEffect(() => {
     load()
@@ -207,6 +220,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
   // Enrich reachable clusters with live pods + CPU/RAM (one fetch pair per
   // cluster). Feeds each card's indicators.
   useEffect(() => {
+    const wide = new Set(wideIds.split(','))
     const ids = clusters.filter(c => isReachable(c.healthState)).map(c => c.id)
     if (ids.length === 0) {
       setEnrichment({})
@@ -219,11 +233,13 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
           let util: ClusterUtil | null = null
           let pods: { count: number; truncated: boolean } | null = null
           try {
+            // The nodes' usage reads the whole cluster: a project member, who
+            // only sees its namespaces, gets the pod count alone.
             const [mRes, pRes] = await Promise.all([
-              fetch(`/api/v1/k8s/clusters/${id}/metrics`, { signal: ac.signal }),
+              wide.has(id) ? fetch(`/api/v1/k8s/clusters/${id}/metrics`, { signal: ac.signal }) : null,
               fetch(`/api/v1/k8s/clusters/${id}/resources?kind=pod`, { signal: ac.signal }),
             ])
-            if (mRes.ok) {
+            if (mRes?.ok) {
               const m = (await mRes.json()) as NodeMetricsResult
               if (!m.errorCode && m.nodes?.length) util = clusterUtilization(m.nodes)
             }
@@ -241,7 +257,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
       setEnrichment(Object.fromEntries(entries))
     })()
     return () => ac.abort()
-  }, [clusters])
+  }, [clusters, wideIds])
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -252,7 +268,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
         >
           <Tab value="clusters" label={t('kubernetes.registries.tabs.clusters', { count: clusters.length })} />
           <Tab value="problems" label={t('kubernetes.fleet.tabProblems', { count: fleet.problems?.length ?? 0 })} />
-          <Tab value="registries" label={t('kubernetes.registries.tabs.registries', { count: registries?.length ?? 0 })} />
+          {canReadRegistries && <Tab value="registries" label={t('kubernetes.registries.tabs.registries', { count: registries?.length ?? 0 })} />}
         </Tabs>
         {tab === 'clusters' && clusters.length > 0 && canManage && (
           <IconButton

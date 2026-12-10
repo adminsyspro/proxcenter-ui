@@ -79,10 +79,22 @@ describe('cluster, tenant and shared guards', () => {
   it('checks a tenant-wide route on the tenant, and a shared object by its right', async () => {
     await requireK8sTenantPermission('k8s.manage')
     expect(checkPermissionMock).toHaveBeenLastCalledWith('k8s.manage', 'k8sTenant', 'tenant')
-    await requireK8sSharedPermission('k8s.view')
+    principalMock.mockResolvedValue({ ok: true, principal: { kind: 'session', userId: 'u1', tenantId: 't1' } })
+    perimeterMock.mockResolvedValue({ all: false, clusters: new Set(['cl-a']) })
+    expect(await requireK8sSharedPermission('k8s.view')).toBeNull()
     expect(checkPermissionMock).toHaveBeenLastCalledWith('k8s.view', 'global')
     await requireK8sSharedPermission('k8s.manage')
     expect(checkPermissionMock).toHaveBeenLastCalledWith('k8s.manage', 'k8sTenant', 'tenant')
+  })
+
+  it('keeps the shared objects from a project member, who views namespaces and no cluster', async () => {
+    principalMock.mockResolvedValue({ ok: true, principal: { kind: 'session', userId: 'u1', tenantId: 't1' } })
+    // Its projects are not counted: the perimeter is asked without them.
+    perimeterMock.mockResolvedValue({ all: false, clusters: new Set() })
+    expect((await requireK8sSharedPermission('k8s.view'))?.status).toBe(403)
+    expect(perimeterMock.mock.calls.at(-1)?.[3]).toEqual({})
+    perimeterMock.mockResolvedValue({ all: true })
+    expect(await requireK8sSharedPermission('k8s.view')).toBeNull()
   })
 
   it('refuses every guard on Community', async () => {

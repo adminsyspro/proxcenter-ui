@@ -1,3 +1,4 @@
+import { NextResponse } from 'next/server'
 import { requireFeature } from '@/lib/auth/requireEnterprise'
 import { getPrincipal, rejectionToResponse } from '@/lib/auth/principal'
 import { checkPermission, kubernetesClusterPerimeter, type KubernetesClusterPerimeter } from '@/lib/rbac'
@@ -35,11 +36,18 @@ export async function requireK8sTenantPermission(permission: string): Promise<Re
 
 /**
  * Guard of the registries, tenant-wide objects a cluster uses: reading them
- * (k8s.view) is open to whoever views at least one cluster, the explorer
- * offers them for its pull secrets; anything else needs a global grant.
+ * (k8s.view) is open to whoever views at least one whole cluster, the explorer
+ * offers them for its pull secrets; a project member, who views namespaces
+ * only, is not. Anything else needs a global grant.
  */
 export async function requireK8sSharedPermission(permission: string): Promise<Response | null> {
-  return permission === 'k8s.view' ? requireK8sPermission(permission) : requireK8sTenantPermission(permission)
+  if (permission !== 'k8s.view') return requireK8sTenantPermission(permission)
+  const denied = await requireK8sPermission(permission)
+  if (denied) return denied
+  const perimeter = await k8sClusterPerimeter(permission)
+  if ('response' in perimeter) return perimeter.response
+  if (perimeter.all || perimeter.clusters.size > 0) return null
+  return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 }
 
 /**

@@ -2,7 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireK8sPermission, requireK8sTenantPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sSharedPermission, requireK8sTenantPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getPrincipal } from '@/lib/auth/principal'
 import { parseRegistryInput } from '@/lib/k8s/registries/validate'
@@ -12,7 +12,7 @@ import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
 async function handleGet() {
-  const denied = await requireK8sPermission(PERMISSIONS.K8S_VIEW)
+  const denied = await requireK8sSharedPermission(PERMISSIONS.K8S_VIEW)
   if (denied) return denied
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return tenant.response

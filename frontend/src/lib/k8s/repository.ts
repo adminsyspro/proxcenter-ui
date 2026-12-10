@@ -20,6 +20,19 @@ export function toPublic(row: any) {
   return rest
 }
 
+/** What a project member reads of a cluster: its name and its state. */
+const MEMBER_FIELDS = ['id', 'tenantId', 'name', 'distro', 'source', 'version', 'healthState', 'lastHealthAt', 'lastSuccessAt', 'lastFailureAt', 'createdAt', 'updatedAt'] as const
+
+/**
+ * A cluster as a project member sees it. It works in namespaces only: the
+ * API server's address and CA, the Proxmox connection, the nodes counts and
+ * the error text of the whole cluster are not for it.
+ */
+export function toMemberView(row: any) {
+  if (!row) return row
+  return Object.fromEntries(MEMBER_FIELDS.filter(k => k in row).map(k => [k, row[k]]))
+}
+
 export async function listClusters(tenantId: string) {
   const db = getTenantPrisma(tenantId)
   const rows = await db.kubernetesCluster.findMany({ orderBy: { createdAt: 'desc' } })

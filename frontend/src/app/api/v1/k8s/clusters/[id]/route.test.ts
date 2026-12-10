@@ -35,7 +35,11 @@ vi.mock('@/lib/k8s/repository', () => ({
   deleteCluster: (...a: any[]) => deleteClusterMock(...a),
   deleteClusterNodes: (...a: any[]) => deleteClusterNodesMock(...a),
   getNodeMapping: (...a: any[]) => getNodeMappingMock(...a),
+  toMemberView: (r: any) => ({ id: r.id, name: r.name, member: true }),
 }))
+// The caller's scope on the cluster: the whole of it unless a test says otherwise.
+const scopeMock = vi.fn()
+vi.mock('@/lib/k8s/namespaceScope', () => ({ requireK8sNamespaceScope: (...a: any[]) => scopeMock(...a) }))
 vi.mock('@/lib/k8s/orchestrator', () => ({ fetchHealth: (...a: any[]) => fetchHealthMock(...a), invalidateClient: (...a: any[]) => invalidateMock(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
 const removeRulesMock = vi.fn()
@@ -60,6 +64,10 @@ beforeEach(() => {
   destroyRunMock.mockReset().mockResolvedValue({ ok: true, value: { status: 'destroying' } })
   getNodeMappingMock.mockReset().mockResolvedValue([{ nodeName: 'dev-cp-1', connectionId: 'conn-a', vmid: 9001 }, { nodeName: 'dev-w-1', connectionId: 'conn-a', vmid: 9002 }])
   requireK8sPermissionMock.mockReset().mockResolvedValue(null)
+  scopeMock.mockReset().mockImplementation(async () => {
+    const denied = await requireK8sPermissionMock()
+    return denied ? { response: denied } : { scope: { all: true } }
+  })
   resolveStrictTenantMock.mockReset().mockResolvedValue({ ok: true, tenantId: 't1' })
   getWithCredMock.mockReset().mockResolvedValue({ row: { id: 'c1', name: 'dev', credentialVersion: 1 }, credential: cred })
   fetchHealthMock.mockReset().mockResolvedValue({ ok: true, value: { state: 'healthy', version: 'v1.30.0' } })
@@ -89,6 +97,15 @@ describe('GET [id]', () => {
     const json: any = await readJson(res)
     expect(json.cluster.name).toBe('dev')
     expect(JSON.stringify(json)).not.toContain('"credential"')
+  })
+  it('hands a project member the cluster\'s name and state only, with or without a live check', async () => {
+    scopeMock.mockResolvedValue({ scope: { all: false, namespaces: new Set(['web']), projects: [{ id: 'p1', name: 'web' }] } })
+    fetchHealthMock.mockResolvedValue({ ok: true, value: { state: 'healthy', version: 'v1.30.0', nodesReady: 2, nodesTotal: 3 } })
+    const GET = (await import('./route')).GET
+    expect(((await readJson(await callRoute(GET, { params }))) as any).cluster).toEqual({ id: 'c1', name: 'dev', member: true })
+    const live: any = await readJson(await callRoute(GET, { params, searchParams: { refresh: '1' } }))
+    expect(live.cluster.member).toBe(true)
+    expect(live.health).toEqual({ state: 'healthy' })
   })
   it('?refresh=1 runs and persists health', async () => {
     const GET = (await import('./route')).GET

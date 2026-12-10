@@ -8,7 +8,7 @@ import { deleteClusterAssignments } from '@/lib/k8s/projects/repository'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { sanitizeKubeconfig } from '@/lib/k8s/kubeconfig'
 import {
-  getClusterWithCredential, replaceCredential, updateMeta, persistHealth, deleteCluster, deleteClusterNodes, getNodeMapping,
+  getClusterWithCredential, replaceCredential, updateMeta, persistHealth, deleteCluster, deleteClusterNodes, getNodeMapping, toMemberView,
 } from '@/lib/k8s/repository'
 import { fetchHealth, invalidateClient } from '@/lib/k8s/orchestrator'
 import { destroyClusterNodes } from '@/lib/k8s/server/destroyClusterNodes'
@@ -33,8 +33,10 @@ async function handleGet(req: Request, ctx: Ctx) {
   const found = await getClusterWithCredential(tenant.tenantId, id)
   if (!found) return NextResponse.json({ error: 'Cluster not found' }, { status: 404 })
 
+  // A project member gets the cluster's name and state, never its infrastructure.
+  const view = access.scope.all ? (row: any) => row : toMemberView
   const refresh = new URL(req.url).searchParams.get('refresh') === '1'
-  if (!refresh) return NextResponse.json({ cluster: found.row }, { status: 200 })
+  if (!refresh) return NextResponse.json({ cluster: view(found.row) }, { status: 200 })
 
   const h = await fetchHealth({ clusterId: id, credentialVersion: found.row.credentialVersion, cred: found.credential })
   const health = h.ok ? h.value! : { state: 'unreachable' as const, errorMessage: h.error }
@@ -44,7 +46,7 @@ async function handleGet(req: Request, ctx: Ctx) {
   if (health.state === 'auth_failed') {
     await audit({ action: 'health', category: 'k8s', resourceType: 'kubernetesCluster', resourceId: id, status: 'failure' })
   }
-  return NextResponse.json({ cluster: persisted ?? found.row, health }, { status: 200 })
+  return NextResponse.json({ cluster: view(persisted ?? found.row), health: access.scope.all ? health : { state: health.state } }, { status: 200 })
 }
 
 async function handlePatch(req: Request, ctx: Ctx) {

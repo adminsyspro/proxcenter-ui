@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, beforeAll, afterAll } from 'vitest'
 import { prisma } from '@/lib/db/prisma'
-import { createCluster, listClusters, getClusterWithCredential, replaceCredential, persistHealth, toPublic, recordNodeMapping, getNodeMapping, deleteClusterNodes, syncNodeMapping } from './repository'
+import { createCluster, listClusters, getClusterWithCredential, replaceCredential, persistHealth, toPublic, toMemberView, recordNodeMapping, getNodeMapping, deleteClusterNodes, syncNodeMapping } from './repository'
 
 const cred = {
   apiServerUrl: 'https://10.0.0.1:6443', caDataPem: 'CA', insecureSkipTlsVerify: false,
@@ -147,5 +147,18 @@ describe('repository', () => {
     expect(gone).toEqual(['sync-worker-1'])
     const rows = (await getNodeMapping('t1', clusterId)).map(r => r.nodeName).sort((a, b) => a.localeCompare(b))
     expect(rows).toEqual(['sync-cp-1', 'sync-worker-2'])
+  })
+})
+
+describe('toMemberView', () => {
+  it('keeps a cluster\'s name and state, nothing of its infrastructure', async () => {
+    const id = await createCluster('t1', { name: 'dev', distro: 'k3s', source: 'imported', cred, createdBy: 'u1' })
+    await persistHealth('t1', id, { state: 'healthy', version: 'v1.30.0', nodesReady: 2, nodesTotal: 3 } as any)
+    const [row] = await listClusters('t1')
+    const v = toMemberView(row)
+    expect(v).toMatchObject({ id, name: 'dev', distro: 'k3s', healthState: 'healthy' })
+    for (const k of ['apiServerUrl', 'caDataPem', 'tlsServerName', 'contextName', 'proxmoxConnectionId', 'provisioningRunId', 'healthDetail', 'lastErrorMessage', 'createdBy', 'credentialType', 'clusterUid']) {
+      expect(v).not.toHaveProperty(k)
+    }
   })
 })

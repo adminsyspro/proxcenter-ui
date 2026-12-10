@@ -1,17 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { Box, Paper, Typography, useTheme, Skeleton, Stack } from '@mui/material'
+import { Box, Paper, Typography, useTheme, Skeleton, Stack, ToggleButton, ToggleButtonGroup } from '@mui/material'
 import { Area, AreaChart, CartesianGrid, Tooltip as RTooltip, XAxis, YAxis } from 'recharts'
 
 import ChartContainer from '@/components/ChartContainer'
 import { useVisibleInterval } from '@/hooks/usePageVisibility'
 
-import { RRD_REFRESH_MS, fetchGuestSeries, type RrdGuest, type VmSeries } from './myVmsRrd'
+import { RRD_TIMEFRAMES, fetchGuestSeries, rrdRefreshMs, type RrdGuest, type RrdTimeframe, type VmSeries } from './myVmsRrd'
+import { summarizeVms } from './myVmsInsights'
+import MyVmsInsightTable, { type InsightKind } from './MyVmsInsightTable'
 
-type Metric = 'cpu' | 'ram' | 'net' | 'io'
+export type Metric = 'cpu' | 'ram' | 'net' | 'io'
 
 // One palette per metric: each chart uses shades of its header hue so the
 // 4 charts read as distinct families at a glance, and the VM-line colors
@@ -44,11 +46,33 @@ const VM_COLORS_BY_METRIC: Record<Metric, string[]> = {
   ],
 }
 
-interface Props { connectionIds: string[] }
+interface Props {
+  connectionIds: string[]
+  /** The charts to draw, in this order; all four when absent. */
+  metrics?: Metric[]
+  /** The per-VM table under the charts, from the same data. */
+  table?: InsightKind
+}
 
-function fmtTime(ts: number): string {
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** The x label of a point: the time within a day, the day and hour over a week or a month, the day over a year. */
+export function fmtTime(ts: number, timeframe: RrdTimeframe = 'hour'): string {
   const d = new Date(ts * 1000)
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const dm = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`
+  if (timeframe === 'hour' || timeframe === 'day') return hm
+  if (timeframe === 'year') return dm
+  return `${dm} ${pad(d.getHours())}h`
+}
+
+/** Label key of each timeframe: the usage history's own for the spans it shares. */
+const TIMEFRAME_LABELS: Record<RrdTimeframe, string> = {
+  hour: 'myVdc.metrics.range1h',
+  day: 'vdcUsageHistory.range24h',
+  week: 'vdcUsageHistory.range7d',
+  month: 'vdcUsageHistory.range30d',
+  year: 'vdcUsageHistory.range12m',
 }
 
 function fmtBytes(n: number): string {
@@ -64,7 +88,7 @@ function fmtBytes(n: number): string {
  * Reshape per-VM RRD into wide-format rows keyed by timestamp.
  * Each column is `${vmKey}_${metric}`, allowing one Line per VM per metric.
  */
-function reshape(vms: VmSeries[]): { rows: any[]; vmIndex: Array<{ key: string; name: string }> } {
+function reshape(vms: VmSeries[], timeframe: RrdTimeframe): { rows: any[]; vmIndex: Array<{ key: string; name: string }> } {
   const tsSet = new Set<number>()
   const byVm: Record<string, Map<number, { cpu: number | null; ram: number | null; net: number; io: number }>> = {}
 
@@ -93,7 +117,7 @@ function reshape(vms: VmSeries[]): { rows: any[]; vmIndex: Array<{ key: string; 
   const sortedTs = [...tsSet].sort((a, b) => a - b)
 
   const rows = sortedTs.map(ts => {
-    const row: any = { t: fmtTime(ts), ts }
+    const row: any = { t: fmtTime(ts, timeframe), ts }
     for (const v of vmIndex) {
       const point = byVm[v.key].get(ts)
       row[`${v.key}_cpu`] = point?.cpu == null ? null : Math.round(point.cpu)
@@ -115,15 +139,23 @@ interface MetricSpec {
   yDomain: [number | string, number | string]
   yFormatter: (v: number) => string
   valueFormatter: (v: number) => string
+  /** The tooltip line standing for the VMs at zero: "8 other VMs at 0 B/s". */
+  zeroLabel: (count: number) => string
 }
 
-function MetricTooltip({ active, payload, label, isDark, spec }: any) {
+export function MetricTooltip({ active, payload, label, isDark, spec }: any) {
   if (!active || !payload?.length) return null
   const tooltipBg = isDark ? '#1e293b' : '#fff'
   const tooltipBorder = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'
   const tooltipText = isDark ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.85)'
-  const visible = (payload as any[]).filter(e => e.value != null)
+  // Busiest first. The VMs at zero lie on the axis, under one another: one
+  // line counts them instead of a list the chart does not show.
+  const visible = (payload as any[])
+    .filter(e => e.value != null)
+    .sort((a, b) => Number(b.value) - Number(a.value))
   if (visible.length === 0) return null
+  const nonZero = visible.filter(e => Number(e.value) > 0)
+  const zeros = visible.length - nonZero.length
   return (
     <div style={{
       background: tooltipBg, border: `1px solid ${tooltipBorder}`, borderRadius: 6,
@@ -141,7 +173,7 @@ function MetricTooltip({ active, payload, label, isDark, spec }: any) {
         )}
       </div>
       <div style={{ padding: '4px 8px', maxHeight: 220, overflowY: 'auto' }}>
-        {visible.map((entry) => (
+        {nonZero.map((entry) => (
           <div key={entry.dataKey} style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
             <span style={{ width: 6, height: 6, borderRadius: '50%', background: entry.color, flexShrink: 0 }} />
             <span style={{
@@ -153,6 +185,9 @@ function MetricTooltip({ active, payload, label, isDark, spec }: any) {
             </span>
           </div>
         ))}
+        {zeros > 0 && (
+          <div style={{ marginTop: nonZero.length ? 4 : 2, opacity: 0.7 }}>{spec.zeroLabel(zeros)}</div>
+        )}
       </div>
     </div>
   )
@@ -164,9 +199,11 @@ interface ChartCardProps {
   vmIndex: Array<{ key: string; name: string }>
   loading: boolean
   empty: boolean
+  /** Controls on the right of the title: the period selector. */
+  actions?: ReactNode
 }
 
-function ChartCard({ spec, rows, vmIndex, loading, empty }: ChartCardProps) {
+function ChartCard({ spec, rows, vmIndex, loading, empty, actions }: ChartCardProps) {
   const t = useTranslations()
   const theme = useTheme()
   const isDark = theme.palette.mode === 'dark'
@@ -178,11 +215,13 @@ function ChartCard({ spec, rows, vmIndex, loading, empty }: ChartCardProps) {
       <Stack direction="row" alignItems="center" spacing={1} mb={1}>
         <i className={spec.icon} style={{ fontSize: 16, opacity: 0.8 }} />
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{spec.title}</Typography>
+        <Box sx={{ flex: 1 }} />
         {!loading && !empty && (
-          <Typography variant="caption" sx={{ ml: 'auto', opacity: 0.6 }}>
-            {vmIndex.length} {vmIndex.length === 1 ? 'VM' : 'VMs'}
+          <Typography variant="caption" sx={{ opacity: 0.6, whiteSpace: 'nowrap' }}>
+            {t('myVdc.metrics.vmCount', { count: vmIndex.length })}
           </Typography>
         )}
+        {actions}
       </Stack>
       <Box sx={{ flex: 1, minHeight: 180 }}>
         {loading ? (
@@ -250,17 +289,19 @@ function ChartCard({ spec, rows, vmIndex, loading, empty }: ChartCardProps) {
 
 /**
  * Per-VM consumption charts for the vDC: one line per VM in each of CPU%,
- * RAM%, network (in+out), disk I/O (read+write) over the last hour.
+ * RAM%, network (in+out), disk I/O (read+write) over a chosen period, the
+ * last hour by default.
  * The guest list comes from the inventory stream; the RRD of every guest is
  * read once the stream is done, in one batch per connection, and refreshed
  * while the tab is visible.
  */
-export default function MyVmsMetricsCharts({ connectionIds }: Props) {
+export default function MyVmsMetricsCharts({ connectionIds, metrics, table }: Props) {
   const t = useTranslations()
   // null until the inventory stream is done: the RRD is read for the whole list.
   const [guests, setGuests] = useState<RrdGuest[] | null>(null)
   const [perVm, setPerVm] = useState<VmSeries[]>([])
   const [loading, setLoading] = useState(true)
+  const [timeframe, setTimeframe] = useState<RrdTimeframe>('hour')
 
   useEffect(() => {
     if (connectionIds.length === 0) {
@@ -285,6 +326,11 @@ export default function MyVmsMetricsCharts({ connectionIds }: Props) {
               node: n.node,
               template: !!g.template,
               connId: cluster.id,
+              status: g.status,
+              maxcpu: g.maxcpu,
+              maxmem: g.maxmem,
+              // Every disk of the guest when the inventory knows it, the boot disk otherwise.
+              diskBytes: Math.max(Number(g.diskTotal) || 0, Number(g.maxdisk) || 0),
             })
           }
         }
@@ -313,22 +359,24 @@ export default function MyVmsMetricsCharts({ connectionIds }: Props) {
     inFlight.current?.abort()
     const controller = new AbortController()
     inFlight.current = controller
-    const series = await fetchGuestSeries(guests, controller.signal)
+    const series = await fetchGuestSeries(guests, controller.signal, timeframe)
     if (controller.signal.aborted) return
     setPerVm(series)
     setLoading(false)
-  }, [guests])
+  }, [guests, timeframe])
 
   useEffect(() => { void refresh() }, [refresh])
   useEffect(() => () => inFlight.current?.abort(), [])
-  useVisibleInterval(() => { void refresh() }, RRD_REFRESH_MS)
+  useVisibleInterval(() => { void refresh() }, rrdRefreshMs(timeframe))
 
-  const { rows, vmIndex } = useMemo(() => reshape(perVm), [perVm])
+  const { rows, vmIndex } = useMemo(() => reshape(perVm, timeframe), [perVm, timeframe])
   const empty = !loading && vmIndex.length === 0
+  const insights = useMemo(() => (table ? summarizeVms(perVm) : []), [perVm, table])
 
   const specs: MetricSpec[] = useMemo(() => [
     {
       metric: 'cpu',
+      zeroLabel: (count: number) => t('myVdc.metrics.zeroVms', { count, value: '0%' }),
       title: t('myVdc.metrics.cpuTitle'),
       icon: 'ri-cpu-line',
       headerBg: '#f97316',
@@ -338,6 +386,7 @@ export default function MyVmsMetricsCharts({ connectionIds }: Props) {
     },
     {
       metric: 'ram',
+      zeroLabel: (count: number) => t('myVdc.metrics.zeroVms', { count, value: '0%' }),
       title: t('myVdc.metrics.ramTitle'),
       icon: 'ri-ram-2-line',
       headerBg: '#3b82f6',
@@ -347,6 +396,7 @@ export default function MyVmsMetricsCharts({ connectionIds }: Props) {
     },
     {
       metric: 'net',
+      zeroLabel: (count: number) => t('myVdc.metrics.zeroVms', { count, value: fmtBytes(0) }),
       title: t('myVdc.metrics.netTitle'),
       icon: 'ri-arrow-up-down-line',
       headerBg: '#22c55e',
@@ -356,6 +406,7 @@ export default function MyVmsMetricsCharts({ connectionIds }: Props) {
     },
     {
       metric: 'io',
+      zeroLabel: (count: number) => t('myVdc.metrics.zeroVms', { count, value: fmtBytes(0) }),
       title: t('myVdc.metrics.ioTitle'),
       icon: 'ri-hard-drive-2-line',
       headerBg: '#a855f7',
@@ -364,12 +415,56 @@ export default function MyVmsMetricsCharts({ connectionIds }: Props) {
       valueFormatter: fmtBytes,
     },
   ], [t])
+  const shown = metrics ? metrics.map(m => specs.find(s => s.metric === m)).filter((s): s is MetricSpec => !!s) : specs
+
+  // One period for every chart of the tab, in the header of the last one: the
+  // top right corner of the block, like the usage history, with no row of its own.
+  const periodSelector = (
+    <ToggleButtonGroup
+      size="small"
+      exclusive
+      value={timeframe}
+      aria-label={t('myVdc.metrics.rangeLabel')}
+      onChange={(_e, v: RrdTimeframe | null) => {
+        if (v && v !== timeframe) {
+          setLoading(true)
+          setTimeframe(v)
+        }
+      }}
+    >
+      {RRD_TIMEFRAMES.map(tf => (
+        <ToggleButton key={tf} value={tf} sx={{ px: 1.25, py: 0.25, textTransform: 'none' }}>
+          {t(TIMEFRAME_LABELS[tf])}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  )
 
   return (
-    <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
-      {specs.map(spec => (
-        <ChartCard key={spec.metric} spec={spec} rows={rows} vmIndex={vmIndex} loading={loading} empty={empty} />
-      ))}
-    </Box>
+    <Stack spacing={2}>
+      {/* A chart alone takes the whole width. */}
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: shown.length > 1 ? '1fr 1fr' : '1fr' } }}>
+        {shown.map((spec, i) => (
+          <ChartCard
+            key={spec.metric}
+            spec={spec}
+            rows={rows}
+            vmIndex={vmIndex}
+            loading={loading}
+            empty={empty}
+            actions={i === shown.length - 1 ? periodSelector : undefined}
+          />
+        ))}
+      </Box>
+      {table && (
+        <MyVmsInsightTable
+          kind={table}
+          insights={insights}
+          loading={loading}
+          periodLabel={t(TIMEFRAME_LABELS[timeframe])}
+          shortPeriod={timeframe === 'hour' || timeframe === 'day'}
+        />
+      )}
+    </Stack>
   )
 }

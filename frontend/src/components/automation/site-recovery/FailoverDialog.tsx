@@ -14,8 +14,10 @@ import ReverseSyncPassProgress from './ReverseSyncPassProgress'
 
 import { formatBytes } from '@/utils/format'
 
+import { guestFallbackName, guestIconClass } from '@/components/common/GuestGlyph'
+
 import type {
-  RecoveryPlan, RecoveryExecution, RecoveryVMResult, PlanRestorePoints, TestFailoverOptions, CleanupResult
+  GuestType, RecoveryPlan, RecoveryExecution, RecoveryVMResult, PlanRestorePoints, TestFailoverOptions, CleanupResult
 } from '@/lib/orchestrator/site-recovery.types'
 
 // Boot-screenshot stabilization delay offered for a test failover, mirroring
@@ -30,6 +32,29 @@ export const MAX_SCREENSHOT_DELAY_SECONDS = 600
 // existed reads back as), so a 0 typed here would wait 45s instead of capturing at
 // once. Offering it would be a trap.
 export const MIN_SCREENSHOT_DELAY_SECONDS = 5
+
+type GuestTypesByConn = Record<string, Record<number, GuestType>>
+
+// The kind of a plan guest: the execution result names it; an execution
+// recorded before containers were replicated does not, so the DR inventory of
+// its replica answers, then the source inventory, and a VM otherwise.
+function resolveGuestType(
+  vmId: number, result: RecoveryVMResult | undefined, vmTypesByConn: GuestTypesByConn | undefined,
+  targetConnId: string | undefined, sourceConnId: string | undefined,
+): GuestType {
+  if (result?.guest_type) return result.guest_type
+  const replicaType = targetConnId && result?.target_vmid != null ? vmTypesByConn?.[targetConnId]?.[result.target_vmid] : undefined
+
+  return replicaType ?? (sourceConnId ? vmTypesByConn?.[sourceConnId]?.[vmId] : undefined) ?? 'qemu'
+}
+
+// noVNC console of a test replica on the DR cluster.
+const replicaConsoleUrl = (connId: string, type: GuestType, node: string, vmid: number) =>
+  `/novnc/console.html?connId=${encodeURIComponent(connId)}&type=${type}&node=${encodeURIComponent(node)}&vmid=${vmid}`
+
+// A plan or a result that only knows the guest by its VMID carries a "VM 100"
+// or "CT 100" placeholder, which the inventory name beats.
+const isPlaceholderName = (name: string) => /^(VM|CT) /.test(name)
 
 // ── Main Component ─────────────────────────────────────────────────────
 
@@ -48,6 +73,8 @@ interface FailoverDialogProps {
   targetConnId?: string
   connections?: { id: string; name: string }[]
   vmNameMap?: Record<number, string>
+  /** connection id -> vmid -> guest kind, for the console and glyph of a container. */
+  vmTypesByConn?: GuestTypesByConn
   restorePoints?: PlanRestorePoints | null
   restorePointsLoading?: boolean
   restorePointsError?: boolean
@@ -55,8 +82,9 @@ interface FailoverDialogProps {
   onFailbackCancel?: (planId: string) => void
 }
 
-export default function FailoverDialog({ open, onClose, plan, type, onConfirm, onCleanup, cleanupLoading, cleanupResult, execution, errorMessage, errorStatus, targetConnId, connections, vmNameMap, restorePoints, restorePointsLoading, restorePointsError, onFailbackCutover, onFailbackCancel }: FailoverDialogProps) {
+export default function FailoverDialog({ open, onClose, plan, type, onConfirm, onCleanup, cleanupLoading, cleanupResult, execution, errorMessage, errorStatus, targetConnId, connections, vmNameMap, vmTypesByConn, restorePoints, restorePointsLoading, restorePointsError, onFailbackCutover, onFailbackCancel }: Readonly<FailoverDialogProps>) {
   const t = useTranslations()
+  const guestType = (vmId: number, result?: RecoveryVMResult) => resolveGuestType(vmId, result, vmTypesByConn, targetConnId, plan?.source_cluster)
   const [confirmText, setConfirmText] = useState('')
   const [selectedPoints, setSelectedPoints] = useState<Record<number, string>>({})
   // Only while the dialog is open: the component stays mounted when closed and
@@ -308,9 +336,9 @@ export default function FailoverDialog({ open, onClose, plan, type, onConfirm, o
                           variant='outlined'
                           sx={{ height: 18, fontSize: '0.6rem', minWidth: 32 }}
                         />
-                        <i className='ri-computer-line' style={{ fontSize: 14, opacity: 0.65 }} />
+                        <i className={guestIconClass(guestType(vm.vm_id, res))} style={{ fontSize: 14, opacity: 0.65 }} />
                         <Typography variant='body2' sx={{ fontWeight: 500, fontSize: '0.8rem', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {vmNameMap?.[vm.vm_id] || (vm.vm_name && !vm.vm_name.startsWith('VM ') ? vm.vm_name : `VM ${vm.vm_id}`)}
+                          {vmNameMap?.[vm.vm_id] || (vm.vm_name && !isPlaceholderName(vm.vm_name) ? vm.vm_name : guestFallbackName(guestType(vm.vm_id, res), vm.vm_id))}
                         </Typography>
                         {res?.target_node && <Typography variant='caption' color='text.secondary'>{res.target_node}</Typography>}
                         {showRestoreSelector && !restorePointsError && (
@@ -364,7 +392,7 @@ export default function FailoverDialog({ open, onClose, plan, type, onConfirm, o
                               onClick={(e) => {
                                 e.stopPropagation()
                                 window.open(
-                                  `/novnc/console.html?connId=${encodeURIComponent(targetConnId!)}&type=qemu&node=${encodeURIComponent(res!.target_node!)}&vmid=${res!.target_vmid}`,
+                                  replicaConsoleUrl(targetConnId!, guestType(vm.vm_id, res), res!.target_node!, res!.target_vmid!),
                                   `console-dr-${res!.target_vmid}`,
                                   'width=1024,height=768,menubar=no,toolbar=no,location=no,status=no'
                                 )
@@ -661,7 +689,7 @@ export default function FailoverDialog({ open, onClose, plan, type, onConfirm, o
                           onClick={(e) => {
                             e.stopPropagation()
                             window.open(
-                              `/novnc/console.html?connId=${encodeURIComponent(targetConnId)}&type=qemu&node=${encodeURIComponent(vm.target_node!)}&vmid=${vm.target_vmid}`,
+                              replicaConsoleUrl(targetConnId, guestType(vm.vm_id, vm), vm.target_node!, vm.target_vmid!),
                               `console-dr-${vm.target_vmid}`,
                               'width=1024,height=768,menubar=no,toolbar=no,location=no,status=no'
                             )
@@ -835,7 +863,7 @@ export default function FailoverDialog({ open, onClose, plan, type, onConfirm, o
         <ScreenshotPreviewDialog
           executionId={execution.id}
           shot={screenshotPreview}
-          label={screenshotPreview ? (vmNameMap?.[screenshotPreview.vm_id] || `VM ${screenshotPreview.vm_id}`) : ''}
+          label={screenshotPreview ? (vmNameMap?.[screenshotPreview.vm_id] || guestFallbackName(guestType(screenshotPreview.vm_id, execution.vm_results?.find(r => r.vm_id === screenshotPreview.vm_id)), screenshotPreview.vm_id)) : ''}
           onClose={() => setScreenshotPreview(null)}
         />
       )}

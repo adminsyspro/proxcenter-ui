@@ -48,6 +48,7 @@ function Harness({
   onFailback,
   onEditPlan,
   jobs = [],
+  vmTypesByConn,
 }: {
   plans: RecoveryPlan[]
   history?: RecoveryExecution[]
@@ -57,6 +58,7 @@ function Harness({
   onFailback?: (id: string) => void
   onEditPlan?: (id: string) => void
   jobs?: ReplicationJob[]
+  vmTypesByConn?: Record<string, Record<number, 'qemu' | 'lxc'>>
 }) {
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null)
 
@@ -77,6 +79,7 @@ function Harness({
       onCleanupTest={onCleanupTest}
       onHistoryCleared={onHistoryCleared}
       connections={[]}
+      vmTypesByConn={vmTypesByConn}
     />
   )
 }
@@ -341,6 +344,34 @@ describe('RecoveryPlansTab - guests shared with another plan', () => {
 
     expect(screen.queryByText(/Shares guests with/)).not.toBeInTheDocument()
     expect(screen.queryByText(/also in/)).not.toBeInTheDocument()
+  })
+})
+
+describe('RecoveryPlansTab - containers', () => {
+  it('names the guests column and each guest by its kind, a container as CT', async () => {
+    const ctJob = { id: 'job-1', source_cluster: 'src', target_cluster: 'dst', vmid_prefix: 8, vm_ids: [9920, 9921] } as unknown as ReplicationJob
+    renderWithProviders(
+      <Harness
+        plans={[plan({ vms: [
+          { vm_id: 9920, vm_name: 'r9lxc-ceph', replication_job_id: 'job-1', tier: 1, boot_order: 1 },
+          { vm_id: 9921, vm_name: 'VM 9921', replication_job_id: 'job-1', tier: 1, boot_order: 2 },
+        ] })]}
+        jobs={[ctJob]}
+        vmTypesByConn={{ src: { 9920: 'lxc' }, dst: { 89921: 'lxc' } }}
+        onTestFailover={vi.fn()}
+        onCleanupTest={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Guests')).toBeInTheDocument()
+    expect(screen.queryByText('VMs')).not.toBeInTheDocument()
+    await openDrawer()
+
+    expect(screen.getByText('r9lxc-ceph')).toBeInTheDocument()
+    expect(screen.getByText('CT 9920')).toBeInTheDocument()
+    // A placeholder stored for a nameless guest reads with its kind too.
+    expect(screen.getAllByText('CT 9921')).toHaveLength(2)
+    expect(screen.queryByText('VM 9921')).not.toBeInTheDocument()
   })
 })
 

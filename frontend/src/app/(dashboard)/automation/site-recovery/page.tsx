@@ -42,7 +42,7 @@ import type { DRReadyVM } from '@/components/automation/site-recovery/EmergencyD
 import type { GuestDialogTarget, GuestPlacements, GuestRestorePointsState } from '@/components/automation/site-recovery/GuestFailoverDialog'
 
 import type {
-  RecoveryPlan, RecoveryExecution, StorageEngine, UpdateReplicationJobRequest, TestFailoverOptions
+  CreateReplicationJobRequest, GuestType, RecoveryPlan, RecoveryExecution, StorageEngine, UpdateReplicationJobRequest, TestFailoverOptions
 } from '@/lib/orchestrator/site-recovery.types'
 
 import {
@@ -198,6 +198,17 @@ export default function SiteRecoveryPage() {
 
   // Replica power state scoped per connection, for the Emergency DR rows.
   const vmStatesByConn = useMemo(() => buildVmStatesByConn(allVMs), [allVMs])
+
+  // Guest kind scoped per connection (connId → vmid → qemu|lxc), so every tab
+  // draws a container as a container and opens its console as one.
+  const vmTypesByConn = useMemo(() => {
+    const m: Record<string, Record<number, GuestType>> = {}
+    for (const vm of allVMs) {
+      if (!vm.vmid || !vm.connId || (vm.type !== 'qemu' && vm.type !== 'lxc')) continue
+      ;(m[vm.connId] ??= {})[vm.vmid] = vm.type
+    }
+    return m
+  }, [allVMs])
 
   // Selected plan for failover dialog
   const failoverPlan = useMemo(() =>
@@ -548,11 +559,15 @@ export default function SiteRecoveryPage() {
   useEffect(() => () => actionRefreshTimers.current.forEach(clearTimeout), [])
 
   const handleStartDRVM = useCallback(async (vmId: number, targetCluster: string, jobId: string, restorePoint?: string) => {
-    await startDRVM({
+    const status = await startDRVM({
       vmId, targetCluster, jobId, restorePoint,
       conflictMessage: t('siteRecovery.failover.testActiveConflict'),
     })
+
+    // A start still going on in the background lands within the refresh burst.
     refreshAfterEmergencyAction()
+
+    return status
   }, [refreshAfterEmergencyAction, t])
 
   const handleStopDRVM = useCallback(async (vmId: number, targetCluster: string, jobId: string, resumeReplication: boolean) => {
@@ -589,6 +604,7 @@ export default function SiteRecoveryPage() {
     planName: vm.planName || '',
     vmId: vm.vmId,
     vmName: vm.vmName,
+    guestType: vm.guestType,
     targetVmId: vm.targetVmId,
     jobId: vm.jobId,
     siblingCount: vm.siblingCount ?? 0,
@@ -846,7 +862,7 @@ export default function SiteRecoveryPage() {
 
         {/* Tab Content */}
         {tab === 0 && canAccessRecovery && (
-          <DashboardTab health={health} loading={healthLoading} jobs={jobs || []} connections={connections} vmNamesByConn={vmNamesByConn} onSyncJob={handleSyncJob} />
+          <DashboardTab health={health} loading={healthLoading} jobs={jobs || []} connections={connections} vmNamesByConn={vmNamesByConn} vmTypesByConn={vmTypesByConn} onSyncJob={handleSyncJob} />
         )}
 
         {tab === 1 && canAccessRecovery && (
@@ -857,6 +873,7 @@ export default function SiteRecoveryPage() {
             logsLoading={logsLoading}
             connections={connections}
             vmNamesByConn={vmNamesByConn}
+            vmTypesByConn={vmTypesByConn}
             onSyncJob={handleSyncJob}
             onPauseJob={handlePauseJob}
             onResumeJob={handleResumeJob}
@@ -888,6 +905,7 @@ export default function SiteRecoveryPage() {
             onHistoryCleared={() => mutateHistory()}
             connections={connections}
             jobs={jobs || []}
+            vmTypesByConn={vmTypesByConn}
           />
         )}
 
@@ -899,6 +917,7 @@ export default function SiteRecoveryPage() {
             connections={connections}
             vmNamesByConn={vmNamesByConn}
             vmStatesByConn={vmStatesByConn}
+            vmTypesByConn={vmTypesByConn}
             onStartVM={handleStartDRVM}
             onStopVM={handleStopDRVM}
             loadRestorePoints={loadVMRestorePoints}
@@ -962,6 +981,7 @@ export default function SiteRecoveryPage() {
           jobs={jobs || []}
           plan={editPlanId ? (plans || []).find((p: RecoveryPlan) => p.id === editPlanId) || null : null}
           plans={plans || []}
+          vmTypesByConn={vmTypesByConn}
         />
 
         <FailoverDialog
@@ -984,6 +1004,7 @@ export default function SiteRecoveryPage() {
           targetConnId={failoverPlan?.target_cluster}
           connections={connections}
           vmNameMap={failoverPlan ? vmNamesByConn[failoverPlan.source_cluster] : undefined}
+          vmTypesByConn={vmTypesByConn}
           restorePoints={restorePoints}
           restorePointsLoading={restorePointsLoading}
           restorePointsError={!!restorePointsError}

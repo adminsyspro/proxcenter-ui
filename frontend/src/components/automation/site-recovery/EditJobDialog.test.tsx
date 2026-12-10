@@ -273,7 +273,7 @@ describe('EditJobDialog guest picker', () => {
     expect(screen.getByRole('checkbox', { name: 'db-01' })).not.toBeChecked()
     // Nameless guests still have to be tellable apart, so they fall back to their VMID.
     expect(screen.getByRole('checkbox', { name: 'VM 103' })).toBeInTheDocument()
-    // Not replicable, a container, or on another cluster: none of them belong here.
+    // Not replicable (VM or container alike) or on another cluster: none of them belong here.
     expect(screen.queryByRole('checkbox', { name: 'app-01' })).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: 'ct-01' })).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: 'remote-01' })).not.toBeInTheDocument()
@@ -336,6 +336,43 @@ describe('EditJobDialog guest picker', () => {
     expect(screen.getByRole('checkbox', { name: 'app-01' })).toBeDisabled()
     expect(screen.getByText('disks outside ZFS')).toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: 'web-01' })).not.toBeDisabled()
+  })
+
+  // roadmap#9: a container is offered like a VM, with its own glyph, and the
+  // one with a bind or device mount point is refused as the orchestrator would.
+  it('offers a replicable container with the container glyph and locks one with a bind mount', async () => {
+    replicable = [{ vmid: 100, type: 'qemu' }, { vmid: 200, type: 'lxc' }, { vmid: 201, type: 'lxc', unsupported: true, unsupportedReason: 'bindMount' }, { vmid: 202, type: 'lxc' }]
+
+    const { onSubmit } = renderDialog({ vm_ids: [100] }, {
+      allVMs: [guest(100, 'web-01'), guest(200, 'app-ct', { type: 'lxc' }), guest(201, 'bind-ct', { type: 'lxc' }), guest(202, '', { type: 'lxc' })],
+    })
+
+    const container = await screen.findByRole('checkbox', { name: 'app-ct' })
+    expect(container).not.toBeDisabled()
+    expect(container.closest('div[class]')!.querySelector('.ri-instance-line')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'web-01' }).closest('div[class]')!.querySelector('.ri-computer-line')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'bind-ct' })).toBeDisabled()
+    expect(screen.getByText('bind or device mount')).toBeInTheDocument()
+    // A nameless container reads the way PVE names it.
+    expect(screen.getByRole('checkbox', { name: 'CT 202' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByText('app-ct'))
+    await userEvent.click(save())
+    expect(onSubmit).toHaveBeenCalledWith('job-1', expect.objectContaining({ vm_ids: [100, 200] }))
+  })
+
+  it('shows the orchestrator refusal of a container in the dialog and stays open', async () => {
+    const REFUSAL = 'CT 9922 (r9lxc-bind) cannot be replicated: mp0 is a bind mount (/srv/r9bind). Only mount points on a Proxmox storage can be replicated; remove the bind or device mount points, or leave this container out of the job.'
+    replicable = [{ vmid: 100 }, { vmid: 9922, type: 'lxc' }]
+
+    const { onSubmit } = renderDialog({ vm_ids: [100] }, { allVMs: [guest(100, 'web-01'), guest(9922, 'r9lxc-bind', { type: 'lxc' })] })
+    onSubmit.mockRejectedValue(Object.assign(new Error(REFUSAL), { status: 400 }))
+
+    await userEvent.click(await screen.findByText('r9lxc-bind'))
+    await userEvent.click(save())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(REFUSAL)
+    expect(save()).toBeInTheDocument()
   })
 
   it('accepts a guest with disks on several storages when the job replicates RBD', async () => {

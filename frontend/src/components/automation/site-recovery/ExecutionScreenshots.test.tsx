@@ -66,3 +66,17 @@ describe('ExecutionScreenshots', () => {
     expect(container.innerHTML).toBe('')
   })
 })
+
+describe('ExecutionScreenshots of a container', () => {
+  it('names a nameless container by its kind', async () => {
+    stubList([{ vm_id: 9920, target_vmid: 89920, captured_at: '2026-10-15T20:00:00Z' }])
+
+    renderWithProviders(
+      <SWRConfig value={{ revalidateOnMount: true }}>
+        <ExecutionScreenshots executionId='exec-ct-thumbs' guestTypes={{ 9920: 'lxc' }} />
+      </SWRConfig>
+    )
+
+    expect(await screen.findByAltText('CT 9920')).toBeInTheDocument()
+  })
+})

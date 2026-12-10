@@ -83,6 +83,20 @@ describe('starting a replica on the DR site', () => {
     expect(body().restore_point).toBeUndefined()
   })
 
+  // A container replica takes about 90 s to boot on the DR site, past what the
+  // call may wait: the orchestrator then answers "starting" and the start
+  // goes on in the background.
+  it('tells a start still going on in the background from a finished one', async () => {
+    fetchMock.mockResolvedValueOnce(ok({ status: 'starting', vm_id: 103 }))
+    await expect(startDRVM({ vmId: 103, targetCluster: 'dst', jobId: 'job-1', conflictMessage: 'busy' })).resolves.toBe('starting')
+
+    fetchMock.mockResolvedValueOnce(ok({ status: 'started', vm_id: 103 }))
+    await expect(startDRVM({ vmId: 103, targetCluster: 'dst', jobId: 'job-1', conflictMessage: 'busy' })).resolves.toBe('started')
+
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => { throw new Error('not json') } })
+    await expect(startDRVM({ vmId: 103, targetCluster: 'dst', jobId: 'job-1', conflictMessage: 'busy' })).resolves.toBe('started')
+  })
+
   it('reports the orchestrator refusal as it stands', async () => {
     fetchMock.mockResolvedValue(fail(400, { error: 'replication job nightly is syncing right now' }))
 

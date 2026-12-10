@@ -19679,7 +19679,8 @@
         "generic": "Die kubeconfig konnte nicht erstellt werden.",
         "revoke": "Der Zugang konnte nicht widerrufen werden.",
         "revokePending": "Der Cluster hat nicht geantwortet: Der Widerruf steht aus und wird erneut versucht; das Token läuft von selbst ab.",
-        "settings": "Die Einstellung konnte nicht gespeichert werden."
+        "settings": "Die Einstellung konnte nicht gespeichert werden.",
+        "limited": "Ein Administrator hat Ihren kubectl-Zugang zu diesem Cluster deaktiviert."
       },
       "wholeCluster": "Gesamter Cluster",
       "kubeconfigTitle": "Ihre kubeconfig",
@@ -19689,6 +19690,29 @@
         "admin": "Besitzer",
         "edit": "Deployen",
         "view": "Nur lesen"
+      },
+      "limitedRead": "Von einem Administrator des Clusters auf Lesen beschränkt.",
+      "limitedNone": "Ein Administrator hat Ihren kubectl-Zugang zu diesem Cluster deaktiviert.",
+      "limits": {
+        "title": "kubectl-Beschränkungen",
+        "help": "Eine Beschränkung senkt nur die kubeconfig: Die Rechte des Benutzers in ProxCenter bleiben unverändert. Sie gilt sofort für den aktiven Zugang.",
+        "add": "Benutzer beschränken",
+        "user": "Benutzer",
+        "limit": "Beschränkung",
+        "limitOf": "Beschränkung von {user}",
+        "apply": "Beschränken",
+        "cancel": "Abbrechen",
+        "remove": "Beschränkung entfernen",
+        "noCandidate": "Niemand sonst sieht diesen Cluster",
+        "value": {
+          "read": "Nur lesen",
+          "none": "Keiner"
+        },
+        "error": {
+          "load": "Die Beschränkungen konnten nicht geladen werden.",
+          "save": "Die Beschränkung konnte nicht gespeichert werden.",
+          "pending": "Der Cluster hat nicht geantwortet: Die Änderung steht aus und wird erneut versucht."
+        }
       }
     }
   }

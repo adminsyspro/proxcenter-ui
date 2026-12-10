@@ -3,7 +3,7 @@ import { callRoute, readJson } from '@/__tests__/setup/route-test'
 
 const m = vi.hoisted(() => ({
   view: vi.fn(), clusterPerm: vi.fn(), principal: vi.fn(), user: vi.fn(), reauth: vi.fn(), cluster: vi.fn(), tenant: vi.fn(),
-  grants: vi.fn(), get: vi.fn(), list: vi.fn(), issue: vi.fn(), revoke: vi.fn(), closed: vi.fn(), audit: vi.fn(),
+  grants: vi.fn(), limit: vi.fn(), get: vi.fn(), list: vi.fn(), issue: vi.fn(), revoke: vi.fn(), closed: vi.fn(), audit: vi.fn(),
   clusterFind: vi.fn(), clusterUpdate: vi.fn(),
 }))
 vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_VIEW: 'k8s.view', K8S_MANAGE: 'k8s.manage' } }))
@@ -22,6 +22,7 @@ vi.mock('@/lib/k8s/repository', () => ({ getClusterWithCredential: (...a: unknow
 vi.mock('@/lib/k8s/userAccess/service', () => ({
   userGrants: (...a: unknown[]) => m.grants(...a),
   getAccess: (...a: unknown[]) => m.get(...a),
+  getLimit: (...a: unknown[]) => m.limit(...a),
   listAccesses: (...a: unknown[]) => m.list(...a),
   issueUserAccess: (...a: unknown[]) => m.issue(...a),
   revokeOne: (...a: unknown[]) => m.revoke(...a),
@@ -49,6 +50,7 @@ beforeEach(() => {
   m.tenant.mockResolvedValue({ ok: true, tenantId: 't1' })
   m.grants.mockResolvedValue(grants)
   m.get.mockResolvedValue(null)
+  m.limit.mockResolvedValue(null)
   m.list.mockResolvedValue([])
   m.audit.mockResolvedValue('a1')
 })
@@ -57,7 +59,7 @@ describe('GET my kubectl access', () => {
   it('tells a project member what it would get, never the accesses of the others', async () => {
     const res = await callRoute(GET, { params })
     expect(res.status).toBe(200)
-    expect(await readJson(res)).toEqual({ enabled: true, ttlHours: 8, twoFactor: true, passwordRequired: true, grants, access: null, canManage: false, accesses: null })
+    expect(await readJson(res)).toEqual({ enabled: true, ttlHours: 8, twoFactor: true, passwordRequired: true, grants, limit: null, access: null, canManage: false, accesses: null })
     expect(res.headers.get('Cache-Control')).toBe('no-store')
     expect(m.view).toHaveBeenCalledWith('c1', { projects: true })
     expect(m.list).not.toHaveBeenCalled()

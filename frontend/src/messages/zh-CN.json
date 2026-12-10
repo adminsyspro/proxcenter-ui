@@ -20095,7 +20095,8 @@
         "generic": "无法创建 kubeconfig。",
         "revoke": "无法撤销访问。",
         "revokePending": "集群未响应：撤销处于等待状态并将重试；令牌会自行过期。",
-        "settings": "无法保存设置。"
+        "settings": "无法保存设置。",
+        "limited": "管理员已关闭您对此集群的 kubectl 访问。"
       },
       "wholeCluster": "整个集群",
       "kubeconfigTitle": "您的 kubeconfig",
@@ -20105,6 +20106,29 @@
         "admin": "所有者",
         "edit": "部署",
         "view": "只读"
+      },
+      "limitedRead": "已被集群管理员限制为只读。",
+      "limitedNone": "管理员已关闭您对此集群的 kubectl 访问。",
+      "limits": {
+        "title": "kubectl 限制",
+        "help": "限制只降低 kubeconfig：用户在 ProxCenter 中的权限保持不变。它会立即作用于正在使用的访问。",
+        "add": "限制用户",
+        "user": "用户",
+        "limit": "限制",
+        "limitOf": "{user} 的限制",
+        "apply": "限制",
+        "cancel": "取消",
+        "remove": "移除限制",
+        "noCandidate": "没有其他人能看到此集群",
+        "value": {
+          "read": "只读",
+          "none": "无"
+        },
+        "error": {
+          "load": "无法加载限制。",
+          "save": "无法保存限制。",
+          "pending": "集群未响应：更改待处理，将重试。"
+        }
       }
     }
   }

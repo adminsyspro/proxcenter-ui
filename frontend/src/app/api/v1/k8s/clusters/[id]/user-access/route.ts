@@ -8,7 +8,7 @@ import { verifyReauthCredentials } from '@/lib/auth/totp-admin'
 import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
 import { requireK8sViewCluster } from '@/lib/k8s/requireK8sViewCluster'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
-import { getAccess, issueUserAccess, listAccesses, revokeOne, userGrants } from '@/lib/k8s/userAccess/service'
+import { getAccess, getLimit, issueUserAccess, listAccesses, revokeOne, userGrants } from '@/lib/k8s/userAccess/service'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 
@@ -29,7 +29,8 @@ async function sessionUser(): Promise<{ id: string; email: string; password: str
 /**
  * The caller's personal kubectl access to the cluster: whether the cluster
  * offers it, what its rights would give, the access it holds, and what it
- * still lacks (a second factor). An administrator of the cluster also reads
+ * still lacks (a second factor), and the ceiling an administrator put on it.
+ * An administrator of the cluster also reads
  * every access of the cluster.
  */
 async function handleGet(_req: Request, ctx: Ctx) {
@@ -39,8 +40,9 @@ async function handleGet(_req: Request, ctx: Ctx) {
   const user = await sessionUser()
   if (!user) return NextResponse.json({ error: 'session_required' }, { status: 403 })
   const canManage = (await requireK8sClusterPermission(PERMISSIONS.K8S_MANAGE, id)) === null
-  const [grants, accesses] = await Promise.all([
+  const [grants, limit, accesses] = await Promise.all([
     userGrants(user.id, gate.tenantId, id),
+    getLimit(id, user.id),
     canManage ? listAccesses(id) : Promise.resolve(null),
   ])
   return NextResponse.json({
@@ -49,6 +51,7 @@ async function handleGet(_req: Request, ctx: Ctx) {
     twoFactor: user.totpEnabled,
     passwordRequired: !!user.password,
     grants,
+    limit,
     access: await getAccess(id, user.id),
     canManage,
     accesses,
@@ -57,7 +60,7 @@ async function handleGet(_req: Request, ctx: Ctx) {
 
 export const GET = handleGet
 
-const ISSUE_STATUS: Record<string, number> = { disabled: 403, no_rights: 403, not_eligible: 403, forbidden: 502, unreachable: 502 }
+const ISSUE_STATUS: Record<string, number> = { disabled: 403, no_rights: 403, limited: 403, not_eligible: 403, forbidden: 502, unreachable: 502 }
 
 /**
  * Hands the caller a kubeconfig of its own, once: a ServiceAccount in the

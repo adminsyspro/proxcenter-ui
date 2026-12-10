@@ -12,8 +12,9 @@ const m = vi.hoisted(() => ({
   audit: vi.fn(),
   enforce: vi.fn(),
   clusters: { findUnique: vi.fn(), findMany: vi.fn() },
+  limits: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
 }))
-vi.mock('@/lib/db/prisma', () => ({ prisma: { kubernetesUserAccess: m.access, user: m.user, kubernetesCluster: m.clusters } }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: { kubernetesUserAccess: m.access, user: m.user, kubernetesCluster: m.clusters, kubernetesUserAccessLimit: m.limits } }))
 vi.mock('@/lib/rbac', () => ({
   PERMISSIONS: { K8S_VIEW: 'k8s.view', K8S_MANAGE: 'k8s.manage', K8S_EXEC: 'k8s.exec', K8S_NAMESPACES: 'k8s.namespaces' },
   kubernetesNamespaceScope: (...a: unknown[]) => m.scope(...a),
@@ -30,7 +31,7 @@ vi.mock('../server/userAccessOps', () => ({
   enforceUserAccess: (...a: unknown[]) => m.enforce(...a),
 }))
 
-import { enforceCluster, enforceEvery, getAccess, issueUserAccess, listAccesses, revokeOne, revokeUser, syncEvery, syncUser, userGrants } from './service'
+import { enforceCluster, enforceEvery, getAccess, getLimit, issueUserAccess, listAccesses, listLimits, revokeOne, revokeUser, setLimit, syncEvery, syncUser, userGrants } from './service'
 import { serviceAccountName } from './plan'
 
 const member = { all: false, namespaces: new Set(['web']), projects: [{ id: 'p1', name: 'team' }] }
@@ -49,7 +50,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 const asMember = () => m.scope.mockImplementation(async (_u: unknown, perm: string) => (perm === 'k8s.namespaces' ? nothing : member))
 
 beforeEach(() => {
-  for (const f of [...Object.values(m.access), ...Object.values(m.clusters), m.user.findUnique, m.scope, m.cluster, m.podAccess, m.issue, m.apply, m.remove, m.audit, m.enforce]) f.mockReset()
+  for (const f of [...Object.values(m.access), ...Object.values(m.clusters), ...Object.values(m.limits), m.user.findUnique, m.scope, m.cluster, m.podAccess, m.issue, m.apply, m.remove, m.audit, m.enforce]) f.mockReset()
   m.clusters.findUnique.mockResolvedValue({ tenantId: 't1' })
   m.user.findUnique.mockResolvedValue({ enabled: true, serviceAccount: false, totpEnabled: true })
   m.cluster.mockResolvedValue(cluster())
@@ -58,6 +59,7 @@ beforeEach(() => {
   m.access.findMany.mockResolvedValue([])
   m.remove.mockResolvedValue({ ok: true })
   m.apply.mockResolvedValue({ ok: true })
+  m.limits.findUnique.mockResolvedValue(null)
   asMember()
 })
 
@@ -66,6 +68,72 @@ describe('userGrants', () => {
     expect(await userGrants('u1', 't1', 'c1')).toEqual({ cluster: null, namespaces: { web: 'edit' } })
     expect(m.scope).toHaveBeenCalledWith('u1', 'k8s.exec', 'c1', 't1')
     expect(m.scope).toHaveBeenCalledTimes(4)
+  })
+
+  it('stays under the ceiling an administrator put on the user', async () => {
+    m.limits.findUnique.mockResolvedValue({ limit: 'read' })
+    expect(await userGrants('u1', 't1', 'c1')).toEqual({ cluster: null, namespaces: { web: 'view' } })
+    expect(m.limits.findUnique.mock.calls[0][0].where).toEqual({ clusterId_userId: { clusterId: 'c1', userId: 'u1' } })
+    m.limits.findUnique.mockResolvedValue({ limit: 'none' })
+    expect(await userGrants('u1', 't1', 'c1')).toEqual({ cluster: null, namespaces: {} })
+  })
+
+  it('reads a ceiling it does not know as the strictest one', async () => {
+    m.limits.findUnique.mockResolvedValue({ limit: 'write' })
+    expect(await getLimit('c1', 'u1')).toBe('none')
+  })
+})
+
+describe('ceilings', () => {
+  it('refuses a kubeconfig to a user whose access an administrator turned off, before calling the cluster', async () => {
+    m.limits.findUnique.mockResolvedValue({ limit: 'none' })
+    expect(await issueUserAccess('t1', cluster() as any, user)).toEqual({ ok: false, error: 'limited' })
+    expect(m.issue).not.toHaveBeenCalled()
+  })
+
+  it('hands a read-only kubeconfig under a read ceiling', async () => {
+    m.limits.findUnique.mockResolvedValue({ limit: 'read' })
+    m.issue.mockResolvedValue({ ok: true, value: { token: 'T', expiresAt: new Date('2026-12-09T18:00:00Z') } })
+    const r = await issueUserAccess('t1', cluster() as any, user)
+    expect(r).toMatchObject({ ok: true, grants: { cluster: null, namespaces: { web: 'view' } } })
+    expect(m.issue.mock.calls[0][3]).toEqual({ cluster: null, namespaces: { web: 'view' } })
+  })
+
+  it('puts a read ceiling and writes the bindings of the access in use again', async () => {
+    m.limits.findUnique.mockResolvedValueOnce(null).mockResolvedValue({ limit: 'read' })
+    m.access.findMany.mockResolvedValue([row()])
+    const r = await setLimit('t1', 'c1', 'u1', 'read', 'admin-1')
+    expect(r).toEqual({ before: null, sync: { checked: 1, failed: 0 } })
+    expect(m.limits.upsert).toHaveBeenCalledWith({
+      where: { clusterId_userId: { clusterId: 'c1', userId: 'u1' } },
+      create: { tenantId: 't1', clusterId: 'c1', userId: 'u1', limit: 'read', setBy: 'admin-1' },
+      update: { limit: 'read', setBy: 'admin-1' },
+    })
+    expect(m.apply).toHaveBeenCalledWith({ clusterId: 'c1' }, serviceAccountName('u1'), { cluster: null, namespaces: { web: 'view' } })
+    expect(m.remove).not.toHaveBeenCalled()
+  })
+
+  it('takes the access in use out at once when the ceiling is none', async () => {
+    m.limits.findUnique.mockResolvedValue({ limit: 'none' })
+    m.access.findMany.mockResolvedValue([row()])
+    const r = await setLimit('t1', 'c1', 'u1', 'none', 'admin-1')
+    expect(r.sync).toEqual({ checked: 1, failed: 0 })
+    expect(m.remove).toHaveBeenCalledWith({ clusterId: 'c1' }, serviceAccountName('u1'))
+    expect(m.access.deleteMany).toHaveBeenCalledWith({ where: { id: 'r1' } })
+  })
+
+  it('takes a ceiling off and gives the rights back', async () => {
+    m.limits.findUnique.mockResolvedValueOnce({ limit: 'read' }).mockResolvedValue(null)
+    m.access.findMany.mockResolvedValue([row({ grants: { cluster: null, namespaces: { web: 'view' } } })])
+    const r = await setLimit('t1', 'c1', 'u1', null, 'admin-1')
+    expect(r.before).toBe('read')
+    expect(m.limits.deleteMany).toHaveBeenCalledWith({ where: { clusterId: 'c1', userId: 'u1' } })
+    expect(m.apply).toHaveBeenCalledWith({ clusterId: 'c1' }, serviceAccountName('u1'), { cluster: null, namespaces: { web: 'edit' } })
+  })
+
+  it('lists the ceilings of a cluster with who they limit', async () => {
+    m.limits.findMany.mockResolvedValue([{ userId: 'u1', limit: 'read', setBy: 'a', updatedAt: new Date('2026-12-10T10:00:00Z'), user: { email: 'ann@lab', name: 'Ann' } }])
+    expect(await listLimits('c1')).toEqual([{ userId: 'u1', userEmail: 'ann@lab', userName: 'Ann', limit: 'read', setBy: 'a', updatedAt: '2026-12-10T10:00:00.000Z' }])
   })
 })
 

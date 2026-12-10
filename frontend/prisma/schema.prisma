@@ -501,6 +501,7 @@ model User {
   serviceAccountTokens ApiToken[]          @relation("ApiTokenServiceAccount")
   serviceDeskAssignments        RbacServiceDeskAssignment[] @relation("RbacServiceDeskAssignmentUser")
   serviceDeskAssignmentsGranted RbacServiceDeskAssignment[] @relation("RbacServiceDeskAssignmentGrantedBy")
+  k8sUserAccessLimits KubernetesUserAccessLimit[]
 
   @@unique([oidcConnectionId, oidcSub])
   @@index([tenantId])
@@ -2206,6 +2207,7 @@ model KubernetesCluster {
   userAccessEnabled     Boolean  @default(false) @map("user_access_enabled")
   userAccessTtlHours    Int      @default(8) @map("user_access_ttl_hours")
   userAccesses          KubernetesUserAccess[]
+  userAccessLimits      KubernetesUserAccessLimit[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -2434,6 +2436,26 @@ model KubernetesUserAccess {
   @@index([tenantId])
   @@index([userId])
   @@map("k8s_user_accesses")
+}
+
+/// A ceiling an administrator of a cluster put on one user's personal kubectl
+/// access there: `read` (reading only) or `none` (no access). Without a row,
+/// the access follows the user's rights. Gone with the cluster or the user.
+model KubernetesUserAccessLimit {
+  id        String            @id @default(cuid())
+  tenantId  String            @map("tenant_id")
+  clusterId String            @map("cluster_id")
+  cluster   KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  userId    String            @map("user_id")
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  limit     String
+  setBy     String?           @map("set_by")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+
+  @@unique([clusterId, userId])
+  @@index([tenantId])
+  @@index([userId])
+  @@map("k8s_user_access_limits")
 }
 
 /// The Proxmox identity the CSI driver of a cluster uses: a user, a role, a

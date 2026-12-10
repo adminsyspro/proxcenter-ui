@@ -18,14 +18,14 @@ afterEach(() => {
 const BASE = '/api/v1/k8s/clusters/c1/user-access'
 const status = (over: Record<string, unknown> = {}) => ({
   enabled: true, ttlHours: 8, twoFactor: true, passwordRequired: true,
-  grants: { cluster: null, namespaces: { 'web-prod': 'admin', 'web-dev': 'view' } }, access: null, canManage: false, accesses: null, ...over,
+  grants: { cluster: null, namespaces: { 'web-prod': 'admin', 'web-dev': 'view' } }, limit: null, access: null, canManage: false, accesses: null, ...over,
 })
 
 type Reply = { status: number; body: unknown }
-function stub(get: unknown, writes: Record<string, Reply> = {}) {
+function stub(get: unknown, writes: Record<string, Reply> = {}, limits: unknown = { limits: [], candidates: [] }) {
   const f = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    if (method === 'GET') return { ok: true, status: 200, json: async () => get }
+    if (method === 'GET') return { ok: true, status: 200, json: async () => (url === `${BASE}/limits` ? limits : get) }
     const r = writes[`${method} ${url}`] ?? { status: 200, body: {} }
     return { ok: r.status < 400, status: r.status, json: async () => r.body }
   })
@@ -115,5 +115,49 @@ describe('UserAccessDialog', () => {
     expect(access.getByText(/^Namespaces: web · until /)).toBeTruthy()
     fireEvent.click(access.getByRole('button', { name: 'Revoke this access' }))
     await waitFor(() => expect(f.mock.calls.some(([u, i]) => u === `${BASE}?user=u2` && (i as RequestInit)?.method === 'DELETE')).toBe(true))
+  })
+
+  it('tells a user its kubeconfig is limited to reading by an administrator', async () => {
+    stub(status({ limit: 'read', grants: { cluster: null, namespaces: { 'web-prod': 'view' } } }))
+    show()
+    expect(within(await screen.findByTestId('access-grants')).getByText('Read-only')).toBeTruthy()
+    expect(screen.getByTestId('limited-read').textContent).toMatch(/Limited to reading by an administrator/)
+    expect(screen.getByRole('button', { name: 'Create my kubeconfig' })).toBeTruthy()
+  })
+
+  it('offers no kubeconfig to a user whose access an administrator turned off', async () => {
+    stub(status({ limit: 'none', grants: { cluster: null, namespaces: {} } }))
+    show()
+    expect((await screen.findByTestId('limited-none')).textContent).toMatch(/turned off your kubectl access/)
+    expect(screen.queryByTestId('access-grants')).toBeNull()
+    expect(screen.queryByText('Your kubeconfig')).toBeNull()
+    expect(screen.queryByRole('button', { name: /kubeconfig/ })).toBeNull()
+  })
+
+  it('an administrator limits a user, changes and takes off a limit', async () => {
+    const f = stub(status({ canManage: true, accesses: [] }), {}, {
+      limits: [{ userId: 'u2', userEmail: 'bob@lab', userName: null, limit: 'read', setBy: 'a', updatedAt: '' }],
+      candidates: [{ id: 'u2', email: 'bob@lab', name: null }, { id: 'u3', email: 'cid@lab', name: 'Cid' }],
+    })
+    show()
+    const row = within(await screen.findByTestId('limit-row'))
+    expect(row.getByText('bob@lab')).toBeTruthy()
+    const puts = () => f.mock.calls.filter(([u, i]) => u === `${BASE}/limits` && (i as RequestInit)?.method === 'PUT').map(([, i]) => JSON.parse(String((i as RequestInit).body)))
+
+    fireEvent.mouseDown(row.getByRole('combobox', { name: 'Limit of bob@lab' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'None' }))
+    await waitFor(() => expect(puts()).toEqual([{ userId: 'u2', limit: 'none' }]))
+
+    fireEvent.click(within(await screen.findByTestId('limit-row')).getByRole('button', { name: 'Remove the limit' }))
+    await waitFor(() => expect(puts()[1]).toEqual({ userId: 'u2', limit: null }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limit a user' }))
+    const form = within(screen.getByTestId('limit-form'))
+    fireEvent.mouseDown(form.getByRole('combobox', { name: 'User' }))
+    // A user already limited is not offered again.
+    expect(screen.queryByRole('option', { name: 'bob@lab' })).toBeNull()
+    fireEvent.click(await screen.findByRole('option', { name: 'Cid (cid@lab)' }))
+    fireEvent.click(form.getByRole('button', { name: 'Limit' }))
+    await waitFor(() => expect(puts()[2]).toEqual({ userId: 'u3', limit: 'read' }))
   })
 })

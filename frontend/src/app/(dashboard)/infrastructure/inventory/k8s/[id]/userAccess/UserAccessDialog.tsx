@@ -9,8 +9,9 @@ import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import K8sLoading from '@/components/k8s/K8sLoading'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 import TwoFactorReauthDialog, { type ReauthCredential } from '@/components/profile/TwoFactorReauthDialog'
-import type { AccessGrants } from '@/lib/k8s/userAccess/plan'
+import type { AccessGrants, AccessLimit } from '@/lib/k8s/userAccess/plan'
 import type { AccessRecord } from '@/lib/k8s/userAccess/service'
+import { UserAccessLimits } from './UserAccessLimits'
 
 interface Status {
   enabled: boolean
@@ -18,13 +19,14 @@ interface Status {
   twoFactor: boolean
   passwordRequired: boolean
   grants: AccessGrants
+  limit: AccessLimit | null
   access: AccessRecord | null
   canManage: boolean
   accesses: AccessRecord[] | null
 }
 
 const TTL_CHOICES = [1, 2, 4, 8, 12, 24]
-const ISSUE_ERRORS = ['disabled', 'two_factor_required', 'reauth_failed', 'no_rights', 'not_eligible', 'forbidden', 'unreachable'] as const
+const ISSUE_ERRORS = ['disabled', 'two_factor_required', 'reauth_failed', 'no_rights', 'limited', 'not_eligible', 'forbidden', 'unreachable'] as const
 
 const ROW_SX = { display: 'flex', alignItems: 'center', gap: 1.25, minHeight: 32 } as const
 const SECTION_SX = { fontWeight: 600, mb: 0.5 } as const
@@ -136,6 +138,7 @@ export function UserAccessDialog({ clusterId, clusterName, onClose }: { clusterI
   }
 
   const nothing = !!status && !status.grants.cluster && Object.keys(status.grants.namespaces).length === 0
+  const shutOff = status?.limit === 'none'
 
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth='sm' fullWidth>
@@ -151,9 +154,19 @@ export function UserAccessDialog({ clusterId, clusterName, onClose }: { clusterI
             {!status.enabled && <Alert severity='info'>{status.canManage ? t('offAdmin') : t('off')}</Alert>}
             <Box>
               <Typography variant='subtitle2' sx={SECTION_SX}>{t('whatYouGet')}</Typography>
-              <GrantLines grants={status.grants} />
+              {shutOff ? (
+                <Alert severity='info' icon={<i className='ri-lock-line' />} data-testid='limited-none'>{t('limitedNone')}</Alert>
+              ) : (
+                <GrantLines grants={status.grants} />
+              )}
+              {status.limit === 'read' && !nothing && (
+                <Box sx={{ display: 'flex', gap: 1, mt: 0.5, color: 'text.secondary' }} data-testid='limited-read'>
+                  <i className='ri-lock-line' style={{ fontSize: 15, marginTop: 1 }} />
+                  <Typography variant='caption' color='text.secondary'>{t('limitedRead')}</Typography>
+                </Box>
+              )}
             </Box>
-            {status.enabled && (
+            {status.enabled && !shutOff && (
               <Box>
                 <Typography variant='subtitle2' sx={SECTION_SX}>{t('kubeconfigTitle')}</Typography>
                 {!status.twoFactor && <Alert severity='warning' sx={{ mb: 1 }}>{t('twoFactorRequired')}</Alert>}
@@ -244,6 +257,7 @@ export function UserAccessDialog({ clusterId, clusterName, onClose }: { clusterI
                     </Box>
                   )
                 })}
+                <UserAccessLimits base={base} onChanged={reload} />
               </Box>
             )}
           </Box>
@@ -252,7 +266,7 @@ export function UserAccessDialog({ clusterId, clusterName, onClose }: { clusterI
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>{t('close')}</Button>
-        {status?.enabled && (
+        {status?.enabled && !shutOff && (
           <Button
             variant='contained' disabled={busy || !status.twoFactor || nothing}
             startIcon={busy ? <K8sSpinner size={14} /> : <i className='ri-key-2-line' />}

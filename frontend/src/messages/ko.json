@@ -20094,7 +20094,8 @@
         "generic": "kubeconfig를 만들 수 없습니다.",
         "revoke": "액세스를 해지할 수 없습니다.",
         "revokePending": "클러스터가 응답하지 않았습니다. 해지는 대기 중이며 다시 시도됩니다. 토큰은 스스로 만료됩니다.",
-        "settings": "설정을 저장할 수 없습니다."
+        "settings": "설정을 저장할 수 없습니다.",
+        "limited": "관리자가 이 클러스터에 대한 kubectl 액세스를 해제했습니다."
       },
       "wholeCluster": "전체 클러스터",
       "kubeconfigTitle": "내 kubeconfig",
@@ -20104,6 +20105,29 @@
         "admin": "소유자",
         "edit": "배포",
         "view": "읽기 전용"
+      },
+      "limitedRead": "클러스터 관리자가 읽기 전용으로 제한했습니다.",
+      "limitedNone": "관리자가 이 클러스터에 대한 kubectl 액세스를 해제했습니다.",
+      "limits": {
+        "title": "kubectl 제한",
+        "help": "제한은 kubeconfig만 낮춥니다. ProxCenter에서 사용자의 권한은 그대로입니다. 사용 중인 액세스에 즉시 적용됩니다.",
+        "add": "사용자 제한",
+        "user": "사용자",
+        "limit": "제한",
+        "limitOf": "{user}의 제한",
+        "apply": "제한",
+        "cancel": "취소",
+        "remove": "제한 해제",
+        "noCandidate": "이 클러스터를 보는 다른 사용자가 없습니다",
+        "value": {
+          "read": "읽기 전용",
+          "none": "없음"
+        },
+        "error": {
+          "load": "제한을 불러오지 못했습니다.",
+          "save": "제한을 저장하지 못했습니다.",
+          "pending": "클러스터가 응답하지 않았습니다. 변경이 대기 중이며 다시 시도됩니다."
+        }
       }
     }
   }

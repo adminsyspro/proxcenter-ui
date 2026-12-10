@@ -20109,7 +20109,8 @@
         "generic": "Le kubeconfig n'a pas pu être créé.",
         "revoke": "L'accès n'a pas pu être révoqué.",
         "revokePending": "Le cluster n'a pas répondu : la révocation est en attente et sera retentée ; le jeton expire de lui-même.",
-        "settings": "Le réglage n'a pas pu être enregistré."
+        "settings": "Le réglage n'a pas pu être enregistré.",
+        "limited": "Un administrateur a désactivé votre accès kubectl à ce cluster."
       },
       "wholeCluster": "Tout le cluster",
       "kubeconfigTitle": "Votre kubeconfig",
@@ -20119,6 +20120,29 @@
         "admin": "Propriétaire",
         "edit": "Déployer",
         "view": "Lecture seule"
+      },
+      "limitedRead": "Limité à la lecture par un administrateur du cluster.",
+      "limitedNone": "Un administrateur a désactivé votre accès kubectl à ce cluster.",
+      "limits": {
+        "title": "Limites kubectl",
+        "help": "Une limite ne réduit que le kubeconfig : les droits de l'utilisateur dans ProxCenter restent les mêmes. Elle s'applique tout de suite à l'accès en cours.",
+        "add": "Limiter un utilisateur",
+        "user": "Utilisateur",
+        "limit": "Limite",
+        "limitOf": "Limite de {user}",
+        "apply": "Limiter",
+        "cancel": "Annuler",
+        "remove": "Retirer la limite",
+        "noCandidate": "Personne d'autre ne voit ce cluster",
+        "value": {
+          "read": "Lecture seule",
+          "none": "Aucun"
+        },
+        "error": {
+          "load": "Les limites n'ont pas pu être chargées.",
+          "save": "La limite n'a pas pu être enregistrée.",
+          "pending": "Le cluster n'a pas répondu : le changement est en attente et sera retenté."
+        }
       }
     }
   }

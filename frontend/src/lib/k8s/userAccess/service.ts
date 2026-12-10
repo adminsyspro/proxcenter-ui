@@ -14,7 +14,7 @@ import { credToInput } from '../orchestrator'
 import { isPodAccessEnabled } from '../podAccess/settings'
 import { buildKubeconfigYaml } from '../server/client'
 import { applyGrants, enforceUserAccess, issueAccess, removeAccess, type EnforceReport } from '../server/userAccessOps'
-import { grantsEmpty, grantsEqual, planGrants, readGrants, serviceAccountName, type AccessGrants } from './plan'
+import { grantsEmpty, grantsEqual, limitGrants, planGrants, readGrants, serviceAccountName, validLimit, type AccessGrants, type AccessLimit } from './plan'
 
 export type AccessState = 'active' | 'sync_pending' | 'revoke_pending'
 
@@ -49,8 +49,15 @@ async function eligible(userId: string): Promise<boolean> {
   return !!u && u.enabled && !u.serviceAccount && u.totpEnabled
 }
 
-/** What a user's ProxCenter rights give it in a cluster, now. */
-export async function userGrants(userId: string, tenantId: string, clusterId: string): Promise<AccessGrants> {
+/** The ceiling an administrator put on a user's access to a cluster, or null. */
+export async function getLimit(clusterId: string, userId: string): Promise<AccessLimit | null> {
+  const row = await prisma.kubernetesUserAccessLimit.findUnique({ where: { clusterId_userId: { clusterId, userId } }, select: { limit: true } })
+  // A value it does not know reads as the strictest one.
+  return row ? (validLimit(row.limit) ? row.limit : 'none') : null
+}
+
+/** What a user's ProxCenter rights give it in a cluster, now, without the ceiling. */
+export async function rightsGrants(userId: string, tenantId: string, clusterId: string): Promise<AccessGrants> {
   const scope = (permission: string) => kubernetesNamespaceScope(userId, permission, clusterId, tenantId)
   const [view, manage, exec, owner, podAccess] = await Promise.all([
     scope(PERMISSIONS.K8S_VIEW), scope(PERMISSIONS.K8S_MANAGE), scope(PERMISSIONS.K8S_EXEC), scope(PERMISSIONS.K8S_NAMESPACES), isPodAccessEnabled(),
@@ -58,12 +65,18 @@ export async function userGrants(userId: string, tenantId: string, clusterId: st
   return planGrants({ view, manage, exec, owner, podAccess })
 }
 
+/** What a user's personal access to a cluster may hold, now: its rights, under the ceiling an administrator put. */
+export async function userGrants(userId: string, tenantId: string, clusterId: string): Promise<AccessGrants> {
+  const [grants, limit] = await Promise.all([rightsGrants(userId, tenantId, clusterId), getLimit(clusterId, userId)])
+  return limitGrants(grants, limit)
+}
+
 type ClusterFound = NonNullable<Awaited<ReturnType<typeof getClusterWithCredential>>>
 const inputOf = (c: ClusterFound) => credToInput({ clusterId: c.row.id, credentialVersion: c.row.credentialVersion, cred: c.credential })
 
 export type IssueResult =
   | { ok: true; kubeconfig: string; expiresAt: string; grants: AccessGrants }
-  | { ok: false; error: 'disabled' | 'no_rights' | 'not_eligible' | 'forbidden' | 'unreachable' }
+  | { ok: false; error: 'disabled' | 'no_rights' | 'limited' | 'not_eligible' | 'forbidden' | 'unreachable' }
 
 /**
  * Hands a user a kubeconfig of its own for a cluster: a fresh ServiceAccount
@@ -74,6 +87,7 @@ export type IssueResult =
 export async function issueUserAccess(tenantId: string, cluster: ClusterFound, user: { id: string; email: string }): Promise<IssueResult> {
   if (!cluster.row.userAccessEnabled) return { ok: false, error: 'disabled' }
   if (!(await eligible(user.id))) return { ok: false, error: 'not_eligible' }
+  if ((await getLimit(cluster.row.id, user.id)) === 'none') return { ok: false, error: 'limited' }
   const grants = await userGrants(user.id, tenantId, cluster.row.id)
   if (grantsEmpty(grants)) return { ok: false, error: 'no_rights' }
   const serviceAccount = serviceAccountName(user.id)
@@ -163,6 +177,35 @@ export const revokeOne = (clusterId: string, userId: string, reason: string) => 
 export const revokeCluster = (clusterId: string, reason: string) => syncWhere({ clusterId }, reason, { revoke: true })
 /** Everybody out (the "revoke every session" of the administration). */
 export const revokeEvery = (reason: string) => syncWhere({}, reason, { revoke: true })
+
+export interface LimitRecord { userId: string; userEmail: string; userName: string | null; limit: AccessLimit; setBy: string | null; updatedAt: string }
+
+/** The ceilings put on the accesses of a cluster, for its administrators. */
+export async function listLimits(clusterId: string): Promise<LimitRecord[]> {
+  const rows = await prisma.kubernetesUserAccessLimit.findMany({
+    where: { clusterId }, include: { user: { select: { email: true, name: true } } }, orderBy: { updatedAt: 'desc' },
+  })
+  return rows.map(r => ({
+    userId: r.userId, userEmail: r.user.email, userName: r.user.name, limit: validLimit(r.limit) ? r.limit : 'none',
+    setBy: r.setBy, updatedAt: r.updatedAt.toISOString(),
+  }))
+}
+
+/**
+ * Puts a ceiling on one user's access to a cluster, or takes it off (null),
+ * then puts the access it holds, if any, in step at once: its bindings
+ * written again under the ceiling, or the access taken out with `none`.
+ */
+export async function setLimit(tenantId: string, clusterId: string, userId: string, limit: AccessLimit | null, setBy: string): Promise<{ before: AccessLimit | null; sync: SyncSummary }> {
+  const before = await getLimit(clusterId, userId)
+  const where = { clusterId_userId: { clusterId, userId } }
+  if (limit) await prisma.kubernetesUserAccessLimit.upsert({ where, create: { tenantId, clusterId, userId, limit, setBy }, update: { limit, setBy } })
+  else await prisma.kubernetesUserAccessLimit.deleteMany({ where: { clusterId, userId } })
+  const sync = limit === 'none'
+    ? await revokeOne(clusterId, userId, 'kubectl access turned off by an administrator')
+    : await syncWhere({ clusterId, userId }, 'kubectl ceiling changed')
+  return { before, sync }
+}
 
 /** A user's access to a cluster, or null. */
 export async function getAccess(clusterId: string, userId: string): Promise<AccessRecord | null> {

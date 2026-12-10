@@ -61,6 +61,25 @@ export function planGrants(s: AccessScopes): AccessGrants {
   return { cluster, namespaces }
 }
 
+/**
+ * A ceiling an administrator of the cluster puts on one user's kubeconfig,
+ * below what its rights give: `read` keeps only reading, `none` gives nothing.
+ * It never adds anything, and leaves the user's rights in the UI alone.
+ */
+export type AccessLimit = 'read' | 'none'
+
+export const validLimit = (v: unknown): v is AccessLimit => v === 'read' || v === 'none'
+
+export function limitGrants(g: AccessGrants, limit: AccessLimit | null): AccessGrants {
+  if (!limit) return g
+  if (limit === 'none') return { cluster: null, namespaces: {} }
+  const cluster: ClusterRole | null = g.cluster ? 'view' : null
+  const namespaces: Record<string, NamespaceRole> = {}
+  // Reading over the whole cluster already covers every namespace.
+  if (!cluster) for (const ns of Object.keys(g.namespaces)) namespaces[ns] = 'view'
+  return { cluster, namespaces }
+}
+
 /** Whether the grants give nothing at all: no access to hand out, or one to take back. */
 export const grantsEmpty = (g: AccessGrants) => g.cluster === null && Object.keys(g.namespaces).length === 0
 

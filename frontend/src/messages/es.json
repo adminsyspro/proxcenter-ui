@@ -20094,7 +20094,8 @@
         "generic": "No se pudo crear el kubeconfig.",
         "revoke": "No se pudo revocar el acceso.",
         "revokePending": "El clúster no respondió: la revocación queda pendiente y se reintentará; el token caduca por sí solo.",
-        "settings": "No se pudo guardar el ajuste."
+        "settings": "No se pudo guardar el ajuste.",
+        "limited": "Un administrador ha desactivado su acceso kubectl a este clúster."
       },
       "wholeCluster": "Todo el clúster",
       "kubeconfigTitle": "Su kubeconfig",
@@ -20104,6 +20105,29 @@
         "admin": "Propietario",
         "edit": "Desplegar",
         "view": "Solo lectura"
+      },
+      "limitedRead": "Limitado a lectura por un administrador del clúster.",
+      "limitedNone": "Un administrador ha desactivado su acceso kubectl a este clúster.",
+      "limits": {
+        "title": "Límites de kubectl",
+        "help": "Un límite solo reduce el kubeconfig: los derechos del usuario en ProxCenter no cambian. Se aplica de inmediato al acceso en uso.",
+        "add": "Limitar a un usuario",
+        "user": "Usuario",
+        "limit": "Límite",
+        "limitOf": "Límite de {user}",
+        "apply": "Limitar",
+        "cancel": "Cancelar",
+        "remove": "Quitar el límite",
+        "noCandidate": "Nadie más ve este clúster",
+        "value": {
+          "read": "Solo lectura",
+          "none": "Ninguno"
+        },
+        "error": {
+          "load": "No se pudieron cargar los límites.",
+          "save": "No se pudo guardar el límite.",
+          "pending": "El clúster no respondió: el cambio está pendiente y se reintentará."
+        }
       }
     }
   }

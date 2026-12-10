@@ -20108,7 +20108,8 @@
         "generic": "The kubeconfig could not be created.",
         "revoke": "The access could not be revoked.",
         "revokePending": "The cluster did not answer: the revocation is pending and tried again; the token expires on its own.",
-        "settings": "The setting could not be saved."
+        "settings": "The setting could not be saved.",
+        "limited": "An administrator has turned off your kubectl access to this cluster."
       },
       "wholeCluster": "Whole cluster",
       "kubeconfigTitle": "Your kubeconfig",
@@ -20118,6 +20119,29 @@
         "admin": "Owner",
         "edit": "Deploy",
         "view": "Read-only"
+      },
+      "limitedRead": "Limited to reading by an administrator of the cluster.",
+      "limitedNone": "An administrator has turned off your kubectl access to this cluster.",
+      "limits": {
+        "title": "kubectl limits",
+        "help": "A limit lowers only the kubeconfig: the user's rights in ProxCenter stay as they are. It applies at once to the access in use.",
+        "add": "Limit a user",
+        "user": "User",
+        "limit": "Limit",
+        "limitOf": "Limit of {user}",
+        "apply": "Limit",
+        "cancel": "Cancel",
+        "remove": "Remove the limit",
+        "noCandidate": "Nobody else sees this cluster",
+        "value": {
+          "read": "Read-only",
+          "none": "None"
+        },
+        "error": {
+          "load": "The limits could not be loaded.",
+          "save": "The limit could not be saved.",
+          "pending": "The cluster did not answer: the change is pending and tried again."
+        }
       }
     }
   }

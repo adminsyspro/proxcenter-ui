@@ -35,17 +35,23 @@ export async function assignDesktop(p: VdiPrincipal, poolId: string): Promise<As
       return { ok: false, reason: "desktop_unavailable" }
     }
 
-    const candidates = await tx.vdiDesktop.findMany({
+    // Every ready desktop is a candidate, tried from a random starting point:
+    // users connecting at once mostly claim different desktops instead of
+    // all queueing on the oldest ones, and a user who loses a claim tries
+    // the next desktop, so nobody hears none_available while one is free.
+    const ready = await tx.vdiDesktop.findMany({
       where: { poolId, state: "ready", assignedVdiUserId: null },
       orderBy: [{ createdAt: "asc" }, { vmid: "asc" }],
-      take: 5,
+      select: { id: true },
     })
-    for (const c of candidates) {
+    const start = Math.floor(Math.random() * ready.length)
+    for (let i = 0; i < ready.length; i++) {
+      const { id } = ready[(start + i) % ready.length]
       const { count } = await tx.vdiDesktop.updateMany({
-        where: { id: c.id, state: "ready", assignedVdiUserId: null },
+        where: { id, state: "ready", assignedVdiUserId: null },
         data: { state: "assigned", assignedVdiUserId: p.vdiUserId },
       })
-      if (count === 1) return { ok: true, fresh: true, desktop: { ...c, state: "assigned" } }
+      if (count === 1) return { ok: true, fresh: true, desktop: await tx.vdiDesktop.findUniqueOrThrow({ where: { id } }) }
     }
 
     return { ok: false, reason: "none_available" }

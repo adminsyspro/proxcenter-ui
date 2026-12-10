@@ -107,6 +107,16 @@ describe('assignDesktop', () => {
     expect([a, b].find(r => r.ok === false)).toEqual({ ok: false, reason: 'none_available' })
   })
 
+  it('gives each of many users connecting at once a desktop of their own while ready ones remain', async () => {
+    const users = Array.from({ length: 12 }, (_, i) => `u${i}`)
+    for (const u of users) await prismaTest.vdiUser.create({ data: { id: u, realmId: 'r1', tenantId: 't1', subject: u, email: `${u}@x` } })
+    for (let i = 0; i < 12; i++) await desktop(`d${i}`, 'sales', 28620 + i)
+    const results = await Promise.all(users.map(u => assignDesktop({ ...alice, vdiUserId: u }, 'sales')))
+    expect(results.filter(r => r.ok === false)).toEqual([])
+    expect(new Set(results.map(r => (r.ok === true ? r.desktop.id : null))).size).toBe(12)
+    expect(await prismaTest.vdiDesktop.count({ where: { state: 'ready', assignedVdiUserId: null } })).toBe(0)
+  })
+
   it('never gives one user two desktops when the same user connects twice at once', async () => {
     await desktop('d1', 'sales', 28611)
     await desktop('d2', 'sales', 28612)

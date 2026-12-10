@@ -335,10 +335,10 @@ async function handler(
       )
     }
 
-    // Resolve the tenant's vDC pool eagerly (cookies are gone after the
-    // response is sent and `after()` runs). qmrestore/vzrestore land VMs
-    // outside any pool, and without this placement the restored VM is invisible
-    // in the tenant's vDC scope (vDC membership is keyed on PVE pool).
+    // Resolve the tenant's vDC pool before the restore: qmrestore/vzrestore
+    // land guests outside any pool unless told otherwise, and the guest would
+    // then be invisible in the tenant's vDC scope (vDC membership is keyed on
+    // PVE pool).
     let targetVdc: { id: string; pvePoolName: string } | null = null
     try {
       if (isTenant) {
@@ -419,6 +419,15 @@ async function handler(
     const omitTags = restoreTags === false
     if (omitTags) params.tags = ''
 
+    // The vDC pool goes with the restore itself (ui#1532): PVE adds the guest
+    // to it inside the task, before the autostart, so the guest never sits
+    // outside its pool with the backed-up pxc_* tags, where the DRS would
+    // group it with the provider's guests. A pool that no longer exists fails
+    // the call up front instead of leaving an orphan guest. Placing it after
+    // the task, as before, left that window open, and for good on a failed
+    // pool update.
+    if (targetPool) params.pool = targetPool
+
     // Override settings
     if (name) params.name = name
     if (memory) params.memory = String(memory)
@@ -479,26 +488,8 @@ async function handler(
 
         if (taskError) return
 
-        // Pool placement (tenant vDC scope only — provider doesn't auto-pool).
-        // Applies to both qemu and lxc since both are scoped via PVE pools.
-        if (targetPool) {
-          try {
-            await pveFetch(
-              conn,
-              `/pools/${encodeURIComponent(targetPool)}`,
-              {
-                method: 'PUT',
-                body: new URLSearchParams({ vms: String(numericVmid) }).toString(),
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-              } as any
-            )
-          } catch (err: any) {
-            console.error(`[restore-pool] failed to add vmid=${numericVmid} to pool ${safeLog(targetPool)}: ${safeLog(err?.message ?? err)}`)
-          }
-        }
-
-        // Task over, pool placed: the lock is gone and a vDC tenant's mask
-        // (keyed on the pool) now lets the guest through on a reload.
+        // Task over: the lock is gone and a vDC tenant's mask (keyed on the
+        // pool the task placed the guest in) lets the guest through on a reload.
         await refreshCachedGuests(id, conn)
 
         // ── Post-restore storage-tier QoS restamp ──

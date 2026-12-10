@@ -1050,8 +1050,9 @@ describe("POST restore -- vDC GPU contingent", () => {
     expect((await restore()).status).toBe(200)
     expect(restoreContingentCheckMock).toHaveBeenCalledWith("vdc-2", "pve-1", "pool-2", "node1", gpuArchive, null)
     expect(pendingVdcGpus("vdc-2")).toHaveLength(1)
+    expect(postedParams(restorePosts()[0]).get("pool")).toBe("pool-2")
     for (const cb of afterCbs) await cb()
-    expect(pveFetchMock.mock.calls.some(c => c[1] === "/pools/pool-2" && c[2]?.method === "PUT")).toBe(true)
+    expect(pveFetchMock.mock.calls.some(c => String(c[1]).startsWith("/pools/"))).toBe(false)
   })
 
   it("503 gpu_check_unavailable when the contingent cannot be checked now", async () => {
@@ -1108,5 +1109,79 @@ describe("POST restore -- vDC GPU contingent", () => {
     archiveGpuConfigMock.mockClear()
     await restore({ archive: VZDUMP_LXC_VOLID, type: "lxc", storage: "local" })
     expect(archiveGpuConfigMock).not.toHaveBeenCalled()
+  })
+})
+
+// ui#1532: a restored guest never leaves the task outside its vDC pool, where
+// its backed-up pxc_* tags would join the provider's DRS groups.
+describe("POST restore -- vDC pool given to the restore itself (ui#1532)", () => {
+  function vdcTenant() {
+    getCurrentTenantIdMock.mockResolvedValue("tenant-x")
+    getInfraMock.mockResolvedValue({
+      kind: "iaas",
+      vdcScope: {
+        connectionIds: new Set(["pve-1"]),
+        pbsConnectionIds: new Set<string>(),
+        nodesByConnection: new Map([["pve-1", new Set(["node1"])]]),
+        storagesByConnection: new Map([["pve-1", new Set(["local"])]]),
+        writableStoragesByConnection: new Map([["pve-1", new Set(["local"])]]),
+        storagePoliciesByConnection: new Map<string, Map<string, any>>(),
+        poolsByConnection: new Map([["pve-1", new Set(["pool-1"])]]),
+        vnetsByConnection: new Map<string, Set<string>>(),
+        sharedBridgesByConnection: new Map<string, Set<string>>(),
+        pbsNamespacesByConnection: new Map<string, Array<{ datastore: string; namespace: string }>>(),
+        pbsNamespacesByPveConnection: new Map<string, Set<string>>(),
+      },
+    })
+    resolveVdcForTenantMock.mockResolvedValue({ vdcId: "vdc-1", poolName: "pool-1", quota: null })
+    vdcFindFirstMock.mockResolvedValue({ id: "vdc-1", pvePoolName: "pool-1" })
+  }
+
+  async function restore(type: "qemu" | "lxc", body: Record<string, unknown> = {}) {
+    const { POST } = await import("./route")
+    return callRoute(POST, {
+      method: "POST",
+      params: { id: "pve-1", node: "node1" },
+      body: { vmid: 111, archive: type === "lxc" ? VZDUMP_LXC_VOLID : VZDUMP_QEMU_VOLID, type, storage: "local", ...body },
+    })
+  }
+
+  const restorePost = (type: string) => pveFetchMock.mock.calls.find(c => c[1] === `/nodes/node1/${type}` && c[2]?.method === "POST")
+  const poolCalls = () => pveFetchMock.mock.calls.filter(c => String(c[1]).startsWith("/pools/"))
+
+  for (const type of ["qemu", "lxc"] as const) {
+    it(`${type}: the vDC pool goes with the restore call, and no pool update follows the task`, async () => {
+      vdcTenant()
+
+      const res = await restore(type, { start: true })
+
+      expect(res.status).toBe(200)
+      const call = restorePost(type)
+      expect(call).toBeDefined()
+      expect(postedParams(call!).get("pool")).toBe("pool-1")
+      for (const cb of afterCbs) await cb()
+      expect(poolCalls()).toEqual([])
+    })
+  }
+
+  it("provider: no pool is given to the restore", async () => {
+    const res = await restore("qemu")
+
+    expect(res.status).toBe(200)
+    expect(postedParams(restorePost("qemu")!).has("pool")).toBe(false)
+    expect(vdcFindFirstMock).not.toHaveBeenCalled()
+  })
+
+  it("a tenant without a vDC pool on the node (msp): no pool is given", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("tenant-msp")
+    getInfraMock.mockResolvedValue({ kind: "msp", connectionIds: new Set(["pve-1"]) })
+    vdcFindFirstMock.mockResolvedValue(null)
+
+    const res = await restore("qemu")
+
+    expect(res.status).toBe(200)
+    expect(postedParams(restorePost("qemu")!).has("pool")).toBe(false)
+    for (const cb of afterCbs) await cb()
+    expect(poolCalls()).toEqual([])
   })
 })

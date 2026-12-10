@@ -20054,7 +20054,7 @@
       "title": "Accès kubectl à {name}",
       "off": "Les accès kubectl personnels sont désactivés pour ce cluster. Demandez à un administrateur du cluster.",
       "offAdmin": "Les accès kubectl personnels sont désactivés pour ce cluster. Vous pouvez les activer ci-dessous.",
-      "whatYouGet": "Ce que vos droits vous donnent",
+      "whatYouGet": "Vos droits",
       "noRights": "Vos droits ne donnent aucun accès kubectl à ce cluster.",
       "level": {
         "cluster": {
@@ -20068,14 +20068,14 @@
         }
       },
       "twoFactorRequired": "L'authentification à deux facteurs est obligatoire. Activez-la d'abord dans votre profil.",
-      "activeUntil": "Vous avez un accès, valable jusqu'au {date}.",
-      "revokeMine": "Le révoquer",
+      "activeUntil": "Actif jusqu'au {date}",
+      "revokeMine": "Révoquer",
       "issued": "Votre kubeconfig est prêt, valable jusqu'au {date}.",
       "download": "Télécharger",
       "copy": "Copier",
       "copied": "Copié",
       "shownOnce": "Il est affiché une seule fois et n'est conservé nulle part. Gardez-le comme un mot de passe.",
-      "how": "Un kubeconfig à votre nom, valable {hours} h, pour kubectl et des outils comme k9s ou Lens. En demander un nouveau arrête le précédent. Il suit vos droits : ce que vous perdez dans ProxCenter, il le perd aussi.",
+      "how": "Valable {hours} h, pour kubectl, k9s ou Lens. En créer un nouveau arrête le précédent. Il suit vos droits : ce que vous perdez dans ProxCenter, il le perd aussi.",
       "create": "Créer mon kubeconfig",
       "renew": "Créer un nouveau kubeconfig",
       "close": "Fermer",
@@ -20110,6 +20110,15 @@
         "revoke": "L'accès n'a pas pu être révoqué.",
         "revokePending": "Le cluster n'a pas répondu : la révocation est en attente et sera retentée ; le jeton expire de lui-même.",
         "settings": "Le réglage n'a pas pu être enregistré."
+      },
+      "wholeCluster": "Tout le cluster",
+      "kubeconfigTitle": "Votre kubeconfig",
+      "noAccess": "Aucun en cours",
+      "role": {
+        "cluster-admin": "Administrateur",
+        "admin": "Propriétaire",
+        "edit": "Déployer",
+        "view": "Lecture seule"
       }
     }
   }

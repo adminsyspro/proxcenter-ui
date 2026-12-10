@@ -20039,7 +20039,7 @@
       "title": "Acceso kubectl a {name}",
       "off": "Los accesos kubectl personales están desactivados para este clúster. Pregunte a un administrador del clúster.",
       "offAdmin": "Los accesos kubectl personales están desactivados para este clúster. Puede activarlos abajo.",
-      "whatYouGet": "Lo que le dan sus permisos",
+      "whatYouGet": "Sus permisos",
       "noRights": "Sus permisos no dan ningún acceso kubectl a este clúster.",
       "level": {
         "cluster": {
@@ -20053,14 +20053,14 @@
         }
       },
       "twoFactorRequired": "La autenticación de dos factores es obligatoria. Actívela primero en su perfil.",
-      "activeUntil": "Tiene un acceso, válido hasta {date}.",
-      "revokeMine": "Revocarlo",
+      "activeUntil": "Activo hasta {date}",
+      "revokeMine": "Revocar",
       "issued": "Su kubeconfig está listo, válido hasta {date}.",
       "download": "Descargar",
       "copy": "Copiar",
       "copied": "Copiado",
       "shownOnce": "Se muestra una sola vez y no se guarda en ningún sitio. Guárdelo como una contraseña.",
-      "how": "Un kubeconfig propio, válido {hours} h, para kubectl y herramientas como k9s o Lens. Pedir uno nuevo detiene el anterior. Sigue sus permisos: lo que pierde en ProxCenter, también lo pierde él.",
+      "how": "Válido {hours} h, para kubectl, k9s o Lens. Crear uno nuevo detiene el anterior. Sigue sus permisos: lo que pierde en ProxCenter, también lo pierde él.",
       "create": "Crear mi kubeconfig",
       "renew": "Crear un nuevo kubeconfig",
       "close": "Cerrar",
@@ -20095,6 +20095,15 @@
         "revoke": "No se pudo revocar el acceso.",
         "revokePending": "El clúster no respondió: la revocación queda pendiente y se reintentará; el token caduca por sí solo.",
         "settings": "No se pudo guardar el ajuste."
+      },
+      "wholeCluster": "Todo el clúster",
+      "kubeconfigTitle": "Su kubeconfig",
+      "noAccess": "Ninguno en uso",
+      "role": {
+        "cluster-admin": "Administrador",
+        "admin": "Propietario",
+        "edit": "Desplegar",
+        "view": "Solo lectura"
       }
     }
   }

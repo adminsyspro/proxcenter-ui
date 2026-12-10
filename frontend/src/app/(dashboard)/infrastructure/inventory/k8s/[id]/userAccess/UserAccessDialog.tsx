@@ -26,16 +26,39 @@ interface Status {
 const TTL_CHOICES = [1, 2, 4, 8, 12, 24]
 const ISSUE_ERRORS = ['disabled', 'two_factor_required', 'reauth_failed', 'no_rights', 'not_eligible', 'forbidden', 'unreachable'] as const
 
-/** What grants give, one line each: the whole cluster first, then each namespace. */
+const ROW_SX = { display: 'flex', alignItems: 'center', gap: 1.25, minHeight: 32 } as const
+const SECTION_SX = { fontWeight: 600, mb: 0.5 } as const
+const ROLE_CHIP_SX = { height: 22, fontSize: '0.75rem' } as const
+
+/** A dot before a state: green when something is live, grey otherwise. */
+function Dot({ on }: { on: boolean }) {
+  return <Box component='span' sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: on ? 'success.main' : 'text.disabled' }} />
+}
+
+/** What grants give, one row each: the whole cluster first, then each namespace, its role in a chip. */
 function GrantLines({ grants }: { grants: AccessGrants }) {
   const t = useTranslations('kubernetes.userAccess')
   const namespaces = Object.entries(grants.namespaces)
   if (!grants.cluster && namespaces.length === 0) return <Typography variant='body2' color='text.secondary'>{t('noRights')}</Typography>
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }} data-testid='access-grants'>
-      {grants.cluster && <Typography variant='body2'>{t(`level.cluster.${grants.cluster}`)}</Typography>}
+    <Box sx={{ display: 'flex', flexDirection: 'column' }} data-testid='access-grants'>
+      {grants.cluster && (
+        <Box sx={ROW_SX}>
+          <Box component='img' src='/images/kubernetes-logo.svg' alt='' sx={{ width: 16, height: 16 }} />
+          <Typography variant='body2' sx={{ flex: 1 }}>{t('wholeCluster')}</Typography>
+          <Tooltip title={t(`level.cluster.${grants.cluster}`)}>
+            <Chip size='small' variant='outlined' label={t(`role.${grants.cluster}`)} sx={ROLE_CHIP_SX} />
+          </Tooltip>
+        </Box>
+      )}
       {namespaces.map(([ns, role]) => (
-        <Typography key={ns} variant='body2'>{t(`level.namespace.${role}`, { namespace: ns })}</Typography>
+        <Box key={ns} sx={ROW_SX}>
+          <i className='ri-stack-line' style={{ fontSize: 16, opacity: 0.8 }} />
+          <Typography variant='body2' noWrap sx={{ flex: 1, minWidth: 0 }}>{ns}</Typography>
+          <Tooltip title={t(`level.namespace.${role}`, { namespace: ns })}>
+            <Chip size='small' variant='outlined' label={t(`role.${role}`)} sx={ROLE_CHIP_SX} />
+          </Tooltip>
+        </Box>
       ))}
     </Box>
   )
@@ -116,47 +139,64 @@ export function UserAccessDialog({ clusterId, clusterName, onClose }: { clusterI
 
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth='sm' fullWidth>
-      <DialogTitle>{t('title', { name: clusterName })}</DialogTitle>
-      <DialogContent>
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <i className='ri-key-2-line' style={{ fontSize: 20 }} />
+        <Box sx={{ flex: 1, minWidth: 0 }}>{t('title', { name: clusterName })}</Box>
+        <IconButton size='small' onClick={onClose} disabled={busy} aria-label={t('close')}><i className='ri-close-line' /></IconButton>
+      </DialogTitle>
+      <DialogContent dividers sx={{ pt: '20px !important' }}>
         {!status && !error && <K8sLoading minHeight={160} />}
         {status && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
             {!status.enabled && <Alert severity='info'>{status.canManage ? t('offAdmin') : t('off')}</Alert>}
             <Box>
-              <Typography variant='subtitle2' sx={{ mb: 0.5 }}>{t('whatYouGet')}</Typography>
+              <Typography variant='subtitle2' sx={SECTION_SX}>{t('whatYouGet')}</Typography>
               <GrantLines grants={status.grants} />
             </Box>
-            {status.enabled && !status.twoFactor && <Alert severity='warning'>{t('twoFactorRequired')}</Alert>}
-            {status.access && !issued && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-testid='my-access'>
-                <Typography variant='body2' sx={{ flex: 1 }}>{t('activeUntil', { date: when(status.access.expiresAt) })}</Typography>
-                <Button size='small' color='error' variant='outlined' disabled={busy} onClick={() => { void revoke() }}>{t('revokeMine')}</Button>
-              </Box>
-            )}
-            {issued && (
-              <Alert severity='success' data-testid='issued'>
-                <Typography variant='body2' sx={{ mb: 1 }}>{t('issued', { date: when(issued.expiresAt) })}</Typography>
-                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                  <Button size='small' variant='contained' startIcon={<i className='ri-download-line' />} onClick={() => download(`${clusterName}.kubeconfig`, issued.kubeconfig)}>{t('download')}</Button>
-                  <Button
-                    size='small' variant='outlined' startIcon={<i className={copied ? 'ri-check-line' : 'ri-file-copy-line'} />}
-                    onClick={() => { void navigator.clipboard?.writeText(issued.kubeconfig).then(() => setCopied(true)) }}
-                  >
-                    {copied ? t('copied') : t('copy')}
-                  </Button>
+            {status.enabled && (
+              <Box>
+                <Typography variant='subtitle2' sx={SECTION_SX}>{t('kubeconfigTitle')}</Typography>
+                {!status.twoFactor && <Alert severity='warning' sx={{ mb: 1 }}>{t('twoFactorRequired')}</Alert>}
+                {issued ? (
+                  <Alert severity='success' data-testid='issued'>
+                    <Typography variant='body2' sx={{ mb: 1 }}>{t('issued', { date: when(issued.expiresAt) })}</Typography>
+                    <Box sx={{ display: 'flex', gap: 1 }}>
+                      <Button size='small' variant='contained' startIcon={<i className='ri-download-line' />} onClick={() => download(`${clusterName}.kubeconfig`, issued.kubeconfig)}>{t('download')}</Button>
+                      <Button
+                        size='small' variant='outlined' startIcon={<i className={copied ? 'ri-check-line' : 'ri-file-copy-line'} />}
+                        onClick={() => { void navigator.clipboard?.writeText(issued.kubeconfig).then(() => setCopied(true)) }}
+                      >
+                        {copied ? t('copied') : t('copy')}
+                      </Button>
+                    </Box>
+                    <Typography variant='caption' component='div' sx={{ mt: 1 }}>{t('shownOnce')}</Typography>
+                  </Alert>
+                ) : (
+                  <Box sx={ROW_SX} data-testid={status.access ? 'my-access' : undefined}>
+                    <Dot on={!!status.access} />
+                    <Typography variant='body2' sx={{ flex: 1 }} color={status.access ? 'text.primary' : 'text.secondary'}>
+                      {status.access ? t('activeUntil', { date: when(status.access.expiresAt) }) : t('noAccess')}
+                    </Typography>
+                    {status.access && status.access.state !== 'active' && (
+                      <Chip size='small' color='warning' variant='outlined' label={t(`state.${status.access.state}`)} sx={ROLE_CHIP_SX} />
+                    )}
+                    {status.access && (
+                      <Button size='small' color='error' disabled={busy} onClick={() => { void revoke() }}>{t('revokeMine')}</Button>
+                    )}
+                  </Box>
+                )}
+                <Box sx={{ display: 'flex', gap: 1, mt: 1, color: 'text.secondary' }}>
+                  <i className='ri-information-line' style={{ fontSize: 15, marginTop: 1 }} />
+                  <Typography variant='caption' color='text.secondary'>{t('how', { hours: status.ttlHours })}</Typography>
                 </Box>
-                <Typography variant='caption' component='div' sx={{ mt: 1 }}>{t('shownOnce')}</Typography>
-              </Alert>
-            )}
-            {status.enabled && !issued && (
-              <Typography variant='caption' color='text.secondary'>{t('how', { hours: status.ttlHours })}</Typography>
+              </Box>
             )}
 
             {status.canManage && (
-              <>
-                <Divider />
-                <Typography variant='subtitle2'>{t('admin.title')}</Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Box>
+                <Divider sx={{ mb: 2 }} />
+                <Typography variant='subtitle2' sx={SECTION_SX}>{t('admin.title')}</Typography>
+                <Box sx={ROW_SX}>
                   <Typography variant='body2' sx={{ flex: 1 }}>{t('admin.enable')}</Typography>
                   <Switch
                     checked={status.enabled} disabled={busy}
@@ -165,7 +205,7 @@ export function UserAccessDialog({ clusterId, clusterName, onClose }: { clusterI
                   />
                 </Box>
                 {confirmOn && (
-                  <Alert severity='warning' data-testid='enable-warning'>
+                  <Alert severity='warning' data-testid='enable-warning' sx={{ my: 1 }}>
                     <Typography variant='body2'>{t('admin.warning')}</Typography>
                     <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1 }}>
                       <Button size='small' color='inherit' onClick={() => setConfirmOn(false)} disabled={busy}>{t('cancel')}</Button>
@@ -173,7 +213,7 @@ export function UserAccessDialog({ clusterId, clusterName, onClose }: { clusterI
                     </Box>
                   </Alert>
                 )}
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Box sx={ROW_SX}>
                   <Typography variant='body2' sx={{ flex: 1 }}>{t('admin.ttl')}</Typography>
                   <Select
                     size='small' value={status.ttlHours} disabled={busy} sx={{ ...SMALL_SELECT_SX, minWidth: 120 }}
@@ -182,31 +222,33 @@ export function UserAccessDialog({ clusterId, clusterName, onClose }: { clusterI
                     {[...new Set([...TTL_CHOICES, status.ttlHours])].sort((a, b) => a - b).map(h => <MenuItem key={h} value={h}>{t('admin.hours', { count: h })}</MenuItem>)}
                   </Select>
                 </Box>
-                <Typography variant='body2' color='text.secondary'>{t('admin.accesses', { count: status.accesses?.length ?? 0 })}</Typography>
-                {(status.accesses ?? []).map(a => (
-                  <Box key={a.userId} sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-testid='access-row'>
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography variant='body2' noWrap>{a.userEmail}</Typography>
-                      <Typography variant='caption' color='text.secondary' component='div'>
-                        {a.grants.cluster ? t(`level.cluster.${a.grants.cluster}`) : t('admin.namespaces', { list: Object.keys(a.grants.namespaces).join(', ') })}
-                        {' · '}{t('admin.until', { date: when(a.expiresAt) })}
-                      </Typography>
+                <Typography variant='body2' color='text.secondary' sx={{ mt: 1.5, mb: 0.5 }}>{t('admin.accesses', { count: status.accesses?.length ?? 0 })}</Typography>
+                {(status.accesses ?? []).map(a => {
+                  const scope = a.grants.cluster ? t(`level.cluster.${a.grants.cluster}`) : t('admin.namespaces', { list: Object.keys(a.grants.namespaces).join(', ') })
+                  const detail = `${scope} · ${t('admin.until', { date: when(a.expiresAt) })}`
+                  return (
+                    <Box key={a.userId} sx={ROW_SX} data-testid='access-row'>
+                      <i className='ri-user-line' style={{ fontSize: 16, opacity: 0.8 }} />
+                      <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 1 }}>
+                        <Typography variant='body2' noWrap sx={{ flexShrink: 0, maxWidth: '45%' }}>{a.userEmail}</Typography>
+                        <Typography variant='caption' color='text.secondary' noWrap title={detail} sx={{ minWidth: 0 }}>{detail}</Typography>
+                      </Box>
+                      {a.state !== 'active' && <Chip size='small' color='warning' variant='outlined' label={t(`state.${a.state}`)} sx={ROLE_CHIP_SX} />}
+                      <Tooltip title={t('admin.revoke')}>
+                        <span>
+                          <IconButton size='small' aria-label={t('admin.revoke')} disabled={busy} onClick={() => { void revoke(a.userId) }}>
+                            <i className='ri-forbid-line' style={{ fontSize: 17 }} />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
                     </Box>
-                    {a.state !== 'active' && <Chip size='small' color='warning' variant='outlined' label={t(`state.${a.state}`)} sx={{ height: 20, fontSize: '0.72rem' }} />}
-                    <Tooltip title={t('admin.revoke')}>
-                      <span>
-                        <IconButton size='small' aria-label={t('admin.revoke')} disabled={busy} onClick={() => { void revoke(a.userId) }}>
-                          <i className='ri-forbid-line' style={{ fontSize: 17 }} />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
-                  </Box>
-                ))}
-              </>
+                  )
+                })}
+              </Box>
             )}
           </Box>
         )}
-        {error && <Alert severity='error' sx={{ mt: 1.5 }} onClose={() => setError(null)}>{error}</Alert>}
+        {error && <Alert severity='error' sx={{ mt: 2 }} onClose={() => setError(null)}>{error}</Alert>}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>{t('close')}</Button>

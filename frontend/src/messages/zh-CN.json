@@ -20040,7 +20040,7 @@
       "title": "{name} 的 kubectl 访问",
       "off": "此集群已关闭个人 kubectl 访问。请联系集群管理员。",
       "offAdmin": "此集群已关闭个人 kubectl 访问。您可以在下方开启。",
-      "whatYouGet": "您的权限可获得",
+      "whatYouGet": "您的权限",
       "noRights": "您的权限无法获得此集群的 kubectl 访问。",
       "level": {
         "cluster": {
@@ -20054,14 +20054,14 @@
         }
       },
       "twoFactorRequired": "必须启用双因素认证。请先在个人资料中开启。",
-      "activeUntil": "您持有一个访问，有效期至 {date}。",
+      "activeUntil": "有效期至 {date}",
       "revokeMine": "撤销",
       "issued": "您的 kubeconfig 已就绪，有效期至 {date}。",
       "download": "下载",
       "copy": "复制",
       "copied": "已复制",
       "shownOnce": "仅显示一次，不会保存在任何地方。请像密码一样保管。",
-      "how": "属于您自己的 kubeconfig，有效 {hours} 小时，可用于 kubectl 以及 k9s、Lens 等工具。申请新的会使之前的失效。它跟随您的权限：您在 ProxCenter 中失去的，它也会失去。",
+      "how": "有效 {hours} 小时，可用于 kubectl、k9s 或 Lens。创建新的会使之前的失效。它跟随您的权限：您在 ProxCenter 中失去的，它也会失去。",
       "create": "创建我的 kubeconfig",
       "renew": "创建新的 kubeconfig",
       "close": "关闭",
@@ -20096,6 +20096,15 @@
         "revoke": "无法撤销访问。",
         "revokePending": "集群未响应：撤销处于等待状态并将重试；令牌会自行过期。",
         "settings": "无法保存设置。"
+      },
+      "wholeCluster": "整个集群",
+      "kubeconfigTitle": "您的 kubeconfig",
+      "noAccess": "暂无",
+      "role": {
+        "cluster-admin": "管理员",
+        "admin": "所有者",
+        "edit": "部署",
+        "view": "只读"
       }
     }
   }

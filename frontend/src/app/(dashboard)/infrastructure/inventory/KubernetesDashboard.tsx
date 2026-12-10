@@ -18,13 +18,15 @@ import DeleteClusterDialog from './k8s/DeleteClusterDialog'
 import { FleetProblems } from './k8s/fleet/FleetProblems'
 import { FleetSearch } from './k8s/fleet/FleetSearch'
 import { useFleet } from './k8s/fleet/useFleet'
+import { FleetOverviewPanel } from './k8s/fleet/FleetOverview'
+import { fleetOverview, podPhases, type PodPhases } from '@/lib/k8s/fleetOverview'
 import type { FleetObject, FleetProblem } from '@/lib/k8s/fleet'
 import type { RegistryPublic } from '@/lib/k8s/registries/types'
 
 const AddIcon = () => <i className="ri-add-line" style={{ fontSize: 18 }} />
 const RocketIcon = () => <i className="ri-rocket-2-line" style={{ fontSize: 18 }} />
 
-type Enrichment = { util: ClusterUtil | null; pods: { count: number; truncated: boolean } | null }
+type Enrichment = { util: ClusterUtil | null; pods: { count: number; truncated: boolean; phases: PodPhases } | null }
 
 function isReachable(state?: K8sClusterRow['healthState']): boolean {
   return state === 'healthy' || state === 'degraded' || state === 'stale'
@@ -69,7 +71,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const [rechecking, setRechecking] = useState<Set<string>>(new Set())
-  const [tab, setTab] = useState<'clusters' | 'problems' | 'registries'>('clusters')
+  const [tab, setTab] = useState<'overview' | 'clusters' | 'problems' | 'registries'>('overview')
   const [registries, setRegistries] = useState<RegistryPublic[] | null>(null)
   const [registryAddOpen, setRegistryAddOpen] = useState(false)
   // The clusters the caller reads as a whole (not only a project's namespaces):
@@ -106,6 +108,15 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
       item: { kind: o.kind, name: o.name, namespace: o.namespace, uid: o.uid ?? '', createdAt: '', summary: {} },
     })
   }, [onClusterClick])
+
+  // The overview: built from what the page already reads, no call of its own.
+  const overview = useMemo(() => fleetOverview({
+    clusters,
+    util: Object.fromEntries(Object.entries(enrichment).map(([id, e]) => [id, e.util])),
+    pods: Object.fromEntries(Object.entries(enrichment).map(([id, e]) => [id, e.pods?.phases ?? null])),
+    problems: fleet.problems,
+    connectionNames,
+  }), [clusters, enrichment, fleet.problems, connectionNames])
 
   // The tenant's registries: their count on the tab, their rows in the panel.
   const loadRegistries = useCallback(async () => setRegistries(await fetchRegistries()), [])
@@ -231,7 +242,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
       const entries = await Promise.all(
         ids.map(async (id): Promise<[string, Enrichment]> => {
           let util: ClusterUtil | null = null
-          let pods: { count: number; truncated: boolean } | null = null
+          let pods: Enrichment['pods'] = null
           try {
             // The nodes' usage reads the whole cluster: a project member, who
             // only sees its namespaces, gets the pod count alone.
@@ -245,7 +256,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
             }
             if (pRes.ok) {
               const p = (await pRes.json()) as ListResourcesResult
-              if (!p.errorCode) pods = { count: p.items?.length ?? 0, truncated: !!p.truncated }
+              if (!p.errorCode) pods = { count: p.items?.length ?? 0, truncated: !!p.truncated, phases: podPhases(p.items ?? []) }
             }
           } catch {
             /* ignore: cluster stays on its DB-backed health */
@@ -266,6 +277,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
           value={tab} onChange={(_e, v) => setTab(v)}
           sx={{ flex: 1, minHeight: 38, '& .MuiTab-root': { minHeight: 38, py: 0.5, textTransform: 'none' } }}
         >
+          <Tab value="overview" label={t('kubernetes.fleet.overview.tab')} />
           <Tab value="clusters" label={t('kubernetes.registries.tabs.clusters', { count: clusters.length })} />
           <Tab value="problems" label={t('kubernetes.fleet.tabProblems', { count: fleet.problems?.length ?? 0 })} />
           {canReadRegistries && <Tab value="registries" label={t('kubernetes.registries.tabs.registries', { count: registries?.length ?? 0 })} />}
@@ -305,6 +317,17 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
           </IconButton>
         )}
       </Box>
+      {tab === 'overview' && clusters.length > 0 && (
+        <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+          <FleetOverviewPanel
+            overview={overview}
+            problemsLoaded={fleet.problems !== null || fleet.error}
+            onTab={setTab}
+            onOpenCluster={id => onClusterClick?.({ type: 'kubernetes-cluster', id })}
+            onOpenProblem={(p: FleetProblem) => openObject(p)}
+          />
+        </Box>
+      )}
       {tab === 'problems' && (
         <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
           <FleetProblems problems={fleet.problems} summary={fleet.summary} error={fleet.error} onOpen={(p: FleetProblem) => openObject(p)} />
@@ -326,7 +349,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
           </Box>
         </Box>
       )}
-      {tab === 'clusters' && (clusters.length === 0 ? (
+      {(tab === 'clusters' || (tab === 'overview' && clusters.length === 0)) && (clusters.length === 0 ? (
         <Box
           sx={{
             flex: 1,

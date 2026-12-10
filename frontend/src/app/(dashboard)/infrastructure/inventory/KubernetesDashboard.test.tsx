@@ -50,16 +50,34 @@ function stub() {
   }))
 }
 
+/** The page opens on its overview: the cluster cards are one tab away. */
+async function openClusters() {
+  fireEvent.click(await screen.findByRole('tab', { name: 'Clusters (1)' }))
+  return screen.findByText(/^card lab-k3s/)
+}
+
 describe('KubernetesDashboard tabs', () => {
+  it('opens on the overview, first of the tabs, whose figures lead to the clusters and the problems', async () => {
+    stub()
+    renderWithProviders(<KubernetesDashboard />)
+    const tabs = await screen.findAllByRole('tab')
+    expect(tabs[0].textContent).toBe('Overview')
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true')
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Problems/ }).textContent).toMatch(/1 critical/))
+    expect(screen.queryByText('card lab-k3s')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Clusters/ }))
+    expect(await screen.findByText(/^card lab-k3s/)).toBeTruthy()
+  })
+
   it('counts clusters and registries on their tabs and opens the registries with their add button', async () => {
     stub()
     renderWithProviders(<KubernetesDashboard />)
-    expect(await screen.findByText('card lab-k3s')).toBeTruthy()
+    expect(await openClusters()).toBeTruthy()
     await screen.findByRole('tab', { name: 'Registries (2)' })
     expect(screen.getByRole('tab', { name: 'Clusters (1)' })).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Registries (2)' }))
     expect(screen.getByText('panel 2 registries, 1 clusters, add false')).toBeTruthy()
-    expect(screen.queryByText('card lab-k3s')).toBeNull()
+    expect(screen.queryByText(/^card lab-k3s/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Add registry' }))
     await waitFor(() => expect(screen.getByText('panel 2 registries, 1 clusters, add true')).toBeTruthy())
   })
@@ -67,7 +85,7 @@ describe('KubernetesDashboard tabs', () => {
   it('lays a faded Kubernetes logo behind the cluster list, out of reach of the pointer and of screen readers', async () => {
     stub()
     const { container } = renderWithProviders(<KubernetesDashboard />)
-    await screen.findByText('card lab-k3s')
+    await openClusters()
     const logo = container.querySelector<HTMLImageElement>('img[data-backdrop]')
     expect(logo?.getAttribute('src')).toBe('/images/kubernetes-logo.svg')
     expect(logo?.getAttribute('alt')).toBe('')
@@ -91,6 +109,7 @@ describe('KubernetesDashboard tabs', () => {
     stub()
     const onClusterClick = vi.fn()
     renderWithProviders(<KubernetesDashboard onClusterClick={onClusterClick} />)
+    await openClusters()
     expect(await screen.findByText('card lab-k3s problems 1/0')).toBeTruthy()
     fireEvent.click(await screen.findByRole('tab', { name: 'Problems (1)' }))
     fireEvent.click(await screen.findByRole('button', { name: /^web, lab-k3s/ }))
@@ -106,7 +125,7 @@ describe('KubernetesDashboard for a project member', () => {
     rbac.clusterWide = false
     stub()
     renderWithProviders(<KubernetesDashboard />)
-    expect(await screen.findByText('card lab-k3s')).toBeTruthy()
+    expect(await openClusters()).toBeTruthy()
     const urls = () => (fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(c => String(c[0]))
     await waitFor(() => expect(urls()).toContain('/api/v1/k8s/clusters/c1/resources?kind=pod'))
     expect(urls().some(u => u.endsWith('/metrics'))).toBe(false)
@@ -118,7 +137,7 @@ describe('KubernetesDashboard for a project member', () => {
   it('reads the nodes usage with a right on the whole cluster', async () => {
     stub()
     renderWithProviders(<KubernetesDashboard />)
-    await screen.findByText('card lab-k3s')
+    await openClusters()
     await waitFor(() => expect((fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(c => String(c[0]))).toContain('/api/v1/k8s/clusters/c1/metrics'))
   })
 })

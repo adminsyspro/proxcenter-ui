@@ -16,11 +16,27 @@ const PAGE_SIZE = 25
 const SEVERITY_COLOR = { critical: 'error.main', warning: 'warning.main' } as const
 
 /** The icon of a problem's object; the cluster itself and its certificates have their own. */
-function ProblemIcon({ kind }: { kind: string }) {
+export function ProblemIcon({ kind }: { kind: string }) {
   if (kind === 'cluster') return <img src="/images/kubernetes-logo.svg" alt="" width={15} height={15} />
   if (kind === 'cert') return <Box component="i" className="ri-shield-keyhole-line" sx={{ fontSize: 15 }} />
   const kd = kindByApiKind(kind)
   return <KindIcon icon={kd?.icon ?? 'ri-circle-line'} iconImg={kd?.iconImg} size={15} />
+}
+
+/** How a problem reads: its main reason, and its object's name (a certificate by its role). */
+export function useProblemText() {
+  const t = useTranslations('kubernetes.fleet')
+  const tReason = useTranslations('kubernetes.issues.reason')
+  const mainReason = (p: FleetProblem): string => {
+    if (p.reason === 'clusterUnreachable') return t('clusterUnreachable')
+    if (p.reason === 'certExpiring') {
+      const days = Number(p.detail)
+      return days < 0 ? t('certExpired') : t('certExpires', { count: days })
+    }
+    return tReason.has(p.reason) ? tReason(p.reason, { detail: p.detail ?? '' }) : p.reason
+  }
+  const objectName = (p: FleetProblem) => (p.kind === 'cert' && t.has(`certName.${p.name}`) ? t(`certName.${p.name}`) : p.name)
+  return { mainReason, objectName }
 }
 
 /**
@@ -35,7 +51,7 @@ export function FleetProblems({ problems, summary, error, onOpen }: {
   onOpen: (p: FleetProblem) => void
 }) {
   const t = useTranslations('kubernetes.fleet')
-  const tReason = useTranslations('kubernetes.issues.reason')
+  const { mainReason, objectName } = useProblemText()
   const locale = useLocale()
   const pager = usePaginationLabels()
   const [severity, setSeverity] = useState<'all' | 'critical' | 'warning'>('all')
@@ -56,16 +72,6 @@ export function FleetProblems({ problems, summary, error, onOpen }: {
   let caption = ''
   if (lastSweep) caption = t('sweptAt', { time: new Date(lastSweep).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) })
   else if (summary) caption = t('notSwept')
-
-  const mainReason = (p: FleetProblem): string => {
-    if (p.reason === 'clusterUnreachable') return t('clusterUnreachable')
-    if (p.reason === 'certExpiring') {
-      const days = Number(p.detail)
-      return days < 0 ? t('certExpired') : t('certExpires', { count: days })
-    }
-    return tReason.has(p.reason) ? tReason(p.reason, { detail: p.detail ?? '' }) : p.reason
-  }
-  const objectName = (p: FleetProblem) => (p.kind === 'cert' && t.has(`certName.${p.name}`) ? t(`certName.${p.name}`) : p.name)
 
   const list = () => {
     if (problems === null) return <Box aria-busy="true">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} variant="rounded" height={36} sx={{ mb: 0.75 }} />)}</Box>

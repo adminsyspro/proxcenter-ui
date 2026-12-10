@@ -68,7 +68,7 @@ describe('backup targets', () => {
     expect(edited.status).toBe(200)
     expect(m.update.mock.calls[0][2]).toMatchObject({ secretKey: '' })
     // The clusters using it get it at once; those out of reach are named.
-    expect(m.rewrite).toHaveBeenCalledWith('t1', 'b1')
+    expect(m.rewrite).toHaveBeenCalledWith('t1', 'b1', 'u1')
     expect(await readJson(edited)).toEqual({ target: { id: 'b1' }, clusters: { updated: ['helm-recette'], failed: ['lab-k3s'] } })
     m.update.mockResolvedValue(null)
     m.rewrite.mockClear()

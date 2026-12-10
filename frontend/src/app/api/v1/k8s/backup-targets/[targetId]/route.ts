@@ -6,6 +6,7 @@ import { requireK8sTenantPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { deleteTarget, isUniqueViolation, parseTargetInput, targetUsers, updateTarget } from '@/lib/backups/targets'
 import { rewriteTargetSecrets } from '@/lib/k8s/etcd/targetSecrets'
+import { getPrincipal } from '@/lib/auth/principal'
 import { withAudit } from '@/lib/audit/withAudit'
 
 type Ctx = { params: Promise<{ targetId: string }> }
@@ -26,7 +27,8 @@ async function handlePatch(req: Request, ctx: Ctx) {
   try {
     const target = await updateTarget(tenant.tenantId, targetId, parsed.value!)
     if (!target) return NextResponse.json({ error: 'not_found' }, { status: 404 })
-    const clusters = await rewriteTargetSecrets(tenant.tenantId, targetId)
+    const p = await getPrincipal()
+    const clusters = await rewriteTargetSecrets(tenant.tenantId, targetId, p.ok ? (p.principal?.userId ?? null) : null)
     return NextResponse.json({ target, clusters })
   } catch (e) {
     if (isUniqueViolation(e)) return NextResponse.json({ error: 'name_taken' }, { status: 409 })

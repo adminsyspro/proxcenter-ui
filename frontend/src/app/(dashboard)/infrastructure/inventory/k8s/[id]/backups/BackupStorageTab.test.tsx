@@ -4,6 +4,7 @@ import { fireEvent, renderWithProviders, screen, waitFor, within } from '@/__tes
 
 vi.mock('./NodeBackupsCard', () => ({ NodeBackupsCard: () => <div data-testid='node-backups' /> }))
 vi.mock('./EtcdSnapshotsSection', () => ({ EtcdSnapshotsSection: () => <div data-testid='etcd-section' /> }))
+vi.mock('./VeleroTab', () => ({ VeleroTab: () => <div data-testid='velero-tab' /> }))
 
 import { BackupStorageTab } from './BackupStorageTab'
 import { BackupsView } from './BackupsView'
@@ -118,7 +119,7 @@ describe('BackupsView', () => {
     stub([used])
     renderWithProviders(<BackupsView clusterId='c1' clusterName='helm-recette' canManageStorage />)
     expect(screen.getByTestId('node-backups')).toBeTruthy()
-    expect(screen.getAllByRole('tab').map(x => x.textContent)).toEqual(['Backups', 'Snapshots', 'Storage'])
+    expect(screen.getAllByRole('tab').map(x => x.textContent)).toEqual(['Backups', 'Snapshots', 'Applications', 'Storage'])
     fireEvent.click(screen.getByRole('tab', { name: 'Snapshots' }))
     expect(screen.getByTestId('etcd-section')).toBeTruthy()
     expect(screen.queryByTestId('node-backups')).toBeNull()
@@ -127,6 +128,6 @@ describe('BackupsView', () => {
     cleanup()
 
     renderWithProviders(<BackupsView clusterId='c1' clusterName='helm-recette' />)
-    expect(screen.getAllByRole('tab').map(x => x.textContent)).toEqual(['Backups', 'Snapshots'])
+    expect(screen.getAllByRole('tab').map(x => x.textContent)).toEqual(['Backups', 'Snapshots', 'Applications'])
   })
 })

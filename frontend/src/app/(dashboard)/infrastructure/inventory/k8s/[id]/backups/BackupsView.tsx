@@ -6,17 +6,18 @@ import { useTranslations } from 'next-intl'
 import { NodeBackupsCard } from './NodeBackupsCard'
 import { EtcdSnapshotsSection } from './EtcdSnapshotsSection'
 import { BackupStorageTab } from './BackupStorageTab'
+import { VeleroTab } from './VeleroTab'
 
 export const BACKUPS_ICON = 'ri-file-copy-line'
 
-type BackupsTab = 'backups' | 'snapshots' | 'storage'
+type BackupsTab = 'backups' | 'snapshots' | 'applications' | 'storage'
 const TAB_ICON = { fontSize: 17 } as const
 
 /**
  * The backups of a cluster, one tab each: the Proxmox backups of its node
- * VMs, its etcd snapshots, and the S3 storages they go to (for whoever
- * manages Kubernetes in the organization, as the storages are shared).
- * The application backups (Velero) will take a tab of their own.
+ * VMs, its etcd snapshots, its applications (Velero) and the S3 storages
+ * they go to (for whoever manages Kubernetes in the organization, as the
+ * storages are shared).
  */
 export function BackupsView({ clusterId, clusterName, refreshTick = 0, canManageStorage = false }: {
   clusterId: string
@@ -44,10 +45,12 @@ export function BackupsView({ clusterId, clusterName, refreshTick = 0, canManage
       <Tabs value={shown} onChange={(_, v: BackupsTab) => setTab(v)} sx={{ borderBottom: 1, borderColor: 'divider', minHeight: 40, '& .MuiTab-root': { minHeight: 40, gap: 0.75 }, '& .MuiTab-iconWrapper': { mr: 0 } }}>
         <Tab value='backups' iconPosition='start' icon={<i className={BACKUPS_ICON} style={TAB_ICON} />} label={tTabs('backups')} />
         <Tab value='snapshots' iconPosition='start' icon={<i className='ri-camera-line' style={TAB_ICON} />} label={tTabs('snapshots')} />
+        <Tab value='applications' iconPosition='start' icon={<i className='ri-apps-2-line' style={TAB_ICON} />} label={tTabs('applications')} />
         {canManageStorage && <Tab value='storage' iconPosition='start' icon={<i className='ri-database-2-line' style={TAB_ICON} />} label={tTabs('storage')} />}
       </Tabs>
       {shown === 'backups' && <NodeBackupsCard clusterId={clusterId} refreshTick={refreshTick} />}
       {shown === 'snapshots' && <EtcdSnapshotsSection clusterId={clusterId} clusterName={clusterName} refreshTick={refreshTick} />}
+      {shown === 'applications' && <VeleroTab clusterId={clusterId} />}
       {shown === 'storage' && <BackupStorageTab />}
     </Box>
   )

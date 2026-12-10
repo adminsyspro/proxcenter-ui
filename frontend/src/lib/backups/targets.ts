@@ -50,7 +50,7 @@ export function parseTargetInput(raw: unknown, opts: { requireSecret: boolean })
   return error ? { ok: false, error } : { ok: true, value }
 }
 
-/** A target as listed: with the clusters whose etcd snapshots go to it. */
+/** A target as listed: with the clusters whose etcd snapshots or application backups go to it. */
 export interface BackupTargetListItem extends BackupTargetView {
   clusters: string[]
 }
@@ -58,10 +58,14 @@ export interface BackupTargetListItem extends BackupTargetView {
 export async function listTargets(tenantId: string): Promise<BackupTargetListItem[]> {
   const rows = await prisma.backupTarget.findMany({
     where: { tenantId }, orderBy: { name: 'asc' },
-    include: { etcdSettings: { select: { cluster: { select: { name: true } } } } },
+    include: {
+      etcdSettings: { select: { cluster: { select: { name: true } } } },
+      veleroSettings: { select: { cluster: { select: { name: true } } } },
+    },
   })
-  return (rows as (Row & { etcdSettings: { cluster: { name: string } }[] })[]).map(r => ({
-    ...toView(r), clusters: r.etcdSettings.map(x => x.cluster.name).sort((a, b) => a.localeCompare(b)),
+  type Users = { cluster: { name: string } }[]
+  return (rows as (Row & { etcdSettings: Users; veleroSettings: Users })[]).map(r => ({
+    ...toView(r), clusters: [...new Set([...r.etcdSettings, ...r.veleroSettings].map(x => x.cluster.name))].sort((a, b) => a.localeCompare(b)),
   }))
 }
 
@@ -87,15 +91,25 @@ export async function updateTarget(tenantId: string, id: string, input: BackupTa
   return row ? toView(row as Row) : null
 }
 
-/** The clusters whose etcd snapshots go to a target. */
+/** The clusters whose etcd snapshots or application backups go to a target. */
 export async function targetUsers(tenantId: string, id: string): Promise<string[]> {
-  const rows = await prisma.kubernetesEtcdSettings.findMany({ where: { tenantId, targetId: id }, select: { cluster: { select: { name: true } } } })
-  return rows.map(r => r.cluster.name)
+  const where = { tenantId, targetId: id }
+  const select = { cluster: { select: { name: true } } }
+  const [etcd, velero] = await Promise.all([
+    prisma.kubernetesEtcdSettings.findMany({ where, select }),
+    prisma.kubernetesVeleroSettings.findMany({ where, select }),
+  ])
+  return [...new Set([...etcd, ...velero].map(r => r.cluster.name))]
 }
 
 /** The clusters whose etcd snapshots go to a target, with what their S3 Secret needs besides the target. */
 export async function targetClusters(tenantId: string, id: string): Promise<{ clusterId: string; s3Retention: number }[]> {
   return prisma.kubernetesEtcdSettings.findMany({ where: { tenantId, targetId: id }, select: { clusterId: true, s3Retention: true } })
+}
+
+/** The clusters whose Velero writes to a target. */
+export async function targetVeleroClusters(tenantId: string, id: string): Promise<{ clusterId: string }[]> {
+  return prisma.kubernetesVeleroSettings.findMany({ where: { tenantId, targetId: id }, select: { clusterId: true } })
 }
 
 export async function deleteTarget(tenantId: string, id: string): Promise<boolean> {

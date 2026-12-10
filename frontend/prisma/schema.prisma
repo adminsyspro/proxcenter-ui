@@ -2209,6 +2209,7 @@ model KubernetesCluster {
   userAccesses          KubernetesUserAccess[]
   userAccessLimits      KubernetesUserAccessLimit[]
   etcdSettings          KubernetesEtcdSettings?
+  veleroSettings        KubernetesVeleroSettings?
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -2461,6 +2462,7 @@ model BackupTarget {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
   etcdSettings  KubernetesEtcdSettings[]
+  veleroSettings KubernetesVeleroSettings[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -2485,6 +2487,26 @@ model KubernetesEtcdSettings {
   @@index([tenantId])
   @@index([targetId])
   @@map("k8s_etcd_settings")
+}
+
+/// How ProxCenter installed Velero in a cluster (application backups): the
+/// storage it writes to and the Helm operation that installed it.
+model KubernetesVeleroSettings {
+  clusterId   String            @id @map("cluster_id")
+  cluster     KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  tenantId    String            @map("tenant_id")
+  targetId    String            @map("target_id")
+  target      BackupTarget      @relation(fields: [targetId], references: [id], onDelete: Restrict)
+  /// installing, installed or failed.
+  status      String
+  operationId String?           @map("operation_id")
+  error       String?
+  updatedBy   String?           @map("updated_by")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@index([targetId])
+  @@map("k8s_velero_settings")
 }
 
 /// A ceiling an administrator of a cluster put on one user's personal kubectl

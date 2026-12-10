@@ -2,6 +2,8 @@
 
 import useSWR from 'swr'
 
+import { useRBAC } from '@/contexts/RBACContext'
+
 import type { VdcWithDetails } from '@/lib/vdc/types'
 
 /** A tenant-owned vDC as returned by GET /api/v1/vdcs (full details). */
@@ -24,8 +26,10 @@ const fetcher = async (url: string): Promise<MyVdc[]> => {
  * must distinguish "no vDC" from "unavailable" should also check `error`.
  */
 export function useMyVdcs() {
+  // The list is read with vm.view: without it there is no vDC to have, and no call.
+  const { hasPermission, loading: rbacLoading } = useRBAC()
   const { data, error, isLoading, mutate } = useSWR<MyVdc[]>(
-    '/api/v1/vdcs',
+    hasPermission('vm.view') ? '/api/v1/vdcs' : null,
     fetcher,
     {
       refreshInterval: 30_000,
@@ -41,7 +45,7 @@ export function useMyVdcs() {
     // Until the first answer only. SWR's isLoading comes back on every
     // revalidation of a list it never got (a user without vm.view is refused
     // it): the menu, which waits on it, showed its placeholder every 30 s.
-    loading: isLoading && error === undefined,
+    loading: rbacLoading || (isLoading && error === undefined),
     error,
     mutate,
   }

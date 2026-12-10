@@ -608,7 +608,10 @@ export default function InventoryTree({ selected, onSelect, onRefreshRef, onPool
   // ProxCenter entity tags (clusters + nodes) loaded from DB
   const [entityTagsMap, setEntityTagsMap] = useState<Map<string, { tags: string[]; type: 'cluster' | 'node'; connId: string; name: string; node?: string }>>(new Map())
 
+  // The tags of the Proxmox clusters and nodes: read with connection.view.
+  const canReadEntityTags = hasPermission('connection.view')
   useEffect(() => {
+    if (!canReadEntityTags) return
     // Load entity tags from /api/v1/tags/entities (raw SQL, no Prisma select issues)
     const loadEntityTags = async () => {
       const map = new Map<string, { tags: string[]; type: 'cluster' | 'node'; connId: string; name: string; node?: string }>()
@@ -631,7 +634,7 @@ export default function InventoryTree({ selected, onSelect, onRefreshRef, onPool
       setEntityTagsMap(map)
     }
     void loadEntityTags()
-  }, [reloadTick])
+  }, [reloadTick, canReadEntityTags])
   
   // Helper pour vérifier si une VM est en migration
   const isVmMigrating = useCallback((connId: string, vmid: string) => {

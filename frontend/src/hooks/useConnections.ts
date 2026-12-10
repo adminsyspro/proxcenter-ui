@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
 import { useSWRFetch } from './useSWRFetch'
+import { usePermittedUrl } from './usePermittedUrl'
 
 export function useConnections(type?: 'pve' | 'pbs') {
   const url = type ? `/api/v1/connections?type=${type}` : '/api/v1/connections'
-  return useSWRFetch(url, { revalidateOnFocus: true })
+  return useSWRFetch(usePermittedUrl(url, 'connection.view'), { revalidateOnFocus: true })
 }
 
 export function usePVEConnections() {

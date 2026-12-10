@@ -165,14 +165,16 @@ const NavbarContent = ({ targetLayout } = {}) => {
   const [aiEnabled, setAiEnabled] = useState(false)
   const aiAvailable = !licenseLoading && hasFeature(Features.AI_INSIGHTS) && aiEnabled
 
+  const canReadAiStatus = hasPermission('connection.view')
   useEffect(() => {
-    if (licenseLoading || !hasFeature(Features.AI_INSIGHTS)) return
+    // The route asks for connection.view: without it the assistant stays off, uncalled.
+    if (licenseLoading || !hasFeature(Features.AI_INSIGHTS) || !canReadAiStatus) return
     // Readable by every user who may chat, unlike /settings/ai (admin only).
     fetch('/api/v1/ai/status')
       .then(r => r.ok ? r.json() : null)
       .then(json => { if (json?.data?.enabled) setAiEnabled(true) })
       .catch(() => {})
-  }, [licenseLoading, hasFeature])
+  }, [licenseLoading, hasFeature, canReadAiStatus])
 
   // i18n hooks
   const t = useTranslations()

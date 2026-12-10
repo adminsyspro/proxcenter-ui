@@ -1,4 +1,5 @@
 import { useSWRFetch } from '@/hooks/useSWRFetch'
+import { usePermittedUrl } from '@/hooks/usePermittedUrl'
 
 export interface HaConfig {
   enabled: boolean
@@ -54,7 +55,7 @@ export interface HaNodeConfig {
 }
 
 export function useHaConfig(enabled = true) {
-  return useSWRFetch<HaConfig>(enabled ? '/api/v1/ha/config' : null, {
+  return useSWRFetch<HaConfig>(usePermittedUrl(enabled ? '/api/v1/ha/config' : null, 'admin.settings'), {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     shouldRetryOnError: false,

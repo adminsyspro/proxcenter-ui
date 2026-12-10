@@ -19714,6 +19714,49 @@
           "pending": "Der Cluster hat nicht geantwortet: Die Änderung steht aus und wird erneut versucht."
         }
       }
+    },
+    "nodeBackups": {
+      "title": "Proxmox-Sicherung der Knoten",
+      "openBackups": "Sicherungen öffnen",
+      "error": "Der Sicherungsstatus konnte nicht gelesen werden.",
+      "noNode": "Kein Knoten.",
+      "latestOn": "{date}, auf {pbs}",
+      "latestPending": "PBS-Sicherungen werden gelesen…",
+      "noLatest": "Nie",
+      "verified": "Verifiziert",
+      "reason": {
+        "no_job": "Kein aktiver Job",
+        "not_selected": "Kein Job wählt diese VM aus",
+        "excluded": "Vom Job {jobs} ausgeschlossen",
+        "other_node": "Job {jobs} ist auf einen anderen Proxmox-Knoten beschränkt",
+        "disabled_job": "Job {jobs} ist deaktiviert",
+        "opted_out": "Tag {tag}",
+        "jobs_unreadable": "Jobs dieser Verbindung nicht lesbar"
+      },
+      "unmatched": {
+        "ambiguous": "Mehrere VMs tragen diesen Namen",
+        "gone": "VM nicht gefunden",
+        "no_match": "Keine Proxmox-VM",
+        "no_visibility": "VM nicht sichtbar",
+        "forbidden": "VM nicht sichtbar",
+        "connection_unavailable": "Proxmox-Verbindung nicht erreichbar"
+      },
+      "nav": "Sicherung",
+      "summary": "{covered} von {total} abgedeckt",
+      "scope": "Die Proxmox-Sicherungsjobs kopieren die Knoten-VMs, System und etcd inbegriffen.",
+      "scopeWithVolumes": "Die Proxmox-Sicherungsjobs kopieren die Knoten-VMs, System und etcd inbegriffen. {count, plural, one {Das persistente Volume des Clusters ist nicht enthalten} other {Die # persistenten Volumes des Clusters sind nicht enthalten}}: Der CSI-Treiber hängt sie mit backup=0 an, Velero übernimmt sie.",
+      "col": {
+        "node": "Knoten",
+        "vm": "Proxmox-VM",
+        "coverage": "Sicherungsjob",
+        "latest": "Letzte Sicherung"
+      },
+      "state": {
+        "covered": "Abgedeckt",
+        "optedOut": "Ausgenommen",
+        "notCovered": "Nicht abgedeckt"
+      },
+      "byJob": "Job {jobs}"
     }
   }
 }

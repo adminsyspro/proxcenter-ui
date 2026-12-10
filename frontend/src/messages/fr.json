@@ -20144,6 +20144,49 @@
           "pending": "Le cluster n'a pas répondu : le changement est en attente et sera retenté."
         }
       }
+    },
+    "nodeBackups": {
+      "title": "Sauvegarde Proxmox des nœuds",
+      "openBackups": "Voir les sauvegardes",
+      "error": "L'état des sauvegardes n'a pas pu être lu.",
+      "noNode": "Aucun nœud.",
+      "latestOn": "{date}, sur {pbs}",
+      "latestPending": "Lecture des sauvegardes PBS…",
+      "noLatest": "Jamais",
+      "verified": "Vérifiée",
+      "reason": {
+        "no_job": "Aucun job actif",
+        "not_selected": "Aucun job ne sélectionne cette VM",
+        "excluded": "Exclue du job {jobs}",
+        "other_node": "Le job {jobs} est limité à un autre nœud Proxmox",
+        "disabled_job": "Le job {jobs} est désactivé",
+        "opted_out": "Tag {tag}",
+        "jobs_unreadable": "Jobs illisibles sur cette connexion"
+      },
+      "unmatched": {
+        "ambiguous": "Plusieurs VM portent ce nom",
+        "gone": "VM introuvable",
+        "no_match": "Pas de VM Proxmox",
+        "no_visibility": "VM non visible",
+        "forbidden": "VM non visible",
+        "connection_unavailable": "Connexion Proxmox injoignable"
+      },
+      "nav": "Sauvegarde",
+      "summary": "{covered} sur {total} couverts",
+      "scope": "Les jobs de sauvegarde Proxmox copient les VM des nœuds, système et etcd compris.",
+      "scopeWithVolumes": "Les jobs de sauvegarde Proxmox copient les VM des nœuds, système et etcd compris. {count, plural, one {Le volume persistant du cluster n'y est pas} other {Les # volumes persistants du cluster n'y sont pas}} : le pilote CSI les attache en backup=0, Velero s'en chargera.",
+      "col": {
+        "node": "Nœud",
+        "vm": "VM Proxmox",
+        "coverage": "Job de sauvegarde",
+        "latest": "Dernière sauvegarde"
+      },
+      "state": {
+        "covered": "Couvert",
+        "optedOut": "Exclu",
+        "notCovered": "Non couvert"
+      },
+      "byJob": "Job {jobs}"
     }
   }
 }

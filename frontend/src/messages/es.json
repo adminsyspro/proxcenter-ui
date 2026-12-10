@@ -20129,6 +20129,49 @@
           "pending": "El clúster no respondió: el cambio está pendiente y se reintentará."
         }
       }
+    },
+    "nodeBackups": {
+      "title": "Copias Proxmox de los nodos",
+      "openBackups": "Ver las copias",
+      "error": "No se pudo leer el estado de las copias.",
+      "noNode": "Ningún nodo.",
+      "latestOn": "{date}, en {pbs}",
+      "latestPending": "Leyendo las copias PBS…",
+      "noLatest": "Nunca",
+      "verified": "Verificada",
+      "reason": {
+        "no_job": "Ningún trabajo activo",
+        "not_selected": "Ningún trabajo selecciona esta VM",
+        "excluded": "Excluida del trabajo {jobs}",
+        "other_node": "El trabajo {jobs} está limitado a otro nodo Proxmox",
+        "disabled_job": "El trabajo {jobs} está desactivado",
+        "opted_out": "Etiqueta {tag}",
+        "jobs_unreadable": "Trabajos ilegibles en esta conexión"
+      },
+      "unmatched": {
+        "ambiguous": "Varias VM tienen este nombre",
+        "gone": "VM no encontrada",
+        "no_match": "Sin VM de Proxmox",
+        "no_visibility": "VM no visible",
+        "forbidden": "VM no visible",
+        "connection_unavailable": "Conexión Proxmox inaccesible"
+      },
+      "nav": "Copias de seguridad",
+      "summary": "{covered} de {total} cubiertos",
+      "scope": "Los trabajos de copia de Proxmox copian las VM de los nodos, sistema y etcd incluidos.",
+      "scopeWithVolumes": "Los trabajos de copia de Proxmox copian las VM de los nodos, sistema y etcd incluidos. {count, plural, one {El volumen persistente del clúster no está incluido} other {Los # volúmenes persistentes del clúster no están incluidos}}: el controlador CSI los conecta con backup=0, Velero se encargará de ellos.",
+      "col": {
+        "node": "Nodo",
+        "vm": "VM de Proxmox",
+        "coverage": "Trabajo de copia",
+        "latest": "Última copia"
+      },
+      "state": {
+        "covered": "Cubierto",
+        "optedOut": "Excluido",
+        "notCovered": "No cubierto"
+      },
+      "byJob": "Trabajo {jobs}"
     }
   }
 }

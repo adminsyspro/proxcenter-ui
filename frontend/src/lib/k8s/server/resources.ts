@@ -219,6 +219,8 @@ function projectPv(p: any): ResourceListItem {
   it.summary['status'] = p.status?.phase ?? ''
   it.summary['storageClass'] = p.spec?.storageClassName ?? ''
   it.summary['capacity'] = p.spec?.capacity?.storage ?? ''
+  // The CSI driver behind the volume, when it has one: tells a Proxmox disk from the rest.
+  if (p.spec?.csi?.driver) it.summary['driver'] = String(p.spec.csi.driver)
   return it
 }
 

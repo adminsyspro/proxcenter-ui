@@ -52,6 +52,7 @@ import K8sLoading from '@/components/k8s/K8sLoading'
 import ClusterPullSecretButton from '../registries/ClusterPullSecretButton'
 import { NamespaceDialog } from './namespaces/NamespaceDialog'
 import { PROJECTS_ICON, ProjectsView } from './projects/ProjectsView'
+import { BACKUPS_ICON, BackupsView } from './backups/BackupsView'
 import { useProjects } from './projects/useProjects'
 import { UserAccessDialog } from './userAccess/UserAccessDialog'
 import { CUSTOM_ICON, CustomResourcesView } from './CustomResourcesView'
@@ -102,6 +103,7 @@ export function ClusterExplorer({
   const tNodeOps = useTranslations('kubernetes.node.ops')
   const tInfra = useTranslations('kubernetes.infra')
   const tHistory = useTranslations('kubernetes.history')
+  const tBackups = useTranslations('kubernetes.nodeBackups')
   const tAccess = useTranslations('kubernetes.access')
   const tHelm = useTranslations('kubernetes.helm')
   const tApps = useTranslations('kubernetes.applications')
@@ -130,6 +132,8 @@ export function ClusterExplorer({
   // namespaces of its projects: the explorer shows those, Helm read-only, and
   // neither the cluster-wide views nor the kubectl console.
   const clusterWide = hasPermissionOn('k8s.view', 'k8sCluster', clusterId)
+  // The backups view: the whole cluster and the backups right (its route checks both again).
+  const canSeeBackups = clusterWide && hasPermission('backup.view')
   const memberMode = !rbacLoading && !clusterWide
   const projects = useProjects(clusterId)
   const memberAccess = memberMode ? projects.access : null
@@ -647,6 +651,7 @@ export function ClusterExplorer({
             { id: 'access', label: tAccess('title'), icon: <i className={ACCESS_ICON} style={{ fontSize: 17 }} /> },
             { id: 'projects', label: tProjects('title'), icon: <i className={PROJECTS_ICON} style={{ fontSize: 17 }} /> },
             { id: 'history', label: tHistory('title'), icon: <i className="ri-time-line" style={{ fontSize: 17 }} /> },
+            ...(canSeeBackups ? [{ id: 'backups', label: tBackups('nav'), icon: <i className={BACKUPS_ICON} style={{ fontSize: 17 }} /> }] : []),
             { id: 'helm', label: tHelm('title'), icon: <i className={HELM_ICON} style={{ fontSize: 16 }} /> },
             { id: 'gitops', label: tGitOps('title'), icon: <i className={GITOPS_ICON} style={{ fontSize: 17 }} /> },
             ...(integrations.trivy ? [{ id: 'vulnerabilities', label: tVuln('title'), icon: <i className={VULN_ICON} style={{ fontSize: 17 }} /> }] : []),
@@ -713,6 +718,8 @@ export function ClusterExplorer({
               onOpenResource={(k, item) => { setView(k); setSelected(item) }}
             />
           )}
+
+          {view === 'backups' && canSeeBackups && <BackupsView clusterId={clusterId} refreshTick={overviewTick} />}
 
           {view === 'helm' && (
             <HelmView

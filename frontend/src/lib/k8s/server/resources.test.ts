@@ -340,6 +340,9 @@ describe('per-kind summary keys (Go resources.go parity)', () => {
     expect(result.summary['status']).toBe('Available')
     expect(result.summary['storageClass']).toBe('standard')
     expect(result.summary['capacity']).toBe('50Gi')
+    expect(result.summary['driver']).toBeUndefined()
+    const csi = KIND_TABLE['pv']!.project({ ...p, spec: { ...p.spec, csi: { driver: 'csi.proxmox.sinextra.dev', volumeHandle: 'x' } } })
+    expect(csi.summary['driver']).toBe('csi.proxmox.sinextra.dev')
   })
 
   it('namespace summary key: phase', () => {

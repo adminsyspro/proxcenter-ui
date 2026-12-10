@@ -20143,6 +20143,49 @@
           "pending": "The cluster did not answer: the change is pending and tried again."
         }
       }
+    },
+    "nodeBackups": {
+      "title": "Proxmox backups of the nodes",
+      "openBackups": "Open backups",
+      "error": "The backup state could not be read.",
+      "noNode": "No node.",
+      "latestOn": "{date}, on {pbs}",
+      "latestPending": "Reading the PBS backups…",
+      "noLatest": "Never",
+      "verified": "Verified",
+      "reason": {
+        "no_job": "No active job",
+        "not_selected": "No job selects this VM",
+        "excluded": "Excluded from job {jobs}",
+        "other_node": "Job {jobs} is pinned to another Proxmox node",
+        "disabled_job": "Job {jobs} is disabled",
+        "opted_out": "Tag {tag}",
+        "jobs_unreadable": "Jobs unreadable on this connection"
+      },
+      "unmatched": {
+        "ambiguous": "Several VMs have this name",
+        "gone": "VM not found",
+        "no_match": "No Proxmox VM",
+        "no_visibility": "VM not visible",
+        "forbidden": "VM not visible",
+        "connection_unavailable": "Proxmox connection unreachable"
+      },
+      "nav": "Backups",
+      "summary": "{covered} of {total} covered",
+      "scope": "The Proxmox backup jobs copy the node VMs, the system and etcd included.",
+      "scopeWithVolumes": "The Proxmox backup jobs copy the node VMs, the system and etcd included. {count, plural, one {The cluster's persistent volume is not in them} other {The cluster's # persistent volumes are not in them}}: the CSI driver attaches them with backup=0, Velero will take care of them.",
+      "col": {
+        "node": "Node",
+        "vm": "Proxmox VM",
+        "coverage": "Backup job",
+        "latest": "Latest backup"
+      },
+      "state": {
+        "covered": "Covered",
+        "optedOut": "Left out",
+        "notCovered": "Not covered"
+      },
+      "byJob": "Job {jobs}"
     }
   }
 }

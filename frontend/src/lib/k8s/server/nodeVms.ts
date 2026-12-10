@@ -36,6 +36,9 @@ export interface PveGuestRow {
   type: 'qemu' | 'lxc'
   connectionId: string
   connectionName: string
+  /** The PVE pool and tags of the VM, for the backup jobs that select by pool or skip by tag. */
+  pool?: string | null
+  tags?: string[]
 }
 
 const GUESTS_TTL_MS = 60_000
@@ -101,10 +104,10 @@ export function matchNodeVms(
 }
 
 /** The guests of a connection, or null when it did not answer (remembered FAILED_TTL_MS). */
-async function guestsOf(conn: { id: string; name: string; tenantId: string }): Promise<PveGuestRow[] | null> {
+export async function guestsOf(conn: { id: string; name: string; tenantId: string }): Promise<PveGuestRow[] | null> {
   const hit = guestCache.get(conn.id)
   if (hit && Date.now() - hit.at < (hit.rows ? GUESTS_TTL_MS : FAILED_TTL_MS)) return hit.rows
-  let raw: Array<{ vmid?: number; name?: string; node?: string; type?: string; template?: number }>
+  let raw: Array<{ vmid?: number; name?: string; node?: string; type?: string; template?: number; pool?: string; tags?: string }>
   try {
     const opts = await getConnectionById(conn.id, conn.tenantId)
     raw = await pveFetch(opts, '/cluster/resources?type=vm', {}, { timeoutMs: FETCH_TIMEOUT_MS })
@@ -116,7 +119,10 @@ async function guestsOf(conn: { id: string; name: string; tenantId: string }): P
   for (const g of raw ?? []) {
     // A template never runs a node.
     if (!g?.vmid || !g.node || g.template === 1 || (g.type !== 'qemu' && g.type !== 'lxc')) continue
-    rows.push({ vmid: Number(g.vmid), name: g.name ?? '', node: g.node, type: g.type, connectionId: conn.id, connectionName: conn.name })
+    rows.push({
+      vmid: Number(g.vmid), name: g.name ?? '', node: g.node, type: g.type, connectionId: conn.id, connectionName: conn.name,
+      pool: g.pool ?? null, tags: typeof g.tags === 'string' ? g.tags.split(/[;,]/).map(t => t.trim()).filter(Boolean) : [],
+    })
   }
   guestCache.set(conn.id, { at: Date.now(), rows })
   return rows

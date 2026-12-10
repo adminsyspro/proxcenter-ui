@@ -20130,6 +20130,49 @@
           "pending": "集群未响应：更改待处理，将重试。"
         }
       }
+    },
+    "nodeBackups": {
+      "title": "节点的 Proxmox 备份",
+      "openBackups": "查看备份",
+      "error": "无法读取备份状态。",
+      "noNode": "没有节点。",
+      "latestOn": "{date}，位于 {pbs}",
+      "latestPending": "正在读取 PBS 备份…",
+      "noLatest": "从未",
+      "verified": "已验证",
+      "reason": {
+        "no_job": "没有启用的作业",
+        "not_selected": "没有作业选择此虚拟机",
+        "excluded": "已从作业 {jobs} 中排除",
+        "other_node": "作业 {jobs} 限定在另一个 Proxmox 节点",
+        "disabled_job": "作业 {jobs} 已禁用",
+        "opted_out": "标签 {tag}",
+        "jobs_unreadable": "无法读取此连接的作业"
+      },
+      "unmatched": {
+        "ambiguous": "有多个同名虚拟机",
+        "gone": "未找到虚拟机",
+        "no_match": "没有 Proxmox 虚拟机",
+        "no_visibility": "虚拟机不可见",
+        "forbidden": "虚拟机不可见",
+        "connection_unavailable": "无法连接 Proxmox"
+      },
+      "nav": "备份",
+      "summary": "{total} 个中 {covered} 个已覆盖",
+      "scope": "Proxmox 备份作业会复制节点虚拟机，包括系统和 etcd。",
+      "scopeWithVolumes": "Proxmox 备份作业会复制节点虚拟机，包括系统和 etcd。{count, plural, other {集群的 # 个持久卷不在其中}}：CSI 驱动以 backup=0 挂载它们，将由 Velero 负责。",
+      "col": {
+        "node": "节点",
+        "vm": "Proxmox 虚拟机",
+        "coverage": "备份作业",
+        "latest": "最近备份"
+      },
+      "state": {
+        "covered": "已覆盖",
+        "optedOut": "已排除",
+        "notCovered": "未覆盖"
+      },
+      "byJob": "作业 {jobs}"
     }
   }
 }

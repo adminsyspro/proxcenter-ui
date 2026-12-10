@@ -20129,6 +20129,49 @@
           "pending": "클러스터가 응답하지 않았습니다. 변경이 대기 중이며 다시 시도됩니다."
         }
       }
+    },
+    "nodeBackups": {
+      "title": "노드의 Proxmox 백업",
+      "openBackups": "백업 보기",
+      "error": "백업 상태를 읽지 못했습니다.",
+      "noNode": "노드가 없습니다.",
+      "latestOn": "{date}, {pbs}",
+      "latestPending": "PBS 백업을 읽는 중…",
+      "noLatest": "없음",
+      "verified": "검증됨",
+      "reason": {
+        "no_job": "활성 작업 없음",
+        "not_selected": "이 VM을 선택하는 작업 없음",
+        "excluded": "작업 {jobs}에서 제외됨",
+        "other_node": "작업 {jobs}은(는) 다른 Proxmox 노드로 제한됨",
+        "disabled_job": "작업 {jobs}이(가) 비활성화됨",
+        "opted_out": "태그 {tag}",
+        "jobs_unreadable": "이 연결의 작업을 읽을 수 없음"
+      },
+      "unmatched": {
+        "ambiguous": "이 이름의 VM이 여러 개입니다",
+        "gone": "VM을 찾을 수 없음",
+        "no_match": "Proxmox VM 없음",
+        "no_visibility": "VM이 보이지 않음",
+        "forbidden": "VM이 보이지 않음",
+        "connection_unavailable": "Proxmox 연결에 접근할 수 없음"
+      },
+      "nav": "백업",
+      "summary": "{total}개 중 {covered}개 적용",
+      "scope": "Proxmox 백업 작업은 시스템과 etcd를 포함해 노드 VM을 복사합니다.",
+      "scopeWithVolumes": "Proxmox 백업 작업은 시스템과 etcd를 포함해 노드 VM을 복사합니다. {count, plural, other {클러스터의 영구 볼륨 #개는 포함되지 않습니다}}. CSI 드라이버가 backup=0으로 연결하며, Velero가 처리합니다.",
+      "col": {
+        "node": "노드",
+        "vm": "Proxmox VM",
+        "coverage": "백업 작업",
+        "latest": "최근 백업"
+      },
+      "state": {
+        "covered": "적용됨",
+        "optedOut": "제외됨",
+        "notCovered": "미적용"
+      },
+      "byJob": "작업 {jobs}"
     }
   }
 }

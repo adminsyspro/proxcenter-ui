@@ -43,6 +43,7 @@ vi.mock('./ResourceDrawer', () => ({
       </div>
     ) : null),
 }))
+vi.mock('./backups/BackupsView', () => ({ BACKUPS_ICON: 'ri-file-copy-line', BackupsView: () => <div>backups view</div> }))
 vi.mock('./access/AccessView', () => ({
   ACCESS_ICON: 'ri-user-search-line',
   AccessView: ({ initialSubject }: { initialSubject?: string }) => <div>access view {initialSubject ?? 'none'}</div>,
@@ -148,11 +149,19 @@ describe('ClusterExplorer for a project member', () => {
     expect(screen.queryByText('Overview')).toBeNull()
     expect(screen.queryByText('Nodes')).toBeNull()
     expect(screen.queryByText('Topology')).toBeNull()
+    expect(screen.queryByText('Backups')).toBeNull()
     // No kubectl console until ProxCenter relays it with the member's own rights.
     expect(screen.queryByRole('button', { name: 'kubectl console' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Import YAML' })).toBeTruthy()
     // Nor the routes of the whole cluster: its workers and integrations are not read.
     expect(mocked.enabled).toEqual({ integrations: false, workers: false })
+  })
+
+  it('opens the backups of the cluster from the menu, for whoever sees the whole cluster', async () => {
+    stubFetch()
+    renderWithProviders(<ClusterExplorer clusterId="c1" />)
+    fireEvent.click(screen.getByText('Backups'))
+    expect(await screen.findByText('backups view')).toBeTruthy()
   })
 
   it('reads the workers and integrations with a right on the whole cluster', () => {

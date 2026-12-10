@@ -55,3 +55,21 @@ export function streamOf(buf: Buffer, chunkSize = 1024): Readable {
   for (let i = 0; i < buf.length; i += chunkSize) pieces.push(buf.subarray(i, i + chunkSize))
   return Readable.from(pieces)
 }
+
+/**
+ * Record every 'error' a stream emits while nobody listens: Node throws that
+ * from a tick, an uncaught exception the test runner does not always see.
+ * The emit is swallowed so the test can assert on the list instead.
+ */
+export function trapUnheardErrors(stream: Readable): Error[] {
+  const unheard: Error[] = []
+  const emit = stream.emit.bind(stream)
+  stream.emit = ((event: string | symbol, ...args: unknown[]) => {
+    if (event === 'error' && stream.listenerCount('error') === 0) {
+      unheard.push(args[0] as Error)
+      return false
+    }
+    return emit(event, ...args)
+  }) as typeof stream.emit
+  return unheard
+}

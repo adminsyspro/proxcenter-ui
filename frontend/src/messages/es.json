@@ -7841,7 +7841,15 @@
       "guestBusy": "Una ejecución está actuando sobre este invitado",
       "planBusyForGuest": "El plan está ocupado: espere a que termine su ejecución",
       "planGuestsOver": "{over, plural, one {# de {total} invitados conmutado} other {# de {total} invitados conmutados}}",
-      "planFailbackPartial": "Devuelve al sitio de origen cada invitado conmutado de este plan"
+      "planFailbackPartial": "Devuelve al sitio de origen cada invitado conmutado de este plan",
+      "colGuest": "Plan / invitado",
+      "colVmid": "VMID",
+      "replicasStarted": "{started}/{total} iniciados",
+      "oldestSyncHint": "Última sincronización más antigua entre los invitados del plan",
+      "planActions": "Acciones del plan",
+      "expandPlan": "Mostrar invitados",
+      "collapsePlan": "Ocultar invitados",
+      "oldestSyncHintStandalone": "Última sincronización más antigua entre los invitados independientes"
     },
     "simulation": {
       "title": "Simulación de fallo de nodo",

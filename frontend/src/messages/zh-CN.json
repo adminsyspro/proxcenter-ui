@@ -7841,7 +7841,15 @@
       "guestBusy": "有一个执行正在处理此客户机",
       "planBusyForGuest": "计划正忙：请等待其执行结束",
       "planGuestsOver": "{over, plural, other {{total} 个客户机中有 # 个已故障转移}}",
-      "planFailbackPartial": "将此计划中每个已故障转移的客户机带回源站点"
+      "planFailbackPartial": "将此计划中每个已故障转移的客户机带回源站点",
+      "colGuest": "计划 / 客户机",
+      "colVmid": "VMID",
+      "replicasStarted": "已启动 {started}/{total}",
+      "oldestSyncHint": "计划内客户机中最早的上次同步",
+      "planActions": "计划操作",
+      "expandPlan": "显示客户机",
+      "collapsePlan": "隐藏客户机",
+      "oldestSyncHintStandalone": "独立客户机中最早的上次同步"
     },
     "simulation": {
       "title": "节点故障模拟",

@@ -7835,7 +7835,15 @@
       "guestBusy": "Eine Ausführung bearbeitet diesen Gast",
       "planBusyForGuest": "Der Plan ist beschäftigt: warten Sie auf das Ende seiner Ausführung",
       "planGuestsOver": "{over, plural, one {# von {total} Gästen umgeschaltet} other {# von {total} Gästen umgeschaltet}}",
-      "planFailbackPartial": "Holt jeden umgeschalteten Gast dieses Plans zum Quellstandort zurück"
+      "planFailbackPartial": "Holt jeden umgeschalteten Gast dieses Plans zum Quellstandort zurück",
+      "colGuest": "Plan / Gast",
+      "colVmid": "VMID",
+      "replicasStarted": "{started}/{total} gestartet",
+      "oldestSyncHint": "Älteste letzte Synchronisierung unter den Gästen des Plans",
+      "planActions": "Planaktionen",
+      "expandPlan": "Gäste anzeigen",
+      "collapsePlan": "Gäste ausblenden",
+      "oldestSyncHintStandalone": "Älteste letzte Synchronisierung unter den eigenständigen Gästen"
     },
     "simulation": {
       "title": "Node-Ausfallsimulation",

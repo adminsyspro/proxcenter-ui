@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { useSelectionGuard } from '@/hooks/useSelectionGuard'
@@ -11,7 +11,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardHeader,
   Chip,
   CircularProgress,
   Dialog,
@@ -20,6 +19,8 @@ import {
   DialogTitle,
   FormControlLabel,
   IconButton,
+  ListItemText,
+  Menu,
   MenuItem,
   Select,
   Skeleton,
@@ -37,9 +38,10 @@ import {
 import { useTheme } from '@mui/material/styles'
 
 import { GuestGlyph, guestFallbackName } from '@/components/common/GuestGlyph'
-import type { GuestType, ReplicationJob, RecoveryPlan, RecoveryPlanGuestState, VMRestorePoints } from '@/lib/orchestrator/site-recovery.types'
+import type { GuestType, ReplicationJob, RecoveryPlan, VMRestorePoints } from '@/lib/orchestrator/site-recovery.types'
 import { countGuestsFailedOver, guestStateOf, type EmergencyStartStatus } from '@/lib/site-recovery/emergencyActions'
 
+import { buildGroups, defaultOpen, isStarted, type DRGroup, type DRReadyVM } from './emergencyGroups'
 import { destinationVMID, replicatedGuestType } from './guestKind'
 
 /** The title of the first case that holds: the reason a row action reads as it does. */
@@ -67,28 +69,7 @@ const JOB_STATUS_ICONS: Record<string, { icon: string; color: string; label: str
   failing_back: { icon: 'ri-arrow-go-back-line', color: 'info.main', label: 'status.failingBack' },
 }
 
-export interface DRReadyVM {
-  vmId: number
-  vmName: string
-  guestType?: GuestType
-  targetVmId: number
-  sourceCluster: string
-  targetCluster: string
-  jobId: string
-  jobStatus: string
-  lastSync: string | null
-  rpoTarget: number
-  planId?: string
-  planName?: string
-  planStatus?: string
-  planActiveTest?: boolean
-  tier?: number
-  bootOrder?: number
-  /** The guest's own DR state inside its plan (ui#943); null while it replicates. */
-  guestState?: RecoveryPlanGuestState | null
-  /** How many OTHER guests of the plan keep replicating while this one is on the DR site. */
-  siblingCount?: number
-}
+export type { DRReadyVM } from './emergencyGroups'
 
 interface EmergencyDRTabProps {
   jobs: ReplicationJob[]
@@ -139,6 +120,22 @@ export default function EmergencyDRTab({
   // for a dialog closed or replaced meanwhile is dropped.
   const restorePointsKey = (vm: DRReadyVM | null) => (vm ? `${vm.jobId}:${vm.vmId}` : null)
   const restorePointsGuard = useSelectionGuard(restorePointsKey(startTarget))
+  // null until the operator folds or opens a group: until then the table
+  // opens what needs attention, as the data refreshes underneath.
+  const [openGroups, setOpenGroups] = useState<Set<string> | null>(null)
+  // The clock the sync ages and the late flag read: ticking keeps them true
+  // while the page stays open, instead of freezing at the last data refresh.
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 30_000)
+
+    return () => clearInterval(tick)
+  }, [])
+  // The menu keeps the plan id only: the plan itself is read live, so its
+  // actions follow the status as the list refreshes, and the menu closes
+  // when the plan is gone.
+  const [planMenu, setPlanMenu] = useState<{ anchor: HTMLElement; planId: string } | null>(null)
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'info' | 'error' }>({
     open: false, message: '', severity: 'success'
   })
@@ -219,6 +216,11 @@ export default function EmergencyDRTab({
 
     return { planVMs: pVMs, standaloneVMs: sVMs, planGroups: groups }
   }, [jobs, plans, vmNamesByConn, vmTypesByConn])
+
+  const groups = useMemo(
+    () => buildGroups(planGroups, standaloneVMs, vm => vmStatesByConn[vm.targetCluster]?.[vm.targetVmId], now),
+    [planGroups, standaloneVMs, vmStatesByConn, now],
+  )
 
   const totalDR = planVMs.length + standaloneVMs.length
   const healthyJobs = jobs.filter(j => j.status === 'synced' || j.status === 'syncing').length
@@ -303,14 +305,6 @@ export default function EmergencyDRTab({
     }
   }
 
-  const tierColor = (tier?: number): 'error' | 'warning' | 'default' => {
-    switch (tier) {
-      case 1: return 'error'
-      case 2: return 'warning'
-      default: return 'default'
-    }
-  }
-
   // The plan status is a raw enum ("failed_over", "failing_back"): the same
   // translated labels RecoveryPlansTab uses, so the panic screen never shows
   // a key with an underscore in it. An unknown value falls back to itself.
@@ -381,7 +375,7 @@ export default function EmergencyDRTab({
   const formatLastSync = (ls: string | null) => {
     if (!ls) return '-'
     const d = new Date(ls)
-    const ago = Math.floor((Date.now() - d.getTime()) / 1000)
+    const ago = Math.floor((now - d.getTime()) / 1000)
     if (ago < 60) return `${ago}s ago`
     if (ago < 3600) return `${Math.floor(ago / 60)}m ago`
     if (ago < 86400) return `${Math.floor(ago / 3600)}h ago`
@@ -411,152 +405,261 @@ export default function EmergencyDRTab({
     )
   }
 
-  const renderVMTable = (vms: DRReadyVM[], showTier: boolean) => (
-    <TableContainer>
-      <Table size="small">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('emergencyDR.vmName')}</TableCell>
-            <TableCell>{t('emergencyDR.sourceVMID')}</TableCell>
-            <TableCell>{t('emergencyDR.drVMID')}</TableCell>
-            <TableCell>{t('emergencyDR.replicaState')}</TableCell>
-            <TableCell>{t('emergencyDR.replStatus')}</TableCell>
-            <TableCell>{t('emergencyDR.lastSync')}</TableCell>
-            <TableCell>{t('emergencyDR.rpo')}</TableCell>
-            {showTier && <TableCell>{t('emergencyDR.tier')}</TableCell>}
-            <TableCell align="right">{t('emergencyDR.actions')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {vms.map(vm => {
-            const key = `${vm.vmId}`
-            const vmLoading = loadingVMs[key]
-            // Each action follows the replica it acts on: starting a replica
-            // that already runs does nothing but pause its job again, and
-            // stopping one that is already down is just as empty. An unknown
-            // state (the inventory has no row for that replica) leaves both
-            // enabled rather than locking the operator out during an incident.
-            const state = replicaState(vm)
-            const replicaStarted = state === 'running' || state === 'paused'
-            const replicaStopped = state === 'stopped'
-            // A failed over guest's replica IS production: starting it again
-            // would roll it back, stopping it would hand it to the next sync.
-            // Both actions step aside for the failback (ui#943).
-            const guestLocked = !!vm.guestState
-            const startTitle = firstReason(
-              [guestLocked, t('emergencyDR.guestActionsLocked')],
-              [replicaStarted, t('emergencyDR.startVMAlreadyStarted')],
-              [true, t('emergencyDR.startReplica')],
-            )
-            const stopTitle = firstReason(
-              [guestLocked, t('emergencyDR.guestActionsLocked')],
-              [replicaStopped, t('emergencyDR.stopVMAlreadyStopped')],
-              [true, t('emergencyDR.stopReplica')],
-            )
-            const failoverTitle = firstReason(
-              [vm.guestState === 'failing_over', t('emergencyDR.guestFailingOver')],
-              [!!vm.guestState, t('emergencyDR.guestActionsLocked')],
-              [planBusy(vm), t('emergencyDR.planBusyForGuest')],
-              [true, t('emergencyDR.failoverVM')],
-            )
-            const failbackTitle = vm.guestState === 'failing_back' ? t('emergencyDR.openGuestFailback') : t('emergencyDR.failbackVM')
+  const formatRpo = (seconds: number) =>
+    seconds >= 3600 ? `${Math.floor(seconds / 3600)}h` : `${Math.floor(seconds / 60)}m`
 
-            return (
-              <TableRow key={key} hover>
-                <TableCell>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    {/* The source guest, with its power dot like every guest row of the product. */}
-                    <GuestGlyph type={vm.guestType} status={vmStatesByConn[vm.sourceCluster]?.[vm.vmId]} dotBorder={theme.palette.background.paper} />
-                    <Typography variant="body2" fontWeight={500}>{vm.vmName}</Typography>
-                  </Box>
-                </TableCell>
-                <TableCell><code>{vm.vmId}</code></TableCell>
-                <TableCell><code>{vm.targetVmId}</code></TableCell>
-                <TableCell>{replicaChip(replicaState(vm))}</TableCell>
-                <TableCell>{statusIcon(vm.jobStatus)}</TableCell>
-                <TableCell>
-                  <Typography variant="body2" color="text.secondary">{formatLastSync(vm.lastSync)}</Typography>
-                </TableCell>
-                <TableCell>
-                  <Typography variant="body2" color="text.secondary">
-                    {vm.rpoTarget >= 3600 ? `${Math.floor(vm.rpoTarget / 3600)}h` : `${Math.floor(vm.rpoTarget / 60)}m`}
-                  </Typography>
-                </TableCell>
-                {showTier && (
-                  <TableCell>
-                    <Chip size="small" label={tierLabel(vm.tier)} color={tierColor(vm.tier)} variant="outlined" />
-                  </TableCell>
-                )}
-                <TableCell align="right">
-                  <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
-                    <Tooltip title={startTitle}>
-                      <span>
-                        <IconButton
-                          size="small"
-                          disabled={!!vmLoading || replicaStarted || guestLocked}
-                          onClick={() => openStartDialog(vm)}
-                          sx={{ color: 'success.main', '&:hover': { bgcolor: 'success.main', color: 'white' } }}
-                        >
-                          {vmLoading === 'starting' ? <CircularProgress size={16} /> : <i className="ri-play-circle-line" style={{ fontSize: 18 }} />}
-                        </IconButton>
-                      </span>
-                    </Tooltip>
-                    <Tooltip title={stopTitle}>
-                      <span>
-                        <IconButton
-                          size="small"
-                          disabled={!!vmLoading || replicaStopped || guestLocked}
-                          onClick={() => openStopDialog(vm)}
-                          sx={{ color: 'warning.main', '&:hover': { bgcolor: 'warning.main', color: 'white' } }}
-                        >
-                          {vmLoading === 'stopping' ? <CircularProgress size={16} /> : <i className="ri-stop-circle-line" style={{ fontSize: 18 }} />}
-                        </IconButton>
-                      </span>
-                    </Tooltip>
-                    {/* Production failover and failback of this ONE guest (ui#943):
-                        the plan keeps replicating its other guests. Only a guest
-                        of a plan carries them, a standalone replica has no plan
-                        to hold its state. */}
-                    {vm.planId && onGuestFailover && (
-                      vm.guestState === 'failed_over' || vm.guestState === 'failing_back' ? (
-                        <Tooltip title={failbackTitle}>
-                          <span>
-                            <IconButton
-                              size="small"
-                              data-testid={`guest-failback-${vm.vmId}`}
-                              disabled={!!vmLoading || !onGuestFailback}
-                              onClick={() => onGuestFailback?.(vm)}
-                              sx={{ color: 'info.main', '&:hover': { bgcolor: 'info.main', color: 'white' } }}
-                            >
-                              <i className="ri-arrow-go-back-line" style={{ fontSize: 18 }} />
-                            </IconButton>
-                          </span>
-                        </Tooltip>
-                      ) : (
-                        <Tooltip title={failoverTitle}>
-                          <span>
-                            <IconButton
-                              size="small"
-                              data-testid={`guest-failover-${vm.vmId}`}
-                              disabled={!!vmLoading || guestLocked || planBusy(vm)}
-                              onClick={() => onGuestFailover(vm)}
-                              sx={{ color: 'error.main', '&:hover': { bgcolor: 'error.main', color: 'white' } }}
-                            >
-                              {vm.guestState === 'failing_over' ? <CircularProgress size={16} color="error" /> : <i className="ri-shield-star-line" style={{ fontSize: 18 }} />}
-                            </IconButton>
-                          </span>
-                        </Tooltip>
-                      )
-                    )}
-                  </Box>
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
-    </TableContainer>
-  )
+  // A plan whose guests (some or all) run on the DR site offers its failback
+  // first; any other plan offers its failover. The other action stays in the
+  // plan menu with the rules it always had.
+  const isFailbackStatus = (status: string) =>
+    status === 'failed_over' || status === 'failing_back' || status === 'partially_failed_over'
+  const failoverLocked = (status: string) =>
+    status === 'executing' || status === 'failed_over' || status === 'failing_back'
+
+  const effectiveOpen = openGroups ?? defaultOpen(groups)
+  const toggleGroup = (key: string) => {
+    setOpenGroups(prev => {
+      const next = new Set(prev ?? defaultOpen(groups))
+
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+
+      return next
+    })
+  }
+
+  // The row icons stay quiet: their color shows on hover only, so the page
+  // keeps red for what is actually wrong.
+  const quietAction = (color: string) => ({
+    color: 'text.secondary',
+    '&:hover': { bgcolor: `${color}.main`, color: 'white' },
+  })
+
+  const renderGuestRow = (vm: DRReadyVM) => {
+    const key = `${vm.vmId}`
+    const vmLoading = loadingVMs[key]
+    // Each action follows the replica it acts on: starting a replica
+    // that already runs does nothing but pause its job again, and
+    // stopping one that is already down is just as empty. An unknown
+    // state (the inventory has no row for that replica) leaves both
+    // enabled rather than locking the operator out during an incident.
+    const state = replicaState(vm)
+    const replicaStarted = isStarted(state)
+    const replicaStopped = state === 'stopped'
+    // A failed over guest's replica IS production: starting it again
+    // would roll it back, stopping it would hand it to the next sync.
+    // Both actions step aside for the failback (ui#943).
+    const guestLocked = !!vm.guestState
+    const startTitle = firstReason(
+      [guestLocked, t('emergencyDR.guestActionsLocked')],
+      [replicaStarted, t('emergencyDR.startVMAlreadyStarted')],
+      [true, t('emergencyDR.startReplica')],
+    )
+    const stopTitle = firstReason(
+      [guestLocked, t('emergencyDR.guestActionsLocked')],
+      [replicaStopped, t('emergencyDR.stopVMAlreadyStopped')],
+      [true, t('emergencyDR.stopReplica')],
+    )
+    const failoverTitle = firstReason(
+      [vm.guestState === 'failing_over', t('emergencyDR.guestFailingOver')],
+      [!!vm.guestState, t('emergencyDR.guestActionsLocked')],
+      [planBusy(vm), t('emergencyDR.planBusyForGuest')],
+      [true, t('emergencyDR.failoverVM')],
+    )
+    const failbackTitle = vm.guestState === 'failing_back' ? t('emergencyDR.openGuestFailback') : t('emergencyDR.failbackVM')
+
+    return (
+      <TableRow key={`${vm.jobId}:${vm.vmId}`} hover data-row-kind="guest">
+        <TableCell>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 4.5 }}>
+            {/* The source guest, with its power dot like every guest row of the product. */}
+            <GuestGlyph type={vm.guestType} status={vmStatesByConn[vm.sourceCluster]?.[vm.vmId]} dotBorder={theme.palette.background.paper} />
+            <Typography variant="body2" fontWeight={500}>{vm.vmName}</Typography>
+            {vm.tier ? <Chip size="small" label={tierLabel(vm.tier)} variant="outlined" /> : null}
+          </Box>
+        </TableCell>
+        <TableCell>
+          <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+            <code>{vm.vmId}</code> → <code>{vm.targetVmId}</code>
+          </Typography>
+        </TableCell>
+        <TableCell>{statusIcon(vm.jobStatus)}</TableCell>
+        <TableCell>{replicaChip(state)}</TableCell>
+        <TableCell>
+          <Typography variant="body2" color="text.secondary">{formatLastSync(vm.lastSync)}</Typography>
+        </TableCell>
+        <TableCell>
+          <Typography variant="body2" color="text.secondary">{formatRpo(vm.rpoTarget)}</Typography>
+        </TableCell>
+        <TableCell align="right">
+          <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
+            <Tooltip title={startTitle}>
+              <span>
+                <IconButton
+                  size="small"
+                  disabled={!!vmLoading || replicaStarted || guestLocked}
+                  onClick={() => openStartDialog(vm)}
+                  sx={quietAction('success')}
+                >
+                  {vmLoading === 'starting' ? <CircularProgress size={16} /> : <i className="ri-play-circle-line" style={{ fontSize: 18 }} />}
+                </IconButton>
+              </span>
+            </Tooltip>
+            <Tooltip title={stopTitle}>
+              <span>
+                <IconButton
+                  size="small"
+                  disabled={!!vmLoading || replicaStopped || guestLocked}
+                  onClick={() => openStopDialog(vm)}
+                  sx={quietAction('warning')}
+                >
+                  {vmLoading === 'stopping' ? <CircularProgress size={16} /> : <i className="ri-stop-circle-line" style={{ fontSize: 18 }} />}
+                </IconButton>
+              </span>
+            </Tooltip>
+            {/* Production failover and failback of this ONE guest (ui#943):
+                the plan keeps replicating its other guests. Only a guest
+                of a plan carries them, a standalone replica has no plan
+                to hold its state. */}
+            {vm.planId && onGuestFailover && (
+              vm.guestState === 'failed_over' || vm.guestState === 'failing_back' ? (
+                <Tooltip title={failbackTitle}>
+                  <span>
+                    <IconButton
+                      size="small"
+                      data-testid={`guest-failback-${vm.vmId}`}
+                      disabled={!!vmLoading || !onGuestFailback}
+                      onClick={() => onGuestFailback?.(vm)}
+                      sx={quietAction('info')}
+                    >
+                      <i className="ri-arrow-go-back-line" style={{ fontSize: 18 }} />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              ) : (
+                <Tooltip title={failoverTitle}>
+                  <span>
+                    <IconButton
+                      size="small"
+                      data-testid={`guest-failover-${vm.vmId}`}
+                      disabled={!!vmLoading || guestLocked || planBusy(vm)}
+                      onClick={() => onGuestFailover(vm)}
+                      sx={quietAction('error')}
+                    >
+                      {vm.guestState === 'failing_over' ? <CircularProgress size={16} color="error" /> : <i className="ri-shield-star-line" style={{ fontSize: 18 }} />}
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              )
+            )}
+          </Box>
+        </TableCell>
+      </TableRow>
+    )
+  }
+
+  const renderPlanActions = (plan: RecoveryPlan) => {
+    const status = plan.status as string
+    const failback = isFailbackStatus(status)
+
+    return (
+      <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end', alignItems: 'center' }}>
+        {failback ? (
+          <Tooltip title={status === 'partially_failed_over' ? t('emergencyDR.planFailbackPartial') : ''} disableHoverListener={status !== 'partially_failed_over'} arrow>
+            {/* The span carries the tooltip text, so the button keeps its own name. */}
+            <span>
+              <Button
+                variant="outlined"
+                color="inherit"
+                size="small"
+                startIcon={<i className="ri-arrow-go-back-line" />}
+                onClick={() => onExecuteFailback(plan.id)}
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                {status === 'failing_back' ? t('emergencyDR.openPlanFailback') : t('emergencyDR.planFailback')}
+              </Button>
+            </span>
+          </Tooltip>
+        ) : (
+          <Button
+            variant="outlined"
+            color="inherit"
+            size="small"
+            startIcon={<i className="ri-alarm-warning-line" />}
+            onClick={() => onExecuteFailover(plan.id)}
+            disabled={failoverLocked(status)}
+            sx={{ whiteSpace: 'nowrap' }}
+          >
+            {t('emergencyDR.emergencyFailover')}
+          </Button>
+        )}
+        <IconButton
+          size="small"
+          aria-label={t('emergencyDR.planActions')}
+          aria-haspopup="menu"
+          aria-expanded={planMenu?.planId === plan.id}
+          data-testid={`plan-menu-${plan.id}`}
+          onClick={e => setPlanMenu({ anchor: e.currentTarget, planId: plan.id })}
+          sx={{ color: 'text.secondary' }}
+        >
+          <i className="ri-more-2-fill" style={{ fontSize: 18 }} />
+        </IconButton>
+      </Box>
+    )
+  }
+
+  const renderGroup = (group: DRGroup) => {
+    const open = effectiveOpen.has(group.key)
+    const { plan } = group
+
+    return [
+      <TableRow key={`group:${group.key}`} data-row-kind="plan" sx={{ bgcolor: 'action.hover' }}>
+        <TableCell>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <IconButton
+              size="small"
+              aria-label={open ? t('emergencyDR.collapsePlan') : t('emergencyDR.expandPlan')}
+              aria-expanded={open}
+              onClick={() => toggleGroup(group.key)}
+            >
+              <i className={open ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'} style={{ fontSize: 18 }} />
+            </IconButton>
+            <i className={plan ? 'ri-file-shield-2-line' : 'ri-server-line'} style={{ fontSize: 18 }} />
+            <Typography variant="body2" fontWeight={600}>{plan ? plan.name : t('emergencyDR.standaloneTitle')}</Typography>
+            {plan && (
+              <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                {connMap[plan.source_cluster] || plan.source_cluster} → {connMap[plan.target_cluster] || plan.target_cluster}
+              </Typography>
+            )}
+          </Box>
+        </TableCell>
+        <TableCell>
+          <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>{t('emergencyDR.guestCount', { count: group.vms.length })}</Typography>
+        </TableCell>
+        <TableCell>
+          {plan && <Chip size="small" label={planStatusLabel(plan)} color={planStatusColor(plan.status)} />}
+        </TableCell>
+        <TableCell>
+          <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+            {t('emergencyDR.replicasStarted', { started: group.replicasStarted, total: group.vms.length })}
+          </Typography>
+        </TableCell>
+        <TableCell>
+          <Tooltip title={plan ? t('emergencyDR.oldestSyncHint') : t('emergencyDR.oldestSyncHintStandalone')} arrow>
+            <Typography variant="body2" color="text.secondary" component="span">{formatLastSync(group.oldestSync)}</Typography>
+          </Tooltip>
+        </TableCell>
+        <TableCell>
+          <Typography variant="body2" color="text.secondary">{formatRpo(group.shortestRpo)}</Typography>
+        </TableCell>
+        <TableCell align="right">{plan && renderPlanActions(plan)}</TableCell>
+      </TableRow>,
+      ...(open ? group.vms.map(renderGuestRow) : []),
+    ]
+  }
+
+  const menuPlan = planMenu ? plans.find(p => p.id === planMenu.planId) ?? null : null
+  const menuStatus = (menuPlan?.status ?? '') as string
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
@@ -580,87 +683,51 @@ export default function EmergencyDRTab({
         </CardContent>
       </Card>
 
-      {/* Plan groups */}
-      {Object.entries(planGroups).map(([planId, { plan, vms }]) => (
-        <Card key={planId} variant="outlined">
-          <CardHeader
-            title={
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                <i className="ri-file-shield-2-line" style={{ fontSize: 20 }} />
-                <Typography variant="subtitle1" fontWeight={600}>{plan.name}</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {connMap[plan.source_cluster] || plan.source_cluster} → {connMap[plan.target_cluster] || plan.target_cluster}
-                </Typography>
-                <Chip size="small" label={planStatusLabel(plan)} color={planStatusColor(plan.status)} />
-                <Chip size="small" label={t('emergencyDR.guestCount', { count: vms.length })} variant="outlined" />
-              </Box>
-            }
-            action={
-              <Box sx={{ display: 'flex', gap: 1 }}>
-                <Button
-                  variant="contained"
-                  color="error"
-                  size="small"
-                  startIcon={<i className="ri-alarm-warning-line" />}
-                  onClick={() => onExecuteFailover(planId)}
-                  disabled={plan.status === 'executing' || plan.status === 'failed_over' || plan.status === 'failing_back'}
-                >
-                  {t('emergencyDR.emergencyFailover')}
-                </Button>
-                <Tooltip
-                  title={plan.status === 'partially_failed_over' ? t('emergencyDR.planFailbackPartial') : t('emergencyDR.planFailbackDisabled')}
-                  disableHoverListener={plan.status === 'failed_over' || plan.status === 'failing_back'}
-                  arrow
-                >
-                  <span>
-                    <Button
-                      variant="outlined"
-                      size="small"
-                      startIcon={<i className="ri-arrow-go-back-line" />}
-                      onClick={() => onExecuteFailback(planId)}
-                      disabled={plan.status !== 'failed_over' && plan.status !== 'failing_back' && plan.status !== 'partially_failed_over'}
-                    >
-                      {plan.status === 'failing_back' ? t('emergencyDR.openPlanFailback') : t('emergencyDR.planFailback')}
-                    </Button>
-                  </span>
-                </Tooltip>
-                {onDeletePlan && (
-                  <IconButton
-                    size="small"
-                    onClick={() => setDeletePlanId(planId)}
-                    sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}
-                  >
-                    <i className="ri-delete-bin-line" style={{ fontSize: 18 }} />
-                  </IconButton>
-                )}
-              </Box>
-            }
-            sx={{ pb: 0 }}
-          />
-          <CardContent sx={{ pt: 1 }}>
-            {renderVMTable(vms, true)}
-          </CardContent>
-        </Card>
-      ))}
+      {/* One table: a summary line per plan, the standalone guests last,
+          each opened on demand; what needs the operator comes first, open. */}
+      <Card variant="outlined">
+        <TableContainer>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>{t('emergencyDR.colGuest')}</TableCell>
+                <TableCell>{t('emergencyDR.colVmid')}</TableCell>
+                <TableCell>{t('emergencyDR.replStatus')}</TableCell>
+                <TableCell>{t('emergencyDR.replicaState')}</TableCell>
+                <TableCell>{t('emergencyDR.lastSync')}</TableCell>
+                <TableCell>{t('emergencyDR.rpo')}</TableCell>
+                <TableCell align="right">{t('emergencyDR.actions')}</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {groups.flatMap(renderGroup)}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Card>
 
-      {/* Standalone VMs */}
-      {standaloneVMs.length > 0 && (
-        <Card variant="outlined">
-          <CardHeader
-            title={
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                <i className="ri-server-line" style={{ fontSize: 20 }} />
-                <Typography variant="subtitle1" fontWeight={600}>{t('emergencyDR.standaloneTitle')}</Typography>
-                <Chip size="small" label={t('emergencyDR.guestCount', { count: standaloneVMs.length })} variant="outlined" />
-              </Box>
-            }
-            sx={{ pb: 0 }}
-          />
-          <CardContent sx={{ pt: 1 }}>
-            {renderVMTable(standaloneVMs, false)}
-          </CardContent>
-        </Card>
-      )}
+      <Menu anchorEl={menuPlan ? planMenu?.anchor : null} open={!!menuPlan} onClose={() => setPlanMenu(null)}>
+        {menuPlan && (isFailbackStatus(menuStatus) ? (
+          <MenuItem
+            disabled={failoverLocked(menuStatus)}
+            onClick={() => { const id = menuPlan.id; setPlanMenu(null); onExecuteFailover(id) }}
+          >
+            <ListItemText primary={t('emergencyDR.emergencyFailover')} />
+          </MenuItem>
+        ) : (
+          <MenuItem disabled>
+            <ListItemText primary={t('emergencyDR.planFailback')} secondary={t('emergencyDR.planFailbackDisabled')} />
+          </MenuItem>
+        ))}
+        {menuPlan && onDeletePlan && (
+          <MenuItem
+            onClick={() => { const id = menuPlan.id; setPlanMenu(null); setDeletePlanId(id) }}
+            sx={{ color: 'error.main' }}
+          >
+            <ListItemText primary={t('plans.deletePlan')} />
+          </MenuItem>
+        )}
+      </Menu>
 
       <Snackbar
         open={snackbar.open}

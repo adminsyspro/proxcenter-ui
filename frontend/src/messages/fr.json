@@ -7854,7 +7854,15 @@
       "guestBusy": "Une exécution agit sur cet invité",
       "planBusyForGuest": "Le plan est occupé : attendez la fin de son exécution",
       "planGuestsOver": "{over, plural, one {# invité sur {total} basculé} other {# invités sur {total} basculés}}",
-      "planFailbackPartial": "Ramène sur le site source chaque invité basculé de ce plan"
+      "planFailbackPartial": "Ramène sur le site source chaque invité basculé de ce plan",
+      "colGuest": "Plan / invité",
+      "colVmid": "VMID",
+      "replicasStarted": "{started}/{total} démarrés",
+      "oldestSyncHint": "Dernière synchro la plus ancienne parmi les invités du plan",
+      "planActions": "Actions du plan",
+      "expandPlan": "Afficher les invités",
+      "collapsePlan": "Masquer les invités",
+      "oldestSyncHintStandalone": "Dernière synchro la plus ancienne parmi les invités autonomes"
     },
     "simulation": {
       "title": "Simulation de panne de nœud",

@@ -7854,7 +7854,15 @@
       "guestBusy": "An execution is acting on this guest",
       "planBusyForGuest": "The plan is busy: wait for its execution to finish",
       "planGuestsOver": "{over, plural, one {# of {total} guests failed over} other {# of {total} guests failed over}}",
-      "planFailbackPartial": "Brings every failed-over guest of this plan back to the source site"
+      "planFailbackPartial": "Brings every failed-over guest of this plan back to the source site",
+      "colGuest": "Plan / guest",
+      "colVmid": "VMID",
+      "replicasStarted": "{started}/{total} started",
+      "oldestSyncHint": "Oldest last sync among the plan's guests",
+      "planActions": "Plan actions",
+      "expandPlan": "Show guests",
+      "collapsePlan": "Hide guests",
+      "oldestSyncHintStandalone": "Oldest last sync among the standalone guests"
     },
     "simulation": {
       "title": "Node Failure Simulation",

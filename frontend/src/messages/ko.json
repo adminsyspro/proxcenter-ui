@@ -7841,7 +7841,15 @@
       "guestBusy": "이 게스트에 대한 실행이 진행 중입니다",
       "planBusyForGuest": "플랜이 사용 중입니다. 실행이 끝날 때까지 기다리세요",
       "planGuestsOver": "{over, plural, other {게스트 {total}개 중 #개 페일오버됨}}",
-      "planFailbackPartial": "이 플랜의 페일오버된 모든 게스트를 원본 사이트로 되돌립니다"
+      "planFailbackPartial": "이 플랜의 페일오버된 모든 게스트를 원본 사이트로 되돌립니다",
+      "colGuest": "플랜 / 게스트",
+      "colVmid": "VMID",
+      "replicasStarted": "{started}/{total} 시작됨",
+      "oldestSyncHint": "플랜 게스트 중 가장 오래된 마지막 동기화",
+      "planActions": "플랜 작업",
+      "expandPlan": "게스트 표시",
+      "collapsePlan": "게스트 숨기기",
+      "oldestSyncHintStandalone": "독립 게스트 중 가장 오래된 마지막 동기화"
     },
     "simulation": {
       "title": "노드 장애 시뮬레이션",

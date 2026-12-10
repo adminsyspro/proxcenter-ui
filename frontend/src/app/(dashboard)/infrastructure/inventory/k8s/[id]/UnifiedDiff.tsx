@@ -37,8 +37,8 @@ export function UnifiedDiff({ before, after, maxHeight = '50vh', counts = true }
   return (
     <Box data-testid="unified-diff" sx={{ border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
       {counts && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, py: 0.5, borderBottom: 1, borderColor: 'divider', bgcolor: 'action.hover' }}>
-        <Typography variant="caption" sx={{ fontFamily: MONO, color: 'success.main', fontWeight: 600 }}>+{added}</Typography>
-        <Typography variant="caption" sx={{ fontFamily: MONO, color: 'error.main', fontWeight: 600 }}>−{removed}</Typography>
+        <Typography variant="caption" sx={{ color: 'success.main', fontWeight: 600 }}>+{added}</Typography>
+        <Typography variant="caption" sx={{ color: 'error.main', fontWeight: 600 }}>−{removed}</Typography>
       </Box>}
       <Box sx={{ maxHeight, overflow: 'auto' }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: COLUMNS, fontFamily: MONO, fontSize: '0.75rem', lineHeight: 1.6, minWidth: 'max-content' }}>

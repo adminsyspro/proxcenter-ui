@@ -174,7 +174,6 @@ function volumeColor(v: ProgressVolume): string {
   return 'warning.main'
 }
 
-const MONO = { fontFamily: 'monospace', fontSize: '0.8rem' } as const
 
 type Tone = 'neutral' | 'warning' | 'error'
 
@@ -208,7 +207,7 @@ function ResourceRow({ testId, icon, kind, name, details, state, stateColor }: {
       <IconBadge icon={icon} tone="neutral" />
       <Box sx={{ minWidth: 0 }}>
         <Tooltip title={name} placement="top-start">
-          <Typography variant="body2" noWrap sx={{ ...MONO, fontWeight: 600 }}>{name}</Typography>
+          <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{name}</Typography>
         </Tooltip>
         <Typography variant="caption" color="text.secondary" noWrap component="div">
           <span>{kind}</span>
@@ -391,7 +390,7 @@ export function DeployStatus({
           {publisher && <Typography variant="body2" color="text.secondary">{`· ${publisher}`}</Typography>}
           <PublisherBadges verified={verified} signed={signed} />
           <Box component="i" className="ri-arrow-right-line" aria-hidden sx={{ color: 'text.secondary', mx: 0.5 }} />
-          <Typography variant="body2" sx={MONO} data-testid="deploy-target">{`${target.namespace}/${target.release}`}</Typography>
+          <Typography variant="body2" data-testid="deploy-target">{`${target.namespace}/${target.release}`}</Typography>
         </Box>
 
         <Steps op={op} acceptedAt={acceptedAt} clock={clock} />

@@ -26,7 +26,6 @@ const LOOK: Record<Action, { icon: string; color: string }> = {
   unchanged: { icon: 'ri-checkbox-blank-circle-line', color: 'text.disabled' },
   failed: { icon: 'ri-close-circle-line', color: 'error.main' },
 }
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 /** Action, kind, name, namespace, changes, state: the same columns on every row and the header. */
 const COLUMNS = '22px 150px minmax(0, 1.4fr) minmax(0, 1fr) 84px 104px'
 
@@ -51,7 +50,7 @@ function Row({ r, done, open: openFirst }: { r: ApplyResult; done: boolean; open
               onClick={() => setOpen(o => !o)}
               aria-expanded={open}
               aria-label={t('showChanges')}
-              sx={{ gap: 0.75, px: 0.75, py: 0.25, borderRadius: 1, fontFamily: MONO, fontSize: '0.75rem', '&:hover, &:focus-visible': { bgcolor: 'action.hover' } }}
+              sx={{ gap: 0.75, px: 0.75, py: 0.25, borderRadius: 1, fontSize: '0.75rem', '&:hover, &:focus-visible': { bgcolor: 'action.hover' } }}
             >
               <Box component="span" sx={{ color: 'success.main', fontWeight: 600 }}>+{diff.added}</Box>
               <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}>−{diff.removed}</Box>

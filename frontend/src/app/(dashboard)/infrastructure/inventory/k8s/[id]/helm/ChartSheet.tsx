@@ -333,7 +333,7 @@ function ChartTabs({ tab, d, upgrade, version, previous, chart, chartLoading, ch
         d.images?.length
           ? (
             <Box component="ul" sx={{ m: 0, pl: 2.5, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              {d.images.map(img => <Typography key={img} component="li" variant="body2" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>{img}</Typography>)}
+              {d.images.map(img => <Typography key={img} component="li" variant="body2" sx={{ wordBreak: 'break-all' }}>{img}</Typography>)}
             </Box>
           )
           : <Typography color="text.secondary">{t('chart.imagesEmpty')}</Typography>

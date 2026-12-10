@@ -9,7 +9,9 @@ import { getSetting, setSetting } from '@/lib/db/settings'
 import {
   _impl,
   _resetSyslogRegistry,
+  defaultSyslogHostname,
   destinationAccepts,
+  destinationContext,
   formatContext,
   forwardAuditEvent,
   getSyslogStatus,
@@ -21,7 +23,7 @@ import {
   testSyslogDestination,
   transportFingerprint,
 } from './forwarder'
-import type { SyslogAuditEvent, SyslogConfig, SyslogDestination } from './types'
+import { isValidSyslogHostname, type SyslogAuditEvent, type SyslogConfig, type SyslogDestination } from './types'
 
 const WAIT_MS = 2000
 const T0 = Date.parse('2026-09-17T09:36:16.000Z')
@@ -49,6 +51,7 @@ function dest(overrides: Partial<SyslogDestination> = {}): SyslogDestination {
     format: 'rfc5424',
     framing: 'newline',
     facility: 13,
+    hostname: '',
     categories: [],
     tls: { verify: true, ca: '', serverName: '' },
     ...overrides,
@@ -202,11 +205,19 @@ describe('parseSyslogConfig', () => {
           format: 'rfc5424',
           framing: 'newline',
           facility: 13,
+          hostname: '',
           categories: [],
           tls: { verify: true, ca: '', serverName: '' },
         },
       ],
     })
+  })
+
+  it('trims a hostname and refuses one with a space or a control character', () => {
+    expect(parseSyslogConfig(config(dest({ hostname: '  pxc.example.org  ' }))).destinations[0].hostname).toBe('pxc.example.org')
+    expect(parseSyslogConfig(config(dest({ hostname: 'pxc 01' })))).toEqual({ version: 1, destinations: [] })
+    expect(parseSyslogConfig(config(dest({ hostname: 'pxc\u0001' })))).toEqual({ version: 1, destinations: [] })
+    expect(parseSyslogConfig(config(dest({ hostname: 'x'.repeat(256) })))).toEqual({ version: 1, destinations: [] })
   })
 
   it('rejects the whole config when one destination has a bad port', () => {
@@ -309,6 +320,19 @@ describe('forwardAuditEvent', () => {
     await waitUntil(() => getSyslogStatus().d1?.sent === 1, 'status.sent === 1 for d1')
     expect(license).toHaveBeenCalledTimes(1)
     expect(license).toHaveBeenCalledWith('syslog_forwarding')
+  })
+
+  it('stamps each destination with its own hostname, the automatic one when empty', async () => {
+    const a = await startUdp()
+    const b = await startUdp()
+    getSettingMock.mockResolvedValue(
+      config(dest({ port: a.port, hostname: 'proxcenter.konverto.eu' }), dest({ id: 'd2', port: b.port })),
+    )
+
+    await forwardAuditEvent(evt())
+
+    expect((await a.next()).toString('utf8').split(' ')[2]).toBe('proxcenter.konverto.eu')
+    expect((await b.next()).toString('utf8').split(' ')[2]).toBe(formatContext().hostname)
   })
 
   it('fans out to every accepting destination, honouring each format', async () => {
@@ -574,6 +598,18 @@ describe('testEvent / testSyslogDestination', () => {
     expect(getSyslogStatus()).toEqual({})
   })
 
+  it('stamps the configured hostname on the test line, in the CEF dvchost too', async () => {
+    const udp = await startUdp()
+
+    const syslog = await testSyslogDestination(dest({ port: udp.port, hostname: 'proxcenter.konverto.eu' }), {})
+    expect(syslog.message.split(' ')[2]).toBe('proxcenter.konverto.eu')
+    await udp.next()
+
+    const cef = await testSyslogDestination(dest({ port: udp.port, format: 'cef', hostname: 'proxcenter.konverto.eu' }), {})
+    expect(cef.message).toContain('dvchost=proxcenter.konverto.eu')
+    await udp.next()
+  })
+
   it('reports the transport error on an unreachable TCP collector', async () => {
     // bind a TCP listener on port 0, read the port, release it: a port nobody listens on
     const probe = net.createServer()
@@ -588,6 +624,62 @@ describe('testEvent / testSyslogDestination', () => {
       error: expect.stringMatching(/ECONNREFUSED/),
       message: expect.stringContaining('action="test"'),
     })
+  })
+})
+
+describe('isValidSyslogHostname', () => {
+  it('accepts empty, a FQDN, an IPv6 address and 255 characters; refuses spaces, accents and 256', () => {
+    expect(isValidSyslogHostname('')).toBe(true)
+    expect(isValidSyslogHostname('proxcenter.konverto.eu')).toBe(true)
+    expect(isValidSyslogHostname('fd00::1')).toBe(true)
+    expect(isValidSyslogHostname('x'.repeat(255))).toBe(true)
+    expect(isValidSyslogHostname('pxc 01')).toBe(false)
+    expect(isValidSyslogHostname('hôte')).toBe(false)
+    expect(isValidSyslogHostname('x'.repeat(256))).toBe(false)
+  })
+})
+
+describe('defaultSyslogHostname', () => {
+  const CONTAINER = '0652acffe8f2'
+
+  it('keeps a real machine name, APP_URL or not (HA stack: one name per node)', () => {
+    expect(defaultSyslogHostname('pve-ha-1', { APP_URL: 'https://proxcenter.example.org' })).toBe('pve-ha-1')
+    expect(defaultSyslogHostname('pve-ha-1', {})).toBe('pve-ha-1')
+  })
+
+  it('replaces a container id with the host of APP_URL', () => {
+    expect(defaultSyslogHostname(CONTAINER, { APP_URL: 'https://ProxCenter.Example.org:8443/x' })).toBe('proxcenter.example.org')
+  })
+
+  it('falls back to NEXTAUTH_URL when APP_URL is loopback, malformed or missing', () => {
+    const auth = { NEXTAUTH_URL: 'https://10.0.0.5:3000' }
+    expect(defaultSyslogHostname(CONTAINER, { APP_URL: 'http://localhost:3000', ...auth })).toBe('10.0.0.5')
+    expect(defaultSyslogHostname(CONTAINER, { APP_URL: 'not a url', ...auth })).toBe('10.0.0.5')
+    expect(defaultSyslogHostname(CONTAINER, auth)).toBe('10.0.0.5')
+  })
+
+  it('strips the brackets of an IPv6 URL', () => {
+    expect(defaultSyslogHostname(CONTAINER, { APP_URL: 'https://[fd00::10]:8443' })).toBe('fd00::10')
+  })
+
+  it('keeps the container id when no URL names a reachable host', () => {
+    expect(defaultSyslogHostname(CONTAINER, {})).toBe(CONTAINER)
+    expect(defaultSyslogHostname(CONTAINER, { APP_URL: 'http://127.0.0.1:3000', NEXTAUTH_URL: 'http://[::1]:3000' })).toBe(CONTAINER)
+  })
+
+  it('only treats 12 lowercase hex digits as a container id', () => {
+    const env = { APP_URL: 'https://proxcenter.example.org' }
+    expect(defaultSyslogHostname('0652acffe8f', env)).toBe('0652acffe8f')
+    expect(defaultSyslogHostname('0652ACFFE8F2', env)).toBe('0652ACFFE8F2')
+    expect(defaultSyslogHostname('0652acffe8f2a', env)).toBe('0652acffe8f2a')
+  })
+})
+
+describe('destinationContext', () => {
+  it('uses the destination hostname when set, the automatic one otherwise', () => {
+    const base = { hostname: 'auto', pid: 7 }
+    expect(destinationContext(dest({ hostname: 'pxc.example.org' }), base)).toEqual({ hostname: 'pxc.example.org', pid: 7 })
+    expect(destinationContext(dest(), base)).toBe(base)
   })
 })
 

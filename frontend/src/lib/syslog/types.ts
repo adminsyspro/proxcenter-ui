@@ -84,6 +84,17 @@ export const syslogTlsSchema = z.object({
   serverName: z.string().trim().max(253).default(''),
 })
 
+/**
+ * RFC 5424 HOSTNAME: 1 to 255 printable US-ASCII characters, no space. The
+ * same rule keeps the RFC 3164 header and the CEF `dvchost` parseable.
+ */
+export const SYSLOG_HOSTNAME_MAX = 255
+const SYSLOG_HOSTNAME_RE = /^[\x21-\x7e]*$/
+
+export function isValidSyslogHostname(value: string): boolean {
+  return value.length <= SYSLOG_HOSTNAME_MAX && SYSLOG_HOSTNAME_RE.test(value)
+}
+
 export const syslogDestinationSchema = z.object({
   id: z.string().trim().min(1).max(64),
   name: z.string().trim().min(1).max(64),
@@ -94,6 +105,17 @@ export const syslogDestinationSchema = z.object({
   format: z.enum(SYSLOG_FORMATS).default('rfc5424'),
   framing: z.enum(SYSLOG_FRAMINGS).default('newline'),
   facility: z.number().int().min(0).max(23).default(13),
+  /**
+   * Name this ProxCenter gives itself in the message header (the HostName /
+   * Computer column of the SIEM). Empty means the automatic name, see
+   * defaultSyslogHostname() in forwarder.ts.
+   */
+  hostname: z
+    .string()
+    .trim()
+    .max(SYSLOG_HOSTNAME_MAX)
+    .regex(SYSLOG_HOSTNAME_RE, 'Printable characters only, no space')
+    .default(''),
   /** Empty means every audit category is forwarded. */
   categories: z.array(z.enum(AUDIT_CATEGORIES)).max(AUDIT_CATEGORIES.length).default([]),
   tls: syslogTlsSchema.default({ verify: true, ca: '', serverName: '' }),

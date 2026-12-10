@@ -14,6 +14,7 @@ vi.mock('@/lib/syslog/forwarder', () => ({
   saveSyslogConfig: vi.fn(),
   getSyslogStatus: vi.fn(),
   testSyslogDestination: vi.fn(),
+  formatContext: () => ({ hostname: 'proxcenter.example.org', pid: 1 }),
 }))
 
 import { getSyslogStatus, loadSyslogConfig, saveSyslogConfig } from '@/lib/syslog/forwarder'
@@ -44,6 +45,7 @@ function dest(overrides: Partial<SyslogDestination> = {}): SyslogDestination {
     format: 'rfc5424',
     framing: 'newline',
     facility: 13,
+    hostname: '',
     categories: [],
     tls: { verify: true, ca: '', serverName: '' },
     ...overrides,
@@ -92,7 +94,7 @@ describe('GET /api/v1/settings/syslog', () => {
     expect(loadMock).not.toHaveBeenCalled()
   })
 
-  it('returns destinations, live status and limits when allowed', async () => {
+  it('returns destinations, live status, limits and the automatic hostname when allowed', async () => {
     const d = dest()
     loadMock.mockResolvedValue({ version: 1, destinations: [d] })
     statusMock.mockReturnValue({ d1: status() })
@@ -104,6 +106,7 @@ describe('GET /api/v1/settings/syslog', () => {
       destinations: [d],
       status: { d1: status() },
       limits: { maxDestinations: 20 },
+      defaultHostname: 'proxcenter.example.org',
     })
     // the settings screen must see what is saved, not a 30 s old cache
     expect(loadMock).toHaveBeenCalledWith(true)
@@ -157,6 +160,29 @@ describe('PUT /api/v1/settings/syslog', () => {
     expect(saveMock).not.toHaveBeenCalled()
   })
 
+  it('rejects a hostname with a space with 400 on its path', async () => {
+    const res = await PUT(put({ destinations: [{ name: 'A', host: 'h', port: 514, transport: 'udp', hostname: 'pxc 01' }] }))
+
+    expect(res.status).toBe(400)
+    const body = (await res.json()) as { issues: Array<{ path: string }> }
+    expect(body.issues.map(i => i.path)).toEqual(['destinations.0.hostname'])
+    expect(saveMock).not.toHaveBeenCalled()
+  })
+
+  it('saves a trimmed hostname and records it in the audit row', async () => {
+    loadMock.mockResolvedValue({ version: 1, destinations: [dest({ id: 'd1' })] })
+
+    const res = await PUT(
+      put({ destinations: [{ id: 'd1', name: 'Sentinel', host: 'h', port: 514, transport: 'udp', hostname: ' proxcenter.konverto.eu ' }] }),
+    )
+
+    expect(res.status).toBe(200)
+    expect(saveMock.mock.calls[0][0].destinations[0].hostname).toBe('proxcenter.konverto.eu')
+    const details = auditMock.mock.calls[0][0].details as AuditDetails
+    expect(details.before[0]).toMatchObject({ id: 'd1', hostname: '' })
+    expect(details.after[0]).toMatchObject({ id: 'd1', hostname: 'proxcenter.konverto.eu' })
+  })
+
   it('rejects more than MAX_SYSLOG_DESTINATIONS entries', async () => {
     const many = Array.from({ length: 21 }, (_, i) => ({ name: `d${i}`, host: 'h', port: 514, transport: 'udp' }))
 
@@ -205,6 +231,7 @@ describe('PUT /api/v1/settings/syslog', () => {
       format: 'rfc5424',
       framing: 'newline',
       facility: 13,
+      hostname: '',
       categories: [],
       tls: { verify: true, ca: '', serverName: '' },
     })

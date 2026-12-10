@@ -38,6 +38,7 @@ function config(enabled: boolean): SyslogConfig {
         format: 'rfc5424',
         framing: 'newline',
         facility: 13,
+        hostname: '',
         categories: [],
         tls: { verify: true, ca: '', serverName: '' },
       },

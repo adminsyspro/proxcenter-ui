@@ -15,18 +15,10 @@ import type { MenuAdornment, MenuDataItem } from '@menu/types'
 import { SubMenu as HorizontalSubMenu, MenuItem as HorizontalMenuItem } from '@menu/horizontal-menu'
 import { SubMenu as VerticalSubMenu, MenuItem as VerticalMenuItem, MenuSection } from '@menu/vertical-menu'
 
-// RBAC Hook
-import { useRBAC } from '@/contexts/RBACContext'
-import { hasInfraScope } from '@/lib/rbac/scopeKinds'
+import Skeleton from '@mui/material/Skeleton'
 
-// License Hook
-import { useLicense } from '@/contexts/LicenseContext'
-
-// VDC Hook
-import { useMyVdcs } from '@/hooks/useMyVdcs'
-
-// Tenant Hook
-import { useTenant } from '@/contexts/TenantContext'
+// Access rules shared with the burger menu and the search palette
+import { menuEntryAllowed, menuSectionAllowed, useMenuAccess } from '@menu/menuAccess'
 
 const isChip = (value: MenuAdornment): value is ChipProps & { label: ReactNode } =>
   typeof value === 'object' && value !== null && !isValidElement(value) && 'label' in value && Boolean(value.label)
@@ -37,41 +29,10 @@ const renderAdornment = (value: MenuAdornment): ReactNode =>
 
 // Generate a menu from the menu data array
 export const GenerateVerticalMenu = ({ menuData }: { menuData: MenuDataItem[] }) => {
-  const { hasAnyPermission, scopeTypes, isAdmin, loading } = useRBAC()
-  const { hasFeature, loading: licenseLoading } = useLicense()
-  const { hasVdc, loading: vdcLoading } = useMyVdcs()
-  const { currentTenant, loading: tenantLoading } = useTenant()
-  const isProviderTenant = currentTenant?.id === 'default'
-  // A vDC tenant: neither the provider nor an MSP running its own clusters.
-  const isVdcTenant = !!currentTenant && !isProviderTenant && currentTenant.operatingModel !== 'msp'
-  const infraScoped = hasInfraScope(scopeTypes, isAdmin)
+  const access = useMenuAccess()
 
-  // Fonction pour vérifier si un item doit être affiché (RBAC)
-  const canView = (item: MenuDataItem) => {
-    if (loading || vdcLoading || tenantLoading) return true // Afficher pendant le chargement
-    if (item.requires?.hasVdc === true && !hasVdc) return false
-    if (item.requires?.hasVdc === false && hasVdc) return false
-    if (item.requires?.isProviderTenant === true && !isProviderTenant) return false
-    if (item.requires?.notVdcTenant === true && isVdcTenant) return false
-    if (item.requires?.infraScope === true && !infraScoped) return false
-    if (!item.permissions || item.permissions.length === 0) return true
-
-    return hasAnyPermission(item.permissions)
-  }
-
-  // Fonction pour vérifier si la feature de licence est disponible
-  const hasRequiredFeature = (item: MenuDataItem) => {
-    if (licenseLoading) return true // Afficher pendant le chargement
-    if (!item.requiredFeature) return true // Pas de feature requise
-    return hasFeature(item.requiredFeature)
-  }
-
-  // Fonction pour filtrer les enfants accessibles (RBAC + licence)
-  const filterChildren = (children?: MenuDataItem[]) => {
-    if (!children) return []
-
-    return children.filter(child => canView(child) && hasRequiredFeature(child))
-  }
+  const filterChildren = (children?: MenuDataItem[]) =>
+    (children ?? []).filter(child => menuEntryAllowed(child, access))
 
   const renderMenuItems = (data: MenuDataItem[]): ReactNode[] => {
     return data.map((item, index) => {
@@ -90,9 +51,7 @@ export const GenerateVerticalMenu = ({ menuData }: { menuData: MenuDataItem[] })
         if (filteredChildren.length === 0) return null
 
         // Vérifier aussi les permissions de la section elle-même
-        if (permissions && permissions.length > 0 && !hasAnyPermission(permissions)) {
-          return null
-        }
+        if (!menuSectionAllowed(menuSectionItem, access)) return null
 
         const SectionIcon = icon ? <i className={icon} /> : null
 
@@ -109,11 +68,8 @@ export const GenerateVerticalMenu = ({ menuData }: { menuData: MenuDataItem[] })
         )
       }
 
-      // Vérifier les permissions de l'item
-      if (!canView(item)) return null
-
-      // Masquer les items dont la feature de licence n'est pas disponible
-      if (!hasRequiredFeature(item)) return null
+      // Droits, tenant et licence de l'item
+      if (!menuEntryAllowed(item, access)) return null
 
       // Check if the current item is a sub menu
       if (subMenuItem.children) {
@@ -163,54 +119,38 @@ export const GenerateVerticalMenu = ({ menuData }: { menuData: MenuDataItem[] })
     }).filter(Boolean) // Filtrer les null
   }
 
+  // Nothing is listed before the rights are known: placeholders hold the place.
+  if (!access.ready) return <MenuPlaceholder />
+
   return <>{renderMenuItems(menuData)}</>
+}
+
+const PLACEHOLDER_WIDTHS = ['62%', '54%', '70%', '48%', '66%', '58%']
+
+function MenuPlaceholder() {
+  return (
+    <li aria-hidden='true' data-menu-placeholder='' style={{ listStyle: 'none', padding: '8px 20px' }}>
+      {PLACEHOLDER_WIDTHS.map((width, index) => (
+        <Skeleton key={index} variant='rounded' height={22} width={width} sx={{ my: 1.75, opacity: 0.5 }} />
+      ))}
+    </li>
+  )
 }
 
 // Generate a menu from the menu data array
 export const GenerateHorizontalMenu = ({ menuData }: { menuData: MenuDataItem[] }) => {
-  const { hasAnyPermission, scopeTypes, isAdmin, loading } = useRBAC()
-  const { hasFeature, loading: licenseLoading } = useLicense()
-  const { hasVdc, loading: vdcLoading } = useMyVdcs()
-  const { currentTenant, loading: tenantLoading } = useTenant()
-  const isProviderTenant = currentTenant?.id === 'default'
-  // A vDC tenant: neither the provider nor an MSP running its own clusters.
-  const isVdcTenant = !!currentTenant && !isProviderTenant && currentTenant.operatingModel !== 'msp'
-  const infraScoped = hasInfraScope(scopeTypes, isAdmin)
+  const access = useMenuAccess()
 
-  const canView = (item: MenuDataItem) => {
-    if (loading || vdcLoading || tenantLoading) return true // Afficher pendant le chargement
-    if (item.requires?.hasVdc === true && !hasVdc) return false
-    if (item.requires?.hasVdc === false && hasVdc) return false
-    if (item.requires?.isProviderTenant === true && !isProviderTenant) return false
-    if (item.requires?.notVdcTenant === true && isVdcTenant) return false
-    if (item.requires?.infraScope === true && !infraScoped) return false
-    if (!item.permissions || item.permissions.length === 0) return true
-
-    return hasAnyPermission(item.permissions)
-  }
-
-  const hasRequiredFeature = (item: MenuDataItem) => {
-    if (licenseLoading) return true
-    if (!item.requiredFeature) return true
-    return hasFeature(item.requiredFeature)
-  }
-
-  const filterChildren = (children?: MenuDataItem[]) => {
-    if (!children) return []
-
-    return children.filter(child => canView(child) && hasRequiredFeature(child))
-  }
+  const filterChildren = (children?: MenuDataItem[]) =>
+    (children ?? []).filter(child => menuEntryAllowed(child, access))
 
   const renderMenuItems = (data: MenuDataItem[]): ReactNode[] => {
     return data.map((item, index) => {
       const subMenuItem = item
       const menuItem = item
 
-      // Vérifier les permissions
-      if (!canView(item)) return null
-
-      // Masquer les items dont la feature de licence n'est pas disponible
-      if (!hasRequiredFeature(item)) return null
+      // Droits, tenant et licence de l'item
+      if (!menuEntryAllowed(item, access)) return null
 
       // Check if the current item is a sub menu
       if (subMenuItem.children) {

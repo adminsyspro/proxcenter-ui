@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { callRoute, readJson } from '@/__tests__/setup/route-test'
 
 const m = vi.hoisted(() => ({
-  clusterPerm: vi.fn(), perm: vi.fn(), cluster: vi.fn(), principal: vi.fn(), user: vi.fn(), reauth: vi.fn(),
+  clusterPerm: vi.fn(), tenantPerm: vi.fn(), perm: vi.fn(), cluster: vi.fn(), principal: vi.fn(), user: vi.fn(), reauth: vi.fn(),
   run: vi.fn(), apply: vi.fn(), snapshot: vi.fn(), restore: vi.fn(), list: vi.fn(), write: vi.fn(), del: vi.fn(),
   settings: vi.fn(), save: vi.fn(), target: vi.fn(), audit: vi.fn(), remove: vi.fn(), localDelete: vi.fn(), s3Delete: vi.fn(),
 }))
@@ -10,7 +10,7 @@ vi.mock('@/lib/rbac', () => ({
   PERMISSIONS: { K8S_VIEW: 'k8s.view', K8S_MANAGE: 'k8s.manage', BACKUP_VIEW: 'backup.view', BACKUP_RESTORE: 'backup.restore', BACKUP_DELETE: 'backup.delete' },
   checkPermission: (...a: unknown[]) => m.perm(...a),
 }))
-vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sClusterPermission: (...a: unknown[]) => m.clusterPerm(...a) }))
+vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sClusterPermission: (...a: unknown[]) => m.clusterPerm(...a), requireK8sTenantPermission: (...a: unknown[]) => m.tenantPerm(...a) }))
 vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: async () => ({ ok: true, tenantId: 't1' }) }))
 vi.mock('@/lib/k8s/repository', () => ({ getClusterWithCredential: (...a: unknown[]) => m.cluster(...a) }))
 vi.mock('@/lib/k8s/orchestrator', () => ({ credToInput: (a: { clusterId: string }) => ({ clusterId: a.clusterId }) }))
@@ -49,6 +49,7 @@ const settingsBody = { scheduleCron: '0 */6 * * *', retention: 5, s3Retention: 1
 beforeEach(() => {
   for (const f of Object.values(m)) f.mockReset()
   m.clusterPerm.mockResolvedValue(null)
+  m.tenantPerm.mockResolvedValue(null)
   m.perm.mockResolvedValue(null)
   m.cluster.mockResolvedValue(row())
   m.principal.mockResolvedValue({ ok: true, principal: { kind: 'session', userId: 'u1' } })
@@ -128,6 +129,19 @@ describe('PUT etcd settings', () => {
     expect((await callRoute(SNAPSHOT, { method: 'POST', params })).status).toBe(403)
     expect(m.write).not.toHaveBeenCalled()
     expect(m.snapshot).not.toHaveBeenCalled()
+  })
+})
+
+describe('PUT etcd settings: the organization\'s storages', () => {
+  it('lets only whoever manages Kubernetes in the organization put a storage\'s keys into the cluster', async () => {
+    m.tenantPerm.mockResolvedValue(new Response(null, { status: 403 }))
+    expect((await callRoute(PUT, { method: 'PUT', params, body: settingsBody })).status).toBe(403)
+    expect(m.write).not.toHaveBeenCalled()
+    expect(m.tenantPerm).toHaveBeenCalledWith('k8s.manage')
+    // Without a storage, the cluster's managers set the schedule alone.
+    m.tenantPerm.mockClear()
+    expect((await callRoute(PUT, { method: 'PUT', params, body: { ...settingsBody, targetId: null } })).status).toBe(202)
+    expect(m.tenantPerm).not.toHaveBeenCalled()
   })
 })
 

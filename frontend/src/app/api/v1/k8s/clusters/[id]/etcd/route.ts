@@ -2,7 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS, checkPermission } from '@/lib/rbac'
-import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
+import { requireK8sClusterPermission, requireK8sTenantPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { credToInput } from '@/lib/k8s/orchestrator'
@@ -91,6 +91,12 @@ async function handlePut(req: Request, ctx: Ctx) {
   const scheduleCron = typeof body?.scheduleCron === 'string' ? body.scheduleCron.trim().split(/\s+/).join(' ') : ''
   const { retention, s3Retention } = body ?? {}
   const targetId = typeof body?.targetId === 'string' && body.targetId ? body.targetId : null
+  // The storages are the organization's: putting one's keys into a cluster
+  // takes whoever manages Kubernetes in the organization, as listing them does.
+  if (targetId) {
+    const notTenantWide = await requireK8sTenantPermission(PERMISSIONS.K8S_MANAGE)
+    if (notTenantWide) return notTenantWide
+  }
   if (!validCron(scheduleCron) || !validRetention(retention) || !validRetention(s3Retention)) {
     return NextResponse.json({ error: 'invalid_settings' }, { status: 400 })
   }

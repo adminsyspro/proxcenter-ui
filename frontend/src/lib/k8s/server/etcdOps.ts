@@ -71,9 +71,9 @@ export async function listEtcdSnapshots(input: BuildKubeClientInput): Promise<Op
 }
 
 /**
- * Deletes one copy of a snapshot by deleting its ETCDSnapshotFile: k3s's
- * snapshot controller holds a finalizer on it and removes the file on its
- * server, or the object on S3, before letting it go.
+ * Deletes the ETCDSnapshotFile record of a snapshot. It does not delete the
+ * file: k3s records again a file still on its server. The caller deletes
+ * the file (the orchestrator, on the server) or the S3 object first.
  */
 export async function deleteEtcdSnapshot(input: BuildKubeClientInput, id: string): Promise<OpResult<{ deleted: true }>> {
   const built = buildKubeClient(input)

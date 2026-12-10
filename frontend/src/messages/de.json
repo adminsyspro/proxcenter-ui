@@ -19757,6 +19757,211 @@
         "notCovered": "Nicht abgedeckt"
       },
       "byJob": "Job {jobs}"
+    },
+    "etcd": {
+      "title": "etcd-Snapshots",
+      "summary": "{schedule} · {retention} pro Server behalten · S3: {target}",
+      "summaryDefault": "Standard der Distribution: alle 12 Stunden, 5 pro Server behalten, keine Kopie außerhalb der Server",
+      "defaultSchedule": "Alle 12 Stunden",
+      "noTarget": "keines, nur auf den Servern",
+      "settings": "Einstellungen",
+      "takeSnapshot": "Snapshot erstellen",
+      "snapshotSaved": "Snapshot auf {node} gespeichert.",
+      "snapshotSavedS3": "Snapshot auf {node} gespeichert und nach S3 kopiert.",
+      "snapshotDialog": {
+        "title": "etcd-Snapshot erstellen",
+        "on": "Der Snapshot wird auf {node} erstellt.",
+        "where": "Wo er aufbewahrt wird",
+        "local": "Nur auf {node}",
+        "s3": "Auf {node} und in S3 ({target})",
+        "s3None": "Auf dem Server und in S3",
+        "noTarget": "Kein S3-Ziel eingerichtet: Fügen Sie eines in den Einstellungen hinzu.",
+        "firstServer": "dem ersten Server",
+        "kept": "Er bleibt auf dem Server und in S3, bis Sie ihn löschen: Die Aufbewahrung der Einstellungen zählt nur die geplanten Snapshots."
+      },
+      "empty": "Noch kein Snapshot.",
+      "restore": "Wiederherstellen",
+      "notReady": "Dieser Snapshot wurde nicht abgeschlossen.",
+      "noTargetForS3": "Dieser Cluster hat kein S3-Ziel, um ihn zu lesen.",
+      "notOnFirstServer": "Eine Wiederherstellung läuft auf {node}: nur dessen lokale Snapshots oder die auf S3 können wiederhergestellt werden.",
+      "failedSnapshot": "Fehlgeschlagen",
+      "close": "Schließen",
+      "cancel": "Abbrechen",
+      "apply": "Anwenden",
+      "unsupported": {
+        "imported": "ProxCenter erstellt etcd-Snapshots der Cluster, die es bereitgestellt hat. Dieser Cluster wurde importiert: Seine Snapshots werden dort verwaltet, wo er verwaltet wird.",
+        "distro": "etcd-Snapshots gibt es für k3s- und RKE2-Cluster. Dieser läuft mit {distro}."
+      },
+      "operation": {
+        "etcd-snapshot": "Snapshot läuft: Er erscheint in der Liste, sobald er gespeichert ist, nach seiner Kopie nach S3, falls gewünscht.",
+        "etcd-settings": "Einstellungen werden angewendet: Die Server starten nacheinander neu.",
+        "etcd-restore": "Wiederherstellung läuft: Der Cluster ist bis zum Ende gestoppt."
+      },
+      "failed": {
+        "etcd-snapshot": "Der Snapshot ist fehlgeschlagen:",
+        "etcd-settings": "Das Anwenden der Einstellungen ist fehlgeschlagen:",
+        "etcd-restore": "Die Wiederherstellung ist fehlgeschlagen, alle Knoten wurden wieder gestartet:"
+      },
+      "col": {
+        "name": "Snapshot",
+        "node": "Server",
+        "date": "Erstellt",
+        "size": "Größe",
+        "location": "Speicherort"
+      },
+      "location": {
+        "local": "Auf dem Server",
+        "s3": "S3"
+      },
+      "schedule": {
+        "every6h": "Alle 6 Stunden",
+        "every12h": "Alle 12 Stunden",
+        "daily": "Täglich um Mitternacht",
+        "custom": "Zeitplan {cron}"
+      },
+      "error": {
+        "load": "Die etcd-Snapshots konnten nicht gelesen werden.",
+        "list": "Die Snapshots konnten nicht aufgelistet werden: Der Cluster hat nicht geantwortet.",
+        "generic": "Der Snapshot ist fehlgeschlagen.",
+        "etcd_unsupported": "Das etcd dieses Clusters wird nicht von ProxCenter verwaltet.",
+        "run_not_changeable": "Auf diesem Cluster läuft bereits ein anderer Vorgang.",
+        "connection_busy": "Auf dieser Proxmox-Verbindung läuft bereits ein anderer Vorgang.",
+        "unavailable": "Der Orchestrator hat nicht geantwortet.",
+        "invalid_etcd": "Die Anfrage wurde abgelehnt.",
+        "invalid_request": "Die Anfrage wurde abgelehnt.",
+        "delete": "Der Snapshot konnte nicht gelöscht werden.",
+        "no_target": "Dieser Cluster hat kein S3-Ziel: Fügen Sie eines in den Einstellungen hinzu."
+      },
+      "settingsTitle": "Einstellungen der etcd-Snapshots",
+      "field": {
+        "schedule": "Häufigkeit",
+        "retention": "Auf jedem Server behalten",
+        "target": "Kopie nach S3",
+        "s3Retention": "Auf S3 behalten"
+      },
+      "newTarget": "Neues S3-Ziel",
+      "restartWarning": "Das Anwenden startet die Server des Clusters nacheinander neu. Mit nur einem Server ist die Kubernetes-API etwa 30 Sekunden nicht erreichbar; die Pods laufen weiter.",
+      "settingsError": {
+        "generic": "Die Einstellungen konnten nicht angewendet werden.",
+        "invalid_settings": "Diese Einstellungen können nicht verwendet werden.",
+        "target_not_found": "Dieses S3-Ziel existiert nicht mehr.",
+        "secret_conflict": "Der Cluster enthält bereits ein Secret pxc-etcd-s3, das nicht von ProxCenter stammt.",
+        "cluster_unreachable": "Der Cluster hat nicht geantwortet.",
+        "etcd_unsupported": "Das etcd dieses Clusters wird nicht von ProxCenter verwaltet.",
+        "run_not_changeable": "Auf diesem Cluster läuft bereits ein anderer Vorgang.",
+        "connection_busy": "Auf dieser Proxmox-Verbindung läuft bereits ein anderer Vorgang.",
+        "unavailable": "Der Orchestrator hat nicht geantwortet."
+      },
+      "target": {
+        "title": "Neues S3-Ziel",
+        "field": {
+          "name": "Name",
+          "endpoint": "Endpunkt",
+          "bucket": "Bucket",
+          "folder": "Ordner",
+          "region": "Region",
+          "accessKey": "Zugriffsschlüssel",
+          "secretKey": "Geheimer Schlüssel",
+          "insecure": "Einfaches HTTP (ohne TLS)",
+          "skipTlsVerify": "Zertifikat nicht prüfen"
+        },
+        "endpointHelp": "Host und Port, ohne https:// (s3.gra.io.cloud.ovh.net, minio.lab:9000).",
+        "folderHelp": "Jeder Cluster schreibt unter diesen Ordner, in einen eigenen Ordner (sein Name und das Ende seiner ID).",
+        "checkOk": "Die Schlüssel öffnen den Bucket.",
+        "invalidField": "Prüfen Sie das Feld: {field}.",
+        "check": {
+          "auth_failed": "Die Schlüssel wurden abgelehnt.",
+          "not_found": "Dieser Bucket existiert nicht.",
+          "wrong_region": "Die Region passt nicht zu der des Buckets.",
+          "unreachable": "Der Endpunkt ist nicht erreichbar.",
+          "timeout": "Der Endpunkt hat nicht innerhalb von 10 Sekunden geantwortet.",
+          "tls": "Das Zertifikat konnte nicht geprüft werden.",
+          "blocked": "Diese Adresse ist nicht erlaubt.",
+          "bad_response": "Der Endpunkt hat unerwartet geantwortet."
+        },
+        "nameTaken": "Ein Ziel trägt bereits diesen Namen.",
+        "saveFailed": "Das Ziel konnte nicht gespeichert werden.",
+        "cancel": "Abbrechen",
+        "test": "Testen",
+        "save": "Speichern",
+        "secretKeepHelp": "Leer lassen, um den aktuellen Schlüssel zu behalten.",
+        "movedWarning": "Cluster nutzen diesen Speicher: Bereits kopierte Snapshots bleiben, wo sie sind, und werden in ProxCenter nicht mehr gelistet oder wiederhergestellt."
+      },
+      "restoreDialog": {
+        "title": "{name} wiederherstellen",
+        "from": "Erstellt am {date} auf {node}, {location}",
+        "location": {
+          "local": "auf dem Server",
+          "s3": "auf S3"
+        },
+        "effect": {
+          "stop": "Alle Knoten des Clusters stoppen bis zum Ende der Wiederherstellung.",
+          "lost": "Alles, was sich seit diesem Snapshot im Cluster geändert hat, geht verloren.",
+          "volumes": "Die Daten der persistenten Volumes werden nicht verändert.",
+          "kept": "Die aktuelle Datenbank wird auf dem ersten Server beiseitegelegt."
+        },
+        "confirmLabel": "Geben Sie {name} zur Bestätigung ein",
+        "cancel": "Abbrechen",
+        "confirm": "Wiederherstellen",
+        "reauthTitle": "Bestätigen Sie Ihre Identität",
+        "error": {
+          "confirm_mismatch": "Der eingegebene Name stimmt nicht mit dem des Clusters überein.",
+          "two_factor_required": "Eine Wiederherstellung erfordert die Zwei-Faktor-Authentifizierung. Aktivieren Sie sie in Ihrem Profil.",
+          "reauth_failed": "Falsches Passwort oder falscher Code.",
+          "snapshot_not_found": "Dieser Snapshot ist nicht mehr im Cluster.",
+          "snapshot_not_on_first_server": "Dieser lokale Snapshot liegt nicht auf dem ersten Server.",
+          "target_not_found": "Das S3-Ziel des Clusters fehlt.",
+          "cluster_unreachable": "Der Cluster hat nicht geantwortet.",
+          "run_not_changeable": "Auf diesem Cluster läuft bereits ein anderer Vorgang.",
+          "connection_busy": "Auf dieser Proxmox-Verbindung läuft bereits ein anderer Vorgang.",
+          "unavailable": "Der Orchestrator hat nicht geantwortet.",
+          "session_required": "Eine Wiederherstellung wird von einer angemeldeten Person gestartet.",
+          "generic": "Die Wiederherstellung konnte nicht gestartet werden."
+        }
+      },
+      "delete": "Löschen",
+      "deleteTitle": "Diesen Snapshot löschen",
+      "deleteWhere": {
+        "local": "Die Datei auf {node} wird gelöscht; ihre Kopie auf S3, falls vorhanden, bleibt.",
+        "s3": "Die Kopie auf S3 wird gelöscht; die auf dem Server, falls vorhanden, bleibt."
+      },
+      "deleteFinal": "Er kann danach nicht mehr wiederhergestellt werden.",
+      "deleted": "Snapshot gelöscht."
+    },
+    "backupTabs": {
+      "backups": "Sicherungen",
+      "snapshots": "Snapshots",
+      "storage": "Speicher"
+    },
+    "backupStorage": {
+      "intro": "Die S3-Speicher der Organisation, von den Clustern gemeinsam genutzt. Eine Änderung erreicht die nutzenden Cluster sofort.",
+      "add": "Speicher hinzufügen",
+      "addTitle": "S3-Speicher hinzufügen",
+      "editTitle": "{name} ändern",
+      "editUsedBy": "Genutzt von {clusters}: Sie erhalten die Änderung sofort, ohne Neustart.",
+      "col": {
+        "name": "Name",
+        "endpoint": "Endpunkt",
+        "location": "Bucket und Ordner",
+        "usedBy": "Genutzt von"
+      },
+      "http": "HTTP",
+      "unused": "Kein Cluster",
+      "edit": "Ändern",
+      "delete": "Löschen",
+      "deleteInUse": "Genutzt von {clusters}: Wählen Sie zuerst in deren Einstellungen einen anderen Speicher.",
+      "deleteTitle": "Diesen Speicher löschen",
+      "deleteKeepsBucket": "Nur seine Deklaration in ProxCenter wird entfernt: Im Bucket wird nichts gelöscht.",
+      "cancel": "Abbrechen",
+      "added": "Speicher {name} hinzugefügt.",
+      "saved": "Speicher {name} gespeichert.",
+      "savedPropagated": "Speicher {name} gespeichert und in {clusters} neu geschrieben.",
+      "savedSomeFailed": "Speicher {name} gespeichert, aber {clusters} hat nicht geantwortet: Wenden Sie die Snapshot-Einstellungen erneut an.",
+      "deleted": "Speicher {name} gelöscht.",
+      "inUse": "Dieser Speicher wird von {clusters} genutzt.",
+      "deleteFailed": "Der Speicher konnte nicht gelöscht werden.",
+      "loadError": "Die Speicher konnten nicht gelesen werden.",
+      "empty": "Noch kein Speicher."
     }
   }
 }

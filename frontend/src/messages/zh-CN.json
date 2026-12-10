@@ -20173,6 +20173,211 @@
         "notCovered": "未覆盖"
       },
       "byJob": "作业 {jobs}"
+    },
+    "etcd": {
+      "title": "etcd 快照",
+      "summary": "{schedule} · 每台服务器保留 {retention} 个 · S3：{target}",
+      "summaryDefault": "发行版默认值：每 12 小时一次，每台服务器保留 5 个，不复制到服务器之外",
+      "defaultSchedule": "每 12 小时",
+      "noTarget": "无，仅保存在服务器上",
+      "settings": "设置",
+      "takeSnapshot": "创建快照",
+      "snapshotSaved": "快照已保存在 {node}。",
+      "snapshotSavedS3": "快照已保存在 {node} 并复制到 S3。",
+      "snapshotDialog": {
+        "title": "创建 etcd 快照",
+        "on": "快照在 {node} 上创建。",
+        "where": "保存位置",
+        "local": "仅在 {node}",
+        "s3": "在 {node} 和 S3（{target}）",
+        "s3None": "在服务器和 S3",
+        "noTarget": "未设置 S3 目标：请在设置中添加。",
+        "firstServer": "第一个服务器",
+        "kept": "它会保留在服务器和 S3 中，直到您将其删除：设置中的保留数量只计算计划快照。"
+      },
+      "empty": "还没有快照。",
+      "restore": "恢复",
+      "notReady": "此快照未完成。",
+      "noTargetForS3": "此集群没有可读取它的 S3 目标。",
+      "notOnFirstServer": "恢复在 {node} 上执行：只能恢复它的本地快照或 S3 上的快照。",
+      "failedSnapshot": "失败",
+      "close": "关闭",
+      "cancel": "取消",
+      "apply": "应用",
+      "unsupported": {
+        "imported": "ProxCenter 为其部署的集群创建 etcd 快照。此集群是导入的：请在管理它的地方管理其快照。",
+        "distro": "etcd 快照适用于 k3s 和 RKE2 集群。此集群运行的是 {distro}。"
+      },
+      "operation": {
+        "etcd-snapshot": "正在创建快照：保存后（如需复制到 S3，则在复制完成后）将显示在列表中。",
+        "etcd-settings": "正在应用设置：服务器将逐台重启。",
+        "etcd-restore": "正在恢复：集群将停止直到完成。"
+      },
+      "failed": {
+        "etcd-snapshot": "快照失败：",
+        "etcd-settings": "应用设置失败：",
+        "etcd-restore": "恢复失败，所有节点已重新启动："
+      },
+      "col": {
+        "name": "快照",
+        "node": "服务器",
+        "date": "创建时间",
+        "size": "大小",
+        "location": "存储位置"
+      },
+      "location": {
+        "local": "服务器上",
+        "s3": "S3"
+      },
+      "schedule": {
+        "every6h": "每 6 小时",
+        "every12h": "每 12 小时",
+        "daily": "每天午夜",
+        "custom": "计划 {cron}"
+      },
+      "error": {
+        "load": "无法读取 etcd 快照。",
+        "list": "无法列出快照：集群未响应。",
+        "generic": "快照失败。",
+        "etcd_unsupported": "此集群的 etcd 不由 ProxCenter 管理。",
+        "run_not_changeable": "此集群上正在进行另一项操作。",
+        "connection_busy": "此 Proxmox 连接上正在进行另一项操作。",
+        "unavailable": "编排器未响应。",
+        "invalid_etcd": "请求被拒绝。",
+        "invalid_request": "请求被拒绝。",
+        "delete": "无法删除快照。",
+        "no_target": "此集群没有 S3 目标：请在设置中添加。"
+      },
+      "settingsTitle": "etcd 快照设置",
+      "field": {
+        "schedule": "频率",
+        "retention": "每台服务器保留",
+        "target": "复制到 S3",
+        "s3Retention": "S3 上保留"
+      },
+      "newTarget": "新建 S3 目标",
+      "restartWarning": "应用后会逐台重启集群的服务器。只有一台服务器时，Kubernetes API 会中断约 30 秒；Pod 继续运行。",
+      "settingsError": {
+        "generic": "无法应用设置。",
+        "invalid_settings": "这些设置不可用。",
+        "target_not_found": "此 S3 目标已不存在。",
+        "secret_conflict": "集群中已有一个不是由 ProxCenter 写入的 pxc-etcd-s3 Secret。",
+        "cluster_unreachable": "集群未响应。",
+        "etcd_unsupported": "此集群的 etcd 不由 ProxCenter 管理。",
+        "run_not_changeable": "此集群上正在进行另一项操作。",
+        "connection_busy": "此 Proxmox 连接上正在进行另一项操作。",
+        "unavailable": "编排器未响应。"
+      },
+      "target": {
+        "title": "新建 S3 目标",
+        "field": {
+          "name": "名称",
+          "endpoint": "端点",
+          "bucket": "存储桶",
+          "folder": "文件夹",
+          "region": "区域",
+          "accessKey": "访问密钥",
+          "secretKey": "秘密密钥",
+          "insecure": "普通 HTTP（无 TLS）",
+          "skipTlsVerify": "不验证证书"
+        },
+        "endpointHelp": "主机和端口，不带 https://（s3.gra.io.cloud.ovh.net、minio.lab:9000）。",
+        "folderHelp": "每个集群都写入此文件夹下属于它自己的文件夹（名称加标识符末尾）。",
+        "checkOk": "密钥可以打开存储桶。",
+        "invalidField": "请检查字段：{field}。",
+        "check": {
+          "auth_failed": "密钥被拒绝。",
+          "not_found": "此存储桶不存在。",
+          "wrong_region": "区域与存储桶的区域不一致。",
+          "unreachable": "无法连接端点。",
+          "timeout": "端点在 10 秒内未响应。",
+          "tls": "无法验证证书。",
+          "blocked": "不允许此地址。",
+          "bad_response": "端点返回了意外的响应。"
+        },
+        "nameTaken": "已有同名目标。",
+        "saveFailed": "无法保存目标。",
+        "cancel": "取消",
+        "test": "测试",
+        "save": "保存",
+        "secretKeepHelp": "留空以保留当前密钥。",
+        "movedWarning": "有集群正在使用此存储：已复制的快照会留在原处，ProxCenter 将不再列出或恢复它们。"
+      },
+      "restoreDialog": {
+        "title": "恢复 {name}",
+        "from": "{date} 在 {node} 上创建，{location}",
+        "location": {
+          "local": "保存在服务器上",
+          "s3": "保存在 S3 上"
+        },
+        "effect": {
+          "stop": "恢复完成前，集群的所有节点都会停止。",
+          "lost": "自此快照以来集群中的所有更改都会丢失。",
+          "volumes": "持久卷中的数据不会改变。",
+          "kept": "当前数据库会另外保存在第一台服务器上。"
+        },
+        "confirmLabel": "输入 {name} 以确认",
+        "cancel": "取消",
+        "confirm": "恢复",
+        "reauthTitle": "确认是您本人",
+        "error": {
+          "confirm_mismatch": "输入的名称与集群名称不一致。",
+          "two_factor_required": "恢复需要双因素认证。请在个人资料中启用。",
+          "reauth_failed": "密码或验证码错误。",
+          "snapshot_not_found": "此快照已不在集群中。",
+          "snapshot_not_on_first_server": "此本地快照不在第一台服务器上。",
+          "target_not_found": "找不到集群的 S3 目标。",
+          "cluster_unreachable": "集群未响应。",
+          "run_not_changeable": "此集群上正在进行另一项操作。",
+          "connection_busy": "此 Proxmox 连接上正在进行另一项操作。",
+          "unavailable": "编排器未响应。",
+          "session_required": "恢复必须由已登录的用户发起。",
+          "generic": "无法启动恢复。"
+        }
+      },
+      "delete": "删除",
+      "deleteTitle": "删除此快照",
+      "deleteWhere": {
+        "local": "将删除 {node} 上的文件；S3 上的副本（如有）会保留。",
+        "s3": "将删除 S3 上的副本；服务器上的副本（如有）会保留。"
+      },
+      "deleteFinal": "之后将无法再恢复。",
+      "deleted": "快照已删除。"
+    },
+    "backupTabs": {
+      "backups": "备份",
+      "snapshots": "快照",
+      "storage": "存储"
+    },
+    "backupStorage": {
+      "intro": "组织的 S3 存储，由各集群共享。修改会立即同步到使用它的集群。",
+      "add": "添加存储",
+      "addTitle": "添加 S3 存储",
+      "editTitle": "修改 {name}",
+      "editUsedBy": "{clusters} 正在使用：修改会立即生效，无需重启。",
+      "col": {
+        "name": "名称",
+        "endpoint": "访问端点",
+        "location": "存储桶和文件夹",
+        "usedBy": "使用者"
+      },
+      "http": "HTTP",
+      "unused": "无集群",
+      "edit": "修改",
+      "delete": "删除",
+      "deleteInUse": "{clusters} 正在使用：请先在其设置中选择其他存储。",
+      "deleteTitle": "删除此存储",
+      "deleteKeepsBucket": "只删除它在 ProxCenter 中的声明：不会删除存储桶中的任何内容。",
+      "cancel": "取消",
+      "added": "已添加存储 {name}。",
+      "saved": "已保存存储 {name}。",
+      "savedPropagated": "已保存存储 {name}，并重新写入 {clusters}。",
+      "savedSomeFailed": "已保存存储 {name}，但 {clusters} 没有响应：请重新应用其快照设置。",
+      "deleted": "已删除存储 {name}。",
+      "inUse": "此存储正被 {clusters} 使用。",
+      "deleteFailed": "无法删除该存储。",
+      "loadError": "无法读取存储。",
+      "empty": "暂无存储。"
     }
   }
 }

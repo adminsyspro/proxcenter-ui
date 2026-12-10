@@ -17,6 +17,7 @@ export const READ_ONLY_MUTATION_ROUTES: Readonly<Record<string, string>> = {
   'v1/auth/2fa/enroll/start': 'Starts an enrolment; nothing changes until enroll/verify, which is audited',
   'v1/auth/ldap/diagnose': 'LDAP diagnostics, read-only',
   'v1/auth/ldap/test': 'LDAP connectivity test',
+  'v1/k8s/backup-targets/test': 'Read-only check of an S3 target (one ListObjectsV2), nothing is saved or written',
   'v1/auth/oidc/test': 'OIDC discovery test',
   'v1/admin/config-backup/inspect': 'Opens an uploaded configuration backup and describes it, read-only',
   'v1/admin/tenant-networks/[id]/reachability': 'Ping test between transport peers',

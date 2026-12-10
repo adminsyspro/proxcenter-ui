@@ -134,6 +134,8 @@ export function ClusterExplorer({
   const clusterWide = hasPermissionOn('k8s.view', 'k8sCluster', clusterId)
   // The backups view: the whole cluster and the backups right (its route checks both again).
   const canSeeBackups = clusterWide && hasPermission('backup.view')
+  // The S3 storages are shared by every cluster: managed by whoever manages Kubernetes in the organization.
+  const canManageStorage = hasPermissionOn('k8s.manage', 'k8sTenant', 'tenant')
   const memberMode = !rbacLoading && !clusterWide
   const projects = useProjects(clusterId)
   const memberAccess = memberMode ? projects.access : null
@@ -719,7 +721,7 @@ export function ClusterExplorer({
             />
           )}
 
-          {view === 'backups' && canSeeBackups && <BackupsView clusterId={clusterId} refreshTick={overviewTick} />}
+          {view === 'backups' && canSeeBackups && <BackupsView clusterId={clusterId} clusterName={displayName ?? ''} refreshTick={overviewTick} canManageStorage={canManageStorage} />}
 
           {view === 'helm' && (
             <HelmView

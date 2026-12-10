@@ -38,6 +38,7 @@
 // Cluster.caData / User.certData / User.keyData as BASE64, so anything fed
 // through KubeConfig.loadFromOptions must be base64, not raw PEM.
 
+import * as http from 'node:http'
 import * as https from 'node:https'
 import * as dns from 'node:dns'
 import * as net from 'node:net'
@@ -223,6 +224,29 @@ export function buildGuardedTransport(opts: GuardedTransportOptions): GuardedTra
   }
 
   return { agent }
+}
+
+/**
+ * The plain-HTTP twin of buildGuardedTransport, for the few targets a user
+ * may run without TLS (a lab S3 such as MinIO): the same guarded lookup for
+ * hostnames and the same refusal of blocked literal IPs.
+ */
+export function buildGuardedHttpAgent(): http.Agent {
+  const agent = new http.Agent({ lookup: makeGuardedLookup() })
+  const baseCreateConnection = (agent as any).createConnection?.bind(agent)
+  ;(agent as any).createConnection = function guardedCreateConnection(options: any, cb: (err: Error | null, socket?: net.Socket) => void) {
+    const host: string = options?.host ?? options?.hostname ?? ''
+    if (net.isIP(host) !== 0 && isBlockedIp(normalizeIp(host))) {
+      const err = new Error(`SSRF guard: refusing to dial blocked IP ${host}`)
+      if (typeof cb === 'function') {
+        cb(err)
+        return undefined
+      }
+      throw err
+    }
+    return baseCreateConnection(options, cb)
+  }
+  return agent
 }
 
 export function validateServerUrl(raw: string): { ok: boolean; error?: string } {

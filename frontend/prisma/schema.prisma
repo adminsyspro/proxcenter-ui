@@ -2208,6 +2208,7 @@ model KubernetesCluster {
   userAccessTtlHours    Int      @default(8) @map("user_access_ttl_hours")
   userAccesses          KubernetesUserAccess[]
   userAccessLimits      KubernetesUserAccessLimit[]
+  etcdSettings          KubernetesEtcdSettings?
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -2436,6 +2437,54 @@ model KubernetesUserAccess {
   @@index([tenantId])
   @@index([userId])
   @@map("k8s_user_accesses")
+}
+
+/// An S3 bucket a tenant keeps backups in: the etcd snapshots of its
+/// Kubernetes clusters (and, later, their application backups). Declared
+/// once, chosen per cluster. The secret key is stored encrypted.
+model BackupTarget {
+  id            String   @id @default(cuid())
+  tenantId      String   @map("tenant_id")
+  name          String
+  /// host[:port], no scheme.
+  endpoint      String
+  bucket        String
+  region        String   @default("")
+  /// A prefix inside the bucket; each cluster writes under <folder>/<cluster>.
+  folder        String   @default("")
+  /// Plain HTTP (a lab MinIO); skipTlsVerify keeps HTTPS without checking the certificate.
+  insecure      Boolean  @default(false)
+  skipTlsVerify Boolean  @default(false) @map("skip_tls_verify")
+  accessKey     String   @map("access_key")
+  secretKeyEnc  String   @map("secret_key_enc")
+  createdBy     String?  @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  etcdSettings  KubernetesEtcdSettings[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("backup_targets")
+}
+
+/// The etcd snapshot settings of a k3s or RKE2 cluster ProxCenter deployed,
+/// as last applied to its servers: schedule, how many are kept, and the S3
+/// target they are copied to (none: on the servers only).
+model KubernetesEtcdSettings {
+  clusterId    String            @id @map("cluster_id")
+  cluster      KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  tenantId     String            @map("tenant_id")
+  scheduleCron String            @map("schedule_cron")
+  retention    Int
+  s3Retention  Int               @default(5) @map("s3_retention")
+  targetId     String?           @map("target_id")
+  target       BackupTarget?     @relation(fields: [targetId], references: [id], onDelete: Restrict)
+  updatedBy    String?           @map("updated_by")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@index([targetId])
+  @@map("k8s_etcd_settings")
 }
 
 /// A ceiling an administrator of a cluster put on one user's personal kubectl

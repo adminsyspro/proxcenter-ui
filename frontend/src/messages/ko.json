@@ -20172,6 +20172,211 @@
         "notCovered": "미적용"
       },
       "byJob": "작업 {jobs}"
+    },
+    "etcd": {
+      "title": "etcd 스냅샷",
+      "summary": "{schedule} · 서버당 {retention}개 보관 · S3: {target}",
+      "summaryDefault": "배포판 기본값: 12시간마다, 서버당 5개 보관, 서버 밖으로 복사하지 않음",
+      "defaultSchedule": "12시간마다",
+      "noTarget": "없음, 서버에만 보관",
+      "settings": "설정",
+      "takeSnapshot": "스냅샷 생성",
+      "snapshotSaved": "{node}에 스냅샷을 저장했습니다.",
+      "snapshotSavedS3": "{node}에 스냅샷을 저장하고 S3에 복사했습니다.",
+      "snapshotDialog": {
+        "title": "etcd 스냅샷 만들기",
+        "on": "스냅샷은 {node}에서 만들어집니다.",
+        "where": "보관 위치",
+        "local": "{node}에만",
+        "s3": "{node} 및 S3({target})",
+        "s3None": "서버 및 S3",
+        "noTarget": "설정된 S3 대상이 없습니다. 설정에서 추가하세요.",
+        "firstServer": "첫 번째 서버",
+        "kept": "삭제할 때까지 서버와 S3에 보관됩니다. 설정의 보존 개수는 예약된 스냅샷에만 적용됩니다."
+      },
+      "empty": "아직 스냅샷이 없습니다.",
+      "restore": "복원",
+      "notReady": "이 스냅샷은 완료되지 않았습니다.",
+      "noTargetForS3": "이 클러스터에는 읽어 올 S3 대상이 없습니다.",
+      "notOnFirstServer": "복원은 {node}에서 실행됩니다. 이 서버의 로컬 스냅샷이나 S3의 스냅샷만 복원할 수 있습니다.",
+      "failedSnapshot": "실패",
+      "close": "닫기",
+      "cancel": "취소",
+      "apply": "적용",
+      "unsupported": {
+        "imported": "ProxCenter는 자신이 배포한 클러스터의 etcd 스냅샷을 생성합니다. 이 클러스터는 가져온 클러스터이므로 관리하는 곳에서 스냅샷을 관리합니다.",
+        "distro": "etcd 스냅샷은 k3s 및 RKE2 클러스터에서 사용할 수 있습니다. 이 클러스터는 {distro}를 실행합니다."
+      },
+      "operation": {
+        "etcd-snapshot": "스냅샷을 만드는 중입니다. 저장되면 목록에 표시되며, 요청한 경우 S3 복사가 끝난 뒤 표시됩니다.",
+        "etcd-settings": "설정 적용 중: 서버가 하나씩 다시 시작됩니다.",
+        "etcd-restore": "복원 중: 완료될 때까지 클러스터가 중지됩니다."
+      },
+      "failed": {
+        "etcd-snapshot": "스냅샷에 실패했습니다:",
+        "etcd-settings": "설정 적용에 실패했습니다:",
+        "etcd-restore": "복원에 실패했으며 모든 노드를 다시 시작했습니다:"
+      },
+      "col": {
+        "name": "스냅샷",
+        "node": "서버",
+        "date": "생성",
+        "size": "크기",
+        "location": "저장 위치"
+      },
+      "location": {
+        "local": "서버",
+        "s3": "S3"
+      },
+      "schedule": {
+        "every6h": "6시간마다",
+        "every12h": "12시간마다",
+        "daily": "매일 자정",
+        "custom": "일정 {cron}"
+      },
+      "error": {
+        "load": "etcd 스냅샷을 읽지 못했습니다.",
+        "list": "스냅샷 목록을 가져오지 못했습니다. 클러스터가 응답하지 않았습니다.",
+        "generic": "스냅샷에 실패했습니다.",
+        "etcd_unsupported": "이 클러스터의 etcd는 ProxCenter가 관리하지 않습니다.",
+        "run_not_changeable": "이 클러스터에서 다른 작업이 진행 중입니다.",
+        "connection_busy": "이 Proxmox 연결에서 다른 작업이 진행 중입니다.",
+        "unavailable": "오케스트레이터가 응답하지 않았습니다.",
+        "invalid_etcd": "요청이 거부되었습니다.",
+        "invalid_request": "요청이 거부되었습니다.",
+        "delete": "스냅샷을 삭제하지 못했습니다.",
+        "no_target": "이 클러스터에는 S3 대상이 없습니다. 설정에서 추가하세요."
+      },
+      "settingsTitle": "etcd 스냅샷 설정",
+      "field": {
+        "schedule": "빈도",
+        "retention": "서버별 보관 수",
+        "target": "S3로 복사",
+        "s3Retention": "S3 보관 수"
+      },
+      "newTarget": "새 S3 대상",
+      "restartWarning": "적용하면 클러스터의 서버가 하나씩 다시 시작됩니다. 서버가 하나뿐이면 Kubernetes API가 약 30초 동안 중단되며, 파드는 계속 실행됩니다.",
+      "settingsError": {
+        "generic": "설정을 적용하지 못했습니다.",
+        "invalid_settings": "이 설정은 사용할 수 없습니다.",
+        "target_not_found": "이 S3 대상이 더 이상 없습니다.",
+        "secret_conflict": "클러스터에 ProxCenter가 만들지 않은 pxc-etcd-s3 Secret이 이미 있습니다.",
+        "cluster_unreachable": "클러스터가 응답하지 않았습니다.",
+        "etcd_unsupported": "이 클러스터의 etcd는 ProxCenter가 관리하지 않습니다.",
+        "run_not_changeable": "이 클러스터에서 다른 작업이 진행 중입니다.",
+        "connection_busy": "이 Proxmox 연결에서 다른 작업이 진행 중입니다.",
+        "unavailable": "오케스트레이터가 응답하지 않았습니다."
+      },
+      "target": {
+        "title": "새 S3 대상",
+        "field": {
+          "name": "이름",
+          "endpoint": "엔드포인트",
+          "bucket": "버킷",
+          "folder": "폴더",
+          "region": "리전",
+          "accessKey": "액세스 키",
+          "secretKey": "비밀 키",
+          "insecure": "일반 HTTP(TLS 없음)",
+          "skipTlsVerify": "인증서를 확인하지 않음"
+        },
+        "endpointHelp": "https:// 없이 호스트와 포트 (s3.gra.io.cloud.ovh.net, minio.lab:9000).",
+        "folderHelp": "각 클러스터는 이 폴더 아래 자신의 폴더(이름과 ID 끝부분)에 기록합니다.",
+        "checkOk": "키로 버킷을 열 수 있습니다.",
+        "invalidField": "다음 필드를 확인하세요: {field}.",
+        "check": {
+          "auth_failed": "키가 거부되었습니다.",
+          "not_found": "이 버킷이 없습니다.",
+          "wrong_region": "리전이 버킷의 리전과 일치하지 않습니다.",
+          "unreachable": "엔드포인트에 연결할 수 없습니다.",
+          "timeout": "엔드포인트가 10초 안에 응답하지 않았습니다.",
+          "tls": "인증서를 확인하지 못했습니다.",
+          "blocked": "이 주소는 허용되지 않습니다.",
+          "bad_response": "엔드포인트가 예상하지 못한 응답을 보냈습니다."
+        },
+        "nameTaken": "이 이름의 대상이 이미 있습니다.",
+        "saveFailed": "대상을 저장하지 못했습니다.",
+        "cancel": "취소",
+        "test": "테스트",
+        "save": "저장",
+        "secretKeepHelp": "현재 키를 유지하려면 비워 두세요.",
+        "movedWarning": "이 스토리지를 사용하는 클러스터가 있습니다. 이미 복사된 스냅샷은 그대로 남으며 ProxCenter에서 더 이상 표시되거나 복원되지 않습니다."
+      },
+      "restoreDialog": {
+        "title": "{name} 복원",
+        "from": "{date}에 {node}에서 생성, {location}",
+        "location": {
+          "local": "서버에 저장",
+          "s3": "S3에 저장"
+        },
+        "effect": {
+          "stop": "복원이 끝날 때까지 클러스터의 모든 노드가 중지됩니다.",
+          "lost": "이 스냅샷 이후 클러스터에서 변경된 모든 내용이 사라집니다.",
+          "volumes": "영구 볼륨의 데이터는 변경되지 않습니다.",
+          "kept": "현재 데이터베이스는 첫 번째 서버에 따로 보관됩니다."
+        },
+        "confirmLabel": "확인하려면 {name}을(를) 입력하세요",
+        "cancel": "취소",
+        "confirm": "복원",
+        "reauthTitle": "본인 확인",
+        "error": {
+          "confirm_mismatch": "입력한 이름이 클러스터 이름과 일치하지 않습니다.",
+          "two_factor_required": "복원에는 2단계 인증이 필요합니다. 프로필에서 켜세요.",
+          "reauth_failed": "비밀번호 또는 코드가 올바르지 않습니다.",
+          "snapshot_not_found": "이 스냅샷이 더 이상 클러스터에 없습니다.",
+          "snapshot_not_on_first_server": "이 로컬 스냅샷은 첫 번째 서버에 없습니다.",
+          "target_not_found": "클러스터의 S3 대상이 없습니다.",
+          "cluster_unreachable": "클러스터가 응답하지 않았습니다.",
+          "run_not_changeable": "이 클러스터에서 다른 작업이 진행 중입니다.",
+          "connection_busy": "이 Proxmox 연결에서 다른 작업이 진행 중입니다.",
+          "unavailable": "오케스트레이터가 응답하지 않았습니다.",
+          "session_required": "복원은 로그인한 사용자가 시작해야 합니다.",
+          "generic": "복원을 시작하지 못했습니다."
+        }
+      },
+      "delete": "삭제",
+      "deleteTitle": "이 스냅샷 삭제",
+      "deleteWhere": {
+        "local": "{node}의 파일이 삭제되며, S3의 사본이 있으면 그대로 남습니다.",
+        "s3": "S3의 사본이 삭제되며, 서버의 사본이 있으면 그대로 남습니다."
+      },
+      "deleteFinal": "더 이상 복원할 수 없습니다.",
+      "deleted": "스냅샷을 삭제했습니다."
+    },
+    "backupTabs": {
+      "backups": "백업",
+      "snapshots": "스냅샷",
+      "storage": "스토리지"
+    },
+    "backupStorage": {
+      "intro": "클러스터가 함께 사용하는 조직의 S3 스토리지입니다. 변경 사항은 이를 사용하는 클러스터에 즉시 반영됩니다.",
+      "add": "스토리지 추가",
+      "addTitle": "S3 스토리지 추가",
+      "editTitle": "{name} 수정",
+      "editUsedBy": "{clusters}에서 사용 중: 재시작 없이 변경 사항이 즉시 반영됩니다.",
+      "col": {
+        "name": "이름",
+        "endpoint": "엔드포인트",
+        "location": "버킷 및 폴더",
+        "usedBy": "사용 중인 클러스터"
+      },
+      "http": "HTTP",
+      "unused": "클러스터 없음",
+      "edit": "수정",
+      "delete": "삭제",
+      "deleteInUse": "{clusters}에서 사용 중: 먼저 해당 설정에서 다른 스토리지를 선택하세요.",
+      "deleteTitle": "이 스토리지 삭제",
+      "deleteKeepsBucket": "ProxCenter의 선언만 삭제되며 버킷에서는 아무것도 삭제되지 않습니다.",
+      "cancel": "취소",
+      "added": "스토리지 {name}을(를) 추가했습니다.",
+      "saved": "스토리지 {name}을(를) 저장했습니다.",
+      "savedPropagated": "스토리지 {name}을(를) 저장하고 {clusters}에 다시 기록했습니다.",
+      "savedSomeFailed": "스토리지 {name}을(를) 저장했지만 {clusters}이(가) 응답하지 않았습니다. 스냅샷 설정을 다시 적용하세요.",
+      "deleted": "스토리지 {name}을(를) 삭제했습니다.",
+      "inUse": "이 스토리지는 {clusters}에서 사용 중입니다.",
+      "deleteFailed": "스토리지를 삭제하지 못했습니다.",
+      "loadError": "스토리지를 읽지 못했습니다.",
+      "empty": "아직 스토리지가 없습니다."
     }
   }
 }

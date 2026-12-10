@@ -16,11 +16,11 @@ afterEach(() => {
   rbac.backups = true
 })
 
-const vm = (vmid: number) => ({ connectionId: 'c1', connectionName: 'PVE-PROD', pveNode: 'pve3', vmid, name: `n-${vmid}` })
+const vm = (vmid: number, status: string | null = 'running') => ({ connectionId: 'c1', connectionName: 'PVE-PROD', pveNode: 'pve3', vmid, name: `n-${vmid}`, type: 'qemu', status })
 const report = (over: Record<string, unknown> = {}) => ({
   nodes: [
     { node: 'cp-1', vm: vm(9601), coverage: { covered: true, jobIds: ['daily'] }, latest: { at: new Date(Date.now() - 2 * 3600_000).toISOString(), pbs: 'PBS-LAB', verified: true } },
-    { node: 'w-1', vm: vm(9602), coverage: { covered: false, reason: 'excluded', jobIds: ['daily'] }, latest: null },
+    { node: 'w-1', vm: vm(9602, 'stopped'), coverage: { covered: false, reason: 'excluded', jobIds: ['daily'] }, latest: null },
     { node: 'w-2', vm: vm(9603), coverage: { covered: false, reason: 'opted_out', jobIds: [] }, latest: null },
     { node: 'w-3', vm: null, unmatched: 'no_match', coverage: null, latest: null },
   ],
@@ -42,7 +42,6 @@ describe('NodeBackupsCard', () => {
     expect(screen.getByText('1 of 3 covered')).toBeTruthy()
     const cp = within(rows[0])
     expect(cp.getByText('cp-1')).toBeTruthy()
-    expect(cp.getByText('pve3 · 9601')).toBeTruthy()
     expect(cp.getByText('Covered')).toBeTruthy()
     expect(cp.getByText('Job daily')).toBeTruthy()
     expect(cp.getByText(/ago|yesterday|today|in /)).toBeTruthy()
@@ -53,6 +52,12 @@ describe('NodeBackupsCard', () => {
     expect(within(rows[2]).getByText('Left out')).toBeTruthy()
     expect(within(rows[2]).getByText('Tag no-backup')).toBeTruthy()
     expect(within(rows[3]).getByText('No Proxmox VM')).toBeTruthy()
+    // The Proxmox node and the VM with their icons, as in the inventory tree; the VM's state on its icon.
+    const place = within(rows[0]).getByTestId('node-backup-vm')
+    expect(place.textContent).toBe('pve39601')
+    expect(place.querySelector('img[src*="proxmox-logo"]')).toBeTruthy()
+    expect(place.querySelector('i.ri-computer-fill')).toBeTruthy()
+    expect(within(rows[1]).getByTestId('node-backup-vm').innerHTML).not.toBe(place.innerHTML.replace('9601', '9602'))
     expect(screen.getByTestId('node-backups-scope').getAttribute('aria-label')).toMatch(/system and etcd included.*2 persistent volumes are not in them.*backup=0/)
     expect(f.mock.calls[0][0]).toBe('/api/v1/k8s/clusters/k1/node-backups')
   })

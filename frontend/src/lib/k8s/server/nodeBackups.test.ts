@@ -47,15 +47,15 @@ describe('coverageOf', () => {
 describe('resolveNodeBackups', () => {
   it('gives each node its VM, the job covering it and its latest PBS point, read once per connection', async () => {
     m.resolveNodeVms.mockResolvedValue({ nodes: [linked('cp-1', 9601), linked('w-1', 9602), { node: 'w-2', link: 'none', reason: 'no_match' }] })
-    m.guestsOf.mockResolvedValue([guest(9601), guest(9602)])
+    m.guestsOf.mockResolvedValue([guest(9601, { status: 'running' }), guest(9602)])
     m.pveFetch.mockResolvedValue([{ id: 'daily', all: 1, exclude: '9602' }])
     m.freshness.mockResolvedValue({ guests: [{ connId: 'c1', vmid: '9601', latestBackupIso: '2026-12-10T02:14:00.000Z', pbsConnectionName: 'PBS', verified: true }], warnings: [] })
     const r = await resolveNodeBackups('t1', 'k1', ['cp-1', 'w-1', 'w-2'])
     expect(r.pending).toBe(false)
     expect(r.excludeTag).toBe('no-backup')
     expect(r.nodes).toEqual([
-      { node: 'cp-1', vm: { connectionId: 'c1', connectionName: 'PVE-PROD', pveNode: 'pve3', vmid: 9601, name: 'w-9601' }, coverage: { covered: true, jobIds: ['daily'] }, latest: { at: '2026-12-10T02:14:00.000Z', pbs: 'PBS', verified: true } },
-      { node: 'w-1', vm: { connectionId: 'c1', connectionName: 'PVE-PROD', pveNode: 'pve3', vmid: 9602, name: 'w-9602' }, coverage: { covered: false, reason: 'excluded', jobIds: ['daily'] }, latest: null },
+      { node: 'cp-1', vm: { connectionId: 'c1', connectionName: 'PVE-PROD', pveNode: 'pve3', vmid: 9601, name: 'w-9601', type: 'qemu', status: 'running' }, coverage: { covered: true, jobIds: ['daily'] }, latest: { at: '2026-12-10T02:14:00.000Z', pbs: 'PBS', verified: true } },
+      { node: 'w-1', vm: { connectionId: 'c1', connectionName: 'PVE-PROD', pveNode: 'pve3', vmid: 9602, name: 'w-9602', type: 'qemu', status: null }, coverage: { covered: false, reason: 'excluded', jobIds: ['daily'] }, latest: null },
       { node: 'w-2', vm: null, unmatched: 'no_match', coverage: null, latest: null },
     ])
     expect(m.pveFetch).toHaveBeenCalledTimes(1)

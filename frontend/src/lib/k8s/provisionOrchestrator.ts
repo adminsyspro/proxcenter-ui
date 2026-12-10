@@ -282,3 +282,49 @@ export async function saveProvisionSettings(tuning: ProvisionTuning): Promise<{ 
     return { ok: false, error: e?.message ?? 'provisioning request failed' }
   }
 }
+
+export interface EtcdSettingsBody { scheduleCron: string; retention: number; s3: boolean }
+export interface EtcdRestoreS3 {
+  endpoint: string; bucket: string; folder: string; region: string; accessKey: string; secretKey: string; insecure: boolean; skipTlsVerify: boolean
+}
+
+/** Takes an etcd snapshot on the first server of a k3s or RKE2 deployment, copied to the S3 target of its settings with s3, in the background (phase "etcd-snapshot"). */
+export async function etcdSnapshot(runId: string, name: string, s3: boolean): Promise<{ ok: boolean; error?: string; value?: { runId: string; status: string } }> {
+  try {
+    const value = await orchestratorFetch<{ runId: string; status: string }>(orchestratorPath`/k8s/provision/${runId}/etcd/snapshot`, { method: 'POST', body: { name, s3 } })
+    return { ok: true, value }
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? 'provisioning request failed' }
+  }
+}
+
+/** Writes the snapshot settings on every server and restarts them one by one, in the background (phase "etcd-settings"). */
+export async function applyEtcdSettings(runId: string, settings: EtcdSettingsBody): Promise<{ ok: boolean; error?: string; value?: { runId: string; status: string } }> {
+  try {
+    const value = await orchestratorFetch<{ runId: string; status: string }>(orchestratorPath`/k8s/provision/${runId}/etcd/settings`, { method: 'PUT', body: settings })
+    return { ok: true, value }
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? 'provisioning request failed' }
+  }
+}
+
+/** Puts the cluster back on a snapshot, in the background (phase "etcd-restore"). The S3 keys are only ever in this request's body. */
+export async function restoreEtcd(runId: string, snapshot: string, s3: EtcdRestoreS3 | null): Promise<{ ok: boolean; error?: string; value?: { runId: string; status: string } }> {
+  try {
+    const value = await orchestratorFetch<{ runId: string; status: string }>(orchestratorPath`/k8s/provision/${runId}/etcd/restore`, { method: 'POST', body: s3 ? { snapshot, s3 } : { snapshot } })
+    return { ok: true, value }
+  } catch (e: any) {
+    // The orchestrator's answer never holds the keys; the error is its code only.
+    return { ok: false, error: e?.message ?? 'provisioning request failed' }
+  }
+}
+
+/** Deletes one local etcd snapshot file on the server that holds it; its S3 copy, if any, stays. */
+export async function etcdDeleteSnapshot(runId: string, node: string, name: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await orchestratorFetch<{ deleted: boolean }>(orchestratorPath`/k8s/provision/${runId}/etcd/snapshot/delete`, { method: 'POST', body: { node, name } })
+    return { ok: true }
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? 'provisioning request failed' }
+  }
+}

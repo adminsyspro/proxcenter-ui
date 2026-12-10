@@ -31,7 +31,7 @@ export interface NodeCoverage {
 export interface NodeBackup {
   node: string
   /** The VM behind the node, when one was matched and may be shown. */
-  vm: { connectionId: string; connectionName: string; pveNode: string; vmid: number; name: string } | null
+  vm: { connectionId: string; connectionName: string; pveNode: string; vmid: number; name: string; type: 'qemu' | 'lxc'; status: string | null } | null
   /** Why no VM is shown (see NodeVm). */
   unmatched?: NodeVm['reason']
   coverage: NodeCoverage | null
@@ -135,7 +135,7 @@ export async function resolveNodeBackups(tenantId: string, clusterId: string, no
       const coverage = coverageOf(g, byConnection.get(g.connectionId)?.jobs ?? null, excludeTag)
       return {
         node: v.node,
-        vm: { connectionId: g.connectionId, connectionName: g.connectionName, pveNode: g.node, vmid: g.vmid, name: g.name },
+        vm: { connectionId: g.connectionId, connectionName: g.connectionName, pveNode: g.node, vmid: g.vmid, name: g.name, type: g.type, status: g.status ?? null },
         coverage: jobIdsShown ? coverage : { ...coverage, jobIds: [] },
         latest: f?.latestBackupIso ? { at: f.latestBackupIso, pbs: f.pbsConnectionName, verified: f.verified } : null,
       }

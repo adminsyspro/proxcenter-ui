@@ -1,12 +1,13 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Alert, Box, Chip, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material'
+import { Alert, Box, Chip, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography, useTheme } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
 import { useRBAC } from '@/contexts/RBACContext'
 import K8sLoading from '@/components/k8s/K8sLoading'
 import type { NodeBackup, NodeBackupsReport } from '@/lib/k8s/server/nodeBackups'
 import { kindByApiKind } from '@/lib/k8s/resourceKinds'
 import { relativeTime } from '@/lib/platform/display'
+import { StatusIcon } from '@/app/(dashboard)/infrastructure/inventory/components/TreeIcons'
 import { KindIcon } from '../KindIcon'
 
 type Report = NodeBackupsReport & { csiVolumes: number }
@@ -40,6 +41,8 @@ export function NodeBackupsCard({ clusterId, refreshTick = 0 }: { clusterId: str
   const allowed = !rbacLoading && hasPermissionOn('k8s.view', 'k8sCluster', clusterId) && hasPermission('backup.view')
   const t = useTranslations('kubernetes.nodeBackups')
   const locale = useLocale()
+  const theme = useTheme()
+  const pveLogo = theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'
   const [data, setData] = useState<State>({ state: 'loading' })
   const [retry, setRetry] = useState(0)
 
@@ -115,8 +118,15 @@ export function NodeBackupsCard({ clusterId, refreshTick = 0 }: { clusterId: str
                     </TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       {n.vm ? (
-                        <Tooltip title={n.vm.connectionName}>
-                          <span>{`${n.vm.pveNode} · ${n.vm.vmid}`}</span>
+                        <Tooltip title={n.vm.name ? `${n.vm.connectionName} · ${n.vm.name}` : n.vm.connectionName}>
+                          <Box component='span' data-testid='node-backup-vm' sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+                            <img src={pveLogo} alt='' width={14} height={14} style={{ opacity: 0.8 }} />
+                            <span>{n.vm.pveNode}</span>
+                            <Box component='span' sx={{ display: 'inline-flex', ml: 0.75 }}>
+                              <StatusIcon type='vm' vmType={n.vm.type} status={n.vm.status ?? undefined} size={14} />
+                            </Box>
+                            <span>{n.vm.vmid}</span>
+                          </Box>
                         </Tooltip>
                       ) : (
                         <Typography variant='inherit' color='text.secondary' component='span'>{t(`unmatched.${n.unmatched ?? 'gone'}`)}</Typography>

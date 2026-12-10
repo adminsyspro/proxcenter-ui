@@ -252,6 +252,9 @@ export async function openSourceStream(src: ResolvedSource, item: Pick<GuestRest
   const raw = res.body as unknown as Readable
   const body = stallWatchdog(opts.stallTimeoutMs, opts.onBytes)
   raw.on('error', err => body.destroy(err))
+  // Nobody reads the body until the caller hands it on: an error raised
+  // before that must not go uncaught; the reader still gets it from the stream.
+  body.on('error', () => { /* readers see it through the stream */ })
   raw.pipe(body)
   // Tearing the watchdog down must close the socket too.
   body.on('close', () => { if (!raw.readableEnded) raw.destroy() })

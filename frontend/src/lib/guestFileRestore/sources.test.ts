@@ -1,4 +1,4 @@
-import { Readable } from 'node:stream'
+import { PassThrough, Readable } from 'node:stream'
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -23,6 +23,7 @@ import { checkPermission } from '@/lib/rbac'
 import { assertVdcPbsAccess } from '@/lib/vdc/scope'
 
 import { _impl, openSourceStream, resolveGuestRestoreSource, sourceLabel, sourceRequest, storageNodeBaseUrl, type ResolvedSource } from './sources'
+import { trapUnheardErrors } from './fixtures.test-helpers'
 import { SourceStallError } from './stream'
 
 const b64 = (s: string) => Buffer.from(s).toString('base64')
@@ -149,6 +150,17 @@ describe('openSourceStream', () => {
     expect((_impl.request as any).mock.calls).toHaveLength(3)
     expect(new URL((_impl.request as any).mock.calls[2][0]).origin).toBe('https://pve1.lab:8006')
     expect(log).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a socket error raised before anyone reads for the reader that comes later', async () => {
+    const socket = new PassThrough()
+    _impl.request = vi.fn(async () => ({ statusCode: 200, headers: {}, body: socket })) as any
+    const { body } = await openSourceStream(pveSource(), { path: '/x/f', directory: false }, new AbortController().signal, { stallTimeoutMs: 1000 })
+    const unheard = trapUnheardErrors(body)
+    socket.destroy(new Error('ECONNRESET'))
+    await new Promise(r => setTimeout(r, 10))
+    expect(unheard).toEqual([])
+    await expect((async () => { for await (const _c of body) { /* nothing arrives */ } })()).rejects.toThrow('ECONNRESET')
   })
 
   it('reports the Proxmox error message of a refused download', async () => {

@@ -137,6 +137,11 @@ interface Progress {
   currentPath: string | null
 }
 
+/** Listener that only marks a stream error as handled (its readers still see it). */
+function ignoreStreamError(): void {
+  // Nothing to do: having a listener is the point.
+}
+
 class JobCancelled extends Error {
   constructor() {
     super('Cancelled')
@@ -228,9 +233,11 @@ export async function runGuestFileRestoreJob(jobId: string, ctx: RunContext): Pr
   let slotHeld = false
 
   // Files whose write is still in flight (SSH pipelining); the first fatal
-  // writer error among them stops the job at the next check.
+  // writer error among them stops the job at the next check, and so does a
+  // write the cancel dropped (the last entry may be read by then).
   const inflight = new Set<Promise<void>>()
   let pendingFatal: unknown = null
+  let droppedByCancel = false
   const checkFatal = () => {
     if (pendingFatal) {
       const err = pendingFatal
@@ -240,6 +247,7 @@ export async function runGuestFileRestoreJob(jobId: string, ctx: RunContext): Pr
   }
   const settleInflight = async () => {
     await Promise.all(inflight)
+    if (droppedByCancel) throw new JobCancelled()
     checkFatal()
   }
 
@@ -259,7 +267,10 @@ export async function runGuestFileRestoreJob(jobId: string, ctx: RunContext): Pr
 
   /** Account one file-level failure, or arm the job stop when the guest is gone. */
   const fileFailed = (what: string, err: unknown) => {
-    if (signal.aborted) return
+    if (signal.aborted) {
+      droppedByCancel = true
+      return
+    }
     if (isFatalWriterError(err)) {
       pendingFatal ??= err
       return
@@ -271,14 +282,21 @@ export async function runGuestFileRestoreJob(jobId: string, ctx: RunContext): Pr
   /** Write one file body (streamed or staged) to `dest` and count it. */
   const writeBody = async (w: GuestWriter, dest: string, body: Readable, entry: RestoreEntry, size: number | undefined): Promise<void> => {
     let written = 0
-    await w.writeFile(
-      dest,
-      body,
-      { size, mode: entry.mode, uid: entry.uid, gid: entry.gid, mtime: entry.mtime },
-      n => { written += n; progress.bytesDone += n; tick() },
-      signal,
-      { overwrite: ctx.conflict === 'overwrite' },
-    )
+    try {
+      await w.writeFile(
+        dest,
+        body,
+        { size, mode: entry.mode, uid: entry.uid, gid: entry.gid, mtime: entry.mtime },
+        n => { written += n; progress.bytesDone += n; tick() },
+        signal,
+        { overwrite: ctx.conflict === 'overwrite' },
+      )
+    } catch (err) {
+      // A failed write leaves no file behind (partial removed, staged file
+      // never renamed): its bytes are not restored.
+      progress.bytesDone -= written
+      throw err
+    }
     // A short read must never pass for a restored file.
     if (size != null && written !== size) {
       throw new Error(`Truncated: ${written} of ${size} bytes written to ${dest}`)
@@ -473,7 +491,11 @@ export async function runGuestFileRestoreJob(jobId: string, ctx: RunContext): Pr
     }
     const { body, tar } = stream
     // A stalled source must not outlive a cancel: tearing the body down
-    // fails the decoding pipeline, which wakes the entry reader.
+    // fails the decoding pipeline, which wakes the entry reader. A file's
+    // body goes to the writer as it is and may not be read yet when the
+    // cancel lands: the no-op listener keeps that error from going uncaught,
+    // a reader that comes later still gets it from the stream.
+    body.on('error', ignoreStreamError)
     const onAbort = () => body.destroy(new JobCancelled())
     signal.addEventListener('abort', onAbort, { once: true })
     try {

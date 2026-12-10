@@ -87,9 +87,21 @@ export function HealthDot({ health, title }: { health: DestinationHealth; title:
 }
 
 /** Last delivery state of a row, in red once the latest attempt failed. */
+/**
+ * Width is capped on the caption itself: a table cell's max-width is ignored
+ * by the automatic table layout, so a long error ran over the row actions.
+ * The full text stays on hover.
+ */
 export function ActivityCaption({ health, text }: { health: DestinationHealth; text: string }) {
   return (
-    <Typography variant='caption' color={health === 'error' ? 'error.main' : 'text.secondary'} noWrap component='div'>
+    <Typography
+      variant='caption'
+      color={health === 'error' ? 'error.main' : 'text.secondary'}
+      noWrap
+      component='div'
+      title={text}
+      sx={{ maxWidth: 260 }}
+    >
       {text}
     </Typography>
   )

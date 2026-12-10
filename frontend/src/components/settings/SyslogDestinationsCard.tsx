@@ -56,8 +56,10 @@ import {
   SYSLOG_FACILITIES,
   SYSLOG_FORMATS,
   SYSLOG_FRAMINGS,
+  SYSLOG_HOSTNAME_MAX,
   SYSLOG_TRANSPORTS,
   defaultSyslogPort,
+  isValidSyslogHostname,
   type SyslogDestination,
   type SyslogDestinationStatus,
   type SyslogFormat,
@@ -71,6 +73,8 @@ type Payload = {
   destinations: SyslogDestination[]
   status: Record<string, SyslogDestinationStatus>
   limits?: { maxDestinations: number }
+  /** What a destination with an empty hostname sends. */
+  defaultHostname?: string
 }
 
 type TestResult = { ok: boolean; error?: string; message?: string }
@@ -88,6 +92,7 @@ function newDestination(): SyslogDestination {
     format: 'rfc5424',
     framing: 'newline',
     facility: 13,
+    hostname: '',
     categories: [],
     tls: { verify: true, ca: '', serverName: '' },
   }
@@ -275,6 +280,7 @@ export default function SyslogDestinationsCard() {
           onCancel={() => setEditing(null)}
           onSave={upsert}
           categoryLabel={categoryLabel}
+          defaultHostname={data?.defaultHostname ?? ''}
         />
       )}
 
@@ -296,9 +302,10 @@ type DialogProps = {
   onCancel: () => void
   onSave: (dest: SyslogDestination) => Promise<void>
   categoryLabel: (c: string) => string
+  defaultHostname: string
 }
 
-function DestinationDialog({ initial, saving, onCancel, onSave, categoryLabel }: DialogProps) {
+function DestinationDialog({ initial, saving, onCancel, onSave, categoryLabel, defaultHostname }: DialogProps) {
   const t = useTranslations('settings.syslog')
   const [form, setForm] = useState<SyslogDestination>(initial)
   const [testing, setTesting] = useState(false)
@@ -315,13 +322,17 @@ function DestinationDialog({ initial, saving, onCancel, onSave, categoryLabel }:
   const nameMissing = form.name.trim() === ''
   const hostMissing = form.host.trim() === ''
   const noCategory = picked.length === 0
-  const invalid = nameMissing || hostMissing || noCategory
+  const hostnameInvalid = !isValidSyslogHostname(form.hostname.trim())
+  let hostnameHelper = t('fields.hostnameHelperNoDefault')
+  if (hostnameInvalid) hostnameHelper = t('fields.hostnameInvalid')
+  else if (defaultHostname) hostnameHelper = t('fields.hostnameHelper', { name: defaultHostname })
+  const invalid = nameMissing || hostMissing || noCategory || hostnameInvalid
   const allPicked = picked.length === AUDIT_CATEGORIES.length
 
   const togglePicked = (c: SyslogDestination['categories'][number]) =>
     setPicked(p => (p.includes(c) ? p.filter(x => x !== c) : AUDIT_CATEGORIES.filter(x => x === c || p.includes(x))))
 
-  const toSave = (): SyslogDestination => ({ ...form, categories: allPicked ? [] : picked })
+  const toSave = (): SyslogDestination => ({ ...form, hostname: form.hostname.trim(), categories: allPicked ? [] : picked })
 
   const patch = (partial: Partial<SyslogDestination>) => setForm(f => ({ ...f, ...partial }))
 
@@ -453,6 +464,19 @@ function DestinationDialog({ initial, saving, onCancel, onSave, categoryLabel }:
               ))}
             </Select>
           </FormControl>
+
+          <TextField
+            size='small'
+            fullWidth
+            label={t('fields.hostname')}
+            value={form.hostname}
+            onChange={e => patch({ hostname: e.target.value })}
+            placeholder={defaultHostname}
+            error={hostnameInvalid}
+            helperText={hostnameHelper}
+            // Label kept up so the automatic name shows in the empty field.
+            slotProps={{ htmlInput: { maxLength: SYSLOG_HOSTNAME_MAX }, inputLabel: { shrink: true } }}
+          />
 
           {isStream(form.transport) && (
             <FormControl size='small' fullWidth sx={SMALL_SELECT_SX}>

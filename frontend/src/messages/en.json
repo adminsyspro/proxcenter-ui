@@ -19370,6 +19370,8 @@
       }
     },
     "podAccess": {
+      "noShell": "No container of this pod has a shell (distroless image).",
+      "noShellOption": "{name} (no shell)",
       "close": "Close",
       "cancel": "Cancel",
       "namespace": "Namespace",

@@ -19357,6 +19357,8 @@
       }
     },
     "podAccess": {
+      "noShell": "此 Pod 的容器都没有 shell（distroless 镜像）。",
+      "noShellOption": "{name}（无 shell）",
       "close": "关闭",
       "cancel": "取消",
       "namespace": "命名空间",

@@ -27,7 +27,7 @@ import { NODE_OP_ICONS, drainStateOf, type DrainRowState } from '@/lib/k8s/nodeO
 import { podListPreview } from '@/lib/k8s/nodeDrain'
 import { useTooltipSlotProps } from '@/lib/ui/tooltipSlotProps'
 import { actionsFor, WORKLOAD_ACTION_ICONS, type WorkloadAction } from '@/lib/k8s/workloadActions'
-import { podIsRunning, type PodAccessMode } from './podAccess/podAccessUi'
+import { podCanOpen, podIsRunning, type PodAccessMode, type PodShells } from './podAccess/podAccessUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 /** Rows per page of a resource table; the pager shows past the first size. */
@@ -97,24 +97,31 @@ interface ResourceTableProps {
   onWorkloadAction?: (action: WorkloadAction, item: ResourceListItem) => void
   /** Open a pod's terminal or files (k8s.exec, checked by the container). */
   onPodAccess?: (mode: PodAccessMode, item: ResourceListItem) => void
+  /** The shells of the pods' containers: the terminal and the files are greyed where none can open. */
+  podShells?: PodShells
 }
 
 const POD_ACCESS_ICON: Record<PodAccessMode, string> = { terminal: 'ri-terminal-box-line', files: 'ri-folder-open-line' }
 
 /** Terminal and files buttons of a running pod. */
-function PodAccessButtons({ item, onPodAccess }: { item: ResourceListItem; onPodAccess: (mode: PodAccessMode, item: ResourceListItem) => void }) {
+function PodAccessButtons({ item, onPodAccess, shells }: { item: ResourceListItem; onPodAccess: (mode: PodAccessMode, item: ResourceListItem) => void; shells?: PodShells }) {
   const t = useTranslations('kubernetes.podAccess')
   const slotProps = useTooltipSlotProps()
   if (!podIsRunning(item)) return null
   return (
     <>
-      {(['terminal', 'files'] as const).map(mode => (
-        <Tooltip key={mode} title={t(`${mode}.action`)} arrow slotProps={slotProps}>
-          <IconButton size="small" aria-label={t(`${mode}.action`)} onClick={(e) => { e.stopPropagation(); onPodAccess(mode, item) }}>
-            <i className={POD_ACCESS_ICON[mode]} style={{ fontSize: 16 }} />
-          </IconButton>
-        </Tooltip>
-      ))}
+      {(['terminal', 'files'] as const).map(mode => {
+        const usable = podCanOpen(mode, item, shells)
+        return (
+          <Tooltip key={mode} title={usable ? t(`${mode}.action`) : t('noShell')} arrow slotProps={slotProps}>
+            <span onClick={e => e.stopPropagation()}>
+              <IconButton size="small" aria-label={t(`${mode}.action`)} disabled={!usable} onClick={(e) => { e.stopPropagation(); onPodAccess(mode, item) }}>
+                <i className={POD_ACCESS_ICON[mode]} style={{ fontSize: 16 }} />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )
+      })}
     </>
   )
 }
@@ -260,7 +267,7 @@ function NodeActionsCell({
   )
 }
 
-export function ResourceTable({ kind, items, onRowClick, canManage, drainStates, upgradingNode, onCordonToggle, onDrain, removableNodes, onRemoveNode, onWorkloadAction, onPodAccess }: ResourceTableProps) {
+export function ResourceTable({ kind, items, onRowClick, canManage, drainStates, upgradingNode, onCordonToggle, onDrain, removableNodes, onRemoveNode, onWorkloadAction, onPodAccess, podShells }: ResourceTableProps) {
   const t = useTranslations('kubernetes.explorer')
   const tUpgrade = useTranslations('kubernetes.upgrade')
   const tooltipSlotProps = useTooltipSlotProps()
@@ -356,7 +363,7 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
     ? <NodeActionsCell item={item} drainState={drainStateOf(drainStates, item)} onCordonToggle={onCordonToggle!} onDrain={onDrain!} onRemove={removableNodes?.has(item.name) ? onRemoveNode : undefined} />
     : (
       <Box sx={{ display: 'flex', gap: 0.25, justifyContent: 'flex-end' }}>
-        {podAccess && <PodAccessButtons item={item} onPodAccess={podAccess} />}
+        {podAccess && <PodAccessButtons item={item} onPodAccess={podAccess} shells={podShells} />}
         {workloadActions.length > 0 && <WorkloadActionsCell item={item} actions={workloadActions} onAction={onWorkloadAction!} />}
       </Box>
     ))

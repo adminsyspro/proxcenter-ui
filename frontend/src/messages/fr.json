@@ -19371,6 +19371,8 @@
       }
     },
     "podAccess": {
+      "noShell": "Aucun conteneur de ce pod n'a de shell (image distroless).",
+      "noShellOption": "{name} (sans shell)",
       "close": "Fermer",
       "cancel": "Annuler",
       "namespace": "Namespace",

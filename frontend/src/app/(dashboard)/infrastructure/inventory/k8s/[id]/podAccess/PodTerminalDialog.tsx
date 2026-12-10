@@ -5,7 +5,7 @@ import { Alert, Box, Button, Dialog, DialogContent, DialogTitle, IconButton, Men
 import { useTranslations } from 'next-intl'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import type { ResourceListItem } from '@/lib/k8s/types'
-import { SHELLS, containersOf, podErrorKey } from './podAccessUi'
+import { SHELLS, containerCanOpen, containersOf, firstOpenable, podErrorKey, shellOf, type PodShells } from './podAccessUi'
 
 const XTermShell = dynamic(() => import('@/components/xterm/XTermShell'), { ssr: false })
 
@@ -22,11 +22,12 @@ function Line({ icon, label, children }: { icon: string; label: string; children
 }
 
 /** A shell in one of the pod's containers, carried by ws-proxy. */
-export function PodTerminalDialog({ clusterId, pod, onClose }: { clusterId: string; pod: ResourceListItem; onClose: () => void }) {
+export function PodTerminalDialog({ clusterId, pod, shells, onClose }: { clusterId: string; pod: ResourceListItem; shells?: PodShells; onClose: () => void }) {
   const t = useTranslations('kubernetes.podAccess')
   const containers = containersOf(pod)
-  const [container, setContainer] = useState(containers[0] ?? '')
-  const [shell, setShell] = useState<string>('sh')
+  const shellFor = (c: string) => (shellOf(shells, pod, c) === 'bash' ? 'bash' : 'sh')
+  const [container, setContainer] = useState(() => firstOpenable('terminal', pod, shells))
+  const [shell, setShell] = useState<string>(() => shellFor(container))
   const [session, setSession] = useState<{ id: string; label: string } | null>(null)
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -79,8 +80,11 @@ export function PodTerminalDialog({ clusterId, pod, onClose }: { clusterId: stri
           <>
             <Line icon="ri-stack-line" label={t('namespace')}><Typography variant="body2">{pod.namespace}</Typography></Line>
             <Line icon="ri-box-3-line" label={t('container')}>
-              <Select size="small" value={container} onChange={e => setContainer(String(e.target.value))} sx={{ ...SMALL_SELECT_SX }} fullWidth inputProps={{ 'aria-label': t('container') }}>
-                {containers.map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}
+              <Select size="small" value={container} onChange={e => { const c = String(e.target.value); setContainer(c); setShell(shellFor(c)) }} sx={{ ...SMALL_SELECT_SX }} fullWidth inputProps={{ 'aria-label': t('container') }}>
+                {containers.map(c => {
+                  const usable = containerCanOpen('terminal', shellOf(shells, pod, c))
+                  return <MenuItem key={c} value={c} disabled={!usable}>{usable ? c : t('noShellOption', { name: c })}</MenuItem>
+                })}
               </Select>
             </Line>
             <Line icon="ri-terminal-line" label={t('terminal.shell')}>

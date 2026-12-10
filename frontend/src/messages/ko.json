@@ -19356,6 +19356,8 @@
       }
     },
     "podAccess": {
+      "noShell": "이 파드의 컨테이너에는 셸이 없습니다(distroless 이미지).",
+      "noShellOption": "{name} (셸 없음)",
       "close": "닫기",
       "cancel": "취소",
       "namespace": "네임스페이스",

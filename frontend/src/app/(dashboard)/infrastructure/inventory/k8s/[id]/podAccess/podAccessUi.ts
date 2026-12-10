@@ -1,4 +1,9 @@
 import type { ResourceListItem } from '@/lib/k8s/types'
+import type { ShellState } from '@/lib/k8s/podAccess/shellProbe'
+
+export type { ShellState }
+/** The shell of each container, keyed `namespace/pod/container`, as the shells route answers it. */
+export type PodShells = Readonly<Record<string, ShellState>>
 
 export type PodAccessMode = 'terminal' | 'files'
 
@@ -14,6 +19,28 @@ export function containersOf(item: ResourceListItem): string[] {
 /** Only a running pod has a container to open. */
 export function podIsRunning(item: ResourceListItem): boolean {
   return item.summary?.['phase'] === 'Running'
+}
+
+export function shellOf(shells: PodShells | undefined, item: ResourceListItem, container: string): ShellState | undefined {
+  return shells?.[`${item.namespace}/${item.name}/${container}`]
+}
+
+/** The files need sh, the terminal any shell; a container the probe could not tell about stays open. */
+export function containerCanOpen(mode: PodAccessMode, shell: ShellState | undefined): boolean {
+  if (!shell) return true
+  return mode === 'files' ? shell === 'sh' : shell !== 'none'
+}
+
+/** A pod opens when one of its containers does. */
+export function podCanOpen(mode: PodAccessMode, item: ResourceListItem, shells: PodShells | undefined): boolean {
+  const containers = containersOf(item)
+  return containers.length === 0 || containers.some(c => containerCanOpen(mode, shellOf(shells, item, c)))
+}
+
+/** The container a dialog opens first: the first one that can. */
+export function firstOpenable(mode: PodAccessMode, item: ResourceListItem, shells: PodShells | undefined): string {
+  const containers = containersOf(item)
+  return containers.find(c => containerCanOpen(mode, shellOf(shells, item, c))) ?? containers[0] ?? ''
 }
 
 const KNOWN_ERRORS = new Set([

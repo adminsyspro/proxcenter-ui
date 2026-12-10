@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, Fragment, type ReactNode } from 'react'
 import {
   Drawer, Tabs, Tab, Box, Typography, Alert, Chip, IconButton, Collapse, useTheme,
-  Button, } from '@mui/material'
+  Button, Tooltip, } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import { panelMessage } from '@/lib/k8s/panelState'
 import { phaseColor, kindColor } from '@/lib/k8s/k8sTopologyColors'
@@ -18,7 +18,7 @@ import { RelatedPodsList } from './drawer/RelatedPodsList'
 import { PodLogsPanel } from './PodLogsPanel'
 import { KindIcon } from './KindIcon'
 import { CompareDialog } from './CompareDialog'
-import { podIsRunning, type PodAccessMode } from './podAccess/podAccessUi'
+import { podCanOpen, podIsRunning, type PodAccessMode, type PodShells } from './podAccess/podAccessUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 import { SIDE_PANEL_ACTIONS, sidePanelSlots } from './sidePanel'
 import { QuotaBars } from './drawer/QuotaBars'
@@ -293,6 +293,7 @@ export function ResourceDrawer({
   onYamlOpenChange,
   compareCandidates,
   onPodAccess,
+  podShells,
   onWorkloadAction,
   onOpenRelated,
   onOpenAccess,
@@ -320,6 +321,8 @@ export function ResourceDrawer({
   compareCandidates?: ResourceListItem[]
   /** Open the pod's terminal or files (k8s.exec). */
   onPodAccess?: (mode: PodAccessMode, item: ResourceListItem) => void
+  /** The shells of the pods' containers: the terminal and the files are greyed where none can open. */
+  podShells?: PodShells
   /** Restart, scale, roll back or delete this resource (k8s.manage; the explorer opens the dialog). */
   onWorkloadAction?: (action: WorkloadAction, item: ResourceListItem) => void
   /** Open a related resource (an owner, a pod of this workload) in the drawer. */
@@ -511,12 +514,18 @@ export function ResourceDrawer({
             <Box data-actions sx={{ ...SIDE_PANEL_ACTIONS, mt: 1 }}>
               {isPod && onPodAccess && podIsRunning({ ...item, summary }) && (
                 <>
-                  <Button size="small" variant="outlined" color="inherit" startIcon={<i className="ri-terminal-box-line" />} onClick={() => onPodAccess('terminal', item)}>
-                    {tPod('terminal.action')}
-                  </Button>
-                  <Button size="small" variant="outlined" color="inherit" startIcon={<i className="ri-folder-open-line" />} onClick={() => onPodAccess('files', item)}>
-                    {tPod('files.action')}
-                  </Button>
+                  {(['terminal', 'files'] as const).map(mode => {
+                    const usable = podCanOpen(mode, { ...item, summary }, podShells)
+                    return (
+                      <Tooltip key={mode} title={usable ? '' : tPod('noShell')}>
+                        <Box component="span" sx={{ flex: '1 1 0', minWidth: 'max-content', display: 'flex' }}>
+                          <Button size="small" variant="outlined" color="inherit" fullWidth disabled={!usable} startIcon={<i className={mode === 'terminal' ? 'ri-terminal-box-line' : 'ri-folder-open-line'} />} onClick={() => onPodAccess(mode, item)}>
+                            {tPod(`${mode}.action`)}
+                          </Button>
+                        </Box>
+                      </Tooltip>
+                    )
+                  })}
                 </>
               )}
               {isPod && (

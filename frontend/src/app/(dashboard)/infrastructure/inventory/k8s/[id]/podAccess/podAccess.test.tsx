@@ -10,7 +10,7 @@ vi.mock('next/dynamic', () => ({
 
 import { PodTerminalDialog } from './PodTerminalDialog'
 import { PodFilesDialog } from './PodFilesDialog'
-import { breadcrumbs, containersOf, joinPath, opensAsDirectory, parentPath, podErrorKey, podIsRunning, filesQuery } from './podAccessUi'
+import { breadcrumbs, containerCanOpen, containersOf, joinPath, opensAsDirectory, parentPath, podCanOpen, podErrorKey, podIsRunning, filesQuery } from './podAccessUi'
 import { ResourceTable } from '../ResourceTable'
 
 afterEach(() => {
@@ -55,7 +55,29 @@ describe('podAccessUi', () => {
   })
 })
 
+describe('shells known in advance', () => {
+  it('opens the files only with sh, the terminal with any shell, and anything the probe could not tell', () => {
+    expect([containerCanOpen('files', 'sh'), containerCanOpen('files', 'bash'), containerCanOpen('files', 'none'), containerCanOpen('files', undefined)]).toEqual([true, false, false, true])
+    expect([containerCanOpen('terminal', 'sh'), containerCanOpen('terminal', 'bash'), containerCanOpen('terminal', 'none'), containerCanOpen('terminal', undefined)]).toEqual([true, true, false, true])
+    const shells = { 'web/shop-1/app': 'none', 'web/shop-1/sidecar': 'bash' } as const
+    expect(podCanOpen('terminal', pod(), shells)).toBe(true)
+    expect(podCanOpen('files', pod(), shells)).toBe(false)
+    expect(podCanOpen('files', pod(), {})).toBe(true)
+  })
+})
+
 describe('PodTerminalDialog', () => {
+  it('offers only the containers with a shell, and the shell they have', async () => {
+    const fetchMock = stub({ 'POST /api/v1/k8s/clusters/c1/exec': { body: { sessionId: 's-1' } } })
+    renderWithProviders(<PodTerminalDialog clusterId="c1" pod={pod()} shells={{ 'web/shop-1/app': 'none', 'web/shop-1/sidecar': 'bash' }} onClose={vi.fn()} />)
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Container' }))
+    expect((await screen.findByRole('option', { name: /app/ })).getAttribute('aria-disabled')).toBe('true')
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Open the terminal' }))
+    await screen.findByTestId('xterm')
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]!.body))).toEqual({ namespace: 'web', pod: 'shop-1', container: 'sidecar', shell: 'bash' })
+  })
+
   it('opens a session for the chosen container and shell, then shows the terminal', async () => {
     const fetchMock = stub({ 'POST /api/v1/k8s/clusters/c1/exec': { body: { sessionId: 's-1' } } })
     renderWithProviders(<PodTerminalDialog clusterId="c1" pod={pod()} onClose={vi.fn()} />)
@@ -94,6 +116,9 @@ describe('PodFilesDialog', () => {
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText('hello.txt')).toBeTruthy()
     expect(within(dialog).getByText('2 KiB')).toBeTruthy()
+    const readOnly = 'Read only: files can be browsed and downloaded (20 MB at most), never changed.'
+    expect(within(dialog).queryByText(readOnly)).toBeNull()
+    expect(within(dialog).getByLabelText(readOnly)).toBeTruthy()
     const download = within(dialog).getByRole('link', { name: 'Download' })
     expect(download.getAttribute('href')).toBe('/api/v1/k8s/clusters/c1/files/download?namespace=web&pod=shop-1&container=app&path=%2Fhello.txt')
     fireEvent.click(within(dialog).getByText('etc'))
@@ -104,6 +129,14 @@ describe('PodFilesDialog', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Filter this directory' }), { target: { value: 'lib' } })
     expect(within(dialog).queryByText('hello.txt')).toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+  it('opens the first container with sh, the others greyed', async () => {
+    const fetchMock = stub({ 'GET /api/v1/k8s/clusters/c1/files': { body: root } })
+    renderWithProviders(<PodFilesDialog clusterId="c1" pod={pod()} shells={{ 'web/shop-1/app': 'none', 'web/shop-1/sidecar': 'sh' }} onClose={vi.fn()} />)
+    expect(await screen.findByText('hello.txt')).toBeTruthy()
+    expect(String(fetchMock.mock.calls[0][0])).toContain('container=sidecar')
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Container' }))
+    expect((await screen.findByRole('option', { name: /app/ })).getAttribute('aria-disabled')).toBe('true')
   })
   it('shows a container without a shell', async () => {
     stub({ 'GET /api/v1/k8s/clusters/c1/files': { status: 409, body: { error: 'no_shell' } } })
@@ -125,5 +158,19 @@ describe('ResourceTable pod access', () => {
     cleanup()
     renderWithProviders(<ResourceTable kind={kind} items={[pod()]} onRowClick={vi.fn()} />)
     expect(screen.queryByRole('button', { name: 'Terminal' })).toBeNull()
+  })
+  it('greys the terminal and the files of a pod whose containers have no shell', () => {
+    const onPodAccess = vi.fn()
+    const kind = kindByApiKind('pod')!
+    const items = [pod(), { ...pod({ containers: 'app' }), name: 'shop-2', uid: 'u2' }, { ...pod({ containers: 'app' }), name: 'shop-3', uid: 'u3' }]
+    const shells = { 'web/shop-1/app': 'none', 'web/shop-1/sidecar': 'none', 'web/shop-2/app': 'bash' } as const
+    const onRowClick = vi.fn()
+    renderWithProviders(<ResourceTable kind={kind} items={items} onRowClick={onRowClick} onPodAccess={onPodAccess} podShells={shells} />)
+    const state = (name: string) => screen.getAllByRole('button', { name }).map(b => (b as HTMLButtonElement).disabled)
+    expect(state('Terminal')).toEqual([true, false, false])
+    expect(state('Files')).toEqual([true, true, false])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Files' })[0].parentElement!)
+    expect(onPodAccess).not.toHaveBeenCalled()
+    expect(onRowClick).not.toHaveBeenCalled()
   })
 })

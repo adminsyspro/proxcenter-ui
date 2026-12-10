@@ -10,18 +10,18 @@ import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import { formatBytes } from '@/utils/format'
 import type { FileEntry } from '@/lib/k8s/podAccess/files'
 import type { ResourceListItem } from '@/lib/k8s/types'
-import { ENTRY_ICON, FILE_PAGE_SIZES, breadcrumbs, opensAsDirectory, containersOf, filesQuery, joinPath, parentPath, podErrorKey } from './podAccessUi'
+import { ENTRY_ICON, FILE_PAGE_SIZES, breadcrumbs, opensAsDirectory, containerCanOpen, containersOf, filesQuery, firstOpenable, joinPath, parentPath, podErrorKey, shellOf, type PodShells } from './podAccessUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 import K8sLoading from '@/components/k8s/K8sLoading'
 
 type Listing = { state: 'loading' } | { state: 'error'; code: string } | { state: 'ready'; entries: FileEntry[]; truncated: boolean }
 
 /** The files of one of the pod's containers, read only: browse the directories, download a file. */
-export function PodFilesDialog({ clusterId, pod, onClose }: { clusterId: string; pod: ResourceListItem; onClose: () => void }) {
+export function PodFilesDialog({ clusterId, pod, shells, onClose }: { clusterId: string; pod: ResourceListItem; shells?: PodShells; onClose: () => void }) {
   const t = useTranslations('kubernetes.podAccess')
   const pager = usePaginationLabels()
   const containers = containersOf(pod)
-  const [container, setContainer] = useState(containers[0] ?? '')
+  const [container, setContainer] = useState(() => firstOpenable('files', pod, shells))
   const [path, setPath] = useState('/')
   const [listing, setListing] = useState<Listing>({ state: 'loading' })
   const [search, setSearch] = useState('')
@@ -51,6 +51,9 @@ export function PodFilesDialog({ clusterId, pod, onClose }: { clusterId: string;
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <i className="ri-folder-open-line" />
         {t('files.title', { name: pod.name })}
+        <Tooltip title={t('files.readOnly')}>
+          <i className="ri-lock-line" aria-label={t('files.readOnly')} style={{ fontSize: 16, opacity: 0.6 }} />
+        </Tooltip>
         <Box sx={{ flex: 1 }} />
         <IconButton size="small" onClick={onClose} aria-label={t('close')}><i className="ri-close-line" /></IconButton>
       </DialogTitle>
@@ -61,7 +64,10 @@ export function PodFilesDialog({ clusterId, pod, onClose }: { clusterId: string;
             size="small" value={container} sx={{ ...SMALL_SELECT_SX, minWidth: 220 }} inputProps={{ 'aria-label': t('container') }}
             onChange={e => { setContainer(String(e.target.value)); go('/') }}
           >
-            {containers.map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}
+            {containers.map(c => {
+              const usable = containerCanOpen('files', shellOf(shells, pod, c))
+              return <MenuItem key={c} value={c} disabled={!usable}>{usable ? c : t('noShellOption', { name: c })}</MenuItem>
+            })}
           </Select>
           <IconButton size="small" disabled={path === '/'} onClick={() => go(parentPath(path))} aria-label={t('files.up')}>
             <i className="ri-arrow-up-line" />
@@ -80,7 +86,6 @@ export function PodFilesDialog({ clusterId, pod, onClose }: { clusterId: string;
             slotProps={{ htmlInput: { 'aria-label': t('files.search') } }}
           />
         </Box>
-        <Typography variant="caption" color="text.secondary">{t('files.readOnly')}</Typography>
 
         {listing.state === 'loading' && <K8sLoading />}
         {listing.state === 'error' && <Alert severity="error">{t(`error.${listing.code}`)}</Alert>}

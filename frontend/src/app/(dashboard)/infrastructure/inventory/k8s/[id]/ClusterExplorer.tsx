@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import {
   Box,
   Select, MenuItem, IconButton, Typography, Alert, Stack,
@@ -36,7 +36,8 @@ import { useIntegrations } from './useIntegrations'
 import { useLicense, Features } from '@/contexts/LicenseContext'
 import { PodTerminalDialog } from './podAccess/PodTerminalDialog'
 import { PodFilesDialog } from './podAccess/PodFilesDialog'
-import type { PodAccessMode } from './podAccess/podAccessUi'
+import { usePodShells } from './podAccess/usePodShells'
+import { podIsRunning, type PodAccessMode } from './podAccess/podAccessUi'
 import { HELM_ICON } from './helm/helmUi'
 import { ApplicationsView } from './applications/ApplicationsView'
 import { APPLICATIONS_ICON } from './applications/applicationsUi'
@@ -505,6 +506,10 @@ export function ClusterExplorer({
   const handleRowClick = useCallback((item: ResourceListItem) => { setSelected(item) }, [])
   const handleDrawerClose = useCallback(() => { setSelected(null) }, [])
 
+  // The terminal and the files are greyed on the pods whose containers have no shell.
+  const shellPods = useMemo(() => [...(kind?.apiKind === 'pod' ? items : []), ...(selected && podIsRunning(selected) ? [selected] : [])], [kind?.apiKind, items, selected])
+  const podShells = usePodShells(clusterId, !!openPodAccess, shellPods)
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Full-width header */}
@@ -834,6 +839,7 @@ export function ClusterExplorer({
                   onRemoveNode={item => setRemoveWorker(item)}
                   onWorkloadAction={(action, item) => { setWorkloadNotice(null); setWorkloadDialog({ action, item }) }}
                   onPodAccess={openPodAccess}
+                  podShells={podShells}
                 />
               )}
 
@@ -896,6 +902,7 @@ export function ClusterExplorer({
                 onYamlOpenChange={setYamlOpen}
                 compareCandidates={items}
                 onPodAccess={openPodAccess}
+                podShells={podShells}
                 onWorkloadAction={(action, it) => { setWorkloadNotice(null); setWorkloadDialog({ action, item: it }) }}
                 onOpenRelated={(k, it) => { setView(k); setSelected(it) }}
                 onOpenAccess={key => { setSelected(null); setAccessSubject(key); setView('access') }}
@@ -929,10 +936,10 @@ export function ClusterExplorer({
               )}
 
               {podAccess?.mode === 'terminal' && (
-                <PodTerminalDialog clusterId={clusterId} pod={podAccess.item} onClose={() => setPodAccess(null)} />
+                <PodTerminalDialog clusterId={clusterId} pod={podAccess.item} shells={podShells} onClose={() => setPodAccess(null)} />
               )}
               {podAccess?.mode === 'files' && (
-                <PodFilesDialog clusterId={clusterId} pod={podAccess.item} onClose={() => setPodAccess(null)} />
+                <PodFilesDialog clusterId={clusterId} pod={podAccess.item} shells={podShells} onClose={() => setPodAccess(null)} />
               )}
 
               {drainDialog && (

@@ -75,6 +75,21 @@ describe('detectInfra', () => {
     expect(d.csiVolumes).toEqual([{ pv: 'pvc-1', namespace: 'shop', claim: 'db', size: '20Gi', region: 'pve-prod', zone: 'pve2', storage: 'ZFS-Pool', volume: 'vm-9999-pvc-1' }])
     expect(d.lbServices).toBe(1)
   })
+
+  it('keeps only the volumes whose node, storage and volume are Proxmox identifiers: a handle is cluster data, and ends in commands', async () => {
+    const pv = (name: string, volumeHandle: string) => ({ metadata: { name }, spec: { csi: { driver: 'csi.proxmox.sinextra.dev', volumeHandle }, capacity: { storage: '1Gi' } } })
+    api.CoreV1Api.listPersistentVolume.mockResolvedValue({ items: [
+      pv('ok', 'pve-prod/pve2/ZFS-Pool/vm-9999-pvc-ok'),
+      pv('semicolon', 'r/pve2/ZFS-Pool/vm-9999-x;id'),
+      pv('subshell', 'r/pve2/ZFS-Pool/$(id)'),
+      pv('storage', 'r/pve2/a b/vm-9999-pvc-1'),
+      pv('node', 'r/pve2`id`/ZFS-Pool/vm-9999-pvc-1'),
+      pv('short', 'r/pve2/ZFS-Pool'),
+      pv('option', 'r/pve2/ZFS-Pool/-rf'),
+    ] })
+    const d = await detectInfra(input, [])
+    expect(d.csiVolumes.map(v => v.pv)).toEqual(['ok'])
+  })
 })
 
 describe('topology labels', () => {

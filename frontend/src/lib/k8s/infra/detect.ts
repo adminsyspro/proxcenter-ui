@@ -8,6 +8,7 @@ import { buildKubeClient, type BuildKubeClientInput } from '@/lib/k8s/server/cli
 import { withDeadline } from '@/lib/k8s/server/integrations'
 import { CSI_DRIVER, ZONE_LABEL, type BrickId } from './bricks'
 import type { BrickRow } from './repo'
+import { isPveVolume } from './pveWords'
 
 export type Presence = 'absent' | 'proxcenter' | 'foreign'
 
@@ -96,6 +97,9 @@ export async function detectInfra(input: BuildKubeClientInput, rows: Pick<BrickR
       const [region = '', zone = '', storageId = '', volume = ''] = String(pv.spec.csi.volumeHandle ?? '').split('/')
       return { pv: String(pv.metadata?.name ?? ''), namespace: String(pv.spec.claimRef?.namespace ?? ''), claim: String(pv.spec.claimRef?.name ?? ''), size: String(pv.spec.capacity?.storage ?? ''), region, zone, storage: storageId, volume }
     })
+    // A handle is written by whoever may create a PersistentVolume: only the
+    // ones naming a real Proxmox node, storage and volume are the driver's.
+    .filter(isPveVolume)
   return {
     csi: presence((drivers?.items ?? []).some((d: any) => d?.metadata?.name === CSI_DRIVER), 'csi', rows),
     metallb: presence(crdNames.has('ipaddresspools.metallb.io'), 'metallb', rows),

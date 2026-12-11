@@ -13,7 +13,7 @@ import { CommandsBlock } from '@/components/k8s/CommandsBlock'
 interface StorageRow { storage: string; shared?: boolean; enabled?: boolean; content?: string[] }
 
 const KNOWN_ERRORS = new Set([
-  'connection_manage_required', 'pve_error', 'invalid_storage', 'vdc_tenant', 'present_foreign', 'nodes_unlinked', 'no_nodes', 'several_connections', 'no_storages', 'pve_rights', 'servicelb', 'other_lb',
+  'connection_manage_required', 'pve_error', 'invalid_storage', 'vdc_tenant', 'present_foreign', 'namespace_in_project', 'nodes_unlinked', 'no_nodes', 'several_connections', 'no_storages', 'pve_rights', 'servicelb', 'other_lb',
   'invalid_range', 'range_conflict', 'outside_vdc', 'unreachable', 'orchestrator_unavailable', 'release_busy', 'helm_busy', 'invalid_request',
 ])
 

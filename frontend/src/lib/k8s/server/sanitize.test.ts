@@ -523,3 +523,48 @@ describe('sanitizeToYaml - passthrough', () => {
     expect(out).toContain('bar')
   })
 })
+
+describe('sanitizeToYaml - the pod template of a workload', () => {
+  const container = { name: 'app', env: [{ name: 'DATABASE_URL', value: 'postgres://app:hunter2@db/app' }, { name: 'FROMREF', valueFrom: { secretKeyRef: { name: 's', key: 'k' } } }] }
+  const template = { metadata: { labels: { app: 'web' } }, spec: { containers: [container], initContainers: [{ name: 'init', env: [{ name: 'TOKEN', value: 'init-token-value' }] }] } }
+
+  it.each(['Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet', 'Job', 'ReplicationController'])('masks the env values of a %s as it does on its Pods', kind => {
+    const out = sanitizeToYaml({ apiVersion: 'apps/v1', kind, metadata: { name: 'web', namespace: 'shop' }, spec: { replicas: 2, template } })
+    expect(out).not.toContain('hunter2')
+    expect(out).not.toContain('init-token-value')
+    expect(out).toContain('DATABASE_URL')
+    expect(out).toContain('secretKeyRef')
+    expect(out).toContain('replicas: 2')
+  })
+
+  it('masks them in the job template of a CronJob', () => {
+    const out = sanitizeToYaml({ apiVersion: 'batch/v1', kind: 'CronJob', metadata: { name: 'nightly' }, spec: { schedule: '0 2 * * *', jobTemplate: { spec: { template } } } })
+    expect(out).not.toContain('hunter2')
+    expect(out).not.toContain('init-token-value')
+    expect(out).toContain('schedule')
+  })
+
+  it('masks them in a custom object that carries a pod template', () => {
+    const out = sanitizeToYaml({ apiVersion: 'argoproj.io/v1alpha1', kind: 'Rollout', metadata: { name: 'web' }, spec: { template } })
+    expect(out).not.toContain('hunter2')
+  })
+})
+
+describe('sanitizeToYaml - a list', () => {
+  it('masks each item as it would alone: the values of a SecretList never go out', () => {
+    const out = sanitizeToYaml({ apiVersion: 'v1', kind: 'SecretList', items: [
+      { metadata: { name: 'db', namespace: 'shop' }, type: 'Opaque', data: { password: 'aHVudGVyMg==' }, stringData: { plain: 'clear-value' } },
+      { kind: 'Secret', metadata: { name: 'tls' }, data: { 'tls.key': 'S0VZ' } },
+    ] })
+    for (const leak of ['aHVudGVyMg==', 'clear-value', 'S0VZ']) expect(out).not.toContain(leak)
+    expect(out).toContain('password')
+    expect(out).toContain('tls.key')
+  })
+
+  it('masks the data of a ConfigMapList and the env values of a PodList', () => {
+    const cms = sanitizeToYaml({ apiVersion: 'v1', kind: 'ConfigMapList', items: [{ metadata: { name: 'cfg' }, data: { 'app.conf': 'password=topsecret' } }] })
+    expect(cms).not.toContain('topsecret')
+    const pods = sanitizeToYaml({ apiVersion: 'v1', kind: 'PodList', items: [{ metadata: { name: 'p' }, spec: { containers: [{ name: 'c', env: [{ name: 'K', value: 'pod-env-value' }] }] } }] })
+    expect(pods).not.toContain('pod-env-value')
+  })
+})

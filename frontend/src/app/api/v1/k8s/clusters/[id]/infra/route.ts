@@ -18,13 +18,15 @@ import { detectInfra, type InfraDetection } from '@/lib/k8s/infra/detect'
 import { refreshBrickStatus, startBrickInstall, type CsiOptions, type MetallbOptions } from '@/lib/k8s/infra/install'
 import { getBricks, getCsiIdentity, setBrickStatus } from '@/lib/k8s/infra/repo'
 import { finishUninstall } from '@/lib/k8s/infra/uninstall'
+import { PVE_STORAGE, PVE_TOKEN_ID } from '@/lib/k8s/infra/pveWords'
 import { actorName, contextOf, identityView } from './shared'
 
 type Ctx = { params: Promise<{ id: string }> }
 
 const AUDIT = { category: 'k8s', resourceType: 'kubernetesInfraBrick', resourceParam: 'id' } as const
-const STORAGE_ID = /^[A-Za-z][A-Za-z0-9._-]{0,99}$/
-const TOKEN_ID = /^[^@\s!]+@[^@\s!]+![A-Za-z0-9_-]+$/
+// Both end in the pveum commands shown to an administrator: Proxmox identifiers only.
+const STORAGE_ID = PVE_STORAGE
+const TOKEN_ID = PVE_TOKEN_ID
 
 const sameSet = (a: number[], b: number[]) => a.length === b.length && a.every(x => b.includes(x))
 

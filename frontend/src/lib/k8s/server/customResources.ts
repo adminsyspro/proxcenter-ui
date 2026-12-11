@@ -45,9 +45,17 @@ function withDeadline<T>(p: Promise<T>, ms = PER_CALL_TIMEOUT_MS): Promise<T> {
   })
 }
 
+// The three parts go into the path of an API call. A DNS label never is "."
+// or "..", so none of them can move in that path (`cr:../api/v1` used to
+// read `/api/v1/<name>`: every Secret of the cluster, unmasked).
+const DNS_LABEL = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?'
+const CUSTOM_KIND = new RegExp(`^cr:(${DNS_LABEL}(?:\\.${DNS_LABEL})+)/([a-z0-9]+)/(${DNS_LABEL})$`)
+/** The name of an object or a namespace: never a path segment that moves ("." or ".."), never a separator. */
+const OBJECT_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._:-]{0,251}[A-Za-z0-9])?$/
+
 /** "cr:<group>/<version>/<plural>" back to its parts; null for anything else. */
 export function parseCustomKind(kind: string): { group: string; version: string; plural: string } | null {
-  const m = /^cr:([a-z0-9.-]+)\/([a-z0-9]+)\/([a-z0-9.-]+)$/.exec(kind)
+  const m = CUSTOM_KIND.exec(kind)
   return m ? { group: m[1], version: m[2], plural: m[3] } : null
 }
 
@@ -218,8 +226,12 @@ export async function listCustomObjects(input: BuildKubeClientInput, kind: strin
 export async function getCustomObject(input: BuildKubeClientInput, kind: string, namespace: string | undefined, name: string): Promise<OpResult<ResourceDetail>> {
   const ref = parseCustomKind(kind)
   if (!ref) return { ok: false, errorCode: 'not_found' }
+  if (!OBJECT_NAME.test(name) || (namespace !== undefined && !OBJECT_NAME.test(namespace))) return { ok: false, errorCode: 'not_found' }
   const crds = await listCrds(input)
-  const crd = crds.ok ? crdOf(crds.value?.crds, ref) : undefined
+  if (!crds.ok) return { ok: false, errorCode: crds.errorCode }
+  // Only a kind a CRD of this cluster defines is read, as its list already is.
+  const crd = crdOf(crds.value?.crds, ref)
+  if (!crd) return { ok: false, errorCode: 'not_found' }
   const built = buildKubeClient(input)
   if (!built.ok || !built.makeApiClient) return { ok: false, errorCode: 'config' }
   const api = built.makeApiClient(CustomObjectsApi)

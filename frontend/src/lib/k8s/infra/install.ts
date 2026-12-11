@@ -14,12 +14,13 @@ import { inOrder } from './inOrder'
 import { getTenantInfrastructureScope } from '@/lib/tenant/infraScope'
 import { getHelmOperation, startHelmInstall } from '@/lib/k8s/helm/actions'
 import type { SanitizedCredential } from '@/lib/k8s/types'
-import { ORCHESTRATOR_BRICK, checkMetallbRange, csiValues, metallbManifests, parseMetallbRange, storageClassName, type BrickId } from './bricks'
+import { BRICK_NAMESPACE, ORCHESTRATOR_BRICK, checkMetallbRange, csiValues, metallbManifests, parseMetallbRange, storageClassName, type BrickId } from './bricks'
 import { detectInfra, type InfraDetection } from './detect'
 import { syncTopologyLabels } from './labels'
 import { csiIdentityCommands, ensureCsiIdentity, removeCsiIdentity } from './pveIdentity'
 import { finishUninstall } from './uninstall'
 import { getBricks, getCsiIdentity, putBrick, saveCsiIdentity, setBrickStatus, type BrickRow, type CsiIdentity } from './repo'
+import { projectOfNamespace } from '@/lib/k8s/projects/repository'
 
 export interface InstallContext {
   tenantId: string
@@ -254,6 +255,9 @@ export async function startBrickInstall(ctx: InstallContext, brick: BrickId, opt
     const scope = await getTenantInfrastructureScope(ctx.tenantId)
     if (scope.kind === 'iaas') return refuse(403, 'vdc_tenant')
   }
+  // The brick's namespace is made privileged and receives its credential (the
+  // driver's Proxmox token): never one a project holds, whose members would read it.
+  if (await projectOfNamespace(ctx.clusterId, BRICK_NAMESPACE[brick])) return refuse(409, 'namespace_in_project')
   // A bad range is refused before the cluster is even reached.
   if (brick === 'metallb') {
     const range = parseMetallbRange((options as MetallbOptions).range)

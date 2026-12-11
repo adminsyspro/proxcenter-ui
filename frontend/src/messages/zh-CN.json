@@ -19872,6 +19872,7 @@
       "error": {
         "vdc_tenant": "vDC 集群不可用。",
         "present_foreign": "已在 ProxCenter 之外安装。",
+        "namespace_in_project": "其命名空间属于某个项目：请先将其从项目中移除。",
         "nodes_unlinked": "部分节点不是 ProxCenter 已知的 Proxmox 虚拟机：{nodes}。",
         "several_connections": "节点运行在多个 Proxmox 连接上。",
         "no_storages": "请至少选择一个存储。",

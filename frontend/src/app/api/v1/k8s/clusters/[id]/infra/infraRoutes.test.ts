@@ -90,7 +90,9 @@ describe('POST infra', () => {
     const res = await call(POST, 'POST', { brick: 'csi', options: { storages: ['ZFS-Pool'] } })
     expect(res.status).toBe(403)
     expect(await readJson(res)).toMatchObject({ error: 'pve_rights', missing: ['User.Modify'], commands: ['pveum x'] })
-    for (const bad of [{ brick: 'nginx' }, { brick: 'csi', options: { storages: 'x' } }, { brick: 'csi', options: { storages: ['a'], pastedToken: { tokenId: 'no-bang', secret: 's' } } }, { brick: 'metallb', options: { range: 3 } }]) {
+    for (const bad of [{ brick: 'nginx' }, { brick: 'csi', options: { storages: 'x' } }, { brick: 'csi', options: { storages: ['a'], pastedToken: { tokenId: 'no-bang', secret: 's' } } }, { brick: 'metallb', options: { range: 3 } },
+      // A token id ends in the pveum commands shown to the admin: Proxmox identifiers only.
+      ...["u;id@pve!csi", "u@pve$(id)!csi", "u'@pve!csi", 'u`id`@pve!csi', 'u|x@pve!csi'].map(tokenId => ({ brick: 'csi', options: { storages: ['a'], pastedToken: { tokenId, secret: 's' } } }))]) {
       expect((await call(POST, 'POST', bad)).status, JSON.stringify(bad)).toBe(400)
     }
   })
@@ -190,6 +192,37 @@ describe('sync and volumes', () => {
     const body: any = await readJson(await call(SYNC, 'POST'))
     expect(m.syncAcl.mock.calls[0][2]).toEqual({ storages: ['ZFS-Pool'], vmids: [101, 102] })
     expect(body.unresolved).toEqual(['w1'])
+  })
+
+  it('never grants the driver a VM it only matched by name: a node name is cluster data', async () => {
+    // Whoever manages the cluster can create a Node object named like any VM it may view.
+    m.getId.mockResolvedValue({ ...identity, vmids: [101] })
+    m.detect.mockResolvedValue({ ...detection, nodes: [{ name: 'cp', internalIP: '10.42.0.85' }, { name: 'db-prod', internalIP: '10.9.9.9' }] })
+    m.nodeVms.mockResolvedValue({ nodes: [
+      { node: 'cp', link: 'recorded', connectionId: 'k', pveNode: 'pve2', vmid: 101 },
+      { node: 'db-prod', link: 'name', connectionId: 'k', pveNode: 'pve1', vmid: 4242 },
+    ] })
+    m.syncAcl.mockResolvedValue({ ok: true, identity: { ...identity, vmids: [101] }, added: [], removed: [] })
+    const body: any = await readJson(await call(SYNC, 'POST'))
+    expect(m.syncAcl.mock.calls[0][2]).toEqual({ storages: ['ZFS-Pool'], vmids: [101] })
+    expect(m.saveId.mock.calls[0][2].vmids).toEqual([101])
+    // Said, with the command an administrator may run once the node is checked.
+    expect(body.unverified).toEqual([{ node: 'db-prod', vmid: 4242 }])
+    expect(body.acl.commands).toEqual([expect.stringContaining('pveum acl modify /vms/4242')])
+    expect(JSON.stringify(body.acl.commands)).not.toContain('/vms/101')
+  })
+
+  it('keeps a VM matched by name that the driver already holds, and never revokes on a name alone', async () => {
+    m.getId.mockResolvedValue({ ...identity, vmids: [101, 102] })
+    m.detect.mockResolvedValue({ ...detection, nodes: [{ name: 'cp', internalIP: '10.42.0.85' }, { name: 'w1', internalIP: '10.42.0.86' }] })
+    m.nodeVms.mockResolvedValue({ nodes: [
+      { node: 'cp', link: 'recorded', connectionId: 'k', pveNode: 'pve2', vmid: 101 },
+      { node: 'w1', link: 'name', connectionId: 'k', pveNode: 'pve2', vmid: 102 },
+    ] })
+    m.syncAcl.mockResolvedValue({ ok: true, identity: { ...identity, vmids: [101, 102] }, added: [], removed: [] })
+    const body: any = await readJson(await call(SYNC, 'POST'))
+    expect(m.syncAcl.mock.calls[0][2]).toEqual({ storages: ['ZFS-Pool'], vmids: [101, 102] })
+    expect(body.unverified).toBeUndefined()
   })
 
   it('gives the commands for an identity managed by hand', async () => {

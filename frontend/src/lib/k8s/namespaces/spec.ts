@@ -24,8 +24,17 @@ export const PROJECT_LABEL = 'proxcenter.io/project'
  */
 export const USER_ACCESS_NAMESPACE = 'proxcenter-users'
 
-/** Kubernetes' own namespaces, and ProxCenter's: never deleted from ProxCenter, never in a project. */
-export const PROTECTED_NAMESPACES = ['default', 'kube-system', 'kube-public', 'kube-node-lease', USER_ACCESS_NAMESPACE] as const
+/**
+ * Where ProxCenter installs Velero and its bricks (VELERO_NAMESPACE,
+ * BRICK_NAMESPACE; a test keeps the names in step). Each holds a credential
+ * (the S3 keys of the backup target, the Proxmox token of the CSI driver) and
+ * is made privileged by its installer: a project that held one would read
+ * them. Written here and not imported, this module being client-side too.
+ */
+const INSTALL_NAMESPACES = ['velero', 'csi-proxmox', 'metallb-system'] as const
+
+/** Kubernetes' own namespaces, and ProxCenter's: never created or deleted from ProxCenter, never in a project. */
+export const PROTECTED_NAMESPACES = ['default', 'kube-system', 'kube-public', 'kube-node-lease', USER_ACCESS_NAMESPACE, ...INSTALL_NAMESPACES] as const
 export const isProtectedNamespace = (name: string) => (PROTECTED_NAMESPACES as readonly string[]).includes(name)
 
 export interface NamespaceQuota {

@@ -4,6 +4,8 @@ const m = vi.hoisted(() => ({
   detect: vi.fn(), nodeVms: vi.fn(), conn: vi.fn(), ensure: vi.fn(), labels: vi.fn(), pve: vi.fn(), scope: vi.fn(),
   helm: vi.fn(), op: vi.fn(), getBricks: vi.fn(), putBrick: vi.fn(), setStatus: vi.fn(), getId: vi.fn(), saveId: vi.fn(), patchSc: vi.fn(), remove: vi.fn(), finish: vi.fn(),
 }))
+const projectOf = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/k8s/projects/repository', () => ({ projectOfNamespace: (...a: unknown[]) => projectOf(...a) }))
 vi.mock('./detect', () => ({ detectInfra: (...a: unknown[]) => m.detect(...a) }))
 vi.mock('./uninstall', () => ({ finishUninstall: (...a: unknown[]) => m.finish(...a) }))
 vi.mock('./labels', () => ({ syncTopologyLabels: (...a: unknown[]) => m.labels(...a) }))
@@ -29,6 +31,7 @@ const conn = { id: 'k', name: 'PVE-PROD', baseUrl: 'https://10.42.0.101:8006', a
 const identity = { connectionId: 'k', pveUser: 'pxc-csi-lab@pve', tokenId: 'pxc-csi-lab@pve!csi', secret: 's3cret', managed: true, storages: ['ZFS-Pool'], vmids: [101, 102] }
 
 beforeEach(() => {
+  projectOf.mockReset().mockResolvedValue(null)
   for (const f of Object.values(m)) f.mockReset()
   m.detect.mockResolvedValue(empty)
   m.nodeVms.mockResolvedValue(linked)
@@ -54,6 +57,16 @@ describe('startBrickInstall, CSI', () => {
     m.scope.mockResolvedValue({ kind: 'iaas', vdcScope: {} })
     expect(await startBrickInstall({ ...ctx, tenantId: 't9' }, 'csi', { storages: ['ZFS-Pool'] })).toMatchObject({ ok: false, status: 403, code: 'vdc_tenant' })
     expect(m.detect).not.toHaveBeenCalled()
+  })
+
+  it('installs nothing into a namespace a project holds: its members would read the driver\'s Proxmox token', async () => {
+    projectOf.mockImplementation(async (_c: string, ns: string) => (ns === 'csi-proxmox' ? { id: 'p1', name: 'team-a' } : null))
+    expect(await startBrickInstall(ctx, 'csi', { storages: ['ZFS-Pool'] })).toMatchObject({ ok: false, status: 409, code: 'namespace_in_project' })
+    expect(projectOf).toHaveBeenCalledWith(ctx.clusterId, 'csi-proxmox')
+    expect(m.detect).not.toHaveBeenCalled()
+    expect(m.helm).not.toHaveBeenCalled()
+    projectOf.mockImplementation(async (_c: string, ns: string) => (ns === 'metallb-system' ? { id: 'p1', name: 'team-a' } : null))
+    expect(await startBrickInstall(ctx, 'metallb', { range: '10.42.0.210-10.42.0.219', cidr: '10.42.0.0/24' })).toMatchObject({ ok: false, status: 409, code: 'namespace_in_project' })
   })
 
   it('leaves a driver installed by hand alone', async () => {

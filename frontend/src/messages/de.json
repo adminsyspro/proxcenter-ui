@@ -19456,6 +19456,7 @@
       "error": {
         "vdc_tenant": "Für einen vDC-Cluster nicht verfügbar.",
         "present_foreign": "Bereits außerhalb von ProxCenter installiert.",
+        "namespace_in_project": "Sein Namespace gehört zu einem Projekt: Entfernen Sie ihn zuerst aus dem Projekt.",
         "nodes_unlinked": "Einige Knoten sind keine ProxCenter bekannten Proxmox-VMs: {nodes}.",
         "several_connections": "Die Knoten laufen auf mehreren Proxmox-Verbindungen.",
         "no_storages": "Wählen Sie mindestens einen Speicher.",

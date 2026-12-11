@@ -19,6 +19,9 @@ vi.mock('../server/client', () => ({
   }),
 }))
 
+const projectOf = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/k8s/projects/repository', () => ({ projectOfNamespace: (...a: unknown[]) => projectOf(...a) }))
+
 import {
   createBackup, createRestore, deleteSchedule, detectVelero, getBackup, listBackups, listNamespaceNames, listRestores, listSchedules, requestBackupDeletion, upsertSchedule, writeVeleroSecret,
 } from './ops'
@@ -29,6 +32,7 @@ const managed = { metadata: { labels: { 'app.kubernetes.io/managed-by': 'proxcen
 const deployment = { spec: { template: { spec: { containers: [{ name: 'velero', image: 'docker.io/velero/velero:v1.18.2' }] } } }, status: { readyReplicas: 1 } }
 
 beforeEach(() => {
+  projectOf.mockReset().mockResolvedValue(null)
   for (const f of Object.values(m)) f.mockReset()
   for (const f of [m.createSecret, m.replaceSecret, m.createNs, m.create, m.replace, m.del]) f.mockResolvedValue({})
   m.listDeploys.mockResolvedValue({ items: [] })
@@ -52,6 +56,17 @@ describe('detectVelero', () => {
 })
 
 describe('writeVeleroSecret', () => {
+  it('writes nothing into a namespace a project holds: its members would read the S3 keys', async () => {
+    projectOf.mockResolvedValue({ id: 'p1', name: 'team-a' })
+    m.readNs.mockResolvedValue({})
+    m.readSecret.mockRejectedValue(notFound)
+    expect(await writeVeleroSecret(input, 'FILE')).toEqual({ ok: false, conflict: true })
+    expect(projectOf).toHaveBeenCalledWith('c1', 'velero')
+    expect(m.createSecret).not.toHaveBeenCalled()
+    expect(m.replaceSecret).not.toHaveBeenCalled()
+    expect(m.createNs).not.toHaveBeenCalled()
+  })
+
   it('creates the namespace, privileged for the node agent, then the Secret labelled as ProxCenter\'s', async () => {
     m.readNs.mockRejectedValue(notFound)
     m.readSecret.mockRejectedValue(notFound)

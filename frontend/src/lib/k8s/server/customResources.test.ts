@@ -96,6 +96,25 @@ describe('custom resources', () => {
     expect(d.yaml).toContain('secretName: web-tls')
   })
 
+  it('reads only the kinds a CRD of the cluster defines: a crafted kind never becomes another API path', async () => {
+    api.getClusterCustomObject.mockResolvedValue({ kind: 'SecretList', items: [{ metadata: { name: 's' }, data: { password: 'aHVudGVyMg==' } }] })
+    api.getNamespacedCustomObject.mockResolvedValue({ kind: 'SecretList', items: [] })
+    for (const kind of ['cr:../api/v1', 'cr:./api/v1', 'cr:..a/v1/secrets', 'cr:a../v1/secrets', 'cr:a..b/v1/secrets', 'cr:-a.io/v1/secrets', 'cr:cert-manager.io/v1/..', 'cr:cert-manager.io/v1/.']) {
+      expect(parseCustomKind(kind), kind).toBeNull()
+      expect((await getCustomObject(input, kind, undefined, 'secrets')).ok, kind).toBe(false)
+    }
+    // A well-formed kind no CRD defines is not read either (as its list already is not).
+    expect((await getCustomObject(input, 'cr:nope.io/v1/things', undefined, 'x')).errorCode).toBe('not_found')
+    // Nor an object or a namespace whose name would move in the path.
+    for (const [ns, name] of [['..', 'secrets'], ['shop', '..'], ['shop', '.'], ['shop/../kube-system', 'web'], ['shop', 'a/b']] as const) {
+      expect((await getCustomObject(input, 'cr:cert-manager.io/v1/certificates', ns, name)).ok, `${ns}/${name}`).toBe(false)
+    }
+    expect(api.getClusterCustomObject).not.toHaveBeenCalled()
+    expect(api.getNamespacedCustomObject).not.toHaveBeenCalled()
+    expect(parseCustomKind('cr:cert-manager.io/v1/certificates')).toEqual({ group: 'cert-manager.io', version: 'v1', plural: 'certificates' })
+    expect(parseCustomKind('cr:metrics.k8s.io/v1beta1/nodes')).toEqual({ group: 'metrics.k8s.io', version: 'v1beta1', plural: 'nodes' })
+  })
+
   it('counts each kind from one list of one object, the rest from remainingItemCount, null when unread', async () => {
     const crds = [crdInfo(certCrd)!, { ...crdInfo(certCrd)!, name: 'issuers.cert-manager.io', plural: 'issuers', scope: 'cluster' as const }, { ...crdInfo(certCrd)!, name: 'orders.acme.cert-manager.io', plural: 'orders' }]
     api.listNamespacedCustomObject.mockImplementation(async (q: any) => {

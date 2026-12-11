@@ -102,7 +102,7 @@ describe('ensureCsiIdentity', () => {
     expect(r.partial).toEqual(['role PxcCsi'])
     // The role was made before the refusal: only the steps still missing come back.
     expect(r.commands).toEqual([
-      'pveum user add pxc-csi-lab-c0ffee@pve --comment "ProxCenter CSI driver of lab"',
+      'pveum user add pxc-csi-lab-c0ffee@pve --comment "ProxCenter CSI driver"',
       'pveum user token add pxc-csi-lab-c0ffee@pve csi --privsep 1',
       'pveum acl modify /storage/ZFS-Pool --roles PxcCsi --users pxc-csi-lab-c0ffee@pve --tokens \'pxc-csi-lab-c0ffee@pve!csi\'',
       'pveum acl modify /vms/101 --roles PxcCsi --users pxc-csi-lab-c0ffee@pve --tokens \'pxc-csi-lab-c0ffee@pve!csi\'',
@@ -215,6 +215,25 @@ describe('syncCsiAcl and removeCsiIdentity', () => {
     const out = await removeCsiIdentity(conn, r.identity)
     expect(out.left).toEqual(['user pxc-csi-lab-c0ffee@pve'])
     expect(out.commands).toEqual(['pveum user delete pxc-csi-lab-c0ffee@pve'])
+  })
+
+  it('never writes a cluster name into a command: a name is free text, and the admin pastes these as root', async () => {
+    pve.state.refuse = /^POST \/access\/users$/
+    const r = await ensureCsiIdentity(conn, { clusterName: 'lab $(touch /tmp/x) `id`', clusterId: 'cmwc0ffee', storages: ['ZFS-Pool'], vmids: [101], existing: null })
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    for (const c of r.commands) expect(c).not.toMatch(/[$`;|&<>]/)
+  })
+
+  it('writes no command for an identity that is not made of Proxmox identifiers', () => {
+    const ok = { pveUser: 'u@pve', tokenId: 'u@pve!csi', storages: ['s'], vmids: [7] }
+    for (const bad of [
+      { ...ok, pveUser: 'u;id@pve' }, { ...ok, tokenId: "u';id;'@pve!csi" }, { ...ok, tokenId: 'u$(id)@pve!csi' },
+      { ...ok, storages: ['s', 'a b'] }, { ...ok, vmids: [7, Number.NaN] }, { ...ok, tokenId: 'other@pve!csi; id' },
+    ]) {
+      expect(csiIdentityCommands(bad, 'acl'), JSON.stringify(bad)).toEqual([])
+      expect(csiIdentityCommands(bad, 'remove'), JSON.stringify(bad)).toEqual([])
+    }
   })
 
   it('writes the commands for an identity managed by hand', () => {

@@ -11,6 +11,7 @@ import { detectInfra, type CsiVolume } from './detect'
 import { csiIdentityCommands, removeCsiIdentity } from './pveIdentity'
 import { getBricks, getCsiIdentity, type CsiIdentity } from './repo'
 import { inOrder } from './inOrder'
+import { isPveVolume } from './pveWords'
 
 export interface Leftovers { items: string[]; commands: string[] }
 
@@ -70,6 +71,9 @@ export async function cleanupClusterInfra(input: CleanupInput): Promise<Leftover
   const conn = input.deleteVolumes && input.volumes.length && identity ? await getConnectionById(identity.connectionId, input.tenantId).catch(() => null) : null
   // One deletion at a time: the Proxmox API answers with three workers.
   await inOrder(input.volumes, async v => {
+    // Read from the cluster's PersistentVolumes: nothing is deleted, and no
+    // command written, for a volume that is not made of Proxmox identifiers.
+    if (!isPveVolume(v)) return
     const volid = `${v.storage}:${v.volume}`
     if (await deleteVolume(conn, v, volid)) return
     out.items.push(`volume ${volid}`)

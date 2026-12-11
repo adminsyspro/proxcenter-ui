@@ -8,6 +8,7 @@ import type { K8sErrorCode } from '../server/errors'
 import { classifyK8sError } from '../server/errors'
 import { buildKubeClient, type BuildKubeClientInput } from '../server/client'
 import { VELERO_NAMESPACE, VELERO_SECRET, VELERO_SECRET_KEY } from './values'
+import { projectOfNamespace } from '@/lib/k8s/projects/repository'
 
 type OpResult<T> = { ok: boolean; errorCode?: K8sErrorCode; value?: T }
 
@@ -113,6 +114,9 @@ export function detectVelero(input: BuildKubeClientInput): Promise<OpResult<Vele
 export async function writeVeleroSecret(input: BuildKubeClientInput, credentialsFile: string): Promise<OpResult<{ created: boolean }> & { conflict?: boolean }> {
   const c = clients(input)
   if (!c) return { ok: false, errorCode: 'config' }
+  // A namespace a project holds is its members' to read: the keys never go
+  // there (the name is reserved now; a project may have taken it before).
+  if (await projectOfNamespace(input.clusterId, VELERO_NAMESPACE)) return { ok: false, conflict: true }
   try {
     try {
       await withDeadline(c.core.readNamespace({ name: VELERO_NAMESPACE }))

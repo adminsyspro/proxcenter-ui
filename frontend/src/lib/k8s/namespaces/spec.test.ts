@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   isProtectedNamespace, isReservedKey, parseNamespaceCreate, parseNamespaceSettings, quotaHard, quotaOf, validKey, validNamespaceName,
 } from './spec'
+import { VELERO_NAMESPACE } from '@/lib/k8s/velero/values'
+import { BRICK_NAMESPACE } from '@/lib/k8s/infra/bricks'
 
 describe('namespace spec', () => {
   it.each([
@@ -30,6 +32,9 @@ describe('namespace spec', () => {
   it('protects the four namespaces of Kubernetes itself', () => {
     expect(['default', 'kube-system', 'kube-public', 'kube-node-lease'].every(isProtectedNamespace)).toBe(true)
     expect(isProtectedNamespace('monitoring')).toBe(false)
+    // Where ProxCenter installs Velero and its bricks, with their credentials: never a project's, never created by hand.
+    expect([VELERO_NAMESPACE, ...Object.values(BRICK_NAMESPACE)].every(isProtectedNamespace)).toBe(true)
+    expect(['velero', 'csi-proxmox', 'metallb-system'].every(isProtectedNamespace)).toBe(true)
   })
 
   it('takes a full namespace to create', () => {

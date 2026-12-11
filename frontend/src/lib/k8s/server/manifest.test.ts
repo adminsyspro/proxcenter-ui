@@ -74,6 +74,35 @@ describe('applyManifest', () => {
     expect(res.after).not.toContain('resourceVersion')
   })
 
+  it('a dry run never returns the values of a Secret: the keys, and which ones change', async () => {
+    const b64 = (v: string) => Buffer.from(v).toString('base64')
+    const secret = (data: Record<string, string>, rv = '7') => ({ apiVersion: 'v1', kind: 'Secret', metadata: { name: 'db', namespace: 'shop', resourceVersion: rv }, type: 'Opaque', data })
+    // The identity alone is enough to ask for the object as it is: nothing may come back.
+    api.read.mockResolvedValue(secret({ password: b64('hunter2-current'), user: b64('admin-user'), blob: '/wD+' }))
+    api.patch.mockResolvedValue(secret({ password: b64('hunter2-current'), user: b64('admin-user'), blob: '/wD+' }, '8'))
+    const same = await applyManifest(input, 'apiVersion: v1\nkind: Secret\nmetadata: {name: db, namespace: shop}\n', { mode: 'import', dryRun: true })
+    const unchanged = same.value!.results[0]
+    expect(unchanged.action).toBe('unchanged')
+    for (const leak of ['hunter2-current', 'admin-user', b64('hunter2-current'), '/wD+']) {
+      expect(`${unchanged.before}${unchanged.after}`).not.toContain(leak)
+    }
+    expect(unchanged.before).toContain('password: "[redacted]"')
+    expect(unchanged.before).toContain('blob: "[redacted]"')
+
+    // A change still reads as an update, and says which key moved, without either value.
+    api.patch.mockResolvedValue(secret({ password: b64('hunter3-new'), user: b64('admin-user'), blob: '/wD+', added: b64('fresh-value') }, '9'))
+    const moved = await applyManifest(input, 'apiVersion: v1\nkind: Secret\nmetadata: {name: db, namespace: shop}\nstringData: {password: hunter3-new, added: fresh-value}\n', { mode: 'import', dryRun: true })
+    const update = moved.value!.results[0]
+    expect(update.action).toBe('update')
+    for (const leak of ['hunter2-current', 'hunter3-new', 'fresh-value', 'admin-user']) {
+      expect(`${update.before}${update.after}`).not.toContain(leak)
+    }
+    expect(update.after).toContain('password: "[redacted, changed]"')
+    expect(update.after).toContain('added: "[redacted]"')
+    expect(update.after).toContain('user: "[redacted]"')
+    expect(update.before).not.toContain('added')
+  })
+
   it('refuses another object than the one edited, or several', async () => {
     expect(await applyManifest(input, edited, { mode: 'edit', dryRun: true, expect: { kind: 'Deployment', namespace: 'shop', name: 'api' } })).toEqual({ ok: false, errorCode: 'other_object' })
     expect(await applyManifest(input, `${edited}---\n${edited}`, { mode: 'edit', dryRun: true })).toEqual({ ok: false, errorCode: 'not_one_object' })
@@ -145,5 +174,37 @@ describe('applyManifest for a project member', () => {
     expect((await applyManifest({} as any, deployment('web-prod'), { mode: 'import', dryRun: true, namespaces: ns })).errorCode).toBe('out_of_project')
     expect(api.patch).not.toHaveBeenCalled()
     expect(api.replace).not.toHaveBeenCalled()
+  })
+
+  it('applies only the kinds a project may write: no kind a cluster controller acts on with its own rights', async () => {
+    // Written with ProxCenter's cluster credential: a HelmChart (k3s, RKE2) or a
+    // Flux Kustomization in its namespace would be run by a cluster-admin controller.
+    const doc = (apiVersion: string, kind: string) => `apiVersion: ${apiVersion}\nkind: ${kind}\nmetadata: {name: x, namespace: web-prod}\n`
+    for (const [apiVersion, kind] of [
+      ['helm.cattle.io/v1', 'HelmChart'], ['helm.cattle.io/v1', 'HelmChartConfig'],
+      ['kustomize.toolkit.fluxcd.io/v1', 'Kustomization'], ['helm.toolkit.fluxcd.io/v2', 'HelmRelease'], ['argoproj.io/v1alpha1', 'Application'],
+      ['rbac.authorization.k8s.io/v1', 'Role'], ['rbac.authorization.k8s.io/v1', 'RoleBinding'],
+      ['v1', 'ResourceQuota'], ['v1', 'LimitRange'],
+      // A built-in kind name under another group is another kind.
+      ['evil.example/v1', 'Deployment'],
+    ]) {
+      for (const mode of ['import', 'edit'] as const) {
+        const r = await applyManifest({} as any, doc(apiVersion, kind), { mode, dryRun: false, namespaces: ns, ...(mode === 'edit' ? { expect: { kind, namespace: 'web-prod', name: 'x' } } : {}) })
+        expect(r, `${apiVersion} ${kind} ${mode}`).toEqual({ ok: false, errorCode: 'out_of_project', message: `${kind}/x` })
+      }
+    }
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(api.replace).not.toHaveBeenCalled()
+    expect(api.read).not.toHaveBeenCalled()
+
+    // What a project lives on still goes through.
+    api.read.mockRejectedValue(apiError(404))
+    api.patch.mockImplementation(async (o: any) => o)
+    for (const [apiVersion, kind] of [['v1', 'Pod'], ['apps/v1', 'Deployment'], ['apps/v1', 'StatefulSet'], ['apps/v1', 'DaemonSet'], ['batch/v1', 'Job'], ['batch/v1', 'CronJob'],
+      ['autoscaling/v2', 'HorizontalPodAutoscaler'], ['policy/v1', 'PodDisruptionBudget'], ['v1', 'Service'], ['networking.k8s.io/v1', 'Ingress'], ['networking.k8s.io/v1', 'NetworkPolicy'],
+      ['v1', 'ConfigMap'], ['v1', 'Secret'], ['v1', 'PersistentVolumeClaim'], ['v1', 'ServiceAccount']]) {
+      const r = await applyManifest({} as any, doc(apiVersion, kind), { mode: 'import', dryRun: true, namespaces: ns })
+      expect(r.ok, `${apiVersion} ${kind}`).toBe(true)
+    }
   })
 })

@@ -41,7 +41,7 @@ interface Info {
 }
 
 const ICON: Record<BrickId, string> = { csi: 'ri-hard-drive-3-line', metallb: 'ri-route-line' }
-const KNOWN_ERRORS = new Set(['connection_manage_required', 'pve_error', 'invalid_storage', 'uninstall_failed', 'vdc_tenant', 'present_foreign', 'nodes_unlinked', 'no_nodes', 'several_connections', 'no_storages', 'pve_rights', 'servicelb', 'other_lb', 'invalid_range', 'range_conflict', 'outside_vdc', 'unreachable', 'orchestrator_unavailable', 'release_busy', 'helm_busy', 'operation_lost'])
+const KNOWN_ERRORS = new Set(['connection_manage_required', 'pve_error', 'invalid_storage', 'uninstall_failed', 'vdc_tenant', 'present_foreign', 'namespace_in_project', 'nodes_unlinked', 'no_nodes', 'several_connections', 'no_storages', 'pve_rights', 'servicelb', 'other_lb', 'invalid_range', 'range_conflict', 'outside_vdc', 'unreachable', 'orchestrator_unavailable', 'release_busy', 'helm_busy', 'operation_lost'])
 const POLL_MS = 5000
 
 /** Why MetalLB cannot go in: the cluster already balances its loads (k3s's ServiceLB, another balancer). */

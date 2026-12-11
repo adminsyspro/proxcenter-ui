@@ -10,6 +10,7 @@ import type { PveConn } from '@/lib/connections/getConnection'
 import { CSI_TOKEN_NAME, CSI_USER_PREFIX, PXC_CSI_PRIVS, PXC_CSI_ROLE, csiUserOf } from './bricks'
 import type { CsiIdentity } from './repo'
 import { inOrder } from './inOrder'
+import { isPveIdentity } from './pveWords'
 
 type Step = 'role' | 'user' | 'token' | 'acl' | 'remove'
 /** The privilege a refused step lacks on the connection's account. */
@@ -51,6 +52,9 @@ export interface IdentityTarget { pveUser: string; tokenId: string; storages: st
  * not its token's.
  */
 export function csiIdentityCommands(id: IdentityTarget, kind: 'acl' | 'remove'): string[] {
+  // Pasted as root on a Proxmox node: no command for an identity whose words
+  // are not Proxmox identifiers (what is left is still listed by its caller).
+  if (!isPveIdentity(id)) return []
   const paths = pathsOf(id.storages, id.vmids)
   if (kind === 'remove') return [...paths.map(p => aclDeleteCommand(p, id.pveUser, id.tokenId)), `pveum user delete ${id.pveUser}`]
   return paths.map(p => aclCommand(p, id.pveUser, id.tokenId))
@@ -59,10 +63,12 @@ export function csiIdentityCommands(id: IdentityTarget, kind: 'acl' | 'remove'):
 type Made = { role: boolean; user: boolean; token: boolean }
 
 /** The commands of the steps still missing, the ACL always (re-running it is harmless). */
-function createCommands(clusterName: string, id: IdentityTarget, made: Made): string[] {
+function createCommands(id: IdentityTarget, made: Made): string[] {
+  if (!isPveIdentity(id)) return []
   return [
     ...(made.role ? [] : [`pveum role add ${PXC_CSI_ROLE} --privs "${privs}"`]),
-    ...(made.user ? [] : [`pveum user add ${id.pveUser} --comment "ProxCenter CSI driver of ${clusterName}"`]),
+    // No cluster name here: a name is free text, the user id already carries its slug.
+    ...(made.user ? [] : [`pveum user add ${id.pveUser} --comment "ProxCenter CSI driver"`]),
     ...(made.token ? [] : [`pveum user token add ${id.pveUser} ${CSI_TOKEN_NAME} --privsep 1`]),
     ...csiIdentityCommands(id, 'acl'),
   ]
@@ -156,7 +162,7 @@ export async function ensureCsiIdentity(conn: PveConn, input: { clusterName: str
     return {
       ok: false,
       missing: refused(e) ? [NEEDS[e.step]] : [],
-      commands: createCommands(input.clusterName, target, made),
+      commands: createCommands(target, made),
       partial,
       ...(refused(e) ? {} : { error: e.message }),
       ...(secret ? { identity: identityWith(secret) } : {}),

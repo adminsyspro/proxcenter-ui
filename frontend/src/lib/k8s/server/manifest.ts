@@ -165,11 +165,42 @@ export function applyOrder(objects: KubernetesObject[]): KubernetesObject[] {
 }
 
 /** The object compared before and after: what Kubernetes moves on every write left out. */
-function comparable(obj: any): string {
+function comparableObject(obj: any): any {
   const o = editableObject(obj)
   if (o.metadata) delete o.metadata.resourceVersion
-  return toYaml(o)
+  return o
 }
+
+const SECRET_FIELDS = ['data', 'stringData'] as const
+const secretValue = (o: any, key: string): string | undefined => {
+  for (const field of SECRET_FIELDS) {
+    const v = o?.[field]?.[key]
+    if (v !== undefined) return `${field}:${String(v)}`
+  }
+  return undefined
+}
+
+/**
+ * A Secret as a dry run may show it: its keys, never a value. A value that
+ * differs from the one `was` holds under the same key is marked changed, so
+ * the review still says what an apply would move. The dry run answers anyone
+ * who may apply (API tokens too) and writes no audit row: it must not be a
+ * way to read Secrets.
+ */
+function maskedSecret(o: any, was: any | null): any {
+  const cp = { ...o }
+  for (const field of SECRET_FIELDS) {
+    if (!cp[field] || typeof cp[field] !== 'object') continue
+    cp[field] = Object.fromEntries(Object.keys(cp[field]).map(key => {
+      const before = was ? secretValue(was, key) : undefined
+      return [key, before !== undefined && before !== secretValue(o, key) ? '[redacted, changed]' : '[redacted]']
+    }))
+  }
+  return cp
+}
+
+/** The YAML of an object for the dry-run review. */
+const reviewYaml = (o: any, was: any | null): string => toYaml(o?.kind === 'Secret' ? maskedSecret(o, was) : o)
 
 const errText = (err: unknown) => {
   const body = (err as { body?: unknown })?.body
@@ -177,10 +208,31 @@ const errText = (err: unknown) => {
   return String((parsed as { message?: string } | null)?.message ?? (err as Error)?.message ?? '').slice(0, 500)
 }
 
+// What a project member may apply. The apply is made with ProxCenter's own
+// cluster credential, not with the member's rights, so the kind is the only
+// limit: a HelmChart (k3s, RKE2) or a Flux Kustomization placed in the
+// project's namespace is run by a controller that is cluster-admin. These are
+// the kinds Kubernetes' own `edit` role writes, the role the member's kubectl
+// access carries: no RBAC, no quota or limit of the namespace, no custom kind.
+const PROJECT_KINDS: ReadonlySet<string> = new Set([
+  '/Pod', '/Service', '/ConfigMap', '/Secret', '/PersistentVolumeClaim', '/ServiceAccount',
+  'apps/Deployment', 'apps/StatefulSet', 'apps/DaemonSet', 'apps/ReplicaSet',
+  'batch/Job', 'batch/CronJob',
+  'autoscaling/HorizontalPodAutoscaler', 'policy/PodDisruptionBudget',
+  'networking.k8s.io/Ingress', 'networking.k8s.io/NetworkPolicy',
+])
+
+function projectMayWrite(o: KubernetesObject): boolean {
+  const apiVersion = String(o.apiVersion ?? '')
+  const group = apiVersion.includes('/') ? apiVersion.slice(0, apiVersion.indexOf('/')) : ''
+  return PROJECT_KINDS.has(`${group}/${o.kind ?? ''}`)
+}
+
 /**
  * The first object (as "Kind/name") that is not a namespaced object of one of
  * `namespaces`, the namespace an import gives counting for those that have
- * none; null when every one is. An unknown kind is refused with it.
+ * none; null when every one is. An unknown kind is refused with it, and so is
+ * a kind a project may not write (projectMayWrite).
  */
 async function outsideNamespaces(
   api: KubernetesObjectApi,
@@ -189,6 +241,8 @@ async function outsideNamespaces(
   opts: { mode: 'edit' | 'import'; namespace?: string },
 ): Promise<string | null> {
   for (const o of objects) {
+    // The kind first: nothing is asked of the cluster for one a project may not write.
+    if (!projectMayWrite(o)) return `${o.kind ?? '?'}/${o.metadata?.name ?? '?'}`
     const res = await (api as any).resource(o.apiVersion, o.kind).catch(() => null)
     const ns = o.metadata?.namespace ?? (opts.mode === 'import' ? opts.namespace : undefined)
     if (!res?.namespaced || !ns || !namespaces.has(ns)) return `${o.kind ?? '?'}/${o.metadata?.name ?? '?'}`
@@ -250,11 +304,12 @@ export async function applyManifest(
         ? await withDeadline(api.replace(o, undefined, dry, FIELD_MANAGER))
         // An import asks that the object read as written: fields another writer set are taken over (kubectl apply --server-side --force-conflicts).
         : await withDeadline(api.patch(o, undefined, dry, FIELD_MANAGER, true, PatchStrategy.ServerSideApply))
-      const before = current ? comparable(current) : ''
-      const after = comparable(written)
-      const action = !current ? 'create' : before === after ? 'unchanged' : 'update'
+      const was = current ? comparableObject(current) : null
+      const now = comparableObject(written)
+      // Compared on the true values; the review below carries no Secret value.
+      const action = !was ? 'create' : toYaml(was) === toYaml(now) ? 'unchanged' : 'update'
       if (o.kind === 'Namespace' && action === 'create') created.add(base.name)
-      results.push({ ...base, action, ...(opts.dryRun ? { before, after } : {}) })
+      results.push({ ...base, action, ...(opts.dryRun ? { before: was ? reviewYaml(was, null) : '', after: reviewYaml(now, was) } : {}) })
     } catch (err) {
       if (opts.dryRun && base.namespace && created.has(base.namespace) && classifyK8sError(err) === 'not_found') {
         results.push({ ...base, action: 'create', pendingNamespace: true })

@@ -202,8 +202,36 @@ function deepClone<T>(obj: T): T {
  * Input is a plain deserialized K8s object (from @kubernetes/client-node or JSON.parse).
  */
 export function sanitizeToYaml(obj: any): string {
-  const cp: any = deepClone(obj)
-  const kind: string = (cp.kind ?? '').toLowerCase()
+  return stringify(sanitizeObject(deepClone(obj), ''))
+}
+
+/** The pod specs an object carries: its own (a Pod), its template's (a workload), its job template's (a CronJob). */
+function podSpecsOf(cp: any, kind: string): any[] {
+  const specs: any[] = []
+  if (kind === 'pod' && cp.spec) specs.push(cp.spec)
+  // Read by shape, not by kind: a custom workload (an Argo Rollout, a Knative
+  // revision) carries the same template and the same values.
+  const template = cp.spec?.template?.spec
+  if (template && typeof template === 'object') specs.push(template)
+  const jobTemplate = cp.spec?.jobTemplate?.spec?.template?.spec
+  if (jobTemplate && typeof jobTemplate === 'object') specs.push(jobTemplate)
+  return specs
+}
+
+/**
+ * Masks one object in place and returns it. `listKind` is the kind its list
+ * gives its items when they carry none (a SecretList's items are Secrets).
+ */
+function sanitizeObject(cp: any, listKind: string): any {
+  if (!cp || typeof cp !== 'object') return cp
+  const kind: string = String(cp.kind ?? listKind).toLowerCase()
+
+  // A list is its items: each one masked as it would be alone. Without this
+  // a `SecretList` would go out whole, its kind being neither Secret nor Pod.
+  if (Array.isArray(cp.items)) {
+    const itemKind = kind.endsWith('list') ? kind.slice(0, -'list'.length) : ''
+    cp.items = cp.items.map((item: any) => sanitizeObject(item, itemKind))
+  }
 
   // strip managedFields
   if (cp.metadata) {
@@ -227,13 +255,16 @@ export function sanitizeToYaml(obj: any): string {
     }
   }
 
-  if (kind === 'pod') {
-    const spec = cp.spec ?? {}
+  // An environment value is masked wherever a pod spec is: on the Pod, and on
+  // the workload that owns it, or opening the owner would undo the masking.
+  for (const spec of podSpecsOf(cp, kind)) {
     redactContainerEnvs(spec.containers)
     redactContainerEnvs(spec.initContainers)
     redactContainerEnvs(spec.ephemeralContainers)
     redactPodVolumes(spec)
-  } else if (kind === 'persistentvolume') {
+  }
+
+  if (kind === 'persistentvolume') {
     if (cp.spec) redactPVSource(cp.spec)
   } else if (kind === 'configmap') {
     const keys: Record<string, string> = {}
@@ -244,5 +275,5 @@ export function sanitizeToYaml(obj: any): string {
     delete cp.binaryData
   }
 
-  return stringify(cp)
+  return cp
 }

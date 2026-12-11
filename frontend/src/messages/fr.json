@@ -19886,6 +19886,7 @@
       "error": {
         "vdc_tenant": "Non disponible pour un cluster de vDC.",
         "present_foreign": "Déjà installé hors de ProxCenter.",
+        "namespace_in_project": "Son namespace appartient à un projet : retirez-le d'abord du projet.",
         "nodes_unlinked": "Certains nœuds ne sont pas des VM Proxmox connues de ProxCenter : {nodes}.",
         "several_connections": "Les nœuds tournent sur plusieurs connexions Proxmox.",
         "no_storages": "Choisissez au moins un stockage.",

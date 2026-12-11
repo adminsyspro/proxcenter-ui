@@ -33,6 +33,16 @@ describe('cleanupClusterInfra', () => {
     expect(out).toEqual({ items: ['volume ZFS-Pool:vm-9999-pvc-1'], commands: ['pvesm free ZFS-Pool:vm-9999-pvc-1'] })
   })
 
+  it('neither deletes nor writes a command for a volume that is not made of Proxmox identifiers', async () => {
+    const crafted = [{ ...vol('pvc-1'), volume: 'vm-9999-x;id' }, { ...vol('pvc-2'), storage: 'a b' }, { ...vol('pvc-3'), zone: 'pve2/../pve1' }]
+    for (const deleteVolumes of [true, false]) {
+      m.pve.mockClear()
+      const out = await cleanupClusterInfra({ tenantId: 't1', clusterId: 'c1', destroyedVms: true, deleteVolumes, volumes: crafted })
+      expect(m.pve).not.toHaveBeenCalled()
+      expect(out.commands).toEqual([])
+    }
+  })
+
   it('lists what Proxmox refused, with its command, and goes on (the cluster is deleted anyway)', async () => {
     m.remove.mockResolvedValue({ removed: [], left: ['user pxc-csi-lab@pve'], commands: ['pveum user delete pxc-csi-lab@pve'] })
     m.pve.mockRejectedValueOnce(new Error('403'))

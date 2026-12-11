@@ -6410,9 +6410,8 @@
         "vnet": {
           "view": "자신의 vDC에 있는 VNet 목록 조회 및 보기",
           "create": "자신의 vDC에 새 VNet 생성",
-          "edit": "VNet 메타데이터 및 방화벽 토글 편집",
-          "delete": "NIC이 연결되지 않은 VNet 삭제",
-          "firewall": "VNet별 방화벽 규칙, IPSet, 별칭 CRUD"
+          "edit": "VNet 설명 및 DNS 서버 편집 (방화벽은 공급자가 관리)",
+          "delete": "NIC이 연결되지 않은 VNet 삭제"
         }
       }
     },
@@ -8851,7 +8850,8 @@
       "gpu_via_my_vdc": "GPU는 내 데이터센터의 GPU 섹션에서 추가합니다.",
       "quota_exhausted": "GPU 할당량에 남은 자리가 없습니다({count}개 중 {used}개 사용).",
       "gpu_check_unavailable": "지금은 GPU 할당량을 확인할 수 없습니다. 잠시 후 다시 시도하세요."
-    }
+    },
+    "firewallManagedByProvider": "공급자가 관리합니다"
   },
   "ldap": {
     "description": "사용자가 회사 자격 증명으로 로그인할 수 있도록 LDAP/Active Directory 인증을 구성합니다.",

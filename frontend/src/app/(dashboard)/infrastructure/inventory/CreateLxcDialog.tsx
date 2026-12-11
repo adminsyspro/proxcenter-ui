@@ -40,6 +40,7 @@ import { onPrimaryTextColor } from '@/lib/theme/onPrimary'
 import NumericTextField from '@/components/ui/NumericTextField'
 import { usedVmidsOnConnection } from '@/components/hardware/utils'
 import BridgePicker from '@/components/hardware/BridgePicker'
+import NicFirewallControl from '@/components/hardware/NicFirewallControl'
 import { FALLBACK_BRIDGES, bridgeEntryOption, toBridgeEntries, type BridgeEntry } from '@/components/hardware/bridgeChoices'
 import { AllVmItem } from './InventoryTree'
 import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
@@ -1365,7 +1366,7 @@ return
                 </Typography>
                 <Collapse in={netAdvancedExpanded}>
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1.5 }}>
-                    <FormControlLabel control={<Switch checked={firewall} onChange={(e) => setFirewall(e.target.checked)} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createLxc.firewall')}</Typography>} />
+                    <NicFirewallControl variant="switch" newNic checked={firewall} onChange={setFirewall} label={<Typography variant="body2" fontSize={12}>{t('inventory.createLxc.firewall')}</Typography>} />
                   </Box>
                   <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1.5 }}>
                     <TextField label={t('inventory.createLxc.vlanTag')} value={vlanTag} onChange={(e) => setVlanTag(e.target.value)} size="small" placeholder={t('inventory.createLxc.noVlan')} />

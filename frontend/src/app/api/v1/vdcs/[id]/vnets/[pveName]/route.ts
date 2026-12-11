@@ -4,7 +4,7 @@ import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import type { Principal } from "@/lib/auth/principal"
 import { prisma } from "@/lib/db/prisma"
 import { updateVnetForTenant, deleteVnetForTenant } from "@/lib/vdc/vnets"
-import { checkVnetPermission, resolveVnetTenant } from "@/lib/vdc/vnetPermission"
+import { checkVnetPermission, isTenantVnetCaller, resolveVnetTenant } from "@/lib/vdc/vnetPermission"
 import { PERMISSIONS } from "@/lib/rbac"
 import { withAudit } from "@/lib/audit/withAudit"
 
@@ -94,7 +94,8 @@ async function putHandler(req: Request, ctx: RouteContext) {
       }
     } = {}
     if (typeof body?.description === "string") patch.description = body.description.trim()
-    if (typeof body?.firewall === "boolean") patch.firewall = body.firewall
+    // The VNet firewall is the provider's (#1539): a tenant's value is ignored.
+    if (typeof body?.firewall === "boolean" && !(await isTenantVnetCaller(ctx.principal))) patch.firewall = body.firewall
     if (body?.subnet && typeof body.subnet === "object") {
       const s: any = {}
       if (Array.isArray(body.subnet.dnsServers)) {

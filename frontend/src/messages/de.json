@@ -6412,9 +6412,8 @@
         "vnet": {
           "view": "VNets in eigenen vDCs auflisten und ansehen",
           "create": "Neue VNets in eigenen vDCs erstellen",
-          "edit": "VNet-Metadaten und Firewall-Toggle bearbeiten",
-          "delete": "VNets ohne angehängte NIC löschen",
-          "firewall": "Firewall-Regeln, IP-Sets und Aliase pro VNet verwalten"
+          "edit": "Beschreibung und DNS-Server eines VNet bearbeiten (die Firewall bleibt beim Anbieter)",
+          "delete": "VNets ohne angehängte NIC löschen"
         }
       }
     },
@@ -8840,7 +8839,8 @@
       "gpu_via_my_vdc": "GPUs werden im GPU-Bereich von Mein Datacenter hinzugefügt.",
       "quota_exhausted": "Ihr GPU-Kontingent hat dafür keinen Platz mehr ({used} von {count} belegt).",
       "gpu_check_unavailable": "Das GPU-Kontingent kann im Moment nicht geprüft werden. Versuchen Sie es gleich noch einmal."
-    }
+    },
+    "firewallManagedByProvider": "Von Ihrem Anbieter verwaltet"
   },
   "ldap": {
     "description": "Konfigurieren Sie LDAP/Active Directory-Authentifizierung, damit Benutzer sich mit ihren Unternehmensanmeldedaten anmelden können.",

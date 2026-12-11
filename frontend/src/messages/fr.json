@@ -6423,9 +6423,8 @@
         "vnet": {
           "view": "Lister et consulter les VNets de ses propres vDC",
           "create": "Créer de nouveaux VNets dans ses propres vDC",
-          "edit": "Modifier les métadonnées et le firewall d'un VNet",
-          "delete": "Supprimer les VNets sans NIC attachée",
-          "firewall": "CRUD règles firewall, ipsets et alias par VNet"
+          "edit": "Modifier la description et les serveurs DNS d'un VNet (le pare-feu reste au fournisseur)",
+          "delete": "Supprimer les VNets sans NIC attachée"
         }
       }
     },
@@ -8864,7 +8863,8 @@
       "gpu_via_my_vdc": "Les GPU s'ajoutent depuis la section GPU de Mon datacenter.",
       "quota_exhausted": "Votre contingent GPU n'a plus de place pour cela ({used} sur {count} utilisés).",
       "gpu_check_unavailable": "Le contingent GPU ne peut pas être vérifié pour le moment. Réessayez dans un instant."
-    }
+    },
+    "firewallManagedByProvider": "Géré par votre fournisseur"
   },
   "ldap": {
     "description": "Configurez l'authentification LDAP/Active Directory pour permettre aux utilisateurs de se connecter avec leurs identifiants d'entreprise.",

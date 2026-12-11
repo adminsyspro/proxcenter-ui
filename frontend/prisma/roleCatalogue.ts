@@ -105,9 +105,8 @@ export const ALL_PERMISSIONS: Permission[] = [
   // SDN / VNet
   { id: "sdn.vnet.view", name: "sdn.vnet.view", category: "sdn", description: "List and view VNets in own vDCs" },
   { id: "sdn.vnet.create", name: "sdn.vnet.create", category: "sdn", description: "Create new VNets in own vDCs" },
-  { id: "sdn.vnet.edit", name: "sdn.vnet.edit", category: "sdn", description: "Edit VNet metadata and firewall toggle" },
+  { id: "sdn.vnet.edit", name: "sdn.vnet.edit", category: "sdn", description: "Edit VNet description and DNS servers (the firewall switch stays with the provider)" },
   { id: "sdn.vnet.delete", name: "sdn.vnet.delete", category: "sdn", description: "Delete VNets that have no NIC attached", isDangerous: true },
-  { id: "sdn.vnet.firewall", name: "sdn.vnet.firewall", category: "sdn", description: "CRUD firewall rules, ipsets, aliases per VNet", isDangerous: true },
 ]
 
 export interface RoleSeed {
@@ -219,7 +218,7 @@ export const ROLES: RoleSeed[] = [
       "alerts.view", "alerts.manage",
       "events.view", "tasks.view",
       "reports.view", "reports.manage",
-      "sdn.vnet.view", "sdn.vnet.create", "sdn.vnet.edit", "sdn.vnet.delete", "sdn.vnet.firewall",
+      "sdn.vnet.view", "sdn.vnet.create", "sdn.vnet.edit", "sdn.vnet.delete",
     ],
   },
   {

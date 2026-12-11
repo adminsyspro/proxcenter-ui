@@ -7,6 +7,7 @@ import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { getCurrentTenantId, DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { getAllowedNetworksForTenant, validateNetAgainstScope } from "@/lib/vdc/vnets"
+import { nicFirewallDrift } from "@/lib/vdc/nicFirewall"
 import { waitForTask } from "@/lib/proxmox/tasks"
 import { restampGuestDrives } from "@/lib/vdc/driveGuard"
 import type { DriveQosCaps } from "@/lib/vdc/drives"
@@ -98,6 +99,21 @@ async function postHandler(
               { status: 403 },
             )
           }
+        }
+        // The NIC firewall flag is the provider's (#1539): a rollback must not
+        // bring back a flag other than the one each interface carries now.
+        let currentConfig: Record<string, unknown>
+        try {
+          currentConfig = await pveFetch<Record<string, unknown>>(conn, `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`)
+        } catch {
+          return NextResponse.json({ error: 'Unable to verify the snapshot network scope' }, { status: 503 })
+        }
+        const drifted = Object.keys(nicFirewallDrift(snapConfig ?? {}, currentConfig ?? {}))
+        if (drifted.length > 0) {
+          return NextResponse.json(
+            { error: `Rollback refused: the firewall of snapshot interface ${drifted.join(', ')} differs from the current one, and it is managed by your provider` },
+            { status: 403 },
+          )
         }
       }
     }

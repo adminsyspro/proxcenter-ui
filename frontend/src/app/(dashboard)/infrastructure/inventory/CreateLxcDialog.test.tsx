@@ -759,6 +759,23 @@ describe('CreateLxcDialog - a late CT ID answer', () => {
 
     expect((screen.getByLabelText('CT ID') as HTMLInputElement).value).not.toBe('555')
   })
+
+  it('every load the dialog starts is cancelled when it closes', async () => {
+    const held: Array<{ path: string; signal: AbortSignal }> = []
+    const hold = (path: string) => http.get(`*/api/v1/connections/${CONN_ID}/${path}`, ({ request }) => {
+      held.push({ path, signal: request.signal })
+      return new Promise<never>(() => {})
+    })
+    server.use(hold('pools'), hold('storage'), hold('network-choices'), hold('cluster/nextid'))
+    const props = makeProps()
+    const { rerender } = renderWithProviders(<CreateLxcDialog {...props} />)
+    await waitFor(() => expect(held.map(h => h.path).sort((a, b) => a.localeCompare(b)))
+      .toEqual(['cluster/nextid', 'network-choices', 'pools', 'storage']))
+
+    rerender(<CreateLxcDialog {...props} open={false} />)
+
+    await waitFor(() => expect(held.filter(h => !h.signal.aborted).map(h => h.path)).toEqual([]))
+  })
 })
 
 describe('CreateLxcDialog - MSP tenant VMID range', () => {

@@ -183,13 +183,23 @@ describe("useRBACScopeProfile", () => {
     expect([...result.allowedViewModes].sort()).toEqual([...ALL_VIEWS].sort())
   })
 
-  it("returns loading=true with every view while RBAC is loading", () => {
-    mockUseRBAC.mockReturnValue(makeRbac({ loading: true }))
+  it("offers no view while RBAC is loading, even to an admin", () => {
+    mockUseRBAC.mockReturnValue(makeRbac({ loading: true, isAdmin: true }))
     mockUseTenant.mockReturnValue(makeTenant())
 
     const result = useProfileUnderTest()
 
     expect(result.loading).toBe(true)
-    expect(result.defaultViewMode).toBe("tree")
+    expect([...result.allowedViewModes]).toEqual([])
+  })
+
+  it("offers no view while the tenant is loading", () => {
+    mockUseRBAC.mockReturnValue(makeRbac({ scopeTypes: ["global"] }))
+    mockUseTenant.mockReturnValue(makeTenant({ loading: true }))
+
+    const result = useProfileUnderTest()
+
+    expect(result.loading).toBe(true)
+    expect([...result.allowedViewModes]).toEqual([])
   })
 })

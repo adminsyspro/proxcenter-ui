@@ -5,12 +5,11 @@ import { useTranslations } from 'next-intl'
 import dynamic from 'next/dynamic'
 
 import {
-  Alert, Box, Chip, Collapse, IconButton, Paper, Skeleton, Stack, Tooltip, Typography,
+  Alert, Box, Chip, Paper, Skeleton, Stack, Typography,
 } from '@mui/material'
 
 import type { DcEntry } from './MyDatacentersMapInner'
 
-const COLLAPSE_KEY = 'myVdc.mapCollapsed'
 
 // Leaflet must run client-side only — SSR breaks on `window` access.
 const MyDatacentersMapInner = dynamic(() => import('./MyDatacentersMapInner'), {
@@ -35,25 +34,6 @@ export default function MyDatacentersMapCard({ vdcId }: Props) {
   const [datacenters, setDatacenters] = useState<DcEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  // Default collapsed: the map is large and most users only need it on demand.
-  // If the user has explicitly toggled before, honour their persisted choice.
-  const [collapsed, setCollapsed] = useState(true)
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const stored = window.localStorage.getItem(COLLAPSE_KEY)
-    if (stored !== null) setCollapsed(stored === '1')
-  }, [])
-
-  const toggleCollapsed = () => {
-    setCollapsed(prev => {
-      const next = !prev
-      if (typeof window !== 'undefined') {
-        window.localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0')
-      }
-      return next
-    })
-  }
 
   useEffect(() => {
     let cancelled = false
@@ -90,8 +70,7 @@ export default function MyDatacentersMapCard({ vdcId }: Props) {
         direction="row"
         alignItems="center"
         justifyContent="space-between"
-        onClick={toggleCollapsed}
-        sx={{ mb: collapsed ? 0 : 1.5, cursor: 'pointer', userSelect: 'none' }}
+        sx={{ mb: 1.5 }}
       >
         <Stack direction="row" alignItems="center" spacing={1}>
           <i className="ri-shield-check-line" />
@@ -131,34 +110,23 @@ export default function MyDatacentersMapCard({ vdcId }: Props) {
               />
             </>
           )}
-          <Tooltip title={collapsed ? t('common.showMore') : t('common.showLess')}>
-            <IconButton
-              size="small"
-              onClick={e => { e.stopPropagation(); toggleCollapsed() }}
-              sx={{ p: 0.5 }}
-            >
-              <i className={collapsed ? 'ri-arrow-down-s-line' : 'ri-arrow-up-s-line'} style={{ fontSize: 18 }} />
-            </IconButton>
-          </Tooltip>
         </Stack>
       </Stack>
 
-      <Collapse in={!collapsed}>
-        {error ? (
-          <Alert severity="error" sx={{ mb: 1 }} onClose={() => setError(null)}>{error}</Alert>
-        ) : null}
+      {error ? (
+        <Alert severity="error" sx={{ mb: 1 }} onClose={() => setError(null)}>{error}</Alert>
+      ) : null}
 
-        {loading ? (
-          <Skeleton variant="rounded" height={320} />
-        ) : datacenters.length === 0 ? (
-          <Box sx={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 1, opacity: 0.6 }}>
-            <i className="ri-map-pin-line" style={{ fontSize: 32 }} />
-            <Typography variant="caption" color="text.secondary">{t('myVdc.cockpit.mapEmpty')}</Typography>
-          </Box>
-        ) : (
-          <MyDatacentersMapInner datacenters={datacenters} />
-        )}
-      </Collapse>
+      {loading ? (
+        <Skeleton variant="rounded" height={320} />
+      ) : datacenters.length === 0 ? (
+        <Box sx={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 1, opacity: 0.6 }}>
+          <i className="ri-map-pin-line" style={{ fontSize: 32 }} />
+          <Typography variant="caption" color="text.secondary">{t('myVdc.cockpit.mapEmpty')}</Typography>
+        </Box>
+      ) : (
+        <MyDatacentersMapInner datacenters={datacenters} />
+      )}
     </Paper>
   )
 }

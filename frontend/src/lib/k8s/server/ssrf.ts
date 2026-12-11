@@ -50,10 +50,11 @@ function v6Groups(ip: string): number[] | null {
   if (net.isIP(ip) !== 6) return null
   let text = ip.toLowerCase()
   // A dotted IPv4 tail is two groups.
-  const dotted = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text)
-  if (dotted) {
-    const [a, b, c, d] = dotted.slice(2).map(Number)
-    text = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`
+  const cut = text.lastIndexOf(':')
+  const tailV4 = text.slice(cut + 1)
+  if (net.isIP(tailV4) === 4) {
+    const [a, b, c, d] = tailV4.split('.').map(Number)
+    text = `${text.slice(0, cut + 1)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`
   }
   const [head, tail] = text.split('::')
   const left = head ? head.split(':') : []

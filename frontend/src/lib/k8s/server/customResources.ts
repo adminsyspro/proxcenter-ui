@@ -48,15 +48,25 @@ function withDeadline<T>(p: Promise<T>, ms = PER_CALL_TIMEOUT_MS): Promise<T> {
 // The three parts go into the path of an API call. A DNS label never is "."
 // or "..", so none of them can move in that path (`cr:../api/v1` used to
 // read `/api/v1/<name>`: every Secret of the cluster, unmasked).
-const DNS_LABEL = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?'
-const CUSTOM_KIND = new RegExp(`^cr:(${DNS_LABEL}(?:\\.${DNS_LABEL})+)/([a-z0-9]+)/(${DNS_LABEL})$`)
+const LABEL_CHARS = /^[a-z0-9-]{1,63}$/
+/** A DNS label: lowercase letters, digits and dashes, never a dash first or last. Read without backtracking. */
+const isDnsLabel = (s: string): boolean => LABEL_CHARS.test(s) && !s.startsWith('-') && !s.endsWith('-')
+const NAME_CHARS = /^[A-Za-z0-9._:-]{1,253}$/
+const ALNUM = /^[A-Za-z0-9]$/
 /** The name of an object or a namespace: never a path segment that moves ("." or ".."), never a separator. */
-const OBJECT_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._:-]{0,251}[A-Za-z0-9])?$/
+const isObjectName = (s: string): boolean => NAME_CHARS.test(s) && ALNUM.test(s[0]) && ALNUM.test(s[s.length - 1])
+const VERSION = /^[a-z0-9]{1,63}$/
 
 /** "cr:<group>/<version>/<plural>" back to its parts; null for anything else. */
 export function parseCustomKind(kind: string): { group: string; version: string; plural: string } | null {
-  const m = CUSTOM_KIND.exec(kind)
-  return m ? { group: m[1], version: m[2], plural: m[3] } : null
+  if (!kind.startsWith('cr:')) return null
+  const parts = kind.slice('cr:'.length).split('/')
+  if (parts.length !== 3) return null
+  const [group, version, plural] = parts
+  // A group is a DNS name of two labels at least (cert-manager.io); the core API has none and is not read here.
+  const labels = group.split('.')
+  if (labels.length < 2 || !labels.every(isDnsLabel) || !VERSION.test(version) || !isDnsLabel(plural)) return null
+  return { group, version, plural }
 }
 
 export const customKind = (c: { group: string; version: string; plural: string }) => `cr:${c.group}/${c.version}/${c.plural}`
@@ -226,7 +236,7 @@ export async function listCustomObjects(input: BuildKubeClientInput, kind: strin
 export async function getCustomObject(input: BuildKubeClientInput, kind: string, namespace: string | undefined, name: string): Promise<OpResult<ResourceDetail>> {
   const ref = parseCustomKind(kind)
   if (!ref) return { ok: false, errorCode: 'not_found' }
-  if (!OBJECT_NAME.test(name) || (namespace !== undefined && !OBJECT_NAME.test(namespace))) return { ok: false, errorCode: 'not_found' }
+  if (!isObjectName(name) || (namespace !== undefined && !isObjectName(namespace))) return { ok: false, errorCode: 'not_found' }
   const crds = await listCrds(input)
   if (!crds.ok) return { ok: false, errorCode: crds.errorCode }
   // Only a kind a CRD of this cluster defines is read, as its list already is.

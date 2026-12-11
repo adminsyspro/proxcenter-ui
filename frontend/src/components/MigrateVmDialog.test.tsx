@@ -555,28 +555,65 @@ async function clearReversible() {
   await screen.findByText('Re-apply HA and replication on the target cluster', {}, { timeout: 10_000 })
 }
 
+/** The prepare POST carries the target once its node is known: wait for it so the body is deterministic. */
+async function waitForTargetNode() {
+  // The target Selects carry no accessible name: cluster, node, storage, bridge.
+  await waitFor(() => expect(screen.getAllByRole('combobox')[1]).toHaveTextContent('remote1'), { timeout: 10_000 })
+}
+
 function restoreSwitch() {
   return screen.getByLabelText('Re-apply HA and replication on the target cluster')
 }
+
+describe('MigrateVmDialog - failed loads', () => {
+  it('reports a nodes list it could not load and offers no disk when the VM config is refused', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    seedHandlers()
+    server.use(
+      http.get(`*/api/v1/connections/${CONN_ID}/nodes`, () => HttpResponse.error()),
+      http.get(`*/api/v1/connections/${CONN_ID}/guests/qemu/${CURRENT_NODE}/${VMID}/config`, () =>
+        HttpResponse.json({ error: 'denied' }, { status: 500 }),
+      ),
+      http.get(`*/api/v1/connections/${CONN_ID}/ha`, () => HttpResponse.json({ error: 'denied' }, { status: 500 })),
+    )
+    renderWithProviders(<MigrateVmDialog {...makeProps()} />)
+
+    expect(await screen.findByText('Failed to load nodes list', {}, { timeout: 10_000 })).toBeInTheDocument()
+    expect(logged).toHaveBeenCalledWith('Error loading nodes:', expect.anything())
+    expect(screen.queryByText(/scsi0/)).not.toBeInTheDocument()
+  })
+
+  it('logs an HA status it could not load', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    seedHandlers()
+    server.use(http.get(`*/api/v1/connections/${CONN_ID}/ha`, () => HttpResponse.error()))
+    renderWithProviders(<MigrateVmDialog {...makeProps()} />)
+
+    await waitFor(() => expect(logged).toHaveBeenCalledWith('Error loading HA status:', expect.anything()), { timeout: 10_000 })
+    expect(screen.queryByText('HA affinity conflict')).not.toBeInTheDocument()
+  })
+})
 
 describe('MigrateVmDialog - cross-cluster prerequisites', () => {
   it('clears an HA blocker through the prepare POST endpoint', async () => {
     const { prepare } = seedPrereqHandlers()
     await renderPrereqs()
+    await waitForTargetNode()
     expect(screen.getByRole('button', { name: 'Remove from HA' })).toBeEnabled()
     await clearReversible()
-    expect(prepare).toHaveBeenCalledExactlyOnceWith({ removeHa: true })
+    expect(prepare).toHaveBeenCalledExactlyOnceWith({ removeHa: true, target: { connectionId: REMOTE_CONN_ID, node: 'remote1' } })
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start Cross-Cluster Migration' })).toBeEnabled())
   })
 
   it('gives each blocker its own action and never bundles the snapshot deletion', async () => {
     const { prepare } = seedPrereqHandlers({ issues: [haBlocker, replicationBlocker, snapshotsBlocker] })
     await renderPrereqs()
+    await waitForTargetNode()
 
     // One row per check, one button per row, and the snapshot one is destructive
     // so it only ever opens the confirmation.
     fireEvent.click(screen.getByRole('button', { name: 'Remove 1 replication job(s)' }))
-    await waitFor(() => expect(prepare).toHaveBeenCalledExactlyOnceWith({ removeReplication: true }))
+    await waitFor(() => expect(prepare).toHaveBeenCalledExactlyOnceWith({ removeReplication: true, target: { connectionId: REMOTE_CONN_ID, node: 'remote1' } }))
     expect(prepare).not.toHaveBeenCalledWith(expect.objectContaining({ removeSnapshots: expect.anything() }))
     expect(screen.getByRole('button', { name: 'Delete 2 snapshot(s)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Start Cross-Cluster Migration' })).toBeDisabled()
@@ -666,6 +703,18 @@ describe('MigrateVmDialog - cross-cluster prerequisites', () => {
 
   // A slow answer for the node first selected must not land on the node
   // picked since (nor on an unmounted dialog: CI, 2026-12-10).
+  it('logs remote storages it could not load and offers none', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    seedPrereqHandlers({ issues: [] })
+    server.use(http.get(`*/api/v1/connections/${REMOTE_CONN_ID}/nodes/:node/storages`, () => HttpResponse.error()))
+    await renderPrereqs('Target Node')
+    await waitForTargetNode()
+
+    await waitFor(() => expect(logged).toHaveBeenCalledWith('Error loading remote resources:', expect.anything()), { timeout: 10_000 })
+    fireEvent.mouseDown(screen.getAllByRole('combobox')[2])
+    expect(screen.queryByRole('option', { name: /storage/ })).not.toBeInTheDocument()
+  })
+
   it('keeps the storages of the node picked last when an earlier load answers late', async () => {
     seedPrereqHandlers({ issues: [] })
     let release!: () => void
@@ -677,9 +726,8 @@ describe('MigrateVmDialog - cross-cluster prerequisites', () => {
       }),
     )
     await renderPrereqs('Target Node')
-    // The target Selects carry no accessible name: cluster, node, storage, bridge.
+    await waitForTargetNode()
     const combo = (i: number) => screen.getAllByRole('combobox')[i]
-    await waitFor(() => expect(combo(1)).toHaveTextContent('remote1'), { timeout: 10_000 })
     fireEvent.mouseDown(combo(1))
     fireEvent.click(await screen.findByRole('option', { name: /remote2/ }))
     await waitFor(() => expect(combo(2)).toHaveTextContent('remote2-storage'), { timeout: 10_000 })

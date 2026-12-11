@@ -17230,7 +17230,6 @@
           "none": "Kein Knoten dieses Clusters ist eine bekannte Proxmox-VM.",
           "error": "Die Knoten des Clusters konnten nicht gelesen werden.",
           "missing": "Verlauf nicht verfügbar",
-          "vmOf": "{connection} · {pveNode} · VM {vmid}",
           "reason": {
             "ambiguous": "Mehrere VMs tragen diesen Namen",
             "gone": "Die erfasste VM existiert nicht mehr",
@@ -17238,7 +17237,10 @@
             "no_visibility": "Kein Zugriff auf die Proxmox-Infrastruktur",
             "forbidden": "Kein Zugriff auf seine VM",
             "connection_unavailable": "Seine Proxmox-Verbindung hat nicht geantwortet"
-          }
+          },
+          "nodeCount": "{count, plural, one {# Knoten} other {# Knoten}}",
+          "notGraphed": "Nicht im Diagramm",
+          "notGraphedTitle": "Nicht im Diagramm ({count})"
         },
         "kpi": {
           "nodes": "Knoten",
@@ -19165,14 +19167,12 @@
         "causes": "Nach Ursache",
         "noProblem": "Der letzte Durchlauf hat kein Problem gefunden.",
         "seeAll": "Alle anzeigen",
-        "distribution": "Versionen und Hosting",
-        "versions": "Kubernetes-Versionen",
-        "clusterCount": "{count, plural, one {# Cluster} other {# Cluster}}",
-        "deployed": "{count} bereitgestellt",
-        "imported": "{count} importiert",
-        "hosting": "Proxmox-Hosting",
         "notOnProxmox": "Nicht auf Proxmox",
-        "hostLine": "{clusters, plural, one {# Cluster} other {# Cluster}}, {nodes, plural, one {# Knoten} other {# Knoten}}"
+        "history": {
+          "none": "Kein Knoten dieser Cluster ist eine bekannte Proxmox-VM.",
+          "error": "Knoten nicht lesbar",
+          "summary": "{nodes, plural, one {# Knoten} other {# Knoten}} in {clusters, plural, one {# Cluster} other {# Clustern}}"
+        }
       }
     },
     "access": {

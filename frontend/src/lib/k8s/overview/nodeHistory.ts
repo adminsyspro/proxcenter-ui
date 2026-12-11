@@ -3,6 +3,7 @@
 // each node into one series per metric. Pure: no I/O.
 
 import type { NodeVm } from '../server/nodeVms'
+import { NODE_COLORS } from '@/components/dashboard/widgets/themeColors'
 
 export type HistoryMetric = 'cpu' | 'ram' | 'net' | 'disk'
 
@@ -10,6 +11,15 @@ export type HistoryMetric = 'cpu' | 'ram' | 'net' | 'disk'
 const BATCH_MAX = 50
 
 type RrdRow = { time?: number; cpu?: number; mem?: number; maxmem?: number; netin?: number; netout?: number; diskread?: number; diskwrite?: number }
+
+/**
+ * The colour of the i-th node of a graph. The palette runs through near hues
+ * (indigo, violet, purple...): stepping by 5 over its 16 colours puts distant
+ * hues side by side, and still uses each once before any repeats.
+ */
+export function nodeColor(i: number): string {
+  return NODE_COLORS[(i * 5) % NODE_COLORS.length]
+}
 
 export function rrdPathOf(v: NodeVm): string | null {
   if (!v.pveNode || !v.vmid || !v.type) return null
@@ -34,8 +44,9 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 
 function valueOf(r: RrdRow, metric: HistoryMetric): number | null {
   switch (metric) {
-    case 'cpu': return num(r.cpu) ? r.cpu * 100 : null
-    case 'ram': return num(r.mem) && num(r.maxmem) && r.maxmem > 0 ? (r.mem / r.maxmem) * 100 : null
+    // Proxmox counts a little over the VM's size at times (QEMU's own share): never past 100 %.
+    case 'cpu': return num(r.cpu) ? Math.min(100, r.cpu * 100) : null
+    case 'ram': return num(r.mem) && num(r.maxmem) && r.maxmem > 0 ? Math.min(100, (r.mem / r.maxmem) * 100) : null
     case 'net': return num(r.netin) && num(r.netout) ? r.netin + r.netout : null
     case 'disk': return num(r.diskread) && num(r.diskwrite) ? r.diskread + r.diskwrite : null
   }

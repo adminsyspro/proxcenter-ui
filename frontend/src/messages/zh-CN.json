@@ -17646,7 +17646,6 @@
           "none": "此集群没有节点是已知的 Proxmox 虚拟机。",
           "error": "无法读取集群的节点。",
           "missing": "历史不可用",
-          "vmOf": "{connection} · {pveNode} · VM {vmid}",
           "reason": {
             "ambiguous": "多个虚拟机使用此名称",
             "gone": "其记录的虚拟机已不存在",
@@ -17654,7 +17653,10 @@
             "no_visibility": "无权访问 Proxmox 基础设施",
             "forbidden": "您无权查看其虚拟机",
             "connection_unavailable": "其 Proxmox 连接未响应"
-          }
+          },
+          "nodeCount": "{count} 个节点",
+          "notGraphed": "未在图中",
+          "notGraphedTitle": "未在图中（{count}）"
         },
         "kpi": {
           "nodes": "节点",
@@ -19581,14 +19583,12 @@
         "causes": "按原因",
         "noProblem": "上次巡检未发现问题。",
         "seeAll": "查看全部",
-        "distribution": "版本与托管",
-        "versions": "Kubernetes 版本",
-        "clusterCount": "{count} 个集群",
-        "deployed": "{count} 个已部署",
-        "imported": "{count} 个已导入",
-        "hosting": "Proxmox 托管",
         "notOnProxmox": "不在 Proxmox 上",
-        "hostLine": "{clusters} 个集群，{nodes} 个节点"
+        "history": {
+          "none": "这些集群的节点都不是已知的 Proxmox 虚拟机。",
+          "error": "无法读取节点",
+          "summary": "{clusters} 个集群中的 {nodes} 个节点"
+        }
       }
     },
     "access": {

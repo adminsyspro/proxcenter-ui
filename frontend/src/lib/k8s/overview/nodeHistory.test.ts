@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NodeVm } from '../server/nodeVms'
-import { batchesOf, mergeSeries, rrdPathOf } from './nodeHistory'
+import { NODE_COLORS } from '@/components/dashboard/widgets/themeColors'
+import { batchesOf, mergeSeries, nodeColor, rrdPathOf } from './nodeHistory'
 
 const vm = (node: string, vmid: number, connectionId = 'c1', pveNode = 'pve1'): NodeVm =>
   ({ node, link: 'recorded', connectionId, pveNode, vmid, type: 'qemu' })
@@ -36,5 +37,21 @@ describe('mergeSeries', () => {
   it('adds in and out for network and disk, in bytes per second', () => {
     expect(mergeSeries(perNode, 'net')).toEqual([{ time: 60, 'cp-1': 150 }, { time: 120, 'cp-1': 0 }])
     expect(mergeSeries(perNode, 'disk')).toEqual([{ time: 60, 'cp-1': 40 }, { time: 120, 'cp-1': 0 }])
+  })
+})
+
+describe('nodeColor', () => {
+  it('spreads neighbouring nodes over distant hues of the palette, all of them before any repeats', () => {
+    expect([0, 1, 2, 3].map(nodeColor)).toEqual([NODE_COLORS[0], NODE_COLORS[5], NODE_COLORS[10], NODE_COLORS[15]])
+    expect(new Set(NODE_COLORS.map((_, i) => nodeColor(i))).size).toBe(NODE_COLORS.length)
+    expect(nodeColor(NODE_COLORS.length)).toBe(nodeColor(0))
+  })
+})
+
+describe('mergeSeries percent bounds', () => {
+  it('caps CPU and RAM at 100 %, Proxmox counting a little over the VM size at times', () => {
+    const rows = [{ time: 60, cpu: 1.02, mem: 2.02, maxmem: 2 }]
+    expect(mergeSeries([{ node: 'a', rows }], 'ram')[0].a).toBe(100)
+    expect(mergeSeries([{ node: 'a', rows }], 'cpu')[0].a).toBe(100)
   })
 })

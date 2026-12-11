@@ -37,9 +37,9 @@ describe('NodeHistory', () => {
   it('graphs the VM behind each node through the Proxmox history route', async () => {
     const fetchMock = stub([LINKED])
     renderWithProviders(<NodeHistory clusterId="k1" />)
-    expect(await screen.findByText('PVE-PROD · pve1 · VM 101')).toBeTruthy()
+    expect(await screen.findByText('1 node')).toBeTruthy()
     expect(screen.getByText('Node usage')).toBeTruthy()
-    expect(screen.getByText('cp-1')).toBeTruthy()
+    expect(screen.queryByText('cp-1')).toBeNull()
     await waitFor(() => expect(batchCalls(fetchMock)).toHaveLength(1))
     const [url, init] = batchCalls(fetchMock)[0]
     expect(url).toBe('/api/v1/connections/c1/rrd/batch')
@@ -49,7 +49,7 @@ describe('NodeHistory', () => {
   it('asks again for another period, and switches metric without asking', async () => {
     const fetchMock = stub([LINKED])
     renderWithProviders(<NodeHistory clusterId="k1" />)
-    await screen.findByText('PVE-PROD · pve1 · VM 101')
+    await screen.findByText('1 node')
     fireEvent.click(screen.getByRole('button', { name: '7 d' }))
     await waitFor(() => expect(batchCalls(fetchMock)).toHaveLength(2))
     expect(JSON.parse(String(batchCalls(fetchMock)[1][1].body)).timeframe).toBe('week')
@@ -62,22 +62,20 @@ describe('NodeHistory', () => {
     const fetchMock = stub([{ node: 'metal-1', link: 'none', reason: 'no_match' }])
     renderWithProviders(<NodeHistory clusterId="k1" />)
     expect(await screen.findByText('No node of this cluster is a known Proxmox VM.')).toBeTruthy()
-    expect(screen.getByText('No Proxmox VM of this name')).toBeTruthy()
+    expect(screen.getByLabelText('Not graphed: metal-1, No Proxmox VM of this name')).toBeTruthy()
     expect(batchCalls(fetchMock)).toHaveLength(0)
   })
 
-  it('marks a node whose history did not come back, and lists the unlinked ones with why', async () => {
+  it('names, beside the title, the unlinked nodes and those whose history did not come back, with why', async () => {
     stub([LINKED, { ...LINKED, node: 'w-1', vmid: 102 }, { node: 'w-2', link: 'none', reason: 'ambiguous' }])
     renderWithProviders(<NodeHistory clusterId="k1" />)
-    expect(await screen.findByText('History unavailable')).toBeTruthy()
-    expect(screen.getByText('Several VMs carry this name')).toBeTruthy()
+    expect(await screen.findByLabelText('Not graphed: w-2, Several VMs carry this name; w-1, History unavailable')).toBeTruthy()
   })
 
   it('says a node is out of sight or its Proxmox connection did not answer', async () => {
     stub([{ node: 'cp-1', link: 'none', reason: 'forbidden' }, { node: 'w-1', link: 'none', reason: 'connection_unavailable' }])
     renderWithProviders(<NodeHistory clusterId="k1" />)
-    expect(await screen.findByText('You may not see its VM')).toBeTruthy()
-    expect(screen.getByText('Its Proxmox connection did not answer')).toBeTruthy()
+    expect(await screen.findByLabelText('Not graphed: cp-1, You may not see its VM; w-1, Its Proxmox connection did not answer')).toBeTruthy()
   })
 
   it('says the node list could not be read', async () => {
@@ -88,26 +86,37 @@ describe('NodeHistory', () => {
 })
 
 describe('HistoryTooltip', () => {
-  it('names each node with the Kubernetes node icon, its colour and its value', () => {
+  it('details each node, the busiest first: Kubernetes node icon, colour, VM and value', () => {
+    const vms = new Map([['cp-1', LINKED as any], ['w-1', { ...LINKED, node: 'w-1', pveNode: 'pve2', vmid: 102 } as any]])
     renderWithProviders(
-      <HistoryTooltip active label={1796108760} metric="cpu" payload={[
-        { dataKey: 'cp-1', name: 'cp-1', value: 13.4, color: '#6366f1' },
+      <HistoryTooltip active label={1796108760} metric="cpu" vms={vms} payload={[
         { dataKey: 'w-1', name: 'w-1', value: 8, color: '#8b5cf6' },
+        { dataKey: 'cp-1', name: 'cp-1', value: 13.4, color: '#6366f1' },
       ]} />,
     )
-    expect(screen.getByText('cp-1')).toBeTruthy()
-    expect(screen.getByText('13%')).toBeTruthy()
-    expect(screen.getByText('8%')).toBeTruthy()
-    const icons = document.querySelectorAll('img')
-    expect(icons).toHaveLength(2)
-    expect(icons[0].getAttribute('src')).toBe(kindByApiKind('node')?.iconImg)
+    const rows = [...document.querySelectorAll('[data-testid=history-row]')]
+    expect(rows.map(r => [...r.children].map(c => c.textContent))).toEqual([
+      ['', 'cp-1', 'PVE-PROD', 'pve1', 'VM 101', '13%'],
+      ['', 'w-1', 'PVE-PROD', 'pve2', 'VM 102', '8%'],
+    ])
+    // A table: one grid, six columns, the rows' cells lined up in them.
+    expect(getComputedStyle(document.querySelector('[data-testid=history-grid]')!).gridTemplateColumns.split(' ')).toHaveLength(6)
+    // The inventory's icons: a server for the Proxmox connection, the Proxmox logo for a Proxmox node, the VM's own.
+    const [, , conn, host, vmCell] = [...rows[0].children]
+    expect(conn.querySelector('i.ri-server-fill')).toBeTruthy()
+    expect(host.querySelector('img[src^="/images/proxmox-logo"]')).toBeTruthy()
+    expect(vmCell.querySelector('i.ri-computer-fill')).toBeTruthy()
+    // All of one size.
+    const sizes = [...rows[0].querySelectorAll('img, i')].map(e => (e as HTMLElement).style.fontSize || (e as HTMLElement).getAttribute('width') + 'px')
+    expect(new Set(sizes)).toEqual(new Set(['13px']))
+    expect(rows[0].querySelector(`img[src="${kindByApiKind('node')?.iconImg}"]`)).toBeTruthy()
   })
 
   it('shows bytes per second for network and nothing when inactive', () => {
-    renderWithProviders(<HistoryTooltip active label={60} metric="net" payload={[{ dataKey: 'cp-1', name: 'cp-1', value: 2048, color: '#6366f1' }]} />)
+    renderWithProviders(<HistoryTooltip active label={60} metric="net" vms={new Map()} payload={[{ dataKey: 'cp-1', name: 'cp-1', value: 2048, color: '#6366f1' }]} />)
     expect(screen.getByText('2.0 KiB/s')).toBeTruthy()
     cleanup()
-    const { container } = renderWithProviders(<HistoryTooltip active={false} label={60} metric="net" payload={[]} />)
+    const { container } = renderWithProviders(<HistoryTooltip active={false} label={60} metric="net" vms={new Map()} payload={[]} />)
     expect(container.textContent).toBe('')
   })
 })

@@ -9,6 +9,7 @@ import { relativeAge } from '@/lib/k8s/overviewCharts'
 import CircularGauge from '@/components/dashboard/widgets/CircularGauge'
 import { healthDotColor } from '../ClusterCard'
 import { ProblemIcon, useProblemText } from './FleetProblems'
+import { FleetNodeHistory } from './FleetNodeHistory'
 
 export type OverviewTab = 'clusters' | 'problems'
 
@@ -27,8 +28,8 @@ const cores = (milli: number) => {
 const gib = (bytes: number) => (bytes / 2 ** 30).toFixed(1)
 
 /** The card every block of the overview sits in. */
-function Panel({ icon, title, count, action, children, testId, sx }: {
-  icon: ReactNode; title: string; count?: ReactNode; action?: ReactNode; children: ReactNode; testId?: string; sx?: object
+function Panel({ icon, title, count, action, children, testId, sx, bodySx }: {
+  icon: ReactNode; title: string; count?: ReactNode; action?: ReactNode; children: ReactNode; testId?: string; sx?: object; bodySx?: object
 }) {
   return (
     <Box
@@ -45,7 +46,7 @@ function Panel({ icon, title, count, action, children, testId, sx }: {
         <Box sx={{ flex: 1 }} />
         {action}
       </Box>
-      <Box sx={{ p: 2, flex: 1, minHeight: 0 }}>{children}</Box>
+      <Box sx={{ p: 2, flex: 1, minHeight: 0, ...bodySx }}>{children}</Box>
     </Box>
   )
 }
@@ -118,7 +119,7 @@ function Tile({ tile: c, onOpen }: { tile: ClusterTile; onOpen: () => void }) {
     <ButtonBase
       data-testid="fleet-tile" onClick={onOpen}
       sx={{
-        display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 1, p: 1.5, textAlign: 'left',
+        display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'space-between', gap: 1, p: 1.5, textAlign: 'left',
         border: '1px solid', borderColor: 'divider', borderRadius: 'var(--proxcenter-card-radius)',
         bgcolor: ink(dark, dark ? 0.02 : 0.01),
         transition: 'border-color 150ms', '&:hover': { borderColor: 'primary.main' },
@@ -189,24 +190,19 @@ function Tile({ tile: c, onOpen }: { tile: ClusterTile; onOpen: () => void }) {
   )
 }
 
-/** A row of a distribution: its label, a proportional bar and the count. */
-function Share({ label, value, total, detail }: { label: ReactNode; value: number; total: number; detail: string }) {
-  const dark = useTheme().palette.mode === 'dark'
-  return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr) auto', alignItems: 'center', columnGap: 1.5, py: 0.6 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>{label}</Box>
-      <Box sx={{ height: 6, borderRadius: 3, bgcolor: ink(dark, 0.08), overflow: 'hidden' }}>
-        <Box sx={{ width: `${total > 0 ? (value / total) * 100 : 0}%`, height: '100%', borderRadius: 3, bgcolor: ink(dark, 0.45) }} />
-      </Box>
-      <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{detail}</Typography>
-    </Box>
-  )
+/** The icon of a problem's cause. */
+const REASON_ICON: Record<string, string> = {
+  restarting: 'ri-restart-line', crashLoop: 'ri-loop-left-line', imagePull: 'ri-download-cloud-2-line', oomKilled: 'ri-ram-line',
+  configError: 'ri-settings-3-line', podFailed: 'ri-close-circle-line', evicted: 'ri-logout-box-r-line', unschedulable: 'ri-calendar-close-line',
+  pending: 'ri-time-line', workloadDown: 'ri-stack-line', workloadDegraded: 'ri-stack-line', jobFailed: 'ri-play-circle-line',
+  pvcPending: 'ri-hard-drive-2-line', nodeNotReady: 'ri-server-line', nodePressure: 'ri-dashboard-3-line', nodeCordoned: 'ri-forbid-line',
+  clusterUnreachable: 'ri-wifi-off-line', certExpiring: 'ri-shield-keyhole-line',
 }
 
 /**
  * The tenant's clusters at a glance: key figures on dials, a tile per cluster,
- * the capacity in use, the problems by cause and the gravest of them, the
- * versions run and where the clusters are hosted.
+ * the capacity in use, the usage of every node, the problems by cause and
+ * the gravest of them.
  */
 export function FleetOverviewPanel({ overview: o, problemsLoaded, onTab, onOpenCluster, onOpenProblem }: {
   overview: FleetOverview
@@ -226,7 +222,6 @@ export function FleetOverviewPanel({ overview: o, problemsLoaded, onTab, onOpenC
   const orange = theme.palette.warning.main
   const red = theme.palette.error.main
   const totalProblems = o.problems.critical + o.problems.warning
-  const maxReason = Math.max(1, ...o.reasons.map(r => r.count))
   const allHealthy = o.clusters.healthy === o.clusters.total
 
   return (
@@ -275,8 +270,10 @@ export function FleetOverviewPanel({ overview: o, problemsLoaded, onTab, onOpenC
         <Panel
           testId="fleet-mosaic" icon={<img src="/images/kubernetes-logo.svg" alt="" width={18} height={18} />} title={t('clusters')} count={o.clusters.total}
           action={<Button size="small" onClick={() => onTab('clusters')}>{t('seeList')}</Button>}
+          bodySx={{ display: 'flex', flexDirection: 'column' }}
         >
-          <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))' }}>
+          {/* The tiles fill the block's height, set by the capacity beside it. */}
+          <Box data-testid="fleet-tiles" sx={{ flex: 1, display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gridAutoRows: 'minmax(min-content, 1fr)' }}>
             {o.tiles.map(tile => <Tile key={tile.id} tile={tile} onOpen={() => onOpenCluster(tile.id)} />)}
           </Box>
         </Panel>
@@ -306,8 +303,9 @@ export function FleetOverviewPanel({ overview: o, problemsLoaded, onTab, onOpenC
         </Panel>
       </Box>
 
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 2fr) minmax(0, 1fr)' }, alignItems: 'stretch' }}>
-        <Panel
+      <FleetNodeHistory clusters={o.tiles} />
+
+      <Panel
           testId="fleet-top-problems" icon={<i className="ri-error-warning-line" />} title={t('topProblems')} count={problemsLoaded ? totalProblems : undefined}
           action={problemsLoaded && totalProblems > 0 ? <Button size="small" onClick={() => onTab('problems')}>{t('seeAll')}</Button> : undefined}
         >
@@ -319,81 +317,61 @@ export function FleetOverviewPanel({ overview: o, problemsLoaded, onTab, onOpenC
             </Box>
           )}
           {problemsLoaded && totalProblems > 0 && (
-            <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 2fr)' } }}>
-              <Box data-testid="fleet-reasons">
-                <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>{t('causes')}</Typography>
-                {o.reasons.map(r => (
-                  <Box key={r.reason} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 60px auto', alignItems: 'center', columnGap: 1, py: 0.5 }}>
-                    <Typography variant="body2" noWrap>{reasonLabel(r.reason)}</Typography>
-                    <Box sx={{ height: 6, borderRadius: 3, bgcolor: ink(dark, 0.1), overflow: 'hidden' }}>
-                      <Box sx={{ width: `${(r.count / maxReason) * 100}%`, height: '100%', borderRadius: 3, bgcolor: r.critical ? 'error.main' : 'warning.main' }} />
-                    </Box>
-                    <Typography variant="caption" sx={{ minWidth: 18, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{r.count}</Typography>
-                  </Box>
-                ))}
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Box data-testid="fleet-reasons" sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+                {o.reasons.map(r => {
+                  const c = r.critical ? theme.palette.error.main : theme.palette.warning.main
+                  return (
+                    <ButtonBase
+                      key={r.reason} onClick={() => onTab('problems')} title={reasonLabel(r.reason)}
+                      sx={{
+                        display: 'flex', alignItems: 'center', gap: 1.25, p: 1.25, justifyContent: 'flex-start', textAlign: 'left', minWidth: 0, overflow: 'hidden',
+                        border: '1px solid', borderColor: 'divider', borderRadius: 'var(--proxcenter-card-radius)',
+                        transition: 'border-color 150ms', '&:hover': { borderColor: 'primary.main' },
+                      }}
+                    >
+                      <Box sx={{ width: 34, height: 34, borderRadius: 1.5, display: 'grid', placeItems: 'center', bgcolor: alpha(c, 0.14), color: c, flexShrink: 0 }}>
+                        <i className={REASON_ICON[r.reason] ?? 'ri-error-warning-line'} style={{ fontSize: 18 }} />
+                      </Box>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography sx={{ fontWeight: 700, fontSize: '1.15rem', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{r.count}</Typography>
+                        <Typography variant="caption" color="text.secondary" noWrap component="div">{reasonLabel(r.reason)}</Typography>
+                      </Box>
+                    </ButtonBase>
+                  )
+                })}
               </Box>
               <Box>
                 {o.topProblems.map(p => (
                   <ButtonBase
                     key={`${p.clusterId}/${p.key}`} onClick={() => onOpenProblem(p)}
                     aria-label={`${objectName(p)}, ${p.clusterName ?? p.clusterId}, ${mainReason(p)}`}
-                    sx={{ display: 'flex', alignItems: 'center', gap: 1.25, width: '100%', px: 1, py: 0.75, borderRadius: 1, textAlign: 'left', justifyContent: 'flex-start', '&:hover': { bgcolor: 'action.hover' } }}
+                    sx={{
+                      display: 'grid', gridTemplateColumns: 'auto minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 1.6fr) 44px', alignItems: 'center', columnGap: 2,
+                      width: '100%', px: 1, py: 0.9, borderRadius: 1, textAlign: 'left', borderBottom: '1px solid', borderColor: 'divider',
+                      '&:last-of-type': { borderBottom: 'none' }, '&:hover': { bgcolor: 'action.hover' },
+                    }}
                   >
-                    <Box sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: SEVERITY_COLOR[p.severity] }} aria-label={tFleet(p.severity)} />
-                    <Box sx={{ display: 'flex', flexShrink: 0, color: 'text.secondary' }}><ProblemIcon kind={p.kind} /></Box>
-                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Box sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: SEVERITY_COLOR[p.severity] }} aria-label={tFleet(p.severity)} />
+                      <Box sx={{ display: 'flex', color: 'text.secondary' }}><ProblemIcon kind={p.kind} /></Box>
+                    </Box>
+                    <Box sx={{ minWidth: 0 }}>
                       <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{objectName(p)}</Typography>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary', minWidth: 0 }}>
-                        <img src="/images/kubernetes-logo.svg" alt="" width={11} height={11} style={{ opacity: 0.8 }} />
-                        <Typography variant="caption" noWrap>{p.clusterName ?? p.clusterId}{p.namespace ? ` / ${p.namespace}` : ''}</Typography>
-                      </Box>
+                      {p.namespace && <Typography variant="caption" color="text.secondary" noWrap component="div">{p.namespace}</Typography>}
                     </Box>
-                    <Box sx={{ textAlign: 'right', minWidth: 0, maxWidth: '45%' }}>
-                      <Typography variant="body2" noWrap>{mainReason(p)}</Typography>
-                      <Typography variant="caption" color="text.secondary" noWrap component="div">{relativeAge(p.firstSeen)}</Typography>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                      <img src="/images/kubernetes-logo.svg" alt="" width={13} height={13} />
+                      <Typography variant="body2" noWrap>{p.clusterName ?? p.clusterId}</Typography>
                     </Box>
+                    <Typography variant="body2" color="text.secondary" noWrap>{mainReason(p)}</Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>{relativeAge(p.firstSeen)}</Typography>
                   </ButtonBase>
                 ))}
               </Box>
             </Box>
           )}
         </Panel>
-
-        <Panel testId="fleet-distribution" icon={<i className="ri-git-branch-line" />} title={t('distribution')}>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>{t('versions')}</Typography>
-          {o.versions.map(v => (
-            <Share
-              key={v.version} value={v.count} total={o.clusters.total} detail={t('clusterCount', { count: v.count })}
-              label={<>
-                {v.distros.map(d => <img key={d} src={distroLogo(d)} alt={d} title={d} width={14} height={14} />)}
-                <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{v.version}</Typography>
-              </>}
-            />
-          ))}
-          <Box sx={{ display: 'flex', gap: 2, mt: 1, mb: 2, color: 'text.secondary' }}>
-            <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-              <i className="ri-rocket-2-line" style={{ fontSize: 14 }} />
-              <Typography variant="caption">{t('deployed', { count: o.sources.deployed })}</Typography>
-            </Box>
-            <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-              <i className="ri-download-2-line" style={{ fontSize: 14 }} />
-              <Typography variant="caption">{t('imported', { count: o.sources.imported })}</Typography>
-            </Box>
-          </Box>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>{t('hosting')}</Typography>
-          {o.hosting.map(h => (
-            <Share
-              key={h.name ?? '-'} value={h.clusters} total={o.clusters.total} detail={t('hostLine', { clusters: h.clusters, nodes: h.nodes })}
-              label={<>
-                {h.name
-                  ? <img src={dark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} />
-                  : <i className="ri-cloud-line" style={{ fontSize: 14, opacity: 0.7 }} />}
-                <Typography variant="body2" noWrap sx={{ fontWeight: h.name ? 600 : 400 }} color={h.name ? 'text.primary' : 'text.secondary'}>{h.name ?? t('notOnProxmox')}</Typography>
-              </>}
-            />
-          ))}
-        </Panel>
-      </Box>
     </Box>
   )
 }

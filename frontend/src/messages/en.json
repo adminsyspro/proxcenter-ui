@@ -17659,7 +17659,6 @@
           "none": "No node of this cluster is a known Proxmox VM.",
           "error": "The nodes of the cluster could not be read.",
           "missing": "History unavailable",
-          "vmOf": "{connection} · {pveNode} · VM {vmid}",
           "reason": {
             "ambiguous": "Several VMs carry this name",
             "gone": "Its recorded VM no longer exists",
@@ -17667,7 +17666,10 @@
             "no_visibility": "No access to the Proxmox infrastructure",
             "forbidden": "You may not see its VM",
             "connection_unavailable": "Its Proxmox connection did not answer"
-          }
+          },
+          "nodeCount": "{count, plural, one {# node} other {# nodes}}",
+          "notGraphed": "Not graphed",
+          "notGraphedTitle": "Not on the graph ({count})"
         },
         "kpi": {
           "nodes": "Nodes",
@@ -19594,14 +19596,12 @@
         "causes": "By cause",
         "noProblem": "The last sweep found no problem.",
         "seeAll": "See all",
-        "distribution": "Versions and hosting",
-        "versions": "Kubernetes versions",
-        "clusterCount": "{count, plural, one {# cluster} other {# clusters}}",
-        "deployed": "{count} deployed",
-        "imported": "{count} imported",
-        "hosting": "Proxmox hosting",
         "notOnProxmox": "Not on Proxmox",
-        "hostLine": "{clusters, plural, one {# cluster} other {# clusters}}, {nodes, plural, one {# node} other {# nodes}}"
+        "history": {
+          "none": "No node of these clusters is a known Proxmox VM.",
+          "error": "Nodes could not be read",
+          "summary": "{nodes, plural, one {# node} other {# nodes}} on {clusters, plural, one {# cluster} other {# clusters}}"
+        }
       }
     },
     "access": {

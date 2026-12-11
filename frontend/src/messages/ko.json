@@ -17645,7 +17645,6 @@
           "none": "이 클러스터의 노드 중 알려진 Proxmox VM이 없습니다.",
           "error": "클러스터의 노드를 읽을 수 없습니다.",
           "missing": "기록 없음",
-          "vmOf": "{connection} · {pveNode} · VM {vmid}",
           "reason": {
             "ambiguous": "이 이름의 VM이 여러 개입니다",
             "gone": "기록된 VM이 더 이상 없습니다",
@@ -17653,7 +17652,10 @@
             "no_visibility": "Proxmox 인프라에 접근할 수 없습니다",
             "forbidden": "이 VM을 볼 권한이 없습니다",
             "connection_unavailable": "Proxmox 연결이 응답하지 않았습니다"
-          }
+          },
+          "nodeCount": "노드 {count}개",
+          "notGraphed": "그래프에 없음",
+          "notGraphedTitle": "그래프에 없음 ({count})"
         },
         "kpi": {
           "nodes": "노드",
@@ -19580,14 +19582,12 @@
         "causes": "원인별",
         "noProblem": "마지막 점검에서 문제가 발견되지 않았습니다.",
         "seeAll": "모두 보기",
-        "distribution": "버전 및 호스팅",
-        "versions": "Kubernetes 버전",
-        "clusterCount": "클러스터 {count}개",
-        "deployed": "배포 {count}",
-        "imported": "가져옴 {count}",
-        "hosting": "Proxmox 호스팅",
         "notOnProxmox": "Proxmox 외부",
-        "hostLine": "클러스터 {clusters}개, 노드 {nodes}개"
+        "history": {
+          "none": "이 클러스터들의 어떤 노드도 알려진 Proxmox VM이 아닙니다.",
+          "error": "노드를 읽을 수 없음",
+          "summary": "클러스터 {clusters}개의 노드 {nodes}개"
+        }
       }
     },
     "access": {

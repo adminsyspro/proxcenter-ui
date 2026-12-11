@@ -56,25 +56,11 @@ describe('fleetOverview', () => {
     expect(o.tiles.find(x => x.id === 'c')).toMatchObject({ pods: null, cpuPct: null, memPct: null, host: null, nodesTotal: null })
   })
 
-  it('groups the versions, the sources and the Proxmox hosts', () => {
-    expect(o.versions).toEqual([
-      { version: 'v1.37.3', count: 2, distros: ['k3s', 'kubeadm'] },
-      { version: 'v1.37.2', count: 2, distros: ['k3s'] },
-    ])
-    expect(o.sources).toEqual({ deployed: 3, imported: 1 })
-    expect(o.hosting).toEqual([
-      { name: 'PVE-PROD', clusters: 2, nodes: 5 },
-      { name: 'PVE-DR', clusters: 1, nodes: 2 },
-      { name: null, clusters: 1, nodes: 0 },
-    ])
-  })
-
   it('has no capacity before any cluster is measured', () => {
     const empty = fleetOverview({ clusters: [cluster('a')], util: {}, pods: {}, problems: null, connectionNames: {} })
     expect(empty.capacity).toBeNull()
     expect(empty.pods).toEqual({ count: 0, running: 0, pending: 0, failed: 0, clusters: 0 })
     expect(empty.problems).toEqual({ critical: 0, warning: 0, clusters: 0 })
-    expect(empty.hosting).toEqual([{ name: 'pve-prod', clusters: 1, nodes: 1 }])
   })
 })
 

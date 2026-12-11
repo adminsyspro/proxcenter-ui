@@ -4,7 +4,8 @@ import { Box, Typography, useTheme } from '@mui/material'
 import { useLocale } from 'next-intl'
 import { CartesianGrid, Line, LineChart, ReferenceLine, Tooltip as RTooltip, XAxis, YAxis } from 'recharts'
 import ChartContainer from '@/components/ChartContainer'
-import { NODE_COLORS, widgetColors } from '@/components/dashboard/widgets/themeColors'
+import { widgetColors } from '@/components/dashboard/widgets/themeColors'
+import { nodeColor } from '@/lib/k8s/overview/nodeHistory'
 import type { Series } from '@/lib/k8s/metrics/series'
 import type { Period } from '@/lib/k8s/metrics/promql'
 import { formatOf } from './format'
@@ -97,7 +98,7 @@ export function MetricsChart({ series, unit, period, thresholds = [], marks = []
               <ReferenceLine key={`${m.tone}-${m.at}-${m.label}`} x={m.at} stroke={toneColor[m.tone]} strokeWidth={1.5} ifOverflow="hidden" />
             ))}
             {series.map((s, i) => (
-              <Line key={s.name} type="monotone" dataKey={`s${i}`} name={nameOf(s.name)} stroke={NODE_COLORS[i % NODE_COLORS.length]} strokeWidth={1.5} dot={false} connectNulls isAnimationActive={false} />
+              <Line key={s.name} type="monotone" dataKey={`s${i}`} name={nameOf(s.name)} stroke={nodeColor(i)} strokeWidth={1.5} dot={false} connectNulls isAnimationActive={false} />
             ))}
           </LineChart>
         </ChartContainer>
@@ -106,7 +107,7 @@ export function MetricsChart({ series, unit, period, thresholds = [], marks = []
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', columnGap: 2, rowGap: 0.25 }}>
           {series.map((s, i) => (
             <Box key={s.name} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-              <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: NODE_COLORS[i % NODE_COLORS.length], flexShrink: 0 }} />
+              <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: nodeColor(i), flexShrink: 0 }} />
               <Typography variant="caption" noWrap title={nameOf(s.name)}>{nameOf(s.name)}</Typography>
             </Box>
           ))}

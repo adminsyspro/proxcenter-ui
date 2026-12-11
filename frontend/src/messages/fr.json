@@ -17660,7 +17660,6 @@
           "none": "Aucun nœud de ce cluster n'est une VM Proxmox connue.",
           "error": "Les nœuds du cluster n'ont pas pu être lus.",
           "missing": "Historique indisponible",
-          "vmOf": "{connection} · {pveNode} · VM {vmid}",
           "reason": {
             "ambiguous": "Plusieurs VM portent ce nom",
             "gone": "Sa VM enregistrée n'existe plus",
@@ -17668,7 +17667,10 @@
             "no_visibility": "Pas d'accès à l'infrastructure Proxmox",
             "forbidden": "Vous n'avez pas accès à sa VM",
             "connection_unavailable": "Sa connexion Proxmox n'a pas répondu"
-          }
+          },
+          "nodeCount": "{count, plural, one {# nœud} other {# nœuds}}",
+          "notGraphed": "Hors du graphe",
+          "notGraphedTitle": "Hors du graphe ({count})"
         },
         "kpi": {
           "nodes": "Nœuds",
@@ -19595,14 +19597,12 @@
         "causes": "Par cause",
         "noProblem": "Le dernier balayage n'a trouvé aucun problème.",
         "seeAll": "Voir tout",
-        "distribution": "Versions et hébergement",
-        "versions": "Versions de Kubernetes",
-        "clusterCount": "{count, plural, one {# cluster} other {# clusters}}",
-        "deployed": "{count, plural, one {# déployé} other {# déployés}}",
-        "imported": "{count, plural, one {# importé} other {# importés}}",
-        "hosting": "Hébergement Proxmox",
         "notOnProxmox": "Hors Proxmox",
-        "hostLine": "{clusters, plural, one {# cluster} other {# clusters}}, {nodes, plural, one {# nœud} other {# nœuds}}"
+        "history": {
+          "none": "Aucun nœud de ces clusters n'est une VM Proxmox connue.",
+          "error": "Nœuds illisibles",
+          "summary": "{nodes, plural, one {# nœud} other {# nœuds}} sur {clusters, plural, one {# cluster} other {# clusters}}"
+        }
       }
     },
     "access": {

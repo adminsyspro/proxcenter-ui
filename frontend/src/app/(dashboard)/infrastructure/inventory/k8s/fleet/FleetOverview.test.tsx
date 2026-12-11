@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
-import { fireEvent, renderWithProviders, screen, within } from '@/__tests__/setup/renderWithProviders'
+import { fireEvent, renderWithProviders, screen, waitFor, within } from '@/__tests__/setup/renderWithProviders'
 import { fleetOverview } from '@/lib/k8s/fleetOverview'
 import type { FleetProblem } from '@/lib/k8s/fleet'
 import { FleetOverviewPanel } from './FleetOverview'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 const problem: FleetProblem = {
   clusterId: 'b', clusterName: 'lab-k3s', key: 'pod/web/web-1', kind: 'pod', namespace: 'web', name: 'web-1', reason: 'crashLoop', reasons: ['crashLoop'],
@@ -26,6 +29,7 @@ const overview = fleetOverview({
 })
 
 function show() {
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ nodes: [] }) })))
   const on = { tab: vi.fn(), cluster: vi.fn(), problem: vi.fn() }
   renderWithProviders(<FleetOverviewPanel overview={overview} problemsLoaded onTab={on.tab} onOpenCluster={on.cluster} onOpenProblem={on.problem} />)
   return on
@@ -66,18 +70,21 @@ describe('FleetOverviewPanel', () => {
   it('counts the problems by cause, lists the gravest, each opening its object, and all of them on the tab', () => {
     const on = show()
     const card = screen.getByTestId('fleet-top-problems')
-    expect(within(card).getByTestId('fleet-reasons').textContent).toMatch(/CrashLoopBackOff.*1/)
+    const causes = within(card).getByTestId('fleet-reasons')
+    expect(causes.textContent).toMatch(/^1\s*CrashLoopBackOff/)
+    fireEvent.click(within(causes).getByRole('button'))
+    expect(on.tab).toHaveBeenLastCalledWith('problems')
     fireEvent.click(within(card).getByRole('button', { name: /web-1/ }))
     expect(on.problem).toHaveBeenCalledWith(problem)
     fireEvent.click(within(card).getByRole('button', { name: 'See all' }))
     expect(on.tab).toHaveBeenCalledWith('problems')
   })
 
-  it('groups the versions, the sources and the Proxmox hosts', () => {
+  it('shows the Node usage graph of the fleet under the clusters', async () => {
     show()
-    const card = screen.getByTestId('fleet-distribution')
-    expect(card.textContent).toMatch(/v1\.37\.3.*1 cluster.*v1\.37\.2.*1 cluster/)
-    expect(card.textContent).toMatch(/1 deployed.*1 imported/)
-    expect(card.textContent).toMatch(/PVE-PROD.*1 cluster, 1 node.*Not on Proxmox.*1 cluster, 2 nodes/)
+    const graph = screen.getByTestId('fleet-node-usage')
+    expect(within(graph).getByText('Node usage')).toBeTruthy()
+    expect(await within(graph).findByText('No node of these clusters is a known Proxmox VM.')).toBeTruthy()
+    expect(screen.getByTestId('fleet-mosaic').compareDocumentPosition(graph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })

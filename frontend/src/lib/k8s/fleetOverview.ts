@@ -48,10 +48,6 @@ export interface FleetOverview {
   capacity: { cpuUsedMilli: number; cpuAllocMilli: number; memUsedBytes: number; memAllocBytes: number; cpuPct: number; memPct: number; clusters: number } | null
   tiles: ClusterTile[]
   topProblems: FleetProblem[]
-  versions: { version: string; count: number; distros: string[] }[]
-  sources: { deployed: number; imported: number }
-  /** The Proxmox cluster each runs on; `name` null for the clusters on no Proxmox. */
-  hosting: { name: string | null; clusters: number; nodes: number }[]
 }
 
 const TOP = 5
@@ -67,19 +63,6 @@ export function podPhases(items: { summary?: Record<string, string> }[]): PodPha
     else if (phase === 'Failed') out.failed++
   }
   return out
-}
-
-/** v1.37.2+k3s1 and v1.37.2 are the same Kubernetes. */
-const baseVersion = (v: string) => v.split('+')[0]
-
-function compareVersions(a: string, b: string): number {
-  const pa = a.replace(/^v/, '').split('.').map(n => Number.parseInt(n, 10) || 0)
-  const pb = b.replace(/^v/, '').split('.').map(n => Number.parseInt(n, 10) || 0)
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
-    if (d !== 0) return d
-  }
-  return 0
 }
 
 /** Unreachable first, then degraded, then the rest. */
@@ -112,9 +95,6 @@ export function fleetOverview(input: {
   const state = { total: clusters.length, healthy: 0, degraded: 0, unreachable: 0 }
   const nodes = { ready: 0, total: 0 }
   const podCount = { count: 0, running: 0, pending: 0, failed: 0, clusters: 0 }
-  const versions = new Map<string, { count: number; distros: Set<string> }>()
-  const sources = { deployed: 0, imported: 0 }
-  const hosting = new Map<string | null, { clusters: number; nodes: number }>()
   let cap = { cpuUsedMilli: 0, cpuAllocMilli: 0, memUsedBytes: 0, memAllocBytes: 0, clusters: 0 }
   const tiles: ClusterTile[] = []
 
@@ -143,18 +123,7 @@ export function fleetOverview(input: {
       }
     }
 
-    if (c.version) {
-      const v = versions.get(baseVersion(c.version)) ?? { count: 0, distros: new Set<string>() }
-      v.count++
-      if (c.distro) v.distros.add(c.distro)
-      versions.set(baseVersion(c.version), v)
-    }
-    if (c.source === 'imported') sources.imported++
-    else sources.deployed++
-
     const host = c.proxmoxConnectionId ? (connectionNames[c.proxmoxConnectionId] ?? c.proxmoxConnectionId) : null
-    const h = hosting.get(host) ?? { clusters: 0, nodes: 0 }
-    hosting.set(host, { clusters: h.clusters + 1, nodes: h.nodes + (c.healthDetail?.nodesTotal ?? 0) })
 
     const pr = perCluster.get(c.id) ?? { critical: 0, warning: 0 }
     tiles.push({
@@ -179,12 +148,5 @@ export function fleetOverview(input: {
     capacity: cap.clusters > 0 ? { ...cap, cpuPct: pct(cap.cpuUsedMilli, cap.cpuAllocMilli), memPct: pct(cap.memUsedBytes, cap.memAllocBytes) } : null,
     tiles: tiles.sort((a, b) => trouble(a.healthState) - trouble(b.healthState) || b.critical - a.critical || b.warning - a.warning || a.name.localeCompare(b.name)),
     topProblems: [...list].sort((a, b) => rank(a) - rank(b) || b.lastSeen.localeCompare(a.lastSeen)).slice(0, TOP),
-    versions: [...versions.entries()]
-      .map(([version, v]) => ({ version, count: v.count, distros: [...v.distros].sort((a, b) => a.localeCompare(b)) }))
-      .sort((a, b) => compareVersions(b.version, a.version)),
-    sources,
-    hosting: [...hosting.entries()]
-      .map(([name, h]) => ({ name, ...h }))
-      .sort((a, b) => (a.name === null ? 1 : 0) - (b.name === null ? 1 : 0) || b.clusters - a.clusters || (a.name ?? '').localeCompare(b.name ?? '')),
   }
 }

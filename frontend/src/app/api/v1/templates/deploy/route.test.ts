@@ -509,6 +509,8 @@ describe('POST templates/deploy: storage-policy QoS stamping on deployed disks',
       'local-lvm:0,import-from=local-lvm:import/u.qcow2,iops_rd=5000,iops_wr=3000,mbps_rd=200,mbps_wr=100',
     )
     expect(params.get('ide2')).toBe('local-lvm:cloudinit')
+    // A vDC tenant's NIC is filtered by the provider's policy (#1539).
+    expect(params.get('net0')).toMatch(/,firewall=1$/)
   })
 
   it('ISO branch: scsi0 carries the suffix, ide2 and efidisk0 stay plain', async () => {
@@ -526,6 +528,7 @@ describe('POST templates/deploy: storage-policy QoS stamping on deployed disks',
     expect(params.get('scsi0')).toBe('local-lvm:10,iops_rd=5000,iops_wr=3000,mbps_rd=200,mbps_wr=100')
     expect(params.get('ide2')).toBe('local-lvm:iso/d.iso,media=cdrom')
     expect(params.get('efidisk0')).toBe('local-lvm:1,efitype=4m,pre-enrolled-keys=1')
+    expect(params.get('net0')).toMatch(/,firewall=1$/)
   })
 
   it('provider deploy: scope is never fetched, so no suffix is stamped', async () => {
@@ -541,6 +544,7 @@ describe('POST templates/deploy: storage-policy QoS stamping on deployed disks',
     const params = qemuCreateParams()
     expect(params.get('scsi0')).toBe('local-lvm:0,import-from=local-lvm:import/u.qcow2')
     expect(getVdcScopeMock).not.toHaveBeenCalled()
+    expect(params.get('net0')).not.toContain('firewall')
   })
 })
 

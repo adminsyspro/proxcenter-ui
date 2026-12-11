@@ -690,6 +690,67 @@ describe('PUT config: tenant NIC identity authorization', () => {
   })
 })
 
+describe('PUT config: the NIC firewall flag of a vDC guest stays the provider\'s (#1539)', () => {
+  const vdc = { vdcId: 'v1', poolName: 'vdc-a', quota: null, storagePolicies: [], computePolicy: { cpuModelMode: 'unrestricted', cpuAllowedModels: [], cpuDefaultModel: null, cpuAdvancedSettings: true } }
+  const filtered = 'virtio=BC:24:11:05:71:AA,bridge=vmbr0,firewall=1'
+  const unfiltered = 'virtio=BC:24:11:05:71:AB,bridge=vmbr0'
+  function setConfig(running: Record<string, string> = {}) {
+    pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+      if (opts?.method === 'POST' || opts?.method === 'PUT') return null
+      return path.includes('current=1') ? { net0: filtered, ...running, digest: 'g1' } : { net0: filtered, net1: unfiltered, digest: 'g1' }
+    })
+  }
+
+  it('keeps firewall=1 when a vDC tenant unticks it', async () => {
+    setConfig()
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { net0: 'virtio=BC:24:11:05:71:AA,bridge=vmbr0,firewall=0' } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('net0')).toBe(filtered)
+  })
+
+  it('keeps a NIC unfiltered when a vDC tenant ticks it', async () => {
+    setConfig()
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { net1: `${unfiltered},firewall=1` } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('net1')).toBe(unfiltered)
+  })
+
+  it('filters a NIC a vDC tenant adds', async () => {
+    setConfig()
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { net2: 'virtio,bridge=vmbr0,firewall=0' } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('net2')).toBe('virtio,bridge=vmbr0,firewall=1')
+  })
+
+  it('403 on a revert that would switch the firewall off, before PVE writes', async () => {
+    setConfig({ net0: 'virtio=BC:24:11:05:71:AA,bridge=vmbr0' })
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { revert: 'net0' } })
+    expect(res.status).toBe(403)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  for (const [label, revert] of [['an array', ['net0']], ['semicolons', 'tags;net0'], ['spaces', 'tags net0']] as const) {
+    it(`reads a revert spelled with ${label} as PVE does`, async () => {
+      setConfig({ net0: 'virtio=BC:24:11:05:71:AA,bridge=vmbr0' })
+      resolveVdcForTenantMock.mockResolvedValue(vdc)
+      const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { revert } })
+      expect(res.status).toBe(Array.isArray(revert) ? 400 : 403)
+      expect(configWriteBody()).toBeNull()
+    })
+  }
+
+  it('leaves the flag to a caller outside a vDC', async () => {
+    setConfig()
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { net0: 'virtio=BC:24:11:05:71:AA,bridge=vmbr0' } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('net0')).toBe('virtio=BC:24:11:05:71:AA,bridge=vmbr0')
+  })
+})
+
 describe('PUT config: datacenter User Tag Access (#1208)', () => {
   const withTags = (tags: string) => pveFetchMock.mockImplementation(async (_conn, _path, opts?: any) => {
     if (opts?.method === 'POST' || opts?.method === 'PUT') return null

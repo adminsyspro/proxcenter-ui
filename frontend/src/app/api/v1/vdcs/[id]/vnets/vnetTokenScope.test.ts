@@ -352,3 +352,39 @@ describe('vDC VNets with a session', () => {
     errSpy.mockRestore()
   })
 })
+
+describe('the VNet firewall switch stays the provider\'s (#1539)', () => {
+  function withBody(method: 'POST' | 'PUT', vdcId: string, body: Record<string, unknown>) {
+    const req = tokenRequest(method, vdcId, method === 'PUT')
+    return new Request(req.url, { method, body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
+  }
+  const asProvider = () => {
+    h.getPrincipal.mockResolvedValue({ ok: true, principal: { ...TOKEN_A, tenantId: 'default' } })
+    h.currentTenant.mockResolvedValue('default')
+    h.infra.mockResolvedValue({ kind: 'provider' })
+  }
+
+  it('a tenant switching the firewall off on its VNet changes only the rest', async () => {
+    const res = await PUT(withBody('PUT', 'vdc-a', { description: 'x', firewall: false }), itemParams('vdc-a'))
+
+    expect(res.status).toBe(200)
+    expect(h.updateVnet).toHaveBeenCalledWith('vdc-a', 'tenant-a', 'lan', { description: 'x' })
+  })
+
+  it('a tenant VNet is created with its firewall on, whatever the tenant sends', async () => {
+    const res = await CREATE(withBody('POST', 'vdc-a', { displayName: 'lan', firewall: false }), listParams('vdc-a'))
+
+    expect(res.status).toBe(201)
+    expect(h.createVnet).toHaveBeenCalledWith(expect.objectContaining({ firewall: true }))
+  })
+
+  it('the provider keeps the switch on a tenant VNet', async () => {
+    asProvider()
+
+    await PUT(withBody('PUT', 'vdc-b', { firewall: false }), itemParams('vdc-b'))
+    await CREATE(withBody('POST', 'vdc-b', { displayName: 'lan', firewall: false }), listParams('vdc-b'))
+
+    expect(h.updateVnet).toHaveBeenCalledWith('vdc-b', 'tenant-b', 'lan', { firewall: false })
+    expect(h.createVnet).toHaveBeenCalledWith(expect.objectContaining({ firewall: false }))
+  })
+})

@@ -92,3 +92,13 @@ export async function resolveVnetTenant(vdcId: string): Promise<string> {
   const vdc = await prisma.vdc.findUnique({ where: { id: vdcId }, select: { tenantId: true } })
   return vdc?.tenantId ?? tenantId
 }
+
+/**
+ * Whether the caller acts from a tenant rather than from the provider. The
+ * VNet firewall switch stays the provider's (#1539): a tenant sees neither
+ * the VNet rules nor the policy it would turn on, so its value is ignored.
+ */
+export async function isTenantVnetCaller(principal: Principal | undefined): Promise<boolean> {
+  const tenantId = principal?.kind === "token" ? principal.tenantId : await getCurrentTenantId()
+  return tenantId !== DEFAULT_TENANT_ID
+}

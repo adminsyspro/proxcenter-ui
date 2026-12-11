@@ -40,6 +40,8 @@ import { onPrimaryTextColor } from '@/lib/theme/onPrimary'
 import NumericTextField from '@/components/ui/NumericTextField'
 import { usedVmidsOnConnection } from '@/components/hardware/utils'
 import BridgePicker from '@/components/hardware/BridgePicker'
+import NicFirewallControl from '@/components/hardware/NicFirewallControl'
+import { startEffectLoad } from '@/lib/effectLoad'
 import { FALLBACK_BRIDGES, bridgeEntryOption, toBridgeEntries, type BridgeEntry } from '@/components/hardware/bridgeChoices'
 import { AllVmItem } from './InventoryTree'
 import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
@@ -96,17 +98,18 @@ function CreateLxcDialog({
 
   // vDC tenant: the host is the server's pick (GET vdc-placement), asked when
   // the dialog loads and again when a creation is refused for its host.
-  const placeContainer = async (connId: string) => {
+  const placeContainer = async (connId: string, signal?: AbortSignal) => {
     let node = ''
     if (connId) {
       try {
-        const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/vdc-placement`)
+        const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/vdc-placement`, { signal })
         const json = res.ok ? await res.json() : null
         node = typeof json?.data?.node === 'string' ? json.data.node : ''
       } catch {
         node = ''
       }
     }
+    if (signal?.aborted) return
     setSelectedConnection(connId)
     setSelectedNodeValue(node)
     setResolvedNode(node)
@@ -188,11 +191,13 @@ function CreateLxcDialog({
   }
 
   // Ask the server for the next CT ID (range-aware for MSP tenants), falling
-  // back to the client-side estimate when the API is unreachable.
-  const loadNextCtid = async (connId: string) => {
+  // back to the client-side estimate when the API is unreachable. A load
+  // aborted through `signal` (connection changed, dialog closed) writes nothing.
+  const loadNextCtid = async (connId: string, signal?: AbortSignal) => {
     try {
-      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/cluster/nextid`)
+      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/cluster/nextid`, { signal })
       const json = await res.json().catch(() => null)
+      if (signal?.aborted) return
       if (res.ok && json?.data) {
         setCtid(String(json.data))
         setCtidError(null)
@@ -204,6 +209,7 @@ function CreateLxcDialog({
         return
       }
     } catch (e) {
+      if (signal?.aborted) return
       console.error('Error loading next CT ID from API:', e)
     }
     fallbackNextCtid(connId)
@@ -270,15 +276,18 @@ return
   }
 
   // Charger toutes les connexions et tous leurs nodes
-  const loadAllData = async () => {
+  // Effect loaders take the effect's `signal` (startEffectLoad): once the
+  // dialog closes or the selection changes, a late answer writes nothing.
+  const loadAllData = async (signal?: AbortSignal) => {
     setLoadingData(true)
 
     try {
       // includeGuestScoped: a tag/pool scoped user is absent from the plain
       // connection list, which would leave the Node picker empty and block the
       // wizard on its first tab (issue #262).
-      const connRes = await fetch('/api/v1/connections?type=pve&includeGuestScoped=1')
+      const connRes = await fetch('/api/v1/connections?type=pve&includeGuestScoped=1', { signal })
       const connJson = await connRes.json()
+      if (signal?.aborted) return
       const connectionsList = connJson.data || []
 
       setConnections(connectionsList)
@@ -290,7 +299,7 @@ return
       await Promise.all(
         (hideNodePicker ? [] : connectionsList).map(async (conn: any) => {
           try {
-            const nodesRes = await fetch(`/api/v1/connections/${encodeURIComponent(conn.id)}/nodes`)
+            const nodesRes = await fetch(`/api/v1/connections/${encodeURIComponent(conn.id)}/nodes`, { signal })
             const nodesJson = await nodesRes.json()
             const nodesList = nodesJson.data || []
 
@@ -311,11 +320,12 @@ return
         })
       )
 
+      if (signal?.aborted) return
       setNodes(allNodes)
 
       if (hideNodePicker) {
         // The hinted cluster, else the first one the tenant reaches.
-        await placeContainer(defaultConnId || connectionsList[0]?.id || '')
+        await placeContainer(defaultConnId || connectionsList[0]?.id || '', signal)
       } else if (allNodes.length > 0) {
         if (defaultConnId && defaultNode) {
           const match = allNodes.find((n: any) => n.connId === defaultConnId && n.node === defaultNode)
@@ -341,9 +351,9 @@ return
       }
 
     } catch (e) {
-      console.error('Error loading data:', e)
+      if (!signal?.aborted) console.error('Error loading data:', e)
     } finally {
-      setLoadingData(false)
+      if (!signal?.aborted) setLoadingData(false)
     }
   }
 
@@ -407,28 +417,28 @@ return
   }
 
   useEffect(() => {
-    if (open) {
-      setActiveTab(0)
-      setError(null)
-      setSelectedNodeValue('')
-      setResolvedNode('')
-      setSelectedConnection('')
-      setPendingClusterSelect(null)
-      void loadAllData()
-    }
+    if (!open) return
+    setActiveTab(0)
+    setError(null)
+    setSelectedNodeValue('')
+    setResolvedNode('')
+    setSelectedConnection('')
+    setPendingClusterSelect(null)
+    return startEffectLoad(signal => loadAllData(signal))
   }, [open])
 
   useEffect(() => {
-    if (selectedConnection && resolvedNode) {
-      void loadStorages(selectedConnection)
-      void loadBridges(selectedConnection, resolvedNode)
-    }
-  }, [selectedConnection, resolvedNode])
+    if (!open || !selectedConnection || !resolvedNode) return
+    return startEffectLoad(async signal => {
+      await Promise.all([loadStorages(selectedConnection, signal), loadBridges(selectedConnection, resolvedNode, signal)])
+    })
+  }, [open, selectedConnection, resolvedNode])
 
   // Ask the server for the next free CT ID whenever the connection changes
   // (range-aware for MSP tenants; mirrors CreateVmDialog's reload-on-connection-change).
   useEffect(() => {
-    if (open && selectedConnection) void loadNextCtid(selectedConnection)
+    if (!open || !selectedConnection) return
+    return startEffectLoad(signal => loadNextCtid(selectedConnection, signal))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, selectedConnection])
 
@@ -440,10 +450,11 @@ return
       return
     }
 
-    const loadPools = async () => {
+    const loadPools = async (signal: AbortSignal) => {
       try {
-        const res = await fetch(`/api/v1/connections/${encodeURIComponent(selectedConnection)}/pools`)
+        const res = await fetch(`/api/v1/connections/${encodeURIComponent(selectedConnection)}/pools`, { signal })
         const json = await res.json()
+        if (signal.aborted) return
 
         if (json.data && Array.isArray(json.data)) {
           setPools(json.data.map((p: any) => ({ poolid: p.poolid, comment: p.comment })))
@@ -455,13 +466,14 @@ return
           if (json.restricted && json.data.length === 1) setResourcePool(json.data[0].poolid)
         }
       } catch (e) {
+        if (signal.aborted) return
         console.error('Error loading pools:', e)
         setPools([])
         setPoolsRestricted(false)
       }
     }
 
-    void loadPools()
+    return startEffectLoad(loadPools)
   }, [open, selectedConnection])
 
   // Appliquer la sélection cluster en attente une fois groupedNodes calculé
@@ -499,10 +511,11 @@ return
     }
   }
 
-  const loadStorages = async (connId: string) => {
+  const loadStorages = async (connId: string, signal?: AbortSignal) => {
     try {
-      const storagesRes = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/storage`)
+      const storagesRes = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/storage`, { signal })
       const storagesJson = await storagesRes.json()
+      if (signal?.aborted) return
 
       setStorages(storagesJson.data || [])
 
@@ -520,18 +533,21 @@ return
         setRootStorage(diskStorages[0].storage)
       }
     } catch (e) {
-      console.error('Error loading storages:', e)
+      if (!signal?.aborted) console.error('Error loading storages:', e)
     }
   }
 
   // Load bridges from node via network-choices endpoint
-  const loadBridges = async (connId: string, node: string) => {
+  const loadBridges = async (connId: string, node: string, signal?: AbortSignal) => {
     try {
       const res = await fetch(
-        `/api/v1/connections/${encodeURIComponent(connId)}/network-choices?node=${encodeURIComponent(node)}`
+        `/api/v1/connections/${encodeURIComponent(connId)}/network-choices?node=${encodeURIComponent(node)}`,
+        { signal },
       )
+      if (signal?.aborted) return
       if (res.ok) {
         const json = await res.json()
+        if (signal?.aborted) return
         // Natural order, bridges then VNets then shared bridges (#195).
         const bridgeList = toBridgeEntries(json.data)
 
@@ -547,6 +563,7 @@ return
         setBridges([...FALLBACK_BRIDGES])
       }
     } catch (e) {
+      if (signal?.aborted) return
       console.error('Error loading bridges:', e)
       setBridges([...FALLBACK_BRIDGES])
     }
@@ -1365,7 +1382,7 @@ return
                 </Typography>
                 <Collapse in={netAdvancedExpanded}>
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1.5 }}>
-                    <FormControlLabel control={<Switch checked={firewall} onChange={(e) => setFirewall(e.target.checked)} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createLxc.firewall')}</Typography>} />
+                    <NicFirewallControl variant="switch" newNic checked={firewall} onChange={setFirewall} label={<Typography variant="body2" fontSize={12}>{t('inventory.createLxc.firewall')}</Typography>} />
                   </Box>
                   <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1.5 }}>
                     <TextField label={t('inventory.createLxc.vlanTag')} value={vlanTag} onChange={(e) => setVlanTag(e.target.value)} size="small" placeholder={t('inventory.createLxc.noVlan')} />

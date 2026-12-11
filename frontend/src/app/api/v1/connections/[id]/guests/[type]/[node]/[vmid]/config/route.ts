@@ -23,6 +23,8 @@ import { validateCpuAgainstPolicy, parseCpuProperty, loadCpuCapabilitiesIfNeeded
 import { enforceTenantDrives, meterImportRefs, DriveScopeError } from "@/lib/vdc/driveGuard"
 import { cicustomRefusal, foreignVolumeRefusal } from "@/lib/proxmox/volumeOwnership"
 import { getAllowedNetworksForTenant, validateNetAgainstScope } from "@/lib/vdc/vnets"
+import { NicFirewallLockedError, pinVdcNicFirewall } from "@/lib/vdc/nicFirewall"
+import { normalizeConfigIdLists } from "@/lib/proxmox/configIdList"
 import { syncIpamForVmConfig, IpamHintUnavailableError, IpamExhaustedError } from "@/lib/vdc/ipamSync"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -250,6 +252,9 @@ async function putHandler(
     for (const key of Object.keys(body)) {
       if (!isForwardedConfigKey(key, type as 'qemu' | 'lxc')) delete body[key]
     }
+    // delete/revert in the one spelling every check below reads (#1539).
+    const listError = normalizeConfigIdLists(body)
+    if (listError) return NextResponse.json({ error: listError }, { status: 400 })
 
     // ── Fine-grained RBAC ──
     // Classify every body key into its sub-right (vm.config.media, .nic,
@@ -382,6 +387,17 @@ async function putHandler(
         return NextResponse.json({ error: 'This node is not authorized for your vDC' }, { status: 403 })
       }
       throw e
+    }
+
+    // The NIC firewall flag of a vDC guest is the provider's (#1539): the
+    // tenant sees none of the rules it turns on or off.
+    if (vdcInfo) {
+      try {
+        pinVdcNicFirewall(body, currentConfig ?? {}, runningConfig)
+      } catch (e) {
+        if (e instanceof NicFirewallLockedError) return NextResponse.json({ error: e.message }, { status: 403 })
+        throw e
+      }
     }
 
     // Phase 4b: enforce the network allow-list (bridge name + VLAN tag/trunks)

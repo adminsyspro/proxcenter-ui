@@ -26,6 +26,7 @@ import { supportsVmDisks } from "@/lib/proxmox/storage"
 import { resolveVdcForTenant, checkAndReserveVdcQuota } from "@/lib/vdc/quota"
 import { validateCpuAgainstPolicy, isPolicyRestrictive, resolveAllowedCpuModels, pickPolicyDefaultModel, parseCpuProperty } from "@/lib/vdc/computePolicy"
 import { getAllowedNetworksForTenant, validateNetAgainstScope, resolveSubnetForBridge } from "@/lib/vdc/vnets"
+import { withNicFirewall } from "@/lib/vdc/nicFirewall"
 import { generatePveMacAddress } from "@/lib/vdc/sdn"
 import { allocateIp, allocateIpTracked, releaseIp, IpamExhaustedError } from "@/lib/vdc/ipam"
 import { scanUsedIpsForSubnet, scannedToIntSet } from "@/lib/vdc/ipamScan"
@@ -156,6 +157,9 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     if (isTenant && !vdcInfo) {
       return NextResponse.json({ error: 'No vDC on this connection — deploy not allowed' }, { status: 403 })
     }
+    // A vDC tenant's guest is filtered by the provider's policy, through the
+    // NIC firewall flag the tenant does not control (#1539).
+    const nicFirewall = callerTenantId !== DEFAULT_TENANT_ID && vdcInfo !== null
     // A tenant holds one vDC per connection, so this only trips on a vDC
     // disabled or moved between the two lookups.
     if (target && vdcInfo?.vdcId !== target.vdcId) {
@@ -534,6 +538,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
             vdcInfo,
             target,
             dataDiskQosSuffix,
+            nicFirewall,
             onIpamAllocation: (alloc) => { ipamAllocation = alloc },
           })
           return
@@ -727,7 +732,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
           cpu: hw.cpu,
           scsihw: hw.scsihw,
           [diskKey]: `${body.storage}:0,import-from=${importVolume}${dataDiskQosSuffix}`,
-          net0: netSpec,
+          net0: nicFirewall ? withNicFirewall(netSpec, true) : netSpec,
           ide2: `${body.storage}:cloudinit`,
           boot: `order=${diskKey}`,
           agent: hw.agent ? "1" : "0",
@@ -899,12 +904,14 @@ async function runIsoDeploy(args: {
    *  the caller (empty string when body.storage carries no policy, or the
    *  tenant is the provider). Never applied to ide2 or efidisk0. */
   dataDiskQosSuffix: string
+  /** Turn the NIC firewall on: a vDC tenant's guest is filtered by the provider's policy (#1539). */
+  nicFirewall: boolean
   /** Optional sink the caller fills in once we've claimed an IP — lets
    *  the parent's try/catch release the reservation if any later step
    *  throws (waitForTask timeout, audit failure, etc.). */
   onIpamAllocation?: (alloc: { subnetId: string; ip: string }) => void
 }): Promise<void> {
-  const { deploymentId, deploymentConfig, conn, body, image, isCustom, stagingName, sourceType, volumeId, vdcInfo, target, dataDiskQosSuffix, onIpamAllocation } = args
+  const { deploymentId, deploymentConfig, conn, body, image, isCustom, stagingName, sourceType, volumeId, vdcInfo, target, dataDiskQosSuffix, nicFirewall, onIpamAllocation } = args
   const hw = body.hardware
   const isoStorage: string = body.isoStorage
 
@@ -1027,7 +1034,7 @@ async function runIsoDeploy(args: {
     // Empty data disk (no import-from). Format defaults to qcow2 on
     // file-based storage; on block-based storage PVE picks raw automatically.
     [isoDiskKey]: `${body.storage}:${diskSizeGb}${dataDiskQosSuffix}`,
-    net0: isoNetSpec,
+    net0: nicFirewall ? withNicFirewall(isoNetSpec, true) : isoNetSpec,
     // Boot ISO on the secondary IDE bus (PVE convention for install media).
     ide2: `${isoVolume},media=cdrom`,
     // CD-ROM first, fall back to the empty disk once the OS is installed.

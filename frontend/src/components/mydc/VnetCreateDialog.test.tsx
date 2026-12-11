@@ -17,6 +17,9 @@ import {
 } from '@/__tests__/setup/renderWithProviders'
 import VnetCreateDialog from './VnetCreateDialog'
 
+const { vdcTenant } = vi.hoisted(() => ({ vdcTenant: { value: false } }))
+vi.mock('@/hooks/useIsVdcTenant', () => ({ useIsVdcTenant: () => vdcTenant.value }))
+
 const VDC_PLAIN = { id: 'v1', name: 'ACME GRA4' }
 const VDC_POOLED = {
   id: 'v1',
@@ -52,6 +55,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vdcTenant.value = false
   vi.unstubAllGlobals()
   document.cookie = 'pc_vdc_context=; path=/; max-age=0'
 })
@@ -408,5 +412,32 @@ describe('VnetCreateDialog: shared network between vDCs (#1334)', () => {
     fireEvent.click(createButton())
     await waitFor(() => expect(fetchMock.mock.calls.some(c => c[1]?.method === 'POST')).toBe(true))
     expect(lastPostBody().type).toBe('evpn')
+  })
+})
+
+describe('VnetCreateDialog: the VNet firewall stays the provider\'s (#1539)', () => {
+  it('offers the provider the firewall switch and posts it', async () => {
+    renderDialog([VDC_PLAIN])
+    fireEvent.click(screen.getByLabelText('Enable VNet firewall'))
+    fillRequired()
+
+    await waitFor(() => expect(createButton().disabled).toBe(false))
+    fireEvent.click(createButton())
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(lastPostBody().firewall).toBe(false)
+  })
+
+  it('shows a vDC tenant no switch and posts no firewall value', async () => {
+    vdcTenant.value = true
+    renderDialog([VDC_PLAIN])
+    expect(screen.queryByLabelText('Enable VNet firewall')).toBeNull()
+    fillRequired()
+
+    await waitFor(() => expect(createButton().disabled).toBe(false))
+    fireEvent.click(createButton())
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(lastPostBody()).not.toHaveProperty('firewall')
   })
 })

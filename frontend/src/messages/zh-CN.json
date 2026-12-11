@@ -6410,9 +6410,8 @@
         "vnet": {
           "view": "查看自有 vDC 中的 VNet 列表",
           "create": "在自有 vDC 中创建新的 VNet",
-          "edit": "编辑 VNet 元数据及防火墙开关",
-          "delete": "删除未挂载网卡的 VNet",
-          "firewall": "管理 VNet 的防火墙规则、IP 集合和别名"
+          "edit": "编辑 VNet 描述和 DNS 服务器（防火墙由服务提供商管理）",
+          "delete": "删除未挂载网卡的 VNet"
         }
       }
     },
@@ -8851,7 +8850,8 @@
       "gpu_via_my_vdc": "GPU 需通过我的数据中心的 GPU 部分添加。",
       "quota_exhausted": "您的 GPU 配额已无剩余空间（已使用 {used}，共 {count}）。",
       "gpu_check_unavailable": "目前无法核对 GPU 配额，请稍后重试。"
-    }
+    },
+    "firewallManagedByProvider": "由您的服务提供商管理"
   },
   "ldap": {
     "description": "配置 LDAP/Active Directory 身份验证，允许用户使用企业凭据登录。",

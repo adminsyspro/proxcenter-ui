@@ -6423,9 +6423,8 @@
         "vnet": {
           "view": "List and view VNets in own vDCs",
           "create": "Create new VNets in own vDCs",
-          "edit": "Edit VNet metadata and firewall toggle",
-          "delete": "Delete VNets that have no NIC attached",
-          "firewall": "CRUD firewall rules, ipsets, aliases per VNet"
+          "edit": "Edit VNet description and DNS servers (the firewall switch stays with the provider)",
+          "delete": "Delete VNets that have no NIC attached"
         }
       }
     },
@@ -8864,7 +8863,8 @@
       "gpu_via_my_vdc": "GPUs are added from the GPU section of My Datacenter.",
       "quota_exhausted": "Your GPU contingent has no room for this ({used} of {count} used).",
       "gpu_check_unavailable": "The GPU contingent cannot be checked right now. Try again shortly."
-    }
+    },
+    "firewallManagedByProvider": "Managed by your provider"
   },
   "ldap": {
     "description": "Configure LDAP/Active Directory authentication to allow users to sign in with their corporate credentials.",

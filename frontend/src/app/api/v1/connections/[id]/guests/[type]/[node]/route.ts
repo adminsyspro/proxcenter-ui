@@ -15,6 +15,7 @@ import { releaseWhenTaskStops } from "@/lib/gpu/vdcPending"
 import { validateCpuAgainstPolicy, pickPolicyDefaultModel } from "@/lib/vdc/computePolicy"
 import { getAllowedNetworksForTenant, validateNetAgainstScope, resolveSubnetForBridge, parseBridgeFromNet } from "@/lib/vdc/vnets"
 import { generatePveMacAddress } from "@/lib/vdc/sdn"
+import { pinVdcNicFirewall } from "@/lib/vdc/nicFirewall"
 import { allocateIpTracked, releaseIp, IpamExhaustedError } from "@/lib/vdc/ipam"
 import { parseCidr } from "@/lib/vdc/network"
 import { checkVmidAgainstTenantRange } from "@/lib/tenant/vmidRange"
@@ -296,6 +297,10 @@ async function handler(
 
         // Force pool assignment - inject into body before PVE call
         body.pool = vdcInfo.poolName
+
+        // Every NIC of a vDC guest starts filtered: the flag is the
+        // provider's, its policy applies through it (#1539).
+        pinVdcNicFirewall(body, {})
       }
     } catch (e: any) {
       const unverifiable = quotaUnverifiableResponse(e)

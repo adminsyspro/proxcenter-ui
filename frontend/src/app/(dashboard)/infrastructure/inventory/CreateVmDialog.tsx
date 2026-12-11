@@ -48,6 +48,7 @@ import QuotaDonut from '@/components/mydc/QuotaDonut'
 import { usedVmidsOnConnection } from '@/components/hardware/utils'
 import { IsoUploadControls } from '@/components/hardware/IsoUploadControls'
 import BridgePicker from '@/components/hardware/BridgePicker'
+import NicFirewallControl from '@/components/hardware/NicFirewallControl'
 import { sortNetworkChoices, typedBridgeOption } from '@/components/hardware/bridgeChoices'
 import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
@@ -2350,7 +2351,7 @@ return
                         />
                       </Box>
                       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
-                        <FormControlLabel control={<Switch checked={nic.firewall} onChange={(e) => updateNic(nicIdx, { firewall: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.firewall')}</Typography>} />
+                        <NicFirewallControl variant="switch" newNic checked={nic.firewall} onChange={(on) => updateNic(nicIdx, { firewall: on })} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.firewall')}</Typography>} />
                         <FormControlLabel control={<Switch checked={nic.disconnect} onChange={(e) => updateNic(nicIdx, { disconnect: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.disconnect')}</Typography>} />
                       </Box>
                     </Box>

@@ -16,6 +16,7 @@ import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { safeLog } from "@/lib/log/sanitize"
 import { type DriveQosCaps } from "@/lib/vdc/drives"
 import { restampGuestDrives } from "@/lib/vdc/driveGuard"
+import { filterRestoredNics } from "@/lib/vdc/nicFirewall"
 import { clearRestoredTags } from "@/lib/backups/restoreTagsCleanup"
 import { resolveCtRestoreStorage } from "@/lib/backups/ctRestoreStorage"
 import { checkTenantGuestScope } from "@/lib/vdc/guestScope"
@@ -491,6 +492,12 @@ async function handler(
         // Task over: the lock is gone and a vDC tenant's mask (keyed on the
         // pool the task placed the guest in) lets the guest through on a reload.
         await refreshCachedGuests(id, conn)
+
+        // The archive brings back its own NIC firewall flags: a guest a vDC
+        // tenant restores is filtered by the provider's policy (#1539).
+        if (vdcTenant) {
+          await filterRestoredNics(conn, `/nodes/${encodeURIComponent(node)}/${endpoint}/${encodeURIComponent(String(numericVmid))}/config`, `[restore-nic-firewall] vmid=${safeLog(numericVmid)}`)
+        }
 
         // ── Post-restore storage-tier QoS restamp ──
         // Storage policies are resolved once above (pre-PVE-call) since

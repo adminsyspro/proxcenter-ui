@@ -732,6 +732,35 @@ describe('CreateLxcDialog - CT ID generation', () => {
 // 9b. MSP tenant VMID range (#647)
 // ------------------------------------------------------------------ //
 
+describe('CreateLxcDialog - a late CT ID answer', () => {
+  beforeEach(() => {
+    seedAllHandlers()
+  })
+
+  it('is dropped once the dialog has closed', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>(resolve => { release = resolve })
+    server.use(
+      http.get(`*/api/v1/connections/${CONN_ID}/cluster/nextid`, async () => {
+        await gate
+        return HttpResponse.json({ data: 555 })
+      }),
+    )
+    const props = makeProps()
+    const { rerender } = renderWithProviders(<CreateLxcDialog {...props} />)
+    await waitForDataLoad()
+
+    rerender(<CreateLxcDialog {...props} open={false} />)
+    server.use(http.get(`*/api/v1/connections/${CONN_ID}/cluster/nextid`, () => new Promise<never>(() => {})))
+    release()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    rerender(<CreateLxcDialog {...props} open />)
+    await waitForDataLoad()
+
+    expect((screen.getByLabelText('CT ID') as HTMLInputElement).value).not.toBe('555')
+  })
+})
+
 describe('CreateLxcDialog - MSP tenant VMID range', () => {
   beforeEach(() => {
     seedAllHandlers()

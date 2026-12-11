@@ -41,6 +41,7 @@ import NumericTextField from '@/components/ui/NumericTextField'
 import { usedVmidsOnConnection } from '@/components/hardware/utils'
 import BridgePicker from '@/components/hardware/BridgePicker'
 import NicFirewallControl from '@/components/hardware/NicFirewallControl'
+import { startEffectLoad } from '@/lib/effectLoad'
 import { FALLBACK_BRIDGES, bridgeEntryOption, toBridgeEntries, type BridgeEntry } from '@/components/hardware/bridgeChoices'
 import { AllVmItem } from './InventoryTree'
 import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
@@ -189,11 +190,13 @@ function CreateLxcDialog({
   }
 
   // Ask the server for the next CT ID (range-aware for MSP tenants), falling
-  // back to the client-side estimate when the API is unreachable.
-  const loadNextCtid = async (connId: string) => {
+  // back to the client-side estimate when the API is unreachable. A load
+  // aborted through `signal` (connection changed, dialog closed) writes nothing.
+  const loadNextCtid = async (connId: string, signal?: AbortSignal) => {
     try {
-      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/cluster/nextid`)
+      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/cluster/nextid`, { signal })
       const json = await res.json().catch(() => null)
+      if (signal?.aborted) return
       if (res.ok && json?.data) {
         setCtid(String(json.data))
         setCtidError(null)
@@ -205,6 +208,7 @@ function CreateLxcDialog({
         return
       }
     } catch (e) {
+      if (signal?.aborted) return
       console.error('Error loading next CT ID from API:', e)
     }
     fallbackNextCtid(connId)
@@ -429,7 +433,8 @@ return
   // Ask the server for the next free CT ID whenever the connection changes
   // (range-aware for MSP tenants; mirrors CreateVmDialog's reload-on-connection-change).
   useEffect(() => {
-    if (open && selectedConnection) void loadNextCtid(selectedConnection)
+    if (!open || !selectedConnection) return
+    return startEffectLoad(signal => loadNextCtid(selectedConnection, signal))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, selectedConnection])
 

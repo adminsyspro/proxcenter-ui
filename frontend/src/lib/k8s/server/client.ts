@@ -143,6 +143,17 @@ export interface BuildKubeClientResult {
   kc?: KubeConfig
 }
 
+/** The host and port of an API server URL, as the transport dials them. */
+function pinOf(server: string): { host: string; port: number } | null {
+  try {
+    const u = new URL(server)
+    // URL keeps the brackets of an IPv6 literal; the socket is given the bare address.
+    return { host: u.hostname.replace(/^\[|\]$/g, ''), port: Number(u.port || 443) }
+  } catch {
+    return null
+  }
+}
+
 export function buildKubeClient(
   input: BuildKubeClientInput,
 ): BuildKubeClientResult {
@@ -179,6 +190,8 @@ export function buildKubeClient(
     keyData: keyPem,
     serverName: input.serverName,
     insecure: input.insecure,
+    // Only ever its own API server: a redirect it answers goes nowhere else.
+    ...(pinOf(input.server) ? { pin: pinOf(input.server)! } : {}),
   }
   const { agent } = buildGuardedTransport(transportOpts)
 

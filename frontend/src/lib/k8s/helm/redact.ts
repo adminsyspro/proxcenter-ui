@@ -29,15 +29,48 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
-/** Strings and numbers under a sensitive key (at any depth) masked; `found` collects them. */
-export function redactValues(values: unknown, found: Set<string> = new Set(), sensitive = false): unknown {
-  if (Array.isArray(values)) return values.map(v => redactValues(v, found, sensitive))
+// Where a chart takes environment variables: env, extraEnv, extraEnvVars,
+// envVars, environment... Their values are masked as the manifest's are, the
+// key above them saying nothing of what they hold (DATABASE_URL under `value`).
+const ENV_KEY = /^(extra|additional|global|common|custom|default)?env(s|vars?|ironment)?$/
+
+/** A values key under which a chart takes environment variables. */
+export function isEnvKey(key: string): boolean {
+  return ENV_KEY.test(key.toLowerCase().replaceAll(/[-_.]/g, ''))
+}
+
+// A URL that carries a password (scheme://user:password@host, or :password@).
+const URL_WITH_PASSWORD = /^[a-z][a-z0-9+.-]*:\/\/[^/\s:@]*:[^/\s@]+@/i
+// A flag or an assignment: --api-key=..., token=...
+const ASSIGNMENT = /^-{0,2}([A-Za-z][\w.-]*)=([\s\S]+)$/
+
+/** A text that holds a secret whatever key it sits under: a URL with its password, a flag that names one. */
+export function holdsSecret(text: string): boolean {
+  if (URL_WITH_PASSWORD.test(text)) return true
+  const m = ASSIGNMENT.exec(text)
+  return m !== null && (isSensitiveKey(m[1]) || URL_WITH_PASSWORD.test(m[2]))
+}
+
+/**
+ * Strings and numbers under a sensitive key (at any depth) masked; `found`
+ * collects them. Also masked: the values under a key that takes environment
+ * variables (their names are kept), and any text that holds a secret by
+ * itself (holdsSecret), under whatever key.
+ */
+export function redactValues(values: unknown, found: Set<string> = new Set(), sensitive = false, env = false): unknown {
+  if (Array.isArray(values)) return values.map(v => redactValues(v, found, sensitive, env))
   if (isPlainObject(values)) {
     const out: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(values)) out[k] = redactValues(v, found, sensitive || isSensitiveKey(k))
+    for (const [k, v] of Object.entries(values)) {
+      // Of an environment variable the name is shown, and where its value is read from (a reference, not a value).
+      if (env && k === 'name' && !sensitive) out[k] = v
+      else if (env && k === 'valueFrom') out[k] = redactValues(v, found, sensitive, false)
+      else out[k] = redactValues(v, found, sensitive || env || isSensitiveKey(k), env || isEnvKey(k))
+    }
     return out
   }
-  if (sensitive && (typeof values === 'string' || typeof values === 'number') && String(values) !== '') {
+  const scalar = typeof values === 'string' || typeof values === 'number'
+  if (scalar && String(values) !== '' && (sensitive || (typeof values === 'string' && holdsSecret(values)))) {
     found.add(String(values))
     return maskValue(values)
   }

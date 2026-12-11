@@ -45,11 +45,48 @@ import * as net from 'node:net'
 
 // --- SSRF IP policy -----------------------------------------------------------
 
-// normalizeIp: strip IPv4-mapped IPv6 wrapper (::ffff:a.b.c.d) so the v4 checks
-// apply; lowercase all other IPv6. IPv4 passes through unchanged.
+/** The eight 16-bit groups of an IPv6 address, `::` and a dotted tail expanded; null when it is not one. */
+function v6Groups(ip: string): number[] | null {
+  if (net.isIP(ip) !== 6) return null
+  let text = ip.toLowerCase()
+  // A dotted IPv4 tail is two groups.
+  const dotted = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text)
+  if (dotted) {
+    const [a, b, c, d] = dotted.slice(2).map(Number)
+    text = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`
+  }
+  const [head, tail] = text.split('::')
+  const left = head ? head.split(':') : []
+  const right = tail !== undefined && tail !== '' ? tail.split(':') : []
+  const fill = tail === undefined ? 0 : 8 - left.length - right.length
+  if (fill < 0) return null
+  const groups = [...left, ...Array<string>(fill).fill('0'), ...right].map(g => parseInt(g, 16))
+  return groups.length === 8 && groups.every(g => Number.isInteger(g) && g >= 0 && g <= 0xffff) ? groups : null
+}
+
+/**
+ * The IPv4 address an IPv6 one carries, in any spelling: IPv4-mapped
+ * (::ffff:0:0/96, how a dual-stack socket dials IPv4), IPv4-compatible
+ * (::/96) and NAT64 (64:ff9b::/96). `new URL('https://[::ffff:127.0.0.1]')`
+ * gives its host back as ::ffff:7f00:1: the dotted form alone is not enough.
+ */
+function embeddedV4(ip: string): string | null {
+  const g = v6Groups(ip)
+  if (!g) return null
+  const zeros = (n: number) => g.slice(0, n).every(x => x === 0)
+  const mapped = zeros(5) && g[5] === 0xffff
+  const compatible = zeros(6) && (g[6] !== 0 || g[7] > 1)
+  const nat64 = g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every(x => x === 0)
+  return mapped || compatible || nat64 ? `${g[6] >> 8}.${g[6] & 0xff}.${g[7] >> 8}.${g[7] & 0xff}` : null
+}
+
+// normalizeIp: an IPv4-mapped IPv6 address (::ffff:a.b.c.d, ::ffff:7f00:1)
+// becomes the IPv4 address it is, so the v4 checks apply; other IPv6 is
+// lowercased. IPv4 passes through unchanged.
 export function normalizeIp(ip: string): string {
-  const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)
-  return m ? m[1] : ip.toLowerCase()
+  const g = v6Groups(ip)
+  if (g && g.slice(0, 5).every(x => x === 0) && g[5] === 0xffff) return embeddedV4(ip)!
+  return ip.toLowerCase()
 }
 
 function v4Octets(ip: string): number[] | null {
@@ -90,7 +127,12 @@ export function isBlockedIp(raw: string): boolean {
     return blocked.some(([n, b]) => inRange(o, n, b))
   }
   if (net.isIP(ip) === 6) {
+    // An IPv4 address carried inside (IPv4-compatible, NAT64): judged as that address.
+    const inner = embeddedV4(ip)
+    if (inner) return isBlockedIp(inner)
     // Unspecified (::) and loopback (::1)
+    const groups = v6Groups(ip)
+    if (!groups || groups.every(x => x === 0) || (groups.slice(0, 7).every(x => x === 0) && groups[7] === 1)) return true
     if (ip === '::' || ip === '::1') return true
     // Multicast: ff00::/8
     if (ip.startsWith('ff')) return true
@@ -120,6 +162,11 @@ export interface GuardedTransportOptions {
   // insecure: true disables TLS verification (rejectUnauthorized=false). When
   // omitted/false, TLS verification is on (rejectUnauthorized effectively true).
   insecure?: boolean
+  // pin: the only host and port this transport may dial. The client library
+  // follows the redirects a server answers, through this same agent: pinned
+  // to its cluster's API server, a redirect to another host or port fails at
+  // the dial instead of turning ProxCenter into a reader of internal services.
+  pin?: { host: string; port: number }
   // allowLoopbackForTest is intentionally absent from this production type.
   // Tests widen via: type TestTransportOptions = GuardedTransportOptions & { allowLoopbackForTest?: boolean }
 }
@@ -212,13 +259,19 @@ export function buildGuardedTransport(opts: GuardedTransportOptions): GuardedTra
     cb: (err: Error | null, socket?: net.Socket) => void,
   ) {
     const host: string = options?.host ?? options?.hostname ?? ''
-    if (!allowLoopbackForTest && net.isIP(host) !== 0 && isBlockedIp(normalizeIp(host))) {
-      const err = new Error(`SSRF guard: refusing to dial blocked IP ${host}`)
+    const refuse = (message: string) => {
+      const err = new Error(message)
       if (typeof cb === 'function') {
         cb(err)
         return undefined
       }
       throw err
+    }
+    if (opts.pin && (host.toLowerCase() !== opts.pin.host.toLowerCase() || Number(options?.port ?? 443) !== opts.pin.port)) {
+      return refuse('SSRF guard: refusing to dial another server than the cluster\'s own')
+    }
+    if (!allowLoopbackForTest && net.isIP(host) !== 0 && isBlockedIp(normalizeIp(host))) {
+      return refuse(`SSRF guard: refusing to dial blocked IP ${host}`)
     }
     return baseCreateConnection(options, cb)
   }

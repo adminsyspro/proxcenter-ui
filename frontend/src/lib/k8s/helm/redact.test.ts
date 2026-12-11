@@ -38,6 +38,34 @@ describe('redactValues', () => {
 })
 
 describe('maskOccurrences', () => {
+  it('masks what a key name does not announce: environment values, connection strings, secret flags', () => {
+    const found = new Set<string>()
+    const out = redactValues({
+      extraEnvVars: [{ name: 'DATABASE_URL', value: 'postgres://app:hunter2@db/app' }, { name: 'LOG_LEVEL', value: 'debug' }, { name: 'FROM', valueFrom: { secretKeyRef: { name: 'db', key: 'url' } } }],
+      env: { SMTP_PASS: 'smtp-pass-value', REGION: 'eu' },
+      controller: { extraEnv: [{ name: 'API', value: 'api-value-1234' }] },
+      externalDatabase: { url: 'mysql://root:rootpw@10.0.0.5:3306/app', host: 'db.internal' },
+      args: ['--log-level=info', '--api-key=placeholder-value', '--db=redis://:redispw@cache:6379/0', '--verbose'],
+      image: { repository: 'registry.example.com/team/app', tag: '1.2.3' },
+      homepage: 'https://user@example.com/docs',
+      replicas: 3,
+    }, found) as any
+    const text = JSON.stringify(out)
+    for (const leak of ['hunter2', 'smtp-pass-value', 'api-value-1234', 'rootpw', 'placeholder-value', 'redispw']) expect(text, leak).not.toContain(leak)
+    // The names stay, and so does what carries no secret.
+    expect(out.extraEnvVars.map((e: any) => e.name)).toEqual(['DATABASE_URL', 'LOG_LEVEL', 'FROM'])
+    expect(out.extraEnvVars[2].valueFrom).toBeDefined()
+    expect(Object.keys(out.env)).toEqual(['SMTP_PASS', 'REGION'])
+    expect(out.externalDatabase.host).toBe('db.internal')
+    expect(out.args[0]).toBe('--log-level=info')
+    expect(out.args[3]).toBe('--verbose')
+    expect(out.image).toEqual({ repository: 'registry.example.com/team/app', tag: '1.2.3' })
+    expect(out.homepage).toBe('https://user@example.com/docs')
+    expect(out.replicas).toBe(3)
+    // Collected, so the same values are masked in the manifest and the notes.
+    for (const v of ['postgres://app:hunter2@db/app', 'smtp-pass-value', 'mysql://root:rootpw@10.0.0.5:3306/app', '--api-key=placeholder-value']) expect(found.has(v), v).toBe(true)
+  })
+
   it('masks every occurrence, longest first, ignoring very short values', () => {
     const text = 'user admin, password admin123, pin 42'
     const out = maskOccurrences(text, ['admin', 'admin123', '42'])

@@ -135,3 +135,55 @@ describe('validateServerUrl', () => {
   it('rejects no host', () => { expect(validateServerUrl('https://').ok).toBe(false) })
   it('rejects garbage', () => { expect(validateServerUrl('not a url').ok).toBe(false) })
 })
+
+describe('an IPv4 address written inside an IPv6 one', () => {
+  // `new URL('https://[::ffff:127.0.0.1]')` gives the host back as ::ffff:7f00:1.
+  it('is read as the IPv4 address it is, whatever its spelling', () => {
+    expect(normalizeIp('::ffff:7f00:1')).toBe('127.0.0.1')
+    expect(normalizeIp('::FFFF:7F00:0001')).toBe('127.0.0.1')
+    expect(normalizeIp('0:0:0:0:0:ffff:7f00:1')).toBe('127.0.0.1')
+    expect(normalizeIp('::ffff:a9fe:a9fe')).toBe('169.254.169.254')
+    expect(normalizeIp('::ffff:10.0.0.1')).toBe('10.0.0.1')
+  })
+
+  it.each([
+    '::ffff:7f00:1', '0:0:0:0:0:ffff:7f00:1', '::ffff:a9fe:a9fe', '::ffff:0:1', '::ffff:e000:1',
+    // IPv4-compatible (::a.b.c.d) and NAT64 (64:ff9b::/96) carry an IPv4 address too.
+    '::7f00:1', '::127.0.0.1', '64:ff9b::7f00:1', '64:ff9b::a9fe:a9fe',
+  ])('refuses %s, as it refuses the IPv4 address inside', ip => {
+    expect(isBlockedIp(ip)).toBe(true)
+  })
+
+  it.each(['::ffff:a00:1', '::ffff:c0a8:101', '::ffff:808:808', '64:ff9b::808:808', 'fd00::1', '2001:db8::1'])('still allows %s', ip => {
+    expect(isBlockedIp(ip)).toBe(false)
+  })
+})
+
+describe('a transport pinned to its cluster', () => {
+  // The API server of an imported cluster is its owner's: a redirect it answers
+  // is followed by the client library, through this same agent.
+  const dial = (agent: any, options: object) => new Promise<Error | null>(resolve => {
+    let done = false
+    const socket = agent.createConnection(options, (err: Error | null) => { done = true; resolve(err) })
+    // Refused before any socket: nothing to wait for. Allowed: a socket was made, that is enough.
+    if (!done) { socket?.destroy?.(); resolve(null) }
+  })
+
+  it('refuses to dial another host or another port than its server', async () => {
+    const { agent } = buildGuardedTransport({ insecure: true, pin: { host: '10.20.30.40', port: 6443 } })
+    for (const options of [
+      { host: '10.0.0.7', port: 6443 }, { host: '10.20.30.40', port: 2379 }, { host: 'internal.example', port: 443 }, { hostname: '10.0.0.7', port: 8008 },
+    ]) {
+      const err = await dial(agent, options)
+      expect(err?.message, JSON.stringify(options)).toMatch(/refusing to dial/)
+    }
+  })
+
+  it('dials its own server, a name compared without its case', async () => {
+    const byIp = buildGuardedTransport({ insecure: true, pin: { host: '10.20.30.40', port: 6443 } })
+    expect(await dial(byIp.agent, { host: '10.20.30.40', port: 6443 })).toBeNull()
+    expect(await dial(byIp.agent, { host: '10.20.30.40', port: '6443' })).toBeNull()
+    const byName = buildGuardedTransport({ insecure: true, pin: { host: 'Kube.Example.com', port: 443 } })
+    expect(await dial(byName.agent, { host: 'kube.example.COM', port: 443 })).toBeNull()
+  })
+})

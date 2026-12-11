@@ -192,4 +192,22 @@ describe('VdcUsageHistoryChart', () => {
 
     expect(await screen.findByText(/No sample in this period yet/)).toBeInTheDocument()
   })
+
+  it('grows its card into the free height only when asked to fill', async () => {
+    const data = { data: { bucket: 'sample', enabled: true, intervalMinutes: 15, retentionDays: 400, lastSampledAt: null, periods: [period('2026-10-14T11:30:00Z', 1)] } }
+
+    fetchMock.mockResolvedValue(answer(data))
+    renderWithProviders(<VdcUsageHistoryChart historyUrl={URL_BASE} fill />)
+    await screen.findByText(/One sample every 15 min/)
+    const filled = screen.getByTestId('vdc-usage-history')
+
+    expect(getComputedStyle(filled.parentElement as HTMLElement).flexGrow).toBe('1')
+    expect(getComputedStyle(filled).flexGrow).toBe('1')
+    cleanup()
+
+    renderWithProviders(<VdcUsageHistoryChart historyUrl={URL_BASE} />)
+    await screen.findByText(/One sample every 15 min/)
+
+    expect(getComputedStyle(screen.getByTestId('vdc-usage-history').parentElement as HTMLElement).flexGrow).not.toBe('1')
+  })
 })

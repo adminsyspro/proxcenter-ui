@@ -166,18 +166,21 @@ describe('useMenuPermission', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals() })
   beforeEach(() => { auth.tenantId = 'default'; auth.status = 'authenticated' })
 
-  it('shows the item while loading, then follows the permissions', async () => {
+  it('hides the item while loading, then follows the permissions', async () => {
     let resolve!: (value: unknown) => void
     vi.stubGlobal('fetch', vi.fn().mockImplementation(() => new Promise(r => { resolve = r })))
     const { result } = renderHook(() => ({ vm: useMenuPermission(['vm.view']), node: useMenuPermission(['node.view']) }), { wrapper })
-    expect(result.current).toEqual({ vm: true, node: true })
+    expect(result.current).toEqual({ vm: false, node: false })
     await act(async () => resolve(effective({ permissions: ['vm.view'] })))
     await waitFor(() => expect(result.current).toEqual({ vm: true, node: false }))
   })
 
-  it('shows an item that requires nothing', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(effective({ permissions: [] })))
+  it('shows an item that requires nothing, once the rights are known', async () => {
+    let resolve!: (value: unknown) => void
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => new Promise(r => { resolve = r })))
     const { result } = renderHook(() => ({ empty: useMenuPermission([]), none: useMenuPermission() }), { wrapper })
+    expect(result.current).toEqual({ empty: false, none: false })
+    await act(async () => resolve(effective({ permissions: [] })))
     await waitFor(() => expect(result.current).toEqual({ empty: true, none: true }))
   })
 })

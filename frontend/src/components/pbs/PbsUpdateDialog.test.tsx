@@ -258,6 +258,7 @@ describe('PbsUpdateDialog', () => {
 
     expect(await screen.findByText('Update the backup server')).toBeInTheDocument()
     expect(await screen.findByText('cancelled', {}, { timeout: 8000 })).toBeInTheDocument()
-    expect(onFinished).toHaveBeenCalledTimes(1)
+    // The callback runs in an effect after the render that shows the outcome: wait for it.
+    await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1))
   }, 15000)
 })

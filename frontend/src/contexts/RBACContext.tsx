@@ -202,12 +202,12 @@ export function useRBAC() {
 /**
  * Hook pour vérifier si un élément de menu doit être affiché
  * @param {string[]} requiredPermissions - Permissions requises (au moins une)
+ * Rien n'est affiché tant que les droits ne sont pas connus.
  */
 export function useMenuPermission(requiredPermissions?: readonly string[] | null) {
   const { hasAnyPermission, loading } = useRBAC()
 
-  if (loading) return true // Afficher pendant le chargement
-  if (!requiredPermissions || requiredPermissions.length === 0) return true
+  if (loading) return false
 
   return hasAnyPermission(requiredPermissions)
 }

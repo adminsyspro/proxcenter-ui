@@ -69,6 +69,20 @@ describe('KubernetesDashboard tabs', () => {
     expect(await screen.findByText(/^card lab-k3s/)).toBeTruthy()
   })
 
+  it('gives each tab its icon', async () => {
+    stub()
+    renderWithProviders(<KubernetesDashboard />)
+    await screen.findByRole('tab', { name: 'Registries (2)' })
+    const icon = (name: RegExp) => {
+      const tab = screen.getByRole('tab', { name })
+      return tab.querySelector('img')?.getAttribute('src') ?? [...tab.querySelector('i')?.classList ?? []].find(c => c.startsWith('ri-'))
+    }
+    expect(icon(/^Overview/)).toBe('ri-dashboard-3-line')
+    expect(icon(/^Clusters/)).toBe('/images/kubernetes-logo.svg')
+    expect(icon(/^Problems/)).toBe('ri-error-warning-line')
+    expect(icon(/^Registries/)).toBe('ri-archive-stack-line')
+  })
+
   it('counts clusters and registries on their tabs and opens the registries with their add button', async () => {
     stub()
     renderWithProviders(<KubernetesDashboard />)

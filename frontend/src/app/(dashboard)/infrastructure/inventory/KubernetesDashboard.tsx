@@ -275,12 +275,12 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, borderBottom: 1, borderColor: 'divider' }}>
         <Tabs
           value={tab} onChange={(_e, v) => setTab(v)}
-          sx={{ flex: 1, minHeight: 38, '& .MuiTab-root': { minHeight: 38, py: 0.5, textTransform: 'none' } }}
+          sx={{ flex: 1, minHeight: 38, '& .MuiTab-root': { minHeight: 38, py: 0.5, textTransform: 'none', gap: 0.75 }, '& .MuiTab-icon': { fontSize: 16, m: '0 !important' } }}
         >
-          <Tab value="overview" label={t('kubernetes.fleet.overview.tab')} />
-          <Tab value="clusters" label={t('kubernetes.registries.tabs.clusters', { count: clusters.length })} />
-          <Tab value="problems" label={t('kubernetes.fleet.tabProblems', { count: fleet.problems?.length ?? 0 })} />
-          {canReadRegistries && <Tab value="registries" label={t('kubernetes.registries.tabs.registries', { count: registries?.length ?? 0 })} />}
+          <Tab value="overview" iconPosition="start" icon={<i className="ri-dashboard-3-line" />} label={t('kubernetes.fleet.overview.tab')} />
+          <Tab value="clusters" iconPosition="start" icon={<img src="/images/kubernetes-logo.svg" alt="" width={16} height={16} />} label={t('kubernetes.registries.tabs.clusters', { count: clusters.length })} />
+          <Tab value="problems" iconPosition="start" icon={<i className="ri-error-warning-line" />} label={t('kubernetes.fleet.tabProblems', { count: fleet.problems?.length ?? 0 })} />
+          {canReadRegistries && <Tab value="registries" iconPosition="start" icon={<i className="ri-archive-stack-line" />} label={t('kubernetes.registries.tabs.registries', { count: registries?.length ?? 0 })} />}
         </Tabs>
         {tab === 'clusters' && clusters.length > 0 && canManage && (
           <IconButton

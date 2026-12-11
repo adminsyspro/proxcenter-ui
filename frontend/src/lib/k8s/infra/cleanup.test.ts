@@ -43,6 +43,22 @@ describe('cleanupClusterInfra', () => {
     }
   })
 
+  it('deletes only the driver\'s own volumes on the storages the cluster was given: a PersistentVolume can name any volume', async () => {
+    // Whoever may create a PersistentVolume writes its handle: the disk of a VM, a template, another storage.
+    const foreign = [
+      { ...vol('pvc-1'), volume: 'vm-105-disk-0' },
+      { ...vol('pvc-2'), volume: 'base-9000-disk-0' },
+      { ...vol('pvc-3'), storage: 'local-lvm' },
+      { ...vol('pvc-4'), volume: 'vm-9999-disk-0' },
+    ]
+    const out = await cleanupClusterInfra({ tenantId: 't1', clusterId: 'c1', destroyedVms: true, deleteVolumes: true, volumes: [...foreign, vol('pvc-ok')] })
+    // One call: the driver's volume on the cluster's storage.
+    expect(m.pve.mock.calls.map(c => c[1])).toEqual(['/nodes/pve2/storage/ZFS-Pool/content/ZFS-Pool%3Avm-9999-pvc-ok'])
+    // The others are said, without a command to paste.
+    expect(out.items).toEqual(['volume ZFS-Pool:vm-105-disk-0', 'volume ZFS-Pool:base-9000-disk-0', 'volume local-lvm:vm-9999-pvc-3', 'volume ZFS-Pool:vm-9999-disk-0'])
+    expect(out.commands).toEqual([])
+  })
+
   it('lists what Proxmox refused, with its command, and goes on (the cluster is deleted anyway)', async () => {
     m.remove.mockResolvedValue({ removed: [], left: ['user pxc-csi-lab@pve'], commands: ['pveum user delete pxc-csi-lab@pve'] })
     m.pve.mockRejectedValueOnce(new Error('403'))

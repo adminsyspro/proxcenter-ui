@@ -31,6 +31,10 @@ vi.mock('@/lib/k8s/server/topologyCorrelate', () => ({
 vi.mock('@/lib/k8s/repository', () => ({
   getNodeMapping: (...a: any[]) => getNodeMappingMock(...a),
 }))
+const sessionCanSeeMock = vi.fn()
+vi.mock('@/lib/k8s/server/nodeVms', () => ({
+  sessionCanSee: (...a: any[]) => sessionCanSeeMock(...a),
+}))
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -201,6 +205,7 @@ function inputWithNodes(opts: {
 describe('getClusterTopology', () => {
   beforeEach(() => {
     buildKubeClientMock.mockReset()
+    sessionCanSeeMock.mockReset().mockResolvedValue(true)
     resolveWorkloadGraphMock.mockReset().mockReturnValue(defaultWorkloadGraph)
     resolveInfraVisibilityMock.mockReset().mockResolvedValue({ enabled: false, connectionFilter: null })
     buildVmIdentityMapMock.mockReset()
@@ -435,6 +440,33 @@ describe('getClusterTopology', () => {
     const authoritative = correlateNodesMock.mock.calls[0][2]
     expect(authoritative).toBeInstanceOf(Map)
     expect(authoritative.size).toBe(0)
+  })
+
+  it('names a VM back only when the session may see it: a node identity is cluster data, and can name any VM', async () => {
+    // An imported cluster's administrator writes its Node objects: providerID, address, UUID, name.
+    const node = (name: string) => ({ metadata: { name, uid: `uid-${name}` }, spec: {}, status: { nodeInfo: {}, addresses: [], conditions: [{ type: 'Ready', status: 'True' }] } })
+    buildKubeClientMock.mockReturnValue({ ok: true, makeApiClient: makeMakeApiClient({ listNode: makeListFn([node('mine'), node('probe')]) }) })
+    resolveInfraVisibilityMock.mockResolvedValue({ enabled: true, connectionFilter: null })
+    buildVmIdentityMapMock.mockResolvedValue({ ok: true, vms: [], capped: false, configFetchFailed: 0 })
+    correlateNodesMock.mockReturnValue([
+      { name: 'mine', match: { key: 'authoritative', vmid: 101, vmName: 'k8s-cp-1', host: 'pve1', connectionId: 'conn-1', confidence: 'high' } },
+      { name: 'probe', match: { key: 'providerID', vmid: 4242, vmName: 'other-tenant-db', host: 'pve7', connectionId: 'conn-1', clusterName: 'provider-prod', confidence: 'high' } },
+    ])
+    sessionCanSeeMock.mockImplementation(async (g: { vmid: number }) => g.vmid === 101)
+
+    const { getClusterTopology } = await import('./topology')
+    const result = await getClusterTopology({ clusterId: 'c1', credentialVersion: 1, cred: fakeCred, tenantId: 't1' })
+
+    expect(sessionCanSeeMock).toHaveBeenCalledWith(expect.objectContaining({ connectionId: 'conn-1', node: 'pve7', vmid: 4242, type: 'qemu' }))
+    const [mine, probe] = result.value!.infra.k8sNodes
+    expect(mine.match?.vmid).toBe(101)
+    expect(probe.match).toBeUndefined()
+    expect(probe.unmatchedReason).toBe('out_of_scope')
+    expect(probe.hostId).toBe('unmapped')
+    expect(JSON.stringify(result.value)).not.toContain('other-tenant-db')
+    expect(JSON.stringify(result.value)).not.toContain('pve7')
+    expect(JSON.stringify(result.value)).not.toContain('provider-prod')
+    expect(result.value!.meta.correlation).toMatchObject({ matched: 1, skippedOutOfScope: 1 })
   })
 
   it('bridge enabled but vm scan fails: bridgeStatus=scan_failed, empty infra', async () => {

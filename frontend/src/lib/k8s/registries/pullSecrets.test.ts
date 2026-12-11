@@ -59,6 +59,13 @@ describe('pullSecretsOfRegistry', () => {
     })
   })
 
+  it('reads only the clusters it is allowed: none of the others is even asked', async () => {
+    const r = await pullSecretsOfRegistry('t1', { id: 'g1', name: 'lab' }, conn, id => id === 'c1')
+    expect(r.clusters.map(c => c.clusterId)).toEqual(['c1'])
+    expect(listSecretsMock.mock.calls.map(c => c[0].clusterId)).toEqual(['c1'])
+    expect(r.items.every(i => i.clusterId === 'c1')).toBe(true)
+  })
+
   it('keeps the registry secrets with a verdict and no content, sorted, and reports each cluster', async () => {
     const r = await pullSecretsOfRegistry('t1', { id: 'g1', name: 'lab' }, conn)
     expect(r.items).toEqual([

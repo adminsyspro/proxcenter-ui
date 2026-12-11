@@ -23,6 +23,8 @@ const destroyClusterNodesMock = vi.fn()
 const destroyRunMock = vi.fn()
 const detachRunMock = vi.fn()
 const getNodeMappingMock = vi.fn()
+const linkableMock = vi.fn()
+vi.mock('@/lib/k8s/linkedConnection', async orig => ({ ...(await orig<typeof import('@/lib/k8s/linkedConnection')>()), linkableConnection: (...a: any[]) => linkableMock(...a) }))
 vi.mock('@/lib/k8s/requireK8sProvision', () => ({ requireK8sProvision: (...a: any[]) => requireK8sProvisionMock(...a) }))
 vi.mock('@/lib/k8s/provisionAccess', () => ({ requireProvisionTarget: (...a: any[]) => provisionTargetMock(...a) }))
 vi.mock('@/lib/k8s/server/destroyClusterNodes', () => ({ destroyClusterNodes: (...a: any[]) => destroyClusterNodesMock(...a) }))
@@ -159,6 +161,58 @@ describe('GET [id]', () => {
     expect(json.cluster.lastHealthAt).toBeTruthy()
     expect(json.health.state).toBe('healthy')
     expect(JSON.stringify(json)).not.toContain('credentialEnc')
+  })
+})
+
+describe('PATCH [id] and the Proxmox connection of a cluster', () => {
+  const imported = { row: { id: 'c1', name: 'dev', credentialVersion: 1, source: 'imported', proxmoxConnectionId: null }, credential: cred }
+  const deployed = { row: { id: 'c1', name: 'dev', credentialVersion: 1, source: 'deployed', provisioningRunId: 'run-7', proxmoxConnectionId: 'conn-a' }, credential: cred }
+  const patch = async (body: Record<string, unknown>) => callRoute((await import('./route')).PATCH, { params, body: body as any })
+
+  it('links an imported cluster only to a connection of the tenant the caller may view', async () => {
+    getWithCredMock.mockResolvedValue(imported)
+    linkableMock.mockResolvedValue({ ok: true, id: 'conn-b' })
+    expect((await patch({ proxmoxConnectionId: 'conn-b' })).status).toBe(200)
+    expect(linkableMock).toHaveBeenCalledWith('t1', 'conn-b')
+    expect(updateMetaMock).toHaveBeenCalledWith('t1', 'c1', { proxmoxConnectionId: 'conn-b' })
+
+    updateMetaMock.mockClear()
+    linkableMock.mockResolvedValue({ ok: false })
+    const res = await patch({ proxmoxConnectionId: 'conn-of-another-tenant' })
+    expect(res.status).toBe(400)
+    expect(await readJson(res)).toEqual({ error: 'invalid_connection' })
+    expect(updateMetaMock).not.toHaveBeenCalled()
+  })
+
+  it('never moves the connection of a deployed cluster: its VM rights are checked on it', async () => {
+    getWithCredMock.mockResolvedValue(deployed)
+    const res = await patch({ proxmoxConnectionId: 'conn-b', name: 'renamed' })
+    expect(res.status).toBe(409)
+    expect(await readJson(res)).toEqual({ error: 'deployed_connection' })
+    expect(updateMetaMock).not.toHaveBeenCalled()
+    expect(linkableMock).not.toHaveBeenCalled()
+    // Its name still changes, and naming its own connection again changes nothing.
+    expect((await patch({ name: 'renamed', proxmoxConnectionId: 'conn-a' })).status).toBe(200)
+    expect(updateMetaMock).toHaveBeenCalledWith('t1', 'c1', { name: 'renamed' })
+  })
+
+  it('takes a name only as a short text', async () => {
+    getWithCredMock.mockResolvedValue(imported)
+    for (const name of ['', '   ', 42, { a: 1 }, 'x'.repeat(200)]) {
+      updateMetaMock.mockClear()
+      expect((await patch({ name })).status, JSON.stringify(name)).toBe(400)
+      expect(updateMetaMock).not.toHaveBeenCalled()
+    }
+    expect((await patch({ name: '  prod  ' })).status).toBe(200)
+    expect(updateMetaMock).toHaveBeenCalledWith('t1', 'c1', { name: 'prod' })
+  })
+
+  it('writes the refusal of a kubeconfig itself, so the audit row never holds the document', async () => {
+    getWithCredMock.mockResolvedValue(imported)
+    const res = await patch({ kubeconfig: 'apiVersion: v1\nkind: Config\nusers:\n- name: u\n  user: {token: secret-token-value, exec: {command: /bin/sh}}\n', context: 'ctx' })
+    expect(res.status).toBe(400)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'update', resourceId: 'c1', status: 'failure' }))
+    expect(JSON.stringify(auditMock.mock.calls)).not.toContain('secret-token-value')
   })
 })
 

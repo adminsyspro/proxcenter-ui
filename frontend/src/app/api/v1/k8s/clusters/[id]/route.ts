@@ -24,6 +24,7 @@ import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 import { cleanupClusterInfra, clusterCsiVolumes, type Leftovers } from '@/lib/k8s/infra/cleanup'
 import { clusterClosed } from '@/lib/k8s/userAccess/hooks'
+import { clusterDisplayName, linkableConnection } from '@/lib/k8s/linkedConnection'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -103,16 +104,32 @@ async function handlePatch(req: Request, ctx: Ctx) {
 
   if (body?.kubeconfig && body?.context) {
     const san = sanitizeKubeconfig(body.kubeconfig, body.context, { allowInsecure: !!body.allowInsecure })
-    if (!san.ok) return NextResponse.json({ rejections: san.rejections, error: san.error }, { status: 400 })
+    if (!san.ok) {
+      // Written here, with no detail: left to the wrapper, the row would keep the request body, the kubeconfig in it.
+      await audit({ action: 'update', category: 'k8s', resourceType: 'kubernetesCluster', resourceId: id, resourceName: existing.row.name, status: 'failure', details: { error: 'kubeconfig_refused' } })
+      return NextResponse.json({ rejections: san.rejections, error: san.error }, { status: 400 })
+    }
     const replaced = await replaceUnderQuota(tenant.tenantId, id, existing.row, san.value!, body.name ?? existing.row.name)
     if (replaced) return replaced
     await invalidateClient(id)
     await audit({ action: 'update', category: 'k8s', resourceType: 'kubernetesCluster', resourceId: id, resourceName: body.name ?? existing.row.name, status: 'success' })
   }
 
-  if (body?.name !== undefined || body?.proxmoxConnectionId !== undefined) {
-    await updateMeta(tenant.tenantId, id, { name: body.name, proxmoxConnectionId: body.proxmoxConnectionId })
+  const meta: { name?: string; proxmoxConnectionId?: string | null } = {}
+  if (body?.name !== undefined) {
+    const name = clusterDisplayName(body.name)
+    if (name === null) return NextResponse.json({ error: 'invalid_name' }, { status: 400 })
+    meta.name = name
   }
+  if (body?.proxmoxConnectionId !== undefined && body.proxmoxConnectionId !== existing.row.proxmoxConnectionId) {
+    // A deployed cluster keeps the connection its deployment recorded: the VM
+    // rights of its worker changes and of its deletion are checked on it.
+    if (existing.row.source === 'deployed') return NextResponse.json({ error: 'deployed_connection' }, { status: 409 })
+    const link = await linkableConnection(tenant.tenantId, body.proxmoxConnectionId)
+    if (!link.ok) return NextResponse.json({ error: 'invalid_connection' }, { status: 400 })
+    meta.proxmoxConnectionId = link.id
+  }
+  if (Object.keys(meta).length) await updateMeta(tenant.tenantId, id, meta)
   return NextResponse.json({ ok: true }, { status: 200 })
 }
 

@@ -10,6 +10,7 @@ import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 import { readClusterNodes } from '@/lib/k8s/license/clusterCount'
 import { refusalCode, withK8sNodeQuota } from '@/lib/k8s/license/nodeUsage'
 import { quotaResponseForCaller } from '@/lib/k8s/license/audience'
+import { linkableConnection } from '@/lib/k8s/linkedConnection'
 
 async function handleGet() {
   const denied = await requireK8sPermission(PERMISSIONS.K8S_VIEW)
@@ -60,13 +61,17 @@ async function handlePost(req: Request) {
   }
   const nodes = read.total
 
+  // Linked only to a connection of the tenant the caller may view (or to none).
+  const link = await linkableConnection(tenant.tenantId, body.proxmoxConnectionId ?? null)
+  if (!link.ok) return NextResponse.json({ error: 'invalid_connection' }, { status: 400 })
+
   const distro = body.distro === 'k3s' || body.distro === 'kubeadm' ? body.distro : 'generic'
   const created = await withK8sNodeQuota(nodes, tx => createCluster(tenant.tenantId, {
     name,
     distro,
     source: 'imported',
     cred: san.value!,
-    proxmoxConnectionId: body.proxmoxConnectionId ?? null,
+    proxmoxConnectionId: link.id,
     nodes: { ready: read.ready, total: nodes },
   }, tx))
   if ('response' in created) {

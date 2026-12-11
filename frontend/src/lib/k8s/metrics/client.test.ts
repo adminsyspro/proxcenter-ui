@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { proxyMock, listMock, requestMock, agentMock } = vi.hoisted(() => ({ proxyMock: vi.fn(), listMock: vi.fn(), requestMock: vi.fn(), agentMock: vi.fn() }))
 vi.mock('@/lib/k8s/server/client', () => ({ buildKubeClient: () => ({ ok: true, kc: { fake: 'kc' }, makeApiClient: () => ({ listServiceForAllNamespaces: listMock }) }) }))
+const projectNamespaces = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/k8s/projects/repository', () => ({ projectNamespaceNames: (...a: unknown[]) => projectNamespaces(...a) }))
 vi.mock('@/lib/k8s/server/serviceProxy', async importOriginal => ({ ...(await importOriginal<typeof import('@/lib/k8s/server/serviceProxy')>()), proxyGetJson: (...a: unknown[]) => proxyMock(...a) }))
 vi.mock('@/lib/k8s/registries/http', async importOriginal => ({
   ...(await importOriginal<typeof import('@/lib/k8s/registries/http')>()),
@@ -18,6 +20,7 @@ const svc = (namespace: string, name: string, port = 9090) => ({ metadata: { nam
 const vector = (n: number) => ({ status: 'success', data: { resultType: 'vector', result: [{ metric: {}, value: [0, String(n)] }] } })
 
 beforeEach(() => {
+  projectNamespaces.mockReset().mockResolvedValue(new Set())
   clearSourceCache('c1')
   proxyMock.mockReset()
   listMock.mockReset().mockResolvedValue({ items: [] })
@@ -26,6 +29,23 @@ beforeEach(() => {
 })
 
 describe('resolveSource, automatic', () => {
+  it('never takes the Prometheus of a namespace a project holds, even when it answers', async () => {
+    projectNamespaces.mockResolvedValue(new Set(['team-a']))
+    listMock.mockImplementation(async ({ labelSelector }: { labelSelector: string }) =>
+      labelSelector === 'app.kubernetes.io/name=prometheus' ? { items: [svc('team-a', 'prometheus'), svc('monitoring', 'prometheus-server', 80)] } : { items: [] })
+    proxyMock.mockImplementation(async () => vector(42))
+    const r = await resolveSource(input, null)
+    expect(r.ok && r.source.kind === 'service' && r.source.target.namespace).toBe('monitoring')
+    expect(proxyMock.mock.calls.every(c => (c[1] as { namespace: string }).namespace !== 'team-a')).toBe(true)
+  })
+  it('finds no Prometheus when the only one is in a project\'s namespace', async () => {
+    projectNamespaces.mockResolvedValue(new Set(['team-a']))
+    listMock.mockImplementation(async () => ({ items: [svc('team-a', 'prometheus')] }))
+    // Another cluster: the source of a cluster is kept a few minutes.
+    expect(await resolveSource({ ...input, clusterId: 'c-only-project' }, null)).toEqual({ ok: false, error: 'no_prometheus' })
+    expect(proxyMock).not.toHaveBeenCalled()
+  })
+
   it('prefers a Prometheus outside istio-system that collects the containers metrics', async () => {
     listMock.mockImplementation(async ({ labelSelector }: { labelSelector: string }) =>
       labelSelector === 'app.kubernetes.io/name=prometheus' ? { items: [svc('istio-system', 'prometheus'), svc('monitoring', 'prometheus-server', 80), svc('obs', 'prometheus-empty')] } : { items: [] })

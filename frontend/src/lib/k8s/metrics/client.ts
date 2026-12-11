@@ -8,7 +8,7 @@ import type https from 'node:https'
 import { CoreV1Api, type KubeConfig } from '@kubernetes/client-node'
 import { buildKubeClient, type BuildKubeClientInput } from '@/lib/k8s/server/client'
 import { proxyGetJson, ProxyError, type ProxyTarget } from '@/lib/k8s/server/serviceProxy'
-import { PROMETHEUS_SELECTORS, prometheusTarget, withDeadline } from '@/lib/k8s/server/integrations'
+import { PROMETHEUS_SELECTORS, outsideProjects, prometheusTarget, withDeadline } from '@/lib/k8s/server/integrations'
 import { registryAgent, registryRequest, RegistryError } from '@/lib/k8s/registries/http'
 import type { MetricsSourceRow } from './sourceRepo'
 import { hasCadvisor, type Range } from './promql'
@@ -139,11 +139,12 @@ async function cadvisorSeries(source: Source): Promise<Answer<number>> {
 }
 
 /** The cluster's Prometheus Services: one outside istio-system first, Istio's addon last. */
-async function candidates(core: CoreV1Api): Promise<ProxyTarget[]> {
+async function candidates(core: CoreV1Api, clusterId: string): Promise<ProxyTarget[]> {
   const lists: any[] = await Promise.all(PROMETHEUS_SELECTORS.map(labelSelector => withDeadline(core.listServiceForAllNamespaces({ labelSelector, limit: 20 }))))
   const found: ProxyTarget[] = []
   for (const list of lists) {
-    for (const t of (Array.isArray(list?.items) ? list.items : []).map(prometheusTarget)) {
+    // Never the Service of a namespace a project holds (see outsideProjects).
+    for (const t of (await outsideProjects(clusterId, Array.isArray(list?.items) ? list.items : [])).map(prometheusTarget)) {
       if (t && !found.some(f => f.namespace === t.namespace && f.service === t.service)) found.push(t)
     }
   }
@@ -176,14 +177,14 @@ async function resolve(input: BuildKubeClientInput, row: MetricsSourceRow | null
   if (row?.mode === 'service' && row.serviceNamespace && row.serviceName && row.servicePort) {
     return { ok: true, source: asService({ namespace: row.serviceNamespace, service: row.serviceName, port: row.servicePort }) }
   }
-  return automatic(built.makeApiClient(CoreV1Api), asService)
+  return automatic(built.makeApiClient(CoreV1Api), input.clusterId, asService)
 }
 
 /** The first Prometheus of the cluster that collects the containers' metrics, asked one after the other. */
-async function automatic(core: CoreV1Api, asService: (t: ProxyTarget) => Source): Promise<{ ok: true; source: Source } | { ok: false; error: MetricsError }> {
+async function automatic(core: CoreV1Api, clusterId: string, asService: (t: ProxyTarget) => Source): Promise<{ ok: true; source: Source } | { ok: false; error: MetricsError }> {
   let found: ProxyTarget[]
   try {
-    found = await candidates(core)
+    found = await candidates(core, clusterId)
   } catch (e) {
     return { ok: false, error: errorOf(e) }
   }

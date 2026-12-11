@@ -23,6 +23,7 @@ import type {
   K8sUnmatchedReason,
 } from '../topologyTypes'
 import type { SanitizedCredential } from '../types'
+import { sessionCanSee, type PveGuestRow } from './nodeVms'
 
 const LIST_CAP = 500
 
@@ -134,7 +135,14 @@ async function bridgeToProxmox(tenantId: string, clusterId: string, nodeItems: R
   }
   const mapRows = await getNodeMapping(tenantId, clusterId)
   const authoritative = new Map(mapRows.map(r => [r.nodeName, { connectionId: r.connectionId, vmid: r.vmid }]))
-  const correlated: CorrelatedNode[] = correlateNodes(nodeIdentitiesOf(nodeItems), vmResult.vms, authoritative)
+  const found: CorrelatedNode[] = correlateNodes(nodeIdentitiesOf(nodeItems), vmResult.vms, authoritative)
+  // The scan reads every VM of the visible connections with the connection's
+  // own account, and a node's identity (providerID, address, UUID, name) is
+  // written by whoever administers the cluster: a VM is named back only when
+  // the session may see it, as the node-to-VM links already do.
+  const seen = await Promise.all(found.map(c => (c.match ? sessionCanSee(guestOf(c.match)) : true)))
+  const correlated: CorrelatedNode[] = found.map((c, i) => (seen[i] ? c : { name: c.name, unmatchedReason: 'out_of_scope' }))
+  const skippedOutOfScope = seen.filter(ok => !ok).length
   // Aligned with the node list.
   const k8sNodes = correlated.map((c, idx) => mapK8sNode(nodeItems[idx] as any, {
     match: c.match,
@@ -150,11 +158,16 @@ async function bridgeToProxmox(tenantId: string, clusterId: string, nodeItems: R
       bridgeStatus: 'enabled',
       attempted: correlated.length,
       ...correlationStats(correlated),
-      skippedOutOfScope: 0,
+      skippedOutOfScope,
       vmScanCapped: vmResult.capped,
       configFetchFailed: vmResult.configFetchFailed,
     },
   }
+}
+
+/** A matched VM as the visibility check reads a guest: Kubernetes nodes are VMs. */
+function guestOf(m: NonNullable<CorrelatedNode['match']>): PveGuestRow {
+  return { vmid: m.vmid, name: m.vmName, node: m.host, type: 'qemu', connectionId: m.connectionId, connectionName: '', pool: null, tags: [] }
 }
 
 /** What correlation needs of each Kubernetes node. */

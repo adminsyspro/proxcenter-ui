@@ -10,6 +10,7 @@ import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
 import { groupVersions } from './discovery'
 import type { ProxyTarget } from './serviceProxy'
+import { projectNamespaceNames } from '@/lib/k8s/projects/repository'
 
 /** The API group each integration's custom resources live in. */
 export const INTEGRATION_GROUPS = {
@@ -65,13 +66,29 @@ export function openCostTarget(svc: any): ProxyTarget | null {
   return port && Number.isInteger(port.port) ? { namespace, service, port: port.port } : null
 }
 
+/**
+ * The Services of a list that no project's namespace holds. A data source is
+ * found by its label, and a project member may create a Service with any
+ * label in its namespaces: taken from there, its pod would answer for the
+ * cluster's Prometheus, Hubble Relay or OpenCost (forged metrics, costs and
+ * flows shown to everyone, the flows feeding the suggested NetworkPolicy) and
+ * would receive every query. Throws when the projects cannot be read.
+ */
+export async function outsideProjects<T extends { metadata?: { namespace?: string } }>(clusterId: string, items: T[]): Promise<T[]> {
+  if (items.length === 0) return items
+  const held = await projectNamespaceNames(clusterId)
+  return items.filter(i => typeof i?.metadata?.namespace === 'string' && !held.has(i.metadata.namespace))
+}
+
+const itemsOf = (list: any): any[] => (Array.isArray(list?.items) ? list.items : [])
+
 /** Where the cluster's OpenCost API answers, or null when it has none. Throws the API error. */
 export async function findOpenCost(input: BuildKubeClientInput, core: CoreV1Api): Promise<ProxyTarget | null> {
   const key = `${input.clusterId}:${input.credentialVersion}`
   const hit = services.get(key)
   if (hit && hit.expiresAt > Date.now()) return hit.target
   const list: any = await withDeadline(core.listServiceForAllNamespaces({ labelSelector: OPENCOST_SELECTOR, limit: 10 }))
-  const target = (Array.isArray(list?.items) ? list.items : []).map(openCostTarget).find((t: ProxyTarget | null) => t !== null) ?? null
+  const target = (await outsideProjects(input.clusterId, itemsOf(list))).map(openCostTarget).find((t: ProxyTarget | null) => t !== null) ?? null
   services.set(key, { target, expiresAt: Date.now() + SERVICE_TTL_MS })
   return target
 }
@@ -91,7 +108,7 @@ export async function findHubbleRelay(input: BuildKubeClientInput, core: CoreV1A
   const hit = relays.get(key)
   if (hit && hit.expiresAt > Date.now()) return hit.relay
   const list: any = await withDeadline(core.listServiceForAllNamespaces({ labelSelector: HUBBLE_RELAY_SELECTOR, limit: 10 }))
-  const relay = (Array.isArray(list?.items) ? list.items : []).map(relayService).find((r: RelayService | null) => r !== null) ?? null
+  const relay = (await outsideProjects(input.clusterId, itemsOf(list))).map(relayService).find((r: RelayService | null) => r !== null) ?? null
   relays.set(key, { relay, expiresAt: Date.now() + SERVICE_TTL_MS })
   return relay
 }
@@ -117,7 +134,7 @@ export async function findPrometheus(input: BuildKubeClientInput, core: CoreV1Ap
   let target: ProxyTarget | null = null
   for (const labelSelector of PROMETHEUS_SELECTORS) {
     const list: any = await withDeadline(core.listServiceForAllNamespaces({ labelSelector, limit: 20 }))
-    const found = (Array.isArray(list?.items) ? list.items : []).map(prometheusTarget).filter((t: ProxyTarget | null): t is ProxyTarget => t !== null)
+    const found = (await outsideProjects(input.clusterId, itemsOf(list))).map(prometheusTarget).filter((t: ProxyTarget | null): t is ProxyTarget => t !== null)
     target = found.find((t: ProxyTarget) => t.namespace === 'istio-system') ?? found[0] ?? null
     if (target) break
   }

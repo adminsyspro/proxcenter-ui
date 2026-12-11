@@ -146,8 +146,23 @@ export function actionEntry(row: { timestamp: Date; action: string; status: stri
   if (parts.length === 4) base = { kind: parts[2], namespace: parts[1], name: parts[3] }
   else if (parts.length === 3) base = { kind: kindOfAuditType(row.resourceType), namespace: parts[1], name: parts[2] }
   else if (parts.length === 2) base = { kind: 'node', name: parts[1] }
-  const details = row.details && typeof row.details === 'object' ? row.details as Record<string, unknown> : undefined
-  return { source: 'action', at: rfc3339(row.timestamp), ...base, action: row.action, status: row.status, user: row.userEmail ?? undefined, details }
+  return { source: 'action', at: rfc3339(row.timestamp), ...base, action: row.action, status: row.status, user: row.userEmail ?? undefined, details: timelineDetails(row.details) }
+}
+
+/**
+ * What the timeline words of an audit row's details: a scale's replicas, a
+ * rollback's revision, a cordon's direction. Nothing else leaves: the row of
+ * a refused write holds the request the audit wrapper captured (its body, a
+ * kubeconfig or a manifest in it), and the history is read with k8s.view.
+ */
+function timelineDetails(details: unknown): Record<string, unknown> | undefined {
+  if (!details || typeof details !== 'object') return undefined
+  const d = details as Record<string, unknown>
+  return {
+    ...(Number.isFinite(d.replicas) ? { replicas: d.replicas } : {}),
+    ...(Number.isFinite(d.revision) ? { revision: d.revision } : {}),
+    ...(typeof d.unschedulable === 'boolean' ? { unschedulable: d.unschedulable } : {}),
+  }
 }
 
 /**

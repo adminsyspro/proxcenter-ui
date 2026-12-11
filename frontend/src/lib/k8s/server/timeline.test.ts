@@ -118,6 +118,19 @@ describe('actionEntry', () => {
     expect(actionEntry({ ...row, resourceId: 'c1/n1' })).toMatchObject({ kind: 'node', name: 'n1' })
     expect(actionEntry({ ...row, resourceId: 'c1', resourceName: 'lab' })).toMatchObject({ kind: 'cluster', name: 'lab' })
   })
+  it('keeps of the audit details only what the timeline words: never the request the audit captured', () => {
+    // A write refused before its handler audits is recorded by the wrapper with its request body.
+    const captured = { replicas: 3, revision: 7, unschedulable: false, route: '/api/v1/k8s/clusters/c1', params: { id: 'c1' }, query: { a: 'b' },
+      request: { kubeconfig: 'apiVersion: v1\nusers:\n- user: {token: admin-token-value}', yaml: 'kind: Secret\nstringData: {password: hunter2}' }, error: 'boom', cluster: 'lab' }
+    const detailsOf = (details: unknown) => (actionEntry({ ...row, resourceId: 'c1', details }) as { details?: unknown }).details
+    const e = actionEntry({ ...row, resourceId: 'c1', details: captured })
+    expect(detailsOf(captured)).toEqual({ replicas: 3, revision: 7, unschedulable: false })
+    expect(JSON.stringify(e)).not.toContain('admin-token-value')
+    expect(JSON.stringify(e)).not.toContain('hunter2')
+    // Only as the numbers and the flag they are.
+    expect(detailsOf({ replicas: 'many', revision: { $gt: 0 }, unschedulable: 'yes' })).toEqual({})
+    expect(detailsOf(null)).toBeUndefined()
+  })
   it('reads a namespaced resource id without a kind segment from the audit resource type', () => {
     expect(actionEntry({ ...row, resourceType: 'kubernetesHelmRelease', resourceId: 'c1/shop/legacy', resourceName: 'legacy' })).toMatchObject({ kind: 'helmrelease', namespace: 'shop', name: 'legacy' })
     expect(actionEntry({ ...row, resourceType: 'kubernetesPullSecret', resourceId: 'c1/pxc-shop/x', resourceName: 'x' })).toMatchObject({ kind: 'secret', namespace: 'pxc-shop', name: 'x' })

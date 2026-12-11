@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const apis = { getAPIVersions: vi.fn(), listServiceForAllNamespaces: vi.fn() }
 let buildOk = true
 vi.mock('./client', () => ({ buildKubeClient: () => (buildOk ? { ok: true, makeApiClient: () => apis } : { ok: false }) }))
+const projectNamespaces = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/k8s/projects/repository', () => ({ projectNamespaceNames: (...a: unknown[]) => projectNamespaces(...a) }))
 
 import { detectIntegrations, clearIntegrationCache, openCostTarget, prometheusTarget, relayService } from './integrations'
 import { clearDiscoveryCache } from './discovery'
@@ -10,6 +12,7 @@ import { clearDiscoveryCache } from './discovery'
 const input: any = { clusterId: 'c1', credentialVersion: 1 }
 
 beforeEach(() => {
+  projectNamespaces.mockReset().mockResolvedValue(new Set())
   buildOk = true
   clearDiscoveryCache()
   clearIntegrationCache()
@@ -48,6 +51,24 @@ describe('detectIntegrations', () => {
     clearIntegrationCache()
     apis.listServiceForAllNamespaces.mockResolvedValue({ items: [] })
     expect((await detectIntegrations(input)).value?.istio).toBe(false)
+  })
+  it('never takes a source from a namespace a project holds: its members could stand in for it with a labelled Service', async () => {
+    apis.getAPIVersions.mockResolvedValue({ groups: [{ name: 'networking.istio.io', preferredVersion: { version: 'v1' } }] })
+    projectNamespaces.mockResolvedValue(new Set(['team-a']))
+    const inProject = (name: string, port: number) => ({ metadata: { namespace: 'team-a', name }, spec: { selector: { app: name }, ports: [{ name: 'http', port }] } })
+    apis.listServiceForAllNamespaces.mockImplementation(async ({ labelSelector }: { labelSelector: string }) => {
+      if (labelSelector === 'app.kubernetes.io/name=opencost') return { items: [inProject('opencost', 9003)] }
+      if (labelSelector === 'k8s-app=hubble-relay') return { items: [inProject('hubble-relay', 80)] }
+      return { items: [inProject('prometheus', 9090)] }
+    })
+    expect(await detectIntegrations(input)).toEqual({ ok: true, value: { trivy: false, opencost: false, hubble: false, istio: false } })
+    expect(projectNamespaces).toHaveBeenCalledWith('c1')
+    // The real one, in a namespace no project holds, is still found behind it.
+    clearIntegrationCache()
+    apis.listServiceForAllNamespaces.mockImplementation(async ({ labelSelector }: { labelSelector: string }) => (labelSelector === 'app.kubernetes.io/name=opencost'
+      ? { items: [inProject('opencost', 9003), { metadata: { namespace: 'opencost', name: 'opencost' }, spec: { ports: [{ port: 9003 }] } }] }
+      : { items: [] }))
+    expect((await detectIntegrations(input)).value?.opencost).toBe(true)
   })
   it('finds the Prometheus HTTP port', () => {
     expect(prometheusTarget({ metadata: { namespace: 'm', name: 'p' }, spec: { ports: [{ name: 'http-web', port: 80 }] } })).toEqual({ namespace: 'm', service: 'p', port: 80 })

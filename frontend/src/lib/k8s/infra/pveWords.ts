@@ -23,3 +23,10 @@ export const isPveVolume = (v: { zone: string; storage: string; volume: string }
 export const isPveIdentity = (id: { pveUser: string; tokenId: string; storages: string[]; vmids: number[] }): boolean =>
   PVE_USER.test(id.pveUser) && PVE_TOKEN_ID.test(id.tokenId) && id.tokenId.startsWith(`${id.pveUser}!`)
   && id.storages.every(s => PVE_STORAGE.test(s)) && id.vmids.every(v => Number.isInteger(v) && v > 0)
+
+/**
+ * A volume the CSI driver made: it names every one of its disks
+ * vm-9999-<pv name>, the PersistentVolume being pvc-<uuid>.
+ */
+const DRIVER_VOLUME = /^vm-9999-pvc-[A-Za-z0-9-]{1,64}$/
+export const isDriverVolume = (v: { volume: string }): boolean => DRIVER_VOLUME.test(v.volume)

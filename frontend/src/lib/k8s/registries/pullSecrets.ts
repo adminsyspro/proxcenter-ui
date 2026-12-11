@@ -63,8 +63,12 @@ async function scanCluster(tenantId: string, cluster: { id: string; name: string
 }
 
 /** The registry's pull secrets, by cluster then namespace then name, and how each cluster was read. */
-export async function pullSecretsOfRegistry(tenantId: string, registry: { id: string; name: string }, conn: RegistryConn): Promise<{ items: PullSecretRow[]; clusters: ClusterScan[] }> {
-  const clusters: { id: string; name: string }[] = await listClusters(tenantId)
+export async function pullSecretsOfRegistry(
+  tenantId: string, registry: { id: string; name: string }, conn: RegistryConn,
+  /** The clusters the caller may view: the registry is the tenant's, a caller's rights may stop at one cluster. */
+  mayRead: (clusterId: string) => boolean = () => true,
+): Promise<{ items: PullSecretRow[]; clusters: ClusterScan[] }> {
+  const clusters: { id: string; name: string }[] = (await listClusters(tenantId)).filter((c: { id: string }) => mayRead(c.id))
   const results: { scan: ClusterScan; rows: PullSecretRow[] }[] = []
   for (let i = 0; i < clusters.length; i += CLUSTER_CONCURRENCY) {
     results.push(...(await Promise.all(clusters.slice(i, i + CLUSTER_CONCURRENCY).map(c => scanCluster(tenantId, c, registry, conn)))))

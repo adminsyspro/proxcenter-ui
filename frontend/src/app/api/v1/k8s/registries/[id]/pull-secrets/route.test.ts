@@ -3,6 +3,8 @@ import { callRoute, readJson } from '@/__tests__/setup/route-test'
 
 const accessMock = vi.fn()
 const listMock = vi.fn()
+const perimeterMock = vi.fn()
+vi.mock('@/lib/k8s/requireK8sPermission', () => ({ k8sClusterPerimeter: (...a: any[]) => perimeterMock(...a), inPerimeter: (p: any, id: string) => p.all || p.clusters.has(id) }))
 
 vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_VIEW: 'k8s.view' } }))
@@ -16,6 +18,7 @@ const listing = {
 }
 
 beforeEach(() => {
+  perimeterMock.mockReset().mockResolvedValue({ all: true, clusters: new Set() })
   accessMock.mockReset().mockResolvedValue({ ok: true, tenantId: 't1', row: { id: 'g1', name: 'lab', registryHost: 'h.lab', username: 'robot' } })
   listMock.mockReset().mockResolvedValue(listing)
 })
@@ -28,7 +31,17 @@ describe('GET registry pull-secrets', () => {
     expect(body).toEqual(listing)
     expect(JSON.stringify(body)).not.toContain('s3cret')
     expect(accessMock).toHaveBeenCalledWith('g1', 'k8s.view')
-    expect(listMock).toHaveBeenCalledWith('t1', { id: 'g1', name: 'lab' }, { registryHost: 'h.lab', username: 'robot', secret: 's3cret' })
+    expect(listMock).toHaveBeenCalledWith('t1', { id: 'g1', name: 'lab' }, { registryHost: 'h.lab', username: 'robot', secret: 's3cret' }, expect.any(Function))
+  })
+
+  it('reads only the clusters the caller may view', async () => {
+    perimeterMock.mockResolvedValue({ all: false, clusters: new Set(['c1']) })
+    await callRoute((await import('./route')).GET, { params: { id: 'g1' } })
+    expect(perimeterMock).toHaveBeenCalledWith('k8s.view')
+    const mayRead = listMock.mock.calls[0][3] as (id: string) => boolean
+    expect([mayRead('c1'), mayRead('c2')]).toEqual([true, false])
+    perimeterMock.mockResolvedValue({ response: new Response(null, { status: 401 }) })
+    expect((await callRoute((await import('./route')).GET, { params: { id: 'g1' } })).status).toBe(401)
   })
 
   it('stops at the access check', async () => {

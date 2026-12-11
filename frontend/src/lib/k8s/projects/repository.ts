@@ -86,6 +86,12 @@ export async function projectOfNamespace(clusterId: string, namespace: string): 
   return row?.project ?? null
 }
 
+/** The namespaces of a cluster that a project holds: its members may write in them. */
+export async function projectNamespaceNames(clusterId: string): Promise<Set<string>> {
+  const rows: { namespace: string }[] = await prisma.kubernetesProjectNamespace.findMany({ where: { clusterId }, select: { namespace: true } })
+  return new Set(rows.map(r => r.namespace))
+}
+
 /** Creates a project; `conflict` when the cluster already has one by that name. */
 export async function createProject(
   tenantId: string,

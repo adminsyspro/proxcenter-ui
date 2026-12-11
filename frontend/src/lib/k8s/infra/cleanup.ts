@@ -11,7 +11,7 @@ import { detectInfra, type CsiVolume } from './detect'
 import { csiIdentityCommands, removeCsiIdentity } from './pveIdentity'
 import { getBricks, getCsiIdentity, type CsiIdentity } from './repo'
 import { inOrder } from './inOrder'
-import { isPveVolume } from './pveWords'
+import { isDriverVolume, isPveVolume } from './pveWords'
 
 export interface Leftovers { items: string[]; commands: string[] }
 
@@ -75,6 +75,14 @@ export async function cleanupClusterInfra(input: CleanupInput): Promise<Leftover
     // command written, for a volume that is not made of Proxmox identifiers.
     if (!isPveVolume(v)) return
     const volid = `${v.storage}:${v.volume}`
+    // A PersistentVolume names any volume it likes (the disk of a VM, a
+    // template's base): only a volume the driver made, on a storage this
+    // cluster's driver was given, is ProxCenter's to delete. The rest is said
+    // and left, without a command.
+    if (!isDriverVolume(v) || !identity?.storages.includes(v.storage)) {
+      out.items.push(`volume ${volid}`)
+      return
+    }
     if (await deleteVolume(conn, v, volid)) return
     out.items.push(`volume ${volid}`)
     out.commands.push(`pvesm free ${volid}`)

@@ -1,12 +1,30 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Tooltip, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 import { BRICKS, type BrickId } from '@/lib/k8s/infra/bricks'
 import { Panel } from '../overview/Panel'
 import { CommandsBlock } from '@/components/k8s/CommandsBlock'
 import { InstallBrickDialog } from './InstallBrickDialog'
+
+/** A brick's action: an icon, its tooltip naming it, the brick in its accessible name. */
+function ActionIcon({ label, brickName, icon, danger, disabled, onClick }: {
+  label: string; brickName: string; icon: string; danger?: boolean; disabled?: boolean; onClick: () => void
+}) {
+  return (
+    <Tooltip title={label}>
+      <span>
+        <IconButton
+          size="small" aria-label={`${label} ${brickName}`} disabled={disabled} onClick={onClick}
+          sx={{ color: 'text.secondary', '&:hover': { color: danger ? 'error.main' : 'primary.main' } }}
+        >
+          <i className={icon} style={{ fontSize: 18 }} />
+        </IconButton>
+      </span>
+    </Tooltip>
+  )
+}
 
 type Presence = 'absent' | 'proxcenter' | 'foreign'
 interface BrickRow { brick: BrickId; status: string; version: string | null; error: string | null; options: Record<string, unknown> }
@@ -163,22 +181,21 @@ export function InfraCard({ clusterId, canManage = false }: { clusterId: string;
               ))}
             </Box>
             {manage && (
-              <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <Box sx={{ display: 'flex', gap: 0.25, flexShrink: 0, alignItems: 'center' }}>
                 {brick === 'csi' && (info.drift?.acl || info.drift?.labels) && (
-                  <Button size="small" variant="outlined" color="inherit" disabled={busy} onClick={sync}>{t('action.sync')}</Button>
+                  <ActionIcon label={t('action.sync')} brickName={nameOf(brick)} icon="ri-key-2-line" disabled={busy} onClick={sync} />
                 )}
                 {(status === 'absent' || status === 'pending' || status === 'failed') && (
-                  <Button size="small" variant="outlined" color="inherit" aria-label={`${t(status === 'failed' ? 'action.retry' : 'action.install')} ${nameOf(brick)}`} onClick={() => setInstalling(brick)}>
-                    {t(status === 'failed' ? 'action.retry' : 'action.install')}
-                  </Button>
+                  <ActionIcon
+                    label={t(status === 'failed' ? 'action.retry' : 'action.install')} brickName={nameOf(brick)}
+                    icon={status === 'failed' ? 'ri-restart-line' : 'ri-download-2-line'} onClick={() => setInstalling(brick)}
+                  />
                 )}
                 {status === 'installed' && newer && (
-                  <Button size="small" variant="outlined" color="inherit" aria-label={`${t('action.upgrade')} ${nameOf(brick)}`} onClick={() => setInstalling(brick)}>{t('action.upgrade')}</Button>
+                  <ActionIcon label={t('action.upgrade')} brickName={nameOf(brick)} icon="ri-arrow-up-circle-line" onClick={() => setInstalling(brick)} />
                 )}
                 {(status === 'installed' || status === 'failed') && (
-                  <Button size="small" variant="outlined" color="inherit" aria-label={`${t('action.uninstall')} ${nameOf(brick)}`} onClick={() => { setRemoval(null); setRemoving(brick) }}>
-                    {t('action.uninstall')}
-                  </Button>
+                  <ActionIcon label={t('action.uninstall')} brickName={nameOf(brick)} icon="ri-delete-bin-line" danger onClick={() => { setRemoval(null); setRemoving(brick) }} />
                 )}
               </Box>
             )}

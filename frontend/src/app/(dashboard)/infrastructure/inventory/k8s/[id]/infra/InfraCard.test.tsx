@@ -31,6 +31,25 @@ describe('InfraCard', () => {
     expect(screen.getByText(/can delete any disk of the chosen storages/)).toBeTruthy()
   })
 
+  it('acts through icons named by their tooltip, not text buttons', async () => {
+    stub(info({ drift: { acl: true } }))
+    renderWithProviders(<InfraCard clusterId="c1" canManage />)
+    const icons = {
+      'Update the rights Proxmox CSI driver': 'ri-key-2-line',
+      'Uninstall Proxmox CSI driver': 'ri-delete-bin-line',
+      'Install MetalLB': 'ri-download-2-line',
+    }
+    for (const [name, icon] of Object.entries(icons)) {
+      const b = await screen.findByRole('button', { name })
+      expect(b.textContent).toBe('')
+      expect(b.querySelector(`i.${icon}`)).toBeTruthy()
+      fireEvent.mouseOver(b)
+      expect((await screen.findByRole('tooltip')).textContent).toBe(name.replace(/ (Proxmox CSI driver|MetalLB)$/, ''))
+      fireEvent.mouseOut(b)
+      await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull())
+    }
+  })
+
   it('leaves what was installed by hand alone, and refuses the driver to a vDC cluster', async () => {
     stub(info({ bricks: [], detection: { ...detection, csi: 'absent', metallb: 'foreign' }, identity: null, eligibility: { vdcTenant: true, connectionId: 'k', unlinked: [], severalConnections: false }, drift: null }))
     renderWithProviders(<InfraCard clusterId="c1" canManage />)

@@ -50,10 +50,20 @@ describe('startEffectLoad', () => {
     expect(onSettled).not.toHaveBeenCalled()
   })
 
-  it('works without handlers', async () => {
-    const cleanup = startEffectLoad(async () => { throw new Error('ignored') })
+  it('swallows a failed load when no handler is given', async () => {
+    let seen: AbortSignal | undefined
+    const unhandled = vi.fn()
 
+    process.on('unhandledRejection', unhandled)
+    const cleanup = startEffectLoad(async signal => {
+      seen = signal
+      throw new Error('ignored')
+    })
     await flush()
     cleanup()
+    process.off('unhandledRejection', unhandled)
+
+    expect(unhandled).not.toHaveBeenCalled()
+    expect(seen?.aborted).toBe(true)
   })
 })

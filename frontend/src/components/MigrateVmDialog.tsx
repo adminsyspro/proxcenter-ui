@@ -624,6 +624,7 @@ export function MigrateVmDialog({
   useEffect(() => {
     if (!open || !connId || activeTab !== 0) return
     
+    let cancelled = false
     const loadNodes = async () => {
       setNodesLoading(true)
       setError(null)
@@ -631,6 +632,7 @@ export function MigrateVmDialog({
       try {
         const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes`)
         const json = await res.json()
+        if (cancelled) return
         
         if (json.data && Array.isArray(json.data)) {
           const availableNodes = json.data
@@ -652,23 +654,27 @@ export function MigrateVmDialog({
           }
         }
       } catch (e: any) {
+        if (cancelled) return
         console.error('Error loading nodes:', e)
         setError('Failed to load nodes list')
       } finally {
-        setNodesLoading(false)
+        if (!cancelled) setNodesLoading(false)
       }
     }
 
     void loadNodes()
+    return () => { cancelled = true }
   }, [open, connId, currentNode, activeTab])
   
   // ========== LOCAL MIGRATION: Load VM config to detect disks ==========
   useEffect(() => {
     if (!open || !connId || !vmid || !currentNode) return
     
+    let cancelled = false
     const loadVmConfig = async () => {
       try {
         let configRes = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/guests/${vmType}/${encodeURIComponent(currentNode)}/${encodeURIComponent(vmid)}/config`)
+        if (cancelled) return
         
         if (!configRes.ok) {
           setVmDisks([])
@@ -676,6 +682,7 @@ export function MigrateVmDialog({
         }
         
         const configJson = await configRes.json()
+        if (cancelled) return
         const config = configJson.data || {}
         
         const foundDisks: LocalDiskInfo[] = []
@@ -694,6 +701,7 @@ export function MigrateVmDialog({
             }
           }
         } catch {}
+        if (cancelled) return
 
         for (const [key, value] of Object.entries(config)) {
           // A CD-ROM drive (ISO or empty) holds no guest disk: never offer to move it.
@@ -730,23 +738,27 @@ export function MigrateVmDialog({
           setVmCpuType('host')
         }
       } catch (e) {
+        if (cancelled) return
         console.error('Error loading VM config:', e)
         setVmDisks([])
       }
     }
     
     void loadVmConfig()
+    return () => { cancelled = true }
   }, [open, connId, vmid, currentNode, vmType])
   
   // ========== LOAD HA STATUS ==========
   useEffect(() => {
     if (!open || !connId || !vmid) return
     
+    let cancelled = false
     const loadHaStatus = async () => {
       setHaLoading(true)
       
       try {
         const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/ha`)
+        if (cancelled) return
         
         if (!res.ok) {
           setIsHaManaged(false)
@@ -754,6 +766,7 @@ export function MigrateVmDialog({
         }
         
         const json = await res.json()
+        if (cancelled) return
         const resources = json.data?.resources || []
 
         setHaRules(Array.isArray(json.data?.rules) ? json.data.rules : [])
@@ -773,14 +786,16 @@ export function MigrateVmDialog({
           setHaGroup('')
         }
       } catch (e) {
+        if (cancelled) return
         console.error('Error loading HA status:', e)
         setIsHaManaged(false)
       } finally {
-        setHaLoading(false)
+        if (!cancelled) setHaLoading(false)
       }
     }
     
     void loadHaStatus()
+    return () => { cancelled = true }
   }, [open, connId, vmid, vmType])
   
   // ========== LOCAL MIGRATION: Load storages for selected node ==========
@@ -790,12 +805,14 @@ export function MigrateVmDialog({
       return
     }
     
+    let cancelled = false
     const loadStorages = async () => {
       setStoragesLoading(true)
       
       try {
         const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(selectedNode)}/storages`)
         const json = await res.json()
+        if (cancelled) return
         
         if (json.data && Array.isArray(json.data)) {
           const diskStorages = json.data
@@ -815,21 +832,24 @@ export function MigrateVmDialog({
           setStorages(diskStorages)
         }
       } catch (e) {
+        if (cancelled) return
         console.error('Error loading storages:', e)
         setStorages([])
       } finally {
-        setStoragesLoading(false)
+        if (!cancelled) setStoragesLoading(false)
       }
     }
     
     void loadStorages()
     setSelectedStorage('__current__')
+    return () => { cancelled = true }
   }, [open, connId, selectedNode, activeTab])
   
   // ========== CROSS-CLUSTER: Load available connections ==========
   useEffect(() => {
     if (!open || activeTab !== 1) return
     
+    let cancelled = false
     const loadConnections = async () => {
       setRemoteConnectionsLoading(true)
       
@@ -837,6 +857,7 @@ export function MigrateVmDialog({
         // Only fetch PVE connections (not PBS)
         const res = await fetch('/api/v1/connections?type=pve')
         const json = await res.json()
+        if (cancelled) return
         
         if (json.data && Array.isArray(json.data)) {
           // Check if source connection has SSH enabled
@@ -857,14 +878,16 @@ export function MigrateVmDialog({
           setRemoteConnections(otherConnections)
         }
       } catch (e) {
+        if (cancelled) return
         console.error('Error loading connections:', e)
         setRemoteConnections([])
       } finally {
-        setRemoteConnectionsLoading(false)
+        if (!cancelled) setRemoteConnectionsLoading(false)
       }
     }
     
     void loadConnections()
+    return () => { cancelled = true }
   }, [open, activeTab, connId])
   
   // ========== CROSS-CLUSTER: Load nodes from selected remote connection ==========
@@ -874,12 +897,14 @@ export function MigrateVmDialog({
       return
     }
     
+    let cancelled = false
     const loadRemoteNodes = async () => {
       setRemoteNodesLoading(true)
       
       try {
         const res = await fetch(`/api/v1/connections/${encodeURIComponent(selectedRemoteConn)}/nodes`)
         const json = await res.json()
+        if (cancelled) return
         
         if (json.data && Array.isArray(json.data)) {
           const availableNodes = json.data
@@ -900,14 +925,16 @@ export function MigrateVmDialog({
           }
         }
       } catch (e) {
+        if (cancelled) return
         console.error('Error loading remote nodes:', e)
         setRemoteNodes([])
       } finally {
-        setRemoteNodesLoading(false)
+        if (!cancelled) setRemoteNodesLoading(false)
       }
     }
     
     void loadRemoteNodes()
+    return () => { cancelled = true }
   }, [open, selectedRemoteConn, activeTab])
   
   // ========== CROSS-CLUSTER: Load storages and bridges from remote node ==========
@@ -918,6 +945,7 @@ export function MigrateVmDialog({
       return
     }
     
+    let cancelled = false
     const loadRemoteResources = async () => {
       setRemoteStoragesLoading(true)
       setRemoteBridgesLoading(true)
@@ -928,6 +956,7 @@ export function MigrateVmDialog({
         // Load storages
         const storageRes = await fetch(`/api/v1/connections/${encodeURIComponent(selectedRemoteConn)}/nodes/${encodeURIComponent(selectedRemoteNode)}/storages`)
         const storageJson = await storageRes.json()
+        if (cancelled) return
         
         if (storageJson.data && Array.isArray(storageJson.data)) {
           const diskStorages = storageJson.data
@@ -945,6 +974,7 @@ export function MigrateVmDialog({
         // Load network bridges
         const networkRes = await fetch(`/api/v1/connections/${encodeURIComponent(selectedRemoteConn)}/nodes/${encodeURIComponent(selectedRemoteNode)}/network`)
         const networkJson = await networkRes.json()
+        if (cancelled) return
         
         if (networkJson.data && Array.isArray(networkJson.data)) {
           const bridges = networkJson.data
@@ -958,14 +988,18 @@ export function MigrateVmDialog({
           }
         }
       } catch (e) {
+        if (cancelled) return
         console.error('Error loading remote resources:', e)
       } finally {
-        setRemoteStoragesLoading(false)
-        setRemoteBridgesLoading(false)
+        if (!cancelled) {
+          setRemoteStoragesLoading(false)
+          setRemoteBridgesLoading(false)
+        }
       }
     }
     
     void loadRemoteResources()
+    return () => { cancelled = true }
   }, [open, selectedRemoteConn, selectedRemoteNode, activeTab])
 
   // ========== CROSS-CLUSTER: move without copy (ui#1460) ==========

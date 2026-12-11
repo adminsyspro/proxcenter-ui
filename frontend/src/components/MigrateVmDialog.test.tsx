@@ -664,6 +664,34 @@ describe('MigrateVmDialog - cross-cluster prerequisites', () => {
     expect(within(screen.getByTestId('migrate-online-cross')).getByLabelText('Live Migration (Online)')).toBeInTheDocument()
   })
 
+  // A slow answer for the node first selected must not land on the node
+  // picked since (nor on an unmounted dialog: CI, 2026-12-10).
+  it('keeps the storages of the node picked last when an earlier load answers late', async () => {
+    seedPrereqHandlers({ issues: [] })
+    let release!: () => void
+    const late = new Promise<void>(resolve => { release = resolve })
+    server.use(
+      http.get(`*/api/v1/connections/${REMOTE_CONN_ID}/nodes/:node/storages`, async ({ params }) => {
+        if (params.node === 'remote1') await late
+        return HttpResponse.json({ data: [{ storage: `${params.node}-storage`, type: 'zfspool', content: 'images' }] })
+      }),
+    )
+    await renderPrereqs('Target Node')
+    // The target Selects carry no accessible name: cluster, node, storage, bridge.
+    const combo = (i: number) => screen.getAllByRole('combobox')[i]
+    await waitFor(() => expect(combo(1)).toHaveTextContent('remote1'), { timeout: 10_000 })
+    fireEvent.mouseDown(combo(1))
+    fireEvent.click(await screen.findByRole('option', { name: /remote2/ }))
+    await waitFor(() => expect(combo(2)).toHaveTextContent('remote2-storage'), { timeout: 10_000 })
+    await act(async () => {
+      release()
+      await new Promise(r => setTimeout(r, 50))
+    })
+    expect(combo(2)).toHaveTextContent('remote2-storage')
+    fireEvent.mouseDown(combo(2))
+    expect(screen.queryByRole('option', { name: /remote1-storage/ })).not.toBeInTheDocument()
+  })
+
   it('keeps the route sentence when a check carries no values', async () => {
     // A route from an older build sends the code without its context: rendering
     // the pattern would leave holes in the line, so the sentence stays.

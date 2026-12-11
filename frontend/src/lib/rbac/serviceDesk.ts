@@ -113,6 +113,29 @@ async function releaseMembership(userId: string, tenantId: string, now: Date): P
   })
 }
 
+/**
+ * The way back from leaving the provider tenant (ui#1540): an account no
+ * customer tenant grants anything any more returns to the provider tenant,
+ * rather than stay a grant-less member of a customer one, where it would land
+ * with no rights and show among that tenant's members.
+ */
+async function returnToProviderTenant(userId: string, now: Date): Promise<void> {
+  const memberships = await prisma.userTenant.findMany({
+    where: { userId, tenantId: { not: DEFAULT_TENANT_ID } },
+    select: { tenantId: true },
+  })
+  if (memberships.length === 0) return
+  const tenantIds = memberships.map(m => m.tenantId)
+  const active = { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }
+  const [roleRow, permRow] = await Promise.all([
+    prisma.rbacUserRole.findFirst({ where: { userId, tenantId: { in: tenantIds }, ...active }, select: { id: true } }),
+    prisma.rbacUserPermission.findFirst({ where: { userId, tenantId: { in: tenantIds }, ...active }, select: { id: true } }),
+  ])
+  if (roleRow || permRow) return
+  await ensureMembership(userId, DEFAULT_TENANT_ID, now)
+  await inSequence(tenantIds, tenantId => releaseMembership(userId, tenantId, now))
+}
+
 export type ServiceDeskSyncResult = { added: string[]; removed: string[] }
 
 /**
@@ -195,6 +218,11 @@ export async function syncServiceDeskAssignment(
       })
       added.push(tenantId)
     })
+    // A service-desk account works in customer tenants. The provider membership
+    // it was created with grants it nothing and would stay its landing tenant
+    // (ui#1540): it goes once a customer tenant is reached, unless something
+    // still stands there (releaseMembership keeps grants and super admins).
+    if (targets.length > 0) await releaseMembership(assignment.userId, DEFAULT_TENANT_ID, now)
   }
 
   const removed: string[] = []
@@ -204,6 +232,7 @@ export async function syncServiceDeskAssignment(
     await releaseMembership(row.userId, row.tenantId, now)
     removed.push(row.tenantId)
   })
+  if (stale.length > 0) await returnToProviderTenant(stale[0].userId, now)
 
   return { added, removed }
 }

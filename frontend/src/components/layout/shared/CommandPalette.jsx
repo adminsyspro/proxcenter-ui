@@ -17,11 +17,8 @@ import {
 import { useTranslations } from 'next-intl'
 
 import { menuData } from '@/@menu/menuData'
+import { menuEntryAllowed, menuSectionAllowed, useMenuAccess } from '@/@menu/menuAccess'
 import { useRBAC } from '@/contexts/RBACContext'
-import { hasInfraScope } from '@/lib/rbac/scopeKinds'
-import { useLicense } from '@/contexts/LicenseContext'
-import { useTenant } from '@/contexts/TenantContext'
-import { useMyVdcs } from '@/hooks/useMyVdcs'
 import { commandPaletteRowSx } from './commandPaletteRowSx'
 import { fuzzyMatch, matchGuest, matchNode } from './commandPaletteMatch'
 import { NodeIcon, StatusIcon } from '@/app/(dashboard)/infrastructure/inventory/components/TreeIcons'
@@ -82,14 +79,9 @@ const CommandPalette = ({ open, onClose }) => {
   const router = useRouter()
   const t = useTranslations()
   const tCmd = useTranslations('commandPalette')
-  const { hasAnyPermission, scopeTypes, isAdmin, loading: rbacLoading } = useRBAC()
-  const { hasFeature, loading: licenseLoading } = useLicense()
-  const { currentTenant, loading: tenantLoading } = useTenant()
-  const { hasVdc, loading: vdcLoading } = useMyVdcs()
-  const isProviderTenant = currentTenant?.id === 'default'
-  // A vDC tenant: neither the provider nor an MSP running its own clusters.
-  const isVdcTenant = !!currentTenant && !isProviderTenant && currentTenant.operatingModel !== 'msp'
-  const infraScoped = hasInfraScope(scopeTypes, isAdmin)
+  const { isAdmin } = useRBAC()
+  const access = useMenuAccess()
+  const { isVdcTenant } = access
 
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
@@ -212,39 +204,13 @@ const CommandPalette = ({ open, onClose }) => {
     const items = []
     const data = menuData(t)
 
-    // Mirror GenerateMenu.canView: while contexts are loading we keep
-    // everything visible to avoid flickering; once loaded we apply the same
-    // five gates (vdc / provider-tenant / infra-scope / RBAC / license) the
-    // sidebar uses. The infra-scope gate matters: a tag or pool scoped user
-    // keeps vm.view, so without it Topology stayed reachable from the palette
-    // and bounced straight back to the dashboard (issue #633).
-    const canView = (entry) => {
-      if (rbacLoading || licenseLoading || tenantLoading || vdcLoading) return true
-      if (entry.requires?.hasVdc === true && !hasVdc) return false
-      if (entry.requires?.hasVdc === false && hasVdc) return false
-      if (entry.requires?.isProviderTenant === true && !isProviderTenant) return false
-      if (entry.requires?.notVdcTenant === true && isVdcTenant) return false
-      if (entry.requires?.infraScope === true && !infraScoped) return false
-      if (entry.permissions && entry.permissions.length > 0 && !hasAnyPermission(entry.permissions)) return false
-      if (entry.requiredFeature && !hasFeature(entry.requiredFeature)) return false
-
-      return true
-    }
-
-    // Section visibility predicate — kept narrower than `canView` to match
-    // the vertical menu (GenerateMenu.jsx). The section's own
-    // `requiredFeature` and `requires.isProviderTenant` MUST NOT gate the
-    // children: a child carries its own flag (e.g. Site Recovery has
-    // requiredFeature='ceph_replication') and would otherwise vanish from
-    // the palette whenever the section's parent flag — say DRS on the
-    // Orchestration section — happens to be unlicensed. Only the section's
-    // explicit `permissions` array still gates here because that mirrors
-    // the menu's own section-level check.
-    const sectionAllowed = (section) => {
-      if (rbacLoading) return true
-      if (section.permissions && section.permissions.length > 0 && !hasAnyPermission(section.permissions)) return false
-      return true
-    }
+    // Same rule as the sidebar (@menu/menuAccess): nothing is listed before
+    // the rights, tenant, vDCs and licence are known, then the same gates
+    // apply. The infra-scope gate matters: a tag or pool scoped user keeps
+    // vm.view, so without it Topology stayed reachable from the palette and
+    // bounced straight back to the dashboard (issue #633).
+    const canView = entry => menuEntryAllowed(entry, access)
+    const sectionAllowed = section => menuSectionAllowed(section, access)
 
     for (const entry of data) {
       // Top-level page (no section)
@@ -266,7 +232,7 @@ const CommandPalette = ({ open, onClose }) => {
     }
 
     return items
-  }, [t, hasAnyPermission, hasFeature, hasVdc, isProviderTenant, isVdcTenant, infraScoped, rbacLoading, licenseLoading, tenantLoading, vdcLoading])
+  }, [t, access])
 
   // -----------------------------------------------------------------------
   // 2. Actions — static list filtered by RBAC/License
@@ -278,18 +244,20 @@ const CommandPalette = ({ open, onClose }) => {
       // the provider tenant. Not license-gated, the reference is documentation.
       { type: 'action', label: tCmd('goToApiReference'), icon: 'ri-book-2-line', href: '/settings/api-reference', superAdminProviderOnly: true },
       { type: 'action', label: tCmd('viewBackups'), icon: 'ri-file-copy-fill', href: '/operations/backups', permission: 'backup.view' },
-      { type: 'action', label: tCmd('viewEvents'), icon: 'ri-calendar-event-line', href: '/operations/events' },
-      { type: 'action', label: tCmd('viewAlerts'), icon: 'ri-notification-3-line', href: '/operations/alerts' }
+      // Same gates as their menu entries.
+      { type: 'action', label: tCmd('viewEvents'), icon: 'ri-calendar-event-line', href: '/operations/events', permission: 'events.view' },
+      { type: 'action', label: tCmd('viewAlerts'), icon: 'ri-notification-3-line', href: '/operations/alerts', requiredFeature: 'alerts' }
     ]
 
     return all.filter(a => {
-      if (a.permission && !hasAnyPermission([a.permission])) return false
-      if (a.requiredFeature && !hasFeature(a.requiredFeature)) return false
-      if (a.superAdminProviderOnly && !(isAdmin && isProviderTenant)) return false
+      if (!access.ready) return false
+      if (a.permission && !access.hasAnyPermission([a.permission])) return false
+      if (a.requiredFeature && !access.hasFeature(a.requiredFeature)) return false
+      if (a.superAdminProviderOnly && !(isAdmin && access.isProviderTenant)) return false
 
       return true
     })
-  }, [tCmd, hasAnyPermission, hasFeature, isAdmin, isProviderTenant])
+  }, [tCmd, access, isAdmin])
 
   // -----------------------------------------------------------------------
   // 3. Filtered results — fuzzy search across all 3 sources

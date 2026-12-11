@@ -38,7 +38,10 @@ export function useMyVdcs() {
   return {
     vdcs,
     hasVdc: vdcs.length > 0,
-    loading: isLoading,
+    // Until the first answer only. SWR's isLoading comes back on every
+    // revalidation of a list it never got (a user without vm.view is refused
+    // it): the menu, which waits on it, showed its placeholder every 30 s.
+    loading: isLoading && error === undefined,
     error,
     mutate,
   }

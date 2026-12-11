@@ -1376,7 +1376,8 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
           ))}
         </Stepper>
 
-        <Box sx={{ minHeight: 300 }}>{stepContent}</Box>
+        {/* A step may open on a field: its floating label needs room under the step names. */}
+        <Box sx={{ minHeight: 300, pt: 1.5 }}>{stepContent}</Box>
       </DialogContent>
 
       {!isProgressStep && (

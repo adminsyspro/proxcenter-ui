@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
+import { withoutQuantitiesForCaller } from "@/lib/k8s/license/audience"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -57,7 +58,8 @@ export async function GET() {
       )
     }
 
-    return NextResponse.json(data)
+    // The option quantities (K8S nodes) are installation-wide: the provider side only.
+    return NextResponse.json(await withoutQuantitiesForCaller(data))
   } catch (e: any) {
     console.error("License features fetch failed:", e?.message)
 

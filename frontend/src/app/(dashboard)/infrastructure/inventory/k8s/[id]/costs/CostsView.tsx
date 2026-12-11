@@ -15,6 +15,10 @@ import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationD
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 const CELL_SX = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const
+/** Widths of the fixed columns; the name takes the rest, never less than NAME_MIN (a narrow page scrolls instead). */
+const COL = { icon: 36, amount: 84, total: 90, share: 130, efficiency: 110 } as const
+const NAME_MIN = 220
+const NAMESPACE_MIN = 140
 
 function RowIcon({ row, aggregate }: { row: CostRow; aggregate: CostAggregate }) {
   const icon = rowIcon(row, aggregate)
@@ -129,19 +133,20 @@ export function CostsView({ clusterId, namespace, refreshTick = 0, canManage = f
 
       {report && rows.length > 0 && (
         <>
-          <Table size="small" sx={{ tableLayout: 'fixed', '& td': CELL_SX }}>
+          <Box sx={{ overflowX: 'auto' }}>
+          <Table size="small" sx={{ tableLayout: 'fixed', minWidth: COL.icon + COL.amount * (2 + (showPv ? 1 : 0) + (showNet ? 1 : 0)) + COL.total + COL.share + COL.efficiency + NAME_MIN + (aggregate === 'controller' ? NAMESPACE_MIN : 0), '& td': CELL_SX }}>
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 36 }} />
+                <TableCell sx={{ width: COL.icon }} />
                 <TableCell>{t(`col.${aggregate}`)}</TableCell>
-                {aggregate === 'controller' && <TableCell sx={{ width: '15%' }}>{t('col.namespace')}</TableCell>}
-                <TableCell align="right" sx={{ width: 84 }}>{t('col.cpu')}</TableCell>
-                <TableCell align="right" sx={{ width: 84 }}>{t('col.ram')}</TableCell>
-                {showPv && <TableCell align="right" sx={{ width: 84 }}>{t('col.volumes')}</TableCell>}
-                {showNet && <TableCell align="right" sx={{ width: 84 }}>{t('col.network')}</TableCell>}
-                <TableCell align="right" sx={{ width: 90 }}>{t('col.total')}</TableCell>
-                <TableCell sx={{ width: 130 }}>{t('col.share')}</TableCell>
-                <TableCell align="right" sx={{ width: 150 }}>{t('col.efficiency')}</TableCell>
+                {aggregate === 'controller' && <TableCell sx={{ width: NAMESPACE_MIN }}>{t('col.namespace')}</TableCell>}
+                <TableCell align="right" sx={{ width: COL.amount }}>{t('col.cpu')}</TableCell>
+                <TableCell align="right" sx={{ width: COL.amount }}>{t('col.ram')}</TableCell>
+                {showPv && <TableCell align="right" sx={{ width: COL.amount }}>{t('col.volumes')}</TableCell>}
+                {showNet && <TableCell align="right" sx={{ width: COL.amount }}>{t('col.network')}</TableCell>}
+                <TableCell align="right" sx={{ width: COL.total }}>{t('col.total')}</TableCell>
+                <TableCell sx={{ width: COL.share }}>{t('col.share')}</TableCell>
+                <TableCell align="right" sx={{ width: COL.efficiency }}>{t('col.efficiency')}</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -181,6 +186,7 @@ export function CostsView({ clusterId, namespace, refreshTick = 0, canManage = f
               })}
             </TableBody>
           </Table>
+          </Box>
           <TablePagination
             {...pager}
             sx={{ flexShrink: 0 }}

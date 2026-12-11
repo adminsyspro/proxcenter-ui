@@ -8,7 +8,8 @@ const checkConnectivityMock = vi.fn()
 vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sPermission: (...a: any[]) => requireK8sPermissionMock(...a), requireK8sClusterPermission: (...a: any[]) => requireK8sPermissionMock(...a), requireK8sTenantPermission: (...a: any[]) => requireK8sPermissionMock(...a), requireK8sSharedPermission: (...a: any[]) => requireK8sPermissionMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
 vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { K8S_MANAGE: 'k8s.manage' } }))
 vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: (...a: any[]) => resolveStrictTenantMock(...a) }))
-vi.mock('@/lib/k8s/orchestrator', () => ({ checkConnectivity: (...a: any[]) => checkConnectivityMock(...a) }))
+const nodeAccessMock = vi.fn()
+vi.mock('@/lib/k8s/orchestrator', () => ({ checkConnectivity: (...a: any[]) => checkConnectivityMock(...a), checkNodeAccess: (...a: any[]) => nodeAccessMock(...a) }))
 
 const tokenKubeconfig = `apiVersion: v1\nkind: Config\ncurrent-context: ctx\nclusters:\n- name: c1\n  cluster:\n    server: https://10.0.0.1:6443\ncontexts:\n- name: ctx\n  context: { cluster: c1, user: u1 }\nusers:\n- name: u1\n  user:\n    token: abc`
 
@@ -16,6 +17,7 @@ beforeEach(() => {
   requireK8sPermissionMock.mockReset().mockResolvedValue(null)
   resolveStrictTenantMock.mockReset().mockResolvedValue({ ok: true, tenantId: 't1' })
   checkConnectivityMock.mockReset().mockResolvedValue({ ok: true, value: { state: 'healthy', version: 'v1.30.0' } })
+  nodeAccessMock.mockReset().mockResolvedValue({ reachable: true, allowed: false, subject: { kind: 'User', name: 'jane' } })
 })
 
 async function POST() { return (await import('./route')).POST }
@@ -52,4 +54,16 @@ describe('POST /api/v1/k8s/clusters/validate', () => {
     const json: any = await readJson(res)
     expect(json.rejections.length).toBeGreaterThan(0)
   })
+  it('says what the kubeconfig may do on the nodes when it could not read them, for the K8S add-on count', async () => {
+    const res = await callRoute(await POST(), { body: { kubeconfig: tokenKubeconfig, context: 'ctx' } })
+    const json: any = await readJson(res)
+    expect(json.nodeAccess).toEqual({ allowed: false, subject: { kind: 'User', name: 'jane' } })
+  })
+  it('does not ask once the nodes were read', async () => {
+    checkConnectivityMock.mockResolvedValue({ ok: true, value: { state: 'healthy', version: 'v1.30.0', nodesReady: 2, nodesTotal: 2 } })
+    const json: any = await readJson(await callRoute(await POST(), { body: { kubeconfig: tokenKubeconfig, context: 'ctx' } }))
+    expect(json.nodeAccess).toBeUndefined()
+    expect(nodeAccessMock).not.toHaveBeenCalled()
+  })
 })
+

@@ -210,6 +210,20 @@ export async function destroyProvisionRun(
 }
 
 /**
+ * Marks a run whose cluster was removed from ProxCenter with its VMs kept:
+ * the orchestrator stops counting it against the K8S node quota. Nothing is
+ * destroyed.
+ */
+export async function detachProvisionRun(runId: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await orchestratorFetch(orchestratorPath`/k8s/provision/${runId}/detach`, { method: 'POST' })
+    return { ok: true }
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? 'provisioning request failed' }
+  }
+}
+
+/**
  * Raises the Kubernetes version of a completed k3s or RKE2 deployment, node by
  * node, in the background (status "scaling", phase "upgrade").
  */

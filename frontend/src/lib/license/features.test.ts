@@ -6,6 +6,8 @@ import {
   isEnterpriseEdition,
   optionDisplayName,
   OPTION_REGISTRY,
+  optionQuantity,
+  k8sNodeQuota,
 } from './features'
 
 const enterprise = { licensed: true, expired: false, edition: 'enterprise' }
@@ -127,5 +129,46 @@ describe('registry and edition mapping invariants', () => {
     expect(EDITION_FEATURES.enterprise_plus).toContain('showback')
     expect(effectiveHasFeature({ licensed: true, edition: 'community' }, 'showback')).toBe(false)
     expect(effectiveHasFeature(enterprise, 'showback')).toBe(true)
+  })
+})
+
+describe('Kubernetes add-on (licensed per node)', () => {
+  it('kubernetes belongs to NO edition feature list', () => {
+    for (const list of Object.values(EDITION_FEATURES)) expect(list).not.toContain('kubernetes')
+  })
+  it('is denied on an enterprise license without the option', () => {
+    expect(effectiveHasFeature(enterprise, Features.KUBERNETES)).toBe(false)
+    expect(effectiveHasFeature({ ...enterprise, edition: 'enterprise_plus' }, Features.KUBERNETES)).toBe(false)
+  })
+  it('is granted by the kubernetes option on both enterprise tiers', () => {
+    expect(effectiveHasFeature({ ...enterprise, options: ['kubernetes'] }, Features.KUBERNETES)).toBe(true)
+    expect(effectiveHasFeature({ ...enterprise, edition: 'enterprise_plus', options: ['kubernetes'] }, Features.KUBERNETES)).toBe(true)
+  })
+  it('is never granted on community, option or not', () => {
+    expect(effectiveHasFeature({ licensed: true, edition: 'community', options: ['kubernetes'] }, Features.KUBERNETES)).toBe(false)
+  })
+  it('is registered as the ProxCenter Kubernetes option', () => {
+    expect(OPTION_REGISTRY.kubernetes?.name).toBe('ProxCenter Kubernetes')
+    expect(optionDisplayName('kubernetes')).toBe('ProxCenter Kubernetes')
+  })
+})
+
+describe('option quantities', () => {
+  it('reads a positive integer quantity, 0 when missing or malformed', () => {
+    expect(optionQuantity({ option_quantities: { kubernetes: 12 } }, 'kubernetes')).toBe(12)
+    expect(optionQuantity({ optionQuantities: { kubernetes: 7 } }, 'kubernetes')).toBe(7)
+    expect(optionQuantity({ option_quantities: {} }, 'kubernetes')).toBe(0)
+    expect(optionQuantity({}, 'kubernetes')).toBe(0)
+    expect(optionQuantity(null, 'kubernetes')).toBe(0)
+    expect(optionQuantity({ option_quantities: { kubernetes: -3 } }, 'kubernetes')).toBe(0)
+    expect(optionQuantity({ option_quantities: { kubernetes: 'x' as unknown as number } }, 'kubernetes')).toBe(0)
+    expect(optionQuantity({ option_quantities: { kubernetes: 4.7 } }, 'kubernetes')).toBe(4)
+  })
+  it('the K8S node quota counts only when the option is granted (never unlimited)', () => {
+    const granted = { ...enterprise, options: ['kubernetes'], option_quantities: { kubernetes: 20 } }
+    expect(k8sNodeQuota(granted)).toBe(20)
+    expect(k8sNodeQuota({ ...granted, options: [] })).toBe(0)
+    expect(k8sNodeQuota({ ...granted, expired: true })).toBe(0)
+    expect(k8sNodeQuota({ ...enterprise, options: ['kubernetes'] })).toBe(0)
   })
 })

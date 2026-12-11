@@ -44,3 +44,22 @@ describe('failureBody', () => {
     expect(failureBody({ status: 400, code: 'invalid_request', message: 'm' })).toEqual({ error: 'invalid_request', message: 'm' })
   })
 })
+
+describe('the K8S node quota refusals of the orchestrator', () => {
+  it('passes a K8S_NODE_QUOTA refusal on with its figures', () => {
+    const f = orchestratorFailure('Orchestrator 403: {"error":"K8S_NODE_QUOTA","licensed":10,"used":9,"requested":3}')
+    expect(f.status).toBe(403)
+    expect(failureBody(f)).toEqual({ error: 'K8S_NODE_QUOTA', licensed: 10, used: 9, requested: 3 })
+  })
+  it('passes the 503 of a node count that cannot be read on, with its code', () => {
+    const f = orchestratorFailure('Orchestrator 503: {"error":"the Kubernetes nodes in use cannot be counted","code":"k8s_node_count_unavailable"}')
+    expect(f.status).toBe(503)
+    expect(failureBody(f)).toEqual({ error: 'k8s_node_count_unavailable' })
+  })
+  it('another 503 stays an unavailable orchestrator', () => {
+    expect(orchestratorFailure('Orchestrator 503: {"error":"down"}')).toEqual({ status: 502, code: 'unavailable' })
+  })
+  it('a K8S_NODE_QUOTA body without its figures is not passed on as a quota refusal', () => {
+    expect(failureBody(orchestratorFailure('Orchestrator 403: {"error":"K8S_NODE_QUOTA"}')).error).not.toBe('K8S_NODE_QUOTA')
+  })
+})

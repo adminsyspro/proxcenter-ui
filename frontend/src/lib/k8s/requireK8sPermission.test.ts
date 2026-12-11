@@ -28,18 +28,28 @@ beforeEach(() => {
   checkPermissionMock.mockReset().mockResolvedValue(null)
 })
 
+// Kubernetes is the ProxCenter Kubernetes add-on: an Enterprise license with the option.
+const withK8s = { options: ['kubernetes'], optionQuantities: { kubernetes: 10 } }
+
 describe('requireK8sPermission', () => {
-  it('Enterprise: the RBAC permission decides', async () => {
-    license({ enterprise: true, edition: 'enterprise', licensed: true })
+  it('Enterprise with the add-on: the RBAC permission decides', async () => {
+    license({ enterprise: true, edition: 'enterprise', licensed: true, ...withK8s })
     expect(await requireK8sPermission('k8s.view')).toBeNull()
     expect(checkPermissionMock).toHaveBeenCalledWith('k8s.view', 'global')
     const denial = new Response('no', { status: 403 })
     checkPermissionMock.mockResolvedValue(denial)
     expect(await requireK8sPermission('k8s.view')).toBe(denial)
   })
-  it('Enterprise Plus carries Kubernetes too', async () => {
-    license({ enterprise: true, edition: 'enterprise_plus', licensed: true })
+  it('Enterprise Plus with the add-on too', async () => {
+    license({ enterprise: true, edition: 'enterprise_plus', licensed: true, ...withK8s })
     expect(await requireK8sPermission('k8s.view')).toBeNull()
+  })
+  it('Enterprise without the add-on: 403, reads included, without asking RBAC', async () => {
+    license({ enterprise: true, edition: 'enterprise_plus', licensed: true })
+    const r = await requireK8sPermission('k8s.view')
+    expect(r?.status).toBe(403)
+    expect(await r?.json()).toEqual({ error: 'Feature not licensed', feature: 'kubernetes' })
+    expect(checkPermissionMock).not.toHaveBeenCalled()
   })
   it('Community: 403 for everyone, super-admins included, without asking RBAC', async () => {
     license({})
@@ -55,8 +65,8 @@ describe('requireK8sPermission', () => {
 })
 
 describe('requireK8sProvision', () => {
-  it('asks for k8s.provision on Enterprise', async () => {
-    license({ enterprise: true, edition: 'enterprise', licensed: true })
+  it('asks for k8s.provision on Enterprise with the add-on', async () => {
+    license({ enterprise: true, edition: 'enterprise', licensed: true, ...withK8s })
     expect(await requireK8sProvision()).toBeNull()
     // Deploying or destroying cluster VMs acts on the tenant's Proxmox estate: a global grant only.
     expect(checkPermissionMock).toHaveBeenCalledWith('k8s.provision', 'k8sTenant', 'tenant')
@@ -69,7 +79,7 @@ describe('requireK8sProvision', () => {
 })
 
 describe('cluster, tenant and shared guards', () => {
-  beforeEach(() => { license({ enterprise: true, edition: 'enterprise', licensed: true }) })
+  beforeEach(() => { license({ enterprise: true, edition: 'enterprise', licensed: true, ...withK8s }) })
 
   it('checks a cluster route on that cluster', async () => {
     expect(await requireK8sClusterPermission('k8s.manage', 'cl-a')).toBeNull()

@@ -184,7 +184,13 @@ async function installCsi(ctx: InstallContext, options: CsiOptions, found: Infra
   await syncTopologyLabels(ctx.input, region, target.links)
 
   // Ours becomes the default when asked, or when the cluster has none; the other one then loses its mark.
-  const ours = options.defaultStorage ? storageClassName(options.defaultStorage) : null
+  // A cluster with no default class at all (RKE2 and kubeadm ship none) gets the first one even unasked:
+  // otherwise every chart that asks a volume without a class stays Pending.
+  // On a later install the cluster reads ours as its default class: keep that one (the automatic choice included).
+  const chosen = options.defaultStorage ?? (found.defaultClass === null
+    ? options.storages[0]
+    : options.storages.find(s => storageClassName(s) === found.defaultClass))
+  const ours = chosen ? storageClassName(chosen) : null
   const becomeDefault = !!ours && (options.makeDefault || found.defaultClass === null || found.defaultClass === ours)
   const values = csiValues({
     url: `${withoutTrailingSlash(target.conn.baseUrl)}/api2/json`,
@@ -193,7 +199,7 @@ async function installCsi(ctx: InstallContext, options: CsiOptions, found: Infra
     secret: identity.secret ?? '',
     region,
     storages: options.storages,
-    ...(becomeDefault && options.defaultStorage ? { defaultStorage: options.defaultStorage } : {}),
+    ...(becomeDefault && chosen ? { defaultStorage: chosen } : {}),
   })
   const stored = { storages: options.storages, ...(options.defaultStorage ? { defaultStorage: options.defaultStorage } : {}), ...(options.makeDefault ? { makeDefault: true } : {}) }
   const launched = await launch(ctx, 'csi', values, [], stored, commands)

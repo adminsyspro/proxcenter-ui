@@ -10,7 +10,6 @@ import type { TrafficNode } from '@/lib/k8s/traffic/model'
 import { KindIcon } from '../KindIcon'
 import { Line } from '../SummaryLine'
 import { nodeIcon } from './trafficUi'
-import K8sSpinner from '@/components/k8s/K8sSpinner'
 import K8sLoading from '@/components/k8s/K8sLoading'
 
 const LABEL_WIDTH = 150
@@ -115,6 +114,8 @@ export function PolicySuggestionDialog({ clusterId, namespace, workload, canMana
     const res = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ namespace, workload, exclude }) }).catch(() => null)
     const body = res ? await res.json().catch(() => null) : null
     if (!res?.ok) { setApplied({ state: 'error', code: body?.error ?? 'unreachable' }); return }
+    // The demo turns every write down with a 200 and its own warning: nothing was applied.
+    if (body?.demo === true) { setApplied({ state: 'idle' }); return }
     setApplied({ state: 'done', name: body?.name ?? '', replaced: body?.replaced === true })
     onApplied()
   }

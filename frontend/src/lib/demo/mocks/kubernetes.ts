@@ -16,11 +16,12 @@ import type { GitOpsDetail, GitOpsRow } from '@/lib/k8s/gitops/model'
 import type { VulnDetail, VulnRow } from '@/lib/k8s/vulnerabilities/model'
 import type { CostReport, CostRow } from '@/lib/k8s/costs/model'
 import type { TrafficEdge, TrafficNode, TrafficReport } from '@/lib/k8s/traffic/model'
+import { suggestPolicy } from '@/lib/k8s/traffic/suggest'
 import type { TimelineEntry } from '@/lib/k8s/server/timeline'
 import { buildApplications } from '@/lib/k8s/applications/model'
 import { K8S_CHECK_IDS, runK8sAudit } from '@/lib/k8s/audit/checks'
 import { CHECK_REFERENCES } from '@/lib/k8s/audit/references'
-import type { AuditWorkload, ClusterInventory } from '@/lib/k8s/audit/inventory'
+import type { AuditNamespace, AuditWorkload, ClusterInventory } from '@/lib/k8s/audit/inventory'
 import { computeScore } from '@/lib/compliance/hardening'
 import { K8S_FRAMEWORKS, getK8sCrosswalk } from '@/lib/compliance/frameworks'
 import { assessFramework } from '@/lib/compliance/frameworkAssessment'
@@ -399,6 +400,16 @@ function costs(c: DemoK8sCluster, url: URL): CostReport {
   return { window, aggregate, rows, total: rows.reduce((t, r) => t + r.totalCost, 0), pricing: { source: 'proxcenter', currency: 'EUR', cpu: 0.021, ram: 0.0029, storage: 0.00011, description: 'Prices set in ProxCenter' } }
 }
 
+/** The ingress policy the product would suggest for a demo workload, from the demo traffic. */
+function trafficPolicy(c: DemoK8sCluster, q: URLSearchParams): unknown {
+  const selectors = new Map(c.apps.map(a => [`${a.namespace}/${a.name}`, { 'app.kubernetes.io/name': a.name }]))
+  const r = suggestPolicy(traffic(c), q.get('namespace') ?? '', q.get('workload') ?? '', selectors, new Set(q.getAll('exclude')))
+  if (r.ok) return r.value
+  // The status the real route answers (traffic/policy/route.ts).
+  const status = r.error === 'not_found' ? 404 : 422
+  return new Response(JSON.stringify({ error: r.error }), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
 function traffic(c: DemoK8sCluster): TrafficReport {
   const shop = c.apps.filter(a => a.namespace === 'shop' || a.namespace === 'payments')
   const nodes: TrafficNode[] = [
@@ -484,7 +495,7 @@ function auditInventory(c: DemoK8sCluster): ClusterInventory {
     const kind = (a.kind === 'deployment' ? 'Deployment' : a.kind === 'statefulset' ? 'StatefulSet' : 'DaemonSet') as AuditWorkload['kind']
     return { kind, namespace: a.namespace, name: a.name, spec: { automountServiceAccountToken: hardened ? false : undefined, securityContext: hardened ? { runAsNonRoot: true } : {}, containers: [container], ...(a.kind === 'daemonset' && a.namespace === 'csi-proxmox' ? { volumes: [{ name: 'kubelet', hostPath: { path: '/var/lib/kubelet' } }] } : {}) } }
   })
-  const namespaces = demoNamespaces(c).map(name => ({
+  const namespaces = demoNamespaces(c).map((name): AuditNamespace => ({
     name,
     labels: prodLike && (name === 'shop' || name === 'payments' || name === 'team-api' || name === 'team-web') ? { 'pod-security.kubernetes.io/enforce': 'restricted' } : prodLike && !name.startsWith('kube-') && name !== 'default' ? { 'pod-security.kubernetes.io/enforce': 'baseline' } : {},
   }))
@@ -591,6 +602,8 @@ const TARGETS: BackupTargetListItem[] = [{ ...S3_TARGET, clusters: ['prod-rke2']
 
 export const K8S_MOCKS: DemoMockMap = {
   get 'GET:/api/v1/k8s/clusters'() { return { clusters: DEMO_K8S_CLUSTERS.map(clusterRow) } },
+  // The K8S add-on: 50 nodes licensed (the demo license), the fleet's nodes in use.
+  get 'GET:/api/v1/k8s/node-quota'() { return { licensed: 50, used: DEMO_K8S_CLUSTERS.reduce((n, c) => n + c.nodes.length, 0) } },
   get 'GET:/api/v1/k8s/clusters/counts'() {
     return { counts: Object.fromEntries(DEMO_K8S_CLUSTERS.map(c => [c.id, { nodes: c.nodes.length, pods: demoPods(c).length }])) }
   },
@@ -700,6 +713,7 @@ function clusterRoute(c: DemoK8sCluster, method: string, sub: string, url: URL):
       case '/costs': return costs(c, url)
       case '/costs/rates': return { rates: { cpu: 0.021, ram: 0.0029, storage: 0.00011, currency: 'EUR' }, capacity: null }
       case '/traffic': return traffic(c)
+      case '/traffic/policy': return trafficPolicy(c, q)
       case '/history': return history(c)
       case '/metrics/series': return metricsSeries(c, url)
       case '/metrics/source': return { source: { mode: 'auto', url: null, hasToken: false, detected: 'kube-prometheus-stack', status: 'ok' }, candidates: [] }

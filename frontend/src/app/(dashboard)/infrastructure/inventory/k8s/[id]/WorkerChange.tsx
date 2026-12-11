@@ -17,6 +17,8 @@ import { UpgradeDetailsDialog, UpgradeDetailsLink } from './UpgradeDetails'
 import { hostFits, type HostReading } from '@/lib/k8s/provision/hostChoices'
 import { autoPlace, diskShortfalls, type HostCapacity } from '@/lib/k8s/provision/placement'
 import { HostOptionContent } from '@/components/k8s/provision/HostOptionContent'
+import { useK8sNodeQuota } from '@/components/k8s/license/useK8sNodeQuota'
+import { nodeQuotaErrorText, precheckRefusal, quotaRefusalText } from '@/components/k8s/license/quotaText'
 
 export interface WorkerChangeState {
   status: string
@@ -313,6 +315,11 @@ export function AddWorkersDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const names = nextWorkerNames(clusterName, layout, count)
+  // The K8S add-on quota, known before the call: workers that would take the
+  // installation above its nodes licensed are refused here already.
+  const tRoot = useTranslations()
+  const { figures: nodeQuota, full: nodeQuotaFull } = useK8sNodeQuota(true)
+  const quotaRefusal = precheckRefusal(nodeQuota, count, nodeQuotaFull)
 
   const changeCount = (n: number) => {
     setCount(n)
@@ -342,6 +349,8 @@ export function AddWorkersDialog({
       onStarted(added)
       return
     }
+    const quotaText = nodeQuotaErrorText(tRoot, body)
+    if (quotaText) { setError(quotaText); return }
     setError(body?.error === 'invalid_request' && body?.message ? t('error.invalid', { message: body.message }) : errorText(t, body?.error, body?.vmids))
   }
 
@@ -393,11 +402,12 @@ export function AddWorkersDialog({
             })}
           </Alert>
         )}
+        {quotaRefusal && !error && <Alert severity="error" sx={{ mt: 1.5 }}>{quotaRefusalText(tRoot, quotaRefusal)}</Alert>}
         {error && <Alert severity="error" sx={{ mt: 1.5 }}>{error}</Alert>}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>{t('cancel')}</Button>
-        <Button variant="contained" onClick={() => { void submit() }} disabled={busy || rows.length !== count} startIcon={busy ? <K8sSpinner size={14} /> : <i className="ri-add-line" />}>
+        <Button variant="contained" onClick={() => { void submit() }} disabled={busy || rows.length !== count || !!quotaRefusal} startIcon={busy ? <K8sSpinner size={14} /> : <i className="ri-add-line" />}>
           {t('add', { count })}
         </Button>
       </DialogActions>

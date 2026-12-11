@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Box, Chip, IconButton, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, Tooltip, Typography } from '@mui/material'
+import { Box, Button, Chip, IconButton, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, Tooltip, Typography } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
 import { volumeOf, type TrafficEdge, type TrafficEdgeKind, type TrafficMesh, type TrafficNode } from '@/lib/k8s/traffic/model'
 import type { IstioWindow } from '@/lib/k8s/traffic/istio'
@@ -298,15 +298,15 @@ function suggestable(node: TrafficNode, ctx: PanelContext): boolean {
   return node.kind === 'workload' && !!node.namespace && !node.system && ctx.edges.some(e => e.target === node.id)
 }
 
-/** The header action of a workload: suggest its ingress policy. */
+/** The first action of a workload's panel: suggest its ingress policy, labelled so it is found. */
 function SuggestAction({ node, ctx }: { node: TrafficNode; ctx: PanelContext }) {
   const t = useTranslations('kubernetes.traffic')
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Tooltip title={t('policy.suggest')}>
-        <IconButton size="small" aria-label={t('policy.suggest')} onClick={() => setOpen(true)}><i className="ri-shield-check-line" /></IconButton>
-      </Tooltip>
+      <Button size="small" variant="outlined" color="inherit" fullWidth startIcon={<i className="ri-shield-check-line" />} onClick={() => setOpen(true)} sx={{ my: 0.75, justifyContent: 'flex-start' }}>
+        {t('policy.suggest')}
+      </Button>
       {open && (
         <PolicySuggestionDialog
           clusterId={ctx.clusterId}
@@ -378,8 +378,12 @@ export function TrafficPanel({ selection, mergedPairs, ctx }: { selection: Selec
   } else if (selection.type === 'node') {
     const node = ctx.nodes.get(selection.id)
     title = node ? <Name node={node} label={ctx.labelOf(node, selection.id)} /> : selection.id
-    chip = node && suggestable(node, ctx) ? <SuggestAction node={node} ctx={ctx} /> : null
-    body = node ? <NodeDetail node={node} ctx={ctx} /> : null
+    body = node ? (
+      <>
+        {suggestable(node, ctx) && <SuggestAction node={node} ctx={ctx} />}
+        <NodeDetail node={node} ctx={ctx} />
+      </>
+    ) : null
   } else {
     title = <Name node={{ kind: 'workload', workloadKind: 'Namespace' } as TrafficNode} label={selection.namespace} />
     body = <NamespaceDetail namespace={selection.namespace} ctx={ctx} />

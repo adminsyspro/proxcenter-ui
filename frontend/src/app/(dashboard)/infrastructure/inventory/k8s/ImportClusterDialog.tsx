@@ -6,6 +6,11 @@ import {
   Button, TextField, MenuItem, Stack, Typography, Alert, Box, Chip, } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { useK8sNodeQuota } from '@/components/k8s/license/useK8sNodeQuota'
+import { nodeQuotaErrorText, precheckRefusal, quotaRefusalText } from '@/components/k8s/license/quotaText'
+import NodeAccessHelp from '@/components/k8s/license/NodeAccessHelp'
+import { K8S_NODES_FORBIDDEN } from '@/lib/k8s/license/nodeQuota'
+import type { K8sSubject } from '@/lib/k8s/license/nodeAccess'
 
 type Connectivity = {
   state?: string
@@ -15,9 +20,11 @@ type Connectivity = {
   errorMessage?: string
 }
 
-function connectivityChipColor(state?: string): 'success' | 'warning' | 'error' {
+function connectivityChipColor(state?: string): 'success' | 'warning' | 'error' | 'default' {
   if (state === 'healthy') return 'success'
   if (state === 'degraded') return 'warning'
+  // Not checked yet (the probe could not read the health): no verdict, no alarm.
+  if (state === 'unknown') return 'default'
 
   return 'error'
 }
@@ -50,12 +57,27 @@ export default function ImportClusterDialog({ open, onClose, onImported, replace
   const [name, setName] = useState('')
   const [preview, setPreview] = useState<SanitizedPreview | null>(null)
   const [connectivity, setConnectivity] = useState<Connectivity | null>(null)
+  // The kubeconfig may not read the node list (the K8S add-on counts them): the identity to bind, null when unknown.
+  const [nodesForbidden, setNodesForbidden] = useState<{ subject: K8sSubject | null } | null>(null)
   const [rejections, setRejections] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [validating, setValidating] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   const isReplace = !!replaceClusterId
+
+  // The K8S add-on is licensed per node: once the cluster answered, its nodes
+  // are checked against the quota before the import (the route checks again,
+  // a new kubeconfig too).
+  const { figures: nodeQuota, full: nodeQuotaFull } = useK8sNodeQuota(open && !isReplace)
+  const quotaBlock = ((): string | null => {
+    if (!connectivity || nodesForbidden) return null
+    if (typeof connectivity.nodesTotal !== 'number') return t('kubernetes.nodeQuota.nodesUncountable')
+    // A new kubeconfig is checked by the route against the cluster's own count.
+    if (isReplace) return null
+    const refusal = precheckRefusal(nodeQuota, connectivity.nodesTotal, nodeQuotaFull)
+    return refusal ? quotaRefusalText(t, refusal) : null
+  })()
 
   const reset = () => {
     setKubeconfig('')
@@ -64,6 +86,7 @@ export default function ImportClusterDialog({ open, onClose, onImported, replace
     setName('')
     setPreview(null)
     setConnectivity(null)
+    setNodesForbidden(null)
     setRejections([])
     setError(null)
     setValidating(false)
@@ -84,6 +107,7 @@ export default function ImportClusterDialog({ open, onClose, onImported, replace
     setContext('')
     setPreview(null)
     setConnectivity(null)
+    setNodesForbidden(null)
     setRejections([])
     setError(null)
   }
@@ -113,6 +137,7 @@ export default function ImportClusterDialog({ open, onClose, onImported, replace
       if (data?.error) setError(data.error)
       if (data?.sanitizedPreview) setPreview(data.sanitizedPreview)
       if (data?.connectivity) setConnectivity(data.connectivity)
+      setNodesForbidden(data?.nodeAccess?.allowed === false ? { subject: data.nodeAccess.subject ?? null } : null)
     } catch {
       setError('network error')
     } finally {
@@ -142,7 +167,11 @@ export default function ImportClusterDialog({ open, onClose, onImported, replace
         return
       }
       if (Array.isArray(data?.rejections)) setRejections(data.rejections)
-      setError(data?.error || 'import failed')
+      if (data?.error === K8S_NODES_FORBIDDEN) {
+        setNodesForbidden({ subject: data.subject ?? null })
+        return
+      }
+      setError(nodeQuotaErrorText(t, data) ?? (data?.error || 'import failed'))
     } catch {
       setError('network error')
     } finally {
@@ -150,7 +179,7 @@ export default function ImportClusterDialog({ open, onClose, onImported, replace
     }
   }
 
-  const canImport = !!kubeconfig && !!context && (isReplace || !!name.trim()) && rejections.length === 0
+  const canImport = !!kubeconfig && !!context && (isReplace || !!name.trim()) && rejections.length === 0 && !quotaBlock && !nodesForbidden
 
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
@@ -206,6 +235,7 @@ export default function ImportClusterDialog({ open, onClose, onImported, replace
                 setContext(e.target.value)
                 setPreview(null)
                 setConnectivity(null)
+                setNodesForbidden(null)
                 setRejections([])
               }}
               fullWidth
@@ -261,6 +291,12 @@ export default function ImportClusterDialog({ open, onClose, onImported, replace
                 ))}
               </Stack>
             </Alert>
+          )}
+
+          {nodesForbidden && <NodeAccessHelp subject={nodesForbidden.subject} />}
+
+          {quotaBlock && !error && (
+            <Alert severity="error" variant="outlined">{quotaBlock}</Alert>
           )}
 
           {error && rejections.length === 0 && (

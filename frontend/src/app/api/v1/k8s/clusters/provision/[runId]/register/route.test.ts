@@ -23,7 +23,11 @@ vi.mock('@/lib/k8s/provisionOrchestrator', () => ({
 }))
 vi.mock('@/lib/k8s/repository', () => ({
   listClusters: (...a: any[]) => listClustersMock(...a),
-  createCluster: (...a: any[]) => createClusterMock(...a),
+  createClusterForRun: async (t: string, input: unknown, tx?: unknown) => {
+    createTxs.push(tx)
+    const existing = await existingForRunMock()
+    return existing ? { id: existing, created: false } : { id: await createClusterMock(t, input), created: true }
+  },
   recordNodeMapping: (...a: any[]) => recordNodeMappingMock(...a),
 }))
 vi.mock('@/lib/k8s/kubeconfig', () => ({
@@ -36,6 +40,27 @@ const installRunBricksMock = vi.fn()
 vi.mock('@/lib/k8s/infra/runBricks', () => ({ installRunBricks: (...a: any[]) => installRunBricksMock(...a) }))
 vi.mock('@/lib/k8s/infra/actor', () => ({ actorName: async () => 'a@b' }))
 beforeEach(() => { installRunBricksMock.mockReset().mockResolvedValue({ started: [], failed: [] }) })
+const requireQuotaMock = vi.fn()
+const quotaTx = { fake: 'quota-tx' }
+const createTxs: unknown[] = []
+const runNodesMock = vi.fn()
+const existingForRunMock = vi.fn()
+vi.mock('@/lib/k8s/license/nodeUsage', () => ({
+  // The real one counts and writes in one locked transaction (nodeUsage.test.ts).
+  withK8sNodeQuota: async (requested: any, write: (tx: unknown) => Promise<unknown>) => {
+    const n = typeof requested === 'number' ? requested : await requested(quotaTx)
+    const refused = await requireQuotaMock(n)
+    return refused ? { ok: false, response: refused } : { ok: true, value: await write(quotaTx) }
+  },
+  runNodesOf: (...a: any[]) => runNodesMock(...a),
+  refusalCode: async (r: Response) => { const b = await r.clone().json(); return b.code ?? b.error },
+}))
+beforeEach(() => {
+  requireQuotaMock.mockReset().mockResolvedValue(null)
+  runNodesMock.mockReset().mockResolvedValue(0)
+  existingForRunMock.mockReset().mockResolvedValue(null)
+  createTxs.length = 0
+})
 const syncRulesMock = vi.fn()
 vi.mock('@/lib/k8s/infra/drsRules', async (orig) => ({ ...(await orig<any>()), syncClusterRulesQuietly: (...a: any[]) => syncRulesMock(...a) }))
 beforeEach(() => { syncRulesMock.mockReset().mockResolvedValue(undefined) })
@@ -75,6 +100,12 @@ beforeEach(() => {
 })
 
 const body = { clusterName: 'demo', connectionId: 'conn-1' }
+
+
+import { _audience } from '@/lib/k8s/license/audience'
+// Provider side by default (the figures); a test turns the caller into a tenant.
+const seesFigures = vi.fn()
+beforeEach(() => { seesFigures.mockReset().mockResolvedValue(true); vi.spyOn(_audience, 'canSeeQuotaFigures').mockImplementation(() => seesFigures()) })
 
 describe('POST /api/v1/k8s/clusters/provision/[runId]/register', () => {
   it('403 when the guard denies', async () => {
@@ -352,5 +383,62 @@ describe('POST /api/v1/k8s/clusters/provision/[runId]/register', () => {
     const POST = (await import('./route')).POST
     await callRoute(POST, { params: { runId: 'run-1' }, body: { ...body, clusterId: 'client-supplied-evil-id' } })
     expect(recordNodeMappingMock).toHaveBeenCalledWith('server-assigned-id', expect.anything())
+  })
+
+  it('requests only the nodes beyond those the run already counts, and registers in the quota transaction', async () => {
+    const POST = (await import('./route')).POST
+    runNodesMock.mockResolvedValue(2)
+    expect((await callRoute(POST, { params: { runId: 'run-1' } })).status).toBe(201)
+    expect(runNodesMock).toHaveBeenCalledWith(quotaTx, 'run-1')
+    expect(requireQuotaMock).toHaveBeenLastCalledWith(0)
+    expect(createTxs).toEqual([quotaTx])
+    runNodesMock.mockResolvedValue(1)
+    await callRoute(POST, { params: { runId: 'run-1' } })
+    expect(requireQuotaMock).toHaveBeenLastCalledWith(1)
+  })
+  it('requests every node read when the run cannot be read', async () => {
+    const POST = (await import('./route')).POST
+    expect((await callRoute(POST, { params: { runId: 'run-1' } })).status).toBe(201)
+    expect(requireQuotaMock).toHaveBeenCalledWith(2)
+  })
+  it('refuses the registration over the quota, with the contract body, and registers nothing', async () => {
+    requireQuotaMock.mockResolvedValue(Response.json({ error: 'K8S_NODE_QUOTA', licensed: 5, used: 4, requested: 2 }, { status: 403 }))
+    const POST = (await import('./route')).POST
+    const res = await callRoute(POST, { params: { runId: 'run-1' } })
+    expect(res.status).toBe(403)
+    expect(await readJson(res)).toEqual({ error: 'K8S_NODE_QUOTA', licensed: 5, used: 4, requested: 2 })
+    expect(createClusterMock).not.toHaveBeenCalled()
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'failure', details: { error: 'K8S_NODE_QUOTA' } }))
+  })
+  it('strips the figures of a quota refusal for a tenant caller', async () => {
+    seesFigures.mockResolvedValue(false)
+    requireQuotaMock.mockResolvedValue(Response.json({ error: 'K8S_NODE_QUOTA', licensed: 5, used: 4, requested: 2 }, { status: 403 }))
+    const POST = (await import('./route')).POST
+    const res = await callRoute(POST, { params: { runId: 'run-1' } })
+    expect(res.status).toBe(403)
+    expect(await readJson(res)).toEqual({ error: 'K8S_NODE_QUOTA' })
+  })
+  it('refuses a run whose nodes cannot be counted', async () => {
+    getProvisionRunMock.mockResolvedValue({ ok: true, value: { ...completedRun, outputs: { ...completedRun.outputs, nodes: [] } } })
+    const POST = (await import('./route')).POST
+    const res = await callRoute(POST, { params: { runId: 'run-1' } })
+    expect(res.status).toBe(422)
+    expect(await readJson(res)).toEqual({ error: 'k8s_run_nodes_unknown' })
+    expect(createClusterMock).not.toHaveBeenCalled()
+  })
+  it('a registration that finds, under the lock, the cluster a concurrent one made answers it as already registered', async () => {
+    existingForRunMock.mockResolvedValue('c-concurrent')
+    const POST = (await import('./route')).POST
+    const res = await callRoute(POST, { params: { runId: 'run-1' } })
+    expect(res.status).toBe(200)
+    expect(await readJson(res)).toEqual({ clusterId: 'c-concurrent', alreadyRegistered: true })
+    expect(createClusterMock).not.toHaveBeenCalled()
+    expect(recordNodeMappingMock).not.toHaveBeenCalled()
+  })
+  it('a run already registered answers 200 without a quota check', async () => {
+    listClustersMock.mockResolvedValue([{ id: 'c-existing', name: 'demo', provisioningRunId: 'run-1' }])
+    const POST = (await import('./route')).POST
+    expect((await callRoute(POST, { params: { runId: 'run-1' } })).status).toBe(200)
+    expect(requireQuotaMock).not.toHaveBeenCalled()
   })
 })

@@ -5,6 +5,7 @@ import { isOfflineMode } from "@/lib/offline"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { requireProviderTenant } from "@/lib/tenant"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
+import { withoutQuantitiesForCaller } from "@/lib/k8s/license/audience"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -63,7 +64,8 @@ export async function GET() {
       )
     }
 
-    return NextResponse.json({ ...(await withVisibleConnection(data)), offline })
+    // The option quantities (K8S nodes) are installation-wide: the provider side only.
+    return NextResponse.json({ ...(await withoutQuantitiesForCaller(await withVisibleConnection(data))), offline })
   } catch (e: any) {
     // Return default community license when orchestrator is unavailable (silent)
     if (e?.message?.includes('ECONNREFUSED') ||

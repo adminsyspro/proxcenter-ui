@@ -176,7 +176,13 @@ describe('TrafficPanel', () => {
     fireEvent.click(screen.getByText('scanner').closest('tr')!)
     expect(onSelect).toHaveBeenCalledWith({ type: 'edge', id: 'scanner>cart' })
     stub(() => ({ status: 404, body: { error: 'not_found' } }))
-    fireEvent.click(screen.getByRole('button', { name: 'Suggest an ingress policy' }))
+    // A labelled button in the panel, not a bare icon next to the close button.
+    const suggest = screen.getByRole('button', { name: 'Suggest an ingress policy' })
+    expect(suggest.textContent).toContain('Suggest an ingress policy')
+    // Neutral at rest: the orange is for hover and selection only.
+    expect(suggest.className).toMatch(/MuiButton-colorInherit/)
+    expect(suggest.className).not.toMatch(/MuiButton-colorPrimary/)
+    fireEvent.click(suggest)
     expect(await screen.findByText('Ingress policy suggested for cart')).toBeTruthy()
   })
 

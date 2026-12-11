@@ -63,10 +63,15 @@ export async function getClusterHealth(
   // 1.x: getCode() resolves to VersionInfo directly (no .body wrapper)
   const version: string | undefined = codeResult.value?.gitVersion ?? undefined
 
+  // The node list refused (credentials limited to namespaces) or failed: the
+  // API answers, the nodes are unknown, never 0 (the K8S add-on counts them;
+  // persistHealth keeps the last known count).
+  if (nodeResult.status === 'rejected') {
+    return { ok: true, value: { state: 'unknown', version } }
+  }
+
   // 1.x: listNode() resolves to V1NodeList directly (no .body wrapper)
-  const items: any[] = nodeResult.status === 'fulfilled'
-    ? (nodeResult.value?.items ?? [])
-    : []
+  const items: any[] = nodeResult.value?.items ?? []
   const nodesTotal = items.length
   const nodesReady = items.filter((n: any) => {
     const conds: any[] = n?.status?.conditions ?? []

@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { getTenantPrisma } from '@/lib/tenant'
 import { prisma } from '@/lib/db/prisma'
 import { encryptSecret, decryptSecret } from '@/lib/crypto/secret'
@@ -12,6 +13,8 @@ export interface CreateClusterInput {
   provisioningRunId?: string | null
   clusterUid?: string | null
   createdBy?: string | null
+  /** The nodes a probe read before the import: counted at once by the K8S add-on quota. */
+  nodes?: { ready?: number; total: number }
 }
 
 export function toPublic(row: any) {
@@ -39,28 +42,49 @@ export async function listClusters(tenantId: string) {
   return rows.map(toPublic)
 }
 
-export async function createCluster(tenantId: string, input: CreateClusterInput): Promise<string> {
-  const db = getTenantPrisma(tenantId)
-  const row = await db.kubernetesCluster.create({
-    data: {
-      tenantId,
-      name: input.name,
-      distro: input.distro,
-      source: input.source,
-      contextName: input.cred.contextName,
-      apiServerUrl: input.cred.apiServerUrl,
-      caDataPem: input.cred.caDataPem ?? null,
-      tlsServerName: input.cred.tlsServerName ?? null,
-      insecureSkipTlsVerify: input.cred.insecureSkipTlsVerify,
-      credentialEnc: encryptSecret(input.cred.credential),
-      credentialType: input.cred.credentialType,
-      proxmoxConnectionId: input.proxmoxConnectionId ?? null,
-      provisioningRunId: input.provisioningRunId ?? null,
-      clusterUid: input.clusterUid ?? null,
-      createdBy: input.createdBy ?? null,
-    },
-  })
+/**
+ * Registers a cluster for the tenant. `tx`: the transaction of the K8S add-on
+ * quota (withK8sNodeQuota), which counted the nodes this write adds.
+ */
+export async function createCluster(tenantId: string, input: CreateClusterInput, tx?: Prisma.TransactionClient): Promise<string> {
+  const data = {
+    tenantId,
+    name: input.name,
+    distro: input.distro,
+    source: input.source,
+    contextName: input.cred.contextName,
+    apiServerUrl: input.cred.apiServerUrl,
+    caDataPem: input.cred.caDataPem ?? null,
+    tlsServerName: input.cred.tlsServerName ?? null,
+    insecureSkipTlsVerify: input.cred.insecureSkipTlsVerify,
+    credentialEnc: encryptSecret(input.cred.credential),
+    credentialType: input.cred.credentialType,
+    proxmoxConnectionId: input.proxmoxConnectionId ?? null,
+    provisioningRunId: input.provisioningRunId ?? null,
+    clusterUid: input.clusterUid ?? null,
+    createdBy: input.createdBy ?? null,
+    ...(input.nodes ? { healthDetail: { nodesReady: input.nodes.ready, nodesTotal: input.nodes.total } } : {}),
+  }
+  const row = tx
+    ? await tx.kubernetesCluster.create({ data })
+    : await getTenantPrisma(tenantId).kubernetesCluster.create({ data })
   return row.id
+}
+
+/**
+ * Registers the cluster of a deployment run once: in the K8S add-on quota
+ * transaction (under its advisory lock), the cluster a concurrent
+ * registration of the same run already created is found and returned instead
+ * of creating a second one.
+ */
+export async function createClusterForRun(
+  tenantId: string,
+  input: CreateClusterInput & { provisioningRunId: string },
+  tx: Prisma.TransactionClient,
+): Promise<{ id: string; created: boolean }> {
+  const existing = await tx.kubernetesCluster.findFirst({ where: { tenantId, provisioningRunId: input.provisioningRunId }, select: { id: true } })
+  if (existing) return { id: existing.id, created: false }
+  return { id: await createCluster(tenantId, input, tx), created: true }
 }
 
 export async function getClusterWithCredential(
@@ -82,31 +106,35 @@ export async function getClusterWithCredential(
   return { row: toPublic(row), credential }
 }
 
+/**
+ * Replaces a cluster's credential. `opts.tx`: the transaction of the K8S
+ * add-on quota (withK8sNodeQuota) that counted the new kubeconfig's nodes;
+ * `opts.nodes`: those nodes, stored so the count sees them at once.
+ */
 export async function replaceCredential(
   tenantId: string,
   id: string,
   cred: SanitizedCredential,
+  opts: { tx?: Prisma.TransactionClient; nodes?: { ready?: number; total: number } } = {},
 ): Promise<void> {
-  const db = getTenantPrisma(tenantId)
-  const current = await db.kubernetesCluster.findUnique({
-    where: { id },
-    select: { credentialVersion: true },
-  })
+  const current = opts.tx
+    ? await opts.tx.kubernetesCluster.findFirst({ where: { id, tenantId }, select: { credentialVersion: true } })
+    : await getTenantPrisma(tenantId).kubernetesCluster.findUnique({ where: { id }, select: { credentialVersion: true } })
   if (!current) throw new Error('Record not found')
-  await db.kubernetesCluster.update({
-    where: { id },
-    data: {
-      apiServerUrl: cred.apiServerUrl,
-      caDataPem: cred.caDataPem ?? null,
-      tlsServerName: cred.tlsServerName ?? null,
-      insecureSkipTlsVerify: cred.insecureSkipTlsVerify,
-      credentialEnc: encryptSecret(cred.credential),
-      credentialType: cred.credentialType,
-      contextName: cred.contextName,
-      credentialVersion: current.credentialVersion + 1,
-      credentialUpdatedAt: new Date(),
-    },
-  })
+  const data = {
+    apiServerUrl: cred.apiServerUrl,
+    caDataPem: cred.caDataPem ?? null,
+    tlsServerName: cred.tlsServerName ?? null,
+    insecureSkipTlsVerify: cred.insecureSkipTlsVerify,
+    credentialEnc: encryptSecret(cred.credential),
+    credentialType: cred.credentialType,
+    contextName: cred.contextName,
+    credentialVersion: current.credentialVersion + 1,
+    credentialUpdatedAt: new Date(),
+    ...(opts.nodes ? { healthDetail: { nodesReady: opts.nodes.ready, nodesTotal: opts.nodes.total } } : {}),
+  }
+  if (opts.tx) await opts.tx.kubernetesCluster.update({ where: { id }, data })
+  else await getTenantPrisma(tenantId).kubernetesCluster.update({ where: { id }, data })
 }
 
 export async function updateMeta(
@@ -116,6 +144,19 @@ export async function updateMeta(
 ): Promise<void> {
   const db = getTenantPrisma(tenantId)
   await db.kubernetesCluster.update({ where: { id }, data })
+}
+
+/**
+ * The nodes count a health result stores: the one it read, else the last
+ * known one (a check that cannot read the nodes, an unreachable cluster, keeps
+ * its count: the K8S add-on counts the nodes registered, and the orchestrator
+ * reads this same figure).
+ */
+async function nodesTotalToKeep(db: ReturnType<typeof getTenantPrisma>, id: string, h: ClusterHealth): Promise<number | undefined> {
+  if (typeof h.nodesTotal === 'number') return h.nodesTotal
+  const current = await db.kubernetesCluster.findUnique({ where: { id }, select: { healthDetail: true } })
+  const known = (current?.healthDetail as { nodesTotal?: unknown } | null)?.nodesTotal
+  return typeof known === 'number' ? known : undefined
 }
 
 /**
@@ -131,7 +172,7 @@ export async function persistHealth(tenantId: string, id: string, h: ClusterHeal
     where: { id },
     data: {
       healthState: h.state,
-      healthDetail: { nodesReady: h.nodesReady, nodesTotal: h.nodesTotal },
+      healthDetail: { nodesReady: h.nodesReady, nodesTotal: await nodesTotalToKeep(db, id, h) },
       version: h.version ?? undefined,
       lastHealthAt: now,
       lastSuccessAt: success ? now : undefined,

@@ -1,5 +1,6 @@
 import type { SanitizedCredential, ClusterHealth, ListResourcesResult, GetResourceResult, EventsResult, PodLogsResult, NodeMetricsResult, PodMetricsResult } from './types'
 import { getClusterHealth } from './server/health'
+import { readNodeAccess, type NodeAccess } from './server/nodeAccess'
 import { getClusterCounts, type ClusterCounts } from './server/counts'
 import { invalidateClusterClients, type BuildKubeClientInput } from './server/client'
 import { listResources as _listResources } from './server/resources'
@@ -46,6 +47,11 @@ export async function checkConnectivity(cred: SanitizedCredential): Promise<{ ok
   const r = await getClusterHealth(sanitizedToHealthInput('_validate', 0, cred, true))
   if (r.ok) return { ok: true, value: r.value }
   return { ok: false, error: r.errorCode ?? 'connectivity failed', value: r.value }
+}
+
+/** What a kubeconfig may do on the nodes, and who it is: read when a probe could not count the nodes. */
+export async function checkNodeAccess(cred: SanitizedCredential): Promise<NodeAccess> {
+  return readNodeAccess(sanitizedToHealthInput('_validate', 0, cred, true))
 }
 
 export async function fetchHealth(args: { clusterId: string; credentialVersion: number; cred: SanitizedCredential }): Promise<{ ok: boolean; error?: string; value?: ClusterHealth }> {

@@ -52,7 +52,7 @@ describe('TopBannerStack', () => {
     vi.resetModules()
     const TopBannerStack = (await import('./TopBannerStack')).default
     renderWithProviders(<TopBannerStack />)
-    expect(screen.getByText(/Demo Mode/)).toBeInTheDocument()
+    expect(screen.getByText(/Demo mode: the data shown is simulated/)).toBeInTheDocument()
   })
 
   it('shows the demo row and a broadcast together without either disappearing', async () => {
@@ -61,7 +61,7 @@ describe('TopBannerStack', () => {
     vi.resetModules()
     const TopBannerStack = (await import('./TopBannerStack')).default
     renderWithProviders(<TopBannerStack />)
-    expect(screen.getByText(/Demo Mode/)).toBeInTheDocument()
+    expect(screen.getByText(/Demo mode: the data shown is simulated/)).toBeInTheDocument()
     expect(screen.getByText('message a')).toBeInTheDocument()
   })
 

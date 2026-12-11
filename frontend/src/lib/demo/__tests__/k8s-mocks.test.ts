@@ -146,6 +146,24 @@ describe('Kubernetes demo', () => {
     expect(t.infra.k8sNodes.filter((n: any) => n.match?.vmid)).toHaveLength(12)
   })
 
+  it('suggests the ingress policy of a workload from the demo traffic, as the product would', async () => {
+    const s = await get(C(PROD, '/traffic/policy?namespace=shop&workload=cart'))
+
+    expect(s.name).toBe('pxc-cart-ingress')
+    // Istio alone saw the pair: it does not say the port, so every port of the source is allowed.
+    expect(s.allowed.map((a: any) => [a.name, a.ports])).toEqual([['storefront', []]])
+    expect(s.policy.kind).toBe('NetworkPolicy')
+    expect(s.window).toBe('15m')
+    // Applying stays a demo refusal, like every other write (the dialog reads it as nothing applied).
+    expect((await call(C(PROD, '/traffic/policy'), { method: 'POST', body: '{}' })).body.demo).toBe(true)
+  })
+
+  it('answers an unsuggestable workload with the status the real route gives', async () => {
+    const missing = await call(C(PROD, '/traffic/policy?namespace=shop&workload=no-such-workload'))
+    expect(missing.status).toBe(404)
+    expect(missing.body).toEqual({ error: 'not_found' })
+  })
+
   it('fills the integration tabs of prod-rke2 in the shapes they read', async () => {
     expect((await get(C(PROD, '/integrations')))).toEqual({ trivy: true, opencost: true, hubble: false, istio: true })
     expect((await get(C(PROD, '/costs?window=7d&aggregate=namespace'))).pricing.source).toBe('proxcenter')

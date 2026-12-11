@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, beforeAll, afterAll } from 'vitest'
 import { prisma } from '@/lib/db/prisma'
-import { createCluster, listClusters, getClusterWithCredential, replaceCredential, persistHealth, toPublic, toMemberView, recordNodeMapping, getNodeMapping, deleteClusterNodes, syncNodeMapping } from './repository'
+import { createCluster, createClusterForRun, listClusters, getClusterWithCredential, replaceCredential, persistHealth, toPublic, toMemberView, recordNodeMapping, getNodeMapping, deleteClusterNodes, syncNodeMapping } from './repository'
 
 const cred = {
   apiServerUrl: 'https://10.0.0.1:6443', caDataPem: 'CA', insecureSkipTlsVerify: false,
@@ -55,6 +55,50 @@ describe('repository', () => {
     expect(row.lastHealthAt).toBeTruthy()
     expect(row.healthDetail).toEqual({ nodesReady: 3, nodesTotal: 3 })
     expect(row.credentialEnc).toBeUndefined()
+  })
+  it('persistHealth keeps the last known nodesTotal when the check could not read the nodes', async () => {
+    const id = await createCluster('t1', { name: 'dev', distro: 'k3s', source: 'imported', cred, createdBy: 'u1' })
+    await persistHealth('t1', id, { state: 'healthy', nodesReady: 4, nodesTotal: 4 })
+    const row = await persistHealth('t1', id, { state: 'unreachable', errorCode: 'unreachable' })
+    expect(row.healthState).toBe('unreachable')
+    expect(row.healthDetail).toEqual({ nodesTotal: 4 })
+  })
+  it('persistHealth writes a fresh nodesTotal over the last known one', async () => {
+    const id = await createCluster('t1', { name: 'dev', distro: 'k3s', source: 'imported', cred, createdBy: 'u1' })
+    await persistHealth('t1', id, { state: 'healthy', nodesReady: 4, nodesTotal: 4 })
+    const row = await persistHealth('t1', id, { state: 'degraded', nodesReady: 2, nodesTotal: 6 })
+    expect(row.healthDetail).toEqual({ nodesReady: 2, nodesTotal: 6 })
+  })
+  it('persistHealth of a never-read cluster that fails stays without a count', async () => {
+    const id = await createCluster('t1', { name: 'dev', distro: 'k3s', source: 'imported', cred, createdBy: 'u1' })
+    const row = await persistHealth('t1', id, { state: 'auth_failed', errorCode: 'auth_failed' })
+    expect(row.healthDetail?.nodesTotal).toBeUndefined()
+  })
+  it('createCluster stores the nodes a probe read, for the K8S add-on count', async () => {
+    const id = await createCluster('t1', { name: 'dev', distro: 'k3s', source: 'imported', cred, nodes: { ready: 2, total: 3 } })
+    const raw = await prisma.kubernetesCluster.findUnique({ where: { id } })
+    expect(raw?.healthDetail).toEqual({ nodesReady: 2, nodesTotal: 3 })
+    expect(raw?.lastHealthAt).toBeNull()
+  })
+  it('createCluster writes in the transaction it is given', async () => {
+    await expect(prisma.$transaction(async tx => {
+      await createCluster('t1', { name: 'in-tx', distro: 'k3s', source: 'imported', cred }, tx)
+      throw new Error('rollback')
+    })).rejects.toThrow('rollback')
+    expect(await prisma.kubernetesCluster.count({ where: { name: 'in-tx' } })).toBe(0)
+  })
+  it('replaceCredential stores the nodes the new kubeconfig reads, in the transaction it is given', async () => {
+    const id = await createCluster('t1', { name: 'dev', distro: 'k3s', source: 'imported', cred, nodes: { ready: 2, total: 2 } })
+    await prisma.$transaction(tx => replaceCredential('t1', id, { ...cred, credential: 'new' }, { tx, nodes: { ready: 5, total: 5 } }))
+    const raw = await prisma.kubernetesCluster.findUnique({ where: { id } })
+    expect(raw?.healthDetail).toEqual({ nodesReady: 5, nodesTotal: 5 })
+    expect(raw?.credentialVersion).toBe(2)
+  })
+  it('createClusterForRun finds the cluster a run already registered instead of creating another', async () => {
+    const first = await prisma.$transaction(tx => createClusterForRun('t1', { name: 'dep', distro: 'talos', source: 'deployed', cred, provisioningRunId: 'run-9' }, tx))
+    expect(first.created).toBe(true)
+    const again = await prisma.$transaction(tx => createClusterForRun('t1', { name: 'dep-2', distro: 'talos', source: 'deployed', cred, provisioningRunId: 'run-9' }, tx))
+    expect(again).toEqual({ id: first.id, created: false })
   })
   it('toPublic strips credentialEnc', async () => {
     const id = await createCluster('t1', { name: 'dev', distro: 'k3s', source: 'imported', cred, createdBy: 'u1' })

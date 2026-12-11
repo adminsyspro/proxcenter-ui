@@ -48,10 +48,12 @@ import K8sSpinner from '@/components/k8s/K8sSpinner'
 import { BricksStep } from '@/components/k8s/provision/BricksStep'
 import { StorageOptionContent } from '@/components/k8s/provision/StorageOptionContent'
 import { HostOptionContent } from '@/components/k8s/provision/HostOptionContent'
-import { PlacementTable, type PlacementRow } from '@/components/k8s/provision/PlacementTable'
+import { PlacementAlerts, PlacementTable, type PlacementRow } from '@/components/k8s/provision/PlacementTable'
 import { combineHostChoices, pickBridge, type BridgeChoice, type HostReading } from '@/lib/k8s/provision/hostChoices'
 import { applyPlacement, autoPlace, diskShortfalls, placementWarnings } from '@/lib/k8s/provision/placement'
 import { fillVmids, nextFreeVmid } from '@/lib/k8s/provision/vmids'
+import { useK8sNodeQuota } from '@/components/k8s/license/useK8sNodeQuota'
+import { nodeQuotaErrorText, precheckRefusal, quotaRefusalText } from '@/components/k8s/license/quotaText'
 
 interface KubernetesDeployWizardProps {
   open: boolean
@@ -445,6 +447,9 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
   // The text of a refused deployment: the route answers with a code; a
   // validation refusal also carries the orchestrator's sentence.
   const deployErrorText = useCallback((body: { error?: unknown; message?: unknown; vmids?: unknown } | null): string => {
+    // The K8S add-on: its node quota, or a node count the orchestrator cannot read.
+    const quotaText = nodeQuotaErrorText(t, body)
+    if (quotaText) return quotaText
     const code = typeof body?.error === 'string' ? body.error : ''
     if (code === 'invalid_request' && typeof body?.message === 'string') {
       return t('kubernetes.provision.error.invalid_request', { message: body.message })
@@ -483,6 +488,15 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
   }, [placed, t, deployErrorText])
 
   const validationErrors = useMemo(() => validateProvision(placed), [placed])
+
+  // The K8S add-on quota, known before the call: a deployment that would take
+  // the installation above its nodes licensed is refused here already (the
+  // orchestrator decides at the call, under its lock).
+  const { figures: nodeQuota, full: nodeQuotaFull } = useK8sNodeQuota(open)
+  const quotaRefusal = useMemo(
+    () => precheckRefusal(nodeQuota, state.controlPlane.length + state.workers.length, nodeQuotaFull),
+    [nodeQuota, nodeQuotaFull, state.controlPlane.length, state.workers.length],
+  )
 
   // Pod and service ranges against the node network, checked as addresses are typed.
   const networkRangeErrors = useMemo(
@@ -1311,6 +1325,9 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
           ))}
         </Box>
 
+        <PlacementAlerts vmDatastore={state.vmDatastore} diskShortfalls={shortfalls} sharedControlPlaneHosts={warnings.sharedControlPlaneHosts} overloadedHosts={warnings.overloadedHosts} />
+
+        {quotaRefusal && !deployError && <Alert severity="error">{quotaRefusalText(t, quotaRefusal)}</Alert>}
         {deployError && <Alert severity="error">{deployError}</Alert>}
       </Stack>
     )
@@ -1400,7 +1417,7 @@ export default function KubernetesDeployWizard({ open, onClose, onCreated, onInt
               variant="contained"
               color="success"
               onClick={handleDeploy}
-              disabled={deploying || !canProceed}
+              disabled={deploying || !canProceed || !!quotaRefusal}
               startIcon={deploying ? <K8sSpinner size={18} /> : <i className="ri-rocket-2-line" style={{ fontSize: 16 }} />}
             >
               {t('kubernetes.provision.review.deployNow')}

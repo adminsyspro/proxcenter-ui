@@ -104,6 +104,28 @@ describe('startBrickInstall, CSI', () => {
     expect(m.patchSc.mock.calls[0][0]).toEqual({ name: 'local-path', body: { metadata: { annotations: { 'storageclass.kubernetes.io/is-default-class': 'false' } } } })
   })
 
+  it('makes its first class the default when none is chosen and the cluster has no default (RKE2, kubeadm)', async () => {
+    await startBrickInstall(ctx, 'csi', { storages: ['R177-Thin', 'ZFS-Pool'] })
+    const classes = m.helm.mock.calls[0][3].storageClass
+    expect(classes[0].annotations).toEqual({ 'storageclass.kubernetes.io/is-default-class': 'true' })
+    expect(classes[1].annotations).toBeUndefined()
+    // A cluster that already has a default class (k3s and its local-path) keeps it.
+    m.detect.mockResolvedValue({ ...empty, defaultClass: 'local-path' })
+    await startBrickInstall(ctx, 'csi', { storages: ['R177-Thin'] })
+    expect(m.helm.mock.calls[1][3].storageClass[0].annotations).toBeUndefined()
+    expect(m.patchSc).not.toHaveBeenCalled()
+  })
+
+  it('keeps the default it gave itself on a later install, where the cluster reads ours as its default class', async () => {
+    await startBrickInstall(ctx, 'csi', { storages: ['R177-Thin', 'ZFS-Pool'] })
+    m.detect.mockResolvedValue({ ...empty, defaultClass: 'proxmox-r177-thin' })
+    await startBrickInstall(ctx, 'csi', { storages: ['R177-Thin', 'ZFS-Pool'] })
+    const classes = m.helm.mock.calls[1][3].storageClass
+    expect(classes[0].annotations).toEqual({ 'storageclass.kubernetes.io/is-default-class': 'true' })
+    expect(classes[1].annotations).toBeUndefined()
+    expect(m.patchSc).not.toHaveBeenCalled()
+  })
+
   it('takes a pasted token as is, makes no identity, and returns the ACL commands to run', async () => {
     const r = await startBrickInstall(ctx, 'csi', { storages: ['ZFS-Pool'], pastedToken: { tokenId: 'me@pve!k8s', secret: 'pasted' } })
     expect(r).toMatchObject({ ok: true, operationId: 'op1' })

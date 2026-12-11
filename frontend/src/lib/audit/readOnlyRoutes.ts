@@ -24,6 +24,7 @@ export const READ_ONLY_MUTATION_ROUTES: Readonly<Record<string, string>> = {
   'v1/backups/restore-drills/preflight': 'Preflight checks, read-only',
   'v1/connections/[id]/check': 'Connection health check, read-only',
   'v1/k8s/clusters/[id]/helm/chart/inspect': 'Reads a chart from Artifact Hub, changes nothing',
+  'v1/k8s/clusters/[id]/shells': 'Probes which pod containers have a shell (sh -c "exit 0" once per image) to offer the terminal only where it opens; same right as the terminal, changes nothing, opening a terminal is audited',
   'v1/k8s/clusters/validate': 'Parses a kubeconfig and tests the connection to the cluster, stores nothing',
   'v1/k8s/clusters/[id]/metrics/source/test': 'Tries the Prometheus source typed in the metrics Source window, stores nothing',
   'v1/connections/[id]/test-ssh': 'SSH connectivity test',

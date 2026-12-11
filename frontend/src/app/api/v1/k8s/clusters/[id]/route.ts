@@ -10,11 +10,14 @@ import { sanitizeKubeconfig } from '@/lib/k8s/kubeconfig'
 import {
   getClusterWithCredential, replaceCredential, updateMeta, persistHealth, deleteCluster, deleteClusterNodes, getNodeMapping, toMemberView,
 } from '@/lib/k8s/repository'
-import { fetchHealth, invalidateClient } from '@/lib/k8s/orchestrator'
+import { checkConnectivity, fetchHealth, invalidateClient } from '@/lib/k8s/orchestrator'
+import { clusterNodesOf, refusalCode, withK8sNodeQuota } from '@/lib/k8s/license/nodeUsage'
+import { quotaResponseForCaller } from '@/lib/k8s/license/audience'
+import { readClusterNodes } from '@/lib/k8s/license/clusterCount'
 import { destroyClusterNodes } from '@/lib/k8s/server/destroyClusterNodes'
 import { requireK8sProvision } from '@/lib/k8s/requireK8sProvision'
 import { requireProvisionTarget } from '@/lib/k8s/provisionAccess'
-import { destroyProvisionRun } from '@/lib/k8s/provisionOrchestrator'
+import { destroyProvisionRun, detachProvisionRun } from '@/lib/k8s/provisionOrchestrator'
 import { removeClusterRules } from '@/lib/k8s/infra/drsRules'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
@@ -49,6 +52,45 @@ async function handleGet(req: Request, ctx: Ctx) {
   return NextResponse.json({ cluster: view(persisted ?? found.row), health: access.scope.all ? health : { state: health.state } }, { status: 200 })
 }
 
+/** Same API server, read loosely (case of the host, a trailing slash): the same cluster. */
+function sameApiServer(a: unknown, b: unknown): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false
+  const norm = (u: string) => {
+    try { const x = new URL(u); return `${x.protocol}//${x.host.toLowerCase()}${x.pathname.replace(/\/+$/, '')}` } catch { return u.trim().replace(/\/+$/, '') }
+  }
+  return norm(a) === norm(b)
+}
+
+/**
+ * Replaces a cluster's kubeconfig. The same cluster (same API server; the
+ * cluster UID is not recorded) is never refused: rotating its credential
+ * keeps an existing cluster operable, and the nodes the new credential reads
+ * are stored when it can read them. A kubeconfig of ANOTHER cluster is added
+ * under the K8S add-on like an import: its nodes are read before the
+ * transaction (refused with the reason when they cannot be counted), then
+ * counted against those this cluster already counts, in the same locked
+ * transaction as the replacement. The refusal answered, or null once replaced.
+ */
+async function replaceUnderQuota(tenantId: string, id: string, current: { apiServerUrl?: unknown }, cred: Parameters<typeof replaceCredential>[2], name: string): Promise<Response | null> {
+  if (sameApiServer(current.apiServerUrl, cred.apiServerUrl)) {
+    const probe = await checkConnectivity(cred)
+    const total = probe.value?.nodesTotal
+    await replaceCredential(tenantId, id, cred, typeof total === 'number' ? { nodes: { ready: probe.value?.nodesReady, total } } : {})
+    return null
+  }
+  const refused = async (res: Response) => {
+    await audit({ action: 'update', category: 'k8s', resourceType: 'kubernetesCluster', resourceId: id, resourceName: name, status: 'failure', details: { error: await refusalCode(res) } })
+    return quotaResponseForCaller(res)
+  }
+  const read = await readClusterNodes(cred)
+  if ('response' in read) return refused(read.response)
+  const replaced = await withK8sNodeQuota(
+    async tx => Math.max(0, read.total - await clusterNodesOf(tx, id)),
+    tx => replaceCredential(tenantId, id, cred, { tx, nodes: { ready: read.ready, total: read.total } }),
+  )
+  return 'response' in replaced ? refused(replaced.response) : null
+}
+
 async function handlePatch(req: Request, ctx: Ctx) {
   const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_MANAGE, (await ctx.params).id); if (denied) return denied
   const tenant = await resolveStrictTenant(); if (!tenant.ok) return tenant.response
@@ -62,7 +104,8 @@ async function handlePatch(req: Request, ctx: Ctx) {
   if (body?.kubeconfig && body?.context) {
     const san = sanitizeKubeconfig(body.kubeconfig, body.context, { allowInsecure: !!body.allowInsecure })
     if (!san.ok) return NextResponse.json({ rejections: san.rejections, error: san.error }, { status: 400 })
-    await replaceCredential(tenant.tenantId, id, san.value!)
+    const replaced = await replaceUnderQuota(tenant.tenantId, id, existing.row, san.value!, body.name ?? existing.row.name)
+    if (replaced) return replaced
     await invalidateClient(id)
     await audit({ action: 'update', category: 'k8s', resourceType: 'kubernetesCluster', resourceId: id, resourceName: body.name ?? existing.row.name, status: 'success' })
   }
@@ -74,8 +117,8 @@ async function handlePatch(req: Request, ctx: Ctx) {
 }
 
 /** What the audit keeps of a deletion: the volumes count only with the VMs. */
-function deleteDetails(destroyedNodes: boolean, runTornDown: boolean | undefined, deleteVolumes: boolean) {
-  return { destroyedNodes, runTornDown, ...(destroyedNodes && deleteVolumes ? { deletedVolumes: true } : {}) }
+function deleteDetails(destroyedNodes: boolean, run: { runTornDown?: boolean; runDetached?: boolean }, deleteVolumes: boolean) {
+  return { destroyedNodes, ...run, ...(destroyedNodes && deleteVolumes ? { deletedVolumes: true } : {}) }
 }
 
 /** The answer of a deletion: what was left in Proxmox, when anything was. */
@@ -135,11 +178,15 @@ async function handleDelete(req: Request, ctx: Ctx) {
   // The VMs are gone: let the orchestrator tear down the run that deployed
   // them, which also removes its working files (the VMs' SSH key, the join
   // tokens) and its state. Best effort: the cluster is already deleted.
-  let runTornDown: boolean | undefined
-  if (destroyingVms && existing.row.provisioningRunId) {
-    runTornDown = (await destroyProvisionRun(existing.row.provisioningRunId)).ok
+  // VMs kept: ProxCenter no longer manages those nodes, the orchestrator
+  // stops counting the run against the K8S node quota (registering it again
+  // counts them anew). Best effort too: said in the audit when it failed.
+  const run: { runTornDown?: boolean; runDetached?: boolean } = {}
+  if (existing.row.provisioningRunId) {
+    if (destroyingVms) run.runTornDown = (await destroyProvisionRun(existing.row.provisioningRunId)).ok
+    else run.runDetached = (await detachProvisionRun(existing.row.provisioningRunId)).ok
   }
-  await audit({ action: 'delete', category: 'k8s', resourceType: 'kubernetesCluster', resourceId: id, resourceName: existing.row.name, status: 'success', details: deleteDetails(destroyingVms, runTornDown, deleteVolumes) })
+  await audit({ action: 'delete', category: 'k8s', resourceType: 'kubernetesCluster', resourceId: id, resourceName: existing.row.name, status: 'success', details: deleteDetails(destroyingVms, run, deleteVolumes) })
   return NextResponse.json(deleteBody(leftovers), { status: 200 })
 }
 

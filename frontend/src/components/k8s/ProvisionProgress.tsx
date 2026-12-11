@@ -16,6 +16,7 @@ import {
 import { integrationState, pollClusterHealthUntilResolved } from '@/lib/k8s/clusterHealthStatus'
 import { deriveProvisionSteps, type ProvisionStepState } from '@/lib/k8s/provisionSteps'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
+import { nodeQuotaErrorText } from '@/components/k8s/license/quotaText'
 
 interface ProvisionProgressProps {
   runId: string
@@ -96,6 +97,7 @@ function StepMarker({ state }: { state: ProvisionStepState }) {
 export default function ProvisionProgress({ runId, clusterName, connectionId, onDone, onIntegrated, onClose }: ProvisionProgressProps) {
   const t = useTranslations('kubernetes.provision.progress')
   const tHealth = useTranslations('kubernetes.health')
+  const tRoot = useTranslations()
   const router = useRouter()
 
   const [run, setRun] = useState<RunStatus | null>(null)
@@ -234,6 +236,13 @@ export default function ProvisionProgress({ runId, clusterName, connectionId, on
         }
         if (res.status === 409 && attempt === 0) {
           setTimeout(() => attemptRegister(1), 2000)
+          return
+        }
+        // The K8S add-on: the quota is reached, or the nodes cannot be counted.
+        const quotaText = nodeQuotaErrorText(tRoot, body)
+        if (quotaText) {
+          setRegistering(false)
+          setRegisterError(quotaText)
           return
         }
 

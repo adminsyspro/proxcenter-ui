@@ -97,6 +97,8 @@ import { isVdcPool } from './components/poolMembers'
 import CancelMigrationDialog from './components/CancelMigrationDialog'
 import KubernetesDashboard from './KubernetesDashboard'
 import K8sLoading from '@/components/k8s/K8sLoading'
+import FeatureGuard from '@/components/guards/FeatureGuard'
+import { optionDisplayName } from '@/lib/license/features'
 import { ClusterExplorer } from './k8s/[id]/ClusterExplorer'
 import NetworkDetailPanel from './components/NetworkDetailPanel'
 import TenantVnetDetailPanel from './TenantVnetDetailPanel'
@@ -2979,9 +2981,13 @@ return vm?.isCluster ?? false
       </Box>
     )
   }
-  // Enterprise only: until the licence says so, nothing is rendered (the page
-  // sends a Kubernetes selection back to the root on other editions).
-  if (licenseLoading || !hasFeature(Features.KUBERNETES)) kubernetesPanel = null
+  // The ProxCenter Kubernetes add-on: until the licence is known, the loader;
+  // without the add-on, its upsell in place of anything Kubernetes (the page
+  // sends a cluster selection back to the Kubernetes entry).
+  if (kubernetesPanel && licenseLoading) kubernetesPanel = <K8sLoading />
+  else if (kubernetesPanel && !hasFeature(Features.KUBERNETES)) {
+    kubernetesPanel = <FeatureGuard feature={Features.KUBERNETES} featureName={optionDisplayName(Features.KUBERNETES)}>{null}</FeatureGuard>
+  }
   // Nothing of the Proxmox root before the rights and the licence are known.
   if (rootWithoutProxmox && (rbacLoading || licenseLoading)) kubernetesPanel = <K8sLoading />
 

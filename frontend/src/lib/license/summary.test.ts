@@ -86,6 +86,16 @@ describe('buildLicenseSummary', () => {
     expect(s.source).toMatchObject({ kind: 'portal', failing: true })
   })
 
+  it('reads the fleet as unlimited when one of its edition licenses is unlimited, whatever the finite imports add up to', () => {
+    const rows = [
+      row({ unlimited: true, maxNodes: 0, usedNodes: 6 }),
+      row({ rowId: 'i1', licenseId: 'I1', role: 'import', licensedTo: 'Trial', usedNodes: 0, maxNodes: 4 }),
+    ]
+    const s = buildLicenseSummary(base({ limits: { max_nodes: 0 }, node_status: { current_nodes: 6, max_nodes: 4 } }), rows, NOW)
+
+    expect(s.nodes).toEqual({ used: 6, max: 4, unlimited: true, fleet: true })
+  })
+
   it('totals the fleet and names the customer whose license expires first (MSP)', () => {
     const rows = [
       row({}),

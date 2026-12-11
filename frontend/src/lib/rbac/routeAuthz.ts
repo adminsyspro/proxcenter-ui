@@ -62,7 +62,6 @@ export const ROUTES_WITHOUT_PERMISSION_CHECK: Readonly<Record<string, string>> =
   'v1/favorites': OWN_PREFERENCES,
   'v1/settings/appearance': OWN_PREFERENCES,
   'v1/broadcasts/active': `${EVERY_USER} the announcements addressed to the caller's tenant and roles`,
-  'v1/license/features': `${EVERY_USER} the interface needs the licensed feature list to render`,
   'v1/license/partner-logo': `${EVERY_USER} the partner logo of the License tab`,
   'v1/orchestrator/health': `${EVERY_USER} the orchestrator state shown by the interface`,
   'v1/version/check': `${EVERY_USER} compares the running version with the latest release`,

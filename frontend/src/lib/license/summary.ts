@@ -164,7 +164,10 @@ export function buildLicenseSummary(status: LicenseStatus, rows: LicenseTableRow
   const fleet = hasImports && editionRows.length > 1
   const max = fleet ? status.node_status?.max_nodes ?? 0 : status.limits?.max_nodes ?? 0
   const used = status.node_status?.current_nodes ?? null
-  const nodes = { used, max, unlimited: max <= 0, fleet }
+  // node_status.max_nodes adds up the finite limits only: an unlimited
+  // edition license in the fleet leaves it unlimited.
+  const unlimitedRow = fleet && editionRows.some(r => r.unlimited && r.state !== 'expired')
+  const nodes = { used, max, unlimited: max <= 0 || unlimitedRow, fleet }
 
   let validUntil: LicenseSummary['validUntil'] = null
 

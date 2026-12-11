@@ -10,6 +10,7 @@ import { requestHosts } from '@/lib/k8s/provision/placement'
 import { checkSnippetStorage } from '@/lib/k8s/provision/snippetStorage'
 import { takenVmids } from '@/lib/k8s/provision/vmidCheck'
 import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestratorStatus'
+import { quotaResponseForCaller } from '@/lib/k8s/license/audience'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
@@ -115,7 +116,8 @@ async function handlePost(req: Request) {
 
   if (!r.ok) {
     const failure = orchestratorFailure(r.error)
-    return NextResponse.json(failureBody(failure), { status: failure.status })
+    // A K8S node quota refusal reaches a tenant without the installation's figures.
+    return quotaResponseForCaller(NextResponse.json(failureBody(failure), { status: failure.status }))
   }
 
   await recordDeployBricks(tenant.tenantId, r.value!.runId, deploy.bricks ?? [])

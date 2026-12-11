@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
-import { fireEvent, renderWithProviders, screen } from '@/__tests__/setup/renderWithProviders'
+import { fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/setup/renderWithProviders'
 import type { TrafficNode } from '@/lib/k8s/traffic/model'
 import { PolicySuggestionDialog } from './PolicySuggestionDialog'
 
@@ -67,6 +67,18 @@ describe('PolicySuggestionDialog', () => {
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(JSON.parse(String(post[1]!.body))).toEqual({ namespace: 'shop', workload: 'catalog', exclude: ['w:shop/Deployment/storefront'] })
     expect(onApplied).toHaveBeenCalled()
+  })
+
+  it('claims nothing applied when the demo turns the write down (its own warning says so)', async () => {
+    const onApplied = vi.fn()
+    stub((_url, init) => (init?.method === 'POST' ? { body: { success: true, demo: true, message: 'Action disabled in demo mode' } } : { body: SUGGESTION }))
+    render(true, onApplied)
+    await screen.findByText('pxc-catalog-ingress')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'I checked the allowed sources' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Apply' }) as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.queryByText(/applied\.|replaced\./)).toBeNull()
+    expect(onApplied).not.toHaveBeenCalled()
   })
 
   it('says why there is no suggestion or why applying failed, and when nothing would get in', async () => {

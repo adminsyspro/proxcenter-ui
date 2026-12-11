@@ -4434,7 +4434,9 @@
           "invalid": "Ungültig",
           "exceeded": "Überschritten",
           "unknown": "Unbekannt"
-        }
+        },
+        "k8sNodes": "{licensed, plural, one {# Knoten lizenziert} other {# Knoten lizenziert}}, {used} belegt",
+        "k8sNodesLicensed": "{licensed, plural, one {# Knoten lizenziert} other {# Knoten lizenziert}}"
       },
       "excluded": {
         "title": "Cluster außerhalb der Lizenz",
@@ -20223,6 +20225,26 @@
         "operation_lost": "Der Orchestrator hat die Installation aus den Augen verloren (Neustart): Installieren Sie erneut."
       },
       "retry": "Erneut versuchen"
+    },
+    "nodeQuota": {
+      "inUse": "{used} von {licensed} lizenzierten Kubernetes-Knoten {used, plural, one {ist} other {sind}} belegt.",
+      "full": "{used} Kubernetes-Knoten {used, plural, one {ist} other {sind}} bei {licensed} lizenzierten belegt: Bereitstellen oder Importieren eines Clusters und Hinzufügen von Workern werden abgelehnt, bis die Menge erhöht wird. Bestehende Cluster laufen weiter.",
+      "raiseAdmin": "Erhöhen Sie die Menge des Add-ons ProxCenter Kubernetes auf proxcenter.io und laden Sie dann den neuen Lizenzschlüssel.",
+      "raiseOther": "Bitten Sie Ihren Administrator, die Menge des Add-ons ProxCenter Kubernetes zu erhöhen.",
+      "licenseLink": "Lizenzeinstellungen",
+      "refused": "Abgelehnt: {requested, plural, one {# weiterer Kubernetes-Knoten würde} other {# weitere Kubernetes-Knoten würden}} die Installation auf {total} bei {licensed} lizenzierten bringen ({used} belegt). Erhöhen Sie die Menge des Add-ons ProxCenter Kubernetes, um sie hinzuzufügen.",
+      "countUnavailable": "Die belegten Kubernetes-Knoten können gerade nicht gezählt werden, daher wurde nichts hinzugefügt. Versuchen Sie es gleich noch einmal.",
+      "nodesUncountable": "Die Knoten dieses Clusters können nicht gezählt werden: Er antwortet nicht, oder seine Zugangsdaten dürfen die Knoten nicht auflisten. Das Kubernetes-Add-on wird pro Knoten lizenziert, daher kann er nicht hinzugefügt werden. Prüfen Sie seine Adresse oder verwenden Sie Zugangsdaten, die die Knoten auflisten dürfen.",
+      "refusedFull": "Abgelehnt: Die Kubernetes-Knotenlizenz reicht für diese Knoten nicht aus. Bitten Sie Ihren ProxCenter-Administrator, die Menge des Add-ons ProxCenter Kubernetes zu erhöhen.",
+      "fullNoFigures": "Die Kubernetes-Knotenlizenz ist ausgeschöpft: Bereitstellen oder Importieren eines Clusters und Hinzufügen von Workern werden abgelehnt. Bestehende Cluster laufen weiter. Bitten Sie Ihren ProxCenter-Administrator, sie zu erhöhen.",
+      "clusterUnreachable": "Der Cluster hat nicht geantwortet, daher können seine Knoten für das Kubernetes-Add-on nicht gezählt werden. Versuchen Sie es erneut, sobald er erreichbar ist.",
+      "runNodesUnknown": "Die Knoten dieser Bereitstellung können nicht aus ihrem Lauf gelesen werden, daher ist der Cluster noch nicht registriert: Das Kubernetes-Add-on zählt sie. Versuchen Sie die Registrierung gleich noch einmal.",
+      "nodesForbidden": "ProxCenter kann die Knotenliste dieses Clusters mit dieser kubeconfig nicht lesen. Das Kubernetes-Add-on wird pro Knoten lizenziert, daher muss ProxCenter sie zählen; der übrige Zugriff kann auf einen Namespace beschränkt bleiben. Wenden Sie diese schreibgeschützte Rolle auf den Cluster an und importieren Sie dann erneut:",
+      "nodesForbiddenPlaceholder": "Der Cluster hat nicht angegeben, welche Identität diese kubeconfig verwendet: Ersetzen Sie das Subjekt durch ihren Benutzer oder ihr Dienstkonto."
     }
+  },
+  "demoMode": {
+    "banner": "Demo-Modus: Die angezeigten Daten sind simuliert, Aktionen sind schreibgeschützt.",
+    "actionDisabled": "Diese Aktion ist im Demo-Modus deaktiviert"
   }
 }

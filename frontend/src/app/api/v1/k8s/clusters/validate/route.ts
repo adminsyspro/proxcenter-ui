@@ -5,7 +5,7 @@ import { PERMISSIONS } from '@/lib/rbac'
 import { requireK8sTenantPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { listKubeconfigContexts, sanitizeKubeconfig } from '@/lib/k8s/kubeconfig'
-import { checkConnectivity } from '@/lib/k8s/orchestrator'
+import { checkConnectivity, checkNodeAccess } from '@/lib/k8s/orchestrator'
 
 export async function POST(req: Request) {
   const denied = await requireK8sTenantPermission(PERMISSIONS.K8S_MANAGE)
@@ -27,6 +27,9 @@ export async function POST(req: Request) {
   if (!san.ok) return NextResponse.json({ contexts: ctxList.value, rejections: san.rejections, error: san.error }, { status: 400 })
 
   const conn = await checkConnectivity(san.value!)
+  // The K8S add-on counts the nodes: when the cluster answered without them,
+  // say whether this kubeconfig may read the node list, and as whom.
+  const access = conn.ok && typeof conn.value?.nodesTotal !== 'number' ? await checkNodeAccess(san.value!) : null
   return NextResponse.json({
     contexts: ctxList.value,
     sanitizedPreview: {
@@ -35,5 +38,6 @@ export async function POST(req: Request) {
       contextName: san.value!.contextName,
     },
     connectivity: conn.ok ? conn.value : { state: 'unreachable', errorMessage: conn.error },
+    ...(access?.reachable ? { nodeAccess: { allowed: access.allowed, subject: access.subject } } : {}),
   }, { status: 200 })
 }

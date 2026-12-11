@@ -1828,7 +1828,9 @@ export const EXTRA_MOCKS: MockDataMap = {
         'sla_monitoring',
         'gpu_management',
       ],
-      options: ['control_plane_ha'],
+      // The Kubernetes add-on, licensed per node: the demo fleet runs on it.
+      options: ['control_plane_ha', 'kubernetes'],
+      option_quantities: { kubernetes: 50 },
     },
   },
 
@@ -1839,7 +1841,8 @@ export const EXTRA_MOCKS: MockDataMap = {
     edition: 'enterprise',
     plan: 'enterprise',
     expiresAt: '2027-12-31T23:59:59.000Z',
-    options: ['control_plane_ha'],
+    options: ['control_plane_ha', 'kubernetes'],
+    option_quantities: { kubernetes: 50 },
   },
 
   // --- User / RBAC ---

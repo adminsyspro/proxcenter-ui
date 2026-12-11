@@ -63,6 +63,12 @@ beforeEach(() => {
   takenVmidsMock.mockReset().mockResolvedValue([])
 })
 
+
+import { _audience } from '@/lib/k8s/license/audience'
+// Provider side by default (the figures); a test turns the caller into a tenant.
+const seesFigures = vi.fn()
+beforeEach(() => { seesFigures.mockReset().mockResolvedValue(true); vi.spyOn(_audience, 'canSeeQuotaFigures').mockImplementation(() => seesFigures()) })
+
 describe('POST /api/v1/k8s/clusters/provision', () => {
   it('403 when the enterprise/permission guard denies (before checking tenant or calling startProvision)', async () => {
     requireK8sProvisionMock.mockResolvedValue(new Response('no', { status: 403 }))
@@ -170,6 +176,31 @@ describe('POST /api/v1/k8s/clusters/provision', () => {
     const res = await callRoute(POST, { body: validBody })
     expect(res.status).toBe(409)
     expect(await readJson(res)).toEqual({ error: 'connection_busy' })
+  })
+
+  it('passes the K8S node quota refusal of the orchestrator on, with its figures', async () => {
+    startProvisionMock.mockResolvedValue({ ok: false, error: 'Orchestrator 403: {"error":"K8S_NODE_QUOTA","licensed":10,"used":8,"requested":3}' })
+    const POST = (await import('./route')).POST
+    const res = await callRoute(POST, { body: validBody })
+    expect(res.status).toBe(403)
+    expect(await readJson(res)).toEqual({ error: 'K8S_NODE_QUOTA', licensed: 10, used: 8, requested: 3 })
+  })
+
+  it('passes the K8S node quota refusal on without its figures to a tenant caller', async () => {
+    seesFigures.mockResolvedValue(false)
+    startProvisionMock.mockResolvedValue({ ok: false, error: 'Orchestrator 403: {"error":"K8S_NODE_QUOTA","licensed":10,"used":8,"requested":3}' })
+    const POST = (await import('./route')).POST
+    const res = await callRoute(POST, { body: validBody })
+    expect(res.status).toBe(403)
+    expect(await readJson(res)).toEqual({ error: 'K8S_NODE_QUOTA' })
+  })
+
+  it('passes on the 503 of a node count the orchestrator cannot read', async () => {
+    startProvisionMock.mockResolvedValue({ ok: false, error: 'Orchestrator 503: {"error":"the Kubernetes nodes in use cannot be counted","code":"k8s_node_count_unavailable"}' })
+    const POST = (await import('./route')).POST
+    const res = await callRoute(POST, { body: validBody })
+    expect(res.status).toBe(503)
+    expect(await readJson(res)).toEqual({ error: 'k8s_node_count_unavailable' })
   })
 
   it('passes on the sentence of a validation refusal and the 422 of a missing SSH access', async () => {

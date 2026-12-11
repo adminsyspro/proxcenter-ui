@@ -44,6 +44,32 @@ describe('CostsView', () => {
     expect(screen.queryByText('Volumes')).toBeNull()
     expect(screen.queryByText('Network')).toBeNull()
   })
+  it('keeps room for the names: a narrow page scrolls the table rather than cutting them', async () => {
+    stub(() => ({ body: report() }))
+    renderWithProviders(<CostsView clusterId="c1" namespace="" />)
+    await screen.findByText('shop')
+    const table = screen.getByRole('table')
+    const fixed = [...table.querySelectorAll('thead th')].reduce((sum, th) => sum + (parseFloat((th as HTMLElement).style.width || getComputedStyle(th).width) || 0), 0)
+    // The name column gets at least 220 px beyond the fixed columns.
+    expect(parseFloat(getComputedStyle(table).minWidth)).toBeGreaterThanOrEqual(fixed + 220)
+    expect(getComputedStyle(table.parentElement!).overflowX).toBe('auto')
+  })
+  it('keeps room for the names in the workload view too: the namespace column has a fixed width', async () => {
+    stub(url => ({ body: url.includes('controller') ? report({ aggregate: 'controller', rows: [row('web', 4, { kind: 'deployment', namespace: 'shop' })] }) : report() }))
+    renderWithProviders(<CostsView clusterId="c1" namespace="" />)
+    await screen.findByText('shop')
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Group by' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Workload' }))
+    await screen.findByText('web')
+    const table = screen.getByRole('table')
+    // The name column alone is left to the table (auto): it takes the rest.
+    const widths = [...table.querySelectorAll('thead th')].map(th => getComputedStyle(th).width).filter(w => w && w !== 'auto')
+    expect(widths.length).toBeGreaterThan(5)
+    // Every sized column is in pixels: a percentage would read as pixels in the sum below.
+    expect(widths.filter(w => !w.endsWith('px')), JSON.stringify(widths)).toEqual([])
+    const fixed = widths.reduce((sum, w) => sum + parseFloat(w), 0)
+    expect(parseFloat(getComputedStyle(table).minWidth)).toBeGreaterThanOrEqual(fixed + 220)
+  })
   it('shows the volume and network columns when something costs there', async () => {
     stub(() => ({ body: report({ rows: [row('shop', 6, { pvCost: 1, networkCost: 0.5 })] }) }))
     renderWithProviders(<CostsView clusterId="c1" namespace="" />)

@@ -4432,7 +4432,9 @@
           "invalid": "No válida",
           "exceeded": "Superada",
           "unknown": "Desconocido"
-        }
+        },
+        "k8sNodes": "{licensed, plural, one {# nodo con licencia} other {# nodos con licencia}}, {used} en uso",
+        "k8sNodesLicensed": "{licensed, plural, one {# nodo con licencia} other {# nodos con licencia}}"
       },
       "excluded": {
         "title": "Clústeres fuera de la licencia",
@@ -20638,6 +20640,26 @@
         "operation_lost": "el orquestador perdió el rastro de la instalación (reiniciado): vuelva a instalar."
       },
       "retry": "Reintentar"
+    },
+    "nodeQuota": {
+      "inUse": "{used} de {licensed} nodos Kubernetes con licencia {used, plural, one {está} other {están}} en uso.",
+      "full": "{used, plural, one {# nodo Kubernetes en uso} other {# nodos Kubernetes en uso}} para {licensed} con licencia: desplegar o importar un clúster y añadir workers se rechazan hasta que se aumente la cantidad. Los clústeres existentes siguen funcionando.",
+      "raiseAdmin": "Aumente la cantidad del complemento ProxCenter Kubernetes en proxcenter.io y cargue la nueva clave de licencia.",
+      "raiseOther": "Pida a su administrador que aumente la cantidad del complemento ProxCenter Kubernetes.",
+      "licenseLink": "Ajustes de licencia",
+      "refused": "Rechazado: {requested, plural, one {# nodo Kubernetes más llevaría} other {# nodos Kubernetes más llevarían}} la instalación a {total} para {licensed} con licencia ({used} en uso). Aumente la cantidad del complemento ProxCenter Kubernetes para añadirlos.",
+      "countUnavailable": "Los nodos Kubernetes en uso no se pueden contar ahora mismo, así que no se añadió nada. Vuelva a intentarlo en un momento.",
+      "nodesUncountable": "Los nodos de este clúster no se pueden contar: no responde, o sus credenciales no pueden listar los nodos. El complemento Kubernetes se licencia por nodo, así que no se puede añadir. Compruebe su dirección o use credenciales que puedan listar los nodos.",
+      "refusedFull": "Rechazado: la licencia de nodos Kubernetes no tiene espacio para estos nodos. Pida a su administrador de ProxCenter que aumente la cantidad del complemento ProxCenter Kubernetes.",
+      "fullNoFigures": "La licencia de nodos Kubernetes está completa: desplegar o importar un clúster y añadir workers se rechazan. Los clústeres existentes siguen funcionando. Pida a su administrador de ProxCenter que la aumente.",
+      "clusterUnreachable": "El clúster no respondió, así que sus nodos no se pueden contar para el complemento Kubernetes. Vuelva a intentarlo cuando esté accesible.",
+      "runNodesUnknown": "Los nodos de este despliegue no se pueden leer de su ejecución, así que el clúster aún no está registrado: el complemento Kubernetes los cuenta. Vuelva a intentar el registro en un momento.",
+      "nodesForbidden": "ProxCenter no puede leer la lista de nodos de este clúster con este kubeconfig. El complemento Kubernetes se licencia por nodo, así que ProxCenter necesita contarlos; el resto del acceso puede seguir limitado a un namespace. Aplique este rol de solo lectura en el clúster y vuelva a importar:",
+      "nodesForbiddenPlaceholder": "El clúster no indicó qué identidad usa este kubeconfig: sustituya el sujeto por su usuario o cuenta de servicio."
     }
+  },
+  "demoMode": {
+    "banner": "Modo demo: los datos mostrados son simulados y las acciones son de solo lectura.",
+    "actionDisabled": "Esta acción está desactivada en modo demo"
   }
 }

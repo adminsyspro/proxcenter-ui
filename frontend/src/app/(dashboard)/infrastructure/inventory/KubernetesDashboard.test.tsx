@@ -155,3 +155,33 @@ describe('KubernetesDashboard for a project member', () => {
     await waitFor(() => expect((fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(c => String(c[0]))).toContain('/api/v1/k8s/clusters/c1/metrics'))
   })
 })
+
+describe('KubernetesDashboard and the K8S node quota', () => {
+  function stubQuota(quota: unknown) {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const answers: Record<string, unknown> = {
+        '/api/v1/k8s/clusters': { clusters: [{ id: 'c1', name: 'lab-k3s', healthState: 'healthy', lastHealthAt: new Date().toISOString() }] },
+        '/api/v1/k8s/node-quota': quota,
+      }
+      return { ok: true, status: 200, json: async () => answers[url] ?? {} }
+    }))
+  }
+  it('shows the usage banner from 80 % of the nodes licensed', async () => {
+    stubQuota({ licensed: 10, used: 9 })
+    renderWithProviders(<KubernetesDashboard />)
+    expect(await screen.findByText(/9 of 10 Kubernetes nodes licensed are in use\./)).toBeTruthy()
+  })
+  it('shows no banner below 80 %', async () => {
+    stubQuota({ licensed: 10, used: 3 })
+    renderWithProviders(<KubernetesDashboard />)
+    await screen.findAllByRole('tab')
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => u === '/api/v1/k8s/node-quota')).toBe(true))
+    expect(screen.queryByText(/Kubernetes nodes licensed/)).toBeNull()
+  })
+  it('a tenant gets the full licence banner without any figure', async () => {
+    stubQuota({ full: true })
+    renderWithProviders(<KubernetesDashboard />)
+    expect(await screen.findByText(/The Kubernetes node license is full/)).toBeTruthy()
+  })
+})
+

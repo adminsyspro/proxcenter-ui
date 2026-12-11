@@ -908,13 +908,18 @@ export const SETTINGS_MOCKS: DemoMockMap = {
       { timeline: 3, lsn: '0/6F0000A0', newLeader: 'pxc-ha-02', timestamp: '2026-07-03T21:44:05Z', reason: 'leader node rebooted' },
     ],
   },
-  // LicenseTab reads `imports`: the HA option of /license/status plus the DR cluster's own license.
+  // LicenseTab reads `imports`: the HA and Kubernetes options of /license/status plus the DR cluster's own license.
   'GET:/api/v1/license/imports': {
     imports: [
       {
         id: 'demo-import-ha', license_id: 'PXC-OPT-HA-2026-0042', edition: 'enterprise', max_nodes: 0, cluster_uuid: null,
         expires_at: '2027-12-31T23:59:59.000Z', state: 'active', connection_ids: [], customer: 'ProxCenter Demo MSP',
         type: 'option', capabilities: ['control_plane_ha'],
+      },
+      {
+        id: 'demo-import-k8s', license_id: 'PXC-OPT-K8S-2026-0051', edition: 'enterprise', max_nodes: 0, cluster_uuid: null,
+        expires_at: '2027-12-31T23:59:59.000Z', state: 'active', connection_ids: [], customer: 'ProxCenter Demo MSP',
+        type: 'option', capabilities: ['kubernetes'], quantities: { kubernetes: 50 }, series: 'demo-k8s-series',
       },
       {
         id: 'demo-import-dr', license_id: 'PXC-ENT-DR-2026-0117', edition: 'enterprise', max_nodes: 4, cluster_uuid: '3f9c1d2e-7a4b-4c8e-9b0d-5e6f7a8b9c0d',

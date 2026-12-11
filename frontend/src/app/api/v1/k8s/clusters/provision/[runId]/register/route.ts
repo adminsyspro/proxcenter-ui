@@ -7,15 +7,25 @@ import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
 import { getProvisionRun, recoverProvisionRun } from '@/lib/k8s/provisionOrchestrator'
 import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestratorStatus'
 import { listKubeconfigContexts, sanitizeKubeconfig } from '@/lib/k8s/kubeconfig'
-import { listClusters, createCluster, recordNodeMapping } from '@/lib/k8s/repository'
+import { listClusters, createClusterForRun, recordNodeMapping } from '@/lib/k8s/repository'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 import { installRunBricks } from '@/lib/k8s/infra/runBricks'
 import { rulesInputFromLayout, syncClusterRulesQuietly } from '@/lib/k8s/infra/drsRules'
 import { actorName } from '@/lib/k8s/infra/actor'
+import { refusalCode, runNodesOf, withK8sNodeQuota } from '@/lib/k8s/license/nodeUsage'
+import { registerRequested } from '@/lib/k8s/license/count'
+import { quotaResponseForCaller } from '@/lib/k8s/license/audience'
+import { K8S_RUN_NODES_UNKNOWN } from '@/lib/k8s/license/nodeQuota'
 
 type Ctx = { params: Promise<{ runId: string }> }
+
+/** Audits a registration the K8S add-on refused and answers its refusal (without the figures for a tenant). */
+async function quotaRefused(response: Response, clusterName: string): Promise<Response> {
+  await audit({ action: 'create', category: 'k8s', resourceType: 'kubernetesCluster', resourceName: clusterName, status: 'failure', details: { error: await refusalCode(response) } })
+  return quotaResponseForCaller(response)
+}
 
 // Maps the run's distro to the registry's literal union (null when unknown).
 function registryDistro(runDistro: unknown): 'k3s' | 'talos' | 'rke2' | 'kubeadm' | null {
@@ -103,6 +113,11 @@ async function handlePost(_req: Request, ctx: Ctx) {
   if (outputs instanceof Response) return outputs
   const { kubeconfig, nodes } = outputs
 
+  // The K8S add-on counts the nodes: a run without nodes to count is not registered blind.
+  if (!Array.isArray(nodes) || nodes.length === 0) {
+    return quotaRefused(NextResponse.json({ error: K8S_RUN_NODES_UNKNOWN }, { status: 422 }), clusterName)
+  }
+
   const ctxs = listKubeconfigContexts(kubeconfig)
   if (!ctxs.ok || !ctxs.value?.length) {
     await audit({ action: 'create', category: 'k8s', resourceType: 'kubernetesCluster', resourceName: clusterName, status: 'failure' })
@@ -121,15 +136,25 @@ async function handlePost(_req: Request, ctx: Ctx) {
   const who = await getPrincipal()
   const createdBy: string | null = who.principal?.userId ?? who.principal?.creatorUserId ?? null
 
-  const clusterId = await createCluster(tenant.tenantId, {
-    name: clusterName,
-    distro,
-    source: 'deployed',
-    cred: san.value!,
-    proxmoxConnectionId: connectionId,
-    provisioningRunId: runId,
-    createdBy,
-  })
+  // The run is already counted by the orchestrator until it is registered:
+  // registering it adds only the nodes found beyond the run's, counted and
+  // written in one transaction under the orchestrator's lock, where a
+  // concurrent registration of the same run is found instead of doubled.
+  const created = await withK8sNodeQuota(
+    async tx => registerRequested(nodes.length, await runNodesOf(tx, runId)),
+    tx => createClusterForRun(tenant.tenantId, {
+      name: clusterName,
+      distro,
+      source: 'deployed',
+      cred: san.value!,
+      proxmoxConnectionId: connectionId,
+      provisioningRunId: runId,
+      createdBy,
+    }, tx),
+  )
+  if ('response' in created) return quotaRefused(created.response, clusterName)
+  if (!created.value.created) return NextResponse.json({ clusterId: created.value.id, alreadyRegistered: true }, { status: 200 })
+  const clusterId = created.value.id
 
   await recordNodeMapping(clusterId, nodes.map(n => ({ name: n.name, vmid: n.vmid, connectionId })))
 

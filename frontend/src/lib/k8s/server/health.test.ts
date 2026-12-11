@@ -107,4 +107,22 @@ describe('getClusterHealth', () => {
     expect(r.errorCode).toBe('auth_failed')
     expect(r.value?.state).toBe('auth_failed')
   })
+
+  it('leaves the node counts unknown when the node list is refused (a namespace-limited kubeconfig), never 0', async () => {
+    const forbidden: any = new Error('Forbidden')
+    forbidden.code = 403
+    const versionApi = { getCode: async () => ({ gitVersion: 'v1.30.0' }) }
+    const coreApi = { listNode: async () => { throw forbidden } }
+    buildKubeClientMock.mockReturnValueOnce({
+      ok: true,
+      makeApiClient: (cls: any) => (cls === VersionApi ? versionApi : cls === CoreV1Api ? coreApi : {}),
+      api: coreApi,
+    })
+    const r = await getClusterHealth({ clusterId: 'c1', credentialVersion: 1, server: 'https://k:6443', cred: { type: 'token', value: 't' } })
+    expect(r.ok).toBe(true)
+    expect(r.value?.version).toBe('v1.30.0')
+    expect(r.value?.state).toBe('unknown')
+    expect(r.value?.nodesTotal).toBeUndefined()
+    expect(r.value?.nodesReady).toBeUndefined()
+  })
 })

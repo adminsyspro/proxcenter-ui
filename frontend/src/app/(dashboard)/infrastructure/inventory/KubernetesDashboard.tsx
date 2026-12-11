@@ -22,6 +22,9 @@ import { FleetOverviewPanel } from './k8s/fleet/FleetOverview'
 import { fleetOverview, podPhases, type PodPhases } from '@/lib/k8s/fleetOverview'
 import type { FleetObject, FleetProblem } from '@/lib/k8s/fleet'
 import type { RegistryPublic } from '@/lib/k8s/registries/types'
+import { useTenant } from '@/contexts/TenantContext'
+import K8sNodeQuotaBanner from '@/components/k8s/license/K8sNodeQuotaBanner'
+import { useK8sNodeQuota } from '@/components/k8s/license/useK8sNodeQuota'
 
 const AddIcon = () => <i className="ri-add-line" style={{ fontSize: 18 }} />
 const RocketIcon = () => <i className="ri-rocket-2-line" style={{ fontSize: 18 }} />
@@ -63,6 +66,12 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
   // Deploying a cluster creates VMs: its own permission, held globally, on top of the feature.
   const { hasFeature } = useLicense()
   const canProvision = hasFeature(Features.KUBERNETES) && hasPermissionOn('k8s.provision', 'k8sTenant', 'tenant')
+  // The K8S add-on usage (nodes in use against the nodes licensed): a banner
+  // from 80 %; a tenant reads no figure, only that the licence is full.
+  // Raising the quantity is the provider's, in the license settings.
+  const { figures: quota, full: quotaFull, reload: reloadQuota } = useK8sNodeQuota(hasFeature(Features.KUBERNETES))
+  const { isProvider } = useTenant()
+  const canRaiseQuota = isProvider && hasPermission('admin.settings')
   const [clusters, setClusters] = useState<K8sClusterRow[]>([])
   const [connectionNames, setConnectionNames] = useState<Record<string, string>>({})
   const [enrichment, setEnrichment] = useState<Record<string, Enrichment>>({})
@@ -272,6 +281,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <K8sNodeQuotaBanner figures={quota} full={quotaFull} canRaise={canRaiseQuota} />
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, borderBottom: 1, borderColor: 'divider' }}>
         <Tabs
           value={tab} onChange={(_e, v) => setTab(v)}
@@ -415,6 +425,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
           onImported={() => {
             setImportOpen(false)
             load()
+            reloadQuota()
             notifyChanged(onClustersChanged)
           }}
         />
@@ -427,11 +438,13 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
             // The dialog stays open on its "cluster ready" panel; the user
             // closes it from there.
             load()
+            reloadQuota()
             notifyChanged(onClustersChanged)
           }}
           // Its health is stored by then: show it without waiting for a reload.
           onIntegrated={() => {
             load()
+            reloadQuota()
             notifyChanged(onClustersChanged)
           }}
         />
@@ -443,7 +456,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
             cluster={deleteTarget}
             canProvision={canProvision}
             onClose={() => setDeleteId(null)}
-            onDeleted={() => { load(); notifyChanged(onClustersChanged) }}
+            onDeleted={() => { load(); reloadQuota(); notifyChanged(onClustersChanged) }}
           />
         )
       )}

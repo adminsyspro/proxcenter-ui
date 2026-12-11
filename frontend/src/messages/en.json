@@ -4445,7 +4445,9 @@
           "invalid": "Invalid",
           "exceeded": "Exceeded",
           "unknown": "Unknown"
-        }
+        },
+        "k8sNodes": "{licensed, plural, one {# node licensed} other {# nodes licensed}}, {used} in use",
+        "k8sNodesLicensed": "{licensed, plural, one {# node licensed} other {# nodes licensed}}"
       },
       "excluded": {
         "title": "Clusters outside the license",
@@ -20652,6 +20654,26 @@
         "operation_lost": "the orchestrator lost track of the install (restarted): install again."
       },
       "retry": "Try again"
+    },
+    "nodeQuota": {
+      "inUse": "{used} of {licensed} Kubernetes nodes licensed are in use.",
+      "full": "{used, plural, one {# Kubernetes node is} other {# Kubernetes nodes are}} in use for {licensed} licensed: deploying or importing a cluster and adding workers are refused until the quantity is raised. Existing clusters keep working.",
+      "raiseAdmin": "Raise the quantity of the ProxCenter Kubernetes add-on on proxcenter.io, then load the new license key.",
+      "raiseOther": "Ask your administrator to raise the quantity of the ProxCenter Kubernetes add-on.",
+      "licenseLink": "License settings",
+      "refused": "Refused: {requested, plural, one {# more Kubernetes node} other {# more Kubernetes nodes}} would bring the installation to {total} for {licensed} licensed ({used} in use). Raise the quantity of the ProxCenter Kubernetes add-on to add them.",
+      "countUnavailable": "The Kubernetes nodes in use cannot be counted right now, so nothing was added. Try again in a moment.",
+      "nodesUncountable": "The nodes of this cluster cannot be counted: it does not answer, or its credentials may not list the nodes. The Kubernetes add-on is licensed per node, so it cannot be added. Check its address, or use credentials that can list the nodes.",
+      "refusedFull": "Refused: the Kubernetes node license has no room for these nodes. Ask your ProxCenter administrator to raise the quantity of the ProxCenter Kubernetes add-on.",
+      "fullNoFigures": "The Kubernetes node license is full: deploying or importing a cluster and adding workers are refused. Existing clusters keep working. Ask your ProxCenter administrator to raise it.",
+      "clusterUnreachable": "The cluster did not answer, so its nodes cannot be counted for the Kubernetes add-on. Retry when it is reachable.",
+      "runNodesUnknown": "The nodes of this deployment cannot be read from its run, so the cluster is not registered yet: the Kubernetes add-on counts them. Try the registration again in a moment.",
+      "nodesForbidden": "ProxCenter cannot read the node list of this cluster with this kubeconfig. The Kubernetes add-on is licensed per node, so ProxCenter needs to count them; the rest of the access can stay limited to a namespace. Apply this read-only role on the cluster, then import again:",
+      "nodesForbiddenPlaceholder": "The cluster did not say which identity this kubeconfig uses: replace the subject with its user or service account."
     }
+  },
+  "demoMode": {
+    "banner": "Demo mode: the data shown is simulated and actions are read-only.",
+    "actionDisabled": "This action is disabled in demo mode"
   }
 }

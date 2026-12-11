@@ -11,6 +11,7 @@ import { deployedCluster, type DeployedCluster } from '@/lib/k8s/deployedCluster
 import { getProvisionRun, getProvisionLogs, changeWorkers, type RunStatus, type WorkerLayout } from '@/lib/k8s/provisionOrchestrator'
 import { readUpgrade, type UpgradeProgress } from '@/lib/k8s/upgradeProgress'
 import { orchestratorFailure, failureBody } from '@/lib/k8s/provision/orchestratorStatus'
+import { quotaResponseForCaller } from '@/lib/k8s/license/audience'
 import { nodeCordonState, removeNodeObject } from '@/lib/k8s/orchestrator'
 import { checkNodeVms } from '@/lib/k8s/server/destroyClusterNodes'
 import { planWorkers, type NewWorker } from '@/lib/k8s/workers'
@@ -224,7 +225,8 @@ async function handlePost(req: Request, ctx: Ctx) {
   const details = { added: plan.added.map(w => w.name), removed: remove }
   const failure = changed.ok ? null : orchestratorFailure(changed.error)
   await audit({ action: 'workers', category: 'k8s', resourceType: 'kubernetesCluster', resourceId: id, resourceName: cluster.row.name, status: failure ? 'failure' : 'success', details: failure ? { ...details, error: failure.code } : details })
-  if (failure) return NextResponse.json(failureBody(failure), { status: failure.status })
+  // A K8S node quota refusal reaches a tenant without the installation's figures.
+  if (failure) return quotaResponseForCaller(NextResponse.json(failureBody(failure), { status: failure.status }))
   return NextResponse.json({ status: changed.value!.status, added: plan.added }, { status: 202 })
 }
 

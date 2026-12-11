@@ -61,6 +61,25 @@ export function PlacementTable({ rows, hosts, edited, onHostChange, onAuto, shar
           </TextField>
         </Box>
       ))}
+      <PlacementAlerts vmDatastore={vmDatastore} diskShortfalls={diskShortfalls} sharedControlPlaneHosts={sharedControlPlaneHosts} overloadedHosts={overloadedHosts} />
+    </Stack>
+  )
+}
+
+/**
+ * What the placement puts at risk: a thick datastore too small for its disks, a host carrying several
+ * control-plane nodes, a host short of memory. Shown under the placement and again on the review, the
+ * last screen before the deployment starts.
+ */
+export function PlacementAlerts({ vmDatastore, diskShortfalls, sharedControlPlaneHosts, overloadedHosts }: Readonly<{
+  vmDatastore: string
+  diskShortfalls: DiskShortfall[]
+  sharedControlPlaneHosts: string[]
+  overloadedHosts: string[]
+}>) {
+  const t = useTranslations('kubernetes.provision.topology')
+  return (
+    <>
       {sharedControlPlaneHosts.length > 0 && (
         <Alert severity="warning" variant="outlined">{t('sharedControlPlane', { hosts: sharedControlPlaneHosts.join(', ') })}</Alert>
       )}
@@ -75,6 +94,6 @@ export function PlacementTable({ rows, hosts, edited, onHostChange, onAuto, shar
       {overloadedHosts.length > 0 && (
         <Alert severity="warning" variant="outlined">{t('overloaded', { hosts: overloadedHosts.join(', ') })}</Alert>
       )}
-    </Stack>
+    </>
   )
 }

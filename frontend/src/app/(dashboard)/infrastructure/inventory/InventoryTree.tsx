@@ -53,6 +53,7 @@ import { networkConnKey } from './networkConnKey'
 import { useRBAC } from '@/contexts/RBACContext'
 import { showsClusterLevel } from '@/lib/rbac/scopeKinds'
 import { useLicense, Features } from '@/contexts/LicenseContext'
+import { k8sSectionAccess } from '@/lib/k8s/license/access'
 import { useTagColors } from '@/contexts/TagColorContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useTaskTracker } from '@/hooks/useTaskTracker'
@@ -503,10 +504,12 @@ export default function InventoryTree({ selected, onSelect, onRefreshRef, onPool
   const [poolDialog, setPoolDialog] = useState<PoolDialogState>(null)
   const [poolMembersDialog, setPoolMembersDialog] = useState<PoolMembersState>(null)
   const [poolMenu, setPoolMenu] = useState<{ anchor?: HTMLElement; mouseX?: number; mouseY?: number; path: string; count?: number } | null>(null)
-  // Kubernetes is an Enterprise-only feature; the section is hidden entirely
-  // on other editions, super-admins included (the API answers 403 there too).
-  const { hasFeature } = useLicense()
-  const canSeeK8s = hasFeature(Features.KUBERNETES) && (isAdmin || hasPermission('k8s.view'))
+  // Kubernetes is the ProxCenter Kubernetes add-on: without it the section
+  // stays (it opens on the add-on upsell) and reads nothing, super-admins
+  // included (the API answers 403 there too).
+  const { hasFeature, loading: licenseLoading } = useLicense()
+  const k8sAccess = k8sSectionAccess({ licensed: hasFeature(Features.KUBERNETES), licenseLoading, canView: isAdmin || hasPermission('k8s.view') })
+  const canSeeK8s = k8sAccess.readClusters
   // Tenants other than the provider get the cloud-style abstraction —
   // shared storages on a multi-tenant cluster would leak other tenants'
   // VMID metadata, so we hide the STORAGES section from them entirely
@@ -5167,7 +5170,7 @@ return (
           Kubernetes dashboard (cluster cards + import). The section is expandable
           (caret on the left, mirroring MIGRATIONS) and lists imported clusters as
           child rows; each child opens its cluster detail. */}
-      {viewMode === 'tree' && canSeeK8s && (
+      {viewMode === 'tree' && k8sAccess.showSection && (
         <>
           <Box
             onClick={() => onSelect({ type: 'kubernetes-root', id: 'kubernetes-root' })}
@@ -5187,6 +5190,11 @@ return (
             <img src="/images/kubernetes-logo.svg" alt="" width={14} height={14} style={{ opacity: 0.85 }} />
             <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('kubernetes.sectionTitle').toUpperCase()}</Typography>
             {k8sClusters.length > 0 && <K8sSectionCounts clusters={k8sClusters.length} counts={k8sCounts} />}
+            {k8sAccess.upsell && (
+              <Tooltip title={t('license.addonChip')} enterDelay={1000} enterNextDelay={1000} placement="right" slotProps={tooltipSlotProps}>
+                <i className="ri-puzzle-line" aria-label={t('license.addonChip')} style={{ fontSize: 13, opacity: 0.6, marginLeft: 'auto' }} />
+              </Tooltip>
+            )}
           </Box>
           <Collapse in={!collapsedSections.has('k8s')}>
             {k8sClusters.map(cluster => {

@@ -80,6 +80,12 @@ beforeEach(() => {
 const post = async (body: any) => callRoute((await import('./route')).POST, { params, body })
 const get = async () => callRoute((await import('./route')).GET, { params })
 
+
+import { _audience } from '@/lib/k8s/license/audience'
+// Provider side by default (the figures); a test turns the caller into a tenant.
+const seesFigures = vi.fn()
+beforeEach(() => { seesFigures.mockReset().mockResolvedValue(true); vi.spyOn(_audience, 'canSeeQuotaFigures').mockImplementation(() => seesFigures()) })
+
 describe('GET /api/v1/k8s/clusters/[id]/workers', () => {
   it('answers the run state and layout of a deployed cluster', async () => {
     const res = await get()
@@ -261,5 +267,25 @@ describe('POST /api/v1/k8s/clusters/[id]/workers', () => {
     expect(res.status).toBe(409)
     expect(await readJson(res)).toEqual({ error: 'connection_busy' })
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'failure' }))
+  })
+  it('passes the K8S node quota refusal of the orchestrator on, with its figures', async () => {
+    changeWorkersMock.mockResolvedValue({ ok: false, error: 'Orchestrator 403: {"error":"K8S_NODE_QUOTA","licensed":10,"used":10,"requested":1}' })
+    const res = await post({ add: [{ ip: '10.42.0.89', vmid: 98513 }] })
+    expect(res.status).toBe(403)
+    expect(await readJson(res)).toEqual({ error: 'K8S_NODE_QUOTA', licensed: 10, used: 10, requested: 1 })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'failure' }))
+  })
+  it('passes the K8S node quota refusal on without its figures to a tenant caller', async () => {
+    seesFigures.mockResolvedValue(false)
+    changeWorkersMock.mockResolvedValue({ ok: false, error: 'Orchestrator 403: {"error":"K8S_NODE_QUOTA","licensed":10,"used":10,"requested":1}' })
+    const res = await post({ add: [{ ip: '10.42.0.89', vmid: 98513 }] })
+    expect(res.status).toBe(403)
+    expect(await readJson(res)).toEqual({ error: 'K8S_NODE_QUOTA' })
+  })
+  it('passes on the 503 of a node count the orchestrator cannot read', async () => {
+    changeWorkersMock.mockResolvedValue({ ok: false, error: 'Orchestrator 503: {"error":"the Kubernetes nodes in use cannot be counted","code":"k8s_node_count_unavailable"}' })
+    const res = await post({ add: [{ ip: '10.42.0.89', vmid: 98513 }] })
+    expect(res.status).toBe(503)
+    expect(await readJson(res)).toEqual({ error: 'k8s_node_count_unavailable' })
   })
 })

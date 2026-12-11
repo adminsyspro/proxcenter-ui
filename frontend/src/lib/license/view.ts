@@ -19,6 +19,11 @@ export interface ImportedLicenseDTO {
   customer?: string
   type?: 'edition' | 'option' | (string & {})
   capabilities?: string[]
+  /** Option keys: capability -> quantity (K8S: nodes). */
+  quantities?: Record<string, number>
+  /** Stable id a renewal or a quantity change keeps: the latest key of a series replaces the others. */
+  series?: string
+  issued_at?: string
   binding_error?: string
 }
 export interface LicenseTableRow {
@@ -38,6 +43,10 @@ export interface LicenseTableRow {
   // state reads 'exceeded' unless an expired or invalid import says worse.
   exceeded: boolean
   capabilities: string[]
+  /** The quantities an option key grants (K8S: nodes); {} otherwise. */
+  quantities?: Record<string, number>
+  series?: string
+  issuedAt?: string
 }
 export interface TenantRollupRow {
   tenantId: string
@@ -94,6 +103,7 @@ export function buildLicenseTableRows(
       state: primaryUsage.exceeded ? 'exceeded' : 'active',
       exceeded: !!primaryUsage.exceeded,
       capabilities: [],
+      quantities: {},
     })
   }
 
@@ -116,6 +126,9 @@ export function buildLicenseTableRows(
       state: state === 'active' && usage?.exceeded ? 'exceeded' : state,
       exceeded: !!usage?.exceeded,
       capabilities: imp.capabilities || [],
+      quantities: imp.quantities || {},
+      ...(imp.series ? { series: imp.series } : {}),
+      ...(imp.issued_at ? { issuedAt: imp.issued_at } : {}),
     })
   }
 

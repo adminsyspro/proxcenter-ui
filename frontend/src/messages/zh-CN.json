@@ -4432,7 +4432,9 @@
           "invalid": "无效",
           "exceeded": "已超出",
           "unknown": "未知"
-        }
+        },
+        "k8sNodes": "已授权 {licensed} 个节点，已使用 {used} 个",
+        "k8sNodesLicensed": "已授权 {licensed} 个节点"
       },
       "excluded": {
         "title": "许可证之外的集群",
@@ -20639,6 +20641,26 @@
         "operation_lost": "编排器丢失了安装进度（已重启）：请重新安装。"
       },
       "retry": "重试"
+    },
+    "nodeQuota": {
+      "inUse": "已授权的 {licensed} 个 Kubernetes 节点中已使用 {used} 个。",
+      "full": "已授权 {licensed} 个，已使用 {used} 个 Kubernetes 节点：在提高数量之前，部署或导入集群以及添加 worker 都会被拒绝。现有集群继续运行。",
+      "raiseAdmin": "请在 proxcenter.io 上提高 ProxCenter Kubernetes 附加组件的数量，然后加载新的许可证密钥。",
+      "raiseOther": "请联系管理员提高 ProxCenter Kubernetes 附加组件的数量。",
+      "licenseLink": "许可证设置",
+      "refused": "已拒绝：再添加 {requested} 个 Kubernetes 节点将使本安装达到 {total} 个，而授权为 {licensed} 个（已使用 {used} 个）。请提高 ProxCenter Kubernetes 附加组件的数量后再添加。",
+      "countUnavailable": "暂时无法统计正在使用的 Kubernetes 节点，因此未添加任何内容。请稍后重试。",
+      "nodesUncountable": "无法统计此集群的节点：集群未响应，或其凭据无权列出节点。Kubernetes 附加组件按节点授权，因此无法添加该集群。请检查其地址，或使用可以列出节点的凭据。",
+      "refusedFull": "已拒绝：Kubernetes 节点许可证剩余数量不足以添加这些节点。请联系您的 ProxCenter 管理员提高 ProxCenter Kubernetes 附加组件的数量。",
+      "fullNoFigures": "Kubernetes 节点许可证已用满：部署或导入集群以及添加 worker 都会被拒绝。现有集群继续运行。请联系您的 ProxCenter 管理员提高数量。",
+      "clusterUnreachable": "集群未响应，因此无法为 Kubernetes 附加组件统计其节点。请在集群可访问时重试。",
+      "runNodesUnknown": "无法从此部署的运行记录中读取节点，因此集群尚未注册：Kubernetes 附加组件需要统计这些节点。请稍后重试注册。",
+      "nodesForbidden": "ProxCenter 无法使用此 kubeconfig 读取该集群的节点列表。Kubernetes 附加组件按节点授权，因此 ProxCenter 需要统计节点；其余访问权限可以继续限制在某个命名空间内。请在集群上应用此只读角色，然后重新导入：",
+      "nodesForbiddenPlaceholder": "集群未说明此 kubeconfig 使用的身份：请将主体替换为其用户或服务账户。"
     }
+  },
+  "demoMode": {
+    "banner": "演示模式：显示的数据为模拟数据，操作为只读。",
+    "actionDisabled": "此操作在演示模式下已禁用"
   }
 }

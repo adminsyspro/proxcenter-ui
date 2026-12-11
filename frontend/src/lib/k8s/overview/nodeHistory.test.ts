@@ -41,10 +41,19 @@ describe('mergeSeries', () => {
 })
 
 describe('nodeColor', () => {
+  // Orange is the app's selection colour and red says critical: a node's curve takes neither.
+  const SERIES = NODE_COLORS.filter(c => c !== '#f97316' && c !== '#ef4444')
+
   it('spreads neighbouring nodes over distant hues of the palette, all of them before any repeats', () => {
-    expect([0, 1, 2, 3].map(nodeColor)).toEqual([NODE_COLORS[0], NODE_COLORS[5], NODE_COLORS[10], NODE_COLORS[15]])
-    expect(new Set(NODE_COLORS.map((_, i) => nodeColor(i))).size).toBe(NODE_COLORS.length)
-    expect(nodeColor(NODE_COLORS.length)).toBe(nodeColor(0))
+    expect([0, 1, 2].map(nodeColor)).toEqual([SERIES[0], SERIES[5], SERIES[10]])
+    expect(new Set(SERIES.map((_, i) => nodeColor(i))).size).toBe(SERIES.length)
+    expect(nodeColor(SERIES.length)).toBe(nodeColor(0))
+  })
+
+  it('never draws a node in the selection orange or the critical red', () => {
+    const used = Array.from({ length: 40 }, (_, i) => nodeColor(i))
+    expect(used).not.toContain('#f97316')
+    expect(used).not.toContain('#ef4444')
   })
 })
 

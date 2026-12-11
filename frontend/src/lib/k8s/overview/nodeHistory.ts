@@ -12,13 +12,16 @@ const BATCH_MAX = 50
 
 type RrdRow = { time?: number; cpu?: number; mem?: number; maxmem?: number; netin?: number; netout?: number; diskread?: number; diskwrite?: number }
 
+/** The palette less the app's selection orange and the critical red: a node is neither. */
+const SERIES_COLORS = NODE_COLORS.filter(c => c !== '#f97316' && c !== '#ef4444')
+
 /**
  * The colour of the i-th node of a graph. The palette runs through near hues
- * (indigo, violet, purple...): stepping by 5 over its 16 colours puts distant
+ * (indigo, violet, purple...): stepping by 5 over its 14 colours puts distant
  * hues side by side, and still uses each once before any repeats.
  */
 export function nodeColor(i: number): string {
-  return NODE_COLORS[(i * 5) % NODE_COLORS.length]
+  return SERIES_COLORS[(i * 5) % SERIES_COLORS.length]
 }
 
 export function rrdPathOf(v: NodeVm): string | null {

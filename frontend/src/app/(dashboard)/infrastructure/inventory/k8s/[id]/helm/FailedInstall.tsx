@@ -85,7 +85,7 @@ export function useUninstallThenBack(clusterId: string, target: Target, failedIn
   useEffect(() => {
     if (!failedInstall) return
     const ac = new AbortController()
-    readOwnership(clusterId, { namespace, release }, ac.signal).then(o => { if (!ac.signal.aborted) setOwnership(o) })
+    void readOwnership(clusterId, { namespace, release }, ac.signal).then(o => { if (!ac.signal.aborted) setOwnership(o) })
     return () => ac.abort()
   }, [clusterId, namespace, release, failedInstall])
 

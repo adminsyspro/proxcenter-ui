@@ -10,6 +10,7 @@ import { createHash, createHmac } from 'node:crypto'
 import * as http from 'node:http'
 import * as https from 'node:https'
 import { buildGuardedHttpAgent, buildGuardedTransport } from '@/lib/k8s/server/ssrf'
+import { byCodeUnit } from '@/lib/codeUnitOrder'
 
 export interface S3Target {
   endpoint: string
@@ -82,7 +83,7 @@ export interface SignInput {
 /** The Authorization header of a request signed with AWS Signature V4 (service s3). */
 export function signV4(i: SignInput): string {
   const date = i.amzDate.slice(0, 8)
-  const query = Object.keys(i.query).sort().map(k => `${uriEncode(k)}=${uriEncode(i.query[k])}`).join('&')
+  const query = Object.keys(i.query).sort(byCodeUnit).map(k => `${uriEncode(k)}=${uriEncode(i.query[k])}`).join('&')
   const headers = `host:${i.host}\nx-amz-content-sha256:${i.payloadHash}\nx-amz-date:${i.amzDate}\n`
   const signed = 'host;x-amz-content-sha256;x-amz-date'
   const canonical = [i.method, uriEncode(i.path, true), query, headers, signed, i.payloadHash].join('\n')
@@ -105,7 +106,7 @@ function s3Request(t: S3Target, method: 'GET' | 'DELETE', path: string, query: R
   const amzDate = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
   const region = t.region || 'us-east-1'
   const authorization = signV4({ method, host: t.endpoint, path, query, region, accessKey: t.accessKey, secretKey: t.secretKey, amzDate, payloadHash: EMPTY_SHA256 })
-  const search = Object.keys(query).sort().map(k => `${uriEncode(k)}=${uriEncode(query[k])}`).join('&')
+  const search = Object.keys(query).sort(byCodeUnit).map(k => `${uriEncode(k)}=${uriEncode(query[k])}`).join('&')
   const [hostname, port] = t.endpoint.split(':')
   const client = t.insecure ? http : https
   const agent = t.insecure ? buildGuardedHttpAgent() : (buildGuardedTransport({ insecure: t.skipTlsVerify }).agent as https.Agent)

@@ -4,6 +4,7 @@
 // would drop the project's objects past the cap).
 
 import type { KubernetesNamespaceScope } from '@/lib/rbac'
+import { byCodeUnit } from '@/lib/codeUnitOrder'
 
 /** At most this many namespace lists run at once. */
 const CONCURRENCY = 4
@@ -21,7 +22,7 @@ export type NamespaceTarget =
 export function namespaceTarget(scope: KubernetesNamespaceScope, requested: string | undefined): NamespaceTarget {
   if (scope.all) return { all: true }
   if (requested) return scope.namespaces.has(requested) ? { namespaces: [requested] } : { denied: true }
-  return { namespaces: [...scope.namespaces].sort() }
+  return { namespaces: [...scope.namespaces].sort(byCodeUnit) }
 }
 
 /** `fn` over each namespace, a few at a time, results in the namespaces' order. */

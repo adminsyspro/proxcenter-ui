@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ResourceListItem } from '@/lib/k8s/types'
 import { podIsRunning, type PodShells } from './podAccessUi'
+import { byCodeUnit } from '@/lib/codeUnitOrder'
 
 const MAX_PODS = 500
 
@@ -16,7 +17,7 @@ export function usePodShells(clusterId: string, enabled: boolean, items: Resourc
     .filter(i => i.namespace && podIsRunning(i))
     .slice(0, MAX_PODS)
     .map(i => ({ namespace: i.namespace as string, pod: i.name })), [items])
-  const key = useMemo(() => pods.map(p => `${p.namespace}/${p.pod}`).sort().join(','), [pods])
+  const key = useMemo(() => pods.map(p => `${p.namespace}/${p.pod}`).sort(byCodeUnit).join(','), [pods])
 
   useEffect(() => {
     if (!enabled || !key) return

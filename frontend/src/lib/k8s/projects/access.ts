@@ -4,6 +4,7 @@
 
 import { kubernetesNamespaceScope, PERMISSIONS, type KubernetesNamespaceScope } from '@/lib/rbac'
 import type { Principal } from '@/lib/auth/principal'
+import { byCodeUnit } from '@/lib/codeUnitOrder'
 
 export interface ProjectAccess {
   /** The caller views the whole cluster; the lists below are then null. */
@@ -16,7 +17,7 @@ export interface ProjectAccess {
   namespaceProjects: string[] | null
 }
 
-const names = (s: KubernetesNamespaceScope) => (s.all ? null : [...s.namespaces].sort())
+const names = (s: KubernetesNamespaceScope) => (s.all ? null : [...s.namespaces].sort(byCodeUnit))
 
 export async function projectAccess(principal: Principal, clusterId: string, view: KubernetesNamespaceScope): Promise<ProjectAccess> {
   if (view.all) return { all: true, view: null, manage: null, exec: null, namespaceProjects: null }

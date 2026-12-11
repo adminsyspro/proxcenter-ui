@@ -6,6 +6,7 @@ import { AppsV1Api, BatchV1Api, CoreV1Api, PatchStrategy, setHeaderOptions } fro
 import type { K8sErrorCode } from './errors'
 import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
+import { byCodeUnit } from '@/lib/codeUnitOrder'
 
 const PER_CALL_TIMEOUT_MS = 10_000
 /** Each workload list stops at this many objects. */
@@ -24,7 +25,7 @@ type OpResult<T> = { ok: boolean; errorCode?: K8sErrorCode; value?: T }
 function withDeadline<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`k8s call exceeded ${ms}ms deadline`)), ms)
-    p.then(
+    void p.then(
       (v) => { clearTimeout(timer); resolve(v) },
       (e) => { clearTimeout(timer); reject(e) },
     )
@@ -227,7 +228,7 @@ export async function listManagedPullSecrets(input: BuildKubeClientInput): Promi
         registryId: annotations[REGISTRY_ID_ANNOTATION] ?? null,
         createdAt: created ? new Date(created).toISOString() : null,
         dockerConfigJson: Buffer.from(raw, 'base64').toString('utf8'),
-        serviceAccounts: (listing.get(`${namespace}/${name}`) ?? []).sort(),
+        serviceAccounts: (listing.get(`${namespace}/${name}`) ?? []).sort(byCodeUnit),
       })
     }
     return { ok: true, value: { secrets: out, truncated: !!secrets?.metadata?._continue || !!accounts?.metadata?._continue } }
@@ -265,7 +266,7 @@ export async function deletePullSecret(input: BuildKubeClientInput, namespace: s
       cleared.push(account)
     }
     await withDeadline(core.deleteNamespacedSecret({ name, namespace }), PER_CALL_TIMEOUT_MS)
-    return { ok: true, value: { serviceAccounts: cleared.sort() } }
+    return { ok: true, value: { serviceAccounts: cleared.sort(byCodeUnit) } }
   } catch (err) {
     return { ok: false, errorCode: classifyK8sError(err) }
   }

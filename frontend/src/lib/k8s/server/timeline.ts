@@ -36,7 +36,7 @@ function rfc3339(d: Date | string | undefined | null): string {
 function withDeadline<T>(p: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`k8s call exceeded ${PER_CALL_TIMEOUT_MS}ms deadline`)), PER_CALL_TIMEOUT_MS)
-    p.then(v => { clearTimeout(timer); resolve(v) }, e => { clearTimeout(timer); reject(e) })
+    void p.then(v => { clearTimeout(timer); resolve(v) }, e => { clearTimeout(timer); reject(e) })
   })
 }
 

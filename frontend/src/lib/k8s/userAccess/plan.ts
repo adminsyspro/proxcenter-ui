@@ -5,6 +5,7 @@
 
 import { createHash } from 'node:crypto'
 import type { KubernetesNamespaceScope } from '@/lib/rbac'
+import { byCodeUnit } from '@/lib/codeUnitOrder'
 
 export type NamespaceRole = 'admin' | 'edit' | 'view'
 export type ClusterRole = 'cluster-admin' | 'view'
@@ -50,7 +51,7 @@ export function planGrants(s: AccessScopes): AccessGrants {
   if (cluster === 'cluster-admin') return { cluster, namespaces }
   const candidates = new Set<string>()
   for (const scope of [s.view, s.manage, s.exec, s.owner]) if (!scope.all) for (const ns of scope.namespaces) candidates.add(ns)
-  for (const ns of [...candidates].sort()) {
+  for (const ns of [...candidates].sort(byCodeUnit)) {
     if (!covers(s.view, ns)) continue
     const writes = s.podAccess && covers(s.manage, ns) && covers(s.exec, ns)
     const role: NamespaceRole = writes ? (covers(s.owner, ns) ? 'admin' : 'edit') : 'view'
@@ -85,8 +86,8 @@ export const grantsEmpty = (g: AccessGrants) => g.cluster === null && Object.key
 
 export function grantsEqual(a: AccessGrants, b: AccessGrants): boolean {
   if (a.cluster !== b.cluster) return false
-  const ka = Object.keys(a.namespaces).sort()
-  const kb = Object.keys(b.namespaces).sort()
+  const ka = Object.keys(a.namespaces).sort(byCodeUnit)
+  const kb = Object.keys(b.namespaces).sort(byCodeUnit)
   return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a.namespaces[k] === b.namespaces[k])
 }
 

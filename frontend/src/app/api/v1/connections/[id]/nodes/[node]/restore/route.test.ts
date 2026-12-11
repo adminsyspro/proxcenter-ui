@@ -1050,8 +1050,9 @@ describe("POST restore -- vDC GPU contingent", () => {
     expect((await restore()).status).toBe(200)
     expect(restoreContingentCheckMock).toHaveBeenCalledWith("vdc-2", "pve-1", "pool-2", "node1", gpuArchive, null)
     expect(pendingVdcGpus("vdc-2")).toHaveLength(1)
+    expect(postedParams(restorePosts()[0]).get("pool")).toBe("pool-2")
     for (const cb of afterCbs) await cb()
-    expect(pveFetchMock.mock.calls.some(c => c[1] === "/pools/pool-2" && c[2]?.method === "PUT")).toBe(true)
+    expect(pveFetchMock.mock.calls.some(c => String(c[1]).startsWith("/pools/"))).toBe(false)
   })
 
   it("503 gpu_check_unavailable when the contingent cannot be checked now", async () => {
@@ -1108,5 +1109,139 @@ describe("POST restore -- vDC GPU contingent", () => {
     archiveGpuConfigMock.mockClear()
     await restore({ archive: VZDUMP_LXC_VOLID, type: "lxc", storage: "local" })
     expect(archiveGpuConfigMock).not.toHaveBeenCalled()
+  })
+})
+
+// ui#1532: a restored guest never leaves the task outside its vDC pool, where
+// its backed-up pxc_* tags would join the provider's DRS groups.
+describe("POST restore -- vDC pool given to the restore itself (ui#1532)", () => {
+  function vdcTenant() {
+    getCurrentTenantIdMock.mockResolvedValue("tenant-x")
+    getInfraMock.mockResolvedValue({
+      kind: "iaas",
+      vdcScope: {
+        connectionIds: new Set(["pve-1"]),
+        pbsConnectionIds: new Set<string>(),
+        nodesByConnection: new Map([["pve-1", new Set(["node1"])]]),
+        storagesByConnection: new Map([["pve-1", new Set(["local"])]]),
+        writableStoragesByConnection: new Map([["pve-1", new Set(["local"])]]),
+        storagePoliciesByConnection: new Map<string, Map<string, any>>(),
+        poolsByConnection: new Map([["pve-1", new Set(["pool-1"])]]),
+        vnetsByConnection: new Map<string, Set<string>>(),
+        sharedBridgesByConnection: new Map<string, Set<string>>(),
+        pbsNamespacesByConnection: new Map<string, Array<{ datastore: string; namespace: string }>>(),
+        pbsNamespacesByPveConnection: new Map<string, Set<string>>(),
+      },
+    })
+    resolveVdcForTenantMock.mockResolvedValue({ vdcId: "vdc-1", poolName: "pool-1", quota: null })
+    vdcFindFirstMock.mockResolvedValue({ id: "vdc-1", pvePoolName: "pool-1" })
+  }
+
+  async function restore(type: "qemu" | "lxc", body: Record<string, unknown> = {}) {
+    const { POST } = await import("./route")
+    return callRoute(POST, {
+      method: "POST",
+      params: { id: "pve-1", node: "node1" },
+      body: { vmid: 111, archive: type === "lxc" ? VZDUMP_LXC_VOLID : VZDUMP_QEMU_VOLID, type, storage: "local", ...body },
+    })
+  }
+
+  const restorePost = (type: string) => pveFetchMock.mock.calls.find(c => c[1] === `/nodes/node1/${type}` && c[2]?.method === "POST")
+  const poolCalls = () => pveFetchMock.mock.calls.filter(c => String(c[1]).startsWith("/pools/"))
+
+  for (const type of ["qemu", "lxc"] as const) {
+    it(`${type}: the vDC pool goes with the restore call, and no pool update follows the task`, async () => {
+      vdcTenant()
+
+      const res = await restore(type, { start: true })
+
+      expect(res.status).toBe(200)
+      const call = restorePost(type)
+      expect(call).toBeDefined()
+      expect(postedParams(call!).get("pool")).toBe("pool-1")
+      for (const cb of afterCbs) await cb()
+      expect(poolCalls()).toEqual([])
+    })
+  }
+
+  it("provider: no pool is given to the restore", async () => {
+    const res = await restore("qemu")
+
+    expect(res.status).toBe(200)
+    expect(postedParams(restorePost("qemu")!).has("pool")).toBe(false)
+    expect(vdcFindFirstMock).not.toHaveBeenCalled()
+  })
+
+  it("a tenant without a vDC pool on the node (msp): no pool is given", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("tenant-msp")
+    getInfraMock.mockResolvedValue({ kind: "msp", connectionIds: new Set(["pve-1"]) })
+    vdcFindFirstMock.mockResolvedValue(null)
+
+    const res = await restore("qemu")
+
+    expect(res.status).toBe(200)
+    expect(postedParams(restorePost("qemu")!).has("pool")).toBe(false)
+    for (const cb of afterCbs) await cb()
+    expect(poolCalls()).toEqual([])
+  })
+})
+
+describe("POST restore -- a guest a vDC tenant restores is filtered (#1539)", () => {
+  const scope = {
+    kind: "iaas",
+    vdcScope: {
+      connectionIds: new Set(["pve-1"]),
+      pbsConnectionIds: new Set<string>(),
+      nodesByConnection: new Map<string, Set<string>>(),
+      storagesByConnection: new Map([["pve-1", new Set(["ceph-nvme"])]]),
+      storagePoliciesByConnection: new Map([["pve-1", new Map()]]),
+      poolsByConnection: new Map<string, Set<string>>(),
+      vnetsByConnection: new Map<string, Set<string>>(),
+      sharedBridgesByConnection: new Map<string, Set<string>>(),
+      pbsNamespacesByConnection: new Map<string, Array<{ datastore: string; namespace: string }>>(),
+      pbsNamespacesByPveConnection: new Map<string, Set<string>>(),
+    },
+  }
+  const nicPut = (type: string) => pveFetchMock.mock.calls.find(
+    (c) => String(c[1]).endsWith(`/${type}/111/config`) && c[2]?.method === "PUT" && postedParams(c).has("net0"),
+  )
+  function restoredWith(type: string, config: Record<string, string>) {
+    pveFetchMock.mockImplementation(async (_conn: any, path: string, opts?: any) => {
+      if (opts?.method === "POST") return `UPID:pve-1:00000000:00000000:00000000:${type === "lxc" ? "vzrestore" : "qmrestore"}:111:root@pam:`
+      if (opts?.method === "PUT") return null
+      if (String(path).endsWith(`/${type}/111/config`)) return config
+      return {}
+    })
+  }
+  async function restore(type: "qemu" | "lxc") {
+    const { POST } = await import("./route")
+    const res = await callRoute(POST, {
+      method: "POST",
+      params: { id: "pve-1", node: "node1" },
+      body: { vmid: 111, archive: `ceph-nvme:backup/vzdump-${type}-111-2026_08_11-15_51_33.${type === "lxc" ? "tar" : "vma"}.zst`, type, storage: "ceph-nvme" },
+    })
+    expect(res.status).toBe(200)
+    for (const cb of afterCbs) await cb()
+  }
+
+  it("turns the firewall on for the NICs the archive brings back unfiltered, VM and container", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("tenant-x")
+    getInfraMock.mockResolvedValue(scope)
+    resolveVdcForTenantMock.mockResolvedValue({ vdcId: "vdc-1", poolName: "pool-1", quota: null })
+
+    restoredWith("qemu", { net0: "virtio=AA:BB:CC:DD:EE:01,bridge=vmbr0" })
+    await restore("qemu")
+    expect(postedParams(nicPut("qemu") as unknown[]).get("net0")).toBe("virtio=AA:BB:CC:DD:EE:01,bridge=vmbr0,firewall=1")
+
+    afterCbs.length = 0
+    restoredWith("lxc", { net0: "name=eth0,bridge=vmbr0,firewall=0" })
+    await restore("lxc")
+    expect(postedParams(nicPut("lxc") as unknown[]).get("net0")).toBe("name=eth0,bridge=vmbr0,firewall=1")
+  })
+
+  it("leaves a provider restore as the archive has it", async () => {
+    restoredWith("qemu", { net0: "virtio=AA:BB:CC:DD:EE:01,bridge=vmbr0" })
+    await restore("qemu")
+    expect(nicPut("qemu")).toBeUndefined()
   })
 })

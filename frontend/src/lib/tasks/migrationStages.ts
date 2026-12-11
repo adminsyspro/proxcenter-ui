@@ -43,8 +43,10 @@ const TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} /
 /**
  * The stages of a migration and how far it got. `logs` are the task log lines,
  * with or without their leading timestamp. Null when nothing is recognised.
+ * A container (`vzmigrate`) never moves memory: in its cross-cluster log,
+ * `sending command "start" to remote` starts the container on the target.
  */
-export function migrationStages(logs: readonly string[], task: MigrationTaskState): MigrationStage[] | null {
+export function migrationStages(logs: readonly string[], task: MigrationTaskState, taskType?: string): MigrationStage[] | null {
   const reached = new Set<MigrationStageId>()
   const expected = new Set<MigrationStageId>()
 
@@ -61,6 +63,10 @@ export function migrationStages(logs: readonly string[], task: MigrationTaskStat
   // Preparation and finalisation always exist; disk copy and memory transfer
   // only when the log shows or announces them (a stopped guest on shared
   // storage has neither).
+  if (taskType === 'vzmigrate') {
+    reached.delete('memory')
+    expected.delete('memory')
+  }
   const shown = ORDER.filter(id => id === 'prepare' || id === 'finalize' || reached.has(id) || expected.has(id))
   const current = Math.max(...shown.map((id, i) => (reached.has(id) ? i : -1)), 0)
 

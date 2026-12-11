@@ -54,7 +54,7 @@ function job(overrides: Partial<ReplicationJob> = {}): ReplicationJob {
 // ProtectionTab is controlled: which job is selected (drawer open/closed)
 // lives with the parent. This harness plays that role so clicking a card
 // actually opens the drawer, matching RecoveryPlansTab.test.tsx's pattern.
-function Harness({ jobs }: { jobs: ReplicationJob[] }) {
+function Harness({ jobs, vmTypesByConn }: { jobs: ReplicationJob[]; vmTypesByConn?: Record<string, Record<number, 'qemu' | 'lxc'>> }) {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null)
 
   return (
@@ -64,6 +64,7 @@ function Harness({ jobs }: { jobs: ReplicationJob[] }) {
       logs={[]}
       logsLoading={false}
       connections={[]}
+      vmTypesByConn={vmTypesByConn}
       onSyncJob={vi.fn()}
       onPauseJob={vi.fn()}
       onResumeJob={vi.fn()}
@@ -75,8 +76,8 @@ function Harness({ jobs }: { jobs: ReplicationJob[] }) {
   )
 }
 
-function renderTab(jobs: ReplicationJob[]) {
-  renderWithProviders(<Harness jobs={jobs} />)
+function renderTab(jobs: ReplicationJob[], vmTypesByConn?: Record<string, Record<number, 'qemu' | 'lxc'>>) {
+  renderWithProviders(<Harness jobs={jobs} vmTypesByConn={vmTypesByConn} />)
 }
 
 type VMStatus = {
@@ -144,11 +145,11 @@ describe('ProtectionTab — failed-over job lockdown', () => {
   })
 })
 
-describe('ProtectionTab: no matching VMs status (issue #687)', () => {
-  it('shows the "No matching VMs" chip for a no_match job', () => {
+describe('ProtectionTab: no matching guests status (issue #687)', () => {
+  it('shows the "No matching guests" chip for a no_match job', () => {
     renderTab([job({ status: 'no_match' })])
 
-    const chipLabel = screen.getByText('No matching VMs')
+    const chipLabel = screen.getByText('No matching guests')
     const chip = chipLabel.closest('.MuiChip-root')
     expect(chip).toBeInTheDocument()
     expect(chip).toHaveClass('MuiChip-colorWarning')
@@ -162,7 +163,7 @@ describe('ProtectionTab: no matching VMs status (issue #687)', () => {
     ])
 
     fireEvent.mouseDown(screen.getByRole('combobox'))
-    const noMatchOption = await screen.findByRole('option', { name: 'No matching VMs' })
+    const noMatchOption = await screen.findByRole('option', { name: 'No matching guests' })
     expect(noMatchOption).toBeInTheDocument()
     await userEvent.click(noMatchOption)
 
@@ -289,7 +290,7 @@ describe('ProtectionTab job details', () => {
     ])
     renderTab([job({ vm_ids: [100, 101, 102, 103, 104], vm_names: ['synced-vm', 'syncing-vm', 'error-vm', 'suspended-vm', 'pending-vm'] })])
 
-    await openDrawer('5 VMs (100 - synced-vm, 101 - syncing-vm…)')
+    await openDrawer('5 guests (100 - synced-vm, 101 - syncing-vm…)')
 
     const expected = [
       ['Synced', 'ri-checkbox-circle-line', 'rgb(46, 125, 50)'],
@@ -321,6 +322,49 @@ describe('ProtectionTab job details', () => {
     expect(screen.getByText('VM 104')).toBeInTheDocument()
   })
 
+  // roadmap#9: the per-guest row keeps its replication-state dot and only
+  // swaps the type glyph, read from the inventory of the source cluster.
+  it('shows the container glyph on a container row and the VM glyph on a VM row', async () => {
+    stubDrawerFetch([
+      { vmid: 100, vm_name: 'web-01', status: 'synced', last_sync: null, bytes_sent: 0, duration_ms: 0 },
+      { vmid: 200, vm_name: 'app-ct', status: 'syncing', last_sync: null, bytes_sent: 0, duration_ms: 0 },
+      { vmid: 201, status: 'pending', last_sync: null, bytes_sent: 0, duration_ms: 0 },
+    ])
+    renderTab([job({ vm_ids: [100, 200, 201], vm_names: ['web-01', 'app-ct', ''] })], { src: { 100: 'qemu', 200: 'lxc', 201: 'lxc' } })
+
+    await openDrawer('100 - web-01, 200 - app-ct, CT 201')
+
+    const vmRow = (await screen.findByText('100 · web-01')).parentElement!
+    const ctRow = screen.getByText('200 · app-ct').parentElement!
+    expect(vmRow.querySelector('.ri-computer-line')).toBeInTheDocument()
+    expect(ctRow.querySelector('.ri-instance-line')).toBeInTheDocument()
+    expect(ctRow.querySelector('.ri-computer-line')).not.toBeInTheDocument()
+    // The state dot stays on the glyph.
+    expect(within(ctRow).getByRole('img', { name: 'Syncing' }).querySelector('span')).toBeInTheDocument()
+    expect(screen.getByText('CT 201')).toBeInTheDocument()
+  })
+
+  // The source may be the site that is down: the replica on the DR site
+  // tells a container apart then, as in Emergency DR.
+  it('reads the kind of a guest on its DR replica when the source inventory does not know it', async () => {
+    stubDrawerFetch([{ vmid: 9920, status: 'synced', last_sync: null, bytes_sent: 0, duration_ms: 0 }])
+    renderTab([job({ vm_ids: [9920], vm_names: [''], vmid_prefix: 8 })], { dst: { 89920: 'lxc' } })
+
+    await openDrawer('CT 9920')
+
+    const glyphs = await screen.findAllByRole('img', { name: 'Synced' })
+    const rowGlyph = glyphs.find(glyph => glyph.querySelector('i'))!
+    expect(rowGlyph.querySelector('i')).toHaveClass('ri-instance-line')
+    expect(rowGlyph.parentElement).toHaveTextContent('CT 9920')
+  })
+
+  it('counts the guests of a tag-based job in the job label, in the singular for one', () => {
+    renderTab([job({ tags: ['prod'], vm_ids: [100, 200] }), job({ id: 'job-2', tags: ['db'], vm_ids: [300] })])
+
+    expect(screen.getByText('#prod (2 guests)')).toBeInTheDocument()
+    expect(screen.getByText('#db (1 guest)')).toBeInTheDocument()
+  })
+
   it('fetches and displays per-VM status for a single guest', async () => {
     stubDrawerFetch([
       { vmid: 100, vm_name: 'web-01', status: 'synced', last_sync: null, bytes_sent: 0, duration_ms: 0 },
@@ -329,7 +373,7 @@ describe('ProtectionTab job details', () => {
 
     await openDrawer('100 - web-01')
 
-    expect(await screen.findByText('Per-VM status')).toBeInTheDocument()
+    expect(await screen.findByText('Per-guest status')).toBeInTheDocument()
     expect(screen.getByText('100 · web-01')).toBeInTheDocument()
   })
 
@@ -394,7 +438,7 @@ describe('ProtectionTab job details', () => {
     stubDrawerFetch(statuses)
     renderTab([job({ vm_ids: statuses.map(row => row.vmid), vm_names: statuses.map(row => row.vm_name) })])
 
-    await openDrawer('7 VMs (200 - guest-1, 201 - guest-2…)')
+    await openDrawer('7 guests (200 - guest-1, 201 - guest-2…)')
 
     expect(await screen.findByText('200 · guest-1')).toBeInTheDocument()
     expect(screen.queryByText('206 · guest-7')).not.toBeInTheDocument()

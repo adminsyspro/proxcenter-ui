@@ -12,6 +12,8 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip as RTooltip, Legend, CartesianGr
 import ChartContainer from '@/components/ChartContainer'
 
 import EngineGlyph from './EngineGlyph'
+import { guestFallbackName } from '@/components/common/GuestGlyph'
+import { replicatedGuestType, type GuestTypesByConn } from './guestKind'
 import EmptyState from '@/components/EmptyState'
 
 import type {
@@ -836,9 +838,10 @@ const ReplicationFlow = ({ sites, connectivity, latencyMs, jobs, connections, t 
 
 // ── Failed jobs widget ─────────────────────────────────────────────────
 
-const FailedJobsWidget = ({ jobs, vmNamesByConn, onSyncJob, t }: {
+const FailedJobsWidget = ({ jobs, vmNamesByConn, vmTypesByConn, onSyncJob, t }: {
   jobs: ReplicationJob[]
   vmNamesByConn?: Record<string, Record<number, string>>
+  vmTypesByConn?: GuestTypesByConn
   onSyncJob?: (id: string) => void
   t: any
 }) => {
@@ -864,7 +867,7 @@ const FailedJobsWidget = ({ jobs, vmNamesByConn, onSyncJob, t }: {
             const label = j.name || (
               j.tags?.length
                 ? j.tags.map(tag => `#${tag}`).join(', ')
-                : (j.vm_ids || []).slice(0, 2).map(id => vmNamesByConn?.[j.source_cluster]?.[id] || `VM ${id}`).join(', ')
+                : (j.vm_ids || []).slice(0, 2).map(id => vmNamesByConn?.[j.source_cluster]?.[id] || guestFallbackName(replicatedGuestType(vmTypesByConn, j, id), id)).join(', ')
             )
             const retryInfo = j.next_retry_at && (j.retry_count || 0) < 3
               ? t('siteRecovery.dashboard.retryIn', { in: Math.max(0, Math.round((new Date(j.next_retry_at).getTime() - Date.now()) / 1000 / 60)) })
@@ -913,10 +916,12 @@ interface DashboardTabProps {
   jobs?: ReplicationJob[]
   connections?: { id: string; name: string }[]
   vmNamesByConn?: Record<string, Record<number, string>>
+  /** connection id -> vmid -> guest kind, so a nameless container reads as CT. */
+  vmTypesByConn?: GuestTypesByConn
   onSyncJob?: (id: string) => void
 }
 
-export default function DashboardTab({ health, loading, jobs, connections, vmNamesByConn, onSyncJob }: DashboardTabProps) {
+export default function DashboardTab({ health, loading, jobs, connections, vmNamesByConn, vmTypesByConn, onSyncJob }: DashboardTabProps) {
   const t = useTranslations()
 
   const kpis = useMemo(() => health?.kpis || {
@@ -1009,7 +1014,7 @@ export default function DashboardTab({ health, loading, jobs, connections, vmNam
       </Box>
 
       {/* Failed jobs (only when error_count > 0) */}
-      <FailedJobsWidget jobs={jobs || []} vmNamesByConn={vmNamesByConn} onSyncJob={onSyncJob} t={t} />
+      <FailedJobsWidget jobs={jobs || []} vmNamesByConn={vmNamesByConn} vmTypesByConn={vmTypesByConn} onSyncJob={onSyncJob} t={t} />
 
       {/* Charts Row */}
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>

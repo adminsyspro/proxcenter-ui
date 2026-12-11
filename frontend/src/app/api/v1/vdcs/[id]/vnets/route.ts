@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { getPrincipal, type Principal } from "@/lib/auth/principal"
 import { listVnetsForTenant, createVnetForTenant } from "@/lib/vdc/vnets"
-import { checkVnetPermission, resolveVnetTenant } from "@/lib/vdc/vnetPermission"
+import { checkVnetPermission, isTenantVnetCaller, resolveVnetTenant } from "@/lib/vdc/vnetPermission"
 import { PERMISSIONS } from "@/lib/rbac"
 import { VniError } from "@/lib/vdc/vniPolicy"
 import { mapTenantNetworkError } from "@/lib/vdc/httpErrors"
@@ -67,7 +67,9 @@ async function postHandler(req: Request, ctx: RouteContext) {
         ? body.pveName.trim()
         : ""
     const description = typeof body?.description === "string" ? body.description.trim() : undefined
-    const firewall = body?.firewall !== false
+    // The VNet firewall is the provider's (#1539): a tenant's VNet starts
+    // with it on, whatever the tenant sends.
+    const firewall = (await isTenantVnetCaller(ctx.principal)) || body?.firewall !== false
 
     if (!displayName) return NextResponse.json({ error: "displayName required" }, { status: 400 })
 

@@ -375,6 +375,45 @@ describe('POST guests create: tenant LXC is forced unprivileged', () => {
 
 })
 
+describe('POST guests create: every NIC of a vDC guest starts filtered (#1539)', () => {
+  const created = () => {
+    const call = pveFetchMock.mock.calls.find(c => /^\/nodes\/pve1\/(qemu|lxc)$/.test(String(c[1])) && c[2]?.method === 'POST')
+    const body = call ? JSON.parse(String(call[2].body)) : null
+    return body ? { get: (key: string) => body[key] } : null
+  }
+  async function setVdc(vdc: unknown) {
+    const quota = await import('@/lib/vdc/quota')
+    vi.mocked(quota.resolveVdcForTenant).mockResolvedValue(vdc as any)
+    vi.mocked(quota.checkAndReserveVdcQuota).mockResolvedValue({ allowed: true, release: vi.fn() } as any)
+    // A created guest returns no task here, so the quota release scheduled
+    // with after() (outside a request scope in a test) never fires.
+    pveFetchMock.mockResolvedValue(null)
+  }
+
+  it('turns firewall=1 on whatever the vDC tenant sent, for a VM and a container', async () => {
+    await setVdc({ allowBlankVms: true, poolName: 'vdc-pool', quota: null, computePolicy: null, storagePolicies: new Map() })
+    const vm = await callRoute(await loadPost(), { params: baseParams, body: { vmid: 193, net0: 'virtio,bridge=vmbr0,firewall=0', net1: 'virtio,bridge=vmbr0' } })
+    expect(vm.status).toBe(200)
+    expect(created()?.get('net0')).toBe('virtio,bridge=vmbr0,firewall=1')
+    expect(created()?.get('net1')).toBe('virtio,bridge=vmbr0,firewall=1')
+
+    pveFetchMock.mockClear()
+    const ct = await callRoute(await loadPost(), {
+      params: { ...baseParams, type: 'lxc' },
+      body: { vmid: 194, ostemplate: 'local:vztmpl/x.tar.zst', rootfs: 'ceph:2', net0: 'name=eth0,bridge=vmbr0,ip=dhcp' },
+    })
+    expect(ct.status).toBe(200)
+    expect(created()?.get('net0')).toBe('name=eth0,bridge=vmbr0,ip=dhcp,firewall=1')
+  })
+
+  it('leaves the choice to a caller outside a vDC', async () => {
+    await setVdc(null)
+    const res = await callRoute(await loadPost(), { params: baseParams, body: { vmid: 195, net0: 'virtio,bridge=vmbr0' } })
+    expect(res.status).toBe(200)
+    expect(created()?.get('net0')).toBe('virtio,bridge=vmbr0')
+  })
+})
+
 describe('POST guests create: tenant restore via create is refused', () => {
   it('403: an archive= on the create route is pushed to the restore endpoint', async () => {
     const res = await callRoute(await loadPost(), {

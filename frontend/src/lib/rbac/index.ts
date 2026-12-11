@@ -756,7 +756,6 @@ export const PERMISSIONS = {
   SDN_VNET_CREATE: "sdn.vnet.create",
   SDN_VNET_EDIT: "sdn.vnet.edit",
   SDN_VNET_DELETE: "sdn.vnet.delete",
-  SDN_VNET_FIREWALL: "sdn.vnet.firewall",
 } as const
 
 export type Permission = typeof PERMISSIONS[keyof typeof PERMISSIONS]

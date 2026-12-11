@@ -11,6 +11,7 @@ import { DiskSnapshotRefsAlert } from '@/components/hardware/DiskSnapshotRefsAle
 import PendingChangesWarning from '@/components/migration/PendingChangesWarning'
 import { computeNegativeAffinityConflicts, getAffinityPeers, type AffinityPeer, type HaRule, type HaStatusEntry } from '@/lib/proxmox/haAffinity'
 import { GIB, pveDriveSize } from '@/lib/proxmox/diskSize'
+import { startEffectLoad } from '@/lib/effectLoad'
 
 import {
   Dialog,
@@ -152,6 +153,40 @@ export type CrossClusterMigrateParams = {
   start?: boolean
 }
 
+/** The guest disks a config declares, each marked local unless its storage is shared. */
+function localDisksFromConfig(config: Record<string, unknown>, vmType: string, sharedStorages: Set<string>): LocalDiskInfo[] {
+  const foundDisks: LocalDiskInfo[] = []
+  const diskPatterns = vmType === 'qemu'
+    ? /^(scsi|virtio|ide|sata|efidisk|tpmstate)\d+$/
+    : /^(rootfs|mp\d+)$/
+
+  for (const [key, value] of Object.entries(config)) {
+    // A CD-ROM drive (ISO or empty) holds no guest disk: never offer to move it.
+    if (diskPatterns.test(key) && typeof value === 'string' && !/(^|,)media=cdrom(,|$)/.test(value)) {
+      const diskStr = value as string
+      const storageMatch = /^([^:]+):/.exec(diskStr)
+
+      if (storageMatch) {
+        const storageName = storageMatch[1]
+        const sizeGB = pveDriveSize(diskStr) / GIB
+
+        const formatMatch = /\.(qcow2|raw|vmdk)/.exec(diskStr)
+        const isLocal = !sharedStorages.has(storageName)
+
+        foundDisks.push({
+          id: key,
+          storage: storageName,
+          size: sizeGB,
+          format: formatMatch ? formatMatch[1] : undefined,
+          isLocal
+        })
+      }
+    }
+  }
+
+  return foundDisks
+}
+
 export function mergeCapture(prev: CcmPrereqCapture | null, next: CcmPrereqCapture): CcmPrereqCapture {
   const replication = new Map((prev?.replication || []).map(job => [job.id, job]))
   for (const job of next.replication) {
@@ -183,7 +218,6 @@ type SourcePrereqs = {
  * with the route's English sentence. Codes absent here fall back to `message`.
  */
 const CHECK_DETAIL_KEY: Record<string, string> = {
-  LXC_NOT_SUPPORTED: 'guestType',
   SOURCE_VM_NOT_FOUND: 'sourceVm',
   HA_RULES_NOT_PORTABLE: 'haRules',
   REPLICATION_CHECK_FAILED: 'checkFailed',
@@ -198,6 +232,7 @@ const CHECK_DETAIL_KEY: Record<string, string> = {
   TARGET_CLUSTER_UNREACHABLE: 'targetClusterUnreachable',
   TARGET_STORAGE_NOT_FOUND: 'storageNotFound',
   TARGET_STORAGE_NO_IMAGES: 'storageNoImages',
+  TARGET_STORAGE_NO_ROOTDIR: 'storageNoRootdir',
   TARGET_STORAGE_LOW_SPACE: 'storageLowSpace',
   STORAGE_FORMAT_MISMATCH: 'storageFormat',
   TARGET_STORAGE_CHECK_FAILED: 'checkFailed',
@@ -214,6 +249,10 @@ const CHECK_DETAIL_KEY: Record<string, string> = {
   ISO_DETACHED: 'isoDetached',
   POOL_NOT_CARRIED: 'poolNotCarried',
   VMID_REUSABLE_ON_SOURCE: 'vmidReusable',
+  CONTAINER_IN_VDC: 'containerInVdc',
+  CONTAINER_RESTART: 'containerRestart',
+  BACKUP_JOBS_NOT_CLEANED: 'backupJobsKept',
+  DELETE_NOT_ALLOWED: 'deleteNotAllowed',
 }
 
 const CHECK_LABEL_SLUG: Record<string, string> = {
@@ -238,6 +277,7 @@ const CHECK_LABEL_SLUG: Record<string, string> = {
   TARGET_CLUSTER_UNREACHABLE: 'targetNode',
   TARGET_STORAGE_NOT_FOUND: 'storage',
   TARGET_STORAGE_NO_IMAGES: 'storage',
+  TARGET_STORAGE_NO_ROOTDIR: 'storage',
   TARGET_STORAGE_LOW_SPACE: 'storage',
   STORAGE_FORMAT_MISMATCH: 'storage',
   TARGET_STORAGE_CHECK_FAILED: 'storage',
@@ -245,7 +285,6 @@ const CHECK_LABEL_SLUG: Record<string, string> = {
   INSUFFICIENT_CPU: 'targetResources',
   INSUFFICIENT_MEMORY: 'targetResources',
   TARGET_TUNNEL_TOO_OLD: 'pveVersion',
-  LXC_NOT_SUPPORTED: 'guestType',
   SOURCE_VM_NOT_FOUND: 'sourceVm',
   GUEST_RUNNING: 'guestState',
   SSH_REQUIRED: 'ssh',
@@ -253,6 +292,10 @@ const CHECK_LABEL_SLUG: Record<string, string> = {
   ISO_DETACHED: 'cdrom',
   POOL_NOT_CARRIED: 'pool',
   VMID_REUSABLE_ON_SOURCE: 'vmid',
+  CONTAINER_IN_VDC: 'vdc',
+  CONTAINER_RESTART: 'guestState',
+  BACKUP_JOBS_NOT_CLEANED: 'backupJobs',
+  DELETE_NOT_ALLOWED: 'deleteSource',
 }
 
 const CHECK_ROW_GLYPH: Record<string, { icon: string; color: string }> = {
@@ -343,6 +386,7 @@ function SwitchRow({
         gap: 1,
         pl: 1.25,
         pr: 0.5,
+        py: 0.75,
         minHeight: 40,
         border: 1,
         borderColor: on ? tone : 'divider',
@@ -350,12 +394,16 @@ function SwitchRow({
       }}
     >
       <Box component="i" className={icon} sx={{ fontSize: 16, flexShrink: 0, color: on ? tone : 'text.disabled' }} />
-      <Typography variant="body2" fontWeight={600} sx={{ flexShrink: 0 }}>
-        {label}
-      </Typography>
-      <Typography variant="caption" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>
-        {caption}
-      </Typography>
+      {/* Label above its caption, both free to wrap: a long caption (German,
+          a container restart) must never be cut off. */}
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="body2" fontWeight={600} sx={{ lineHeight: 1.4 }}>
+          {label}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.4 }}>
+          {caption}
+        </Typography>
+      </Box>
       <Switch
         size="small"
         checked={on}
@@ -607,303 +655,255 @@ export function MigrateVmDialog({
     }
   }, [open])
 
-  // Reset deleteSourceAfter when SSH is not enabled on source
-  useEffect(() => {
-    if (sourceSSHEnabled === false) {
-      setDeleteSourceAfter(false)
-    }
-  }, [sourceSSHEnabled])
-
   // ========== LOCAL MIGRATION: Load nodes ==========
   useEffect(() => {
     if (!open || !connId || activeTab !== 0) return
-    
-    const loadNodes = async () => {
+
+    return startEffectLoad(async signal => {
       setNodesLoading(true)
       setError(null)
-      
-      try {
-        const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes`)
-        const json = await res.json()
-        
-        if (json.data && Array.isArray(json.data)) {
-          const availableNodes = json.data
-            .filter((n: any) => n.node !== currentNode && n.status === 'online' && n.hastate !== 'maintenance')
-            .map((n: NodeInfo) => ({
-              node: n.node,
-              status: n.status,
-              cpu: n.cpu,
-              maxcpu: n.maxcpu,
-              mem: n.mem,
-              maxmem: n.maxmem
-            }))
 
-          setNodes(availableNodes)
+      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes`, { signal })
+      const json = await res.json()
 
-          if (availableNodes.length > 0) {
-            const recommended = getRecommendedNode(availableNodes)
-            setSelectedNode(recommended.node)
-          }
+      if (json.data && Array.isArray(json.data)) {
+        const availableNodes = json.data
+          .filter((n: any) => n.node !== currentNode && n.status === 'online' && n.hastate !== 'maintenance')
+          .map((n: NodeInfo) => ({
+            node: n.node,
+            status: n.status,
+            cpu: n.cpu,
+            maxcpu: n.maxcpu,
+            mem: n.mem,
+            maxmem: n.maxmem
+          }))
+
+        setNodes(availableNodes)
+
+        if (availableNodes.length > 0) {
+          const recommended = getRecommendedNode(availableNodes)
+          setSelectedNode(recommended.node)
         }
-      } catch (e: any) {
+      }
+    }, {
+      onError: e => {
         console.error('Error loading nodes:', e)
         setError('Failed to load nodes list')
-      } finally {
-        setNodesLoading(false)
-      }
-    }
-
-    void loadNodes()
+      },
+      onSettled: () => setNodesLoading(false),
+    })
   }, [open, connId, currentNode, activeTab])
-  
+
   // ========== LOCAL MIGRATION: Load VM config to detect disks ==========
   useEffect(() => {
     if (!open || !connId || !vmid || !currentNode) return
-    
-    const loadVmConfig = async () => {
+
+    return startEffectLoad(async signal => {
+      const configRes = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/guests/${vmType}/${encodeURIComponent(currentNode)}/${encodeURIComponent(vmid)}/config`, { signal })
+
+      if (!configRes.ok) {
+        setVmDisks([])
+        return
+      }
+
+      const configJson = await configRes.json()
+      const config = configJson.data || {}
+
+      // Load source node storages to determine which are shared
+      const sharedStorages = new Set<string>()
       try {
-        let configRes = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/guests/${vmType}/${encodeURIComponent(currentNode)}/${encodeURIComponent(vmid)}/config`)
-        
-        if (!configRes.ok) {
-          setVmDisks([])
-          return
-        }
-        
-        const configJson = await configRes.json()
-        const config = configJson.data || {}
-        
-        const foundDisks: LocalDiskInfo[] = []
-        const diskPatterns = vmType === 'qemu' 
-          ? /^(scsi|virtio|ide|sata|efidisk|tpmstate)\d+$/
-          : /^(rootfs|mp\d+)$/
-        
-        // Load source node storages to determine which are shared
-        const sharedStorages = new Set<string>()
-        try {
-          const storagesRes = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(currentNode)}/storages`)
-          if (storagesRes.ok) {
-            const storagesJson = await storagesRes.json()
-            for (const s of (storagesJson.data || [])) {
-              if (isSharedStorage(s)) sharedStorages.add(s.storage)
-            }
-          }
-        } catch {}
-
-        for (const [key, value] of Object.entries(config)) {
-          // A CD-ROM drive (ISO or empty) holds no guest disk: never offer to move it.
-          if (diskPatterns.test(key) && typeof value === 'string' && !/(^|,)media=cdrom(,|$)/.test(value)) {
-            const diskStr = value as string
-            const storageMatch = /^([^:]+):/.exec(diskStr)
-
-            if (storageMatch) {
-              const storageName = storageMatch[1]
-              const sizeGB = pveDriveSize(diskStr) / GIB
-
-              const formatMatch = /\.(qcow2|raw|vmdk)/.exec(diskStr)
-              const isLocal = !sharedStorages.has(storageName)
-
-              foundDisks.push({
-                id: key,
-                storage: storageName,
-                size: sizeGB,
-                format: formatMatch ? formatMatch[1] : undefined,
-                isLocal
-              })
-            }
+        const storagesRes = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(currentNode)}/storages`, { signal })
+        if (storagesRes.ok) {
+          const storagesJson = await storagesRes.json()
+          for (const s of (storagesJson.data || [])) {
+            if (isSharedStorage(s)) sharedStorages.add(s.storage)
           }
         }
-        
-        setVmDisks(foundDisks)
-        
-        // Also get CPU type
-        const cpuConfig = config.cpu || ''
-        const cpuTypeMatch = cpuConfig.match(/^([^,]+)/)
-        if (cpuTypeMatch) {
-          setVmCpuType(cpuTypeMatch[1])
-        } else if (vmType === 'lxc') {
-          setVmCpuType('host')
-        }
-      } catch (e) {
+      } catch {}
+      // The catch above keeps a failed storages read from hiding the disks, not a cancel.
+      signal.throwIfAborted()
+
+      setVmDisks(localDisksFromConfig(config, vmType, sharedStorages))
+
+      // Also get CPU type
+      const cpuConfig = config.cpu || ''
+      const cpuTypeMatch = cpuConfig.match(/^([^,]+)/)
+      if (cpuTypeMatch) {
+        setVmCpuType(cpuTypeMatch[1])
+      } else if (vmType === 'lxc') {
+        setVmCpuType('host')
+      }
+    }, {
+      onError: e => {
         console.error('Error loading VM config:', e)
         setVmDisks([])
-      }
-    }
-    
-    void loadVmConfig()
+      },
+    })
   }, [open, connId, vmid, currentNode, vmType])
-  
+
   // ========== LOAD HA STATUS ==========
   useEffect(() => {
     if (!open || !connId || !vmid) return
-    
-    const loadHaStatus = async () => {
+
+    return startEffectLoad(async signal => {
       setHaLoading(true)
-      
-      try {
-        const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/ha`)
-        
-        if (!res.ok) {
-          setIsHaManaged(false)
-          return
-        }
-        
-        const json = await res.json()
-        const resources = json.data?.resources || []
 
-        setHaRules(Array.isArray(json.data?.rules) ? json.data.rules : [])
-        setHaStatusEntries(Array.isArray(json.data?.status) ? json.data.status : [])
+      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/ha`, { signal })
 
-        // Chercher si cette VM est dans les ressources HA
-        // Le format du sid est "vm:VMID" ou "ct:VMID"
-        const haResource = resources.find((r: any) => r.sid === vmSid)
+      if (!res.ok) {
+        setIsHaManaged(false)
+        return
+      }
 
-        if (haResource) {
-          setIsHaManaged(true)
-          setHaState(haResource.state || 'unknown')
-          setHaGroup(haResource.group || '')
-        } else {
-          setIsHaManaged(false)
-          setHaState('')
-          setHaGroup('')
-        }
-      } catch (e) {
+      const json = await res.json()
+      const resources = json.data?.resources || []
+
+      setHaRules(Array.isArray(json.data?.rules) ? json.data.rules : [])
+      setHaStatusEntries(Array.isArray(json.data?.status) ? json.data.status : [])
+
+      // Chercher si cette VM est dans les ressources HA
+      // Le format du sid est "vm:VMID" ou "ct:VMID"
+      const haResource = resources.find((r: any) => r.sid === vmSid)
+
+      if (haResource) {
+        setIsHaManaged(true)
+        setHaState(haResource.state || 'unknown')
+        setHaGroup(haResource.group || '')
+      } else {
+        setIsHaManaged(false)
+        setHaState('')
+        setHaGroup('')
+      }
+    }, {
+      onError: e => {
         console.error('Error loading HA status:', e)
         setIsHaManaged(false)
-      } finally {
-        setHaLoading(false)
-      }
-    }
-    
-    void loadHaStatus()
+      },
+      onSettled: () => setHaLoading(false),
+    })
   }, [open, connId, vmid, vmType])
-  
+
   // ========== LOCAL MIGRATION: Load storages for selected node ==========
   useEffect(() => {
     if (!open || !connId || !selectedNode || activeTab !== 0) {
       setStorages([])
       return
     }
-    
-    const loadStorages = async () => {
+
+    const stop = startEffectLoad(async signal => {
       setStoragesLoading(true)
-      
-      try {
-        const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(selectedNode)}/storages`)
-        const json = await res.json()
-        
-        if (json.data && Array.isArray(json.data)) {
-          const diskStorages = json.data
-            .filter((s: StorageInfo) => {
-              const content = s.content || ''
-              return content.includes('images') || content.includes('rootdir')
-            })
-            .map((s: StorageInfo) => ({
-              storage: s.storage,
-              type: s.type,
-              avail: s.avail,
-              total: s.total,
-              shared: s.shared,
-              content: s.content
-            }))
-          
-          setStorages(diskStorages)
-        }
-      } catch (e) {
+
+      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(selectedNode)}/storages`, { signal })
+      const json = await res.json()
+
+      if (json.data && Array.isArray(json.data)) {
+        const diskStorages = json.data
+          .filter((s: StorageInfo) => {
+            const content = s.content || ''
+            return content.includes('images') || content.includes('rootdir')
+          })
+          .map((s: StorageInfo) => ({
+            storage: s.storage,
+            type: s.type,
+            avail: s.avail,
+            total: s.total,
+            shared: s.shared,
+            content: s.content
+          }))
+
+        setStorages(diskStorages)
+      }
+    }, {
+      onError: e => {
         console.error('Error loading storages:', e)
         setStorages([])
-      } finally {
-        setStoragesLoading(false)
-      }
-    }
-    
-    void loadStorages()
+      },
+      onSettled: () => setStoragesLoading(false),
+    })
+
     setSelectedStorage('__current__')
+
+    return stop
   }, [open, connId, selectedNode, activeTab])
-  
+
   // ========== CROSS-CLUSTER: Load available connections ==========
   useEffect(() => {
     if (!open || activeTab !== 1) return
-    
-    const loadConnections = async () => {
+
+    return startEffectLoad(async signal => {
       setRemoteConnectionsLoading(true)
-      
-      try {
-        // Only fetch PVE connections (not PBS)
-        const res = await fetch('/api/v1/connections?type=pve')
-        const json = await res.json()
-        
-        if (json.data && Array.isArray(json.data)) {
-          // Check if source connection has SSH enabled
-          const sourceConn = json.data.find((c: any) => c.id === connId)
-          if (sourceConn) setSourceSSHEnabled(!!sourceConn.sshEnabled && !!sourceConn.sshConfigured)
 
-          // Filter out current connection and ensure only PVE type
-          const otherConnections = json.data
-            .filter((c: any) => c.id !== connId && c.type === 'pve')
-            .map((c: any) => ({
-              id: c.id,
-              name: c.name || c.baseUrl,
-              host: c.baseUrl,
-              status: c.status || 'unknown',
-              isCluster: (c.hosts?.length || 0) > 1
-            }))
+      // Only fetch PVE connections (not PBS)
+      const res = await fetch('/api/v1/connections?type=pve', { signal })
+      const json = await res.json()
 
-          setRemoteConnections(otherConnections)
-        }
-      } catch (e) {
+      if (json.data && Array.isArray(json.data)) {
+        // Check if source connection has SSH enabled
+        const sourceConn = json.data.find((c: any) => c.id === connId)
+        if (sourceConn) setSourceSSHEnabled(!!sourceConn.sshEnabled && !!sourceConn.sshConfigured)
+
+        // Filter out current connection and ensure only PVE type
+        const otherConnections = json.data
+          .filter((c: any) => c.id !== connId && c.type === 'pve')
+          .map((c: any) => ({
+            id: c.id,
+            name: c.name || c.baseUrl,
+            host: c.baseUrl,
+            status: c.status || 'unknown',
+            isCluster: (c.hosts?.length || 0) > 1
+          }))
+
+        setRemoteConnections(otherConnections)
+      }
+    }, {
+      onError: e => {
         console.error('Error loading connections:', e)
         setRemoteConnections([])
-      } finally {
-        setRemoteConnectionsLoading(false)
-      }
-    }
-    
-    void loadConnections()
+      },
+      onSettled: () => setRemoteConnectionsLoading(false),
+    })
   }, [open, activeTab, connId])
-  
+
   // ========== CROSS-CLUSTER: Load nodes from selected remote connection ==========
   useEffect(() => {
     if (!open || !selectedRemoteConn || activeTab !== 1) {
       setRemoteNodes([])
       return
     }
-    
-    const loadRemoteNodes = async () => {
+
+    return startEffectLoad(async signal => {
       setRemoteNodesLoading(true)
-      
-      try {
-        const res = await fetch(`/api/v1/connections/${encodeURIComponent(selectedRemoteConn)}/nodes`)
-        const json = await res.json()
-        
-        if (json.data && Array.isArray(json.data)) {
-          const availableNodes = json.data
-            .filter((n: any) => n.status === 'online' && n.hastate !== 'maintenance')
-            .map((n: NodeInfo) => ({
-              node: n.node,
-              status: n.status,
-              cpu: n.cpu,
-              maxcpu: n.maxcpu,
-              mem: n.mem,
-              maxmem: n.maxmem
-            }))
 
-          setRemoteNodes(availableNodes)
+      const res = await fetch(`/api/v1/connections/${encodeURIComponent(selectedRemoteConn)}/nodes`, { signal })
+      const json = await res.json()
 
-          if (availableNodes.length > 0) {
-            setSelectedRemoteNode(availableNodes[0].node)
-          }
+      if (json.data && Array.isArray(json.data)) {
+        const availableNodes = json.data
+          .filter((n: any) => n.status === 'online' && n.hastate !== 'maintenance')
+          .map((n: NodeInfo) => ({
+            node: n.node,
+            status: n.status,
+            cpu: n.cpu,
+            maxcpu: n.maxcpu,
+            mem: n.mem,
+            maxmem: n.maxmem
+          }))
+
+        setRemoteNodes(availableNodes)
+
+        if (availableNodes.length > 0) {
+          setSelectedRemoteNode(availableNodes[0].node)
         }
-      } catch (e) {
+      }
+    }, {
+      onError: e => {
         console.error('Error loading remote nodes:', e)
         setRemoteNodes([])
-      } finally {
-        setRemoteNodesLoading(false)
-      }
-    }
-    
-    void loadRemoteNodes()
+      },
+      onSettled: () => setRemoteNodesLoading(false),
+    })
   }, [open, selectedRemoteConn, activeTab])
-  
+
   // ========== CROSS-CLUSTER: Load storages and bridges from remote node ==========
   useEffect(() => {
     if (!open || !selectedRemoteConn || !selectedRemoteNode || activeTab !== 1) {
@@ -911,55 +911,54 @@ export function MigrateVmDialog({
       setRemoteBridges([])
       return
     }
-    
-    const loadRemoteResources = async () => {
+
+    const nodeUrl = `/api/v1/connections/${encodeURIComponent(selectedRemoteConn)}/nodes/${encodeURIComponent(selectedRemoteNode)}`
+
+    return startEffectLoad(async signal => {
       setRemoteStoragesLoading(true)
       setRemoteBridgesLoading(true)
       setSelectedRemoteStorage('')
       setSelectedRemoteBridge('')
-      
-      try {
-        // Load storages
-        const storageRes = await fetch(`/api/v1/connections/${encodeURIComponent(selectedRemoteConn)}/nodes/${encodeURIComponent(selectedRemoteNode)}/storages`)
-        const storageJson = await storageRes.json()
-        
-        if (storageJson.data && Array.isArray(storageJson.data)) {
-          const diskStorages = storageJson.data
-            .filter((s: StorageInfo) => {
-              const content = s.content || ''
-              return content.includes('images') || content.includes('rootdir')
-            })
-          setRemoteStorages(diskStorages)
-          
-          if (diskStorages.length > 0 && !selectedRemoteStorage) {
-            setSelectedRemoteStorage(diskStorages[0].storage)
-          }
+
+      // Load storages
+      const storageRes = await fetch(`${nodeUrl}/storages`, { signal })
+      const storageJson = await storageRes.json()
+
+      if (storageJson.data && Array.isArray(storageJson.data)) {
+        const diskStorages = storageJson.data
+          .filter((s: StorageInfo) => {
+            const content = s.content || ''
+            return content.includes('images') || content.includes('rootdir')
+          })
+        setRemoteStorages(diskStorages)
+
+        if (diskStorages.length > 0 && !selectedRemoteStorage) {
+          setSelectedRemoteStorage(diskStorages[0].storage)
         }
-        
-        // Load network bridges
-        const networkRes = await fetch(`/api/v1/connections/${encodeURIComponent(selectedRemoteConn)}/nodes/${encodeURIComponent(selectedRemoteNode)}/network`)
-        const networkJson = await networkRes.json()
-        
-        if (networkJson.data && Array.isArray(networkJson.data)) {
-          const bridges = networkJson.data
-            .filter((n: any) => n.type === 'bridge' || n.type === 'OVSBridge')
-            .map((n: any) => n.iface)
-          setRemoteBridges(bridges)
-          
-          if (bridges.length > 0 && !selectedRemoteBridge) {
-            // Default to vmbr0 if exists
-            setSelectedRemoteBridge(bridges.includes('vmbr0') ? 'vmbr0' : bridges[0])
-          }
+      }
+
+      // Load network bridges
+      const networkRes = await fetch(`${nodeUrl}/network`, { signal })
+      const networkJson = await networkRes.json()
+
+      if (networkJson.data && Array.isArray(networkJson.data)) {
+        const bridges = networkJson.data
+          .filter((n: any) => n.type === 'bridge' || n.type === 'OVSBridge')
+          .map((n: any) => n.iface)
+        setRemoteBridges(bridges)
+
+        if (bridges.length > 0 && !selectedRemoteBridge) {
+          // Default to vmbr0 if exists
+          setSelectedRemoteBridge(bridges.includes('vmbr0') ? 'vmbr0' : bridges[0])
         }
-      } catch (e) {
-        console.error('Error loading remote resources:', e)
-      } finally {
+      }
+    }, {
+      onError: e => console.error('Error loading remote resources:', e),
+      onSettled: () => {
         setRemoteStoragesLoading(false)
         setRemoteBridgesLoading(false)
-      }
-    }
-    
-    void loadRemoteResources()
+      },
+    })
   }, [open, selectedRemoteConn, selectedRemoteNode, activeTab])
 
   // ========== CROSS-CLUSTER: move without copy (ui#1460) ==========
@@ -1194,6 +1193,9 @@ export function MigrateVmDialog({
                 targetStorage: selectedRemoteStorage,
                 targetBridge: selectedRemoteBridge,
                 targetVmid: targetVmid || undefined,
+                // Without SSH on the source, the task deletes it and the check
+                // tells whether its backup jobs can be cleaned afterwards.
+                deleteSource: deleteSourceAfter,
               })
         }
       )
@@ -1225,13 +1227,13 @@ export function MigrateVmDialog({
       }, 500) // Debounce
       return () => clearTimeout(timer)
     }
-  }, [activeTab, selectedRemoteConn, selectedRemoteNode, selectedRemoteStorage, selectedRemoteBridge, targetVmid, handover])
+  }, [activeTab, selectedRemoteConn, selectedRemoteNode, selectedRemoteStorage, selectedRemoteBridge, targetVmid, handover, deleteSourceAfter])
   
   const isVmRunning = vmStatus === 'running'
   // A running container cannot move live: PVE restarts it on the target.
   const isContainer = vmType === 'lxc'
   const onlineCaption = (liveText: string, stoppedText: string) => {
-    if (!isVmRunning) return stoppedText
+    if (!isVmRunning) return isContainer ? t('hardware.crossCluster.ctStopped') : stoppedText
 
     return isContainer ? t('hardware.restartMigrationDesc') : liveText
   }
@@ -1422,7 +1424,8 @@ export function MigrateVmDialog({
 
   // Errors before warnings, order otherwise preserved (Array.sort is stable).
   const orderedIssues = useMemo(() => {
-    const list = validationDone ? validationIssues : sourceIssues
+    // The SSH alert at the top of the tab already says the source stays locked.
+    const list = (validationDone ? validationIssues : sourceIssues).filter(i => i.code !== 'SOURCE_STAYS_LOCKED')
 
     return [...list].sort((a, b) => (a.type === b.type ? 0 : a.type === 'error' ? -1 : 1))
   }, [validationDone, validationIssues, sourceIssues])
@@ -1614,7 +1617,9 @@ export function MigrateVmDialog({
     }
 
     const remediation = issue.remediation
-    if (!remediation) return null
+    // A container's prerequisites are removed from the container itself: the
+    // row names them, ProxCenter does not clear them (roadmap#294).
+    if (!remediation || vmType === 'lxc') return null
     // Nothing is worth clearing for a migration the target would refuse.
     if (tunnelBlocked) return null
 
@@ -2070,20 +2075,8 @@ export function MigrateVmDialog({
         {/* ========== TAB 1: CROSS-CLUSTER MIGRATION ========== */}
         <TabPanel value={activeTab} index={1}>
           <Stack spacing={2.5}>
-            {/* Warning for LXC containers: only the move without copy takes them. */}
-            {vmType === 'lxc' && !handoverEligible && (
-              <Alert severity="warning" icon={<i className="ri-alert-line" />}>
-                <Typography variant="body2" fontWeight={600}>
-                  {t('hardware.crossCluster.lxcNotSupported')}
-                </Typography>
-                <Typography variant="caption">
-                  {t('hardware.crossCluster.lxcNotSupportedDesc')}
-                </Typography>
-              </Alert>
-            )}
-
-            {/* Warning: SSH not enabled on source — VM will stay locked */}
-            {sourceSSHEnabled === false && !handover && (
+            {/* Warning: SSH not enabled on source, a kept source stays locked */}
+            {sourceSSHEnabled === false && !handover && !deleteSourceAfter && (
               <Alert severity="info" icon={<i className="ri-information-line" />}>
                 <Typography variant="body2" fontWeight={500} sx={{ mb: 0.5 }}>
                   {t('hardware.crossCluster.sshNotEnabled')}
@@ -2092,45 +2085,62 @@ export function MigrateVmDialog({
                   {t('hardware.crossCluster.sshNotEnabledDesc')}
                 </Typography>
                 <Typography variant="caption" component="code" sx={{ display: 'block', mt: 0.5, fontFamily: '"JetBrains Mono", monospace', bgcolor: 'action.hover', px: 1, py: 0.5, borderRadius: 0.5 }}>
-                  {t('hardware.crossCluster.sshUnlockCommand', { vmid })}
+                  {t('hardware.crossCluster.sshUnlockCommand', { tool: vmType === 'lxc' ? 'pct' : 'qm', vmid })}
                 </Typography>
               </Alert>
             )}
             
             {/* Source info */}
-            <Box sx={{ p: 1.5, bgcolor: 'action.hover', borderRadius: 1.5 }}>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                {t('hardware.crossCluster.source')}
-              </Typography>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <i className="ri-computer-line" style={{ fontSize: 20 }} />
-                  <Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Typography variant="body2" fontWeight={600}>{vmName}</Typography>
-                      {isHaManaged && (
-                        <Chip
-                          icon={<i className="ri-shield-check-line" style={{ fontSize: 12 }} />}
-                          label={`HA: ${haState || 'managed'}`}
-                          size="small"
-                          color="error"
-                          sx={{ height: 20, fontSize: '0.65rem' }}
-                        />
-                      )}
-                    </Box>
-                    <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                      VMID {vmid} • {currentNode}
-                    </Typography>
-                  </Box>
-                </Box>
-                {vmDisks.length > 0 && (
+            {/* One line when it fits: icon, name, then VMID, node and disks;
+                the facts wrap under the name when the name is long. */}
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                columnGap: 2,
+                rowGap: 0.5,
+                px: 2.5,
+                py: 2.5,
+                bgcolor: 'action.hover',
+                borderRadius: 1.5,
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                <Box
+                  component="i"
+                  className={vmType === 'lxc' ? 'ri-instance-line' : 'ri-computer-line'}
+                  sx={{ fontSize: 18, flexShrink: 0, color: 'text.secondary' }}
+                />
+                <Typography variant="body2" fontWeight={600} noWrap>{vmName}</Typography>
+                {isHaManaged && (
                   <Chip
-                    icon={<i className="ri-hard-drive-2-line" style={{ fontSize: 12 }} />}
-                    label={`${vmDisks.length} disk${vmDisks.length > 1 ? 's' : ''} (${vmDisks.reduce((acc, d) => acc + d.size, 0).toFixed(1)} GiB)`}
+                    icon={<i className="ri-shield-check-line" style={{ fontSize: 12 }} />}
+                    label={`HA: ${haState || 'managed'}`}
                     size="small"
-                    variant="outlined"
-                    sx={{ height: 22, fontSize: '0.65rem' }}
+                    color="error"
+                    sx={{ height: 20, fontSize: '0.65rem' }}
                   />
+                )}
+              </Box>
+              <Box
+                data-testid="migrate-source-facts"
+                sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, color: 'text.secondary' }}
+              >
+                <Typography variant="caption">VMID {vmid}</Typography>
+                <Typography variant="caption">·</Typography>
+                <Typography variant="caption">{currentNode}</Typography>
+                {vmDisks.length > 0 && (
+                  <>
+                    <Typography variant="caption">·</Typography>
+                    <Box component="i" className="ri-hard-drive-2-line" sx={{ fontSize: 12 }} />
+                    <Typography variant="caption">
+                      {t('hardware.crossCluster.sourceDisks', {
+                        count: vmDisks.length,
+                        size: Math.round(vmDisks.reduce((acc, d) => acc + d.size, 0) * 10) / 10,
+                      })}
+                    </Typography>
+                  </>
                 )}
               </Box>
             </Box>
@@ -2526,17 +2536,16 @@ export function MigrateVmDialog({
                           checked={deleteSourceAfter}
                           onChange={(e) => setDeleteSourceAfter(e.target.checked)}
                           size="small"
-                          disabled={sourceSSHEnabled === false}
                         />
                       }
                       label={
                         <Box>
-                          <Typography variant="body2" sx={{ color: sourceSSHEnabled === false ? 'text.disabled' : undefined }}>
+                          <Typography variant="body2">
                             {t('hardware.crossCluster.deleteSourceVm')}
                           </Typography>
                           <Typography variant="caption" color="text.secondary">
                             {sourceSSHEnabled === false
-                              ? t('hardware.crossCluster.deleteSourceRequiresSsh')
+                              ? t('hardware.crossCluster.deleteSourceByTask')
                               : t('hardware.crossCluster.deleteSourceVmDesc')
                             }
                           </Typography>
@@ -2591,7 +2600,7 @@ export function MigrateVmDialog({
           <Button 
             variant="contained" 
             onClick={handleCrossClusterMigrate} 
-            disabled={migrating || !selectedRemoteConn || !selectedRemoteNode || (!handover && !selectedRemoteStorage) || !selectedRemoteBridge || (vmType === 'lxc' && !handover) || isHaManaged || hasValidationErrors || validationLoading || prereqBusy || shutdownBusy}
+            disabled={migrating || !selectedRemoteConn || !selectedRemoteNode || (!handover && !selectedRemoteStorage) || !selectedRemoteBridge || isHaManaged || hasValidationErrors || validationLoading || prereqBusy || shutdownBusy}
             startIcon={migrating ? <CircularProgress size={16} /> : <i className={crossClusterSubmitIcon} />}
           >
             {migrating && t('hardware.crossCluster.migrating')}

@@ -20,7 +20,7 @@ it.each(['', '?engine=ceph', '?engine='])('rejects a missing or unknown engine (
   expect(pveFetch).not.toHaveBeenCalled()
 })
 
-it.each(['rbd', 'zfs'])('returns %s guests in either power state, including EFI/TPM-only guests and mixed/unsupported flags', async engine => {
+it.each(['rbd', 'zfs'])('returns %s VMs and containers in either power state, including EFI/TPM-only guests and mixed/unsupported flags', async engine => {
   vi.mocked(pveFetch).mockImplementation(async (_conn, path) => {
     if (path === '/storage') return [{ storage: 'pool', type: engine === 'zfs' ? 'zfspool' : 'rbd' }]
     if (path === '/cluster/resources') return [
@@ -32,14 +32,17 @@ it.each(['rbd', 'zfs'])('returns %s guests in either power state, including EFI/
     ]
     if (path.includes('/100/')) return { efidisk0: 'pool:a,size=128M', tpmstate0: 'pool:b,size=128M' }
     if (path.includes('/101/')) return { scsi0: 'pool:a,size=2G', sata0: 'other:b', virtio0: '/dev/sda' }
+    if (path === '/nodes/n1/lxc/103/config') return { rootfs: 'pool:subvol-103-disk-0,size=4G', mp0: 'pool:subvol-103-disk-1,mp=/data,size=1G' }
     return { scsi0: 'other:a' }
   })
   const result = await get(`?engine=${engine}`)
   expect(await result.json()).toEqual([
-    { vmid: 100, node: 'n1', diskGb: 0.3, mixed: false, unsupported: false },
-    { vmid: 101, node: 'n1', diskGb: 2, mixed: true, unsupported: true },
+    { vmid: 100, node: 'n1', type: 'qemu', diskGb: 0.3, mixed: false, unsupported: false },
+    { vmid: 101, node: 'n1', type: 'qemu', diskGb: 2, mixed: true, unsupported: true },
+    { vmid: 103, node: 'n1', type: 'lxc', diskGb: 5, mixed: false, unsupported: false },
   ])
   expect(vi.mocked(pveFetch).mock.calls.map(call => call[1])).not.toContain('/nodes/n1/qemu/102/config')
+  expect(vi.mocked(pveFetch).mock.calls.map(call => call[1])).toContain('/nodes/n1/lxc/103/config')
   expect(vi.mocked(pveFetch).mock.calls.map(call => call[1])).not.toContain('/nodes/n1/qemu/103/config')
 })
 
@@ -58,5 +61,5 @@ it('skips a guest whose configuration cannot be read instead of failing the whol
   })
   const response = await get('?engine=zfs')
   expect(response.status).toBe(200)
-  expect(await response.json()).toEqual([{ vmid: 101, node: 'n1', diskGb: 4, mixed: false, unsupported: false }])
+  expect(await response.json()).toEqual([{ vmid: 101, node: 'n1', type: 'qemu', diskGb: 4, mixed: false, unsupported: false }])
 })

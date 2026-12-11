@@ -194,3 +194,57 @@ describe('rollback network scope (revoked VLAN reintroduction)', () => {
     expect(res.status).toBe(200)
   })
 })
+
+describe('rollback: the NIC firewall flag stays the provider\'s (#1539)', () => {
+  const allowed = () => new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [] }]])
+  function configs(snapshot: Record<string, string>, current: Record<string, string>) {
+    pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
+      if (opts?.method === 'POST') return 'UPID:rollback'
+      if (String(path).includes('/snapshot/')) return snapshot
+      if (String(path).endsWith('/config')) return current
+      return {}
+    })
+  }
+
+  it('refuses a rollback that would switch the firewall of a NIC off, before PVE rolls back', async () => {
+    getAllowedNetworksForTenantMock.mockResolvedValue(allowed())
+    configs({ net0: 'virtio=AA:BB:CC:DD:EE:01,bridge=vmbr0' }, { net0: 'virtio=AA:BB:CC:DD:EE:01,bridge=vmbr0,firewall=1' })
+
+    const res = await callRoute(await loadPost(), { params: baseParams, body: {} })
+
+    expect(res.status).toBe(403)
+    expect((await res.json()).error).toContain('net0')
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+  })
+
+  it('refuses a rollback that brings back an unfiltered NIC removed since', async () => {
+    getAllowedNetworksForTenantMock.mockResolvedValue(allowed())
+    configs({ net0: 'virtio,bridge=vmbr0,firewall=1', net1: 'virtio,bridge=vmbr0' }, { net0: 'virtio,bridge=vmbr0,firewall=1' })
+
+    const res = await callRoute(await loadPost(), { params: baseParams, body: {} })
+
+    expect(res.status).toBe(403)
+    expect((await res.json()).error).toContain('net1')
+  })
+
+  it('lets a rollback through when every NIC keeps its current flag', async () => {
+    getAllowedNetworksForTenantMock.mockResolvedValue(allowed())
+    configs({ net0: 'virtio=AA:BB:CC:DD:EE:01,bridge=vmbr0' }, { net0: 'virtio=AA:BB:CC:DD:EE:02,bridge=vmbr0' })
+
+    expect((await callRoute(await loadPost(), { params: baseParams, body: {} })).status).toBe(200)
+  })
+
+  it('503 when the current configuration cannot be read, nothing rolled back', async () => {
+    getAllowedNetworksForTenantMock.mockResolvedValue(allowed())
+    pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
+      if (opts?.method === 'POST') return 'UPID:rollback'
+      if (String(path).includes('/snapshot/')) return { net0: 'virtio,bridge=vmbr0' }
+      throw new Error('PVE down')
+    })
+
+    const res = await callRoute(await loadPost(), { params: baseParams, body: {} })
+
+    expect(res.status).toBe(503)
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+  })
+})

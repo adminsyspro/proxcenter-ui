@@ -11,6 +11,8 @@ import {
 import type { ReplicationJob, CreateRecoveryPlanRequest, RecoveryPlan, StorageEngine } from '@/lib/orchestrator/site-recovery.types'
 
 import EngineGlyph from './EngineGlyph'
+import { guestFallbackName } from '@/components/common/GuestGlyph'
+import { replicatedGuestType, type GuestTypesByConn } from './guestKind'
 
 // ── Main Component ─────────────────────────────────────────────────────
 
@@ -24,6 +26,8 @@ interface CreatePlanDialogProps {
   plan?: RecoveryPlan | null
   /** Every existing plan, to say under a guest which other plans list it. */
   plans?: RecoveryPlan[]
+  /** connection id -> vmid -> guest kind, so a nameless container reads as CT. */
+  vmTypesByConn?: GuestTypesByConn
 }
 
 interface ReplicatedVM {
@@ -44,7 +48,7 @@ interface VMAssignment extends ReplicatedVM {
   target_cluster: string
 }
 
-export default function CreatePlanDialog({ open, onClose, onSubmit, connections, jobs, plan = null, plans = [] }: CreatePlanDialogProps) {
+export default function CreatePlanDialog({ open, onClose, onSubmit, connections, jobs, plan = null, plans = [], vmTypesByConn }: CreatePlanDialogProps) {
   const t = useTranslations()
   const [page, setPage] = useState(0)
   const [name, setName] = useState('')
@@ -67,11 +71,11 @@ export default function CreatePlanDialog({ open, onClose, onSubmit, connections,
       const ids = j.vm_ids || []
       const names = j.vm_names || []
       for (let k = 0; k < ids.length; k++) {
-        groups[key].vms.push({ vm_id: ids[k], vm_name: names[k] || `VM ${ids[k]}`, replication_job_id: j.id, job_name: j.name || j.id, job_status: j.status, storage_engine: j.storage_engine || 'rbd' })
+        groups[key].vms.push({ vm_id: ids[k], vm_name: names[k] || guestFallbackName(replicatedGuestType(vmTypesByConn, j, ids[k]), ids[k]), replication_job_id: j.id, job_name: j.name || j.id, job_status: j.status, storage_engine: j.storage_engine || 'rbd' })
       }
     }
     return groups
-  }, [jobs])
+  }, [jobs, vmTypesByConn])
 
   // Editing prefills the form from the plan. The guests carry only ids, tiers
   // and job ids, so the rest of each row (name, engine, job state) is rebuilt
@@ -100,7 +104,7 @@ export default function CreatePlanDialog({ open, onClose, onSubmit, connections,
 
       return {
         vm_id: pv.vm_id,
-        vm_name: match?.vm_name || pv.vm_name || `VM ${pv.vm_id}`,
+        vm_name: match?.vm_name || pv.vm_name || guestFallbackName(vmTypesByConn?.[plan.source_cluster]?.[pv.vm_id], pv.vm_id),
         replication_job_id: pv.replication_job_id,
         job_name: match?.job_name || pv.replication_job_id,
         job_status: match?.job_status || 'pending',
@@ -111,7 +115,7 @@ export default function CreatePlanDialog({ open, onClose, onSubmit, connections,
         target_cluster: plan.target_cluster,
       }
     }))
-  }, [open, plan, vmsByPair])
+  }, [open, plan, vmsByPair, vmTypesByConn])
 
   // A guest may sit in several plans (a broad plan plus a narrow rehearsal
   // one): the picker says so under the guest rather than forbid it. Keyed by

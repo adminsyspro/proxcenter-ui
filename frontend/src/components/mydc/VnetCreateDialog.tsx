@@ -9,6 +9,7 @@ import {
 } from '@mui/material'
 
 import AppDialogTitle from '@/components/ui/AppDialogTitle'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import {
   parseCidr, gatewayValidForCidr, usableHostCount, ipToInt, intToIp,
 } from '@/lib/vdc/network'
@@ -67,6 +68,8 @@ export default function VnetCreateDialog({ open, vdcs, defaultVdcId, onClose, on
   const [displayName, setDisplayName] = useState('')
   const [description, setDescription] = useState('')
   const [firewall, setFirewall] = useState(true)
+  // The VNet firewall is the provider's (#1539): a vDC tenant does not see it.
+  const firewallLocked = useIsVdcTenant()
   const [cidr, setCidr] = useState('')
   const [gateway, setGateway] = useState('')
   const [dnsServers, setDnsServers] = useState('')        // comma-separated
@@ -231,7 +234,7 @@ export default function VnetCreateDialog({ open, vdcs, defaultVdcId, onClose, on
         body: JSON.stringify({
           displayName,
           description: description || undefined,
-          firewall,
+          ...(firewallLocked ? {} : { firewall }),
           subnet,
           ...(effectiveType === 'vxlan' && vni !== '' ? { vni: Number(vni) } : {}),
           ...(effectiveType === 'evpn' ? { type: 'evpn', vdcIds: presentVdcIds } : {}),
@@ -292,10 +295,12 @@ export default function VnetCreateDialog({ open, vdcs, defaultVdcId, onClose, on
             multiline
             rows={2}
           />
-          <FormControlLabel
-            control={<Switch checked={firewall} onChange={(e) => setFirewall(e.target.checked)} />}
-            label={t('myVdc.vnetFirewallToggle')}
-          />
+          {!firewallLocked && (
+            <FormControlLabel
+              control={<Switch checked={firewall} onChange={(e) => setFirewall(e.target.checked)} />}
+              label={t('myVdc.vnetFirewallToggle')}
+            />
+          )}
           {(hasVlanPools || (evpnAvailable && ownZone)) && (
             <TextField
               select

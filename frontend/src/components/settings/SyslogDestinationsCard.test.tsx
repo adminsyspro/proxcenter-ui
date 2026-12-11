@@ -26,6 +26,7 @@ function destination(over: Partial<SyslogDestination> = {}): SyslogDestination {
     format: 'rfc5424',
     framing: 'newline',
     facility: 13,
+    hostname: '',
     categories: [],
     tls: { verify: true, ca: '', serverName: '' },
     ...over,
@@ -119,7 +120,7 @@ async function openEditDialog(name: string) {
 
 function fillRequired(name = 'Splunk', host = 'siem.lan') {
   fireEvent.change(field(/^Name/), { target: { value: name } })
-  fireEvent.change(field(/^Host/), { target: { value: host } })
+  fireEvent.change(field(/^Host\b/), { target: { value: host } })
 }
 
 afterEach(() => {
@@ -235,6 +236,9 @@ describe('SyslogDestinationsCard list', () => {
     expect(c.getByText('RFC 3164 (BSD)')).toBeInTheDocument()
     // A long error is cut to 80 characters so the row stays one line.
     expect(c.getByText(`Last error: ${'x'.repeat(79)}… · 1 sent`)).toBeInTheDocument()
+    // The caption caps its own width (a cell max-width does not hold in a table) and keeps the text on hover.
+    expect(c.getByText(`Last error: ${'x'.repeat(79)}… · 1 sent`)).toHaveAttribute('title', `Last error: ${'x'.repeat(79)}… · 1 sent`)
+    expect(getComputedStyle(c.getByText(`Last error: ${'x'.repeat(79)}… · 1 sent`)).maxWidth).toBe('260px')
 
     const d = within(rowOf('SIEM D'))
 
@@ -340,7 +344,7 @@ describe('SyslogDestinationsCard dialog', () => {
 
     expect(within(dialog).getByText('New syslog destination')).toBeInTheDocument()
     expect(field(/^Name/)).toHaveValue('')
-    expect(field(/^Host/)).toHaveValue('')
+    expect(field(/^Host\b/)).toHaveValue('')
     expect(field(/^Port/)).toHaveValue(514)
     expect(combobox('Transport')).toHaveTextContent('UDP')
     expect(combobox('Format')).toHaveTextContent('RFC 5424')
@@ -364,7 +368,7 @@ describe('SyslogDestinationsCard dialog', () => {
     expect(field(/^Name/)).toHaveAttribute('aria-invalid', 'false')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     expect(field(/^Name/)).toHaveAttribute('aria-invalid', 'true')
-    expect(field(/^Host/)).toHaveAttribute('aria-invalid', 'true')
+    expect(field(/^Host\b/)).toHaveAttribute('aria-invalid', 'true')
     expect(requests('PUT')).toHaveLength(0)
 
     fireEvent.change(field(/^Name/), { target: { value: 'Splunk' } })
@@ -471,6 +475,47 @@ describe('SyslogDestinationsCard dialog', () => {
     expect(screen.getByText('CEF')).toBeInTheDocument()
   })
 
+  it('shows the automatic hostname when the field is empty, saves a typed one trimmed', async () => {
+    mockFetch({ destinations: [], status: {}, defaultHostname: 'proxcenter.example.org' })
+    renderCard()
+    const dialog = await openAddDialog()
+
+    expect(field(/^Hostname sent/)).toHaveValue('')
+    expect(field(/^Hostname sent/)).toHaveAttribute('placeholder', 'proxcenter.example.org')
+    expect(within(dialog).getByText(/Empty sends proxcenter\.example\.org\./)).toBeInTheDocument()
+
+    fillRequired()
+    fireEvent.change(field(/^Hostname sent/), { target: { value: '  proxcenter.konverto.eu ' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    expect(requests('PUT')[0].body.destinations[0]).toMatchObject({ hostname: 'proxcenter.konverto.eu' })
+  })
+
+  it('falls back to the machine-name hint when the route gives no automatic hostname', async () => {
+    mockFetch({ destinations: [], status: {} })
+    renderCard()
+    const dialog = await openAddDialog()
+
+    expect(within(dialog).getByText(/Empty sends the machine name\./)).toBeInTheDocument()
+  })
+
+  it('refuses to save or test a hostname with a space', async () => {
+    mockFetch({ destinations: [], status: {} })
+    renderCard()
+    const dialog = await openAddDialog()
+
+    fillRequired()
+    fireEvent.change(field(/^Hostname sent/), { target: { value: 'pxc 01' } })
+
+    expect(field(/^Hostname sent/)).toHaveAttribute('aria-invalid', 'true')
+    expect(within(dialog).getByText('Printable characters only, no space, 255 at most.')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send test' }))
+    expect(requests('PUT')).toHaveLength(0)
+    expect(requests('POST')).toHaveLength(0)
+  })
+
   it('refuses to save with no category ticked, and saves every ticked box back as an empty filter', async () => {
     mockFetch({ destinations: [], status: {} })
     renderCard()
@@ -514,7 +559,7 @@ describe('SyslogDestinationsCard dialog', () => {
 
     expect(within(dialog).getByText('Edit syslog destination')).toBeInTheDocument()
     expect(field(/^Name/)).toHaveValue('SIEM B')
-    expect(field(/^Host/)).toHaveValue('10.0.0.5')
+    expect(field(/^Host\b/)).toHaveValue('10.0.0.5')
     expect(field(/^Port/)).toHaveValue(6514)
     expect(combobox('Transport')).toHaveTextContent('TLS')
     expect(combobox('Framing')).toHaveTextContent('Octet counting')

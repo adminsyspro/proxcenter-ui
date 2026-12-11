@@ -908,7 +908,7 @@ export default function TreeDialogs(props: TreeDialogsProps) {
             const { connId, node, type, vmid } = migrateTarget
             const { upid, taskConnectionId, startError } = await crossClusterMigrate({ connId, node, type, vmid }, params)
             if (startError) toast.warning(t('hardware.crossCluster.handover.startFailed', { error: startError }))
-            openTaskViewer({ upid, connectionId: taskConnectionId, description: `${migrateTarget.name || `VM ${vmid}`}: ${t('vmActions.migrate')} (cross-cluster)` })
+            openTaskViewer({ upid, connectionId: taskConnectionId, description: `${migrateTarget.name || `${type === 'lxc' ? 'CT' : 'VM'} ${vmid}`}: ${t('vmActions.migrate')} (cross-cluster)` })
             setMigrateDialogOpen(false)
             setMigrateTarget(null)
             setReloadTick(x => x + 1)

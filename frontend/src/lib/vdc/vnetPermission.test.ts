@@ -11,7 +11,7 @@ vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: getCurrentTenantIdMock }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: { vdc: { findUnique: vdcFindUniqueMock } } }))
 vi.mock('@/lib/api-tokens/scope', () => ({ resolveVisibleConnectionIds: vi.fn() }))
 
-import { checkVnetPermission, checkVnetReadForCaller, resolveVnetTenant } from './vnetPermission'
+import { checkVnetPermission, checkVnetReadForCaller, isTenantVnetCaller, resolveVnetTenant } from './vnetPermission'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -82,5 +82,20 @@ describe('resolveVnetTenant', () => {
     vdcFindUniqueMock.mockResolvedValue(null)
 
     await expect(resolveVnetTenant('vdc-none')).resolves.toBe('default')
+  })
+})
+
+describe('isTenantVnetCaller', () => {
+  it('tells a tenant session from a provider session', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('tenant-a')
+    await expect(isTenantVnetCaller(undefined)).resolves.toBe(true)
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    await expect(isTenantVnetCaller(undefined)).resolves.toBe(false)
+  })
+
+  it('judges a token on its own tenant', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    await expect(isTenantVnetCaller({ kind: 'token', tenantId: 'tenant-a' } as never)).resolves.toBe(true)
+    await expect(isTenantVnetCaller({ kind: 'token', tenantId: 'default' } as never)).resolves.toBe(false)
   })
 })

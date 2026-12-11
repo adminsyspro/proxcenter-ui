@@ -29,6 +29,7 @@ import AppDialogTitle from '@/components/ui/AppDialogTitle'
 import { useNicIdentityPermissions } from '@/hooks/useNicIdentityPermissions'
 import { normalizeVlanTrunks, trunksHelper } from './vlanTrunks'
 import VlanTrunksPicker from './VlanTrunksPicker'
+import NicFirewallControl from './NicFirewallControl'
 import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
 import BridgePicker from './BridgePicker'
 import { FALLBACK_BRIDGES, bridgeEntryOption, toBridgeEntries, type BridgeEntry } from './bridgeChoices'
@@ -376,11 +377,7 @@ return match ? Number.parseInt(match[1]) : -1
               left edge of its column (no MUI negative margin, the Stack resets
               it on some children only). */}
           <Box sx={{ display: 'grid', gridTemplateColumns: isLxc ? 'repeat(2, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))', columnGap: 2, rowGap: 0.5 }}>
-            <FormControlLabel
-              sx={CHECKBOX_ROW_SX}
-              control={<Checkbox checked={firewall} onChange={(e) => setFirewall(e.target.checked)} size="small" />}
-              label="Firewall"
-            />
+            <NicFirewallControl sx={CHECKBOX_ROW_SX} checked={firewall} onChange={setFirewall} label="Firewall" newNic />
             <FormControlLabel
               sx={CHECKBOX_ROW_SX}
               control={<Checkbox checked={disconnect} onChange={(e) => setDisconnect(e.target.checked)} size="small" />}

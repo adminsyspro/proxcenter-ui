@@ -1968,6 +1968,7 @@ export const EXTRA_MOCKS: MockDataMap = {
         format: 'rfc5424',
         framing: 'octet-counting',
         facility: 13,
+        hostname: '',
         categories: [],
         tls: { verify: true, ca: '', serverName: '' },
       },
@@ -1981,6 +1982,7 @@ export const EXTRA_MOCKS: MockDataMap = {
         format: 'cef',
         framing: 'newline',
         facility: 13,
+        hostname: '',
         categories: ['auth', 'security', 'users'],
         tls: { verify: true, ca: '', serverName: '' },
       },
@@ -2006,6 +2008,7 @@ export const EXTRA_MOCKS: MockDataMap = {
       },
     },
     limits: { maxDestinations: 20 },
+    defaultHostname: 'proxcenter.demo.local',
   },
 
   // --- Notification settings ---

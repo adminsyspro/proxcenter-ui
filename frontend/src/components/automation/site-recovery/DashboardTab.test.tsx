@@ -59,6 +59,20 @@ function renderDashboard(value: ReplicationHealthStatus | undefined) {
   )
 }
 
+describe('DashboardTab failed jobs', () => {
+  it('names a nameless guest by its kind, read on the DR replica when the source does not know it', () => {
+    const failedJob = {
+      id: 'job-ct', name: '', tags: [], vm_ids: [9920, 100], vm_names: [], status: 'error', source_cluster: 'src', target_cluster: 'dst', vmid_prefix: 8,
+    } as unknown as ReplicationJob
+
+    renderWithProviders(
+      <DashboardTab health={health()} loading={false} jobs={[failedJob]} connections={[]} vmNamesByConn={{}} vmTypesByConn={{ dst: { 89920: 'lxc' } }} onSyncJob={vi.fn()} />,
+    )
+
+    expect(screen.getByText('CT 9920, VM 100')).toBeInTheDocument()
+  })
+})
+
 describe('DashboardTab job status distribution', () => {
   it('renders the no-match segment and count', () => {
     renderDashboard(health({
@@ -73,8 +87,8 @@ describe('DashboardTab job status distribution', () => {
       },
     }))
 
-    const label = screen.getByText(/No matching VMs/)
-    expect(label).toHaveTextContent('No matching VMs: 2')
+    const label = screen.getByText(/No matching guests/)
+    expect(label).toHaveTextContent('No matching guests: 2')
   })
 
   it('renders the partially synced segment and count', () => {
@@ -121,7 +135,7 @@ describe('DashboardTab job status distribution', () => {
     }))
 
     expect(screen.getByText(/Synced/)).toHaveTextContent('Synced: 1')
-    expect(screen.queryByText(/No matching VMs/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/No matching guests/)).not.toBeInTheDocument()
   })
 
   it('renders the empty state when health is unavailable', () => {

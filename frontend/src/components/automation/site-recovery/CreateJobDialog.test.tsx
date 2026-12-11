@@ -559,3 +559,103 @@ describe('CreateJobDialog SSH check against a replication network (issue #870)',
     expect(screen.queryByText(/Passwordless SSH must be configured/)).not.toBeInTheDocument()
   })
 })
+
+// roadmap#9: containers are replicated like VMs, so the dialog lists them with
+// their own glyph, counts them under a tag, and refuses the ones the
+// orchestrator would refuse (a bind or device mount point).
+describe('CreateJobDialog containers', () => {
+  const guests = [
+    { vmid: 100, name: 'web-vm', node: 'node1', connId: 'src', type: 'qemu', status: 'running', tags: ['db'], diskGb: 10 },
+    { vmid: 200, name: 'app-ct', node: 'node1', connId: 'src', type: 'lxc', status: 'running', tags: ['db'], diskGb: 8 },
+    { vmid: 201, name: 'bind-ct', node: 'node1', connId: 'src', type: 'lxc', status: 'stopped', tags: [], diskGb: 4 },
+  ]
+
+  function renderContainers() {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/v1/connections/src/replicable-vms?engine=rbd') {
+        return new Response(JSON.stringify([
+          { vmid: 100, node: 'node1', type: 'qemu', diskGb: 10, mixed: false, unsupported: false },
+          { vmid: 200, node: 'node1', type: 'lxc', diskGb: 8, mixed: false, unsupported: false },
+          { vmid: 201, node: 'node1', type: 'lxc', diskGb: 4, mixed: false, unsupported: true, unsupportedReason: 'bindMount' },
+        ]), { status: 200 })
+      }
+
+      return new Response('{}', { status: 200 })
+    }))
+    renderWithProviders(
+      <SWRConfig value={{ revalidateOnMount: true }}>
+        <CreateJobDialog open onClose={vi.fn()} onSubmit={vi.fn()} connections={[{ id: 'src', name: 'Source', hasCeph: true, engines: ['rbd'] }]} allVMs={guests} />
+      </SWRConfig>,
+    )
+  }
+
+  it('lists a container on Ceph with the container glyph and lets it be selected', async () => {
+    renderContainers()
+    await selectSourceCluster()
+
+    const container = await screen.findByRole('checkbox', { name: /app-ct.*200/ })
+    const row = container.closest('label')!
+    expect(row.querySelector('.ri-instance-line')).toBeInTheDocument()
+    expect(row.querySelector('.ri-computer-line')).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /web-vm.*100/ }).closest('label')!.querySelector('.ri-computer-line')).toBeInTheDocument()
+
+    await userEvent.click(container)
+    expect(container).toBeChecked()
+  })
+
+  it('lists a container with a bind mount disabled and says why', async () => {
+    renderContainers()
+    await selectSourceCluster()
+
+    expect(await screen.findByRole('checkbox', { name: /bind-ct.*201/ })).toBeDisabled()
+    expect(screen.getByLabelText('This container has a bind or device mount point and cannot be replicated.')).toBeInTheDocument()
+  })
+
+  it('names the selection toggle Guests and counts containers under a tag', async () => {
+    renderContainers()
+    await selectSourceCluster()
+    await screen.findByRole('checkbox', { name: /app-ct/ })
+
+    expect(screen.getByRole('button', { name: 'Guests' })).toBeInTheDocument()
+    expect(screen.getByText('Select guests')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Tags' }))
+    expect(await screen.findByText('(2 guests)')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('checkbox', { name: /db/ }))
+    expect(screen.getByText('1 tag(s) selected, 2 guests currently matching')).toBeInTheDocument()
+  })
+})
+
+// The orchestrator refuses some guests only it can judge (a container whose
+// config it reads over SSH): the dialog keeps the form and shows its message
+// instead of closing on a job that was never created.
+describe('CreateJobDialog refused creation', () => {
+  const REFUSAL = 'CT 9922 (r9lxc-bind) cannot be replicated: mp0 is a bind mount (/srv/r9bind). Only mount points on a Proxmox storage can be replicated; remove the bind or device mount points, or leave this container out of the job.'
+
+  it('stays open and shows the orchestrator message when the creation is refused', async () => {
+    const onSubmit = vi.fn().mockRejectedValue(new Error(REFUSAL))
+    const onClose = vi.fn()
+    stubCreateFlowFetches()
+    renderWithProviders(
+      <SWRConfig value={{ revalidateOnMount: true }}>
+        <CreateJobDialog
+          open
+          onClose={onClose}
+          onSubmit={onSubmit}
+          connections={[
+            { id: 'src', name: 'Source', hasCeph: true, engines: ['rbd'] },
+            { id: 'dst', name: 'Target', hasCeph: true, engines: ['rbd'] },
+          ]}
+          allVMs={[{ vmid: 100, name: 'web-01', node: 'node1', connId: 'src', type: 'qemu', status: 'running', tags: [], diskGb: 10 }]}
+        />
+      </SWRConfig>,
+    )
+    await fillCreateFlow()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create Job' })).not.toBeDisabled())
+    await userEvent.click(screen.getByRole('button', { name: 'Create Job' }))
+
+    expect(await screen.findByText(`The replication job could not be created: ${REFUSAL}`)).toBeInTheDocument()
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('checkbox', { name: /web-01/ })).toBeChecked()
+  })
+})

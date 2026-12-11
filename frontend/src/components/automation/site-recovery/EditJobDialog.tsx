@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl'
 import useSWR from 'swr'
 import {
   Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle,
-  InputAdornment, MenuItem, Select, Stack, Tab, Tabs, TextField, Tooltip, Typography
+  InputAdornment, MenuItem, Select, Stack, Tab, Tabs, TextField, Tooltip, Typography, useTheme
 } from '@mui/material'
 import ScheduleBuilder from './schedule/ScheduleBuilder'
 import { defaultTimezone, type ScheduleBuilderValue } from './schedule/types'
@@ -14,8 +14,9 @@ import BandwidthWindowsEditor from './BandwidthWindowsEditor'
 import RetentionSlider from './RetentionSlider'
 import EngineGlyph from './EngineGlyph'
 import NumericTextField from '@/components/ui/NumericTextField'
+import { GuestGlyph, guestFallbackName } from '@/components/common/GuestGlyph'
 import { MAX_VM_NAME_AFFIX, replicaName, vmNameAffixError } from '@/lib/orchestrator/replicaName'
-import type { BandwidthWindow, ReplicableVM, ReplicationJob, UpdateReplicationJobRequest } from '@/lib/orchestrator/site-recovery.types'
+import type { BandwidthWindow, ReplicableVM, ReplicationJob, StorageEngine, UpdateReplicationJobRequest } from '@/lib/orchestrator/site-recovery.types'
 
 const fetcher = (url: string) => fetch(url).then(res => {
   if (!res.ok) throw new Error('Failed to fetch')
@@ -42,7 +43,19 @@ interface InventoryVM {
   name: string
   connId: string
   type: string
+  status?: string
   tags: string[]
+}
+
+// The guest kinds Site Recovery replicates.
+const REPLICABLE_TYPES = new Set(['qemu', 'lxc'])
+
+/** Why a guest cannot join the job, as a siteRecovery.editJob.blocked key, or '' when it can. */
+function blockedReason(entry: ReplicableVM | undefined, engine: StorageEngine): string {
+  if (!entry) return 'noDisk'
+  if (entry.unsupported) return entry.unsupportedReason && entry.unsupportedReason !== 'disk' ? 'mount' : 'unsupported'
+
+  return engine === 'zfs' && entry.mixed ? 'mixed' : ''
 }
 
 interface Props {
@@ -57,8 +70,9 @@ interface Props {
   jobs?: ReplicationJob[]
 }
 
-export default function EditJobDialog({ open, job, onClose, onSubmit, connections, allVMs = [], jobs = [] }: Props) {
+export default function EditJobDialog({ open, job, onClose, onSubmit, connections, allVMs = [], jobs = [] }: Readonly<Props>) {
   const t = useTranslations()
+  const theme = useTheme()
   const [name, setName] = useState('')
   const [scheduleValue, setScheduleValue] = useState<ScheduleBuilderValue>({
     mode: 'rpo', rpoTargetSeconds: 900, scheduleSpec: null, timezone: defaultTimezone(),
@@ -143,23 +157,19 @@ export default function EditJobDialog({ open, job, onClose, onSubmit, connection
   const engine = job.storage_engine || 'rbd'
   const search = guestSearch.trim().toLowerCase()
   const selectableGuests = allVMs
-    .filter(vm => vm.connId === job.source_cluster && vm.type === 'qemu')
+    .filter(vm => vm.connId === job.source_cluster && REPLICABLE_TYPES.has(vm.type))
     // A guest the storage cannot replicate is hidden, unless the job already
     // carries it: then it stays visible so it can be taken back out.
     .filter(vm => replicable.has(vm.vmid) || vmIds.includes(vm.vmid))
     .filter(vm => !search || vm.name?.toLowerCase().includes(search) || String(vm.vmid).includes(search))
-    .map(vm => {
-      const entry = replicable.get(vm.vmid)
-      const blocked = !entry
-        ? 'noDisk'
-        : entry.unsupported
-          ? 'unsupported'
-          : engine === 'zfs' && entry.mixed
-            ? 'mixed'
-            : ''
-
-      return { vmid: vm.vmid, name: vm.name || `VM ${vm.vmid}`, heldBy: heldByJob.get(vm.vmid), blocked }
-    })
+    .map(vm => ({
+      vmid: vm.vmid,
+      type: vm.type,
+      status: vm.status,
+      name: vm.name || guestFallbackName(vm.type, vm.vmid),
+      heldBy: heldByJob.get(vm.vmid),
+      blocked: blockedReason(replicable.get(vm.vmid), engine),
+    }))
     .sort((a, b) => a.vmid - b.vmid)
 
   const availableTags = Array.from(
@@ -327,7 +337,7 @@ export default function EditJobDialog({ open, job, onClose, onSubmit, connection
                           inputProps={{ 'aria-label': guest.name }}
                           sx={{ p: 0.5, pointerEvents: 'none' }}
                         />
-                        <i className='ri-computer-line' style={{ fontSize: 14, opacity: 0.7 }} />
+                        <GuestGlyph type={guest.type} status={guest.status} dotBorder={theme.palette.background.paper} />
                         <Typography variant='body2' noWrap>{guest.name}</Typography>
                         <Typography variant='caption' sx={{ color: 'text.disabled', ml: 0.5 }}>({guest.vmid})</Typography>
                         {note && (

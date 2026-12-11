@@ -139,6 +139,8 @@ export const menuData = (t: (key: string) => string = key => key): MenuDataItem[
         label: t('navigation.availability'),
         icon: 'ri-heart-pulse-line',
         href: '/operations/availability',
+        // Every availability API answers 403 without connection.view (ui#1540).
+        permissions: ['connection.view'],
         requires: { hasVdc: false }, // Provider and whole-connection tenants only, never a vDC
         requiredFeature: 'sla_monitoring'
       },
@@ -146,16 +148,18 @@ export const menuData = (t: (key: string) => string = key => key): MenuDataItem[
         label: t('navigation.changes'),
         icon: 'ri-git-commit-line',
         href: '/operations/changes',
-        // Permissions removed to expose the page in vDC tenant menus for
-        // scoping evaluation. API still enforces CONNECTION_VIEW at runtime.
+        // The API's own check (not changes.view): every tenant system role,
+        // vDC ones included, carries it, and a role without it would only
+        // reach a 403 page (ui#1540).
+        permissions: ['connection.view'],
         requiredFeature: 'change_tracking'
       },
       {
         label: t('navigation.alerts'),
         icon: 'ri-notification-3-line',
         href: '/operations/alerts',
-        // Permissions removed to expose the page in vDC tenant menus for
-        // scoping evaluation. API still enforces ALERTS_VIEW at runtime.
+        // The API's own check (not alerts.view), as Change Tracking (ui#1540).
+        permissions: ['connection.view'],
         requiredFeature: 'alerts'
       },
       {

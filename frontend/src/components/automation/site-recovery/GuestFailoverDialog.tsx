@@ -10,7 +10,7 @@ import {
 
 import { useTheme } from '@mui/material/styles'
 
-import type { RecoveryExecution, RecoveryPlanGuestState, VMRestorePoints } from '@/lib/orchestrator/site-recovery.types'
+import type { GuestType, RecoveryExecution, RecoveryPlanGuestState, VMRestorePoints } from '@/lib/orchestrator/site-recovery.types'
 import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 
 import ExecutionTrace, { CUTOVER_STEPS, FAILOVER_STEPS } from './ExecutionTrace'
@@ -26,6 +26,8 @@ export interface GuestDialogTarget {
   planName: string
   vmId: number
   vmName: string
+  /** qemu or lxc; a target without one predates containers and is a VM. */
+  guestType?: GuestType
   targetVmId: number
   jobId: string
   siblingCount: number
@@ -141,12 +143,13 @@ interface FlowEndProps {
   title: string
   site?: string
   placement: GuestPlacement | null
+  guestType?: GuestType
   busy?: boolean
 }
 
 // One side of the reverse sync: the guest glyph with its power dot (ringed by
 // a spinner on the side receiving), then the cluster and the node it runs on.
-function FlowEnd({ testId, caption, title, site, placement, busy }: FlowEndProps) {
+function FlowEnd({ testId, caption, title, site, placement, guestType, busy }: FlowEndProps) {
   const theme = useTheme()
   const dotBorder = theme.palette.background.paper
 
@@ -156,7 +159,7 @@ function FlowEnd({ testId, caption, title, site, placement, busy }: FlowEndProps
       sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.25, py: 1, borderRadius: 1, border: '1px solid', borderColor: 'divider', minWidth: 0, flex: '0 1 230px' }}
     >
       <Box sx={{ position: 'relative', width: 30, height: 30, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <GuestGlyph status={placement?.status} dotBorder={dotBorder} />
+        <GuestGlyph type={guestType} status={placement?.status} dotBorder={dotBorder} />
         {busy && <CircularProgress size={30} thickness={2.5} sx={{ position: 'absolute', inset: 0 }} aria-label={caption} />}
       </Box>
       <Box sx={{ minWidth: 0 }}>
@@ -183,6 +186,7 @@ function FlowEnd({ testId, caption, title, site, placement, busy }: FlowEndProps
 
 interface ReverseSyncFlowProps {
   name: string
+  guestType?: GuestType
   drVmId: number
   drSite?: string
   drPlacement: GuestPlacement | null
@@ -199,7 +203,7 @@ interface ReverseSyncFlowProps {
  * runs as production, streams its changes back to the source VM, which
  * receives them (spinner) until the operator triggers the cutover.
  */
-function ReverseSyncFlow({ name, drVmId, drSite, drPlacement, sourceVmId, sourceSite, sourcePlacement, lastSyncAt, lastSyncBytes, error }: ReverseSyncFlowProps) {
+function ReverseSyncFlow({ name, guestType, drVmId, drSite, drPlacement, sourceVmId, sourceSite, sourcePlacement, lastSyncAt, lastSyncBytes, error }: ReverseSyncFlowProps) {
   const t = useTranslations()
 
   return (
@@ -211,6 +215,7 @@ function ReverseSyncFlow({ name, drVmId, drSite, drPlacement, sourceVmId, source
           title={`${name} · ${drVmId}`}
           site={drSite}
           placement={drPlacement}
+          guestType={guestType}
         />
         <FlowTrack />
         <FlowEnd
@@ -219,6 +224,7 @@ function ReverseSyncFlow({ name, drVmId, drSite, drPlacement, sourceVmId, source
           title={`${name} · ${sourceVmId}`}
           site={sourceSite}
           placement={sourcePlacement}
+          guestType={guestType}
           busy
         />
       </Box>
@@ -402,6 +408,7 @@ export default function GuestFailoverDialog({
               <Typography variant='subtitle2' sx={{ mb: 1 }}>{t('siteRecovery.failback.phase1Title')}</Typography>
               <ReverseSyncFlow
                 name={name}
+                guestType={target.guestType}
                 drVmId={result?.target_vmid || target.targetVmId}
                 drSite={target.targetSite}
                 drPlacement={placements?.dr ?? (result?.target_node ? { node: result.target_node } : null)}

@@ -184,6 +184,7 @@
     "mysql2": ">=3.24.3",
     "sharp": ">=0.35.4",
     "svgo": ">=4.1.0",
+    "css-what": "^8.1.0",
     "js-yaml": "^4.3.2",
     "colord": ">=2.9.4",
     "@scalar/json-magic": {

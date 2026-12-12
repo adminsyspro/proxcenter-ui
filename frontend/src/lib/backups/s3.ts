@@ -102,14 +102,17 @@ const EMPTY_SHA256 = sha256('')
 const TLS_CODES = /CERT|SELF_SIGNED|TLS|SSL/
 
 /** One signed request to a target, path-style: its status, or why it could not be made. */
-function s3Request(t: S3Target, method: 'GET' | 'DELETE', path: string, query: Record<string, string>, now: Date): Promise<{ status: number } | { code: S3CheckCode }> {
+/** Addresses refused on top of the SSRF policy (a tenant's target: the provider's infrastructure). */
+export interface S3Guard { blockAlso?: (ip: string) => boolean }
+
+function s3Request(t: S3Target, method: 'GET' | 'DELETE', path: string, query: Record<string, string>, now: Date, guard: S3Guard = {}): Promise<{ status: number } | { code: S3CheckCode }> {
   const amzDate = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
   const region = t.region || 'us-east-1'
   const authorization = signV4({ method, host: t.endpoint, path, query, region, accessKey: t.accessKey, secretKey: t.secretKey, amzDate, payloadHash: EMPTY_SHA256 })
   const search = Object.keys(query).sort(byCodeUnit).map(k => `${uriEncode(k)}=${uriEncode(query[k])}`).join('&')
   const [hostname, port] = t.endpoint.split(':')
   const client = t.insecure ? http : https
-  const agent = t.insecure ? buildGuardedHttpAgent() : (buildGuardedTransport({ insecure: t.skipTlsVerify }).agent as https.Agent)
+  const agent = t.insecure ? buildGuardedHttpAgent({ blockAlso: guard.blockAlso }) : (buildGuardedTransport({ insecure: t.skipTlsVerify, blockAlso: guard.blockAlso }).agent as https.Agent)
   return new Promise(resolve => {
     const req = client.request({
       method, hostname, port: port ? Number(port) : undefined, path: uriEncode(path, true) + (search ? `?${search}` : ''), agent, timeout: TIMEOUT_MS,
@@ -136,10 +139,10 @@ function failureOf(status: number): S3CheckResult {
 }
 
 /** Whether the keys of a target open its bucket: one ListObjectsV2, at most one key read. */
-export async function checkS3Target(t: S3Target, now: Date = new Date()): Promise<S3CheckResult> {
+export async function checkS3Target(t: S3Target, now: Date = new Date(), guard: S3Guard = {}): Promise<S3CheckResult> {
   const query: Record<string, string> = { 'list-type': '2', 'max-keys': '1' }
   if (t.folder) query.prefix = `${t.folder}/`
-  const r = await s3Request(t, 'GET', `/${t.bucket}`, query, now)
+  const r = await s3Request(t, 'GET', `/${t.bucket}`, query, now, guard)
   if ('code' in r) return { ok: false, code: r.code }
   return r.status >= 200 && r.status < 300 ? { ok: true } : failureOf(r.status)
 }

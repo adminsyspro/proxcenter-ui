@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import * as dns from 'node:dns'
 import type * as net from 'node:net'
-import { isBlockedIp, normalizeIp, validateServerUrl, buildGuardedTransport } from './ssrf'
+import { isBlockedIp, normalizeIp, validateServerUrl, buildGuardedTransport, buildGuardedHttpAgent } from './ssrf'
 
 // ESM namespaces are not configurable, so vi.spyOn(dns, 'lookup') cannot patch
 // the export ssrf.ts imports. Mock the module instead and drive lookup per test.
@@ -112,6 +112,19 @@ describe('guarded lookup all-flag handling', () => {
       })
     })
     expect(result).toEqual({ address: '10.17.17.1', family: 4 })
+  })
+
+  it('also refuses what the caller adds (a tenant: the provider\'s own infrastructure), by name or literal address', async () => {
+    mockResolve([{ address: '172.18.0.3', family: 4 }])
+    const blockAlso = (ip: string) => ip.startsWith('172.18.')
+    const viaName = await new Promise<unknown>((resolve) => {
+      ;((buildGuardedTransport({ blockAlso }).agent as any).options.lookup as net.LookupFunction)('orchestrator.lab', { all: true } as dns.LookupAllOptions, (err, addresses) => resolve(err ?? addresses))
+    })
+    expect((viaName as Error).message).toMatch(/blocked IP 172\.18\.0\.3/)
+    for (const agent of [buildGuardedTransport({ blockAlso }).agent as any, buildGuardedHttpAgent({ blockAlso }) as any]) {
+      const literal = await new Promise<unknown>((resolve) => agent.createConnection({ host: '172.18.0.3', port: 8080 }, (err: unknown) => resolve(err)))
+      expect((literal as Error).message).toMatch(/SSRF guard/)
+    }
   })
 
   it('rejects with all: true when any resolved IP is blocked', async () => {

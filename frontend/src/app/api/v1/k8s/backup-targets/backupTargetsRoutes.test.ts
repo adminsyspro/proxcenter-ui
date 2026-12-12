@@ -8,6 +8,7 @@ vi.mock('@/lib/k8s/requireK8sPermission', () => ({ requireK8sTenantPermission: (
 vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: async () => ({ ok: true, tenantId: 't1' }) }))
 vi.mock('@/lib/auth/principal', () => ({ getPrincipal: async () => ({ ok: true, principal: { userId: 'u1' } }) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: unknown) => h }))
+vi.mock('@/lib/tenant', () => ({ requireProviderTenant: async () => null }))
 vi.mock('@/lib/backups/s3', async (orig) => ({ ...(await orig<typeof import('@/lib/backups/s3')>()), checkS3Target: (...a: unknown[]) => m.check(...a) }))
 vi.mock('@/lib/backups/targets', async (orig) => ({
   ...(await orig<typeof import('@/lib/backups/targets')>()),
@@ -62,6 +63,7 @@ describe('backup targets', () => {
   })
 
   it('keeps the stored key on an edit without one, and never deletes a target a cluster uses', async () => {
+    m.get.mockResolvedValue({ id: 'b1', endpoint: body.endpoint, insecure: true, skipTlsVerify: false, secretKey: 'STORED' })
     m.update.mockResolvedValue({ id: 'b1' })
     m.rewrite.mockResolvedValue({ updated: ['helm-recette'], failed: ['lab-k3s'] })
     const edited = await callRoute(PATCH, { method: 'PATCH', params: { targetId: 'b1' }, body: { ...body, secretKey: '' } })
@@ -81,13 +83,21 @@ describe('backup targets', () => {
     expect(m.del).not.toHaveBeenCalled()
   })
 
+  it('keeps the stored key on an edit only when the endpoint and its TLS stay: another host would get the key', async () => {
+    m.get.mockResolvedValue({ id: 'b1', endpoint: body.endpoint, insecure: true, skipTlsVerify: false, secretKey: 'STORED' })
+    const moved = await callRoute(PATCH, { method: 'PATCH', params: { targetId: 'b1' }, body: { ...body, endpoint: 'evil.example.net:9000', secretKey: '' } })
+    expect(moved.status).toBe(400)
+    expect(await readJson(moved)).toEqual({ error: 'invalid_target', field: 'secretKey' })
+    expect(m.update).not.toHaveBeenCalled()
+  })
+
   it('checks a target with the key typed, or the stored one of the target being edited', async () => {
     m.check.mockResolvedValue({ ok: true })
     expect(await readJson(await callRoute(TEST, { method: 'POST', body }))).toEqual({ ok: true })
     expect(m.check.mock.calls[0][0]).toMatchObject({ endpoint: '10.42.0.150:9000', secretKey: 'SK' })
-    m.get.mockResolvedValue({ id: 'b1', secretKey: 'STORED' })
+    m.get.mockResolvedValue({ id: 'b1', endpoint: body.endpoint, insecure: !!body.insecure, skipTlsVerify: !!body.skipTlsVerify, secretKey: 'STORED' })
     m.check.mockResolvedValue({ ok: false, code: 'auth_failed', status: 403 })
-    expect(await readJson(await callRoute(TEST, { method: 'POST', body: { ...body, id: 'b1', secretKey: '' } }))).toEqual({ ok: false, code: 'auth_failed', status: 403 })
+    expect(await readJson(await callRoute(TEST, { method: 'POST', body: { ...body, id: 'b1', secretKey: '' } }))).toEqual({ ok: false, code: 'auth_failed' })
     expect(m.get).toHaveBeenCalledWith('t1', 'b1')
     expect(m.check.mock.calls[1][0].secretKey).toBe('STORED')
   })

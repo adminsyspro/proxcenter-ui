@@ -156,3 +156,14 @@ describe('pentest pass 3: what a read-only role could still read', () => {
     expect(redactNotes('user known-secret-value here', new Set(['known-secret-value']))).not.toContain('known-secret-value')
   })
 })
+
+describe('pentest pass 3 replay: what the read-only role still read', () => {
+  it('masks keys that end in pw and a key given after a word naming one in the notes', () => {
+    for (const k of ['rootPw', 'adminPW', 'db_pw', 'masterKey']) expect(isSensitiveKey(k), k).toBe(true)
+    const notes = 'Your cluster is ready.\nmaster key: PT-NOTES-MASTER\nEncryption key = PT-NOTES-ENC\nThe key of the chart is its name.\n'
+    const out = redactNotes(notes)
+    expect(out).not.toContain('PT-NOTES-MASTER')
+    expect(out).not.toContain('PT-NOTES-ENC')
+    expect(out).toContain('The key of the chart is its name.')
+  })
+})

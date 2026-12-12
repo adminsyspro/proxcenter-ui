@@ -20,7 +20,7 @@ const SENSITIVE_PARTS = [
   'pass', 'pwd', 'secret', 'token', 'apikey', 'accesskey', 'privatekey', 'credential', 'auth', 'salt', 'dsn',
   'connectionstring', 'license', 'kubeconfig', 'cookie',
 ]
-const SENSITIVE_ENDINGS = ['key', 'cert', 'certificate', 'crt', 'pem', 'jwt']
+const SENSITIVE_ENDINGS = ['key', 'cert', 'certificate', 'crt', 'pem', 'jwt', 'pw']
 // Keys that name or point at a secret without holding it: secretName,
 // tokenSecretRef, existingSecret, passwordKeyRef...
 const REFERENCE_ENDINGS = ['name', 'names', 'ref', 'refs', 'namespace', 'selector', 'enabled']
@@ -164,8 +164,8 @@ function maskSecretData(doc: Document): void {
 }
 
 // In a release's notes: a value after a word that names a secret, on the same
-// line ("admin password: x", "token = y"). The value stops at a blank.
-const NOTES_SECRET = /\b(pass(?:word|wd|phrase)?|pwd|secret|token|api[ -]?key|credentials?)\b(\s*[:=]\s*)(["']?)([^\s"']{4,})\3/gi
+// line ("admin password: x", "token = y", "master key: z"). The value stops at a blank.
+const NOTES_SECRET = /\b(pass(?:word|wd|phrase)?|pwd|secret|token|(?:[a-z]+[ -])?key|credentials?)\b(\s*[:=]\s*)(["']?)([^\s"']{4,})\3/gi
 
 /** A release's notes with the values already found and those given after a secret word masked. */
 export function redactNotes(notes: string, found: Iterable<string> = []): string {

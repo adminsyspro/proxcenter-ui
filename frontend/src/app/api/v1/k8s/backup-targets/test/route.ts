@@ -5,10 +5,10 @@ import { PERMISSIONS } from '@/lib/rbac'
 import { withAudit } from '@/lib/audit/withAudit'
 import { requireK8sTenantPermission } from '@/lib/k8s/requireK8sPermission'
 import { resolveStrictTenant } from '@/lib/k8s/strictTenant'
-import { requireProviderTenant } from '@/lib/tenant'
 import { getTargetWithSecret, parseTargetInput } from '@/lib/backups/targets'
 import { checkS3Target, type S3Guard } from '@/lib/backups/s3'
-import { isSingleLabelHost, providerInfraBlock } from '@/lib/k8s/server/providerInfra'
+import { isSingleLabelHost } from '@/lib/k8s/server/providerInfra'
+import { tenantInfraGuard } from '@/lib/k8s/server/tenantGuard'
 
 /**
  * Checks that the keys of a target open its bucket, before it is saved: one
@@ -39,9 +39,8 @@ async function handlePost(req: Request) {
     }
     secretKey = stored.secretKey
   }
-  const provider = (await requireProviderTenant()) === null
-  if (!provider && isSingleLabelHost(input.endpoint)) return NextResponse.json({ ok: false, code: 'blocked' })
-  const guard: S3Guard = provider ? {} : { blockAlso: await providerInfraBlock() }
+  const guard: S3Guard = await tenantInfraGuard()
+  if (guard.blockAlso && isSingleLabelHost(input.endpoint)) return NextResponse.json({ ok: false, code: 'blocked' })
   const result = await checkS3Target({ ...input, secretKey }, new Date(), guard)
   return NextResponse.json('code' in result ? { ok: false, code: result.code } : { ok: true })
 }

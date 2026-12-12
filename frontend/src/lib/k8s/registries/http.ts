@@ -31,6 +31,8 @@ export class RegistryError extends Error {
 export interface TlsOptions {
   caDataPem?: string | null
   insecure?: boolean
+  /** Addresses refused on top of the SSRF policy (a tenant: the provider's infrastructure). */
+  blockAlso?: (ip: string) => boolean
 }
 
 export interface RegistryResponse {
@@ -50,7 +52,7 @@ export interface RegistryRequest {
 /** One guarded agent per registry and per call chain: its custom CA is added to the public ones, since a token realm can live elsewhere. */
 export function registryAgent(opts: TlsOptions): https.Agent {
   const ca = opts.caDataPem?.trim() ? `${tls.rootCertificates.join('\n')}\n${opts.caDataPem.trim()}\n` : undefined
-  const { agent } = buildGuardedTransport({ caData: ca, insecure: !!opts.insecure })
+  const { agent } = buildGuardedTransport({ caData: ca, insecure: !!opts.insecure, blockAlso: opts.blockAlso })
   return agent as https.Agent
 }
 

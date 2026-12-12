@@ -65,8 +65,9 @@ export async function fetchCounts(args: { clusterId: string; credentialVersion: 
   return getClusterCounts(sanitizedToHealthInput(args.clusterId, args.credentialVersion, args.cred))
 }
 
-export async function invalidateClient(clusterId: string): Promise<void> {
+export function invalidateClient(clusterId: string): Promise<void> {
   invalidateClusterClients(clusterId)
+  return Promise.resolve()
 }
 
 // ── Slice 2a: read-only explorer wrappers (served locally by TS k8s client) ─

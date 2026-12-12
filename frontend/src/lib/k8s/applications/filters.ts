@@ -28,7 +28,7 @@ function inNamespace(app: Application, namespace: string): Application | null {
   const instances = app.instances.filter(i => i.namespace === namespace)
   if (!instances.length) return null
   const active = instances.filter(i => i.health !== 'idle')
-  const health = active.length ? active.reduce((a, b) => (HEALTH_RANK[b.health] < HEALTH_RANK[a.health] ? b : a)).health : 'idle'
+  const health = active.length ? active.reduce((a, b) => (HEALTH_RANK[b.health] < HEALTH_RANK[a.health] ? b : a), active[0]).health : 'idle'
   const workloadCounts: Partial<Record<WorkloadKind, number>> = {}
   for (const w of instances.flatMap(i => i.workloads)) workloadCounts[w.kind] = (workloadCounts[w.kind] ?? 0) + 1
   return {

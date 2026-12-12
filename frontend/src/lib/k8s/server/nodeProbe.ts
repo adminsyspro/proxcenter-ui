@@ -5,6 +5,7 @@
 import * as https from 'node:https'
 import type { KubeConfig } from '@kubernetes/client-node'
 import type { NodeRestrictionResult } from '../audit/inventory'
+import { trimEndChar } from '@/lib/trimChars'
 
 /** The provider-wide setting that allows the active test (off by default). */
 export const NODE_PROBE_SETTING_KEY = 'k8s.audit.nodeRestrictionProbe'
@@ -40,7 +41,7 @@ export async function probeNodeRestriction(kc: KubeConfig, nodeName: string): Pr
   } catch {
     return { state: 'unknown', reason: 'error' }
   }
-  const url = `${server.replace(/\/+$/, '')}/api/v1/nodes?dryRun=All`
+  const url = `${trimEndChar(server, '/')}/api/v1/nodes?dryRun=All`
   return new Promise<NodeRestrictionResult>(resolve => {
     const req = https.request(url, opts, res => {
       let size = 0

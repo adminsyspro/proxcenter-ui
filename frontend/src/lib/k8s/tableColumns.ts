@@ -12,8 +12,8 @@ export function compareItems(a: ResourceListItem, b: ResourceListItem, col: Colu
   const va = cellValue(a, col)
   const vb = cellValue(b, col)
   if (col.type === 'number' || col.type === 'ratio' || col.type === 'progress' || col.type === 'bytes') {
-    const na = parseFloat(va) || 0
-    const nb = parseFloat(vb) || 0
+    const na = Number.parseFloat(va) || 0
+    const nb = Number.parseFloat(vb) || 0
     return na - nb
   }
   if (col.type === 'age') {

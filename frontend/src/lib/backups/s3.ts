@@ -61,7 +61,7 @@ const hmac = (key: Buffer | string, data: string) => createHmac('sha256', key).u
 /** RFC 3986 encoding, as SigV4 wants it (unreserved kept, everything else %XX). */
 function uriEncode(s: string, keepSlash = false): string {
   return [...Buffer.from(s, 'utf8')].map(b => {
-    const c = String.fromCharCode(b)
+    const c = String.fromCodePoint(b)
     if (/[A-Za-z0-9\-._~]/.test(c) || (keepSlash && c === '/')) return c
     return `%${b.toString(16).toUpperCase().padStart(2, '0')}`
   }).join('')

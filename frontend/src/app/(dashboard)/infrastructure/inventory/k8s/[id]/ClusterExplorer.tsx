@@ -229,7 +229,7 @@ export function ClusterExplorer({
 
   // Fetch fresh health on mount
   useEffect(() => {
-    loadMeta(true)
+    void loadMeta(true)
   }, [loadMeta])
 
   // Fetch the namespace list once to populate the namespace selector
@@ -394,7 +394,7 @@ export function ClusterExplorer({
   const displayName = cluster?.name ?? clusterName
 
   // A cluster ProxCenter deployed: its workers can be added and removed.
-  const workerChange = useWorkerChange(clusterId, () => { void loadMeta(true); refreshRef.current(); setOverviewTick(n => n + 1) }, clusterWide)
+  const workerChange = useWorkerChange(clusterId, () => { void loadMeta(true); void refreshRef.current(); setOverviewTick(n => n + 1) }, clusterWide)
   const layout = workerChange.state?.layout ?? null
   const canChangeWorkers = canProvision && !!layout?.changeable && workerChange.state?.status === 'completed'
   const workerNames = new Set((layout?.workers ?? []).map(w => w.name))
@@ -411,7 +411,7 @@ export function ClusterExplorer({
   const apiRestarting = upgrading && status === 'error'
   // The list stops polling after a few failures; the upgrade's own poll brings it back.
   useEffect(() => {
-    if (apiRestarting) refreshRef.current()
+    if (apiRestarting) void refreshRef.current()
   }, [apiRestarting, workerChange.state])
   const startedWorkerChange = (added: ExpectedNode[] = []) => {
     if (added.length > 0) workerChange.expectNodes(added)
@@ -422,8 +422,8 @@ export function ClusterExplorer({
   }
 
   const handleRefresh = () => {
-    loadMeta(true)
-    refresh()
+    void loadMeta(true)
+    void refresh()
     setOverviewTick(n => n + 1)
   }
 
@@ -443,7 +443,7 @@ export function ClusterExplorer({
       await postNodeOp(clusterId, item.name, 'cordon', { unschedulable: next })
       // Uncordoning clears any leftover stopped/error drain indicator on the row.
       if (!next) setDrainStates((s) => { const rest = { ...s }; delete rest[item.name]; return rest })
-      refresh()
+      void refresh()
     } catch (err) {
       setNodeOpError(err instanceof Error ? err.message : String(err))
     }
@@ -476,7 +476,7 @@ export function ClusterExplorer({
         const result = (await postNodeOp(clusterId, nodeName, 'drain', { force })) as DrainResult
         if (!drainAliveRef.current) return final
         put({ phase: 'draining', result })
-        refreshRef.current() // latest view's refresh (never the one captured at confirm)
+        void refreshRef.current() // latest view's refresh (never the one captured at confirm)
         setOverviewTick((n) => n + 1) // refresh pod counts + metrics as pods leave
         if (result.done) { final = 'done'; put({ phase: 'done', result }); break }
         const rem = result.remaining.length
@@ -609,7 +609,7 @@ export function ClusterExplorer({
             // A project member imports into one of the namespaces it manages, never "default".
             namespace={namespace || (memberMode ? memberAccess?.manage?.[0] ?? '' : '')}
             onClose={() => setImportYamlOpen(false)}
-            onApplied={() => { refresh(); setOverviewTick(n => n + 1) }}
+            onApplied={() => { void refresh(); setOverviewTick(n => n + 1) }}
           />
         )}
 
@@ -883,7 +883,7 @@ export function ClusterExplorer({
                     if (workloadDialog.action === 'delete' && selected?.name === gone.name && selected?.namespace === gone.namespace) setSelected(null)
                     setWorkloadDialog(null)
                     setWorkloadNotice(message)
-                    refresh()
+                    void refresh()
                     setOverviewTick(n => n + 1)
                   }}
                 />
@@ -912,7 +912,7 @@ export function ClusterExplorer({
                 onNamespaceDeleted={() => {
                   if (selected) setNamespaceNotice({ severity: 'success', text: tNamespaces('deleted', { name: selected.name }) })
                   setSelected(null)
-                  refresh()
+                  void refresh()
                   projects.reload()
                 }}
               />
@@ -928,7 +928,7 @@ export function ClusterExplorer({
                     setNamespaceNotice(quotaError
                       ? { severity: 'warning', text: tNamespaces('quotaFailed', { error: quotaError }) }
                       : { severity: 'success', text: tNamespaces('created', { name }) })
-                    refresh()
+                    void refresh()
                     projects.reload()
                     setSelected({ kind: 'namespace', name, namespace: undefined, uid: '', createdAt: '', summary: {} })
                   }}

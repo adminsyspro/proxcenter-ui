@@ -90,7 +90,7 @@ export function useK8sResource(
       setStatus('idle')
       return
     }
-    load()
+    void load()
   }, [load]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Polling interval
@@ -101,7 +101,7 @@ export function useK8sResource(
       if (paused || document.hidden) return
       if (statusRef.current === 'forbidden') return
       if (errorStreak.current >= 3) return // refresh() bypasses this guard and is the recovery path
-      load()
+      void load()
     }
 
     const t = setInterval(tick, pollMs)

@@ -54,12 +54,12 @@ export function PodLogsPanel({
     }
   }, [clusterId, namespace, pod, container, previous, tail])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
 
   // Live mode: poll the snapshot endpoint on an interval (no server-side streaming).
   useEffect(() => {
     if (!live) return
-    const id = setInterval(() => { load() }, LIVE_INTERVAL_MS)
+    const id = setInterval(() => { void load() }, LIVE_INTERVAL_MS)
     return () => clearInterval(id)
   }, [live, load])
 
@@ -72,7 +72,7 @@ export function PodLogsPanel({
   }, [state.logs])
 
   const copyLogs = () => {
-    try { navigator.clipboard?.writeText(state.logs || '') } catch { /* clipboard unavailable */ }
+    void navigator.clipboard?.writeText(state.logs || '').catch(() => { /* clipboard unavailable or refused */ })
   }
 
   const msg = panelMessage(state)

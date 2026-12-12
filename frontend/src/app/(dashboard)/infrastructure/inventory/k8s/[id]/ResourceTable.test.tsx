@@ -144,4 +144,18 @@ describe('ResourceTable drained node', () => {
     expect(screen.getAllByText('None')).toHaveLength(3)
   })
 
+
+  it('opens the row from its cells, never from a disabled action under its tooltip', () => {
+    const podKind = kindByApiKind('pod')!
+    const onRowClick = vi.fn()
+    const onPodAccess = vi.fn()
+    const pod: ResourceListItem = { kind: 'Pod', namespace: 'default', name: 'distroless-1', uid: 'd1', createdAt: '2026-11-28T10:00:00Z', summary: { phase: 'Running', containers: 'app' } }
+    renderWithProviders(<ResourceTable kind={podKind} items={[pod]} onRowClick={onRowClick} onPodAccess={onPodAccess} podShells={{ 'default/distroless-1/app': 'none' }} />)
+    const terminal = screen.getAllByRole('button').find(b => b.closest('tbody') && b.hasAttribute('disabled'))!
+    fireEvent.click(terminal.parentElement!)
+    expect(onRowClick).not.toHaveBeenCalled()
+    expect(onPodAccess).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('distroless-1'))
+    expect(onRowClick).toHaveBeenCalledTimes(1)
+  })
 })

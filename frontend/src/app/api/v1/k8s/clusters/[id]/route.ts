@@ -25,6 +25,7 @@ import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 import { cleanupClusterInfra, clusterCsiVolumes, type Leftovers } from '@/lib/k8s/infra/cleanup'
 import { clusterClosed } from '@/lib/k8s/userAccess/hooks'
 import { clusterDisplayName, linkableConnection } from '@/lib/k8s/linkedConnection'
+import { trimEndChar } from '@/lib/trimChars'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -57,7 +58,7 @@ async function handleGet(req: Request, ctx: Ctx) {
 function sameApiServer(a: unknown, b: unknown): boolean {
   if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false
   const norm = (u: string) => {
-    try { const x = new URL(u); return `${x.protocol}//${x.host.toLowerCase()}${x.pathname.replace(/\/+$/, '')}` } catch { return u.trim().replace(/\/+$/, '') }
+    try { const x = new URL(u); return `${x.protocol}//${x.host.toLowerCase()}${trimEndChar(x.pathname, '/')}` } catch { return trimEndChar(u.trim(), '/') }
   }
   return norm(a) === norm(b)
 }

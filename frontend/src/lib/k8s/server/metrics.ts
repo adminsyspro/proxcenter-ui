@@ -138,7 +138,7 @@ export function joinMetrics(
 
     if (m.timestamp) {
       const t = new Date(m.timestamp)
-      if (!isNaN(t.getTime()) && (!oldest || t < oldest)) oldest = t
+      if (!Number.isNaN(t.getTime()) && (!oldest || t < oldest)) oldest = t
     }
   }
 

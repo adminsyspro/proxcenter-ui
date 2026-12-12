@@ -15,7 +15,7 @@ export function podPhaseColor(phase: string | undefined): string {
 }
 
 export function parseRestarts(raw: string | undefined): number {
-  const n = parseInt(raw ?? '', 10)
+  const n = Number.parseInt(raw ?? '', 10)
   return Number.isNaN(n) || n < 0 ? 0 : n
 }
 
@@ -23,8 +23,8 @@ function readyIncomplete(ready: string | undefined): boolean {
   if (!ready) return false
   const parts = ready.split('/')
   if (parts.length !== 2) return false
-  const a = parseInt(parts[0], 10)
-  const b = parseInt(parts[1], 10)
+  const a = Number.parseInt(parts[0], 10)
+  const b = Number.parseInt(parts[1], 10)
   if (Number.isNaN(a) || Number.isNaN(b)) return false
   return a < b
 }

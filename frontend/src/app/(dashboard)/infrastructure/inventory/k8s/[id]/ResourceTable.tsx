@@ -103,6 +103,15 @@ interface ResourceTableProps {
 
 const POD_ACCESS_ICON: Record<PodAccessMode, string> = { terminal: 'ri-terminal-box-line', files: 'ri-folder-open-line' }
 
+/**
+ * Whether a click landed in a row's action (marked data-row-action): a disabled
+ * button lets its click through to the wrapper its tooltip needs, which must not
+ * open the row.
+ */
+function fromRowAction(target: EventTarget): boolean {
+  return target instanceof Element && target.closest('[data-row-action]') !== null
+}
+
 /** Terminal and files buttons of a running pod. */
 function PodAccessButtons({ item, onPodAccess, shells }: { item: ResourceListItem; onPodAccess: (mode: PodAccessMode, item: ResourceListItem) => void; shells?: PodShells }) {
   const t = useTranslations('kubernetes.podAccess')
@@ -114,7 +123,7 @@ function PodAccessButtons({ item, onPodAccess, shells }: { item: ResourceListIte
         const usable = podCanOpen(mode, item, shells)
         return (
           <Tooltip key={mode} title={usable ? t(`${mode}.action`) : t('noShell')} arrow slotProps={slotProps}>
-            <span onClick={e => e.stopPropagation()}>
+            <span data-row-action>
               <IconButton size="small" aria-label={t(`${mode}.action`)} disabled={!usable} onClick={(e) => { e.stopPropagation(); onPodAccess(mode, item) }}>
                 <i className={POD_ACCESS_ICON[mode]} style={{ fontSize: 16 }} />
               </IconButton>
@@ -236,7 +245,7 @@ function NodeActionsCell({
         </IconButton>
       </Tooltip>
         <Tooltip title={t('drain')} arrow slotProps={slotProps}>
-          <span>
+          <span data-row-action>
             <IconButton
               size="small"
               color="warning"
@@ -250,7 +259,7 @@ function NodeActionsCell({
         </Tooltip>
         {onRemove && (
           <Tooltip title={tWorkers('removeAction')} arrow slotProps={slotProps}>
-            <span>
+            <span data-row-action>
               <IconButton
                 size="small"
                 color="error"
@@ -405,7 +414,7 @@ export function ResourceTable({ kind, items, onRowClick, canManage, drainStates,
               key={item.uid}
               hover={!item.pending}
               sx={{ cursor: item.pending ? 'default' : 'pointer' }}
-              onClick={item.pending ? undefined : () => onRowClick(item)}
+              onClick={item.pending ? undefined : e => { if (!fromRowAction(e.target)) onRowClick(item) }}
             >
               {kind.columns.map((col, ci) => (
                 <TableCell key={col.key} sx={col.key === 'message' ? { minWidth: 320 } : { whiteSpace: 'nowrap' }}>

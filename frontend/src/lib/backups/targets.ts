@@ -4,6 +4,7 @@
 import { prisma } from '@/lib/db/prisma'
 import { decryptSecret, encryptSecret } from '@/lib/crypto/secret'
 import { targetFieldError, type S3FieldError, type S3Target } from './s3'
+import { trimChar } from '@/lib/trimChars'
 
 export interface BackupTargetView {
   id: string
@@ -43,7 +44,7 @@ export function parseTargetInput(raw: unknown, opts: { requireSecret: boolean })
   if (!raw || typeof raw !== 'object') return { ok: false, error: 'invalid_body' }
   const b = raw as Record<string, unknown>
   const value: BackupTargetInput = {
-    name: str(b.name), endpoint: str(b.endpoint), bucket: str(b.bucket), region: str(b.region), folder: str(b.folder).replace(/^\/+|\/+$/g, ''),
+    name: str(b.name), endpoint: str(b.endpoint), bucket: str(b.bucket), region: str(b.region), folder: trimChar(str(b.folder), '/'),
     insecure: b.insecure === true, skipTlsVerify: b.skipTlsVerify === true, accessKey: str(b.accessKey), secretKey: typeof b.secretKey === 'string' ? b.secretKey : '',
   }
   const error = targetFieldError(value, opts)

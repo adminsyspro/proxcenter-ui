@@ -59,7 +59,7 @@ export async function auditCluster(tenantId: string, input: BuildKubeClientInput
   const age = hit ? now - hit.collectedAt : Infinity
   if (hit && age < AUDIT_TTL_MS && (!refresh || age < REFRESH_FLOOR_MS)) return hit
   const running = store.inFlight.get(key)
-  if (running) return running
+  if (running !== undefined) return running
   const p = collect(key, input, now).finally(() => store.inFlight.delete(key))
   store.inFlight.set(key, p)
   return p

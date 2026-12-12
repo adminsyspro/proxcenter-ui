@@ -162,7 +162,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
   }, [canReadConnections])
 
   useEffect(() => {
-    load()
+    void load()
   }, [load])
 
   // On-demand health probe: GET ?refresh=1 runs a live check server-side and
@@ -424,7 +424,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
           onClose={() => setImportOpen(false)}
           onImported={() => {
             setImportOpen(false)
-            load()
+            void load()
             reloadQuota()
             notifyChanged(onClustersChanged)
           }}
@@ -437,13 +437,13 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
           onCreated={() => {
             // The dialog stays open on its "cluster ready" panel; the user
             // closes it from there.
-            load()
+            void load()
             reloadQuota()
             notifyChanged(onClustersChanged)
           }}
           // Its health is stored by then: show it without waiting for a reload.
           onIntegrated={() => {
-            load()
+            void load()
             reloadQuota()
             notifyChanged(onClustersChanged)
           }}
@@ -456,7 +456,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
             cluster={deleteTarget}
             canProvision={canProvision}
             onClose={() => setDeleteId(null)}
-            onDeleted={() => { load(); reloadQuota(); notifyChanged(onClustersChanged) }}
+            onDeleted={() => { void load(); reloadQuota(); notifyChanged(onClustersChanged) }}
           />
         )
       )}

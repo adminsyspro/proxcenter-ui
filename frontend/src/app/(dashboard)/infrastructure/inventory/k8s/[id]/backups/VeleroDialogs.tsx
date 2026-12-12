@@ -9,13 +9,14 @@ import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import type { BackupTargetView } from '@/lib/backups/targets'
 import type { VeleroBackup, VeleroSchedule } from '@/lib/k8s/velero/ops'
 import { scheduleLabel } from './etcdUi'
+import { trimEndChar } from '@/lib/trimChars'
 
 const SCHEDULES = ['0 */6 * * *', '0 */12 * * *', '0 0 * * *'] as const
 const CUSTOM = '__custom'
 const DEFAULT_RETENTION_DAYS = 30
 const validDays = (n: number) => Number.isInteger(n) && n >= 1 && n <= 365
 /** The default name a namespace is restored under: "<ns>-restore", within the 63 characters of a name. */
-export const restoreTarget = (ns: string) => `${ns.slice(0, 55).replace(/-+$/, '')}-restore`
+export const restoreTarget = (ns: string) => `${trimEndChar(ns.slice(0, 55), '-')}-restore`
 const KNOWN = new Set(['velero_foreign', 'velero_absent', 'velero_busy', 'secret_conflict', 'target_not_found', 'cluster_unreachable', 'invalid_request', 'backup_not_found', 'schedule_not_found', 'conflict', 'already_exists', 'forbidden', 'backup_busy', 'backup_not_restorable', 'schedule_exists'])
 export const veleroErrorKey = (code: unknown) => (typeof code === 'string' && KNOWN.has(code) ? code : 'generic')
 
@@ -80,7 +81,7 @@ export function VeleroInstallDialog({ base, current, onClose, onStarted }: { bas
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    fetch('/api/v1/k8s/backup-targets', { cache: 'no-store' })
+    void fetch('/api/v1/k8s/backup-targets', { cache: 'no-store' })
       .then(async r => (r.ok ? ((await r.json())?.targets ?? []) : []))
       .catch(() => [])
       .then((list: BackupTargetView[]) => { setTargets(list); if (!current && list.length === 1) setTargetId(list[0].id) })

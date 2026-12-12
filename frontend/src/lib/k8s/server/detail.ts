@@ -130,7 +130,7 @@ function accessModesStr(modes: string[] | undefined): string {
 function rfc3339(ts: string | Date | undefined | null): string {
   if (!ts) return ''
   const d = typeof ts === 'string' ? new Date(ts) : ts
-  if (isNaN(d.getTime())) return ''
+  if (Number.isNaN(d.getTime())) return ''
   return d.toISOString().replace(/\.\d{3}Z$/, 'Z')
 }
 

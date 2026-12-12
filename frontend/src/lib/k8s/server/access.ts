@@ -86,7 +86,7 @@ export async function getAccessSnapshot(input: BuildKubeClientInput, now = Date.
   const age = hit ? now - hit.at : Infinity
   if (hit && age < TTL_MS && (!refresh || age < REFRESH_FLOOR_MS)) return hit.value
   const running = store.inFlight.get(key)
-  if (running) return running
+  if (running !== undefined) return running
   const p = read(key, input, now).finally(() => store.inFlight.delete(key))
   store.inFlight.set(key, p)
   return p

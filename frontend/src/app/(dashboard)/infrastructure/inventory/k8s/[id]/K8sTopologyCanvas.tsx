@@ -120,7 +120,7 @@ function CanvasInner({ data, onDetailRef, buildOptions, highlight, fitKey, troub
     if (!frame) return
     const t = setTimeout(() => {
       const zoom = Math.max(getViewport().zoom, READABLE_ZOOM)
-      setViewport({ x: FRAME_MARGIN - frame.position.x * zoom, y: FRAME_MARGIN - frame.position.y * zoom, zoom }, { duration: 300 })
+      void setViewport({ x: FRAME_MARGIN - frame.position.x * zoom, y: FRAME_MARGIN - frame.position.y * zoom, zoom }, { duration: 300 })
     }, 60)
     return () => clearTimeout(t)
   }, [baseNodes, getViewport, setViewport])
@@ -168,11 +168,11 @@ function CanvasInner({ data, onDetailRef, buildOptions, highlight, fitKey, troub
       const el = box.current
       const fits = !el || (el.clientWidth / bounds.width >= READABLE_ZOOM && el.clientHeight / bounds.height >= READABLE_ZOOM)
       if (fits) {
-        fitView({ nodes: target.map(n => ({ id: n.id })), padding: 0.1, duration: 300, maxZoom: 1 })
+        void fitView({ nodes: target.map(n => ({ id: n.id })), padding: 0.1, duration: 300, maxZoom: 1 })
         return
       }
       // Too large to read at once: start at the top left of what needs a look, at a readable zoom.
-      setViewport({ x: FRAME_MARGIN - bounds.x * READABLE_ZOOM, y: FRAME_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM }, { duration: 300 })
+      void setViewport({ x: FRAME_MARGIN - bounds.x * READABLE_ZOOM, y: FRAME_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM }, { duration: 300 })
     }, 120)
     return () => clearTimeout(t)
   }, [fitKey, hasNodes, fitView, getNodes, setViewport])
@@ -180,7 +180,7 @@ function CanvasInner({ data, onDetailRef, buildOptions, highlight, fitKey, troub
   useEffect(() => {
     if (!highlight || highlight.size === 0) return
     const t = setTimeout(() => {
-      fitView({ nodes: [...highlight].map(id => ({ id })), padding: 0.4, duration: 300, maxZoom: 1 })
+      void fitView({ nodes: [...highlight].map(id => ({ id })), padding: 0.4, duration: 300, maxZoom: 1 })
     }, 150)
     return () => clearTimeout(t)
   }, [highlight, fitView])

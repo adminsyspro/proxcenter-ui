@@ -116,12 +116,33 @@ export async function listCrds(input: BuildKubeClientInput): Promise<OpResult<{ 
 }
 
 /**
+ * The steps of a JSONPath: ".field" (a dot then characters other than ".", "[" and "]")
+ * and "[...]" (up to the next "]"). Anything else is skipped. Read in one pass.
+ */
+function pathTokens(p: string): string[] {
+  const out: string[] = []
+  let i = 0
+  while (i < p.length) {
+    if (p[i] === '[') {
+      const end = p.indexOf(']', i + 1)
+      if (end > i) { out.push(p.slice(i, end + 1)); i = end + 1 } else i++
+    } else if (p[i] === '.') {
+      let j = i + 1
+      while (j < p.length && p[j] !== '.' && p[j] !== '[' && p[j] !== ']') j++
+      if (j > i + 1) out.push(p.slice(i, j))
+      i = j
+    } else i++
+  }
+  return out
+}
+
+/**
  * A printer column's JSONPath on an object: dotted fields, [n], [*] and
  * [?(@.field=="value")] filters, as CRDs use them. Several values join with ",".
  */
 export function evalJsonPath(obj: unknown, path: string): string {
   const p = path.trim().replace(/^\{|\}$/g, '').replace(/^\$/, '')
-  const tokens = p.match(/\.[^.[\]]+|\[[^\]]*\]/g) ?? []
+  const tokens = pathTokens(p)
   let current: unknown[] = [obj]
   for (const tok of tokens) {
     const next: unknown[] = []

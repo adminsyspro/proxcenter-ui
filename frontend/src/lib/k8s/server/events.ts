@@ -18,7 +18,7 @@ export interface RawK8sEvent {
 
 function rfc3339(d: Date | undefined): string {
   if (!d) return ''
-  if (isNaN(d.getTime()) || d.getTime() === 0) return ''
+  if (Number.isNaN(d.getTime()) || d.getTime() === 0) return ''
   return d.toISOString().replace(/\.\d{3}Z$/, 'Z')
 }
 

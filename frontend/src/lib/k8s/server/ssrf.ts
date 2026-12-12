@@ -61,7 +61,7 @@ function v6Groups(ip: string): number[] | null {
   const right = tail !== undefined && tail !== '' ? tail.split(':') : []
   const fill = tail === undefined ? 0 : 8 - left.length - right.length
   if (fill < 0) return null
-  const groups = [...left, ...Array<string>(fill).fill('0'), ...right].map(g => parseInt(g, 16))
+  const groups = [...left, ...new Array<string>(fill).fill('0'), ...right].map(g => Number.parseInt(g, 16))
   return groups.length === 8 && groups.every(g => Number.isInteger(g) && g >= 0 && g <= 0xffff) ? groups : null
 }
 
@@ -141,8 +141,8 @@ export function isBlockedIp(raw: string): boolean {
     // Check: first hextet bytes are 0xfe and (secondByte & 0xc0) === 0x80.
     const firstHextet = ip.split(':')[0]
     if (firstHextet.length >= 2) {
-      const firstByte = parseInt(firstHextet.slice(0, 2), 16)
-      const secondByte = parseInt(firstHextet.slice(2).padStart(2, '0'), 16)
+      const firstByte = Number.parseInt(firstHextet.slice(0, 2), 16)
+      const secondByte = Number.parseInt(firstHextet.slice(2).padStart(2, '0'), 16)
       if (firstByte === 0xfe && (secondByte & 0xc0) === 0x80) return true
     }
     // fc00::/7 (ULA: fc00 through fdff) is ALLOWED; global unicast allowed.

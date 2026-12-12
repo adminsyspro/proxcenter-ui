@@ -33,7 +33,7 @@ interface DigitsProps {
 // sixth digit is in. Remounted (key) after a refused code, so it starts empty.
 function TotpDigits({ disabled, invalid, onComplete }: DigitsProps) {
   const t = useTranslations('twoFactor')
-  const [digits, setDigits] = useState<string[]>(() => Array(TOTP_LENGTH).fill(''))
+  const [digits, setDigits] = useState<string[]>(() => new Array<string>(TOTP_LENGTH).fill(''))
   const inputs = useRef<(HTMLInputElement | null)[]>([])
 
   const focus = (index: number) => {

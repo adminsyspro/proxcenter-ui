@@ -7,6 +7,7 @@ import { validCron } from '@/lib/k8s/etcd/settings'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { namespacesOf, requireOurVelero, validName, validRetentionDays, veleroAccess } from '../shared'
+import { trimChar, trimEndChar } from '@/lib/trimChars'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -14,8 +15,8 @@ type Ctx = { params: Promise<{ id: string }> }
 export function scheduleName(label: unknown): string | null {
   if (typeof label !== 'string') return null
   if (label.startsWith('pxc-') && validName(label)) return label
-  const slug = label.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
-  const name = `pxc-${slug}`.slice(0, 63).replace(/-+$/, '')
+  const slug = trimChar(label.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-'), '-')
+  const name = trimEndChar(`pxc-${slug}`.slice(0, 63), '-')
   return slug && validName(name) ? name : null
 }
 

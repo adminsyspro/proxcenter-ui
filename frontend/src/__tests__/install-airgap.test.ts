@@ -109,7 +109,7 @@ describe('bundle', () => {
 
     const ha = [
       'ghcr.io/adminsyspro/etcd:v3.5.36',
-      'ghcr.io/adminsyspro/haproxy:3.4.8-alpine',
+      'ghcr.io/adminsyspro/haproxy:3.4.9-alpine',
       'ghcr.io/adminsyspro/proxcenter-keepalived:1.4.10',
       'ghcr.io/adminsyspro/proxcenter-patroni:1.4.10',
     ]

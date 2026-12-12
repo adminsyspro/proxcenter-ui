@@ -1316,6 +1316,88 @@ describe('CreateVmDialog - default node and cluster selection', () => {
   })
 })
 
+describe('CreateVmDialog - loads left behind', () => {
+  beforeEach(() => {
+    seedAllHandlers()
+  })
+
+  it('every load the dialog starts is cancelled when it closes', async () => {
+    const held: Array<{ path: string; signal: AbortSignal }> = []
+    const hold = (path: string, url = `*/api/v1/connections/${CONN_ID}/${path}`) => http.get(url, ({ request }) => {
+      held.push({ path, signal: request.signal })
+      return new Promise<never>(() => {})
+    })
+    server.use(
+      hold('pools'), hold('storage'), hold('network-choices'), hold('cluster/nextid'),
+      hold(`nodes/${NODE_NAME}/cpu-models`), hold(`nodes/${NODE_NAME}/machines`),
+      hold('vdcs', '*/api/v1/vdcs'),
+    )
+    const props = makeProps()
+    const { rerender } = renderWithProviders(<CreateVmDialog {...props} />)
+    await waitFor(() => expect(held.map(h => h.path).sort((a, b) => a.localeCompare(b))).toEqual([
+      'cluster/nextid', 'network-choices', `nodes/${NODE_NAME}/cpu-models`, `nodes/${NODE_NAME}/machines`, 'pools', 'storage', 'vdcs',
+    ]))
+
+    rerender(<CreateVmDialog {...props} open={false} />)
+
+    await waitFor(() => expect(held.filter(h => !h.signal.aborted).map(h => h.path)).toEqual([]))
+  })
+
+  it('cancels a tenant placement still running when the dialog closes', async () => {
+    useTenantMock.mockReturnValue({ currentTenant: { id: 't1', slug: 'acme', name: 'Acme' }, loading: false, isFullClusterView: false })
+    const placements: AbortSignal[] = []
+    server.use(
+      http.get('*/api/v1/vdcs', () => HttpResponse.json({ data: [{ id: 'vdc-1', name: 'Acme', connectionId: CONN_ID, enabled: true, allowBlankVms: true, nodes: [] }] })),
+      http.get(`*/api/v1/connections/${CONN_ID}/vdc-placement`, ({ request }) => {
+        placements.push(request.signal)
+        return new Promise<never>(() => {})
+      }),
+    )
+    const props = makeProps()
+    const { rerender } = renderWithProviders(<CreateVmDialog {...props} />)
+    await waitFor(() => expect(placements).toHaveLength(1))
+
+    rerender(<CreateVmDialog {...props} open={false} />)
+
+    await waitFor(() => expect(placements[0].aborted).toBe(true))
+  })
+
+  it('keeps the VM ID of the cluster picked last when the previous one answers late', async () => {
+    const OTHER_CONN = 'conn-2'
+    const OTHER_NODE = 'pve9'
+    let release: () => void = () => {}
+    const gate = new Promise<void>(resolve => { release = resolve })
+    let firstAsked = false
+    server.use(
+      http.get('*/api/v1/connections', () => HttpResponse.json({ data: [...connections, { id: OTHER_CONN, name: 'pve-cluster-2' }] })),
+      http.get(`*/api/v1/connections/${OTHER_CONN}/nodes`, () => HttpResponse.json({ data: [{ ...nodes[0], node: OTHER_NODE }] })),
+      http.get(`*/api/v1/connections/${CONN_ID}/cluster/nextid`, async () => {
+        firstAsked = true
+        await gate
+        return HttpResponse.json({ data: NEXT_VMID })
+      }),
+      http.get(`*/api/v1/connections/${OTHER_CONN}/cluster/nextid`, () => HttpResponse.json({ data: 300 })),
+      http.get(`*/api/v1/connections/${OTHER_CONN}/pools`, () => HttpResponse.json({ data: [] })),
+      http.get(`*/api/v1/connections/${OTHER_CONN}/storage`, () => HttpResponse.json({ data: [] })),
+      http.get(`*/api/v1/connections/${OTHER_CONN}/network-choices`, () => HttpResponse.json({ data: networkChoices })),
+      http.get(`*/api/v1/connections/${OTHER_CONN}/nodes/${OTHER_NODE}/cpu-models`, () => HttpResponse.json({ data: [] })),
+      http.get(`*/api/v1/connections/${OTHER_CONN}/nodes/${OTHER_NODE}/machines`, () => HttpResponse.json({ data: [] })),
+    )
+    renderWithProviders(<CreateVmDialog {...makeProps({ defaultConnId: CONN_ID, defaultNode: NODE_NAME })} />)
+    await waitFor(() => expect(screen.getAllByRole('combobox')[0].textContent).toContain(NODE_NAME))
+    await waitFor(() => expect(firstAsked).toBe(true))
+
+    fireEvent.mouseDown(screen.getAllByRole('combobox')[0])
+    fireEvent.click(await screen.findByRole('option', { name: /pve9/ }))
+    await waitFor(() => expect((screen.getByLabelText('VM ID') as HTMLInputElement).value).toBe('300'))
+
+    release()
+    await new Promise(resolve => setTimeout(resolve, 50))
+
+    expect((screen.getByLabelText('VM ID') as HTMLInputElement).value).toBe('300')
+  })
+})
+
 describe('guestOsSummaryLabel', () => {
   it('gives the PVE label of the ostype', () => {
     expect(guestOsSummaryLabel('Linux', 'l26', null)).toBe('Linux 6.x - 2.6 Kernel')

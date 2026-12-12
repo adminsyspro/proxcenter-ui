@@ -15,6 +15,7 @@ import { forgetNamespace, projectOfNamespace } from '@/lib/k8s/projects/reposito
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
+import { PROJECT_POD_SECURITY } from '@/lib/k8s/projects/spec'
 
 type Ctx = { params: Promise<{ id: string; name: string }> }
 
@@ -73,6 +74,12 @@ async function handlePatch(req: Request, ctx: Ctx) {
   if ('response' in t) return t.response
   const parsed = parseNamespaceSettings(await req.json().catch(() => null))
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
+  // A project's namespace keeps a project level: privileged, or none, would let
+  // its members' pods reach the node.
+  const level = parsed.value.podSecurity
+  if ((!level || !PROJECT_POD_SECURITY.includes(level)) && (await projectOfNamespace(t.id, t.name))) {
+    return NextResponse.json({ error: 'project_pod_security' }, { status: 409 })
+  }
   const r = await updateNamespace(t.input, t.name, parsed.value)
   const auditBase = { action: 'update' as const, category: 'k8s' as const, resourceType: 'kubernetesNamespace', resourceId: `${t.id}/${t.name}`, resourceName: t.name }
   const details = { cluster: t.cluster.row.name, labels: Object.keys(parsed.value.labels), podSecurity: parsed.value.podSecurity, quota: parsed.value.quota }

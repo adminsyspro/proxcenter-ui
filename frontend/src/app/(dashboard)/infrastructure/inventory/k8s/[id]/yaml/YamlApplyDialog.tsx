@@ -8,7 +8,7 @@ import { YamlEditor } from './YamlEditor'
 import { ApplyReview, type ApplyResult } from './ApplyReview'
 
 type Step = 'loading' | 'edit' | 'review' | 'done'
-const KNOWN = ['invalid_yaml', 'too_large', 'too_many', 'not_an_object', 'not_one_object', 'other_object', 'out_of_project', 'forbidden', 'not_found', 'unreachable', 'invalid_request'] as const
+const KNOWN = ['invalid_yaml', 'too_large', 'too_many', 'not_an_object', 'not_one_object', 'other_object', 'out_of_project', 'pod_security', 'forbidden', 'not_found', 'unreachable', 'invalid_request'] as const
 
 /**
  * Edits the YAML of a resource (`edit` given), or imports YAML (`namespace`

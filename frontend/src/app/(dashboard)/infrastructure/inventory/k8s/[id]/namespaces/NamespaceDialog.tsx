@@ -65,7 +65,7 @@ function KeyValueRows({ rows, onChange, value, testId }: { rows: Row[]; onChange
   )
 }
 
-const ERRORS = ['invalid_name', 'invalid_labels', 'invalid_annotations', 'invalid_pod_security', 'invalid_quota', 'conflict', 'forbidden', 'not_found', 'project_not_found', 'unreachable'] as const
+const ERRORS = ['invalid_name', 'invalid_labels', 'invalid_annotations', 'invalid_pod_security', 'project_pod_security', 'invalid_quota', 'conflict', 'forbidden', 'not_found', 'project_not_found', 'unreachable'] as const
 
 /**
  * Creates a namespace (name, labels, annotations, Pod Security level, quota)

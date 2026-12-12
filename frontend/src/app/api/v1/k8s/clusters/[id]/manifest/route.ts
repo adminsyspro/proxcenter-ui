@@ -17,7 +17,7 @@ type Ctx = { params: Promise<{ id: string }> }
 
 const STATUS_BY_ERROR: Record<string, number> = {
   not_found: 404, forbidden: 403, conflict: 409, auth_failed: 502, unreachable: 502, config: 502,
-  invalid_yaml: 400, too_large: 413, too_many: 400, not_an_object: 400, not_one_object: 400, other_object: 400, out_of_project: 403,
+  invalid_yaml: 400, too_large: 413, too_many: 400, not_an_object: 400, not_one_object: 400, other_object: 400, out_of_project: 403, pod_security: 403,
 }
 const failure = (code: string | undefined, message?: string) =>
   NextResponse.json({ error: code ?? 'unreachable', ...(message ? { message } : {}) }, { status: STATUS_BY_ERROR[code ?? ''] ?? 502 })

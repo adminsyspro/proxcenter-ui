@@ -19979,6 +19979,7 @@
           "invalid_labels": "有标签无效。",
           "invalid_annotations": "有注解无效。",
           "invalid_pod_security": "未知的 Pod 安全级别。",
+          "project_pod_security": "项目命名空间保持 baseline 或 restricted 的 Pod 安全级别。",
           "invalid_quota": "有配额值无效。",
           "conflict": "同名命名空间已存在。",
           "forbidden": "集群凭据无权执行此操作。",
@@ -20087,7 +20088,8 @@
         "unreachable": "集群无响应。",
         "invalid_request": "请求无效。",
         "generic": "操作失败。",
-        "out_of_project": "未应用任何内容：每个对象都必须属于您项目的某个命名空间。被拒绝："
+        "out_of_project": "未应用任何内容：每个对象都必须属于您项目的某个命名空间。被拒绝：",
+        "pod_security": "未应用任何内容：此 YAML 中的 Pod 超出了项目命名空间的 Pod Security baseline 级别。被拒绝："
       },
       "pendingNamespace": "将在此 YAML 创建的命名空间 {namespace} 存在后检查。",
       "showChanges": "显示变更",

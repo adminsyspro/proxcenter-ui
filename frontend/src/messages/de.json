@@ -19563,6 +19563,7 @@
           "invalid_labels": "Ein Label ist ungültig.",
           "invalid_annotations": "Eine Annotation ist ungültig.",
           "invalid_pod_security": "Unbekannte Pod-Sicherheitsstufe.",
+          "project_pod_security": "Ein Projekt-Namespace behält die Pod-Sicherheitsstufe baseline oder restricted.",
           "invalid_quota": "Ein Kontingentwert ist ungültig.",
           "conflict": "Ein Namespace mit diesem Namen existiert bereits.",
           "forbidden": "Die Anmeldedaten des Clusters erlauben das nicht.",
@@ -19671,7 +19672,8 @@
         "unreachable": "Der Cluster antwortet nicht.",
         "invalid_request": "Die Anfrage ist ungültig.",
         "generic": "Der Vorgang ist fehlgeschlagen.",
-        "out_of_project": "Nichts wurde angewendet: Jedes Objekt muss zu einem Namespace Ihrer Projekte gehören. Abgelehnt:"
+        "out_of_project": "Nichts wurde angewendet: Jedes Objekt muss zu einem Namespace Ihrer Projekte gehören. Abgelehnt:",
+        "pod_security": "Nichts wurde angewendet: Ein Pod in diesem YAML verlässt die Pod-Security-Stufe baseline der Projekt-Namespaces. Abgelehnt:"
       },
       "pendingNamespace": "Wird geprüft, sobald der Namespace {namespace} existiert, den dieses YAML erstellt.",
       "showChanges": "Änderungen anzeigen",

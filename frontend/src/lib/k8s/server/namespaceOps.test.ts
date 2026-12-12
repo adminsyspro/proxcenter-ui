@@ -25,7 +25,7 @@ vi.mock('./client', () => ({
   buildKubeClient: () => (buildOk ? { ok: true, makeApiClient: () => api } : { ok: false }),
 }))
 
-import { CONTENT_LIST_CAP, createNamespace, deleteNamespace, readNamespaceState, settingsPatch, updateNamespace } from './namespaceOps'
+import { CONTENT_LIST_CAP, createNamespace, deleteNamespace, holdToProjectPodSecurity, readNamespaceState, settingsPatch, updateNamespace } from './namespaceOps'
 
 const input: any = { clusterId: 'c1', credentialVersion: 1, server: 'https://k:6443', cred: { type: 'token', value: 't' } }
 const apiError = (code: number) => Object.assign(new Error('x'), { code })
@@ -163,5 +163,36 @@ describe('deleteNamespace', () => {
     expect(api.deleteNamespace).not.toHaveBeenCalled()
     buildOk = false
     expect(await deleteNamespace(input, 'shop')).toEqual({ ok: false, errorCode: 'config' })
+  })
+})
+
+describe('holdToProjectPodSecurity', () => {
+  it('raises a namespace without a level, or a privileged one, to baseline before it joins a project', async () => {
+    for (const labels of [{}, { 'pod-security.kubernetes.io/enforce': 'privileged' }]) {
+      api.readNamespace.mockResolvedValue({ metadata: { name: 'legacy', labels } })
+      api.patchNamespace.mockReset().mockResolvedValue({})
+      expect(await holdToProjectPodSecurity(input, 'legacy')).toEqual({ ok: true, value: { level: 'baseline', raised: true } })
+      expect(api.patchNamespace).toHaveBeenCalledWith(
+        { name: 'legacy', body: { metadata: { labels: { 'pod-security.kubernetes.io/enforce': 'baseline' } } } },
+        expect.anything(),
+      )
+    }
+  })
+
+  it('keeps a baseline or restricted level as it is', async () => {
+    for (const level of ['baseline', 'restricted']) {
+      api.readNamespace.mockResolvedValue({ metadata: { name: 'app', labels: { 'pod-security.kubernetes.io/enforce': level } } })
+      api.patchNamespace.mockReset()
+      expect(await holdToProjectPodSecurity(input, 'app')).toEqual({ ok: true, value: { level, raised: false } })
+      expect(api.patchNamespace).not.toHaveBeenCalled()
+    }
+  })
+
+  it('reports the cluster refusing the read or the label', async () => {
+    api.readNamespace.mockRejectedValue(apiError(404))
+    expect(await holdToProjectPodSecurity(input, 'gone')).toEqual({ ok: false, errorCode: 'not_found' })
+    api.readNamespace.mockResolvedValue({ metadata: { name: 'app', labels: {} } })
+    api.patchNamespace.mockRejectedValue(apiError(403))
+    expect(await holdToProjectPodSecurity(input, 'app')).toEqual({ ok: false, errorCode: 'forbidden' })
   })
 })

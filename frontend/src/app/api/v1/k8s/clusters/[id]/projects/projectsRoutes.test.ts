@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
   addNs: vi.fn(),
   removeNs: vi.fn(),
   label: vi.fn(),
+  hold: vi.fn(),
   access: vi.fn(),
   audit: vi.fn(),
 }))
@@ -35,7 +36,7 @@ vi.mock('@/lib/k8s/projects/repository', () => ({
   addProjectNamespace: (...a: unknown[]) => m.addNs(...a),
   removeProjectNamespace: (...a: unknown[]) => m.removeNs(...a),
 }))
-vi.mock('@/lib/k8s/server/namespaceOps', () => ({ setProjectLabel: (...a: unknown[]) => m.label(...a) }))
+vi.mock('@/lib/k8s/server/namespaceOps', () => ({ setProjectLabel: (...a: unknown[]) => m.label(...a), holdToProjectPodSecurity: (...a: unknown[]) => m.hold(...a) }))
 vi.mock('@/lib/k8s/projects/access', () => ({ projectAccess: (...a: unknown[]) => m.access(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: unknown[]) => m.audit(...a) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: unknown) => h }))
@@ -61,6 +62,7 @@ beforeEach(() => {
   m.get.mockResolvedValue(project)
   m.access.mockResolvedValue({ all: true, view: null, manage: null, exec: null, namespaceProjects: null })
   m.label.mockResolvedValue({ ok: true, value: { labelled: true } })
+  m.hold.mockResolvedValue({ ok: true, value: { level: 'baseline', raised: false } })
   m.audit.mockResolvedValue('a1')
 })
 
@@ -160,6 +162,20 @@ describe('the namespaces of a project', () => {
     expect((await callRoute(ADD_NS, { params: pParams, body: { namespace: 'ghost' } })).status).toBe(404)
     // Not recorded when the cluster does not have it.
     expect(m.removeNs).toHaveBeenCalledWith('p1', 'c1', 'ghost')
+  })
+
+  it('holds a namespace to the project Pod Security level before it joins, and records a raise', async () => {
+    m.addNs.mockResolvedValue({ ok: true })
+    m.hold.mockResolvedValue({ ok: true, value: { level: 'baseline', raised: true } })
+    expect((await callRoute(ADD_NS, { params: pParams, body: { namespace: 'legacy' } })).status).toBe(201)
+    expect(m.hold).toHaveBeenCalledWith({ clusterId: 'c1' }, 'legacy')
+    expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ status: 'success', details: expect.objectContaining({ addNamespace: 'legacy', podSecurityRaised: 'baseline' }) }))
+    // The level cannot be set: the namespace does not join.
+    m.hold.mockResolvedValue({ ok: false, errorCode: 'forbidden' })
+    m.label.mockClear()
+    expect((await callRoute(ADD_NS, { params: pParams, body: { namespace: 'locked' } })).status).toBe(403)
+    expect(m.label).not.toHaveBeenCalled()
+    expect(m.removeNs).toHaveBeenCalledWith('p1', 'c1', 'locked')
   })
 
   it('takes one out, unlabelled', async () => {

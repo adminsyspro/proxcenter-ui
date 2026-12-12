@@ -61,13 +61,11 @@ async function handlePost(req: Request, ctx: Ctx) {
   const project = projectId ? await getProject(tenant.tenantId, id, projectId) : null
   if (projectId && !project) return NextResponse.json({ error: 'project_not_found' }, { status: 404 })
   if (project) {
-    if (who.ownerOnly) {
-      spec.quota = project.quota
-      spec.podSecurity = spec.podSecurity ?? DEFAULT_PROJECT_POD_SECURITY
-      if (!PROJECT_POD_SECURITY.includes(spec.podSecurity)) return NextResponse.json({ error: 'invalid_pod_security' }, { status: 400 })
-    } else {
-      spec.quota = spec.quota ?? project.quota
-    }
+    spec.quota = who.ownerOnly ? project.quota : spec.quota ?? project.quota
+    // A project namespace is never privileged, whoever creates it: its members
+    // apply through ProxCenter's credential and open pod terminals there.
+    spec.podSecurity = spec.podSecurity ?? DEFAULT_PROJECT_POD_SECURITY
+    if (!PROJECT_POD_SECURITY.includes(spec.podSecurity)) return NextResponse.json({ error: 'invalid_pod_security' }, { status: 400 })
   }
 
   const cluster = await getClusterWithCredential(tenant.tenantId, id)

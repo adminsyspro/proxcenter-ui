@@ -87,6 +87,18 @@ describe('POST namespaces', () => {
     getProjectMock.mockResolvedValue(null)
     expect((await post({ name: 'shop3', project: 'gone' })).status).toBe(404)
   })
+
+  it('an administrator gives a project namespace baseline by default and never privileged', async () => {
+    expect((await post({ name: 'shop4', project: 'p1' })).status).toBe(201)
+    expect(createMock).toHaveBeenLastCalledWith({ clusterId: 'c1' }, expect.objectContaining({ podSecurity: 'baseline' }), { project: 'web' })
+    createMock.mockClear()
+    const res = await post({ name: 'shop5', project: 'p1', podSecurity: 'privileged' })
+    expect(res.status).toBe(400)
+    expect(await readJson(res)).toEqual({ error: 'invalid_pod_security' })
+    expect(createMock).not.toHaveBeenCalled()
+    // Outside a project, the level stays the administrator's choice.
+    expect((await post({ name: 'debug', podSecurity: 'privileged' })).status).toBe(201)
+  })
 })
 
 describe('POST namespaces by a project owner', () => {

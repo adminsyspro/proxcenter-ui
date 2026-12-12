@@ -4,7 +4,7 @@ import type { useTranslations } from 'next-intl'
 import { Box, Button, Card, Chip, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material'
 
 import { leaseDaysLeft } from '@/components/settings/leaseDays'
-import { optionDisplayName } from '@/lib/license/features'
+import { Features, optionDisplayName } from '@/lib/license/features'
 
 import type { HeldLicense } from '@/lib/license/summary'
 import type { LicenseTableRow, TenantRollupRow } from '@/lib/license/view'
@@ -29,6 +29,40 @@ function licenseName(row: LicenseSectionRow, held: HeldLicense | undefined, t: T
 
 function roleLabel(row: LicenseSectionRow, t: Translate): string {
   return t(`settings.licenseTab.licenses.role${row.role === 'primary' ? 'Primary' : row.role === 'option' ? 'Option' : 'Import'}`)
+}
+
+const isK8sKey = (row: LicenseSectionRow) => row.role === 'option' && !row.heldOnly && !!row.capabilities?.includes(Features.KUBERNETES)
+
+/**
+ * The K8S add-on keys that count: active, and the latest of their series (a
+ * renewal or a quantity change replaces the earlier key; keys without a
+ * series count each on their own, as the orchestrator sums them).
+ */
+function countingK8sRows(rows: LicenseSectionRow[]): Set<string> {
+  const latest = new Map<string, LicenseSectionRow>()
+  for (const row of rows) {
+    if (!isK8sKey(row) || row.state !== 'active') continue
+    const key = row.series || `id:${row.licenseId}`
+    const held = latest.get(key)
+    const newer = !held || (row.issuedAt ?? '') > (held.issuedAt ?? '') || ((row.issuedAt ?? '') === (held.issuedAt ?? '') && row.licenseId > held.licenseId)
+    if (newer) latest.set(key, row)
+  }
+  return new Set([...latest.values()].map(r => r.rowId))
+}
+
+// The nodes column of a row: an edition key's Proxmox nodes, the K8S add-on's
+// Kubernetes nodes (licensed by this key, in use in the installation) on a
+// key that counts, a dash for a replaced or inactive one, another add-on or a
+// license held elsewhere.
+function nodesCellText({ row, k8sNodesInUse, counting, t }: { row: LicenseSectionRow; k8sNodesInUse: number | null; counting: Set<string>; t: Translate }): string {
+  if (isK8sKey(row) && counting.has(row.rowId)) {
+    const licensed = row.quantities?.[Features.KUBERNETES] ?? 0
+    return k8sNodesInUse === null
+      ? t('settings.licenseTab.licenses.k8sNodesLicensed', { licensed })
+      : t('settings.licenseTab.licenses.k8sNodes', { licensed, used: k8sNodesInUse })
+  }
+  if (row.role === 'option' || row.heldOnly) return '—'
+  return row.unlimited ? t('settings.licenseTab.summary.unlimited') : `${row.usedNodes} / ${row.maxNodes}`
 }
 
 // Over its own limit: red when the fleet is over too, otherwise amber with
@@ -63,7 +97,8 @@ function StateCell({ row, held, fleetExceeded, t }: { row: LicenseSectionRow; he
 
 // effectiveLicenseId: the import standing in for the primary, if any; its
 // row says so next to its name. fleetExceeded: node_status.exceeded, which
-// decides how loud a license over its own limit reads.
+// decides how loud a license over its own limit reads. k8sNodesInUse: the
+// Kubernetes nodes of the installation (null while unknown), on the K8S row.
 interface LicensesSectionProps {
   rows: LicenseSectionRow[]
   held: Map<string, HeldLicense>
@@ -78,10 +113,12 @@ interface LicensesSectionProps {
   onEditMapping: (row: LicenseSectionRow) => void
   onRemove: (row: LicenseSectionRow) => void
   onDeactivate: () => void
+  k8sNodesInUse?: number | null
 }
 
-export default function LicensesSection({ rows, held, t, locale, connName, canImport, perTenant, effectiveLicenseId = null, fleetExceeded = false, onImport, onEditMapping, onRemove, onDeactivate }: LicensesSectionProps) {
+export default function LicensesSection({ rows, held, t, locale, connName, canImport, perTenant, effectiveLicenseId = null, fleetExceeded = false, onImport, onEditMapping, onRemove, onDeactivate, k8sNodesInUse = null }: LicensesSectionProps) {
   const msp = rows.some(r => r.role === 'import')
+  const k8sCounting = countingK8sRows(rows)
 
   return (
     <Card variant='outlined' sx={{ mb: 2 }}>
@@ -133,9 +170,7 @@ export default function LicensesSection({ rows, held, t, locale, connName, canIm
                     </Box>
                   </TableCell>
                   <TableCell sx={{ fontVariantNumeric: 'tabular-nums', ...(row.exceeded && { color: overflowColor(fleetExceeded), fontWeight: 600 }) }}>
-                    {row.role === 'option' || row.heldOnly
-                      ? '—'
-                      : row.unlimited ? t('settings.licenseTab.summary.unlimited') : `${row.usedNodes} / ${row.maxNodes}`}
+                    {nodesCellText({ row, k8sNodesInUse, counting: k8sCounting, t })}
                   </TableCell>
                   {msp && (
                     <TableCell>

@@ -374,6 +374,20 @@ function generateRrdData(
  * history and its gauge agree.
  */
 function generateRrdForPath(connId: string, path: string, timeframe: string): any[] {
+  // A guest first: its path (/nodes/<pve>/qemu/<vmid>) also names the node it
+  // runs on, and was answered with that node's history before.
+  const guestMatch = path.match(/\/(qemu|lxc)\/(\d+)/)
+  if (guestMatch) {
+    const vmid = Number(guestMatch[2])
+    const resources = demoResources(connId)
+    const g = resources.find(x => Number(x.vmid) === vmid)
+    const rows = g
+      ? generateRrdData(timeframe, { cpu: g.cpu, mem: g.mem, memTotal: g.maxmem }, `${connId}:${guestMatch[1]}:${vmid}`)
+      : generateRrdData(timeframe, undefined, `${connId}:${guestMatch[1]}:${vmid}`)
+    // PVE answers a guest's memory as mem / maxmem, and its cores as maxcpu.
+    return rows.map(r => ({ ...r, mem: r.memused, maxmem: r.memtotal, maxcpu: g?.maxcpu ?? r.maxcpu }))
+  }
+
   const nodeMatch = path.match(/\/nodes\/([^/]+)/)
   if (nodeMatch) {
     const nodes = demoNodes(connId)
@@ -382,17 +396,6 @@ function generateRrdForPath(connId: string, path: string, timeframe: string): an
       return generateRrdData(timeframe, { cpu: n.cpu, mem: n.mem, memTotal: n.maxmem }, `${connId}:${nodeMatch[1]}`)
     }
     return generateRrdData(timeframe, undefined, `${connId}:${nodeMatch[1]}`)
-  }
-
-  const guestMatch = path.match(/\/(qemu|lxc)\/(\d+)/)
-  if (guestMatch) {
-    const vmid = Number(guestMatch[2])
-    const resources = demoResources(connId)
-    const g = resources.find(x => Number(x.vmid) === vmid)
-    if (g) {
-      return generateRrdData(timeframe, { cpu: g.cpu, mem: g.mem, memTotal: g.maxmem }, `${connId}:${guestMatch[1]}:${vmid}`)
-    }
-    return generateRrdData(timeframe, undefined, `${connId}:${guestMatch[1]}:${vmid}`)
   }
 
   return generateRrdData(timeframe, undefined, `${connId}:${path}`)
@@ -1825,7 +1828,9 @@ export const EXTRA_MOCKS: MockDataMap = {
         'sla_monitoring',
         'gpu_management',
       ],
-      options: ['control_plane_ha'],
+      // The Kubernetes add-on, licensed per node: the demo fleet runs on it.
+      options: ['control_plane_ha', 'kubernetes'],
+      option_quantities: { kubernetes: 50 },
     },
   },
 
@@ -1836,7 +1841,8 @@ export const EXTRA_MOCKS: MockDataMap = {
     edition: 'enterprise',
     plan: 'enterprise',
     expiresAt: '2027-12-31T23:59:59.000Z',
-    options: ['control_plane_ha'],
+    options: ['control_plane_ha', 'kubernetes'],
+    option_quantities: { kubernetes: 50 },
   },
 
   // --- User / RBAC ---

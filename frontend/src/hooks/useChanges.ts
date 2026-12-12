@@ -1,5 +1,6 @@
 import { useSWRFetch } from './useSWRFetch'
 import { useRefreshInterval } from './useRefreshInterval'
+import { usePermittedUrl } from './usePermittedUrl'
 
 export function useChanges(params?: {
   limit?: number
@@ -27,11 +28,11 @@ export function useChanges(params?: {
 
   const query = searchParams.toString()
 
-  return useSWRFetch(`/api/v1/changes${query ? `?${query}` : ''}`, { refreshInterval })
+  return useSWRFetch(usePermittedUrl(`/api/v1/changes${query ? `?${query}` : ''}`, 'connection.view'), { refreshInterval })
 }
 
 export function useRecentChanges(limit = 10) {
   const refreshInterval = useRefreshInterval(60000)
 
-  return useSWRFetch(`/api/v1/changes/recent?limit=${limit}`, { refreshInterval })
+  return useSWRFetch(usePermittedUrl(`/api/v1/changes/recent?limit=${limit}`, 'connection.view'), { refreshInterval })
 }

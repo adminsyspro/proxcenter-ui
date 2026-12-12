@@ -1,0 +1,348 @@
+{
+ "items": [
+  {
+   "apiVersion": "aquasecurity.github.io/v1alpha1",
+   "kind": "VulnerabilityReport",
+   "metadata": {
+    "annotations": {
+     "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+    },
+    "creationTimestamp": "2026-11-29T19:04:53Z",
+    "labels": {
+     "app.kubernetes.io/managed-by": "trivy-operator",
+     "resource-spec-hash": "65dddb5f54",
+     "trivy-operator.container.name": "proxy",
+     "trivy-operator.resource.kind": "ReplicaSet",
+     "trivy-operator.resource.name": "proxy-7988fb7cb",
+     "trivy-operator.resource.namespace": "pxc-shop"
+    },
+    "name": "replicaset-proxy-7988fb7cb-proxy",
+    "namespace": "pxc-shop",
+    "ownerReferences": [
+     {
+      "apiVersion": "apps/v1",
+      "blockOwnerDeletion": false,
+      "controller": true,
+      "kind": "ReplicaSet",
+      "name": "proxy-7988fb7cb",
+      "uid": "f4dd416f-5c8d-476b-9772-fe3805eae647"
+     }
+    ],
+    "resourceVersion": "141198"
+   },
+   "report": {
+    "artifact": {
+     "digest": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+     "repository": "library/nginx",
+     "tag": "1.27-alpine"
+    },
+    "os": {
+     "eosl": true,
+     "family": "alpine",
+     "name": "3.21.3"
+    },
+    "registry": {
+     "server": "index.docker.io"
+    },
+    "scanner": {
+     "name": "Trivy",
+     "vendor": "Aqua Security",
+     "version": "0.76.1"
+    },
+    "summary": {
+     "criticalCount": 3,
+     "highCount": 37,
+     "lowCount": 6,
+     "mediumCount": 20,
+     "noneCount": 0,
+     "unknownCount": 169
+    },
+    "updateTimestamp": "2026-11-29T19:04:53Z",
+    "vulnerabilities": [
+     {
+      "fixedVersion": "1.1.1-r0",
+      "installedVersion": "1.1.0-r2",
+      "lastModifiedDate": "2026-11-27T14:16:59Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/brotli-libs@1.1.0-r2?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2026-111497",
+      "publishedDate": "2026-10-22T14:17:37Z",
+      "resource": "brotli-libs",
+      "score": 9.8,
+      "severity": "CRITICAL",
+      "target": "",
+      "title": "brotli: Out-of-Bounds Write in Google Brotli Decoder",
+      "vulnerabilityID": "CVE-2026-111497"
+     },
+     {
+      "fixedVersion": "1.37.0-r14",
+      "installedVersion": "1.37.0-r12",
+      "lastModifiedDate": "2026-06-17T08:14:42Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/busybox@1.37.0-r12?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2024-58251",
+      "publishedDate": "2025-04-23T18:16:03Z",
+      "resource": "busybox",
+      "severity": "UNKNOWN",
+      "target": "",
+      "title": "In netstat in BusyBox through 1.37.0, local users can launch of networ ...",
+      "vulnerabilityID": "CVE-2024-58251"
+     },
+     {
+      "fixedVersion": "1.37.0-r14",
+      "installedVersion": "1.37.0-r12",
+      "lastModifiedDate": "2026-06-17T09:26:20Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/busybox@1.37.0-r12?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2025-46394",
+      "publishedDate": "2025-04-23T16:15:48Z",
+      "resource": "busybox",
+      "score": 3.3,
+      "severity": "LOW",
+      "target": "",
+      "title": "In tar in BusyBox through 1.37.0, a TAR archive can have filenames hid ...",
+      "vulnerabilityID": "CVE-2025-46394"
+     },
+     {
+      "fixedVersion": "1.37.0-r14",
+      "installedVersion": "1.37.0-r12",
+      "lastModifiedDate": "2026-06-17T08:14:42Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/busybox-binsh@1.37.0-r12?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2024-58251",
+      "publishedDate": "2025-04-23T18:16:03Z",
+      "resource": "busybox-binsh",
+      "severity": "UNKNOWN",
+      "target": "",
+      "title": "In netstat in BusyBox through 1.37.0, local users can launch of networ ...",
+      "vulnerabilityID": "CVE-2024-58251"
+     },
+     {
+      "fixedVersion": "1.37.0-r14",
+      "installedVersion": "1.37.0-r12",
+      "lastModifiedDate": "2026-06-17T09:26:20Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/busybox-binsh@1.37.0-r12?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2025-46394",
+      "publishedDate": "2025-04-23T16:15:48Z",
+      "resource": "busybox-binsh",
+      "score": 3.3,
+      "severity": "LOW",
+      "target": "",
+      "title": "In tar in BusyBox through 1.37.0, a TAR archive can have filenames hid ...",
+      "vulnerabilityID": "CVE-2025-46394"
+     },
+     {
+      "fixedVersion": "1.34.8-r0",
+      "installedVersion": "1.34.5-r0",
+      "lastModifiedDate": "2026-09-09T21:09:13Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/c-ares@1.34.5-r0?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2026-33630",
+      "publishedDate": "2026-09-03T19:17:27Z",
+      "resource": "c-ares",
+      "score": 7.5,
+      "severity": "UNKNOWN",
+      "target": "",
+      "title": "c-ares: c-ares: Use-after-free / double-free in query-completion handling",
+      "vulnerabilityID": "CVE-2026-33630"
+     },
+     {
+      "fixedVersion": "8.14.1-r3",
+      "installedVersion": "8.12.1-r1",
+      "lastModifiedDate": "2026-11-11T20:10:00Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/curl@8.12.1-r1?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2026-5773",
+      "publishedDate": "2026-05-13T13:01:56Z",
+      "resource": "curl",
+      "score": 7.5,
+      "severity": "HIGH",
+      "target": "",
+      "title": "curl: libcurl: Wrong file transfer due to incorrect SMB connection reuse",
+      "vulnerabilityID": "CVE-2026-5773"
+     },
+     {
+      "fixedVersion": "8.14.1-r3",
+      "installedVersion": "8.12.1-r1",
+      "lastModifiedDate": "2026-11-11T20:10:00Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/curl@8.12.1-r1?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2026-6276",
+      "publishedDate": "2026-05-13T13:01:56Z",
+      "resource": "curl",
+      "score": 7.5,
+      "severity": "HIGH",
+      "target": "",
+      "title": "curl: libcurl: Information disclosure due to cookie leak when reusing connections with custom Host headers",
+      "vulnerabilityID": "CVE-2026-6276"
+     },
+     {
+      "fixedVersion": "8.14.1-r3",
+      "installedVersion": "8.12.1-r1",
+      "lastModifiedDate": "2026-11-11T20:10:00Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/curl@8.12.1-r1?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2026-5545",
+      "publishedDate": "2026-05-13T13:01:56Z",
+      "resource": "curl",
+      "score": 6.5,
+      "severity": "MEDIUM",
+      "target": "",
+      "title": "curl: libcurl: Authentication bypass due to incorrect HTTP Negotiate connection reuse",
+      "vulnerabilityID": "CVE-2026-5545"
+     },
+     {
+      "fixedVersion": "8.14.1-r3",
+      "installedVersion": "8.12.1-r1",
+      "lastModifiedDate": "2026-11-11T20:10:00Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/curl@8.12.1-r1?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2026-7168",
+      "publishedDate": "2026-05-13T13:01:57Z",
+      "resource": "curl",
+      "score": 5.3,
+      "severity": "MEDIUM",
+      "target": "",
+      "title": "curl: libcurl: Information disclosure via incorrect Proxy-Authorization header reuse",
+      "vulnerabilityID": "CVE-2026-7168"
+     },
+     {
+      "fixedVersion": "3.3.7-r0",
+      "installedVersion": "3.3.3-r0",
+      "lastModifiedDate": "2026-07-24T23:10:00Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/libcrypto3@3.3.3-r0?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2026-31789",
+      "publishedDate": "2026-04-07T22:16:21Z",
+      "resource": "libcrypto3",
+      "score": 5.8,
+      "severity": "CRITICAL",
+      "target": "",
+      "title": "openssl: OpenSSL: Heap buffer overflow on 32-bit systems from large X.509 certificate processing",
+      "vulnerabilityID": "CVE-2026-31789"
+     },
+     {
+      "fixedVersion": "3.3.6-r0",
+      "installedVersion": "3.3.3-r0",
+      "lastModifiedDate": "2026-06-17T10:00:40Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/libcrypto3@3.3.3-r0?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2025-69421",
+      "publishedDate": "2026-01-27T16:16:34Z",
+      "resource": "libcrypto3",
+      "score": 7.5,
+      "severity": "HIGH",
+      "target": "",
+      "title": "openssl: OpenSSL: Denial of Service via malformed PKCS#12 file processing",
+      "vulnerabilityID": "CVE-2025-69421"
+     },
+     {
+      "fixedVersion": "8.14.1-r3",
+      "installedVersion": "8.12.1-r1",
+      "lastModifiedDate": "2026-11-11T20:10:00Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/libcurl@8.12.1-r1?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2026-5545",
+      "publishedDate": "2026-05-13T13:01:56Z",
+      "resource": "libcurl",
+      "score": 6.5,
+      "severity": "MEDIUM",
+      "target": "",
+      "title": "curl: libcurl: Authentication bypass due to incorrect HTTP Negotiate connection reuse",
+      "vulnerabilityID": "CVE-2026-5545"
+     },
+     {
+      "fixedVersion": "2.7.4-r0",
+      "installedVersion": "2.7.0-r0",
+      "lastModifiedDate": "2026-11-10T13:18:49Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/libexpat@2.7.0-r0?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2026-24515",
+      "publishedDate": "2026-01-23T08:16:01Z",
+      "resource": "libexpat",
+      "score": 2.9,
+      "severity": "LOW",
+      "target": "",
+      "title": "libexpat: libexpat null pointer dereference",
+      "vulnerabilityID": "CVE-2026-24515"
+     },
+     {
+      "fixedVersion": "3.3.7-r0",
+      "installedVersion": "3.3.3-r0",
+      "lastModifiedDate": "2026-07-24T23:10:00Z",
+      "links": [],
+      "packagePURL": "pkg:apk/alpine/libssl3@3.3.3-r0?arch=x86_64&distro=3.21.3",
+      "primaryLink": "https://avd.aquasec.com/nvd/cve-2026-31789",
+      "publishedDate": "2026-04-07T22:16:21Z",
+      "resource": "libssl3",
+      "score": 9.8,
+      "severity": "CRITICAL",
+      "target": "",
+      "title": "openssl: OpenSSL: Heap buffer overflow on 32-bit systems from large X.509 certificate processing",
+      "vulnerabilityID": "CVE-2026-31789"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "aquasecurity.github.io/v1alpha1",
+   "kind": "VulnerabilityReport",
+   "metadata": {
+    "annotations": {
+     "trivy-operator.aquasecurity.github.io/report-ttl": "24h0m0s"
+    },
+    "creationTimestamp": "2026-11-29T18:59:20Z",
+    "labels": {
+     "app.kubernetes.io/managed-by": "trivy-operator",
+     "resource-spec-hash": "74b95c99cf",
+     "trivy-operator.container.name": "busybox",
+     "trivy-operator.resource.kind": "ReplicaSet",
+     "trivy-operator.resource.name": "broken-766cdfdfbb",
+     "trivy-operator.resource.namespace": "shop"
+    },
+    "name": "replicaset-broken-766cdfdfbb-busybox",
+    "namespace": "shop",
+    "ownerReferences": [
+     {
+      "apiVersion": "apps/v1",
+      "blockOwnerDeletion": false,
+      "controller": true,
+      "kind": "ReplicaSet",
+      "name": "broken-766cdfdfbb",
+      "uid": "e7463bfc-f1e2-4f5f-84fd-cee7ed39d690"
+     }
+    ],
+    "resourceVersion": "140062"
+   },
+   "report": {
+    "artifact": {
+     "digest": "sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4",
+     "repository": "library/busybox",
+     "tag": "latest"
+    },
+    "os": {
+     "family": ""
+    },
+    "registry": {
+     "server": "index.docker.io"
+    },
+    "scanner": {
+     "name": "Trivy",
+     "vendor": "Aqua Security",
+     "version": "0.76.1"
+    },
+    "summary": {
+     "criticalCount": 0,
+     "highCount": 0,
+     "lowCount": 0,
+     "mediumCount": 0,
+     "noneCount": 0,
+     "unknownCount": 0
+    },
+    "updateTimestamp": "2026-11-29T18:59:20Z",
+    "vulnerabilities": []
+   }
+  }
+ ]
+}

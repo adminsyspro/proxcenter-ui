@@ -501,6 +501,7 @@ model User {
   serviceAccountTokens ApiToken[]          @relation("ApiTokenServiceAccount")
   serviceDeskAssignments        RbacServiceDeskAssignment[] @relation("RbacServiceDeskAssignmentUser")
   serviceDeskAssignmentsGranted RbacServiceDeskAssignment[] @relation("RbacServiceDeskAssignmentGrantedBy")
+  k8sUserAccessLimits KubernetesUserAccessLimit[]
 
   @@unique([oidcConnectionId, oidcSub])
   @@index([tenantId])
@@ -2130,4 +2131,420 @@ model GpuUsageHour {
   @@index([hour])
   @@index([tenantId, hour])
   @@map("gpu_usage_hours")
+}
+
+// ============================================
+// Kubernetes cluster registry
+// ============================================
+
+enum K8sDistro {
+  k3s
+  kubeadm
+  generic
+  talos
+  rke2
+}
+
+enum K8sSource {
+  imported
+  deployed
+}
+
+enum K8sCredentialType {
+  token
+  client_cert
+}
+
+enum K8sHealthState {
+  healthy
+  degraded
+  unreachable
+  auth_failed
+  stale
+  unknown
+}
+
+model KubernetesCluster {
+  id                    String   @id @default(cuid())
+  tenantId              String   @map("tenant_id")
+  name                  String
+  clusterUid            String?  @map("cluster_uid")
+  contextName           String?  @map("context_name")
+  distro                K8sDistro @default(generic)
+  source                K8sSource @default(imported)
+  apiServerUrl          String   @map("api_server_url")
+  caDataPem             String?  @map("ca_data_pem")
+  tlsServerName         String?  @map("tls_server_name")
+  insecureSkipTlsVerify Boolean  @default(false) @map("insecure_skip_tls_verify")
+  credentialEnc         String   @map("credential_enc")
+  credentialType        K8sCredentialType @map("credential_type")
+  credentialVersion     Int      @default(1) @map("credential_version")
+  credentialUpdatedAt   DateTime @default(now()) @map("credential_updated_at")
+  proxmoxConnectionId   String?  @map("proxmox_connection_id")
+  /// Orchestrator run that deployed the cluster (source deployed), torn down
+  /// with it so its working files and state do not outlive the cluster.
+  provisioningRunId     String?  @map("provisioning_run_id")
+  version               String?
+  healthState           K8sHealthState @default(unknown) @map("health_state")
+  healthDetail          Json?    @map("health_detail")
+  lastHealthAt          DateTime? @map("last_health_at")
+  lastSuccessAt         DateTime? @map("last_success_at")
+  lastFailureAt         DateTime? @map("last_failure_at")
+  lastErrorCode         String?  @map("last_error_code")
+  lastErrorMessage      String?  @map("last_error_message")
+  createdBy             String?  @map("created_by")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+  riskAcceptances       KubernetesRiskAcceptance[]
+  costRates             KubernetesCostRates?
+  metricsSource         KubernetesMetricsSource?
+  infraBricks           KubernetesInfraBrick[]
+  csiIdentity           KubernetesCsiIdentity?
+  helmReleaseSources    KubernetesHelmReleaseSource[]
+  projects              KubernetesProject[]
+  /// Personal kubectl access (a ServiceAccount per user, a token that expires):
+  /// off until an administrator of the cluster turns it on.
+  userAccessEnabled     Boolean  @default(false) @map("user_access_enabled")
+  userAccessTtlHours    Int      @default(8) @map("user_access_ttl_hours")
+  userAccesses          KubernetesUserAccess[]
+  userAccessLimits      KubernetesUserAccessLimit[]
+  etcdSettings          KubernetesEtcdSettings?
+  veleroSettings        KubernetesVeleroSettings?
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@index([tenantId, apiServerUrl])
+  @@map("kubernetes_clusters")
+}
+
+/// ProxCenter's own prices for a cluster, applied to the quantities OpenCost
+/// measures (vCPU hours, GiB hours of RAM and of volumes), so the costs page
+/// does not depend on OpenCost's pricing and nothing is written into the
+/// cluster. `basis` keeps the inputs of the from-a-server calculation to
+/// reopen the dialog as it was saved.
+model KubernetesCostRates {
+  clusterId        String            @id @map("cluster_id")
+  tenantId         String            @default("default") @map("tenant_id")
+  cluster          KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  currency         String
+  cpuHourly        Float             @map("cpu_hourly")
+  ramGibHourly     Float             @map("ram_gib_hourly")
+  storageGibHourly Float             @map("storage_gib_hourly")
+  basis            Json?
+  updatedBy        String            @map("updated_by")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@map("k8s_cost_rates")
+}
+
+/// Where a cluster's metrics are read: absent, the cluster's own Prometheus
+/// found by its labels; else a Service of the cluster, or an external URL with
+/// an encrypted token. One row per cluster, dropped with the cluster.
+model KubernetesMetricsSource {
+  clusterId             String            @id @map("cluster_id")
+  tenantId              String            @default("default") @map("tenant_id")
+  cluster               KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  mode                  String
+  serviceNamespace      String?           @map("service_namespace")
+  serviceName           String?           @map("service_name")
+  servicePort           Int?              @map("service_port")
+  externalUrl           String?           @map("external_url")
+  tokenEnc              String?           @map("token_enc")
+  caDataPem             String?           @map("ca_data_pem")
+  insecureSkipTlsVerify Boolean           @default(false) @map("insecure_skip_tls_verify")
+  matchers              String?
+  updatedBy             String            @map("updated_by")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@map("k8s_metrics_sources")
+}
+
+/// An accepted risk of the Kubernetes audit: one check of one cluster, with
+/// its justification, the same rules as the Proxmox hardening acceptances.
+model KubernetesRiskAcceptance {
+  id            String            @id
+  tenantId      String            @default("default") @map("tenant_id")
+  clusterId     String            @map("cluster_id")
+  cluster       KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  checkId       String            @map("check_id")
+  justification String
+  acceptedBy    String            @map("accepted_by")
+  acceptedAt    DateTime          @map("accepted_at")
+  expiresAt     DateTime?         @map("expires_at")
+
+  @@unique([tenantId, clusterId, checkId])
+  @@index([tenantId])
+  @@map("k8s_compliance_risk_acceptances")
+}
+
+model KubernetesClusterNode {
+  id           String   @id @default(cuid())
+  clusterId    String   @map("cluster_id")
+  nodeName     String   @map("node_name")
+  connectionId String   @map("connection_id")
+  vmid         Int
+  createdAt    DateTime @default(now())
+
+  @@unique([clusterId, nodeName])
+  @@map("kubernetes_cluster_nodes")
+}
+
+enum ContainerRegistryKind {
+  generic
+  harbor
+  gitlab
+  ghcr
+  dockerhub
+}
+
+/// An OCI registry the tenant's clusters pull from. The secret (password,
+/// token) is encrypted and never served back.
+model ContainerRegistry {
+  id                    String   @id @default(cuid())
+  tenantId              String   @map("tenant_id")
+  name                  String
+  kind                  ContainerRegistryKind
+  /// Where the listing API answers (the registry itself, Harbor, GitLab, the
+  /// GitHub API or hub.docker.com).
+  apiUrl                String   @map("api_url")
+  /// Host of the image references and of the pull secret (ghcr.io, docker.io,
+  /// registry.gitlab.com, harbor.example.com:8443).
+  registryHost          String   @map("registry_host")
+  /// Docker Hub namespace, GHCR owner, GitLab group or project path.
+  namespace             String?
+  username              String?
+  secretEnc             String?  @map("secret_enc")
+  caDataPem             String?  @map("ca_data_pem")
+  insecureSkipTlsVerify Boolean  @default(false) @map("insecure_skip_tls_verify")
+  lastCheckAt           DateTime? @map("last_check_at")
+  lastCheckOk           Boolean?  @map("last_check_ok")
+  lastCheckError        String?   @map("last_check_error")
+  createdBy             String?  @map("created_by")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("container_registries")
+}
+
+/// An infrastructure brick (Proxmox CSI, MetalLB) of a cluster: chosen in the
+/// deploy wizard (kept by run until the cluster is registered) or installed
+/// later from the cluster's Infrastructure card.
+model KubernetesInfraBrick {
+  id          String             @id @default(cuid())
+  tenantId    String             @default("default") @map("tenant_id")
+  clusterId   String?            @map("cluster_id")
+  cluster     KubernetesCluster? @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  runId       String?            @map("run_id")
+  brick       String
+  status      String
+  options     Json               @default("{}")
+  operationId String?            @map("operation_id")
+  version     String?
+  error       String?
+  updatedBy   String             @map("updated_by")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  @@unique([clusterId, brick])
+  @@index([runId])
+  @@index([tenantId])
+  @@map("k8s_infra_bricks")
+}
+
+/// Where a Helm release came from (Artifact Hub repository and chart), kept so
+/// the release can be offered updates from the same source. Helm itself does
+/// not record it.
+model KubernetesHelmReleaseSource {
+  id         String            @id @default(cuid())
+  tenantId   String            @map("tenant_id")
+  clusterId  String            @map("cluster_id")
+  cluster    KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  namespace  String
+  release    String
+  sourceType String            @map("source_type")
+  repo       String
+  chart      String
+  updatedBy  String            @map("updated_by")
+  updatedAt  DateTime          @updatedAt @map("updated_at")
+
+  @@unique([clusterId, namespace, release])
+  @@index([tenantId])
+  @@map("k8s_helm_release_sources")
+}
+
+/// A project: namespaces of one cluster handed to a team. Its members are the
+/// RBAC assignments scoped `k8s_project` to its id; they see and act on its
+/// namespaces only. The quota is written on every namespace created in it.
+model KubernetesProject {
+  id          String                       @id @default(cuid())
+  tenantId    String                       @map("tenant_id")
+  clusterId   String                       @map("cluster_id")
+  cluster     KubernetesCluster            @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  quotaCpu    String?                      @map("quota_cpu")
+  quotaMemory String?                      @map("quota_memory")
+  quotaPods   Int?                         @map("quota_pods")
+  createdBy   String?                      @map("created_by")
+  createdAt   DateTime                     @default(now()) @map("created_at")
+  updatedAt   DateTime                     @updatedAt @map("updated_at")
+  namespaces  KubernetesProjectNamespace[]
+
+  @@unique([clusterId, name])
+  @@index([tenantId])
+  @@map("k8s_projects")
+}
+
+/// A namespace of a project; a namespace belongs to one project at most.
+model KubernetesProjectNamespace {
+  id        String            @id @default(cuid())
+  projectId String            @map("project_id")
+  project   KubernetesProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  clusterId String            @map("cluster_id")
+  namespace String
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  @@unique([clusterId, namespace])
+  @@index([projectId])
+  @@map("k8s_project_namespaces")
+}
+
+/// A user's personal kubectl access to a cluster: a ServiceAccount of its own
+/// there, bound to what its ProxCenter rights allow, with one token that
+/// expires. No relation to the user on purpose: the row outlives a deleted
+/// user until its ServiceAccount is removed from the cluster. `state`:
+/// active, sync_pending (its bindings must be written again) or
+/// revoke_pending (its ServiceAccount must be deleted); the last two when the
+/// cluster did not answer.
+model KubernetesUserAccess {
+  id             String            @id @default(cuid())
+  tenantId       String            @map("tenant_id")
+  clusterId      String            @map("cluster_id")
+  cluster        KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  userId         String            @map("user_id")
+  userEmail      String            @map("user_email")
+  serviceAccount String            @map("service_account")
+  grants         Json
+  state          String            @default("active")
+  lastError      String?           @map("last_error")
+  issuedAt       DateTime          @map("issued_at")
+  expiresAt      DateTime          @map("expires_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  @@unique([clusterId, userId])
+  @@index([tenantId])
+  @@index([userId])
+  @@map("k8s_user_accesses")
+}
+
+/// An S3 bucket a tenant keeps backups in: the etcd snapshots of its
+/// Kubernetes clusters (and, later, their application backups). Declared
+/// once, chosen per cluster. The secret key is stored encrypted.
+model BackupTarget {
+  id            String   @id @default(cuid())
+  tenantId      String   @map("tenant_id")
+  name          String
+  /// host[:port], no scheme.
+  endpoint      String
+  bucket        String
+  region        String   @default("")
+  /// A prefix inside the bucket; each cluster writes under <folder>/<cluster>.
+  folder        String   @default("")
+  /// Plain HTTP (a lab MinIO); skipTlsVerify keeps HTTPS without checking the certificate.
+  insecure      Boolean  @default(false)
+  skipTlsVerify Boolean  @default(false) @map("skip_tls_verify")
+  accessKey     String   @map("access_key")
+  secretKeyEnc  String   @map("secret_key_enc")
+  createdBy     String?  @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  etcdSettings  KubernetesEtcdSettings[]
+  veleroSettings KubernetesVeleroSettings[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("backup_targets")
+}
+
+/// The etcd snapshot settings of a k3s or RKE2 cluster ProxCenter deployed,
+/// as last applied to its servers: schedule, how many are kept, and the S3
+/// target they are copied to (none: on the servers only).
+model KubernetesEtcdSettings {
+  clusterId    String            @id @map("cluster_id")
+  cluster      KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  tenantId     String            @map("tenant_id")
+  scheduleCron String            @map("schedule_cron")
+  retention    Int
+  s3Retention  Int               @default(5) @map("s3_retention")
+  targetId     String?           @map("target_id")
+  target       BackupTarget?     @relation(fields: [targetId], references: [id], onDelete: Restrict)
+  updatedBy    String?           @map("updated_by")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@index([targetId])
+  @@map("k8s_etcd_settings")
+}
+
+/// How ProxCenter installed Velero in a cluster (application backups): the
+/// storage it writes to and the Helm operation that installed it.
+model KubernetesVeleroSettings {
+  clusterId   String            @id @map("cluster_id")
+  cluster     KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  tenantId    String            @map("tenant_id")
+  targetId    String            @map("target_id")
+  target      BackupTarget      @relation(fields: [targetId], references: [id], onDelete: Restrict)
+  /// installing, installed or failed.
+  status      String
+  operationId String?           @map("operation_id")
+  error       String?
+  updatedBy   String?           @map("updated_by")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@index([targetId])
+  @@map("k8s_velero_settings")
+}
+
+/// A ceiling an administrator of a cluster put on one user's personal kubectl
+/// access there: `read` (reading only) or `none` (no access). Without a row,
+/// the access follows the user's rights. Gone with the cluster or the user.
+model KubernetesUserAccessLimit {
+  id        String            @id @default(cuid())
+  tenantId  String            @map("tenant_id")
+  clusterId String            @map("cluster_id")
+  cluster   KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  userId    String            @map("user_id")
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  limit     String
+  setBy     String?           @map("set_by")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+
+  @@unique([clusterId, userId])
+  @@index([tenantId])
+  @@index([userId])
+  @@map("k8s_user_access_limits")
+}
+
+/// The Proxmox identity the CSI driver of a cluster uses: a user, a role, a
+/// token (stored encrypted) and its ACLs on the chosen storages and the node
+/// VMs. managed=false: the token was pasted, ProxCenter only gives commands.
+model KubernetesCsiIdentity {
+  clusterId    String            @id @map("cluster_id")
+  tenantId     String            @default("default") @map("tenant_id")
+  cluster      KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  connectionId String            @map("connection_id")
+  pveUser      String            @map("pve_user")
+  tokenId      String            @map("token_id")
+  tokenEnc     String?           @map("token_enc")
+  managed      Boolean           @default(true)
+  storages     String[]          @default([])
+  vmids        Int[]             @default([])
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@map("k8s_csi_identities")
 }

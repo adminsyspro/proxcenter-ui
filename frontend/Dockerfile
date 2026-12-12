@@ -161,6 +161,7 @@ COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/src/lib/db/connectio
 # Unified server entry point + WebSocket proxy.
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/start.js ./start.js
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/ws-proxy.js ./ws-proxy.js
+COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/ws-k8s-exec.js ./ws-k8s-exec.js
 
 # Package metadata (used by the startup banner for the version label).
 COPY --from=builder --chown=nextjs:nodejs --chmod=0555 /app/package.json ./package.json

@@ -81,7 +81,7 @@ describe('license tab i18n parity across the 6 served locales', () => {
 // Every message is formatted with 0, 1 and 2 for the counts it takes.
 describe('license tab messages format in every locale', () => {
   const sample = (n: number) => ({
-    days: n, count: n, failures: n, over: n, used: 10, max: 8, minutes: 6,
+    days: n, count: n, failures: n, over: n, used: 10, max: 8, minutes: 6, licensed: n,
     date: '30/09/2027', since: '28/09/2026 14:30', next: '30/09/2026 14:30', until: '28/10/2026',
     label: 'Enterprise', licenseId: 'lic-1', name: 'Lab A', ago: '3 min', host: 'proxcenter.io', partner: 'Partner SAS', reason: 'expired', haveKey: 'I have a license key',
   })

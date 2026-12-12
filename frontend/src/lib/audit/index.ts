@@ -39,6 +39,7 @@ export type AuditCategory =
   | "automation"     // DRS, rolling updates, host drains
   | "replication"    // Replication jobs and site recovery
   | "alerts"         // Alerts, notifications, reports
+  | "k8s"            // Kubernetes cluster actions
 
 export type AuditAction =
 
@@ -73,13 +74,23 @@ export type AuditAction =
 
   // Interactive console opened (noVNC on a QEMU VM or an LXC container)
   | "console.open"
+  // Interactive console closed (a pod terminal, with its duration)
+  | "console.close"
 
   // Other
   | "export"
   | "import"
   | "test"
+  | "health"
+  | "logs"
   | "enable"
   | "disable"
+  | "provision"
+  | "cordon"
+  | "drain"
+  | "scale"
+  | "rollback"
+  | "workers"
 
   // RBAC
   | "rbac_role_created"

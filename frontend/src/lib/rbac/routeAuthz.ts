@@ -26,6 +26,11 @@ export const AUTHZ_GUARDS: readonly string[] = [
   'loadGuestVisibilityCheck',
   'filterVmsByPermission',
   'drillTargetDenied',
+  'requireK8sPermission',
+  'requireK8sClusterPermission',
+  'requireK8sTenantPermission',
+  'requireK8sSharedPermission',
+  'requireK8sNamespaceScope',
 ]
 
 const PUBLIC_SIGN_IN = 'Public: read by the sign-in page before any session exists'
@@ -39,6 +44,8 @@ export const ROUTES_WITHOUT_PERMISSION_CHECK: Readonly<Record<string, string>> =
   health: 'Public: readiness probe',
   'health/live': 'Public: liveness probe',
   'internal/alert-config': 'Internal: authenticated by the orchestrator API key, compared in constant time',
+  'internal/k8s-exec/closed': 'Internal: ws-proxy reports the end of a pod terminal; authenticated by APP_SECRET, compared in constant time',
+  'internal/k8s-exec/consume': 'Internal: ws-proxy trades a pod terminal session id; authenticated by APP_SECRET, compared in constant time',
   'v1/app/status': PUBLIC_SIGN_IN,
   'v1/auth/providers': PUBLIC_SIGN_IN,
   'v1/auth/setup': 'Public by design: first-run setup, gated by the setup token and refused once a user exists',
@@ -55,8 +62,8 @@ export const ROUTES_WITHOUT_PERMISSION_CHECK: Readonly<Record<string, string>> =
   'v1/favorites': OWN_PREFERENCES,
   'v1/settings/appearance': OWN_PREFERENCES,
   'v1/broadcasts/active': `${EVERY_USER} the announcements addressed to the caller's tenant and roles`,
-  'v1/license/features': `${EVERY_USER} the interface needs the licensed feature list to render`,
   'v1/license/partner-logo': `${EVERY_USER} the partner logo of the License tab`,
   'v1/orchestrator/health': `${EVERY_USER} the orchestrator state shown by the interface`,
   'v1/version/check': `${EVERY_USER} compares the running version with the latest release`,
+  'v1/k8s/clusters/[id]/helm/releases/[namespace]/[name]/upgrade': 'Delegated: handleReleaseWrite (lib/k8s/helm/releaseWrite.ts) calls requireHelmCluster(id, K8S_MANAGE) before reading the body and audits a denial; checking in the route too would skip that audit row',
 }

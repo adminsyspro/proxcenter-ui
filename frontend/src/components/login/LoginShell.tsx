@@ -29,10 +29,14 @@ export default function LoginShell({ branding, brandingLoading, ...formProps }: 
           attribute, so when the visitor's saved skin is light, the TextField
           chrome still resolves to the light vars (white fill, light borders)
           on top of our dark page. Setting data-mui-color-scheme="dark" on
-          the shell forces every descendant Input to pick up the dark vars. */}
+          the shell forces every descendant Input to pick up the dark vars.
+          The browser has the same trap: it paints autofilled fields after
+          the page's color-scheme, so a light saved skin had Chrome and Edge
+          fill them white. colorScheme 'dark' gives them the dark fill. */}
       <Box
         data-mui-color-scheme='dark'
         sx={{
+          colorScheme: 'dark',
           position: 'relative',
           minHeight: '100vh',
           width: '100%',

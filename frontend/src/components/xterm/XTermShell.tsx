@@ -18,15 +18,36 @@ interface XTermShellProps {
   // to the browser.
   host: string
   onDisconnect?: () => void
+  /** Route of ws-proxy the session belongs to: `shell` (a Proxmox node, the default) or `k8s-exec` (a pod's container). */
+  wsRoute?: 'shell' | 'k8s-exec'
+  /**
+   * Opens a new session for every connection after the first: a session id
+   * is single-use, so a reconnection (or React's double mount in dev) needs
+   * its own. Without it, every connection reuses `sessionId`.
+   */
+  openSession?: () => Promise<string>
 }
 
-export default function XTermShell({ sessionId, connId, node, host, onDisconnect }: XTermShellProps) {
+/**
+ * In dev, next dev does not take WebSocket upgrades: ws-proxy runs beside it
+ * on the next port (3000 and 3001 by default). A production build serves both
+ * on one port, so null.
+ */
+export function devWsHost(loc: { hostname: string; port: string }, dev = process.env.NODE_ENV === 'development'): string | null {
+  const port = Number(loc.port)
+  if (!dev || !Number.isInteger(port) || port <= 0) return null
+  return `${loc.hostname}:${port + 1}`
+}
+
+export default function XTermShell({ sessionId, connId, node, host, onDisconnect, wsRoute = 'shell', openSession }: XTermShellProps) {
   const t = useTranslations()
   const rootRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<HTMLDivElement>(null)
   const xtermRef = useRef<any>(null)
   const fitAddonRef = useRef<any>(null)
   const wsRef = useRef<WebSocket | null>(null)
+  // The given session id serves the first connection only when openSession can make new ones.
+  const initialUsedRef = useRef(false)
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'error'>('connecting')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
@@ -132,19 +153,24 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
         xtermRef.current.clear()
       }
 
-      // Fermer l'ancienne connexion si elle existe
+      // Fermer l'ancienne connexion si elle existe, et l'oublier : sa fermeture
+      // ne doit plus toucher l'état (la suite peut attendre une nouvelle session).
       if (wsRef.current) {
-        wsRef.current.close()
+        const old = wsRef.current
+        wsRef.current = null
+        old.close()
       }
 
       // Connexion WebSocket via le proxy. In dev mode, next dev doesn't
-      // handle WS upgrades so we redirect to the standalone ws-proxy on
-      // 3001. The browser only ever passes a sessionId; host/port/
+      // handle WS upgrades so we go to the standalone ws-proxy on the next
+      // port (devWsHost). The browser only ever passes a sessionId; host/port/
       // ticket/apiToken stay server-side (NEW-C / NEW-H1).
       const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      const isDev = window.location.port === '3000' && window.location.hostname === 'localhost'
-      const wsHost = isDev ? 'localhost:3001' : window.location.host
-      const proxyWsUrl = `${wsProtocol}//${wsHost}/api/internal/ws/shell/${encodeURIComponent(sessionId)}`
+      const wsHost = devWsHost(window.location) ?? window.location.host
+      let id = sessionId
+      if (openSession && initialUsedRef.current) id = await openSession()
+      initialUsedRef.current = true
+      const proxyWsUrl = `${wsProtocol}//${wsHost}/api/internal/ws/${wsRoute}/${encodeURIComponent(id)}`
 
       console.log('[XTerm] Connecting to proxy:', proxyWsUrl)
       
@@ -156,6 +182,7 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
       ws.onopen = () => {
         console.log('[XTerm] WebSocket connected')
         setStatus('connected')
+        setErrorMsg(null)
         xtermRef.current?.focus()
 
         // Envoyer les dimensions initiales après un court délai
@@ -204,7 +231,7 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
       setStatus('error')
       setErrorMsg(err.message || 'Failed to initialize terminal')
     }
-  }, [sessionId, refit])
+  }, [sessionId, refit, wsRoute, openSession])
 
   // Connexion initiale
   useEffect(() => {
@@ -212,7 +239,9 @@ export default function XTermShell({ sessionId, connId, node, host, onDisconnect
 
     return () => {
       if (wsRef.current) {
-        wsRef.current.close()
+        const old = wsRef.current
+        wsRef.current = null
+        old.close()
       }
     }
   }, [connect])

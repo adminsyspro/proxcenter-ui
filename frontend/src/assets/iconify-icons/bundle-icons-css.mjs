@@ -56,7 +56,14 @@ async function generateIconsCSS() {
             'simple-icons:anthropic',
             'simple-icons:ibm',
             // Monochrome Ceph mark of the side menu (follows the text colour).
-            'simple-icons:ceph'
+            'simple-icons:ceph',
+            // Container registry kinds (Kubernetes > Registries).
+            'logos:docker-icon',
+            'logos:gitlab-icon',
+            'simple-icons:github',
+            'simple-icons:harbor',
+            'simple-icons:opencontainersinitiative',
+            'simple-icons:helm'
         ],
         svg: [
         /* {

@@ -280,7 +280,8 @@
     "errorWithMessage": "오류: {error}",
     "moveUp": "위로 이동",
     "moveDown": "아래로 이동",
-    "jumpToLatest": "최신 로그로 이동"
+    "jumpToLatest": "최신 로그로 이동",
+    "displayedRows": "{count}개 중 {from}-{to}"
   },
   "whatsNew": {
     "title": "새로운 기능",
@@ -4171,6 +4172,70 @@
     "viewRecommendations": "권장 사항 보기"
   },
   "settings": {
+    "kubernetes": {
+      "tabLabel": "Kubernetes",
+      "title": "Kubernetes",
+      "description": "Proxmox에 클러스터를 배포할 때 Proxmox 클러스터를 사용하는 방식입니다.",
+      "deployment": "클러스터 배포",
+      "parallelism": "동시에 생성 또는 삭제하는 VM 수",
+      "parallelismHint": "기본값 {default}. 각 VM은 같은 스토리지로의 디스크 가져오기입니다. 값이 클수록 빠르지만 Proxmox 클러스터에 더 큰 부하를 줍니다. 연결당 한 번에 하나의 배포만 실행됩니다.",
+      "applyTimeoutMinutes": "배포 제한 시간",
+      "destroyTimeoutMinutes": "삭제 제한 시간",
+      "timeoutHint": "{min}~{max}분, 기본값 {default}. 그때까지 진행 중인 배포, 워커 변경 또는 삭제는 중지됩니다.",
+      "minutes": "분",
+      "appliesNext": "저장 후 시작하는 배포와 워커 변경에 이 값이 적용되며, 이미 실행 중인 작업은 기존 값을 유지합니다.",
+      "save": "저장",
+      "discard": "변경 취소",
+      "saved": "설정을 저장했습니다.",
+      "saveFailed": "일부 설정을 저장하지 못했습니다. 해당 섹션에서 이유를 확인하세요.",
+      "errors": {
+        "load": "설정을 읽을 수 없습니다.",
+        "invalid_settings": "값이 허용 범위를 벗어났습니다.",
+        "unavailable": "오케스트레이터에 연결할 수 없습니다.",
+        "generic": "설정을 저장할 수 없습니다."
+      },
+      "eventHistory": {
+        "title": "이벤트 기록",
+        "label": "이벤트 기록 보존 기간",
+        "days": "일",
+        "hint": "{min}~{max}일. 오케스트레이터가 5분마다 각 클러스터의 이벤트를 읽고 오래된 이벤트를 삭제합니다.",
+        "error": "설정을 읽거나 저장할 수 없습니다."
+      },
+      "podAccess": {
+        "title": "파드의 터미널과 파일",
+        "label": "터미널과 파일 허용",
+        "hint": "모든 테넌트에서 k8s.exec 권한이 있는 사용자에게 적용됩니다. 끄면 어떤 파드에서도 셸을 열거나 파일을 읽을 수 없습니다.",
+        "error": "설정을 읽거나 저장할 수 없습니다."
+      },
+      "monitoring": {
+        "title": "클러스터 모니터링",
+        "enabled": "클러스터 수집",
+        "enabledHint": "오케스트레이터가 문제 탭, 검색, 알림을 위해 각 클러스터를 주기적으로 읽습니다.",
+        "interval": "수집 간격",
+        "intervalHint": "{min}~{max}분. 클러스터당 최대 500개 객체 목록 7개.",
+        "alerts": "Kubernetes 알림",
+        "alertsHint": "지속되는 문제는 알림을 발생시키고 알림 채널에 통지합니다.",
+        "minSeverity": "알림 시작 수준",
+        "warning": "경고",
+        "critical": "심각만",
+        "minSeverityHint": "알림을 발생시키는 최소 심각도.",
+        "wait": "느린 상태 알림 지연",
+        "waitHint": "대기 중인 파드와 볼륨 클레임, 부족한 복제본, 노드 압박: {min}~{max}분. 충돌은 두 번째 수집에서 알립니다.",
+        "certWarn": "만료 전 경고",
+        "certWarnHint": "ProxCenter가 사용하는 인증서 만료 전 일수, {min}~{max}, 심각 기준보다 커야 함.",
+        "certCrit": "만료 전 심각",
+        "certCritHint": "{min}~{max}일.",
+        "minutes": "분",
+        "days": "일",
+        "error": "설정을 읽거나 저장할 수 없습니다."
+      },
+      "audit": {
+        "title": "Kubernetes 감사",
+        "label": "NodeRestriction 능동 테스트",
+        "hint": "클러스터의 노드로 가장합니다. 침입 탐지 도구(Falco, 클라우드 탐지기)가 이를 보고할 수 있습니다. 저장된 자격 증명에 가장(impersonation) 권한이 필요합니다. API 서버 옵션을 읽을 수 없는 경우(k3s, 관리형 클러스터)에만 사용됩니다.",
+        "error": "감사 설정을 읽거나 저장할 수 없습니다."
+      }
+    },
     "licenseTab": {
       "summary": {
         "enterprise": "ProxCenter Enterprise",
@@ -4367,7 +4432,9 @@
           "invalid": "유효하지 않음",
           "exceeded": "초과됨",
           "unknown": "알 수 없음"
-        }
+        },
+        "k8sNodes": "라이선스 노드 {licensed}개, 사용 중 {used}개",
+        "k8sNodesLicensed": "라이선스 노드 {licensed}개"
       },
       "excluded": {
         "title": "라이선스 제외 클러스터",
@@ -4781,7 +4848,8 @@
           "ipam": "IPAM",
           "rbac": "역할 및 할당",
           "users": "사용자",
-          "identity": "서비스 계정 및 ID"
+          "identity": "서비스 계정 및 ID",
+          "kubernetes": "Kubernetes"
         },
         "readOnlyDomain": "읽기 전용 영역",
         "domainNotGrantable": "본인의 권한으로는 선택한 테넌트와 연결에 대해 이 영역의 쓰기 스코프를 부여할 수 없습니다.",
@@ -6248,7 +6316,8 @@
       "cluster": "클러스터",
       "automation": "자동화",
       "replication": "복제",
-      "alerts": "알림"
+      "alerts": "알림",
+      "kubernetes": "Kubernetes"
     },
     "actions": {
       "login": "로그인",
@@ -6301,7 +6370,15 @@
       "replicationSync": "복제 동기화",
       "replicationFix": "복제본 수정",
       "drillRun": "복원 훈련",
-      "aiAction": "어시스턴트 작업"
+      "aiAction": "어시스턴트 작업",
+      "health": "상태 확인",
+      "logs": "로그 조회",
+      "cordon": "코든",
+      "drain": "드레인",
+      "scale": "스케일",
+      "rollback": "롤백",
+      "workers": "워커 변경",
+      "consoleClose": "콘솔 닫힘"
     }
   },
   "security": {
@@ -6424,7 +6501,12 @@
       "role_provider_admin": "공급자 관리자",
       "role_tenant_admin": "테넌트 관리자",
       "role_tenant_operator": "테넌트 운영자",
-      "role_tenant_viewer": "테넌트 뷰어"
+      "role_tenant_viewer": "테넌트 뷰어",
+      "role_k8s_operator": "Kubernetes 운영자",
+      "role_k8s_viewer": "Kubernetes 조회자",
+      "role_k8s_project_owner": "Kubernetes 프로젝트 소유자",
+      "role_k8s_project_member": "Kubernetes 프로젝트 멤버",
+      "role_k8s_project_viewer": "Kubernetes 프로젝트 뷰어"
     },
     "roleDesc": {
       "role_super_admin": "모든 기능에 대한 전체 접근 권한",
@@ -6446,7 +6528,9 @@
       "tag": "태그",
       "pool": "풀",
       "storage": "스토리지",
-      "inherit": "역할에서 상속됨"
+      "inherit": "역할에서 상속됨",
+      "k8sCluster": "Kubernetes 클러스터",
+      "k8sProject": "Kubernetes 프로젝트"
     },
     "cannotModifySystem": "시스템 역할은 수정할 수 없습니다",
     "cannotDeleteSystem": "시스템 역할은 삭제할 수 없습니다",
@@ -8250,7 +8334,18 @@
     "close": "닫기",
     "reconnect": "연결 끊김, 클릭하여 다시 연결",
     "closeAll": "모든 콘솔 닫기",
-    "demoScreen": "시뮬레이션 콘솔 (데모 모드)"
+    "demoScreen": "시뮬레이션 콘솔 (데모 모드)",
+    "kubectl": {
+      "welcome": "{cluster}의 kubectl, 기본 네임스페이스 {namespace}. 명령은 help, 화면 지우기는 clear를 입력하세요.",
+      "helpText": "사용 가능: {commands}.\n셸이 아닙니다: 파이프, 리디렉션, 변수를 쓸 수 없습니다. 로컬 파일(-f), 따라가기(-f, -w), exec는 사용할 수 없습니다. 명령당 30초, 1MB.",
+      "running": "실행 중...",
+      "timedOut": "30초 후 중지되었습니다.",
+      "truncated": "출력이 1MB에서 잘렸습니다.",
+      "forbidden": "이 클러스터를 관리할 권한이 없습니다.",
+      "failed": "명령을 실행할 수 없습니다.",
+      "unreachable": "ProxCenter가 응답하지 않습니다.",
+      "inputLabel": "{cluster}의 kubectl 명령"
+    }
   },
   "errors": {
     "serverError": "서버 오류",
@@ -9464,7 +9559,11 @@
       "serviceDeskAllTenantsShort": "게시된 전체 ({count})",
       "serviceDeskManaged": "공급자 서비스 데스크 계정: 공급자가 관리",
       "serviceDeskChip": "서비스 데스크"
-    }
+    },
+    "limitedToK8sCluster": "하나 이상의 Kubernetes 클러스터로 제한(Kubernetes 권한만)",
+    "k8sClusters": "Kubernetes 클러스터",
+    "limitedToK8sProject": "하나 이상의 Kubernetes 프로젝트로 제한 (해당 네임스페이스만)",
+    "k8sProjects": "Kubernetes 프로젝트"
   },
   "drsPage": {
     "balanced": "균형",
@@ -11358,7 +11457,8 @@
         "nist-800-171-r3": "NIST SP 800-171은 비연방 시스템 및 조직에서 통제 대상 비밀 정보(CUI)를 보호하기 위한 요구 사항을 정의합니다. 개정 3판(2024년 5월)은 17개 패밀리에 걸쳐 97개의 유효한 요구 사항을 두며, 계획, 시스템 및 서비스 획득, 공급망 위험 관리 패밀리가 추가되었습니다. CMMC 레벨 2는 여전히 개정 2판의 110개 요구 사항으로 평가됩니다.",
         "cmmc-l2": "CMMC(Cybersecurity Maturity Model Certification)는 방위 산업 공급망 전반에서 CUI를 보호하기 위한 미국 국방부 프레임워크입니다. 레벨 2는 NIST SP 800-171 Rev 2의 110개 요구 사항과 일대일로 대응합니다.",
         "iso-27001-2022": "ISO/IEC 27001은 정보 보안 관리 체계(ISMS)에 대한 국제 표준입니다. 부속서 A에는 조직, 인적, 물리적, 기술적 영역에 걸쳐 93개의 통제 항목이 나열되어 있습니다.",
-        "cis-controls-v8-1": "Center for Internet Security의 18개 컨트롤과 153개 세이프가드. 식별자와 짧은 제목만 포함하며, 점수는 기술적 통과율이지 CIS 인증이 아닙니다."
+        "cis-controls-v8-1": "Center for Internet Security의 18개 컨트롤과 153개 세이프가드. 식별자와 짧은 제목만 포함하며, 점수는 기술적 통과율이지 CIS 인증이 아닙니다.",
+        "cis-kubernetes": "Center for Internet Security의 Kubernetes 보안 권고입니다. 섹션 5(정책: RBAC, 파드 보안, 네트워크 정책, 시크릿, 일반 정책)는 클러스터 API로 평가하며, 섹션 1~4는 노드 접근이 필요합니다. 식별자와 짧은 제목만 제공하며, 점수는 기술적 통과율일 뿐 CIS 인증이 아닙니다."
       },
       "reportQueued": "{framework} 보고서를 백그라운드에서 생성 중입니다. 준비되면 알려 드립니다.",
       "reportTaskLabel": "{framework} 보고서",
@@ -11392,7 +11492,171 @@
       "guestConcurrency": "동시에 읽는 게스트 수",
       "guestConcurrencyHelper": "Proxmox VE API 동시 요청 최대 {requests}개",
       "invalid": "재사용 시간은 0, 1, 5, 15, 30분 중 하나, 동시 게스트 수는 1~10이어야 합니다."
-    }
+    },
+    "kubernetes": {
+      "nav": "감사",
+      "collectedAt": "{time}에 읽음",
+      "truncated": "목록이 500개에서 잘렸습니다({lists}). 이를 읽는 검사는 불완전합니다.",
+      "score": "감사 점수",
+      "frameworks": "프레임워크",
+      "frameworksHint": "Kubernetes 검사가 다루는 각 프레임워크의 통제 항목입니다.",
+      "controlsSatisfied": "{count, plural, other {#개 충족}}",
+      "controlsPartial": "{count, plural, other {#개 부분 충족}}",
+      "controlsFailed": "{count, plural, other {#개 미충족}}",
+      "allCategories": "전체",
+      "affectedOf": "{affected} / {total}",
+      "expand": "펼치기",
+      "collapse": "접기",
+      "cisRef": "CIS Kubernetes {section}",
+      "nsaRef": "NSA-CISA: {topic}",
+      "goodPractice": "모범 사례",
+      "remediation": "조치 방법",
+      "findings": "{count, plural, other {#개 리소스 실패}}",
+      "moreFindings": "{count, plural, other {#개 더 있음(표시 안 됨)}}",
+      "incomplete": "이 검사가 읽는 목록이 상한에서 잘렸습니다. 더 많은 리소스가 실패할 수 있습니다.",
+      "categories": {
+        "workloads": "워크로드",
+        "rbac": "RBAC",
+        "network": "네트워크",
+        "cluster": "어드미션"
+      },
+      "col": {
+        "check": "검사",
+        "status": "상태",
+        "affected": "실패",
+        "kind": "종류",
+        "namespace": "네임스페이스",
+        "name": "이름",
+        "container": "컨테이너",
+        "detail": "세부 정보"
+      },
+      "error": {
+        "forbidden": "클러스터 자격 증명으로 감사에 필요한 항목(RBAC, 워크로드, 네임스페이스)을 모두 읽을 수 없습니다.",
+        "auth_failed": "클러스터가 자격 증명을 거부했습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "config": "클러스터 구성이 올바르지 않습니다.",
+        "generic": "감사를 읽을 수 없습니다."
+      },
+      "nsa": {
+        "podSecurity": "파드 보안",
+        "immutable": "불변 컨테이너",
+        "resourcePolicies": "리소스 정책",
+        "networkSeparation": "네트워크 분리",
+        "authorization": "권한 부여",
+        "secrets": "시크릿"
+      },
+      "checks": {
+        "k8s_privileged_containers": {
+          "name": "특권 컨테이너",
+          "description": "특권 컨테이너는 노드의 모든 기능을 가집니다. 커널 모듈을 로드하고 모든 장치를 읽으며 호스트로 탈출할 수 있습니다.",
+          "remediation": "privileged: true를 제거하세요. 호스트 기능이 필요하면 해당 기능만 부여하세요."
+        },
+        "k8s_host_namespaces": {
+          "name": "호스트 네임스페이스",
+          "description": "hostNetwork, hostPID, hostIPC는 파드가 노드의 네트워크, 프로세스, 공유 메모리를 보게 합니다.",
+          "remediation": "hostNetwork, hostPID, hostIPC를 false로 설정하고 서비스로 워크로드를 노출하세요."
+        },
+        "k8s_host_path_volumes": {
+          "name": "hostPath 볼륨",
+          "description": "hostPath 볼륨은 노드의 디렉터리를 컨테이너에 마운트하여 노드 자체를 읽거나 바꿀 수 있게 합니다.",
+          "remediation": "데이터는 PersistentVolumeClaim, ConfigMap, Secret에 두고, hostPath는 꼭 필요한 노드 에이전트에만 사용하세요."
+        },
+        "k8s_dangerous_capabilities": {
+          "name": "위험한 기능",
+          "description": "SYS_ADMIN, NET_ADMIN, NET_RAW 같은 추가 Linux 기능은 컨테이너가 노드에 작용하거나 트래픽을 위조하게 합니다.",
+          "remediation": "모든 기능을 제거하고 NET_BIND_SERVICE처럼 프로세스에 필요한 것만 다시 추가하세요."
+        },
+        "k8s_privilege_escalation": {
+          "name": "권한 상승 허용",
+          "description": "allowPrivilegeEscalation: false가 없으면 프로세스가 setuid 바이너리로 부모보다 많은 권한을 얻을 수 있습니다.",
+          "remediation": "모든 컨테이너의 securityContext에 allowPrivilegeEscalation: false를 설정하세요."
+        },
+        "k8s_run_as_root": {
+          "name": "root로 실행되는 컨테이너",
+          "description": "root로 실행되는 컨테이너는 공격자에게 내부 root를 주며, 다른 통제가 실패하면 노드까지 한 걸음입니다.",
+          "remediation": "runAsNonRoot: true와 0이 아닌 runAsUser를 설정하고 일반 사용자로 실행되는 이미지를 만드세요."
+        },
+        "k8s_writable_root_filesystem": {
+          "name": "쓰기 가능한 루트 파일 시스템",
+          "description": "쓰기 가능한 루트 파일 시스템은 침해된 프로세스가 컨테이너의 바이너리와 설정을 바꾸게 합니다.",
+          "remediation": "readOnlyRootFilesystem: true를 설정하고 애플리케이션이 쓰는 곳에 emptyDir를 마운트하세요."
+        },
+        "k8s_resource_limits": {
+          "name": "CPU 또는 메모리 제한 없음",
+          "description": "제한이 없으면 컨테이너 하나가 노드의 CPU나 메모리를 모두 써서 다른 컨테이너를 굶길 수 있습니다.",
+          "remediation": "모든 컨테이너에 CPU와 메모리 requests, limits를 설정하거나 네임스페이스마다 LimitRange를 두세요."
+        },
+        "k8s_image_tags": {
+          "name": "고정 태그가 없는 이미지",
+          "description": "latest 태그이거나 태그가 없는 이미지는 아무도 결정하지 않았는데 다음 풀에서 바뀔 수 있습니다.",
+          "remediation": "명시적인 버전 태그를 쓰거나 다이제스트로 이미지를 고정하세요."
+        },
+        "k8s_seccomp_profile": {
+          "name": "seccomp 프로필 없음",
+          "description": "seccomp 프로필이 없으면 컨테이너가 커널의 모든 시스템 호출을 할 수 있습니다.",
+          "remediation": "파드 또는 컨테이너 수준에서 seccompProfile 유형을 RuntimeDefault로 설정하세요."
+        },
+        "k8s_service_account_token": {
+          "name": "서비스 계정 토큰 마운트",
+          "description": "기본 서비스 계정 토큰이 파드에 마운트되어 있어 파드를 장악한 사람은 API 자격 증명을 얻습니다.",
+          "remediation": "파드나 기본 서비스 계정에 automountServiceAccountToken: false를 설정하고, API 접근이 필요한 곳에는 전용 계정을 쓰세요."
+        },
+        "k8s_default_namespace": {
+          "name": "default 네임스페이스의 워크로드",
+          "description": "default의 워크로드는 자체 정책 없이 하나의 네임스페이스를 공유합니다.",
+          "remediation": "각 애플리케이션을 쿼터, 정책, 역할을 갖춘 자체 네임스페이스로 옮기세요."
+        },
+        "k8s_health_probes": {
+          "name": "헬스 프로브 없음",
+          "description": "liveness나 readiness 프로브가 없으면 Kubernetes는 멈춘 컨테이너를 알아채지 못하고 트래픽을 막지 못합니다.",
+          "remediation": "오래 실행되는 각 컨테이너에 readinessProbe와 livenessProbe를 추가하세요."
+        },
+        "k8s_secrets_in_env": {
+          "name": "환경 변수의 시크릿",
+          "description": "환경 변수로 전달된 시크릿은 로그, 메모리 덤프, 자식 프로세스를 통해 새어 나갑니다.",
+          "remediation": "시크릿을 Secret 볼륨의 읽기 전용 파일로 마운트하세요."
+        },
+        "k8s_cluster_admin_bindings": {
+          "name": "cluster-admin 바인딩",
+          "description": "cluster-admin 바인딩은 그 주체에게 클러스터의 모든 권한을 줍니다.",
+          "remediation": "필요한 네임스페이스에서 더 좁은 역할(edit, view 또는 사용자 정의)을 바인딩하세요."
+        },
+        "k8s_rbac_wildcards": {
+          "name": "역할의 와일드카드",
+          "description": "동사나 리소스에 *가 있는 역할은 나중에 추가되는 리소스까지 필요 이상을 허용합니다.",
+          "remediation": "* 대신 역할에 필요한 동사와 리소스를 나열하세요."
+        },
+        "k8s_network_policies": {
+          "name": "NetworkPolicy가 없는 네임스페이스",
+          "description": "NetworkPolicy가 없으면 네임스페이스의 모든 파드가 클러스터의 다른 모든 파드에 접근할 수 있습니다.",
+          "remediation": "각 네임스페이스에 기본 거부 NetworkPolicy를 두고 애플리케이션에 필요한 흐름만 허용하세요."
+        },
+        "k8s_pod_security_admission": {
+          "name": "Pod Security Admission 미적용",
+          "description": "Pod Security 수준이 강제되지 않으면 네임스페이스에 특권 파드를 만드는 것을 막을 수 없습니다.",
+          "remediation": "네임스페이스에 pod-security.kubernetes.io/enforce=baseline 또는 restricted 레이블을 붙이세요."
+        },
+        "k8s_node_restriction": {
+          "name": "NodeRestriction 승인 플러그인",
+          "description": "NodeRestriction 승인 플러그인은 kubelet 자격 증명이 변경할 수 있는 범위를 자신의 Node와 그 Node에 배치된 파드로 제한합니다. 이 플러그인이 없으면 노드 하나를 장악한 사람이 다른 노드를 수정하고 클러스터의 모든 시크릿을 읽을 수 있습니다.",
+          "remediation": "API 서버의 --enable-admission-plugins에 NodeRestriction을 추가하세요(k3s, RKE2, kubeadm은 설치 시 활성화합니다). 설정 > Kubernetes에서 능동 테스트를 켜면 ProxCenter가 노드로 가장해 Node를 드라이런으로 생성합니다. 실제로 생성되는 것은 없으며, 이 시도는 클러스터 감사 로그에 ProxCenter 자격 증명으로, 노드는 impersonatedUser로 기록됩니다."
+        }
+      },
+      "group": "Kubernetes 클러스터",
+      "notEvaluated": "평가되지 않음",
+      "skipReason": {
+        "no_apiserver_pod": "API 서버가 ProxCenter가 읽을 수 있는 파드에서 실행되지 않습니다(k3s, 관리형 클러스터). 평가하려면 설정 > Kubernetes에서 능동 테스트를 켜세요.",
+        "impersonation_denied": "저장된 자격 증명은 노드로 가장할 권한이 없어 능동 테스트를 실행할 수 없었습니다.",
+        "not_authorized": "클러스터가 가장된 노드를 곧바로 거부했습니다(Node 인가 없음). NodeRestriction을 관찰할 수 없었습니다.",
+        "no_node": "클러스터에 가장할 노드가 없습니다.",
+        "error": "API 서버 옵션을 읽을 수 없었고 능동 테스트도 응답하지 않았습니다."
+      },
+      "nodeRestrictionSource": {
+        "flags": "API 서버 옵션",
+        "probe": "능동 테스트"
+      }
+    },
+    "proxmoxGroup": "Proxmox VE 연결"
   },
   "changes": {
     "title": "변경 추적",
@@ -12917,10 +13181,17 @@
     "reauthConfirm": "확인",
     "disableReauthTitle": "2FA 비활성화 확인",
     "regenReauthTitle": "복구 코드 재생성 확인",
-    "loginTotpTitle": "인증 앱의 6자리 코드를 입력하세요",
     "loginTotpInvalid": "잘못된 코드입니다. 다시 시도하세요",
-    "loginRecoveryHint": "이 필드에 복구 코드를 입력할 수도 있습니다.",
     "loginBack": "뒤로",
+    "loginStepTitle": "2단계 인증",
+    "loginStepDesc": "인증 앱에 표시된 6자리 코드를 입력하세요.",
+    "loginRecoveryDesc": "복구 코드 중 하나를 입력하세요. 각 코드는 한 번만 사용할 수 있습니다.",
+    "loginCodeLabel": "인증 코드",
+    "loginDigitLabel": "{total}자리 중 {n}번째",
+    "loginRecoveryLabel": "복구 코드",
+    "loginVerifying": "확인 중",
+    "loginUseRecovery": "복구 코드 사용",
+    "loginUseApp": "인증 앱 사용",
     "forcedTitle": "2단계 인증 필요",
     "forcedBody": "관리자가 super_admin 계정에 2단계 인증을 요구합니다. 계속하려면 지금 등록을 완료하세요.",
     "columnHeader": "2FA",
@@ -17393,5 +17664,3003 @@
     "perHostInfo": "이 소스의 한 호스트에서 읽는 웜 복사에 대한 제한으로, 배치와 관계없이 해당 복사들이 공유합니다.",
     "perHost": "소스 호스트별 복사 속도 제한 (MB/s)",
     "perHostCaption": "비워 두면 제한이 없습니다. 배치나 마이그레이션은 더 낮은 자체 제한을 설정할 수 있으며, 각 복사는 둘 중 낮은 값을 따릅니다."
+  },
+  "kubernetes": {
+    "sectionTitle": "Kubernetes",
+    "addCluster": "클러스터 추가",
+    "importCluster": "기존 클러스터 가져오기",
+    "empty": "아직 Kubernetes 클러스터가 없습니다. 더하기 버튼으로 클러스터를 가져오세요.",
+    "health": {
+      "healthy": "정상",
+      "degraded": "성능 저하",
+      "unreachable": "연결 불가",
+      "auth_failed": "인증 실패",
+      "stale": "오래됨",
+      "unknown": "아직 확인하지 않음",
+      "integrating": "통합 중...",
+      "checking": "확인 중...",
+      "recheck": "상태 다시 확인",
+      "lastChecked": "{ago} 전에 확인"
+    },
+    "importDialog": {
+      "title": "Kubernetes 클러스터 가져오기",
+      "pasteLabel": "kubeconfig 붙여넣기 또는 업로드",
+      "contextLabel": "컨텍스트",
+      "nameLabel": "클러스터 이름",
+      "leastPrivilegeHint": "최소 권한 컨텍스트를 사용하세요. 토큰과 클라이언트 인증서는 암호화되어 저장됩니다."
+    },
+    "delete": {
+      "confirm": "ProxCenter에서 이 클러스터를 제거할까요? 클러스터 자체는 변경되지 않습니다.",
+      "destroyNodes": "{count, plural, =0 {Proxmox의 노드 VM도 삭제} other {Proxmox의 노드 VM #개도 삭제}}",
+      "destroyNodesWarn": "Proxmox에서 클러스터 VM과 디스크가 영구적으로 삭제됩니다. 되돌릴 수 없습니다.",
+      "destroyFailed": "일부 노드 VM을 삭제하지 못해 클러스터를 유지했습니다. 노드를 확인한 후 다시 시도하세요.",
+      "destroyRefused": "VM을 삭제하지 않았습니다. 이 VM들은 더 이상 클러스터를 배포할 때의 노드가 아닙니다(이름 변경 또는 VMID 재사용). 클러스터는 유지됩니다.",
+      "volumes": "{count, plural, other {CSI 드라이버 볼륨 #개가}} 스토리지에 남습니다:",
+      "deleteVolumes": "이 볼륨도 삭제",
+      "leftovers": "Proxmox에 남은 항목, 다음으로 제거:",
+      "volumesUnknown": "CSI 드라이버의 볼륨을 나열할 수 없습니다. 일부가 스토리지에 남아 있을 수 있습니다."
+    },
+    "explore": "클러스터 탐색",
+    "explorer": {
+      "overview": {
+        "title": "개요",
+        "status": {
+          "title": "클러스터 상태",
+          "nodes": "노드",
+          "conditions": "노드 상태 조건",
+          "pods": "파드",
+          "podsByNamespace": "네임스페이스별 파드",
+          "certificates": "인증서",
+          "none": "없음",
+          "notRead": "읽지 못함",
+          "healthy": "정상",
+          "active": "조건 활성",
+          "unknown": "상태 알 수 없음",
+          "notReady": "일부 컨테이너가 준비되지 않음",
+          "nsCounts": "파드 {total}개, 실패 {bad}개, 주의 {warn}개",
+          "certExpired": "{days}일 전에 만료됨",
+          "certExpires": "{days}일 후 만료 ({date})",
+          "cert": {
+            "apiserver": "API 서버",
+            "ca": "인증 기관",
+            "client": "ProxCenter 클라이언트 인증서"
+          },
+          "count": {
+            "ok": "정상 {count}",
+            "warn": "주의 {count}",
+            "bad": "실패 {count}",
+            "unknown": "알 수 없음 {count}"
+          }
+        },
+        "history": {
+          "title": "노드 사용량",
+          "metric": {
+            "cpu": "CPU",
+            "ram": "RAM",
+            "net": "네트워크",
+            "disk": "디스크"
+          },
+          "period": {
+            "hour": "1시간",
+            "day": "24시간",
+            "week": "7일",
+            "month": "30일",
+            "year": "1년"
+          },
+          "none": "이 클러스터의 노드 중 알려진 Proxmox VM이 없습니다.",
+          "error": "클러스터의 노드를 읽을 수 없습니다.",
+          "missing": "기록 없음",
+          "reason": {
+            "ambiguous": "이 이름의 VM이 여러 개입니다",
+            "gone": "기록된 VM이 더 이상 없습니다",
+            "no_match": "이 이름의 Proxmox VM이 없습니다",
+            "no_visibility": "Proxmox 인프라에 접근할 수 없습니다",
+            "forbidden": "이 VM을 볼 권한이 없습니다",
+            "connection_unavailable": "Proxmox 연결이 응답하지 않았습니다"
+          },
+          "nodeCount": "노드 {count}개",
+          "notGraphed": "그래프에 없음",
+          "notGraphedTitle": "그래프에 없음 ({count})"
+        },
+        "kpi": {
+          "nodes": "노드",
+          "pods": "파드",
+          "workloads": "워크로드",
+          "cpu": "CPU",
+          "memory": "메모리",
+          "nodesDetail": "준비됨 · {version}",
+          "cpuDetail": "{used} / {alloc} 코어",
+          "memoryDetail": "{used} / {alloc}",
+          "noMetrics": "metrics-server를 사용할 수 없음",
+          "podsPending": "대기 {count}",
+          "podsFailed": "실패 {count}",
+          "podsCompleted": "완료 {count}",
+          "podsAllRunning": "모두 실행 중",
+          "workloadsNotReady": "{count}개 완전히 준비되지 않음",
+          "workloadsAllReady": "모든 레플리카 준비됨",
+          "notRead": "읽지 못함",
+          "metricsForbidden": "메트릭 API 접근이 거부됨",
+          "metricsError": "메트릭을 사용할 수 없음"
+        },
+        "lists": {
+          "restarts": "재시작 {count}회"
+        }
+      },
+      "group": {
+        "cluster": "클러스터",
+        "workloads": "워크로드",
+        "network": "네트워크",
+        "config": "구성",
+        "storage": "스토리지",
+        "events": "이벤트",
+        "access": "접근",
+        "extensions": "확장"
+      },
+      "kind": {
+        "node": "노드",
+        "namespace": "네임스페이스",
+        "pod": "파드",
+        "deployment": "디플로이먼트",
+        "statefulset": "스테이트풀셋",
+        "daemonset": "데몬셋",
+        "job": "잡",
+        "cronjob": "크론잡",
+        "service": "서비스",
+        "ingress": "인그레스",
+        "configmap": "컨피그맵",
+        "pvc": "퍼시스턴트 볼륨 클레임",
+        "pv": "퍼시스턴트 볼륨",
+        "event": "이벤트",
+        "serviceaccount": "ServiceAccounts",
+        "role": "Roles",
+        "clusterrole": "ClusterRoles",
+        "rolebinding": "RoleBindings",
+        "clusterrolebinding": "ClusterRoleBindings",
+        "resourcequota": "ResourceQuotas",
+        "limitrange": "LimitRanges",
+        "secret": "Secrets",
+        "hpa": "Autoscalers (HPA)",
+        "pdb": "PodDisruptionBudgets",
+        "networkpolicy": "NetworkPolicies",
+        "storageclass": "StorageClasses",
+        "replicaset": "ReplicaSets",
+        "custom": "사용자 정의 리소스"
+      },
+      "col": {
+        "name": "이름",
+        "namespace": "네임스페이스",
+        "age": "경과 시간",
+        "ready": "준비",
+        "roles": "역할",
+        "version": "버전",
+        "internalIP": "내부 IP",
+        "vcpu": "vCPU",
+        "ram": "메모리 용량",
+        "cpu": "CPU",
+        "memory": "메모리",
+        "podIP": "파드 IP",
+        "phase": "단계",
+        "restarts": "재시작",
+        "node": "노드",
+        "upToDate": "최신",
+        "available": "사용 가능",
+        "completions": "완료",
+        "status": "상태",
+        "schedule": "일정",
+        "suspend": "일시 중지됨",
+        "lastSchedule": "마지막 실행",
+        "type": "유형",
+        "clusterIP": "클러스터 IP",
+        "ports": "포트",
+        "hosts": "호스트",
+        "keys": "키",
+        "capacity": "용량",
+        "storageClass": "스토리지 클래스",
+        "reason": "사유",
+        "object": "오브젝트",
+        "message": "메시지",
+        "count": "횟수",
+        "pods": "파드",
+        "actions": "작업",
+        "lastSeen": "마지막 발생",
+        "rules": "규칙",
+        "wildcard": "와일드카드",
+        "aggregated": "집계됨",
+        "role": "역할",
+        "subjects": "주체",
+        "automount": "토큰 마운트",
+        "top": "최다 사용",
+        "topRatio": "사용률",
+        "types": "유형",
+        "defaultCpu": "기본 CPU",
+        "defaultMemory": "기본 메모리",
+        "quotaCpu": "CPU 쿼터",
+        "quotaMemory": "메모리 쿼터",
+        "quotaPods": "파드 쿼터",
+        "owner": "소유자",
+        "images": "이미지",
+        "target": "대상",
+        "minReplicas": "최소",
+        "maxReplicas": "최대",
+        "replicas": "레플리카",
+        "metrics": "메트릭",
+        "minAvailable": "최소 가용",
+        "maxUnavailable": "최대 비가용",
+        "healthy": "정상",
+        "disruptionsAllowed": "허용된 중단",
+        "podSelector": "파드",
+        "policyTypes": "유형",
+        "ingressRules": "인그레스 규칙",
+        "egressRules": "이그레스 규칙",
+        "provisioner": "프로비저너",
+        "default": "기본값",
+        "reclaimPolicy": "회수 정책",
+        "volumeBindingMode": "바인딩",
+        "allowVolumeExpansion": "확장"
+      },
+      "tab": {
+        "summary": "요약",
+        "yaml": "YAML",
+        "events": "이벤트",
+        "logs": "로그"
+      },
+      "section": {
+        "labels": "레이블",
+        "annotations": "어노테이션",
+        "owners": "소유자",
+        "containers": "컨테이너",
+        "conditions": "조건"
+      },
+      "logs": {
+        "previous": "이전(중단된) 컨테이너",
+        "live": "실시간",
+        "copy": "로그 복사",
+        "download": "다운로드"
+      },
+      "msg": {
+        "forbidden": "접근이 거부되었습니다(가져온 kubeconfig에 이 작업에 대한 RBAC 권한이 없습니다).",
+        "notFound": "리소스를 찾을 수 없습니다(삭제되었을 수 있습니다).",
+        "authFailed": "인증에 실패했습니다. 클러스터 자격 증명을 다시 가져오세요.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "truncated": "처음 500개만 표시됩니다(결과가 불완전함).",
+        "apiRestarting": "업그레이드 중 Kubernetes API가 다시 시작되고 있습니다. 보통 2분 안에 자동으로 돌아오며, 표에는 마지막으로 읽은 값이 표시됩니다.",
+        "apiRestartingNode": "업그레이드 중 {node}와 함께 Kubernetes API가 다시 시작되고 있습니다. 보통 2분 안에 자동으로 돌아오며, 표에는 마지막으로 읽은 값이 표시됩니다."
+      },
+      "events": {
+        "empty": "이벤트가 없습니다."
+      },
+      "nodeJoining": "클러스터에 참여하는 중…",
+      "search": "이름으로 필터",
+      "refresh": "새로 고침",
+      "loading": "불러오는 중...",
+      "empty": "리소스가 없습니다.",
+      "allNamespaces": "모든 네임스페이스",
+      "charts": {
+        "restartsTitle": "재시작 상위",
+        "noRestarts": "파드 재시작 없음",
+        "warningsTitle": "현재 경고 이벤트",
+        "noWarnings": "경고 이벤트 없음",
+        "forbidden": "접근이 거부되었습니다(가져온 kubeconfig에 이벤트에 대한 RBAC 권한이 없습니다).",
+        "incomplete": "불완전한 데이터(처음 500개 파드).",
+        "noPods": "파드 없음"
+      },
+      "detail": {
+        "truncated": "처음 100개 표시",
+        "issues": "감지된 문제",
+        "section": {
+          "info": "정보",
+          "capacity": "용량",
+          "conditions": "조건",
+          "taints": "테인트",
+          "resources": "리소스",
+          "volumes": "볼륨",
+          "selector": "셀렉터",
+          "ports": "포트",
+          "rules": "규칙",
+          "tls": "TLS",
+          "dataKeys": "데이터 키",
+          "selectors": "집계 선택기",
+          "quota": "할당량",
+          "limits": "제한",
+          "pullSecrets": "이미지 풀 시크릿"
+        }
+      },
+      "topology": {
+        "title": "토폴로지"
+      },
+      "compareWith": "다른 리소스와 비교...",
+      "drawer": {
+        "copy": "{value} 복사",
+        "refresh": "새로 고침",
+        "pods": "파드",
+        "podsTruncated": "처음 {cap}개 파드만 표시합니다.",
+        "open": "{kind} {name} 열기",
+        "issue": "{name}: {reason}",
+        "issueMessage": "{name}: {reason} ({message})",
+        "issueExit": "{name}: {reason} (종료 코드 {code})",
+        "init": "init",
+        "ready": "준비됨",
+        "notReady": "준비 안 됨",
+        "image": "이미지",
+        "restarts": "재시작",
+        "waiting": "대기 중",
+        "lastExitLabel": "마지막 종료",
+        "lastExit": "{reason} (코드 {code})",
+        "lastExitAge": "{reason} (코드 {code}), {age} 전",
+        "ports": "포트",
+        "requests": "Requests",
+        "limits": "Limits",
+        "cpu": "CPU {value}",
+        "memory": "메모리 {value}",
+        "copied": "복사됨",
+        "issueNotReady": "{name}: 실행 중이지만 준비되지 않음",
+        "completed": "완료",
+        "role": "역할",
+        "subjects": "주체",
+        "viewRights": "권한 보기",
+        "subjectKind": {
+          "User": "사용자",
+          "Group": "그룹",
+          "ServiceAccount": "서비스 계정"
+        },
+        "editYaml": "YAML 편집"
+      },
+      "nav": {
+        "collapse": "메뉴 접기",
+        "expand": "메뉴 펼치기"
+      },
+      "value": {
+        "yes": "예",
+        "no": "아니요",
+        "none": "없음"
+      },
+      "quotaBar": {
+        "pods": "파드",
+        "cpu": "CPU",
+        "cpuRequests": "CPU(요청)",
+        "cpuLimits": "CPU(제한)",
+        "memory": "메모리",
+        "memoryRequests": "메모리(요청)",
+        "memoryLimits": "메모리(제한)",
+        "storageRequests": "스토리지(요청)",
+        "volumeClaims": "볼륨 클레임",
+        "services": "서비스"
+      },
+      "importYaml": "YAML 가져오기",
+      "kubectlConsole": "kubectl 콘솔",
+      "userAccess": "내 kubectl 액세스"
+    },
+    "topology": {
+      "title": "토폴로지",
+      "toolbar": {
+        "noResults": "선택한 필터와 일치하는 리소스가 없습니다"
+      },
+      "bridge": {
+        "disabled": "인프라 오버레이를 사용할 수 없습니다(이 사용자는 Proxmox를 볼 수 없습니다)"
+      },
+      "meta": {
+        "truncated": "클러스터 규모 때문에 일부 리소스가 잘렸습니다",
+        "capped": "일부 리소스 유형은 상한이 적용되었습니다",
+        "ambiguous": "일부 K8s 노드를 연결할 수 없습니다(모호함)",
+        "unreadable": "일부 유형을 읽을 수 없습니다({kinds}). 해당 유형 없이 그래프를 표시합니다."
+      },
+      "node": {
+        "unmapped": "연결 안 됨",
+        "unverified": "확인 안 됨",
+        "vm": "VM",
+        "badge": "노드"
+      },
+      "status": {
+        "loading": "토폴로지를 불러오는 중...",
+        "forbidden": "접근 거부",
+        "unreachable": "클러스터에 연결할 수 없습니다"
+      },
+      "group": {
+        "shared": "공유"
+      },
+      "card": {
+        "ready": "준비",
+        "proxmoxStorage": "Proxmox 스토리지",
+        "restarts": "재시작 {count}회",
+        "warnings": "지난 1시간 경고 {count}개"
+      },
+      "kindPodGroup": "파드 그룹",
+      "kindReplicaset": "레플리카셋",
+      "apps": {
+        "external": "Proxmox 외부",
+        "kind": {
+          "deployment": "Deployment {count}개",
+          "statefulset": "StatefulSet {count}개",
+          "daemonset": "DaemonSet {count}개",
+          "job": "Job {count}개",
+          "cronjob": "CronJob {count}개",
+          "replicaset": "ReplicaSet {count}개",
+          "service": "Service {count}개",
+          "configmap": "ConfigMap {count}개",
+          "secret": "Secret {count}개",
+          "podGroup": "파드 그룹 {count}개",
+          "pod": "파드 {count}개",
+          "ingress": "Ingress {count}개",
+          "pvc": "PVC {count}개",
+          "pv": "PV {count}개",
+          "hpa": "오토스케일러 {count}개"
+        }
+      },
+      "nodes": {
+        "title": "노드",
+        "tab": "노드"
+      },
+      "kindSecret": "시크릿",
+      "kindHpa": "오토스케일러",
+      "badge": {
+        "secret": "Secret",
+        "pvc": "PVC",
+        "pv": "PV",
+        "hpa": "Autoscaler"
+      },
+      "tabCluster": "클러스터",
+      "view": {
+        "label": "표시",
+        "resources": "리소스",
+        "flow": "네트워크 흐름"
+      },
+      "groupBy": {
+        "label": "그룹 기준",
+        "namespace": "네임스페이스",
+        "app": "애플리케이션",
+        "none": "없음"
+      },
+      "search": "토폴로지 검색",
+      "kinds": "유형",
+      "foldAll": "모두 접기",
+      "unfoldAll": "모두 펼치기",
+      "clusterWide": "클러스터 전체",
+      "allResources": "모든 리소스",
+      "frame": {
+        "unhealthy": "문제 {count}개",
+        "degraded": "준비 안 됨 {count}개"
+      },
+      "searchNone": "검색과 일치하는 항목이 없습니다."
+    },
+    "node": {
+      "ops": {
+        "cordon": "코든",
+        "uncordon": "코든 해제",
+        "drain": "드레인",
+        "enterMaintenance": "유지 관리 시작",
+        "exitMaintenance": "유지 관리 종료",
+        "scheduling": {
+          "ready": "스케줄 가능",
+          "disabled": "코든됨"
+        },
+        "confirmDrainTitle": "노드 {node}을(를) 드레인할까요?",
+        "confirmMaintenanceTitle": "노드 {node}을(를) 유지 관리 모드로 전환할까요?",
+        "confirmCordonTitle": "노드 {node}을(를) 코든할까요?",
+        "confirmUncordonTitle": "노드 {node}의 코든을 해제할까요?",
+        "willEvict": "파드 {count}개를 축출합니다",
+        "willSkip": "파드 {count}개를 건너뜁니다(데몬셋, 미러 또는 완료됨)",
+        "willRefuse": "파드 {count}개를 거부합니다(emptyDir 데이터 또는 관리되지 않음)",
+        "forceLabel": "강제: emptyDir 데이터가 있는 파드와 관리되지 않는 파드도 축출",
+        "draining": "드레인 중, 파드 {count}개 남음",
+        "drained": "노드가 드레인되었습니다. 축출 가능한 파드가 모두 이동했습니다.",
+        "blockedByPdb": "PodDisruptionBudget에 의해 차단됨: {pods}",
+        "evictionFailed": "축출 실패: {pods}",
+        "refusedHint": "일부 파드가 거부되었습니다. 강제 옵션으로 다시 실행하여 축출하세요.",
+        "controlPlaneWarning": "컨트롤 플레인 노드입니다. 드레인하면 클러스터 컨트롤 플레인 성능이 저하될 수 있습니다.",
+        "lastNodeWarning": "마지막으로 남은 준비된 스케줄 가능 노드입니다. 드레인하면 파드를 다시 배치할 노드가 없습니다.",
+        "cancel": "취소",
+        "confirm": "드레인"
+      }
+    },
+    "downloadKubeconfig": "kubeconfig 다운로드",
+    "workload": {
+      "action": {
+        "restart": "재시작",
+        "scale": "스케일",
+        "rollback": "롤백",
+        "delete": "삭제"
+      },
+      "title": {
+        "restart": "{name}을(를) 재시작할까요?",
+        "scale": "{name} 스케일 조정",
+        "rollback": "{name} 롤백",
+        "delete": "파드 {name}을(를) 삭제할까요?"
+      },
+      "body": {
+        "restart": "kubectl rollout restart와 같이 파드가 하나씩 교체됩니다.",
+        "delete": "컨트롤러가 이 파드를 관리하는 경우 대체 파드를 생성합니다."
+      },
+      "replicas": "레플리카",
+      "currentReplicas": "현재 {count}",
+      "revision": "리비전 {revision}",
+      "current": "현재",
+      "noRevision": "롤백할 이전 리비전이 없습니다.",
+      "cancel": "취소",
+      "done": {
+        "restart": "{name} 재시작을 요청했습니다.",
+        "scale": "{name}의 레플리카를 {count}개로 조정했습니다.",
+        "rollback": "{name}을(를) 리비전 {revision}(으)로 롤백했습니다.",
+        "delete": "파드 {name}을(를) 삭제했습니다."
+      },
+      "error": {
+        "forbidden": "접근이 거부되었습니다(가져온 kubeconfig에 이 작업에 대한 RBAC 권한이 없습니다).",
+        "not_found": "찾을 수 없습니다(삭제되었을 수 있습니다).",
+        "auth_failed": "인증에 실패했습니다. 클러스터 자격 증명을 다시 가져오세요.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "conflict": "이 리비전은 이미 현재 리비전입니다.",
+        "generic": "작업에 실패했습니다."
+      }
+    },
+    "issues": {
+      "title": "문제",
+      "counts": "심각 {critical}개, 경고 {warning}개",
+      "empty": "감지된 문제가 없습니다.",
+      "severity": {
+        "critical": "심각",
+        "warning": "경고"
+      },
+      "reason": {
+        "nodeNotReady": "노드가 준비되지 않음",
+        "nodePressure": "리소스 압박: {detail}",
+        "nodeCordoned": "코든됨, 새 파드가 배치되지 않음",
+        "crashLoop": "반복 충돌(CrashLoopBackOff)",
+        "imagePull": "이미지를 가져올 수 없음",
+        "oomKilled": "메모리 부족으로 종료됨(OOMKilled)",
+        "configError": "컨테이너를 시작할 수 없음(구성 오류)",
+        "podFailed": "파드 실패 {detail}",
+        "evicted": "노드에서 축출됨",
+        "unschedulable": "실행할 수 있는 노드가 없음(Unschedulable)",
+        "pending": "대기 중",
+        "restarting": "{detail}회 재시작됨",
+        "workloadDown": "준비된 레플리카 없음({detail})",
+        "workloadDegraded": "일부 레플리카가 준비되지 않음({detail})",
+        "jobFailed": "잡 실패",
+        "pvcPending": "볼륨 클레임이 바인딩되지 않음"
+      }
+    },
+    "compare": {
+      "title": "{name} 비교",
+      "with": "비교 대상",
+      "onlyChanges": "차이만 표시",
+      "noOther": "비교할 같은 유형의 다른 리소스가 없습니다.",
+      "error": "두 리소스 중 하나를 읽을 수 없습니다.",
+      "identical": "차이가 없습니다(Kubernetes가 관리하는 필드는 무시됨).",
+      "changes": "{count}줄이 다릅니다(Kubernetes가 관리하는 필드는 무시됨).",
+      "truncated": "처음 2000줄만 비교합니다.",
+      "close": "닫기"
+    },
+    "history": {
+      "title": "기록",
+      "filter": {
+        "all": "전체",
+        "event": "이벤트",
+        "rollout": "롤아웃",
+        "action": "작업"
+      },
+      "retention": "이벤트는 ProxCenter가 보관하며, 보존 기간은 설정 > Kubernetes에서 정합니다.",
+      "empty": "기록이 없습니다.",
+      "partial": "기록의 일부를 읽을 수 없습니다(가져온 kubeconfig에 일부 RBAC 권한이 없습니다).",
+      "error": "기록을 읽을 수 없습니다.",
+      "rollout": "리비전 {revision}: {from}에서 {to}(으)로",
+      "failed": "(실패)",
+      "by": "{user} 실행",
+      "action": {
+        "create": "ProxCenter로 가져옴",
+        "update": "연결 설정 변경됨",
+        "delete": "삭제됨",
+        "cordon": "코든됨",
+        "uncordon": "코든 해제됨",
+        "drain": "드레인됨",
+        "restart": "재시작됨",
+        "scale": "레플리카 {count}개로 조정됨",
+        "rollback": "리비전 {revision}(으)로 롤백됨"
+      },
+      "rolloutRestart": "리비전 {revision}: 파드 재시작됨",
+      "rolloutConfig": "리비전 {revision}: 파드 설정 변경됨, 이미지 동일",
+      "period": {
+        "1h": "1시간",
+        "24h": "24시간",
+        "7d": "7일",
+        "30d": "30일"
+      },
+      "periodLabel": "기간",
+      "mode": {
+        "list": "목록",
+        "chart": "타임라인"
+      },
+      "modeLabel": "표시",
+      "auto": "자동 30초",
+      "search": "기록 검색",
+      "problemsOnly": "문제만",
+      "storedUnavailable": "보관된 기록을 읽을 수 없습니다. Kubernetes가 아직 보관 중인 이벤트(약 1시간)만 표시됩니다.",
+      "density": "기간 중 활동",
+      "slot": "{time}: 항목 {total}개, 문제 {problems}개",
+      "span": "{from} ~ {to}",
+      "clearSpan": "선택 해제",
+      "spanHint": "막대를 클릭하거나 끌어서 기간을 선택하세요.",
+      "resources": "리소스",
+      "clusterWide": "클러스터 전체",
+      "groupCount": "리소스 {count}개",
+      "more": "+{count}개 더",
+      "filterCount": "{label} ({count})",
+      "thisCluster": "이 클러스터",
+      "liveUnavailable": "클러스터가 응답하지 않았습니다. 보관된 이벤트와 ProxCenter 작업만 표시됩니다.",
+      "truncated": "기간 중 최신 항목만 표시되며 이전 항목은 제외됩니다(막대에서 흐리게 표시). 네임스페이스나 더 짧은 기간으로 좁히세요.",
+      "retentionDays": "이벤트는 ProxCenter가 {days}일 동안 보관합니다(설정 > Kubernetes)."
+    },
+    "provision": {
+      "title": "Kubernetes 클러스터 배포",
+      "deployButton": "클러스터 배포",
+      "steps": {
+        "target": "대상",
+        "distro": "배포판",
+        "topology": "토폴로지",
+        "network": "네트워크",
+        "review": "검토",
+        "progress": "진행 상황",
+        "bricks": "구성 요소"
+      },
+      "target": {
+        "clusterName": "클러스터 이름",
+        "clusterNameHelp": "VM 이름과 호스트 이름의 접두사로 사용됩니다",
+        "connection": "연결",
+        "node": "노드",
+        "imageDatastore": "이미지 데이터스토어",
+        "vmDatastore": "VM 데이터스토어",
+        "noImageDatastore": "이 노드에는 이미지 가져오기를 지원하는 데이터스토어가 없습니다",
+        "noVmDatastore": "이 노드에는 VM 디스크를 지원하는 데이터스토어가 없습니다",
+        "bridge": "네트워크 브리지",
+        "noBridges": "이 노드에서 사용할 수 있는 네트워크 브리지가 없습니다",
+        "bridgeIsolated": "업링크 없음",
+        "isolatedBridge": "{bridge}에는 포트도 호스트 주소도 없습니다. VM이 네트워크에 연결되지 못하고 ProxCenter도 VM에 접속할 수 없어 배포가 실패합니다. 호스트 밖으로 연결되는 브리지를 선택하세요.",
+        "vlan": "VLAN 태그",
+        "vlanPlaceholder": "없음",
+        "hosts": "Proxmox 호스트",
+        "hostsHelp": "VM은 이 호스트들에 분산됩니다. 모든 호스트에 있는 데이터스토어와 브리지만 표시됩니다."
+      },
+      "distro": {
+        "select": "이 클러스터의 Kubernetes 배포판을 선택하세요",
+        "talos": "Talos Linux",
+        "talosDesc": "Kubernetes 실행을 위해 만들어진 불변형 API 관리 Linux",
+        "cni": "Flannel CNI",
+        "talosVersion": "Talos 버전",
+        "kubernetesVersion": "Kubernetes 버전",
+        "k3s": "k3s",
+        "k3sDesc": "Ubuntu LTS에 설치되는 경량 인증 Kubernetes",
+        "k3sVersion": "k3s 버전",
+        "rke2": "RKE2",
+        "rke2Desc": "CNCF 인증, 보안 중심(CIS/FIPS). 엔터프라이즈 및 규제 환경용.",
+        "rke2Version": "RKE2 버전",
+        "osImageUrl": "Ubuntu 이미지 URL",
+        "osImageChecksum": "이미지 체크섬(SHA-256)",
+        "snippetDatastore": "스니펫 데이터스토어",
+        "snippetDatastoreHelp": "cloud-init 구성을 전달하는 Proxmox Snippets 콘텐츠 유형이 활성화된 노드 로컬 스토리지입니다. 클러스터 가입 토큰이 들어 있으므로 공유 스토리지는 제공되지 않습니다.",
+        "noSnippetDatastore": "이 노드에 Snippets 콘텐츠 유형이 활성화된 노드 로컬 스토리지가 없습니다. 배포하려면 노드 로컬 스토리지에서 Snippets를 활성화하세요(데이터센터 > 스토리지 > local > 콘텐츠). 공유 스토리지는 제공되지 않습니다: cloud-init 구성에 클러스터 가입 토큰이 들어 있습니다.",
+        "k3sHaNote": "생성된 kubeconfig와 노드 조인 주소는 첫 번째 컨트롤 플레인 노드를 가리킵니다. 서버가 3대이면 etcd는 고가용성이지만 API 엔드포인트는 그렇지 않습니다. 첫 번째 서버가 중단되면 다운로드한 kubeconfig가 작동하지 않습니다.",
+        "rke2HaNote": "API 엔드포인트는 첫 번째 서버 노드입니다. etcd는 고가용성이며, 이 버전에서는 API 엔드포인트가 하나입니다(가상 IP 예정).",
+        "kubeadm": "바닐라(kubeadm)",
+        "kubeadmDesc": "벤더 계층이 없는 업스트림 Kubernetes. kube-vip를 통한 고가용성 API 엔드포인트와 선택 가능한 CNI.",
+        "kubeadmVersion": "Kubernetes 버전",
+        "kubeadmChip": "Calico / Cilium",
+        "cniSelect": "컨테이너 네트워크(CNI)",
+        "podCidr": "파드 네트워크 CIDR",
+        "kubeadmHaNote": "kubeadm은 컨트롤 플레인 가상 IP(kube-vip, ARP 모드)로 사용할 노드 서브넷의 전용 여유 IP가 필요합니다. 네트워크 단계에서 입력합니다. 컨트롤 플레인이 3대 또는 5대이면 etcd와 API 엔드포인트 모두 고가용성입니다.",
+        "rke2Cni": "Canal CNI"
+      },
+      "topology": {
+        "cpCount": "컨트롤 플레인 노드",
+        "cpSizing": "컨트롤 플레인 크기",
+        "cores": "코어",
+        "memory": "메모리",
+        "disk": "디스크",
+        "workerCount": "워커 노드",
+        "workerSizing": "워커 크기",
+        "placement": "배치",
+        "placementHelp": "컨트롤 플레인 노드는 먼저 서로 다른 호스트에, 각 워커는 여유 메모리가 가장 많은 호스트에 배치됩니다. 호스트를 선택해 VM을 직접 배치할 수 있습니다.",
+        "host": "호스트",
+        "autoPlace": "자동 분산",
+        "sharedControlPlane": "{hosts}에 컨트롤 플레인 노드가 여러 개 배치됩니다. 이 호스트를 잃으면 클러스터 API가 중단됩니다.",
+        "overloaded": "VM 생성 후 {hosts}의 메모리가 90%를 넘습니다.",
+        "diskShort": "{datastore}에 배치된 디스크를 위한 공간이 부족할 수 있습니다: {hosts}. Proxmox는 씩 프로비저닝 데이터스토어의 여유 공간을 넘어 디스크를 늘리지 않습니다.",
+        "diskShortHost": "{host} ({need} GB 필요, {avail} GB 여유)",
+        "sharedDatastore": "공유"
+      },
+      "network": {
+        "subnetPrefix": "서브넷 접두사",
+        "gateway": "게이트웨이",
+        "dns": "DNS 서버",
+        "dnsHelp": "쉼표 또는 공백으로 구분한 DNS 서버 주소 목록",
+        "controlPlaneNodes": "컨트롤 플레인 노드",
+        "workerNodes": "워커 노드",
+        "ip": "IP 주소",
+        "vmid": "VM ID",
+        "vip": "컨트롤 플레인 VIP",
+        "vipHelp": "노드와 같은 서브넷에 있는 사용되지 않는 여유 IP. kube-vip가 모든 컨트롤 플레인 앞에서 이 IP를 ARP로 알리며, kubeconfig는 이 IP를 대상으로 합니다.",
+        "podCidr": "파드 네트워크",
+        "serviceCidr": "서비스 네트워크",
+        "cidrHelp": "클러스터가 내부적으로 사용하는 주소 범위입니다. 서로 겹치거나 노드 네트워크와 겹치면 안 됩니다.",
+        "vipPlaceholder": "10.0.0.100"
+      },
+      "review": {
+        "summary": "배포하기 전에 클러스터 구성을 검토하세요",
+        "deployNow": "지금 배포",
+        "deployFailed": "배포 실패",
+        "nodes": "컨트롤 플레인 노드 {cp}개, 워커 {workers}개",
+        "vms": "가상 머신"
+      },
+      "progress": {
+        "noRun": "표시할 프로비저닝 실행이 없습니다",
+        "phase": {
+          "queued": "대기 중",
+          "initializing": "인프라 초기화 중",
+          "applying": "구성 적용 중",
+          "bootstrapping": "클러스터 부트스트랩 중",
+          "ready": "클러스터 준비 완료",
+          "failed": "실패"
+        },
+        "steps": {
+          "init": "초기화",
+          "apply": "VM 생성",
+          "bootstrap": "클러스터 부트스트랩",
+          "register": "등록",
+          "ready": "준비 완료"
+        },
+        "failedTitle": "프로비저닝 실패",
+        "registering": "클러스터 등록 중...",
+        "registerFailed": "클러스터를 등록하지 못했습니다",
+        "registered": "클러스터 등록됨",
+        "downloadKubeconfig": "kubeconfig 다운로드",
+        "openCluster": "클러스터 열기",
+        "showLogs": "로그 표시",
+        "hideLogs": "로그 숨기기",
+        "waitingForLogs": "로그를 기다리는 중...",
+        "nameTaken": "이 이름의 클러스터가 이미 등록되어 있습니다. 다른 이름을 선택하세요.",
+        "integrated": "모든 노드 준비 완료",
+        "bricks": "구성 요소: {started}개 시작, {failed}개는 인프라 카드에서 다시 시도."
+      },
+      "error": {
+        "connection_busy": "이 Proxmox 클러스터에서 다른 Kubernetes 배포가 진행 중입니다. 완료될 때까지 기다리세요.",
+        "cluster_name_active": "이 클러스터 이름으로 이미 배포가 진행 중입니다.",
+        "ssh_access_required": "이 배포판은 cloud-init 파일을 업로드하기 위해 Proxmox 노드에 대한 SSH 접근이 필요합니다. 연결에서 SSH를 활성화하거나 Talos를 선택하세요.",
+        "CONNECTION_LICENSE_EXCLUDED": "이 Proxmox 연결은 라이선스 범위 밖에 있어 아무것도 생성할 수 없습니다.",
+        "unavailable": "오케스트레이터에 연결할 수 없습니다.",
+        "invalid_request": "요청이 거부되었습니다: {message}",
+        "vmid_taken": "VM ID {vmids}은(는) Proxmox 클러스터에서 VM 또는 컨테이너가 이미 사용 중입니다. Network 단계로 돌아가 다른 ID를 선택하세요.",
+        "generic": "배포를 시작할 수 없습니다.",
+        "cidrInvalid": "{cidr}은(는) 유효한 범위가 아닙니다(예: 10.244.0.0/16).",
+        "cidrOverlapNodes": "범위 {cidr}이(가) 노드 네트워크({nodes})와 겹칩니다. 다른 범위를 선택하세요.",
+        "cidrOverlapEach": "파드와 서비스 범위가 겹칩니다.",
+        "cluster_name_taken": "이 이름의 클러스터가 이미 등록되어 있습니다. 다른 이름을 선택하세요.",
+        "snippet_storage_shared": "Snippets 스토리지가 공유 스토리지입니다: 이를 마운트하는 모든 머신에서 클러스터 가입 토큰을 읽을 수 있습니다. 노드 로컬 스토리지를 선택하세요.",
+        "snippet_storage_missing": "이 노드에 Snippets 스토리지가 없거나 Snippets를 받지 않습니다.",
+        "connection_manage_required": "Proxmox CSI 드라이버는 이 연결의 계정으로 Proxmox ID를 만들며, 이를 위해 연결 관리 권한이 필요합니다. 선택을 해제하거나 관리자에게 문의하세요."
+      },
+      "validation": {
+        "snippetRequired": "스니펫 데이터스토어가 필요합니다",
+        "osImageUrlRequired": "OS 이미지 URL이 필요합니다",
+        "osImageChecksumRequired": "이미지 체크섬이 필요합니다",
+        "osImageChecksumFormat": "이미지 체크섬은 64자리 16진수 SHA-256이어야 합니다",
+        "clusterNameRequired": "클러스터 이름이 필요합니다",
+        "connectionRequired": "Proxmox 연결이 필요합니다",
+        "nodeRequired": "Proxmox 호스트를 하나 이상 선택해야 합니다",
+        "imageDatastoreRequired": "이미지 데이터스토어가 필요합니다",
+        "vmDatastoreRequired": "VM 데이터스토어가 필요합니다",
+        "bridgeRequired": "네트워크 브리지가 필요합니다",
+        "gatewayRequired": "게이트웨이가 필요합니다",
+        "dnsRequired": "DNS 서버가 하나 이상 필요합니다",
+        "talosVersionRequired": "Talos 버전이 필요합니다",
+        "kubernetesVersionRequired": "Kubernetes 버전이 필요합니다",
+        "schematicRequired": "Schematic ID가 필요합니다",
+        "k3sVersionRequired": "k3s 버전이 필요합니다",
+        "rke2VersionRequired": "RKE2 버전이 필요합니다",
+        "kubernetesVersionPrefix": "Kubernetes 버전은 \"v\"로 시작하면 안 됩니다(예: 1.34.9)",
+        "cniInvalid": "CNI는 Calico 또는 Cilium이어야 합니다",
+        "vipRequired": "컨트롤 플레인 가상 IP가 필요합니다",
+        "vipInvalid": "컨트롤 플레인 가상 IP는 유효한 IPv4 주소여야 합니다",
+        "distroRequired": "Kubernetes 배포판을 선택하세요",
+        "controlPlaneRequired": "컨트롤 플레인 노드가 하나 이상 필요합니다",
+        "controlPlaneCount": "컨트롤 플레인 노드 수는 1 또는 3 이상의 홀수여야 합니다",
+        "controlPlaneCores": "컨트롤 플레인에는 코어가 1개 이상 필요합니다",
+        "controlPlaneMemory": "컨트롤 플레인에는 메모리가 2048MiB 이상 필요합니다",
+        "controlPlaneDisk": "컨트롤 플레인에는 디스크가 10GiB 이상 필요합니다",
+        "workerCores": "워커에는 코어가 1개 이상 필요합니다",
+        "workerMemory": "워커에는 메모리가 2048MiB 이상 필요합니다",
+        "workerDisk": "워커에는 디스크가 10GiB 이상 필요합니다",
+        "rangesOverlap": "파드 네트워크와 서비스 네트워크가 겹칩니다",
+        "nodeIpMissing": "모든 노드에 IP 주소가 있어야 합니다",
+        "nodeIpInvalid": "모든 노드 IP는 유효한 IPv4 주소여야 합니다",
+        "nodeIpGateway": "노드 IP는 게이트웨이와 같을 수 없습니다",
+        "nodeIpDuplicate": "노드 IP 주소는 고유해야 합니다",
+        "vmidDuplicate": "노드 VMID는 고유해야 합니다",
+        "vipGateway": "컨트롤 플레인 가상 IP는 게이트웨이와 같을 수 없습니다",
+        "vipNodeIp": "컨트롤 플레인 가상 IP는 노드 IP일 수 없습니다",
+        "clusterNameFormat": "클러스터 이름은 유효한 DNS 이름이어야 합니다(소문자, 숫자, 하이픈, 문자나 숫자로 시작하고 끝남, 최대 63자)",
+        "podCidrInvalid": "파드 네트워크는 유효한 IPv4 범위여야 합니다(예: 10.244.0.0/16)",
+        "serviceCidrInvalid": "서비스 네트워크는 유효한 IPv4 범위여야 합니다(예: 10.96.0.0/16)",
+        "podCidrOverlapNodes": "파드 네트워크 {cidr}이(가) 노드 네트워크 {nodes}와 겹칩니다",
+        "serviceCidrOverlapNodes": "서비스 네트워크 {cidr}이(가) 노드 네트워크 {nodes}와 겹칩니다",
+        "csiStorageRequired": "Proxmox CSI 드라이버용 스토리지를 선택하세요.",
+        "metallbRangeRequired": "MetalLB가 사용할 주소 범위를 입력하세요.",
+        "metallbRangeInvalid": "MetalLB 범위는 시작-끝 또는 CIDR 형식의 IPv4여야 하며 최대 256개 주소입니다.",
+        "metallbRangeConflict": "MetalLB 범위는 노드 서브넷 안에 있어야 하며 노드, API, 게이트웨이 주소를 포함할 수 없습니다.",
+        "hostMissing": "{node}의 Proxmox 호스트가 선택한 호스트에 없습니다"
+      },
+      "bricks": {
+        "csi": "Proxmox CSI 드라이버",
+        "csiHelp": "Proxmox 디스크로 만드는 영구 볼륨.",
+        "storages": "스토리지",
+        "storagesHelp": "선택하지 않으면 VM의 스토리지를 사용합니다.",
+        "defaultClass": "기본 클래스",
+        "none": "없음",
+        "metallb": "MetalLB",
+        "metallbHelp": "노드 서브넷의 예약된 범위에서 LoadBalancer 서비스 주소를 할당합니다.",
+        "range": "주소 범위",
+        "rangeHelp": "시작-끝 또는 CIDR, 최대 256개 주소",
+        "k3sNote": "k3s의 ServiceLB와 local-path 스토리지는 제외됩니다.",
+        "vipNeeded": "서버가 여러 대이면 API 주소가 한 대가 중단되어도 클러스터에 접근할 수 있게 합니다.",
+        "review": "구성 요소"
+      }
+    },
+    "workers": {
+      "addButton": "워커 추가",
+      "addTitle": "{cluster}에 워커 추가",
+      "count": "추가할 워커",
+      "sizeCores": "워커당 코어",
+      "sizeMemory": "워커당 메모리",
+      "sizeDisk": "워커당 디스크",
+      "ip": "IP 주소",
+      "vmid": "VM ID",
+      "addHelp": "주소와 VM ID는 마지막 노드 다음 값으로 제안되며 필요하면 변경하세요. 크기는 기존 워커의 크기에서 시작하며 새 워커에만 적용됩니다.",
+      "add": "{count, plural, other {워커 #개 추가}}",
+      "cancel": "취소",
+      "removeAction": "클러스터에서 제거",
+      "removeTitle": "{node} 제거",
+      "removeText": "노드를 드레인한 뒤(파드는 다른 노드로 이동) Proxmox에서 해당 VM을 삭제합니다.",
+      "removeWarning": "VM과 디스크가 삭제되며 되돌릴 수 없습니다.",
+      "remove": "제거",
+      "draining": "노드 드레인 중...",
+      "removing": "노드 제거 중...",
+      "changing": "클러스터의 워커를 변경하는 중",
+      "failed": "워커 변경 실패: {message}",
+      "error": {
+        "vmid_taken": "VM ID {vmids}은(는) Proxmox 클러스터에서 VM 또는 컨테이너가 이미 사용 중입니다. 다른 ID를 선택하세요.",
+        "generic": "변경을 시작할 수 없습니다.",
+        "invalid": "거부됨: {message}",
+        "drain": "노드를 드레인할 수 없습니다. 일부 파드를 옮기지 못했습니다. 아무것도 제거하지 않았습니다.",
+        "not_cordoned": "노드가 아직 파드를 받습니다. 먼저 드레인하세요.",
+        "vm_not_node": "해당 VM이 더 이상 클러스터를 배포할 때의 노드가 아닙니다(이름 변경 또는 VM ID 재사용). 아무것도 제거하지 않았습니다.",
+        "run_not_changeable": "이 클러스터에서 다른 작업이 진행 중입니다. 끝난 뒤 다시 시도하세요.",
+        "workers_not_changeable": "이 클러스터는 워커 변경을 지원하기 전에 배포되어 ProxCenter에서 워커를 변경할 수 없습니다.",
+        "connection_busy": "이 Proxmox 연결에서 다른 Kubernetes 배포가 진행 중입니다.",
+        "not_deployed": "ProxCenter가 배포한 클러스터만 워커를 변경할 수 있습니다.",
+        "nothing_to_change": "변경할 내용이 없습니다.",
+        "too_many": "한 번에 추가하는 워커가 너무 많습니다.",
+        "not_a_worker": "워커만 제거할 수 있습니다.",
+        "invalid_request": "거부됨: 주소와 VM ID를 확인하세요.",
+        "unavailable": "오케스트레이터에 연결할 수 없습니다.",
+        "snippet_storage_missing": "선택한 호스트에 스니펫 데이터스토어가 없거나 스니펫을 받지 않습니다.",
+        "snippet_storage_shared": "선택한 호스트의 스니펫 데이터스토어가 공유되어 있어 조인 토큰을 읽을 수 있게 됩니다."
+      },
+      "host": "호스트"
+    },
+    "upgrade": {
+      "button": "업그레이드",
+      "unsupported": "이 배포판에서는 사용할 수 없습니다",
+      "title": "{cluster} 업그레이드",
+      "current": "현재 버전",
+      "target": "대상 버전",
+      "targetHelp": "같은 배포판의 더 새로운 릴리스로, 최대 한 마이너 버전 위까지 가능합니다 ({next}까지).",
+      "refusal": {
+        "unknown_current": "현재 버전을 비교할 수 없습니다.",
+        "format": "이 배포판의 릴리스 이름이 아닙니다 (현재 버전과 같은 형식이어야 합니다).",
+        "not_newer": "현재 버전보다 새롭지 않습니다.",
+        "skips_minor": "마이너 버전을 건너뜁니다: 먼저 {next}(으)로 업그레이드하세요."
+      },
+      "how": "컨트롤 플레인 노드를 먼저 하나씩 스케줄 차단(cordon)한 상태로 업그레이드하고, 이어서 워커를 하나씩 드레인하여(파드는 다른 노드로 이동) 업그레이드합니다. 각 노드가 새 버전으로 돌아온 뒤 다음 노드를 시작합니다. Proxmox는 사용하지 않습니다.",
+      "howTalos": "Talos는 컨트롤 플레인 구성 요소를 한 번에 한 노드씩 먼저 업데이트한 뒤 kube-proxy, 그다음 각 노드의 kubelet을 차례로 업데이트합니다(talosctl upgrade-k8s). 파드는 해당 노드에서 계속 실행됩니다. 변경 전에 각 노드의 Talos 버전과 대상 이미지를 확인합니다. Proxmox는 관여하지 않습니다.",
+      "talosLimit": "Kubernetes {next} 이상은 더 새로운 Talos가 필요합니다(이 클러스터는 {talos} 실행 중).",
+      "singleControlPlane": "컨트롤 플레인 노드가 하나뿐이면 재시작하는 동안 Kubernetes API를 사용할 수 없습니다 (보통 2분 미만).",
+      "cancel": "취소",
+      "start": "업그레이드",
+      "running": "Kubernetes를 노드 하나씩 업그레이드하는 중",
+      "failed": "업그레이드가 중단되었습니다: {message}. 해당 노드는 다시 파드를 받습니다. 업그레이드를 다시 시작하면 이어서 진행됩니다.",
+      "error": {
+        "generic": "업그레이드를 시작할 수 없습니다.",
+        "invalid": "거부됨: {message}",
+        "run_not_changeable": "이 클러스터에서 다른 작업이 진행 중입니다: 끝난 뒤 다시 시도하세요.",
+        "upgrade_unsupported": "이 배포판은 아직 ProxCenter에서 업그레이드할 수 없습니다.",
+        "connection_busy": "이 Proxmox 연결에서 다른 Kubernetes 배포가 진행 중입니다.",
+        "not_deployed": "ProxCenter가 배포한 클러스터만 업그레이드할 수 있습니다.",
+        "unavailable": "오케스트레이터에 연결할 수 없습니다."
+      },
+      "upToDate": "이미 최신 릴리스입니다.",
+      "path": "최신까지의 경로",
+      "pathHelp": "업그레이드마다 마이너 버전 하나씩: 단계마다 업그레이드를 한 번 실행하세요.",
+      "recommended": "{version} (권장)",
+      "dismiss": "숨기기",
+      "nodeUpgrading": "업그레이드 중",
+      "details": {
+        "open": "세부 정보",
+        "title": "{from}에서 {target}(으)로 업그레이드",
+        "count": "노드 {done} / {total}",
+        "started": "{start}에 시작",
+        "ran": "{start}부터 {end}까지",
+        "journal": "로그 ({count}줄)",
+        "since": "{time}부터",
+        "close": "닫기",
+        "role": {
+          "control-plane": "컨트롤 플레인",
+          "worker": "워커"
+        },
+        "step": {
+          "waiting": "대기 중",
+          "cordoning": "격리(cordon) 중",
+          "draining": "파드 이동 중",
+          "installing": "{version} 설치 중",
+          "done": "{version} 실행 중",
+          "skipped": "이미 {version}",
+          "failed": "실패"
+        }
+      }
+    },
+    "registries": {
+      "tabs": {
+        "clusters": "클러스터 ({count})",
+        "registries": "레지스트리 ({count})"
+      },
+      "add": "레지스트리 추가",
+      "empty": "아직 컨테이너 레지스트리가 없습니다. 클러스터가 이미지를 가져오는 레지스트리를 추가하면 이미지를 살펴보고 어떤 워크로드가 실행하는지 확인할 수 있습니다.",
+      "kinds": {
+        "generic": "OCI 레지스트리",
+        "harbor": "Harbor",
+        "gitlab": "GitLab",
+        "ghcr": "GitHub (GHCR)",
+        "dockerhub": "Docker Hub"
+      },
+      "actions": {
+        "check": "연결 테스트",
+        "pullSecret": "이미지 풀 시크릿 쓰기",
+        "pullSecretNoCredentials": "이미지 풀 시크릿을 쓰려면 이 레지스트리에 사용자와 토큰을 추가하세요(연필).",
+        "pullSecretNoCluster": "시크릿을 쓸 클러스터가 없습니다.",
+        "edit": "편집",
+        "delete": "제거"
+      },
+      "delete": {
+        "title": "레지스트리 제거",
+        "confirm": "ProxCenter에서 {name}을(를) 제거하시겠습니까? 자격 증명은 삭제됩니다. 클러스터에 이미 쓴 풀 시크릿은 유지됩니다."
+      },
+      "dialog": {
+        "addTitle": "컨테이너 레지스트리 추가",
+        "editTitle": "레지스트리 편집",
+        "name": "이름",
+        "kind": "유형",
+        "apiUrl": {
+          "generic": "레지스트리 URL",
+          "harbor": "Harbor URL",
+          "gitlab": "GitLab URL"
+        },
+        "registryHost": "레지스트리 호스트",
+        "namespace": {
+          "dockerhub": "네임스페이스",
+          "ghcr": "소유자(사용자 또는 조직)",
+          "gitlab": "그룹 또는 프로젝트 경로"
+        },
+        "username": "사용자",
+        "secret": {
+          "generic": "비밀번호 또는 토큰",
+          "harbor": "비밀번호 또는 로봇 시크릿",
+          "gitlab": "액세스 토큰",
+          "ghcr": "개인 액세스 토큰",
+          "dockerhub": "비밀번호 또는 액세스 토큰"
+        },
+        "secretKept": "변경 없음",
+        "clearSecret": "저장된 시크릿 삭제",
+        "ca": "CA 인증서(PEM)",
+        "caKept": "변경 없음",
+        "insecure": "TLS 검증 건너뛰기",
+        "hint": {
+          "generic": "HTTPS로 OCI 배포 API를 제공하는 모든 레지스트리입니다. 저장소 목록을 보려면 catalog 엔드포인트가 필요합니다.",
+          "harbor": "프로젝트 읽기 권한이 있는 로봇 계정이면 충분합니다.",
+          "gitlab": "토큰에는 저장소 목록용 read_api와 풀 시크릿용 read_registry가 필요합니다. 자체 호스팅 GitLab은 보통 별도 호스트에서 레지스트리를 제공합니다.",
+          "ghcr": "토큰에는 read:packages가 필요합니다. 사용자는 토큰이 속한 GitHub 계정입니다.",
+          "dockerhub": "자격 증명이 없으면 네임스페이스의 공개 저장소(처음 100개)가 표시됩니다. 풀 시크릿에는 사용자와 액세스 토큰이 필요합니다."
+        },
+        "cancel": "취소",
+        "save": "저장"
+      },
+      "errors": {
+        "invalid_name": "레지스트리 이름은 최대 64자로 지정하세요.",
+        "invalid_kind": "레지스트리 유형을 선택하세요.",
+        "invalid_url": "URL은 https://로 시작해야 하며 자격 증명을 포함할 수 없습니다.",
+        "invalid_host": "레지스트리 호스트가 올바르지 않습니다(호스트 또는 호스트:포트).",
+        "invalid_namespace": "네임스페이스가 올바르지 않습니다.",
+        "secret_required": "이 레지스트리에는 토큰이 필요합니다.",
+        "invalid_ca": "CA 인증서는 PEM 형식이어야 합니다.",
+        "invalid_credentials": "사용자 또는 시크릿이 너무 깁니다.",
+        "name_taken": "같은 이름의 레지스트리가 이미 있습니다.",
+        "blocked": "허용되지 않는 주소입니다(루프백, 링크 로컬 또는 메타데이터).",
+        "unreachable": "레지스트리에 연결할 수 없습니다.",
+        "timeout": "레지스트리가 제때 응답하지 않았습니다.",
+        "tls": "레지스트리 인증서를 신뢰할 수 없습니다. CA를 추가하거나 검증을 건너뛰세요.",
+        "auth_failed": "레지스트리가 자격 증명을 거부했습니다.",
+        "not_found": "레지스트리에서 찾을 수 없습니다. 네임스페이스를 확인하세요.",
+        "too_large": "레지스트리 응답이 너무 큽니다.",
+        "bad_response": "레지스트리가 예상치 못한 응답을 보냈습니다.",
+        "no_credentials": "이 레지스트리에는 풀 시크릿에 넣을 사용자와 시크릿이 없습니다.",
+        "conflict": "같은 이름의 시크릿이 있으며 ProxCenter가 쓴 것이 아닙니다.",
+        "forbidden": "클러스터 자격 증명으로는 허용되지 않습니다.",
+        "config": "클러스터 연결을 사용할 수 없습니다.",
+        "invalid_service_account": "서비스 계정 이름이 올바르지 않습니다.",
+        "generic": "작업에 실패했습니다."
+      },
+      "repos": {
+        "search": "저장소 검색",
+        "count": "{count, plural, =0 {저장소 없음} other {저장소 #개}}",
+        "truncated": "(처음 일부만)",
+        "usageRead": "{ago} 전에 클러스터를 읽음",
+        "refreshUsage": "클러스터 다시 읽기",
+        "clustersFailed": "다음 클러스터의 워크로드를 읽을 수 없습니다: {clusters}.",
+        "clustersPartial": "일부 클러스터는 읽는 한도(종류별 500개)보다 워크로드가 많아 사용 정보가 누락될 수 있습니다.",
+        "noMatch": "일치하는 저장소가 없습니다.",
+        "empty": "이 레지스트리에는 저장소가 없습니다.",
+        "repository": "저장소",
+        "tags": "태그",
+        "updated": "업데이트",
+        "usedBy": "사용처",
+        "usedByCount": "클러스터 {clusters, plural, other {#개}}의 워크로드 {workloads, plural, other {#개}}",
+        "noTags": "태그가 없습니다.",
+        "tagsTruncated": "처음 {count}개의 태그만 표시됩니다.",
+        "unused": "등록된 클러스터에서 이 이미지를 실행하는 워크로드가 없습니다.",
+        "tag": "태그",
+        "digest": "다이제스트",
+        "size": "크기",
+        "searchTags": "태그 검색",
+        "tagUses": "{count, plural, other {워크로드 #개}}"
+      },
+      "uses": {
+        "cluster": "클러스터",
+        "namespace": "네임스페이스",
+        "workload": "워크로드",
+        "container": "컨테이너",
+        "image": "태그",
+        "kinds": {
+          "deployment": "Deployment",
+          "statefulset": "StatefulSet",
+          "daemonset": "DaemonSet",
+          "cronjob": "CronJob",
+          "job": "Job"
+        }
+      },
+      "pullSecrets": {
+        "title": "풀 시크릿 ({count})",
+        "none": "이 레지스트리에 대해 ProxCenter가 쓴 풀 시크릿이 없습니다.",
+        "readError": "풀 시크릿을 읽을 수 없습니다.",
+        "cluster": "클러스터",
+        "namespace": "네임스페이스",
+        "name": "시크릿",
+        "serviceAccounts": "서비스 계정",
+        "credentials": "자격 증명",
+        "age": "경과",
+        "current": "최신",
+        "stale": "오래됨",
+        "staleHint": "시크릿에 레지스트리의 현재 사용자나 토큰이 없습니다. 토큰을 업데이트하세요(⟳).",
+        "rewrite": "토큰 업데이트",
+        "remove": "삭제",
+        "removeTitle": "풀 시크릿 삭제",
+        "removeConfirm": "{namespace} 네임스페이스({cluster})의 시크릿 {name}이(가) 삭제되고 서비스 계정에서 제거됩니다. 이를 사용하는 파드는 더 이상 이 레지스트리에서 이미지를 가져올 수 없습니다.",
+        "cancel": "취소",
+        "rewritten": "{namespace}의 시크릿 {name} 토큰을 업데이트했습니다.",
+        "removed": "{namespace}에서 시크릿 {name}을(를) 삭제했습니다.",
+        "unread": "읽지 못함: {clusters}.",
+        "partial": "목록이 불완전합니다: 한 클러스터에 시크릿 또는 서비스 계정이 500개를 넘습니다."
+      },
+      "pullSecret": {
+        "title": "{registry}의 이미지 풀 시크릿",
+        "titleCluster": "{cluster}의 이미지 풀 시크릿",
+        "registry": "레지스트리",
+        "credentials": "시크릿 내용: 레지스트리에 저장된 사용자 {username}와 토큰.",
+        "noRegistry": "자격 증명이 있는 레지스트리가 없습니다. Kubernetes의 Registries 탭에서 레지스트리에 사용자와 토큰을 추가하세요.",
+        "open": "이미지 풀 시크릿",
+        "cluster": "클러스터",
+        "namespace": "네임스페이스",
+        "name": "시크릿 이름",
+        "serviceAccount": "서비스 계정",
+        "serviceAccountNone": "없음",
+        "confirm": "{cluster}의 네임스페이스 {namespace}에 시크릿 {name}을(를) 씁니다.",
+        "confirmWithAccount": "{cluster}의 네임스페이스 {namespace}에 시크릿 {name}을(를) 쓰고 서비스 계정 {account}에 추가하여 해당 Pod가 이 시크릿으로 이미지를 가져오게 합니다.",
+        "created": "{namespace}에 시크릿 {name}을(를) 썼습니다.",
+        "replaced": "{namespace}의 시크릿 {name}을(를) 업데이트했습니다.",
+        "accountUpdated": "서비스 계정 {account}에 추가했습니다.",
+        "close": "닫기",
+        "cancel": "취소",
+        "write": "시크릿 쓰기"
+      }
+    },
+    "helm": {
+      "title": "Helm",
+      "search": "릴리스 또는 차트 검색",
+      "truncated": "처음 500개의 릴리스 시크릿만 읽었습니다. 일부 릴리스가 누락될 수 있습니다.",
+      "empty": "이 클러스터에 Helm 릴리스가 없습니다.",
+      "pending": "읽는 중…",
+      "open": "열기",
+      "close": "닫기",
+      "appVersion": "앱 {version}",
+      "revision": "리비전",
+      "revisionOption": "리비전 {revision} ({status})",
+      "revisionShort": "리비전 {revision}",
+      "masked": "시크릿일 수 있는 값은 [redacted:…]로 가려집니다. 같은 값은 항상 같은 마스크로 표시됩니다.",
+      "manifestHidden": "매니페스트를 읽을 수 없어 표시하지 않습니다.",
+      "hooks": "훅: {list}",
+      "col": {
+        "name": "릴리스",
+        "namespace": "네임스페이스",
+        "chart": "차트",
+        "appVersion": "앱 버전",
+        "revision": "리비전",
+        "status": "상태",
+        "updated": "업데이트",
+        "chartVersion": "차트 버전",
+        "description": "설명"
+      },
+      "status": {
+        "deployed": "배포됨",
+        "failed": "실패",
+        "superseded": "대체됨",
+        "uninstalled": "제거됨",
+        "uninstalling": "제거 중",
+        "pending-install": "설치 중",
+        "pending-upgrade": "업그레이드 중",
+        "pending-rollback": "롤백 중",
+        "unknown": "알 수 없음"
+      },
+      "error": {
+        "forbidden": "클러스터 자격 증명으로 시크릿을 읽을 수 없습니다.",
+        "not_found": "릴리스를 찾을 수 없습니다.",
+        "auth_failed": "클러스터가 자격 증명을 거부했습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "config": "클러스터 구성이 올바르지 않습니다."
+      },
+      "tab": {
+        "history": "기록",
+        "values": "값",
+        "manifest": "매니페스트",
+        "notes": "노트",
+        "compare": "비교"
+      },
+      "values": {
+        "user": "사용자 지정",
+        "computed": "계산됨"
+      },
+      "emptyAspect": {
+        "values": "사용자 지정 값이 없습니다.",
+        "manifest": "매니페스트가 비어 있습니다.",
+        "notes": "노트가 없습니다."
+      },
+      "compare": {
+        "from": "시작",
+        "to": "끝",
+        "what": "표시",
+        "identical": "동일합니다.",
+        "changes": "{count, plural, other {#줄이 다릅니다.}}",
+        "truncated": "처음 줄만 비교합니다."
+      },
+      "rollback": {
+        "action": "리비전 {revision}(으)로 롤백",
+        "title": "{name}을(를) 리비전 {revision}(으)로 롤백",
+        "revisions": "리비전",
+        "fromTo": "{from} → {to}",
+        "explain": "Helm이 해당 리비전의 매니페스트를 새 리비전으로 다시 적용하고 차트의 롤백 훅을 실행합니다.",
+        "running": "롤백 중…",
+        "done": "롤백이 완료되었습니다.",
+        "failed": "롤백 실패",
+        "confirm": "롤백"
+      },
+      "uninstall": {
+        "button": "제거",
+        "title": "{name} 제거",
+        "keepHistory": "기록 유지",
+        "explain": "Helm이 릴리스의 모든 리소스와 기록을 삭제하고 차트의 삭제 훅을 실행합니다.",
+        "explainKeep": "Helm이 릴리스의 모든 리소스를 삭제하고 기록은 제거됨으로 표시해 유지합니다.",
+        "running": "제거 중…",
+        "done": "릴리스가 제거되었습니다.",
+        "failed": "제거 실패",
+        "confirm": "제거"
+      },
+      "catalog": {
+        "title": "차트 설치",
+        "open": "차트 설치",
+        "browse": "카탈로그 둘러보기",
+        "search": "카탈로그 검색",
+        "filterOfficial": "공식",
+        "filterVerified": "검증된 게시자",
+        "hint": "Artifact Hub를 검색하려면 두 글자 이상 입력하세요.",
+        "empty": "이 검색과 일치하는 차트가 없습니다.",
+        "official": "공식",
+        "verified": "검증된 게시자",
+        "signed": "서명됨",
+        "deprecated": "지원 중단",
+        "stars": "Artifact Hub 별",
+        "back": "목록으로 돌아가기",
+        "selected": "선택됨: {name}",
+        "gitops": "이 클러스터는 {tools}에서 관리됩니다. 수동 설치는 다음 동기화 때 되돌려질 수 있습니다.",
+        "error": {
+          "unreachable": "ProxCenter에서 Artifact Hub에 연결할 수 없습니다.",
+          "rateLimited": "Artifact Hub가 현재 검색을 제한하고 있습니다. 1분 후에 다시 시도하세요.",
+          "generic": "카탈로그 검색에 실패했습니다."
+        }
+      },
+      "chart": {
+        "version": "버전",
+        "prerelease": "{version} (사전 릴리스)",
+        "kubeVersion": "Kubernetes",
+        "release": "릴리스 이름",
+        "releaseInvalid": "소문자, 숫자, 하이픈, 점만 사용하며 최대 53자입니다.",
+        "namespaceHint": "기존 또는 새 네임스페이스",
+        "namespaceInvalid": "소문자, 숫자, 하이픈만 사용하며 최대 63자입니다.",
+        "upgradeOf": "{release} 업그레이드",
+        "tab": {
+          "readme": "소개",
+          "values": "값",
+          "images": "이미지"
+        },
+        "readmeEmpty": "이 차트에는 소개가 없습니다.",
+        "imagesEmpty": "이 차트는 이미지를 선언하지 않습니다.",
+        "reading": "차트를 읽는 중…",
+        "proxmoxStorage": "스토리지",
+        "proxmoxAddresses": "주소",
+        "storageOk": "기본 스토리지 {class} (Proxmox CSI)",
+        "storageNone": "기본 StorageClass 없음: 볼륨이 대기 상태로 남습니다",
+        "lbOk": "MetalLB 주소 사용 가능",
+        "lbNone": "MetalLB 없음: LoadBalancer 서비스에 주소가 할당되지 않습니다",
+        "openInfra": "인프라 구성 요소 열기",
+        "values": {
+          "title": "값 (YAML)",
+          "reset": "초기화",
+          "diff": "차이점",
+          "invalid": "{line}행의 YAML이 올바르지 않습니다: {reason}",
+          "notMapping": "값은 매핑(키: 값)이어야 합니다.",
+          "noDefaults": "이 차트는 기본값을 제공하지 않습니다.",
+          "defaults": "기본값",
+          "yours": "입력한 값",
+          "releaseValues": "릴리스 값"
+        },
+        "changes": {
+          "title": "이 버전의 변경 사항",
+          "unavailable": "비교할 수 없음"
+        },
+        "resetConfirm": {
+          "title": "버전을 변경하시겠습니까?",
+          "body": "편집기가 버전 {version}의 기본값으로 다시 시작됩니다. 변경 내용은 사라집니다.",
+          "confirm": "버전 변경",
+          "bodyUpgrade": "편집기가 버전 {version}에 옮긴 릴리스 값으로 다시 시작됩니다. 변경 내용은 사라집니다."
+        },
+        "flux": "Flux({owner})가 이 변경을 되돌릴 수 있음을 이해합니다",
+        "install": "설치",
+        "upgrade": "업그레이드",
+        "op": {
+          "failed": "실패",
+          "lost": "작업 상태를 더 이상 알 수 없습니다. 목록에서 릴리스를 확인하세요.",
+          "podSecurity": "이 네임스페이스는 이 차트를 거부하는 Pod 보안 정책을 적용합니다."
+        },
+        "error": {
+          "release_exists": "이 네임스페이스에 같은 이름의 릴리스가 이미 있습니다.",
+          "release_busy": "이 릴리스에서 이미 작업이 진행 중입니다.",
+          "helm_busy": "진행 중인 Helm 작업이 너무 많습니다. 잠시 후 다시 시도하세요.",
+          "managed_by_infra": "이 네임스페이스에는 ProxCenter가 관리하는 인프라 구성 요소가 있습니다. 여기에는 차트를 설치하지 않습니다.",
+          "digest_mismatch": "읽은 이후 차트가 변경되었습니다. 차트 정보를 다시 여세요.",
+          "mask_misplaced": "{path}의 마스킹된 값이 이동되었습니다. 다시 입력하세요.",
+          "source_not_supported": "이 차트 소스는 지원되지 않습니다.",
+          "chart_too_large": "이 차트가 너무 큽니다: 아카이브가 20MB를 넘거나 values.yaml이 1MB를 넘습니다.",
+          "chart_mismatch": "이 차트는 이 릴리스의 차트가 아닙니다. 업데이트는 같은 차트를 유지합니다.",
+          "not_installable": "이 차트는 설치할 수 없습니다. 라이브러리이거나 아카이브가 올바른 차트가 아닙니다.",
+          "invalid_values": "값이 올바른 YAML이 아니거나 1MB를 넘습니다.",
+          "catalog_unreachable": "ProxCenter에서 Artifact Hub에 연결할 수 없습니다.",
+          "catalog_rate_limited": "Artifact Hub가 현재 요청을 제한하고 있습니다. 1분 후 다시 시도하세요.",
+          "generic": "요청이 실패했습니다."
+        },
+        "storageForeign": "기본 스토리지 {class} (Proxmox 아님)",
+        "lbServiceLb": "ServiceLB(k3s)가 주소 제공",
+        "lbOther": "{lb}가 주소 제공"
+      },
+      "release": {
+        "update": "업데이트",
+        "brick": "인프라 브릭에서 관리됨",
+        "openInfra": "인프라 브릭 열기"
+      },
+      "proxmox": {
+        "title": "Proxmox",
+        "volumes": "볼륨",
+        "addresses": "주소",
+        "claim": "클레임",
+        "size": "크기",
+        "storage": "Proxmox 스토리지",
+        "disk": "디스크",
+        "service": "서비스",
+        "address": "주소",
+        "ports": "포트",
+        "pending": "주소 대기 중"
+      },
+      "upgrade": {
+        "title": "{name} 업데이트",
+        "unknown": "이 릴리스는 ProxCenter에서 설치되지 않았습니다. 릴리스의 출처 차트를 선택하세요.",
+        "none": "Artifact Hub에 이 이름의 차트가 없습니다",
+        "exact": "이름이 같은 차트"
+      },
+      "deploy": {
+        "titleInstall": "{chart} 설치",
+        "titleUpgrade": "{release} 업데이트",
+        "step": {
+          "accepted": "요청 수락됨",
+          "deploying": "배포 중",
+          "deployed": "배포 완료",
+          "deployFailed": "배포 실패",
+          "deployUnknown": "배포 상태 알 수 없음",
+          "ready": "준비됨"
+        },
+        "elapsed": {
+          "seconds": "{s}초",
+          "minutes": "{m}분 {s}초",
+          "hours": "{h}시간 {m}분"
+        },
+        "noPods": "아직 파드 없음",
+        "noVolumes": "볼륨 없음",
+        "noEvents": "아직 이벤트 없음",
+        "morePods": "+ {count, plural, other {파드 #개 더}}",
+        "readError": "클러스터 상태를 읽을 수 없습니다. 마지막으로 알려진 상태를 표시합니다.",
+        "openRelease": "릴리스 열기",
+        "backToSheet": "차트로 돌아가기",
+        "uninstallBack": "제거하고 차트로 돌아가기",
+        "uninstallConfirm": "실패한 릴리스 {namespace}/{release}이(가) 제거됩니다.",
+        "nameTaken": "이 네임스페이스에 같은 이름의 릴리스가 이미 있습니다. 다른 이름을 선택하세요.",
+        "uninstallForbidden": "이 릴리스를 제거할 권한이 없습니다 (k8s.manage).",
+        "partialRead": "클러스터에서 읽지 못함: {lists}.",
+        "part": {
+          "pods": "파드",
+          "volumes": "볼륨",
+          "events": "이벤트",
+          "manifest": "릴리스 매니페스트"
+        },
+        "resources": "리소스",
+        "eventsCount": "이벤트 ({count})",
+        "podReady": "{count} 준비됨",
+        "kind": {
+          "pod": "파드",
+          "volume": "볼륨"
+        }
+      }
+    },
+    "gitops": {
+      "title": "GitOps",
+      "search": "이름 또는 저장소 검색",
+      "allKinds": "모든 종류",
+      "truncated": "종류별로 처음 500개 객체만 읽었습니다. 일부가 누락될 수 있습니다.",
+      "partial": "설치되어 있지만 클러스터 자격 증명으로 읽을 수 없음: {kinds}.",
+      "notInstalled": "이 클러스터에는 Argo CD와 Flux가 설치되어 있지 않습니다(커스텀 리소스가 제공되지 않음).",
+      "empty": "Argo CD 또는 Flux가 설치되어 있지만 아직 관리하는 항목이 없습니다.",
+      "open": "열기",
+      "close": "닫기",
+      "none": "표시할 항목이 없습니다.",
+      "state": "상태",
+      "chart": "차트",
+      "path": "경로",
+      "targetRevision": "대상 리비전",
+      "destination": "대상",
+      "applications": "애플리케이션",
+      "autoSync": {
+        "label": "자동 동기화",
+        "on": "켜짐",
+        "off": "꺼짐",
+        "suspended": "ProxCenter에서 일시 중지됨"
+      },
+      "col": {
+        "name": "이름",
+        "kind": "종류",
+        "namespace": "네임스페이스",
+        "source": "소스",
+        "revision": "리비전",
+        "sync": "동기화",
+        "health": "상태",
+        "updated": "업데이트"
+      },
+      "kind": {
+        "Application": "Application",
+        "ApplicationSet": "ApplicationSet",
+        "AppProject": "AppProject",
+        "Kustomization": "Kustomization",
+        "HelmRelease": "HelmRelease",
+        "GitRepository": "GitRepository"
+      },
+      "sync": {
+        "synced": "동기화됨",
+        "out_of_sync": "동기화 안 됨",
+        "failed": "실패",
+        "unknown": "알 수 없음"
+      },
+      "health": {
+        "healthy": "정상",
+        "progressing": "진행 중",
+        "degraded": "저하됨",
+        "suspended": "일시 중지됨",
+        "missing": "없음",
+        "unknown": "알 수 없음"
+      },
+      "error": {
+        "forbidden": "클러스터 자격 증명으로 이 리소스를 읽을 수 없습니다.",
+        "not_found": "객체를 찾을 수 없습니다.",
+        "auth_failed": "클러스터가 자격 증명을 거부했습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "config": "클러스터 구성이 잘못되었습니다."
+      },
+      "actionError": {
+        "forbidden": "클러스터 자격 증명으로 이 객체를 변경할 수 없습니다.",
+        "not_found": "객체를 찾을 수 없습니다.",
+        "auth_failed": "클러스터가 자격 증명을 거부했습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "config": "클러스터 구성이 잘못되었습니다.",
+        "not_allowed": "현재 상태에서는 이 객체에 이 작업을 할 수 없습니다. 새로 고친 후 다시 시도하세요.",
+        "busy": "이 애플리케이션의 동기화가 이미 실행 중입니다.",
+        "conflict": "그 사이에 객체가 변경되었습니다. 새로 고친 후 다시 시도하세요."
+      },
+      "tab": {
+        "resources": "리소스",
+        "conditions": "조건",
+        "history": "기록",
+        "repos": "소스 저장소",
+        "destinations": "대상"
+      },
+      "condition": {
+        "type": "조건",
+        "status": "상태",
+        "reason": "이유",
+        "message": "메시지"
+      },
+      "history": {
+        "at": "날짜",
+        "by": "시작한 주체",
+        "automated": "자동 동기화"
+      },
+      "action": {
+        "timedOut": "2분이 지나도 컨트롤러가 끝나지 않았습니다. 표시된 상태는 마지막으로 읽은 상태입니다.",
+        "sync": {
+          "button": "동기화",
+          "title": "{name} 동기화",
+          "confirm": "동기화",
+          "running": "컨트롤러를 기다리는 중…",
+          "done": "동기화가 완료되었습니다.",
+          "explain": {
+            "argocd": "Argo CD가 저장소의 대상 리비전을 지금 클러스터에 적용합니다. Argo CD의 Sync 버튼과 같습니다(훅 포함, 삭제 없음).",
+            "flux": "Flux가 소스를 다시 읽은 뒤 간격을 기다리지 않고 바로 조정합니다. flux reconcile --with-source와 같습니다."
+          }
+        },
+        "suspend": {
+          "button": "일시 중지",
+          "title": "{name} 일시 중지",
+          "confirm": "일시 중지",
+          "running": "일시 중지하는 중…",
+          "done": "일시 중지되었습니다.",
+          "explain": {
+            "argocd": "자동 동기화가 꺼집니다. Argo CD가 새 커밋을 적용하지 않고 드리프트도 바로잡지 않습니다. 정리 및 자동 복구 설정은 재개를 위해 보관됩니다.",
+            "flux": "Flux가 이 객체의 조정을 멈춥니다(spec.suspend). flux suspend와 같습니다. 배포된 것은 그대로 유지됩니다."
+          }
+        },
+        "resume": {
+          "button": "재개",
+          "title": "{name} 재개",
+          "confirm": "재개",
+          "running": "컨트롤러를 기다리는 중…",
+          "done": "재개되었습니다.",
+          "explain": {
+            "argocd": "이전 설정으로 자동 동기화가 다시 켜집니다. 클러스터가 다르면 Argo CD가 최신 커밋을 적용합니다.",
+            "flux": "Flux가 이 객체를 다시 조정합니다. 바로 한 번, 이후 간격마다 실행합니다. flux resume과 같습니다."
+          }
+        }
+      }
+    },
+    "vulnerabilities": {
+      "title": "취약점",
+      "search": "워크로드, 컨테이너 또는 이미지 검색",
+      "searchFinding": "식별자 또는 패키지 검색",
+      "truncated": "처음 2,000개 보고서만 읽었습니다. 일부가 누락될 수 있습니다.",
+      "pendingNote": "{count, plural, other {보고서 #개를 아직 읽는 중입니다. 다음 새로 고침 때 표시됩니다.}}",
+      "empty": "Trivy Operator가 아직 취약점 보고서를 작성하지 않았습니다.",
+      "pending": "읽는 중…",
+      "open": "열기",
+      "close": "닫기",
+      "clean": "이 이미지에 알려진 취약점이 없습니다.",
+      "findings": "{count, plural, other {발견 항목 #개}}",
+      "fixableOnly": "수정 가능한 항목만",
+      "allSeverities": "모든 심각도",
+      "noFix": "수정 없음",
+      "digest": "다이제스트",
+      "os": "운영 체제",
+      "scanner": "스캐너",
+      "col": {
+        "workload": "워크로드",
+        "namespace": "네임스페이스",
+        "container": "컨테이너",
+        "image": "이미지",
+        "scanned": "스캔",
+        "severity": "심각도",
+        "id": "식별자",
+        "package": "패키지",
+        "installed": "설치됨",
+        "fixed": "수정 버전",
+        "score": "점수",
+        "title": "제목",
+        "bySeverity": "심각도별"
+      },
+      "severity": {
+        "CRITICAL": "심각",
+        "HIGH": "높음",
+        "MEDIUM": "중간",
+        "LOW": "낮음",
+        "UNKNOWN": "알 수 없음"
+      },
+      "error": {
+        "forbidden": "클러스터 자격 증명으로 취약점 보고서를 읽을 수 없습니다.",
+        "not_found": "보고서를 찾을 수 없거나 Trivy Operator가 더 이상 설치되어 있지 않습니다.",
+        "auth_failed": "클러스터가 자격 증명을 거부했습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "config": "클러스터 구성이 잘못되었습니다."
+      }
+    },
+    "costs": {
+      "title": "비용",
+      "total": "합계 {amount}",
+      "search": "이름 검색",
+      "empty": "이 기간에는 아직 비용이 없습니다.",
+      "noRequest": "예약 없음",
+      "footnote": "OpenCost가 각 워크로드가 예약하거나 사용한 양에 가격을 곱해 배분합니다. 효율은 예약 대비 사용량입니다.",
+      "efficiencyHint": "예약한 CPU의 {cpu} %, RAM의 {ram} %를 사용 중",
+      "window": {
+        "label": "기간",
+        "24h": "최근 24시간",
+        "7d": "최근 7일",
+        "30d": "최근 30일"
+      },
+      "aggregate": {
+        "label": "그룹 기준",
+        "namespace": "네임스페이스",
+        "controller": "워크로드",
+        "node": "노드"
+      },
+      "col": {
+        "namespace": "네임스페이스",
+        "controller": "워크로드",
+        "node": "노드",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "volumes": "볼륨",
+        "network": "네트워크",
+        "total": "합계",
+        "share": "비중",
+        "efficiency": "효율"
+      },
+      "special": {
+        "idle": "미사용 용량",
+        "unmounted": "마운트되지 않은 볼륨",
+        "unallocated": "미할당"
+      },
+      "specialHint": {
+        "idle": "비용을 내지만 어떤 워크로드도 예약하지 않은 노드 용량입니다.",
+        "unmounted": "실행 중인 파드가 마운트하지 않은 볼륨입니다.",
+        "unallocated": "그룹 레이블이 없는 비용입니다."
+      },
+      "pricing": {
+        "default": "OpenCost가 기본 가격을 사용합니다: GCP us-central1 공개 가격(미국 달러). 의미 있는 금액을 위해 가격 버튼으로 자체 가격을 설정하세요.",
+        "custom": "OpenCost에 설정된 가격: CPU vCPU 시간당 {cpu}, RAM GiB 시간당 {ram}, 디스크 GiB 시간당 {storage}."
+      },
+      "error": {
+        "forbidden": "클러스터 자격 증명으로 API 서버를 통해 OpenCost에 접근할 수 없습니다(services/proxy).",
+        "not_found": "이 클러스터에서 더 이상 OpenCost를 찾을 수 없습니다.",
+        "auth_failed": "클러스터가 자격 증명을 거부했습니다.",
+        "unreachable": "OpenCost가 응답하지 않았습니다.",
+        "config": "클러스터 구성이 잘못되었습니다."
+      },
+      "rates": {
+        "button": "가격",
+        "title": "클러스터 가격",
+        "intro": "이 클러스터 리소스의 비용을 직접 입력하거나 서버의 월 비용으로 계산해 설정합니다.",
+        "mode": {
+          "label": "설정 방식",
+          "server": "서버 기준",
+          "direct": "직접 입력"
+        },
+        "currency": "통화",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "storage": "디스크",
+        "serverMonthly": "호스트 월 비용",
+        "cpuShare": "CPU 비용 비중",
+        "vcpus": "호스트당 vCPU",
+        "ramGib": "호스트당 RAM",
+        "storageMonthly": "스토리지 월 비용",
+        "storageGib": "스토리지 용량",
+        "month": "월",
+        "optional": "선택 사항",
+        "prefilled": "이 클러스터를 실행하는 Proxmox 호스트 {hosts}대에서 용량을 가져왔습니다.",
+        "derived": "CPU vCPU 시간당 {cpu} {currency}, RAM GiB 시간당 {ram} {currency}, 디스크 GiB 시간당 {storage} {currency}(월 730시간)입니다.",
+        "incomplete": "호스트의 월 비용, CPU 비중, vCPU, RAM을 입력하세요.",
+        "appliedTo": "OpenCost가 측정한 사용량에 적용됩니다. 클러스터에는 아무것도 기록하지 않습니다.",
+        "lastChange": "{when}에 {who}이(가) 마지막으로 변경했습니다.",
+        "reset": "OpenCost 가격 사용",
+        "error": {
+          "load": "가격을 읽을 수 없습니다.",
+          "save": "가격을 저장할 수 없습니다."
+        }
+      }
+    },
+    "traffic": {
+      "title": "트래픽",
+      "flowCount": "{count, plural, other {흐름 #개}}",
+      "mode": {
+        "groups": "그룹",
+        "workloads": "워크로드",
+        "list": "목록"
+      },
+      "system": "클러스터 내부 트래픽",
+      "search": "이름 검색",
+      "truncated": "클러스터에 그래프보다 많은 쌍이 있습니다. 가장 활발한 300개만 표시합니다.",
+      "empty": "Hubble이 아직 이곳에서 트래픽을 보지 못했습니다.",
+      "emptyFiltered": "이 필터에 맞는 트래픽이 없습니다.",
+      "footnote": "Hubble이 본 최근 흐름, {since}부터 {until}까지. 응답은 세지 않으므로 각 연결은 연 쪽에서 한 번만 나타납니다.",
+      "footnoteNoTime": "Hubble이 본 최근 흐름. 응답은 세지 않습니다.",
+      "node": {
+        "world": "클러스터 외부",
+        "worldHint": "클러스터 외부 주소",
+        "identityHint": "Cilium ID"
+      },
+      "identity": {
+        "host": "노드(호스트)",
+        "remote-node": "다른 노드",
+        "kube-apiserver": "API 서버",
+        "health": "Cilium 상태 검사",
+        "ingress": "Ingress",
+        "init": "시작 중인 엔드포인트",
+        "unmanaged": "관리되지 않는 엔드포인트",
+        "unmeshed": "메시 외부"
+      },
+      "col": {
+        "source": "출발지",
+        "destination": "목적지",
+        "ports": "포트",
+        "flows": "흐름",
+        "dropped": "차단",
+        "lastSeen": "마지막 확인",
+        "requests": "요청"
+      },
+      "error": {
+        "forbidden": "클러스터 자격 증명으로 Hubble Relay에 포트 포워딩을 열 수 없습니다(pods/portforward).",
+        "notFound": "이 클러스터에서 Hubble Relay를 더 이상 찾을 수 없습니다.",
+        "relay": "Hubble Relay가 응답하지 않았습니다: 준비된 파드가 없거나, 릴레이에 TLS가 켜져 있거나, 시간 내에 응답이 없습니다.",
+        "unreachable": "클러스터가 응답하지 않았습니다.",
+        "prometheus": "Prometheus에서 Istio 메트릭을 읽을 수 없거나(services/proxy) Prometheus가 응답하지 않았습니다."
+      },
+      "flowsLabel": "흐름:",
+      "kind": {
+        "allowed": "규칙으로 허용됨",
+        "unprotected": "보호되지 않음",
+        "blocked": "차단됨",
+        "unknown": "적용 범위 알 수 없음"
+      },
+      "coverageUnknown": "클러스터의 네트워크 정책을 읽을 수 없습니다. 각 흐름이 규칙으로 보호되는지 알 수 없습니다.",
+      "folded": "{count, plural, other {워크로드 #개}}",
+      "fold": "네임스페이스 접기",
+      "unfold": "네임스페이스 펼치기",
+      "protectedCount": "{protected}/{total} 보호됨",
+      "panel": {
+        "close": "닫기",
+        "pairTitle": "두 워크로드 간 트래픽",
+        "pairsTitle": "{count, plural, other {쌍 #개}}",
+        "namespace": "네임스페이스",
+        "workloads": "워크로드",
+        "protected": "보호됨",
+        "ingress": "수신",
+        "egress": "송신",
+        "open": {
+          "ingress": "보호되지 않음: 모두 수신 허용",
+          "egress": "보호되지 않음: 모두 송신 가능"
+        },
+        "protectedBy": "{names}에 의해 보호됨",
+        "unprotectedNode": "이 워크로드를 격리하는 네트워크 정책이 없습니다",
+        "rule": "규칙",
+        "noRule": "없음: 필터링하는 것이 없어 허용됨",
+        "deniedBy": "거부한 정책",
+        "remotes": "원격 주소",
+        "services": "서비스",
+        "httpValue": "요청 {requests}개, 오류 {errors}개",
+        "ports": "포트",
+        "port": "프로토콜 / 포트",
+        "dropReasons": "트래픽이 차단된 이유",
+        "receivesFrom": "수신 출처 ({count})",
+        "sendsTo": "송신 대상 ({count})",
+        "internal": "네임스페이스 내부 ({count})",
+        "none": "없음",
+        "mesh": "Istio ({window})",
+        "requests": "요청",
+        "errors": "오류",
+        "errorsValue": "{errors} ({rate}%)",
+        "p95": "지연 시간 p95",
+        "connections": "TCP 연결",
+        "mtls": "상호 TLS"
+      },
+      "kindShort": {
+        "allowed": "허용됨",
+        "unprotected": "보호되지 않음",
+        "blocked": "차단됨",
+        "unknown": "알 수 없음"
+      },
+      "requestCount": "{count, plural, other {요청 #개}}",
+      "windowLabel": "Istio 기간",
+      "windowHint": "Istio 측정(요청, 오류, 지연 시간) 기간. Hubble은 최근 흐름을 표시합니다",
+      "window": {
+        "15m": "15분",
+        "1h": "1시간",
+        "24h": "24시간"
+      },
+      "failed": {
+        "hubble": "이번에는 Hubble Relay를 읽을 수 없습니다. 그래프는 Istio 측정만 표시합니다.",
+        "istio": "이번에는 Prometheus에서 Istio 메트릭을 읽을 수 없습니다. 그래프는 Hubble 흐름만 표시합니다."
+      },
+      "footnoteIstio": "Istio: 요청, 오류, 지연 시간({window} 기간).",
+      "mtls": {
+        "all": "전체가 상호 TLS",
+        "partial": "{pct}% 상호 TLS",
+        "none": "메시에서 암호화되지 않음"
+      },
+      "policy": {
+        "suggest": "수신 정책 제안",
+        "title": "{workload}에 대한 제안된 수신 정책",
+        "intro": "이 워크로드로 향하는 것으로 확인된 트래픽만 허용하는 Kubernetes NetworkPolicy입니다. 각 출발지는 사용한 포트에서만 허용됩니다. 차단된 트래픽은 절대 허용되지 않습니다.",
+        "namespace": "네임스페이스",
+        "name": "정책",
+        "basis": "기준",
+        "basisHubble": "Hubble {since}부터 {until}까지",
+        "basisIstio": "Istio {window}",
+        "allowed": "허용 ({count})",
+        "denyAll": "이 워크로드에 도달한 트래픽이 없습니다. 정책은 들어오는 모든 것을 거부합니다.",
+        "outside": "클러스터 외부",
+        "allPorts": "모든 포트(Istio만 확인)",
+        "skipped": "NetworkPolicy로 표현할 수 없음 ({count})",
+        "reason": {
+          "identity": "노드, API 서버 또는 Cilium 프로브: Cilium은 정책과 관계없이 노드가 파드에 접근하도록 허용합니다.",
+          "noSelector": "단독 파드 또는 셀렉터를 재사용할 수 없는 워크로드: 규칙을 직접 작성하세요.",
+          "unmeshed": "사이드카가 없는 클라이언트: 식별할 수 없습니다.",
+          "names": "DNS 이름으로만 접근: 허용할 주소가 없습니다.",
+          "icmp": "ICMP만: NetworkPolicy는 이를 필터링하지 않습니다."
+        },
+        "warning": "적용하면 {workload}로 들어오는 다른 모든 트래픽이 거부됩니다. 이 기간에 없었던 드문 트래픽(야간 작업, 백업)은 차단됩니다. 먼저 출발지를 확인하세요.",
+        "yaml": "YAML",
+        "confirm": "허용된 출발지를 확인했습니다",
+        "replaced": "정책 {name}이(가) 교체되었습니다.",
+        "created": "정책 {name}이(가) 적용되었습니다.",
+        "copy": "YAML 복사",
+        "close": "닫기",
+        "apply": "적용",
+        "error": {
+          "not_found": "이 워크로드로 향하는 트래픽이 없습니다.",
+          "no_selector": "워크로드의 파드 셀렉터가 표현식을 사용합니다. 정책을 직접 작성하세요.",
+          "foreign_policy": "ProxCenter가 만들지 않은 같은 이름의 정책이 있습니다. 그대로 둡니다.",
+          "forbidden": "클러스터 자격 증명으로 워크로드를 읽거나 네트워크 정책을 쓸 수 없습니다.",
+          "unreachable": "클러스터가 응답하지 않았습니다.",
+          "system_workload": "이 워크로드는 클러스터 자체 인프라(kube-system, istio-system)의 일부입니다. 모든 파드가 의존하므로 ProxCenter는 정책을 제안하지 않습니다."
+        },
+        "keep": "{name} 허용",
+        "refused": "적용 후 거부됨",
+        "managed": "ProxCenter 정책",
+        "remove": "정책 제거",
+        "removeOne": "{name} 정책 제거",
+        "removeTitle": "{name}을(를) 제거할까요?",
+        "removeText": "{workload}({namespace})의 파드는 더 이상 이 정책으로 인그레스가 격리되지 않습니다. 다른 정책이 격리하지 않는 한, 이 정책이 거부하던 트래픽이 다시 통과합니다.",
+        "cancel": "취소",
+        "removeError": {
+          "not_found": "이 정책은 더 이상 존재하지 않습니다.",
+          "foreign_policy": "이 정책은 ProxCenter가 만들지 않았으므로 그대로 둡니다.",
+          "conflict": "제거하는 동안 정책이 변경되었습니다. 패널을 다시 열고 다시 시도하세요.",
+          "forbidden": "클러스터 자격 증명으로 네트워크 정책을 삭제할 수 없습니다.",
+          "unreachable": "클러스터가 응답하지 않았습니다."
+        }
+      }
+    },
+    "podAccess": {
+      "noShell": "이 파드의 컨테이너에는 셸이 없습니다(distroless 이미지).",
+      "noShellOption": "{name} (셸 없음)",
+      "close": "닫기",
+      "cancel": "취소",
+      "namespace": "네임스페이스",
+      "container": "컨테이너",
+      "terminal": {
+        "action": "터미널",
+        "title": "{name} 터미널",
+        "newSession": "새 세션",
+        "shell": "셸",
+        "explain": "셸은 클러스터 자격 증명의 권한으로 컨테이너에서 실행됩니다. 세션의 열기와 닫기는 감사 로그에 기록됩니다.",
+        "open": "터미널 열기"
+      },
+      "files": {
+        "action": "파일",
+        "title": "{name} 파일",
+        "up": "상위 폴더",
+        "search": "이 폴더 필터",
+        "readOnly": "읽기 전용: 파일을 탐색하고 다운로드(최대 20MB)할 수 있으며 변경할 수 없습니다.",
+        "truncated": "처음 1,000개 항목만 표시됩니다.",
+        "empty": "빈 폴더입니다.",
+        "name": "이름",
+        "size": "크기",
+        "modified": "수정됨",
+        "mode": "권한",
+        "download": "다운로드",
+        "root": "루트"
+      },
+      "error": {
+        "pod_access_disabled": "이 플랫폼에서는 파드의 터미널과 파일이 꺼져 있습니다.",
+        "container_not_found": "이 컨테이너는 파드에 없습니다.",
+        "container_not_running": "이 컨테이너가 실행 중이 아닙니다.",
+        "blocked": "클러스터 주소가 허용되지 않습니다.",
+        "unresolved": "클러스터 주소를 확인할 수 없습니다.",
+        "not_found": "찾을 수 없습니다.",
+        "not_a_directory": "폴더가 아닙니다.",
+        "not_a_file": "파일이 아닙니다.",
+        "no_shell": "이 컨테이너에는 셸이 없습니다(distroless 이미지). 파일을 읽을 수 없습니다.",
+        "too_large": "파일이 20MB보다 큽니다.",
+        "forbidden": "클러스터 자격 증명으로 이 파드에서 명령을 실행할 수 없습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "timeout": "컨테이너가 제때 응답하지 않았습니다.",
+        "failed": "작업이 실패했습니다.",
+        "shell_not_found": "이 컨테이너에는 {shell}이(가) 없습니다(최소 이미지). 다른 셸을 선택하세요. 모두 안 되면 이 컨테이너는 열 수 없습니다."
+      }
+    },
+    "applications": {
+      "title": "애플리케이션",
+      "subtitle": "이 클러스터에 배포된 소프트웨어: 서비스, 워커, 잡을 애플리케이션별로 묶었습니다.",
+      "total": "애플리케이션",
+      "health": {
+        "unhealthy": "실패",
+        "degraded": "저하",
+        "healthy": "정상",
+        "idle": "유휴"
+      },
+      "source": {
+        "argocd": "Argo CD",
+        "flux": "Flux",
+        "helm": "Helm",
+        "label": "레이블",
+        "ungrouped": "그룹 없음"
+      },
+      "filters": {
+        "status": "상태",
+        "class": "클래스",
+        "source": "출처",
+        "env": "환경",
+        "system": "시스템 네임스페이스 표시",
+        "clear": "필터 지우기",
+        "title": "필터"
+      },
+      "noEnv": "환경 없음",
+      "search": "검색",
+      "empty": "일치하는 애플리케이션이 없습니다.",
+      "error": "애플리케이션을 읽을 수 없습니다.",
+      "truncated": "목록이 불완전합니다: {kinds} 처음 {cap}개에서 중단됨.",
+      "close": "닫기",
+      "col": {
+        "application": "애플리케이션",
+        "namespace": "네임스페이스",
+        "env": "환경",
+        "class": "클래스",
+        "ready": "준비됨",
+        "version": "버전",
+        "workloads": "워크로드",
+        "source": "출처"
+      },
+      "instances": "인스턴스 {count}개",
+      "versions": "버전 {count}개",
+      "instancesTitle": "인스턴스 {count}개",
+      "kind": {
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "cronjob": "CronJob",
+        "job": "Job",
+        "service": "Service"
+      },
+      "workloads": {
+        "deployment": "Deployment {count}개",
+        "statefulset": "StatefulSet {count}개",
+        "daemonset": "DaemonSet {count}개",
+        "cronjob": "CronJob {count}개",
+        "job": "Job {count}개"
+      },
+      "openSource": {
+        "helm": "{namespace}의 Helm 릴리스 보기",
+        "gitops": "{namespace}의 GitOps 객체 보기"
+      },
+      "class": {
+        "service": "서비스",
+        "worker": "워커",
+        "job": "잡"
+      },
+      "listLabel": "애플리케이션 목록"
+    },
+    "tree": {
+      "clusters": "{count, plural, other {클러스터 #개}}",
+      "nodes": "{count, plural, other {노드 #개}}",
+      "pods": "{count, plural, other {파드 #개}}"
+    },
+    "fleet": {
+      "tabProblems": "문제 ({count})",
+      "empty": "클러스터에 문제가 없습니다.",
+      "unavailable": "오케스트레이터에 연결할 수 없습니다.",
+      "sweptAt": "{time} 수집",
+      "notSwept": "아직 수집되지 않음",
+      "sweepFailed": "{cluster}: 마지막 수집 실패 ({error})",
+      "incomplete": "{cluster}: 불완전한 데이터 ({kinds})",
+      "since": "{ago} 동안",
+      "pods": "{count, plural, other {파드 #개}}",
+      "severity": "심각도",
+      "all": "전체",
+      "critical": "심각",
+      "warning": "경고",
+      "cluster": "클러스터",
+      "allClusters": "모든 클러스터",
+      "object": "객체",
+      "namespace": "네임스페이스",
+      "reason": "문제",
+      "duration": "시작",
+      "clusterWide": "클러스터",
+      "counter": "심각 {critical}개, {warning, plural, other {경고 #개}}",
+      "certExpires": "{count, plural, other {인증서가 #일 후 만료됨}}",
+      "certExpired": "인증서 만료됨",
+      "clusterUnreachable": "클러스터에 연결할 수 없음",
+      "certName": {
+        "apiserver": "API 서버 인증서",
+        "ca": "인증 기관",
+        "client": "ProxCenter 클라이언트 인증서"
+      },
+      "search": "모든 클러스터에서 검색",
+      "searchNone": "결과 없음",
+      "searchMore": "결과가 더 있습니다: 검색을 좁히세요",
+      "anyKind": "모든 유형",
+      "reasonShort": {
+        "nodeNotReady": "노드 준비 안 됨",
+        "nodePressure": "리소스 압박",
+        "nodeCordoned": "격리됨",
+        "crashLoop": "CrashLoopBackOff",
+        "imagePull": "이미지 가져오기 실패",
+        "oomKilled": "OOMKilled",
+        "configError": "구성 오류",
+        "podFailed": "파드 실패",
+        "evicted": "축출됨",
+        "unschedulable": "스케줄 불가",
+        "pending": "대기 중",
+        "restarting": "재시작 반복",
+        "workloadDown": "준비된 복제본 없음",
+        "workloadDegraded": "복제본 부족",
+        "jobFailed": "Job 실패",
+        "pvcPending": "볼륨 클레임 대기",
+        "clusterUnreachable": "연결 불가",
+        "certExpiring": "인증서 만료 임박"
+      },
+      "searchIncomplete": "다음 클러스터는 마지막 점검에서 전부 읽지 못해 결과가 빠졌을 수 있습니다: {clusters}",
+      "kindOne": {
+        "pod": "Pod",
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "job": "Job",
+        "cronjob": "CronJob",
+        "service": "Service",
+        "ingress": "Ingress",
+        "configmap": "ConfigMap",
+        "pvc": "PersistentVolumeClaim",
+        "node": "노드",
+        "namespace": "Namespace"
+      },
+      "overview": {
+        "tab": "개요",
+        "clusters": "클러스터",
+        "nodes": "노드",
+        "pods": "파드",
+        "problems": "문제",
+        "healthy": "정상 {count}",
+        "degraded": "저하 {count}",
+        "unreachable": "연결 불가 {count}",
+        "nodesAllReady": "모두 준비됨",
+        "nodesNotReady": "{count}개 준비 안 됨",
+        "running": "실행 중 {count}",
+        "pending": "대기 {count}",
+        "failed": "실패 {count}",
+        "critical": "심각 {count}",
+        "warnings": "경고 {count}",
+        "loading": "불러오는 중",
+        "seeList": "목록 보기",
+        "criticalCount": "심각한 문제 {count}개",
+        "warningCount": "경고 {count}개",
+        "unreachableTile": "연결 불가: 읽은 정보가 없습니다.",
+        "notMeasured": "사용량이 측정되지 않았습니다.",
+        "capacity": "전체 용량",
+        "capacityDetail": "측정된 클러스터 {count}개 기준",
+        "memory": "메모리",
+        "coresOf": "{total}코어 중 {used}",
+        "gibOf": "{total} GiB 중 {used}",
+        "noCapacity": "아직 측정된 클러스터가 없습니다.",
+        "topProblems": "처리할 문제",
+        "causes": "원인별",
+        "noProblem": "마지막 점검에서 문제가 발견되지 않았습니다.",
+        "seeAll": "모두 보기",
+        "notOnProxmox": "Proxmox 외부",
+        "history": {
+          "none": "이 클러스터들의 어떤 노드도 알려진 Proxmox VM이 아닙니다.",
+          "error": "노드를 읽을 수 없음",
+          "summary": "클러스터 {clusters}개의 노드 {nodes}개"
+        }
+      }
+    },
+    "access": {
+      "title": "권한",
+      "subtitle": "클러스터의 모든 사용자, 그룹, 서비스 계정의 권한",
+      "limits": "RBAC 역할과 바인딩으로 계산합니다. RBAC 밖에서 부여된 권한(system:masters 그룹, Node 인가, 웹훅)과 인증에서 오는 사용자의 그룹은 표시되지 않습니다.",
+      "search": "주체 검색",
+      "type": "유형",
+      "typeAll": "전체",
+      "typeUser": "사용자",
+      "typeGroup": "그룹",
+      "typeServiceAccount": "서비스 계정",
+      "system": "시스템 계정 ({count})",
+      "total": "주체",
+      "clusterAdmin": "cluster-admin",
+      "sensitive": "민감",
+      "bindings": "{count, plural, =0 {RBAC 바인딩 없음} other {바인딩 #개}}",
+      "refused": "클러스터가 다음 목록을 거부했습니다: {lists}. 이 목록이 부여하는 권한이 빠져 있습니다.",
+      "truncated": "계산이 불완전합니다: 다음 목록은 {cap}개를 넘습니다: {lists}.",
+      "error": "이 클러스터의 접근 정보를 읽을 수 없습니다.",
+      "empty": "일치하는 주체가 없습니다.",
+      "listLabel": "주체",
+      "col": {
+        "subject": "주체",
+        "type": "유형",
+        "bindings": "바인딩",
+        "flags": "표시"
+      },
+      "kind": {
+        "User": "사용자",
+        "Group": "그룹",
+        "ServiceAccount": "서비스 계정"
+      },
+      "panel": {
+        "close": "닫기",
+        "wholeCluster": "클러스터 전체",
+        "namespace": "네임스페이스 {namespace}",
+        "via": "그룹 {group}을 통해",
+        "roleMissing": "역할을 찾을 수 없음",
+        "sensitiveRule": "민감한 규칙",
+        "noRights": "RBAC로 부여된 권한이 없습니다.",
+        "error": "이 주체의 권한을 읽을 수 없습니다.",
+        "roleUnknown": "역할을 읽을 수 없음",
+        "noRightsIncomplete": "읽을 수 있었던 목록에서 권한을 찾지 못했습니다."
+      },
+      "failed": "다음 목록을 읽을 수 없습니다: {lists}. 이 목록이 부여하는 권한이 빠져 있습니다.",
+      "about": "이 보기 정보"
+    },
+    "metrics": {
+      "tab": "메트릭",
+      "cpu": "CPU",
+      "memory": "메모리",
+      "total": "합계",
+      "byPod": "파드별",
+      "others": "기타",
+      "period": {
+        "1h": "1시간",
+        "6h": "6시간",
+        "24h": "24시간",
+        "7d": "7일"
+      },
+      "line": {
+        "both": "{container}: 요청 {request}, 제한 {limit}",
+        "noLimit": "{container}: 요청 {request}, 제한 없음",
+        "noRequest": "{container}: 요청 없음, 제한 {limit}",
+        "none": "{container}: 요청 없음, 제한 없음"
+      },
+      "requestedTotal": "총 요청 {value}",
+      "noRequestTotal": "설정된 요청 없음",
+      "restarts": "{count, plural, other {재시작 #회}}",
+      "ooms": "{count, plural, other {메모리 부족 종료 #회}}",
+      "markRestart": "{container} 재시작 ({pod})",
+      "markOom": "{container} 메모리 부족 종료 ({pod})",
+      "olderRevisions": "이전 리비전의 파드는 집계되지 않습니다: Deployment가 더 이상 해당 ReplicaSet을 보관하지 않습니다.",
+      "empty": "이 기간에 데이터가 없습니다.",
+      "noPods": "이 워크로드에는 측정할 파드가 없습니다: 0으로 스케일되었을 수 있습니다.",
+      "shared": "레이블 선택자가 없는 외부 Prometheus: 다른 클러스터의 시리즈가 섞일 수 있습니다.",
+      "sourceButton": "소스",
+      "openHelm": "Helm 보기",
+      "error": {
+        "no_prometheus": "이 클러스터에서 Prometheus를 찾지 못했습니다. Helm 보기에서 설치하거나 소스에서 기존 Prometheus를 지정하세요.",
+        "no_cadvisor": "이 Prometheus는 컨테이너 메트릭(cAdvisor)을 수집하지 않습니다.",
+        "unreachable": "Prometheus에 연결할 수 없습니다.",
+        "forbidden": "Prometheus가 접근을 거부했습니다: 권한이나 토큰을 확인하세요.",
+        "timeout": "Prometheus가 제시간에 응답하지 않았습니다.",
+        "bad_answer": "Prometheus의 응답을 읽을 수 없습니다.",
+        "config": "클러스터 자격 증명을 사용할 수 없습니다.",
+        "not_found": "이 리소스는 더 이상 존재하지 않습니다.",
+        "generic": "메트릭을 읽을 수 없습니다.",
+        "tls": "Prometheus 인증서를 확인할 수 없습니다: 인증 기관을 추가하거나 확인을 끄세요.",
+        "blocked": "이 주소는 허용되지 않습니다.",
+        "too_large": "Prometheus가 너무 많은 데이터를 반환했습니다: 레이블 선택자나 기간을 좁히세요."
+      },
+      "source": {
+        "title": "메트릭 소스",
+        "mode": {
+          "auto": "자동: 클러스터의 Prometheus",
+          "service": "클러스터의 서비스",
+          "external": "외부 Prometheus"
+        },
+        "service": "서비스",
+        "other": "다른 서비스",
+        "namespace": "네임스페이스",
+        "name": "이름",
+        "port": "포트",
+        "noCandidates": "클러스터에서 Prometheus 서비스를 찾지 못했습니다.",
+        "url": "주소 (HTTPS)",
+        "token": "Bearer 토큰",
+        "tokenKept": "저장된 토큰 유지",
+        "clearToken": "저장된 토큰 삭제",
+        "ca": "인증 기관 (PEM)",
+        "insecure": "인증서를 확인하지 않음",
+        "matchers": "레이블 선택자",
+        "matchersHelp": "여러 클러스터가 공유하는 Prometheus용으로 모든 쿼리에 추가됩니다: cluster=\"prod\"",
+        "test": "테스트",
+        "save": "저장",
+        "cancel": "취소",
+        "tested": "{count, plural, other {컨테이너 시리즈 #개 발견}}",
+        "updated": "{by}님이 변경, {at}",
+        "saveError": "소스를 저장할 수 없습니다.",
+        "invalid": "필드를 확인하세요: {field}이(가) 올바르지 않습니다.",
+        "field": {
+          "invalid_mode": "모드",
+          "invalid_matchers": "레이블 선택자",
+          "invalid_service": "서비스",
+          "invalid_port": "포트",
+          "invalid_url": "주소",
+          "invalid_ca": "인증 기관",
+          "invalid_token": "토큰"
+        }
+      },
+      "top": {
+        "title": "리소스 사용량이 가장 많은 파드",
+        "cpu": "CPU (코어)",
+        "memory": "메모리",
+        "empty": "측정된 파드가 없습니다."
+      }
+    },
+    "infra": {
+      "title": "인프라",
+      "brick": {
+        "csi": "Proxmox CSI 드라이버",
+        "metallb": "MetalLB"
+      },
+      "desc": {
+        "csi": "선택한 스토리지에 Proxmox 디스크로 만드는 영구 볼륨.",
+        "metallb": "예약된 범위에서 LoadBalancer 서비스의 주소를 할당합니다."
+      },
+      "status": {
+        "absent": "설치 안 됨",
+        "pending": "설치 예정",
+        "installing": "설치 중",
+        "installed": "설치됨",
+        "failed": "실패",
+        "foreign": "ProxCenter 외부에서 설치됨",
+        "uninstalling": "제거 중"
+      },
+      "version": "차트 {version}",
+      "newer": "{version} 사용 가능",
+      "action": {
+        "install": "설치",
+        "retry": "다시 시도",
+        "upgrade": "업데이트",
+        "uninstall": "제거",
+        "sync": "권한 업데이트"
+      },
+      "vdcCsi": "vDC 클러스터에서는 제공되지 않습니다: 드라이버 토큰이 다른 고객의 디스크에 접근할 수 있습니다.",
+      "unlinked": "일부 노드가 ProxCenter가 아는 Proxmox VM에서 실행되지 않습니다: {nodes}.",
+      "severalConnections": "노드가 여러 Proxmox 연결에서 실행됩니다.",
+      "load": "유휴 상태에서 드라이버는 Proxmox를 시간당 약 90회 조회합니다.",
+      "tokenLimit": "토큰은 선택한 스토리지의 모든 디스크를 삭제할 수 있습니다.",
+      "drift": "노드 VM이 변경되었습니다: 드라이버 권한을 업데이트해야 합니다.",
+      "manual": "수동으로 관리하는 Proxmox ID ({user}).",
+      "synced": "권한과 영역이 최신입니다.",
+      "unreachable": "클러스터를 읽을 수 없습니다.",
+      "error": {
+        "vdc_tenant": "vDC 클러스터에서는 사용할 수 없습니다.",
+        "present_foreign": "이미 ProxCenter 외부에서 설치되었습니다.",
+        "namespace_in_project": "해당 네임스페이스가 프로젝트에 속해 있습니다. 먼저 프로젝트에서 제외하세요.",
+        "nodes_unlinked": "일부 노드가 ProxCenter가 아는 Proxmox VM이 아닙니다: {nodes}.",
+        "several_connections": "노드가 여러 Proxmox 연결에서 실행됩니다.",
+        "no_storages": "스토리지를 하나 이상 선택하세요.",
+        "pve_rights": "연결 계정이 드라이버의 Proxmox ID를 만들 수 없습니다 ({missing}).",
+        "servicelb": "k3s가 자체 ServiceLB를 실행 중입니다: 먼저 --disable servicelb로 클러스터를 시작하세요.",
+        "other_lb": "다른 로드 밸런서가 설치되어 있습니다 ({lb}).",
+        "invalid_range": "잘못된 범위: 시작-끝 또는 CIDR, IPv4, 최대 256개 주소.",
+        "range_conflict": "이 범위는 노드 서브넷을 벗어나거나 사용 중인 주소를 포함합니다 ({address}).",
+        "outside_vdc": "이 범위는 어떤 vDC 네트워크에도 없습니다.",
+        "volumes_exist": "먼저 드라이버의 볼륨을 삭제하세요.",
+        "not_installed": "ProxCenter가 설치하지 않았습니다.",
+        "unreachable": "클러스터에 연결할 수 없습니다.",
+        "orchestrator_unavailable": "오케스트레이터에 연결할 수 없습니다.",
+        "release_busy": "이 구성 요소에 대한 작업이 아직 진행 중입니다.",
+        "helm_busy": "진행 중인 작업이 너무 많습니다. 잠시 후 다시 시도하세요.",
+        "invalid_request": "요청이 올바르지 않습니다.",
+        "operation_lost": "설치 중 오케스트레이터가 다시 시작되었습니다: 다시 시도하세요.",
+        "generic": "작업이 실패했습니다.",
+        "no_nodes": "클러스터에 아직 노드가 없습니다. 잠시 후 다시 시도하세요.",
+        "connection_manage_required": "드라이버의 Proxmox ID를 만들려면 이 연결을 관리할 권한이 필요합니다. 직접 만든 토큰을 붙여넣거나 관리자에게 문의하세요.",
+        "pve_error": "Proxmox가 오류로 응답했습니다: {detail}",
+        "invalid_storage": "다음 스토리지는 클러스터의 Proxmox 노드에서 VM 디스크를 담지 않습니다: {storages}.",
+        "uninstall_failed": "제거가 완료되지 않았습니다. 드라이버와 해당 ID는 유지됩니다."
+      },
+      "dialog": {
+        "titleCsi": "Proxmox CSI 드라이버 설치",
+        "titleMetallb": "MetalLB 설치",
+        "storages": "스토리지",
+        "defaultStorage": "기본 클래스",
+        "none": "없음",
+        "makeDefault": "현재 기본 클래스 바꾸기 ({name})",
+        "localNote": "노드 로컬 스토리지의 볼륨은 다른 노드로 이동하는 파드를 따라갈 수 없습니다.",
+        "range": "주소 범위",
+        "rangeHelp": "시작-끝 또는 CIDR, 최대 256개 주소",
+        "cidr": "노드 서브넷",
+        "gateway": "게이트웨이 (선택)",
+        "commands": "Proxmox 노드에서 다음 명령을 실행한 후 아래에 토큰을 붙여 넣으세요.",
+        "copy": "복사",
+        "usePasted": "직접 만든 토큰 사용",
+        "tokenId": "토큰 ID (사용자@영역!이름)",
+        "tokenSecret": "토큰 시크릿",
+        "install": "설치",
+        "cancel": "취소",
+        "grant": "다음 명령으로 토큰에 권한을 부여하세요:",
+        "cidrPlaceholder": "10.42.0.0/24",
+        "gatewayPlaceholder": "10.42.0.1",
+        "partial": "Proxmox에 이미 만들어진 항목: {items}."
+      },
+      "uninstall": {
+        "title": "{brick}을(를) 제거할까요?",
+        "csi": "드라이버와 클래스가 Proxmox ID와 함께 제거됩니다. 기존 볼륨은 먼저 삭제해야 합니다.",
+        "metallb": "LoadBalancer 유형의 서비스가 주소를 잃습니다.",
+        "volumes": "먼저 다음 볼륨을 삭제하세요:",
+        "confirm": "제거",
+        "leftovers": "Proxmox에 남은 항목, 다음으로 제거:"
+      },
+      "driftLabels": "노드 VM이 다른 Proxmox 노드로 이동했습니다. 영역을 업데이트해야 합니다.",
+      "syncUnresolved": "일부 노드를 지금은 VM과 연결할 수 없습니다 ({nodes}). 해당 권한은 유지됩니다.",
+      "syncCommands": "드라이버에 권한을 부여하려면 Proxmox 노드에서 다음 명령을 실행하세요:"
+    },
+    "namespaces": {
+      "create": "새 네임스페이스",
+      "created": "네임스페이스 {name}을(를) 만들었습니다.",
+      "deleted": "네임스페이스 {name}과(와) 그 안의 모든 항목을 삭제하는 중입니다.",
+      "quotaFailed": "네임스페이스는 만들었지만 쿼터를 쓰지 못했습니다({error}).",
+      "edit": "편집",
+      "protected": "Kubernetes 자체의 네임스페이스이므로 삭제할 수 없습니다.",
+      "form": {
+        "createTitle": "새 네임스페이스",
+        "editTitle": "네임스페이스 {name} 편집",
+        "name": "이름",
+        "nameHelp": "소문자, 숫자, 하이픈만 사용하며 최대 63자입니다. 나중에 이름을 바꿀 수 없습니다.",
+        "labels": "레이블",
+        "annotations": "어노테이션",
+        "key": "키",
+        "value": "값",
+        "addRow": "추가",
+        "removeRow": "제거",
+        "rowError": {
+          "key": "유효하지 않은 키(문자, 숫자, - _ . 및 선택적 접두사/)",
+          "reserved": "Kubernetes 또는 그 도구가 쓴 키: 편집 불가",
+          "duplicate": "이미 사용 중",
+          "value": "유효하지 않은 레이블 값(63자: 문자, 숫자, - _ .)"
+        },
+        "reservedKept": "Kubernetes와 그 도구의 레이블 및 어노테이션 {count}개는 그대로 유지됩니다.",
+        "podSecurity": "파드 보안",
+        "podSecurityNone": "설정 안 함(클러스터 기본값)",
+        "level": {
+          "privileged": "Privileged: 제한 없음",
+          "baseline": "Baseline: 알려진 권한 상승 차단",
+          "restricted": "Restricted: 보안 강화 모범 사례"
+        },
+        "quota": "쿼터",
+        "quotaOn": "네임스페이스가 사용할 수 있는 양 제한",
+        "cpu": "CPU",
+        "memory": "메모리",
+        "pods": "파드",
+        "quotaHelp": "네임스페이스 전체 컨테이너 요청의 합계입니다. 요청을 지정하지 않은 컨테이너는 기본으로 CPU {cpu}와 {memory}를 받아 그대로 시작됩니다.",
+        "cancel": "취소",
+        "save": "저장",
+        "create": "만들기",
+        "error": {
+          "invalid_name": "유효하지 않은 네임스페이스 이름입니다.",
+          "invalid_labels": "유효하지 않은 레이블이 있습니다.",
+          "invalid_annotations": "유효하지 않은 어노테이션이 있습니다.",
+          "invalid_pod_security": "알 수 없는 파드 보안 수준입니다.",
+          "invalid_quota": "유효하지 않은 쿼터 값이 있습니다.",
+          "conflict": "같은 이름의 네임스페이스가 이미 있습니다.",
+          "forbidden": "클러스터 자격 증명에 이 작업 권한이 없습니다.",
+          "not_found": "네임스페이스가 더 이상 없습니다.",
+          "unreachable": "클러스터가 응답하지 않습니다.",
+          "generic": "작업에 실패했습니다.",
+          "project_not_found": "이 프로젝트는 더 이상 존재하지 않습니다."
+        },
+        "podsValue": "파드 {count}개",
+        "project": "프로젝트",
+        "projectNone": "프로젝트 없음",
+        "projectQuota": "프로젝트 할당량: CPU {cpu}, 메모리 {memory}, 파드 {pods}",
+        "projectNoQuota": "프로젝트에 할당량이 없습니다"
+      },
+      "content": {
+        "title": "내용",
+        "unknown": "내용을 읽을 수 없습니다.",
+        "empty": "비어 있음",
+        "truncated": "개수는 500에서 멈춥니다.",
+        "podsRunning": "파드 {count}개(실행 중 {running}개)",
+        "pods": "파드 {count}개",
+        "deployments": "디플로이먼트 {count}개",
+        "statefulsets": "스테이트풀셋 {count}개",
+        "daemonsets": "데몬셋 {count}개",
+        "services": "서비스 {count}개",
+        "volumes": "볼륨 {count}개"
+      },
+      "security": {
+        "title": "파드 보안",
+        "none": "설정 안 함(클러스터 기본값)"
+      },
+      "managed": {
+        "title": "관리 주체",
+        "brick": "ProxCenter가 설치한 {brick} 구성 요소입니다.",
+        "helm": "Helm 릴리스: {releases}.",
+        "argocd": "Argo CD: 여기서 한 변경은 다음 동기화 때 되돌려질 수 있습니다.",
+        "flux": "Flux: 여기서 한 변경은 다음 조정 때 되돌려질 수 있습니다."
+      },
+      "delete": {
+        "action": "삭제",
+        "title": "네임스페이스 {name} 삭제",
+        "contents": "그 안의 모든 항목이 삭제됩니다: {list}.",
+        "empty": "네임스페이스가 비어 있습니다.",
+        "unknown": "내용을 읽을 수 없습니다: 그 안의 모든 항목이 삭제됩니다.",
+        "typeName": "확인하려면 {name}을(를) 입력하세요",
+        "confirm": "삭제",
+        "error": {
+          "protected": "Kubernetes 자체의 네임스페이스는 삭제할 수 없습니다.",
+          "forbidden": "클러스터 자격 증명에 이 작업 권한이 없습니다.",
+          "not_found": "네임스페이스가 더 이상 없습니다.",
+          "unreachable": "클러스터가 응답하지 않습니다.",
+          "generic": "작업에 실패했습니다."
+        }
+      },
+      "readError": "네임스페이스를 읽을 수 없습니다.",
+      "retry": "다시 시도"
+    },
+    "customResources": {
+      "search": "유형 검색",
+      "count": "정의 {count}개",
+      "choose": "왼쪽에서 유형을 선택하면 객체 목록이 표시됩니다.",
+      "none": "이 클러스터에는 사용자 정의 리소스 정의가 없습니다.",
+      "readError": "사용자 정의 리소스 정의를 읽을 수 없습니다.",
+      "showEmpty": "빈 유형 표시 ({count})",
+      "noMatch": "일치하는 유형이 없습니다.",
+      "allEmpty": "여기에는 객체가 있는 유형이 없습니다. « 빈 유형 표시 »를 선택하면 모두 표시됩니다."
+    },
+    "yaml": {
+      "editTitle": "{name} 편집",
+      "importTitle": "YAML 가져오기",
+      "namespace": "네임스페이스",
+      "namespaceHelp": "네임스페이스를 지정하지 않은 네임스페이스 객체용",
+      "importPlaceholder": "YAML 문서를 하나 이상 붙여 넣으세요(--- 로 구분)",
+      "secretShown": "이 Secret의 값이 평문으로 표시됩니다. 이 화면을 보는 사람은 누구나 볼 수 있습니다. 읽기는 감사 기록됩니다.",
+      "review": "변경 사항 검토",
+      "apply": "적용",
+      "back": "YAML로 돌아가기",
+      "cancel": "취소",
+      "close": "닫기",
+      "reviewNothing": "바뀌는 것이 없습니다.",
+      "reviewFailed": "Kubernetes가 이 YAML의 일부를 거부합니다. 적용하기 전에 수정하세요.",
+      "applied": "적용되었습니다.",
+      "appliedPartly": "일부만 적용되었습니다. 클러스터가 일부 객체를 거부했습니다.",
+      "conflict": "객체가 연 이후 변경되었습니다. 닫았다가 다시 열어 현재 버전을 편집하세요.",
+      "will": {
+        "create": "생성 예정",
+        "update": "변경 예정",
+        "unchanged": "변경 없음",
+        "failed": "거부"
+      },
+      "done": {
+        "create": "생성됨",
+        "update": "변경됨",
+        "unchanged": "변경 없음",
+        "failed": "거부됨"
+      },
+      "error": {
+        "invalid_yaml": "YAML을 읽을 수 없습니다:",
+        "too_large": "YAML이 1MB를 넘습니다.",
+        "too_many": "문서가 50개를 넘습니다.",
+        "not_an_object": "각 문서에는 apiVersion, kind, metadata.name이 필요합니다.",
+        "not_one_object": "편집은 객체 하나만 대상으로 합니다.",
+        "other_object": "YAML이 편집 중인 객체가 아닌 다른 객체를 가리킵니다.",
+        "forbidden": "클러스터 자격 증명에 이 작업 권한이 없습니다.",
+        "not_found": "객체가 더 이상 없습니다.",
+        "unreachable": "클러스터가 응답하지 않습니다.",
+        "invalid_request": "요청이 올바르지 않습니다.",
+        "generic": "작업에 실패했습니다.",
+        "out_of_project": "아무것도 적용되지 않았습니다. 모든 객체는 내 프로젝트의 네임스페이스에 속해야 합니다. 거부됨:"
+      },
+      "pendingNamespace": "이 YAML이 만드는 네임스페이스 {namespace}가 생긴 뒤 확인됩니다.",
+      "showChanges": "변경 사항 보기",
+      "column": {
+        "kind": "종류",
+        "name": "이름",
+        "namespace": "네임스페이스",
+        "changes": "변경",
+        "state": "상태"
+      }
+    },
+    "diff": {
+      "folded": "변경되지 않은 줄 {count}개"
+    },
+    "projects": {
+      "title": "프로젝트",
+      "intro": "프로젝트는 이 클러스터의 네임스페이스를 팀에 맡깁니다. 멤버는 해당 네임스페이스만 보고 사용합니다.",
+      "introMember": "이 클러스터에서 속한 프로젝트와 그 네임스페이스입니다.",
+      "create": "새 프로젝트",
+      "empty": "아직 프로젝트가 없습니다. 프로젝트를 만든 뒤 네임스페이스와 멤버를 추가하세요.",
+      "emptyMember": "여기에서 네임스페이스가 있는 프로젝트에 속해 있지 않습니다.",
+      "noQuota": "네임스페이스 할당량 없음",
+      "quota": "네임스페이스마다: CPU {cpu}, 메모리 {memory}, 파드 {pods}",
+      "memberCount": "{count, plural, =0 {멤버 없음} other {멤버 #명}}",
+      "manageMembers": "멤버",
+      "edit": "수정",
+      "delete": "삭제",
+      "noNamespace": "아직 네임스페이스가 없습니다",
+      "addNamespace": "네임스페이스 추가",
+      "addNamespaceTitle": "{name}에 네임스페이스 추가",
+      "noFreeNamespace": "클러스터의 모든 네임스페이스가 이미 프로젝트에 속해 있거나 Kubernetes 자체의 것입니다.",
+      "namespace": "네임스페이스",
+      "addNamespaceHelp": "프로젝트 멤버가 즉시 접근합니다. Kubernetes 자체 네임스페이스는 프로젝트에 넣을 수 없습니다.",
+      "cancel": "취소",
+      "add": "추가",
+      "deleteTitle": "{name} 프로젝트를 삭제할까요?",
+      "deleteBody": "{count, plural, =0 {프로젝트에 네임스페이스가 없습니다.} other {네임스페이스 #개는 프로젝트 없이 클러스터에 남습니다.}} 멤버는 접근 권한을 잃습니다.",
+      "deleteConfirm": "삭제",
+      "error": {
+        "in_other_project": "이 네임스페이스는 이미 다른 프로젝트에 있습니다.",
+        "protected": "Kubernetes 자체 네임스페이스는 프로젝트에 넣을 수 없습니다.",
+        "forbidden": "권한이 없습니다.",
+        "not_found": "이 네임스페이스는 더 이상 존재하지 않습니다.",
+        "project_not_found": "이 프로젝트는 더 이상 존재하지 않습니다.",
+        "generic": "클러스터가 응답하지 않았습니다. 다시 시도하세요.",
+        "load": "프로젝트를 읽을 수 없습니다."
+      },
+      "form": {
+        "createTitle": "새 프로젝트",
+        "editTitle": "{name} 프로젝트 수정",
+        "name": "이름",
+        "nameHelp": "소문자, 숫자, 하이픈, 최대 63자.",
+        "description": "설명",
+        "quota": "할당량",
+        "quotaOn": "각 네임스페이스에 할당량 부여",
+        "quotaHelp": "지금부터 프로젝트에 만들어지는 모든 네임스페이스에 적용됩니다.",
+        "cancel": "취소",
+        "save": "저장",
+        "create": "만들기",
+        "error": {
+          "invalid_name": "유효하지 않은 이름입니다.",
+          "invalid_description": "설명이 너무 깁니다.",
+          "invalid_quota": "유효하지 않은 할당량입니다.",
+          "conflict": "클러스터에 같은 이름의 프로젝트가 이미 있습니다.",
+          "forbidden": "권한이 없습니다.",
+          "project_not_found": "이 프로젝트는 더 이상 존재하지 않습니다.",
+          "generic": "프로젝트를 저장할 수 없습니다. 다시 시도하세요."
+        }
+      },
+      "members": {
+        "title": "{name} 멤버",
+        "empty": "아직 멤버가 없습니다.",
+        "cancel": "취소",
+        "confirmRemove": "제거",
+        "remove": "이 멤버 제거",
+        "addTitle": "멤버 추가",
+        "user": "사용자",
+        "roleLabel": "역할",
+        "close": "닫기",
+        "add": "추가",
+        "role": {
+          "role_k8s_project_owner": "소유자",
+          "role_k8s_project_member": "멤버",
+          "role_k8s_project_viewer": "읽기 전용"
+        },
+        "roleHelp": {
+          "role_k8s_project_owner": "프로젝트 네임스페이스를 만들고 삭제하며 배포합니다",
+          "role_k8s_project_member": "네임스페이스의 워크로드를 배포하고 운영합니다",
+          "role_k8s_project_viewer": "네임스페이스를 보기만 하고 변경하지 않습니다"
+        },
+        "error": {
+          "load": "멤버를 읽을 수 없습니다.",
+          "add": "멤버를 추가할 수 없습니다.",
+          "remove": "멤버를 제거할 수 없습니다."
+        }
+      }
+    },
+    "userAccess": {
+      "title": "{name} kubectl 액세스",
+      "off": "이 클러스터에서는 개인 kubectl 액세스가 꺼져 있습니다. 클러스터 관리자에게 문의하세요.",
+      "offAdmin": "이 클러스터에서는 개인 kubectl 액세스가 꺼져 있습니다. 아래에서 켤 수 있습니다.",
+      "whatYouGet": "내 권한",
+      "noRights": "내 권한으로는 이 클러스터에 kubectl 액세스가 없습니다.",
+      "level": {
+        "cluster": {
+          "cluster-admin": "클러스터 전체: 관리자",
+          "view": "클러스터 전체: 읽기 전용"
+        },
+        "namespace": {
+          "admin": "{namespace}: 프로젝트 소유자, 네임스페이스 전체 제어",
+          "edit": "{namespace}: 배포 및 운영",
+          "view": "{namespace}: 읽기 전용"
+        }
+      },
+      "twoFactorRequired": "2단계 인증이 필요합니다. 먼저 프로필에서 켜세요.",
+      "activeUntil": "{date}까지 활성",
+      "revokeMine": "해지",
+      "issued": "kubeconfig가 준비되었습니다. {date}까지 유효합니다.",
+      "download": "다운로드",
+      "copy": "복사",
+      "copied": "복사됨",
+      "shownOnce": "한 번만 표시되며 어디에도 저장되지 않습니다. 비밀번호처럼 보관하세요.",
+      "how": "{hours}시간 유효하며 kubectl, k9s, Lens에서 사용할 수 있습니다. 새로 만들면 이전 것은 중지됩니다. 권한을 따릅니다. ProxCenter에서 잃은 권한은 여기서도 사라집니다.",
+      "create": "내 kubeconfig 만들기",
+      "renew": "새 kubeconfig 만들기",
+      "close": "닫기",
+      "cancel": "취소",
+      "reauthTitle": "본인 확인",
+      "state": {
+        "sync_pending": "업데이트 대기 중",
+        "revoke_pending": "해지 대기 중"
+      },
+      "admin": {
+        "title": "관리",
+        "enable": "이 클러스터에서 개인 kubectl 액세스 제공",
+        "confirmOn": "켜기",
+        "warning": "이런 kubeconfig를 쓰면 kubectl이 클러스터와 직접 통신합니다. ProxCenter는 그 호출을 볼 수 없으며 감사 로그에도 남지 않습니다(클러스터 자체 감사 로그에는 사용자별로 기록됩니다). 각 사용자는 ProxCenter 권한으로 제한되고 만료되는 토큰을 가진 자신만의 계정을 클러스터에 받습니다.",
+        "ttl": "토큰 수명",
+        "hours": "{count}시간",
+        "accesses": "{count, plural, =0 {액세스를 가진 사용자가 없습니다.} other {사용자 #명이 액세스를 가지고 있습니다:}}",
+        "namespaces": "네임스페이스: {list}",
+        "until": "{date}까지",
+        "revoke": "이 액세스 해지"
+      },
+      "error": {
+        "load": "액세스를 읽을 수 없습니다.",
+        "disabled": "이 클러스터에서는 개인 kubectl 액세스가 꺼져 있습니다.",
+        "two_factor_required": "2단계 인증이 필요합니다.",
+        "reauth_failed": "비밀번호 또는 코드가 올바르지 않습니다.",
+        "no_rights": "내 권한으로는 이 클러스터에 kubectl 액세스가 없습니다.",
+        "not_eligible": "이 계정은 kubectl 액세스를 가질 수 없습니다.",
+        "forbidden": "클러스터가 거부했습니다. ProxCenter의 자격 증명으로 계정을 만들 수 없을 수 있습니다.",
+        "unreachable": "클러스터가 응답하지 않았습니다. 다시 시도하세요.",
+        "generic": "kubeconfig를 만들 수 없습니다.",
+        "revoke": "액세스를 해지할 수 없습니다.",
+        "revokePending": "클러스터가 응답하지 않았습니다. 해지는 대기 중이며 다시 시도됩니다. 토큰은 스스로 만료됩니다.",
+        "settings": "설정을 저장할 수 없습니다.",
+        "limited": "관리자가 이 클러스터에 대한 kubectl 액세스를 해제했습니다."
+      },
+      "wholeCluster": "전체 클러스터",
+      "kubeconfigTitle": "내 kubeconfig",
+      "noAccess": "사용 중인 항목 없음",
+      "role": {
+        "cluster-admin": "관리자",
+        "admin": "소유자",
+        "edit": "배포",
+        "view": "읽기 전용"
+      },
+      "limitedRead": "클러스터 관리자가 읽기 전용으로 제한했습니다.",
+      "limitedNone": "관리자가 이 클러스터에 대한 kubectl 액세스를 해제했습니다.",
+      "limits": {
+        "title": "kubectl 제한",
+        "help": "제한은 kubeconfig만 낮춥니다. ProxCenter에서 사용자의 권한은 그대로입니다. 사용 중인 액세스에 즉시 적용됩니다.",
+        "add": "사용자 제한",
+        "user": "사용자",
+        "limit": "제한",
+        "limitOf": "{user}의 제한",
+        "apply": "제한",
+        "cancel": "취소",
+        "remove": "제한 해제",
+        "noCandidate": "이 클러스터를 보는 다른 사용자가 없습니다",
+        "value": {
+          "read": "읽기 전용",
+          "none": "없음"
+        },
+        "error": {
+          "load": "제한을 불러오지 못했습니다.",
+          "save": "제한을 저장하지 못했습니다.",
+          "pending": "클러스터가 응답하지 않았습니다. 변경이 대기 중이며 다시 시도됩니다."
+        }
+      }
+    },
+    "nodeBackups": {
+      "title": "노드의 Proxmox 백업",
+      "openBackups": "백업 보기",
+      "error": "백업 상태를 읽지 못했습니다.",
+      "noNode": "노드가 없습니다.",
+      "latestOn": "{date}, {pbs}",
+      "latestPending": "PBS 백업을 읽는 중…",
+      "noLatest": "없음",
+      "verified": "검증됨",
+      "reason": {
+        "no_job": "활성 작업 없음",
+        "not_selected": "이 VM을 선택하는 작업 없음",
+        "excluded": "작업 {jobs}에서 제외됨",
+        "other_node": "작업 {jobs}은(는) 다른 Proxmox 노드로 제한됨",
+        "disabled_job": "작업 {jobs}이(가) 비활성화됨",
+        "opted_out": "태그 {tag}",
+        "jobs_unreadable": "이 연결의 작업을 읽을 수 없음"
+      },
+      "unmatched": {
+        "ambiguous": "이 이름의 VM이 여러 개입니다",
+        "gone": "VM을 찾을 수 없음",
+        "no_match": "Proxmox VM 없음",
+        "no_visibility": "VM이 보이지 않음",
+        "forbidden": "VM이 보이지 않음",
+        "connection_unavailable": "Proxmox 연결에 접근할 수 없음"
+      },
+      "nav": "백업",
+      "summary": "{total}개 중 {covered}개 적용",
+      "scope": "Proxmox 백업 작업은 시스템과 etcd를 포함해 노드 VM을 복사합니다.",
+      "scopeWithVolumes": "Proxmox 백업 작업은 시스템과 etcd를 포함해 노드 VM을 복사합니다. {count, plural, other {클러스터의 영구 볼륨 #개는 포함되지 않습니다}}. CSI 드라이버가 backup=0으로 연결하며, Velero가 처리합니다.",
+      "col": {
+        "node": "노드",
+        "vm": "Proxmox VM",
+        "coverage": "백업 작업",
+        "latest": "최근 백업"
+      },
+      "state": {
+        "covered": "적용됨",
+        "optedOut": "제외됨",
+        "notCovered": "미적용"
+      },
+      "byJob": "작업 {jobs}"
+    },
+    "etcd": {
+      "title": "etcd 스냅샷",
+      "summary": "{schedule} · 서버당 {retention}개 보관 · S3: {target}",
+      "summaryDefault": "배포판 기본값: 12시간마다, 서버당 5개 보관, 서버 밖으로 복사하지 않음",
+      "defaultSchedule": "12시간마다",
+      "noTarget": "없음, 서버에만 보관",
+      "settings": "설정",
+      "takeSnapshot": "스냅샷 생성",
+      "snapshotSaved": "{node}에 스냅샷을 저장했습니다.",
+      "snapshotSavedS3": "{node}에 스냅샷을 저장하고 S3에 복사했습니다.",
+      "snapshotDialog": {
+        "title": "etcd 스냅샷 만들기",
+        "on": "스냅샷은 {node}에서 만들어집니다.",
+        "where": "보관 위치",
+        "local": "{node}에만",
+        "s3": "{node} 및 S3({target})",
+        "s3None": "서버 및 S3",
+        "noTarget": "설정된 S3 대상이 없습니다. 설정에서 추가하세요.",
+        "firstServer": "첫 번째 서버",
+        "kept": "삭제할 때까지 서버와 S3에 보관됩니다. 설정의 보존 개수는 예약된 스냅샷에만 적용됩니다."
+      },
+      "empty": "아직 스냅샷이 없습니다.",
+      "restore": "복원",
+      "notReady": "이 스냅샷은 완료되지 않았습니다.",
+      "noTargetForS3": "이 클러스터에는 읽어 올 S3 대상이 없습니다.",
+      "notOnFirstServer": "복원은 {node}에서 실행됩니다. 이 서버의 로컬 스냅샷이나 S3의 스냅샷만 복원할 수 있습니다.",
+      "failedSnapshot": "실패",
+      "close": "닫기",
+      "cancel": "취소",
+      "apply": "적용",
+      "unsupported": {
+        "imported": "ProxCenter는 자신이 배포한 클러스터의 etcd 스냅샷을 생성합니다. 이 클러스터는 가져온 클러스터이므로 관리하는 곳에서 스냅샷을 관리합니다.",
+        "distro": "etcd 스냅샷은 k3s 및 RKE2 클러스터에서 사용할 수 있습니다. 이 클러스터는 {distro}를 실행합니다."
+      },
+      "operation": {
+        "etcd-snapshot": "스냅샷을 만드는 중입니다. 저장되면 목록에 표시되며, 요청한 경우 S3 복사가 끝난 뒤 표시됩니다.",
+        "etcd-settings": "설정 적용 중: 서버가 하나씩 다시 시작됩니다.",
+        "etcd-restore": "복원 중: 완료될 때까지 클러스터가 중지됩니다."
+      },
+      "failed": {
+        "etcd-snapshot": "스냅샷에 실패했습니다:",
+        "etcd-settings": "설정 적용에 실패했습니다:",
+        "etcd-restore": "복원에 실패했으며 모든 노드를 다시 시작했습니다:"
+      },
+      "col": {
+        "name": "스냅샷",
+        "node": "서버",
+        "date": "생성",
+        "size": "크기",
+        "location": "저장 위치"
+      },
+      "location": {
+        "local": "서버",
+        "s3": "S3"
+      },
+      "schedule": {
+        "every6h": "6시간마다",
+        "every12h": "12시간마다",
+        "daily": "매일 자정",
+        "custom": "일정 {cron}"
+      },
+      "error": {
+        "load": "etcd 스냅샷을 읽지 못했습니다.",
+        "list": "스냅샷 목록을 가져오지 못했습니다. 클러스터가 응답하지 않았습니다.",
+        "generic": "스냅샷에 실패했습니다.",
+        "etcd_unsupported": "이 클러스터의 etcd는 ProxCenter가 관리하지 않습니다.",
+        "run_not_changeable": "이 클러스터에서 다른 작업이 진행 중입니다.",
+        "connection_busy": "이 Proxmox 연결에서 다른 작업이 진행 중입니다.",
+        "unavailable": "오케스트레이터가 응답하지 않았습니다.",
+        "invalid_etcd": "요청이 거부되었습니다.",
+        "invalid_request": "요청이 거부되었습니다.",
+        "delete": "스냅샷을 삭제하지 못했습니다.",
+        "no_target": "이 클러스터에는 S3 대상이 없습니다. 설정에서 추가하세요."
+      },
+      "settingsTitle": "etcd 스냅샷 설정",
+      "field": {
+        "schedule": "빈도",
+        "retention": "서버별 보관 수",
+        "target": "S3로 복사",
+        "s3Retention": "S3 보관 수"
+      },
+      "newTarget": "새 S3 대상",
+      "restartWarning": "적용하면 클러스터의 서버가 하나씩 다시 시작됩니다. 서버가 하나뿐이면 Kubernetes API가 약 30초 동안 중단되며, 파드는 계속 실행됩니다.",
+      "settingsError": {
+        "generic": "설정을 적용하지 못했습니다.",
+        "invalid_settings": "이 설정은 사용할 수 없습니다.",
+        "target_not_found": "이 S3 대상이 더 이상 없습니다.",
+        "secret_conflict": "클러스터에 ProxCenter가 만들지 않은 pxc-etcd-s3 Secret이 이미 있습니다.",
+        "cluster_unreachable": "클러스터가 응답하지 않았습니다.",
+        "etcd_unsupported": "이 클러스터의 etcd는 ProxCenter가 관리하지 않습니다.",
+        "run_not_changeable": "이 클러스터에서 다른 작업이 진행 중입니다.",
+        "connection_busy": "이 Proxmox 연결에서 다른 작업이 진행 중입니다.",
+        "unavailable": "오케스트레이터가 응답하지 않았습니다."
+      },
+      "target": {
+        "title": "새 S3 대상",
+        "field": {
+          "name": "이름",
+          "endpoint": "엔드포인트",
+          "bucket": "버킷",
+          "folder": "폴더",
+          "region": "리전",
+          "accessKey": "액세스 키",
+          "secretKey": "비밀 키",
+          "insecure": "일반 HTTP(TLS 없음)",
+          "skipTlsVerify": "인증서를 확인하지 않음"
+        },
+        "endpointHelp": "https:// 없이 호스트와 포트 (s3.gra.io.cloud.ovh.net, minio.lab:9000).",
+        "folderHelp": "각 클러스터는 이 폴더 아래 자신의 폴더(이름과 ID 끝부분)에 기록합니다.",
+        "checkOk": "키로 버킷을 열 수 있습니다.",
+        "invalidField": "다음 필드를 확인하세요: {field}.",
+        "check": {
+          "auth_failed": "키가 거부되었습니다.",
+          "not_found": "이 버킷이 없습니다.",
+          "wrong_region": "리전이 버킷의 리전과 일치하지 않습니다.",
+          "unreachable": "엔드포인트에 연결할 수 없습니다.",
+          "timeout": "엔드포인트가 10초 안에 응답하지 않았습니다.",
+          "tls": "인증서를 확인하지 못했습니다.",
+          "blocked": "이 주소는 허용되지 않습니다.",
+          "bad_response": "엔드포인트가 예상하지 못한 응답을 보냈습니다."
+        },
+        "nameTaken": "이 이름의 대상이 이미 있습니다.",
+        "saveFailed": "대상을 저장하지 못했습니다.",
+        "cancel": "취소",
+        "test": "테스트",
+        "save": "저장",
+        "secretKeepHelp": "현재 키를 유지하려면 비워 두세요.",
+        "movedWarning": "이 스토리지를 사용하는 클러스터가 있습니다. 이미 복사된 스냅샷은 그대로 남으며 ProxCenter에서 더 이상 표시되거나 복원되지 않습니다."
+      },
+      "restoreDialog": {
+        "title": "{name} 복원",
+        "from": "{date}에 {node}에서 생성, {location}",
+        "location": {
+          "local": "서버에 저장",
+          "s3": "S3에 저장"
+        },
+        "effect": {
+          "stop": "복원이 끝날 때까지 클러스터의 모든 노드가 중지됩니다.",
+          "lost": "이 스냅샷 이후 클러스터에서 변경된 모든 내용이 사라집니다.",
+          "volumes": "영구 볼륨의 데이터는 변경되지 않습니다.",
+          "kept": "현재 데이터베이스는 첫 번째 서버에 따로 보관됩니다."
+        },
+        "confirmLabel": "확인하려면 {name}을(를) 입력하세요",
+        "cancel": "취소",
+        "confirm": "복원",
+        "reauthTitle": "본인 확인",
+        "error": {
+          "confirm_mismatch": "입력한 이름이 클러스터 이름과 일치하지 않습니다.",
+          "two_factor_required": "복원에는 2단계 인증이 필요합니다. 프로필에서 켜세요.",
+          "reauth_failed": "비밀번호 또는 코드가 올바르지 않습니다.",
+          "snapshot_not_found": "이 스냅샷이 더 이상 클러스터에 없습니다.",
+          "snapshot_not_on_first_server": "이 로컬 스냅샷은 첫 번째 서버에 없습니다.",
+          "target_not_found": "클러스터의 S3 대상이 없습니다.",
+          "cluster_unreachable": "클러스터가 응답하지 않았습니다.",
+          "run_not_changeable": "이 클러스터에서 다른 작업이 진행 중입니다.",
+          "connection_busy": "이 Proxmox 연결에서 다른 작업이 진행 중입니다.",
+          "unavailable": "오케스트레이터가 응답하지 않았습니다.",
+          "session_required": "복원은 로그인한 사용자가 시작해야 합니다.",
+          "generic": "복원을 시작하지 못했습니다."
+        }
+      },
+      "delete": "삭제",
+      "deleteTitle": "이 스냅샷 삭제",
+      "deleteWhere": {
+        "local": "{node}의 파일이 삭제되며, S3의 사본이 있으면 그대로 남습니다.",
+        "s3": "S3의 사본이 삭제되며, 서버의 사본이 있으면 그대로 남습니다."
+      },
+      "deleteFinal": "더 이상 복원할 수 없습니다.",
+      "deleted": "스냅샷을 삭제했습니다."
+    },
+    "backupTabs": {
+      "backups": "백업",
+      "snapshots": "스냅샷",
+      "storage": "스토리지",
+      "applications": "애플리케이션"
+    },
+    "backupStorage": {
+      "intro": "클러스터가 함께 사용하는 조직의 S3 스토리지입니다. 변경 사항은 이를 사용하는 클러스터에 즉시 반영됩니다.",
+      "add": "스토리지 추가",
+      "addTitle": "S3 스토리지 추가",
+      "editTitle": "{name} 수정",
+      "editUsedBy": "{clusters}에서 사용 중: 재시작 없이 변경 사항이 즉시 반영됩니다.",
+      "col": {
+        "name": "이름",
+        "endpoint": "엔드포인트",
+        "location": "버킷 및 폴더",
+        "usedBy": "사용 중인 클러스터"
+      },
+      "http": "HTTP",
+      "unused": "클러스터 없음",
+      "edit": "수정",
+      "delete": "삭제",
+      "deleteInUse": "{clusters}에서 사용 중: 먼저 해당 설정에서 다른 스토리지를 선택하세요.",
+      "deleteTitle": "이 스토리지 삭제",
+      "deleteKeepsBucket": "ProxCenter의 선언만 삭제되며 버킷에서는 아무것도 삭제되지 않습니다.",
+      "cancel": "취소",
+      "added": "스토리지 {name}을(를) 추가했습니다.",
+      "saved": "스토리지 {name}을(를) 저장했습니다.",
+      "savedPropagated": "스토리지 {name}을(를) 저장하고 {clusters}에 다시 기록했습니다.",
+      "savedSomeFailed": "스토리지 {name}을(를) 저장했지만 {clusters}이(가) 응답하지 않았습니다. 스냅샷 설정을 다시 적용하세요.",
+      "deleted": "스토리지 {name}을(를) 삭제했습니다.",
+      "inUse": "이 스토리지는 {clusters}에서 사용 중입니다.",
+      "deleteFailed": "스토리지를 삭제하지 못했습니다.",
+      "loadError": "스토리지를 읽지 못했습니다.",
+      "empty": "아직 스토리지가 없습니다."
+    },
+    "velero": {
+      "intro": "Velero는 네임스페이스와 그 객체, 볼륨 데이터를 조직의 S3 스토리지에 백업합니다.",
+      "storage": "스토리지",
+      "newSchedule": "새 일정",
+      "backupNow": "지금 백업",
+      "foreign": "Velero {version}이(가) 이미 ProxCenter 밖에서 이 클러스터에 설치되어 있습니다. 백업은 설치한 곳에서 관리하세요.",
+      "installing": "{name}에 Velero를 설치하는 중입니다. 몇 분 안에 파드가 시작됩니다.",
+      "installFailed": "Velero를 설치하지 못했습니다:",
+      "absent": "이 클러스터에는 Velero가 설치되어 있지 않습니다.",
+      "installVelero": "Velero 설치",
+      "locationKo": "스토리지 {name}에 연결할 수 없음: {message}",
+      "starting": "Velero가 시작되는 중입니다.",
+      "schedules": "일정",
+      "noSchedule": "일정이 없습니다.",
+      "col": {
+        "name": "이름",
+        "namespaces": "네임스페이스",
+        "frequency": "주기",
+        "retention": "보관",
+        "lastBackup": "마지막 백업",
+        "backup": "백업",
+        "taken": "생성",
+        "state": "상태",
+        "expires": "만료",
+        "restoredAs": "복원 이름"
+      },
+      "pausedChip": "일시 중지됨",
+      "days": "{n}일",
+      "never": "없음",
+      "edit": "수정",
+      "resume": "재개",
+      "pause": "일시 중지",
+      "delete": "삭제",
+      "backups": "백업",
+      "noBackup": "아직 백업이 없습니다.",
+      "allNamespaces": "모든 네임스페이스",
+      "phase": {
+        "New": "대기 중",
+        "InProgress": "진행 중",
+        "WaitingForPluginOperations": "마무리 중",
+        "Finalizing": "마무리 중",
+        "Completed": "완료",
+        "PartiallyFailed": "일부 실패",
+        "Failed": "실패",
+        "FailedValidation": "거부됨",
+        "Deleting": "삭제 중",
+        "Unknown": "알 수 없음"
+      },
+      "errorsCount": "오류 {n}개",
+      "restore": "복원",
+      "notRestorable": "완료되었거나 일부 실패한 백업만 복원할 수 있습니다.",
+      "restores": "최근 복원",
+      "installStarted": "Velero를 설치하는 중입니다.",
+      "backupStarted": "백업 {name}을(를) 시작했습니다.",
+      "scheduleSaved": "일정을 저장했습니다.",
+      "restoreStarted": "복원을 시작했습니다.",
+      "deleteAsked": "백업 {name}을(를) 삭제하는 중입니다.",
+      "scheduleDeleted": "일정 {name}을(를) 삭제했습니다.",
+      "resumed": "일정 {name}을(를) 재개했습니다.",
+      "paused": "일정 {name}을(를) 일시 중지했습니다.",
+      "deleteTitle": "이 백업 삭제",
+      "deleteScheduleTitle": "이 일정 삭제",
+      "deleteWhat": "스토리지에 있는 데이터도 삭제됩니다.",
+      "deleteScheduleWhat": "이 일정으로 만든 백업은 만료될 때까지 유지됩니다.",
+      "cancel": "취소",
+      "storageTitle": "Velero 스토리지",
+      "installTitle": "Velero 설치",
+      "apply": "적용",
+      "install": "설치",
+      "installWhat": "Velero와 노드 에이전트가 velero 네임스페이스에 설치됩니다. S3 키는 클러스터의 Secret에 저장되며 다시 표시되지 않습니다.",
+      "noStorage": "아직 S3 스토리지가 없습니다. 스토리지 탭에서 추가하세요.",
+      "field": {
+        "storage": "스토리지",
+        "namespaces": "네임스페이스",
+        "retention": "보관(일)",
+        "name": "이름",
+        "frequency": "주기",
+        "cron": "Cron 일정",
+        "restoreAs": "복원 이름"
+      },
+      "moveWarning": "Velero가 다른 스토리지에 기록하면 현재 스토리지의 백업은 더 이상 표시되지 않습니다.",
+      "backupTitle": "지금 백업",
+      "backupWhat": "선택한 네임스페이스를 볼륨 데이터와 함께 백업합니다.",
+      "scheduleTitle": "새 일정",
+      "scheduleEditTitle": "{name} 수정",
+      "customCron": "기타(cron)",
+      "save": "저장",
+      "restoreTitle": "{name} 복원",
+      "restoreWhat": "각 네임스페이스는 지정한 이름으로 복원됩니다. Velero는 이미 있는 객체를 건너뛰고 아무것도 덮어쓰지 않습니다.",
+      "restoreAsLabel": "{namespace} 복원 이름",
+      "restoreExisting": "{namespace}이(가) 이미 있습니다. Velero는 기존 객체를 건너뛰고 아무것도 덮어쓰지 않습니다.",
+      "confirmLabel": "확인하려면 {name}을(를) 입력하세요",
+      "error": {
+        "load": "애플리케이션 백업을 읽지 못했습니다.",
+        "generic": "요청에 실패했습니다.",
+        "velero_foreign": "이 클러스터의 Velero는 ProxCenter 밖에서 설치되었습니다.",
+        "velero_absent": "Velero가 설치되어 있지 않습니다.",
+        "velero_busy": "Velero를 이미 설치하는 중입니다.",
+        "secret_conflict": "클러스터에 ProxCenter가 만들지 않은 pxc-velero-s3 Secret이 이미 있습니다.",
+        "target_not_found": "이 스토리지가 더 이상 없습니다.",
+        "cluster_unreachable": "클러스터가 응답하지 않았습니다.",
+        "invalid_request": "요청이 거부되었습니다.",
+        "backup_not_found": "이 백업이 더 이상 없습니다.",
+        "schedule_not_found": "이 일정이 더 이상 없습니다.",
+        "conflict": "그 사이에 일정이 변경되었습니다. 다시 시도하세요.",
+        "already_exists": "같은 이름의 객체가 이미 있습니다. 다시 시도하세요.",
+        "forbidden": "클러스터가 요청을 거부했습니다.",
+        "backup_busy": "이 백업은 아직 생성 또는 삭제 중입니다.",
+        "backup_not_restorable": "완료되었거나 일부 실패한 백업만 복원할 수 있습니다.",
+        "schedule_exists": "같은 이름의 일정이 이미 있습니다.",
+        "operation_lost": "오케스트레이터가 설치 상태를 잃었습니다(재시작). 다시 설치하세요."
+      },
+      "retry": "다시 시도"
+    },
+    "nodeQuota": {
+      "inUse": "라이선스된 Kubernetes 노드 {licensed}개 중 {used}개가 사용 중입니다.",
+      "full": "라이선스된 {licensed}개에 대해 Kubernetes 노드 {used}개가 사용 중입니다: 수량을 늘릴 때까지 클러스터 배포, 가져오기 및 워커 추가가 거부됩니다. 기존 클러스터는 계속 작동합니다.",
+      "raiseAdmin": "proxcenter.io에서 ProxCenter Kubernetes 애드온의 수량을 늘린 다음 새 라이선스 키를 불러오세요.",
+      "raiseOther": "관리자에게 ProxCenter Kubernetes 애드온의 수량을 늘려 달라고 요청하세요.",
+      "licenseLink": "라이선스 설정",
+      "refused": "거부됨: Kubernetes 노드 {requested}개를 추가하면 라이선스된 {licensed}개에 대해 설치가 {total}개가 됩니다(사용 중 {used}개). 추가하려면 ProxCenter Kubernetes 애드온의 수량을 늘리세요.",
+      "countUnavailable": "지금은 사용 중인 Kubernetes 노드를 셀 수 없어 아무것도 추가되지 않았습니다. 잠시 후 다시 시도하세요.",
+      "nodesUncountable": "이 클러스터의 노드를 셀 수 없습니다: 응답하지 않거나 자격 증명으로 노드를 나열할 수 없습니다. Kubernetes 애드온은 노드 단위로 라이선스되므로 추가할 수 없습니다. 주소를 확인하거나 노드를 나열할 수 있는 자격 증명을 사용하세요.",
+      "refusedFull": "거부됨: Kubernetes 노드 라이선스에 이 노드들을 추가할 여유가 없습니다. ProxCenter 관리자에게 ProxCenter Kubernetes 애드온의 수량을 늘려 달라고 요청하세요.",
+      "fullNoFigures": "Kubernetes 노드 라이선스가 가득 찼습니다: 클러스터 배포, 가져오기 및 워커 추가가 거부됩니다. 기존 클러스터는 계속 작동합니다. ProxCenter 관리자에게 늘려 달라고 요청하세요.",
+      "clusterUnreachable": "클러스터가 응답하지 않아 Kubernetes 애드온을 위해 노드를 셀 수 없습니다. 연결할 수 있을 때 다시 시도하세요.",
+      "runNodesUnknown": "이 배포의 노드를 실행 기록에서 읽을 수 없어 클러스터가 아직 등록되지 않았습니다: Kubernetes 애드온이 노드를 셉니다. 잠시 후 등록을 다시 시도하세요.",
+      "nodesForbidden": "ProxCenter가 이 kubeconfig로 이 클러스터의 노드 목록을 읽을 수 없습니다. Kubernetes 애드온은 노드 단위로 라이선스되므로 ProxCenter가 노드를 세어야 합니다. 나머지 접근 권한은 네임스페이스로 제한된 상태로 둘 수 있습니다. 클러스터에 이 읽기 전용 역할을 적용한 다음 다시 가져오세요:",
+      "nodesForbiddenPlaceholder": "클러스터가 이 kubeconfig의 ID를 알려 주지 않았습니다: 주체를 해당 사용자 또는 서비스 계정으로 바꾸세요."
+    }
+  },
+  "demoMode": {
+    "banner": "데모 모드: 표시된 데이터는 시뮬레이션이며 작업은 읽기 전용입니다.",
+    "actionDisabled": "데모 모드에서는 이 작업을 사용할 수 없습니다"
   }
 }

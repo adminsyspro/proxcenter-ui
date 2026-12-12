@@ -28,7 +28,7 @@ export const menuData = (t: (key: string) => string = key => key): MenuDataItem[
         label: t('navigation.inventory'),
         icon: 'ri-database-fill',
         href: '/infrastructure/inventory',
-        permissions: ['vm.view', 'node.view'] // Au moins une de ces permissions
+        permissions: ['vm.view', 'node.view', 'k8s.view'] // At least one: a Kubernetes team reaches its clusters here
       },
       {
         label: t('navigation.topology'),

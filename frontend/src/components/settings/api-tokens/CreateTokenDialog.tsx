@@ -81,6 +81,8 @@ export const SCOPE_DOMAINS: readonly ScopeDomain[] = [
   { id: 'users', icon: 'ri-user-line', read: 'users:read', write: ['users:write'] },
   // Service accounts, their tokens, tenant IdP connections (issue #1404).
   { id: 'identity', icon: 'ri-shield-user-line', read: 'identity:read', write: ['identity:write'] },
+  // Kubernetes clusters: day-2 operations, and deploying clusters onto Proxmox.
+  { id: 'kubernetes', icon: 'ri-ship-2-line', read: 'k8s:read', write: ['k8s:write', 'k8s:provision'] },
 ]
 
 type AccessLevel = 'none' | 'read' | 'write'

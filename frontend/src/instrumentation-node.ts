@@ -11,6 +11,7 @@ import { Agent, setGlobalDispatcher } from 'undici'
 
 import { startAuditRetentionSweeper } from '@/lib/audit/retentionSweeper'
 import { startSessionSweeper } from '@/lib/auth/sessionSweeper'
+import { startUserAccessSweeper } from '@/lib/k8s/userAccess/sweeper'
 import { startHostHistorySampler } from '@/lib/platform/history'
 import { backfillEmailLogos } from '@/lib/branding/emailLogo'
 import { importDiskAssets } from '@/lib/branding/importDiskAssets'
@@ -96,6 +97,15 @@ export async function registerNode(): Promise<void> {
     // Boot must never depend on this: the rows stay in place and the next
     // boot retries starting the sweeper.
     console.error('[startup] session sweeper failed to start (non-fatal):', err)
+  }
+
+  try {
+    // Keeps the personal kubectl accesses in step with the rights of their
+    // users (an assignment that expires, an SSO sync, a token past its
+    // lifetime). One empty read per pass when nobody holds an access.
+    startUserAccessSweeper()
+  } catch (err) {
+    console.error('[startup] Kubernetes user access sweeper failed to start (non-fatal):', err)
   }
 
   try {

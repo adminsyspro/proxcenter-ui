@@ -1,5 +1,6 @@
 import { useSWRFetch } from "./useSWRFetch"
 import { useRefreshInterval } from "./useRefreshInterval"
+import { usePermittedUrl } from "./usePermittedUrl"
 import type { SharedTask } from "@/lib/tasks/sharedTask"
 
 /**
@@ -9,5 +10,5 @@ import type { SharedTask } from "@/lib/tasks/sharedTask"
  */
 export function useSharedTasks() {
   const refreshInterval = useRefreshInterval(30000)
-  return useSWRFetch<{ data: SharedTask[] }>("/api/v1/tasks/shared", { refreshInterval })
+  return useSWRFetch<{ data: SharedTask[] }>(usePermittedUrl("/api/v1/tasks/shared", "tasks.view"), { refreshInterval })
 }

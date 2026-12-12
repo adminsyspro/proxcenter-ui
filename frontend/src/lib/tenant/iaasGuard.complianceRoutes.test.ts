@@ -101,6 +101,12 @@ const NO_CLUSTER_READ: Record<string, string> = {
   "login-lockouts/route.ts": "login lockouts of ProxCenter accounts, no PVE call",
   "report-jobs/[jobId]/route.ts": "a report job the caller started itself (in memory, refused to anyone else)",
   "report-jobs/[jobId]/download/route.ts": "the PDF of a report job the caller started itself",
+  // The Kubernetes audit reads the tenant's own clusters (rows keyed by tenant,
+  // resolved strictly), never a Proxmox connection or node.
+  "kubernetes/route.ts": "the tenant's own Kubernetes clusters, no Proxmox connection",
+  "kubernetes/[clusterId]/route.ts": "the audit of one of the tenant's own Kubernetes clusters, no Proxmox call",
+  "kubernetes/[clusterId]/acceptances/route.ts": "risk acceptances of one of the tenant's own Kubernetes clusters",
+  "kubernetes/[clusterId]/frameworks/route.ts": "the framework standing of one of the tenant's own Kubernetes clusters, no Proxmox call",
 }
 
 const COMPLIANCE = fileURLToPath(new URL("../../app/api/v1/compliance/", import.meta.url))

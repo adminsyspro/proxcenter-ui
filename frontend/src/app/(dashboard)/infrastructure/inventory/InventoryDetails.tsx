@@ -95,6 +95,11 @@ import MigrationDashboard from './MigrationDashboard'
 import { ViewMode, AllVmItem, HostItem, PoolItem, PoolActions, TagItem, NodeIcon, ClusterIcon, StatusIcon } from './InventoryTree'
 import { isVdcPool } from './components/poolMembers'
 import CancelMigrationDialog from './components/CancelMigrationDialog'
+import KubernetesDashboard from './KubernetesDashboard'
+import K8sLoading from '@/components/k8s/K8sLoading'
+import FeatureGuard from '@/components/guards/FeatureGuard'
+import { optionDisplayName } from '@/lib/license/features'
+import { ClusterExplorer } from './k8s/[id]/ClusterExplorer'
 import NetworkDetailPanel from './components/NetworkDetailPanel'
 import TenantVnetDetailPanel from './TenantVnetDetailPanel'
 import TagManager from './components/TagManager'
@@ -271,7 +276,10 @@ export default function InventoryDetails({
   // setups. Same gate is used to funnel tenants through the template
   // catalogue instead of the bare-metal Create VM dialog.
   const { currentTenant, loading: tenantLoading, isFullClusterView } = useTenant()
-  const { hasPermission } = useRBAC()
+  const { hasPermission, isAdmin, loading: rbacLoading } = useRBAC()
+  // Same rule as the tree: the Proxmox estate is read with vm.view. Without it
+  // the tree holds Kubernetes alone, and so does the root view.
+  const proxmoxReadable = isAdmin || hasPermission('vm.view')
   const canCreate = hasPermission('vm.create')
   const canManagePools = hasPermission('connection.manage')
   // connectionId → vDC name (tenant IaaS): powers the vDC chip and the vDC
@@ -2944,6 +2952,45 @@ return vm?.isCluster ?? false
     </Box>
   )
 
+  let kubernetesPanel: React.ReactNode = null
+  const rootWithoutProxmox = (!selection || selection.type === 'root') && (rbacLoading || !proxmoxReadable)
+
+  if (selection?.type === 'kubernetes-root') {
+    kubernetesPanel = (
+      <Box sx={{ p: 2.5, height: '100%', overflow: 'auto' }}>
+        <KubernetesDashboard onClusterClick={(sel) => onSelect?.(sel)} onClustersChanged={onRefresh} />
+      </Box>
+    )
+  } else if (selection?.type === 'kubernetes-cluster') {
+    kubernetesPanel = (
+      <Box sx={{ height: '100%', overflow: 'hidden' }}>
+        <ClusterExplorer
+          clusterId={selection.id}
+          initialView={selection.view}
+          initialItem={selection.item}
+          onBack={() => onSelect?.({ type: 'kubernetes-root', id: 'kubernetes-root' })}
+        />
+      </Box>
+    )
+  } else if (rootWithoutProxmox) {
+    // The Proxmox health and estate would be refused: the root shows the
+    // Kubernetes clusters the tree lists.
+    kubernetesPanel = (
+      <Box sx={{ p: 2.5, height: '100%', overflow: 'auto' }}>
+        <KubernetesDashboard onClusterClick={(sel) => onSelect?.(sel)} onClustersChanged={onRefresh} />
+      </Box>
+    )
+  }
+  // The ProxCenter Kubernetes add-on: until the licence is known, the loader;
+  // without the add-on, its upsell in place of anything Kubernetes (the page
+  // sends a cluster selection back to the Kubernetes entry).
+  if (kubernetesPanel && licenseLoading) kubernetesPanel = <K8sLoading />
+  else if (kubernetesPanel && !hasFeature(Features.KUBERNETES)) {
+    kubernetesPanel = <FeatureGuard feature={Features.KUBERNETES} featureName={optionDisplayName(Features.KUBERNETES)}>{null}</FeatureGuard>
+  }
+  // Nothing of the Proxmox root before the rights and the licence are known.
+  if (rootWithoutProxmox && (rbacLoading || licenseLoading)) kubernetesPanel = <K8sLoading />
+
   return (
     <Box sx={{ p: selection && selection.type !== 'root' && !selection.type.endsWith('-root') ? 2.5 : 0, width: '100%', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column', fontSize: 13, '& .MuiTypography-body2': { fontSize: '13px !important', fontWeight: '400 !important' }, '& .MuiTypography-body1': { fontSize: '13px !important' }, '& .MuiTypography-caption': { fontSize: '11px !important' } }}>
       {progress}
@@ -2994,7 +3041,7 @@ return vm?.isCluster ?? false
             onHostClick={(sel) => onSelect?.(sel)}
           />
         </Box>
-      ) :
+      ) : kubernetesPanel ?? (
 
       /* Quand sélection root et mode tree: afficher vue hiérarchique collapsable */
       selection?.type === 'root' && viewMode === 'tree' ? (
@@ -3246,7 +3293,7 @@ return vm?.isCluster ?? false
             )}
           </>
         )
-      ) : null}
+      ) : null)}
 
       {selection && data ? (
         /* Scrolls when the header and summary leave the tabs too little room.

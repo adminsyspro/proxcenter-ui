@@ -35,7 +35,7 @@ describe('PUBLIC_API_ALLOWLIST data', () => {
       expect(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).toContain(entry.method)
       expect([
         'Monitoring', 'VMs', 'Snapshots', 'Backups', 'Storage', 'HA', 'Pools', 'Network', 'Firewall', 'Tasks',
-        'Tenants', 'vDCs', 'RBAC', 'Users', 'Identity', 'Templates',
+        'Tenants', 'vDCs', 'RBAC', 'Users', 'Identity', 'Templates', 'Kubernetes',
       ]).toContain(entry.tag)
       expect(entry.routeFile).toMatch(/^src\/app\/api\/v1\/.+\/route\.ts$/)
       expect(entry.summary.length).toBeGreaterThan(0)
@@ -118,6 +118,70 @@ describe('shared canonical matcher', () => {
       'templates-blueprint-get': '/api/v1/templates/blueprints/bp1',
       'template-deploy': '/api/v1/templates/deploy',
       'template-deployment-get': '/api/v1/templates/deployments/dep1',
+      'k8s-clusters-list': '/api/v1/k8s/clusters',
+      'k8s-cluster-get': '/api/v1/k8s/clusters/c1',
+      'k8s-cluster-delete': '/api/v1/k8s/clusters/c1',
+      'k8s-cluster-resources': '/api/v1/k8s/clusters/c1/resources',
+      'k8s-cluster-events': '/api/v1/k8s/clusters/c1/events',
+      'k8s-cluster-workers-get': '/api/v1/k8s/clusters/c1/workers',
+      'k8s-cluster-workers': '/api/v1/k8s/clusters/c1/workers',
+      'k8s-cluster-upgrade-get': '/api/v1/k8s/clusters/c1/upgrade',
+      'k8s-cluster-upgrade': '/api/v1/k8s/clusters/c1/upgrade',
+      'k8s-cluster-action': '/api/v1/k8s/clusters/c1/actions',
+      'k8s-node-cordon': '/api/v1/k8s/clusters/c1/nodes/n1/cordon',
+      'k8s-node-drain': '/api/v1/k8s/clusters/c1/nodes/n1/drain',
+      'k8s-provision-create': '/api/v1/k8s/clusters/provision',
+      'k8s-provision-get': '/api/v1/k8s/clusters/provision/r1',
+      'k8s-provision-logs': '/api/v1/k8s/clusters/provision/r1/logs',
+      'k8s-provision-register': '/api/v1/k8s/clusters/provision/r1/register',
+      'k8s-cluster-custom-resources': '/api/v1/k8s/clusters/c1/custom-resources',
+      'k8s-cluster-manifest-apply': '/api/v1/k8s/clusters/c1/manifest',
+      'k8s-cluster-namespace-create': '/api/v1/k8s/clusters/c1/namespaces',
+      'k8s-cluster-namespace-get': '/api/v1/k8s/clusters/c1/namespaces/shop',
+      'k8s-cluster-namespace-update': '/api/v1/k8s/clusters/c1/namespaces/shop',
+      'k8s-cluster-namespace-delete': '/api/v1/k8s/clusters/c1/namespaces/shop',
+      'k8s-cluster-pull-secret': '/api/v1/k8s/clusters/c1/pull-secrets',
+      'k8s-cluster-pull-secret-delete': '/api/v1/k8s/clusters/c1/pull-secrets',
+      'k8s-helm-releases': '/api/v1/k8s/clusters/c1/helm/releases',
+      'k8s-helm-release-history': '/api/v1/k8s/clusters/c1/helm/releases/web/shop',
+      'k8s-helm-release-revision': '/api/v1/k8s/clusters/c1/helm/releases/web/shop/revisions/3',
+      'k8s-helm-rollback': '/api/v1/k8s/clusters/c1/helm/releases/web/shop/rollback',
+      'k8s-helm-uninstall': '/api/v1/k8s/clusters/c1/helm/releases/web/shop/uninstall',
+      'k8s-helm-operation': '/api/v1/k8s/clusters/c1/helm/operations/op1',
+      'k8s-helm-release-install': '/api/v1/k8s/clusters/c1/helm/releases',
+      'k8s-helm-release-upgrade': '/api/v1/k8s/clusters/c1/helm/releases/web/shop/upgrade',
+      'k8s-helm-release-source': '/api/v1/k8s/clusters/c1/helm/releases/web/shop/source',
+      'k8s-helm-release-proxmox': '/api/v1/k8s/clusters/c1/helm/releases/web/shop/proxmox',
+      'k8s-helm-release-progress': '/api/v1/k8s/clusters/c1/helm/releases/web/shop/progress',
+      'k8s-helm-catalog-search': '/api/v1/k8s/clusters/c1/helm/catalog/search',
+      'k8s-helm-catalog-package': '/api/v1/k8s/clusters/c1/helm/catalog/package',
+      'k8s-helm-chart-inspect': '/api/v1/k8s/clusters/c1/helm/chart/inspect',
+      'k8s-gitops': '/api/v1/k8s/clusters/c1/gitops',
+      'k8s-gitops-object': '/api/v1/k8s/clusters/c1/gitops/Application/argocd/guestbook',
+      'k8s-gitops-action': '/api/v1/k8s/clusters/c1/gitops/Kustomization/flux-system/podinfo',
+      'k8s-integrations': '/api/v1/k8s/clusters/c1/integrations',
+      'k8s-node-vms': '/api/v1/k8s/clusters/c1/node-vms',
+      'k8s-certificates': '/api/v1/k8s/clusters/c1/certificates',
+      'k8s-applications': '/api/v1/k8s/clusters/c1/applications',
+      'k8s-costs': '/api/v1/k8s/clusters/c1/costs',
+      'k8s-traffic': '/api/v1/k8s/clusters/c1/traffic',
+      'k8s-traffic-policy': '/api/v1/k8s/clusters/c1/traffic/policy',
+      'k8s-traffic-policy-apply': '/api/v1/k8s/clusters/c1/traffic/policy',
+      'k8s-traffic-policy-remove': '/api/v1/k8s/clusters/c1/traffic/policy',
+      'k8s-cost-rates': '/api/v1/k8s/clusters/c1/costs/rates',
+      'k8s-cost-rates-save': '/api/v1/k8s/clusters/c1/costs/rates',
+      'k8s-cost-rates-reset': '/api/v1/k8s/clusters/c1/costs/rates',
+      'k8s-vulnerabilities': '/api/v1/k8s/clusters/c1/vulnerabilities',
+      'k8s-vulnerability-report': '/api/v1/k8s/clusters/c1/vulnerabilities/web/replicaset-shop-7d9-nginx',
+      'k8s-registries-list': '/api/v1/k8s/registries',
+      'k8s-registry-create': '/api/v1/k8s/registries',
+      'k8s-registry-update': '/api/v1/k8s/registries/g1',
+      'k8s-registry-delete': '/api/v1/k8s/registries/g1',
+      'k8s-registry-check': '/api/v1/k8s/registries/g1/check',
+      'k8s-registry-repositories': '/api/v1/k8s/registries/g1/repositories',
+      'k8s-registry-tags': '/api/v1/k8s/registries/g1/tags',
+      'k8s-registry-usage': '/api/v1/k8s/registries/g1/usage',
+      'k8s-registry-pull-secrets': '/api/v1/k8s/registries/g1/pull-secrets',
       'vm-template': `${guest}/template`,
       'vm-disk-resize': `${guest}/disk/resize`,
       'vm-disk-move': `${guest}/disk/move`,
@@ -455,5 +519,28 @@ describe('segmentEnum and encodedSlashSegment (synthetic entries)', () => {
     const entries = [entry({ id: 'z', method: 'GET', pattern: '/z/{a}' })]
     expect(_matchAgainst(entries, '/z/a%2Fb', 'GET').ok).toBe(false)
     expect(_matchAgainst(entries, '/z/a%5cb', 'GET').ok).toBe(false)
+  })
+})
+
+describe('Kubernetes cluster overview routes', () => {
+  it('lists the node-to-VM link as a read for every Kubernetes scope', () => {
+    const e = getAllowlistEntryById('k8s-node-vms')
+    expect(e?.method).toBe('GET')
+    expect(e?.requiredScopes).toEqual(['k8s:read', 'k8s:write', 'k8s:provision'])
+    expect(matchPublicApiPath('/api/v1/k8s/clusters/c1/node-vms', 'GET').entryId).toBe('k8s-node-vms')
+  })
+
+  it('lists the certificate expiry as a read for every Kubernetes scope', () => {
+    const e = getAllowlistEntryById('k8s-certificates')
+    expect(e?.method).toBe('GET')
+    expect(e?.requiredScopes).toEqual(['k8s:read', 'k8s:write', 'k8s:provision'])
+    expect(matchPublicApiPath('/api/v1/k8s/clusters/c1/certificates', 'GET').entryId).toBe('k8s-certificates')
+  })
+
+  it('lists the applications as a read for every Kubernetes scope', () => {
+    const e = getAllowlistEntryById('k8s-applications')
+    expect(e?.method).toBe('GET')
+    expect(e?.requiredScopes).toEqual(['k8s:read', 'k8s:write', 'k8s:provision'])
+    expect(matchPublicApiPath('/api/v1/k8s/clusters/c1/applications', 'GET').entryId).toBe('k8s-applications')
   })
 })

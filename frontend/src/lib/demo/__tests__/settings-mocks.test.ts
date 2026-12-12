@@ -212,7 +212,7 @@ describe('demo settings mocks: settings tabs', () => {
   it('serves license imports and refuses the request download', async () => {
     const j = await demoGet('/api/v1/license/imports')
 
-    expect(j.imports.map((i: any) => i.type)).toEqual(['option', 'edition'])
+    expect(j.imports.map((i: any) => i.type)).toEqual(['option', 'option', 'edition'])
 
     const prev = process.env.DEMO_MODE
 

@@ -9,6 +9,7 @@ import {
   frontWindow,
   guestType,
   initialConsoleWindows,
+  kubectlTarget,
   ranks,
   type ConsoleTarget,
   type ConsoleWindowsAction,
@@ -206,3 +207,23 @@ describe('console windows', () => {
     expect(win(s, a).w).toBeGreaterThan(10)
   })
 })
+
+describe('kubectl console windows', () => {
+  it('opens a cluster console as a window of its own, never parked, and never as a popup', () => {
+    const k = kubectlTarget('cl-1', 'prod', 'shop')
+    expect(k).toEqual({ connId: 'cl-1', type: 'kubectl', node: 'kubectl', vmid: 'cl-1', name: 'prod', namespace: 'shop' })
+    let s = run(open(k), open(vm('101')))
+    expect(win(s, k)).toMatchObject({ type: 'kubectl', name: 'prod', namespace: 'shop', link: 'connecting' })
+    s = consoleWindows(s, { type: 'linkUp', key: consoleKey(k) })
+    s = consoleWindows(s, { type: 'minimize', key: consoleKey(k), now: 0 })
+    s = consoleWindows(s, { type: 'park', now: PARK_AFTER_MS })
+    expect(win(s, k).link).toBe('live')
+
+    const popup = vi.fn()
+    vi.stubGlobal('window', { open: popup })
+    openConsolePopup(k)
+    expect(popup).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+})
+

@@ -1,0 +1,61 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const m = vi.hoisted(() => ({ count: vi.fn(), sync: vi.fn(), revoke: vi.fn() }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: { kubernetesUserAccess: { count: (...a: unknown[]) => m.count(...a) } } }))
+vi.mock('./service', () => ({
+  syncUser: (...a: unknown[]) => m.sync('user', ...a),
+  syncCluster: (...a: unknown[]) => m.sync('cluster', ...a),
+  syncEvery: (...a: unknown[]) => m.sync('every', ...a),
+  revokeUser: (...a: unknown[]) => m.revoke('user', ...a),
+  revokeEvery: (...a: unknown[]) => m.revoke('every', ...a),
+  revokeCluster: (...a: unknown[]) => m.revoke('cluster', ...a),
+}))
+
+import { clusterClosed, clusterProjectsChanged, everyoneOut, platformChanged, rolesChanged, userLocked, userRightsChanged } from './hooks'
+
+beforeEach(() => {
+  m.count.mockReset().mockResolvedValue(1)
+  m.sync.mockReset().mockResolvedValue({ checked: 1, failed: 0 })
+  m.revoke.mockReset().mockResolvedValue({ checked: 1, failed: 0 })
+})
+
+describe('the hooks of the personal kubectl accesses', () => {
+  it('stop at one count when nobody holds an access', async () => {
+    m.count.mockResolvedValue(0)
+    expect(await userRightsChanged('u1')).toEqual({ checked: 0, failed: 0 })
+    expect(m.count).toHaveBeenCalledWith({ where: { userId: 'u1' } })
+    expect(m.sync).not.toHaveBeenCalled()
+  })
+
+  it('follow a change of rights, of a project, of a role, of the platform', async () => {
+    await userRightsChanged('u1')
+    expect(m.sync).toHaveBeenLastCalledWith('user', 'u1', 'rights changed')
+    await clusterProjectsChanged('c1')
+    expect(m.count).toHaveBeenLastCalledWith({ where: { clusterId: 'c1' } })
+    expect(m.sync).toHaveBeenLastCalledWith('cluster', 'c1', 'project changed')
+    await rolesChanged()
+    expect(m.sync).toHaveBeenLastCalledWith('every', 'role changed')
+    await platformChanged()
+    expect(m.sync).toHaveBeenLastCalledWith('every', 'platform setting changed')
+  })
+
+  it('take accesses back when an account, everyone or a cluster is closed', async () => {
+    await userLocked('u1', 'sessions revoked')
+    expect(m.revoke).toHaveBeenLastCalledWith('user', 'u1', 'sessions revoked')
+    await everyoneOut()
+    expect(m.revoke).toHaveBeenLastCalledWith('every', 'every session revoked')
+    await clusterClosed('c1', 'cluster removed')
+    expect(m.revoke).toHaveBeenLastCalledWith('cluster', 'c1', 'cluster removed')
+  })
+
+  it('never throw: the action that called them goes on', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.count.mockRejectedValue(new Error('db down'))
+    expect(await userLocked('u1', 'x')).toEqual({ checked: 0, failed: 0 })
+    m.count.mockResolvedValue(1)
+    m.sync.mockRejectedValue(new Error('boom'))
+    expect(await userRightsChanged('u1')).toEqual({ checked: 0, failed: 0 })
+    expect(quiet).toHaveBeenCalledTimes(2)
+    quiet.mockRestore()
+  })
+})

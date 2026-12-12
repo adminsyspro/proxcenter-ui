@@ -8,6 +8,8 @@ import { useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
+import { useLicense, Features } from '@/contexts/LicenseContext'
+import { lockedK8sSelection } from '@/lib/k8s/license/access'
 import { useRBACScopeProfile } from '@/hooks/useRBACScopeProfile'
 import { useRunningTasks } from '@/hooks/useRunningTasks'
 import { usePVEConnections } from '@/hooks/useConnections'
@@ -60,6 +62,17 @@ export default function InventoryPage() {
 
   // RBAC scope profile — determines default view & allowed view modes
   const { defaultViewMode, allowedViewModes, loading: rbacLoading } = useRBACScopeProfile()
+
+  // Kubernetes is the ProxCenter Kubernetes add-on: without it, a stale link
+  // to a cluster (bookmark, shared URL) lands on the Kubernetes entry, its upsell.
+  const { hasFeature, loading: licenseLoading } = useLicense()
+  const kubernetesLocked = !licenseLoading && !hasFeature(Features.KUBERNETES)
+
+  useEffect(() => {
+    if (!selection) return
+    const allowed = lockedK8sSelection(selection, kubernetesLocked)
+    if (allowed !== selection) setSelection(allowed)
+  }, [kubernetesLocked, selection])
 
   // Mode de vue actuel et listes de données
   const [viewMode, setViewMode] = useState<ViewMode>('tree')
@@ -189,6 +202,14 @@ export default function InventoryPage() {
     if (selectType === 'cluster' && selectId) {
       deepLinkHandled.current = true
       setSelection({ type: 'cluster', id: selectId })
+      setViewMode('tree')
+
+      return
+    }
+
+    if (selectType === 'kubernetes-cluster' && selectId) {
+      deepLinkHandled.current = true
+      setSelection({ type: 'kubernetes-cluster', id: selectId })
       setViewMode('tree')
 
       return

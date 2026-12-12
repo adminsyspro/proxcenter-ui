@@ -13,9 +13,10 @@ import {
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import EnterpriseGuard from '@/components/guards/EnterpriseGuard'
 import { Features } from '@/contexts/LicenseContext'
+import KubernetesAuditPanel from '@/components/compliance/kubernetes/KubernetesAuditPanel'
+import ComplianceTargetSelect, { useComplianceTarget } from '@/components/compliance/ComplianceTargetSelect'
 import { CardsSkeleton, TableSkeleton } from '@/components/skeletons'
 import NumericTextField from '@/components/ui/NumericTextField'
-import { usePVEConnections } from '@/hooks/useConnections'
 import {
   useHardeningChecks, useSecurityPolicies,
   useComplianceProfiles,
@@ -263,18 +264,20 @@ const CHECK_DESCRIPTIONS: Record<string, string> = Object.fromEntries(ALL_CHECKS
 // ============================================================================
 function HardeningTab() {
   const t = useTranslations()
-  const { data: connectionsData } = usePVEConnections()
-  const connections = connectionsData?.data || []
   const { data: profilesData } = useComplianceProfiles()
   const profiles = profilesData?.data || []
 
-  const [selectedConnection, setSelectedConnection] = useState<any>(null)
+  // The selector offers the Proxmox connections and, licensed, the tenant's Kubernetes clusters.
+  const { targets, selected: selectedTarget, setSelected: setSelectedTarget, cluster: selectedCluster, connection: selectedConnection } = useComplianceTarget()
+  const [scanTick, setScanTick] = useState(0)
+  const [clusterBusy, setClusterBusy] = useState(false)
   const [selectedProfile, setSelectedProfile] = useState<any>(null)
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set())
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
 
   const profileId = selectedProfile?.id || null
   const { data, isLoading, rescan, isScanning, mutate } = useHardeningChecks(selectedConnection?.id, profileId)
+  const scanBusy = selectedCluster ? clusterBusy : isScanning
   const [acceptanceTarget, setAcceptanceTarget] = useState<RiskAcceptanceTarget | null>(null)
 
   // Accept risk / Revoke acceptance, at the right end of the recommendation line.
@@ -291,13 +294,6 @@ function HardeningTab() {
         {check.status === 'accepted' ? t('compliance.riskAcceptance.revoke') : t('compliance.riskAcceptance.accept')}
       </Button>
     )
-
-  // Auto-select first connection
-  useEffect(() => {
-    if (connections.length > 0 && !selectedConnection) {
-      setSelectedConnection(connections[0])
-    }
-  }, [connections, selectedConnection])
 
   // Sort checks: fail > warning > accepted > pass > skip
   const statusOrder: Record<string, number> = { fail: 0, warning: 1, accepted: 2, pass: 3, skip: 4 }
@@ -327,17 +323,8 @@ function HardeningTab() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, flex: 1, minHeight: 0 }}>
       {/* Connection selector + profile selector + scan button */}
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
-        <Autocomplete
-          options={connections}
-          getOptionLabel={(opt: any) => opt.name || opt.id}
-          value={selectedConnection}
-          onChange={(_, v) => setSelectedConnection(v)}
-          renderInput={(params) => (
-            <TextField {...params} label={t('compliance.selectConnection')} size="small" />
-          )}
-          sx={{ minWidth: 280 }}
-        />
-        <Autocomplete
+        <ComplianceTargetSelect targets={targets} value={selectedTarget} onChange={v => { setScanTick(0); setSelectedTarget(v) }} />
+        {!selectedCluster && <Autocomplete
           options={profileOptions}
           getOptionLabel={(opt: any) => opt.name || ''}
           value={selectedProfile ? profileOptions.find(p => p.id === selectedProfile.id) || profileOptions[0] : profileOptions[0]}
@@ -346,16 +333,20 @@ function HardeningTab() {
             <TextField {...params} label={t('compliance.selectProfile')} size="small" />
           )}
           sx={{ minWidth: 220 }}
-        />
+        />}
         <Button
           variant="contained"
-          startIcon={isScanning ? <CircularProgress size={16} color="inherit" /> : <i className="ri-refresh-line" />}
-          onClick={() => void rescan()}
-          disabled={!selectedConnection || isLoading || isScanning}
+          startIcon={scanBusy ? <CircularProgress size={16} color="inherit" /> : <i className="ri-refresh-line" />}
+          onClick={() => { if (selectedCluster) setScanTick(n => n + 1); else void rescan() }}
+          disabled={!selectedTarget || (selectedCluster ? clusterBusy : isLoading || isScanning)}
         >
           {t('compliance.runScan')}
         </Button>
       </Box>
+
+      {selectedCluster && (
+        <KubernetesAuditPanel key={selectedCluster.id} clusterId={selectedCluster.id} scanTick={scanTick} onBusyChange={setClusterBusy} />
+      )}
 
       {isLoading && (
         <>

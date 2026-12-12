@@ -13,29 +13,40 @@
  * - connecting: mounted, holding its node's slot until the console says it
  *   connected or failed, or CONNECT_SLOT_TIMEOUT_MS goes by;
  * - live: mounted, slot released.
+ *
+ * A kubectl console (type "kubectl", internal/kubeconsole in the
+ * orchestrator) is a window of the same kind: connId and vmid hold the
+ * cluster id, node is "kubectl", its terminal says it is ready at once and
+ * is never parked (it holds no connection, only its output).
  */
 
 export type GuestType = 'qemu' | 'lxc'
+/** What a window shows: a guest's console, or a cluster's kubectl console. */
+export type ConsoleKind = GuestType | 'kubectl'
 export type ConsoleProtocol = 'novnc' | 'spice'
 export type ConsoleLink = 'idle' | 'queued' | 'connecting' | 'live'
 
 export interface ConsoleTarget {
   connId: string
-  type: GuestType
+  type: ConsoleKind
   node: string
   vmid: string
   protocol?: ConsoleProtocol
   name?: string
+  /** kubectl: the namespace a command uses when it names none. */
+  namespace?: string
 }
 
 export interface ConsoleWin {
   key: string
   connId: string
-  type: GuestType
+  type: ConsoleKind
   node: string
   vmid: string
   protocol: ConsoleProtocol
   name?: string
+  /** kubectl: the namespace a command uses when it names none. */
+  namespace?: string
   /** The guest's power state, as its console page last read it. */
   status?: string
   x: number
@@ -62,7 +73,7 @@ export interface ConsoleWindowsState {
 /** What a reload keeps: never a ticket, a password or a socket address. */
 export type PersistedWin = Pick<
   ConsoleWin,
-  'connId' | 'type' | 'node' | 'vmid' | 'protocol' | 'name' | 'x' | 'y' | 'w' | 'h' | 'z' | 'minimized' | 'maximized'
+  'connId' | 'type' | 'node' | 'vmid' | 'protocol' | 'name' | 'namespace' | 'x' | 'y' | 'w' | 'h' | 'z' | 'minimized' | 'maximized'
 >
 
 export type ConsoleWindowsAction =
@@ -121,8 +132,17 @@ export function consoleUrl(t: ConsoleTarget, embedded: boolean, hideHost = false
   return `/${page}/console.html?${query}${embedded ? '&embedded=1' : ''}${hideHost ? '&nohost=1' : ''}`
 }
 
-/** The console in a browser window of its own, as before the task bar. */
+/** The node of every kubectl window: it never waits for a guest's node. */
+export const KUBECTL_NODE = 'kubectl'
+
+/** The kubectl console of a cluster, as a window target. */
+export function kubectlTarget(clusterId: string, name: string, namespace?: string): ConsoleTarget {
+  return { connId: clusterId, type: 'kubectl', node: KUBECTL_NODE, vmid: clusterId, name, ...(namespace ? { namespace } : {}) }
+}
+
+/** The console in a browser window of its own, as before the task bar. A kubectl console has no page of its own. */
 export function openConsolePopup(t: ConsoleTarget, hideHost = false): void {
+  if (t.type === 'kubectl') return
   const name = t.protocol === 'spice' ? `console-spice-${t.vmid}` : `console-${t.vmid}`
 
   window.open(consoleUrl(t, false, hideHost), name, POPUP_FEATURES)
@@ -182,13 +202,13 @@ function reduce(s: ConsoleWindowsState, a: ConsoleWindowsAction): ConsoleWindows
       const h = Math.max(MIN_WINDOW.h, Math.min(680, a.viewport.h - 160))
       const x = Math.max(0, Math.min(a.viewport.w - w, Math.round((a.viewport.w - w) / 2) + (n % 10) * CASCADE))
       const y = Math.max(0, Math.min(a.viewport.h - h, 72 + (n % 10) * CASCADE))
-      const { connId, type, node, vmid, name } = a.target
+      const { connId, type, node, vmid, name, namespace } = a.target
 
       return {
         ...s,
         top,
         windows: [...s.windows, {
-          key, connId, type, node, vmid, protocol: a.target.protocol ?? 'novnc', ...(name ? { name } : {}),
+          key, connId, type, node, vmid, protocol: a.target.protocol ?? 'novnc', ...(name ? { name } : {}), ...(namespace ? { namespace } : {}),
           x, y, w, h, z: top, minimized: false, maximized: false, minimizedAt: null, link: 'queued', session: top,
         }],
       }
@@ -235,7 +255,8 @@ function reduce(s: ConsoleWindowsState, a: ConsoleWindowsAction): ConsoleWindows
         ...(a.status ? { status: a.status } : {}),
       }))
     case 'park': {
-      const due = (w: ConsoleWin) => w.minimized && w.minimizedAt !== null && a.now - w.minimizedAt >= PARK_AFTER_MS && w.link !== 'idle'
+      // A kubectl console holds no connection: parking it would only lose its output.
+      const due = (w: ConsoleWin) => w.type !== 'kubectl' && w.minimized && w.minimizedAt !== null && a.now - w.minimizedAt >= PARK_AFTER_MS && w.link !== 'idle'
 
       // Checked every 30 s: nothing due changes nothing (no render, no save).
       return s.windows.some(due) ? { ...s, windows: s.windows.map(w => (due(w) ? { ...w, link: 'idle' } : w)) } : s

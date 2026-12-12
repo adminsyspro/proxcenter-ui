@@ -88,6 +88,11 @@ const AvailabilitySettingsTab = dynamic(() => import('@/components/settings/Avai
   loading: tabLoading
 })
 
+const KubernetesSettingsTab = dynamic(() => import('@/components/settings/KubernetesSettingsTab'), {
+  ssr: false,
+  loading: tabLoading
+})
+
 const GuestFileRestoreTab = dynamic(() => import('@/components/settings/GuestFileRestoreTab'), {
   ssr: false,
   loading: tabLoading
@@ -2588,6 +2593,7 @@ export default function SettingsPage() {
     { name: 'connections', group: 'infrastructure', label: t('settings.connections'), icon: 'ri-link', component: ConnectionsTab, providerOnly: true },
     { name: 'vdc', group: 'infrastructure', label: t('vdc.title'), icon: 'ri-cloud-line', component: VdcTab, requiredFeature: Features.MULTI_TENANCY, providerOnly: true },
     { name: 'tenants', group: 'infrastructure', label: 'Tenants', icon: 'ri-building-line', component: TenantsTab, requiredFeature: Features.MULTI_TENANCY, providerOnly: true },
+    { name: 'kubernetes', group: 'infrastructure', label: t('settings.kubernetes.tabLabel'), icon: 'ri-ship-2-line', component: KubernetesSettingsTab, requiredFeature: Features.KUBERNETES, providerOnly: true },
     { name: 'ha', group: 'infrastructure', label: t('ha.tabLabel'), icon: 'ri-shield-check-line', component: HaTab, providerOnly: true },
     { name: 'ssh-commands', group: 'infrastructure', label: t('settings.sshCommands.tabLabel'), icon: 'ri-terminal-line', component: SshCommandsTab, providerOnly: true },
     { name: 'guest-file-restore', group: 'infrastructure', label: t('guestFileRestore.tabLabel'), icon: 'ri-folder-transfer-line', component: GuestFileRestoreTab, providerOnly: true },

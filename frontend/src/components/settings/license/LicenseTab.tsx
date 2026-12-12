@@ -12,7 +12,8 @@ import {
 import { useLicense } from '@/contexts/LicenseContext'
 import { useLicenseManagement } from '@/hooks/useLicenseManagement'
 import { isMultiLicenseEnabled } from '@/lib/features'
-import { optionDisplayName } from '@/lib/license/features'
+import { Features, effectiveHasFeature, optionDisplayName } from '@/lib/license/features'
+import { useK8sNodeQuota } from '@/components/k8s/license/useK8sNodeQuota'
 import { buildLicenseAlerts, buildLicenseSummary } from '@/lib/license/summary'
 import type { LicenseStatus } from '@/lib/license/summary'
 import { buildLicenseTableRows, computePerTenantRollup } from '@/lib/license/view'
@@ -90,6 +91,8 @@ export default function LicenseTab() {
     downloadLicenseRequest, resetInstallIdentity, refreshLicenseStatus, startConnection, cancelConnection, checkinNow,
   } = useLicenseManagement()
   const licenseStatus: LicenseStatus | null = rawLicenseStatus
+  // The K8S add-on row says how many of its nodes are in use (all tenants).
+  const { figures: k8sFigures } = useK8sNodeQuota(effectiveHasFeature(licenseStatus, Features.KUBERNETES))
 
   const [licenseKey, setLicenseKey] = useState('')
   const [keyDialogOpen, setKeyDialogOpen] = useState(false)
@@ -314,7 +317,7 @@ export default function LicenseTab() {
     const extra = [...heldById.values()].filter(h => h.lost && !listed.has(h.license_id)).map((h): LicenseSectionRow => ({
       rowId: `held-${h.license_id}`, licenseId: h.license_id, role: h.kind === 'option' ? 'option' : 'import', edition: '', label: h.label,
       licensedTo: '', usedNodes: 0, maxNodes: 0, unlimited: false, expiresAt: null, clusterUuid: null, connectionIds: [], state: 'unknown',
-      exceeded: false, capabilities: [], heldOnly: true,
+      exceeded: false, capabilities: [], quantities: {}, heldOnly: true,
     }))
 
     return extra.length ? [...licenseRows, ...extra] : licenseRows
@@ -538,6 +541,7 @@ export default function LicenseTab() {
               onEditMapping={openEditMapping}
               onRemove={row => setRemoveTarget({ rowId: row.rowId, licenseId: row.licenseId })}
               onDeactivate={() => setDeactivateDialogOpen(true)}
+              k8sNodesInUse={k8sFigures?.used ?? null}
             />
           )}
           {mlEnabled && licensed && (

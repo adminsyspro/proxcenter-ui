@@ -69,11 +69,18 @@ export const Features = {
   // spec 2026-07-28). Enforcement lives in getPrincipal(), UI gate in the
   // Settings API tab FeatureGuard.
   API_ACCESS: 'api_access',
+  // ProxCenter Kubernetes (paid add-on licensed per Kubernetes node, never in
+  // an edition): registered clusters (inventory, explorer, node operations)
+  // and their deployment onto Proxmox. Every /api/v1/k8s route gates on it
+  // (requireK8sPermission), the orchestrator's Kubernetes routes too. Its
+  // quantity (option_quantities.kubernetes) bounds the nodes registered.
+  KUBERNETES: 'kubernetes',
 } as const
 
 export type FeatureId = (typeof Features)[keyof typeof Features]
 
-// Moved verbatim from LicenseContext.tsx (lines 34-85). Features.HA is in neither.
+// Moved verbatim from LicenseContext.tsx (lines 34-85). The option capabilities
+// (Features.HA, API_ACCESS, KUBERNETES) are in neither.
 export const EDITION_FEATURES: Record<string, readonly FeatureId[]> = {
   enterprise: [
     'drs',
@@ -148,6 +155,10 @@ export interface LicenseStatusLike {
   expired?: boolean
   edition?: string
   options?: string[]
+  /** Orchestrator field: capability -> licensed quantity (missing = 0). */
+  option_quantities?: Record<string, number>
+  /** Same, as getServerLicense names it. */
+  optionQuantities?: Record<string, number>
 }
 
 export function isEnterpriseEdition(edition?: string): boolean {
@@ -171,6 +182,21 @@ export function effectiveHasFeature(
   return isEnterpriseEdition(status.edition) && (status.options ?? []).includes(id)
 }
 
+/**
+ * The quantity an option grants (K8S: nodes), summed by the orchestrator over
+ * the valid option keys. Missing, malformed or negative = 0, never unlimited.
+ */
+export function optionQuantity(status: LicenseStatusLike | null | undefined, id: string): number {
+  const q = status?.option_quantities ?? status?.optionQuantities
+  const n = q?.[id]
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+}
+
+/** Kubernetes nodes the license allows: the option quantity, 0 when the option is not granted. */
+export function k8sNodeQuota(status: LicenseStatusLike | null | undefined): number {
+  return effectiveHasFeature(status, Features.KUBERNETES) ? optionQuantity(status, Features.KUBERNETES) : 0
+}
+
 export interface OptionInfo {
   name: string
   description: string
@@ -184,6 +210,11 @@ export const OPTION_REGISTRY: Record<string, OptionInfo> = {
   control_plane_ha: {
     name: 'ProxCenter HA',
     description: 'High availability for the ProxCenter control plane itself: multi-node conversion, virtual IP failover and cluster health.',
+    docsUrl: 'https://proxcenter.io/pricing',
+  },
+  kubernetes: {
+    name: 'ProxCenter Kubernetes',
+    description: 'Kubernetes clusters on Proxmox, licensed per Kubernetes node: import or deploy clusters, then explore and operate them from ProxCenter.',
     docsUrl: 'https://proxcenter.io/pricing',
   },
   api_access: {

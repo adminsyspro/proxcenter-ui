@@ -43,6 +43,11 @@ const dialog = (skin: Skin): ThemeComponents => ({
     styleOverrides: {
       root: ({ theme }) => ({
         padding: theme.spacing(5),
+        // MUI drops the top padding of a content right under a title; ours
+        // is a bar with a bottom border, so the first field would touch it.
+        '.MuiDialogTitle-root + &': {
+          paddingTop: theme.spacing(5)
+        },
         // The actions are a bar of their own, with a top border: they keep
         // their padding, or the buttons touch that border.
         '& + .MuiDialogContent-root': {

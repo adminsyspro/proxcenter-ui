@@ -443,6 +443,8 @@ async function handlePatch(req: Request, { params }: { params: Promise<{ id: str
         console.error('[auth-session] revocation after credential change failed:', e?.message ?? e)
       }
     }
+    // Roles may have changed with the account: its personal kubectl accesses follow.
+    await (await import("@/lib/k8s/userAccess/hooks")).userRightsChanged(id)
 
     // Audit
     const { audit } = await import("@/lib/audit")
@@ -599,6 +601,8 @@ async function handleDelete(req: Request, { params }: { params: Promise<{ id: st
         ])
       }
     }
+    // The personal kubectl accesses of the account go with it (or with its place in this tenant).
+    await (await import("@/lib/k8s/userAccess/hooks")).userRightsChanged(id)
 
     // Audit
     const { audit } = await import("@/lib/audit")

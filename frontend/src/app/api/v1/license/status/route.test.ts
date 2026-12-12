@@ -125,3 +125,26 @@ describe('GET /api/v1/license/status hides the pairing secrets from non-admins',
     expect(checkPermissionMock).not.toHaveBeenCalled()
   })
 })
+
+describe('GET /api/v1/license/status and the K8S add-on quantity', () => {
+  const status = { licensed: true, edition: 'enterprise', options: ['kubernetes'], option_quantities: { kubernetes: 40 } }
+
+  it('keeps option_quantities for the provider side (who manages licences)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(status), { status: 200 })))
+    const body = await (await GET()).json()
+    expect(body.option_quantities).toEqual({ kubernetes: 40 })
+  })
+
+  it('strips them for a tenant caller, and for a provider user without that right', async () => {
+    requireProviderTenantMock.mockResolvedValue(new Response('no', { status: 403 }))
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify(status), { status: 200 })))
+    let body = await (await GET()).json()
+    expect(body).not.toHaveProperty('option_quantities')
+    expect(body.options).toEqual(['kubernetes'])
+    requireProviderTenantMock.mockResolvedValue(null)
+    checkPermissionMock.mockResolvedValue(new Response('no', { status: 403 }))
+    body = await (await GET()).json()
+    expect(body).not.toHaveProperty('option_quantities')
+  })
+})
+

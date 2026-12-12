@@ -280,7 +280,8 @@
     "errorWithMessage": "错误：{error}",
     "moveUp": "上移",
     "moveDown": "下移",
-    "jumpToLatest": "跳到最新"
+    "jumpToLatest": "跳到最新",
+    "displayedRows": "第 {from}-{to} 条，共 {count} 条"
   },
   "whatsNew": {
     "title": "最新动态",
@@ -4171,6 +4172,70 @@
     "viewRecommendations": "查看建议"
   },
   "settings": {
+    "kubernetes": {
+      "tabLabel": "Kubernetes",
+      "title": "Kubernetes",
+      "description": "在 Proxmox 上部署集群时对 Proxmox 集群的使用方式。",
+      "deployment": "集群部署",
+      "parallelism": "同时创建或销毁的虚拟机数",
+      "parallelismHint": "默认 {default}。每台都是在同一存储上的磁盘导入：数值越大越快，但对 Proxmox 集群的压力越大。每个连接同一时间只运行一个部署。",
+      "applyTimeoutMinutes": "部署超时",
+      "destroyTimeoutMinutes": "销毁超时",
+      "timeoutHint": "{min} 至 {max} 分钟，默认 {default}。届时仍在进行的部署、工作节点变更或销毁将被停止。",
+      "minutes": "分钟",
+      "appliesNext": "保存后启动的部署和工作节点变更使用这些值；已在运行的保留其原值。",
+      "save": "保存",
+      "discard": "放弃更改",
+      "saved": "设置已保存。",
+      "saveFailed": "部分设置未能保存：相关部分会说明原因。",
+      "errors": {
+        "load": "无法读取设置。",
+        "invalid_settings": "某个值超出了范围。",
+        "unavailable": "无法连接编排器。",
+        "generic": "无法保存设置。"
+      },
+      "eventHistory": {
+        "title": "事件历史",
+        "label": "事件历史保留期",
+        "days": "天",
+        "hint": "{min} 至 {max} 天。编排器每 5 分钟读取每个集群的事件，并删除更早的事件。",
+        "error": "无法读取或保存该设置。"
+      },
+      "podAccess": {
+        "title": "Pod 的终端和文件",
+        "label": "允许终端和文件",
+        "hint": "适用于所有租户中拥有 k8s.exec 权限的用户。关闭后，任何 Pod 都无法打开 Shell 或读取文件。",
+        "error": "无法读取或保存该设置。"
+      },
+      "monitoring": {
+        "title": "集群监控",
+        "enabled": "采集集群",
+        "enabledHint": "编排器定期读取每个集群，用于问题标签页、搜索和告警。",
+        "interval": "采集间隔",
+        "intervalHint": "{min} 到 {max} 分钟。每个集群最多 7 个列表，每个列表最多 500 个对象。",
+        "alerts": "Kubernetes 告警",
+        "alertsHint": "持续存在的问题会触发告警并通知告警渠道。",
+        "minSeverity": "告警起始级别",
+        "warning": "警告",
+        "critical": "仅严重",
+        "minSeverityHint": "触发告警的最低严重程度。",
+        "wait": "缓慢状态的告警延迟",
+        "waitHint": "等待中的 Pod 和卷声明、缺失副本、节点压力：{min} 到 {max} 分钟。崩溃在第二次采集时告警。",
+        "certWarn": "过期前警告",
+        "certWarnHint": "ProxCenter 使用的证书过期前的天数，{min} 到 {max}，须大于严重阈值。",
+        "certCrit": "过期前严重",
+        "certCritHint": "{min} 到 {max} 天。",
+        "minutes": "分钟",
+        "days": "天",
+        "error": "无法读取或保存设置。"
+      },
+      "audit": {
+        "title": "Kubernetes 审计",
+        "label": "NodeRestriction 主动测试",
+        "hint": "冒充集群中的一个节点。入侵检测工具（Falco、云检测器）可能会报告此行为。需要已保存的凭据具备冒充权限。仅在无法读取 API server 选项时使用（k3s、托管集群）。",
+        "error": "无法读取或保存审计设置。"
+      }
+    },
     "licenseTab": {
       "summary": {
         "enterprise": "ProxCenter Enterprise",
@@ -4367,7 +4432,9 @@
           "invalid": "无效",
           "exceeded": "已超出",
           "unknown": "未知"
-        }
+        },
+        "k8sNodes": "已授权 {licensed} 个节点，已使用 {used} 个",
+        "k8sNodesLicensed": "已授权 {licensed} 个节点"
       },
       "excluded": {
         "title": "许可证之外的集群",
@@ -4781,7 +4848,8 @@
           "ipam": "IPAM",
           "rbac": "角色和分配",
           "users": "用户",
-          "identity": "服务帐户和身份"
+          "identity": "服务帐户和身份",
+          "kubernetes": "Kubernetes"
         },
         "readOnlyDomain": "此领域仅支持读取",
         "domainNotGrantable": "您自身的权限不允许为所选租户和连接授予此领域的任何写入范围。",
@@ -6248,7 +6316,8 @@
       "cluster": "集群",
       "automation": "自动化",
       "replication": "复制",
-      "alerts": "告警"
+      "alerts": "告警",
+      "kubernetes": "Kubernetes"
     },
     "actions": {
       "login": "登录",
@@ -6301,7 +6370,15 @@
       "replicationSync": "复制同步",
       "replicationFix": "副本修复",
       "drillRun": "恢复演练",
-      "aiAction": "助手操作"
+      "aiAction": "助手操作",
+      "health": "健康检查",
+      "logs": "读取日志",
+      "cordon": "封锁节点",
+      "drain": "驱逐节点",
+      "scale": "扩缩容",
+      "rollback": "回滚",
+      "workers": "工作节点变更",
+      "consoleClose": "控制台已关闭"
     }
   },
   "security": {
@@ -6424,7 +6501,12 @@
       "role_provider_admin": "提供商管理员",
       "role_tenant_admin": "租户管理员",
       "role_tenant_operator": "租户操作员",
-      "role_tenant_viewer": "租户查看者"
+      "role_tenant_viewer": "租户查看者",
+      "role_k8s_operator": "Kubernetes 操作员",
+      "role_k8s_viewer": "Kubernetes 查看者",
+      "role_k8s_project_owner": "Kubernetes 项目所有者",
+      "role_k8s_project_member": "Kubernetes 项目成员",
+      "role_k8s_project_viewer": "Kubernetes 项目查看者"
     },
     "roleDesc": {
       "role_super_admin": "拥有所有功能的完全访问权限",
@@ -6446,7 +6528,9 @@
       "tag": "标签",
       "pool": "资源池",
       "storage": "存储",
-      "inherit": "继承自角色"
+      "inherit": "继承自角色",
+      "k8sCluster": "Kubernetes 集群",
+      "k8sProject": "Kubernetes 项目"
     },
     "cannotModifySystem": "无法修改系统角色",
     "cannotDeleteSystem": "无法删除系统角色",
@@ -8250,7 +8334,18 @@
     "close": "关闭",
     "reconnect": "已断开，点击重新连接",
     "closeAll": "关闭所有控制台",
-    "demoScreen": "模拟控制台（演示模式）"
+    "demoScreen": "模拟控制台（演示模式）",
+    "kubectl": {
+      "welcome": "{cluster} 上的 kubectl，默认命名空间 {namespace}。输入 help 查看命令，输入 clear 清屏。",
+      "helpText": "可用命令：{commands}。\n这不是 shell：不支持管道、重定向或变量。本地文件（-f）、跟踪（-f、-w）和 exec 不可用。每条命令 30 秒、1 MB。",
+      "running": "运行中...",
+      "timedOut": "30 秒后已停止。",
+      "truncated": "输出在 1 MB 处截断。",
+      "forbidden": "您无权管理此集群。",
+      "failed": "命令无法运行。",
+      "unreachable": "ProxCenter 无响应。",
+      "inputLabel": "{cluster} 上的 kubectl 命令"
+    }
   },
   "errors": {
     "serverError": "服务器错误",
@@ -9464,7 +9559,11 @@
       "serviceDeskAllTenantsShort": "所有已发布 ({count})",
       "serviceDeskManaged": "提供商服务台账户：由提供商管理",
       "serviceDeskChip": "服务台"
-    }
+    },
+    "limitedToK8sCluster": "限于一个或多个 Kubernetes 集群（仅 Kubernetes 权限）",
+    "k8sClusters": "Kubernetes 集群",
+    "limitedToK8sProject": "限于一个或多个 Kubernetes 项目（仅其命名空间）",
+    "k8sProjects": "Kubernetes 项目"
   },
   "drsPage": {
     "balanced": "已平衡",
@@ -11358,7 +11457,8 @@
         "nist-800-171-r3": "NIST SP 800-171 规定了在非联邦系统与组织中保护受控非机密信息（CUI）的要求。第 3 版（2024 年 5 月）在 17 个族中保留 97 项有效要求，新增规划、系统与服务采购以及供应链风险管理三个族。CMMC 二级仍依据第 2 版的 110 项要求进行评估。",
         "cmmc-l2": "CMMC（网络安全成熟度模型认证）是美国国防部用于在国防供应链中保护 CUI 的框架。二级与 NIST SP 800-171 Rev 2 的 110 项要求一一对应。",
         "iso-27001-2022": "ISO/IEC 27001 是信息安全管理体系（ISMS）的国际标准。附录 A 列出了涵盖组织、人员、物理和技术四大主题的 93 项控制措施。",
-        "cis-controls-v8-1": "来自 Center for Internet Security 的 18 项控制措施和 153 条保障措施。仅包含标识符和简短标题；分数为技术通过率，并非 CIS 认证。"
+        "cis-controls-v8-1": "来自 Center for Internet Security 的 18 项控制措施和 153 条保障措施。仅包含标识符和简短标题；分数为技术通过率，并非 CIS 认证。",
+        "cis-kubernetes": "互联网安全中心（CIS）针对 Kubernetes 的安全建议。第 5 节（策略：RBAC、Pod 安全、网络策略、Secret、通用策略）通过集群 API 评估；第 1 至 4 节需要访问节点。仅提供标识符和简短标题；得分为技术通过率，并非 CIS 认证。"
       },
       "reportQueued": "正在后台生成 {framework} 报告：完成后会通知您。",
       "reportTaskLabel": "{framework} 报告",
@@ -11392,7 +11492,171 @@
       "guestConcurrency": "并行读取的虚拟机数",
       "guestConcurrencyHelper": "最多 {requests} 个并发 Proxmox VE API 请求",
       "invalid": "复用时长必须为 0、1、5、15 或 30 分钟，并行虚拟机数为 1 到 10。"
-    }
+    },
+    "kubernetes": {
+      "nav": "审计",
+      "collectedAt": "读取于 {time}",
+      "truncated": "列表在 500 条处被截断（{lists}）：读取它们的检查不完整。",
+      "score": "审计得分",
+      "frameworks": "框架",
+      "frameworksHint": "Kubernetes 检查所涉及的各框架控制项。",
+      "controlsSatisfied": "{count, plural, other {# 项满足}}",
+      "controlsPartial": "{count, plural, other {# 项部分满足}}",
+      "controlsFailed": "{count, plural, other {# 项未满足}}",
+      "allCategories": "全部",
+      "affectedOf": "{affected} / {total}",
+      "expand": "展开",
+      "collapse": "收起",
+      "cisRef": "CIS Kubernetes {section}",
+      "nsaRef": "NSA-CISA：{topic}",
+      "goodPractice": "常见做法",
+      "remediation": "修复",
+      "findings": "{count, plural, other {# 个资源未通过}}",
+      "moreFindings": "{count, plural, other {另有 # 个未列出}}",
+      "incomplete": "此检查读取的某个列表达到上限被截断：可能还有更多资源未通过。",
+      "categories": {
+        "workloads": "工作负载",
+        "rbac": "RBAC",
+        "network": "网络",
+        "cluster": "准入"
+      },
+      "col": {
+        "check": "检查",
+        "status": "状态",
+        "affected": "未通过",
+        "kind": "类型",
+        "namespace": "命名空间",
+        "name": "名称",
+        "container": "容器",
+        "detail": "详情"
+      },
+      "error": {
+        "forbidden": "集群凭据无法读取审计所需的全部内容（RBAC、工作负载、命名空间）。",
+        "auth_failed": "集群拒绝了凭据。",
+        "unreachable": "无法连接集群。",
+        "config": "集群配置无效。",
+        "generic": "无法读取审计结果。"
+      },
+      "nsa": {
+        "podSecurity": "Pod 安全",
+        "immutable": "不可变容器",
+        "resourcePolicies": "资源策略",
+        "networkSeparation": "网络隔离",
+        "authorization": "授权",
+        "secrets": "机密"
+      },
+      "checks": {
+        "k8s_privileged_containers": {
+          "name": "特权容器",
+          "description": "特权容器拥有节点的全部能力：可以加载内核模块、读取所有设备并逃逸到主机。",
+          "remediation": "去掉 privileged: true。如果工作负载需要某项主机功能，只授予相应的能力。"
+        },
+        "k8s_host_namespaces": {
+          "name": "主机命名空间",
+          "description": "hostNetwork、hostPID 或 hostIPC 让 Pod 能看到节点的网络、进程或共享内存。",
+          "remediation": "将 hostNetwork、hostPID 和 hostIPC 设为 false；通过 Service 暴露工作负载。"
+        },
+        "k8s_host_path_volumes": {
+          "name": "hostPath 卷",
+          "description": "hostPath 卷把节点上的目录挂载到容器中，容器因此可以读取或修改节点本身。",
+          "remediation": "将数据存放在 PersistentVolumeClaim、ConfigMap 或 Secret 中；hostPath 只留给离不开它的节点代理。"
+        },
+        "k8s_dangerous_capabilities": {
+          "name": "危险能力",
+          "description": "额外添加的 Linux 能力（如 SYS_ADMIN、NET_ADMIN、NET_RAW）让容器可以作用于节点或伪造流量。",
+          "remediation": "去掉所有能力，只加回进程需要的能力，例如 NET_BIND_SERVICE。"
+        },
+        "k8s_privilege_escalation": {
+          "name": "允许权限提升",
+          "description": "没有 allowPrivilegeEscalation: false 时，进程可以通过 setuid 程序获得比父进程更多的权限。",
+          "remediation": "在每个容器的 securityContext 中设置 allowPrivilegeEscalation: false。"
+        },
+        "k8s_run_as_root": {
+          "name": "以 root 运行的容器",
+          "description": "以 root 运行的容器让攻击者在其中获得 root，一旦其他控制失效，离节点只有一步。",
+          "remediation": "设置 runAsNonRoot: true 和非零的 runAsUser，并构建以普通用户运行的镜像。"
+        },
+        "k8s_writable_root_filesystem": {
+          "name": "可写的根文件系统",
+          "description": "可写的根文件系统让被攻破的进程可以修改容器的程序和配置。",
+          "remediation": "设置 readOnlyRootFilesystem: true，并在应用写入的位置挂载 emptyDir。"
+        },
+        "k8s_resource_limits": {
+          "name": "缺少 CPU 或内存限制",
+          "description": "没有限制时，一个容器可能占满节点的 CPU 或内存，挤占其他容器。",
+          "remediation": "为每个容器设置 CPU 和内存的 requests 与 limits，或为每个命名空间设置 LimitRange。"
+        },
+        "k8s_image_tags": {
+          "name": "镜像没有固定标签",
+          "description": "使用 latest 或没有标签的镜像可能在下次拉取时改变，而没有人做出决定。",
+          "remediation": "使用明确的版本标签，或按摘要固定镜像。"
+        },
+        "k8s_seccomp_profile": {
+          "name": "没有 seccomp 配置",
+          "description": "没有 seccomp 配置时，容器可以调用内核的所有系统调用。",
+          "remediation": "在 Pod 或容器级别将 seccompProfile 类型设为 RuntimeDefault。"
+        },
+        "k8s_service_account_token": {
+          "name": "挂载了服务账号令牌",
+          "description": "默认服务账号的令牌挂载在 Pod 中：拿下 Pod 的人就得到了访问 API 的凭据。",
+          "remediation": "在 Pod 或默认服务账号上设置 automountServiceAccountToken: false，需要访问 API 的地方使用专用账号。"
+        },
+        "k8s_default_namespace": {
+          "name": "default 命名空间中的工作负载",
+          "description": "default 中的工作负载共享一个没有自身策略的命名空间。",
+          "remediation": "把每个应用移到自己的命名空间，并配置配额、策略和角色。"
+        },
+        "k8s_health_probes": {
+          "name": "没有健康探针",
+          "description": "没有 liveness 或 readiness 探针时，Kubernetes 看不到卡住的容器，也无法把流量从它那里移开。",
+          "remediation": "为每个长期运行的容器添加 readinessProbe 和 livenessProbe。"
+        },
+        "k8s_secrets_in_env": {
+          "name": "环境变量中的机密",
+          "description": "以环境变量传递的机密会通过日志、内存转储和子进程泄露。",
+          "remediation": "从 Secret 卷以只读文件方式挂载机密。"
+        },
+        "k8s_cluster_admin_bindings": {
+          "name": "cluster-admin 绑定",
+          "description": "绑定到 cluster-admin 会把集群的全部权限授予其主体。",
+          "remediation": "在需要的命名空间中绑定范围更小的角色（edit、view 或自定义角色）。"
+        },
+        "k8s_rbac_wildcards": {
+          "name": "角色中的通配符",
+          "description": "动词或资源为 * 的角色授予了超出所需的权限，包括以后新增的资源。",
+          "remediation": "列出角色需要的动词和资源，而不是使用 *。"
+        },
+        "k8s_network_policies": {
+          "name": "没有 NetworkPolicy 的命名空间",
+          "description": "没有 NetworkPolicy 时，命名空间中的每个 Pod 都能访问集群中的所有其他 Pod。",
+          "remediation": "在每个命名空间添加默认拒绝的 NetworkPolicy，再放行应用需要的流量。"
+        },
+        "k8s_pod_security_admission": {
+          "name": "未强制 Pod Security Admission",
+          "description": "没有强制的 Pod Security 级别时，无法阻止在该命名空间中创建特权 Pod。",
+          "remediation": "为命名空间添加标签 pod-security.kubernetes.io/enforce=baseline 或 restricted。"
+        },
+        "k8s_node_restriction": {
+          "name": "NodeRestriction 准入插件",
+          "description": "NodeRestriction 准入插件限制 kubelet 凭据可以修改的内容：只能修改它自己的 Node 以及调度到该节点的 Pod。没有它，控制了一个节点的人就可以修改其他节点并读取集群的任何 Secret。",
+          "remediation": "在 API server 的 --enable-admission-plugins 中加入 NodeRestriction（k3s、RKE2 和 kubeadm 安装时已启用）。在 设置 > Kubernetes 中启用主动测试后，ProxCenter 会冒充一个节点并以试运行方式创建 Node：不会真正创建任何对象，此次尝试会以 ProxCenter 的凭据记录在集群审计日志中，节点记为 impersonatedUser。"
+        }
+      },
+      "group": "Kubernetes 集群",
+      "notEvaluated": "未评估",
+      "skipReason": {
+        "no_apiserver_pod": "API server 未运行在 ProxCenter 可读取的 Pod 中（k3s、托管集群）。请在 设置 > Kubernetes 中启用主动测试以进行评估。",
+        "impersonation_denied": "已保存的凭据无权冒充节点，因此主动测试无法运行。",
+        "not_authorized": "集群直接拒绝了被冒充的节点（未启用 Node 授权）：无法观察到 NodeRestriction。",
+        "no_node": "集群中没有可冒充的节点。",
+        "error": "无法读取 API server 的选项，主动测试也没有响应。"
+      },
+      "nodeRestrictionSource": {
+        "flags": "API server 选项",
+        "probe": "主动测试"
+      }
+    },
+    "proxmoxGroup": "Proxmox VE 连接"
   },
   "changes": {
     "title": "变更追踪",
@@ -12918,10 +13182,17 @@
     "reauthConfirm": "确认",
     "disableReauthTitle": "确认禁用 2FA",
     "regenReauthTitle": "确认重新生成恢复码",
-    "loginTotpTitle": "请输入您身份验证器中的 6 位数字代码",
     "loginTotpInvalid": "代码无效,请重试",
-    "loginRecoveryHint": "此字段也可以输入恢复码。",
     "loginBack": "返回",
+    "loginStepTitle": "两步验证",
+    "loginStepDesc": "请输入身份验证应用中显示的 6 位验证码。",
+    "loginRecoveryDesc": "请输入一个恢复码。每个恢复码只能使用一次。",
+    "loginCodeLabel": "验证码",
+    "loginDigitLabel": "第 {n} 位，共 {total} 位",
+    "loginRecoveryLabel": "恢复码",
+    "loginVerifying": "正在验证",
+    "loginUseRecovery": "使用恢复码",
+    "loginUseApp": "使用身份验证应用",
     "forcedTitle": "需要双因素身份验证",
     "forcedBody": "您的管理员要求 super_admin 账户启用双因素身份验证。请立即启用以继续。",
     "columnHeader": "2FA",
@@ -17394,5 +17665,3003 @@
     "perHostInfo": "对从此源的同一台主机读取的热迁移复制设置上限，无论属于哪个批次，这些复制共享该上限。",
     "perHost": "每台源主机的复制速率上限 (MB/s)",
     "perHostCaption": "留空表示不限。批次或迁移可以设置更低的自有上限：每个复制取两者中较低的值。"
+  },
+  "kubernetes": {
+    "sectionTitle": "Kubernetes",
+    "addCluster": "添加集群",
+    "importCluster": "导入现有集群",
+    "empty": "暂无 Kubernetes 集群。请使用加号按钮导入一个集群。",
+    "health": {
+      "healthy": "健康",
+      "degraded": "降级",
+      "unreachable": "无法访问",
+      "auth_failed": "认证失败",
+      "stale": "数据过期",
+      "unknown": "尚未检查",
+      "integrating": "集成中...",
+      "checking": "检查中...",
+      "recheck": "重新检查健康状态",
+      "lastChecked": "检查于 {ago}"
+    },
+    "importDialog": {
+      "title": "导入 Kubernetes 集群",
+      "pasteLabel": "粘贴或上传 kubeconfig",
+      "contextLabel": "上下文",
+      "nameLabel": "集群名称",
+      "leastPrivilegeHint": "请使用最小权限上下文。Token 和客户端证书将被加密存储。"
+    },
+    "delete": {
+      "confirm": "从 ProxCenter 移除此集群？集群本身不受影响。",
+      "destroyNodes": "{count, plural, =0 {同时销毁 Proxmox 上的节点 VM} other {同时销毁 Proxmox 上的 # 个节点 VM}}",
+      "destroyNodesWarn": "这将永久删除该集群在 Proxmox 上的虚拟机及其磁盘，无法撤销。",
+      "destroyFailed": "部分节点虚拟机无法销毁；集群已保留。请检查节点后重试。",
+      "destroyRefused": "未销毁任何虚拟机：这些虚拟机已不再是部署此集群时的节点（已重命名或 VMID 被重用）。集群已保留。",
+      "volumes": "{count, plural, other {CSI 驱动的 # 个卷}}保留在存储上：",
+      "deleteVolumes": "同时删除这些卷",
+      "leftovers": "Proxmox 中的残留，使用以下命令删除：",
+      "volumesUnknown": "无法列出 CSI 驱动的卷：部分卷可能仍留在存储上。"
+    },
+    "explore": "探索集群",
+    "explorer": {
+      "overview": {
+        "title": "概览",
+        "status": {
+          "title": "集群状态",
+          "nodes": "节点",
+          "conditions": "节点状况",
+          "pods": "Pod",
+          "podsByNamespace": "按命名空间的 Pod",
+          "certificates": "证书",
+          "none": "无",
+          "notRead": "未读取",
+          "healthy": "正常",
+          "active": "状况已触发",
+          "unknown": "状态未知",
+          "notReady": "并非所有容器都已就绪",
+          "nsCounts": "{total} 个 Pod，{bad} 个失败，{warn} 个需关注",
+          "certExpired": "已过期 {days} 天",
+          "certExpires": "{days} 天后过期（{date}）",
+          "cert": {
+            "apiserver": "API 服务器",
+            "ca": "证书颁发机构",
+            "client": "ProxCenter 客户端证书"
+          },
+          "count": {
+            "ok": "{count} 个正常",
+            "warn": "{count} 个需关注",
+            "bad": "{count} 个失败",
+            "unknown": "{count} 个未知"
+          }
+        },
+        "history": {
+          "title": "节点使用情况",
+          "metric": {
+            "cpu": "CPU",
+            "ram": "内存",
+            "net": "网络",
+            "disk": "磁盘"
+          },
+          "period": {
+            "hour": "1 小时",
+            "day": "24 小时",
+            "week": "7 天",
+            "month": "30 天",
+            "year": "1 年"
+          },
+          "none": "此集群没有节点是已知的 Proxmox 虚拟机。",
+          "error": "无法读取集群的节点。",
+          "missing": "历史不可用",
+          "reason": {
+            "ambiguous": "多个虚拟机使用此名称",
+            "gone": "其记录的虚拟机已不存在",
+            "no_match": "没有此名称的 Proxmox 虚拟机",
+            "no_visibility": "无权访问 Proxmox 基础设施",
+            "forbidden": "您无权查看其虚拟机",
+            "connection_unavailable": "其 Proxmox 连接未响应"
+          },
+          "nodeCount": "{count} 个节点",
+          "notGraphed": "未在图中",
+          "notGraphedTitle": "未在图中（{count}）"
+        },
+        "kpi": {
+          "nodes": "节点",
+          "pods": "Pod",
+          "workloads": "工作负载",
+          "cpu": "CPU",
+          "memory": "内存",
+          "nodesDetail": "就绪 · {version}",
+          "cpuDetail": "{used} / {alloc} 核",
+          "memoryDetail": "{used} / {alloc}",
+          "noMetrics": "metrics-server 不可用",
+          "podsPending": "{count} 个等待中",
+          "podsFailed": "{count} 个失败",
+          "podsCompleted": "{count} 个已完成",
+          "podsAllRunning": "全部运行中",
+          "workloadsNotReady": "{count} 个未完全就绪",
+          "workloadsAllReady": "所有副本已就绪",
+          "notRead": "未读取",
+          "metricsForbidden": "指标 API 访问被拒绝",
+          "metricsError": "指标不可用"
+        },
+        "lists": {
+          "restarts": "重启 {count} 次"
+        }
+      },
+      "group": {
+        "cluster": "集群",
+        "workloads": "工作负载",
+        "network": "网络",
+        "config": "配置",
+        "storage": "存储",
+        "events": "事件",
+        "access": "访问",
+        "extensions": "扩展"
+      },
+      "kind": {
+        "node": "节点",
+        "namespace": "命名空间",
+        "pod": "Pods",
+        "deployment": "Deployments",
+        "statefulset": "StatefulSets",
+        "daemonset": "DaemonSets",
+        "job": "Jobs",
+        "cronjob": "CronJobs",
+        "service": "Services",
+        "ingress": "Ingresses",
+        "configmap": "ConfigMaps",
+        "pvc": "持久卷声明",
+        "pv": "持久卷",
+        "event": "事件",
+        "serviceaccount": "ServiceAccounts",
+        "role": "Roles",
+        "clusterrole": "ClusterRoles",
+        "rolebinding": "RoleBindings",
+        "clusterrolebinding": "ClusterRoleBindings",
+        "resourcequota": "ResourceQuotas",
+        "limitrange": "LimitRanges",
+        "secret": "Secrets",
+        "hpa": "Autoscalers (HPA)",
+        "pdb": "PodDisruptionBudgets",
+        "networkpolicy": "NetworkPolicies",
+        "storageclass": "StorageClasses",
+        "replicaset": "ReplicaSets",
+        "custom": "自定义资源"
+      },
+      "col": {
+        "name": "名称",
+        "namespace": "命名空间",
+        "age": "存活时间",
+        "ready": "就绪",
+        "roles": "角色",
+        "version": "版本",
+        "internalIP": "内部 IP",
+        "vcpu": "vCPU",
+        "ram": "内存容量",
+        "cpu": "CPU",
+        "memory": "内存",
+        "podIP": "Pod IP",
+        "phase": "阶段",
+        "restarts": "重启次数",
+        "node": "节点",
+        "upToDate": "已更新",
+        "available": "可用",
+        "completions": "完成数",
+        "status": "状态",
+        "schedule": "调度计划",
+        "suspend": "已暂停",
+        "lastSchedule": "上次执行",
+        "type": "类型",
+        "clusterIP": "集群 IP",
+        "ports": "端口",
+        "hosts": "主机",
+        "keys": "键数量",
+        "capacity": "容量",
+        "storageClass": "存储类",
+        "reason": "原因",
+        "object": "对象",
+        "message": "消息",
+        "count": "数量",
+        "pods": "Pods",
+        "actions": "操作",
+        "lastSeen": "最近出现",
+        "rules": "规则",
+        "wildcard": "通配符",
+        "aggregated": "聚合",
+        "role": "角色",
+        "subjects": "主体",
+        "automount": "挂载令牌",
+        "top": "用量最高",
+        "topRatio": "用量",
+        "types": "类型",
+        "defaultCpu": "默认 CPU",
+        "defaultMemory": "默认内存",
+        "quotaCpu": "CPU 配额",
+        "quotaMemory": "内存配额",
+        "quotaPods": "Pod 配额",
+        "owner": "所有者",
+        "images": "镜像",
+        "target": "目标",
+        "minReplicas": "最小",
+        "maxReplicas": "最大",
+        "replicas": "副本",
+        "metrics": "指标",
+        "minAvailable": "最少可用",
+        "maxUnavailable": "最多不可用",
+        "healthy": "健康",
+        "disruptionsAllowed": "允许的中断",
+        "podSelector": "Pod",
+        "policyTypes": "类型",
+        "ingressRules": "入站规则",
+        "egressRules": "出站规则",
+        "provisioner": "供应器",
+        "default": "默认",
+        "reclaimPolicy": "回收策略",
+        "volumeBindingMode": "绑定",
+        "allowVolumeExpansion": "扩容"
+      },
+      "tab": {
+        "summary": "概要",
+        "yaml": "YAML",
+        "events": "事件",
+        "logs": "日志"
+      },
+      "section": {
+        "labels": "标签",
+        "annotations": "注解",
+        "owners": "所有者",
+        "containers": "容器",
+        "conditions": "状态条件"
+      },
+      "logs": {
+        "previous": "上一个（崩溃的）容器",
+        "live": "实时",
+        "copy": "复制日志",
+        "download": "下载"
+      },
+      "msg": {
+        "forbidden": "访问被拒绝（导入的 kubeconfig 缺少相应的 RBAC 权限）。",
+        "notFound": "资源未找到（可能已被删除）。",
+        "authFailed": "认证失败，请重新导入集群凭据。",
+        "unreachable": "集群不可访问。",
+        "truncated": "仅显示前 500 条（结果不完整）。",
+        "apiRestarting": "升级期间 Kubernetes API 正在重启，通常会在两分钟内自动恢复；表格显示最后读取的值。",
+        "apiRestartingNode": "升级期间 Kubernetes API 正随 {node} 重启，通常会在两分钟内自动恢复；表格显示最后读取的值。"
+      },
+      "events": {
+        "empty": "暂无事件。"
+      },
+      "nodeJoining": "正在加入集群…",
+      "search": "按名称筛选",
+      "refresh": "刷新",
+      "loading": "加载中...",
+      "empty": "暂无资源。",
+      "allNamespaces": "所有命名空间",
+      "charts": {
+        "restartsTitle": "重启最多",
+        "noRestarts": "无 Pod 重启",
+        "warningsTitle": "当前告警事件",
+        "noWarnings": "无告警事件",
+        "forbidden": "访问被拒绝（导入的 kubeconfig 缺少事件的 RBAC 权限）。",
+        "incomplete": "数据不完整（前 500 个 Pod）。",
+        "noPods": "无 Pod"
+      },
+      "detail": {
+        "truncated": "显示前 100 条",
+        "issues": "检测到问题",
+        "section": {
+          "info": "信息",
+          "capacity": "容量",
+          "conditions": "状况",
+          "taints": "污点",
+          "resources": "资源",
+          "volumes": "卷",
+          "selector": "选择器",
+          "ports": "端口",
+          "rules": "规则",
+          "tls": "TLS",
+          "dataKeys": "数据键",
+          "selectors": "聚合选择器",
+          "quota": "配额",
+          "limits": "限制",
+          "pullSecrets": "镜像拉取密钥"
+        }
+      },
+      "topology": {
+        "title": "拓扑"
+      },
+      "compareWith": "与...比较",
+      "drawer": {
+        "copy": "复制 {value}",
+        "refresh": "刷新",
+        "pods": "Pod",
+        "podsTruncated": "仅前 {cap} 个 Pod。",
+        "open": "打开 {kind} {name}",
+        "issue": "{name}：{reason}",
+        "issueMessage": "{name}：{reason}（{message}）",
+        "issueExit": "{name}：{reason}（退出码 {code}）",
+        "init": "init",
+        "ready": "就绪",
+        "notReady": "未就绪",
+        "image": "镜像",
+        "restarts": "重启次数",
+        "waiting": "等待中",
+        "lastExitLabel": "上次退出",
+        "lastExit": "{reason}（代码 {code}）",
+        "lastExitAge": "{reason}（代码 {code}），{age}前",
+        "ports": "端口",
+        "requests": "Requests",
+        "limits": "Limits",
+        "cpu": "CPU {value}",
+        "memory": "内存 {value}",
+        "copied": "已复制",
+        "issueNotReady": "{name}：运行中但未就绪",
+        "completed": "已完成",
+        "role": "角色",
+        "subjects": "主体",
+        "viewRights": "查看权限",
+        "subjectKind": {
+          "User": "用户",
+          "Group": "组",
+          "ServiceAccount": "服务账户"
+        },
+        "editYaml": "编辑 YAML"
+      },
+      "nav": {
+        "collapse": "收起菜单",
+        "expand": "展开菜单"
+      },
+      "value": {
+        "yes": "是",
+        "no": "否",
+        "none": "无"
+      },
+      "quotaBar": {
+        "pods": "Pod",
+        "cpu": "CPU",
+        "cpuRequests": "CPU（请求）",
+        "cpuLimits": "CPU（限制）",
+        "memory": "内存",
+        "memoryRequests": "内存（请求）",
+        "memoryLimits": "内存（限制）",
+        "storageRequests": "存储（请求）",
+        "volumeClaims": "卷声明",
+        "services": "Service"
+      },
+      "importYaml": "导入 YAML",
+      "kubectlConsole": "kubectl 控制台",
+      "userAccess": "我的 kubectl 访问"
+    },
+    "topology": {
+      "title": "拓扑",
+      "toolbar": {
+        "noResults": "没有资源符合所选筛选条件"
+      },
+      "bridge": {
+        "disabled": "基础设施叠加层不可用（该用户无 Proxmox 可见性）"
+      },
+      "meta": {
+        "truncated": "由于集群规模，部分资源已被截断",
+        "capped": "部分资源类型已达上限",
+        "ambiguous": "部分 K8s 节点无法匹配（存在歧义）",
+        "unreadable": "部分类型无法读取（{kinds}）：图中不包含它们。"
+      },
+      "node": {
+        "unmapped": "未映射",
+        "unverified": "未验证",
+        "vm": "VM",
+        "badge": "节点"
+      },
+      "status": {
+        "loading": "正在加载拓扑...",
+        "forbidden": "访问被拒绝",
+        "unreachable": "无法访问集群"
+      },
+      "group": {
+        "shared": "共享"
+      },
+      "card": {
+        "ready": "就绪",
+        "proxmoxStorage": "Proxmox 存储",
+        "restarts": "重启 {count} 次",
+        "warnings": "过去一小时 {count} 条警告"
+      },
+      "kindPodGroup": "Pod 组",
+      "kindReplicaset": "ReplicaSet",
+      "apps": {
+        "external": "Proxmox 外部",
+        "kind": {
+          "deployment": "{count} 个 Deployment",
+          "statefulset": "{count} 个 StatefulSet",
+          "daemonset": "{count} 个 DaemonSet",
+          "job": "{count} 个 Job",
+          "cronjob": "{count} 个 CronJob",
+          "replicaset": "{count} 个 ReplicaSet",
+          "service": "{count} 个 Service",
+          "configmap": "{count} 个 ConfigMap",
+          "secret": "{count} 个 Secret",
+          "podGroup": "{count} 个 Pod 组",
+          "pod": "{count} 个 Pod",
+          "ingress": "{count} 个 Ingress",
+          "pvc": "{count} 个 PVC",
+          "pv": "{count} 个 PV",
+          "hpa": "{count} 个自动伸缩器"
+        }
+      },
+      "nodes": {
+        "title": "节点",
+        "tab": "节点"
+      },
+      "kindSecret": "Secret",
+      "kindHpa": "自动伸缩器",
+      "badge": {
+        "secret": "Secret",
+        "pvc": "PVC",
+        "pv": "PV",
+        "hpa": "Autoscaler"
+      },
+      "tabCluster": "集群",
+      "view": {
+        "label": "显示",
+        "resources": "资源",
+        "flow": "网络流"
+      },
+      "groupBy": {
+        "label": "分组方式",
+        "namespace": "命名空间",
+        "app": "应用",
+        "none": "无"
+      },
+      "search": "搜索拓扑",
+      "kinds": "类型",
+      "foldAll": "全部折叠",
+      "unfoldAll": "全部展开",
+      "clusterWide": "集群级",
+      "allResources": "所有资源",
+      "frame": {
+        "unhealthy": "{count} 个异常",
+        "degraded": "{count} 个未就绪"
+      },
+      "searchNone": "没有与搜索匹配的内容。"
+    },
+    "node": {
+      "ops": {
+        "cordon": "封锁",
+        "uncordon": "解除封锁",
+        "drain": "排空",
+        "enterMaintenance": "进入维护模式",
+        "exitMaintenance": "退出维护模式",
+        "scheduling": {
+          "ready": "可调度",
+          "disabled": "已封锁"
+        },
+        "confirmDrainTitle": "排空节点 {node}？",
+        "confirmMaintenanceTitle": "将节点 {node} 置于维护模式？",
+        "confirmCordonTitle": "封锁节点 {node}？",
+        "confirmUncordonTitle": "解除封锁节点 {node}？",
+        "willEvict": "将驱逐 {count} 个 Pod",
+        "willSkip": "将跳过 {count} 个 Pod（DaemonSet、镜像 Pod 或已完成）",
+        "willRefuse": "将拒绝 {count} 个 Pod（含 emptyDir 数据或不受管理）",
+        "forceLabel": "强制：同时驱逐含 emptyDir 数据的 Pod 和不受管理的 Pod",
+        "draining": "排空中，剩余 {count} 个 Pod",
+        "drained": "节点已排空。所有可驱逐的 Pod 均已移除。",
+        "blockedByPdb": "被 PodDisruptionBudget 阻止：{pods}",
+        "evictionFailed": "驱逐失败：{pods}",
+        "refusedHint": "部分 Pod 被拒绝。请勾选强制后重新执行以驱逐它们。",
+        "controlPlaneWarning": "这是控制平面节点。排空可能影响集群控制平面。",
+        "lastNodeWarning": "这是最后一个可调度的 Ready 节点。排空后将没有节点可重新调度 Pod。",
+        "cancel": "取消",
+        "confirm": "排空"
+      }
+    },
+    "downloadKubeconfig": "下载 kubeconfig",
+    "workload": {
+      "action": {
+        "restart": "重启",
+        "scale": "扩缩容",
+        "rollback": "回滚",
+        "delete": "删除"
+      },
+      "title": {
+        "restart": "重启 {name}？",
+        "scale": "扩缩容 {name}",
+        "rollback": "回滚 {name}",
+        "delete": "删除 Pod {name}？"
+      },
+      "body": {
+        "restart": "Pod 会逐个替换，与 kubectl rollout restart 相同。",
+        "delete": "如果此 Pod 由控制器管理，控制器会创建一个替代 Pod。"
+      },
+      "replicas": "副本数",
+      "currentReplicas": "当前 {count}",
+      "revision": "修订版本 {revision}",
+      "current": "当前",
+      "noRevision": "没有可回滚到的更早修订版本。",
+      "cancel": "取消",
+      "done": {
+        "restart": "已请求重启 {name}。",
+        "scale": "{name} 已扩缩容至 {count} 个副本。",
+        "rollback": "{name} 已回滚到修订版本 {revision}。",
+        "delete": "Pod {name} 已删除。"
+      },
+      "error": {
+        "forbidden": "访问被拒绝（导入的 kubeconfig 没有执行此操作的 RBAC 权限）。",
+        "not_found": "未找到（可能已被删除）。",
+        "auth_failed": "身份验证失败。请重新导入集群凭据。",
+        "unreachable": "集群不可达。",
+        "conflict": "该修订版本已是当前版本。",
+        "generic": "操作失败。"
+      }
+    },
+    "issues": {
+      "title": "问题",
+      "counts": "{critical} 个严重，{warning} 个警告",
+      "empty": "未检测到问题。",
+      "severity": {
+        "critical": "严重",
+        "warning": "警告"
+      },
+      "reason": {
+        "nodeNotReady": "节点未就绪",
+        "nodePressure": "资源压力：{detail}",
+        "nodeCordoned": "已封锁，不会调度新 Pod 到此节点",
+        "crashLoop": "循环崩溃（CrashLoopBackOff）",
+        "imagePull": "无法拉取镜像",
+        "oomKilled": "因内存不足被终止（OOMKilled）",
+        "configError": "容器无法启动（配置错误）",
+        "podFailed": "Pod 失败 {detail}",
+        "evicted": "已被驱逐出节点",
+        "unschedulable": "没有节点可以运行它（Unschedulable）",
+        "pending": "等待中",
+        "restarting": "已重启 {detail} 次",
+        "workloadDown": "没有就绪副本（{detail}）",
+        "workloadDegraded": "部分副本未就绪（{detail}）",
+        "jobFailed": "Job 失败",
+        "pvcPending": "存储卷声明未绑定"
+      }
+    },
+    "compare": {
+      "title": "比较 {name}",
+      "with": "比较对象",
+      "onlyChanges": "仅显示差异",
+      "noOther": "没有其他同类资源可比较。",
+      "error": "无法读取其中一个资源。",
+      "identical": "没有差异（已忽略 Kubernetes 管理的字段）。",
+      "changes": "{count} 行不同（已忽略 Kubernetes 管理的字段）。",
+      "truncated": "只比较前 2000 行。",
+      "close": "关闭"
+    },
+    "history": {
+      "title": "历史",
+      "filter": {
+        "all": "全部",
+        "event": "事件",
+        "rollout": "发布",
+        "action": "操作"
+      },
+      "retention": "事件由 ProxCenter 保存；保留期在 设置 > Kubernetes 中设置。",
+      "empty": "历史中没有内容。",
+      "partial": "部分历史无法读取（导入的 kubeconfig 缺少相应的 RBAC 权限）。",
+      "error": "无法读取历史。",
+      "rollout": "修订版本 {revision}：{from} 变为 {to}",
+      "failed": "（失败）",
+      "by": "操作人 {user}",
+      "action": {
+        "create": "已导入 ProxCenter",
+        "update": "连接设置已更改",
+        "delete": "已删除",
+        "cordon": "已封锁",
+        "uncordon": "已解除封锁",
+        "drain": "已驱逐",
+        "restart": "已重启",
+        "scale": "已扩缩容至 {count} 个副本",
+        "rollback": "已回滚到修订版本 {revision}"
+      },
+      "rolloutRestart": "修订版本 {revision}：已重启 Pod",
+      "rolloutConfig": "修订版本 {revision}：Pod 设置已更改，镜像相同",
+      "period": {
+        "1h": "1 小时",
+        "24h": "24 小时",
+        "7d": "7 天",
+        "30d": "30 天"
+      },
+      "periodLabel": "时间段",
+      "mode": {
+        "list": "列表",
+        "chart": "时间线"
+      },
+      "modeLabel": "显示",
+      "auto": "自动 30 秒",
+      "search": "搜索历史",
+      "problemsOnly": "仅问题",
+      "storedUnavailable": "无法读取已保存的历史：仅显示 Kubernetes 仍保留的事件（约一小时）。",
+      "density": "该时间段的活动",
+      "slot": "{time}：{total} 条记录，{problems} 个问题",
+      "span": "{from} 至 {to}",
+      "clearSpan": "清除选择",
+      "spanHint": "点击或拖动活动条以选择时间范围。",
+      "resources": "资源",
+      "clusterWide": "集群级",
+      "groupCount": "{count} 个资源",
+      "more": "另外 {count} 条",
+      "filterCount": "{label}（{count}）",
+      "thisCluster": "本集群",
+      "liveUnavailable": "集群未响应：仅显示已保存的事件和 ProxCenter 操作。",
+      "truncated": "仅显示该时间段内最新的条目，更早的条目未显示（在活动条上淡化）。请用命名空间或更短的时间段缩小范围。",
+      "retentionDays": "ProxCenter 将事件保留 {days} 天（设置 > Kubernetes）。"
+    },
+    "provision": {
+      "title": "部署 Kubernetes 集群",
+      "deployButton": "部署集群",
+      "steps": {
+        "target": "目标",
+        "distro": "发行版",
+        "topology": "拓扑",
+        "network": "网络",
+        "review": "确认",
+        "progress": "进度",
+        "bricks": "组件"
+      },
+      "target": {
+        "clusterName": "集群名称",
+        "clusterNameHelp": "将用作虚拟机名称和主机名的前缀",
+        "connection": "连接",
+        "node": "节点",
+        "imageDatastore": "镜像数据存储",
+        "vmDatastore": "虚拟机数据存储",
+        "noImageDatastore": "该节点上没有支持镜像导入的数据存储",
+        "noVmDatastore": "该节点上没有支持虚拟机磁盘的数据存储",
+        "bridge": "网络桥接",
+        "noBridges": "该节点上没有可用的网络桥接",
+        "bridgeIsolated": "无上行链路",
+        "isolatedBridge": "{bridge} 既没有端口也没有主机地址：虚拟机无法访问网络，ProxCenter 也无法连接虚拟机，部署将会失败。请选择可通往主机外部的网桥。",
+        "vlan": "VLAN 标签",
+        "vlanPlaceholder": "无",
+        "hosts": "Proxmox 主机",
+        "hostsHelp": "虚拟机分布在这些主机上。仅提供所有主机上都存在的数据存储和网桥。"
+      },
+      "distro": {
+        "select": "选择此集群的 Kubernetes 发行版",
+        "talos": "Talos Linux",
+        "talosDesc": "为运行 Kubernetes 而构建的不可变、API 管理的 Linux 系统",
+        "cni": "Flannel CNI",
+        "talosVersion": "Talos 版本",
+        "kubernetesVersion": "Kubernetes 版本",
+        "k3s": "k3s",
+        "k3sDesc": "轻量级认证 Kubernetes 发行版，安装在 Ubuntu LTS 上",
+        "k3sVersion": "k3s 版本",
+        "rke2": "RKE2",
+        "rke2Desc": "CNCF 认证，注重安全（CIS/FIPS）。适用于企业和受监管环境。",
+        "rke2Version": "RKE2 版本",
+        "osImageUrl": "Ubuntu 镜像 URL",
+        "osImageChecksum": "镜像校验和 (SHA-256)",
+        "snippetDatastore": "Snippets 数据存储",
+        "snippetDatastoreHelp": "节点本地且启用了 Proxmox Snippets 内容类型的存储，用于传递 cloud-init 配置。它包含集群的加入令牌，因此不提供共享存储。",
+        "noSnippetDatastore": "此节点没有启用 Snippets 内容类型的节点本地存储。请在节点本地存储上启用 Snippets（数据中心 > 存储 > local > 内容）后再部署。不提供共享存储：cloud-init 配置包含集群的加入令牌。",
+        "k3sHaNote": "生成的 kubeconfig 和节点加入地址都指向第一个控制平面节点。使用 3 台服务器时 etcd 具备高可用性，但 API 端点不具备：第一台服务器宕机后，下载的 kubeconfig 将无法使用。",
+        "rke2HaNote": "API 端点为第一个服务器节点。本版本中 etcd 高可用，但 API 端点唯一（虚拟 IP 支持已在计划中）。",
+        "kubeadm": "原生（kubeadm）",
+        "kubeadmDesc": "上游原生 Kubernetes，不含厂商定制层。通过 kube-vip 实现高可用 API 端点，CNI 可选。",
+        "kubeadmVersion": "Kubernetes 版本",
+        "kubeadmChip": "Calico / Cilium",
+        "cniSelect": "容器网络（CNI）",
+        "podCidr": "Pod 网络 CIDR",
+        "kubeadmHaNote": "kubeadm 需要在节点子网中预留一个专用空闲 IP，作为控制平面的虚拟 IP（kube-vip，ARP 模式），将在网络步骤中填写。使用 3 或 5 个控制平面时，etcd 和 API 端点均具备高可用性。",
+        "rke2Cni": "Canal CNI"
+      },
+      "topology": {
+        "cpCount": "控制平面节点",
+        "cpSizing": "控制平面规格",
+        "cores": "核心数",
+        "memory": "内存",
+        "disk": "磁盘",
+        "workerCount": "工作节点数",
+        "workerSizing": "工作节点规格",
+        "placement": "放置",
+        "placementHelp": "控制平面节点先放在不同主机上，然后每个工作节点放在可用内存最多的主机上。选择主机可自行放置虚拟机。",
+        "host": "主机",
+        "autoPlace": "自动分布",
+        "sharedControlPlane": "{hosts} 将承载多个控制平面节点：失去该主机将停止集群 API。",
+        "overloaded": "创建虚拟机后，{hosts} 的内存将超过 90%。",
+        "diskShort": "{datastore} 可能没有足够空间容纳放置在其上的磁盘：{hosts}。Proxmox 不会将磁盘扩展到厚置备数据存储的可用空间之外。",
+        "diskShortHost": "{host}（需要 {need} GB，可用 {avail} GB）",
+        "sharedDatastore": "共享"
+      },
+      "network": {
+        "subnetPrefix": "子网前缀",
+        "gateway": "网关",
+        "dns": "DNS 服务器",
+        "dnsHelp": "以逗号或空格分隔的 DNS 服务器地址列表",
+        "controlPlaneNodes": "控制平面节点",
+        "workerNodes": "工作节点",
+        "ip": "IP 地址",
+        "vmid": "VM ID",
+        "vip": "控制平面 VIP",
+        "vipHelp": "与节点同处一个子网内的空闲未占用 IP。kube-vip 通过 ARP 在所有控制平面前公告该 IP；kubeconfig 指向此 IP。",
+        "podCidr": "Pod 网络",
+        "serviceCidr": "Service 网络",
+        "cidrHelp": "集群内部使用的地址范围。它们彼此之间以及与节点网络之间都不能重叠。",
+        "vipPlaceholder": "10.0.0.100"
+      },
+      "review": {
+        "summary": "部署前请检查集群配置",
+        "deployNow": "立即部署",
+        "deployFailed": "部署失败",
+        "nodes": "{cp} 个控制平面节点，{workers} 个工作节点",
+        "vms": "虚拟机"
+      },
+      "progress": {
+        "noRun": "没有可显示的部署任务",
+        "phase": {
+          "queued": "排队中",
+          "initializing": "正在初始化基础设施",
+          "applying": "正在应用配置",
+          "bootstrapping": "正在引导集群",
+          "ready": "集群就绪",
+          "failed": "失败"
+        },
+        "steps": {
+          "init": "初始化",
+          "apply": "配置虚拟机",
+          "bootstrap": "正在引导集群",
+          "register": "注册中",
+          "ready": "就绪"
+        },
+        "failedTitle": "部署失败",
+        "registering": "正在注册集群...",
+        "registerFailed": "集群注册失败",
+        "registered": "集群已注册",
+        "downloadKubeconfig": "下载 kubeconfig",
+        "openCluster": "打开集群",
+        "showLogs": "显示日志",
+        "hideLogs": "隐藏日志",
+        "waitingForLogs": "等待日志...",
+        "nameTaken": "已有同名集群注册，请换一个名称。",
+        "integrated": "所有节点已就绪",
+        "bricks": "组件：已启动 {started} 个，{failed} 个需在基础设施卡片中重试。"
+      },
+      "error": {
+        "connection_busy": "此 Proxmox 集群上已有一个 Kubernetes 部署正在进行。请等待其完成。",
+        "cluster_name_active": "已有使用此集群名称的部署正在进行。",
+        "ssh_access_required": "此发行版需要通过 SSH 访问 Proxmox 节点以上传 cloud-init 文件。请在连接上启用 SSH，或选择 Talos。",
+        "CONNECTION_LICENSE_EXCLUDED": "此 Proxmox 连接不在许可证范围内：无法在其上创建任何内容。",
+        "unavailable": "无法连接编排器。",
+        "invalid_request": "请求被拒绝：{message}",
+        "vmid_taken": "VM ID {vmids} 已被 Proxmox 集群中的虚拟机或容器使用。请返回 Network 步骤选择其他 ID。",
+        "generic": "无法启动部署。",
+        "cidrInvalid": "{cidr} 不是有效的范围（应为 10.244.0.0/16 的形式）。",
+        "cidrOverlapNodes": "范围 {cidr} 与节点网络（{nodes}）重叠。请选择其他范围。",
+        "cidrOverlapEach": "Pod 和 Service 的范围重叠。",
+        "cluster_name_taken": "已有同名集群注册，请换一个名称。",
+        "snippet_storage_shared": "Snippets 存储为共享存储：挂载它的任何机器都能读取集群的加入令牌。请选择节点本地存储。",
+        "snippet_storage_missing": "该 Snippets 存储在此节点上不存在或不接受 Snippets。",
+        "connection_manage_required": "Proxmox CSI 驱动会用此连接的账号创建 Proxmox 身份，这需要管理该连接的权限：请取消勾选，或联系管理员。"
+      },
+      "validation": {
+        "snippetRequired": "必须选择 Snippet 存储",
+        "osImageUrlRequired": "必须填写系统镜像 URL",
+        "osImageChecksumRequired": "必须填写镜像校验和",
+        "osImageChecksumFormat": "镜像校验和必须是 64 位十六进制 SHA-256",
+        "clusterNameRequired": "必须填写集群名称",
+        "connectionRequired": "必须选择 Proxmox 连接",
+        "nodeRequired": "至少需要一个 Proxmox 主机",
+        "imageDatastoreRequired": "必须选择镜像存储",
+        "vmDatastoreRequired": "必须选择 VM 存储",
+        "bridgeRequired": "必须选择网桥",
+        "gatewayRequired": "必须填写网关",
+        "dnsRequired": "至少需要一个 DNS 服务器",
+        "talosVersionRequired": "必须填写 Talos 版本",
+        "kubernetesVersionRequired": "必须填写 Kubernetes 版本",
+        "schematicRequired": "必须填写 Schematic ID",
+        "k3sVersionRequired": "必须填写 k3s 版本",
+        "rke2VersionRequired": "必须填写 RKE2 版本",
+        "kubernetesVersionPrefix": "Kubernetes 版本不能以“v”开头（例如 1.34.9）",
+        "cniInvalid": "CNI 必须是 Calico 或 Cilium",
+        "vipRequired": "必须填写控制平面虚拟 IP",
+        "vipInvalid": "控制平面虚拟 IP 必须是有效的 IPv4 地址",
+        "distroRequired": "请选择一个 Kubernetes 发行版",
+        "controlPlaneRequired": "至少需要一个控制平面节点",
+        "controlPlaneCount": "控制平面节点数必须为 1 或大于等于 3 的奇数",
+        "controlPlaneCores": "控制平面至少需要 1 个核心",
+        "controlPlaneMemory": "控制平面至少需要 2048 MiB 内存",
+        "controlPlaneDisk": "控制平面至少需要 10 GiB 磁盘",
+        "workerCores": "工作节点至少需要 1 个核心",
+        "workerMemory": "工作节点至少需要 2048 MiB 内存",
+        "workerDisk": "工作节点至少需要 10 GiB 磁盘",
+        "rangesOverlap": "Pod 网络与 Service 网络重叠",
+        "nodeIpMissing": "每个节点都必须有 IP 地址",
+        "nodeIpInvalid": "每个节点 IP 都必须是有效的 IPv4 地址",
+        "nodeIpGateway": "节点 IP 不能与网关相同",
+        "nodeIpDuplicate": "节点 IP 地址必须唯一",
+        "vmidDuplicate": "节点 VMID 必须唯一",
+        "vipGateway": "控制平面虚拟 IP 不能与网关相同",
+        "vipNodeIp": "控制平面虚拟 IP 不能是节点的 IP",
+        "clusterNameFormat": "集群名称必须是有效的 DNS 名称（小写字母、数字和连字符，以字母或数字开头和结尾，最多 63 个字符）",
+        "podCidrInvalid": "Pod 网络必须是有效的 IPv4 范围（例如 10.244.0.0/16）",
+        "serviceCidrInvalid": "Service 网络必须是有效的 IPv4 范围（例如 10.96.0.0/16）",
+        "podCidrOverlapNodes": "Pod 网络 {cidr} 与节点网络 {nodes} 重叠",
+        "serviceCidrOverlapNodes": "Service 网络 {cidr} 与节点网络 {nodes} 重叠",
+        "csiStorageRequired": "请为 Proxmox CSI 驱动选择存储。",
+        "metallbRangeRequired": "请输入 MetalLB 可使用的地址范围。",
+        "metallbRangeInvalid": "MetalLB 范围必须为 起始-结束 或 CIDR 格式的 IPv4，最多 256 个地址。",
+        "metallbRangeConflict": "MetalLB 范围必须位于节点子网内，且不得包含节点、API 或网关地址。",
+        "hostMissing": "{node} 的 Proxmox 主机不在所选主机中"
+      },
+      "bricks": {
+        "csi": "Proxmox CSI 驱动",
+        "csiHelp": "以 Proxmox 磁盘形式提供持久卷。",
+        "storages": "存储",
+        "storagesHelp": "未选择时使用虚拟机的存储。",
+        "defaultClass": "默认存储类",
+        "none": "无",
+        "metallb": "MetalLB",
+        "metallbHelp": "从节点子网的预留范围为 LoadBalancer 服务分配地址。",
+        "range": "地址范围",
+        "rangeHelp": "起始-结束或 CIDR，最多 256 个地址",
+        "k3sNote": "不使用 k3s 的 ServiceLB 和 local-path 存储。",
+        "vipNeeded": "有多台服务器时，API 地址可在其中一台宕机时保持集群可访问。",
+        "review": "组件"
+      }
+    },
+    "workers": {
+      "addButton": "添加工作节点",
+      "addTitle": "向 {cluster} 添加工作节点",
+      "count": "要添加的工作节点",
+      "sizeCores": "每个工作节点的核心数",
+      "sizeMemory": "每个工作节点的内存",
+      "sizeDisk": "每个工作节点的磁盘",
+      "ip": "IP 地址",
+      "vmid": "VM ID",
+      "addHelp": "地址和 VM ID 接续最后一个节点，可按需修改。规格默认取现有工作节点的规格，仅应用于新的工作节点。",
+      "add": "{count, plural, other {添加 # 个工作节点}}",
+      "cancel": "取消",
+      "removeAction": "从集群移除",
+      "removeTitle": "移除 {node}",
+      "removeText": "先排空该节点（其 Pod 迁移到其他节点），然后在 Proxmox 上销毁其虚拟机。",
+      "removeWarning": "虚拟机及其磁盘将被删除，且无法撤销。",
+      "remove": "移除",
+      "draining": "正在排空节点...",
+      "removing": "正在移除节点...",
+      "changing": "正在更改集群的工作节点",
+      "failed": "工作节点更改失败：{message}",
+      "error": {
+        "vmid_taken": "VM ID {vmids} 已被 Proxmox 集群中的虚拟机或容器使用。请选择其他 ID。",
+        "generic": "无法启动更改。",
+        "invalid": "已拒绝：{message}",
+        "drain": "无法排空节点：部分 Pod 无法迁移。未移除任何内容。",
+        "not_cordoned": "该节点仍接受 Pod：请先排空。",
+        "vm_not_node": "其虚拟机已不再是部署此集群时的节点（已重命名或 VM ID 被重用）：未移除任何内容。",
+        "run_not_changeable": "此集群上正在进行其他操作：请在其结束后重试。",
+        "workers_not_changeable": "此集群部署于支持工作节点变更之前：无法在 ProxCenter 中更改其工作节点。",
+        "connection_busy": "此 Proxmox 连接上正在进行另一个 Kubernetes 部署。",
+        "not_deployed": "只有 ProxCenter 部署的集群才能更改工作节点。",
+        "nothing_to_change": "没有需要更改的内容。",
+        "too_many": "一次添加的工作节点过多。",
+        "not_a_worker": "只能移除工作节点。",
+        "invalid_request": "已拒绝：请检查地址和 VM ID。",
+        "unavailable": "无法连接编排器。",
+        "snippet_storage_missing": "所选主机上不存在代码片段数据存储，或其不接受代码片段。",
+        "snippet_storage_shared": "所选主机上的代码片段数据存储是共享的：加入令牌将可被读取。"
+      },
+      "host": "主机"
+    },
+    "upgrade": {
+      "button": "升级",
+      "unsupported": "此发行版不支持",
+      "title": "升级 {cluster}",
+      "current": "当前版本",
+      "target": "目标版本",
+      "targetHelp": "同一发行版的更新版本，最多高一个次版本（最高 {next}）。",
+      "refusal": {
+        "unknown_current": "无法比较当前版本。",
+        "format": "不是此发行版的版本名称（应与当前版本格式相同）。",
+        "not_newer": "不比当前版本新。",
+        "skips_minor": "跳过了一个次版本：请先升级到 {next}。"
+      },
+      "how": "先逐个升级控制平面节点（升级时禁止调度），再逐个升级 worker（升级前排空，其 Pod 迁移到其他节点）。每个节点恢复为新版本后才开始下一个。不涉及 Proxmox。",
+      "howTalos": "Talos 先逐个节点更新控制平面组件，然后更新 kube-proxy，再依次更新每个节点的 kubelet（talosctl upgrade-k8s）。Pod 继续在原节点上运行。任何更改之前都会检查每个节点的 Talos 版本和目标镜像。不涉及 Proxmox。",
+      "talosLimit": "Kubernetes {next} 及更高版本需要更新的 Talos（此集群运行 {talos}）。",
+      "singleControlPlane": "只有一个控制平面节点时，其重启期间 Kubernetes API 不可用（通常不到两分钟）。",
+      "cancel": "取消",
+      "start": "升级",
+      "running": "正在逐个节点升级 Kubernetes",
+      "failed": "升级已停止：{message}。相关节点已恢复接收 Pod；再次启动升级即可继续。",
+      "error": {
+        "generic": "升级无法启动。",
+        "invalid": "已拒绝：{message}",
+        "run_not_changeable": "此集群上有其他操作正在进行：请在其结束后重试。",
+        "upgrade_unsupported": "此发行版暂时无法从 ProxCenter 升级。",
+        "connection_busy": "此 Proxmox 连接上有另一个 Kubernetes 部署正在进行。",
+        "not_deployed": "只有 ProxCenter 部署的集群才能升级。",
+        "unavailable": "无法连接编排器。"
+      },
+      "upToDate": "已是最新版本。",
+      "path": "升级到最新的路径",
+      "pathHelp": "每次升级只能跨一个次版本：每一步执行一次升级。",
+      "recommended": "{version}（推荐）",
+      "dismiss": "隐藏",
+      "nodeUpgrading": "正在升级",
+      "details": {
+        "open": "详情",
+        "title": "从 {from} 升级到 {target}",
+        "count": "{done} / {total} 个节点",
+        "started": "开始于 {start}",
+        "ran": "从 {start} 到 {end}",
+        "journal": "日志（{count} 行）",
+        "since": "自 {time} 起",
+        "close": "关闭",
+        "role": {
+          "control-plane": "控制平面",
+          "worker": "工作节点"
+        },
+        "step": {
+          "waiting": "等待中",
+          "cordoning": "正在隔离（cordon）",
+          "draining": "正在迁移其 Pod",
+          "installing": "正在安装 {version}",
+          "done": "运行 {version}",
+          "skipped": "已是 {version}",
+          "failed": "失败"
+        }
+      }
+    },
+    "registries": {
+      "tabs": {
+        "clusters": "集群 ({count})",
+        "registries": "镜像仓库 ({count})"
+      },
+      "add": "添加镜像仓库",
+      "empty": "尚无容器镜像仓库。添加集群拉取镜像的仓库，即可浏览其镜像并查看哪些工作负载在运行它们。",
+      "kinds": {
+        "generic": "OCI 镜像仓库",
+        "harbor": "Harbor",
+        "gitlab": "GitLab",
+        "ghcr": "GitHub (GHCR)",
+        "dockerhub": "Docker Hub"
+      },
+      "actions": {
+        "check": "测试连接",
+        "pullSecret": "写入镜像拉取密钥",
+        "pullSecretNoCredentials": "为此仓库添加用户和令牌（铅笔）后才能写入镜像拉取密钥。",
+        "pullSecretNoCluster": "没有可写入密钥的集群。",
+        "edit": "编辑",
+        "delete": "移除"
+      },
+      "delete": {
+        "title": "移除镜像仓库",
+        "confirm": "从 ProxCenter 中移除 {name}？其凭据将被删除。已写入集群的拉取密钥会保留。"
+      },
+      "dialog": {
+        "addTitle": "添加容器镜像仓库",
+        "editTitle": "编辑镜像仓库",
+        "name": "名称",
+        "kind": "类型",
+        "apiUrl": {
+          "generic": "镜像仓库 URL",
+          "harbor": "Harbor URL",
+          "gitlab": "GitLab URL"
+        },
+        "registryHost": "镜像仓库主机",
+        "namespace": {
+          "dockerhub": "命名空间",
+          "ghcr": "所有者（用户或组织）",
+          "gitlab": "群组或项目路径"
+        },
+        "username": "用户",
+        "secret": {
+          "generic": "密码或令牌",
+          "harbor": "密码或机器人账户密钥",
+          "gitlab": "访问令牌",
+          "ghcr": "个人访问令牌",
+          "dockerhub": "密码或访问令牌"
+        },
+        "secretKept": "保持不变",
+        "clearSecret": "删除已保存的密钥",
+        "ca": "CA 证书 (PEM)",
+        "caKept": "保持不变",
+        "insecure": "跳过 TLS 验证",
+        "hint": {
+          "generic": "任何通过 HTTPS 提供 OCI 分发 API 的镜像仓库。列出仓库需要 catalog 端点。",
+          "harbor": "具有项目读取权限的机器人账户即可。",
+          "gitlab": "令牌需要 read_api 来列出仓库，需要 read_registry 用于拉取密钥。自托管的 GitLab 通常在单独的主机上提供镜像仓库。",
+          "ghcr": "令牌需要 read:packages。用户是令牌所属的 GitHub 账户。",
+          "dockerhub": "无凭据时，列出该命名空间的公开仓库（前 100 个）。拉取密钥需要用户和访问令牌。"
+        },
+        "cancel": "取消",
+        "save": "保存"
+      },
+      "errors": {
+        "invalid_name": "请为镜像仓库指定不超过 64 个字符的名称。",
+        "invalid_kind": "请选择镜像仓库类型。",
+        "invalid_url": "URL 必须以 https:// 开头，且不能包含凭据。",
+        "invalid_host": "镜像仓库主机无效（主机或主机:端口）。",
+        "invalid_namespace": "命名空间无效。",
+        "secret_required": "此镜像仓库需要令牌。",
+        "invalid_ca": "CA 证书必须为 PEM 格式。",
+        "invalid_credentials": "用户或密钥过长。",
+        "name_taken": "已存在同名镜像仓库。",
+        "blocked": "不允许此地址（回环、链路本地或元数据地址）。",
+        "unreachable": "无法连接镜像仓库。",
+        "timeout": "镜像仓库未及时响应。",
+        "tls": "镜像仓库证书不受信任。请添加其 CA 或跳过验证。",
+        "auth_failed": "镜像仓库拒绝了凭据。",
+        "not_found": "在镜像仓库中未找到。请检查命名空间。",
+        "too_large": "镜像仓库的响应过大。",
+        "bad_response": "镜像仓库返回了意外的响应。",
+        "no_credentials": "此镜像仓库没有可写入拉取密钥的用户和密钥。",
+        "conflict": "已存在同名密钥，且不是由 ProxCenter 写入的。",
+        "forbidden": "集群凭据不允许此操作。",
+        "config": "集群连接不可用。",
+        "invalid_service_account": "服务账户名称无效。",
+        "generic": "操作失败。"
+      },
+      "repos": {
+        "search": "搜索仓库",
+        "count": "{count, plural, =0 {无仓库} other {# 个仓库}}",
+        "truncated": "（仅前若干个）",
+        "usageRead": "{ago} 前读取集群",
+        "refreshUsage": "重新读取集群",
+        "clustersFailed": "无法读取以下集群的工作负载：{clusters}。",
+        "clustersPartial": "部分集群的工作负载超过读取上限（每种 500 个）：可能缺少部分使用情况。",
+        "noMatch": "没有匹配的仓库。",
+        "empty": "此镜像仓库没有仓库。",
+        "repository": "仓库",
+        "tags": "标签",
+        "updated": "更新时间",
+        "usedBy": "使用者",
+        "usedByCount": "{clusters, plural, other {# 个集群}}上的{workloads, plural, other {# 个工作负载}}",
+        "noTags": "无标签。",
+        "tagsTruncated": "显示前 {count} 个标签。",
+        "unused": "已注册集群中没有工作负载运行此镜像。",
+        "tag": "标签",
+        "digest": "摘要",
+        "size": "大小",
+        "searchTags": "搜索标签",
+        "tagUses": "{count, plural, other {# 个工作负载}}"
+      },
+      "uses": {
+        "cluster": "集群",
+        "namespace": "命名空间",
+        "workload": "工作负载",
+        "container": "容器",
+        "image": "标签",
+        "kinds": {
+          "deployment": "Deployment",
+          "statefulset": "StatefulSet",
+          "daemonset": "DaemonSet",
+          "cronjob": "CronJob",
+          "job": "Job"
+        }
+      },
+      "pullSecrets": {
+        "title": "拉取密钥 ({count})",
+        "none": "ProxCenter 尚未为此镜像仓库写入任何拉取密钥。",
+        "readError": "无法读取拉取密钥。",
+        "cluster": "集群",
+        "namespace": "命名空间",
+        "name": "密钥",
+        "serviceAccounts": "服务账号",
+        "credentials": "凭据",
+        "age": "时长",
+        "current": "最新",
+        "stale": "已过期",
+        "staleHint": "该密钥不再包含镜像仓库当前的用户或令牌：请更新令牌（⟳）。",
+        "rewrite": "更新令牌",
+        "remove": "删除",
+        "removeTitle": "删除拉取密钥",
+        "removeConfirm": "命名空间 {namespace}（{cluster}）中的密钥 {name} 将被删除，并从其服务账号中移除。依赖它的 Pod 将无法再从此镜像仓库拉取镜像。",
+        "cancel": "取消",
+        "rewritten": "已更新 {namespace} 中密钥 {name} 的令牌。",
+        "removed": "已从 {namespace} 删除密钥 {name}。",
+        "unread": "未读取：{clusters}。",
+        "partial": "列表不完整：某个集群的密钥或服务账号超过 500 个。"
+      },
+      "pullSecret": {
+        "title": "{registry} 的镜像拉取密钥",
+        "titleCluster": "{cluster} 中的镜像拉取密钥",
+        "registry": "镜像仓库",
+        "credentials": "密钥内容：与仓库一起保存的用户 {username} 和令牌。",
+        "noRegistry": "没有任何镜像仓库配置了凭据。请在 Kubernetes 的 Registries 标签页中为仓库添加用户和令牌。",
+        "open": "镜像拉取密钥",
+        "cluster": "集群",
+        "namespace": "命名空间",
+        "name": "密钥名称",
+        "serviceAccount": "服务账户",
+        "serviceAccountNone": "无",
+        "confirm": "将密钥 {name} 写入 {cluster} 的命名空间 {namespace}。",
+        "confirmWithAccount": "将密钥 {name} 写入 {cluster} 的命名空间 {namespace}，并添加到服务账户 {account}，使其 Pod 使用它拉取镜像。",
+        "created": "密钥 {name} 已写入 {namespace}。",
+        "replaced": "{namespace} 中的密钥 {name} 已更新。",
+        "accountUpdated": "已添加到服务账户 {account}。",
+        "close": "关闭",
+        "cancel": "取消",
+        "write": "写入密钥"
+      }
+    },
+    "helm": {
+      "title": "Helm",
+      "search": "搜索 release 或 chart",
+      "truncated": "只读取了前 500 个 release 密钥：可能缺少部分 release。",
+      "empty": "此集群中没有 Helm release。",
+      "pending": "读取中…",
+      "open": "打开",
+      "close": "关闭",
+      "appVersion": "应用 {version}",
+      "revision": "修订版本",
+      "revisionOption": "修订版本 {revision}（{status}）",
+      "revisionShort": "修订版本 {revision}",
+      "masked": "可能是机密的值显示为 [redacted:…]；相同的值始终显示相同的掩码。",
+      "manifestHidden": "无法读取清单，因此不显示。",
+      "hooks": "钩子：{list}",
+      "col": {
+        "name": "Release",
+        "namespace": "命名空间",
+        "chart": "Chart",
+        "appVersion": "应用版本",
+        "revision": "修订版本",
+        "status": "状态",
+        "updated": "更新时间",
+        "chartVersion": "Chart 版本",
+        "description": "描述"
+      },
+      "status": {
+        "deployed": "已部署",
+        "failed": "失败",
+        "superseded": "已替代",
+        "uninstalled": "已卸载",
+        "uninstalling": "卸载中",
+        "pending-install": "安装中",
+        "pending-upgrade": "升级中",
+        "pending-rollback": "回滚中",
+        "unknown": "未知"
+      },
+      "error": {
+        "forbidden": "集群凭据无权读取密钥。",
+        "not_found": "未找到 release。",
+        "auth_failed": "集群拒绝了凭据。",
+        "unreachable": "无法连接集群。",
+        "config": "集群配置无效。"
+      },
+      "tab": {
+        "history": "历史",
+        "values": "值",
+        "manifest": "清单",
+        "notes": "说明",
+        "compare": "比较"
+      },
+      "values": {
+        "user": "用户提供",
+        "computed": "计算后"
+      },
+      "emptyAspect": {
+        "values": "没有用户提供的值。",
+        "manifest": "清单为空。",
+        "notes": "没有说明。"
+      },
+      "compare": {
+        "from": "从",
+        "to": "到",
+        "what": "显示",
+        "identical": "完全相同。",
+        "changes": "{count, plural, other {# 行不同。}}",
+        "truncated": "只比较前面的行。"
+      },
+      "rollback": {
+        "action": "回滚到修订版本 {revision}",
+        "title": "将 {name} 回滚到修订版本 {revision}",
+        "revisions": "修订版本",
+        "fromTo": "{from} 到 {to}",
+        "explain": "Helm 会将该修订版本的清单作为新修订版本重新应用，并运行 chart 的回滚钩子。",
+        "running": "正在回滚…",
+        "done": "回滚完成。",
+        "failed": "回滚失败",
+        "confirm": "回滚"
+      },
+      "uninstall": {
+        "button": "卸载",
+        "title": "卸载 {name}",
+        "keepHistory": "保留历史",
+        "explain": "Helm 会删除该 release 的所有资源及其历史，并运行 chart 的删除钩子。",
+        "explainKeep": "Helm 会删除该 release 的所有资源，并保留其历史，标记为已卸载。",
+        "running": "正在卸载…",
+        "done": "release 已卸载。",
+        "failed": "卸载失败",
+        "confirm": "卸载"
+      },
+      "catalog": {
+        "title": "安装 Chart",
+        "open": "安装 Chart",
+        "browse": "浏览目录",
+        "search": "搜索目录",
+        "filterOfficial": "官方",
+        "filterVerified": "已验证的发布者",
+        "hint": "请输入至少两个字符以搜索 Artifact Hub。",
+        "empty": "没有与此搜索匹配的 Chart。",
+        "official": "官方",
+        "verified": "已验证的发布者",
+        "signed": "已签名",
+        "deprecated": "已弃用",
+        "stars": "Artifact Hub 星标",
+        "back": "返回列表",
+        "selected": "已选择：{name}",
+        "gitops": "此集群由 {tools} 管理：手动安装可能会在下次同步时被还原。",
+        "error": {
+          "unreachable": "ProxCenter 无法连接到 Artifact Hub。",
+          "rateLimited": "Artifact Hub 目前限制搜索。请一分钟后重试。",
+          "generic": "目录搜索失败。"
+        }
+      },
+      "chart": {
+        "version": "版本",
+        "prerelease": "{version}（预发布）",
+        "kubeVersion": "Kubernetes",
+        "release": "Release 名称",
+        "releaseInvalid": "仅限小写字母、数字、连字符和点，最多 53 个字符。",
+        "namespaceHint": "已有或新建",
+        "namespaceInvalid": "仅限小写字母、数字和连字符，最多 63 个字符。",
+        "upgradeOf": "升级 {release}",
+        "tab": {
+          "readme": "简介",
+          "values": "值",
+          "images": "镜像"
+        },
+        "readmeEmpty": "此 Chart 没有简介。",
+        "imagesEmpty": "此 Chart 未声明任何镜像。",
+        "reading": "正在读取 Chart…",
+        "proxmoxStorage": "存储",
+        "proxmoxAddresses": "地址",
+        "storageOk": "默认存储 {class}（Proxmox CSI）",
+        "storageNone": "没有默认 StorageClass：卷将保持挂起",
+        "lbOk": "MetalLB 地址可用",
+        "lbNone": "缺少 MetalLB：LoadBalancer 服务将得不到地址",
+        "openInfra": "打开基础设施组件",
+        "values": {
+          "title": "值（YAML）",
+          "reset": "重置",
+          "diff": "差异",
+          "invalid": "第 {line} 行 YAML 无效：{reason}",
+          "notMapping": "值必须是映射（键: 值）。",
+          "noDefaults": "此 Chart 不提供任何默认值。",
+          "defaults": "默认值",
+          "yours": "您的值",
+          "releaseValues": "Release 的值"
+        },
+        "changes": {
+          "title": "此版本的变化",
+          "unavailable": "无法比较"
+        },
+        "resetConfirm": {
+          "title": "更换版本？",
+          "body": "编辑器将从版本 {version} 的默认值重新开始：您的修改将丢失。",
+          "confirm": "更换版本",
+          "bodyUpgrade": "编辑器将从迁移到版本 {version} 的 Release 值重新开始：您的修改将丢失。"
+        },
+        "flux": "我了解 Flux（{owner}）可能会撤销此更改",
+        "install": "安装",
+        "upgrade": "升级",
+        "op": {
+          "failed": "失败",
+          "lost": "操作状态已无法获知。请在列表中查看该 Release。",
+          "podSecurity": "该命名空间实施的 Pod 安全策略拒绝了此 Chart。"
+        },
+        "error": {
+          "release_exists": "此命名空间中已存在同名 Release。",
+          "release_busy": "此 Release 上已有操作正在进行。",
+          "helm_busy": "正在进行的 Helm 操作过多。请稍后重试。",
+          "managed_by_infra": "此命名空间存放由 ProxCenter 管理的基础设施组件：不在其中安装 Chart。",
+          "digest_mismatch": "Chart 在读取后已发生变化，请重新打开其详情。",
+          "mask_misplaced": "{path} 的掩码值已被移动：请重新输入。",
+          "source_not_supported": "不支持此 Chart 来源。",
+          "chart_too_large": "此 Chart 过大：归档超过 20 MB，或 values.yaml 超过 1 MB。",
+          "chart_mismatch": "此 Chart 不是该 Release 的 Chart。更新会保留同一个 Chart。",
+          "not_installable": "此 Chart 无法安装：它是一个库，或其归档不是有效的 Chart。",
+          "invalid_values": "这些值不是有效的 YAML，或超过 1 MB。",
+          "catalog_unreachable": "无法从 ProxCenter 访问 Artifact Hub。",
+          "catalog_rate_limited": "Artifact Hub 目前限制请求。请一分钟后重试。",
+          "generic": "请求失败。"
+        },
+        "storageForeign": "默认存储 {class}（非 Proxmox）",
+        "lbServiceLb": "地址由 ServiceLB（k3s）提供",
+        "lbOther": "地址由 {lb} 提供"
+      },
+      "release": {
+        "update": "更新",
+        "brick": "由基础设施组件管理",
+        "openInfra": "打开基础设施组件"
+      },
+      "proxmox": {
+        "title": "Proxmox",
+        "volumes": "卷",
+        "addresses": "地址",
+        "claim": "声明",
+        "size": "大小",
+        "storage": "Proxmox 存储",
+        "disk": "磁盘",
+        "service": "服务",
+        "address": "地址",
+        "ports": "端口",
+        "pending": "地址待分配"
+      },
+      "upgrade": {
+        "title": "更新 {name}",
+        "unknown": "此发布并非通过 ProxCenter 安装。请选择它所属的 chart。",
+        "none": "Artifact Hub 中没有此名称的 chart",
+        "exact": "同名 chart"
+      },
+      "deploy": {
+        "titleInstall": "正在安装 {chart}",
+        "titleUpgrade": "正在更新 {release}",
+        "step": {
+          "accepted": "请求已接受",
+          "deploying": "部署中",
+          "deployed": "部署完成",
+          "deployFailed": "部署失败",
+          "deployUnknown": "部署状态未知",
+          "ready": "就绪"
+        },
+        "elapsed": {
+          "seconds": "{s} 秒",
+          "minutes": "{m} 分 {s} 秒",
+          "hours": "{h} 小时 {m} 分"
+        },
+        "noPods": "暂无 Pod",
+        "noVolumes": "无卷",
+        "noEvents": "暂无事件",
+        "morePods": "+ {count, plural, other {另外 # 个 Pod}}",
+        "readError": "无法读取集群状态，显示最后已知状态。",
+        "openRelease": "打开 Release",
+        "backToSheet": "返回 Chart",
+        "uninstallBack": "卸载并返回 Chart",
+        "uninstallConfirm": "失败的 Release {namespace}/{release} 将被卸载。",
+        "nameTaken": "此命名空间中已存在同名 Release：请选择其他名称。",
+        "uninstallForbidden": "您无权卸载此 Release (k8s.manage)。",
+        "partialRead": "未能从集群读取：{lists}。",
+        "part": {
+          "pods": "Pod",
+          "volumes": "卷",
+          "events": "事件",
+          "manifest": "Release 清单"
+        },
+        "resources": "资源",
+        "eventsCount": "事件 ({count})",
+        "podReady": "{count} 就绪",
+        "kind": {
+          "pod": "Pod",
+          "volume": "卷"
+        }
+      }
+    },
+    "gitops": {
+      "title": "GitOps",
+      "search": "搜索名称或仓库",
+      "allKinds": "所有类型",
+      "truncated": "每种类型只读取了前 500 个对象：可能缺少部分对象。",
+      "partial": "已安装但无法用集群凭据读取：{kinds}。",
+      "notInstalled": "此集群未安装 Argo CD 或 Flux（未提供其自定义资源）。",
+      "empty": "已安装 Argo CD 或 Flux，但尚未管理任何内容。",
+      "open": "打开",
+      "close": "关闭",
+      "none": "没有可显示的内容。",
+      "state": "状态",
+      "chart": "Chart",
+      "path": "路径",
+      "targetRevision": "目标修订",
+      "destination": "目标",
+      "applications": "应用",
+      "autoSync": {
+        "label": "自动同步",
+        "on": "开启",
+        "off": "关闭",
+        "suspended": "已从 ProxCenter 暂停"
+      },
+      "col": {
+        "name": "名称",
+        "kind": "类型",
+        "namespace": "命名空间",
+        "source": "来源",
+        "revision": "修订",
+        "sync": "同步",
+        "health": "健康",
+        "updated": "更新时间"
+      },
+      "kind": {
+        "Application": "Application",
+        "ApplicationSet": "ApplicationSet",
+        "AppProject": "AppProject",
+        "Kustomization": "Kustomization",
+        "HelmRelease": "HelmRelease",
+        "GitRepository": "GitRepository"
+      },
+      "sync": {
+        "synced": "已同步",
+        "out_of_sync": "未同步",
+        "failed": "失败",
+        "unknown": "未知"
+      },
+      "health": {
+        "healthy": "健康",
+        "progressing": "进行中",
+        "degraded": "降级",
+        "suspended": "已暂停",
+        "missing": "缺失",
+        "unknown": "未知"
+      },
+      "error": {
+        "forbidden": "集群凭据无权读取这些资源。",
+        "not_found": "未找到对象。",
+        "auth_failed": "集群拒绝了凭据。",
+        "unreachable": "无法连接集群。",
+        "config": "集群配置无效。"
+      },
+      "actionError": {
+        "forbidden": "集群凭据无权修改此对象。",
+        "not_found": "未找到对象。",
+        "auth_failed": "集群拒绝了凭据。",
+        "unreachable": "无法连接集群。",
+        "config": "集群配置无效。",
+        "not_allowed": "该对象在当前状态下不接受此操作。请刷新后重试。",
+        "busy": "此应用已有同步正在运行。",
+        "conflict": "对象在此期间已更改。请刷新后重试。"
+      },
+      "tab": {
+        "resources": "资源",
+        "conditions": "条件",
+        "history": "历史",
+        "repos": "源仓库",
+        "destinations": "目标"
+      },
+      "condition": {
+        "type": "条件",
+        "status": "状态",
+        "reason": "原因",
+        "message": "消息"
+      },
+      "history": {
+        "at": "日期",
+        "by": "发起者",
+        "automated": "自动同步"
+      },
+      "action": {
+        "timedOut": "控制器 2 分钟后仍未完成。显示的是最近一次读取的状态。",
+        "sync": {
+          "button": "同步",
+          "title": "同步 {name}",
+          "confirm": "同步",
+          "running": "正在等待控制器…",
+          "done": "同步完成。",
+          "explain": {
+            "argocd": "Argo CD 立即将仓库的目标修订应用到集群，与 Argo CD 的 Sync 按钮相同（包括钩子，不删除资源）。",
+            "flux": "Flux 重新读取其来源，然后立即协调而不等待其间隔，与 flux reconcile --with-source 相同。"
+          }
+        },
+        "suspend": {
+          "button": "暂停",
+          "title": "暂停 {name}",
+          "confirm": "暂停",
+          "running": "正在暂停…",
+          "done": "已暂停。",
+          "explain": {
+            "argocd": "关闭自动同步：Argo CD 不再应用新提交，也不再纠正偏差。其清理和自愈设置会保留以便恢复。",
+            "flux": "Flux 停止协调此对象（spec.suspend），与 flux suspend 相同。已部署的内容保持不变。"
+          }
+        },
+        "resume": {
+          "button": "恢复",
+          "title": "恢复 {name}",
+          "confirm": "恢复",
+          "running": "正在等待控制器…",
+          "done": "已恢复。",
+          "explain": {
+            "argocd": "以之前的设置重新开启自动同步：如果集群与仓库不同，Argo CD 会应用最新提交。",
+            "flux": "Flux 重新协调此对象，立即执行一次，之后按其间隔执行，与 flux resume 相同。"
+          }
+        }
+      }
+    },
+    "vulnerabilities": {
+      "title": "漏洞",
+      "search": "搜索工作负载、容器或镜像",
+      "searchFinding": "搜索标识符或软件包",
+      "truncated": "只读取了前 2000 份报告：可能缺少部分报告。",
+      "pendingNote": "{count, plural, other {仍有 # 份报告正在读取，将在下次刷新时显示。}}",
+      "empty": "Trivy Operator 尚未写入任何漏洞报告。",
+      "pending": "读取中…",
+      "open": "打开",
+      "close": "关闭",
+      "clean": "此镜像没有已知漏洞。",
+      "findings": "{count, plural, other {# 个漏洞}}",
+      "fixableOnly": "仅可修复",
+      "allSeverities": "所有严重性",
+      "noFix": "无修复",
+      "digest": "摘要",
+      "os": "操作系统",
+      "scanner": "扫描器",
+      "col": {
+        "workload": "工作负载",
+        "namespace": "命名空间",
+        "container": "容器",
+        "image": "镜像",
+        "scanned": "扫描时间",
+        "severity": "严重性",
+        "id": "标识符",
+        "package": "软件包",
+        "installed": "已安装",
+        "fixed": "修复版本",
+        "score": "评分",
+        "title": "标题",
+        "bySeverity": "按严重性"
+      },
+      "severity": {
+        "CRITICAL": "严重",
+        "HIGH": "高",
+        "MEDIUM": "中",
+        "LOW": "低",
+        "UNKNOWN": "未知"
+      },
+      "error": {
+        "forbidden": "集群凭据无权读取漏洞报告。",
+        "not_found": "未找到报告，或 Trivy Operator 已不再安装。",
+        "auth_failed": "集群拒绝了凭据。",
+        "unreachable": "无法连接集群。",
+        "config": "集群配置无效。"
+      }
+    },
+    "costs": {
+      "title": "成本",
+      "total": "合计 {amount}",
+      "search": "搜索名称",
+      "empty": "此期间暂无成本。",
+      "noRequest": "无预留",
+      "footnote": "由 OpenCost 按各工作负载的预留或使用量乘以价格分摊。效率为使用量与预留量之比。",
+      "efficiencyHint": "已使用预留 CPU 的 {cpu} %、RAM 的 {ram} %",
+      "window": {
+        "label": "期间",
+        "24h": "最近 24 小时",
+        "7d": "最近 7 天",
+        "30d": "最近 30 天"
+      },
+      "aggregate": {
+        "label": "分组方式",
+        "namespace": "命名空间",
+        "controller": "工作负载",
+        "node": "节点"
+      },
+      "col": {
+        "namespace": "命名空间",
+        "controller": "工作负载",
+        "node": "节点",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "volumes": "卷",
+        "network": "网络",
+        "total": "合计",
+        "share": "占比",
+        "efficiency": "效率"
+      },
+      "special": {
+        "idle": "闲置容量",
+        "unmounted": "未挂载的卷",
+        "unallocated": "未分配"
+      },
+      "specialHint": {
+        "idle": "已付费但未被任何工作负载预留的节点容量。",
+        "unmounted": "没有运行中的 Pod 挂载的卷。",
+        "unallocated": "缺少分组标签的成本。"
+      },
+      "pricing": {
+        "default": "OpenCost 使用默认价格：GCP us-central1 公开价格（美元）。请通过“价格”按钮设置您自己的价格，金额才有意义。",
+        "custom": "OpenCost 中设置的价格：CPU 每 vCPU 每小时 {cpu}，RAM 每 GiB 每小时 {ram}，磁盘每 GiB 每小时 {storage}。"
+      },
+      "error": {
+        "forbidden": "集群凭据无法通过 API 服务器访问 OpenCost（services/proxy）。",
+        "not_found": "此集群中已找不到 OpenCost。",
+        "auth_failed": "集群拒绝了凭据。",
+        "unreachable": "OpenCost 没有响应。",
+        "config": "集群配置无效。"
+      },
+      "rates": {
+        "button": "价格",
+        "title": "集群价格",
+        "intro": "设置此集群资源的成本，可直接输入，也可根据一台服务器的月成本计算。",
+        "mode": {
+          "label": "设置方式",
+          "server": "根据服务器",
+          "direct": "直接输入"
+        },
+        "currency": "货币",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "storage": "磁盘",
+        "serverMonthly": "每台主机的月成本",
+        "cpuShare": "CPU 所占成本比例",
+        "vcpus": "每台主机的 vCPU",
+        "ramGib": "每台主机的 RAM",
+        "storageMonthly": "存储的月成本",
+        "storageGib": "存储容量",
+        "month": "月",
+        "optional": "可选",
+        "prefilled": "容量取自运行此集群的 {hosts} 台 Proxmox 主机。",
+        "derived": "即 CPU 每 vCPU 每小时 {cpu} {currency}，RAM 每 GiB 每小时 {ram} {currency}，磁盘每 GiB 每小时 {storage} {currency}（每月 730 小时）。",
+        "incomplete": "请输入主机的月成本、CPU 比例、vCPU 和 RAM。",
+        "appliedTo": "应用于 OpenCost 测得的用量。不会向集群写入任何内容。",
+        "lastChange": "最后由 {who} 于 {when} 修改。",
+        "reset": "使用 OpenCost 的价格",
+        "error": {
+          "load": "无法读取价格。",
+          "save": "无法保存价格。"
+        }
+      }
+    },
+    "traffic": {
+      "title": "流量",
+      "flowCount": "{count, plural, other {# 个流}}",
+      "mode": {
+        "groups": "分组",
+        "workloads": "工作负载",
+        "list": "列表"
+      },
+      "system": "集群内部流量",
+      "search": "搜索名称",
+      "truncated": "集群中的连接对多于图中显示的数量：保留最活跃的 300 个。",
+      "empty": "Hubble 尚未在此处看到流量。",
+      "emptyFiltered": "没有符合这些筛选条件的流量。",
+      "footnote": "Hubble 看到的最近流，从 {since} 到 {until}。不计入回复：每个连接只从发起方显示一次。",
+      "footnoteNoTime": "Hubble 看到的最近流。不计入回复。",
+      "node": {
+        "world": "集群外部",
+        "worldHint": "集群外部地址",
+        "identityHint": "Cilium 身份"
+      },
+      "identity": {
+        "host": "节点（主机）",
+        "remote-node": "其他节点",
+        "kube-apiserver": "API 服务器",
+        "health": "Cilium 健康检查",
+        "ingress": "Ingress",
+        "init": "启动中的端点",
+        "unmanaged": "未托管的端点",
+        "unmeshed": "网格之外"
+      },
+      "col": {
+        "source": "源",
+        "destination": "目标",
+        "ports": "端口",
+        "flows": "流",
+        "dropped": "已丢弃",
+        "lastSeen": "最后出现",
+        "requests": "请求"
+      },
+      "error": {
+        "forbidden": "集群凭据无法打开到 Hubble Relay 的端口转发（pods/portforward）。",
+        "notFound": "此集群中已找不到 Hubble Relay。",
+        "relay": "Hubble Relay 没有响应：没有就绪的 Pod、中继启用了 TLS，或未及时响应。",
+        "unreachable": "集群没有响应。",
+        "prometheus": "无法从 Prometheus 读取 Istio 指标（services/proxy），或 Prometheus 未响应。"
+      },
+      "flowsLabel": "流：",
+      "kind": {
+        "allowed": "由规则允许",
+        "unprotected": "未受保护",
+        "blocked": "已阻止",
+        "unknown": "覆盖情况未知"
+      },
+      "coverageUnknown": "无法读取集群的网络策略：不知道每个流是否被规则覆盖。",
+      "folded": "{count, plural, other {# 个工作负载}}",
+      "fold": "折叠命名空间",
+      "unfold": "展开命名空间",
+      "protectedCount": "{protected}/{total} 受保护",
+      "panel": {
+        "close": "关闭",
+        "pairTitle": "两个工作负载之间的流量",
+        "pairsTitle": "{count, plural, other {# 对}}",
+        "namespace": "命名空间",
+        "workloads": "工作负载",
+        "protected": "受保护",
+        "ingress": "入站",
+        "egress": "出站",
+        "open": {
+          "ingress": "未受保护：接受所有流量",
+          "egress": "未受保护：所有流量均可流出"
+        },
+        "protectedBy": "受 {names} 保护",
+        "unprotectedNode": "没有网络策略隔离此工作负载",
+        "rule": "规则",
+        "noRule": "无：因未被过滤而允许",
+        "deniedBy": "拒绝策略",
+        "remotes": "远程地址",
+        "services": "服务",
+        "httpValue": "{requests} 个请求，{errors} 个错误",
+        "ports": "端口",
+        "port": "协议 / 端口",
+        "dropReasons": "流量被丢弃的原因",
+        "receivesFrom": "接收自 ({count})",
+        "sendsTo": "发送至 ({count})",
+        "internal": "命名空间内部 ({count})",
+        "none": "无",
+        "mesh": "Istio（{window}）",
+        "requests": "请求",
+        "errors": "错误",
+        "errorsValue": "{errors}（{rate}%）",
+        "p95": "延迟 p95",
+        "connections": "TCP 连接",
+        "mtls": "双向 TLS"
+      },
+      "kindShort": {
+        "allowed": "已允许",
+        "unprotected": "未受保护",
+        "blocked": "已阻止",
+        "unknown": "未知"
+      },
+      "requestCount": "{count, plural, other {# 个请求}}",
+      "windowLabel": "Istio 时间窗口",
+      "windowHint": "Istio 度量（请求、错误、延迟）的时间段；Hubble 显示其最近的流",
+      "window": {
+        "15m": "15 分钟",
+        "1h": "1 小时",
+        "24h": "24 小时"
+      },
+      "failed": {
+        "hubble": "本次无法读取 Hubble Relay：图中仅显示 Istio 的度量。",
+        "istio": "本次无法从 Prometheus 读取 Istio 指标：图中仅显示 Hubble 的流。"
+      },
+      "footnoteIstio": "Istio：请求、错误和延迟（{window} 时间窗口）。",
+      "mtls": {
+        "all": "全部通过双向 TLS",
+        "partial": "{pct}% 通过双向 TLS",
+        "none": "未被网格加密"
+      },
+      "policy": {
+        "suggest": "建议入站策略",
+        "title": "为 {workload} 建议的入站策略",
+        "intro": "一个 Kubernetes NetworkPolicy，只允许进入已观察到的流向此工作负载的流量，每个来源仅限其使用过的端口。被阻止的流量绝不会被允许。",
+        "namespace": "命名空间",
+        "name": "策略",
+        "basis": "依据",
+        "basisHubble": "Hubble 从 {since} 到 {until}",
+        "basisIstio": "Istio {window}",
+        "allowed": "允许 ({count})",
+        "denyAll": "没有流量到达此工作负载：该策略将拒绝所有入站流量。",
+        "outside": "集群外部",
+        "allPorts": "所有端口（仅 Istio 观察到）",
+        "skipped": "无法在 NetworkPolicy 中表达 ({count})",
+        "reason": {
+          "identity": "节点、API 服务器或 Cilium 探针：无论策略如何，Cilium 都允许节点访问其 Pod。",
+          "noSelector": "单独的 Pod，或选择器无法复用的工作负载：请手动编写其规则。",
+          "unmeshed": "没有 sidecar 的客户端：无法识别。",
+          "names": "仅通过 DNS 名称访问：没有可允许的地址。",
+          "icmp": "仅 ICMP：NetworkPolicy 不过滤它。"
+        },
+        "warning": "应用后，进入 {workload} 的其他所有流量都将被拒绝。此期间未出现的少见流量（夜间任务、备份）将被切断：请先检查来源。",
+        "yaml": "YAML",
+        "confirm": "我已检查允许的来源",
+        "replaced": "策略 {name} 已替换。",
+        "created": "策略 {name} 已应用。",
+        "copy": "复制 YAML",
+        "close": "关闭",
+        "apply": "应用",
+        "error": {
+          "not_found": "未观察到流向此工作负载的流量。",
+          "no_selector": "工作负载的 Pod 选择器使用了表达式：请手动编写策略。",
+          "foreign_policy": "已存在同名策略且并非由 ProxCenter 创建：保持不变。",
+          "forbidden": "集群凭据无法读取工作负载或写入网络策略。",
+          "unreachable": "集群没有响应。",
+          "system_workload": "此工作负载属于集群自身的基础设施（kube-system、istio-system）：所有 Pod 都依赖它，ProxCenter 不为其建议策略。"
+        },
+        "keep": "允许 {name}",
+        "refused": "应用后将被拒绝",
+        "managed": "ProxCenter 策略",
+        "remove": "移除策略",
+        "removeOne": "移除策略 {name}",
+        "removeTitle": "移除 {name}？",
+        "removeText": "{workload}（{namespace}）的 Pod 将不再受此策略的入站隔离：除非有其他策略隔离它们，此前被拒绝的流量将再次放行。",
+        "cancel": "取消",
+        "removeError": {
+          "not_found": "该策略已不存在。",
+          "foreign_policy": "该策略并非由 ProxCenter 创建：保持原样。",
+          "conflict": "移除期间策略已更改：请重新打开面板后重试。",
+          "forbidden": "集群凭据无法删除网络策略。",
+          "unreachable": "集群未响应。"
+        }
+      }
+    },
+    "podAccess": {
+      "noShell": "此 Pod 的容器都没有 shell（distroless 镜像）。",
+      "noShellOption": "{name}（无 shell）",
+      "close": "关闭",
+      "cancel": "取消",
+      "namespace": "命名空间",
+      "container": "容器",
+      "terminal": {
+        "action": "终端",
+        "title": "{name} 的终端",
+        "newSession": "新会话",
+        "shell": "Shell",
+        "explain": "Shell 以集群凭据的权限在容器中运行。会话的打开和关闭会写入审计日志。",
+        "open": "打开终端"
+      },
+      "files": {
+        "action": "文件",
+        "title": "{name} 的文件",
+        "up": "上级目录",
+        "search": "筛选此目录",
+        "readOnly": "只读：可以浏览和下载文件（最多 20 MB），不能修改。",
+        "truncated": "只显示前 1,000 个条目。",
+        "empty": "空目录。",
+        "name": "名称",
+        "size": "大小",
+        "modified": "修改时间",
+        "mode": "权限",
+        "download": "下载",
+        "root": "根目录"
+      },
+      "error": {
+        "pod_access_disabled": "此平台已关闭 Pod 的终端和文件功能。",
+        "container_not_found": "Pod 中不存在此容器。",
+        "container_not_running": "此容器未在运行。",
+        "blocked": "不允许访问该集群地址。",
+        "unresolved": "无法解析集群地址。",
+        "not_found": "未找到。",
+        "not_a_directory": "这不是目录。",
+        "not_a_file": "这不是文件。",
+        "no_shell": "此容器没有 Shell（distroless 镜像）：无法读取其文件。",
+        "too_large": "文件超过 20 MB。",
+        "forbidden": "集群凭据无权在此 Pod 中运行命令。",
+        "unreachable": "无法连接集群。",
+        "timeout": "容器未及时响应。",
+        "failed": "操作失败。",
+        "shell_not_found": "此容器没有 {shell}（精简镜像）。请选择其他 Shell；如果都不可用，则无法打开该容器。"
+      }
+    },
+    "applications": {
+      "title": "应用",
+      "subtitle": "此集群中部署的软件：服务、工作进程和作业，按应用分组。",
+      "total": "应用",
+      "health": {
+        "unhealthy": "失败",
+        "degraded": "降级",
+        "healthy": "正常",
+        "idle": "空闲"
+      },
+      "source": {
+        "argocd": "Argo CD",
+        "flux": "Flux",
+        "helm": "Helm",
+        "label": "标签",
+        "ungrouped": "未分组"
+      },
+      "filters": {
+        "status": "状态",
+        "class": "类别",
+        "source": "来源",
+        "env": "环境",
+        "system": "显示系统命名空间",
+        "clear": "清除筛选",
+        "title": "筛选"
+      },
+      "noEnv": "无环境",
+      "search": "搜索",
+      "empty": "没有匹配的应用。",
+      "error": "无法读取应用。",
+      "truncated": "列表不完整：{kinds} 在前 {cap} 个处截断。",
+      "close": "关闭",
+      "col": {
+        "application": "应用",
+        "namespace": "命名空间",
+        "env": "环境",
+        "class": "类别",
+        "ready": "就绪",
+        "version": "版本",
+        "workloads": "工作负载",
+        "source": "来源"
+      },
+      "instances": "{count} 个实例",
+      "versions": "{count} 个版本",
+      "instancesTitle": "{count} 个实例",
+      "kind": {
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "cronjob": "CronJob",
+        "job": "Job",
+        "service": "Service"
+      },
+      "workloads": {
+        "deployment": "{count} 个 Deployment",
+        "statefulset": "{count} 个 StatefulSet",
+        "daemonset": "{count} 个 DaemonSet",
+        "cronjob": "{count} 个 CronJob",
+        "job": "{count} 个 Job"
+      },
+      "openSource": {
+        "helm": "显示 {namespace} 的 Helm 发布",
+        "gitops": "显示 {namespace} 的 GitOps 对象"
+      },
+      "class": {
+        "service": "服务",
+        "worker": "工作进程",
+        "job": "作业"
+      },
+      "listLabel": "应用列表"
+    },
+    "tree": {
+      "clusters": "{count, plural, other {# 个集群}}",
+      "nodes": "{count, plural, other {# 个节点}}",
+      "pods": "{count, plural, other {# 个 Pod}}"
+    },
+    "fleet": {
+      "tabProblems": "问题 ({count})",
+      "empty": "所有集群均无问题。",
+      "unavailable": "无法连接编排器。",
+      "sweptAt": "采集于 {time}",
+      "notSwept": "尚未采集",
+      "sweepFailed": "{cluster}：上次采集失败（{error}）",
+      "incomplete": "{cluster}：数据不完整（{kinds}）",
+      "since": "持续 {ago}",
+      "pods": "{count, plural, other {# 个 Pod}}",
+      "severity": "严重程度",
+      "all": "全部",
+      "critical": "严重",
+      "warning": "警告",
+      "cluster": "集群",
+      "allClusters": "所有集群",
+      "object": "对象",
+      "namespace": "命名空间",
+      "reason": "问题",
+      "duration": "开始于",
+      "clusterWide": "集群",
+      "counter": "{critical} 个严重，{warning, plural, other {# 个警告}}",
+      "certExpires": "{count, plural, other {证书将在 # 天后过期}}",
+      "certExpired": "证书已过期",
+      "clusterUnreachable": "集群无法访问",
+      "certName": {
+        "apiserver": "API 服务器证书",
+        "ca": "证书颁发机构",
+        "client": "ProxCenter 客户端证书"
+      },
+      "search": "在所有集群中搜索",
+      "searchNone": "未找到",
+      "searchMore": "还有更多结果：请细化搜索",
+      "anyKind": "所有类型",
+      "reasonShort": {
+        "nodeNotReady": "节点未就绪",
+        "nodePressure": "资源压力",
+        "nodeCordoned": "已封锁",
+        "crashLoop": "CrashLoopBackOff",
+        "imagePull": "镜像拉取失败",
+        "oomKilled": "OOMKilled",
+        "configError": "配置错误",
+        "podFailed": "Pod 失败",
+        "evicted": "已驱逐",
+        "unschedulable": "无法调度",
+        "pending": "等待中",
+        "restarting": "反复重启",
+        "workloadDown": "无就绪副本",
+        "workloadDegraded": "副本缺失",
+        "jobFailed": "Job 失败",
+        "pvcPending": "卷声明等待中",
+        "clusterUnreachable": "无法访问",
+        "certExpiring": "证书即将过期"
+      },
+      "searchIncomplete": "这些集群在上次巡检中未能完整读取，结果可能缺失：{clusters}",
+      "kindOne": {
+        "pod": "Pod",
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "job": "Job",
+        "cronjob": "CronJob",
+        "service": "Service",
+        "ingress": "Ingress",
+        "configmap": "ConfigMap",
+        "pvc": "PersistentVolumeClaim",
+        "node": "节点",
+        "namespace": "Namespace"
+      },
+      "overview": {
+        "tab": "概览",
+        "clusters": "集群",
+        "nodes": "节点",
+        "pods": "Pod",
+        "problems": "问题",
+        "healthy": "{count} 个正常",
+        "degraded": "{count} 个降级",
+        "unreachable": "{count} 个不可达",
+        "nodesAllReady": "全部就绪",
+        "nodesNotReady": "{count} 个未就绪",
+        "running": "{count} 个运行中",
+        "pending": "{count} 个等待中",
+        "failed": "{count} 个失败",
+        "critical": "{count} 个严重",
+        "warnings": "{count} 个警告",
+        "loading": "加载中",
+        "seeList": "查看列表",
+        "criticalCount": "{count} 个严重问题",
+        "warningCount": "{count} 个警告",
+        "unreachableTile": "不可达：未能读取任何信息。",
+        "notMeasured": "未测量使用率。",
+        "capacity": "集群总容量",
+        "capacityDetail": "基于已测量的 {count} 个集群",
+        "memory": "内存",
+        "coresOf": "{used} / {total} 核",
+        "gibOf": "{used} / {total} GiB",
+        "noCapacity": "尚未测量任何集群。",
+        "topProblems": "待处理的问题",
+        "causes": "按原因",
+        "noProblem": "上次巡检未发现问题。",
+        "seeAll": "查看全部",
+        "notOnProxmox": "不在 Proxmox 上",
+        "history": {
+          "none": "这些集群的节点都不是已知的 Proxmox 虚拟机。",
+          "error": "无法读取节点",
+          "summary": "{clusters} 个集群中的 {nodes} 个节点"
+        }
+      }
+    },
+    "access": {
+      "title": "权限",
+      "subtitle": "集群中每个用户、组和服务账户的权限",
+      "limits": "根据 RBAC 角色和绑定计算。RBAC 之外授予的权限（system:masters 组、Node 授权、Webhook）以及来自身份认证的用户组不会显示。",
+      "search": "搜索主体",
+      "type": "类型",
+      "typeAll": "全部",
+      "typeUser": "用户",
+      "typeGroup": "组",
+      "typeServiceAccount": "服务账户",
+      "system": "系统账户（{count}）",
+      "total": "主体",
+      "clusterAdmin": "cluster-admin",
+      "sensitive": "敏感",
+      "bindings": "{count, plural, =0 {无 RBAC 绑定} other {# 个绑定}}",
+      "refused": "集群拒绝了以下列表：{lists}。它们授予的权限缺失。",
+      "truncated": "计算不完整：以下列表超过 {cap} 个对象：{lists}。",
+      "error": "无法读取此集群的访问信息。",
+      "empty": "没有匹配的主体。",
+      "listLabel": "主体",
+      "col": {
+        "subject": "主体",
+        "type": "类型",
+        "bindings": "绑定",
+        "flags": "标记"
+      },
+      "kind": {
+        "User": "用户",
+        "Group": "组",
+        "ServiceAccount": "服务账户"
+      },
+      "panel": {
+        "close": "关闭",
+        "wholeCluster": "整个集群",
+        "namespace": "命名空间 {namespace}",
+        "via": "通过组 {group}",
+        "roleMissing": "找不到角色",
+        "sensitiveRule": "敏感规则",
+        "noRights": "RBAC 未授予任何权限。",
+        "error": "无法读取此主体的权限。",
+        "roleUnknown": "无法读取角色",
+        "noRightsIncomplete": "在可读取的列表中未找到任何权限。"
+      },
+      "failed": "无法读取以下列表：{lists}。它们授予的权限缺失。",
+      "about": "关于此视图"
+    },
+    "metrics": {
+      "tab": "指标",
+      "cpu": "CPU",
+      "memory": "内存",
+      "total": "合计",
+      "byPod": "按 Pod",
+      "others": "其他",
+      "period": {
+        "1h": "1 小时",
+        "6h": "6 小时",
+        "24h": "24 小时",
+        "7d": "7 天"
+      },
+      "line": {
+        "both": "{container}：请求 {request}，限制 {limit}",
+        "noLimit": "{container}：请求 {request}，无限制",
+        "noRequest": "{container}：无请求，限制 {limit}",
+        "none": "{container}：无请求，无限制"
+      },
+      "requestedTotal": "总请求 {value}",
+      "noRequestTotal": "未设置请求",
+      "restarts": "{count, plural, other {# 次重启}}",
+      "ooms": "{count, plural, other {# 次内存不足终止}}",
+      "markRestart": "{container} 重启（{pod}）",
+      "markOom": "{container} 内存不足终止（{pod}）",
+      "olderRevisions": "未统计旧版本的 Pod：Deployment 已不再保留其 ReplicaSet。",
+      "empty": "此时间段内没有数据。",
+      "noPods": "此工作负载没有可测量的 Pod：可能已缩容到零。",
+      "shared": "外部 Prometheus 未设置标签选择器：可能混入其他集群的序列。",
+      "sourceButton": "来源",
+      "openHelm": "Helm 视图",
+      "error": {
+        "no_prometheus": "在此集群中未找到 Prometheus。可在 Helm 视图中安装，或在“来源”中指定现有的 Prometheus。",
+        "no_cadvisor": "此 Prometheus 未采集容器指标（cAdvisor）。",
+        "unreachable": "无法连接 Prometheus。",
+        "forbidden": "Prometheus 拒绝访问：请检查其权限或令牌。",
+        "timeout": "Prometheus 未及时响应。",
+        "bad_answer": "无法读取 Prometheus 的响应。",
+        "config": "无法使用集群的凭据。",
+        "not_found": "此资源已不存在。",
+        "generic": "无法读取指标。",
+        "tls": "无法验证 Prometheus 的证书：请添加其证书颁发机构，或关闭验证。",
+        "blocked": "不允许使用此地址。",
+        "too_large": "Prometheus 返回的数据过多：请缩小标签选择器或时间段。"
+      },
+      "source": {
+        "title": "指标来源",
+        "mode": {
+          "auto": "自动：集群自身的 Prometheus",
+          "service": "集群中的服务",
+          "external": "外部 Prometheus"
+        },
+        "service": "服务",
+        "other": "其他服务",
+        "namespace": "命名空间",
+        "name": "名称",
+        "port": "端口",
+        "noCandidates": "在集群中未找到 Prometheus 服务。",
+        "url": "地址（HTTPS）",
+        "token": "Bearer 令牌",
+        "tokenKept": "保留已存储的令牌",
+        "clearToken": "删除已存储的令牌",
+        "ca": "证书颁发机构（PEM）",
+        "insecure": "不验证证书",
+        "matchers": "标签选择器",
+        "matchersHelp": "添加到每个查询中，用于多个集群共享的 Prometheus：cluster=\"prod\"",
+        "test": "测试",
+        "save": "保存",
+        "cancel": "取消",
+        "tested": "{count, plural, other {找到 # 个容器序列}}",
+        "updated": "由 {by} 修改，{at}",
+        "saveError": "无法保存来源。",
+        "invalid": "请检查字段：{field}无效。",
+        "field": {
+          "invalid_mode": "模式",
+          "invalid_matchers": "标签选择器",
+          "invalid_service": "服务",
+          "invalid_port": "端口",
+          "invalid_url": "地址",
+          "invalid_ca": "证书颁发机构",
+          "invalid_token": "令牌"
+        }
+      },
+      "top": {
+        "title": "资源占用最高的 Pod",
+        "cpu": "CPU（核）",
+        "memory": "内存",
+        "empty": "没有测量到 Pod。"
+      }
+    },
+    "infra": {
+      "title": "基础设施",
+      "brick": {
+        "csi": "Proxmox CSI 驱动",
+        "metallb": "MetalLB"
+      },
+      "desc": {
+        "csi": "在所选存储上以 Proxmox 磁盘形式提供持久卷。",
+        "metallb": "从预留范围为 LoadBalancer 服务分配地址。"
+      },
+      "status": {
+        "absent": "未安装",
+        "pending": "待安装",
+        "installing": "正在安装",
+        "installed": "已安装",
+        "failed": "失败",
+        "foreign": "在 ProxCenter 之外安装",
+        "uninstalling": "正在卸载"
+      },
+      "version": "chart {version}",
+      "newer": "{version} 可用",
+      "action": {
+        "install": "安装",
+        "retry": "重试",
+        "upgrade": "更新",
+        "uninstall": "卸载",
+        "sync": "更新权限"
+      },
+      "vdcCsi": "vDC 集群不提供：驱动的令牌可能访问其他客户的磁盘。",
+      "unlinked": "部分节点不在 ProxCenter 已知的 Proxmox 虚拟机上运行：{nodes}。",
+      "severalConnections": "节点运行在多个 Proxmox 连接上。",
+      "load": "空闲时驱动每小时约查询 Proxmox 90 次。",
+      "tokenLimit": "其令牌可以删除所选存储上的任何磁盘。",
+      "drift": "节点虚拟机已变化：需要更新驱动的权限。",
+      "manual": "手动管理的 Proxmox 身份（{user}）。",
+      "synced": "权限和区域已是最新。",
+      "unreachable": "无法读取集群。",
+      "error": {
+        "vdc_tenant": "vDC 集群不可用。",
+        "present_foreign": "已在 ProxCenter 之外安装。",
+        "namespace_in_project": "其命名空间属于某个项目：请先将其从项目中移除。",
+        "nodes_unlinked": "部分节点不是 ProxCenter 已知的 Proxmox 虚拟机：{nodes}。",
+        "several_connections": "节点运行在多个 Proxmox 连接上。",
+        "no_storages": "请至少选择一个存储。",
+        "pve_rights": "连接的账户无法创建驱动的 Proxmox 身份（{missing}）。",
+        "servicelb": "k3s 正在运行自己的 ServiceLB：请先使用 --disable servicelb 启动集群。",
+        "other_lb": "已安装其他负载均衡器（{lb}）。",
+        "invalid_range": "范围无效：起始-结束或 CIDR，IPv4，最多 256 个地址。",
+        "range_conflict": "该范围超出节点子网或包含已使用的地址（{address}）。",
+        "outside_vdc": "该范围不在您的任何 vDC 网络中。",
+        "volumes_exist": "请先删除驱动的卷。",
+        "not_installed": "不是由 ProxCenter 安装的。",
+        "unreachable": "无法连接集群。",
+        "orchestrator_unavailable": "无法连接编排器。",
+        "release_busy": "此组件上的操作仍在进行中。",
+        "helm_busy": "正在进行的操作过多，请稍后重试。",
+        "invalid_request": "请求无效。",
+        "operation_lost": "安装期间编排器已重启：请重试。",
+        "generic": "操作失败。",
+        "no_nodes": "集群还没有节点：请稍后重试。",
+        "connection_manage_required": "创建驱动的 Proxmox 身份需要管理此连接的权限：请粘贴手动创建的令牌，或联系管理员。",
+        "pve_error": "Proxmox 返回错误：{detail}",
+        "invalid_storage": "这些存储在集群的 Proxmox 节点上不存放虚拟机磁盘：{storages}。",
+        "uninstall_failed": "卸载未完成：保留驱动及其身份。"
+      },
+      "dialog": {
+        "titleCsi": "安装 Proxmox CSI 驱动",
+        "titleMetallb": "安装 MetalLB",
+        "storages": "存储",
+        "defaultStorage": "默认存储类",
+        "none": "无",
+        "makeDefault": "替换当前默认存储类（{name}）",
+        "localNote": "节点本地存储上的卷无法跟随 Pod 迁移到其他节点。",
+        "range": "地址范围",
+        "rangeHelp": "起始-结束或 CIDR，最多 256 个地址",
+        "cidr": "节点子网",
+        "gateway": "网关（可选）",
+        "commands": "请在 Proxmox 节点上运行以下命令，然后在下方粘贴令牌。",
+        "copy": "复制",
+        "usePasted": "使用手动创建的令牌",
+        "tokenId": "令牌 ID（用户@域!名称）",
+        "tokenSecret": "令牌密钥",
+        "install": "安装",
+        "cancel": "取消",
+        "grant": "使用以下命令为令牌授予权限：",
+        "cidrPlaceholder": "10.42.0.0/24",
+        "gatewayPlaceholder": "10.42.0.1",
+        "partial": "已在 Proxmox 中创建：{items}。"
+      },
+      "uninstall": {
+        "title": "卸载 {brick}？",
+        "csi": "驱动及其存储类连同其 Proxmox 身份将被删除。必须先删除现有卷。",
+        "metallb": "LoadBalancer 类型的服务将失去地址。",
+        "volumes": "请先删除这些卷：",
+        "confirm": "卸载",
+        "leftovers": "Proxmox 中的残留，使用以下命令删除："
+      },
+      "driftLabels": "某个节点的虚拟机已迁移到另一个 Proxmox 节点：需要更新其区域。",
+      "syncUnresolved": "暂时无法将部分节点与其虚拟机对应（{nodes}）：保留其权限。",
+      "syncCommands": "请在 Proxmox 节点上运行以下命令，为驱动授予权限："
+    },
+    "namespaces": {
+      "create": "新建命名空间",
+      "created": "已创建命名空间 {name}。",
+      "deleted": "正在删除命名空间 {name} 及其全部内容。",
+      "quotaFailed": "命名空间已创建，但其配额未能写入（{error}）。",
+      "edit": "编辑",
+      "protected": "Kubernetes 自身的命名空间，无法删除。",
+      "form": {
+        "createTitle": "新建命名空间",
+        "editTitle": "编辑命名空间 {name}",
+        "name": "名称",
+        "nameHelp": "小写字母、数字和连字符，最多 63 个字符。之后无法重命名。",
+        "labels": "标签",
+        "annotations": "注解",
+        "key": "键",
+        "value": "值",
+        "addRow": "添加",
+        "removeRow": "移除",
+        "rowError": {
+          "key": "无效的键（字母、数字、- _ . 及可选前缀/）",
+          "reserved": "由 Kubernetes 或其工具写入：不可编辑",
+          "duplicate": "已被使用",
+          "value": "无效的标签值（63 个字符：字母、数字、- _ .）"
+        },
+        "reservedKept": "Kubernetes 及其工具的 {count} 个标签和注解保持不变。",
+        "podSecurity": "Pod 安全",
+        "podSecurityNone": "未设置（集群默认）",
+        "level": {
+          "privileged": "Privileged：无限制",
+          "baseline": "Baseline：阻止已知的权限提升",
+          "restricted": "Restricted：加固最佳实践"
+        },
+        "quota": "配额",
+        "quotaOn": "限制命名空间可使用的资源",
+        "cpu": "CPU",
+        "memory": "内存",
+        "pods": "Pod",
+        "quotaHelp": "命名空间内所有容器请求的总和。未声明请求的容器默认获得 {cpu} CPU 和 {memory}，仍可启动。",
+        "cancel": "取消",
+        "save": "保存",
+        "create": "创建",
+        "error": {
+          "invalid_name": "无效的命名空间名称。",
+          "invalid_labels": "有标签无效。",
+          "invalid_annotations": "有注解无效。",
+          "invalid_pod_security": "未知的 Pod 安全级别。",
+          "invalid_quota": "有配额值无效。",
+          "conflict": "同名命名空间已存在。",
+          "forbidden": "集群凭据无权执行此操作。",
+          "not_found": "命名空间已不存在。",
+          "unreachable": "集群无响应。",
+          "generic": "操作失败。",
+          "project_not_found": "该项目已不存在。"
+        },
+        "podsValue": "{count} 个 Pod",
+        "project": "项目",
+        "projectNone": "无项目",
+        "projectQuota": "项目配额：{cpu} CPU，{memory} 内存，{pods} 个 Pod",
+        "projectNoQuota": "该项目未设置配额"
+      },
+      "content": {
+        "title": "内容",
+        "unknown": "无法读取内容。",
+        "empty": "空",
+        "truncated": "计数上限为 500。",
+        "podsRunning": "{count} 个 Pod（{running} 个运行中）",
+        "pods": "{count} 个 Pod",
+        "deployments": "{count} 个 Deployment",
+        "statefulsets": "{count} 个 StatefulSet",
+        "daemonsets": "{count} 个 DaemonSet",
+        "services": "{count} 个 Service",
+        "volumes": "{count} 个卷"
+      },
+      "security": {
+        "title": "Pod 安全",
+        "none": "未设置（集群默认）"
+      },
+      "managed": {
+        "title": "管理方",
+        "brick": "ProxCenter 安装的 {brick} 组件。",
+        "helm": "Helm 发布：{releases}。",
+        "argocd": "Argo CD：此处的修改可能在下次同步时被撤销。",
+        "flux": "Flux：此处的修改可能在下次协调时被撤销。"
+      },
+      "delete": {
+        "action": "删除",
+        "title": "删除命名空间 {name}",
+        "contents": "其中的全部内容将被删除：{list}。",
+        "empty": "命名空间为空。",
+        "unknown": "无法读取其内容：其中的全部内容将被删除。",
+        "typeName": "输入 {name} 以确认",
+        "confirm": "删除",
+        "error": {
+          "protected": "Kubernetes 自身的命名空间无法删除。",
+          "forbidden": "集群凭据无权执行此操作。",
+          "not_found": "命名空间已不存在。",
+          "unreachable": "集群无响应。",
+          "generic": "操作失败。"
+        }
+      },
+      "readError": "无法读取命名空间。",
+      "retry": "重试"
+    },
+    "customResources": {
+      "search": "搜索类型",
+      "count": "{count} 个定义",
+      "choose": "在左侧选择一个类型以列出其对象。",
+      "none": "此集群没有自定义资源定义。",
+      "readError": "无法读取自定义资源定义。",
+      "showEmpty": "显示空类型（{count}）",
+      "noMatch": "没有匹配的类型。",
+      "allEmpty": "这里没有包含对象的类型：勾选“显示空类型”可列出全部。"
+    },
+    "yaml": {
+      "editTitle": "编辑 {name}",
+      "importTitle": "导入 YAML",
+      "namespace": "命名空间",
+      "namespaceHelp": "用于未指定命名空间的命名空间级对象",
+      "importPlaceholder": "粘贴一个或多个 YAML 文档，用 --- 分隔",
+      "secretShown": "此 Secret 的值以明文显示：看到此屏幕的人都能看到。读取操作会被审计。",
+      "review": "查看变更",
+      "apply": "应用",
+      "back": "返回 YAML",
+      "cancel": "取消",
+      "close": "关闭",
+      "reviewNothing": "不会有任何变化。",
+      "reviewFailed": "Kubernetes 拒绝了此 YAML 的部分内容：请先修正再应用。",
+      "applied": "已应用。",
+      "appliedPartly": "部分已应用：集群拒绝了部分对象。",
+      "conflict": "对象自打开后已被修改：请关闭后重新打开，以编辑其当前版本。",
+      "will": {
+        "create": "待创建",
+        "update": "待修改",
+        "unchanged": "不变",
+        "failed": "拒绝"
+      },
+      "done": {
+        "create": "已创建",
+        "update": "已修改",
+        "unchanged": "不变",
+        "failed": "已拒绝"
+      },
+      "error": {
+        "invalid_yaml": "无法读取 YAML：",
+        "too_large": "YAML 超过 1 MB。",
+        "too_many": "超过 50 个文档。",
+        "not_an_object": "每个文档都需要 apiVersion、kind 和 metadata.name。",
+        "not_one_object": "编辑仅针对一个对象。",
+        "other_object": "YAML 指向的对象不是正在编辑的对象。",
+        "forbidden": "集群凭据无权执行此操作。",
+        "not_found": "对象已不存在。",
+        "unreachable": "集群无响应。",
+        "invalid_request": "请求无效。",
+        "generic": "操作失败。",
+        "out_of_project": "未应用任何内容：每个对象都必须属于您项目的某个命名空间。被拒绝："
+      },
+      "pendingNamespace": "将在此 YAML 创建的命名空间 {namespace} 存在后检查。",
+      "showChanges": "显示变更",
+      "column": {
+        "kind": "类型",
+        "name": "名称",
+        "namespace": "命名空间",
+        "changes": "变更",
+        "state": "状态"
+      }
+    },
+    "diff": {
+      "folded": "{count} 行未更改"
+    },
+    "projects": {
+      "title": "项目",
+      "intro": "项目将此集群的命名空间交给一个团队：其成员只能查看和使用这些命名空间。",
+      "introMember": "您在此集群上所属的项目及其命名空间。",
+      "create": "新建项目",
+      "empty": "尚无项目。请创建一个，然后添加命名空间和成员。",
+      "emptyMember": "您在此处不属于任何包含命名空间的项目。",
+      "noQuota": "其命名空间无配额",
+      "quota": "每个命名空间：{cpu} CPU，{memory} 内存，{pods} 个 Pod",
+      "memberCount": "{count, plural, =0 {无成员} other {# 名成员}}",
+      "manageMembers": "成员",
+      "edit": "修改",
+      "delete": "删除",
+      "noNamespace": "尚无命名空间",
+      "addNamespace": "添加命名空间",
+      "addNamespaceTitle": "向 {name} 添加命名空间",
+      "noFreeNamespace": "集群的所有命名空间都已在项目中，或属于 Kubernetes 自身。",
+      "namespace": "命名空间",
+      "addNamespaceHelp": "项目成员立即可以访问。Kubernetes 自身的命名空间不能加入项目。",
+      "cancel": "取消",
+      "add": "添加",
+      "deleteTitle": "删除项目 {name}？",
+      "deleteBody": "{count, plural, =0 {该项目没有命名空间。} other {其 # 个命名空间保留在集群中，脱离项目。}} 其成员将失去访问权限。",
+      "deleteConfirm": "删除",
+      "error": {
+        "in_other_project": "该命名空间已在另一个项目中。",
+        "protected": "Kubernetes 自身的命名空间不能加入项目。",
+        "forbidden": "您无权执行此操作。",
+        "not_found": "该命名空间已不存在。",
+        "project_not_found": "该项目已不存在。",
+        "generic": "集群未响应，请重试。",
+        "load": "无法读取项目。"
+      },
+      "form": {
+        "createTitle": "新建项目",
+        "editTitle": "修改项目 {name}",
+        "name": "名称",
+        "nameHelp": "小写字母、数字和连字符，最多 63 个字符。",
+        "description": "描述",
+        "quota": "配额",
+        "quotaOn": "为其每个命名空间设置配额",
+        "quotaHelp": "从现在起写入在该项目中创建的每个命名空间。",
+        "cancel": "取消",
+        "save": "保存",
+        "create": "创建",
+        "error": {
+          "invalid_name": "名称无效。",
+          "invalid_description": "描述过长。",
+          "invalid_quota": "配额无效。",
+          "conflict": "集群中已有同名项目。",
+          "forbidden": "您无权执行此操作。",
+          "project_not_found": "该项目已不存在。",
+          "generic": "无法保存项目，请重试。"
+        }
+      },
+      "members": {
+        "title": "{name} 的成员",
+        "empty": "尚无成员。",
+        "cancel": "取消",
+        "confirmRemove": "移除",
+        "remove": "移除此成员",
+        "addTitle": "添加成员",
+        "user": "用户",
+        "roleLabel": "角色",
+        "close": "关闭",
+        "add": "添加",
+        "role": {
+          "role_k8s_project_owner": "所有者",
+          "role_k8s_project_member": "成员",
+          "role_k8s_project_viewer": "只读"
+        },
+        "roleHelp": {
+          "role_k8s_project_owner": "创建和删除项目的命名空间并在其中部署",
+          "role_k8s_project_member": "部署和运维其命名空间中的工作负载",
+          "role_k8s_project_viewer": "查看其命名空间，不做任何更改"
+        },
+        "error": {
+          "load": "无法读取成员。",
+          "add": "无法添加成员。",
+          "remove": "无法移除成员。"
+        }
+      }
+    },
+    "userAccess": {
+      "title": "{name} 的 kubectl 访问",
+      "off": "此集群已关闭个人 kubectl 访问。请联系集群管理员。",
+      "offAdmin": "此集群已关闭个人 kubectl 访问。您可以在下方开启。",
+      "whatYouGet": "您的权限",
+      "noRights": "您的权限无法获得此集群的 kubectl 访问。",
+      "level": {
+        "cluster": {
+          "cluster-admin": "整个集群：管理员",
+          "view": "整个集群：只读"
+        },
+        "namespace": {
+          "admin": "{namespace}：项目所有者，完全控制该命名空间",
+          "edit": "{namespace}：部署和运维",
+          "view": "{namespace}：只读"
+        }
+      },
+      "twoFactorRequired": "必须启用双因素认证。请先在个人资料中开启。",
+      "activeUntil": "有效期至 {date}",
+      "revokeMine": "撤销",
+      "issued": "您的 kubeconfig 已就绪，有效期至 {date}。",
+      "download": "下载",
+      "copy": "复制",
+      "copied": "已复制",
+      "shownOnce": "仅显示一次，不会保存在任何地方。请像密码一样保管。",
+      "how": "有效 {hours} 小时，可用于 kubectl、k9s 或 Lens。创建新的会使之前的失效。它跟随您的权限：您在 ProxCenter 中失去的，它也会失去。",
+      "create": "创建我的 kubeconfig",
+      "renew": "创建新的 kubeconfig",
+      "close": "关闭",
+      "cancel": "取消",
+      "reauthTitle": "确认是您本人",
+      "state": {
+        "sync_pending": "等待更新",
+        "revoke_pending": "等待撤销"
+      },
+      "admin": {
+        "title": "管理",
+        "enable": "在此集群上提供个人 kubectl 访问",
+        "confirmOn": "开启",
+        "warning": "使用这样的 kubeconfig，kubectl 直接与集群通信：ProxCenter 看不到这些调用，它们也不会出现在其审计日志中（集群自身的审计日志会记录每个用户）。每个用户在集群中获得自己的账户，受其 ProxCenter 权限限制，令牌会过期。",
+        "ttl": "令牌有效期",
+        "hours": "{count} 小时",
+        "accesses": "{count, plural, =0 {无人持有访问。} other {# 位用户持有访问：}}",
+        "namespaces": "命名空间：{list}",
+        "until": "至 {date}",
+        "revoke": "撤销此访问"
+      },
+      "error": {
+        "load": "无法读取访问。",
+        "disabled": "此集群已关闭个人 kubectl 访问。",
+        "two_factor_required": "必须启用双因素认证。",
+        "reauth_failed": "密码或验证码错误。",
+        "no_rights": "您的权限无法获得此集群的 kubectl 访问。",
+        "not_eligible": "此账户不能持有 kubectl 访问。",
+        "forbidden": "集群拒绝：ProxCenter 持有的凭据可能无权创建账户。",
+        "unreachable": "集群未响应，请重试。",
+        "generic": "无法创建 kubeconfig。",
+        "revoke": "无法撤销访问。",
+        "revokePending": "集群未响应：撤销处于等待状态并将重试；令牌会自行过期。",
+        "settings": "无法保存设置。",
+        "limited": "管理员已关闭您对此集群的 kubectl 访问。"
+      },
+      "wholeCluster": "整个集群",
+      "kubeconfigTitle": "您的 kubeconfig",
+      "noAccess": "暂无",
+      "role": {
+        "cluster-admin": "管理员",
+        "admin": "所有者",
+        "edit": "部署",
+        "view": "只读"
+      },
+      "limitedRead": "已被集群管理员限制为只读。",
+      "limitedNone": "管理员已关闭您对此集群的 kubectl 访问。",
+      "limits": {
+        "title": "kubectl 限制",
+        "help": "限制只降低 kubeconfig：用户在 ProxCenter 中的权限保持不变。它会立即作用于正在使用的访问。",
+        "add": "限制用户",
+        "user": "用户",
+        "limit": "限制",
+        "limitOf": "{user} 的限制",
+        "apply": "限制",
+        "cancel": "取消",
+        "remove": "移除限制",
+        "noCandidate": "没有其他人能看到此集群",
+        "value": {
+          "read": "只读",
+          "none": "无"
+        },
+        "error": {
+          "load": "无法加载限制。",
+          "save": "无法保存限制。",
+          "pending": "集群未响应：更改待处理，将重试。"
+        }
+      }
+    },
+    "nodeBackups": {
+      "title": "节点的 Proxmox 备份",
+      "openBackups": "查看备份",
+      "error": "无法读取备份状态。",
+      "noNode": "没有节点。",
+      "latestOn": "{date}，位于 {pbs}",
+      "latestPending": "正在读取 PBS 备份…",
+      "noLatest": "从未",
+      "verified": "已验证",
+      "reason": {
+        "no_job": "没有启用的作业",
+        "not_selected": "没有作业选择此虚拟机",
+        "excluded": "已从作业 {jobs} 中排除",
+        "other_node": "作业 {jobs} 限定在另一个 Proxmox 节点",
+        "disabled_job": "作业 {jobs} 已禁用",
+        "opted_out": "标签 {tag}",
+        "jobs_unreadable": "无法读取此连接的作业"
+      },
+      "unmatched": {
+        "ambiguous": "有多个同名虚拟机",
+        "gone": "未找到虚拟机",
+        "no_match": "没有 Proxmox 虚拟机",
+        "no_visibility": "虚拟机不可见",
+        "forbidden": "虚拟机不可见",
+        "connection_unavailable": "无法连接 Proxmox"
+      },
+      "nav": "备份",
+      "summary": "{total} 个中 {covered} 个已覆盖",
+      "scope": "Proxmox 备份作业会复制节点虚拟机，包括系统和 etcd。",
+      "scopeWithVolumes": "Proxmox 备份作业会复制节点虚拟机，包括系统和 etcd。{count, plural, other {集群的 # 个持久卷不在其中}}：CSI 驱动以 backup=0 挂载它们，将由 Velero 负责。",
+      "col": {
+        "node": "节点",
+        "vm": "Proxmox 虚拟机",
+        "coverage": "备份作业",
+        "latest": "最近备份"
+      },
+      "state": {
+        "covered": "已覆盖",
+        "optedOut": "已排除",
+        "notCovered": "未覆盖"
+      },
+      "byJob": "作业 {jobs}"
+    },
+    "etcd": {
+      "title": "etcd 快照",
+      "summary": "{schedule} · 每台服务器保留 {retention} 个 · S3：{target}",
+      "summaryDefault": "发行版默认值：每 12 小时一次，每台服务器保留 5 个，不复制到服务器之外",
+      "defaultSchedule": "每 12 小时",
+      "noTarget": "无，仅保存在服务器上",
+      "settings": "设置",
+      "takeSnapshot": "创建快照",
+      "snapshotSaved": "快照已保存在 {node}。",
+      "snapshotSavedS3": "快照已保存在 {node} 并复制到 S3。",
+      "snapshotDialog": {
+        "title": "创建 etcd 快照",
+        "on": "快照在 {node} 上创建。",
+        "where": "保存位置",
+        "local": "仅在 {node}",
+        "s3": "在 {node} 和 S3（{target}）",
+        "s3None": "在服务器和 S3",
+        "noTarget": "未设置 S3 目标：请在设置中添加。",
+        "firstServer": "第一个服务器",
+        "kept": "它会保留在服务器和 S3 中，直到您将其删除：设置中的保留数量只计算计划快照。"
+      },
+      "empty": "还没有快照。",
+      "restore": "恢复",
+      "notReady": "此快照未完成。",
+      "noTargetForS3": "此集群没有可读取它的 S3 目标。",
+      "notOnFirstServer": "恢复在 {node} 上执行：只能恢复它的本地快照或 S3 上的快照。",
+      "failedSnapshot": "失败",
+      "close": "关闭",
+      "cancel": "取消",
+      "apply": "应用",
+      "unsupported": {
+        "imported": "ProxCenter 为其部署的集群创建 etcd 快照。此集群是导入的：请在管理它的地方管理其快照。",
+        "distro": "etcd 快照适用于 k3s 和 RKE2 集群。此集群运行的是 {distro}。"
+      },
+      "operation": {
+        "etcd-snapshot": "正在创建快照：保存后（如需复制到 S3，则在复制完成后）将显示在列表中。",
+        "etcd-settings": "正在应用设置：服务器将逐台重启。",
+        "etcd-restore": "正在恢复：集群将停止直到完成。"
+      },
+      "failed": {
+        "etcd-snapshot": "快照失败：",
+        "etcd-settings": "应用设置失败：",
+        "etcd-restore": "恢复失败，所有节点已重新启动："
+      },
+      "col": {
+        "name": "快照",
+        "node": "服务器",
+        "date": "创建时间",
+        "size": "大小",
+        "location": "存储位置"
+      },
+      "location": {
+        "local": "服务器上",
+        "s3": "S3"
+      },
+      "schedule": {
+        "every6h": "每 6 小时",
+        "every12h": "每 12 小时",
+        "daily": "每天午夜",
+        "custom": "计划 {cron}"
+      },
+      "error": {
+        "load": "无法读取 etcd 快照。",
+        "list": "无法列出快照：集群未响应。",
+        "generic": "快照失败。",
+        "etcd_unsupported": "此集群的 etcd 不由 ProxCenter 管理。",
+        "run_not_changeable": "此集群上正在进行另一项操作。",
+        "connection_busy": "此 Proxmox 连接上正在进行另一项操作。",
+        "unavailable": "编排器未响应。",
+        "invalid_etcd": "请求被拒绝。",
+        "invalid_request": "请求被拒绝。",
+        "delete": "无法删除快照。",
+        "no_target": "此集群没有 S3 目标：请在设置中添加。"
+      },
+      "settingsTitle": "etcd 快照设置",
+      "field": {
+        "schedule": "频率",
+        "retention": "每台服务器保留",
+        "target": "复制到 S3",
+        "s3Retention": "S3 上保留"
+      },
+      "newTarget": "新建 S3 目标",
+      "restartWarning": "应用后会逐台重启集群的服务器。只有一台服务器时，Kubernetes API 会中断约 30 秒；Pod 继续运行。",
+      "settingsError": {
+        "generic": "无法应用设置。",
+        "invalid_settings": "这些设置不可用。",
+        "target_not_found": "此 S3 目标已不存在。",
+        "secret_conflict": "集群中已有一个不是由 ProxCenter 写入的 pxc-etcd-s3 Secret。",
+        "cluster_unreachable": "集群未响应。",
+        "etcd_unsupported": "此集群的 etcd 不由 ProxCenter 管理。",
+        "run_not_changeable": "此集群上正在进行另一项操作。",
+        "connection_busy": "此 Proxmox 连接上正在进行另一项操作。",
+        "unavailable": "编排器未响应。"
+      },
+      "target": {
+        "title": "新建 S3 目标",
+        "field": {
+          "name": "名称",
+          "endpoint": "端点",
+          "bucket": "存储桶",
+          "folder": "文件夹",
+          "region": "区域",
+          "accessKey": "访问密钥",
+          "secretKey": "秘密密钥",
+          "insecure": "普通 HTTP（无 TLS）",
+          "skipTlsVerify": "不验证证书"
+        },
+        "endpointHelp": "主机和端口，不带 https://（s3.gra.io.cloud.ovh.net、minio.lab:9000）。",
+        "folderHelp": "每个集群都写入此文件夹下属于它自己的文件夹（名称加标识符末尾）。",
+        "checkOk": "密钥可以打开存储桶。",
+        "invalidField": "请检查字段：{field}。",
+        "check": {
+          "auth_failed": "密钥被拒绝。",
+          "not_found": "此存储桶不存在。",
+          "wrong_region": "区域与存储桶的区域不一致。",
+          "unreachable": "无法连接端点。",
+          "timeout": "端点在 10 秒内未响应。",
+          "tls": "无法验证证书。",
+          "blocked": "不允许此地址。",
+          "bad_response": "端点返回了意外的响应。"
+        },
+        "nameTaken": "已有同名目标。",
+        "saveFailed": "无法保存目标。",
+        "cancel": "取消",
+        "test": "测试",
+        "save": "保存",
+        "secretKeepHelp": "留空以保留当前密钥。",
+        "movedWarning": "有集群正在使用此存储：已复制的快照会留在原处，ProxCenter 将不再列出或恢复它们。"
+      },
+      "restoreDialog": {
+        "title": "恢复 {name}",
+        "from": "{date} 在 {node} 上创建，{location}",
+        "location": {
+          "local": "保存在服务器上",
+          "s3": "保存在 S3 上"
+        },
+        "effect": {
+          "stop": "恢复完成前，集群的所有节点都会停止。",
+          "lost": "自此快照以来集群中的所有更改都会丢失。",
+          "volumes": "持久卷中的数据不会改变。",
+          "kept": "当前数据库会另外保存在第一台服务器上。"
+        },
+        "confirmLabel": "输入 {name} 以确认",
+        "cancel": "取消",
+        "confirm": "恢复",
+        "reauthTitle": "确认是您本人",
+        "error": {
+          "confirm_mismatch": "输入的名称与集群名称不一致。",
+          "two_factor_required": "恢复需要双因素认证。请在个人资料中启用。",
+          "reauth_failed": "密码或验证码错误。",
+          "snapshot_not_found": "此快照已不在集群中。",
+          "snapshot_not_on_first_server": "此本地快照不在第一台服务器上。",
+          "target_not_found": "找不到集群的 S3 目标。",
+          "cluster_unreachable": "集群未响应。",
+          "run_not_changeable": "此集群上正在进行另一项操作。",
+          "connection_busy": "此 Proxmox 连接上正在进行另一项操作。",
+          "unavailable": "编排器未响应。",
+          "session_required": "恢复必须由已登录的用户发起。",
+          "generic": "无法启动恢复。"
+        }
+      },
+      "delete": "删除",
+      "deleteTitle": "删除此快照",
+      "deleteWhere": {
+        "local": "将删除 {node} 上的文件；S3 上的副本（如有）会保留。",
+        "s3": "将删除 S3 上的副本；服务器上的副本（如有）会保留。"
+      },
+      "deleteFinal": "之后将无法再恢复。",
+      "deleted": "快照已删除。"
+    },
+    "backupTabs": {
+      "backups": "备份",
+      "snapshots": "快照",
+      "storage": "存储",
+      "applications": "应用"
+    },
+    "backupStorage": {
+      "intro": "组织的 S3 存储，由各集群共享。修改会立即同步到使用它的集群。",
+      "add": "添加存储",
+      "addTitle": "添加 S3 存储",
+      "editTitle": "修改 {name}",
+      "editUsedBy": "{clusters} 正在使用：修改会立即生效，无需重启。",
+      "col": {
+        "name": "名称",
+        "endpoint": "访问端点",
+        "location": "存储桶和文件夹",
+        "usedBy": "使用者"
+      },
+      "http": "HTTP",
+      "unused": "无集群",
+      "edit": "修改",
+      "delete": "删除",
+      "deleteInUse": "{clusters} 正在使用：请先在其设置中选择其他存储。",
+      "deleteTitle": "删除此存储",
+      "deleteKeepsBucket": "只删除它在 ProxCenter 中的声明：不会删除存储桶中的任何内容。",
+      "cancel": "取消",
+      "added": "已添加存储 {name}。",
+      "saved": "已保存存储 {name}。",
+      "savedPropagated": "已保存存储 {name}，并重新写入 {clusters}。",
+      "savedSomeFailed": "已保存存储 {name}，但 {clusters} 没有响应：请重新应用其快照设置。",
+      "deleted": "已删除存储 {name}。",
+      "inUse": "此存储正被 {clusters} 使用。",
+      "deleteFailed": "无法删除该存储。",
+      "loadError": "无法读取存储。",
+      "empty": "暂无存储。"
+    },
+    "velero": {
+      "intro": "Velero 将命名空间、其对象及卷数据备份到组织的 S3 存储。",
+      "storage": "存储",
+      "newSchedule": "新建计划",
+      "backupNow": "立即备份",
+      "foreign": "此集群已在 ProxCenter 之外安装了 Velero {version}：请在其安装处管理备份。",
+      "installing": "正在 {name} 上安装 Velero：其 Pod 将在几分钟内启动。",
+      "installFailed": "无法安装 Velero：",
+      "absent": "此集群未安装 Velero。",
+      "installVelero": "安装 Velero",
+      "locationKo": "存储 {name} 无法访问：{message}",
+      "starting": "Velero 正在启动。",
+      "schedules": "计划",
+      "noSchedule": "暂无计划。",
+      "col": {
+        "name": "名称",
+        "namespaces": "命名空间",
+        "frequency": "频率",
+        "retention": "保留",
+        "lastBackup": "上次备份",
+        "backup": "备份",
+        "taken": "创建于",
+        "state": "状态",
+        "expires": "过期",
+        "restoredAs": "恢复为"
+      },
+      "pausedChip": "已暂停",
+      "days": "{n} 天",
+      "never": "从未",
+      "edit": "修改",
+      "resume": "恢复运行",
+      "pause": "暂停",
+      "delete": "删除",
+      "backups": "备份",
+      "noBackup": "暂无备份。",
+      "allNamespaces": "所有命名空间",
+      "phase": {
+        "New": "排队中",
+        "InProgress": "进行中",
+        "WaitingForPluginOperations": "收尾中",
+        "Finalizing": "收尾中",
+        "Completed": "已完成",
+        "PartiallyFailed": "部分失败",
+        "Failed": "失败",
+        "FailedValidation": "被拒绝",
+        "Deleting": "删除中",
+        "Unknown": "未知"
+      },
+      "errorsCount": "{n} 个错误",
+      "restore": "恢复",
+      "notRestorable": "只能恢复已完成或部分失败的备份。",
+      "restores": "最近的恢复",
+      "installStarted": "正在安装 Velero。",
+      "backupStarted": "备份 {name} 已开始。",
+      "scheduleSaved": "计划已保存。",
+      "restoreStarted": "恢复已开始。",
+      "deleteAsked": "正在删除备份 {name}。",
+      "scheduleDeleted": "已删除计划 {name}。",
+      "resumed": "计划 {name} 已恢复。",
+      "paused": "计划 {name} 已暂停。",
+      "deleteTitle": "删除此备份",
+      "deleteScheduleTitle": "删除此计划",
+      "deleteWhat": "存储中的数据也会被删除。",
+      "deleteScheduleWhat": "它创建的备份会保留到过期。",
+      "cancel": "取消",
+      "storageTitle": "Velero 存储",
+      "installTitle": "安装 Velero",
+      "apply": "应用",
+      "install": "安装",
+      "installWhat": "Velero 及其节点代理安装在 velero 命名空间中。S3 密钥存入集群的 Secret，不会再次显示。",
+      "noStorage": "暂无 S3 存储：请在“存储”选项卡中添加。",
+      "field": {
+        "storage": "存储",
+        "namespaces": "命名空间",
+        "retention": "保留（天）",
+        "name": "名称",
+        "frequency": "频率",
+        "cron": "Cron 计划",
+        "restoreAs": "恢复为"
+      },
+      "moveWarning": "Velero 写入其他存储后，当前存储中的备份将不再列出。",
+      "backupTitle": "立即备份",
+      "backupWhat": "所选命名空间将连同其卷数据一起备份。",
+      "scheduleTitle": "新建计划",
+      "scheduleEditTitle": "修改 {name}",
+      "customCron": "其他（cron）",
+      "save": "保存",
+      "restoreTitle": "恢复 {name}",
+      "restoreWhat": "每个命名空间都以指定名称恢复；Velero 会跳过已存在的对象，不覆盖任何内容。",
+      "restoreAsLabel": "将 {namespace} 恢复为",
+      "restoreExisting": "{namespace} 已存在：Velero 会跳过已有对象，不覆盖任何内容。",
+      "confirmLabel": "输入 {name} 以确认",
+      "error": {
+        "load": "无法读取应用备份。",
+        "generic": "请求失败。",
+        "velero_foreign": "此集群的 Velero 是在 ProxCenter 之外安装的。",
+        "velero_absent": "未安装 Velero。",
+        "velero_busy": "Velero 正在安装中。",
+        "secret_conflict": "集群中已有一个并非 ProxCenter 写入的 pxc-velero-s3 Secret。",
+        "target_not_found": "该存储已不存在。",
+        "cluster_unreachable": "集群没有响应。",
+        "invalid_request": "请求被拒绝。",
+        "backup_not_found": "该备份已不存在。",
+        "schedule_not_found": "该计划已不存在。",
+        "conflict": "计划在此期间已更改：请重试。",
+        "already_exists": "同名对象已存在：请重试。",
+        "forbidden": "集群拒绝了请求。",
+        "backup_busy": "此备份仍在创建或删除中。",
+        "backup_not_restorable": "只能恢复已完成或部分失败的备份。",
+        "schedule_exists": "同名计划已存在。",
+        "operation_lost": "编排器丢失了安装进度（已重启）：请重新安装。"
+      },
+      "retry": "重试"
+    },
+    "nodeQuota": {
+      "inUse": "已授权的 {licensed} 个 Kubernetes 节点中已使用 {used} 个。",
+      "full": "已授权 {licensed} 个，已使用 {used} 个 Kubernetes 节点：在提高数量之前，部署或导入集群以及添加 worker 都会被拒绝。现有集群继续运行。",
+      "raiseAdmin": "请在 proxcenter.io 上提高 ProxCenter Kubernetes 附加组件的数量，然后加载新的许可证密钥。",
+      "raiseOther": "请联系管理员提高 ProxCenter Kubernetes 附加组件的数量。",
+      "licenseLink": "许可证设置",
+      "refused": "已拒绝：再添加 {requested} 个 Kubernetes 节点将使本安装达到 {total} 个，而授权为 {licensed} 个（已使用 {used} 个）。请提高 ProxCenter Kubernetes 附加组件的数量后再添加。",
+      "countUnavailable": "暂时无法统计正在使用的 Kubernetes 节点，因此未添加任何内容。请稍后重试。",
+      "nodesUncountable": "无法统计此集群的节点：集群未响应，或其凭据无权列出节点。Kubernetes 附加组件按节点授权，因此无法添加该集群。请检查其地址，或使用可以列出节点的凭据。",
+      "refusedFull": "已拒绝：Kubernetes 节点许可证剩余数量不足以添加这些节点。请联系您的 ProxCenter 管理员提高 ProxCenter Kubernetes 附加组件的数量。",
+      "fullNoFigures": "Kubernetes 节点许可证已用满：部署或导入集群以及添加 worker 都会被拒绝。现有集群继续运行。请联系您的 ProxCenter 管理员提高数量。",
+      "clusterUnreachable": "集群未响应，因此无法为 Kubernetes 附加组件统计其节点。请在集群可访问时重试。",
+      "runNodesUnknown": "无法从此部署的运行记录中读取节点，因此集群尚未注册：Kubernetes 附加组件需要统计这些节点。请稍后重试注册。",
+      "nodesForbidden": "ProxCenter 无法使用此 kubeconfig 读取该集群的节点列表。Kubernetes 附加组件按节点授权，因此 ProxCenter 需要统计节点；其余访问权限可以继续限制在某个命名空间内。请在集群上应用此只读角色，然后重新导入：",
+      "nodesForbiddenPlaceholder": "集群未说明此 kubeconfig 使用的身份：请将主体替换为其用户或服务账户。"
+    }
+  },
+  "demoMode": {
+    "banner": "演示模式：显示的数据为模拟数据，操作为只读。",
+    "actionDisabled": "此操作在演示模式下已禁用"
   }
 }

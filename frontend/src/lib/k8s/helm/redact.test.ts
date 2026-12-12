@@ -1,0 +1,133 @@
+import { describe, it, expect } from 'vitest'
+import { isSensitiveKey, maskOccurrences, maskValue, redactManifest, redactValues } from './redact'
+
+const MASK = /^\[redacted:[0-9a-f]{8}\]$/
+
+describe('isSensitiveKey', () => {
+  it('flags keys that look like secrets', () => {
+    for (const k of ['password', 'adminPassword', 'db_passwd', 'clientSecret', 'apiToken', 'api-key', 'accessKey', 'tls.key', 'privateKey', 'auth', 'credentials', 'jwt', 'caCert', 'dsn']) {
+      expect(isSensitiveKey(k), k).toBe(true)
+    }
+  })
+  it('leaves ordinary keys', () => {
+    for (const k of ['replicaCount', 'image', 'tag', 'enabled', 'certManager', 'keyboard', 'message']) expect(isSensitiveKey(k), k).toBe(false)
+  })
+})
+
+describe('maskValue', () => {
+  it('masks a value the same way each time, and two values apart', () => {
+    expect(maskValue('s3cret')).toMatch(MASK)
+    expect(maskValue('s3cret')).toBe(maskValue('s3cret'))
+    expect(maskValue('s3cret')).not.toBe(maskValue('other'))
+  })
+})
+
+describe('redactValues', () => {
+  it('masks strings and numbers under a sensitive key at any depth, and collects them', () => {
+    const found = new Set<string>()
+    const out = redactValues({ auth: { username: 'admin', enabled: true, port: 5432 }, password: 'pw-1', image: { tag: '1.27' }, list: [{ token: 'abcd' }], empty: { secret: '' } }, found) as any
+    expect(out.auth.username).toMatch(MASK)
+    expect(out.auth.enabled).toBe(true)
+    expect(out.auth.port).toMatch(MASK)
+    expect(out.password).toMatch(MASK)
+    expect(out.image.tag).toBe('1.27')
+    expect(out.list[0].token).toMatch(MASK)
+    expect(out.empty.secret).toBe('')
+    expect([...found].sort()).toEqual(['5432', 'abcd', 'admin', 'pw-1'])
+  })
+})
+
+describe('maskOccurrences', () => {
+  it('masks what a key name does not announce: environment values, connection strings, secret flags', () => {
+    const found = new Set<string>()
+    const out = redactValues({
+      extraEnvVars: [{ name: 'DATABASE_URL', value: 'postgres://app:hunter2@db/app' }, { name: 'LOG_LEVEL', value: 'debug' }, { name: 'FROM', valueFrom: { secretKeyRef: { name: 'db', key: 'url' } } }],
+      env: { SMTP_PASS: 'smtp-pass-value', REGION: 'eu' },
+      controller: { extraEnv: [{ name: 'API', value: 'api-value-1234' }] },
+      externalDatabase: { url: 'mysql://root:rootpw@10.0.0.5:3306/app', host: 'db.internal' },
+      args: ['--log-level=info', '--api-key=placeholder-value', '--db=redis://:redispw@cache:6379/0', '--verbose'],
+      image: { repository: 'registry.example.com/team/app', tag: '1.2.3' },
+      homepage: 'https://user@example.com/docs',
+      replicas: 3,
+    }, found) as any
+    const text = JSON.stringify(out)
+    for (const leak of ['hunter2', 'smtp-pass-value', 'api-value-1234', 'rootpw', 'placeholder-value', 'redispw']) expect(text, leak).not.toContain(leak)
+    // The names stay, and so does what carries no secret.
+    expect(out.extraEnvVars.map((e: any) => e.name)).toEqual(['DATABASE_URL', 'LOG_LEVEL', 'FROM'])
+    expect(out.extraEnvVars[2].valueFrom).toBeDefined()
+    expect(Object.keys(out.env)).toEqual(['SMTP_PASS', 'REGION'])
+    expect(out.externalDatabase.host).toBe('db.internal')
+    expect(out.args[0]).toBe('--log-level=info')
+    expect(out.args[3]).toBe('--verbose')
+    expect(out.image).toEqual({ repository: 'registry.example.com/team/app', tag: '1.2.3' })
+    expect(out.homepage).toBe('https://user@example.com/docs')
+    expect(out.replicas).toBe(3)
+    // Collected, so the same values are masked in the manifest and the notes.
+    for (const v of ['postgres://app:hunter2@db/app', 'smtp-pass-value', 'mysql://root:rootpw@10.0.0.5:3306/app', '--api-key=placeholder-value']) expect(found.has(v), v).toBe(true)
+  })
+
+  it('masks every occurrence, longest first, ignoring very short values', () => {
+    const text = 'user admin, password admin123, pin 42'
+    const out = maskOccurrences(text, ['admin', 'admin123', '42'])
+    expect(out).not.toContain('admin')
+    expect(out).toContain('pin 42')
+    expect(out).toContain(maskValue('admin123'))
+  })
+})
+
+describe('redactManifest', () => {
+  const manifest = `---
+# Source: demo/templates/secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: auth
+stringData:
+  password: "hunter22"
+data:
+  token: aHVudGVy
+---
+# Source: demo/templates/cm.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cfg
+data:
+  message: hello
+---
+# Source: demo/templates/deploy.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  annotations:
+    note: "uses hunter22"
+spec:
+  template:
+    spec:
+      containers:
+        - name: web
+          image: nginx
+          env:
+            - name: MESSAGE
+              value: hello
+            - name: FROM_SECRET
+              valueFrom:
+                secretKeyRef: { name: auth, key: password }
+`
+  it('masks Secret and ConfigMap data, env values and the known secrets, keeping the source comments', () => {
+    const out = redactManifest(manifest, ['hunter22'])!
+    expect(out).not.toContain('hunter22')
+    expect(out).not.toContain('aHVudGVy')
+    expect(out).not.toContain('value: hello')
+    expect(out).not.toMatch(/message: hello/)
+    expect(out).toContain('# Source: demo/templates/deploy.yaml')
+    expect(out).toContain('image: nginx')
+    expect(out).toContain('secretKeyRef')
+    expect(out.split('\n---\n').length + (out.startsWith('---') ? 0 : 1)).toBeGreaterThanOrEqual(3)
+  })
+  it('hides a manifest that does not parse, and keeps an empty one empty', () => {
+    expect(redactManifest('a: [unclosed\nkind: Secret')).toBeNull()
+    expect(redactManifest('')).toBe('')
+  })
+})

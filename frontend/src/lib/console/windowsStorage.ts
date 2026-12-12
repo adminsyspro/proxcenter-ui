@@ -18,7 +18,7 @@ function persisted(v: unknown): PersistedWin | null {
   const o = v as Record<string, unknown>
 
   if (!isText(o.connId) || !isText(o.node) || !isText(o.vmid)) return null
-  if (o.type !== 'qemu' && o.type !== 'lxc') return null
+  if (o.type !== 'qemu' && o.type !== 'lxc' && o.type !== 'kubectl') return null
   if (o.protocol !== 'novnc' && o.protocol !== 'spice') return null
   if (![o.x, o.y, o.w, o.h, o.z].every(isNumber)) return null
   if (typeof o.minimized !== 'boolean' || typeof o.maximized !== 'boolean') return null
@@ -26,6 +26,7 @@ function persisted(v: unknown): PersistedWin | null {
   return {
     connId: o.connId, type: o.type, node: o.node, vmid: o.vmid, protocol: o.protocol,
     ...(isText(o.name) ? { name: o.name } : {}),
+    ...(o.type === 'kubectl' && isText(o.namespace) ? { namespace: o.namespace } : {}),
     x: o.x as number, y: o.y as number, w: o.w as number, h: o.h as number, z: o.z as number,
     minimized: o.minimized, maximized: o.maximized,
   }

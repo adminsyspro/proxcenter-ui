@@ -280,7 +280,8 @@
     "errorWithMessage": "Erreur : {error}",
     "moveUp": "Monter",
     "moveDown": "Descendre",
-    "jumpToLatest": "Aller aux dernières lignes"
+    "jumpToLatest": "Aller aux dernières lignes",
+    "displayedRows": "{from}-{to} sur {count}"
   },
   "whatsNew": {
     "title": "Nouveautés",
@@ -451,9 +452,9 @@
     "migrations": "{count} migration(s)"
   },
   "ha": {
-    "healthy": "HA : {running}/{total} noeuds OK",
-    "degraded": "HA : {running}/{total} noeuds (dégradé)",
-    "critical": "HA : {running}/{total} noeuds (critique)",
+    "healthy": "HA : {running}/{total} nœuds OK",
+    "degraded": "HA : {running}/{total} nœuds (dégradé)",
+    "critical": "HA : {running}/{total} nœuds (critique)",
     "syncMode": "Mode de synchronisation",
     "syncStrict": "Strict (zero perte de donnees)",
     "syncAvailability": "Disponibilite (bascule async)",
@@ -476,7 +477,7 @@
       "hostKeyHelper": "Comparez chaque empreinte avec celle que le nœud indique lui-même (ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub) avant de lui faire confiance.",
       "title": "Déploiement du cluster HA",
       "stepPrerequisites": "Prérequis",
-      "stepNodes": "Noeuds",
+      "stepNodes": "Nœuds",
       "stepNetwork": "Réseau",
       "stepValidation": "Validation",
       "stepDeployment": "Déploiement",
@@ -489,9 +490,9 @@
       "prereq4": "Une adresse IP libre pour la VIP sur le même sous-réseau",
       "prereq5": "Accès SSH root aux 3 VM",
       "prereqConfirm": "Je confirme que tous les prérequis sont remplis",
-      "nodesTitle": "Noeuds du cluster",
-      "nodesIntro": "Saisissez l'adresse IP et le mot de passe SSH root de chaque noeud. Le noeud 1 est le noeud actuel.",
-      "currentNode": "Noeud actuel",
+      "nodesTitle": "Nœuds du cluster",
+      "nodesIntro": "Saisissez l'adresse IP et le mot de passe SSH root de chaque nœud. Le nœud 1 est le nœud actuel.",
+      "currentNode": "Nœud actuel",
       "ipAddress": "Adresse IP",
       "rootPassword": "Mot de passe SSH root",
       "showPassword": "Afficher le mot de passe",
@@ -501,7 +502,7 @@
       "passwordsNotice": "Les mots de passe SSH servent une seule fois à injecter les clés et ne sont jamais stockés.",
       "networkTitle": "Configuration réseau",
       "vipLabel": "IP virtuelle (VIP)",
-      "vipHelper": "Une IP libre sur le même sous-réseau que les noeuds",
+      "vipHelper": "Une IP libre sur le même sous-réseau que les nœuds",
       "interfaceLabel": "Interface réseau",
       "interfaceHelper": "Interface portant la VIP (ex. : eth0, ens18)",
       "externalUrlLabel": "URL externe (optionnel)",
@@ -522,9 +523,9 @@
       "registryCaLabel": "Certificat de l'autorité du registre (facultatif, PEM)",
       "registryCaHelper": "Collez l'autorité si le registre utilise un certificat privé. Laissez vide pour copier le dossier correspondant de /etc/docker/certs.d/ depuis le nœud 1.",
       "imageSourceLocalHint": "Aucune image n'est téléchargée dans ce mode. Copiez le bundle hors ligne sur les nœuds 2 et 3 et exécutez <code>sudo ./install-airgap.sh load</code> sur chacun d'eux avant de lancer la validation.",
-      "validationIntro": "Lancez les vérifications préalables sur tous les noeuds avant le déploiement.",
+      "validationIntro": "Lancez les vérifications préalables sur tous les nœuds avant le déploiement.",
       "runValidation": "Lancer la validation",
-      "validating": "Validation des noeuds...",
+      "validating": "Validation des nœuds...",
       "retry": "Réessayer",
       "checkColumn": "Vérification",
       "checkSsh": "SSH",
@@ -553,7 +554,7 @@
       "validationRequestFailed": "La requête de validation a échoué",
       "previousFailed": "Le déploiement précédent a échoué. Vous pouvez reprendre là où il s'est arrêté.",
       "retryDeployment": "Réessayer le déploiement",
-      "deployIntro": "Ceci déploie le cluster HA sur les 3 noeuds. Le processus prend plusieurs minutes et inclut une brève interruption de service pendant la conversion de la base de données.",
+      "deployIntro": "Ceci déploie le cluster HA sur les 3 nœuds. Le processus prend plusieurs minutes et inclut une brève interruption de service pendant la conversion de la base de données.",
       "disconnectWarning": "La page peut se déconnecter brièvement pendant la bascule applicative, puis se reconnecte automatiquement.",
       "backupInfo": "Avant l'arrêt de l'ancienne pile, une sauvegarde complète de la base est écrite dans {path} sur ce serveur. Si la conversion échoue avant que le nouveau cluster soit viable, l'ancienne pile est redémarrée automatiquement et l'étape en échec s'affiche ici.",
       "snapshotConfirm": "J'ai pris un snapshot VM de ce serveur",
@@ -562,13 +563,13 @@
       "stepProgress": "Étape {completed} sur {total}",
       "conversionInProgress": "Conversion autonome en cours ({elapsed})",
       "conversionPhase1": "Arrêt de la pile standalone et sauvegarde de la base...",
-      "conversionPhase2": "Amorçage du leader Patroni et réplication vers les noeuds 2 et 3...",
-      "conversionPhase3": "Démarrage des services applicatifs sur les 3 noeuds...",
+      "conversionPhase2": "Amorçage du leader Patroni et réplication vers les nœuds 2 et 3...",
+      "conversionPhase3": "Démarrage des services applicatifs sur les 3 nœuds...",
       "conversionPhaseLong": "Toujours en cours, cela peut prendre quelques minutes. En attente du retour des services...",
       "hideLog": "Masquer le journal",
       "showLog": "Afficher le journal",
       "logStep": "Étape {step} : {label}",
-      "logConversionRunning": "Conversion autonome en cours, en attente du retour du noeud local...",
+      "logConversionRunning": "Conversion autonome en cours, en attente du retour du nœud local...",
       "stepFailed": "Étape {step} en échec : {label}",
       "retryResume": "Réessayer (reprendre à l'étape en échec)",
       "clusterOnline": "Cluster HA en ligne",
@@ -586,7 +587,7 @@
       "loading": "Chargement de l'état du cluster...",
       "loadFailed": "Impossible de charger l'état du cluster.",
       "orchestratorUnavailable": "L'orchestrateur est peut-être indisponible.",
-      "versionMismatch": "Versions différentes détectées : les noeuds exécutent des versions distinctes ({versions}). Une mise à jour glissante est peut-être en cours.",
+      "versionMismatch": "Versions différentes détectées : les nœuds exécutent des versions distinctes ({versions}). Une mise à jour glissante est peut-être en cours.",
       "title": "Cluster HA",
       "healthHealthy": "Sain",
       "healthDegraded": "Dégradé",
@@ -605,7 +606,7 @@
       "promoteTooltip": "Promouvoir en leader",
       "maintenanceEnterTooltip": "Passer en maintenance",
       "maintenanceExitTooltip": "Sortir de maintenance",
-      "maintenanceLockedTooltip": "Un autre noeud est déjà en maintenance",
+      "maintenanceLockedTooltip": "Un autre nœud est déjà en maintenance",
       "vipChip": "VIP {address}",
       "maintenanceChip": "Maintenance",
       "switchoverCompleted": "Switchover terminé",
@@ -620,7 +621,7 @@
       "maintenanceExitTitle": "Sortir de maintenance",
       "maintenanceEnterBody": "Mettre {node} en maintenance ? Les services applicatifs (frontend, orchestrateur, weasyprint) seront arrêtés.",
       "maintenanceExitBody": "Redémarrer les services applicatifs sur {node} et le réintégrer au cluster ?",
-      "maintenanceLeaderNote": "Le rôle de leader sera d'abord transféré à un autre noeud."
+      "maintenanceLeaderNote": "Le rôle de leader sera d'abord transféré à un autre nœud."
     },
     "ops": {
       "switchoverTitle": "Switchover",
@@ -2790,13 +2791,13 @@
       "migrationTypeCold": "Migration hors ligne",
       "migrationTypeColdDesc": "La VM doit être éteinte. Méthode la plus fiable, idéale pour les migrations en masse.",
       "migrationTypeWarm": "Migration a chaud",
-      "migrationTypeWarmDesc": "La VM reste active pendant la copie des blocs modifies (CBT), puis une breve bascule sans perte de donnees en transit. Necessite un stockage bloc et le VDDK sur le noeud Proxmox.",
+      "migrationTypeWarmDesc": "La VM reste active pendant la copie des blocs modifies (CBT), puis une breve bascule sans perte de donnees en transit. Necessite un stockage bloc et le VDDK sur le nœud Proxmox.",
       "migrationTypeWarmDescXcpng": "La VM continue de fonctionner pendant la copie ; les blocs modifiés sont resynchronisés grâce au suivi des blocs modifiés de XCP-ng, puis une brève bascule a lieu. Nécessite l'activation de NBD sur le pool et une cible de stockage bloc.",
       "warmNeedsRunningVm": "La migration à chaud nécessite une VM source allumée. Cette VM est éteinte : utilisez la migration hors ligne.",
       "warmNeedsRunningVmsBulk": "La migration à chaud nécessite des VM sources allumées. Ces VM sélectionnées sont éteintes ; désélectionnez-les ou utilisez la migration hors ligne :",
-      "warmPreflightChecking": "Verification du runtime de migration a chaud sur le noeud cible...",
+      "warmPreflightChecking": "Verification du runtime de migration a chaud sur le nœud cible...",
       "bulkWarmNodeNotReady": "{node} n'est pas prêt pour la migration à chaud",
-      "warmPreflightMissing": "Manquant sur le noeud : {items}.",
+      "warmPreflightMissing": "Manquant sur le nœud : {items}.",
       "warmPreflightNbdHint": "Installez les outils NBD sur le nœud Proxmox : apt install nbdkit nbd-client libnbd-bin, puis sélectionnez à nouveau le nœud.",
       "warmStorageInsufficient": "Espace libre insuffisant sur {storage} : {available} Go disponibles, {required} Go nécessaires pour les disques source plus une marge de 10 %. Libérez de l'espace ou choisissez un autre stockage.",
       "warmStorageCheckFailed": "Impossible de lire l'espace libre de {storage} sur le nœud cible : {error}",
@@ -2807,12 +2808,12 @@
       "warmSourceNodeVddk": "Ce nœud embarque le VDDK {vddk}.x, pris en charge à partir de vSphere {min}.",
       "warmSourceUseCold": "Utilisez une migration à froid pour cette VM : elle lit en HTTPS et ne charge jamais le VDDK.",
       "warmSourceOutsideMatrix": "La source est en vSphere {version}, plus ancienne que le vSphere {min} pour lequel le VDDK de ce nœud est pris en charge. La copie peut échouer dès la première lecture ; une migration à froid n'est pas concernée.",
-      "warmSetupAction": "Preparer ce noeud",
+      "warmSetupAction": "Preparer ce nœud",
       "warmSetupConfirmText": "ProxCenter va préparer ce nœud via SSH : installation de nbdkit, nbd-client et du plugin VDDK de nbdkit via apt, ajout de la source apt Debian contrib si le nœud ne l'a pas (/etc/apt/sources.list.d/proxcenter-contrib.list), puis téléchargement d'OpenVDDK {version} (Apache 2.0, {size} Mo), contrôle de son SHA-256 et installation dans {libdir} (environ {installed} Mo sur l'hyperviseur). Un VDDK Broadcom déjà présent sur le nœud n'est pas touché.",
-      "warmSetupConfirm": "Preparer le noeud",
+      "warmSetupConfirm": "Preparer le nœud",
       "warmSetupCancel": "Annuler",
       "warmSetupRunning": "Préparation du nœud en cours (paquets apt et téléchargement de la bibliothèque VDDK)... Cela peut prendre quelques minutes.",
-      "warmSetupFailed": "La preparation du noeud a echoue : {error}",
+      "warmSetupFailed": "La preparation du nœud a echoue : {error}",
       "warmPrereqTitle": "Manquant sur {node}",
       "warmPrereqTitleReady": "{node} est prêt pour la migration à chaud",
       "warmPrereqRuntimeReady": "{lib} présent",
@@ -2838,10 +2839,10 @@
       "sshfsBootMigrationInfo": "La VM est arretee sur VMware et immediatement demarree sur Proxmox depuis le datastore ESXi via SSHFS/SSH. Les disques sont copies en live vers le stockage local via drive-mirror pendant que la VM tourne. Downtime total : quelques secondes.",
       "xcpngWarmMigrationInfo": "La VM continue de fonctionner pendant que ses disques sont copiés via l'export NBD de XCP-ng ; les blocs modifiés sont resynchronisés grâce au suivi des blocs modifiés, puis une brève bascule arrête l'invité, applique le dernier delta et le démarre sur Proxmox. Nécessite une cible de stockage bloc et l'activation de NBD sur le pool.",
       "sshRequired": "SSH n'est pas configure sur la connexion Proxmox cible. L'acces SSH est necessaire pour transferer les disques et configurer la VM. Veuillez activer SSH dans les parametres de connexion.",
-      "sshfsNotInstalled": "sshfs n'est pas installe sur le noeud Proxmox cible. Les modes SSHFS et SSHFS Boot le necessitent. Installez-le avec : apt install sshfs",
-      "installFailedTitle": "Echec de l'installation sur le noeud cible",
-      "installFailed401EnterpriseHint": "Votre APT est configure sur les depots Proxmox enterprise mais aucune souscription valide n'est attachee (HTTP 401). Soit vous corrigez vos identifiants de souscription dans /etc/apt/auth.conf.d/, soit vous basculez les noeuds concernes sur le depot no-subscription puis recliquez Installer :",
-      "installFailedShowOutput": "Sortie apt (derniers 2 Ko par noeud) :",
+      "sshfsNotInstalled": "sshfs n'est pas installe sur le nœud Proxmox cible. Les modes SSHFS et SSHFS Boot le necessitent. Installez-le avec : apt install sshfs",
+      "installFailedTitle": "Échec de l'installation sur le nœud cible",
+      "installFailed401EnterpriseHint": "Votre APT est configure sur les depots Proxmox enterprise mais aucune souscription valide n'est attachee (HTTP 401). Soit vous corrigez vos identifiants de souscription dans /etc/apt/auth.conf.d/, soit vous basculez les nœuds concernes sur le depot no-subscription puis recliquez Installer :",
+      "installFailedShowOutput": "Sortie apt (derniers 2 Ko par nœud) :",
       "vsanRequiresVcenter": "La VM source a des disques sur vSAN ({datastores}). Les migrations hors ligne et live lisent le datastore comme des fichiers, ce que vSAN n'expose pas, donc aucune des deux ne peut copier cette VM via une connexion ESXi directe. Passez en migration à chaud, qui lit par VDDK et gère vSAN sur cette même connexion, ou ajoutez une connexion vCenter qui gère cet hôte ESXi et lancez la migration depuis celle-ci.",
       "warmRequiresBlockStorage": "{storage} est un stockage {type}, qui conserve les disques sous forme de fichiers. La migration à chaud écrit la cible par décalage d'octets et exige un stockage bloc : LVM, LVM-thin, ZFS ou Ceph RBD. Choisissez-en un, ou changez de type de migration.",
       "automaticCutover": "Bascule automatique",
@@ -2888,7 +2889,7 @@
       "transferModeAuto": "Auto (Recommande)",
       "transferModeAutoDesc": "Utilise SSHFS si le SSH ESXi est disponible, sinon HTTPS.",
       "transferModeSshfs": "SSHFS",
-      "transferModeSshfsDesc": "Monte le datastore ESXi via SSH. Plus rapide, compatible vSAN. Necessite sshfs sur le noeud PVE.",
+      "transferModeSshfsDesc": "Monte le datastore ESXi via SSH. Plus rapide, compatible vSAN. Necessite sshfs sur le nœud PVE.",
       "transferModeHttps": "HTTPS (Legacy)",
       "transferModeHttpsDesc": "Telecharge les disques via l'API VMware. Plus lent mais ne necessite aucune configuration supplementaire.",
       "minimize": "Réduire",
@@ -4184,6 +4185,70 @@
     "viewRecommendations": "Voir les recommandations"
   },
   "settings": {
+    "kubernetes": {
+      "tabLabel": "Kubernetes",
+      "title": "Kubernetes",
+      "description": "Comment le déploiement d'un cluster sur Proxmox sollicite le cluster Proxmox.",
+      "deployment": "Déploiement de clusters",
+      "parallelism": "VM créées ou détruites en même temps",
+      "parallelismHint": "Par défaut {default}. Chacune est un import de disque sur le même stockage : une valeur plus haute va plus vite mais pèse davantage sur le cluster Proxmox. Un seul déploiement à la fois par connexion.",
+      "applyTimeoutMinutes": "Délai de déploiement",
+      "destroyTimeoutMinutes": "Délai de destruction",
+      "timeoutHint": "De {min} à {max} minutes, {default} par défaut. Un déploiement, un changement de workers ou une destruction encore en cours est alors arrêté.",
+      "minutes": "min",
+      "appliesNext": "Les déploiements et changements de workers lancés après l'enregistrement utilisent ces valeurs ; celui déjà en cours garde les siennes.",
+      "save": "Enregistrer",
+      "discard": "Annuler les modifications",
+      "saved": "Réglages enregistrés.",
+      "saveFailed": "Tout n'a pas pu être enregistré : la section concernée indique pourquoi.",
+      "errors": {
+        "load": "Les réglages n'ont pas pu être lus.",
+        "invalid_settings": "Une valeur est hors de ses bornes.",
+        "unavailable": "L'orchestrateur est injoignable.",
+        "generic": "Les réglages n'ont pas pu être enregistrés."
+      },
+      "eventHistory": {
+        "title": "Historique des événements",
+        "label": "Rétention de l'historique des événements",
+        "days": "jours",
+        "hint": "De {min} à {max} jours. L'orchestrateur relève les événements de chaque cluster toutes les 5 minutes et efface ceux qui sont plus anciens.",
+        "error": "Le réglage n'a pas pu être lu ou enregistré."
+      },
+      "podAccess": {
+        "title": "Terminal et fichiers des pods",
+        "label": "Autoriser terminal et fichiers",
+        "hint": "Pour les utilisateurs qui ont la permission k8s.exec, dans tous les tenants. Désactivé, aucun shell ne s'ouvre et aucun fichier ne se lit dans aucun pod.",
+        "error": "Le réglage n'a pas pu être lu ou enregistré."
+      },
+      "monitoring": {
+        "title": "Surveillance des clusters",
+        "enabled": "Relever les clusters",
+        "enabledHint": "L'orchestrateur lit chaque cluster à intervalle régulier pour l'onglet Problèmes, la recherche et les alertes.",
+        "interval": "Relever toutes les",
+        "intervalHint": "{min} à {max} minutes. Sept listes de 500 objets au plus par cluster.",
+        "alerts": "Alertes Kubernetes",
+        "alertsHint": "Un problème qui dure lève une alerte et prévient les canaux de notification.",
+        "minSeverity": "Alerter à partir de",
+        "warning": "Avertissements",
+        "critical": "Critiques seulement",
+        "minSeverityHint": "La gravité la plus faible qui lève une alerte.",
+        "wait": "Délai des états lents",
+        "waitHint": "Pods et demandes de volume en attente, répliques manquantes, nœud sous pression : {min} à {max} minutes. Les plantages alertent au deuxième relevé.",
+        "certWarn": "Avertissement avant expiration",
+        "certWarnHint": "Jours avant l'expiration d'un certificat utilisé par ProxCenter, {min} à {max}, plus que le seuil critique.",
+        "certCrit": "Critique avant expiration",
+        "certCritHint": "{min} à {max} jours.",
+        "minutes": "min",
+        "days": "jours",
+        "error": "Les réglages ne peuvent pas être lus ou enregistrés."
+      },
+      "audit": {
+        "title": "Audit Kubernetes",
+        "label": "Test actif NodeRestriction",
+        "hint": "Se fait passer pour un nœud du cluster. Les outils de détection d'intrusion (Falco, détecteurs des clouds) peuvent le signaler. Exige le droit d'impersonation pour l'identifiant enregistré. Utilisé seulement là où les options de l'API server ne sont pas lisibles (k3s, clusters managés).",
+        "error": "Le réglage de l'audit n'a pas pu être lu ou enregistré."
+      }
+    },
     "licenseTab": {
       "summary": {
         "enterprise": "ProxCenter Enterprise",
@@ -4380,7 +4445,9 @@
           "invalid": "Invalide",
           "exceeded": "Dépassée",
           "unknown": "Inconnu"
-        }
+        },
+        "k8sNodes": "{licensed, plural, one {# nœud sous licence} other {# nœuds sous licence}}, {used, plural, one {# utilisé} other {# utilisés}}",
+        "k8sNodesLicensed": "{licensed, plural, one {# nœud sous licence} other {# nœuds sous licence}}"
       },
       "excluded": {
         "title": "Clusters hors licence",
@@ -4794,7 +4861,8 @@
           "ipam": "IPAM",
           "rbac": "Rôles et attributions",
           "users": "Utilisateurs",
-          "identity": "Comptes de service et identité"
+          "identity": "Comptes de service et identité",
+          "kubernetes": "Kubernetes"
         },
         "readOnlyDomain": "Domaine en lecture seule",
         "domainNotGrantable": "Vos propres permissions ne permettent d'accorder aucun scope d'écriture de ce domaine pour le tenant et les connexions sélectionnés.",
@@ -4919,7 +4987,7 @@
     "aiDataDisclosureTitle": "Données transmises au fournisseur IA",
     "aiDataDisclosureLocal": "Votre fournisseur IA est configuré en local. Toutes les données restent sur votre infrastructure.",
     "aiDataDisclosureCloud": "Lors de l'utilisation d'un fournisseur cloud, les données suivantes sont envoyées a chaque requete :",
-    "aiDataDisclosureItems": "Noms des noeuds, des clusters et leur statut;Noms des VMs/CTs, IDs, utilisation des ressources (CPU, RAM);Alertes actives (sévérité, message, entité concernée);Vos messages de conversation",
+    "aiDataDisclosureItems": "Noms des nœuds, des clusters et leur statut;Noms des VMs/CTs, IDs, utilisation des ressources (CPU, RAM);Alertes actives (sévérité, message, entité concernée);Vos messages de conversation",
     "aiDataDisclosureRecommendation": "Pour une confidentialité maximale, utilisez un fournisseur local (Ollama) pour conserver toutes les données sur site.",
     "llmProvider": "Fournisseur LLM",
     "providerLabel": "Fournisseur",
@@ -6261,7 +6329,8 @@
       "cluster": "Cluster",
       "automation": "Automatisation",
       "replication": "Réplication",
-      "alerts": "Alertes"
+      "alerts": "Alertes",
+      "kubernetes": "Kubernetes"
     },
     "actions": {
       "login": "Connexion",
@@ -6314,7 +6383,15 @@
       "replicationSync": "Synchronisation de réplication",
       "replicationFix": "Correction de réplica",
       "drillRun": "Exercice de restauration",
-      "aiAction": "Action de l'assistant"
+      "aiAction": "Action de l'assistant",
+      "health": "Contrôle d'état",
+      "logs": "Lecture des journaux",
+      "cordon": "Cordon",
+      "drain": "Drainage",
+      "scale": "Mise à l'échelle",
+      "rollback": "Retour arrière",
+      "workers": "Workers modifiés",
+      "consoleClose": "Console fermée"
     }
   },
   "security": {
@@ -6437,7 +6514,12 @@
       "role_provider_admin": "Admin Fournisseur",
       "role_tenant_admin": "Admin Tenant",
       "role_tenant_operator": "Operateur Tenant",
-      "role_tenant_viewer": "Lecteur Tenant"
+      "role_tenant_viewer": "Lecteur Tenant",
+      "role_k8s_operator": "Opérateur Kubernetes",
+      "role_k8s_viewer": "Lecteur Kubernetes",
+      "role_k8s_project_owner": "Propriétaire de projet Kubernetes",
+      "role_k8s_project_member": "Membre de projet Kubernetes",
+      "role_k8s_project_viewer": "Lecteur de projet Kubernetes"
     },
     "roleDesc": {
       "role_super_admin": "Accès total à toutes les fonctionnalités",
@@ -6459,7 +6541,9 @@
       "tag": "Tag",
       "pool": "Pool",
       "storage": "Stockage",
-      "inherit": "Hérité du rôle"
+      "inherit": "Hérité du rôle",
+      "k8sCluster": "Cluster Kubernetes",
+      "k8sProject": "Projet Kubernetes"
     },
     "cannotModifySystem": "Impossible de modifier un rôle système",
     "cannotDeleteSystem": "Impossible de supprimer un rôle système",
@@ -8263,7 +8347,18 @@
     "close": "Fermer",
     "reconnect": "Déconnectée, cliquer pour reconnecter",
     "closeAll": "Fermer toutes les consoles",
-    "demoScreen": "Console simulée (mode démo)"
+    "demoScreen": "Console simulée (mode démo)",
+    "kubectl": {
+      "welcome": "kubectl sur {cluster}, namespace par défaut {namespace}. Tapez help pour les commandes, clear pour vider l'écran.",
+      "helpText": "Disponibles : {commands}.\nPas de shell : ni pipe, ni redirection, ni variable. Fichiers locaux (-f), suivi (-f, -w) et exec ne sont pas disponibles. 30 s et 1 Mo par commande.",
+      "running": "En cours...",
+      "timedOut": "Arrêtée après 30 secondes.",
+      "truncated": "Sortie coupée à 1 Mo.",
+      "forbidden": "Vous n'avez pas le droit de gérer ce cluster.",
+      "failed": "La commande n'a pas pu s'exécuter.",
+      "unreachable": "ProxCenter ne répond pas.",
+      "inputLabel": "Commande kubectl sur {cluster}"
+    }
   },
   "errors": {
     "serverError": "Erreur serveur",
@@ -9477,7 +9572,11 @@
       "serviceDeskAllTenantsShort": "Tous les publiés ({count})",
       "serviceDeskManaged": "Compte service desk du fournisseur : géré par le fournisseur",
       "serviceDeskChip": "Service desk"
-    }
+    },
+    "limitedToK8sCluster": "Limité à un ou plusieurs clusters Kubernetes (droits Kubernetes seulement)",
+    "k8sClusters": "clusters Kubernetes",
+    "limitedToK8sProject": "Limité à un ou plusieurs projets Kubernetes (leurs namespaces seulement)",
+    "k8sProjects": "Projets Kubernetes"
   },
   "drsPage": {
     "balanced": "Équilibré",
@@ -10635,8 +10734,8 @@
     "availableUpdatesTitle": "Mises à jour disponibles",
     "packagesCount": "{count} paquets",
     "rebootRequiredTooltip": "Redémarrage requis",
-    "rebootPrediction": "{count}/{total} noeuds nécessiteront probablement un redémarrage (mises à jour kernel détectées)",
-    "nodesSkipped": "{count} noeud(s) seront ignorés (déjà à jour)",
+    "rebootPrediction": "{count}/{total} nœuds nécessiteront probablement un redémarrage (mises à jour kernel détectées)",
+    "nodesSkipped": "{count} nœud(s) seront ignorés (déjà à jour)",
     "migrationPlan": "Plan de migration",
     "vmsMigrated": "{count} VMs seront migrées",
     "vmsShutdown": ", {count} seront éteintes",
@@ -11150,10 +11249,10 @@
     "autoHaDefaultState": "Etat par defaut",
     "autoHaSyncNow": "Synchroniser",
     "autoHaSyncSuccess": "{added} ajoutee(s), {skipped} deja configuree(s)",
-    "nodeAffinityInfo": "Les regles d'affinite de noeud contraignent les VMs gerees par la HA a s'executer sur des noeuds specifiques. Lors d'une relocalisation, seuls les noeuds selectionnes seront consideres.",
+    "nodeAffinityInfo": "Les regles d'affinite de nœud contraignent les VMs gerees par la HA a s'executer sur des nœuds specifiques. Lors d'une relocalisation, seuls les nœuds selectionnes seront consideres.",
     "nodeAffinityNegativeInfo": "Une règle d'affinité de nœud négative tient les VMs gérées par la HA à l'écart des nœuds sélectionnés : jamais placées là en mode strict, seulement en dernier recours sinon.",
-    "resourceAffinityInfo": "Les regles d'affinite de ressource definissent si les VMs gerees par la HA doivent rester ensemble sur le meme noeud (positif) ou etre separees sur differents noeuds (negatif) pour la redondance.",
-    "noNodeAffinityRules": "Aucune regle d'affinite de noeud configuree. Utilisez le bouton + pour contraindre les VMs a des noeuds specifiques.",
+    "resourceAffinityInfo": "Les regles d'affinite de ressource definissent si les VMs gerees par la HA doivent rester ensemble sur le meme nœud (positif) ou etre separees sur differents nœuds (negatif) pour la redondance.",
+    "noNodeAffinityRules": "Aucune regle d'affinite de nœud configuree. Utilisez le bouton + pour contraindre les VMs a des nœuds specifiques.",
     "noResourceAffinityRules": "Aucune regle d'affinite de ressource configuree. Utilisez le bouton + pour garder les VMs ensemble ou separees.",
     "haResources": "Ressources",
     "state": "État",
@@ -11358,7 +11457,7 @@
       "noAssessedShort": "N/A",
       "reportFailed": "Échec de génération du rapport",
       "loadFailed": "Impossible de charger les évaluations",
-      "perNodeTitle": "Résultats par noeud",
+      "perNodeTitle": "Résultats par nœud",
       "colCategory": "Catégorie",
       "colCheck": "Contrôle",
       "colStatus": "Statut",
@@ -11372,7 +11471,8 @@
         "nist-800-171-r3": "NIST SP 800-171 définit les exigences de protection des informations non classifiées contrôlées (CUI) dans les systèmes non fédéraux. La révision 3 (mai 2024) conserve 97 exigences en vigueur réparties en 17 familles, dont trois nouvelles : planification, acquisition de systèmes et de services, gestion des risques de la chaîne d'approvisionnement. CMMC niveau 2 reste évalué sur les 110 exigences de la révision 2.",
         "cmmc-l2": "CMMC (Cybersecurity Maturity Model Certification) est le cadre du département de la Défense américain pour protéger les CUI dans la chaîne d'approvisionnement de défense. Le niveau 2 correspond exactement aux 110 exigences NIST SP 800-171 Rev 2.",
         "iso-27001-2022": "ISO/IEC 27001 est la norme internationale pour les systèmes de management de la sécurité de l'information (SMSI). L'annexe A recense 93 contrôles couvrant les thèmes organisationnels, humains, physiques et technologiques.",
-        "cis-controls-v8-1": "18 contrôles et 153 safeguards du Center for Internet Security. Identifiants et titres courts uniquement ; le score est un taux de réussite technique, pas une certification CIS."
+        "cis-controls-v8-1": "18 contrôles et 153 safeguards du Center for Internet Security. Identifiants et titres courts uniquement ; le score est un taux de réussite technique, pas une certification CIS.",
+        "cis-kubernetes": "Recommandations de sécurité du Center for Internet Security pour Kubernetes. La section 5 (politiques : RBAC, sécurité des pods, politiques réseau, secrets, politiques générales) est évaluée depuis l'API du cluster ; les sections 1 à 4 demandent un accès aux nœuds. Identifiants et titres courts seulement ; la note est un taux de réussite technique, pas une certification CIS."
       },
       "reportQueued": "Rapport {framework} en cours de génération : vous serez averti quand il sera prêt.",
       "reportTaskLabel": "Rapport {framework}",
@@ -11406,12 +11506,176 @@
       "guestConcurrency": "Invités lus en parallèle",
       "guestConcurrencyHelper": "Au plus {requests} requêtes simultanées vers l'API Proxmox VE",
       "invalid": "La durée doit valoir 0, 1, 5, 15 ou 30 minutes, les invités en parallèle entre 1 et 10."
-    }
+    },
+    "kubernetes": {
+      "nav": "Audit",
+      "collectedAt": "Lu à {time}",
+      "truncated": "Listes coupées à 500 entrées ({lists}) : les contrôles qui les lisent sont incomplets.",
+      "score": "Note de l'audit",
+      "frameworks": "Référentiels",
+      "frameworksHint": "Contrôles de chaque référentiel sur lesquels portent les contrôles Kubernetes.",
+      "controlsSatisfied": "{count, plural, one {# satisfait} other {# satisfaits}}",
+      "controlsPartial": "{count, plural, one {# partiel} other {# partiels}}",
+      "controlsFailed": "{count, plural, one {# en échec} other {# en échec}}",
+      "allCategories": "Tous",
+      "affectedOf": "{affected} / {total}",
+      "expand": "Déplier",
+      "collapse": "Replier",
+      "cisRef": "CIS Kubernetes {section}",
+      "nsaRef": "NSA-CISA : {topic}",
+      "goodPractice": "Bonne pratique",
+      "remediation": "Remédiation",
+      "findings": "{count, plural, one {# ressource en défaut} other {# ressources en défaut}}",
+      "moreFindings": "{count, plural, one {# autre non listée} other {# autres non listées}}",
+      "incomplete": "Une liste lue par ce contrôle a été coupée à son plafond : d'autres ressources peuvent être en défaut.",
+      "categories": {
+        "workloads": "Charges",
+        "rbac": "RBAC",
+        "network": "Réseau",
+        "cluster": "Admission"
+      },
+      "col": {
+        "check": "Contrôle",
+        "status": "Statut",
+        "affected": "En défaut",
+        "kind": "Type",
+        "namespace": "Namespace",
+        "name": "Nom",
+        "container": "Conteneur",
+        "detail": "Détail"
+      },
+      "error": {
+        "forbidden": "L'identifiant du cluster ne peut pas lire tout ce dont l'audit a besoin (RBAC, charges, namespaces).",
+        "auth_failed": "Le cluster a refusé l'identifiant.",
+        "unreachable": "Le cluster est injoignable.",
+        "config": "La configuration du cluster est invalide.",
+        "generic": "L'audit n'a pas pu être lu."
+      },
+      "nsa": {
+        "podSecurity": "Sécurité des pods",
+        "immutable": "Conteneurs immuables",
+        "resourcePolicies": "Politiques de ressources",
+        "networkSeparation": "Séparation réseau",
+        "authorization": "Autorisations",
+        "secrets": "Secrets"
+      },
+      "checks": {
+        "k8s_privileged_containers": {
+          "name": "Conteneurs privilégiés",
+          "description": "Un conteneur privilégié a toutes les capacités du nœud : il peut charger des modules du noyau, lire tous les périphériques et sortir vers l'hôte.",
+          "remediation": "Retirer privileged: true. Si la charge a besoin d'une fonction de l'hôte, ne donner que la capacité correspondante."
+        },
+        "k8s_host_namespaces": {
+          "name": "Espaces de noms de l'hôte",
+          "description": "hostNetwork, hostPID ou hostIPC donnent au pod la vue sur le réseau, les processus ou la mémoire partagée du nœud.",
+          "remediation": "Mettre hostNetwork, hostPID et hostIPC à false ; exposer la charge par un Service."
+        },
+        "k8s_host_path_volumes": {
+          "name": "Volumes hostPath",
+          "description": "Un volume hostPath monte un dossier du nœud dans le conteneur, qui peut alors lire ou modifier le nœud lui-même.",
+          "remediation": "Ranger les données dans un PersistentVolumeClaim, une ConfigMap ou un Secret ; garder hostPath pour les agents de nœud qui ne peuvent pas s'en passer."
+        },
+        "k8s_dangerous_capabilities": {
+          "name": "Capacités dangereuses",
+          "description": "Des capacités Linux ajoutées comme SYS_ADMIN, NET_ADMIN ou NET_RAW permettent à un conteneur d'agir sur le nœud ou de forger du trafic.",
+          "remediation": "Retirer toutes les capacités et ne rajouter que celles dont le processus a besoin, comme NET_BIND_SERVICE."
+        },
+        "k8s_privilege_escalation": {
+          "name": "Élévation de privilèges permise",
+          "description": "Sans allowPrivilegeEscalation: false, un processus peut obtenir plus de privilèges que son parent par des binaires setuid.",
+          "remediation": "Mettre allowPrivilegeEscalation: false dans le securityContext de chaque conteneur."
+        },
+        "k8s_run_as_root": {
+          "name": "Conteneurs exécutés en root",
+          "description": "Un conteneur en root donne root à un attaquant à l'intérieur, à un pas du nœud si un autre contrôle cède.",
+          "remediation": "Mettre runAsNonRoot: true et un runAsUser non nul, et construire des images qui tournent avec un utilisateur ordinaire."
+        },
+        "k8s_writable_root_filesystem": {
+          "name": "Système de fichiers racine en écriture",
+          "description": "Un système de fichiers racine en écriture permet à un processus compromis de modifier les binaires et la configuration du conteneur.",
+          "remediation": "Mettre readOnlyRootFilesystem: true et monter un emptyDir là où l'application écrit."
+        },
+        "k8s_resource_limits": {
+          "name": "Limites CPU ou mémoire absentes",
+          "description": "Sans limites, un conteneur peut prendre tout le CPU ou toute la mémoire d'un nœud et affamer les autres.",
+          "remediation": "Fixer requests et limits CPU et mémoire sur chaque conteneur, ou une LimitRange par namespace."
+        },
+        "k8s_image_tags": {
+          "name": "Image sans tag fixe",
+          "description": "Une image en latest, ou sans tag, peut changer au prochain tirage sans que personne l'ait décidé.",
+          "remediation": "Utiliser un tag de version explicite, ou épingler l'image par son empreinte."
+        },
+        "k8s_seccomp_profile": {
+          "name": "Pas de profil seccomp",
+          "description": "Sans profil seccomp, un conteneur peut faire tous les appels système du noyau.",
+          "remediation": "Mettre seccompProfile de type RuntimeDefault au niveau du pod ou du conteneur."
+        },
+        "k8s_service_account_token": {
+          "name": "Jeton de compte de service monté",
+          "description": "Le jeton du compte de service par défaut est monté dans le pod : qui prend le pod obtient un identifiant vers l'API.",
+          "remediation": "Mettre automountServiceAccountToken: false sur le pod ou le compte par défaut, et un compte dédié là où l'accès à l'API est nécessaire."
+        },
+        "k8s_default_namespace": {
+          "name": "Charges dans le namespace default",
+          "description": "Les charges de default partagent un même namespace sans politique propre.",
+          "remediation": "Déplacer chaque application dans son namespace, avec ses quotas, politiques et rôles."
+        },
+        "k8s_health_probes": {
+          "name": "Pas de sondes de santé",
+          "description": "Sans sonde liveness ni readiness, Kubernetes ne voit pas un conteneur bloqué et ne peut pas lui retirer le trafic.",
+          "remediation": "Ajouter une readinessProbe et une livenessProbe à chaque conteneur de longue durée."
+        },
+        "k8s_secrets_in_env": {
+          "name": "Secrets en variables d'environnement",
+          "description": "Des secrets passés en variables d'environnement fuient par les journaux, les vidages mémoire et les processus enfants.",
+          "remediation": "Monter les secrets comme fichiers en lecture seule depuis un volume Secret."
+        },
+        "k8s_cluster_admin_bindings": {
+          "name": "Liaisons à cluster-admin",
+          "description": "Une liaison à cluster-admin donne tous les droits sur le cluster à ses sujets.",
+          "remediation": "Lier un rôle plus étroit (edit, view ou un rôle sur mesure), dans le namespace qui en a besoin."
+        },
+        "k8s_rbac_wildcards": {
+          "name": "Jokers dans les rôles",
+          "description": "Un rôle avec * en verbe ou en ressource donne plus que nécessaire, y compris les ressources ajoutées plus tard.",
+          "remediation": "Lister les verbes et les ressources dont le rôle a besoin à la place de *."
+        },
+        "k8s_network_policies": {
+          "name": "Namespaces sans NetworkPolicy",
+          "description": "Sans NetworkPolicy, chaque pod du namespace peut joindre tous les autres pods du cluster.",
+          "remediation": "Ajouter une NetworkPolicy qui refuse tout par défaut dans chaque namespace, puis ouvrir les flux dont l'application a besoin."
+        },
+        "k8s_pod_security_admission": {
+          "name": "Pod Security Admission non imposé",
+          "description": "Sans niveau Pod Security imposé, rien n'empêche de créer un pod privilégié dans le namespace.",
+          "remediation": "Étiqueter le namespace avec pod-security.kubernetes.io/enforce=baseline, ou restricted."
+        },
+        "k8s_node_restriction": {
+          "name": "Plugin d'admission NodeRestriction",
+          "description": "Le plugin d'admission NodeRestriction limite ce que l'identifiant d'un kubelet peut modifier : son propre nœud et les pods qui y sont placés. Sans lui, quiconque prend la main sur un nœud peut modifier les autres nœuds et lire tous les secrets du cluster.",
+          "remediation": "Ajoutez NodeRestriction à --enable-admission-plugins de l'API server (k3s, RKE2 et kubeadm l'activent à l'installation). Quand le test actif est activé dans Paramètres > Kubernetes, ProxCenter se fait passer pour un nœud et crée un Node en simulation : rien n'est créé, et la tentative apparaît dans le journal d'audit du cluster sous l'identifiant de ProxCenter, le nœud en impersonatedUser."
+        }
+      },
+      "group": "Clusters Kubernetes",
+      "notEvaluated": "Non évalué",
+      "skipReason": {
+        "no_apiserver_pod": "L'API server ne tourne pas dans un pod lisible par ProxCenter (k3s, cluster managé). Activez le test actif dans Paramètres > Kubernetes pour l'évaluer.",
+        "impersonation_denied": "L'identifiant enregistré n'a pas le droit de se faire passer pour un nœud : le test actif n'a pas pu s'exécuter.",
+        "not_authorized": "Le cluster a refusé d'emblée le nœud impersonné (pas d'autorisation Node) : NodeRestriction n'a pas pu être observé.",
+        "no_node": "Le cluster n'a aucun nœud dont prendre l'identité.",
+        "error": "Les options de l'API server n'ont pas pu être lues et le test actif n'a pas répondu."
+      },
+      "nodeRestrictionSource": {
+        "flags": "Options de l'API server",
+        "probe": "Test actif"
+      }
+    },
+    "proxmoxGroup": "Connexions Proxmox VE"
   },
   "changes": {
     "title": "Suivi des changements",
     "totalChanges": "Total des changements",
-    "search": "Rechercher par nom, ID, noeud...",
+    "search": "Rechercher par nom, ID, nœud...",
     "allTypes": "Tous les types",
     "allActions": "Toutes les actions",
     "today": "Aujourd'hui",
@@ -12932,10 +13196,17 @@
     "reauthConfirm": "Confirmer",
     "disableReauthTitle": "Confirmer la désactivation de la 2FA",
     "regenReauthTitle": "Confirmer la régénération des codes",
-    "loginTotpTitle": "Entrez le code à 6 chiffres de votre app d'authentification",
     "loginTotpInvalid": "Code invalide, réessayez",
-    "loginRecoveryHint": "Vous pouvez aussi entrer un code de récupération dans ce champ.",
     "loginBack": "Retour",
+    "loginStepTitle": "Vérification en deux étapes",
+    "loginStepDesc": "Saisissez le code à 6 chiffres affiché par votre application d'authentification.",
+    "loginRecoveryDesc": "Saisissez l'un de vos codes de récupération. Chaque code ne sert qu'une fois.",
+    "loginCodeLabel": "Code d'authentification",
+    "loginDigitLabel": "Chiffre {n} sur {total}",
+    "loginRecoveryLabel": "Code de récupération",
+    "loginVerifying": "Vérification",
+    "loginUseRecovery": "Utiliser un code de récupération",
+    "loginUseApp": "Utiliser l'application d'authentification",
     "forcedTitle": "Authentification à deux facteurs requise",
     "forcedBody": "Votre administrateur exige l'authentification à deux facteurs pour les comptes super_admin. Activez-la maintenant pour continuer.",
     "columnHeader": "2FA",
@@ -17408,5 +17679,3003 @@
     "perHostInfo": "Plafond des copies warm qui lisent un même hôte de cette source, partagé entre ces copies quel que soit leur lot.",
     "perHost": "Plafond de débit par hôte source (Mo/s)",
     "perHostCaption": "Vide = sans plafond. Un lot ou une migration peut fixer un plafond plus bas : chaque copie prend le plus petit des deux."
+  },
+  "kubernetes": {
+    "sectionTitle": "Kubernetes",
+    "addCluster": "Ajouter un cluster",
+    "importCluster": "Importer un cluster existant",
+    "empty": "Aucun cluster Kubernetes pour le moment. Utilisez le bouton plus pour en importer un.",
+    "health": {
+      "healthy": "Sain",
+      "degraded": "Dégradé",
+      "unreachable": "Injoignable",
+      "auth_failed": "Échec d'authentification",
+      "stale": "Obsolète",
+      "unknown": "Pas encore vérifié",
+      "integrating": "Intégration...",
+      "checking": "Vérification...",
+      "recheck": "Revérifier la santé",
+      "lastChecked": "Vérifié {ago}"
+    },
+    "importDialog": {
+      "title": "Importer un cluster Kubernetes",
+      "pasteLabel": "Coller ou importer un kubeconfig",
+      "contextLabel": "Contexte",
+      "nameLabel": "Nom du cluster",
+      "leastPrivilegeHint": "Utilisez un contexte à privilèges minimaux. Les tokens et certificats clients sont stockés de manière chiffrée."
+    },
+    "delete": {
+      "confirm": "Retirer ce cluster de ProxCenter? Le cluster lui-même n'est pas affecté.",
+      "destroyNodes": "{count, plural, =0 {Détruire aussi les VM des nœuds sur Proxmox} one {Détruire aussi la VM du nœud sur Proxmox} other {Détruire aussi les # VM des nœuds sur Proxmox}}",
+      "destroyNodesWarn": "Ceci supprime définitivement les VM du cluster et leurs disques sur Proxmox. Action irréversible.",
+      "destroyFailed": "Certaines VM de nœuds n'ont pas pu être détruites ; le cluster a été conservé. Vérifiez les nœuds et réessayez.",
+      "destroyRefused": "Aucune VM n'a été détruite : ces VM ne sont plus les nœuds avec lesquels ce cluster a été déployé (renommées ou VMID réutilisé). Le cluster est conservé.",
+      "volumes": "{count, plural, one {# volume du pilote CSI reste} other {# volumes du pilote CSI restent}} sur le stockage :",
+      "deleteVolumes": "Supprimer aussi ces volumes",
+      "leftovers": "Reste dans Proxmox, à retirer avec :",
+      "volumesUnknown": "Les volumes du pilote CSI n'ont pas pu être listés : certains peuvent rester sur les stockages."
+    },
+    "explore": "Explorer le cluster",
+    "explorer": {
+      "overview": {
+        "title": "Vue d'ensemble",
+        "status": {
+          "title": "État du cluster",
+          "nodes": "Nœuds",
+          "conditions": "Conditions des nœuds",
+          "pods": "Pods",
+          "podsByNamespace": "Pods par namespace",
+          "certificates": "Certificats",
+          "none": "Aucun",
+          "notRead": "Non lus",
+          "healthy": "Sain",
+          "active": "Condition active",
+          "unknown": "État inconnu",
+          "notReady": "Tous les conteneurs ne sont pas prêts",
+          "nsCounts": "{total} pods, {bad} en échec, {warn} à surveiller",
+          "certExpired": "Expiré depuis {days} jours",
+          "certExpires": "Expire dans {days} jours ({date})",
+          "cert": {
+            "apiserver": "Serveur d'API",
+            "ca": "Autorité de certification",
+            "client": "Certificat client de ProxCenter"
+          },
+          "count": {
+            "ok": "{count} sains",
+            "warn": "{count} à surveiller",
+            "bad": "{count} en échec",
+            "unknown": "{count} inconnus"
+          }
+        },
+        "history": {
+          "title": "Utilisation des nœuds",
+          "metric": {
+            "cpu": "CPU",
+            "ram": "RAM",
+            "net": "Réseau",
+            "disk": "Disque"
+          },
+          "period": {
+            "hour": "1 h",
+            "day": "24 h",
+            "week": "7 j",
+            "month": "30 j",
+            "year": "1 an"
+          },
+          "none": "Aucun nœud de ce cluster n'est une VM Proxmox connue.",
+          "error": "Les nœuds du cluster n'ont pas pu être lus.",
+          "missing": "Historique indisponible",
+          "reason": {
+            "ambiguous": "Plusieurs VM portent ce nom",
+            "gone": "Sa VM enregistrée n'existe plus",
+            "no_match": "Aucune VM Proxmox de ce nom",
+            "no_visibility": "Pas d'accès à l'infrastructure Proxmox",
+            "forbidden": "Vous n'avez pas accès à sa VM",
+            "connection_unavailable": "Sa connexion Proxmox n'a pas répondu"
+          },
+          "nodeCount": "{count, plural, one {# nœud} other {# nœuds}}",
+          "notGraphed": "Hors du graphe",
+          "notGraphedTitle": "Hors du graphe ({count})"
+        },
+        "kpi": {
+          "nodes": "Nœuds",
+          "pods": "Pods",
+          "workloads": "Charges",
+          "cpu": "CPU",
+          "memory": "Mémoire",
+          "nodesDetail": "Prêts · {version}",
+          "cpuDetail": "{used} / {alloc} cœurs",
+          "memoryDetail": "{used} / {alloc}",
+          "noMetrics": "metrics-server indisponible",
+          "podsPending": "{count} en attente",
+          "podsFailed": "{count} en échec",
+          "podsCompleted": "{count} terminés",
+          "podsAllRunning": "Tous en marche",
+          "workloadsNotReady": "{count} pas entièrement prêtes",
+          "workloadsAllReady": "Toutes les répliques prêtes",
+          "notRead": "Non lu",
+          "metricsForbidden": "Accès refusé à l'API des métriques",
+          "metricsError": "Métriques indisponibles"
+        },
+        "lists": {
+          "restarts": "{count} redémarrages"
+        }
+      },
+      "group": {
+        "cluster": "Cluster",
+        "workloads": "Workloads",
+        "network": "Réseau",
+        "config": "Config",
+        "storage": "Stockage",
+        "events": "Événements",
+        "access": "Accès",
+        "extensions": "Extensions"
+      },
+      "kind": {
+        "node": "Nœuds",
+        "namespace": "Namespaces",
+        "pod": "Pods",
+        "deployment": "Deployments",
+        "statefulset": "StatefulSets",
+        "daemonset": "DaemonSets",
+        "job": "Jobs",
+        "cronjob": "CronJobs",
+        "service": "Services",
+        "ingress": "Ingresses",
+        "configmap": "ConfigMaps",
+        "pvc": "PersistentVolumeClaims",
+        "pv": "PersistentVolumes",
+        "event": "Événements",
+        "serviceaccount": "ServiceAccounts",
+        "role": "Roles",
+        "clusterrole": "ClusterRoles",
+        "rolebinding": "RoleBindings",
+        "clusterrolebinding": "ClusterRoleBindings",
+        "resourcequota": "ResourceQuotas",
+        "limitrange": "LimitRanges",
+        "secret": "Secrets",
+        "hpa": "Autoscalers (HPA)",
+        "pdb": "PodDisruptionBudgets",
+        "networkpolicy": "NetworkPolicies",
+        "storageclass": "StorageClasses",
+        "replicaset": "ReplicaSets",
+        "custom": "Ressources personnalisées"
+      },
+      "col": {
+        "name": "Nom",
+        "namespace": "Namespace",
+        "age": "Âge",
+        "ready": "Prêts",
+        "roles": "Rôles",
+        "version": "Version",
+        "internalIP": "IP interne",
+        "vcpu": "vCPU",
+        "ram": "RAM",
+        "cpu": "CPU",
+        "memory": "Mémoire",
+        "podIP": "IP du pod",
+        "phase": "Phase",
+        "restarts": "Redémarrages",
+        "node": "Nœud",
+        "upToDate": "À jour",
+        "available": "Disponibles",
+        "completions": "Complétions",
+        "status": "Statut",
+        "schedule": "Planification",
+        "suspend": "Suspendu",
+        "lastSchedule": "Dernière exécution",
+        "type": "Type",
+        "clusterIP": "IP cluster",
+        "ports": "Ports",
+        "hosts": "Hôtes",
+        "keys": "Clés",
+        "capacity": "Capacité",
+        "storageClass": "Classe de stockage",
+        "reason": "Raison",
+        "object": "Objet",
+        "message": "Message",
+        "count": "Nombre",
+        "pods": "Pods",
+        "actions": "Actions",
+        "lastSeen": "Vu pour la dernière fois",
+        "rules": "Règles",
+        "wildcard": "Joker",
+        "aggregated": "Agrégé",
+        "role": "Rôle",
+        "subjects": "Sujets",
+        "automount": "Jeton monté",
+        "top": "Le plus consommé",
+        "topRatio": "Consommation",
+        "types": "Types",
+        "defaultCpu": "CPU par défaut",
+        "defaultMemory": "Mémoire par défaut",
+        "quotaCpu": "Quota CPU",
+        "quotaMemory": "Quota mémoire",
+        "quotaPods": "Quota pods",
+        "owner": "Propriétaire",
+        "images": "Images",
+        "target": "Cible",
+        "minReplicas": "Min",
+        "maxReplicas": "Max",
+        "replicas": "Réplicas",
+        "metrics": "Métriques",
+        "minAvailable": "Min. disponibles",
+        "maxUnavailable": "Max. indisponibles",
+        "healthy": "Sains",
+        "disruptionsAllowed": "Interruptions permises",
+        "podSelector": "Pods",
+        "policyTypes": "Types",
+        "ingressRules": "Règles entrantes",
+        "egressRules": "Règles sortantes",
+        "provisioner": "Provisionneur",
+        "default": "Par défaut",
+        "reclaimPolicy": "Récupération",
+        "volumeBindingMode": "Liaison",
+        "allowVolumeExpansion": "Extension"
+      },
+      "tab": {
+        "summary": "Résumé",
+        "yaml": "YAML",
+        "events": "Événements",
+        "logs": "Logs"
+      },
+      "section": {
+        "labels": "Labels",
+        "annotations": "Annotations",
+        "owners": "Propriétaires",
+        "containers": "Conteneurs",
+        "conditions": "Conditions"
+      },
+      "logs": {
+        "previous": "Conteneur précédent (crashé)",
+        "live": "Direct",
+        "copy": "Copier les logs",
+        "download": "Télécharger"
+      },
+      "msg": {
+        "forbidden": "Accès refusé (le kubeconfig importé n'a pas les droits RBAC pour ceci).",
+        "notFound": "Ressource introuvable (elle a peut-être été supprimée).",
+        "authFailed": "Authentification échouée. Réimportez le credential du cluster.",
+        "unreachable": "Cluster injoignable.",
+        "truncated": "500 premiers affichés (résultats incomplets).",
+        "apiRestarting": "L'API Kubernetes redémarre pendant la mise à jour. Elle revient d'elle-même, en général en moins de deux minutes ; le tableau montre les dernières valeurs lues.",
+        "apiRestartingNode": "L'API Kubernetes redémarre avec {node} pendant la mise à jour. Elle revient d'elle-même, en général en moins de deux minutes ; le tableau montre les dernières valeurs lues."
+      },
+      "events": {
+        "empty": "Aucun événement."
+      },
+      "nodeJoining": "Rejoint le cluster…",
+      "search": "Filtrer par nom",
+      "refresh": "Rafraîchir",
+      "loading": "Chargement...",
+      "empty": "Aucune ressource.",
+      "allNamespaces": "Tous les namespaces",
+      "charts": {
+        "restartsTitle": "Redémarrages les plus élevés",
+        "noRestarts": "Aucun redémarrage de pod",
+        "warningsTitle": "Événements d'avertissement actuels",
+        "noWarnings": "Aucun événement d'avertissement",
+        "forbidden": "Accès refusé (le kubeconfig importé n'a pas les droits RBAC sur les events).",
+        "incomplete": "Données incomplètes (500 premiers pods).",
+        "noPods": "Aucun pod"
+      },
+      "detail": {
+        "truncated": "100 premiers affichés",
+        "issues": "Problèmes détectés",
+        "section": {
+          "info": "Infos",
+          "capacity": "Capacité",
+          "conditions": "Conditions",
+          "taints": "Taints",
+          "resources": "Ressources",
+          "volumes": "Volumes",
+          "selector": "Sélecteur",
+          "ports": "Ports",
+          "rules": "Règles",
+          "tls": "TLS",
+          "dataKeys": "Clés de données",
+          "selectors": "Sélecteurs d'agrégation",
+          "quota": "Quotas",
+          "limits": "Limites",
+          "pullSecrets": "Secrets de récupération d'images"
+        }
+      },
+      "topology": {
+        "title": "Topologie"
+      },
+      "compareWith": "Comparer avec...",
+      "drawer": {
+        "copy": "Copier {value}",
+        "refresh": "Rafraîchir",
+        "pods": "Pods",
+        "podsTruncated": "Les {cap} premiers pods seulement.",
+        "open": "Ouvrir {kind} {name}",
+        "issue": "{name} : {reason}",
+        "issueMessage": "{name} : {reason} ({message})",
+        "issueExit": "{name} : {reason} (code de sortie {code})",
+        "init": "init",
+        "ready": "Prêt",
+        "notReady": "Non prêt",
+        "image": "Image",
+        "restarts": "Redémarrages",
+        "waiting": "En attente",
+        "lastExitLabel": "Dernière sortie",
+        "lastExit": "{reason} (code {code})",
+        "lastExitAge": "{reason} (code {code}), il y a {age}",
+        "ports": "Ports",
+        "requests": "Requests",
+        "limits": "Limits",
+        "cpu": "CPU {value}",
+        "memory": "mémoire {value}",
+        "copied": "Copié",
+        "issueNotReady": "{name} : en marche mais pas prêt",
+        "completed": "Terminé",
+        "role": "Rôle",
+        "subjects": "Sujets",
+        "viewRights": "Voir ses droits",
+        "subjectKind": {
+          "User": "Utilisateur",
+          "Group": "Groupe",
+          "ServiceAccount": "Compte de service"
+        },
+        "editYaml": "Modifier le YAML"
+      },
+      "nav": {
+        "collapse": "Replier le menu",
+        "expand": "Déplier le menu"
+      },
+      "value": {
+        "yes": "Oui",
+        "no": "Non",
+        "none": "Aucun"
+      },
+      "quotaBar": {
+        "pods": "Pods",
+        "cpu": "CPU",
+        "cpuRequests": "CPU (requêtes)",
+        "cpuLimits": "CPU (limites)",
+        "memory": "Mémoire",
+        "memoryRequests": "Mémoire (requêtes)",
+        "memoryLimits": "Mémoire (limites)",
+        "storageRequests": "Stockage (requêtes)",
+        "volumeClaims": "Demandes de volume",
+        "services": "Services"
+      },
+      "importYaml": "Importer du YAML",
+      "kubectlConsole": "Console kubectl",
+      "userAccess": "Mon accès kubectl"
+    },
+    "topology": {
+      "title": "Topologie",
+      "toolbar": {
+        "noResults": "Aucune ressource ne correspond aux filtres sélectionnés"
+      },
+      "bridge": {
+        "disabled": "Superposition infrastructure non disponible (aucune visibilité Proxmox pour cet utilisateur)"
+      },
+      "meta": {
+        "truncated": "Certaines ressources ont été tronquées en raison de la taille du cluster",
+        "capped": "Certains types de ressources sont limités",
+        "ambiguous": "Certains nœuds K8s n'ont pas pu être associés (ambigus)",
+        "unreadable": "Certains types n’ont pas pu être lus ({kinds}) : le graphe s’affiche sans eux."
+      },
+      "node": {
+        "unmapped": "non associé",
+        "unverified": "non vérifié",
+        "vm": "VM",
+        "badge": "Nœud"
+      },
+      "status": {
+        "loading": "Chargement de la topologie...",
+        "forbidden": "Accès refusé",
+        "unreachable": "Impossible d'atteindre le cluster"
+      },
+      "group": {
+        "shared": "partagé"
+      },
+      "card": {
+        "ready": "prêt",
+        "proxmoxStorage": "Stockage Proxmox",
+        "restarts": "{count, plural, one {# redémarrage} other {# redémarrages}}",
+        "warnings": "{count, plural, one {# avertissement dans la dernière heure} other {# avertissements dans la dernière heure}}"
+      },
+      "kindPodGroup": "Groupe de pods",
+      "kindReplicaset": "ReplicaSet",
+      "apps": {
+        "external": "Externe à Proxmox",
+        "kind": {
+          "deployment": "{count, plural, one {# Deployment} other {# Deployments}}",
+          "statefulset": "{count, plural, one {# StatefulSet} other {# StatefulSets}}",
+          "daemonset": "{count, plural, one {# DaemonSet} other {# DaemonSets}}",
+          "job": "{count, plural, one {# Job} other {# Jobs}}",
+          "cronjob": "{count, plural, one {# CronJob} other {# CronJobs}}",
+          "replicaset": "{count, plural, one {# ReplicaSet} other {# ReplicaSets}}",
+          "service": "{count, plural, one {# Service} other {# Services}}",
+          "configmap": "{count, plural, one {# ConfigMap} other {# ConfigMaps}}",
+          "secret": "{count, plural, one {# Secret} other {# Secrets}}",
+          "podGroup": "{count, plural, one {# groupe de pods} other {# groupes de pods}}",
+          "pod": "{count, plural, one {# pod} other {# pods}}",
+          "ingress": "{count, plural, one {# Ingress} other {# Ingress}}",
+          "pvc": "{count, plural, one {# PVC} other {# PVC}}",
+          "pv": "{count, plural, one {# PV} other {# PV}}",
+          "hpa": "{count, plural, one {# autoscaler} other {# autoscalers}}"
+        }
+      },
+      "nodes": {
+        "title": "Nœuds",
+        "tab": "Nœuds"
+      },
+      "kindSecret": "Secrets",
+      "kindHpa": "Autoscalers",
+      "badge": {
+        "secret": "Secret",
+        "pvc": "PVC",
+        "pv": "PV",
+        "hpa": "Autoscaler"
+      },
+      "tabCluster": "Cluster",
+      "view": {
+        "label": "Affichage",
+        "resources": "Ressources",
+        "flow": "Flux réseau"
+      },
+      "groupBy": {
+        "label": "Regrouper par",
+        "namespace": "Namespace",
+        "app": "Application",
+        "none": "Aucun"
+      },
+      "search": "Rechercher dans la topologie",
+      "kinds": "Types",
+      "foldAll": "Tout replier",
+      "unfoldAll": "Tout déplier",
+      "clusterWide": "Niveau cluster",
+      "allResources": "Toutes les ressources",
+      "frame": {
+        "unhealthy": "{count} en anomalie",
+        "degraded": "{count} pas prêts"
+      },
+      "searchNone": "Rien ne correspond à la recherche."
+    },
+    "node": {
+      "ops": {
+        "cordon": "Cordonner",
+        "uncordon": "Décordonner",
+        "drain": "Drainer",
+        "enterMaintenance": "Entrer en maintenance",
+        "exitMaintenance": "Sortir de maintenance",
+        "scheduling": {
+          "ready": "Planifiable",
+          "disabled": "Cordonné"
+        },
+        "confirmDrainTitle": "Drainer le nœud {node}?",
+        "confirmMaintenanceTitle": "Mettre le nœud {node} en maintenance?",
+        "confirmCordonTitle": "Cordonner le nœud {node}?",
+        "confirmUncordonTitle": "Décordonner le nœud {node}?",
+        "willEvict": "{count, plural, one {# pod sera évincé} other {# pods seront évincés}}",
+        "willSkip": "{count, plural, one {# pod sera ignoré (DaemonSet, miroir ou terminé)} other {# pods seront ignorés (DaemonSet, miroir ou terminés)}}",
+        "willRefuse": "{count, plural, one {# pod sera refusé (données emptyDir ou non géré)} other {# pods seront refusés (données emptyDir ou non gérés)}}",
+        "forceLabel": "Forcer: évincer aussi les pods avec données emptyDir et les pods non gérés",
+        "draining": "{count, plural, one {Drainage en cours, # pod restant} other {Drainage en cours, # pods restants}}",
+        "drained": "Nœud drainé. Tous les pods évincables ont été retirés.",
+        "blockedByPdb": "Bloqué par PodDisruptionBudget: {pods}",
+        "evictionFailed": "Échec de l'éviction pour: {pods}",
+        "refusedHint": "Certains pods ont été refusés. Relancez avec Forcer pour les évincer.",
+        "controlPlaneWarning": "Ce nœud fait partie du plan de contrôle. Le drainer peut dégrader le plan de contrôle du cluster.",
+        "lastNodeWarning": "C'est le dernier nœud Ready planifiable. Le drainer ne laisse aucun nœud pour replanifier les pods.",
+        "cancel": "Annuler",
+        "confirm": "Drainer"
+      }
+    },
+    "downloadKubeconfig": "Télécharger le kubeconfig",
+    "workload": {
+      "action": {
+        "restart": "Redémarrer",
+        "scale": "Mettre à l'échelle",
+        "rollback": "Revenir en arrière",
+        "delete": "Supprimer"
+      },
+      "title": {
+        "restart": "Redémarrer {name} ?",
+        "scale": "Mettre {name} à l'échelle",
+        "rollback": "Revenir en arrière sur {name}",
+        "delete": "Supprimer le pod {name} ?"
+      },
+      "body": {
+        "restart": "Les pods sont remplacés un par un, comme avec kubectl rollout restart.",
+        "delete": "Si un contrôleur gère ce pod, il en crée un nouveau."
+      },
+      "replicas": "Réplicas",
+      "currentReplicas": "Actuellement {count}",
+      "revision": "Révision {revision}",
+      "current": "actuelle",
+      "noRevision": "Aucune révision antérieure vers laquelle revenir.",
+      "cancel": "Annuler",
+      "done": {
+        "restart": "Redémarrage demandé pour {name}.",
+        "scale": "{count, plural, one {{name} passé à # réplica.} other {{name} passé à # réplicas.}}",
+        "rollback": "{name} revenu à la révision {revision}.",
+        "delete": "Pod {name} supprimé."
+      },
+      "error": {
+        "forbidden": "Accès refusé (le kubeconfig importé n'a pas les droits RBAC pour cette action).",
+        "not_found": "Introuvable (la ressource a peut-être été supprimée).",
+        "auth_failed": "Échec de l'authentification. Réimportez les identifiants du cluster.",
+        "unreachable": "Cluster injoignable.",
+        "conflict": "Cette révision est déjà la révision actuelle.",
+        "generic": "L'action a échoué."
+      }
+    },
+    "issues": {
+      "title": "Problèmes",
+      "counts": "{critical} critiques, {warning} avertissements",
+      "empty": "Aucun problème détecté.",
+      "severity": {
+        "critical": "Critique",
+        "warning": "Avertissement"
+      },
+      "reason": {
+        "nodeNotReady": "Nœud non prêt",
+        "nodePressure": "Sous pression : {detail}",
+        "nodeCordoned": "Cordonné, aucun nouveau pod n'y est placé",
+        "crashLoop": "Redémarre en boucle (CrashLoopBackOff)",
+        "imagePull": "Image impossible à récupérer",
+        "oomKilled": "Tué par manque de mémoire (OOMKilled)",
+        "configError": "Le conteneur ne démarre pas (erreur de configuration)",
+        "podFailed": "Pod en échec {detail}",
+        "evicted": "Évincé de son nœud",
+        "unschedulable": "Aucun nœud ne peut l'exécuter (Unschedulable)",
+        "pending": "En attente",
+        "restarting": "Redémarré {detail} fois",
+        "workloadDown": "Aucun réplica prêt ({detail})",
+        "workloadDegraded": "Réplicas pas tous prêts ({detail})",
+        "jobFailed": "Job en échec",
+        "pvcPending": "Demande de volume non liée"
+      }
+    },
+    "compare": {
+      "title": "Comparer {name}",
+      "with": "Comparer avec",
+      "onlyChanges": "Différences seulement",
+      "noOther": "Aucune autre ressource de ce type à comparer.",
+      "error": "Impossible de lire l'une des deux ressources.",
+      "identical": "Aucune différence (les champs gérés par Kubernetes sont ignorés).",
+      "changes": "{count, plural, one {# ligne diffère} other {# lignes diffèrent}} (les champs gérés par Kubernetes sont ignorés).",
+      "truncated": "Seules les 2000 premières lignes sont comparées.",
+      "close": "Fermer"
+    },
+    "history": {
+      "title": "Historique",
+      "filter": {
+        "all": "Tout",
+        "event": "Événements",
+        "rollout": "Déploiements",
+        "action": "Actions"
+      },
+      "retention": "Événements conservés par ProxCenter ; leur durée se règle dans Réglages > Kubernetes.",
+      "empty": "Rien dans l'historique.",
+      "partial": "Une partie de l'historique n'a pas pu être lue (le kubeconfig importé n'a pas tous les droits RBAC nécessaires).",
+      "error": "Impossible de lire l'historique.",
+      "rollout": "Révision {revision} : {from} vers {to}",
+      "failed": "(échec)",
+      "by": "par {user}",
+      "action": {
+        "create": "Importé dans ProxCenter",
+        "update": "Paramètres de connexion modifiés",
+        "delete": "Supprimé",
+        "cordon": "Cordonné",
+        "uncordon": "Cordon levé",
+        "drain": "Drainé",
+        "restart": "Redémarré",
+        "scale": "{count, plural, one {Passé à # réplica} other {Passé à # réplicas}}",
+        "rollback": "Revenu à la révision {revision}"
+      },
+      "rolloutRestart": "Révision {revision} : pods redémarrés",
+      "rolloutConfig": "Révision {revision} : réglages des pods modifiés, mêmes images",
+      "period": {
+        "1h": "1 h",
+        "24h": "24 h",
+        "7d": "7 j",
+        "30d": "30 j"
+      },
+      "periodLabel": "Période",
+      "mode": {
+        "list": "Liste",
+        "chart": "Frise"
+      },
+      "modeLabel": "Affichage",
+      "auto": "Auto 30 s",
+      "search": "Rechercher dans l'historique",
+      "problemsOnly": "Problèmes seulement",
+      "storedUnavailable": "L'historique conservé n'a pas pu être lu : seuls les événements que Kubernetes garde encore (environ une heure) sont affichés.",
+      "density": "Activité sur la période",
+      "slot": "{time} : {total, plural, one {# entrée} other {# entrées}}, {problems, plural, =0 {aucun problème} one {# problème} other {# problèmes}}",
+      "span": "De {from} à {to}",
+      "clearSpan": "Effacer la sélection",
+      "spanHint": "Cliquez ou faites glisser sur la barre pour cibler une plage.",
+      "resources": "Ressources",
+      "clusterWide": "Niveau cluster",
+      "groupCount": "{count, plural, one {# ressource} other {# ressources}}",
+      "more": "+{count} autres",
+      "filterCount": "{label} ({count})",
+      "thisCluster": "Ce cluster",
+      "liveUnavailable": "Le cluster n'a pas répondu : seuls les événements conservés et les actions ProxCenter sont affichés.",
+      "truncated": "Seules les entrées les plus récentes de la période sont affichées ; les plus anciennes sont laissées de côté (estompées sur la barre). Réduisez avec un namespace ou une période plus courte.",
+      "retentionDays": "Événements conservés {days} jours par ProxCenter (Réglages > Kubernetes)."
+    },
+    "provision": {
+      "title": "Déployer un cluster Kubernetes",
+      "deployButton": "Déployer un cluster",
+      "steps": {
+        "target": "Cible",
+        "distro": "Distribution",
+        "topology": "Topologie",
+        "network": "Réseau",
+        "review": "Vérification",
+        "progress": "Progression",
+        "bricks": "Briques"
+      },
+      "target": {
+        "clusterName": "Nom du cluster",
+        "clusterNameHelp": "Utilisé comme préfixe pour les noms de VM et les noms d'hôte",
+        "connection": "Connexion",
+        "node": "Nœud",
+        "imageDatastore": "Datastore image",
+        "vmDatastore": "Datastore VM",
+        "noImageDatastore": "Aucun datastore ne prend en charge l'import d'image sur ce nœud",
+        "noVmDatastore": "Aucun datastore ne prend en charge les disques de VM sur ce nœud",
+        "bridge": "Bridge réseau",
+        "noBridges": "Aucun bridge réseau disponible sur ce nœud",
+        "bridgeIsolated": "Sans sortie",
+        "isolatedBridge": "{bridge} n'a ni port ni adresse sur l'hôte : les VM ne pourraient ni joindre le réseau ni être jointes par ProxCenter, et le déploiement échouerait. Choisissez un bridge qui sort de l'hôte.",
+        "vlan": "Tag VLAN",
+        "vlanPlaceholder": "Aucun",
+        "hosts": "Hôtes Proxmox",
+        "hostsHelp": "Les VM sont réparties sur ces hôtes. Seuls les datastores et bridges présents sur tous sont proposés."
+      },
+      "distro": {
+        "select": "Choisissez la distribution Kubernetes pour ce cluster",
+        "talos": "Talos Linux",
+        "talosDesc": "Linux immuable, géré par API, conçu pour exécuter Kubernetes",
+        "cni": "Flannel CNI",
+        "talosVersion": "Version de Talos",
+        "kubernetesVersion": "Version de Kubernetes",
+        "k3s": "k3s",
+        "k3sDesc": "Kubernetes certifié et léger, installé sur Ubuntu LTS",
+        "k3sVersion": "Version de k3s",
+        "rke2": "RKE2",
+        "rke2Desc": "Certifié CNCF, orienté sécurité (CIS/FIPS). Environnements d'entreprise et régulés.",
+        "rke2Version": "Version de RKE2",
+        "osImageUrl": "URL de l'image Ubuntu",
+        "osImageChecksum": "Somme de contrôle de l'image (SHA-256)",
+        "snippetDatastore": "Datastore de snippets",
+        "snippetDatastoreHelp": "Stockage local au nœud avec le contenu Proxmox Snippets, qui porte la configuration cloud-init. Il contient les jetons de jonction du cluster : les stockages partagés ne sont pas proposés.",
+        "noSnippetDatastore": "Aucun stockage local de ce nœud n'a le contenu Snippets. Activez Snippets sur un stockage local au nœud (Centre de données > Stockage > local > Contenu) pour déployer. Les stockages partagés ne sont pas proposés : la configuration cloud-init contient les jetons de jonction du cluster.",
+        "k3sHaNote": "Le kubeconfig généré et l'adresse de jonction des nœuds pointent vers le premier nœud du plan de contrôle. Avec 3 serveurs, etcd est hautement disponible, mais pas le point d'accès API : si le premier serveur tombe, le kubeconfig téléchargé cesse de fonctionner.",
+        "rke2HaNote": "Le point d'accès API est le premier nœud serveur. etcd est hautement disponible, mais le point d'accès API est unique dans cette version (une IP virtuelle est prévue).",
+        "kubeadm": "Vanilla (kubeadm)",
+        "kubeadmDesc": "Kubernetes en amont, sans surcouche éditeur. Point d'accès API hautement disponible via kube-vip, CNI au choix.",
+        "kubeadmVersion": "Version de Kubernetes",
+        "kubeadmChip": "Calico / Cilium",
+        "cniSelect": "Réseau de conteneurs (CNI)",
+        "podCidr": "CIDR du réseau de pods",
+        "kubeadmHaNote": "kubeadm nécessite une IP libre dédiée dans le sous-réseau des nœuds comme IP virtuelle du plan de contrôle (kube-vip, mode ARP). Elle est saisie à l'étape Réseau. Avec 3 ou 5 plans de contrôle, etcd et le point d'accès API sont hautement disponibles.",
+        "rke2Cni": "CNI Canal"
+      },
+      "topology": {
+        "cpCount": "Nœuds du plan de contrôle",
+        "cpSizing": "Dimensionnement du plan de contrôle",
+        "cores": "Cœurs",
+        "memory": "Mémoire",
+        "disk": "Disque",
+        "workerCount": "Nœuds worker",
+        "workerSizing": "Dimensionnement des workers",
+        "placement": "Placement",
+        "placementHelp": "Les nœuds du plan de contrôle vont d'abord sur des hôtes distincts, puis chaque worker sur l'hôte qui a le plus de mémoire libre. Choisissez un hôte pour placer une VM vous-même.",
+        "host": "Hôte",
+        "autoPlace": "Répartir automatiquement",
+        "sharedControlPlane": "{hosts} porterait plusieurs nœuds du plan de contrôle : la perte de cet hôte arrêterait l'API du cluster.",
+        "overloaded": "La mémoire de {hosts} dépasserait 90 % une fois les VM créées.",
+        "diskShort": "{datastore} risque de manquer de place pour les disques qui y sont placés : {hosts}. Proxmox refuse d'agrandir un disque au-delà de la place libre d'un datastore non thin.",
+        "diskShortHost": "{host} ({need} Go nécessaires, {avail} Go libres)",
+        "sharedDatastore": "partagé"
+      },
+      "network": {
+        "subnetPrefix": "Préfixe du sous-réseau",
+        "gateway": "Passerelle",
+        "dns": "Serveurs DNS",
+        "dnsHelp": "Liste d'adresses de serveurs DNS séparées par des virgules ou des espaces",
+        "controlPlaneNodes": "Nœuds du plan de contrôle",
+        "workerNodes": "Nœuds worker",
+        "ip": "Adresse IP",
+        "vmid": "ID de la VM",
+        "vip": "VIP du plan de contrôle",
+        "vipHelp": "Une IP libre et inutilisée dans le même sous-réseau que les nœuds. kube-vip l'annonce (ARP) devant tous les plans de contrôle ; le kubeconfig cible cette IP.",
+        "podCidr": "Réseau des pods",
+        "serviceCidr": "Réseau des services",
+        "cidrHelp": "Plages d'adresses utilisées à l'intérieur du cluster. Elles ne doivent se chevaucher ni entre elles ni avec le réseau des nœuds.",
+        "vipPlaceholder": "10.0.0.100"
+      },
+      "review": {
+        "summary": "Vérifiez la configuration du cluster avant de déployer",
+        "deployNow": "Déployer maintenant",
+        "deployFailed": "Le déploiement a échoué",
+        "nodes": "{cp, plural, one {# nœud de plan de contrôle} other {# nœuds de plan de contrôle}}, {workers, plural, =0 {aucun worker} one {# worker} other {# workers}}",
+        "vms": "Machines virtuelles"
+      },
+      "progress": {
+        "noRun": "Aucun déploiement à afficher",
+        "phase": {
+          "queued": "En attente",
+          "initializing": "Initialisation de l'infrastructure",
+          "applying": "Application de la configuration",
+          "bootstrapping": "Démarrage du cluster",
+          "ready": "Cluster prêt",
+          "failed": "Échec"
+        },
+        "steps": {
+          "init": "Initialisation",
+          "apply": "Provisionnement des VMs",
+          "bootstrap": "Démarrage du cluster",
+          "register": "Enregistrement",
+          "ready": "Prêt"
+        },
+        "failedTitle": "Le déploiement a échoué",
+        "registering": "Enregistrement du cluster...",
+        "registerFailed": "Échec de l'enregistrement du cluster",
+        "registered": "Cluster enregistré",
+        "downloadKubeconfig": "Télécharger le kubeconfig",
+        "openCluster": "Ouvrir le cluster",
+        "showLogs": "Afficher les logs",
+        "hideLogs": "Masquer les logs",
+        "waitingForLogs": "En attente des logs...",
+        "nameTaken": "Un cluster porte déjà ce nom : choisissez-en un autre.",
+        "integrated": "Tous les nœuds sont prêts",
+        "bricks": "Briques : {started} lancées, {failed} à relancer depuis la carte Infrastructure."
+      },
+      "error": {
+        "connection_busy": "Un autre déploiement Kubernetes est en cours sur ce cluster Proxmox. Attendez qu'il se termine.",
+        "cluster_name_active": "Un déploiement portant ce nom de cluster est déjà en cours.",
+        "ssh_access_required": "Cette distribution a besoin d'un accès SSH aux nœuds Proxmox pour y déposer ses fichiers cloud-init. Activez SSH sur la connexion, ou choisissez Talos.",
+        "CONNECTION_LICENSE_EXCLUDED": "Cette connexion Proxmox est hors licence : rien ne peut y être créé.",
+        "unavailable": "L'orchestrateur est injoignable.",
+        "invalid_request": "La demande a été refusée : {message}",
+        "vmid_taken": "Le VM ID {vmids} est déjà utilisé dans le cluster Proxmox, par une VM ou un conteneur. Revenez à l'étape Network et choisissez-en un autre.",
+        "generic": "Le déploiement n'a pas pu démarrer.",
+        "cidrInvalid": "{cidr} n'est pas une plage valide (forme attendue : 10.244.0.0/16).",
+        "cidrOverlapNodes": "La plage {cidr} chevauche le réseau des nœuds ({nodes}). Choisissez une autre plage.",
+        "cidrOverlapEach": "Les plages des pods et des services se chevauchent.",
+        "cluster_name_taken": "Un cluster porte déjà ce nom : choisissez-en un autre.",
+        "snippet_storage_shared": "Le stockage des snippets est partagé : les jetons de jonction du cluster seraient lisibles depuis toute machine qui le monte. Choisissez un stockage local au nœud.",
+        "snippet_storage_missing": "Le stockage des snippets n'existe pas sur ce nœud ou n'accepte pas les snippets.",
+        "connection_manage_required": "Le pilote CSI Proxmox crée une identité Proxmox avec le compte de cette connexion, ce qui demande le droit de gérer la connexion : décochez-le, ou demandez à un administrateur."
+      },
+      "validation": {
+        "snippetRequired": "Le stockage des snippets est obligatoire",
+        "osImageUrlRequired": "L'adresse de l'image du système est obligatoire",
+        "osImageChecksumRequired": "La somme de contrôle de l'image est obligatoire",
+        "osImageChecksumFormat": "La somme de contrôle de l'image doit être un SHA-256 hexadécimal de 64 caractères",
+        "clusterNameRequired": "Le nom du cluster est obligatoire",
+        "connectionRequired": "La connexion Proxmox est obligatoire",
+        "nodeRequired": "Au moins un hôte Proxmox est requis",
+        "imageDatastoreRequired": "Le stockage des images est obligatoire",
+        "vmDatastoreRequired": "Le stockage des VM est obligatoire",
+        "bridgeRequired": "Le pont réseau est obligatoire",
+        "gatewayRequired": "La passerelle est obligatoire",
+        "dnsRequired": "Au moins un serveur DNS est obligatoire",
+        "talosVersionRequired": "La version de Talos est obligatoire",
+        "kubernetesVersionRequired": "La version de Kubernetes est obligatoire",
+        "schematicRequired": "L'identifiant de schematic est obligatoire",
+        "k3sVersionRequired": "La version de k3s est obligatoire",
+        "rke2VersionRequired": "La version de RKE2 est obligatoire",
+        "kubernetesVersionPrefix": "La version de Kubernetes ne doit pas commencer par « v » (par exemple 1.34.9)",
+        "cniInvalid": "Le CNI doit être Calico ou Cilium",
+        "vipRequired": "L'IP virtuelle du plan de contrôle est obligatoire",
+        "vipInvalid": "L'IP virtuelle du plan de contrôle doit être une adresse IPv4 valide",
+        "distroRequired": "Choisissez une distribution Kubernetes",
+        "controlPlaneRequired": "Il faut au moins un nœud de plan de contrôle",
+        "controlPlaneCount": "Le nombre de nœuds de plan de contrôle doit être 1 ou un nombre impair supérieur ou égal à 3",
+        "controlPlaneCores": "Le plan de contrôle doit avoir au moins 1 cœur",
+        "controlPlaneMemory": "Le plan de contrôle doit avoir au moins 2048 Mio de mémoire",
+        "controlPlaneDisk": "Le plan de contrôle doit avoir au moins 10 Gio de disque",
+        "workerCores": "Les workers doivent avoir au moins 1 cœur",
+        "workerMemory": "Les workers doivent avoir au moins 2048 Mio de mémoire",
+        "workerDisk": "Les workers doivent avoir au moins 10 Gio de disque",
+        "rangesOverlap": "Les réseaux des pods et des services se chevauchent",
+        "nodeIpMissing": "Chaque nœud doit avoir une adresse IP",
+        "nodeIpInvalid": "Chaque adresse IP de nœud doit être une adresse IPv4 valide",
+        "nodeIpGateway": "Une adresse IP de nœud ne peut pas être celle de la passerelle",
+        "nodeIpDuplicate": "Les adresses IP des nœuds doivent être uniques",
+        "vmidDuplicate": "Les VMID des nœuds doivent être uniques",
+        "vipGateway": "L'IP virtuelle du plan de contrôle ne peut pas être celle de la passerelle",
+        "vipNodeIp": "L'IP virtuelle du plan de contrôle ne peut pas être l'adresse d'un nœud",
+        "clusterNameFormat": "Le nom du cluster doit être un nom DNS valide (lettres minuscules, chiffres et tirets, commençant et finissant par une lettre ou un chiffre, 63 caractères au plus)",
+        "podCidrInvalid": "Le réseau des pods doit être une plage IPv4 valide (par exemple 10.244.0.0/16)",
+        "serviceCidrInvalid": "Le réseau des services doit être une plage IPv4 valide (par exemple 10.96.0.0/16)",
+        "podCidrOverlapNodes": "Le réseau des pods {cidr} chevauche le réseau des nœuds {nodes}",
+        "serviceCidrOverlapNodes": "Le réseau des services {cidr} chevauche le réseau des nœuds {nodes}",
+        "csiStorageRequired": "Choisissez un stockage pour le pilote CSI Proxmox.",
+        "metallbRangeRequired": "Saisissez la plage d'adresses que MetalLB peut utiliser.",
+        "metallbRangeInvalid": "La plage MetalLB doit être de la forme début-fin ou un CIDR, IPv4, 256 adresses au plus.",
+        "metallbRangeConflict": "La plage MetalLB doit rester dans le sous-réseau des nœuds et ne contenir aucune adresse de nœud, de l'API ni la passerelle.",
+        "hostMissing": "{node} n'a pas d'hôte Proxmox parmi les hôtes choisis"
+      },
+      "bricks": {
+        "csi": "Pilote CSI Proxmox",
+        "csiHelp": "Volumes persistants sous forme de disques Proxmox.",
+        "storages": "Stockages",
+        "storagesHelp": "Aucun choisi : le stockage des VM.",
+        "defaultClass": "Classe par défaut",
+        "none": "Aucune",
+        "metallb": "MetalLB",
+        "metallbHelp": "Adresses des Services LoadBalancer, prises dans une plage réservée du sous-réseau des nœuds.",
+        "range": "Plage d'adresses",
+        "rangeHelp": "début-fin ou CIDR, 256 adresses au plus",
+        "k3sNote": "Le ServiceLB et le stockage local-path de k3s sont laissés de côté.",
+        "vipNeeded": "Avec plusieurs serveurs, l'adresse de l'API garde le cluster joignable quand l'un d'eux tombe.",
+        "review": "Briques"
+      }
+    },
+    "workers": {
+      "addButton": "Ajouter des workers",
+      "addTitle": "Ajouter des workers à {cluster}",
+      "count": "Workers à ajouter",
+      "sizeCores": "Cœurs par worker",
+      "sizeMemory": "Mémoire par worker",
+      "sizeDisk": "Disque par worker",
+      "ip": "Adresse IP",
+      "vmid": "VMID",
+      "addHelp": "Les adresses et VM ID suivent le dernier nœud ; modifiez-les si besoin. La taille part de celle des workers existants et ne s'applique qu'aux nouveaux.",
+      "add": "{count, plural, one {Ajouter # worker} other {Ajouter # workers}}",
+      "cancel": "Annuler",
+      "removeAction": "Retirer du cluster",
+      "removeTitle": "Retirer {node}",
+      "removeText": "Le nœud est drainé (ses pods partent sur les autres nœuds), puis sa VM est détruite sur Proxmox.",
+      "removeWarning": "La VM et ses disques sont supprimés. C'est irréversible.",
+      "remove": "Retirer",
+      "draining": "Drain du nœud...",
+      "removing": "Retrait du nœud...",
+      "changing": "Modification des workers du cluster",
+      "failed": "La modification des workers a échoué : {message}",
+      "error": {
+        "vmid_taken": "Le VM ID {vmids} est déjà utilisé dans le cluster Proxmox, par une VM ou un conteneur. Choisissez-en un autre.",
+        "generic": "La modification n'a pas pu démarrer.",
+        "invalid": "Refusé : {message}",
+        "drain": "Le nœud n'a pas pu être drainé : certains pods n'ont pas pu partir. Rien n'a été retiré.",
+        "not_cordoned": "Le nœud accepte encore des pods : drainez-le d'abord.",
+        "vm_not_node": "Sa VM n'est plus le nœud avec lequel ce cluster a été déployé (renommée ou VMID réutilisé) : rien n'a été retiré.",
+        "run_not_changeable": "Une autre opération est en cours sur ce cluster : réessayez une fois terminée.",
+        "workers_not_changeable": "Ce cluster a été déployé avant la prise en charge des changements de workers : ses workers ne peuvent pas changer depuis ProxCenter.",
+        "connection_busy": "Un autre déploiement Kubernetes est en cours sur cette connexion Proxmox.",
+        "not_deployed": "Seul un cluster déployé par ProxCenter peut changer ses workers.",
+        "nothing_to_change": "Rien à changer.",
+        "too_many": "Trop de workers d'un coup.",
+        "not_a_worker": "Seul un worker peut être retiré.",
+        "invalid_request": "Refusé : vérifiez les adresses et les VMID.",
+        "unavailable": "L'orchestrateur est injoignable.",
+        "snippet_storage_missing": "Le datastore de snippets n'existe pas sur l'hôte choisi ou n'accepte pas les snippets.",
+        "snippet_storage_shared": "Le datastore de snippets est partagé sur l'hôte choisi : les jetons d'adhésion y seraient lisibles."
+      },
+      "host": "Hôte"
+    },
+    "upgrade": {
+      "button": "Mettre à jour",
+      "unsupported": "Pas disponible pour cette distribution",
+      "title": "Mettre à jour {cluster}",
+      "current": "Version en cours",
+      "target": "Version cible",
+      "targetHelp": "Une version plus récente de la même distribution, au plus une version mineure au-dessus (jusqu'à {next}).",
+      "refusal": {
+        "unknown_current": "La version en cours ne peut pas être comparée.",
+        "format": "Ce n'est pas un nom de version de cette distribution (même forme que la version en cours).",
+        "not_newer": "Pas plus récente que la version en cours.",
+        "skips_minor": "Saute une version mineure : passez d'abord en {next}."
+      },
+      "how": "Les nœuds du plan de contrôle sont mis à jour en premier, un par un et cordonnés, puis les workers, un par un et vidés (leurs pods passent sur les autres nœuds). Chaque nœud revient sur la nouvelle version avant que le suivant commence. Proxmox n'est pas sollicité.",
+      "howTalos": "Talos met d'abord à jour les composants du plan de contrôle, un nœud à la fois, puis kube-proxy, puis le kubelet de chaque nœud tour à tour (talosctl upgrade-k8s). Les pods restent sur leurs nœuds. La version de Talos de chaque nœud et les images de la cible sont vérifiées avant toute modification. Proxmox n'est pas sollicité.",
+      "talosLimit": "Kubernetes {next} et au-delà demandent une version plus récente de Talos (ce cluster tourne en {talos}).",
+      "singleControlPlane": "Avec un seul nœud de plan de contrôle, l'API Kubernetes est indisponible pendant son redémarrage (en général moins de deux minutes).",
+      "cancel": "Annuler",
+      "start": "Mettre à jour",
+      "running": "Mise à jour de Kubernetes, un nœud à la fois",
+      "failed": "La mise à jour s'est arrêtée : {message}. Le nœud concerné reprend des pods ; relancez la mise à jour pour reprendre.",
+      "error": {
+        "generic": "La mise à jour n'a pas pu démarrer.",
+        "invalid": "Refusé : {message}",
+        "run_not_changeable": "Une autre opération est en cours sur ce cluster : réessayez quand elle sera finie.",
+        "upgrade_unsupported": "Cette distribution ne peut pas encore être mise à jour depuis ProxCenter.",
+        "connection_busy": "Un autre déploiement Kubernetes est en cours sur cette connexion Proxmox.",
+        "not_deployed": "Seul un cluster déployé par ProxCenter peut être mis à jour.",
+        "unavailable": "L'orchestrateur est injoignable."
+      },
+      "upToDate": "Déjà sur la version la plus récente.",
+      "path": "Chemin vers la plus récente",
+      "pathHelp": "Une version mineure par mise à jour : lancez une mise à jour par étape.",
+      "recommended": "{version} (recommandée)",
+      "dismiss": "Masquer",
+      "nodeUpgrading": "Mise à jour en cours",
+      "details": {
+        "open": "Détails",
+        "title": "Mise à jour de {from} vers {target}",
+        "count": "{done} / {total, plural, one {# nœud} other {# nœuds}}",
+        "started": "Commencé à {start}",
+        "ran": "De {start} à {end}",
+        "journal": "Journal ({count, plural, one {# ligne} other {# lignes}})",
+        "since": "depuis {time}",
+        "close": "Fermer",
+        "role": {
+          "control-plane": "control plane",
+          "worker": "worker"
+        },
+        "step": {
+          "waiting": "En attente",
+          "cordoning": "Isolement",
+          "draining": "Vidage de ses pods",
+          "installing": "Installation de {version}",
+          "done": "En {version}",
+          "skipped": "Déjà en {version}",
+          "failed": "Échec"
+        }
+      }
+    },
+    "registries": {
+      "tabs": {
+        "clusters": "Clusters ({count})",
+        "registries": "Registres ({count})"
+      },
+      "add": "Ajouter un registre",
+      "empty": "Aucun registre de conteneurs. Ajoutez les registres d'où vos clusters tirent leurs images pour les parcourir et voir quelles charges les exécutent.",
+      "kinds": {
+        "generic": "Registre OCI",
+        "harbor": "Harbor",
+        "gitlab": "GitLab",
+        "ghcr": "GitHub (GHCR)",
+        "dockerhub": "Docker Hub"
+      },
+      "actions": {
+        "check": "Tester la connexion",
+        "pullSecret": "Écrire un secret de tirage d'images",
+        "pullSecretNoCredentials": "Ajoutez un utilisateur et un jeton à ce registre (crayon) pour écrire un secret de tirage d'images.",
+        "pullSecretNoCluster": "Aucun cluster où écrire le secret.",
+        "edit": "Modifier",
+        "delete": "Retirer"
+      },
+      "delete": {
+        "title": "Retirer le registre",
+        "confirm": "Retirer {name} de ProxCenter ? Ses identifiants sont oubliés. Les secrets de tirage déjà écrits dans les clusters restent."
+      },
+      "dialog": {
+        "addTitle": "Ajouter un registre de conteneurs",
+        "editTitle": "Modifier le registre",
+        "name": "Nom",
+        "kind": "Type",
+        "apiUrl": {
+          "generic": "URL du registre",
+          "harbor": "URL de Harbor",
+          "gitlab": "URL de GitLab"
+        },
+        "registryHost": "Hôte du registre",
+        "namespace": {
+          "dockerhub": "Espace de noms",
+          "ghcr": "Propriétaire (utilisateur ou organisation)",
+          "gitlab": "Chemin du groupe ou du projet"
+        },
+        "username": "Utilisateur",
+        "secret": {
+          "generic": "Mot de passe ou jeton",
+          "harbor": "Mot de passe ou secret du robot",
+          "gitlab": "Jeton d'accès",
+          "ghcr": "Jeton d'accès personnel",
+          "dockerhub": "Mot de passe ou jeton d'accès"
+        },
+        "secretKept": "Inchangé",
+        "clearSecret": "Supprimer le secret enregistré",
+        "ca": "Certificat de l'AC (PEM)",
+        "caKept": "Inchangé",
+        "insecure": "Ne pas vérifier TLS",
+        "hint": {
+          "generic": "Tout registre qui parle l'API de distribution OCI en HTTPS. Lister ses dépôts demande le point d'accès catalog.",
+          "harbor": "Un compte robot avec un accès en lecture aux projets suffit.",
+          "gitlab": "Le jeton doit avoir read_api pour lister les dépôts et read_registry pour le secret de tirage. Un GitLab auto-hébergé sert en général son registre sur un hôte à part.",
+          "ghcr": "Le jeton doit avoir read:packages. L'utilisateur est le compte GitHub auquel le jeton appartient.",
+          "dockerhub": "Sans identifiants, les dépôts publics de l'espace de noms sont listés (les 100 premiers). Le secret de tirage demande un utilisateur et un jeton d'accès."
+        },
+        "cancel": "Annuler",
+        "save": "Enregistrer"
+      },
+      "errors": {
+        "invalid_name": "Donnez au registre un nom de 64 caractères au plus.",
+        "invalid_kind": "Choisissez un type de registre.",
+        "invalid_url": "L'URL doit commencer par https:// et ne porter aucun identifiant.",
+        "invalid_host": "L'hôte du registre n'est pas valide (hôte ou hôte:port).",
+        "invalid_namespace": "L'espace de noms n'est pas valide.",
+        "secret_required": "Ce registre demande un jeton.",
+        "invalid_ca": "Le certificat de l'AC doit être au format PEM.",
+        "invalid_credentials": "L'utilisateur ou le secret est trop long.",
+        "name_taken": "Un registre de ce nom existe déjà.",
+        "blocked": "Cette adresse n'est pas autorisée (boucle locale, lien local ou métadonnées).",
+        "unreachable": "Le registre est injoignable.",
+        "timeout": "Le registre n'a pas répondu à temps.",
+        "tls": "Le certificat du registre n'est pas reconnu. Ajoutez son AC ou désactivez la vérification.",
+        "auth_failed": "Le registre a refusé les identifiants.",
+        "not_found": "Introuvable sur le registre. Vérifiez l'espace de noms.",
+        "too_large": "La réponse du registre est trop volumineuse.",
+        "bad_response": "Le registre a donné une réponse inattendue.",
+        "no_credentials": "Ce registre n'a ni utilisateur ni secret à mettre dans un secret de tirage.",
+        "conflict": "Un secret de ce nom existe et n'a pas été écrit par ProxCenter.",
+        "forbidden": "Les identifiants du cluster ne le permettent pas.",
+        "config": "La connexion au cluster n'est pas utilisable.",
+        "invalid_service_account": "Le nom du compte de service n'est pas valide.",
+        "generic": "L'opération a échoué."
+      },
+      "repos": {
+        "search": "Rechercher un dépôt",
+        "count": "{count, plural, =0 {Aucun dépôt} one {# dépôt} other {# dépôts}}",
+        "truncated": "(les premiers seulement)",
+        "usageRead": "Clusters lus il y a {ago}",
+        "refreshUsage": "Relire les clusters",
+        "clustersFailed": "Impossible de lire les charges de : {clusters}.",
+        "clustersPartial": "Certains clusters ont plus de charges que la lecture n'en prend (500 par type) : des utilisations peuvent manquer.",
+        "noMatch": "Aucun dépôt ne correspond.",
+        "empty": "Ce registre n'a aucun dépôt.",
+        "repository": "Dépôt",
+        "tags": "Tags",
+        "updated": "Mis à jour",
+        "usedBy": "Utilisé par",
+        "usedByCount": "{workloads, plural, one {# charge} other {# charges}} sur {clusters, plural, one {# cluster} other {# clusters}}",
+        "noTags": "Aucun tag.",
+        "tagsTruncated": "Les {count} premiers tags sont affichés.",
+        "unused": "Aucune charge des clusters enregistrés n'exécute cette image.",
+        "tag": "Tag",
+        "digest": "Empreinte",
+        "size": "Taille",
+        "searchTags": "Rechercher un tag",
+        "tagUses": "{count, plural, one {# charge} other {# charges}}"
+      },
+      "uses": {
+        "cluster": "Cluster",
+        "namespace": "Namespace",
+        "workload": "Charge",
+        "container": "Conteneur",
+        "image": "Tag",
+        "kinds": {
+          "deployment": "Deployment",
+          "statefulset": "StatefulSet",
+          "daemonset": "DaemonSet",
+          "cronjob": "CronJob",
+          "job": "Job"
+        }
+      },
+      "pullSecrets": {
+        "title": "Secrets de tirage ({count})",
+        "none": "Aucun secret de tirage écrit par ProxCenter pour ce registre.",
+        "readError": "Les secrets de tirage n'ont pas pu être lus.",
+        "cluster": "Cluster",
+        "namespace": "Namespace",
+        "name": "Secret",
+        "serviceAccounts": "Comptes de service",
+        "credentials": "Identifiants",
+        "age": "Âge",
+        "current": "à jour",
+        "stale": "anciens",
+        "staleHint": "Le secret ne contient plus l'utilisateur ou le jeton actuels du registre : mettez à jour le jeton (⟳).",
+        "rewrite": "Mettre à jour le jeton",
+        "remove": "Supprimer",
+        "removeTitle": "Supprimer le secret de tirage",
+        "removeConfirm": "Le secret {name} du namespace {namespace} ({cluster}) sera supprimé et retiré de ses comptes de service. Les pods qui en dépendent ne pourront plus tirer leurs images de ce registre.",
+        "cancel": "Annuler",
+        "rewritten": "Jeton du secret {name} de {namespace} mis à jour.",
+        "removed": "Secret {name} supprimé de {namespace}.",
+        "unread": "Non lus : {clusters}.",
+        "partial": "Liste incomplète : un cluster a plus de 500 secrets ou comptes de service."
+      },
+      "pullSecret": {
+        "title": "Secret de tirage pour {registry}",
+        "titleCluster": "Secret de tirage d'images dans {cluster}",
+        "registry": "Registre",
+        "credentials": "Contenu du secret : l'utilisateur {username} et le jeton enregistrés avec le registre.",
+        "noRegistry": "Aucun registre n'a d'identifiants. Ajoutez un utilisateur et un jeton à un registre dans Kubernetes, onglet Registries.",
+        "open": "Secret de tirage d'images",
+        "cluster": "Cluster",
+        "namespace": "Namespace",
+        "name": "Nom du secret",
+        "serviceAccount": "Compte de service",
+        "serviceAccountNone": "Aucun",
+        "confirm": "Écrit le secret {name} dans le namespace {namespace} de {cluster}.",
+        "confirmWithAccount": "Écrit le secret {name} dans le namespace {namespace} de {cluster} et l'ajoute au compte de service {account}, pour que ses pods tirent leurs images avec.",
+        "created": "Secret {name} écrit dans {namespace}.",
+        "replaced": "Secret {name} de {namespace} mis à jour.",
+        "accountUpdated": "Ajouté au compte de service {account}.",
+        "close": "Fermer",
+        "cancel": "Annuler",
+        "write": "Écrire le secret"
+      }
+    },
+    "helm": {
+      "title": "Helm",
+      "search": "Chercher une release ou un chart",
+      "truncated": "Seuls les 500 premiers secrets de release ont été lus : des releases peuvent manquer.",
+      "empty": "Aucune release Helm dans ce cluster.",
+      "pending": "Lecture…",
+      "open": "Ouvrir",
+      "close": "Fermer",
+      "appVersion": "app {version}",
+      "revision": "Révision",
+      "revisionOption": "Révision {revision} ({status})",
+      "revisionShort": "Révision {revision}",
+      "masked": "Les valeurs qui peuvent être des secrets sont masquées en [redacted:…] ; une même valeur donne toujours le même masque.",
+      "manifestHidden": "Le manifeste n'a pas pu être lu, il n'est donc pas affiché.",
+      "hooks": "Hooks : {list}",
+      "col": {
+        "name": "Release",
+        "namespace": "Namespace",
+        "chart": "Chart",
+        "appVersion": "Version d'application",
+        "revision": "Révision",
+        "status": "Statut",
+        "updated": "Mise à jour",
+        "chartVersion": "Version du chart",
+        "description": "Description"
+      },
+      "status": {
+        "deployed": "Déployée",
+        "failed": "En échec",
+        "superseded": "Remplacée",
+        "uninstalled": "Désinstallée",
+        "uninstalling": "Désinstallation",
+        "pending-install": "Installation",
+        "pending-upgrade": "Mise à jour",
+        "pending-rollback": "Retour arrière",
+        "unknown": "Inconnu"
+      },
+      "error": {
+        "forbidden": "L'identifiant du cluster ne peut pas lire les secrets.",
+        "not_found": "Release introuvable.",
+        "auth_failed": "Le cluster a refusé l'identifiant.",
+        "unreachable": "Le cluster est injoignable.",
+        "config": "La configuration du cluster est invalide."
+      },
+      "tab": {
+        "history": "Historique",
+        "values": "Valeurs",
+        "manifest": "Manifeste",
+        "notes": "Notes",
+        "compare": "Comparer"
+      },
+      "values": {
+        "user": "Fournies",
+        "computed": "Calculées"
+      },
+      "emptyAspect": {
+        "values": "Aucune valeur fournie.",
+        "manifest": "Manifeste vide.",
+        "notes": "Aucune note."
+      },
+      "compare": {
+        "from": "De",
+        "to": "À",
+        "what": "Afficher",
+        "identical": "Identiques.",
+        "changes": "{count, plural, one {# ligne diffère.} other {# lignes diffèrent.}}",
+        "truncated": "Seules les premières lignes sont comparées."
+      },
+      "rollback": {
+        "action": "Revenir à la révision {revision}",
+        "title": "Revenir à la révision {revision} de {name}",
+        "revisions": "Révisions",
+        "fromTo": "{from} vers {to}",
+        "explain": "Helm réapplique le manifeste de cette révision dans une nouvelle révision et exécute les hooks de retour arrière du chart.",
+        "running": "Retour arrière en cours…",
+        "done": "Retour arrière terminé.",
+        "failed": "Échec du retour arrière",
+        "confirm": "Revenir"
+      },
+      "uninstall": {
+        "button": "Désinstaller",
+        "title": "Désinstaller {name}",
+        "keepHistory": "Garder l'historique",
+        "explain": "Helm supprime toutes les ressources de la release et son historique, et exécute les hooks de suppression du chart.",
+        "explainKeep": "Helm supprime toutes les ressources de la release et garde son historique, marqué désinstallé.",
+        "running": "Désinstallation en cours…",
+        "done": "Release désinstallée.",
+        "failed": "Échec de la désinstallation",
+        "confirm": "Désinstaller"
+      },
+      "catalog": {
+        "title": "Installer un chart",
+        "open": "Installer un chart",
+        "browse": "Parcourir le catalogue",
+        "search": "Chercher dans le catalogue",
+        "filterOfficial": "Officiels",
+        "filterVerified": "Éditeurs vérifiés",
+        "hint": "Saisissez au moins deux caractères pour chercher dans Artifact Hub.",
+        "empty": "Aucun chart ne correspond à cette recherche.",
+        "official": "Officiel",
+        "verified": "Éditeur vérifié",
+        "signed": "Signé",
+        "deprecated": "Obsolète",
+        "stars": "Étoiles sur Artifact Hub",
+        "back": "Retour à la liste",
+        "selected": "Sélectionné : {name}",
+        "gitops": "Ce cluster est géré par {tools} : une installation manuelle peut être annulée à la prochaine synchronisation.",
+        "error": {
+          "unreachable": "Artifact Hub n'est pas joignable depuis ProxCenter.",
+          "rateLimited": "Artifact Hub limite les recherches pour le moment. Réessayez dans une minute.",
+          "generic": "La recherche dans le catalogue a échoué."
+        }
+      },
+      "chart": {
+        "version": "Version",
+        "prerelease": "{version} (préversion)",
+        "kubeVersion": "Kubernetes",
+        "release": "Nom de la release",
+        "releaseInvalid": "Lettres minuscules, chiffres, tirets et points, 53 caractères au plus.",
+        "namespaceHint": "Existant ou nouveau",
+        "namespaceInvalid": "Lettres minuscules, chiffres et tirets, 63 caractères au plus.",
+        "upgradeOf": "Mise à jour de {release}",
+        "tab": {
+          "readme": "Présentation",
+          "values": "Valeurs",
+          "images": "Images"
+        },
+        "readmeEmpty": "Ce chart n'a pas de présentation.",
+        "imagesEmpty": "Ce chart ne déclare aucune image.",
+        "reading": "Lecture du chart…",
+        "proxmoxStorage": "Stockage",
+        "proxmoxAddresses": "Adresses",
+        "storageOk": "Stockage par défaut {class} (CSI Proxmox)",
+        "storageNone": "Aucune StorageClass par défaut : les volumes resteront en attente",
+        "lbOk": "Adresses MetalLB disponibles",
+        "lbNone": "MetalLB absent : un service LoadBalancer n'aura pas d'adresse",
+        "openInfra": "Ouvrir les briques d'infrastructure",
+        "values": {
+          "title": "Valeurs (YAML)",
+          "reset": "Réinitialiser",
+          "diff": "Différences",
+          "invalid": "YAML invalide à la ligne {line} : {reason}",
+          "notMapping": "Les valeurs doivent être une table de clés (clé: valeur).",
+          "noDefaults": "Ce chart ne propose aucune valeur par défaut.",
+          "defaults": "Valeurs par défaut",
+          "yours": "Vos valeurs",
+          "releaseValues": "Valeurs de la release"
+        },
+        "changes": {
+          "title": "Ce que change cette version",
+          "unavailable": "Comparaison indisponible"
+        },
+        "resetConfirm": {
+          "title": "Changer de version ?",
+          "body": "L'éditeur repartira des valeurs par défaut de la version {version} : vos modifications seront perdues.",
+          "confirm": "Changer de version",
+          "bodyUpgrade": "L'éditeur repartira des valeurs de la release reportées sur la version {version} : vos modifications seront perdues."
+        },
+        "flux": "Je comprends que Flux ({owner}) pourra annuler cette modification",
+        "install": "Installer",
+        "upgrade": "Mettre à jour",
+        "op": {
+          "failed": "Échouée",
+          "lost": "L'état de l'opération n'est plus connu. Consultez la release dans la liste.",
+          "podSecurity": "Le namespace applique une politique de sécurité des pods qui refuse ce chart."
+        },
+        "error": {
+          "release_exists": "Une release de ce nom existe déjà dans ce namespace.",
+          "release_busy": "Une opération est déjà en cours sur cette release.",
+          "helm_busy": "Trop d'opérations Helm sont en cours. Réessayez dans un instant.",
+          "managed_by_infra": "Ce namespace porte les briques d'infrastructure gérées par ProxCenter : on n'y installe pas de chart.",
+          "digest_mismatch": "Le chart a changé depuis sa lecture, rouvrez sa fiche.",
+          "mask_misplaced": "La valeur masquée de {path} a été déplacée : ressaisissez-la.",
+          "source_not_supported": "Cette source de chart n'est pas prise en charge.",
+          "chart_too_large": "Ce chart est trop volumineux : archive de plus de 20 Mo, ou values.yaml de plus de 1 Mo.",
+          "chart_mismatch": "Ce chart n'est pas celui de la release. Une mise à jour garde le même chart.",
+          "not_installable": "Ce chart ne s'installe pas : c'est une bibliothèque, ou son archive n'est pas un chart valide.",
+          "invalid_values": "Les valeurs ne sont pas un YAML valide, ou dépassent 1 Mo.",
+          "catalog_unreachable": "Artifact Hub n'est pas joignable depuis ProxCenter.",
+          "catalog_rate_limited": "Artifact Hub limite les demandes pour le moment. Réessayez dans une minute.",
+          "generic": "La demande a échoué."
+        },
+        "storageForeign": "Stockage par défaut {class} (hors Proxmox)",
+        "lbServiceLb": "Adresses fournies par ServiceLB (k3s)",
+        "lbOther": "Adresses fournies par {lb}"
+      },
+      "release": {
+        "update": "Mettre à jour",
+        "brick": "Gérée par les briques d'infrastructure",
+        "openInfra": "Ouvrir les briques d'infrastructure"
+      },
+      "proxmox": {
+        "title": "Proxmox",
+        "volumes": "Volumes",
+        "addresses": "Adresses",
+        "claim": "Demande",
+        "size": "Taille",
+        "storage": "Stockage Proxmox",
+        "disk": "Disque",
+        "service": "Service",
+        "address": "Adresse",
+        "ports": "Ports",
+        "pending": "Adresse en attente"
+      },
+      "upgrade": {
+        "title": "Mettre à jour {name}",
+        "unknown": "Cette release n'a pas été installée depuis ProxCenter. Choisissez le chart dont elle provient.",
+        "none": "Aucun chart de ce nom dans Artifact Hub",
+        "exact": "Charts du même nom"
+      },
+      "deploy": {
+        "titleInstall": "Installation de {chart}",
+        "titleUpgrade": "Mise à jour de {release}",
+        "step": {
+          "accepted": "Demande acceptée",
+          "deploying": "Déploiement en cours",
+          "deployed": "Déploiement terminé",
+          "deployFailed": "Échec du déploiement",
+          "deployUnknown": "État du déploiement inconnu",
+          "ready": "Prêt"
+        },
+        "elapsed": {
+          "seconds": "{s} s",
+          "minutes": "{m} min {s} s",
+          "hours": "{h} h {m} min"
+        },
+        "noPods": "Aucun pod pour l'instant",
+        "noVolumes": "Aucun volume",
+        "noEvents": "Aucun événement pour l'instant",
+        "morePods": "+ {count, plural, one {# autre pod} other {# autres pods}}",
+        "readError": "L'état du cluster n'a pas pu être lu ; le dernier connu reste affiché.",
+        "openRelease": "Ouvrir la release",
+        "backToSheet": "Retour à la fiche",
+        "uninstallBack": "Désinstaller et revenir à la fiche",
+        "uninstallConfirm": "La release en échec {namespace}/{release} sera désinstallée.",
+        "nameTaken": "Une release de ce nom existe déjà dans ce namespace : choisissez un autre nom.",
+        "uninstallForbidden": "Vous n'avez pas le droit de désinstaller cette release (k8s.manage).",
+        "partialRead": "Non lus dans le cluster : {lists}.",
+        "part": {
+          "pods": "pods",
+          "volumes": "volumes",
+          "events": "événements",
+          "manifest": "manifeste de la release"
+        },
+        "resources": "Ressources",
+        "eventsCount": "Événements ({count})",
+        "podReady": "{count} prêts",
+        "kind": {
+          "pod": "Pod",
+          "volume": "Volume"
+        }
+      }
+    },
+    "gitops": {
+      "title": "GitOps",
+      "search": "Rechercher un nom ou un dépôt",
+      "allKinds": "Tous les types",
+      "truncated": "Seuls les 500 premiers objets d'un type ont été lus : certains peuvent manquer.",
+      "partial": "Installés mais illisibles avec l'identifiant du cluster : {kinds}.",
+      "notInstalled": "Ni Argo CD ni Flux n'est installé dans ce cluster (leurs ressources personnalisées ne sont pas servies).",
+      "empty": "Argo CD ou Flux est installé, mais ne gère encore rien.",
+      "open": "Ouvrir",
+      "close": "Fermer",
+      "none": "Rien à afficher.",
+      "state": "État",
+      "chart": "Chart",
+      "path": "Chemin",
+      "targetRevision": "Révision cible",
+      "destination": "Destination",
+      "applications": "Applications",
+      "autoSync": {
+        "label": "Synchronisation automatique",
+        "on": "Activée",
+        "off": "Désactivée",
+        "suspended": "Suspendue depuis ProxCenter"
+      },
+      "col": {
+        "name": "Nom",
+        "kind": "Type",
+        "namespace": "Namespace",
+        "source": "Source",
+        "revision": "Révision",
+        "sync": "Synchro",
+        "health": "Santé",
+        "updated": "Mis à jour"
+      },
+      "kind": {
+        "Application": "Application",
+        "ApplicationSet": "ApplicationSet",
+        "AppProject": "AppProject",
+        "Kustomization": "Kustomization",
+        "HelmRelease": "HelmRelease",
+        "GitRepository": "GitRepository"
+      },
+      "sync": {
+        "synced": "Synchronisé",
+        "out_of_sync": "Désynchronisé",
+        "failed": "En échec",
+        "unknown": "Inconnu"
+      },
+      "health": {
+        "healthy": "Sain",
+        "progressing": "En cours",
+        "degraded": "Dégradé",
+        "suspended": "Suspendu",
+        "missing": "Absent",
+        "unknown": "Inconnu"
+      },
+      "error": {
+        "forbidden": "L'identifiant du cluster ne peut pas lire ces ressources.",
+        "not_found": "Objet introuvable.",
+        "auth_failed": "Le cluster a refusé l'identifiant.",
+        "unreachable": "Le cluster est injoignable.",
+        "config": "La configuration du cluster est invalide."
+      },
+      "actionError": {
+        "forbidden": "L'identifiant du cluster ne peut pas modifier cet objet.",
+        "not_found": "Objet introuvable.",
+        "auth_failed": "Le cluster a refusé l'identifiant.",
+        "unreachable": "Le cluster est injoignable.",
+        "config": "La configuration du cluster est invalide.",
+        "not_allowed": "Cet objet n'accepte pas cette action dans son état actuel. Actualisez puis réessayez.",
+        "busy": "Une synchronisation de cette application est déjà en cours.",
+        "conflict": "L'objet a changé entre-temps. Actualisez puis réessayez."
+      },
+      "tab": {
+        "resources": "Ressources",
+        "conditions": "Conditions",
+        "history": "Historique",
+        "repos": "Dépôts sources",
+        "destinations": "Destinations"
+      },
+      "condition": {
+        "type": "Condition",
+        "status": "Statut",
+        "reason": "Raison",
+        "message": "Message"
+      },
+      "history": {
+        "at": "Date",
+        "by": "Lancée par",
+        "automated": "Synchronisation automatique"
+      },
+      "action": {
+        "timedOut": "Le contrôleur n'a pas terminé au bout de 2 minutes. L'état affiché est la dernière lecture.",
+        "sync": {
+          "button": "Synchroniser",
+          "title": "Synchroniser {name}",
+          "confirm": "Synchroniser",
+          "running": "En attente du contrôleur…",
+          "done": "Synchronisation terminée.",
+          "explain": {
+            "argocd": "Argo CD applique maintenant au cluster la révision cible du dépôt, comme le bouton Sync d'Argo CD (hooks compris, sans suppression).",
+            "flux": "Flux relit sa source puis réconcilie tout de suite au lieu d'attendre son intervalle, comme flux reconcile --with-source."
+          }
+        },
+        "suspend": {
+          "button": "Suspendre",
+          "title": "Suspendre {name}",
+          "confirm": "Suspendre",
+          "running": "Suspension…",
+          "done": "Suspendu.",
+          "explain": {
+            "argocd": "La synchronisation automatique est désactivée : Argo CD n'applique plus les nouveaux commits et ne corrige plus les écarts. Ses réglages de suppression et d'autocorrection sont gardés pour la reprise.",
+            "flux": "Flux cesse de réconcilier cet objet (spec.suspend), comme flux suspend. Ce qui est déployé reste en l'état."
+          }
+        },
+        "resume": {
+          "button": "Reprendre",
+          "title": "Reprendre {name}",
+          "confirm": "Reprendre",
+          "running": "En attente du contrôleur…",
+          "done": "Repris.",
+          "explain": {
+            "argocd": "La synchronisation automatique est réactivée avec ses réglages d'avant : Argo CD applique le dernier commit si le cluster en diffère.",
+            "flux": "Flux réconcilie de nouveau cet objet, tout de suite puis à son intervalle, comme flux resume."
+          }
+        }
+      }
+    },
+    "vulnerabilities": {
+      "title": "Vulnérabilités",
+      "search": "Rechercher une charge, un conteneur ou une image",
+      "searchFinding": "Rechercher un identifiant ou un paquet",
+      "truncated": "Seuls les 2 000 premiers rapports ont été lus : certains peuvent manquer.",
+      "pendingNote": "{count, plural, one {# rapport est encore en lecture ; il arrive au prochain rafraîchissement.} other {# rapports sont encore en lecture ; ils arrivent au prochain rafraîchissement.}}",
+      "empty": "Trivy Operator n'a encore écrit aucun rapport de vulnérabilités.",
+      "pending": "Lecture…",
+      "open": "Ouvrir",
+      "close": "Fermer",
+      "clean": "Aucune vulnérabilité connue dans cette image.",
+      "findings": "{count, plural, one {# vulnérabilité} other {# vulnérabilités}}",
+      "fixableOnly": "Corrigeables seulement",
+      "allSeverities": "Toutes les gravités",
+      "noFix": "Pas de correctif",
+      "digest": "Empreinte",
+      "os": "Système",
+      "scanner": "Analyseur",
+      "col": {
+        "workload": "Charge",
+        "namespace": "Namespace",
+        "container": "Conteneur",
+        "image": "Image",
+        "scanned": "Analysé",
+        "severity": "Gravité",
+        "id": "Identifiant",
+        "package": "Paquet",
+        "installed": "Installé",
+        "fixed": "Corrigé en",
+        "score": "Score",
+        "title": "Titre",
+        "bySeverity": "Par gravité"
+      },
+      "severity": {
+        "CRITICAL": "Critique",
+        "HIGH": "Haute",
+        "MEDIUM": "Moyenne",
+        "LOW": "Basse",
+        "UNKNOWN": "Inconnue"
+      },
+      "error": {
+        "forbidden": "L'identifiant du cluster ne peut pas lire les rapports de vulnérabilités.",
+        "not_found": "Rapport introuvable, ou Trivy Operator n'est plus installé.",
+        "auth_failed": "Le cluster a refusé l'identifiant.",
+        "unreachable": "Le cluster est injoignable.",
+        "config": "La configuration du cluster est invalide."
+      }
+    },
+    "costs": {
+      "title": "Coûts",
+      "total": "Total {amount}",
+      "search": "Rechercher un nom",
+      "empty": "Aucun coût sur cette période pour le moment.",
+      "noRequest": "Rien de réservé",
+      "footnote": "Réparti par OpenCost selon ce que chaque charge a réservé ou consommé, multiplié par ses tarifs. L'efficacité est la consommation rapportée à la réservation.",
+      "efficiencyHint": "CPU {cpu} %, RAM {ram} % de ce qui est réservé est consommé",
+      "window": {
+        "label": "Période",
+        "24h": "24 dernières heures",
+        "7d": "7 derniers jours",
+        "30d": "30 derniers jours"
+      },
+      "aggregate": {
+        "label": "Regrouper par",
+        "namespace": "Namespace",
+        "controller": "Charge",
+        "node": "Nœud"
+      },
+      "col": {
+        "namespace": "Namespace",
+        "controller": "Charge",
+        "node": "Nœud",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "volumes": "Volumes",
+        "network": "Réseau",
+        "total": "Total",
+        "share": "Part",
+        "efficiency": "Efficacité"
+      },
+      "special": {
+        "idle": "Capacité inutilisée",
+        "unmounted": "Volumes non montés",
+        "unallocated": "Non attribué"
+      },
+      "specialHint": {
+        "idle": "Capacité des nœuds payée mais réservée par aucune charge.",
+        "unmounted": "Volumes qu'aucun pod en cours ne monte.",
+        "unallocated": "Coûts sans l'étiquette de regroupement."
+      },
+      "pricing": {
+        "default": "OpenCost utilise ses tarifs par défaut : tarifs publics de GCP us-central1, en dollars US. Renseignez les vôtres avec le bouton Tarifs pour des montants qui ont du sens.",
+        "custom": "Tarifs renseignés dans OpenCost : CPU {cpu} par vCPU et par heure, RAM {ram} par Gio et par heure, disque {storage} par Gio et par heure."
+      },
+      "error": {
+        "forbidden": "L'identifiant du cluster ne peut pas joindre OpenCost par l'API (services/proxy).",
+        "not_found": "OpenCost n'est plus présent dans ce cluster.",
+        "auth_failed": "Le cluster a refusé l'identifiant.",
+        "unreachable": "OpenCost n'a pas répondu.",
+        "config": "La configuration du cluster est invalide."
+      },
+      "rates": {
+        "button": "Tarifs",
+        "title": "Tarifs du cluster",
+        "intro": "Indiquez ce que coûtent les ressources de ce cluster, en saisie directe ou calculé depuis le coût mensuel d'un serveur.",
+        "mode": {
+          "label": "Mode",
+          "server": "Depuis un serveur",
+          "direct": "Tarifs directs"
+        },
+        "currency": "Devise",
+        "cpu": "CPU",
+        "ram": "RAM",
+        "storage": "Disque",
+        "serverMonthly": "Coût mensuel d'un hôte",
+        "cpuShare": "Part du coût pour le CPU",
+        "vcpus": "vCPU par hôte",
+        "ramGib": "RAM par hôte",
+        "storageMonthly": "Coût mensuel du stockage",
+        "storageGib": "Capacité du stockage",
+        "month": "mois",
+        "optional": "facultatif",
+        "prefilled": "Capacité préremplie depuis {hosts, plural, one {l'hôte Proxmox} other {les # hôtes Proxmox}} qui portent ce cluster.",
+        "derived": "Soit CPU {cpu} {currency} par vCPU et par heure, RAM {ram} {currency} par Gio et par heure, disque {storage} {currency} par Gio et par heure (730 heures par mois).",
+        "incomplete": "Renseignez le coût mensuel, la part CPU, les vCPU et la RAM d'un hôte.",
+        "appliedTo": "Appliqués aux quantités mesurées par OpenCost. Rien n'est écrit dans le cluster.",
+        "lastChange": "Modifiés par {who} le {when}.",
+        "reset": "Revenir aux tarifs d'OpenCost",
+        "error": {
+          "load": "Les tarifs n'ont pas pu être lus.",
+          "save": "Les tarifs n'ont pas pu être enregistrés."
+        }
+      }
+    },
+    "traffic": {
+      "title": "Trafic",
+      "flowCount": "{count, plural, one {# flux} other {# flux}}",
+      "mode": {
+        "groups": "Groupes",
+        "workloads": "Charges",
+        "list": "Liste"
+      },
+      "system": "Trafic interne du cluster",
+      "search": "Rechercher un nom",
+      "truncated": "Le cluster a plus de paires que le graphe n'en montre : les 300 plus actives sont gardées.",
+      "empty": "Hubble n'a encore vu aucun trafic ici.",
+      "emptyFiltered": "Aucun trafic ne correspond à ces filtres.",
+      "footnote": "Derniers flux vus par Hubble, de {since} à {until}. Les réponses ne sont pas comptées : chaque connexion apparaît une fois, du côté qui l'a ouverte.",
+      "footnoteNoTime": "Derniers flux vus par Hubble. Les réponses ne sont pas comptées.",
+      "node": {
+        "world": "Hors du cluster",
+        "worldHint": "Adresses hors du cluster",
+        "identityHint": "Identité Cilium"
+      },
+      "identity": {
+        "host": "Nœud (hôte)",
+        "remote-node": "Autre nœud",
+        "kube-apiserver": "Serveur d'API",
+        "health": "Contrôle de santé Cilium",
+        "ingress": "Ingress",
+        "init": "Point d'accès en démarrage",
+        "unmanaged": "Point d'accès non géré",
+        "unmeshed": "Hors du maillage"
+      },
+      "col": {
+        "source": "Source",
+        "destination": "Destination",
+        "ports": "Ports",
+        "flows": "Flux",
+        "dropped": "Refusés",
+        "lastSeen": "Vu en dernier",
+        "requests": "Requêtes"
+      },
+      "error": {
+        "forbidden": "L'identifiant du cluster ne peut pas ouvrir de redirection de port vers Hubble Relay (pods/portforward).",
+        "notFound": "Hubble Relay n'est plus présent dans ce cluster.",
+        "relay": "Hubble Relay n'a pas répondu : aucun pod prêt, TLS activé sur le relais, ou pas de réponse à temps.",
+        "unreachable": "Le cluster n'a pas répondu.",
+        "prometheus": "Les métriques d'Istio n'ont pas pu être lues dans Prometheus (services/proxy), ou Prometheus n'a pas répondu."
+      },
+      "flowsLabel": "Flux :",
+      "kind": {
+        "allowed": "Autorisé par une règle",
+        "unprotected": "Non protégé",
+        "blocked": "Bloqué",
+        "unknown": "Couverture inconnue"
+      },
+      "coverageUnknown": "Les politiques réseau du cluster n'ont pas pu être lues : on ne sait pas si une règle couvre chaque flux.",
+      "folded": "{count, plural, one {# charge} other {# charges}}",
+      "fold": "Replier le namespace",
+      "unfold": "Déplier le namespace",
+      "protectedCount": "{protected}/{total} protégées",
+      "panel": {
+        "close": "Fermer",
+        "pairTitle": "Trafic entre deux charges",
+        "pairsTitle": "{count, plural, one {# paire} other {# paires}}",
+        "namespace": "Namespace",
+        "workloads": "Charges",
+        "protected": "Protégées",
+        "ingress": "Entrée",
+        "egress": "Sortie",
+        "open": {
+          "ingress": "Non protégée : tout est accepté",
+          "egress": "Non protégée : tout peut sortir"
+        },
+        "protectedBy": "Protégée par {names}",
+        "unprotectedNode": "Aucune politique réseau n'isole cette charge",
+        "rule": "Règle",
+        "noRule": "Aucune : autorisé faute de filtrage",
+        "deniedBy": "Refusé par",
+        "remotes": "Adresses distantes",
+        "services": "Services",
+        "httpValue": "{requests} requêtes, {errors} erreurs",
+        "ports": "Ports",
+        "port": "Protocole / port",
+        "dropReasons": "Pourquoi le trafic a été refusé",
+        "receivesFrom": "Reçoit de ({count})",
+        "sendsTo": "Envoie vers ({count})",
+        "internal": "Dans le namespace ({count})",
+        "none": "Aucun",
+        "mesh": "Istio ({window})",
+        "requests": "Requêtes",
+        "errors": "Erreurs",
+        "errorsValue": "{errors} ({rate} %)",
+        "p95": "Latence p95",
+        "connections": "Connexions TCP",
+        "mtls": "TLS mutuel"
+      },
+      "kindShort": {
+        "allowed": "Autorisé",
+        "unprotected": "Non protégé",
+        "blocked": "Bloqué",
+        "unknown": "Inconnu"
+      },
+      "requestCount": "{count, plural, one {# requête} other {# requêtes}}",
+      "windowLabel": "Fenêtre Istio",
+      "windowHint": "Période des mesures d'Istio (requêtes, erreurs, latence) ; Hubble montre ses derniers flux",
+      "window": {
+        "15m": "15 min",
+        "1h": "1 h",
+        "24h": "24 h"
+      },
+      "failed": {
+        "hubble": "Hubble Relay n'a pas pu être lu cette fois : le graphe montre les mesures d'Istio seules.",
+        "istio": "Les métriques d'Istio n'ont pas pu être lues dans Prometheus cette fois : le graphe montre les flux de Hubble seuls."
+      },
+      "footnoteIstio": "Istio : requêtes, erreurs et latence, fenêtre de {window}.",
+      "mtls": {
+        "all": "Entièrement en TLS mutuel",
+        "partial": "{pct} % en TLS mutuel",
+        "none": "Non chiffré par le maillage"
+      },
+      "policy": {
+        "suggest": "Proposer une politique d'entrée",
+        "title": "Politique d'entrée suggérée pour {workload}",
+        "intro": "Une NetworkPolicy Kubernetes qui ne laisse entrer que le trafic vu vers cette charge, chaque source sur les ports qu'elle a utilisés. Le trafic bloqué n'est jamais autorisé.",
+        "namespace": "Namespace",
+        "name": "Politique",
+        "basis": "Basée sur",
+        "basisHubble": "Hubble de {since} à {until}",
+        "basisIstio": "Istio sur {window}",
+        "allowed": "Autorisé ({count})",
+        "denyAll": "Aucun trafic n'a atteint cette charge : la politique refuserait tout ce qui entre.",
+        "outside": "Hors du cluster",
+        "allPorts": "Tous les ports (vu par Istio seul)",
+        "skipped": "Non exprimable dans une NetworkPolicy ({count})",
+        "reason": {
+          "identity": "Un nœud, le serveur d'API ou une sonde Cilium : Cilium laisse le nœud joindre ses pods quelle que soit la politique.",
+          "noSelector": "Un pod nu, ou une charge dont le sélecteur n'est pas réutilisable : écrivez sa règle à la main.",
+          "unmeshed": "Un client sans sidecar : impossible à identifier.",
+          "names": "Joint seulement par nom DNS : aucune adresse à autoriser.",
+          "icmp": "ICMP seulement : une NetworkPolicy ne le filtre pas."
+        },
+        "warning": "Une fois appliquée, tout autre trafic entrant vers {workload} est refusé. Un trafic rare (tâche nocturne, sauvegarde) absent de cette période serait coupé : vérifiez les sources avant.",
+        "yaml": "YAML",
+        "confirm": "J'ai vérifié les sources autorisées",
+        "replaced": "Politique {name} remplacée.",
+        "created": "Politique {name} appliquée.",
+        "copy": "Copier le YAML",
+        "close": "Fermer",
+        "apply": "Appliquer",
+        "error": {
+          "not_found": "Aucun trafic vers cette charge n'a été vu.",
+          "no_selector": "Le sélecteur de pods de la charge utilise des expressions : écrivez la politique à la main.",
+          "foreign_policy": "Une politique de ce nom existe et n'a pas été créée par ProxCenter : elle est laissée telle quelle.",
+          "forbidden": "L'identifiant du cluster ne peut pas lire les charges ou écrire de politiques réseau.",
+          "unreachable": "Le cluster n'a pas répondu.",
+          "system_workload": "Cette charge fait partie de la plomberie du cluster (kube-system, istio-system) : tous les pods en dépendent, ProxCenter ne propose pas de politique pour elle."
+        },
+        "keep": "Autoriser {name}",
+        "refused": "Refusé une fois appliquée",
+        "managed": "Politique ProxCenter",
+        "remove": "Retirer la politique",
+        "removeOne": "Retirer la politique {name}",
+        "removeTitle": "Retirer {name} ?",
+        "removeText": "Les pods de {workload} ({namespace}) ne seront plus isolés en entrée par cette politique : le trafic qu'elle refusait passera de nouveau, sauf si une autre politique les isole.",
+        "cancel": "Annuler",
+        "removeError": {
+          "not_found": "Cette politique n'existe plus.",
+          "foreign_policy": "Cette politique n'a pas été créée par ProxCenter : elle est laissée telle quelle.",
+          "conflict": "La politique a changé pendant la suppression : rouvrez le panneau et réessayez.",
+          "forbidden": "L'identifiant du cluster ne peut pas supprimer de politiques réseau.",
+          "unreachable": "Le cluster n'a pas répondu."
+        }
+      }
+    },
+    "podAccess": {
+      "noShell": "Aucun conteneur de ce pod n'a de shell (image distroless).",
+      "noShellOption": "{name} (sans shell)",
+      "close": "Fermer",
+      "cancel": "Annuler",
+      "namespace": "Namespace",
+      "container": "Conteneur",
+      "terminal": {
+        "action": "Terminal",
+        "title": "Terminal de {name}",
+        "newSession": "Nouvelle session",
+        "shell": "Shell",
+        "explain": "Le shell tourne dans le conteneur avec les droits de l'identifiant du cluster. L'ouverture et la fermeture de la session sont inscrites au journal d'audit.",
+        "open": "Ouvrir le terminal"
+      },
+      "files": {
+        "action": "Fichiers",
+        "title": "Fichiers de {name}",
+        "up": "Dossier parent",
+        "search": "Filtrer ce dossier",
+        "readOnly": "Lecture seule : les fichiers se parcourent et se téléchargent (20 Mo au plus), jamais ne se modifient.",
+        "truncated": "Seules les 1 000 premières entrées sont affichées.",
+        "empty": "Dossier vide.",
+        "name": "Nom",
+        "size": "Taille",
+        "modified": "Modifié",
+        "mode": "Droits",
+        "download": "Télécharger",
+        "root": "Racine"
+      },
+      "error": {
+        "pod_access_disabled": "Le terminal et les fichiers des pods sont désactivés sur cette plateforme.",
+        "container_not_found": "Ce conteneur n'existe pas dans le pod.",
+        "container_not_running": "Ce conteneur ne tourne pas.",
+        "blocked": "L'adresse du cluster n'est pas autorisée.",
+        "unresolved": "L'adresse du cluster n'a pas pu être résolue.",
+        "not_found": "Introuvable.",
+        "not_a_directory": "Ce n'est pas un dossier.",
+        "not_a_file": "Ce n'est pas un fichier.",
+        "no_shell": "Ce conteneur n'a pas de shell (image distroless) : ses fichiers ne peuvent pas être lus.",
+        "too_large": "Le fichier dépasse 20 Mo.",
+        "forbidden": "L'identifiant du cluster ne peut pas lancer de commande dans ce pod.",
+        "unreachable": "Le cluster est injoignable.",
+        "timeout": "Le conteneur n'a pas répondu à temps.",
+        "failed": "L'opération a échoué.",
+        "shell_not_found": "Ce conteneur n'a pas {shell} (image minimale). Choisissez un autre shell ; si aucun ne marche, le conteneur ne peut pas être ouvert."
+      }
+    },
+    "applications": {
+      "title": "Applications",
+      "subtitle": "Le logiciel déployé dans ce cluster : services, workers et jobs, regroupés par application.",
+      "total": "Applications",
+      "health": {
+        "unhealthy": "En échec",
+        "degraded": "Dégradées",
+        "healthy": "Saines",
+        "idle": "Inactives"
+      },
+      "source": {
+        "argocd": "Argo CD",
+        "flux": "Flux",
+        "helm": "Helm",
+        "label": "Étiquette",
+        "ungrouped": "Non groupée"
+      },
+      "filters": {
+        "status": "Statut",
+        "class": "Classe",
+        "source": "Source",
+        "env": "Environnement",
+        "system": "Afficher les namespaces système",
+        "clear": "Effacer les filtres",
+        "title": "Filtres"
+      },
+      "noEnv": "Sans environnement",
+      "search": "Rechercher",
+      "empty": "Aucune application ne correspond.",
+      "error": "Les applications n'ont pas pu être lues.",
+      "truncated": "Liste incomplète : {kinds} arrêtés aux {cap} premiers.",
+      "close": "Fermer",
+      "col": {
+        "application": "Application",
+        "namespace": "Namespace",
+        "env": "Environnement",
+        "class": "Classe",
+        "ready": "Prêtes",
+        "version": "Version",
+        "workloads": "Charges",
+        "source": "Source"
+      },
+      "instances": "{count, plural, one {# instance} other {# instances}}",
+      "versions": "{count, plural, one {# version} other {# versions}}",
+      "instancesTitle": "{count, plural, one {# instance} other {# instances}}",
+      "kind": {
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "cronjob": "CronJob",
+        "job": "Job",
+        "service": "Service"
+      },
+      "workloads": {
+        "deployment": "{count, plural, one {# Deployment} other {# Deployments}}",
+        "statefulset": "{count, plural, one {# StatefulSet} other {# StatefulSets}}",
+        "daemonset": "{count, plural, one {# DaemonSet} other {# DaemonSets}}",
+        "cronjob": "{count, plural, one {# CronJob} other {# CronJobs}}",
+        "job": "{count, plural, one {# Job} other {# Jobs}}"
+      },
+      "openSource": {
+        "helm": "Afficher les releases Helm de {namespace}",
+        "gitops": "Afficher les objets GitOps de {namespace}"
+      },
+      "class": {
+        "service": "Service",
+        "worker": "Worker",
+        "job": "Job"
+      },
+      "listLabel": "Liste des applications"
+    },
+    "tree": {
+      "clusters": "{count, plural, one {# cluster} other {# clusters}}",
+      "nodes": "{count, plural, one {# nœud} other {# nœuds}}",
+      "pods": "{count, plural, one {# pod} other {# pods}}"
+    },
+    "fleet": {
+      "tabProblems": "Problèmes ({count})",
+      "empty": "Aucun problème sur les clusters.",
+      "unavailable": "L'orchestrateur est injoignable.",
+      "sweptAt": "Relevé de {time}",
+      "notSwept": "Pas encore relevé",
+      "sweepFailed": "{cluster} : dernier relevé en échec ({error})",
+      "incomplete": "{cluster} : données incomplètes ({kinds})",
+      "since": "depuis {ago}",
+      "pods": "{count, plural, one {# pod} other {# pods}}",
+      "severity": "Gravité",
+      "all": "Tous",
+      "critical": "Critique",
+      "warning": "Avertissement",
+      "cluster": "Cluster",
+      "allClusters": "Tous les clusters",
+      "object": "Objet",
+      "namespace": "Namespace",
+      "reason": "Problème",
+      "duration": "Depuis",
+      "clusterWide": "Cluster",
+      "counter": "{critical, plural, one {# critique} other {# critiques}}, {warning, plural, one {# avertissement} other {# avertissements}}",
+      "certExpires": "{count, plural, one {Le certificat expire dans # jour} other {Le certificat expire dans # jours}}",
+      "certExpired": "Certificat expiré",
+      "clusterUnreachable": "Cluster injoignable",
+      "certName": {
+        "apiserver": "Certificat du serveur d’API",
+        "ca": "Autorité de certification",
+        "client": "Certificat client de ProxCenter"
+      },
+      "search": "Rechercher dans tous les clusters",
+      "searchNone": "Aucun résultat",
+      "searchMore": "Plus de résultats : affinez la recherche",
+      "anyKind": "Tous les types",
+      "reasonShort": {
+        "nodeNotReady": "Nœud non prêt",
+        "nodePressure": "Sous pression",
+        "nodeCordoned": "Cordonné",
+        "crashLoop": "CrashLoopBackOff",
+        "imagePull": "Image introuvable",
+        "oomKilled": "OOMKilled",
+        "configError": "Erreur de configuration",
+        "podFailed": "Pod en échec",
+        "evicted": "Évincé",
+        "unschedulable": "Non planifiable",
+        "pending": "En attente",
+        "restarting": "Redémarre",
+        "workloadDown": "Aucune réplique prête",
+        "workloadDegraded": "Répliques manquantes",
+        "jobFailed": "Job en échec",
+        "pvcPending": "Demande en attente",
+        "clusterUnreachable": "Injoignable",
+        "certExpiring": "Certificat expirant"
+      },
+      "searchIncomplete": "Ces clusters n'ont pas pu être lus en entier au dernier relevé, des résultats peuvent manquer : {clusters}",
+      "kindOne": {
+        "pod": "Pod",
+        "deployment": "Deployment",
+        "statefulset": "StatefulSet",
+        "daemonset": "DaemonSet",
+        "job": "Job",
+        "cronjob": "CronJob",
+        "service": "Service",
+        "ingress": "Ingress",
+        "configmap": "ConfigMap",
+        "pvc": "PersistentVolumeClaim",
+        "node": "Nœud",
+        "namespace": "Namespace"
+      },
+      "overview": {
+        "tab": "Vue d'ensemble",
+        "clusters": "Clusters",
+        "nodes": "Nœuds",
+        "pods": "Pods",
+        "problems": "Problèmes",
+        "healthy": "{count, plural, one {# sain} other {# sains}}",
+        "degraded": "{count, plural, one {# dégradé} other {# dégradés}}",
+        "unreachable": "{count, plural, one {# injoignable} other {# injoignables}}",
+        "nodesAllReady": "tous prêts",
+        "nodesNotReady": "{count, plural, one {# pas prêt} other {# pas prêts}}",
+        "running": "{count, plural, one {# en cours} other {# en cours}}",
+        "pending": "{count, plural, one {# en attente} other {# en attente}}",
+        "failed": "{count, plural, one {# en échec} other {# en échec}}",
+        "critical": "{count, plural, one {# critique} other {# critiques}}",
+        "warnings": "{count, plural, one {# avertissement} other {# avertissements}}",
+        "loading": "Chargement",
+        "seeList": "Voir la liste",
+        "criticalCount": "{count, plural, one {# problème critique} other {# problèmes critiques}}",
+        "warningCount": "{count, plural, one {# avertissement} other {# avertissements}}",
+        "unreachableTile": "Injoignable : rien n’a pu être lu.",
+        "notMeasured": "Utilisation non mesurée.",
+        "capacity": "Capacité de la flotte",
+        "capacityDetail": "{count, plural, one {sur # cluster mesuré} other {sur # clusters mesurés}}",
+        "memory": "Mémoire",
+        "coresOf": "{used} sur {total} cœurs",
+        "gibOf": "{used} sur {total} Gio",
+        "noCapacity": "Aucun cluster mesuré pour l'instant.",
+        "topProblems": "Problèmes à traiter",
+        "causes": "Par cause",
+        "noProblem": "Le dernier balayage n'a trouvé aucun problème.",
+        "seeAll": "Voir tout",
+        "notOnProxmox": "Hors Proxmox",
+        "history": {
+          "none": "Aucun nœud de ces clusters n'est une VM Proxmox connue.",
+          "error": "Nœuds illisibles",
+          "summary": "{nodes, plural, one {# nœud} other {# nœuds}} sur {clusters, plural, one {# cluster} other {# clusters}}"
+        }
+      }
+    },
+    "access": {
+      "title": "Droits",
+      "subtitle": "Les droits de chaque utilisateur, groupe et compte de service du cluster",
+      "limits": "Calculé à partir des rôles et liaisons RBAC. Les droits accordés hors RBAC (groupe system:masters, autorisation Node, webhooks) et les groupes d'un utilisateur venant de l'authentification n'y figurent pas.",
+      "search": "Rechercher un sujet",
+      "type": "Type",
+      "typeAll": "Tous",
+      "typeUser": "Utilisateurs",
+      "typeGroup": "Groupes",
+      "typeServiceAccount": "Comptes de service",
+      "system": "Comptes système ({count})",
+      "total": "Sujets",
+      "clusterAdmin": "cluster-admin",
+      "sensitive": "Sensible",
+      "bindings": "{count, plural, =0 {aucune liaison RBAC} one {# liaison} other {# liaisons}}",
+      "refused": "Le cluster a refusé ces listes : {lists}. Les droits qu’elles accordent manquent.",
+      "truncated": "Calcul incomplet : ces listes dépassent {cap} objets : {lists}.",
+      "error": "Les accès de ce cluster n'ont pas pu être lus.",
+      "empty": "Aucun sujet ne correspond.",
+      "listLabel": "Sujets",
+      "col": {
+        "subject": "Sujet",
+        "type": "Type",
+        "bindings": "Liaisons",
+        "flags": "Repères"
+      },
+      "kind": {
+        "User": "Utilisateur",
+        "Group": "Groupe",
+        "ServiceAccount": "Compte de service"
+      },
+      "panel": {
+        "close": "Fermer",
+        "wholeCluster": "Tout le cluster",
+        "namespace": "Namespace {namespace}",
+        "via": "par le groupe {group}",
+        "roleMissing": "rôle introuvable",
+        "sensitiveRule": "Règle sensible",
+        "noRights": "Aucun droit accordé par RBAC.",
+        "error": "Les droits de ce sujet n'ont pas pu être lus.",
+        "roleUnknown": "rôle illisible",
+        "noRightsIncomplete": "Aucun droit trouvé dans les listes qui ont pu être lues."
+      },
+      "failed": "Ces listes n'ont pas pu être lues : {lists}. Les droits qu'elles accordent manquent.",
+      "about": "À propos de cette vue"
+    },
+    "metrics": {
+      "tab": "Métriques",
+      "cpu": "CPU",
+      "memory": "Mémoire",
+      "total": "Total",
+      "byPod": "Par pod",
+      "others": "autres",
+      "period": {
+        "1h": "1 h",
+        "6h": "6 h",
+        "24h": "24 h",
+        "7d": "7 j"
+      },
+      "line": {
+        "both": "{container} : requête {request}, limite {limit}",
+        "noLimit": "{container} : requête {request}, sans limite",
+        "noRequest": "{container} : sans requête, limite {limit}",
+        "none": "{container} : sans requête, sans limite"
+      },
+      "requestedTotal": "demandé au total {value}",
+      "noRequestTotal": "aucune requête définie",
+      "restarts": "{count, plural, one {# redémarrage} other {# redémarrages}}",
+      "ooms": "{count, plural, one {# arrêt pour manque de mémoire} other {# arrêts pour manque de mémoire}}",
+      "markRestart": "Redémarrage de {container} ({pod})",
+      "markOom": "Arrêt pour manque de mémoire de {container} ({pod})",
+      "olderRevisions": "Les pods des révisions plus anciennes ne sont pas comptés : le Deployment ne garde plus leurs ReplicaSets.",
+      "empty": "Aucune donnée sur cette période.",
+      "noPods": "Cette charge n'a aucun pod à mesurer : elle est peut-être à zéro.",
+      "shared": "Prometheus externe sans sélecteur d'étiquettes : des séries d'autres clusters peuvent s'y mêler.",
+      "sourceButton": "Source",
+      "openHelm": "Vue Helm",
+      "error": {
+        "no_prometheus": "Aucun Prometheus trouvé dans ce cluster. Installez-en un depuis la vue Helm, ou désignez-en un existant avec Source.",
+        "no_cadvisor": "Ce Prometheus ne collecte pas les métriques des conteneurs (cAdvisor).",
+        "unreachable": "Prometheus est injoignable.",
+        "forbidden": "Prometheus a refusé l'accès : vérifiez ses droits ou le jeton.",
+        "timeout": "Prometheus n'a pas répondu à temps.",
+        "bad_answer": "Prometheus a donné une réponse illisible.",
+        "config": "Les identifiants du cluster sont inutilisables.",
+        "not_found": "Cette ressource n'existe plus.",
+        "generic": "Les métriques n'ont pas pu être lues.",
+        "tls": "Le certificat de Prometheus n'a pas pu être vérifié : ajoutez son autorité de certification, ou désactivez la vérification.",
+        "blocked": "Cette adresse n'est pas autorisée.",
+        "too_large": "Prometheus a renvoyé trop de données : restreignez le sélecteur d'étiquettes ou la période."
+      },
+      "source": {
+        "title": "Source des métriques",
+        "mode": {
+          "auto": "Automatique : le Prometheus du cluster",
+          "service": "Un service du cluster",
+          "external": "Un Prometheus externe"
+        },
+        "service": "Service",
+        "other": "Autre service",
+        "namespace": "Namespace",
+        "name": "Nom",
+        "port": "Port",
+        "noCandidates": "Aucun service Prometheus trouvé dans le cluster.",
+        "url": "Adresse (HTTPS)",
+        "token": "Jeton Bearer",
+        "tokenKept": "Jeton enregistré conservé",
+        "clearToken": "Effacer le jeton enregistré",
+        "ca": "Autorité de certification (PEM)",
+        "insecure": "Ne pas vérifier le certificat",
+        "matchers": "Sélecteur d'étiquettes",
+        "matchersHelp": "Ajouté à chaque requête, pour un Prometheus partagé par plusieurs clusters : cluster=\"prod\"",
+        "test": "Tester",
+        "save": "Enregistrer",
+        "cancel": "Annuler",
+        "tested": "{count, plural, one {# série de conteneur trouvée} other {# séries de conteneurs trouvées}}",
+        "updated": "Modifié par {by}, {at}",
+        "saveError": "La source n'a pas pu être enregistrée.",
+        "invalid": "Vérifiez les champs : {field} n'est pas valide.",
+        "field": {
+          "invalid_mode": "le mode",
+          "invalid_matchers": "le sélecteur d'étiquettes",
+          "invalid_service": "le service",
+          "invalid_port": "le port",
+          "invalid_url": "l'adresse",
+          "invalid_ca": "l'autorité de certification",
+          "invalid_token": "le jeton"
+        }
+      },
+      "top": {
+        "title": "Pods les plus gourmands",
+        "cpu": "CPU (cœurs)",
+        "memory": "Mémoire",
+        "empty": "Aucun pod mesuré."
+      }
+    },
+    "infra": {
+      "title": "Infrastructure",
+      "brick": {
+        "csi": "Pilote CSI Proxmox",
+        "metallb": "MetalLB"
+      },
+      "desc": {
+        "csi": "Volumes persistants sous forme de disques Proxmox sur les stockages choisis.",
+        "metallb": "Adresses des Services LoadBalancer, prises dans une plage réservée."
+      },
+      "status": {
+        "absent": "Non installé",
+        "pending": "À installer",
+        "installing": "Installation en cours",
+        "installed": "Installé",
+        "failed": "En échec",
+        "foreign": "Installé hors de ProxCenter",
+        "uninstalling": "Désinstallation"
+      },
+      "version": "chart {version}",
+      "newer": "{version} disponible",
+      "action": {
+        "install": "Installer",
+        "retry": "Réessayer",
+        "upgrade": "Mettre à jour",
+        "uninstall": "Désinstaller",
+        "sync": "Mettre à jour les droits"
+      },
+      "vdcCsi": "Non proposé sur un cluster de vDC : le jeton du pilote pourrait atteindre les disques d'autres clients.",
+      "unlinked": "Certains nœuds ne tournent pas sur une VM Proxmox connue de ProxCenter : {nodes}.",
+      "severalConnections": "Les nœuds tournent sur plusieurs connexions Proxmox.",
+      "load": "Au repos, le pilote interroge Proxmox environ 90 fois par heure.",
+      "tokenLimit": "Son jeton peut supprimer n'importe quel disque des stockages choisis.",
+      "drift": "Les VM des nœuds ont changé : les droits du pilote sont à mettre à jour.",
+      "manual": "Identité Proxmox gérée à la main ({user}).",
+      "synced": "Droits et zones à jour.",
+      "unreachable": "Le cluster n'a pas pu être lu.",
+      "error": {
+        "vdc_tenant": "Non disponible pour un cluster de vDC.",
+        "present_foreign": "Déjà installé hors de ProxCenter.",
+        "namespace_in_project": "Son namespace appartient à un projet : retirez-le d'abord du projet.",
+        "nodes_unlinked": "Certains nœuds ne sont pas des VM Proxmox connues de ProxCenter : {nodes}.",
+        "several_connections": "Les nœuds tournent sur plusieurs connexions Proxmox.",
+        "no_storages": "Choisissez au moins un stockage.",
+        "pve_rights": "Le compte de la connexion ne peut pas créer l'identité Proxmox du pilote ({missing}).",
+        "servicelb": "k3s fait tourner son propre ServiceLB : lancez d'abord le cluster avec --disable servicelb.",
+        "other_lb": "Un autre répartiteur de charge est installé ({lb}).",
+        "invalid_range": "Plage invalide : début-fin ou CIDR, IPv4, 256 adresses au plus.",
+        "range_conflict": "Cette plage sort du sous-réseau des nœuds ou contient une adresse utilisée ({address}).",
+        "outside_vdc": "Cette plage n'est dans aucun de vos réseaux vDC.",
+        "volumes_exist": "Supprimez d'abord les volumes du pilote.",
+        "not_installed": "Non installé par ProxCenter.",
+        "unreachable": "Le cluster est injoignable.",
+        "orchestrator_unavailable": "L'orchestrateur est injoignable.",
+        "release_busy": "Une opération sur cette brique est encore en cours.",
+        "helm_busy": "Trop d'opérations en cours, réessayez dans un instant.",
+        "invalid_request": "La demande n'est pas valide.",
+        "operation_lost": "L'orchestrateur a redémarré pendant l'installation : réessayez.",
+        "generic": "L'opération a échoué.",
+        "no_nodes": "Le cluster n'a encore aucun nœud : réessayez dans un instant.",
+        "connection_manage_required": "Créer l'identité Proxmox du pilote demande le droit de gérer cette connexion : collez un jeton créé à la main, ou demandez à un administrateur.",
+        "pve_error": "Proxmox a répondu par une erreur : {detail}",
+        "invalid_storage": "Ces stockages ne portent pas de disques de VM sur les nœuds Proxmox du cluster : {storages}.",
+        "uninstall_failed": "La désinstallation n'a pas abouti : le pilote et son identité sont conservés."
+      },
+      "dialog": {
+        "titleCsi": "Installer le pilote CSI Proxmox",
+        "titleMetallb": "Installer MetalLB",
+        "storages": "Stockages",
+        "defaultStorage": "Classe par défaut",
+        "none": "Aucune",
+        "makeDefault": "Remplacer la classe par défaut actuelle ({name})",
+        "localNote": "Un volume sur un stockage local à un nœud ne peut pas suivre un pod sur un autre nœud.",
+        "range": "Plage d'adresses",
+        "rangeHelp": "début-fin ou CIDR, 256 adresses au plus",
+        "cidr": "Sous-réseau des nœuds",
+        "gateway": "Passerelle (facultatif)",
+        "commands": "Lancez ces commandes sur un nœud Proxmox, puis collez le jeton ci-dessous.",
+        "copy": "Copier",
+        "usePasted": "Utiliser un jeton créé à la main",
+        "tokenId": "Identifiant du jeton (utilisateur@royaume!nom)",
+        "tokenSecret": "Secret du jeton",
+        "install": "Installer",
+        "cancel": "Annuler",
+        "grant": "Donnez ses droits au jeton avec ces commandes :",
+        "cidrPlaceholder": "10.42.0.0/24",
+        "gatewayPlaceholder": "10.42.0.1",
+        "partial": "Déjà créé dans Proxmox : {items}."
+      },
+      "uninstall": {
+        "title": "Désinstaller {brick} ?",
+        "csi": "Le pilote et ses classes sont retirés, avec son identité Proxmox. Les volumes existants doivent être supprimés avant.",
+        "metallb": "Les Services de type LoadBalancer perdent leur adresse.",
+        "volumes": "Supprimez d'abord ces volumes :",
+        "confirm": "Désinstaller",
+        "leftovers": "Reste dans Proxmox, à retirer avec :"
+      },
+      "driftLabels": "La VM d'un nœud a changé de nœud Proxmox : sa zone doit être mise à jour.",
+      "syncUnresolved": "Certains nœuds n'ont pas pu être rapprochés de leur VM pour l'instant ({nodes}) : leurs droits sont conservés.",
+      "syncCommands": "Lancez ces commandes sur un nœud Proxmox pour donner ses droits au pilote :"
+    },
+    "namespaces": {
+      "create": "Nouveau namespace",
+      "created": "Namespace {name} créé.",
+      "deleted": "Le namespace {name} est en cours de suppression, avec tout ce qu'il contient.",
+      "quotaFailed": "Le namespace est créé, mais son quota n'a pas pu être écrit ({error}).",
+      "edit": "Modifier",
+      "protected": "Un namespace de Kubernetes lui-même : il ne peut pas être supprimé.",
+      "form": {
+        "createTitle": "Nouveau namespace",
+        "editTitle": "Modifier le namespace {name}",
+        "name": "Nom",
+        "nameHelp": "Minuscules, chiffres et tirets, 63 caractères au plus. Il ne pourra plus être renommé.",
+        "labels": "Labels",
+        "annotations": "Annotations",
+        "key": "Clé",
+        "value": "Valeur",
+        "addRow": "Ajouter",
+        "removeRow": "Retirer",
+        "rowError": {
+          "key": "Clé invalide (lettres, chiffres, - _ . et un préfixe/ facultatif)",
+          "reserved": "Écrite par Kubernetes ou ses outils : non modifiable",
+          "duplicate": "Déjà utilisée",
+          "value": "Valeur de label invalide (63 caractères : lettres, chiffres, - _ .)"
+        },
+        "reservedKept": "{count, plural, one {# label ou annotation} other {# labels et annotations}} de Kubernetes et de ses outils restent tels quels.",
+        "podSecurity": "Sécurité des pods",
+        "podSecurityNone": "Non défini (défaut du cluster)",
+        "level": {
+          "privileged": "Privileged : aucune restriction",
+          "baseline": "Baseline : bloque les escalades de privilèges connues",
+          "restricted": "Restricted : bonnes pratiques de durcissement"
+        },
+        "quota": "Quota",
+        "quotaOn": "Limiter ce que le namespace peut consommer",
+        "cpu": "CPU",
+        "memory": "Mémoire",
+        "pods": "Pods",
+        "quotaHelp": "Requêtes des conteneurs, additionnées sur le namespace. Ceux qui n'en déclarent pas reçoivent {cpu} CPU et {memory} par défaut, pour démarrer quand même.",
+        "cancel": "Annuler",
+        "save": "Enregistrer",
+        "create": "Créer",
+        "error": {
+          "invalid_name": "Nom de namespace invalide.",
+          "invalid_labels": "Un label est invalide.",
+          "invalid_annotations": "Une annotation est invalide.",
+          "invalid_pod_security": "Niveau de sécurité des pods inconnu.",
+          "invalid_quota": "Une valeur du quota est invalide.",
+          "conflict": "Un namespace de ce nom existe déjà.",
+          "forbidden": "L'identifiant du cluster n'a pas le droit de le faire.",
+          "not_found": "Le namespace n'existe plus.",
+          "unreachable": "Le cluster ne répond pas.",
+          "generic": "L'opération a échoué.",
+          "project_not_found": "Ce projet n'existe plus."
+        },
+        "podsValue": "{count, plural, one {# pod} other {# pods}}",
+        "project": "Projet",
+        "projectNone": "Aucun projet",
+        "projectQuota": "Quota du projet : {cpu} CPU, {memory} de mémoire, {pods} pods",
+        "projectNoQuota": "Le projet ne fixe pas de quota"
+      },
+      "content": {
+        "title": "Contenu",
+        "unknown": "Le contenu n'a pas pu être lu.",
+        "empty": "Vide",
+        "truncated": "Les comptes s'arrêtent à 500.",
+        "podsRunning": "{count, plural, one {# pod} other {# pods}} ({running} en marche)",
+        "pods": "{count, plural, one {# pod} other {# pods}}",
+        "deployments": "{count, plural, one {# deployment} other {# deployments}}",
+        "statefulsets": "{count, plural, one {# statefulset} other {# statefulsets}}",
+        "daemonsets": "{count, plural, one {# daemonset} other {# daemonsets}}",
+        "services": "{count, plural, one {# service} other {# services}}",
+        "volumes": "{count, plural, one {# volume} other {# volumes}}"
+      },
+      "security": {
+        "title": "Sécurité des pods",
+        "none": "Non défini (défaut du cluster)"
+      },
+      "managed": {
+        "title": "Géré par",
+        "brick": "La brique {brick} installée par ProxCenter.",
+        "helm": "Releases Helm : {releases}.",
+        "argocd": "Argo CD : une modification faite ici peut être annulée par sa prochaine synchronisation.",
+        "flux": "Flux : une modification faite ici peut être annulée par sa prochaine réconciliation."
+      },
+      "delete": {
+        "action": "Supprimer",
+        "title": "Supprimer le namespace {name}",
+        "contents": "Tout ce qu'il contient est supprimé : {list}.",
+        "empty": "Le namespace est vide.",
+        "unknown": "Son contenu n'a pas pu être lu : tout ce qu'il contient est supprimé.",
+        "typeName": "Tapez {name} pour confirmer",
+        "confirm": "Supprimer",
+        "error": {
+          "protected": "Un namespace de Kubernetes lui-même ne peut pas être supprimé.",
+          "forbidden": "L'identifiant du cluster n'a pas le droit de le faire.",
+          "not_found": "Le namespace n'existe plus.",
+          "unreachable": "Le cluster ne répond pas.",
+          "generic": "L'opération a échoué."
+        }
+      },
+      "readError": "Le namespace n'a pas pu être lu.",
+      "retry": "Réessayer"
+    },
+    "customResources": {
+      "search": "Chercher un type",
+      "count": "{count, plural, one {# définition} other {# définitions}}",
+      "choose": "Choisissez un type à gauche pour lister ses objets.",
+      "none": "Ce cluster n'a aucune définition de ressource personnalisée.",
+      "readError": "Les définitions de ressources personnalisées n'ont pas pu être lues.",
+      "showEmpty": "Afficher les types vides ({count})",
+      "noMatch": "Aucun type ne correspond.",
+      "allEmpty": "Aucun type n'a d'objet ici : cochez « Afficher les types vides » pour tous les lister."
+    },
+    "yaml": {
+      "editTitle": "Modifier {name}",
+      "importTitle": "Importer du YAML",
+      "namespace": "Namespace",
+      "namespaceHelp": "Pour les objets à namespace qui n'en nomment aucun",
+      "importPlaceholder": "Collez un ou plusieurs documents YAML, séparés par ---",
+      "secretShown": "Les valeurs de ce Secret sont affichées en clair : quiconque voit cet écran les voit. La lecture est auditée.",
+      "review": "Voir les changements",
+      "apply": "Appliquer",
+      "back": "Revenir au YAML",
+      "cancel": "Annuler",
+      "close": "Fermer",
+      "reviewNothing": "Rien ne changerait.",
+      "reviewFailed": "Kubernetes refuse une partie de ce YAML : corrigez-le avant d'appliquer.",
+      "applied": "Appliqué.",
+      "appliedPartly": "Appliqué en partie : le cluster a refusé certains objets.",
+      "conflict": "L'objet a changé depuis son ouverture : fermez et rouvrez-le pour modifier sa version actuelle.",
+      "will": {
+        "create": "À créer",
+        "update": "À modifier",
+        "unchanged": "Inchangé",
+        "failed": "Refusé"
+      },
+      "done": {
+        "create": "Créé",
+        "update": "Modifié",
+        "unchanged": "Inchangé",
+        "failed": "Refusé"
+      },
+      "error": {
+        "invalid_yaml": "Le YAML est illisible :",
+        "too_large": "Le YAML dépasse 1 Mo.",
+        "too_many": "Plus de 50 documents.",
+        "not_an_object": "Chaque document doit avoir apiVersion, kind et metadata.name.",
+        "not_one_object": "La modification porte sur un seul objet.",
+        "other_object": "Le YAML désigne un autre objet que celui modifié.",
+        "forbidden": "L'identifiant du cluster n'a pas le droit de le faire.",
+        "not_found": "L'objet n'existe plus.",
+        "unreachable": "Le cluster ne répond pas.",
+        "invalid_request": "La requête n'est pas valide.",
+        "generic": "L'opération a échoué.",
+        "out_of_project": "Rien n'a été appliqué : chaque objet doit appartenir à un namespace de vos projets. Refusé :"
+      },
+      "pendingNamespace": "Vérifié une fois créé le namespace {namespace} que ce YAML crée.",
+      "showChanges": "Afficher les changements",
+      "column": {
+        "kind": "Type",
+        "name": "Nom",
+        "namespace": "Namespace",
+        "changes": "Changements",
+        "state": "État"
+      }
+    },
+    "diff": {
+      "folded": "{count, plural, one {# ligne inchangée} other {# lignes inchangées}}"
+    },
+    "projects": {
+      "title": "Projets",
+      "intro": "Un projet confie des namespaces de ce cluster à une équipe : ses membres ne voient et n'utilisent que ces namespaces.",
+      "introMember": "Les projets dont vous êtes membre sur ce cluster, et leurs namespaces.",
+      "create": "Nouveau projet",
+      "empty": "Aucun projet pour l'instant. Créez-en un, puis ajoutez-y des namespaces et ses membres.",
+      "emptyMember": "Vous n'êtes membre d'aucun projet avec des namespaces ici.",
+      "noQuota": "Pas de quota pour ses namespaces",
+      "quota": "Chaque namespace : {cpu} CPU, {memory} de mémoire, {pods} pods",
+      "memberCount": "{count, plural, =0 {aucun membre} one {# membre} other {# membres}}",
+      "manageMembers": "Membres",
+      "edit": "Modifier",
+      "delete": "Supprimer",
+      "noNamespace": "Aucun namespace pour l'instant",
+      "addNamespace": "Ajouter un namespace",
+      "addNamespaceTitle": "Ajouter un namespace à {name}",
+      "noFreeNamespace": "Tous les namespaces du cluster sont déjà dans un projet, ou sont ceux de Kubernetes.",
+      "namespace": "Namespace",
+      "addNamespaceHelp": "Les membres du projet y accèdent aussitôt. Les namespaces de Kubernetes n'entrent jamais dans un projet.",
+      "cancel": "Annuler",
+      "add": "Ajouter",
+      "deleteTitle": "Supprimer le projet {name} ?",
+      "deleteBody": "{count, plural, =0 {Le projet n'a aucun namespace.} one {Son namespace reste dans le cluster, hors projet.} other {Ses # namespaces restent dans le cluster, hors projet.}} Ses membres perdent leur accès.",
+      "deleteConfirm": "Supprimer",
+      "error": {
+        "in_other_project": "Ce namespace est déjà dans un autre projet.",
+        "protected": "Les namespaces de Kubernetes n'entrent jamais dans un projet.",
+        "forbidden": "Vous n'avez pas le droit de le faire.",
+        "not_found": "Ce namespace n'existe plus.",
+        "project_not_found": "Ce projet n'existe plus.",
+        "generic": "Le cluster n'a pas répondu. Réessayez.",
+        "load": "Les projets n'ont pas pu être lus."
+      },
+      "form": {
+        "createTitle": "Nouveau projet",
+        "editTitle": "Modifier le projet {name}",
+        "name": "Nom",
+        "nameHelp": "Minuscules, chiffres et tirets, 63 caractères au plus.",
+        "description": "Description",
+        "quota": "Quota",
+        "quotaOn": "Donner un quota à chacun de ses namespaces",
+        "quotaHelp": "Écrit sur chaque namespace créé dans le projet à partir de maintenant.",
+        "cancel": "Annuler",
+        "save": "Enregistrer",
+        "create": "Créer",
+        "error": {
+          "invalid_name": "Ce nom n'est pas valide.",
+          "invalid_description": "La description est trop longue.",
+          "invalid_quota": "Ce quota n'est pas valide.",
+          "conflict": "Le cluster a déjà un projet de ce nom.",
+          "forbidden": "Vous n'avez pas le droit de le faire.",
+          "project_not_found": "Ce projet n'existe plus.",
+          "generic": "Le projet n'a pas pu être enregistré. Réessayez."
+        }
+      },
+      "members": {
+        "title": "Membres de {name}",
+        "empty": "Aucun membre pour l'instant.",
+        "cancel": "Annuler",
+        "confirmRemove": "Retirer",
+        "remove": "Retirer ce membre",
+        "addTitle": "Ajouter un membre",
+        "user": "Utilisateur",
+        "roleLabel": "Rôle",
+        "close": "Fermer",
+        "add": "Ajouter",
+        "role": {
+          "role_k8s_project_owner": "Propriétaire",
+          "role_k8s_project_member": "Membre",
+          "role_k8s_project_viewer": "Lecture seule"
+        },
+        "roleHelp": {
+          "role_k8s_project_owner": "Crée et supprime les namespaces du projet, y déploie",
+          "role_k8s_project_member": "Déploie et exploite les applications de ses namespaces",
+          "role_k8s_project_viewer": "Voit ses namespaces, ne change rien"
+        },
+        "error": {
+          "load": "Les membres n'ont pas pu être lus.",
+          "add": "Le membre n'a pas pu être ajouté.",
+          "remove": "Le membre n'a pas pu être retiré."
+        }
+      }
+    },
+    "userAccess": {
+      "title": "Accès kubectl à {name}",
+      "off": "Les accès kubectl personnels sont désactivés pour ce cluster. Demandez à un administrateur du cluster.",
+      "offAdmin": "Les accès kubectl personnels sont désactivés pour ce cluster. Vous pouvez les activer ci-dessous.",
+      "whatYouGet": "Vos droits",
+      "noRights": "Vos droits ne donnent aucun accès kubectl à ce cluster.",
+      "level": {
+        "cluster": {
+          "cluster-admin": "Tout le cluster : administrateur",
+          "view": "Tout le cluster : lecture seule"
+        },
+        "namespace": {
+          "admin": "{namespace} : propriétaire du projet, contrôle complet du namespace",
+          "edit": "{namespace} : déployer et exploiter",
+          "view": "{namespace} : lecture seule"
+        }
+      },
+      "twoFactorRequired": "L'authentification à deux facteurs est obligatoire. Activez-la d'abord dans votre profil.",
+      "activeUntil": "Actif jusqu'au {date}",
+      "revokeMine": "Révoquer",
+      "issued": "Votre kubeconfig est prêt, valable jusqu'au {date}.",
+      "download": "Télécharger",
+      "copy": "Copier",
+      "copied": "Copié",
+      "shownOnce": "Il est affiché une seule fois et n'est conservé nulle part. Gardez-le comme un mot de passe.",
+      "how": "Valable {hours} h, pour kubectl, k9s ou Lens. En créer un nouveau arrête le précédent. Il suit vos droits : ce que vous perdez dans ProxCenter, il le perd aussi.",
+      "create": "Créer mon kubeconfig",
+      "renew": "Créer un nouveau kubeconfig",
+      "close": "Fermer",
+      "cancel": "Annuler",
+      "reauthTitle": "Confirmez que c'est vous",
+      "state": {
+        "sync_pending": "Mise à jour en attente",
+        "revoke_pending": "Révocation en attente"
+      },
+      "admin": {
+        "title": "Administration",
+        "enable": "Proposer les accès kubectl personnels sur ce cluster",
+        "confirmOn": "Activer",
+        "warning": "Avec un tel kubeconfig, kubectl parle directement au cluster : ProxCenter ne voit pas ces appels et ils n'apparaissent pas dans son journal d'audit (le journal d'audit du cluster nomme chaque utilisateur). Chaque utilisateur reçoit un compte à lui dans le cluster, limité à ses droits ProxCenter, avec un jeton qui expire.",
+        "ttl": "Durée de vie du jeton",
+        "hours": "{count} h",
+        "accesses": "{count, plural, =0 {Personne n'a d'accès.} one {# utilisateur a un accès :} other {# utilisateurs ont un accès :}}",
+        "namespaces": "Namespaces : {list}",
+        "until": "jusqu'au {date}",
+        "revoke": "Révoquer cet accès"
+      },
+      "error": {
+        "load": "L'accès n'a pas pu être lu.",
+        "disabled": "Les accès kubectl personnels sont désactivés pour ce cluster.",
+        "two_factor_required": "L'authentification à deux facteurs est obligatoire.",
+        "reauth_failed": "Mot de passe ou code incorrect.",
+        "no_rights": "Vos droits ne donnent aucun accès kubectl à ce cluster.",
+        "not_eligible": "Ce compte ne peut pas avoir d'accès kubectl.",
+        "forbidden": "Le cluster a refusé : l'identifiant que détient ProxCenter ne peut peut-être pas créer de comptes.",
+        "unreachable": "Le cluster n'a pas répondu. Réessayez.",
+        "generic": "Le kubeconfig n'a pas pu être créé.",
+        "revoke": "L'accès n'a pas pu être révoqué.",
+        "revokePending": "Le cluster n'a pas répondu : la révocation est en attente et sera retentée ; le jeton expire de lui-même.",
+        "settings": "Le réglage n'a pas pu être enregistré.",
+        "limited": "Un administrateur a désactivé votre accès kubectl à ce cluster."
+      },
+      "wholeCluster": "Tout le cluster",
+      "kubeconfigTitle": "Votre kubeconfig",
+      "noAccess": "Aucun en cours",
+      "role": {
+        "cluster-admin": "Administrateur",
+        "admin": "Propriétaire",
+        "edit": "Déployer",
+        "view": "Lecture seule"
+      },
+      "limitedRead": "Limité à la lecture par un administrateur du cluster.",
+      "limitedNone": "Un administrateur a désactivé votre accès kubectl à ce cluster.",
+      "limits": {
+        "title": "Limites kubectl",
+        "help": "Une limite ne réduit que le kubeconfig : les droits de l'utilisateur dans ProxCenter restent les mêmes. Elle s'applique tout de suite à l'accès en cours.",
+        "add": "Limiter un utilisateur",
+        "user": "Utilisateur",
+        "limit": "Limite",
+        "limitOf": "Limite de {user}",
+        "apply": "Limiter",
+        "cancel": "Annuler",
+        "remove": "Retirer la limite",
+        "noCandidate": "Personne d'autre ne voit ce cluster",
+        "value": {
+          "read": "Lecture seule",
+          "none": "Aucun"
+        },
+        "error": {
+          "load": "Les limites n'ont pas pu être chargées.",
+          "save": "La limite n'a pas pu être enregistrée.",
+          "pending": "Le cluster n'a pas répondu : le changement est en attente et sera retenté."
+        }
+      }
+    },
+    "nodeBackups": {
+      "title": "Sauvegarde Proxmox des nœuds",
+      "openBackups": "Voir les sauvegardes",
+      "error": "L'état des sauvegardes n'a pas pu être lu.",
+      "noNode": "Aucun nœud.",
+      "latestOn": "{date}, sur {pbs}",
+      "latestPending": "Lecture des sauvegardes PBS…",
+      "noLatest": "Jamais",
+      "verified": "Vérifiée",
+      "reason": {
+        "no_job": "Aucun job actif",
+        "not_selected": "Aucun job ne sélectionne cette VM",
+        "excluded": "Exclue du job {jobs}",
+        "other_node": "Le job {jobs} est limité à un autre nœud Proxmox",
+        "disabled_job": "Le job {jobs} est désactivé",
+        "opted_out": "Tag {tag}",
+        "jobs_unreadable": "Jobs illisibles sur cette connexion"
+      },
+      "unmatched": {
+        "ambiguous": "Plusieurs VM portent ce nom",
+        "gone": "VM introuvable",
+        "no_match": "Pas de VM Proxmox",
+        "no_visibility": "VM non visible",
+        "forbidden": "VM non visible",
+        "connection_unavailable": "Connexion Proxmox injoignable"
+      },
+      "nav": "Sauvegarde",
+      "summary": "{covered} sur {total} couverts",
+      "scope": "Les jobs de sauvegarde Proxmox copient les VM des nœuds, système et etcd compris.",
+      "scopeWithVolumes": "Les jobs de sauvegarde Proxmox copient les VM des nœuds, système et etcd compris. {count, plural, one {Le volume persistant du cluster n'y est pas} other {Les # volumes persistants du cluster n'y sont pas}} : le pilote CSI les attache en backup=0, Velero s'en chargera.",
+      "col": {
+        "node": "Nœud",
+        "vm": "VM Proxmox",
+        "coverage": "Job de sauvegarde",
+        "latest": "Dernière sauvegarde"
+      },
+      "state": {
+        "covered": "Couvert",
+        "optedOut": "Exclu",
+        "notCovered": "Non couvert"
+      },
+      "byJob": "Job {jobs}"
+    },
+    "etcd": {
+      "title": "Snapshots etcd",
+      "summary": "{schedule} · {retention} gardés par serveur · S3 : {target}",
+      "summaryDefault": "Réglages par défaut de la distribution : toutes les 12 h, 5 gardés par serveur, aucune copie hors des serveurs",
+      "defaultSchedule": "Toutes les 12 h",
+      "noTarget": "aucune, sur les serveurs seulement",
+      "settings": "Réglages",
+      "takeSnapshot": "Prendre un snapshot",
+      "snapshotSaved": "Snapshot enregistré sur {node}.",
+      "snapshotSavedS3": "Snapshot enregistré sur {node} et copié dans S3.",
+      "snapshotDialog": {
+        "title": "Prendre un snapshot etcd",
+        "on": "Le snapshot est pris sur {node}.",
+        "where": "Où le garder",
+        "local": "Sur {node} seulement",
+        "s3": "Sur {node} et dans S3 ({target})",
+        "s3None": "Sur le serveur et dans S3",
+        "noTarget": "Aucune cible S3 n'est configurée : ajoutez-en une dans les réglages.",
+        "firstServer": "le premier serveur",
+        "kept": "Il est gardé, sur le serveur comme dans S3, jusqu'à ce que vous le supprimiez : la rétention des réglages ne compte que les snapshots planifiés."
+      },
+      "empty": "Aucun snapshot pour l'instant.",
+      "restore": "Restaurer",
+      "notReady": "Ce snapshot n'a pas abouti.",
+      "noTargetForS3": "Ce cluster n'a pas de cible S3 d'où le relire.",
+      "notOnFirstServer": "Une restauration se fait sur {node} : seuls ses snapshots locaux, ou ceux sur S3, peuvent être restaurés.",
+      "failedSnapshot": "Échec",
+      "close": "Fermer",
+      "cancel": "Annuler",
+      "apply": "Appliquer",
+      "unsupported": {
+        "imported": "ProxCenter prend les snapshots etcd des clusters qu'il a déployés. Ce cluster a été importé : ses snapshots se gèrent là où il est administré.",
+        "distro": "Les snapshots etcd sont disponibles pour les clusters k3s et RKE2. Celui-ci tourne sous {distro}."
+      },
+      "operation": {
+        "etcd-snapshot": "Snapshot en cours : il apparaîtra dans la liste une fois enregistré, après sa copie vers S3 si elle est demandée.",
+        "etcd-settings": "Application des réglages : les serveurs redémarrent un par un.",
+        "etcd-restore": "Restauration en cours : le cluster est arrêté jusqu'à la fin."
+      },
+      "failed": {
+        "etcd-snapshot": "Le snapshot a échoué :",
+        "etcd-settings": "L'application des réglages a échoué :",
+        "etcd-restore": "La restauration a échoué, tous les nœuds ont été redémarrés :"
+      },
+      "col": {
+        "name": "Snapshot",
+        "node": "Serveur",
+        "date": "Pris",
+        "size": "Taille",
+        "location": "Stockage"
+      },
+      "location": {
+        "local": "Sur le serveur",
+        "s3": "S3"
+      },
+      "schedule": {
+        "every6h": "Toutes les 6 h",
+        "every12h": "Toutes les 12 h",
+        "daily": "Tous les jours à minuit",
+        "custom": "Planification {cron}"
+      },
+      "error": {
+        "load": "Les snapshots etcd n'ont pas pu être lus.",
+        "list": "Les snapshots n'ont pas pu être listés : le cluster n'a pas répondu.",
+        "generic": "Le snapshot a échoué.",
+        "etcd_unsupported": "L'etcd de ce cluster n'est pas géré par ProxCenter.",
+        "run_not_changeable": "Une autre opération est en cours sur ce cluster.",
+        "connection_busy": "Une autre opération est en cours sur cette connexion Proxmox.",
+        "unavailable": "L'orchestrateur n'a pas répondu.",
+        "invalid_etcd": "La demande a été refusée.",
+        "invalid_request": "La demande a été refusée.",
+        "delete": "Le snapshot n'a pas pu être supprimé.",
+        "no_target": "Ce cluster n'a pas de cible S3 : ajoutez-en une dans les réglages."
+      },
+      "settingsTitle": "Réglages des snapshots etcd",
+      "field": {
+        "schedule": "Fréquence",
+        "retention": "Gardés sur chaque serveur",
+        "target": "Copie vers S3",
+        "s3Retention": "Gardés sur S3"
+      },
+      "newTarget": "Nouvelle cible S3",
+      "restartWarning": "Appliquer redémarre les serveurs du cluster un par un. Avec un seul serveur, l'API Kubernetes est coupée environ 30 secondes ; les pods continuent de tourner.",
+      "settingsError": {
+        "generic": "Les réglages n'ont pas pu être appliqués.",
+        "invalid_settings": "Ces réglages ne peuvent pas être utilisés.",
+        "target_not_found": "Cette cible S3 n'existe plus.",
+        "secret_conflict": "Le cluster contient déjà un Secret pxc-etcd-s3 que ProxCenter n'a pas écrit.",
+        "cluster_unreachable": "Le cluster n'a pas répondu.",
+        "etcd_unsupported": "L'etcd de ce cluster n'est pas géré par ProxCenter.",
+        "run_not_changeable": "Une autre opération est en cours sur ce cluster.",
+        "connection_busy": "Une autre opération est en cours sur cette connexion Proxmox.",
+        "unavailable": "L'orchestrateur n'a pas répondu."
+      },
+      "target": {
+        "title": "Nouvelle cible S3",
+        "field": {
+          "name": "Nom",
+          "endpoint": "Point d'accès",
+          "bucket": "Bucket",
+          "folder": "Dossier",
+          "region": "Région",
+          "accessKey": "Clé d'accès",
+          "secretKey": "Clé secrète",
+          "insecure": "HTTP simple (sans TLS)",
+          "skipTlsVerify": "Ne pas vérifier le certificat"
+        },
+        "endpointHelp": "Hôte et port, sans https:// (s3.gra.io.cloud.ovh.net, minio.lab:9000).",
+        "folderHelp": "Chaque cluster écrit sous ce dossier, dans un dossier à lui (son nom et la fin de son identifiant).",
+        "checkOk": "Les clés ouvrent le bucket.",
+        "invalidField": "Vérifiez le champ : {field}.",
+        "check": {
+          "auth_failed": "Les clés ont été refusées.",
+          "not_found": "Ce bucket n'existe pas.",
+          "wrong_region": "La région ne correspond pas à celle du bucket.",
+          "unreachable": "Le point d'accès est injoignable.",
+          "timeout": "Le point d'accès n'a pas répondu en 10 secondes.",
+          "tls": "Le certificat n'a pas pu être vérifié.",
+          "blocked": "Cette adresse n'est pas autorisée.",
+          "bad_response": "Le point d'accès a donné une réponse inattendue."
+        },
+        "nameTaken": "Une cible porte déjà ce nom.",
+        "saveFailed": "La cible n'a pas pu être enregistrée.",
+        "cancel": "Annuler",
+        "test": "Tester",
+        "save": "Enregistrer",
+        "secretKeepHelp": "Laissez vide pour garder la clé actuelle.",
+        "movedWarning": "Des clusters utilisent ce stockage : les snapshots déjà copiés restent où ils sont, et ne sont plus listés ni restaurables depuis ProxCenter."
+      },
+      "restoreDialog": {
+        "title": "Restaurer {name}",
+        "from": "Pris le {date} sur {node}, {location}",
+        "location": {
+          "local": "sur le serveur",
+          "s3": "sur S3"
+        },
+        "effect": {
+          "stop": "Tous les nœuds du cluster s'arrêtent jusqu'à la fin de la restauration.",
+          "lost": "Tout ce qui a changé dans le cluster depuis ce snapshot est perdu.",
+          "volumes": "Les données des volumes persistants ne sont pas modifiées.",
+          "kept": "La base actuelle est gardée de côté sur le premier serveur."
+        },
+        "confirmLabel": "Tapez {name} pour confirmer",
+        "cancel": "Annuler",
+        "confirm": "Restaurer",
+        "reauthTitle": "Confirmez que c'est vous",
+        "error": {
+          "confirm_mismatch": "Le nom tapé ne correspond pas à celui du cluster.",
+          "two_factor_required": "Une restauration demande l'authentification à deux facteurs. Activez-la dans votre profil.",
+          "reauth_failed": "Mot de passe ou code incorrect.",
+          "snapshot_not_found": "Ce snapshot n'est plus dans le cluster.",
+          "snapshot_not_on_first_server": "Ce snapshot local n'est pas sur le premier serveur.",
+          "target_not_found": "La cible S3 du cluster est introuvable.",
+          "cluster_unreachable": "Le cluster n'a pas répondu.",
+          "run_not_changeable": "Une autre opération est en cours sur ce cluster.",
+          "connection_busy": "Une autre opération est en cours sur cette connexion Proxmox.",
+          "unavailable": "L'orchestrateur n'a pas répondu.",
+          "session_required": "Une restauration est lancée par une personne connectée.",
+          "generic": "La restauration n'a pas pu être lancée."
+        }
+      },
+      "delete": "Supprimer",
+      "deleteTitle": "Supprimer ce snapshot",
+      "deleteWhere": {
+        "local": "Le fichier sur {node} est supprimé ; sa copie sur S3, s'il y en a une, reste.",
+        "s3": "La copie sur S3 est supprimée ; celle du serveur, s'il y en a une, reste."
+      },
+      "deleteFinal": "Il ne pourra plus être restauré.",
+      "deleted": "Snapshot supprimé."
+    },
+    "backupTabs": {
+      "backups": "Sauvegardes",
+      "snapshots": "Snapshots",
+      "storage": "Stockage",
+      "applications": "Applications"
+    },
+    "backupStorage": {
+      "intro": "Les stockages S3 de l'organisation, partagés par les clusters. Une modification arrive tout de suite dans les clusters qui l'utilisent.",
+      "add": "Ajouter un stockage",
+      "addTitle": "Ajouter un stockage S3",
+      "editTitle": "Modifier {name}",
+      "editUsedBy": "Utilisé par {clusters} : ils reçoivent la modification tout de suite, sans redémarrage.",
+      "col": {
+        "name": "Nom",
+        "endpoint": "Point d'accès",
+        "location": "Bucket et dossier",
+        "usedBy": "Utilisé par"
+      },
+      "http": "HTTP",
+      "unused": "Aucun cluster",
+      "edit": "Modifier",
+      "delete": "Supprimer",
+      "deleteInUse": "Utilisé par {clusters} : choisissez d'abord un autre stockage dans leurs réglages.",
+      "deleteTitle": "Supprimer ce stockage",
+      "deleteKeepsBucket": "Seule sa déclaration dans ProxCenter disparaît : rien n'est supprimé dans le bucket.",
+      "cancel": "Annuler",
+      "added": "Stockage {name} ajouté.",
+      "saved": "Stockage {name} enregistré.",
+      "savedPropagated": "Stockage {name} enregistré, et réécrit dans {clusters}.",
+      "savedSomeFailed": "Stockage {name} enregistré, mais {clusters} n'a pas répondu : appliquez de nouveau ses réglages de snapshots.",
+      "deleted": "Stockage {name} supprimé.",
+      "inUse": "Ce stockage est utilisé par {clusters}.",
+      "deleteFailed": "Le stockage n'a pas pu être supprimé.",
+      "loadError": "Les stockages n'ont pas pu être lus.",
+      "empty": "Aucun stockage pour l'instant."
+    },
+    "velero": {
+      "intro": "Velero sauvegarde des namespaces, leurs objets et les données de leurs volumes, vers un stockage S3 de l'organisation.",
+      "storage": "Stockage",
+      "newSchedule": "Nouvelle planification",
+      "backupNow": "Sauvegarder maintenant",
+      "foreign": "Velero {version} est déjà installé dans ce cluster, hors de ProxCenter : ses sauvegardes se gèrent là où il a été installé.",
+      "installing": "Installation de Velero sur {name} : ses pods démarrent en quelques minutes.",
+      "installFailed": "Velero n'a pas pu être installé :",
+      "absent": "Velero n'est pas installé dans ce cluster.",
+      "installVelero": "Installer Velero",
+      "locationKo": "Stockage {name} injoignable : {message}",
+      "starting": "Velero démarre.",
+      "schedules": "Planifications",
+      "noSchedule": "Aucune planification.",
+      "col": {
+        "name": "Nom",
+        "namespaces": "Namespaces",
+        "frequency": "Fréquence",
+        "retention": "Conservée",
+        "lastBackup": "Dernière sauvegarde",
+        "backup": "Sauvegarde",
+        "taken": "Prise",
+        "state": "État",
+        "expires": "Expire",
+        "restoredAs": "Restaurée sous"
+      },
+      "pausedChip": "En pause",
+      "days": "{n} jours",
+      "never": "Jamais",
+      "edit": "Modifier",
+      "resume": "Reprendre",
+      "pause": "Mettre en pause",
+      "delete": "Supprimer",
+      "backups": "Sauvegardes",
+      "noBackup": "Aucune sauvegarde pour l'instant.",
+      "allNamespaces": "Tous les namespaces",
+      "phase": {
+        "New": "En file",
+        "InProgress": "En cours",
+        "WaitingForPluginOperations": "Finalisation",
+        "Finalizing": "Finalisation",
+        "Completed": "Réussie",
+        "PartiallyFailed": "Partiellement échouée",
+        "Failed": "Échouée",
+        "FailedValidation": "Refusée",
+        "Deleting": "Suppression",
+        "Unknown": "Inconnu"
+      },
+      "errorsCount": "{n} erreurs",
+      "restore": "Restaurer",
+      "notRestorable": "Seule une sauvegarde réussie ou partiellement échouée peut être restaurée.",
+      "restores": "Restaurations récentes",
+      "installStarted": "Velero est en cours d'installation.",
+      "backupStarted": "Sauvegarde {name} lancée.",
+      "scheduleSaved": "Planification enregistrée.",
+      "restoreStarted": "Restauration lancée.",
+      "deleteAsked": "La sauvegarde {name} est en cours de suppression.",
+      "scheduleDeleted": "Planification {name} supprimée.",
+      "resumed": "Planification {name} reprise.",
+      "paused": "Planification {name} en pause.",
+      "deleteTitle": "Supprimer cette sauvegarde",
+      "deleteScheduleTitle": "Supprimer cette planification",
+      "deleteWhat": "Ses données sur le stockage sont supprimées aussi.",
+      "deleteScheduleWhat": "Les sauvegardes qu'elle a prises restent jusqu'à leur expiration.",
+      "cancel": "Annuler",
+      "storageTitle": "Stockage de Velero",
+      "installTitle": "Installer Velero",
+      "apply": "Appliquer",
+      "install": "Installer",
+      "installWhat": "Velero et son agent de nœud sont installés dans le namespace velero. Les clés S3 vont dans un Secret du cluster, jamais réaffichées.",
+      "noStorage": "Aucun stockage S3 pour l'instant : ajoutez-en un dans l'onglet Stockage.",
+      "field": {
+        "storage": "Stockage",
+        "namespaces": "Namespaces",
+        "retention": "Conservée (jours)",
+        "name": "Nom",
+        "frequency": "Fréquence",
+        "cron": "Planification cron",
+        "restoreAs": "Restaurer sous"
+      },
+      "moveWarning": "Les sauvegardes du stockage actuel ne sont plus listées une fois que Velero écrit ailleurs.",
+      "backupTitle": "Sauvegarder maintenant",
+      "backupWhat": "Les namespaces choisis sont sauvegardés avec les données de leurs volumes.",
+      "scheduleTitle": "Nouvelle planification",
+      "scheduleEditTitle": "Modifier {name}",
+      "customCron": "Autre (cron)",
+      "save": "Enregistrer",
+      "restoreTitle": "Restaurer {name}",
+      "restoreWhat": "Chaque namespace est restauré sous le nom indiqué ; Velero ignore les objets qui existent déjà et n'écrase rien.",
+      "restoreAsLabel": "Restaurer {namespace} sous",
+      "restoreExisting": "{namespace} existe : Velero ignore les objets déjà présents et n'écrase rien.",
+      "confirmLabel": "Tapez {name} pour confirmer",
+      "error": {
+        "load": "Les sauvegardes des applications n'ont pas pu être lues.",
+        "generic": "La demande a échoué.",
+        "velero_foreign": "Velero est installé dans ce cluster hors de ProxCenter.",
+        "velero_absent": "Velero n'est pas installé.",
+        "velero_busy": "Velero est déjà en cours d'installation.",
+        "secret_conflict": "Le cluster contient déjà un Secret pxc-velero-s3 que ProxCenter n'a pas écrit.",
+        "target_not_found": "Ce stockage n'existe plus.",
+        "cluster_unreachable": "Le cluster n'a pas répondu.",
+        "invalid_request": "La demande a été refusée.",
+        "backup_not_found": "Cette sauvegarde n'existe plus.",
+        "schedule_not_found": "Cette planification n'existe plus.",
+        "conflict": "La planification a changé entre-temps : réessayez.",
+        "already_exists": "Un objet de ce nom existe déjà : réessayez.",
+        "forbidden": "Le cluster a refusé la demande.",
+        "backup_busy": "Cette sauvegarde est encore en cours de prise ou de suppression.",
+        "backup_not_restorable": "Seule une sauvegarde réussie ou partiellement échouée peut être restaurée.",
+        "schedule_exists": "Une planification porte déjà ce nom.",
+        "operation_lost": "l'orchestrateur a perdu la trace de l'installation (redémarré) : relancez-la."
+      },
+      "retry": "Réessayer"
+    },
+    "nodeQuota": {
+      "inUse": "{used, plural, one {# nœud Kubernetes utilisé} other {# nœuds Kubernetes utilisés}} sur {licensed} sous licence.",
+      "full": "{used, plural, one {# nœud Kubernetes utilisé} other {# nœuds Kubernetes utilisés}} pour {licensed} sous licence : déployer ou importer un cluster et ajouter des workers sont refusés tant que la quantité n'est pas relevée. Les clusters existants continuent de fonctionner.",
+      "raiseAdmin": "Relevez la quantité de l'add-on ProxCenter Kubernetes sur proxcenter.io, puis chargez la nouvelle clé de licence.",
+      "raiseOther": "Demandez à votre administrateur de relever la quantité de l'add-on ProxCenter Kubernetes.",
+      "licenseLink": "Paramètres de licence",
+      "refused": "Refusé : {requested, plural, one {# nœud Kubernetes de plus porterait} other {# nœuds Kubernetes de plus porteraient}} l'installation à {total} pour {licensed} sous licence ({used, plural, one {# utilisé} other {# utilisés}}). Relevez la quantité de l'add-on ProxCenter Kubernetes pour les ajouter.",
+      "countUnavailable": "Les nœuds Kubernetes utilisés ne peuvent pas être comptés pour le moment : rien n'a été ajouté. Réessayez dans un instant.",
+      "nodesUncountable": "Les nœuds de ce cluster ne peuvent pas être comptés : il ne répond pas, ou ses identifiants ne permettent pas de lister les nœuds. L'add-on Kubernetes est licencié par nœud, il ne peut donc pas être ajouté. Vérifiez son adresse, ou utilisez des identifiants qui peuvent lister les nœuds.",
+      "refusedFull": "Refusé : la licence de nœuds Kubernetes n'a plus assez de place pour ces nœuds. Demandez à votre administrateur ProxCenter de relever la quantité de l'add-on ProxCenter Kubernetes.",
+      "fullNoFigures": "La licence de nœuds Kubernetes est pleine : déployer ou importer un cluster et ajouter des workers sont refusés. Les clusters existants continuent de fonctionner. Demandez à votre administrateur ProxCenter de la relever.",
+      "clusterUnreachable": "Le cluster n'a pas répondu, ses nœuds ne peuvent donc pas être comptés pour l'add-on Kubernetes. Réessayez quand il sera joignable.",
+      "runNodesUnknown": "Les nœuds de ce déploiement ne peuvent pas être lus depuis son exécution, le cluster n'est donc pas encore enregistré : l'add-on Kubernetes les compte. Relancez l'enregistrement dans un instant.",
+      "nodesForbidden": "ProxCenter ne peut pas lire la liste des nœuds de ce cluster avec ce kubeconfig. L'add-on Kubernetes est licencié par nœud, ProxCenter doit donc les compter ; le reste de l'accès peut rester limité à un namespace. Appliquez ce rôle en lecture seule sur le cluster, puis relancez l'import :",
+      "nodesForbiddenPlaceholder": "Le cluster n'a pas indiqué l'identité utilisée par ce kubeconfig : remplacez le sujet par son utilisateur ou son compte de service."
+    }
+  },
+  "demoMode": {
+    "banner": "Mode démo : les données affichées sont simulées et les actions sont en lecture seule.",
+    "actionDisabled": "Cette action est désactivée en mode démo"
   }
 }

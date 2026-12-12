@@ -34,6 +34,10 @@ export const READ_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
   // Service accounts, their tokens (never a secret) and the IdP connection of
   // customer tenants (issue #1404).
   "identity:read": ["admin.apitokens.view", "admin.settings.view"],
+  // Kubernetes clusters of the tenant, imported or deployed onto Proxmox:
+  // their inventory, resources, events and deployment state. Never a
+  // kubeconfig (no route serving one is allowlisted).
+  "k8s:read": ["k8s.view"],
 }
 
 /**
@@ -44,7 +48,7 @@ export const READ_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
  * opens what every tenant costs (vDC showback, roadmap#286). The older read
  * scopes keep their historical rule.
  */
-export const CREATOR_CHECKED_READ_SCOPE_IDS: readonly string[] = ["tenants:read", "vdcs:read", "ipam:read", "rbac:read", "users:read", "identity:read", "reports:read"]
+export const CREATOR_CHECKED_READ_SCOPE_IDS: readonly string[] = ["tenants:read", "vdcs:read", "ipam:read", "rbac:read", "users:read", "identity:read", "k8s:read", "reports:read"]
 
 export const WRITE_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
   "vms:power": ["vm.view", "connection.view", "vm.start", "vm.stop", "vm.restart", "vm.suspend"],
@@ -105,6 +109,12 @@ export const WRITE_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
   // (issue #1404). A token never mints a token wider than itself, nor one its
   // service account could not use.
   "identity:write": ["admin.apitokens.view", "admin.apitokens", "admin.settings.view", "admin.settings.identity"],
+  // Kubernetes: the day-2 operations on nodes and workloads (cordon, drain,
+  // restart, scale, rollback, pod deletion), and apart from them the
+  // deployment of clusters onto Proxmox with their workers, upgrades and
+  // destruction, which create and destroy VMs.
+  "k8s:write": ["k8s.view", "k8s.manage", "k8s.namespaces"],
+  "k8s:provision": ["k8s.view", "k8s.provision"],
 }
 
 export const SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
@@ -123,13 +133,19 @@ export const ALL_SCOPE_IDS = Object.keys(SCOPE_DEFINITIONS)
 export const ADMIN_WRITE_SCOPE_IDS: readonly string[] = ["vdcs:write", "tenants:write", "users:write", "rbac:write", "identity:write"]
 
 /**
+ * Kubernetes scopes: a cluster belongs to a tenant, not to a connection (an
+ * imported one has none), so no connection perimeter bounds them.
+ */
+export const K8S_SCOPE_IDS: readonly string[] = ["k8s:read", "k8s:write", "k8s:provision"]
+
+/**
  * Write scopes no connection perimeter can hold: vDC operations reach
  * clusters beyond any one connection (fleet-wide VNI scan, stretched
  * networks, PBS storages), and tenants, users and role assignments belong to
  * no connection at all. A token restricted to connections cannot carry them
  * (issue #1360).
  */
-export const FLEET_SCOPE_IDS: readonly string[] = ADMIN_WRITE_SCOPE_IDS
+export const FLEET_SCOPE_IDS: readonly string[] = [...ADMIN_WRITE_SCOPE_IDS, ...K8S_SCOPE_IDS]
 
 /**
  * Scopes whose every route answers the provider tenant only: a customer
@@ -138,7 +154,7 @@ export const FLEET_SCOPE_IDS: readonly string[] = ADMIN_WRITE_SCOPE_IDS
 export const PROVIDER_ONLY_SCOPE_IDS: readonly string[] = ["tenants:read", "tenants:write", "vdcs:write"]
 
 /** Scopes that let a token destroy data; the UI asks for extra confirmation. */
-export const DESTRUCTIVE_SCOPE_IDS: readonly string[] = ["vms:delete", "backups:delete"]
+export const DESTRUCTIVE_SCOPE_IDS: readonly string[] = ["vms:delete", "backups:delete", "k8s:provision"]
 
 export function isWriteScope(id: string): boolean {
   return Object.hasOwn(WRITE_SCOPE_DEFINITIONS, id)

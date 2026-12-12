@@ -1,6 +1,7 @@
 import useSWR from 'swr'
 import { useSWRFetch } from './useSWRFetch'
 import { useRefreshInterval } from './useRefreshInterval'
+import { usePermittedUrl } from './usePermittedUrl'
 
 export function useActiveAlerts(isEnterprise: boolean) {
   const refreshInterval = useRefreshInterval(30000)
@@ -26,7 +27,7 @@ export function useVersionCheck(refreshInterval = 3600000, enabled = true) {
  */
 export function useActiveDeployments() {
   const refreshInterval = useRefreshInterval(5000)
-  return useSWRFetch('/api/v1/templates/deployments?activeOnly=true', { refreshInterval })
+  return useSWRFetch(usePermittedUrl('/api/v1/templates/deployments?activeOnly=true', 'vm.view'), { refreshInterval })
 }
 
 // Custom fetcher for orchestrator health that handles syncing state

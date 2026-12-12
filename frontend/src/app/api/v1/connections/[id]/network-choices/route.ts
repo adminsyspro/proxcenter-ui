@@ -13,6 +13,28 @@ export const runtime = "nodejs"
 
 type RouteContext = { params: Promise<{ id: string }> | { id: string } }
 
+/** The address the host holds on an interface, IPv4 first. */
+function hostAddress(ifc: any): string {
+  const v = [ifc?.cidr, ifc?.cidr6, ifc?.address, ifc?.address6].find(x => typeof x === "string" && x.trim() !== "")
+  return v ? v.trim() : ""
+}
+
+const hasText = (v: unknown) => typeof v === "string" && v.trim() !== "" && v.trim() !== "none"
+
+/**
+ * A bridge with no port and no address of the host, on itself or on one of
+ * its VLAN interfaces: its guests only reach the other guests of the same
+ * bridge on the same host (an internal OVS bridge, say). A Kubernetes node
+ * there never answers the orchestrator.
+ */
+function isIsolatedBridge(ifc: any, ifaces: any[]): boolean {
+  if (hasText(ifc.bridge_ports) || hasText(ifc.ovs_ports) || hostAddress(ifc)) return false
+  return !ifaces.some(o =>
+    o !== ifc &&
+    (o?.["vlan-raw-device"] === ifc.iface || (typeof o?.iface === "string" && o.iface.startsWith(`${ifc.iface}.`))) &&
+    hostAddress(o) !== "")
+}
+
 // GET /api/v1/connections/{id}/network-choices?node=X
 export async function GET(req: Request, ctx: RouteContext) {
   try {
@@ -92,7 +114,7 @@ export async function GET(req: Request, ctx: RouteContext) {
     type Choice =
       | { kind: "vnet"; name: string; displayName: string; vdc: string; vdcId: string | null; zone: string; subnet: SubnetInfo | null }
       | { kind: "shared"; name: string; label: string | null; vlanRanges: [number, number][]; trunkVlans: TrunkVlanChoice[] }
-      | { kind: "bridge"; name: string; type: string; mtu?: number; vlanAware?: boolean; trunkVlans: TrunkVlanChoice[] }
+      | { kind: "bridge"; name: string; type: string; mtu?: number; vlanAware?: boolean; trunkVlans: TrunkVlanChoice[]; cidr?: string; comments?: string; isolated?: true }
 
     const choices: Choice[] = []
 
@@ -126,6 +148,8 @@ export async function GET(req: Request, ctx: RouteContext) {
         // PVE only reports an MTU declared in /etc/network/interfaces (#1194).
         const mtu = Number(ifc.mtu)
         const vlanAware = bridgeAcceptsTrunks(ifc)
+        const cidr = hostAddress(ifc)
+        const comments = typeof ifc.comments === "string" ? ifc.comments.trim() : ""
         choices.push({
           kind: "bridge",
           name: ifc.iface,
@@ -133,6 +157,9 @@ export async function GET(req: Request, ctx: RouteContext) {
           ...(mtu > 0 ? { mtu } : {}),
           ...(vlanAware === undefined ? {} : { vlanAware }),
           trunkVlans: trunkVlanChoices(ifc.iface, trunkSources),
+          ...(cidr ? { cidr } : {}),
+          ...(comments ? { comments } : {}),
+          ...(isIsolatedBridge(ifc, ifaces) ? { isolated: true as const } : {}),
         })
       }
       for (const v of vnets || []) {

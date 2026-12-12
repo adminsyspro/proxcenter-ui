@@ -1,0 +1,735 @@
+[
+  {
+    "name": "healthy cluster",
+    "input": {
+      "nodes": [
+        {
+          "kind": "node",
+          "name": "n1",
+          "summary": {
+            "ready": "True",
+            "unschedulable": "false"
+          }
+        }
+      ],
+      "pods": [
+        {
+          "kind": "pod",
+          "name": "a",
+          "summary": {
+            "phase": "Running",
+            "ready": "1/1",
+            "restarts": "0"
+          },
+          "namespace": "shop"
+        }
+      ],
+      "deployments": [
+        {
+          "kind": "deployment",
+          "name": "web",
+          "summary": {
+            "ready": "2/2"
+          },
+          "namespace": "shop"
+        }
+      ]
+    },
+    "issues": []
+  },
+  {
+    "name": "node not ready skips its other checks",
+    "input": {
+      "nodes": [
+        {
+          "kind": "node",
+          "name": "n1",
+          "summary": {
+            "ready": "False",
+            "unschedulable": "true",
+            "pressure": "MemoryPressure"
+          }
+        }
+      ]
+    },
+    "issues": [
+      {
+        "severity": "critical",
+        "reason": "nodeNotReady",
+        "kind": "node",
+        "name": "n1"
+      }
+    ]
+  },
+  {
+    "name": "node pressure and cordon",
+    "input": {
+      "nodes": [
+        {
+          "kind": "node",
+          "name": "n2",
+          "summary": {
+            "ready": "True",
+            "unschedulable": "true",
+            "pressure": "MemoryPressure,DiskPressure"
+          }
+        }
+      ]
+    },
+    "issues": [
+      {
+        "severity": "warning",
+        "reason": "nodePressure",
+        "kind": "node",
+        "name": "n2",
+        "detail": "MemoryPressure, DiskPressure"
+      },
+      {
+        "severity": "warning",
+        "reason": "nodeCordoned",
+        "kind": "node",
+        "name": "n2"
+      }
+    ]
+  },
+  {
+    "name": "pod known reasons",
+    "input": {
+      "pods": [
+        {
+          "kind": "pod",
+          "name": "p1",
+          "summary": {
+            "phase": "Running",
+            "ready": "0/1",
+            "restarts": "7",
+            "reason": "CrashLoopBackOff"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "pod",
+          "name": "p2",
+          "summary": {
+            "phase": "Pending",
+            "ready": "0/1",
+            "restarts": "0",
+            "reason": "ImagePullBackOff"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "pod",
+          "name": "p3",
+          "summary": {
+            "phase": "Pending",
+            "ready": "0/1",
+            "restarts": "0",
+            "reason": "ErrImagePull"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "pod",
+          "name": "p4",
+          "summary": {
+            "phase": "Pending",
+            "ready": "0/1",
+            "restarts": "0",
+            "reason": "InvalidImageName"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "pod",
+          "name": "p5",
+          "summary": {
+            "phase": "Running",
+            "ready": "0/1",
+            "restarts": "2",
+            "reason": "OOMKilled"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "pod",
+          "name": "p6",
+          "summary": {
+            "phase": "Pending",
+            "ready": "0/1",
+            "restarts": "0",
+            "reason": "CreateContainerConfigError"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "pod",
+          "name": "p7",
+          "summary": {
+            "phase": "Pending",
+            "ready": "0/1",
+            "restarts": "0",
+            "reason": "CreateContainerError"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "pod",
+          "name": "p8",
+          "summary": {
+            "phase": "Running",
+            "ready": "0/1",
+            "restarts": "0",
+            "reason": "RunContainerError"
+          },
+          "namespace": "shop"
+        }
+      ]
+    },
+    "issues": [
+      {
+        "severity": "critical",
+        "reason": "crashLoop",
+        "kind": "pod",
+        "name": "p1",
+        "namespace": "shop"
+      },
+      {
+        "severity": "critical",
+        "reason": "imagePull",
+        "kind": "pod",
+        "name": "p2",
+        "namespace": "shop"
+      },
+      {
+        "severity": "critical",
+        "reason": "imagePull",
+        "kind": "pod",
+        "name": "p3",
+        "namespace": "shop"
+      },
+      {
+        "severity": "critical",
+        "reason": "imagePull",
+        "kind": "pod",
+        "name": "p4",
+        "namespace": "shop"
+      },
+      {
+        "severity": "critical",
+        "reason": "oomKilled",
+        "kind": "pod",
+        "name": "p5",
+        "namespace": "shop"
+      },
+      {
+        "severity": "critical",
+        "reason": "configError",
+        "kind": "pod",
+        "name": "p6",
+        "namespace": "shop"
+      },
+      {
+        "severity": "critical",
+        "reason": "configError",
+        "kind": "pod",
+        "name": "p7",
+        "namespace": "shop"
+      },
+      {
+        "severity": "critical",
+        "reason": "configError",
+        "kind": "pod",
+        "name": "p8",
+        "namespace": "shop"
+      }
+    ]
+  },
+  {
+    "name": "evicted and unschedulable are warnings",
+    "input": {
+      "pods": [
+        {
+          "kind": "pod",
+          "name": "e1",
+          "summary": {
+            "phase": "Failed",
+            "ready": "0/1",
+            "restarts": "0",
+            "reason": "Evicted"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "pod",
+          "name": "u1",
+          "summary": {
+            "phase": "Pending",
+            "ready": "0/1",
+            "restarts": "0",
+            "reason": "Unschedulable"
+          },
+          "namespace": "shop"
+        }
+      ]
+    },
+    "issues": [
+      {
+        "severity": "warning",
+        "reason": "evicted",
+        "kind": "pod",
+        "name": "e1",
+        "namespace": "shop"
+      },
+      {
+        "severity": "warning",
+        "reason": "unschedulable",
+        "kind": "pod",
+        "name": "u1",
+        "namespace": "shop"
+      }
+    ]
+  },
+  {
+    "name": "error with restarts is a crash loop",
+    "input": {
+      "pods": [
+        {
+          "kind": "pod",
+          "name": "c1",
+          "summary": {
+            "phase": "Running",
+            "ready": "0/1",
+            "restarts": "3",
+            "reason": "Error"
+          },
+          "namespace": "shop"
+        }
+      ]
+    },
+    "issues": [
+      {
+        "severity": "critical",
+        "reason": "crashLoop",
+        "kind": "pod",
+        "name": "c1",
+        "namespace": "shop"
+      }
+    ]
+  },
+  {
+    "name": "failed pod with reason detail",
+    "input": {
+      "pods": [
+        {
+          "kind": "pod",
+          "name": "f1",
+          "summary": {
+            "phase": "Failed",
+            "ready": "0/1",
+            "restarts": "0",
+            "reason": "Error"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "pod",
+          "name": "f2",
+          "summary": {
+            "phase": "Failed",
+            "ready": "0/1",
+            "restarts": "0"
+          },
+          "namespace": "shop"
+        }
+      ]
+    },
+    "issues": [
+      {
+        "severity": "critical",
+        "reason": "podFailed",
+        "kind": "pod",
+        "name": "f1",
+        "namespace": "shop",
+        "detail": "Error"
+      },
+      {
+        "severity": "critical",
+        "reason": "podFailed",
+        "kind": "pod",
+        "name": "f2",
+        "namespace": "shop"
+      }
+    ]
+  },
+  {
+    "name": "pending pod",
+    "input": {
+      "pods": [
+        {
+          "kind": "pod",
+          "name": "w1",
+          "summary": {
+            "phase": "Pending",
+            "ready": "0/1",
+            "restarts": "0"
+          },
+          "namespace": "shop"
+        }
+      ]
+    },
+    "issues": [
+      {
+        "severity": "warning",
+        "reason": "pending",
+        "kind": "pod",
+        "name": "w1",
+        "namespace": "shop"
+      }
+    ]
+  },
+  {
+    "name": "restarting threshold",
+    "input": {
+      "pods": [
+        {
+          "kind": "pod",
+          "name": "r4",
+          "summary": {
+            "phase": "Running",
+            "ready": "1/1",
+            "restarts": "4"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "pod",
+          "name": "r5",
+          "summary": {
+            "phase": "Running",
+            "ready": "1/1",
+            "restarts": "5"
+          },
+          "namespace": "shop"
+        }
+      ]
+    },
+    "issues": [
+      {
+        "severity": "warning",
+        "reason": "restarting",
+        "kind": "pod",
+        "name": "r5",
+        "namespace": "shop",
+        "detail": "5"
+      }
+    ]
+  },
+  {
+    "name": "succeeded pod is never a problem",
+    "input": {
+      "pods": [
+        {
+          "kind": "pod",
+          "name": "s1",
+          "summary": {
+            "phase": "Succeeded",
+            "ready": "0/1",
+            "restarts": "3",
+            "reason": "Error"
+          },
+          "namespace": "shop"
+        }
+      ]
+    },
+    "issues": []
+  },
+  {
+    "name": "workloads down and degraded, zero desired ignored",
+    "input": {
+      "deployments": [
+        {
+          "kind": "deployment",
+          "name": "down",
+          "summary": {
+            "ready": "0/3"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "deployment",
+          "name": "half",
+          "summary": {
+            "ready": "1/3"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "deployment",
+          "name": "idle",
+          "summary": {
+            "ready": "0/0"
+          },
+          "namespace": "shop"
+        }
+      ],
+      "statefulsets": [
+        {
+          "kind": "statefulset",
+          "name": "db",
+          "summary": {
+            "ready": "0/1"
+          },
+          "namespace": "shop"
+        }
+      ],
+      "daemonsets": [
+        {
+          "kind": "daemonset",
+          "name": "agent",
+          "summary": {
+            "ready": "1/2"
+          },
+          "namespace": "kube-system"
+        }
+      ]
+    },
+    "issues": [
+      {
+        "severity": "critical",
+        "reason": "workloadDown",
+        "kind": "statefulset",
+        "name": "db",
+        "namespace": "shop",
+        "detail": "0/1"
+      },
+      {
+        "severity": "critical",
+        "reason": "workloadDown",
+        "kind": "deployment",
+        "name": "down",
+        "namespace": "shop",
+        "detail": "0/3"
+      },
+      {
+        "severity": "warning",
+        "reason": "workloadDegraded",
+        "kind": "daemonset",
+        "name": "agent",
+        "namespace": "kube-system",
+        "detail": "1/2"
+      },
+      {
+        "severity": "warning",
+        "reason": "workloadDegraded",
+        "kind": "deployment",
+        "name": "half",
+        "namespace": "shop",
+        "detail": "1/3"
+      }
+    ]
+  },
+  {
+    "name": "failed job and pending pvc",
+    "input": {
+      "jobs": [
+        {
+          "kind": "job",
+          "name": "migrate",
+          "summary": {
+            "status": "Failed"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "job",
+          "name": "seed",
+          "summary": {
+            "status": "Complete"
+          },
+          "namespace": "shop"
+        }
+      ],
+      "pvcs": [
+        {
+          "kind": "pvc",
+          "name": "data",
+          "summary": {
+            "status": "Pending"
+          },
+          "namespace": "shop"
+        },
+        {
+          "kind": "pvc",
+          "name": "logs",
+          "summary": {
+            "status": "Bound"
+          },
+          "namespace": "shop"
+        }
+      ]
+    },
+    "issues": [
+      {
+        "severity": "critical",
+        "reason": "jobFailed",
+        "kind": "job",
+        "name": "migrate",
+        "namespace": "shop"
+      },
+      {
+        "severity": "warning",
+        "reason": "pvcPending",
+        "kind": "pvc",
+        "name": "data",
+        "namespace": "shop"
+      }
+    ]
+  },
+  {
+    "name": "ordering severity then kind then namespace then name",
+    "input": {
+      "nodes": [
+        {
+          "kind": "node",
+          "name": "n9",
+          "summary": {
+            "ready": "False",
+            "unschedulable": "false"
+          }
+        }
+      ],
+      "pods": [
+        {
+          "kind": "pod",
+          "name": "zz",
+          "summary": {
+            "phase": "Running",
+            "ready": "0/1",
+            "restarts": "4",
+            "reason": "CrashLoopBackOff"
+          },
+          "namespace": "alpha"
+        },
+        {
+          "kind": "pod",
+          "name": "aa",
+          "summary": {
+            "phase": "Pending",
+            "ready": "0/1",
+            "restarts": "0"
+          },
+          "namespace": "beta"
+        },
+        {
+          "kind": "pod",
+          "name": "bb",
+          "summary": {
+            "phase": "Running",
+            "ready": "0/1",
+            "restarts": "4",
+            "reason": "CrashLoopBackOff"
+          },
+          "namespace": "alpha"
+        }
+      ],
+      "deployments": [
+        {
+          "kind": "deployment",
+          "name": "web",
+          "summary": {
+            "ready": "0/2"
+          },
+          "namespace": "beta"
+        }
+      ],
+      "jobs": [
+        {
+          "kind": "job",
+          "name": "j1",
+          "summary": {
+            "status": "Failed"
+          },
+          "namespace": "alpha"
+        }
+      ],
+      "pvcs": [
+        {
+          "kind": "pvc",
+          "name": "v1",
+          "summary": {
+            "status": "Pending"
+          },
+          "namespace": "alpha"
+        }
+      ]
+    },
+    "issues": [
+      {
+        "severity": "critical",
+        "reason": "nodeNotReady",
+        "kind": "node",
+        "name": "n9"
+      },
+      {
+        "severity": "critical",
+        "reason": "workloadDown",
+        "kind": "deployment",
+        "name": "web",
+        "namespace": "beta",
+        "detail": "0/2"
+      },
+      {
+        "severity": "critical",
+        "reason": "jobFailed",
+        "kind": "job",
+        "name": "j1",
+        "namespace": "alpha"
+      },
+      {
+        "severity": "critical",
+        "reason": "crashLoop",
+        "kind": "pod",
+        "name": "bb",
+        "namespace": "alpha"
+      },
+      {
+        "severity": "critical",
+        "reason": "crashLoop",
+        "kind": "pod",
+        "name": "zz",
+        "namespace": "alpha"
+      },
+      {
+        "severity": "warning",
+        "reason": "pvcPending",
+        "kind": "pvc",
+        "name": "v1",
+        "namespace": "alpha"
+      },
+      {
+        "severity": "warning",
+        "reason": "pending",
+        "kind": "pod",
+        "name": "aa",
+        "namespace": "beta"
+      }
+    ]
+  },
+  {
+    "name": "malformed ready ratio is ignored",
+    "input": {
+      "deployments": [
+        {
+          "kind": "deployment",
+          "name": "odd",
+          "summary": {
+            "ready": "n/a"
+          },
+          "namespace": "shop"
+        }
+      ]
+    },
+    "issues": []
+  }
+]

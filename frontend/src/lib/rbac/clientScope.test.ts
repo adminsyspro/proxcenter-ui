@@ -52,3 +52,16 @@ describe('hasGrantOn (client mirror of scopeMatches, #921)', () => {
     expect(grantCoversResource({ scope_type: 'vm', scope_target: 'c1:pve1' }, 'node', 'c1:pve1')).toBe(false)
   })
 })
+
+describe('Kubernetes resources on the client, as the server matches them', () => {
+  const g = (name: string, scope_type: string, scope_target: string | null) => ({ name, scope_type, scope_target }) as never
+  it('opens a cluster to a global grant or a grant on it, the tenant to a global grant only', async () => {
+    const { hasGrantOn } = await import('./clientScope')
+    const onCluster = [g('k8s.manage', 'k8s_cluster', 'cl-a')]
+    expect(hasGrantOn(onCluster, 'k8s.manage', 'k8sCluster', 'cl-a')).toBe(true)
+    expect(hasGrantOn(onCluster, 'k8s.manage', 'k8sCluster', 'cl-b')).toBe(false)
+    expect(hasGrantOn(onCluster, 'k8s.manage', 'k8sTenant', 'tenant')).toBe(false)
+    expect(hasGrantOn([g('k8s.manage', 'global', null)], 'k8s.manage', 'k8sTenant', 'tenant')).toBe(true)
+    expect(hasGrantOn([g('k8s.manage', 'connection', 'cl-a')], 'k8s.manage', 'k8sCluster', 'cl-a')).toBe(false)
+  })
+})

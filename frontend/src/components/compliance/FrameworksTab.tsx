@@ -1,22 +1,22 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
   Accordion, AccordionDetails, AccordionSummary,
-  Alert, Autocomplete, Box, Button, Card, CardContent,
+  Alert, Box, Button, Card, CardContent,
   Chip, CircularProgress, Grid, Link, Table, TableBody,
-  TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+  TableCell, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 
 import CircularGauge from '@/components/dashboard/widgets/CircularGauge'
-import { usePVEConnections } from '@/hooks/useConnections'
 import { useFrameworkAssessments } from '@/hooks/useFrameworkAssessments'
 import { useProxCenterTasks } from '@/contexts/ProxCenterTasksContext'
 import { useToast } from '@/contexts/ToastContext'
-import { getFramework } from '@/lib/compliance/frameworks'
+import { findFramework } from '@/lib/compliance/frameworks'
+import ComplianceTargetSelect, { useComplianceTarget } from './ComplianceTargetSelect'
 import type { NodeCheckResult } from '@/lib/compliance/nodeBreakdown'
 import {
   breakdownSegments,
@@ -95,47 +95,37 @@ function NodeCheckTable({ checks, tCol }: NodeRowsProps) {
 
 export default function FrameworksTab() {
   const t = useTranslations('compliance.frameworks')
-  const tComp = useTranslations('compliance')
   const theme = useTheme()
 
-  const connections = usePVEConnections().data?.data || []
-  const [selectedConnection, setSelectedConnection] = useState<any>(null)
+  // Proxmox connections and, licensed, Kubernetes clusters: a cluster is also
+  // assessed against the CIS Kubernetes Benchmark.
+  const { targets, selected, setSelected, cluster } = useComplianceTarget()
   const [busy, setBusy] = useState<string | null>(null)
   const [dlError, setDlError] = useState<string | null>(null)
   const { addTask } = useProxCenterTasks()
   const toast = useToast()
 
-  // Auto-select first connection (mirrors HardeningTab lines ~270-274)
-  useEffect(() => {
-    if (connections.length > 0 && !selectedConnection) {
-      setSelectedConnection(connections[0])
-    }
-  }, [connections, selectedConnection])
-
-  const { assessments, nodes, isLoading, error } = useFrameworkAssessments(
-    selectedConnection?.id ?? null,
-  )
+  const { assessments, nodes, isLoading, error } = useFrameworkAssessments(selected?.id ?? null, cluster ? 'k8s' : 'pve')
 
   // The report is built in the background: the click only starts it, the
   // taskbar follows it and ReportJobsWatcher announces it with a download
   // button, so the user keeps working meanwhile.
   async function download(frameworkId: string) {
-    const connId = selectedConnection?.id
-    if (!connId) return
+    if (!selected) return
     setBusy(frameworkId)
     setDlError(null)
     try {
       const res = await fetch('/api/v1/compliance/report-jobs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ frameworkId, connectionId: connId }),
+        body: JSON.stringify(cluster ? { frameworkId, clusterId: selected.id } : { frameworkId, connectionId: selected.id }),
       })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json?.code === 'E_TOO_MANY_REPORT_JOBS' ? t('tooManyReports') : t('reportFailed'))
 
       const job = json.data
-      const name = getFramework(frameworkId as any)?.name ?? frameworkId
-      addTask(reportJobTask(job.id, t('reportTaskLabel', { framework: name }), selectedConnection?.name))
+      const name = findFramework(frameworkId)?.name ?? frameworkId
+      addTask(reportJobTask(job.id, t('reportTaskLabel', { framework: name }), selected.name))
       toast.info(t('reportQueued', { framework: name }), 6000)
     } catch (e: any) {
       setDlError(e?.message || t('reportFailed'))
@@ -148,16 +138,7 @@ export default function FrameworksTab() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, flex: 1, minHeight: 0 }}>
       {/* Connection selector */}
       <Box sx={{ flexShrink: 0 }}>
-        <Autocomplete
-          options={connections}
-          getOptionLabel={(opt: any) => opt.name || opt.id}
-          value={selectedConnection}
-          onChange={(_, v) => setSelectedConnection(v)}
-          renderInput={(params) => (
-            <TextField {...params} label={tComp('selectConnection')} size="small" />
-          )}
-          sx={{ minWidth: 280 }}
-        />
+        <ComplianceTargetSelect targets={targets} value={selected} onChange={setSelected} />
       </Box>
 
       {dlError && (
@@ -177,12 +158,8 @@ export default function FrameworksTab() {
           {/* 3-up card grid: md=4 each => 3 cards side-by-side on md+ */}
           <Grid container spacing={2}>
             {assessments.map((a) => {
-              let def: ReturnType<typeof getFramework> | null = null
-              try {
-                def = getFramework(a.frameworkId as any)
-              } catch {
-                return null
-              }
+              const def = findFramework(a.frameworkId)
+              if (!def) return null
 
               const color = gaugeColor(a.score)
               const label = a.score === null ? t('noAssessedShort') : `${a.score}%`
@@ -362,7 +339,7 @@ export default function FrameworksTab() {
                           variant="outlined"
                           size="small"
                           fullWidth
-                          disabled={busy === a.frameworkId || !selectedConnection}
+                          disabled={busy === a.frameworkId || !selected}
                           onClick={() => download(a.frameworkId)}
                           startIcon={
                             busy === a.frameworkId ? (

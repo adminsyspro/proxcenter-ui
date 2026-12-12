@@ -11,13 +11,29 @@ import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 
 type Ctx = { params: Promise<{ id: string }> }
 
-/** An empty secret keeps the stored one; `clearSecret: true` removes it. */
+type RegistryTls = { kind: string; apiUrl: string | null; insecureSkipTlsVerify?: boolean | null; caDataPem?: string | null }
+
+/** Whether an edit keeps the registry its secret was given for: kind, address, and a TLS trust no looser. */
+function sameRegistry(stored: RegistryTls, next: RegistryTls & { caDataPem?: string | null | undefined }): boolean {
+  const ca = next.caDataPem === undefined ? stored.caDataPem : next.caDataPem
+  return stored.kind === next.kind
+    && (stored.apiUrl ?? '') === (next.apiUrl ?? '')
+    && (stored.caDataPem ?? '').trim() === (ca ?? '').trim()
+    && (!next.insecureSkipTlsVerify || !!stored.insecureSkipTlsVerify)
+}
+
+/** An empty secret keeps the stored one, for the same registry only; `clearSecret: true` removes it. */
 async function handlePatch(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
   const access = await requireRegistry(id, PERMISSIONS.K8S_MANAGE)
   if (!access.ok) return access.response
   const parsed = parseRegistryInput(await req.json().catch(() => null), { update: true, hadSecret: !!access.row.secretEnc })
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
+  // The stored secret goes on only to the registry it was given for: another
+  // host, kind or TLS trust would receive it at the check and every read.
+  if (parsed.value.secret === undefined && access.row.secretEnc && !sameRegistry(access.row, parsed.value)) {
+    return NextResponse.json({ error: 'secret_required' }, { status: 400 })
+  }
   try {
     await updateRegistry(access.tenantId, id, parsed.value)
   } catch (e) {

@@ -284,7 +284,7 @@ jobs:
           - name: etcd
             ref: etcd:v3.5.36
           - name: haproxy
-            ref: haproxy:3.4.8-alpine
+            ref: haproxy:3.4.9-alpine
     steps:
       - name: Run Trivy on the mirrored ${{ matrix.name }} image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

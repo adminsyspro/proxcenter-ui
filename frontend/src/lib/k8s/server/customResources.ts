@@ -11,6 +11,7 @@ import { buildKubeClient, type BuildKubeClientInput } from './client'
 import { base } from './listItemBase'
 import { buildDetailBase, kvSection, row, tableSection } from './detail'
 import { sanitizeToYaml } from './sanitize'
+import { redactCustomObject } from '../helm/redact'
 
 const PER_CALL_TIMEOUT_MS = 10_000
 /** CRDs and the objects of one are read up to this many. */
@@ -281,7 +282,9 @@ export async function getCustomObject(input: BuildKubeClientInput, kind: string,
       ((obj?.status?.conditions ?? []) as any[]).map(c => [String(c?.type ?? ''), String(c?.status ?? ''), String(c?.reason ?? ''), String(c?.message ?? '')]))
     if (conditions) sections.push(conditions)
     detail.sections = sections
-    detail.yaml = sanitizeToYaml(obj)
+    // Values and credentials a custom object carries (HelmChart valuesContent, a
+    // HelmRelease's values...) masked as a release's are: k8s.view reads this.
+    detail.yaml = sanitizeToYaml(redactCustomObject(obj))
     return { ok: true, value: detail }
   } catch (err) {
     return { ok: false, errorCode: classifyK8sError(err) }

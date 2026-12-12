@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isSensitiveKey, maskOccurrences, maskValue, redactManifest, redactValues } from './redact'
+import { isSensitiveKey, maskOccurrences, maskValue, redactManifest, redactNotes, redactValues } from './redact'
 
 const MASK = /^\[redacted:[0-9a-f]{8}\]$/
 
@@ -129,5 +129,30 @@ spec:
   it('hides a manifest that does not parse, and keeps an empty one empty', () => {
     expect(redactManifest('a: [unclosed\nkind: Secret')).toBeNull()
     expect(redactManifest('')).toBe('')
+  })
+})
+
+describe('pentest pass 3: what a read-only role could still read', () => {
+  it('masks the keys that hold a secret under another name, keeps those that only name one', () => {
+    for (const k of ['adminPass', 'passphrase', 'pass', 'dbPwd', 'licenseKey', 'license', 'kubeconfig', 'sessionCookie']) expect(isSensitiveKey(k), k).toBe(true)
+    for (const k of ['secretName', 'existingSecret', 'tokenSecretRef', 'passwordSecretKeyRef', 'authEnabled', 'image', 'replicas']) expect(isSensitiveKey(k), k).toBe(false)
+  })
+
+  it('masks a Secret or a ConfigMap wherever the manifest nests it, a List included', () => {
+    const manifest = 'apiVersion: v1\nkind: List\nitems:\n  - apiVersion: v1\n    kind: Secret\n    metadata: { name: pt-x }\n    stringData: { k: PT-HELM-MANIFEST-LIST }\n  - apiVersion: v1\n    kind: ConfigMap\n    metadata: { name: cm }\n    data: { conf: PT-HELM-CM-LIST }\n'
+    const out = redactManifest(manifest)!
+    expect(out).not.toContain('PT-HELM-MANIFEST-LIST')
+    expect(out).not.toContain('PT-HELM-CM-LIST')
+    expect(out).toContain('name: pt-x')
+  })
+
+  it('masks in the notes a value given after a secret word, and the values already found', () => {
+    const notes = 'Thank you for installing.\ngenerated admin password: PT-HELM-NOTES-1\nAPI token = PT-HELM-NOTES-2\nRun: kubectl get secret app -o jsonpath="{.data.password}" | base64 -d\nVisit http://app.local\n'
+    const out = redactNotes(notes, new Set(['known-secret-value']))
+    expect(out).not.toContain('PT-HELM-NOTES-1')
+    expect(out).not.toContain('PT-HELM-NOTES-2')
+    expect(out).toContain('{.data.password}')
+    expect(out).toContain('Visit http://app.local')
+    expect(redactNotes('user known-secret-value here', new Set(['known-secret-value']))).not.toContain('known-secret-value')
   })
 })

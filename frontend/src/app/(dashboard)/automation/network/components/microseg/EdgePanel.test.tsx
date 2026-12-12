@@ -10,7 +10,7 @@ import { within } from '@testing-library/react'
 
 import { screen, fireEvent, waitFor } from '@/__tests__/setup/renderWithProviders'
 
-import { calls, exception, mock, reply } from './microsegTestKit'
+import { calls, exception, mock, reply, eventTs } from './microsegTestKit'
 import { db, installFreshMocks, vm, web } from './policyTestKit'
 import { flowOf, setup, wouldBlock } from './zoneMapTestKit'
 
@@ -31,7 +31,7 @@ async function openCell(from: string, to: string) {
 
 let seq = 700
 const event = (zone: string, src_zone: string, over: Record<string, unknown> = {}) => ({
-  seq: seq--, ts: new Date(Date.now() - 60_000).toISOString(), node: 'pve1', vmid: 101, type: 'qemu', guest: 'g', zone, src_zone,
+  seq, ts: eventTs(seq--), node: 'pve1', vmid: 101, type: 'qemu', guest: 'g', zone, src_zone,
   src_ip: '10.0.0.5', dst_ip: '10.0.0.2', proto: 'tcp', dport: 5432, verdict: 'would_block', ...over,
 })
 

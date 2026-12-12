@@ -3,7 +3,7 @@ export const runtime = 'nodejs'
 import { NextResponse } from 'next/server'
 import { isProtectedNamespace, validNamespaceName } from '@/lib/k8s/namespaces/spec'
 import { addProjectNamespace, removeProjectNamespace } from '@/lib/k8s/projects/repository'
-import { setProjectLabel } from '@/lib/k8s/server/namespaceOps'
+import { holdToProjectPodSecurity, setProjectLabel } from '@/lib/k8s/server/namespaceOps'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { projectTarget, type ProjectCtx } from '../target'
@@ -36,7 +36,10 @@ async function handlePost(req: Request, ctx: ProjectCtx) {
     await audit({ ...auditBase, status: 'failure', details: { cluster: t.clusterName, addNamespace: namespace, error: 'in_other_project' } })
     return NextResponse.json({ error: 'in_other_project' }, { status: 409 })
   }
-  const labelled = await setProjectLabel(t.input, namespace, t.project.name)
+  // Held to the project's Pod Security level first: without one, a member's
+  // privileged pod would reach the node (and the whole cluster) from it.
+  const held = await holdToProjectPodSecurity(t.input, namespace)
+  const labelled = held.ok ? await setProjectLabel(t.input, namespace, t.project.name) : held
   if (!labelled.ok) {
     await removeProjectNamespace(t.project.id, t.id, namespace)
     await audit({ ...auditBase, status: 'failure', details: { cluster: t.clusterName, addNamespace: namespace, error: labelled.errorCode } })
@@ -44,7 +47,8 @@ async function handlePost(req: Request, ctx: ProjectCtx) {
   }
   // The members' personal kubectl accesses reach the namespace too.
   await clusterProjectsChanged(t.id)
-  await audit({ ...auditBase, status: 'success', details: { cluster: t.clusterName, addNamespace: namespace } })
+  const raised = held.ok && held.value?.raised ? { podSecurityRaised: held.value.level } : {}
+  await audit({ ...auditBase, status: 'success', details: { cluster: t.clusterName, addNamespace: namespace, ...raised } })
   return NextResponse.json({ added: namespace }, { status: 201 })
 }
 

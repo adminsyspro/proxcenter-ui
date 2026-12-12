@@ -79,6 +79,17 @@ describe('PATCH a namespace', () => {
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'update', resourceId: 'c1/shop', status: 'success' }))
   })
 
+  it('keeps a project namespace at baseline or restricted: privileged or no level is refused', async () => {
+    projectOfMock.mockResolvedValue({ id: 'p1', name: 'web' })
+    for (const podSecurity of ['privileged', null]) {
+      const res = await call('PATCH', 'web-prod', { labels: {}, podSecurity, quota: null })
+      expect(res.status, String(podSecurity)).toBe(409)
+      expect(await readJson(res)).toEqual({ error: 'project_pod_security' })
+    }
+    expect(updateMock).not.toHaveBeenCalled()
+    expect((await call('PATCH', 'web-prod', { labels: {}, podSecurity: 'restricted', quota: null })).status).toBe(200)
+  })
+
   it('refuses a reserved label without touching the cluster', async () => {
     const res = await call('PATCH', 'shop', { labels: { 'kubernetes.io/metadata.name': 'x' } })
     expect(res.status).toBe(400)

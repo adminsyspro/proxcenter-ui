@@ -36,6 +36,18 @@ async function canSeePairingSecrets(): Promise<boolean> {
   }
 }
 
+// What a tenant's interface reads of the licence: whether it is licensed, its
+// edition, features and options, and when it ends. The licensee, the usage,
+// the instance, the portal link and the licence ids are the provider's.
+const TENANT_FIELDS = ["licensed", "edition", "features", "options", "expired", "expires_at", "days_remaining", "expiration_warn"]
+
+async function forCallerTenant(data: any): Promise<any> {
+  if (!data || typeof data !== "object") return data
+  const provider = await requireProviderTenant().then(r => r === null).catch(() => false)
+  if (provider) return data
+  return Object.fromEntries(TENANT_FIELDS.filter(k => k in data).map(k => [k, data[k]]))
+}
+
 async function withVisibleConnection(data: any): Promise<any> {
   const connection = data?.connection
   if (!connection || typeof connection !== "object") return data
@@ -65,7 +77,7 @@ export async function GET() {
     }
 
     // The option quantities (K8S nodes) are installation-wide: the provider side only.
-    return NextResponse.json({ ...(await withoutQuantitiesForCaller(await withVisibleConnection(data))), offline })
+    return NextResponse.json({ ...(await forCallerTenant(await withoutQuantitiesForCaller(await withVisibleConnection(data)))), offline })
   } catch (e: any) {
     // Return default community license when orchestrator is unavailable (silent)
     if (e?.message?.includes('ECONNREFUSED') ||

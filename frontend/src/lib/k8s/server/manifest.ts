@@ -10,6 +10,7 @@ import type { K8sErrorCode } from './errors'
 import { classifyK8sError } from './errors'
 import { buildKubeClient, type BuildKubeClientInput } from './client'
 import { listCrds, parseCustomKind } from './customResources'
+import { baselineBreach } from '../podSecurity/baseline'
 
 const PER_CALL_TIMEOUT_MS = 10_000
 /** The field manager Kubernetes records for what ProxCenter writes. */
@@ -20,7 +21,7 @@ export const MAX_DOCUMENTS = 50
 export const MAX_YAML_BYTES = 1024 * 1024
 
 type OpResult<T> = { ok: boolean; errorCode?: K8sErrorCode | ManifestError; message?: string; value?: T }
-export type ManifestError = 'invalid_yaml' | 'too_large' | 'too_many' | 'not_an_object' | 'not_one_object' | 'other_object' | 'out_of_project'
+export type ManifestError = 'invalid_yaml' | 'too_large' | 'too_many' | 'not_an_object' | 'not_one_object' | 'other_object' | 'out_of_project' | 'pod_security'
 
 function withDeadline<T>(p: Promise<T>, ms = PER_CALL_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -257,7 +258,8 @@ async function outsideNamespaces(
  * created when it does not exist, the namespace given for namespaced objects
  * that have none. With dryRun, Kubernetes checks everything and changes nothing.
  * `namespaces` (a project member's): every object must be a namespaced one of
- * these, else nothing is applied (`out_of_project`, the message naming it).
+ * these, else nothing is applied (`out_of_project`, the message naming it),
+ * and no pod in them may break the baseline Pod Security level (`pod_security`).
  */
 export async function applyManifest(
   input: BuildKubeClientInput,
@@ -279,6 +281,12 @@ export async function applyManifest(
   if (opts.namespaces) {
     const outside = await outsideNamespaces(api, objects, opts.namespaces, opts)
     if (outside) return { ok: false, errorCode: 'out_of_project', message: outside }
+    // Applied with ProxCenter's own credential: a pod that leaves the baseline
+    // level would take the member from the project's namespaces onto the node.
+    for (const o of objects) {
+      const breach = baselineBreach(o as Record<string, unknown>)
+      if (breach) return { ok: false, errorCode: 'pod_security', message: `${o.kind ?? '?'}/${o.metadata?.name ?? '?'}: ${breach}` }
+    }
   }
   const dry = opts.dryRun ? 'All' : undefined
   const results: ApplyResult[] = []

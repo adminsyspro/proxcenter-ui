@@ -451,6 +451,19 @@ const redact = (value: unknown): Record<string, unknown> =>
   JSON.parse(JSON.stringify(value, redactReplacer)) as Record<string, unknown>
 
 describe('redaction before leaving the box', () => {
+  it('masks a whole YAML or values document: a Secret pasted in it would land in the audit log', () => {
+    const out = redact({
+      mode: 'import',
+      dryRun: true,
+      namespace: 'shop',
+      yaml: 'apiVersion: v1\nkind: Secret\nstringData:\n  password: PT-AUDIT-CANARI\n',
+      manifest: 'kind: Secret',
+      values: 'adminPass: x',
+      valuesContent: 'token: y',
+    })
+    expect(out).toEqual({ mode: 'import', dryRun: true, namespace: 'shop', yaml: REDACTED, manifest: REDACTED, values: REDACTED, valuesContent: REDACTED })
+  })
+
   it('masks passwords, secrets, tokens and keys but keeps identifiers and names', () => {
     const out = redact({
       sshPassEnc: 'gAAAA-encrypted',

@@ -16,7 +16,7 @@ import {
   type RevisionMeta, type RevisionSummary, type HelmStatus,
 } from '../helm/release'
 import { coalesceValues } from '../helm/values'
-import { redactValues, redactManifest, maskOccurrences } from '../helm/redact'
+import { redactValues, redactManifest, redactNotes } from '../helm/redact'
 
 const PER_CALL_TIMEOUT_MS = 10_000
 const DECODE_CONCURRENCY = 4
@@ -213,7 +213,7 @@ export async function getHelmRevision(input: BuildKubeClientInput, namespace: st
         ...summaryOf(rel, { revision, status: 'unknown' }),
         namespace,
         name: release,
-        notes: maskOccurrences(String(rel.info?.notes ?? ''), found),
+        notes: redactNotes(String(rel.info?.notes ?? ''), found),
         values: toYaml(values),
         computedValues: toYaml(computed),
         manifest: redactManifest(String(rel.manifest ?? ''), found),

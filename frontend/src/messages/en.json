@@ -19992,6 +19992,7 @@
           "invalid_labels": "A label is not valid.",
           "invalid_annotations": "An annotation is not valid.",
           "invalid_pod_security": "Unknown Pod Security level.",
+          "project_pod_security": "A project namespace keeps the baseline or restricted Pod Security level.",
           "invalid_quota": "A quota value is not valid.",
           "conflict": "A namespace of that name already exists.",
           "forbidden": "The cluster's credential is not allowed to do this.",
@@ -20100,7 +20101,8 @@
         "unreachable": "The cluster does not answer.",
         "invalid_request": "The request is not valid.",
         "generic": "The operation failed.",
-        "out_of_project": "Nothing was applied: every object must belong to a namespace of your projects. Refused:"
+        "out_of_project": "Nothing was applied: every object must belong to a namespace of your projects. Refused:",
+        "pod_security": "Nothing was applied: a pod in this YAML leaves the baseline Pod Security level that project namespaces keep. Refused:"
       },
       "pendingNamespace": "Checked once the namespace {namespace} this YAML creates exists.",
       "showChanges": "Show the changes",

@@ -163,6 +163,25 @@ describe('applyManifest for a project member', () => {
     expect(api.patch).toHaveBeenCalled()
   })
 
+  it('applies nothing whose pod breaks the baseline Pod Security level, and says what breaks it', async () => {
+    api.resource.mockResolvedValue({ namespaced: true })
+    const privileged = 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: pt-priv\n  namespace: web-prod\nspec:\n  hostPID: true\n  containers:\n  - name: pause\n    image: registry.k8s.io/pause:3.10\n'
+    expect(await applyManifest({} as any, privileged, { mode: 'import', dryRun: true, namespaces: ns }))
+      .toEqual({ ok: false, errorCode: 'pod_security', message: 'Pod/pt-priv: hostPID' })
+    const hostDisk = `${deployment('web-prod')}  template:\n    spec:\n      containers:\n      - name: web\n        image: nginx\n      volumes:\n      - name: root\n        hostPath: { path: / }\n`
+    expect((await applyManifest({} as any, hostDisk, { mode: 'import', dryRun: false, namespaces: ns })).errorCode).toBe('pod_security')
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(api.replace).not.toHaveBeenCalled()
+  })
+
+  it('leaves the Pod Security check to the cluster for a manager (no project namespaces)', async () => {
+    api.read.mockRejectedValue(apiError(404))
+    api.resource.mockResolvedValue({ namespaced: true })
+    api.patch.mockResolvedValue({ apiVersion: 'v1', kind: 'Pod', metadata: { name: 'debug', namespace: 'ops' } })
+    const debug = 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: debug\n  namespace: ops\nspec:\n  hostNetwork: true\n  containers:\n  - name: c\n    image: busybox\n'
+    expect((await applyManifest({} as any, debug, { mode: 'import', dryRun: true })).ok).toBe(true)
+  })
+
   it('applies nothing when one object leaves them: another namespace, none, or a cluster-wide kind', async () => {
     const binding = 'apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRoleBinding\nmetadata:\n  name: take-over\nroleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin }\n'
     api.resource.mockImplementation(async (_v: string, kind: string) => ({ namespaced: kind !== 'ClusterRoleBinding' }))

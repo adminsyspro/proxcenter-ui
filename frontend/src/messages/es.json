@@ -19978,6 +19978,7 @@
           "invalid_labels": "Una etiqueta no es válida.",
           "invalid_annotations": "Una anotación no es válida.",
           "invalid_pod_security": "Nivel de seguridad de pods desconocido.",
+          "project_pod_security": "Un namespace de proyecto mantiene el nivel de seguridad de pods baseline o restricted.",
           "invalid_quota": "Un valor de la cuota no es válido.",
           "conflict": "Ya existe un namespace con ese nombre.",
           "forbidden": "La credencial del clúster no tiene permiso para hacerlo.",
@@ -20086,7 +20087,8 @@
         "unreachable": "El clúster no responde.",
         "invalid_request": "La solicitud no es válida.",
         "generic": "La operación ha fallado.",
-        "out_of_project": "No se aplicó nada: cada objeto debe pertenecer a un namespace de sus proyectos. Rechazado:"
+        "out_of_project": "No se aplicó nada: cada objeto debe pertenecer a un namespace de sus proyectos. Rechazado:",
+        "pod_security": "No se aplicó nada: un pod de este YAML sale del nivel Pod Security baseline de los namespaces de proyecto. Rechazado:"
       },
       "pendingNamespace": "Se comprobará cuando exista el namespace {namespace} que crea este YAML.",
       "showChanges": "Mostrar los cambios",

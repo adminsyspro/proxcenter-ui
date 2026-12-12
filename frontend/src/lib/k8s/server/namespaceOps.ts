@@ -12,6 +12,7 @@ import {
   DEFAULTS_NAME, DEFAULT_REQUESTS, POD_SECURITY_LABEL, POD_SECURITY_LEVELS, PROJECT_LABEL, QUOTA_NAME, isProtectedNamespace, isReservedKey, quotaHard, quotaOf,
   type NamespaceContents, type NamespaceCreate, type NamespaceQuota, type NamespaceSettings, type NamespaceState, type PodSecurityLevel,
 } from '../namespaces/spec'
+import { DEFAULT_PROJECT_POD_SECURITY, PROJECT_POD_SECURITY } from '../projects/spec'
 
 export type { NamespaceContents, NamespaceState }
 
@@ -239,6 +240,27 @@ export async function setProjectLabel(input: BuildKubeClientInput, name: string,
   try {
     await withDeadline(c.core.patchNamespace({ name, body: { metadata: { labels: { [PROJECT_LABEL]: project } } } }, MERGE_PATCH))
     return { ok: true, value: { labelled: true } }
+  } catch (err) {
+    return { ok: false, errorCode: classifyK8sError(err) }
+  }
+}
+
+/**
+ * Holds a namespace joining a project to a project's Pod Security level: one
+ * without a level, or a privileged one, is raised to baseline. A member applies
+ * through ProxCenter's own credential and opens pod terminals there: without
+ * the level, a privileged pod would take them out of the project onto the node.
+ * Pods already running keep running; the level applies to the next ones.
+ */
+export async function holdToProjectPodSecurity(input: BuildKubeClientInput, name: string): Promise<OpResult<{ level: PodSecurityLevel; raised: boolean }>> {
+  const c = clients(input)
+  if (!c) return { ok: false, errorCode: 'config' }
+  try {
+    const ns = await withDeadline(c.core.readNamespace({ name }))
+    const level = ns.metadata?.labels?.[POD_SECURITY_LABEL] as PodSecurityLevel | undefined
+    if (level && PROJECT_POD_SECURITY.includes(level)) return { ok: true, value: { level, raised: false } }
+    await withDeadline(c.core.patchNamespace({ name, body: { metadata: { labels: { [POD_SECURITY_LABEL]: DEFAULT_PROJECT_POD_SECURITY } } } }, MERGE_PATCH))
+    return { ok: true, value: { level: DEFAULT_PROJECT_POD_SECURITY, raised: true } }
   } catch (err) {
     return { ok: false, errorCode: classifyK8sError(err) }
   }

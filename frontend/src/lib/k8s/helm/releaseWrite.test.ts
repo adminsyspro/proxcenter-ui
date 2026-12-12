@@ -39,11 +39,12 @@ beforeEach(() => {
 })
 
 describe('install through the real withAudit', () => {
-  it('the safety net does capture such a body (the check below is not empty)', async () => {
+  it('the safety net does capture such a body (the check below is not empty), its values document masked', async () => {
     const bare = withAudit({ category: 'k8s', resourceType: 'kubernetesHelmRelease' }, async () => new Response(null, { status: 400 }))
     await callRoute(bare as any, sized(body()))
     expect(m.rows).toHaveLength(1)
-    expect(JSON.stringify(m.rows[0].details.request)).toContain('s3cret-value')
+    expect(m.rows[0].details.request).toMatchObject({ release: 'redis', namespace: 'cache', values: '[redacted]' })
+    expect(JSON.stringify(m.rows[0].details.request)).not.toContain('s3cret-value')
   })
 
   it('one row per outcome, the route\'s own, never the body', async () => {

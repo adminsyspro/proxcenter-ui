@@ -96,6 +96,25 @@ describe('custom resources', () => {
     expect(d.yaml).toContain('secretName: web-tls')
   })
 
+  it('masks the secrets a custom object carries, in its spec and in the values YAML it embeds', async () => {
+    api.getNamespacedCustomObject.mockResolvedValue({
+      ...cert,
+      spec: {
+        secretName: 'web-tls',
+        valuesContent: 'auth:\n  password: PT-CR-CANARI-password\n  token: PT-CR-CANARI-token\nreplicas: 2\n',
+        set: { 'global.adminPassword': 'PT-CR-SET', 'image.tag': 'v1' },
+        credentials: { apiKey: 'PT-CR-APIKEY' },
+      },
+    })
+    const yaml = (await getCustomObject(input, 'cr:cert-manager.io/v1/certificates', 'shop', 'web')).value!.yaml
+    for (const canary of ['PT-CR-CANARI-password', 'PT-CR-CANARI-token', 'PT-CR-SET', 'PT-CR-APIKEY']) expect(yaml, canary).not.toContain(canary)
+    expect(yaml).toContain('[redacted:')
+    // What says nothing secret stays readable.
+    expect(yaml).toContain('secretName: web-tls')
+    expect(yaml).toContain('replicas: 2')
+    expect(yaml).toContain('image.tag: v1')
+  })
+
   it('reads only the kinds a CRD of the cluster defines: a crafted kind never becomes another API path', async () => {
     api.getClusterCustomObject.mockResolvedValue({ kind: 'SecretList', items: [{ metadata: { name: 's' }, data: { password: 'aHVudGVyMg==' } }] })
     api.getNamespacedCustomObject.mockResolvedValue({ kind: 'SecretList', items: [] })

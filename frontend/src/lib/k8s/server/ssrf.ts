@@ -168,6 +168,9 @@ export interface GuardedTransportOptions {
   // to its cluster's API server, a redirect to another host or port fails at
   // the dial instead of turning ProxCenter into a reader of internal services.
   pin?: { host: string; port: number }
+  // blockAlso: addresses refused on top of the policy, by name and literal
+  // alike (for a tenant: the provider's own infrastructure, see providerInfra).
+  blockAlso?: (ip: string) => boolean
   // allowLoopbackForTest is intentionally absent from this production type.
   // Tests widen via: type TestTransportOptions = GuardedTransportOptions & { allowLoopbackForTest?: boolean }
 }
@@ -182,7 +185,7 @@ export interface GuardedTransport {
 // pins the first allowed address so the TLS dial targets exactly what we
 // validated. servername is still the original host, so SNI / cert verification
 // remain correct.
-function makeGuardedLookup(allowLoopbackForTest?: boolean): net.LookupFunction {
+function makeGuardedLookup(allowLoopbackForTest?: boolean, blockAlso?: (ip: string) => boolean): net.LookupFunction {
   return function guardedLookup(hostname, options, callback) {
     dns.lookup(hostname, { all: true, verbatim: true }, (err, addresses) => {
       if (err) {
@@ -195,7 +198,7 @@ function makeGuardedLookup(allowLoopbackForTest?: boolean): net.LookupFunction {
         return
       }
       for (const a of list) {
-        if (!allowLoopbackForTest && isBlockedIp(normalizeIp(a.address))) {
+        if ((!allowLoopbackForTest && isBlockedIp(normalizeIp(a.address))) || blockAlso?.(normalizeIp(a.address))) {
           callback(
             new Error(`SSRF guard: refusing to dial ${hostname} -> blocked IP ${a.address}`),
             '',
@@ -237,7 +240,7 @@ export function buildGuardedTransport(opts: GuardedTransportOptions): GuardedTra
     // host is already a literal IP (a very common k8s API server form, e.g.
     // https://10.0.0.1:6443), so literal IPs are guarded in createConnection
     // below. Together they cover both cases on the real dial.
-    lookup: makeGuardedLookup(allowLoopbackForTest),
+    lookup: makeGuardedLookup(allowLoopbackForTest, opts.blockAlso),
     // rejectUnauthorized defaults to true (TLS verification on); only insecure
     // mode turns it off.
     rejectUnauthorized: opts.insecure ? false : true,
@@ -271,7 +274,7 @@ export function buildGuardedTransport(opts: GuardedTransportOptions): GuardedTra
     if (opts.pin && (host.toLowerCase() !== opts.pin.host.toLowerCase() || Number(options?.port ?? 443) !== opts.pin.port)) {
       return refuse('SSRF guard: refusing to dial another server than the cluster\'s own')
     }
-    if (!allowLoopbackForTest && net.isIP(host) !== 0 && isBlockedIp(normalizeIp(host))) {
+    if (net.isIP(host) !== 0 && ((!allowLoopbackForTest && isBlockedIp(normalizeIp(host))) || opts.blockAlso?.(normalizeIp(host)))) {
       return refuse(`SSRF guard: refusing to dial blocked IP ${host}`)
     }
     return baseCreateConnection(options, cb)
@@ -285,12 +288,12 @@ export function buildGuardedTransport(opts: GuardedTransportOptions): GuardedTra
  * may run without TLS (a lab S3 such as MinIO): the same guarded lookup for
  * hostnames and the same refusal of blocked literal IPs.
  */
-export function buildGuardedHttpAgent(): http.Agent {
-  const agent = new http.Agent({ lookup: makeGuardedLookup() })
+export function buildGuardedHttpAgent(opts: { blockAlso?: (ip: string) => boolean } = {}): http.Agent {
+  const agent = new http.Agent({ lookup: makeGuardedLookup(false, opts.blockAlso) })
   const baseCreateConnection = (agent as any).createConnection?.bind(agent)
   ;(agent as any).createConnection = function guardedCreateConnection(options: any, cb: (err: Error | null, socket?: net.Socket) => void) {
     const host: string = options?.host ?? options?.hostname ?? ''
-    if (net.isIP(host) !== 0 && isBlockedIp(normalizeIp(host))) {
+    if (net.isIP(host) !== 0 && (isBlockedIp(normalizeIp(host)) || opts.blockAlso?.(normalizeIp(host)))) {
       const err = new Error(`SSRF guard: refusing to dial blocked IP ${host}`)
       if (typeof cb === 'function') {
         cb(err)

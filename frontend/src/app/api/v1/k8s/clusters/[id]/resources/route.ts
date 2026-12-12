@@ -8,6 +8,7 @@ import { getCustomObject, listCustomObjects, parseCustomKind } from '@/lib/k8s/s
 import { kindByApiKind } from '@/lib/k8s/resourceKinds'
 import { listAcross, namespaceTarget } from '@/lib/k8s/projects/scopedList'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
+import { validObjectRef } from '@/lib/k8s/objectRef'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -35,6 +36,8 @@ async function handleGet(req: Request, ctx: Ctx) {
   const kind = sp.get('kind') || ''
   const namespace = sp.get('namespace') || undefined
   const name = sp.get('name') || undefined
+  // A "/" in either would walk the API tree with ProxCenter's identity.
+  if (!validObjectRef(namespace, name)) return NextResponse.json({ error: 'not_found' }, { status: 404 })
   // A custom resource: "cr:<group>/<version>/<plural>", as the CRD list gives it.
   if (parseCustomKind(kind)) {
     const input = credToInput({ clusterId: id, credentialVersion: gate.cluster.credentialVersion, cred: gate.credential })

@@ -24,6 +24,13 @@ describe('GET events', () => {
     const GET = (await import('./route')).GET
     expect((await callRoute(GET, { params: { id: 'c1' } })).status).toBe(403)
   })
+  it('lists no events for a namespace or name that would walk the API tree', async () => {
+    const GET = (await import('./route')).GET
+    for (const searchParams of [{ namespace: 'demo/configmaps' }, { namespace: 'demo', name: 'a/b' }]) {
+      expect((await callRoute(GET, { params: { id: 'c1' }, searchParams: searchParams as Record<string, string> })).status, JSON.stringify(searchParams)).toBe(404)
+    }
+    expect(eventsMock).not.toHaveBeenCalled()
+  })
   it('forwards uid + namespace and returns items', async () => {
     const GET = (await import('./route')).GET
     const res = await callRoute(GET, { params: { id: 'c1' }, searchParams: { namespace: 'demo', uid: 'u9' } })

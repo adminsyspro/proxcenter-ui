@@ -19,6 +19,7 @@ import { MORE_KIND_FETCH } from './moreKinds'
 import { relatedPods } from './relatedPods'
 import { sanitizeToYaml } from './sanitize'
 import { quotaBars, limitRows, LIMIT_COLUMNS } from './accessDetail'
+import { validObjectRef } from '../objectRef'
 
 // ── per-kind fetch dispatch ────────────────────────────────────────────────
 //
@@ -140,7 +141,7 @@ export async function getResourceDetail(
   name: string,
 ): Promise<{ ok: boolean; errorCode?: K8sErrorCode; value?: ResourceDetail }> {
   const fetchFn = KIND_FETCH[kind]
-  if (!fetchFn) return { ok: false, errorCode: 'not_found' }
+  if (!fetchFn || !validObjectRef(namespace, name)) return { ok: false, errorCode: 'not_found' }
 
   const built = buildKubeClient(input)
   if (!built.ok || !built.makeApiClient) return { ok: false, errorCode: 'config' }

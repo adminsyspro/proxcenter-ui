@@ -6,6 +6,7 @@ import { requireRegistry, registryFailure } from '@/lib/k8s/registries/routeAcce
 import { connOf } from '@/lib/k8s/registries/repository'
 import { adapterFor } from '@/lib/k8s/registries/adapters'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
+import { tenantInfraGuard } from '@/lib/k8s/server/tenantGuard'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -17,7 +18,7 @@ async function handleGet(req: Request, ctx: Ctx) {
   const ref = new URL(req.url).searchParams.get('ref') ?? ''
   if (!ref) return NextResponse.json({ error: 'ref required' }, { status: 400 })
   try {
-    return NextResponse.json(await adapterFor(connOf(access.row)).tags(ref))
+    return NextResponse.json(await adapterFor(connOf(access.row), undefined, await tenantInfraGuard()).tags(ref))
   } catch (e) {
     return registryFailure(e)
   }

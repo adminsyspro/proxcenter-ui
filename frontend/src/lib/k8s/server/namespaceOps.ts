@@ -48,10 +48,18 @@ const editable = (m: Record<string, string> | undefined) =>
 
 type MetaList = { items?: { metadata?: { name?: string; labels?: Record<string, string> } }[]; metadata?: { _continue?: string } }
 
+/** A key Flux sets: its prefix is toolkit.fluxcd.io or one of its subdomains (kustomize., helm.). */
+function isFluxKey(key: string): boolean {
+  const slash = key.indexOf('/')
+  if (slash < 0) return false
+  const prefix = key.slice(0, slash)
+  return prefix === 'toolkit.fluxcd.io' || prefix.endsWith('.toolkit.fluxcd.io')
+}
+
 function gitopsOf(labels: Record<string, string>, annotations: Record<string, string>): NamespaceState['gitops'] {
   const keys = [...Object.keys(labels), ...Object.keys(annotations)]
   if (keys.some(k => k.startsWith('argocd.argoproj.io/'))) return 'argocd'
-  if (keys.some(k => k.includes('toolkit.fluxcd.io/'))) return 'flux'
+  if (keys.some(isFluxKey)) return 'flux'
   return null
 }
 

@@ -70,7 +70,7 @@ describe('guarded transport (real dial)', () => {
     // Sanity: the server is genuinely reachable, so WITHOUT the guard this dial
     // would succeed. That makes the rejection below attributable to the guard,
     // not to an unreachable host.
-    const ungated = await fetchVia(`https://127.0.0.1:${port}/version`, new https.Agent({ rejectUnauthorized: false }))
+    const ungated = await fetchVia(`https://127.0.0.1:${port}/version`, new https.Agent({ ca: certPem }))
     expect(ungated.status).toBe(200)
 
     // insecure:true isolates the SSRF check from TLS: if the request still fails,

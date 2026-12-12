@@ -212,7 +212,7 @@ describe('buildKubeClient - fail-closed gate (guard is in the API client request
     // Sanity: without the guard the server is reachable via a raw Agent with
     // rejectUnauthorized:false, confirming it is the SSRF guard (not TLS mismatch
     // or a down server) causing the rejection below.
-    const ungatedAgent = new https.Agent({ rejectUnauthorized: false })
+    const ungatedAgent = new https.Agent({ ca: certPem })
     const { default: nodeFetch } = await import('node-fetch')
     const sanity = await nodeFetch(`${serverUrl}/api`, { agent: ungatedAgent } as any)
     expect(sanity.status).toBe(200)

@@ -59,7 +59,9 @@ export function portForward(input: BuildKubeClientInput, namespace: string, pod:
   const wsUrl = `wss://${url.host}${portForwardPath(trimTrailingSlashes(url.pathname), namespace, pod, port)}`
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(wsUrl, [PORT_FORWARD_PROTOCOL], wsOptions(input))
-    const headerSeen = [false, false]
+    // Each channel (0: data, 1: error) opens with a two-byte port header.
+    let dataHeaderSeen = false
+    let errorHeaderSeen = false
     let errorText = ''
     const stream = new Duplex({
       read() {},
@@ -86,8 +88,11 @@ export function portForward(input: BuildKubeClientInput, namespace: string, pod:
       if (!buf.length) return
       const channel = buf[0]
       let payload = buf.subarray(1)
-      if (channel <= 1 && !headerSeen[channel]) {
-        headerSeen[channel] = true
+      if (channel === 0 && !dataHeaderSeen) {
+        dataHeaderSeen = true
+        payload = payload.subarray(2)
+      } else if (channel === 1 && !errorHeaderSeen) {
+        errorHeaderSeen = true
         payload = payload.subarray(2)
       }
       if (!payload.length) return

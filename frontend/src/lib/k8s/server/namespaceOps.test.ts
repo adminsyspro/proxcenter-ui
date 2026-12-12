@@ -38,6 +38,23 @@ beforeEach(() => {
 })
 
 describe('readNamespaceState', () => {
+  it('names Flux from a key under toolkit.fluxcd.io or one of its subdomains, never from a lookalike', async () => {
+    for (const [labels, want] of [
+      [{ 'kustomize.toolkit.fluxcd.io/name': 'apps' }, 'flux'],
+      [{ 'toolkit.fluxcd.io/tenant': 'team-a' }, 'flux'],
+      [{ 'eviltoolkit.fluxcd.io/name': 'x' }, null],
+      [{ 'example.com/toolkit.fluxcd.io': 'x' }, null],
+    ] as const) {
+      api.readNamespace.mockResolvedValue({ metadata: { name: 'shop', labels }, status: { phase: 'Active' } })
+      for (const m of ['listNamespacedResourceQuota', 'listNamespacedPod', 'listNamespacedDeployment', 'listNamespacedService', 'listNamespacedPersistentVolumeClaim', 'listNamespacedSecret'] as const) {
+        api[m].mockReset().mockResolvedValue({ items: [] })
+      }
+      const r = await readNamespaceState(input, 'shop')
+      expect(r.ok).toBe(true)
+      expect(r.value?.gitops).toBe(want)
+    }
+  })
+
   it('reads labels apart from Kubernetes\' own, the level, ProxCenter\'s quota and the content from name lists', async () => {
     api.readNamespace.mockResolvedValue({
       metadata: {

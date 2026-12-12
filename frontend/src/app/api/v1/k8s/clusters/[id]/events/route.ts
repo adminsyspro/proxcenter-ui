@@ -5,6 +5,7 @@ import { requireK8sViewCluster } from '@/lib/k8s/requireK8sViewCluster'
 import { namespaceTarget, perNamespace } from '@/lib/k8s/projects/scopedList'
 import { listEvents } from '@/lib/k8s/orchestrator'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
+import { validObjectRef } from '@/lib/k8s/objectRef'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -18,6 +19,7 @@ async function handleGet(req: Request, ctx: Ctx) {
   if (!gate.ok) return gate.response
 
   const sp = new URL(req.url).searchParams
+  if (!validObjectRef(sp.get('namespace'), sp.get('name'))) return NextResponse.json({ error: 'not_found' }, { status: 404 })
   const base = {
     clusterId: id,
     credentialVersion: gate.cluster.credentialVersion,

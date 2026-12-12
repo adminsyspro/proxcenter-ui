@@ -23,6 +23,13 @@ describe('GET logs', () => {
     const GET = (await import('./route')).GET
     expect((await callRoute(GET, { params: { id: 'c1' }, searchParams: { namespace: 'demo', pod: 'p1' } })).status).toBe(403)
   })
+  it('reads no log for a pod, namespace or container name that would walk the API tree', async () => {
+    const GET = (await import('./route')).GET
+    for (const searchParams of [{ namespace: 'demo/secrets', pod: 'p1' }, { namespace: 'demo', pod: 'p1/exec' }, { namespace: 'demo', pod: 'p1', container: '../x' }]) {
+      expect((await callRoute(GET, { params: { id: 'c1' }, searchParams })).status, JSON.stringify(searchParams)).toBe(404)
+    }
+    expect(logsMock).not.toHaveBeenCalled()
+  })
   it('400 when pod or namespace missing', async () => {
     const GET = (await import('./route')).GET
     expect((await callRoute(GET, { params: { id: 'c1' }, searchParams: { namespace: 'demo' } })).status).toBe(400)

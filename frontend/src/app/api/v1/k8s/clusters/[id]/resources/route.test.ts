@@ -34,6 +34,21 @@ describe('GET resources', () => {
     const res = await callRoute(GET, { params: { id: 'c1' }, searchParams: { kind: 'pod' } })
     expect(res.status).toBe(403)
   })
+  it('reads nothing for a name or a namespace that would walk the API tree', async () => {
+    const GET = (await import('./route')).GET
+    for (const searchParams of [
+      { kind: 'namespace', name: 'pt-artex/configmaps/kube-root-ca.crt' },
+      { kind: 'node', name: 'lab-rke2-cp-1/proxy/pods' },
+      { kind: 'configmap', namespace: 'pt-artex/secrets', name: 'x' },
+      { kind: 'configmap', namespace: 'pt-artex/secrets' },
+    ]) {
+      const res = await callRoute(GET, { params: { id: 'c1' }, searchParams })
+      expect(res.status, JSON.stringify(searchParams)).toBe(404)
+    }
+    expect(getMock).not.toHaveBeenCalled()
+    expect(listMock).not.toHaveBeenCalled()
+  })
+
   it('400 when kind missing or not allowlisted', async () => {
     const GET = (await import('./route')).GET
     expect((await callRoute(GET, { params: { id: 'c1' } })).status).toBe(400)

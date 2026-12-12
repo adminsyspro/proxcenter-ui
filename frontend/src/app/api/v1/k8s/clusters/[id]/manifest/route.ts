@@ -12,6 +12,7 @@ import { applyManifest, readManifest } from '@/lib/k8s/server/manifest'
 import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
+import { validObjectRef } from '@/lib/k8s/objectRef'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -51,6 +52,7 @@ async function handleGet(req: Request, ctx: Ctx) {
   const name = sp.get('name') ?? ''
   const namespace = sp.get('namespace') || undefined
   if (!kind || !name) return NextResponse.json({ error: 'invalid_request' }, { status: 400 })
+  if (!validObjectRef(namespace, name)) return NextResponse.json({ error: 'not_found' }, { status: 404 })
   // A project member reads the namespaced objects of its projects' namespaces only.
   if (!t.scope.all && (kindByApiKind(kind)?.scope !== 'namespaced' || !namespaceInScope(t.scope, namespace))) {
     return NextResponse.json({ error: 'out_of_project' }, { status: 403 })

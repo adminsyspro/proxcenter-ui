@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { requireK8sViewCluster } from '@/lib/k8s/requireK8sViewCluster'
 import { getClusterTopology } from '@/lib/k8s/server/topology'
 import { fetchStoredEvents } from '@/lib/k8s/storedEvents'
+import { validObjectRef } from '@/lib/k8s/objectRef'
 
 /** The warnings counted on the cards: those of the last hour, from the history the orchestrator stores. */
 const WARNINGS_WINDOW_MS = 3_600_000
@@ -17,6 +18,7 @@ export async function GET(req: Request, ctx: Ctx) {
 
   const nsParam = new URL(req.url).searchParams.get('namespace')
   const namespace = nsParam === 'all' ? null : (nsParam || null)
+  if (!validObjectRef(namespace, undefined)) return NextResponse.json({ error: 'not_found' }, { status: 404 })
 
   const until = new Date()
   const since = new Date(until.getTime() - WARNINGS_WINDOW_MS)

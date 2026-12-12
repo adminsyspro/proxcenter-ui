@@ -97,7 +97,14 @@ const HARMLESS_KEY_NAME = /^(key|keys|setting_?key|cache_?key|primary_?key|forei
 
 export const REDACTED = '[redacted]'
 
+/**
+ * Whole documents a request may carry (a YAML to apply, Helm values): a Secret
+ * or a password pasted in one would otherwise land in the audit log as typed.
+ */
+const DOCUMENT_KEY = /^(yaml|manifest|values|values_?yaml|values_?content)$/i
+
 export function isSensitiveKey(key: string): boolean {
+  if (DOCUMENT_KEY.test(key)) return true
   if (HARMLESS_KEY_NAME.test(key)) return false
   return (SENSITIVE_KEY.test(key) || KEYRING_KEY.test(key)) && !HARMLESS_SUFFIX.test(key)
 }

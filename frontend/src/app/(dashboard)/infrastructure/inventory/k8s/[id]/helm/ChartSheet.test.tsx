@@ -223,7 +223,7 @@ describe('ChartSheet', () => {
     await waitFor(() => expect(button.disabled).toBe(false))
     fireEvent.click(button)
     expect((await screen.findAllByText('Deploying')).length).toBeGreaterThan(0)
-    expect(screen.getByRole('status').textContent).toContain('Deploying')
+    expect(screen.getByText('Deploying', { selector: '[role="status"][aria-live="polite"]' })).toBeTruthy()
     expect(screen.getByTestId('deploy-target').textContent).toBe('monitoring/graf')
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
     const body = JSON.parse(String(calls(f, `POST ${BASE}/helm/releases/monitoring/graf/upgrade`)[0][1]!.body))

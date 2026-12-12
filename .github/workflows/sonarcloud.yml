@@ -18,7 +18,7 @@ on:
   # every PR. The PR gate above prevents anything that would degrade the
   # rating from reaching main, so main keeps its AAA after analysis.
   push:
-    branches: [main]
+    branches: [main, AdminSys/Sonar-Main-Analysis]
 
 # A new push to a pull request supersedes the run of the previous push. Every
 # other run (push to main, tag, schedule, dispatch) gets a group of its own, so
@@ -127,6 +127,9 @@ jobs:
           # every push to main since 2026-06-14 so the main coverage/rating
           # never refreshed. The runner has ~16 GB, so 8 GB leaves room for the
           # JVM scanner. PR analysis (changed files only) stayed under the limit.
+          # At ~420k LOC 8 GB no longer held one program for the whole frontend:
+          # sonar-project.properties now splits it into one program per slice
+          # (sonar.typescript.tsconfigPaths), analyzed one after the other.
           args: >
             -Dsonar.qualitygate.wait=${{ github.event_name == 'pull_request' }}
             -Dsonar.javascript.node.maxspace=8192

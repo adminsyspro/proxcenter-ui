@@ -295,7 +295,8 @@ const FACTORIES = {
   dockerhub: dockerhubAdapter,
 } as const
 
-export function adapterFor(conn: RegistryConn, agent?: https.Agent): RegistryAdapter {
-  const a = agent ?? registryAgent({ caDataPem: conn.caDataPem, insecure: conn.insecureSkipTlsVerify })
+/** `guard`: what the caller refuses on top of the SSRF policy (tenantInfraGuard). */
+export function adapterFor(conn: RegistryConn, agent?: https.Agent, guard: { blockAlso?: (ip: string) => boolean } = {}): RegistryAdapter {
+  const a = agent ?? registryAgent({ caDataPem: conn.caDataPem, insecure: conn.insecureSkipTlsVerify, blockAlso: guard.blockAlso })
   return FACTORIES[conn.kind](conn, a)
 }

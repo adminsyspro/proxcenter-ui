@@ -6,6 +6,7 @@ import { requireRegistry, registryFailure } from '@/lib/k8s/registries/routeAcce
 import { connOf } from '@/lib/k8s/registries/repository'
 import { adapterFor } from '@/lib/k8s/registries/adapters'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
+import { tenantInfraGuard } from '@/lib/k8s/server/tenantGuard'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -15,7 +16,7 @@ async function handleGet(_req: Request, ctx: Ctx) {
   const access = await requireRegistry(id, PERMISSIONS.K8S_VIEW)
   if (!access.ok) return access.response
   try {
-    return NextResponse.json(await adapterFor(connOf(access.row)).repositories())
+    return NextResponse.json(await adapterFor(connOf(access.row), undefined, await tenantInfraGuard()).repositories())
   } catch (e) {
     return registryFailure(e)
   }

@@ -87,6 +87,31 @@ if [ "$EDITION" = enterprise ]; then
   '
   grep -qx 'ORCHESTRATOR_URL=http://127.0.0.1:980' /etc/proxcenter/enterprise.env
   echo "frontend: wired to the orchestrator"
+  # Kubernetes cluster deployment, with the settings of the unit: talosctl
+  # runs, and tofu init takes every provider of the mirror, which the
+  # configuration of the package forbids to fetch from the registry.
+  unit_env() { systemctl show -p Environment --value proxcenter-orchestrator | tr ' ' '\n' | sed -n "s/^$1=//p"; }
+  tofurc="$(unit_env TF_CLI_CONFIG_FILE)"
+  tofu="$(unit_env PROXCENTER_PROVISIONING_TOFU_BIN)"
+  talosctl="$(unit_env PROXCENTER_PROVISIONING_TALOSCTL_BIN)"
+  test -d "$(unit_env PROXCENTER_PROVISIONING_DATA_DIR)"
+  "$talosctl" version --client >/dev/null
+  mirror=/usr/lib/proxcenter/orchestrator/provisioning/mirror/registry.opentofu.org
+  module="$(mktemp -d)"
+  {
+    echo 'terraform {'
+    echo '  required_providers {'
+    for p in "$mirror"/*/*; do
+      echo "    $(basename "$p") = { source = \"$(basename "$(dirname "$p")")/$(basename "$p")\" }"
+    done
+    echo '  }'
+    echo '}'
+  } > "$module/main.tf"
+  chown -R proxcenter "$module"
+  runuser -u proxcenter -- env TF_CLI_CONFIG_FILE="$tofurc" "$tofu" -chdir="$module" init -backend=false -input=false -no-color \
+    | grep -c 'Installed ' | grep -qx "$(find "$mirror" -mindepth 2 -maxdepth 2 -type d | wc -l)"
+  rm -rf "$module"
+  echo "provisioning: talosctl runs, tofu installs the $(find "$mirror" -mindepth 2 -maxdepth 2 -type d | wc -l) mirrored providers"
 else
   # Community has no orchestrator: nothing may be asked of the host ports a
   # container install would use.

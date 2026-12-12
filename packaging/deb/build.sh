@@ -41,10 +41,21 @@ mkdir -p "$F/src/lib/db" "$F/scripts" "$F/.next"
 cp -a node_modules "$F/"
 cp -a .next/standalone/. "$F/"
 cp -a .next/static "$F/.next/static"
-cp -a public prisma prisma.config.ts start.js ws-proxy.js package.json "$F/"
+cp -a public prisma prisma.config.ts start.js ws-proxy.js ws-k8s-exec.js package.json "$F/"
 cp -a scripts/migrate-with-lock.js "$F/scripts/"
 cp -a src/lib/db/connectionConfig.ts "$F/src/lib/db/"
 rm -rf "$F/data" "$F/.next/cache"
+# A file the server entry points require but the list above forgets only
+# shows when the service starts: every relative require must be packaged.
+missing=0
+while IFS=: read -r file mod; do
+  if [ ! -e "$F/$mod" ] && [ ! -e "$F/$mod.js" ]; then
+    echo "error: $file requires $mod, which is not packaged" >&2
+    missing=1
+  fi
+done < <(cd "$F" && grep -oE "require\('\./[^']+'\)" start.js ws-*.js \
+  | sed -E "s/^([^:]+):require\('\.\/([^']+)'\)$/\1:\2/")
+[ "$missing" = 0 ]
 
 N="$STAGE/node"
 mkdir -p "$N/bin"
@@ -78,6 +89,47 @@ if grep -n '":8080"\|reporting:5000' "$STAGE/orchestrator.yaml"; then
   echo "orchestrator.yaml still names a container address" >&2
   exit 1
 fi
+
+# OpenTofu deploys the Kubernetes clusters and talosctl upgrades Talos
+# (internal/provisioning): the versions the orchestrator image of this same
+# backend ships, checked against the checksums their projects publish. The
+# providers of the modules are mirrored into the package, so that tofu init
+# needs no access to the registry on the host; the unit of the service
+# points the orchestrator and tofu at these files.
+TOFU_VERSION="$(sed -n 's/^ARG TOFU_VERSION=//p' Dockerfile)"
+TALOSCTL_VERSION="$(sed -n 's/^ARG TALOSCTL_VERSION=//p' Dockerfile)"
+if [ -z "$TOFU_VERSION" ] || [ -z "$TALOSCTL_VERSION" ]; then
+  echo "cannot read the OpenTofu and talosctl versions in $BE/Dockerfile" >&2
+  exit 1
+fi
+DL="$STAGE/downloads"
+mkdir -p "$DL/module" "$O/bin" "$O/provisioning"
+fetch() { curl --proto '=https' --tlsv1.2 -fsSL -o "$DL/$1" "$2"; }
+tgz="tofu_${TOFU_VERSION}_linux_amd64.tar.gz"
+fetch "$tgz" "https://github.com/opentofu/opentofu/releases/download/v$TOFU_VERSION/$tgz"
+fetch tofu.sums "https://github.com/opentofu/opentofu/releases/download/v$TOFU_VERSION/tofu_${TOFU_VERSION}_SHA256SUMS"
+fetch talosctl-linux-amd64 "https://github.com/siderolabs/talos/releases/download/$TALOSCTL_VERSION/talosctl-linux-amd64"
+fetch talos.sums "https://github.com/siderolabs/talos/releases/download/$TALOSCTL_VERSION/sha256sum.txt"
+# One line each, or sha256sum -c fails: a missing entry never passes.
+(cd "$DL" && grep -E "  $tgz\$" tofu.sums | sha256sum -c --quiet -)
+(cd "$DL" && grep -E "  talosctl-linux-amd64\$" talos.sums | sha256sum -c --quiet -)
+tar -xzf "$DL/$tgz" -C "$O/bin" --no-same-owner tofu
+install -m 0755 "$DL/talosctl-linux-amd64" "$O/bin/talosctl"
+# The Talos module lists every provider of the four modules; only its
+# required_providers block is read (its pg backend is not initialized).
+cp internal/provisioning/modules/talos/versions.tf "$DL/module/"
+(cd "$DL/module" && "$O/bin/tofu" providers mirror -platform=linux_amd64 "$O/provisioning/mirror")
+printf '%s\n' \
+  'provider_installation {' \
+  '  filesystem_mirror {' \
+  '    path    = "/usr/lib/proxcenter/orchestrator/provisioning/mirror"' \
+  '    include = ["registry.opentofu.org/*/*"]' \
+  '  }' \
+  '  direct {' \
+  '    exclude = ["registry.opentofu.org/*/*"]' \
+  '  }' \
+  '}' > "$O/provisioning/tofurc"
+rm -rf "$DL"
 
 echo "== reporting"
 # Python is embedded, like Node: one package then runs on every supported

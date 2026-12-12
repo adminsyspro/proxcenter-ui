@@ -42,7 +42,7 @@ describe('GET resources', () => {
       { kind: 'configmap', namespace: 'pt-artex/secrets', name: 'x' },
       { kind: 'configmap', namespace: 'pt-artex/secrets' },
     ]) {
-      const res = await callRoute(GET, { params: { id: 'c1' }, searchParams })
+      const res = await callRoute(GET, { params: { id: 'c1' }, searchParams: searchParams as Record<string, string> })
       expect(res.status, JSON.stringify(searchParams)).toBe(404)
     }
     expect(getMock).not.toHaveBeenCalled()

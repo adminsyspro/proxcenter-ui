@@ -95,7 +95,7 @@ describe('backup targets', () => {
     m.check.mockResolvedValue({ ok: true })
     expect(await readJson(await callRoute(TEST, { method: 'POST', body }))).toEqual({ ok: true })
     expect(m.check.mock.calls[0][0]).toMatchObject({ endpoint: '10.42.0.150:9000', secretKey: 'SK' })
-    m.get.mockResolvedValue({ id: 'b1', endpoint: body.endpoint, insecure: !!body.insecure, skipTlsVerify: !!body.skipTlsVerify, secretKey: 'STORED' })
+    m.get.mockResolvedValue({ id: 'b1', endpoint: body.endpoint, insecure: body.insecure, skipTlsVerify: false, secretKey: 'STORED' })
     m.check.mockResolvedValue({ ok: false, code: 'auth_failed', status: 403 })
     expect(await readJson(await callRoute(TEST, { method: 'POST', body: { ...body, id: 'b1', secretKey: '' } }))).toEqual({ ok: false, code: 'auth_failed' })
     expect(m.get).toHaveBeenCalledWith('t1', 'b1')

@@ -27,7 +27,7 @@ describe('GET events', () => {
   it('lists no events for a namespace or name that would walk the API tree', async () => {
     const GET = (await import('./route')).GET
     for (const searchParams of [{ namespace: 'demo/configmaps' }, { namespace: 'demo', name: 'a/b' }]) {
-      expect((await callRoute(GET, { params: { id: 'c1' }, searchParams })).status, JSON.stringify(searchParams)).toBe(404)
+      expect((await callRoute(GET, { params: { id: 'c1' }, searchParams: searchParams as Record<string, string> })).status, JSON.stringify(searchParams)).toBe(404)
     }
     expect(eventsMock).not.toHaveBeenCalled()
   })

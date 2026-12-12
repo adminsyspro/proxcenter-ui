@@ -26,7 +26,7 @@ describe('GET logs', () => {
   it('reads no log for a pod, namespace or container name that would walk the API tree', async () => {
     const GET = (await import('./route')).GET
     for (const searchParams of [{ namespace: 'demo/secrets', pod: 'p1' }, { namespace: 'demo', pod: 'p1/exec' }, { namespace: 'demo', pod: 'p1', container: '../x' }]) {
-      expect((await callRoute(GET, { params: { id: 'c1' }, searchParams })).status, JSON.stringify(searchParams)).toBe(404)
+      expect((await callRoute(GET, { params: { id: 'c1' }, searchParams: searchParams as Record<string, string> })).status, JSON.stringify(searchParams)).toBe(404)
     }
     expect(logsMock).not.toHaveBeenCalled()
   })

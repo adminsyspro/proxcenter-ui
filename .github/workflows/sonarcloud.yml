@@ -18,7 +18,7 @@ on:
   # every PR. The PR gate above prevents anything that would degrade the
   # rating from reaching main, so main keeps its AAA after analysis.
   push:
-    branches: [main, AdminSys/Sonar-Main-Analysis]
+    branches: [main]
 
 # A new push to a pull request supersedes the run of the previous push. Every
 # other run (push to main, tag, schedule, dispatch) gets a group of its own, so

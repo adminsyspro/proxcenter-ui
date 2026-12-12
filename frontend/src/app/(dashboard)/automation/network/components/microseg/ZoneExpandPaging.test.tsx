@@ -7,7 +7,7 @@ import { within } from '@testing-library/react'
 
 import { screen, fireEvent, waitFor } from '@/__tests__/setup/renderWithProviders'
 
-import { fetchMock, mock, reply } from './microsegTestKit'
+import { fetchMock, mock, reply, eventTs } from './microsegTestKit'
 import { installFreshMocks } from './policyTestKit'
 import { flowOf, node, setup, wouldBlock } from './zoneMapTestKit'
 
@@ -16,7 +16,7 @@ installFreshMocks()
 const ids = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => `${prefix}${i}`)
 let seq = 5000
 const event = () => ({
-  seq: seq--, ts: new Date(Date.now() - 60_000).toISOString(), node: 'pve1', vmid: 101, type: 'qemu', guest: 'db1', zone: 'db', src_zone: 'web',
+  seq, ts: eventTs(seq--), node: 'pve1', vmid: 101, type: 'qemu', guest: 'db1', zone: 'db', src_zone: 'web',
   src_ip: '10.0.0.5', dst_ip: '10.0.0.2', proto: 'tcp', dport: 5432, verdict: 'would_block',
 })
 

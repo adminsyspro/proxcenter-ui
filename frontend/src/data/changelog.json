@@ -1,5 +1,97 @@
 [
   {
+    "version": "1.6.0",
+    "date": "2026-12-13",
+    "title": "Kubernetes on Proxmox, native Debian packages",
+    "summary": [
+      "Kubernetes arrives as an Enterprise add-on licensed per node: deploy k3s, RKE2, kubeadm or Talos clusters onto Proxmox, or import existing ones, then operate them from one cockpit with workloads, events, logs, YAML, a kubectl console, Helm charts from Artifact Hub, etcd snapshots, Velero backups, projects held to a Pod Security level and image registries.",
+      "ProxCenter now installs from native Debian packages and signed APT repositories for Debian 12 and 13, as an alternative to Docker Compose.",
+      "Site Recovery replicates LXC containers, containers migrate across clusters, SDN zones and VNets are managed from the cluster tab, micro-segmentation places guests by rules, vDC showback prices usage per vDC, and consoles open in windows kept across navigation."
+    ],
+    "items": [
+      {
+        "type": "new",
+        "text": "Deploy Kubernetes clusters onto Proxmox with k3s, RKE2, kubeadm or Talos"
+      },
+      {
+        "type": "new",
+        "text": "Import existing Kubernetes clusters and operate them: workloads, events, logs, YAML, kubectl console"
+      },
+      {
+        "type": "new",
+        "text": "Helm charts from Artifact Hub, with upgrade, rollback and uninstall"
+      },
+      {
+        "type": "new",
+        "text": "etcd snapshots, restore and Velero backups of deployed clusters"
+      },
+      {
+        "type": "new",
+        "text": "Kubernetes projects, image registries and a fleet sweep with alerts"
+      },
+      {
+        "type": "new",
+        "text": "Native Debian packages and signed APT repositories"
+      },
+      {
+        "type": "new",
+        "text": "LXC containers replicated in Site Recovery and migrated across clusters"
+      },
+      {
+        "type": "new",
+        "text": "SDN zones, VNets and subnets managed from the cluster tab"
+      },
+      {
+        "type": "new",
+        "text": "Micro-segmentation assignment rules and dynamic groups"
+      },
+      {
+        "type": "new",
+        "text": "vDC showback with FOCUS 1.4 and CSV exports"
+      },
+      {
+        "type": "new",
+        "text": "Consoles in windows kept across navigation, minimized to the task bar"
+      },
+      {
+        "type": "new",
+        "text": "Support bundle: a masked, encrypted diagnostic archive"
+      },
+      {
+        "type": "new",
+        "text": "Themes with their own palette in dark and light"
+      },
+      {
+        "type": "improved",
+        "text": "DRS honors the Proxmox VE 9 HA rules and says why nothing moves"
+      },
+      {
+        "type": "improved",
+        "text": "Migrations prepare nodes without direct Internet access"
+      },
+      {
+        "type": "improved",
+        "text": "My vDC in tabs with per-VM tables"
+      },
+      {
+        "type": "improved",
+        "text": "OIDC sends PKCE on every connection; stored secrets encrypted"
+      },
+      {
+        "type": "fix",
+        "text": "A cluster that cannot be read no longer undoes a clone or a vDC move"
+      },
+      {
+        "type": "fix",
+        "text": "vDC tenants no longer switch the firewall of a NIC or a VNet"
+      },
+      {
+        "type": "fix",
+        "text": "Service desk accounts land in a customer tenant"
+      }
+    ]
+  },
+  {
     "version": "1.5.1",
     "date": "2026-11-28",
     "title": "Micro-segmentation improvements and fixes",

@@ -215,10 +215,13 @@ preflight_checks() {
 validate_token() {
     step 1 "Validating installation token"
 
+    # GHCR answers a raw token sent as a Bearer on its API with 403, whatever
+    # the token: the check trades it for a pull token of the private
+    # orchestrator image, which only a token with read:packages on it gets.
+    # The token goes through curl's stdin config, never its command line.
     local http_code
-    http_code=$(curl -s -o /dev/null -w "%{http_code}" \
-        -H "Authorization: Bearer $GHCR_TOKEN" \
-        "https://ghcr.io/v2/adminsyspro/proxcenter-frontend/tags/list" 2>/dev/null || echo "000")
+    http_code=$(printf 'user = "token:%s"\n' "$GHCR_TOKEN" | curl -s -o /dev/null -w "%{http_code}" -K - \
+        "https://ghcr.io/token?scope=repository:adminsyspro/proxcenter-orchestrator:pull" 2>/dev/null || echo "000")
 
     if [ "$http_code" = "200" ]; then
         log_success "Token validated"

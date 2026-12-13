@@ -9,6 +9,7 @@ import { styled } from '@mui/material/styles'
 
 // Third-party Imports
 import PerfectScrollbar from 'react-perfect-scrollbar'
+import { useTranslations } from 'next-intl'
 
 // Component Imports
 import NavHeader from '@menu/components/vertical-menu/NavHeader'
@@ -43,6 +44,7 @@ const StyledBoxForShadow = styled('div')(({ theme }) => ({
 const VerticalNavContent = ({ children }: { children: ReactNode }) => {
   // Hooks
   const { isBreakpointReached } = useHorizontalNav()
+  const t = useTranslations()
 
   // Refs
   const shadowRef = useRef<HTMLDivElement>(null)
@@ -70,6 +72,8 @@ const VerticalNavContent = ({ children }: { children: ReactNode }) => {
           lockedIcon={<i className='ri-radio-button-line text-xl' />}
           unlockedIcon={<i className='ri-checkbox-blank-circle-line text-xl' />}
           closeIcon={<i className='ri-close-line text-xl' />}
+          closeLabel={t('navbar.closeNavigation')}
+          layoutLabel={t('navbar.menuLayout')}
           className='text-textSecondary'
         />
       </NavHeader>

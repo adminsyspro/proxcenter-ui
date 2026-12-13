@@ -583,7 +583,9 @@ function nodeStorages(connId: string, node: string, url: URL): any[] {
   const seen = new Set<string>()
 
   return rows.filter(s => !seen.has(s.storage) && seen.add(s.storage)).map(s => {
-    const content: string[] = Array.isArray(s.content) ? s.content : String(s.content || '').split(',')
+    const listed: string[] = Array.isArray(s.content) ? s.content : String(s.content || '').split(',')
+    // A directory storage of Proxmox VE 9 also takes disk images to import (the K8S deploy wizard's image datastore).
+    const content = s.type === 'dir' && listed.includes('images') && !listed.includes('import') ? [...listed, 'import'] : listed
     const formats = s.type === 'dir' ? ['raw', 'qcow2', 'vmdk'] : ['raw']
 
     return {

@@ -13,7 +13,7 @@ import { declaresBodyOver } from '@/lib/http/requestBodyLimit'
 import { getHelmReleaseCurrent } from '@/lib/k8s/server/helm'
 import { BRICK_NAMESPACE } from '@/lib/k8s/infra/bricks'
 import { actorName } from '@/lib/k8s/infra/actor'
-import { requireHelmCluster, releaseTarget, readFailure } from './routeAccess'
+import { helmWriteAs, requireHelmCluster, releaseTarget, readFailure } from './routeAccess'
 import { inspectChart } from './catalog'
 import { catalogFailure, invalidRequest, isCatalogName, isChartVersion } from './catalogInput'
 import { valuesDelta, type Path } from './overrides'
@@ -22,6 +22,7 @@ import { redactValues, maskOccurrences } from './redact'
 import { getReleaseSource, setReleaseSource, type ChartSource } from './sourceRepo'
 import { sourceOfChart } from './sourceMatch'
 import { startReleaseInstall, startReleaseUpgrade } from './actions'
+import type { Impersonation } from '../relay/actAs'
 
 export type ReleaseWriteMode = 'install' | 'upgrade'
 
@@ -34,7 +35,7 @@ const DIGEST = /^[A-Za-z0-9:._+-]{1,200}$/
 const LEFT_MASK = /redacted:[0-9a-f]{8}/i
 
 /** What the audit row may say: names, never values. */
-interface Facts { clusterName?: string; namespace?: string; release?: string; chart?: string; version?: string }
+interface Facts { clusterName?: string; namespace?: string; release?: string; chart?: string; version?: string; actingAs?: string }
 interface Outcome { response: Response; code?: string; operationId?: string }
 
 const fail = (status: number, code: string, extra: Record<string, unknown> = {}): Outcome =>
@@ -139,9 +140,9 @@ function setTarget(namespace: string | undefined, release: string | undefined, f
 }
 
 /** Starts the operation; once it runs, the chart source is recorded for the next upgrade. */
-async function startOperation(mode: ReleaseWriteMode, access: Access, clusterId: string, req: ReleaseStart, real: Values): Promise<Outcome> {
+async function startOperation(mode: ReleaseWriteMode, access: Access, clusterId: string, req: ReleaseStart, real: Values, as?: Impersonation): Promise<Outcome> {
   const start = mode === 'install' ? startReleaseInstall : startReleaseUpgrade
-  const r = await start(clusterId, access.credential, req)
+  const r = await start(clusterId, access.credential, req, as)
   if (!r.ok) {
     // Helm and Kubernetes quote values in their errors: the release's secrets are masked out.
     const secrets = new Set<string>()
@@ -169,7 +170,8 @@ async function prepareValues(req: ChartRequest, real: Values, currentChart: stri
 async function run(req: Request, mode: ReleaseWriteMode, target: Target, facts: Facts): Promise<Outcome> {
   const refusedPath = mode === 'upgrade' ? setTarget(target.namespace ?? '', target.name ?? '', facts) : null
   if (refusedPath) return refusedPath
-  const access = await requireHelmCluster(target.id, PERMISSIONS.K8S_MANAGE)
+  // A project member too: helmWriteAs then keeps it to its namespaces, acting as itself.
+  const access = await requireHelmCluster(target.id, PERMISSIONS.K8S_MANAGE, { projects: true })
   if (!access.ok) return { response: access.response }
   facts.clusterName = access.clusterName
 
@@ -186,6 +188,9 @@ async function run(req: Request, mode: ReleaseWriteMode, target: Target, facts: 
   const namespace = facts.namespace as string
   const release = facts.release as string
   if (isBrickNamespace(namespace)) return fail(409, 'managed_by_infra')
+  const actor = await helmWriteAs(access, namespace)
+  if (!actor.ok) return { response: actor.response, code: 'forbidden' }
+  facts.actingAs = actor.as?.user
 
   let real: Values = {}
   let currentChart = ''
@@ -201,14 +206,14 @@ async function run(req: Request, mode: ReleaseWriteMode, target: Target, facts: 
   if (typeof sent !== 'string') return sent
 
   const { source, version, digest } = request
-  return startOperation(mode, access, target.id, { source, version, digest, namespace, release, values: sent }, real)
+  return startOperation(mode, access, target.id, { source, version, digest, namespace, release, values: sent }, real, actor.as)
 }
 
 /** The audit details: the names the operation touched, then its id or why it failed. */
 function auditDetails(mode: ReleaseWriteMode, facts: Facts, out: Outcome): Record<string, unknown> {
   const ok = out.response.status === 202
   const named: [string, string | undefined][] = [
-    ['cluster', facts.clusterName], ['namespace', facts.namespace], ['release', facts.release],
+    ['cluster', facts.clusterName], ['namespace', facts.namespace], ['release', facts.release], ['actingAs', facts.actingAs],
   ]
   const chart: [string, string | undefined][] = [['chart', facts.chart], ['version', facts.version]]
   const present = (pairs: [string, string | undefined][]) => Object.fromEntries(pairs.filter(([, v]) => v))

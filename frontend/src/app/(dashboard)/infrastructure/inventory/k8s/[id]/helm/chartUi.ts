@@ -67,11 +67,17 @@ export function addressLine(d: InfraFacts): ProxmoxLine {
   return { ok: false, key: 'lbNone' }
 }
 
+/** Refusals of a user writing as itself (relay/actAs): the cluster does not allow it, or its role there reads only. */
+const ACTING_AS_ERRORS = new Set(['impersonation_off', 'member_read_only', 'bindings_failed', 'too_many_namespaces'])
+
 const WRITE_ERRORS = new Set([
   'release_exists', 'release_busy', 'helm_busy', 'managed_by_infra', 'digest_mismatch', 'mask_misplaced',
   'source_not_supported', 'chart_too_large', 'not_installable', 'invalid_values', 'catalog_unreachable', 'catalog_rate_limited', 'chart_mismatch',
-  'cluster_unreachable',
+  'cluster_unreachable', ...ACTING_AS_ERRORS,
 ])
+
+/** Whether a refusal is one of a user writing as itself: it has a message of its own, nothing to add. */
+export const isActingAsError = (code: unknown): code is string => typeof code === 'string' && ACTING_AS_ERRORS.has(code)
 
 /** The refusal code of a refused read or start of the chart, 'generic' when unknown. */
 export function writeErrorKey(code: string | null | undefined): string {

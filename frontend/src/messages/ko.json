@@ -8347,7 +8347,13 @@
       "forbidden": "이 클러스터를 관리할 권한이 없습니다.",
       "failed": "명령을 실행할 수 없습니다.",
       "unreachable": "ProxCenter가 응답하지 않습니다.",
-      "inputLabel": "{cluster}의 kubectl 명령"
+      "inputLabel": "{cluster}의 kubectl 명령",
+      "refused": {
+        "impersonation_off": "이 클러스터는 사용자가 자신의 이름으로 작업하도록 허용하지 않습니다. 관리자가 kubectl 액세스 설정에서 kubectl 릴레이를 켜야 합니다.",
+        "bindings_failed": "ProxCenter가 클러스터에서 액세스를 준비하지 못했습니다. 다시 시도하세요.",
+        "too_many_namespaces": "권한이 너무 많은 네임스페이스에 걸쳐 있어 이 클러스터에서 자신의 이름으로 작업할 수 없습니다.",
+        "no_rights": "ProxCenter 권한으로는 이 클러스터에 액세스할 수 없습니다."
+      }
     }
   },
   "errors": {
@@ -18960,11 +18966,17 @@
           "invalid_values": "값이 올바른 YAML이 아니거나 1MB를 넘습니다.",
           "catalog_unreachable": "ProxCenter에서 Artifact Hub에 연결할 수 없습니다.",
           "catalog_rate_limited": "Artifact Hub가 현재 요청을 제한하고 있습니다. 1분 후 다시 시도하세요.",
-          "generic": "요청이 실패했습니다."
+          "generic": "요청이 실패했습니다.",
+          "impersonation_off": "이 클러스터는 사용자가 자신의 이름으로 작업하도록 허용하지 않습니다. 관리자가 kubectl 액세스 설정에서 kubectl 릴레이를 켜야 합니다.",
+          "member_read_only": "이 네임스페이스에서의 역할은 읽기 전용입니다. 쓰기에는 프로젝트의 관리 및 Exec 권한과 Pod 터미널 활성화가 필요합니다.",
+          "bindings_failed": "ProxCenter가 클러스터에서 액세스를 준비하지 못했습니다. 다시 시도하세요.",
+          "too_many_namespaces": "권한이 너무 많은 네임스페이스에 걸쳐 있어 이 클러스터에서 자신의 이름으로 작업할 수 없습니다."
         },
         "storageForeign": "기본 스토리지 {class} (Proxmox 아님)",
         "lbServiceLb": "ServiceLB(k3s)가 주소 제공",
-        "lbOther": "{lb}가 주소 제공"
+        "lbOther": "{lb}가 주소 제공",
+        "namespaceNotWritable": "이 네임스페이스에는 설치할 수 없습니다. 쓰기 권한이 있는 프로젝트의 네임스페이스를 선택하세요.",
+        "namespaceHintProjects": "쓰기 권한이 있는 프로젝트의 네임스페이스입니다."
       },
       "release": {
         "update": "업데이트",

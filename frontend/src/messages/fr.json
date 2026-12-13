@@ -8360,7 +8360,13 @@
       "forbidden": "Vous n'avez pas le droit de gérer ce cluster.",
       "failed": "La commande n'a pas pu s'exécuter.",
       "unreachable": "ProxCenter ne répond pas.",
-      "inputLabel": "Commande kubectl sur {cluster}"
+      "inputLabel": "Commande kubectl sur {cluster}",
+      "refused": {
+        "impersonation_off": "Ce cluster ne laisse pas ses utilisateurs agir en leur nom : un administrateur active le relais kubectl dans ses réglages d'accès kubectl.",
+        "bindings_failed": "ProxCenter n'a pas pu préparer votre accès dans le cluster. Réessayez.",
+        "too_many_namespaces": "Vos droits couvrent trop de namespaces pour agir en votre nom dans ce cluster.",
+        "no_rights": "Vos droits ProxCenter ne donnent aucun accès à ce cluster."
+      }
     }
   },
   "errors": {
@@ -18975,11 +18981,17 @@
           "invalid_values": "Les valeurs ne sont pas un YAML valide, ou dépassent 1 Mo.",
           "catalog_unreachable": "Artifact Hub n'est pas joignable depuis ProxCenter.",
           "catalog_rate_limited": "Artifact Hub limite les demandes pour le moment. Réessayez dans une minute.",
-          "generic": "La demande a échoué."
+          "generic": "La demande a échoué.",
+          "impersonation_off": "Ce cluster ne laisse pas ses utilisateurs agir en leur nom : un administrateur active le relais kubectl dans ses réglages d'accès kubectl.",
+          "member_read_only": "Votre rôle dans ce namespace est en lecture seule : écrire demande Gérer et Exec dans son projet, et le terminal des pods activé.",
+          "bindings_failed": "ProxCenter n'a pas pu préparer votre accès dans le cluster. Réessayez.",
+          "too_many_namespaces": "Vos droits couvrent trop de namespaces pour agir en votre nom dans ce cluster."
         },
         "storageForeign": "Stockage par défaut {class} (hors Proxmox)",
         "lbServiceLb": "Adresses fournies par ServiceLB (k3s)",
-        "lbOther": "Adresses fournies par {lb}"
+        "lbOther": "Adresses fournies par {lb}",
+        "namespaceNotWritable": "Vous ne pouvez pas installer dans ce namespace : choisissez un namespace de vos projets où vous écrivez.",
+        "namespaceHintProjects": "Un namespace de vos projets où vous écrivez."
       },
       "release": {
         "update": "Mettre à jour",

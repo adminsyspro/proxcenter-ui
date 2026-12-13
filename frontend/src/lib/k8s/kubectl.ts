@@ -6,6 +6,7 @@
 import { orchestratorFetch, parseOrchestratorError } from '@/lib/orchestrator/client'
 import type { SanitizedCredential } from './types'
 import { accessOf } from './helm/actions'
+import type { Impersonation } from './relay/actAs'
 
 export interface KubectlResult {
   output: string
@@ -23,11 +24,11 @@ export type KubectlCall =
 const CALL_TIMEOUT_MS = 45_000
 
 /** Runs one kubectl command line; `namespace` is the default one, the line's -n wins. */
-export async function runKubectl(clusterId: string, cred: SanitizedCredential, command: string, namespace?: string): Promise<KubectlCall> {
+export async function runKubectl(clusterId: string, cred: SanitizedCredential, command: string, namespace?: string, as?: Impersonation): Promise<KubectlCall> {
   try {
     const value = await orchestratorFetch<KubectlResult>('/k8s/kubectl/run', {
       method: 'POST',
-      body: { cluster: accessOf(clusterId, cred), command, ...(namespace ? { namespace } : {}) },
+      body: { cluster: accessOf(clusterId, cred, as), command, ...(namespace ? { namespace } : {}) },
       timeout: CALL_TIMEOUT_MS,
     })
     return { ok: true, value }

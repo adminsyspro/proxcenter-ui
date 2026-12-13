@@ -8341,7 +8341,13 @@
       "forbidden": "Sie dürfen diesen Cluster nicht verwalten.",
       "failed": "Der Befehl konnte nicht ausgeführt werden.",
       "unreachable": "ProxCenter antwortet nicht.",
-      "inputLabel": "kubectl-Befehl auf {cluster}"
+      "inputLabel": "kubectl-Befehl auf {cluster}",
+      "refused": {
+        "impersonation_off": "Dieser Cluster lässt seine Benutzer nicht in eigenem Namen handeln: Ein Administrator aktiviert das kubectl-Relay in den kubectl-Zugriffseinstellungen.",
+        "bindings_failed": "ProxCenter konnte Ihren Zugriff im Cluster nicht vorbereiten. Versuchen Sie es erneut.",
+        "too_many_namespaces": "Ihre Rechte umfassen zu viele Namespaces, um in diesem Cluster in eigenem Namen zu handeln.",
+        "no_rights": "Ihre ProxCenter-Rechte gewähren keinen Zugriff auf diesen Cluster."
+      }
     }
   },
   "errors": {
@@ -18545,11 +18551,17 @@
           "invalid_values": "Die Werte sind kein gültiges YAML oder größer als 1 MB.",
           "catalog_unreachable": "Artifact Hub ist von ProxCenter aus nicht erreichbar.",
           "catalog_rate_limited": "Artifact Hub begrenzt derzeit die Anfragen. Versuchen Sie es in einer Minute erneut.",
-          "generic": "Die Anfrage ist fehlgeschlagen."
+          "generic": "Die Anfrage ist fehlgeschlagen.",
+          "impersonation_off": "Dieser Cluster lässt seine Benutzer nicht in eigenem Namen handeln: Ein Administrator aktiviert das kubectl-Relay in den kubectl-Zugriffseinstellungen.",
+          "member_read_only": "Ihre Rolle in diesem Namespace ist nur lesend: Schreiben erfordert Verwalten und Exec im Projekt sowie das aktivierte Pod-Terminal.",
+          "bindings_failed": "ProxCenter konnte Ihren Zugriff im Cluster nicht vorbereiten. Versuchen Sie es erneut.",
+          "too_many_namespaces": "Ihre Rechte umfassen zu viele Namespaces, um in diesem Cluster in eigenem Namen zu handeln."
         },
         "storageForeign": "Standardspeicher {class} (nicht Proxmox)",
         "lbServiceLb": "Adressen von ServiceLB (k3s) bereitgestellt",
-        "lbOther": "Adressen von {lb} bereitgestellt"
+        "lbOther": "Adressen von {lb} bereitgestellt",
+        "namespaceNotWritable": "Sie können in diesem Namespace nicht installieren: Wählen Sie einen Namespace Ihrer Projekte, in dem Sie schreiben.",
+        "namespaceHintProjects": "Ein Namespace Ihrer Projekte, in dem Sie schreiben."
       },
       "release": {
         "update": "Aktualisieren",

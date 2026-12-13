@@ -32,6 +32,11 @@ export interface ChartSheetProps {
   clusterId: string
   source: ChartSource
   canManage: boolean
+  /**
+   * The only namespaces an install may aim at: a user writing as itself (a
+   * project member); undefined, any namespace.
+   */
+  writeNamespaces?: string[]
   /** Present for an upgrade: the release aimed at and its (masked) user values. */
   upgrade?: { namespace: string; release: string; currentVersion: string; overridesYaml: string }
   gitops: GitopsTool[]
@@ -228,7 +233,9 @@ function SheetHeader({ chart, detail, upgrade, busy, onBack }: {
 }
 
 /** What Proxmox gives the cluster, and (for an install) its namespaces. */
-function useClusterFacts(clusterId: string, isUpgrade: boolean, canManage: boolean) {
+function useClusterFacts(clusterId: string, isUpgrade: boolean, canManage: boolean, writeNamespaces?: string[]) {
+  // A user writing as itself picks among its own namespaces, never the cluster's list.
+  const restricted = !!writeNamespaces
   const [detection, setDetection] = useState<InfraFacts | null>(null)
   const [namespaces, setNamespaces] = useState<string[]>([])
   useEffect(() => {
@@ -237,7 +244,7 @@ function useClusterFacts(clusterId: string, isUpgrade: boolean, canManage: boole
     call(`${root}/infra`, { signal: ac.signal, cache: 'no-store' })
       .then(r => { if (!ac.signal.aborted) setDetection(r.ok && r.body?.detection ? r.body.detection : null) })
       .catch(() => { /* the Proxmox lines stay hidden */ })
-    if (!isUpgrade && canManage) {
+    if (!isUpgrade && canManage && !restricted) {
       call(`${root}/resources?kind=namespace`, { signal: ac.signal, cache: 'no-store' })
         .then(r => {
           if (ac.signal.aborted || !Array.isArray(r.body?.items)) return
@@ -246,8 +253,8 @@ function useClusterFacts(clusterId: string, isUpgrade: boolean, canManage: boole
         .catch(() => { /* free typing only */ })
     }
     return () => ac.abort()
-  }, [clusterId, isUpgrade, canManage])
-  return { detection, namespaces }
+  }, [clusterId, isUpgrade, canManage, restricted])
+  return { detection, namespaces: writeNamespaces ?? namespaces }
 }
 
 interface ReleaseFieldsProps {
@@ -256,19 +263,27 @@ interface ReleaseFieldsProps {
   namespaces: string[]
   /** An upgrade, or an operation under way: the target cannot change. */
   fixed: boolean
+  /** The install keeps to `namespaces` (a user writing as itself). */
+  restricted: boolean
   isUpgrade: boolean
   onRelease: (v: string) => void
   onNamespace: (v: string) => void
 }
 
+/** A namespace an install may aim at: a valid name, among `writable` when given. */
+export function namespaceAllowed(namespace: string, writable?: string[]): boolean {
+  return isNamespaceName(namespace) && (!writable || writable.includes(namespace))
+}
+
 /** The name of the release and its namespace, checked as the user types. */
-function ReleaseFields({ release, namespace, namespaces, fixed, isUpgrade, onRelease, onNamespace }: ReleaseFieldsProps) {
+function ReleaseFields({ release, namespace, namespaces, fixed, restricted, isUpgrade, onRelease, onNamespace }: ReleaseFieldsProps) {
   const t = useTranslations('kubernetes.helm')
   const nameOk = isReleaseNameInput(release)
-  const namespaceOk = isNamespaceName(namespace)
+  const namespaceOk = namespaceAllowed(namespace, restricted ? namespaces : undefined)
   let namespaceHelp: string | null = null
-  if (!namespaceOk) namespaceHelp = t('chart.namespaceInvalid')
-  else if (!isUpgrade) namespaceHelp = t('chart.namespaceHint')
+  if (!isNamespaceName(namespace)) namespaceHelp = t('chart.namespaceInvalid')
+  else if (!namespaceOk) namespaceHelp = t('chart.namespaceNotWritable')
+  else if (!isUpgrade) namespaceHelp = t(restricted ? 'chart.namespaceHintProjects' : 'chart.namespaceHint')
   return (
     <>
       <Line icon={HELM_ICON} label={t('chart.release')}>
@@ -485,7 +500,7 @@ function canSendRelease(f: { canManage: boolean; chart: ChartInfo | null; checke
 
 /** A catalog chart: its versions, README, values and images, and its install or upgrade. */
 export function ChartSheet({
-  clusterId, source, canManage, upgrade, gitops, fluxOwner, onOpenInfra, onBack, onDone, onClose, onDeploying,
+  clusterId, source, canManage, writeNamespaces, upgrade, gitops, fluxOwner, onOpenInfra, onBack, onDone, onClose, onDeploying,
 }: ChartSheetProps) {
   const t = useTranslations('kubernetes.helm')
   const tc = useTranslations('common')
@@ -498,7 +513,7 @@ export function ChartSheet({
 
   const [tab, setTab] = useState<TabName>(upgrade ? 'values' : 'readme')
   const [release, setRelease] = useState(upgrade?.release ?? source.chart)
-  const [namespace, setNamespace] = useState(upgrade?.namespace ?? 'default')
+  const [namespace, setNamespace] = useState(upgrade?.namespace ?? writeNamespaces?.[0] ?? 'default')
   const [pendingVersion, setPendingVersion] = useState<string | null>(null)
   const [fluxAck, setFluxAck] = useState(false)
   const [sending, setSending] = useState(false)
@@ -510,7 +525,7 @@ export function ChartSheet({
   const { detail, version, setVersion } = useCatalogDetail(base, src)
   const { info, start, values, setValues } = useChartInfo(base, src, version, overridesYaml)
   const previous = usePreviousDefaults(base, src, upgrade?.currentVersion)
-  const { detection, namespaces } = useClusterFacts(clusterId, isUpgrade, canManage)
+  const { detection, namespaces } = useClusterFacts(clusterId, isUpgrade, canManage, writeNamespaces)
 
   let deployTitle: string | null = null
   if (deploy) deployTitle = upgrade ? t('deploy.titleUpgrade', { release: upgrade.release }) : t('deploy.titleInstall', { chart: source.chart })
@@ -530,7 +545,7 @@ export function ChartSheet({
   const problem = useMemo(() => yamlProblem(checkedValues), [checkedValues])
   const checked = checkedValues === values
   const nameOk = isReleaseNameInput(release)
-  const namespaceOk = isNamespaceName(namespace)
+  const namespaceOk = namespaceAllowed(namespace, isUpgrade ? undefined : writeNamespaces)
   // Once accepted, the deployment status replaces the sheet: only the request itself locks the form.
   const busy = sending
   const locked = sending
@@ -622,6 +637,7 @@ export function ChartSheet({
               namespace={namespace}
               namespaces={namespaces}
               fixed={!!upgrade || locked}
+              restricted={!!writeNamespaces && !isUpgrade}
               isUpgrade={isUpgrade}
               onRelease={setRelease}
               onNamespace={setNamespace}

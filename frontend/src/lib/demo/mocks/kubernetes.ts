@@ -698,7 +698,7 @@ function clusterRoute(c: DemoK8sCluster, method: string, sub: string, url: URL):
           { id: 'demo-proj-shop', name: 'Shop', description: 'The web shop and its data', quota: { cpu: '24', memory: '48Gi', pods: '120' }, namespaces: ['shop'], members: 6, createdAt: isoAgo(100 * DAY) },
           { id: 'demo-proj-payments', name: 'Payments', description: 'Payment API and ledger', quota: { cpu: '12', memory: '24Gi', pods: '60' }, namespaces: ['payments'], members: 3, createdAt: isoAgo(90 * DAY) },
         ] : [],
-        access: { all: true, view: null, manage: null, exec: null, namespaceProjects: null },
+        access: { all: true, view: null, manage: null, exec: null, namespaceProjects: null, asSelf: null },
       }
       // An imported cluster has no layout: the add-workers and upgrade buttons stay hidden, as for the real route's refusal.
       case '/workers': return workers(c) ?? { status: 'none', phase: '', progress: 0, error: null, layout: null, upgrade: null }

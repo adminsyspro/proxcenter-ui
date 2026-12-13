@@ -263,6 +263,36 @@ describe('HelmView', () => {
     expect(screen.queryByRole('button', { name: 'Update' })).toBeNull()
   })
 
+  it('a project member installs, and changes only the releases of the namespaces it writes in', async () => {
+    stub({ [`GET ${BASE}/releases`]: { body: releases }, [`GET ${BASE}/releases/pxc-helm/shop`]: { body: history }, [`GET ${BASE}/releases/kube-system/traefik`]: { body: history } })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage={false} writeNamespaces={['pxc-helm']} />)
+    expect(await screen.findByRole('button', { name: 'Install a chart' })).toBeTruthy()
+    fireEvent.click(await screen.findByText('shop'))
+    expect(await screen.findByRole('button', { name: 'Update' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Uninstall' })).toBeTruthy()
+    cleanup()
+    stub({ [`GET ${BASE}/releases`]: { body: releases }, [`GET ${BASE}/releases/kube-system/traefik`]: { body: history } })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage={false} writeNamespaces={['pxc-helm']} />)
+    fireEvent.click(await screen.findByText('traefik'))
+    await screen.findAllByText('Upgrade complete')
+    expect(screen.queryByRole('button', { name: 'Update' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Uninstall' })).toBeNull()
+  })
+
+  it('says why a project member\'s rollback is refused', async () => {
+    stub({
+      [`GET ${BASE}/releases`]: { body: releases },
+      [`GET ${BASE}/releases/pxc-helm/shop`]: { body: history },
+      [`POST ${BASE}/releases/pxc-helm/shop/rollback`]: { status: 403, body: { error: 'member_read_only' } },
+    })
+    renderWithProviders(<HelmView clusterId="c1" namespace="" canManage={false} writeNamespaces={['pxc-helm']} />)
+    fireEvent.click(await screen.findByText('shop'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Roll back to revision 3' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Roll back' }))
+    expect(await within(dialog).findByText(/Rollback failed: Your role in this namespace reads only/)).toBeTruthy()
+  })
+
   it('leaves a brick release to the infrastructure bricks', async () => {
     const onOpenInfra = vi.fn()
     stub({

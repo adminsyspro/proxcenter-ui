@@ -8347,7 +8347,13 @@
       "forbidden": "No tiene permiso para gestionar este clúster.",
       "failed": "El comando no pudo ejecutarse.",
       "unreachable": "ProxCenter no responde.",
-      "inputLabel": "Comando kubectl en {cluster}"
+      "inputLabel": "Comando kubectl en {cluster}",
+      "refused": {
+        "impersonation_off": "Este clúster no permite a sus usuarios actuar en su propio nombre: un administrador activa el relé kubectl en los ajustes de acceso kubectl.",
+        "bindings_failed": "ProxCenter no pudo preparar su acceso en el clúster. Inténtelo de nuevo.",
+        "too_many_namespaces": "Sus derechos cubren demasiados namespaces para actuar en su propio nombre en este clúster.",
+        "no_rights": "Sus derechos de ProxCenter no dan acceso a este clúster."
+      }
     }
   },
   "errors": {
@@ -18960,11 +18966,17 @@
           "invalid_values": "Los valores no son un YAML válido, o superan 1 MB.",
           "catalog_unreachable": "Artifact Hub no es accesible desde ProxCenter.",
           "catalog_rate_limited": "Artifact Hub limita las solicitudes por el momento. Vuelva a intentarlo dentro de un minuto.",
-          "generic": "La solicitud ha fallado."
+          "generic": "La solicitud ha fallado.",
+          "impersonation_off": "Este clúster no permite a sus usuarios actuar en su propio nombre: un administrador activa el relé kubectl en los ajustes de acceso kubectl.",
+          "member_read_only": "Su rol en este namespace es de solo lectura: escribir requiere Gestionar y Exec en su proyecto, y el terminal de pods activado.",
+          "bindings_failed": "ProxCenter no pudo preparar su acceso en el clúster. Inténtelo de nuevo.",
+          "too_many_namespaces": "Sus derechos cubren demasiados namespaces para actuar en su propio nombre en este clúster."
         },
         "storageForeign": "Almacenamiento por defecto {class} (fuera de Proxmox)",
         "lbServiceLb": "Direcciones proporcionadas por ServiceLB (k3s)",
-        "lbOther": "Direcciones proporcionadas por {lb}"
+        "lbOther": "Direcciones proporcionadas por {lb}",
+        "namespaceNotWritable": "No puede instalar en este namespace: elija un namespace de sus proyectos donde escribe.",
+        "namespaceHintProjects": "Un namespace de sus proyectos donde escribe."
       },
       "release": {
         "update": "Actualizar",

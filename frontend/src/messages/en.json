@@ -8360,7 +8360,13 @@
       "forbidden": "You do not have the right to manage this cluster.",
       "failed": "The command could not run.",
       "unreachable": "ProxCenter does not answer.",
-      "inputLabel": "kubectl command on {cluster}"
+      "inputLabel": "kubectl command on {cluster}",
+      "refused": {
+        "impersonation_off": "This cluster does not let its users act as themselves: an administrator turns on the kubectl relay in its kubectl access settings.",
+        "bindings_failed": "ProxCenter could not prepare your access in the cluster. Try again.",
+        "too_many_namespaces": "Your rights cover too many namespaces to act as yourself in this cluster.",
+        "no_rights": "Your ProxCenter rights give no access to this cluster."
+      }
     }
   },
   "errors": {
@@ -18974,11 +18980,17 @@
           "invalid_values": "The values are not valid YAML, or are over 1 MB.",
           "catalog_unreachable": "Artifact Hub cannot be reached from ProxCenter.",
           "catalog_rate_limited": "Artifact Hub is limiting requests for now. Try again in a minute.",
-          "generic": "The request failed."
+          "generic": "The request failed.",
+          "impersonation_off": "This cluster does not let its users act as themselves: an administrator turns on the kubectl relay in its kubectl access settings.",
+          "member_read_only": "Your role in this namespace reads only: writing needs Manage and Exec in its project, and the pod terminal turned on.",
+          "bindings_failed": "ProxCenter could not prepare your access in the cluster. Try again.",
+          "too_many_namespaces": "Your rights cover too many namespaces to act as yourself in this cluster."
         },
         "storageForeign": "Default storage {class} (not Proxmox)",
         "lbServiceLb": "Addresses given by ServiceLB (k3s)",
-        "lbOther": "Addresses given by {lb}"
+        "lbOther": "Addresses given by {lb}",
+        "namespaceNotWritable": "You cannot install in this namespace: pick one of your projects where you write.",
+        "namespaceHintProjects": "One of your projects' namespaces where you write."
       },
       "release": {
         "update": "Update",

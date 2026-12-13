@@ -5,6 +5,7 @@ import {
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import { HELM_ICON, OPERATION_POLL_MS, releasePath, type HelmOperation } from './helmUi'
+import { isActingAsError, writeErrorMessageKey } from './chartUi'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 
 export type HelmAction =
@@ -26,7 +27,7 @@ function Line({ icon, label, children }: { icon: string; label: string; children
 }
 
 /** Starts the action, then follows the operation until it ends. */
-async function start(clusterId: string, release: { namespace: string; name: string }, action: HelmAction, keepHistory: boolean): Promise<{ opId?: string; message?: string }> {
+async function start(clusterId: string, release: { namespace: string; name: string }, action: HelmAction, keepHistory: boolean): Promise<{ opId?: string; message?: string; code?: string }> {
   const body = action.kind === 'rollback' ? { revision: action.revision } : { keepHistory }
   const res = await fetch(`${releasePath(clusterId, release)}/${action.kind}`, {
     method: 'POST',
@@ -34,7 +35,10 @@ async function start(clusterId: string, release: { namespace: string; name: stri
     body: JSON.stringify(body),
   })
   const json = await res.json().catch(() => null)
-  if (!res.ok || typeof json?.id !== 'string') return { message: json?.message ?? json?.error ?? `HTTP ${res.status}` }
+  if (!res.ok || typeof json?.id !== 'string') {
+    if (isActingAsError(json?.error)) return { code: json.error }
+    return { message: json?.message ?? json?.error ?? `HTTP ${res.status}` }
+  }
   return { opId: json.id }
 }
 
@@ -85,7 +89,9 @@ export function HelmActionDialog({
 
   const confirm = () => {
     setPhase({ step: 'running', opId: '' })
-    void start(clusterId, release, action, keepHistory).then(r => setPhase(r.opId ? { step: 'running', opId: r.opId } : { step: 'failed', message: r.message ?? '' }))
+    void start(clusterId, release, action, keepHistory).then(r => setPhase(r.opId
+      ? { step: 'running', opId: r.opId }
+      : { step: 'failed', message: r.code ? t(writeErrorMessageKey(r.code)) : r.message ?? '' }))
   }
 
   const isRollback = action.kind === 'rollback'

@@ -53,7 +53,7 @@ describe('POST helm release upgrade', () => {
     expect(res.status).toBe(202)
     expect(await readJson(res)).toEqual(OP)
     expect(m.config).toHaveBeenCalledWith({ clusterId: 'c1' }, 'cache', 'redis')
-    expect(m.upgrade).toHaveBeenCalledWith('c1', cred, { source, version: '21.0.0', digest: DIGEST, namespace: 'cache', release: 'redis', values: JSON.stringify({ replicaCount: 2, auth: { adminPassword: SECRET } }) })
+    expect(m.upgrade).toHaveBeenCalledWith('c1', cred, { source, version: '21.0.0', digest: DIGEST, namespace: 'cache', release: 'redis', values: JSON.stringify({ replicaCount: 2, auth: { adminPassword: SECRET } }) }, undefined)
     expect(m.install).not.toHaveBeenCalled()
     expect(m.setSource).toHaveBeenCalledWith('t1', 'c1', 'cache', 'redis', source, 'admin@lab')
     expect(m.perm).toHaveBeenCalledWith('k8s.manage')

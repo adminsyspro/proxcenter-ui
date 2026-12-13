@@ -9,7 +9,7 @@ vi.mock('../orchestrator', () => ({ credToInput: (a: unknown) => a }))
 vi.mock('../server/relayBindings', () => ({
   canImpersonate: (...a: unknown[]) => m.can(...a), ensureClusterBindings: (...a: unknown[]) => m.ensure(...a), removeRelayBindings: (...a: unknown[]) => m.remove(...a),
 }))
-vi.mock('./authorize', () => ({ forgetClusterBindings: (...a: unknown[]) => m.forget(...a) }))
+vi.mock('./bindingCache', () => ({ forgetClusterBindings: (...a: unknown[]) => m.forget(...a) }))
 vi.mock('./tokens', () => ({ revokeRelayTokens: (...a: unknown[]) => m.revoke(...a) }))
 
 import { disableRelay, enableRelay, validRetentionDays } from './settings'

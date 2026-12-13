@@ -7,18 +7,16 @@
 // the identity the orchestrator trusts is signed.
 
 import { prisma } from '@/lib/db/prisma'
-import { getClusterWithCredential } from '../repository'
-import { credToInput } from '../orchestrator'
-import { ensureClusterBindings, ensureNamespaceBinding } from '../server/relayBindings'
-import { grantsEmpty, type AccessGrants } from '../userAccess/plan'
+import { grantsEmpty } from '../userAccess/plan'
+import { ensureBindings } from './bindingCache'
 import { userGrants } from '../userAccess/service'
 import { deriveIdentityKey, IDENTITY_LIFETIME_SECONDS, MAX_GROUPS, relayGroups, relayUserName, signIdentity, validRelayName } from './identity'
 import { hashRelayToken, looksLikeRelayToken } from './tokens'
 
+export { _resetBindingCache, forgetClusterBindings } from './bindingCache'
+
 /** How long start.js may reuse an answer. */
 export const AUTHORIZE_CACHE_MS = 30_000
-/** How long a binding made sure of is not checked again, per process. */
-const BINDING_CACHE_MS = 10 * 60_000
 /** last_used_at is written at most this often per token. */
 const LAST_USED_EVERY_MS = 60_000
 const MAX_IP_LENGTH = 64
@@ -29,51 +27,6 @@ export type AuthorizeResult =
 
 const unauthorized = (): AuthorizeResult => ({ ok: false, status: 401, reason: 'Unauthorized', message: 'the ProxCenter kubectl token is not valid (expired, revoked or for another cluster)' })
 const forbidden = (message: string): AuthorizeResult => ({ ok: false, status: 403, reason: 'Forbidden', message })
-
-/** Bindings made sure of, by cluster: "cluster" or "<namespace>|<role>" → until when. */
-const ensured = new Map<string, Map<string, number>>()
-
-export function _resetBindingCache() { ensured.clear() }
-
-function fresh(clusterId: string, key: string, now: number): boolean {
-  const until = ensured.get(clusterId)?.get(key)
-  return until !== undefined && until > now
-}
-
-function remember(clusterId: string, key: string, now: number) {
-  let m = ensured.get(clusterId)
-  if (!m) { m = new Map(); ensured.set(clusterId, m) }
-  m.set(key, now + BINDING_CACHE_MS)
-}
-
-/** Forgets what was made sure of in a cluster: its relay was turned off or on again. */
-export function forgetClusterBindings(clusterId: string) { ensured.delete(clusterId) }
-
-/** The bindings the grants' groups need, written when this process has not seen them lately. */
-async function ensureBindings(tenantId: string, clusterId: string, grants: AccessGrants): Promise<boolean> {
-  const now = Date.now()
-  const missing: string[] = []
-  if (grants.cluster && !fresh(clusterId, 'cluster', now)) missing.push('cluster')
-  for (const [ns, role] of Object.entries(grants.namespaces)) if (!fresh(clusterId, `${ns}|${role}`, now)) missing.push(`${ns}|${role}`)
-  if (missing.length === 0) return true
-  const found = await getClusterWithCredential(tenantId, clusterId)
-  if (!found) return false
-  const input = credToInput({ clusterId, credentialVersion: found.row.credentialVersion, cred: found.credential })
-  for (const key of missing) {
-    if (key === 'cluster') {
-      const r = await ensureClusterBindings(input)
-      if (!r.ok) return false
-    } else {
-      const [ns, role] = key.split('|') as [string, 'admin' | 'edit' | 'view']
-      const r = await ensureNamespaceBinding(input, ns, role)
-      // A namespace that does not exist: nothing to reach there, nothing to remember.
-      if (!r.ok) return false
-      if (!r.value) continue
-    }
-    remember(clusterId, key, now)
-  }
-  return true
-}
 
 export async function authorizeRelayCall(input: { token: string; clusterId: string; clientIp: string }): Promise<AuthorizeResult> {
   const appSecret = process.env.APP_SECRET || ''

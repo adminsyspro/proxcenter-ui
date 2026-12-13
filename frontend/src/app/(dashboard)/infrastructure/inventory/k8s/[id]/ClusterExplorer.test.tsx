@@ -132,7 +132,7 @@ describe('ClusterExplorer while the Kubernetes API does not answer', () => {
 })
 
 describe('ClusterExplorer for a project member', () => {
-  const access = { all: false, view: ['web-prod'], manage: ['web-prod'], exec: [], namespaceProjects: ['p1'] }
+  const access = { all: false, view: ['web-prod'], manage: ['web-prod'], exec: [], namespaceProjects: ['p1'], asSelf: { console: false, helmWrite: [] } }
   const projects = [{ id: 'p1', name: 'web', description: null, quota: null, namespaces: ['web-prod'], members: null, createdAt: '' }]
 
   it('opens on its projects, offers its namespaces, Helm and the namespaced kinds, nothing of the whole cluster', async () => {
@@ -150,11 +150,21 @@ describe('ClusterExplorer for a project member', () => {
     expect(screen.queryByText('Nodes')).toBeNull()
     expect(screen.queryByText('Topology')).toBeNull()
     expect(screen.queryByText('Backups')).toBeNull()
-    // No kubectl console until ProxCenter relays it with the member's own rights.
+    // No kubectl console while the cluster does not let it act as itself.
     expect(screen.queryByRole('button', { name: 'kubectl console' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Import YAML' })).toBeTruthy()
     // Nor the routes of the whole cluster: its workers and integrations are not read.
     expect(mocked.enabled).toEqual({ integrations: false, workers: false })
+  })
+
+  it('offers the kubectl console when the cluster lets it act as itself', async () => {
+    rbac.clusterWide = false
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+      ok: true, status: 200,
+      json: async () => (String(url).endsWith('/projects') ? { projects, access: { ...access, asSelf: { console: true, helmWrite: ['web-prod'] } } } : {}),
+    })))
+    renderWithProviders(<ClusterExplorer clusterId="c1" />)
+    expect(await screen.findByRole('button', { name: 'kubectl console' })).toBeTruthy()
   })
 
   it('opens the backups of the cluster from the menu, for whoever sees the whole cluster', async () => {

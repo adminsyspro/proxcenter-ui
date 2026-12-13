@@ -8,7 +8,7 @@ import { prisma } from '@/lib/db/prisma'
 import { getClusterWithCredential } from '../repository'
 import { credToInput } from '../orchestrator'
 import { canImpersonate, ensureClusterBindings, removeRelayBindings } from '../server/relayBindings'
-import { forgetClusterBindings } from './authorize'
+import { forgetClusterBindings } from './bindingCache'
 import { revokeRelayTokens } from './tokens'
 
 export const RETENTION_DAYS_MIN = 1

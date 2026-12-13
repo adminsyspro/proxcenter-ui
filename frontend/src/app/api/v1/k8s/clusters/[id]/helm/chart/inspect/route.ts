@@ -12,7 +12,8 @@ type Ctx = { params: Promise<{ id: string }> }
 /** Reads a chart's metadata, default values and schema; nothing is installed. */
 async function handlePost(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
-  const access = await requireHelmCluster(id, PERMISSIONS.K8S_VIEW)
+  // The catalog is public, no cluster data: a project member browses it to install in its namespaces.
+  const access = await requireHelmCluster(id, PERMISSIONS.K8S_VIEW, { projects: true })
   if (!access.ok) return access.response
   const body = await req.json().catch(() => null)
   const source = body?.source

@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server'
 import { aggregateStorage, normalizeStorageEntry } from '@/lib/proxmox/storage'
 import { applyRrdWindow, presetRangeMeta, resolveRrdRequest } from '@/lib/metrics/rrdRange'
 
+import { ruleForecastReading, rulePlan } from '@/lib/resources/ruleReadings'
 import { buildClusterCapacity, buildNodeCapacities, buildStoragePools, computeStoppedAllocation, storageEntryKey, type ConnectionSnapshot } from '@/lib/resources/capacity'
 
 import { demoAvailabilityResponse, demoSettings } from './availabilityDemo'
@@ -2834,6 +2835,16 @@ export const EXTRA_MOCKS: MockDataMap = {
     }
 
     return { data, stats, connections: pveConns.map((c: any) => ({ id: c.id, name: c.name })) }
+  },
+
+  // --- Resources readings ---
+  // The page's two readings, rule-based from the demo's own overview: without
+  // them the fallback { data: [] } broke the capacity and AI tabs.
+  get 'GET:/api/v1/resources/forecast-insights'() {
+    return { data: ruleForecastReading((this as any)['GET:/api/v1/resources/overview'].data, 'ProxCenter Demo') }
+  },
+  get 'GET:/api/v1/resources/optimization-plan'() {
+    return { data: rulePlan((this as any)['GET:/api/v1/resources/overview'].data) }
   },
 
   // --- Resources overview ---

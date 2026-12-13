@@ -5,7 +5,8 @@ import { safeLog } from '@/lib/log/sanitize'
 
 import { getResourcesOverview } from './overviewBuilder'
 import type { ReadingRequest } from './readingRoute'
-import { basicPlan, buildPlanLevers, buildPlanPrompt, PLAN_SYSTEM_PROMPT, sanitizePlanReply, type OptimizationPlan } from './optimizationPlan'
+import { basicPlan, buildPlanPrompt, PLAN_SYSTEM_PROMPT, sanitizePlanReply, type OptimizationPlan } from './optimizationPlan'
+import { planLeversOf } from './ruleReadings'
 
 const MODEL_TIMEOUT_MS = 45_000
 const MAX_TOKENS = 1500
@@ -29,14 +30,7 @@ async function computePlan(request: OptimizationPlanRequest, target: AiTarget | 
     : request.scopeAll
   if (!scope) return null
 
-  const levers = buildPlanLevers({
-    overprovisioning: data.overprovisioning ?? null,
-    stopped: data.stoppedAllocation ?? null,
-    largestStopped: data.largestStopped ?? [],
-    clusters: data.clusters ?? [],
-    nodes: data.nodes ?? [],
-    thresholds: data.thresholds,
-  })
+  const levers = planLeversOf(data)
   const generatedAt = new Date().toISOString()
 
   // Nothing to rank: no model call.

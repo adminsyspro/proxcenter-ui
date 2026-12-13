@@ -143,11 +143,14 @@ export type AuditAction =
   | "apitoken.write"
 
   // kubectl through ProxCenter's relay: written by the orchestrator, one row
-  // per pod shell, attach or port-forward (the other writes are create,
-  // update and delete, refusals read)
+  // per pod shell, attach, port-forward or proxy (the other writes are
+  // create, update and delete; reads of Secrets and refusals are read).
+  // kubectl.refused: a relay token ProxCenter did not accept.
   | "kubectl.exec"
   | "kubectl.attach"
   | "kubectl.port_forward"
+  | "kubectl.proxy"
+  | "kubectl.refused"
 
   // TLS
   | "tls.issue"

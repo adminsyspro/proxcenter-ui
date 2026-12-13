@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({
-  token: vi.fn(), touch: vi.fn(), cluster: vi.fn(), grants: vi.fn(), withCred: vi.fn(), ensureCluster: vi.fn(), ensureNs: vi.fn(),
+  token: vi.fn(), touch: vi.fn(), audit: vi.fn(), cluster: vi.fn(), grants: vi.fn(), withCred: vi.fn(), ensureCluster: vi.fn(), ensureNs: vi.fn(),
 }))
 vi.mock('@/lib/db/prisma', () => ({
   prisma: {
@@ -10,6 +10,7 @@ vi.mock('@/lib/db/prisma', () => ({
     kubernetesCluster: { findUnique: (...a: unknown[]) => m.cluster(...a) },
   },
 }))
+vi.mock('@/lib/audit', () => ({ audit: (...a: unknown[]) => m.audit(...a) }))
 vi.mock('../userAccess/service', () => ({ userGrants: (...a: unknown[]) => m.grants(...a) }))
 vi.mock('../repository', () => ({ getClusterWithCredential: (...a: unknown[]) => m.withCred(...a) }))
 vi.mock('../orchestrator', () => ({ credToInput: (a: unknown) => a }))
@@ -18,7 +19,7 @@ vi.mock('../server/relayBindings', () => ({
   ensureNamespaceBinding: (...a: unknown[]) => m.ensureNs(...a),
 }))
 
-import { _resetBindingCache, authorizeRelayCall, forgetClusterBindings } from './authorize'
+import { _resetBindingCache, _resetRefusalAudit, authorizeRelayCall, forgetClusterBindings } from './authorize'
 import { deriveIdentityKey } from './identity'
 import { hashRelayToken } from './tokens'
 
@@ -41,7 +42,9 @@ function payloadOf(identity: string) {
 beforeEach(() => {
   vi.stubEnv('APP_SECRET', 'secret')
   _resetBindingCache()
+  _resetRefusalAudit()
   for (const f of Object.values(m)) f.mockReset()
+  m.audit.mockResolvedValue('a1')
   m.token.mockResolvedValue(tokenRow())
   m.touch.mockResolvedValue({ count: 1 })
   m.cluster.mockResolvedValue({ tenantId: 'acme', relayEnabled: true })
@@ -146,5 +149,35 @@ describe('authorizeRelayCall', () => {
     m.token.mockResolvedValue(tokenRow({ expiresAt: new Date(Date.now() + 5000) }))
     const r = await ask()
     expect(r.ok && r.cacheMs).toBeLessThanOrEqual(5000)
+  })
+
+  it('writes a refused known token to the audit log, once per ten minutes, and never an unknown one', async () => {
+    m.token.mockResolvedValue(tokenRow({ revokedAt: new Date(NOW - 1000) }))
+    expect((await ask()).ok).toBe(false)
+    expect(await ask()).toMatchObject({ ok: false, status: 401 })
+    expect(m.audit).toHaveBeenCalledTimes(1)
+    expect(m.audit.mock.calls[0][0]).toMatchObject({
+      action: 'kubectl.refused', category: 'k8s', resourceId: 'c1', status: 'failure',
+      details: { tokenId: 'tok1', reason: 'revoked' }, userId: 'u1', tenantId: 'acme', ipAddress: '10.0.0.9',
+    })
+
+    _resetRefusalAudit()
+    m.token.mockResolvedValue(tokenRow({ clusterId: 'c2' }))
+    await ask()
+    expect(m.audit.mock.calls[1][0].details.reason).toBe('another_cluster')
+
+    _resetRefusalAudit()
+    m.token.mockResolvedValue(tokenRow({ expiresAt: new Date(NOW - 1) }))
+    await ask()
+    expect(m.audit.mock.calls[2][0].details.reason).toBe('expired')
+
+    _resetRefusalAudit()
+    m.token.mockResolvedValue(tokenRow({ user: { email: 'a@b.c', enabled: false, serviceAccount: false, totpEnabled: true } }))
+    await ask()
+    expect(m.audit.mock.calls[3][0].details.reason).toBe('account')
+
+    m.token.mockResolvedValue(null)
+    await ask()
+    expect(m.audit).toHaveBeenCalledTimes(4)
   })
 })

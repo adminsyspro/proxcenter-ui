@@ -23,12 +23,15 @@ let verdict: { ok: boolean; identity?: string; cacheMs?: number; status?: number
 let asks: ReturnType<typeof vi.fn>
 /** Every socket opened, upgraded ones included (a server forgets those): destroyed after each test. */
 let sockets: net.Socket[]
+/** What the client sent after an upgrade the orchestrator refused. */
+let leaked: string[]
 
 const listen = (s: http.Server) => new Promise<number>(resolve => s.listen(0, '127.0.0.1', () => resolve((s.address() as AddressInfo).port)))
 
 beforeEach(async () => {
   seen = []
   sockets = []
+  leaked = []
   verdict = { ok: true, identity: 'v1.payload.mac', cacheMs: 30_000 }
   orchestrator = http.createServer((req, res) => {
     let body = ''
@@ -46,6 +49,12 @@ beforeEach(async () => {
   })
   orchestrator.on('upgrade', (req, socket) => {
     seen.push({ method: req.method!, url: req.url!, raw: req.rawHeaders, body: '' })
+    if (req.url!.includes('refuse')) {
+      // Kept open on purpose: whatever reaches it would be a request without a token.
+      socket.write('HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: 4\r\n\r\n{"x"')
+      socket.on('data', d => leaked.push(String(d)))
+      return
+    }
     socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: SPDY/3.1\r\nConnection: Upgrade\r\n\r\n')
     socket.on('data', d => socket.write(`echo:${d}`))
   })
@@ -173,10 +182,10 @@ describe('k8s-relay.js: plain calls', () => {
 })
 
 describe('k8s-relay.js: upgrades', () => {
-  function upgrade(extra: string) {
+  function upgrade(extra: string, pod = 'p', after = '') {
     return new Promise<{ head: string; sock: net.Socket }>((resolve, reject) => {
       const sock = net.connect(frontPort, '127.0.0.1', () => {
-        sock.write(`POST /k8s-relay/c1/api/v1/namespaces/a/pods/p/exec?command=sh HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: SPDY/3.1\r\n${extra}X-Stream-Protocol-Version: v4.channel.k8s.io\r\nX-Stream-Protocol-Version: v3.channel.k8s.io\r\n\r\n`)
+        sock.write(`POST /k8s-relay/c1/api/v1/namespaces/a/pods/${pod}/exec?command=sh HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: SPDY/3.1\r\n${extra}X-Stream-Protocol-Version: v4.channel.k8s.io\r\nX-Stream-Protocol-Version: v3.channel.k8s.io\r\n\r\n${after}`)
       })
       let buf = ''
       sock.on('data', d => {
@@ -199,6 +208,25 @@ describe('k8s-relay.js: upgrades', () => {
     expect(values(got.raw, 'Impersonate-Group')).toEqual([])
     const echoed = await new Promise<string>(resolve => { sock.once('data', d => resolve(String(d))); sock.write('ping') })
     expect(echoed).toBe('echo:ping')
+    sock.destroy()
+  })
+
+  it('ends the connection on an upgrade the orchestrator refuses: a request pipelined behind it never reaches it', async () => {
+    const { head, sock } = await upgrade(`Authorization: Bearer ${TOKEN}\r\n`, 'refuse', 'GET /api/v1/settings HTTP/1.1\r\nHost: x\r\n\r\n')
+    expect(head.startsWith('HTTP/1.1 403')).toBe(true)
+    sock.write('GET /api/v1/more HTTP/1.1\r\nHost: x\r\n\r\n')
+    await new Promise(r => setTimeout(r, 150))
+    expect(seen).toHaveLength(1)
+    expect(leaked).toEqual([])
+    sock.destroy()
+  })
+
+  it('holds what the client sends before the 101, then delivers it', async () => {
+    const { head, sock } = await upgrade(`Authorization: Bearer ${TOKEN}\r\n`, 'p', 'early')
+    expect(head.startsWith('HTTP/1.1 101')).toBe(true)
+    const rest = head.slice(head.indexOf('\r\n\r\n') + 4)
+    const echoed = rest || await new Promise<string>(resolve => sock.once('data', d => resolve(String(d))))
+    expect(echoed).toBe('echo:early')
     sock.destroy()
   })
 
@@ -226,6 +254,21 @@ describe('k8s-relay.js: helpers', () => {
     expect(relayModule.parsePath('/k8s-relay/abc_D-9/api')).toEqual({ clusterId: 'abc_D-9' })
     expect(relayModule.parsePath('/k8s-relay//api')).toEqual({ clusterId: null })
     expect(relayModule.parsePath('/api')).toBeNull()
+    for (const p of ['/k8s-relay/c1', '/k8s-relay/c1/v3/tokens', '/k8s-relay/c1/k8s/clusters/x/api', '/k8s-relay/c1/api/../../v3',
+      '/k8s-relay/c1/api/%2e%2e/v3', '/k8s-relay/c1/api%2Fv1', '/k8s-relay/c1//api', '/k8s-relay/c1/api//v1', '/k8s-relay/c1/api/%zz']) {
+      expect(relayModule.parsePath(p)).toEqual({ clusterId: 'c1', refusedPath: true })
+    }
+    for (const p of ['/k8s-relay/c1/api', '/k8s-relay/c1/apis/', '/k8s-relay/c1/version?timeout=32s', '/k8s-relay/c1/openapi/v3', '/k8s-relay/c1/readyz']) {
+      expect(relayModule.parsePath(p)).toEqual({ clusterId: 'c1' })
+    }
+  })
+
+  it('answers 404 for a path outside the Kubernetes API, without asking about the token', async () => {
+    const r = await call('/k8s-relay/c1/v3/tokens', { Authorization: `Bearer ${TOKEN}` }, 'POST')
+    expect(r.status).toBe(404)
+    expect(JSON.parse(r.body)).toMatchObject({ kind: 'Status', reason: 'NotFound' })
+    expect(asks).not.toHaveBeenCalled()
+    expect(seen).toEqual([])
   })
 
   it('refuses everything without an orchestrator (Community)', async () => {

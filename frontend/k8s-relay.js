@@ -26,6 +26,12 @@ const CLUSTER_ID = /^[A-Za-z0-9_-]{1,64}$/
 const MAX_CACHE = 10000
 const AUTHORIZE_TIMEOUT_MS = 15000
 const CONNECT_TIMEOUT_MS = 10000
+/** The orchestrator's answer to an upgrade, status line and headers, at most. */
+const MAX_UPGRADE_ANSWER = 16 * 1024
+// The first segments of what kubectl calls on an API server: nothing else is
+// relayed (behind a server URL with a path, another root would reach the
+// proxy's own API, where the impersonation does not apply).
+const API_ROOTS = new Set(['api', 'apis', 'version', 'openapi', 'healthz', 'livez', 'readyz'])
 
 // What the client sent that must never reach the orchestrator: its
 // credential, anything that names someone else, and what the orchestrator
@@ -37,12 +43,31 @@ const DROPPED = new Set([
 ])
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host'])
 
-/** The cluster id and whether the path is the relay's at all. */
+/**
+ * Whether the API path (after /k8s-relay/<cluster>/) may go on: a known
+ * root, no dot segment (encoded or not), no encoded slash, no empty segment
+ * but a trailing slash.
+ */
+function relayedPath(apiPath) {
+  const segs = apiPath.split('/')
+  for (let i = 0; i < segs.length; i++) {
+    let s
+    try { s = decodeURIComponent(segs[i]) } catch { return false }
+    if (s.includes('/') || s === '.' || s === '..' || (s === '' && i !== segs.length - 1)) return false
+    if (i === 0 && !API_ROOTS.has(s)) return false
+  }
+  return true
+}
+
+/** The cluster id and whether the path is the relay's at all; refusedPath when it is not the Kubernetes API. */
 function parsePath(url) {
   const pathname = String(url || '').split('?')[0]
   if (!pathname.startsWith(PATH_PREFIX)) return null
-  const id = pathname.slice(PATH_PREFIX.length).split('/')[0]
-  return CLUSTER_ID.test(id) ? { clusterId: id } : { clusterId: null }
+  const rest = pathname.slice(PATH_PREFIX.length)
+  const slash = rest.indexOf('/')
+  const id = slash < 0 ? rest : rest.slice(0, slash)
+  if (!CLUSTER_ID.test(id)) return { clusterId: null }
+  return relayedPath(slash < 0 ? '' : rest.slice(slash + 1)) ? { clusterId: id } : { clusterId: id, refusedPath: true }
 }
 
 const isRelayPath = (url) => String(url || '').split('?')[0].startsWith(PATH_PREFIX)
@@ -157,6 +182,7 @@ function createK8sRelay(opts) {
   async function admit(req) {
     const parsed = parsePath(req.url)
     if (!parsed?.clusterId) return { code: 404, reason: 'NotFound', message: 'no such cluster on this ProxCenter kubectl relay' }
+    if (parsed.refusedPath) return { code: 404, reason: 'NotFound', message: 'only the Kubernetes API is served by the ProxCenter kubectl relay' }
     if (!upstream) return { code: 503, reason: 'ServiceUnavailable', message: 'the kubectl relay needs the ProxCenter orchestrator' }
     const token = bearer(req)
     if (!token) return { code: 401, reason: 'Unauthorized', message: 'a ProxCenter kubectl token (pxck_) is required' }
@@ -218,15 +244,42 @@ function createK8sRelay(opts) {
     const verdict = await admit(req)
     if (!verdict.identity) { refuseUpgrade(socket, verdict.code, verdict.reason, verdict.message); return }
     const port = Number(upstream.port) || (upstream.protocol === 'https:' ? 443 : 80)
+    let refused = false
     const onConnect = () => {
       up.setTimeout(0)
       const headers = forwardHeaders(req.rawHeaders, upstreamHeaders(verdict.identity), { upgrade: true })
       let lines = `${req.method} ${req.url} HTTP/1.1\r\n`
       for (let i = 0; i + 1 < headers.length; i += 2) lines += `${headers[i]}: ${String(headers[i + 1]).replace(/[\r\n]/g, '')}\r\n`
       up.write(`${lines}\r\n`)
-      if (head && head.length) up.write(head)
-      up.pipe(socket)
-      socket.pipe(up)
+      // What the client sends next waits for the orchestrator's 101: on any
+      // other answer the connection ends there, so a request pipelined behind
+      // a refused upgrade never reaches the orchestrator without its token.
+      const early = head && head.length ? [head] : []
+      const keep = (d) => { early.push(d) }
+      socket.on('data', keep)
+      let answer = Buffer.alloc(0)
+      const onAnswer = (d) => {
+        answer = Buffer.concat([answer, d])
+        const end = answer.indexOf('\r\n\r\n')
+        if (end < 0) {
+          if (answer.length > MAX_UPGRADE_ANSWER) { up.destroy(); socket.destroy() }
+          return
+        }
+        up.off('data', onAnswer)
+        socket.off('data', keep)
+        socket.write(answer)
+        if (!answer.subarray(0, 13).toString('latin1').startsWith('HTTP/1.1 101 ')) {
+          refused = true
+          socket.on('data', () => {})
+          up.on('data', (b) => socket.write(b))
+          up.on('end', () => socket.end())
+          return
+        }
+        for (const b of early) up.write(b)
+        up.pipe(socket)
+        socket.pipe(up)
+      }
+      up.on('data', onAnswer)
     }
     const up = upstream.protocol === 'https:'
       ? tls.connect({ host: upstream.hostname, port, servername: net.isIP(upstream.hostname) ? undefined : upstream.hostname }, onConnect)
@@ -236,11 +289,11 @@ function createK8sRelay(opts) {
       if (!socket.destroyed && socket.bytesWritten === 0) refuseUpgrade(socket, 502, 'BadGateway', 'the ProxCenter orchestrator did not answer')
       else socket.destroy()
     })
-    up.on('close', () => socket.destroy())
+    up.on('close', () => { if (refused) socket.end(); else socket.destroy() })
     socket.on('close', () => up.destroy())
   }
 
   return { handleRequest, handleUpgrade }
 }
 
-module.exports = { createK8sRelay, isRelayPath, parsePath, forwardHeaders, clientIp, statusBody, PATH_PREFIX }
+module.exports = { createK8sRelay, isRelayPath, parsePath, relayedPath, forwardHeaders, clientIp, statusBody, PATH_PREFIX }

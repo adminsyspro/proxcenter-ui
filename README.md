@@ -28,7 +28,7 @@
 ## Overview
 
 <p align="center">
-  <strong>ProxCenter</strong> is a modern web interface for monitoring, managing, and optimizing Proxmox VE infrastructure. Multi-cluster management, cross-hypervisor migration, workload balancing, and more, all from a single pane of glass.
+  <strong>ProxCenter</strong> is a modern web interface for monitoring, managing, and optimizing Proxmox VE infrastructure. Multi-cluster management, cross-hypervisor migration, workload balancing, Kubernetes clusters deployed and run on Proxmox, and more, all from a single pane of glass.
 </p>
 
 <p align="center">
@@ -117,6 +117,7 @@ Running behind a reverse proxy? Enable the *"Behind reverse proxy"* toggle in th
 | Full white-label (MSP branding) | ❌ | ✅ |
 | ProxCenter HA: highly available control plane (3 nodes, VIP failover) | ❌ | ➕ |
 | REST API (service-account tokens) | ❌ | ➕ |
+| Kubernetes: deploy k3s / RKE2 clusters on Proxmox or import any cluster; explorer, projects, Helm, GitOps, kubectl access, etcd and Velero backups, security audit | ❌ | ➕ |
 
 ✅ included · 🟡 partial · ❌ not included · ➕ paid add-on on top of Enterprise
 
@@ -143,6 +144,10 @@ See the [documentation](https://docs.proxcenter.io/) for the full feature list a
     <td width="50%" align="center"><img src="docs/screenshots/network-security.png" alt="Zero Trust Network Security" width="100%"><br><sub><b>Zero Trust Network Security</b></sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/topology.png" alt="Network Topology Map" width="100%"><br><sub><b>Network Topology Map</b></sub></td>
   </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/kubernetes-fleet.png" alt="Kubernetes clusters overview" width="100%"><br><sub><b>Kubernetes Clusters</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/kubernetes-explorer.png" alt="Kubernetes cluster explorer" width="100%"><br><sub><b>Kubernetes Explorer</b></sub></td>
+  </tr>
 </table>
 
 ---
@@ -156,6 +161,7 @@ See the [documentation](https://docs.proxcenter.io/) for the full feature list a
 - **Single exposed port** (3000): HTTP and WebSocket served by one process, with Nginx optional in front for TLS
 - **PostgreSQL** is the only source of truth, and schema migrations run at startup
 - **Enterprise** adds the Go orchestrator (DRS, jobs, alerts, reports, flow telemetry) and the WeasyPrint sidecar for PDF rendering, both kept on the internal network
+- **Kubernetes** (add-on) is driven by the orchestrator, which reaches each cluster's API server outbound; deployed clusters run as Proxmox VMs, and personal kubeconfigs can go through ProxCenter as the cluster's API server
 - Proxmox VE, Proxmox Backup Server, and the migration sources are reached outbound, with no agent to deploy
 
 ### High Availability *(Enterprise)*

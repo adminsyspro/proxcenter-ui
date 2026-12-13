@@ -103,6 +103,10 @@ export function RelayAccessPanel({ clusterId, clusterName, onClose, onBusy, onOp
   const nothing = !!status && !status.grants.cluster && Object.keys(status.grants.namespaces).length === 0
   const shutOff = status?.limit === 'none'
   const canIssue = !!status?.enabled && status.https && !shutOff
+  const token = status?.token
+  let tokenUse = ''
+  if (token) tokenUse = token.lastUsedAt ? r('lastUsed', { date: when(token.lastUsedAt), ip: token.lastIp ?? '?' }) : r('neverUsed')
+  const tokenHint = token ? `${t('activeUntil', { date: when(token.expiresAt) })} · ${tokenUse}` : t('noAccess')
 
   return (
     <>
@@ -147,9 +151,7 @@ export function RelayAccessPanel({ clusterId, clusterName, onClose, onBusy, onOp
                   ) : (
                     <SettingRow
                       label={t('kubeconfigTitle')}
-                      hint={status.token
-                        ? `${t('activeUntil', { date: when(status.token.expiresAt) })} · ${status.token.lastUsedAt ? r('lastUsed', { date: when(status.token.lastUsedAt), ip: status.token.lastIp ?? '?' }) : r('neverUsed')}`
-                        : t('noAccess')}
+                      hint={tokenHint}
                       testId={status.token ? 'relay-token' : undefined}
                     >
                       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>

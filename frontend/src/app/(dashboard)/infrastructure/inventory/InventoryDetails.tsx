@@ -2986,7 +2986,16 @@ return vm?.isCluster ?? false
   // sends a cluster selection back to the Kubernetes entry).
   if (kubernetesPanel && licenseLoading) kubernetesPanel = <K8sLoading />
   else if (kubernetesPanel && !hasFeature(Features.KUBERNETES)) {
-    kubernetesPanel = <FeatureGuard feature={Features.KUBERNETES} featureName={optionDisplayName(Features.KUBERNETES)}>{null}</FeatureGuard>
+    kubernetesPanel = (
+      <FeatureGuard
+        feature={Features.KUBERNETES}
+        featureName={optionDisplayName(Features.KUBERNETES)}
+        variant='panel'
+        icon={<img src='/images/kubernetes-logo.svg' alt='' width={56} height={56} />}
+      >
+        {null}
+      </FeatureGuard>
+    )
   }
   // Nothing of the Proxmox root before the rights and the licence are known.
   if (rootWithoutProxmox && (rbacLoading || licenseLoading)) kubernetesPanel = <K8sLoading />

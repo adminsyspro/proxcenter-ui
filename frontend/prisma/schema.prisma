@@ -36,49 +36,49 @@ model Connection {
   // v1.5: connection access profile, enforced at the HTTP-client boundary in
   // a later step. Defaults to today's behavior (full_admin) so existing
   // connections are unchanged.
-  accessProfile    String  @default("full_admin") @map("access_profile")
+  accessProfile String @default("full_admin") @map("access_profile")
   // Outside the license (roadmap#58): visible and readable, counted in no
   // quota, every write to it refused by the orchestrator and by pveFetch.
-  licenseExcluded  Boolean @default(false) @map("license_excluded")
+  licenseExcluded Boolean @default(false) @map("license_excluded")
 
   // Custom ProxCenter tags (semicolon-separated)
   tags String?
 
   // SSH fields
-  sshEnabled                        Boolean  @default(false)
-  sshPort                           Int      @default(22)
-  sshUser                           String   @default("root")
-  sshAuthMethod                     String?
-  sshKeyEnc                         String?
-  sshPassEnc                        String?
-  sshUseSudo                        Boolean  @default(false)
+  sshEnabled    Boolean @default(false)
+  sshPort       Int     @default(22)
+  sshUser       String  @default("root")
+  sshAuthMethod String?
+  sshKeyEnc     String?
+  sshPassEnc    String?
+  sshUseSudo    Boolean @default(false)
   // Site Recovery replication network (CIDR). When set, the orchestrator sends
   // the RBD stream to the DR node's address inside this network instead of the
   // management address, the way the Proxmox migration network works.
-  replicationNetwork                String?
+  replicationNetwork String?
   // Warm migration (roadmap#45): cap on the thick-target zeroing that precedes
   // the copy into this PVE cluster, MB/s, so a LUN shared with production is
   // not saturated. Null or 0 = unlimited. Enterprise (migration feature).
-  warmZeroRateLimitMBps             Int?
+  warmZeroRateLimitMBps Int?
   // Post-copy integrity check of migrations INTO this cluster (roadmap#1):
   // null = the defaults (on, 8 spread regions of 4 MiB). Enterprise.
-  integrityCheckEnabled             Boolean?
-  integrityRegionCount              Int?
-  integrityRegionSizeMiB            Int?
+  integrityCheckEnabled  Boolean?
+  integrityRegionCount   Int?
+  integrityRegionSizeMiB Int?
   // Bulk migration limits (ui#1332, lib/migration/migration-limits): null =
   // the default. On a PVE target, migrations running into the cluster at once
   // and into one of its nodes; on a VMware source, migrations reading from one
   // of its ESXi hosts. Enterprise.
-  migrationMaxParallel              Int?
-  migrationMaxPerNode               Int?
-  migrationMaxPerSourceHost         Int?
+  migrationMaxParallel      Int?
+  migrationMaxPerNode       Int?
+  migrationMaxPerSourceHost Int?
   // On a VMware or XCP-ng source, cap in MB/s on the warm copies reading from
   // one of its hosts, shared by those copies whatever their batch
   // (lib/migration/warm/copy-rate-governor). Null = no cap. Enterprise.
   migrationCopyRateLimitPerHostMBps Int?
   // Seconds between two delta passes of a warm migration waiting for a manual
   // cutover out of this source (VMware, XCP-ng); null = 60.
-  migrationSyncIntervalSec          Int?
+  migrationSyncIntervalSec  Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -88,8 +88,8 @@ model Connection {
   // Back-references for the green-IT datacentre overrides. Required by
   // Prisma's relation declaration on ConnectionGreenConfig / NodeGreenConfig
   // — they let the FKs exist without needing to be queried from this side.
-  greenConfig               ConnectionGreenConfig?
-  nodeGreenConfig           NodeGreenConfig[]
+  greenConfig     ConnectionGreenConfig?
+  nodeGreenConfig NodeGreenConfig[]
   complianceRiskAcceptances ComplianceRiskAcceptance[]
 
   providerConnection ProviderConnection?
@@ -129,7 +129,7 @@ model DashboardLayout {
   tenantId  String   @default("default") @map("tenant_id")
   userId    String   @default("default")
   name      String   @default("custom")
-  widgets   Json // array of widget descriptors
+  widgets   Json   // array of widget descriptors
   isActive  Boolean  @default(true)
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now())
@@ -200,40 +200,40 @@ model AlertSilence {
 }
 
 model CustomImage {
-  id                 String   @id @default(cuid())
-  tenantId           String   @default("default") @map("tenant_id")
-  slug               String
-  name               String
-  vendor             String   @default("custom")
-  version            String   @default("")
-  arch               String   @default("amd64")
-  format             String   @default("qcow2")
-  sourceType         String   @default("url") @map("source_type") // "url" or "volume"
-  downloadUrl        String?  @map("download_url")
-  checksumUrl        String?  @map("checksum_url")
-  volumeId           String?  @map("volume_id") // e.g. "local:import/golden-ubuntu.qcow2"
-  sourceConnectionId String?  @map("source_connection_id")
-  sourceNode         String?  @map("source_node")
+  id                String   @id @default(cuid())
+  tenantId          String   @default("default") @map("tenant_id")
+  slug              String
+  name              String
+  vendor            String   @default("custom")
+  version           String   @default("")
+  arch              String   @default("amd64")
+  format            String   @default("qcow2")
+  sourceType        String   @default("url") @map("source_type") // "url" or "volume"
+  downloadUrl       String?  @map("download_url")
+  checksumUrl       String?  @map("checksum_url")
+  volumeId          String?  @map("volume_id") // e.g. "local:import/golden-ubuntu.qcow2"
+  sourceConnectionId String? @map("source_connection_id")
+  sourceNode        String?  @map("source_node")
   // Same image on other clusters (#44): [{ connectionId, node, volumeId }].
   // A volume name says nothing about which disk it is on another cluster, so
   // each copy is declared and validated explicitly, never inferred.
-  extraLocations     Json     @default("[]") @map("extra_locations")
-  defaultDiskSize    String   @default("20G") @map("default_disk_size")
-  minMemory          Int      @default(512) @map("min_memory")
-  recommendedMemory  Int      @default(2048) @map("recommended_memory")
-  minCores           Int      @default(1) @map("min_cores")
-  recommendedCores   Int      @default(2) @map("recommended_cores")
-  ostype             String   @default("l26")
-  tags               String?
+  extraLocations    Json     @default("[]") @map("extra_locations")
+  defaultDiskSize   String   @default("20G") @map("default_disk_size")
+  minMemory         Int      @default(512) @map("min_memory")
+  recommendedMemory Int      @default(2048) @map("recommended_memory")
+  minCores          Int      @default(1) @map("min_cores")
+  recommendedCores  Int      @default(2) @map("recommended_cores")
+  ostype            String   @default("l26")
+  tags              String?
   // True when the image is part of the provider-managed catalogue, visible
   // to every tenant. Only the provider (tenant 'default') can flip this on.
-  isShared           Boolean  @default(false) @map("is_shared")
-  createdBy          String?  @map("created_by")
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+  isShared          Boolean  @default(false) @map("is_shared")
+  createdBy         String?  @map("created_by")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
   // Per-tenant / per-vDC visibility (#903), on top of the isShared shortcut.
-  grants CatalogGrant[]
+  grants            CatalogGrant[]
 
   @@unique([tenantId, slug])
   @@map("custom_images")
@@ -245,8 +245,8 @@ model Blueprint {
   name        String
   description String?
   imageSlug   String   @map("image_slug")
-  hardware    Json // { cores, sockets, memory, diskSize, scsihw, networkModel, networkBridge, vlanTag, ostype, agent, cpu }
-  cloudInit   Json?    @map("cloud_init") // { ciuser, sshKeys, ipconfig0, nameserver, searchdomain }
+  hardware    Json   // { cores, sockets, memory, diskSize, scsihw, networkModel, networkBridge, vlanTag, ostype, agent, cpu }
+  cloudInit   Json?   @map("cloud_init") // { ciuser, sshKeys, ipconfig0, nameserver, searchdomain }
   tags        String?
   isPublic    Boolean  @default(true) @map("is_public")
   // Provider catalogue flag (#903), same contract as CustomImage.isShared:
@@ -256,7 +256,7 @@ model Blueprint {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  grants CatalogGrant[]
+  grants      CatalogGrant[]
 
   @@map("blueprints")
 }
@@ -299,7 +299,7 @@ model Deployment {
   vmid          Int
   vmName        String?   @map("vm_name")
   imageSlug     String?   @map("image_slug")
-  config        Json? // full deploy config for retry { storage, hardware, cloudInit }
+  config        Json?  // full deploy config for retry { storage, hardware, cloudInit }
   status        String    @default("pending") // pending|downloading|creating|configuring|starting|completed|failed
   currentStep   String?   @map("current_step")
   error         String?
@@ -334,17 +334,17 @@ model MigrationJob {
   config Json?
 
   // Status tracking
-  status               String  @default("pending") // pending|preflight|creating_vm|transferring|configuring|completed|failed|cancelled
-  currentStep          String? @map("current_step")
-  progress             Int     @default(0)
-  totalDisks           Int?    @map("total_disks")
-  currentDisk          Int?    @map("current_disk")
-  bytesTransferred     BigInt? @map("bytes_transferred")
-  totalBytes           BigInt? @map("total_bytes")
-  transferSpeed        String? @map("transfer_speed")
+  status           String  @default("pending") // pending|preflight|creating_vm|transferring|configuring|completed|failed|cancelled
+  currentStep      String? @map("current_step")
+  progress         Int     @default(0)
+  totalDisks       Int?    @map("total_disks")
+  currentDisk      Int?    @map("current_disk")
+  bytesTransferred BigInt? @map("bytes_transferred")
+  totalBytes       BigInt? @map("total_bytes")
+  transferSpeed    String? @map("transfer_speed")
   // Live estimate of the cutover downtime (seconds) at the last delta pass;
   // surfaced in the UI so the operator can decide when to trigger cutover.
-  projectedDowntimeSec Int?    @map("projected_downtime_sec")
+  projectedDowntimeSec Int? @map("projected_downtime_sec")
 
   // Operator decisions that reach a running pipeline from a route handler.
   // They live on the row, not in a module-level Set, because the handler and
@@ -382,10 +382,10 @@ model MigrationJob {
   // source host (lib/migration/warm/copy-rate-governor).
   copyActiveAt             DateTime? @map("copy_active_at")
 
-  error String?
+  error            String?
 
   // Logs
-  logs Json? // array of log entries
+  logs Json?  // array of log entries
 
   // Timing
   startedAt   DateTime? @map("started_at")
@@ -458,51 +458,51 @@ model MigrationBatch {
 // ─────────────── §1.1 Identity / authn ───────────────
 
 model User {
-  id                String    @id
-  tenantId          String    @default("default") @map("tenant_id")
-  email             String    @unique
-  password          String?
-  name              String?
-  avatar            String?
-  role              String    @default("viewer")
-  authProvider      String    @default("credentials") @map("auth_provider")
-  ldapDn            String?   @map("ldap_dn")
-  oidcSub           String?   @map("oidc_sub")
+  id           String    @id
+  tenantId     String    @default("default") @map("tenant_id")
+  email        String    @unique
+  password     String?
+  name         String?
+  avatar       String?
+  role         String    @default("viewer")
+  authProvider String    @default("credentials") @map("auth_provider")
+  ldapDn       String?   @map("ldap_dn")
+  oidcSub      String?   @map("oidc_sub")
   // Connection the OIDC identity was issued by: "default" for the provider
   // IdP, the tenant id for a tenant's own IdP (issue #1289). An identity is the
   // pair (connection, sub), never the subject alone.
-  oidcConnectionId  String?   @map("oidc_connection_id")
+  oidcConnectionId String? @map("oidc_connection_id")
   // Emergency access: a local password still signs in once the account is
   // OIDC or LDAP. Set by a super admin, or kept for the last super admin.
-  localLoginAllowed Boolean   @default(false) @map("local_login_allowed")
-  enabled           Boolean   @default(true)
+  localLoginAllowed Boolean @default(false) @map("local_login_allowed")
+  enabled      Boolean   @default(true)
   // A service account (issue #1404): no password, no interactive login, only
   // API tokens, which take its roles instead of their creator's.
-  serviceAccount    Boolean   @default(false) @map("service_account")
-  description       String?
-  lastLoginAt       DateTime? @map("last_login_at")
-  createdAt         DateTime  @map("created_at")
-  updatedAt         DateTime  @map("updated_at")
+  serviceAccount Boolean @default(false) @map("service_account")
+  description  String?
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @map("created_at")
+  updatedAt    DateTime  @map("updated_at")
 
-  totpSecretEnc        String?                @map("totp_secret_enc")
-  totpEnabled          Boolean                @default(false) @map("totp_enabled")
-  totpEnrolledAt       DateTime?              @map("totp_enrolled_at")
-  totpLastUsedStep     BigInt?                @map("totp_last_used_step")
+  totpSecretEnc        String?   @map("totp_secret_enc")
+  totpEnabled          Boolean   @default(false) @map("totp_enabled")
+  totpEnrolledAt       DateTime?                @map("totp_enrolled_at")
+  totpLastUsedStep     BigInt?                  @map("totp_last_used_step")
   totpRecoveryCodes    UserTotpRecoveryCode[]
-  require2faEnrollment Boolean                @default(false) @map("require_2fa_enrollment")
+  require2faEnrollment Boolean   @default(false) @map("require_2fa_enrollment")
 
-  sessions                      Session[]
-  tenants                       UserTenant[]
-  rolesAssigned                 RbacUserRole[]              @relation("RbacUserRoleUser")
-  rolesGranted                  RbacUserRole[]              @relation("RbacUserRoleGrantedBy")
-  permissionsAssigned           RbacUserPermission[]        @relation("RbacUserPermissionUser")
-  permissionsGranted            RbacUserPermission[]        @relation("RbacUserPermissionGrantedBy")
-  apiTokens                     ApiToken[]                  @relation("ApiTokenCreator")
-  serviceAccountTokens          ApiToken[]                  @relation("ApiTokenServiceAccount")
+  sessions            Session[]
+  tenants             UserTenant[]
+  rolesAssigned       RbacUserRole[]       @relation("RbacUserRoleUser")
+  rolesGranted        RbacUserRole[]       @relation("RbacUserRoleGrantedBy")
+  permissionsAssigned RbacUserPermission[] @relation("RbacUserPermissionUser")
+  permissionsGranted  RbacUserPermission[] @relation("RbacUserPermissionGrantedBy")
+  apiTokens           ApiToken[]           @relation("ApiTokenCreator")
+  serviceAccountTokens ApiToken[]          @relation("ApiTokenServiceAccount")
   serviceDeskAssignments        RbacServiceDeskAssignment[] @relation("RbacServiceDeskAssignmentUser")
   serviceDeskAssignmentsGranted RbacServiceDeskAssignment[] @relation("RbacServiceDeskAssignmentGrantedBy")
-  k8sUserAccessLimits           KubernetesUserAccessLimit[]
-  k8sRelayTokens                KubernetesRelayToken[]
+  k8sUserAccessLimits KubernetesUserAccessLimit[]
+  k8sRelayTokens KubernetesRelayToken[]
 
   @@unique([oidcConnectionId, oidcSub])
   @@index([tenantId])
@@ -510,13 +510,13 @@ model User {
 }
 
 model UserTotpRecoveryCode {
-  id         String    @id
-  userId     String    @map("user_id")
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  codeHash   String    @map("code_hash")
-  consumedAt DateTime? @map("consumed_at")
-  consumedIp String?   @map("consumed_ip")
-  createdAt  DateTime  @map("created_at")
+  id          String    @id
+  userId      String    @map("user_id")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash    String    @map("code_hash")
+  consumedAt  DateTime? @map("consumed_at")
+  consumedIp  String?   @map("consumed_ip")
+  createdAt   DateTime  @map("created_at")
 
   @@index([userId, consumedAt])
   @@map("user_totp_recovery_codes")
@@ -605,35 +605,35 @@ model AuditLog {
 
 // API tokens: autonomous read-only service accounts (spec 2026-07-28, #264/#254).
 model ApiToken {
-  id                   String    @id
-  tenantId             String    @map("tenant_id")
-  name                 String
-  description          String?
-  tokenPrefix          String    @unique @map("token_prefix")
-  tokenHash            String    @unique @map("token_hash")
-  scopes               Json
-  connectionIds        Json?     @map("connection_ids")
-  expiresAt            DateTime? @map("expires_at")
-  revokedAt            DateTime? @map("revoked_at")
-  lastUsedAt           DateTime? @map("last_used_at")
-  lastUsedIp           String?   @map("last_used_ip")
-  rateLimitPerMin      Int       @default(600) @map("rate_limit_per_min")
+  id              String    @id
+  tenantId        String    @map("tenant_id")
+  name            String
+  description     String?
+  tokenPrefix     String    @unique @map("token_prefix")
+  tokenHash       String    @unique @map("token_hash")
+  scopes          Json
+  connectionIds   Json?     @map("connection_ids")
+  expiresAt       DateTime? @map("expires_at")
+  revokedAt       DateTime? @map("revoked_at")
+  lastUsedAt      DateTime? @map("last_used_at")
+  lastUsedIp      String?   @map("last_used_ip")
+  rateLimitPerMin Int       @default(600) @map("rate_limit_per_min")
   // Write requests are counted in their own bucket so a runaway automation
   // cannot spend the read quota, and reads cannot hide a write flood.
-  writeRateLimitPerMin Int       @default(60) @map("write_rate_limit_per_min")
-  createdByUserId      String?   @map("created_by_user_id")
+  writeRateLimitPerMin Int  @default(60) @map("write_rate_limit_per_min")
+  createdByUserId String?   @map("created_by_user_id")
   // Denormalised on purpose (#632): createdByUserId is SetNull, so deleting
   // the account erases "who minted this credential" from the row while the
   // token itself keeps working. The email is a frozen copy of the creator at
   // creation time, never refreshed — it answers a provenance question about
   // the past, not "who is this account today".
-  createdByEmail       String?   @map("created_by_email")
-  createdAt            DateTime  @default(now()) @map("created_at")
-  updatedAt            DateTime  @updatedAt @map("updated_at")
+  createdByEmail  String?   @map("created_by_email")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
 
   // The service account the token acts as (issue #1404): its roles bound the
   // token instead of the creator's. Deleting the account deletes its tokens.
-  serviceAccountId String? @map("service_account_id")
+  serviceAccountId String?  @map("service_account_id")
 
   tenant         Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   creator        User?  @relation("ApiTokenCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
@@ -683,61 +683,61 @@ model LdapConfig {
 // One row per tenant (issue #1289): the row id IS the tenant id, "default"
 // being the provider IdP. A tenant row signs in that tenant's users only.
 model OidcConfig {
-  id                   String   @id @default("default")
-  tenantId             String   @unique @default("default") @map("tenant_id")
-  tenant               Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  enabled              Boolean  @default(false)
-  providerName         String   @default("SSO") @map("provider_name")
-  issuerUrl            String   @default("") @map("issuer_url")
-  clientId             String   @default("") @map("client_id")
-  clientSecretEnc      String?  @map("client_secret_enc")
-  scopes               String   @default("openid profile email")
-  authorizationUrl     String?  @map("authorization_url")
-  tokenUrl             String?  @map("token_url")
-  userinfoUrl          String?  @map("userinfo_url")
-  claimEmail           String   @default("email") @map("claim_email")
-  claimName            String   @default("name") @map("claim_name")
-  claimGroups          String?  @default("groups") @map("claim_groups")
-  autoProvision        Boolean  @default(true) @map("auto_provision")
-  defaultRole          String   @default("viewer") @map("default_role")
+  id               String   @id @default("default")
+  tenantId         String   @unique @default("default") @map("tenant_id")
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enabled          Boolean  @default(false)
+  providerName     String   @default("SSO") @map("provider_name")
+  issuerUrl        String   @default("") @map("issuer_url")
+  clientId         String   @default("") @map("client_id")
+  clientSecretEnc  String?  @map("client_secret_enc")
+  scopes           String   @default("openid profile email")
+  authorizationUrl String?  @map("authorization_url")
+  tokenUrl         String?  @map("token_url")
+  userinfoUrl      String?  @map("userinfo_url")
+  claimEmail       String   @default("email") @map("claim_email")
+  claimName        String   @default("name") @map("claim_name")
+  claimGroups      String?  @default("groups") @map("claim_groups")
+  autoProvision    Boolean  @default(true) @map("auto_provision")
+  defaultRole      String   @default("viewer") @map("default_role")
   // Login-page behavior when SSO is enabled.
   // showLocalLogin=false hides the local/LDAP form from /login (only the SSO
   // button shows). The /access escape-hatch route ignores this flag.
   // forceSsoRedirect=true sends /login straight to the IdP.
-  showLocalLogin       Boolean  @default(true) @map("show_local_login")
-  forceSsoRedirect     Boolean  @default(false) @map("force_sso_redirect")
+  showLocalLogin   Boolean  @default(true)  @map("show_local_login")
+  forceSsoRedirect Boolean  @default(false) @map("force_sso_redirect")
   // Linking an existing account found by e-mail. requireVerifiedEmail refuses
   // an address the IdP does not vouch for (email_verified); off, the link is
   // made and audited, except for provider-level accounts. idpVerifiesEmail
   // reads a missing claim as verified, for IdPs that never send it.
-  requireVerifiedEmail Boolean  @default(true) @map("require_verified_email")
-  idpVerifiesEmail     Boolean  @default(false) @map("idp_verifies_email")
+  requireVerifiedEmail Boolean @default(true)  @map("require_verified_email")
+  idpVerifiesEmail     Boolean @default(false) @map("idp_verifies_email")
   // Refuse the sign-in of anyone the group mapping grants nothing to, instead
   // of handing out the default role (same idea as ldap_config.require_group).
-  requireGroup         Boolean  @default(false) @map("require_group")
+  requireGroup         Boolean @default(false) @map("require_group")
   // Ordered JSON array of grants: [{ group, tenant, vdc, role }, ...], read top
   // to bottom at login time. Legacy flat objects still read back as entries.
-  groupRoleMapping     Json     @default("[]") @map("group_role_mapping")
+  groupRoleMapping Json     @default("[]") @map("group_role_mapping")
   // How several matching rows combine: "first_match" keeps the topmost row per
   // tenant/vDC, "cumulative" grants every matching role (issue #992).
-  groupMappingStrategy String   @default("first_match") @map("group_mapping_strategy")
+  groupMappingStrategy String @default("first_match") @map("group_mapping_strategy")
   // Tenant connections (issue #1289): the provider vouches for the addresses
   // of this IdP (one it hosts, possibly on its internal network). Off, every
   // address the server calls must be public HTTPS, checked at each sign-in,
   // with no outbound proxy. Ignored while the tenant manages its own IdP.
-  trustedEndpoints     Boolean  @default(false) @map("trusted_endpoints")
+  trustedEndpoints Boolean @default(false) @map("trusted_endpoints")
   // Outbound HTTP proxy for the server-side calls to the IdP (roadmap#78).
   // Empty: HTTPS_PROXY / HTTP_PROXY from the environment, else direct.
-  proxyUrl             String?  @map("proxy_url")
-  proxyUsername        String?  @map("proxy_username")
-  proxyPasswordEnc     String?  @map("proxy_password_enc")
+  proxyUrl         String?  @map("proxy_url")
+  proxyUsername    String?  @map("proxy_username")
+  proxyPasswordEnc String?  @map("proxy_password_enc")
   // Hosts reached directly, NO_PROXY syntax; NO_PROXY is added to it.
-  proxyBypass          String?  @map("proxy_bypass")
+  proxyBypass      String?  @map("proxy_bypass")
   // Tenant connections only: e-mail domains allowed to sign in. Empty, any
   // domain is accepted. JSON array of lowercase domains.
-  allowedDomains       Json     @default("[]") @map("allowed_domains")
-  createdAt            DateTime @map("created_at")
-  updatedAt            DateTime @map("updated_at")
+  allowedDomains   Json     @default("[]") @map("allowed_domains")
+  createdAt        DateTime @map("created_at")
+  updatedAt        DateTime @map("updated_at")
 
   @@map("oidc_config")
 }
@@ -745,42 +745,42 @@ model OidcConfig {
 // ─────────────── §1.2 Multi-tenancy ───────────────
 
 model Tenant {
-  id              String   @id
-  slug            String   @unique
-  name            String
-  description     String?
-  enabled         Boolean  @default(true)
+  id          String   @id
+  slug        String   @unique
+  name        String
+  description String?
+  enabled     Boolean  @default(true)
   // Free-form per-tenant settings (theme, feature flags, ...). JSONB.
-  settings        Json?
+  settings    Json?
   // v1.5 MSP: "iaas" | "msp" for non-default tenants; NULL only for the
   // 'default' (provider) tenant. Enforced by CHECK constraints in the
   // msp_alpha1_schema migration.
-  operatingModel  String?  @map("operating_model")
+  operatingModel String? @map("operating_model")
   // Optional VMID range for MSP and vDC (iaas) tenants: new guests created
   // through ProxCenter take a VMID inside [start, end]; existing guests are
   // left alone. Both set or both NULL (validated in the routes).
-  vmidRangeStart  Int?     @map("vmid_range_start")
-  vmidRangeEnd    Int?     @map("vmid_range_end")
+  vmidRangeStart Int? @map("vmid_range_start")
+  vmidRangeEnd   Int? @map("vmid_range_end")
   // The provider lets this tenant's admins manage the tenant's own OIDC
   // connection (issue #1289). Off by default.
-  oidcSelfService Boolean  @default(false) @map("oidc_self_service")
+  oidcSelfService Boolean @default(false) @map("oidc_self_service")
   // The tenant manages its own service accounts and API tokens (issue #1404),
   // within its admins' rights; the provider opens it per tenant.
-  apiSelfService  Boolean  @default(false) @map("api_self_service")
+  apiSelfService Boolean @default(false) @map("api_self_service")
   // The built-in image catalogue (Ubuntu, Debian...) is shown to this tenant.
   // The provider turns it off to leave only its own images and the tenant's.
-  builtInCatalog  Boolean  @default(true) @map("built_in_catalog")
-  createdBy       String?  @map("created_by")
-  createdAt       DateTime @map("created_at")
-  updatedAt       DateTime @map("updated_at")
+  builtInCatalog Boolean @default(true) @map("built_in_catalog")
+  createdBy   String?  @map("created_by")
+  createdAt   DateTime @map("created_at")
+  updatedAt   DateTime @map("updated_at")
 
-  members          UserTenant[]
-  vdcs             Vdc[]
-  apiTokens        ApiToken[]
-  tenantNetworks   TenantNetwork[]
-  catalogGrants    CatalogGrant[]
+  members   UserTenant[]
+  vdcs      Vdc[]
+  apiTokens ApiToken[]
+  tenantNetworks TenantNetwork[]
+  catalogGrants  CatalogGrant[]
   rolePublications RbacRolePublication[]
-  oidcConnection   OidcConfig?
+  oidcConnection OidcConfig?
 
   @@index([slug])
   @@map("tenants")
@@ -854,9 +854,9 @@ model BroadcastMessage {
 // Postgres so any control-plane node can serve them without a shared FS.
 model UploadedAsset {
   tenantId    String   @map("tenant_id")
-  kind        String // 'branding' | 'login-bg'
-  slot        String // branding: 'logo'|'favicon'|'loginLogo'; login-bg: 'background'
-  ext         String // 'png','jpg','svg','webp','ico','gif'
+  kind        String   // 'branding' | 'login-bg'
+  slot        String   // branding: 'logo'|'favicon'|'loginLogo'; login-bg: 'background'
+  ext         String   // 'png','jpg','svg','webp','ico','gif'
   contentType String   @map("content_type")
   data        Bytes
   updatedAt   DateTime @default(now()) @map("updated_at")
@@ -897,12 +897,12 @@ model RbacRole {
   // Admin. Catalogue roles are owned by the provider tenant (tenantId
   // "default"); publishAll covers every customer tenant, future ones included,
   // otherwise `publications` lists them.
-  audience   String? @map("audience")
-  publishAll Boolean @default(false) @map("publish_all")
+  audience     String?  @map("audience")
+  publishAll   Boolean  @default(false) @map("publish_all")
 
-  permissions            RbacRolePermission[]
-  userRoles              RbacUserRole[]
-  publications           RbacRolePublication[]
+  permissions  RbacRolePermission[]
+  userRoles    RbacUserRole[]
+  publications RbacRolePublication[]
   serviceDeskAssignments RbacServiceDeskAssignment[]
 
   @@unique([tenantId, name])
@@ -1016,74 +1016,74 @@ model RbacUserPermission {
 // ─────────────── §1.4 vDC ───────────────
 
 model Vdc {
-  id                     String             @id
-  tenantId               String             @map("tenant_id")
-  tenant                 Tenant             @relation(fields: [tenantId], references: [id])
-  connectionId           String             @map("connection_id")
+  id             String   @id
+  tenantId       String   @map("tenant_id")
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+  connectionId   String   @map("connection_id")
   // v1.5: a vDC may only reference a connection that is in the provider pool.
   // FK is to provider_connections (not directly to Connection); see migration.
-  providerConnection     ProviderConnection @relation(fields: [connectionId], references: [connectionId], onDelete: Restrict)
-  name                   String
-  slug                   String
-  description            String?
-  pvePoolName            String             @map("pve_pool_name")
-  enabled                Boolean?           @default(true)
-  primaryStorage         String?            @map("primary_storage")
-  sdnZoneName            String?            @map("sdn_zone_name")
+  providerConnection ProviderConnection @relation(fields: [connectionId], references: [connectionId], onDelete: Restrict)
+  name           String
+  slug           String
+  description    String?
+  pvePoolName    String   @map("pve_pool_name")
+  enabled        Boolean? @default(true)
+  primaryStorage String?  @map("primary_storage")
+  sdnZoneName    String?  @map("sdn_zone_name")
   // Compute policy (#893): which CPU models a tenant may pick, and whether
   // the advanced CPU controls (NUMA, flags, limit, units) are exposed.
-  cpuModelMode           String             @default("unrestricted") @map("cpu_model_mode")
-  cpuAllowedModels       String[]           @default([]) @map("cpu_allowed_models")
-  cpuDefaultModel        String?            @map("cpu_default_model")
-  cpuAdvancedSettings    Boolean            @default(true) @map("cpu_advanced_settings")
+  cpuModelMode        String   @default("unrestricted") @map("cpu_model_mode")
+  cpuAllowedModels    String[] @default([]) @map("cpu_allowed_models")
+  cpuDefaultModel     String?  @map("cpu_default_model")
+  cpuAdvancedSettings Boolean  @default(true) @map("cpu_advanced_settings")
   // Blank VMs (#1171): the tenant may create a VM from scratch and install
   // its OS from an ISO. Off, it deploys from the template catalogue only.
-  allowBlankVms          Boolean            @default(false) @map("allow_blank_vms")
+  allowBlankVms       Boolean  @default(false) @map("allow_blank_vms")
   // VXLAN transport (#899): how the tenant zone's peers are derived and the
   // zone MTU. `cluster` is the historical behaviour (corosync node addresses),
   // `peers` an operator list, `transport` a dedicated VLAN segment with one
   // address per node (extra endpoints such as tenant routers go in vxlanPeers).
-  vxlanTransportMode     String             @default("cluster") @map("vxlan_transport_mode")
-  vxlanPeers             String[]           @default([]) @map("vxlan_peers")
-  vxlanMtu               Int?               @map("vxlan_mtu")
-  transportVlanId        Int?               @map("transport_vlan_id")
-  transportDevice        String?            @map("transport_device")
-  transportCidr          String?            @map("transport_cidr")
-  transportNodeAddresses Json?              @map("transport_node_addresses")
+  vxlanTransportMode     String   @default("cluster") @map("vxlan_transport_mode")
+  vxlanPeers             String[] @default([]) @map("vxlan_peers")
+  vxlanMtu               Int?     @map("vxlan_mtu")
+  transportVlanId        Int?     @map("transport_vlan_id")
+  transportDevice        String?  @map("transport_device")
+  transportCidr          String?  @map("transport_cidr")
+  transportNodeAddresses Json?    @map("transport_node_addresses")
   // VNI policy of the transport (roadmap#18). `shared`: the transport carries
   // several tenants, the provider hands this vDC a permitted VNI range and a
   // tenant may only pick inside it. `dedicated`: the transport segment belongs
   // to this tenant alone, which picks any protocol-valid VNI.
-  transportSharing       String             @default("shared") @map("transport_sharing")
-  vniRangeStart          Int?               @map("vni_range_start")
-  vniRangeEnd            Int?               @map("vni_range_end")
+  transportSharing       String   @default("shared") @map("transport_sharing")
+  vniRangeStart          Int?     @map("vni_range_start")
+  vniRangeEnd            Int?     @map("vni_range_end")
   // Who owns the L3 edge of the vDC networks (#904). `tenant`: the tenant
   // brings its router / firewall / DHCP, pure L2 networks are allowed.
   // `platform`: the provider operates the edge, so every network declares
   // its subnet.
-  edgeModel              String             @default("tenant") @map("edge_model")
+  edgeModel              String   @default("tenant") @map("edge_model")
   // Shared EVPN zone the vDC is attached to (#1334): its tenant creates
   // networks there that reach its other vDCs attached to the same zone.
-  evpnZoneId             String?            @map("evpn_zone_id")
-  evpnZone               SdnEvpnZone?       @relation(fields: [evpnZoneId], references: [id], onDelete: Restrict)
-  createdBy              String?            @map("created_by")
-  createdAt              DateTime           @default(now()) @map("created_at")
-  updatedAt              DateTime           @default(now()) @map("updated_at")
+  evpnZoneId             String?  @map("evpn_zone_id")
+  evpnZone               SdnEvpnZone? @relation(fields: [evpnZoneId], references: [id], onDelete: Restrict)
+  createdBy      String?  @map("created_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @default(now()) @map("updated_at")
 
-  nodes                VdcNode[]
-  storages             VdcStorage[]
-  quota                VdcQuota?
-  gpuQuotas            VdcGpuQuota[]
-  usageCache           VdcUsageCache?
-  sharedBridges        VdcSharedBridge[]
-  vnets                VdcVnet[]
-  vlanPools            VdcVlanPool[]
-  storagePolicies      VdcStoragePolicy[]
-  ipam                 VdcIpamAllocation[]
-  pbsNamespaces        VdcPbsNamespace[]
-  isoLibraries         VdcIsoLibrary[]
+  nodes              VdcNode[]
+  storages           VdcStorage[]
+  quota              VdcQuota?
+  gpuQuotas          VdcGpuQuota[]
+  usageCache         VdcUsageCache?
+  sharedBridges      VdcSharedBridge[]
+  vnets              VdcVnet[]
+  vlanPools          VdcVlanPool[]
+  storagePolicies    VdcStoragePolicy[]
+  ipam               VdcIpamAllocation[]
+  pbsNamespaces      VdcPbsNamespace[]
+  isoLibraries       VdcIsoLibrary[]
   tenantNetworkMembers TenantNetworkMember[]
-  catalogGrants        CatalogGrant[]
+  catalogGrants      CatalogGrant[]
 
   @@unique([tenantId, connectionId])
   @@unique([tenantId, slug])
@@ -1259,8 +1259,8 @@ model VdcVnet {
   createdBy   String?  @map("created_by")
   createdAt   DateTime @default(now()) @map("created_at")
 
-  subnet              VdcSubnet?
-  ipam                VdcIpamAllocation[]
+  subnet VdcSubnet?
+  ipam   VdcIpamAllocation[]
   tenantNetworkMember TenantNetworkMember?
 
   @@unique([vdcId, pveName])
@@ -1276,17 +1276,17 @@ model VdcVnet {
 // consumer of a VNet (scope, guest NIC picker, quota) sees an ordinary VNet;
 // this table only coordinates them.
 model TenantNetwork {
-  id          String       @id
-  tenantId    String       @map("tenant_id")
-  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id          String   @id
+  tenantId    String   @map("tenant_id")
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   name        String
   description String?
   // Preferred 8-char PVE VNet id, reused on every member cluster where it is
   // free (a member falls back to a nonce variant where a legacy VNet holds it).
-  pveName     String       @map("pve_name")
+  pveName     String   @map("pve_name")
   // Reserved for as long as the network exists, even with no member, so a
   // cluster joining later cannot find it taken.
-  vni         Int          @unique
+  vni         Int      @unique
   // Zone MTU as PVE defines it (#899); every member zone must agree.
   mtu         Int?
   // Set for a network the tenant created in a shared EVPN zone (#1334): its
@@ -1294,9 +1294,9 @@ model TenantNetwork {
   // manages on which of its vDCs it is present.
   evpnZoneId  String?      @map("evpn_zone_id")
   evpnZone    SdnEvpnZone? @relation(fields: [evpnZoneId], references: [id], onDelete: Restrict)
-  createdBy   String?      @map("created_by")
-  createdAt   DateTime     @default(now()) @map("created_at")
-  updatedAt   DateTime     @default(now()) @map("updated_at")
+  createdBy   String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @map("updated_at")
 
   members TenantNetworkMember[]
   subnet  VdcSubnet?
@@ -1326,9 +1326,9 @@ model TenantNetworkMember {
 }
 
 model VdcSubnet {
-  id              String         @id
-  vnetId          String?        @unique @map("vnet_id")
-  vnet            VdcVnet?       @relation(fields: [vnetId], references: [id], onDelete: Cascade)
+  id          String   @id
+  vnetId      String?  @unique @map("vnet_id")
+  vnet        VdcVnet? @relation(fields: [vnetId], references: [id], onDelete: Cascade)
   // Stretched tenant network (#901): the network owns one canonical subnet
   // (vnet_id NULL) that every member VNet's allocations reference, so an
   // address is handed out once for the whole L2 domain; each member also
@@ -1336,12 +1336,12 @@ model VdcSubnet {
   // Exactly one of vnet_id / tenant_network_id is set (CHECK in migration).
   tenantNetworkId String?        @unique @map("tenant_network_id")
   tenantNetwork   TenantNetwork? @relation(fields: [tenantNetworkId], references: [id], onDelete: Cascade)
-  cidr            String
-  gateway         String
+  cidr        String
+  gateway     String
   // Comma-separated list, optional.
-  dnsServers      String?        @map("dns_servers")
-  ipamEnabled     Boolean        @default(true) @map("ipam_enabled")
-  createdAt       DateTime       @default(now()) @map("created_at")
+  dnsServers  String?  @map("dns_servers")
+  ipamEnabled Boolean  @default(true) @map("ipam_enabled")
+  createdAt   DateTime @default(now()) @map("created_at")
 
   ipam VdcIpamAllocation[]
 
@@ -1856,10 +1856,10 @@ model SshHostKey {
 model ProviderConnection {
   // A connection is in the provider pool (vDC-sliceable) iff a row exists here.
   // App code keeps this in sync for PVE + tenant_id='default' connections only.
-  connectionId    String          @id @map("connection_id")
-  connection      Connection      @relation(fields: [connectionId], references: [id], onDelete: Cascade)
-  vdcs            Vdc[]
-  storagePolicies StoragePolicy[]
+  connectionId      String          @id @map("connection_id")
+  connection        Connection      @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  vdcs              Vdc[]
+  storagePolicies   StoragePolicy[]
 
   @@map("provider_connections")
 }
@@ -1903,9 +1903,9 @@ model LicenseConnection {
   partnerLogoType     String?   @map("partner_logo_type")
   partnerLogoSha256   String?   @map("partner_logo_sha256")
   updatedAt           DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
-  // CHECK (id = 1) is added by hand in the migration.
 
   @@map("license_connection")
+  // CHECK (id = 1) is added by hand in the migration.
 }
 
 model License {
@@ -1924,11 +1924,11 @@ model License {
   state              String   @default("active") // 'pending' | 'active' | 'expired'
 
   mappings LicenseMapping[]
-  // Partial unique index "license_one_primary" added via raw SQL in the migration.
 
   @@index([isPrimary])
   @@index([state])
   @@map("licenses")
+  // Partial unique index "license_one_primary" added via raw SQL in the migration.
 }
 
 model LicenseMapping {
@@ -1997,7 +1997,7 @@ model GuestFileRestoreJob {
 /// listener whenever the active fingerprint differs from the loaded one.
 model TlsCertificate {
   id           String   @id @default(cuid())
-  source       String // self_signed | uploaded | acme
+  source       String   // self_signed | uploaded | acme
   commonName   String   @map("common_name")
   sanNames     String[] @map("san_names")
   certPem      String   @map("cert_pem")
@@ -2109,24 +2109,24 @@ model SlaMaintenanceWindow {
 /// The owner (vDC, tenant) and the names are copied as they were, so a month
 /// stays invoiceable after a VM, a vDC or a tenant is deleted.
 model GpuUsageHour {
-  id              String   @id @default(cuid())
-  hour            DateTime
-  connectionId    String   @map("connection_id")
-  connectionName  String   @map("connection_name")
-  node            String
-  vmid            Int
-  vmName          String   @map("vm_name")
-  deviceKey       String   @map("device_key")
-  modelKey        String   @map("model_key")
-  modelName       String   @map("model_name")
-  mdev            String?
-  pool            String?
-  vdcId           String?  @map("vdc_id")
-  vdcName         String?  @map("vdc_name")
-  tenantId        String?  @map("tenant_id")
-  tenantName      String?  @map("tenant_name")
-  runningSeconds  Int      @default(0) @map("running_seconds")
-  reservedSeconds Int      @default(0) @map("reserved_seconds")
+  id             String   @id @default(cuid())
+  hour           DateTime
+  connectionId   String   @map("connection_id")
+  connectionName String   @map("connection_name")
+  node           String
+  vmid           Int
+  vmName         String   @map("vm_name")
+  deviceKey      String   @map("device_key")
+  modelKey       String   @map("model_key")
+  modelName      String   @map("model_name")
+  mdev           String?
+  pool           String?
+  vdcId          String?  @map("vdc_id")
+  vdcName        String?  @map("vdc_name")
+  tenantId       String?  @map("tenant_id")
+  tenantName     String?  @map("tenant_name")
+  runningSeconds  Int     @default(0) @map("running_seconds")
+  reservedSeconds Int     @default(0) @map("reserved_seconds")
 
   @@unique([hour, connectionId, vmid, deviceKey])
   @@index([hour])
@@ -2166,36 +2166,36 @@ enum K8sHealthState {
 }
 
 model KubernetesCluster {
-  id                    String                        @id @default(cuid())
-  tenantId              String                        @map("tenant_id")
+  id                    String   @id @default(cuid())
+  tenantId              String   @map("tenant_id")
   name                  String
-  clusterUid            String?                       @map("cluster_uid")
-  contextName           String?                       @map("context_name")
-  distro                K8sDistro                     @default(generic)
-  source                K8sSource                     @default(imported)
-  apiServerUrl          String                        @map("api_server_url")
-  caDataPem             String?                       @map("ca_data_pem")
-  tlsServerName         String?                       @map("tls_server_name")
-  insecureSkipTlsVerify Boolean                       @default(false) @map("insecure_skip_tls_verify")
-  credentialEnc         String                        @map("credential_enc")
-  credentialType        K8sCredentialType             @map("credential_type")
-  credentialVersion     Int                           @default(1) @map("credential_version")
-  credentialUpdatedAt   DateTime                      @default(now()) @map("credential_updated_at")
-  proxmoxConnectionId   String?                       @map("proxmox_connection_id")
+  clusterUid            String?  @map("cluster_uid")
+  contextName           String?  @map("context_name")
+  distro                K8sDistro @default(generic)
+  source                K8sSource @default(imported)
+  apiServerUrl          String   @map("api_server_url")
+  caDataPem             String?  @map("ca_data_pem")
+  tlsServerName         String?  @map("tls_server_name")
+  insecureSkipTlsVerify Boolean  @default(false) @map("insecure_skip_tls_verify")
+  credentialEnc         String   @map("credential_enc")
+  credentialType        K8sCredentialType @map("credential_type")
+  credentialVersion     Int      @default(1) @map("credential_version")
+  credentialUpdatedAt   DateTime @default(now()) @map("credential_updated_at")
+  proxmoxConnectionId   String?  @map("proxmox_connection_id")
   /// Orchestrator run that deployed the cluster (source deployed), torn down
   /// with it so its working files and state do not outlive the cluster.
-  provisioningRunId     String?                       @map("provisioning_run_id")
+  provisioningRunId     String?  @map("provisioning_run_id")
   version               String?
-  healthState           K8sHealthState                @default(unknown) @map("health_state")
-  healthDetail          Json?                         @map("health_detail")
-  lastHealthAt          DateTime?                     @map("last_health_at")
-  lastSuccessAt         DateTime?                     @map("last_success_at")
-  lastFailureAt         DateTime?                     @map("last_failure_at")
-  lastErrorCode         String?                       @map("last_error_code")
-  lastErrorMessage      String?                       @map("last_error_message")
-  createdBy             String?                       @map("created_by")
-  createdAt             DateTime                      @default(now()) @map("created_at")
-  updatedAt             DateTime                      @updatedAt @map("updated_at")
+  healthState           K8sHealthState @default(unknown) @map("health_state")
+  healthDetail          Json?    @map("health_detail")
+  lastHealthAt          DateTime? @map("last_health_at")
+  lastSuccessAt         DateTime? @map("last_success_at")
+  lastFailureAt         DateTime? @map("last_failure_at")
+  lastErrorCode         String?  @map("last_error_code")
+  lastErrorMessage      String?  @map("last_error_message")
+  createdBy             String?  @map("created_by")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
   riskAcceptances       KubernetesRiskAcceptance[]
   costRates             KubernetesCostRates?
   metricsSource         KubernetesMetricsSource?
@@ -2205,16 +2205,16 @@ model KubernetesCluster {
   projects              KubernetesProject[]
   /// Personal kubectl access (a ServiceAccount per user, a token that expires):
   /// off until an administrator of the cluster turns it on.
-  userAccessEnabled     Boolean                       @default(false) @map("user_access_enabled")
-  userAccessTtlHours    Int                           @default(8) @map("user_access_ttl_hours")
+  userAccessEnabled     Boolean  @default(false) @map("user_access_enabled")
+  userAccessTtlHours    Int      @default(8) @map("user_access_ttl_hours")
   userAccesses          KubernetesUserAccess[]
   userAccessLimits      KubernetesUserAccessLimit[]
   /// kubectl through ProxCenter (the relay): off until an administrator of
-  /// the cluster turns it on; its tokens' lifetime and how long its call
-  /// journal is kept.
-  relayEnabled          Boolean                       @default(false) @map("relay_enabled")
-  relayTtlHours         Int                           @default(8) @map("relay_ttl_hours")
-  relayRetentionDays    Int                           @default(90) @map("relay_retention_days")
+  /// the cluster turns it on; its tokens' lifetime and how many days its
+  /// ended sessions stay listed.
+  relayEnabled          Boolean  @default(false) @map("relay_enabled")
+  relayTtlHours         Int      @default(8) @map("relay_ttl_hours")
+  relayRetentionDays    Int      @default(90) @map("relay_retention_days")
   relayTokens           KubernetesRelayToken[]
   relayStreams          KubernetesRelayStream[]
   etcdSettings          KubernetesEtcdSettings?
@@ -2311,28 +2311,28 @@ enum ContainerRegistryKind {
 /// An OCI registry the tenant's clusters pull from. The secret (password,
 /// token) is encrypted and never served back.
 model ContainerRegistry {
-  id                    String                @id @default(cuid())
-  tenantId              String                @map("tenant_id")
+  id                    String   @id @default(cuid())
+  tenantId              String   @map("tenant_id")
   name                  String
   kind                  ContainerRegistryKind
   /// Where the listing API answers (the registry itself, Harbor, GitLab, the
   /// GitHub API or hub.docker.com).
-  apiUrl                String                @map("api_url")
+  apiUrl                String   @map("api_url")
   /// Host of the image references and of the pull secret (ghcr.io, docker.io,
   /// registry.gitlab.com, harbor.example.com:8443).
-  registryHost          String                @map("registry_host")
+  registryHost          String   @map("registry_host")
   /// Docker Hub namespace, GHCR owner, GitLab group or project path.
   namespace             String?
   username              String?
-  secretEnc             String?               @map("secret_enc")
-  caDataPem             String?               @map("ca_data_pem")
-  insecureSkipTlsVerify Boolean               @default(false) @map("insecure_skip_tls_verify")
-  lastCheckAt           DateTime?             @map("last_check_at")
-  lastCheckOk           Boolean?              @map("last_check_ok")
-  lastCheckError        String?               @map("last_check_error")
-  createdBy             String?               @map("created_by")
-  createdAt             DateTime              @default(now()) @map("created_at")
-  updatedAt             DateTime              @updatedAt @map("updated_at")
+  secretEnc             String?  @map("secret_enc")
+  caDataPem             String?  @map("ca_data_pem")
+  insecureSkipTlsVerify Boolean  @default(false) @map("insecure_skip_tls_verify")
+  lastCheckAt           DateTime? @map("last_check_at")
+  lastCheckOk           Boolean?  @map("last_check_ok")
+  lastCheckError        String?   @map("last_check_error")
+  createdBy             String?  @map("created_by")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -2453,24 +2453,24 @@ model KubernetesUserAccess {
 /// Kubernetes clusters (and, later, their application backups). Declared
 /// once, chosen per cluster. The secret key is stored encrypted.
 model BackupTarget {
-  id             String                     @id @default(cuid())
-  tenantId       String                     @map("tenant_id")
-  name           String
+  id            String   @id @default(cuid())
+  tenantId      String   @map("tenant_id")
+  name          String
   /// host[:port], no scheme.
-  endpoint       String
-  bucket         String
-  region         String                     @default("")
+  endpoint      String
+  bucket        String
+  region        String   @default("")
   /// A prefix inside the bucket; each cluster writes under <folder>/<cluster>.
-  folder         String                     @default("")
+  folder        String   @default("")
   /// Plain HTTP (a lab MinIO); skipTlsVerify keeps HTTPS without checking the certificate.
-  insecure       Boolean                    @default(false)
-  skipTlsVerify  Boolean                    @default(false) @map("skip_tls_verify")
-  accessKey      String                     @map("access_key")
-  secretKeyEnc   String                     @map("secret_key_enc")
-  createdBy      String?                    @map("created_by")
-  createdAt      DateTime                   @default(now()) @map("created_at")
-  updatedAt      DateTime                   @updatedAt @map("updated_at")
-  etcdSettings   KubernetesEtcdSettings[]
+  insecure      Boolean  @default(false)
+  skipTlsVerify Boolean  @default(false) @map("skip_tls_verify")
+  accessKey     String   @map("access_key")
+  secretKeyEnc  String   @map("secret_key_enc")
+  createdBy     String?  @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  etcdSettings  KubernetesEtcdSettings[]
   veleroSettings KubernetesVeleroSettings[]
 
   @@unique([tenantId, name])
@@ -2551,9 +2551,6 @@ model KubernetesRelayToken {
   @@map("k8s_relay_tokens")
 }
 
-/// One call made through the relay, written by the orchestrator when the
-/// call ends (a stream: exec, port-forward, logs -f, watch, when it closes).
-/// Kept relay_log_retention_days days.
 /// The kubectl relay's calls that stay open (exec, attach, port-forward,
 /// watch, followed logs), published by the orchestrator that holds each of
 /// them and refreshed while it runs: the sessions view reads every

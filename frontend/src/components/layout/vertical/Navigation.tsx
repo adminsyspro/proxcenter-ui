@@ -10,10 +10,14 @@ import Link from 'next/link'
 import { styled, useColorScheme, useTheme } from '@mui/material/styles'
 import Box from '@mui/material/Box'
 
+// Third-party Imports
+import { useTranslations } from 'next-intl'
+
 // Component Imports
 import VerticalNav, { NavHeader, NavCollapseIcons } from '@menu/vertical-menu'
 import VerticalMenu from './VerticalMenu'
 import Logo from '@components/layout/shared/Logo'
+import { VERTICAL_NAV_ID, useVerticalNavBelowBreakpoint } from './NavDrawerToggle'
 
 // Hook Imports
 import useVerticalNav from '@menu/hooks/useVerticalNav'
@@ -62,6 +66,8 @@ const Navigation = (props: { mode?: SystemMode }) => {
   const { updateSettings, settings } = useSettings()
   const { mode: muiMode, systemMode: muiSystemMode } = useColorScheme()
   const theme = useTheme()
+  const t = useTranslations()
+  const belowBreakpoint = useVerticalNavBelowBreakpoint()
 
   // Refs
   const shadowRef = useRef<HTMLDivElement>(null)
@@ -75,7 +81,8 @@ const Navigation = (props: { mode?: SystemMode }) => {
   const isSemiDark = settings.semiDark
   const currentMode = muiMode === 'system' ? muiSystemMode : muiMode || mode
   const isDark = currentMode === 'dark'
-  const isHidden = settings.layout === 'hidden'
+  // Below the breakpoint the menu is a drawer opened from the navbar button, whatever the layout setting: the hover strip of the hidden layout would leave nothing to open.
+  const isHidden = settings.layout === 'hidden' && !belowBreakpoint
 
   const scrollMenu = (source: ScrollSource) => {
     const container = scrollContainerOf(source)
@@ -203,6 +210,8 @@ const Navigation = (props: { mode?: SystemMode }) => {
               lockedIcon={<i className='ri-radio-button-line text-xl' />}
               unlockedIcon={<i className='ri-checkbox-blank-circle-line text-xl' />}
               closeIcon={<i className='ri-close-line text-xl' />}
+              closeLabel={t('navbar.closeNavigation')}
+              layoutLabel={t('navbar.menuLayout')}
               className='text-textSecondary'
               onClick={cycleLayout}
             />
@@ -224,6 +233,7 @@ const Navigation = (props: { mode?: SystemMode }) => {
         insetBlockStart: 'var(--top-banner-height, 0px)',
         blockSize: 'calc(100dvh - var(--top-banner-height, 0px) - var(--taskbar-height, 0px))',
       }}
+      id={VERTICAL_NAV_ID}
       collapsedWidth={68}
       backgroundColor='var(--mui-palette-background-default)'
       {...(isSemiDark &&
@@ -241,6 +251,8 @@ const Navigation = (props: { mode?: SystemMode }) => {
             lockedIcon={<i className='ri-radio-button-line text-xl' />}
             unlockedIcon={<i className='ri-checkbox-blank-circle-line text-xl' />}
             closeIcon={<i className='ri-close-line text-xl' />}
+            closeLabel={t('navbar.closeNavigation')}
+            layoutLabel={t('navbar.menuLayout')}
             className='text-textSecondary'
             onClick={cycleLayout}
           />

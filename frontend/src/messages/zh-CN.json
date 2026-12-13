@@ -437,7 +437,10 @@
     "verticalLayout": "垂直布局",
     "switchTenant": "Switch tenant",
     "switchVdc": "切换 vDC",
-    "searchTenants": "Search tenants"
+    "searchTenants": "Search tenants",
+    "openNavigation": "打开导航菜单",
+    "closeNavigation": "关闭导航菜单",
+    "menuLayout": "切换菜单布局"
   },
   "pxcore": {
     "operational": "运行正常",

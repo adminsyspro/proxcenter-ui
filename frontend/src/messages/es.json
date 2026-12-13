@@ -437,7 +437,10 @@
     "verticalLayout": "Diseño vertical",
     "switchTenant": "Cambiar tenant",
     "switchVdc": "Cambiar de vDC",
-    "searchTenants": "Buscar tenants"
+    "searchTenants": "Buscar tenants",
+    "openNavigation": "Abrir la navegación",
+    "closeNavigation": "Cerrar la navegación",
+    "menuLayout": "Cambiar la disposición del menú"
   },
   "pxcore": {
     "operational": "Operativo",

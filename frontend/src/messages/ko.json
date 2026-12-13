@@ -437,7 +437,10 @@
     "verticalLayout": "세로 레이아웃",
     "switchTenant": "테넌트 전환",
     "switchVdc": "vDC 전환",
-    "searchTenants": "테넌트 검색"
+    "searchTenants": "테넌트 검색",
+    "openNavigation": "탐색 메뉴 열기",
+    "closeNavigation": "탐색 메뉴 닫기",
+    "menuLayout": "메뉴 레이아웃 변경"
   },
   "pxcore": {
     "operational": "정상 작동",

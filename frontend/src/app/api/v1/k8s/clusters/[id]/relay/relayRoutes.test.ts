@@ -37,7 +37,7 @@ import { PATCH } from './settings/route'
 const params = { id: 'c1' }
 const grants = { cluster: null, namespaces: { web: 'edit' } }
 const denied = new Response(null, { status: 403 })
-const row = (over: Record<string, unknown> = {}) => ({ id: 'c1', name: 'prod', relayEnabled: true, relayTtlHours: 8, relayLogRetentionDays: 90, ...over })
+const row = (over: Record<string, unknown> = {}) => ({ id: 'c1', name: 'prod', relayEnabled: true, relayTtlHours: 8, relayRetentionDays: 90, ...over })
 const issued = { id: 'tok1', secret: 'pxck_secret', prefix: 'pxck_secr', expiresAt: new Date('2026-12-13T20:00:00Z') }
 
 beforeEach(() => {
@@ -57,7 +57,7 @@ beforeEach(() => {
   m.origin.mockReturnValue('https://pc.lab')
   m.kubeconfig.mockResolvedValue('apiVersion: v1')
   m.audit.mockResolvedValue('a1')
-  m.clusterFind.mockResolvedValue({ name: 'prod', relayEnabled: false, relayTtlHours: 8, relayLogRetentionDays: 90 })
+  m.clusterFind.mockResolvedValue({ name: 'prod', relayEnabled: false, relayTtlHours: 8, relayRetentionDays: 90 })
   m.enable.mockResolvedValue({ ok: true })
   m.disable.mockResolvedValue({ revoked: 3, bindingsRemoved: 4 })
 })
@@ -122,7 +122,7 @@ describe('DELETE a relay token', () => {
   it("takes the caller's own back and ends its calls", async () => {
     const res = await callRoute(DELETE, { params, method: 'DELETE' })
     expect(await readJson(res)).toEqual({ revoked: true, callsEnded: 2 })
-    expect(m.revoke).toHaveBeenCalledWith({ clusterId: 'c1', tenantId: 't1', userId: 'u1' }, 'revoked by its user')
+    expect(m.revoke).toHaveBeenCalledWith({ clusterId: 'c1', tenantId: 't1', userId: 'u1' }, 'revoked by its user', 'ann@lab')
   })
 
   it("takes another user's back for an administrator of the cluster only", async () => {
@@ -130,7 +130,7 @@ describe('DELETE a relay token', () => {
     expect(m.revoke).not.toHaveBeenCalled()
     m.clusterPerm.mockResolvedValue(null)
     expect((await callRoute(DELETE, { params, method: 'DELETE', searchParams: { user: 'u2' } })).status).toBe(200)
-    expect(m.revoke).toHaveBeenCalledWith({ clusterId: 'c1', tenantId: 't1', userId: 'u2' }, 'revoked by an administrator')
+    expect(m.revoke).toHaveBeenCalledWith({ clusterId: 'c1', tenantId: 't1', userId: 'u2' }, 'revoked by an administrator', 'ann@lab')
   })
 
   it('says when there was no token', async () => {
@@ -158,7 +158,7 @@ describe('PATCH the relay settings', () => {
 
   it('turns it off: every token taken back, bindings deleted', async () => {
     m.clusterPerm.mockResolvedValue(null)
-    m.clusterFind.mockResolvedValue({ name: 'prod', relayEnabled: true, relayTtlHours: 8, relayLogRetentionDays: 90 })
+    m.clusterFind.mockResolvedValue({ name: 'prod', relayEnabled: true, relayTtlHours: 8, relayRetentionDays: 90 })
     expect(await readJson(await callRoute(PATCH, { params, method: 'PATCH', body: { enabled: false } }))).toEqual({ enabled: false, ttlHours: 8, retentionDays: 90, revoked: 3, bindingsRemoved: 4 })
     expect(m.disable).toHaveBeenCalledWith('t1', 'c1')
   })
@@ -166,7 +166,7 @@ describe('PATCH the relay settings', () => {
   it('sets the lifetime and the retention within their bounds', async () => {
     m.clusterPerm.mockResolvedValue(null)
     expect(await readJson(await callRoute(PATCH, { params, method: 'PATCH', body: { ttlHours: 4, retentionDays: 30 } }))).toEqual({ enabled: false, ttlHours: 4, retentionDays: 30 })
-    expect(m.clusterUpdate).toHaveBeenCalledWith({ where: { id: 'c1', tenantId: 't1' }, data: { relayTtlHours: 4, relayLogRetentionDays: 30 } })
+    expect(m.clusterUpdate).toHaveBeenCalledWith({ where: { id: 'c1', tenantId: 't1' }, data: { relayTtlHours: 4, relayRetentionDays: 30 } })
     expect(m.enable).not.toHaveBeenCalled()
     for (const body of [{ ttlHours: 25 }, { retentionDays: 0 }, { enabled: 'yes' }, {}]) {
       expect((await callRoute(PATCH, { params, method: 'PATCH', body })).status).toBe(400)

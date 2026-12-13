@@ -1,4 +1,5 @@
 'use client'
+import type { ReactNode } from 'react'
 import { Box, Chip, Tooltip, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 import type { AccessGrants } from '@/lib/k8s/userAccess/plan'
@@ -50,4 +51,36 @@ export function downloadText(name: string, text: string) {
   a.download = name
   a.click()
   URL.revokeObjectURL(url)
+}
+
+/** A titled block of the dialog, framed so its rows read as one group. */
+export function Section({ title, icon, action, children, testId }: Readonly<{
+  title: string; icon: string; action?: ReactNode; children: ReactNode; testId?: string
+}>) {
+  return (
+    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1.5, overflow: 'hidden' }} data-testid={testId}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1, bgcolor: 'action.hover', borderBottom: 1, borderColor: 'divider' }}>
+        <i className={icon} style={{ fontSize: 16, opacity: 0.8 }} />
+        <Typography variant='subtitle2' sx={{ fontWeight: 600, flex: 1 }}>{title}</Typography>
+        {action}
+      </Box>
+      <Box sx={{ px: 2, py: 1.25, display: 'flex', flexDirection: 'column', gap: 1.25 }}>{children}</Box>
+    </Box>
+  )
+}
+
+/** Width of the controls at the right of the setting rows, so they line up. */
+export const CONTROL_WIDTH = 150
+
+/** One setting on one line: its label (and a short hint under it) at the left, its control at the right. */
+export function SettingRow({ label, hint, children, testId }: Readonly<{ label: string; hint?: string; children: ReactNode; testId?: string }>) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minHeight: 38 }} data-testid={testId}>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant='body2'>{label}</Typography>
+        {hint && <Typography variant='caption' color='text.secondary' component='div'>{hint}</Typography>}
+      </Box>
+      <Box sx={{ flexShrink: 0, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', minWidth: CONTROL_WIDTH }}>{children}</Box>
+    </Box>
+  )
 }

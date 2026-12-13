@@ -110,8 +110,8 @@ export async function registerNode(): Promise<void> {
   }
 
   try {
-    // The kubectl relay's journal kept as long as each cluster says, and its
-    // dead tokens dropped after 30 days. One replica purges, under a lease.
+    // The kubectl relay's ended sessions kept as long as each cluster says.
+    // One replica purges, under a lease.
     startRelayRetentionSweeper()
   } catch (err) {
     console.error('[startup] kubectl relay retention sweeper failed to start (non-fatal):', err)

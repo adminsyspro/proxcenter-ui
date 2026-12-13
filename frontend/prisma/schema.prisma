@@ -2214,9 +2214,9 @@ model KubernetesCluster {
   /// journal is kept.
   relayEnabled          Boolean                       @default(false) @map("relay_enabled")
   relayTtlHours         Int                           @default(8) @map("relay_ttl_hours")
-  relayLogRetentionDays Int                           @default(90) @map("relay_log_retention_days")
+  relayRetentionDays    Int                           @default(90) @map("relay_retention_days")
   relayTokens           KubernetesRelayToken[]
-  relayCalls            KubernetesRelayCall[]
+  relayStreams          KubernetesRelayStream[]
   etcdSettings          KubernetesEtcdSettings?
   veleroSettings        KubernetesVeleroSettings?
 
@@ -2535,8 +2535,15 @@ model KubernetesRelayToken {
   expiresAt     DateTime          @map("expires_at")
   revokedAt     DateTime?         @map("revoked_at")
   revokedReason String?           @map("revoked_reason")
+  /// Email of who took the token back, when a person did.
+  revokedBy     String?           @map("revoked_by")
   lastUsedAt    DateTime?         @map("last_used_at")
   lastIp        String?           @map("last_ip")
+  /// Calls made with the token, counted by the orchestrator (the calls themselves are not kept).
+  calls         Int               @default(0)
+  lastCallAt    DateTime?         @map("last_call_at")
+  /// The kubectl client of the last call (its User-Agent).
+  client        String?
 
   @@index([clusterId, userId])
   @@index([tenantId])
@@ -2547,34 +2554,33 @@ model KubernetesRelayToken {
 /// One call made through the relay, written by the orchestrator when the
 /// call ends (a stream: exec, port-forward, logs -f, watch, when it closes).
 /// Kept relay_log_retention_days days.
-model KubernetesRelayCall {
-  id          String            @id
-  createdAt   DateTime          @default(now()) @map("created_at")
-  tenantId    String            @map("tenant_id")
-  clusterId   String            @map("cluster_id")
-  cluster     KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
-  tokenId     String            @map("token_id")
-  userId      String            @map("user_id")
-  username    String
-  method      String
-  verb        String
-  apiGroup    String            @default("") @map("api_group")
-  resource    String            @default("")
-  subresource String            @default("")
-  namespace   String            @default("")
-  name        String            @default("")
-  path        String
-  status      Int
-  durationMs  Int               @map("duration_ms")
-  stream      Boolean           @default(false)
-  clientIp    String            @default("") @map("client_ip")
-  userAgent   String            @default("") @map("user_agent")
+/// The kubectl relay's calls that stay open (exec, attach, port-forward,
+/// watch, followed logs), published by the orchestrator that holds each of
+/// them and refreshed while it runs: the sessions view reads every
+/// orchestrator's here. A row whose heartbeat stopped is a stream of an
+/// orchestrator that went away.
+model KubernetesRelayStream {
+  id        String            @id
+  instance  String
+  tokenId   String            @map("token_id")
+  tenantId  String            @map("tenant_id")
+  clusterId String            @map("cluster_id")
+  cluster   KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  userId    String            @map("user_id")
+  username  String
+  kind      String
+  resource  String            @default("")
+  namespace String            @default("")
+  name      String            @default("")
+  clientIp  String            @default("") @map("client_ip")
+  userAgent String            @default("") @map("user_agent")
+  startedAt DateTime          @default(now()) @map("started_at")
+  lastSeen  DateTime          @default(now()) @map("last_seen")
 
-  @@index([clusterId, createdAt])
-  @@index([tenantId, createdAt])
+  @@index([clusterId])
   @@index([tokenId])
-  @@index([userId, createdAt])
-  @@map("k8s_relay_calls")
+  @@index([lastSeen])
+  @@map("k8s_relay_streams")
 }
 
 /// A ceiling an administrator of a cluster put on one user's personal kubectl

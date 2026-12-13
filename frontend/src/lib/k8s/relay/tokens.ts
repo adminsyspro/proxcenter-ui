@@ -66,13 +66,19 @@ const liveWhere = (where: Record<string, unknown>) => ({ ...where, revokedAt: nu
 
 /**
  * Takes back every live token matching `where` and ends their open calls.
- * Returns how many tokens were taken back.
+ * `by` names the person who did it, for the sessions view. Returns how many
+ * tokens were taken back.
  */
-export async function revokeRelayTokens(where: Record<string, unknown>, reason: string): Promise<{ revoked: number; callsEnded: number | null }> {
+export async function revokeRelayTokens(
+  where: Record<string, unknown>, reason: string, by: string | null = null,
+): Promise<{ revoked: number; callsEnded: number | null }> {
   const rows = await prisma.kubernetesRelayToken.findMany({ where: liveWhere(where), select: { id: true } })
   if (rows.length === 0) return { revoked: 0, callsEnded: 0 }
   const ids = rows.map(r => r.id)
-  await prisma.kubernetesRelayToken.updateMany({ where: { id: { in: ids }, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: reason.slice(0, 200) } })
+  await prisma.kubernetesRelayToken.updateMany({
+    where: { id: { in: ids }, revokedAt: null },
+    data: { revokedAt: new Date(), revokedReason: reason.slice(0, 200), revokedBy: by ? by.slice(0, 320) : null },
+  })
   return { revoked: ids.length, callsEnded: await endRelayCalls(ids) }
 }
 

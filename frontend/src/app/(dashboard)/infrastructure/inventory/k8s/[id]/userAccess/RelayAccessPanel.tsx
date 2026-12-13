@@ -1,8 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import {
-  Alert, Box, Button, DialogActions, DialogContent, Divider, IconButton, MenuItem, Select, Switch, Tooltip, Typography,
-} from '@mui/material'
+import { Alert, Box, Button, DialogActions, DialogContent, MenuItem, Select, Switch, Typography } from '@mui/material'
 import { useLocale, useTranslations } from 'next-intl'
 import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import K8sLoading from '@/components/k8s/K8sLoading'
@@ -11,7 +9,7 @@ import TwoFactorReauthDialog, { type ReauthCredential } from '@/components/profi
 import type { AccessGrants, AccessLimit } from '@/lib/k8s/userAccess/plan'
 import type { RelayTokenRecord } from '@/lib/k8s/relay/tokens'
 import { UserAccessLimits } from './UserAccessLimits'
-import { Dot, downloadText, GrantLines, ROW_SX, SECTION_SX, TTL_CHOICES } from './parts'
+import { CONTROL_WIDTH, Dot, downloadText, GrantLines, Section, SettingRow, TTL_CHOICES } from './parts'
 
 interface Status {
   enabled: boolean
@@ -36,12 +34,16 @@ const known = <T extends string>(list: readonly T[], v: unknown): v is T => type
 /**
  * A user's access to a cluster through ProxCenter's kubectl relay: kubectl
  * talks to ProxCenter, which acts as the user in the cluster, its rights
- * checked at every call and every call in ProxCenter's journal. The
+ * checked at every call and its session shown to the administrators. The
  * kubeconfig is asked with both factors and shown once. An administrator of
  * the cluster turns the relay on or off, sets the token lifetime and how
- * long the journal is kept, and sees every token.
+ * long ended sessions are kept, and opens the sessions view.
  */
-export function RelayAccessPanel({ clusterId, clusterName, onClose, onBusy }: Readonly<{ clusterId: string; clusterName: string; onClose: () => void; onBusy: (busy: boolean) => void }>) {
+export function RelayAccessPanel({ clusterId, clusterName, onClose, onBusy, onOpenSessions }: Readonly<{
+  clusterId: string; clusterName: string; onClose: () => void; onBusy: (busy: boolean) => void
+  /** Opens the cluster's "kubectl sessions" view (the dialog closes). */
+  onOpenSessions?: () => void
+}>) {
   const t = useTranslations('kubernetes.userAccess')
   const r = useTranslations('kubernetes.userAccess.relay')
   const locale = useLocale()
@@ -107,78 +109,77 @@ export function RelayAccessPanel({ clusterId, clusterName, onClose, onBusy }: Re
       <DialogContent dividers sx={{ pt: '20px !important' }}>
         {!status && !error && <K8sLoading minHeight={160} />}
         {status && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {!status.enabled && <Alert severity='info'>{status.canManage ? r('offAdmin') : r('off')}</Alert>}
             {status.enabled && !status.https && <Alert severity='warning' data-testid='relay-https'>{r('httpsRequired')}</Alert>}
-            <Box>
-              <Typography variant='subtitle2' sx={SECTION_SX}>{t('whatYouGet')}</Typography>
-              {shutOff ? (
-                <Alert severity='info' icon={<i className='ri-lock-line' />}>{t('limitedNone')}</Alert>
-              ) : (
-                <GrantLines grants={status.grants} />
-              )}
-              {status.limit === 'read' && !nothing && (
-                <Box sx={{ display: 'flex', gap: 1, mt: 0.5, color: 'text.secondary' }}>
-                  <i className='ri-lock-line' style={{ fontSize: 15, marginTop: 1 }} />
-                  <Typography variant='caption' color='text.secondary'>{t('limitedRead')}</Typography>
-                </Box>
-              )}
-            </Box>
-            {canIssue && (
+
+            <Section title={t('mine')} icon='ri-user-line' testId='relay-mine'>
               <Box>
-                <Typography variant='subtitle2' sx={SECTION_SX}>{t('kubeconfigTitle')}</Typography>
-                {!status.twoFactor && <Alert severity='warning' sx={{ mb: 1 }}>{t('twoFactorRequired')}</Alert>}
-                {issued ? (
-                  <Alert severity='success' data-testid='relay-issued'>
-                    <Typography variant='body2' sx={{ mb: 1 }}>{t('issued', { date: when(issued.expiresAt) })}</Typography>
-                    <Box sx={{ display: 'flex', gap: 1 }}>
-                      <Button size='small' variant='contained' startIcon={<i className='ri-download-line' />} onClick={() => downloadText(`${clusterName}-proxcenter.kubeconfig`, issued.kubeconfig)}>{t('download')}</Button>
-                      <Button
-                        size='small' variant='outlined' startIcon={<i className={copied ? 'ri-check-line' : 'ri-file-copy-line'} />}
-                        onClick={() => { void navigator.clipboard?.writeText(issued.kubeconfig).then(() => setCopied(true)) }}
-                      >
-                        {copied ? t('copied') : t('copy')}
-                      </Button>
-                    </Box>
-                    <Typography variant='caption' component='div' sx={{ mt: 1 }}>{t('shownOnce')}</Typography>
-                  </Alert>
+                <Typography variant='caption' color='text.secondary' component='div' sx={{ mb: 0.25 }}>{t('whatYouGet')}</Typography>
+                {shutOff ? (
+                  <Alert severity='info' icon={<i className='ri-lock-line' />}>{t('limitedNone')}</Alert>
                 ) : (
-                  <Box sx={ROW_SX} data-testid={status.token ? 'relay-token' : undefined}>
-                    <Dot on={!!status.token} />
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography variant='body2' color={status.token ? 'text.primary' : 'text.secondary'}>
-                        {status.token ? t('activeUntil', { date: when(status.token.expiresAt) }) : t('noAccess')}
-                      </Typography>
-                      {status.token && (
-                        <Typography variant='caption' color='text.secondary' component='div'>
-                          {status.token.lastUsedAt ? r('lastUsed', { date: when(status.token.lastUsedAt), ip: status.token.lastIp ?? '?' }) : r('neverUsed')}
-                        </Typography>
-                      )}
-                    </Box>
-                    {status.token && <Button size='small' color='error' disabled={busy} onClick={() => { void revoke() }}>{t('revokeMine')}</Button>}
-                  </Box>
+                  <GrantLines grants={status.grants} />
                 )}
-                <Box sx={{ display: 'flex', gap: 1, mt: 1, color: 'text.secondary' }}>
-                  <i className='ri-information-line' style={{ fontSize: 15, marginTop: 1 }} />
-                  <Typography variant='caption' color='text.secondary'>{r('how', { hours: status.ttlHours })}</Typography>
-                </Box>
+                {status.limit === 'read' && !nothing && (
+                  <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }}>
+                    <i className='ri-lock-line' style={{ fontSize: 13, marginRight: 4 }} />{t('limitedRead')}
+                  </Typography>
+                )}
               </Box>
-            )}
+              {canIssue && (
+                <>
+                  {!status.twoFactor && <Alert severity='warning'>{t('twoFactorRequired')}</Alert>}
+                  {issued ? (
+                    <Alert severity='success' data-testid='relay-issued'>
+                      <Typography variant='body2' sx={{ mb: 1 }}>{t('issued', { date: when(issued.expiresAt) })}</Typography>
+                      <Box sx={{ display: 'flex', gap: 1 }}>
+                        <Button size='small' variant='contained' startIcon={<i className='ri-download-line' />} onClick={() => downloadText(`${clusterName}-proxcenter.kubeconfig`, issued.kubeconfig)}>{t('download')}</Button>
+                        <Button
+                          size='small' variant='outlined' startIcon={<i className={copied ? 'ri-check-line' : 'ri-file-copy-line'} />}
+                          onClick={() => { void navigator.clipboard?.writeText(issued.kubeconfig).then(() => setCopied(true)) }}
+                        >
+                          {copied ? t('copied') : t('copy')}
+                        </Button>
+                      </Box>
+                      <Typography variant='caption' component='div' sx={{ mt: 1 }}>{t('shownOnce')}</Typography>
+                    </Alert>
+                  ) : (
+                    <SettingRow
+                      label={t('kubeconfigTitle')}
+                      hint={status.token
+                        ? `${t('activeUntil', { date: when(status.token.expiresAt) })} · ${status.token.lastUsedAt ? r('lastUsed', { date: when(status.token.lastUsedAt), ip: status.token.lastIp ?? '?' }) : r('neverUsed')}`
+                        : t('noAccess')}
+                      testId={status.token ? 'relay-token' : undefined}
+                    >
+                      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                        <Dot on={!!status.token} />
+                        {status.token && <Button size='small' color='error' disabled={busy} onClick={() => { void revoke() }}>{t('revokeMine')}</Button>}
+                        <Button
+                          size='small' variant='contained' disabled={busy || !status.twoFactor || nothing}
+                          startIcon={<i className='ri-key-2-line' />} onClick={() => setReauth(true)}
+                        >
+                          {status.token ? t('renew') : t('create')}
+                        </Button>
+                      </Box>
+                    </SettingRow>
+                  )}
+                  <Typography variant='caption' color='text.secondary'>{r('how', { hours: status.ttlHours })}</Typography>
+                </>
+              )}
+            </Section>
 
             {status.canManage && (
-              <Box>
-                <Divider sx={{ mb: 2 }} />
-                <Typography variant='subtitle2' sx={SECTION_SX}>{t('admin.title')}</Typography>
-                <Box sx={ROW_SX}>
-                  <Typography variant='body2' sx={{ flex: 1 }}>{r('admin.enable')}</Typography>
+              <Section title={t('admin.title')} icon='ri-settings-3-line' testId='relay-admin'>
+                <SettingRow label={r('admin.enable')} hint={r('admin.enableHint')}>
                   <Switch
                     checked={status.enabled} disabled={busy}
                     onChange={e => { if (e.target.checked) setConfirmOn(true); else void saveSettings({ enabled: false }) }}
                     slotProps={{ input: { 'aria-label': r('admin.enable') } }}
                   />
-                </Box>
+                </SettingRow>
                 {confirmOn && (
-                  <Alert severity='info' data-testid='relay-enable-confirm' sx={{ my: 1 }}>
+                  <Alert severity='info' data-testid='relay-enable-confirm'>
                     <Typography variant='body2'>{r('admin.confirm')}</Typography>
                     <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1 }}>
                       <Button size='small' color='inherit' onClick={() => setConfirmOn(false)} disabled={busy}>{t('cancel')}</Button>
@@ -191,46 +192,36 @@ export function RelayAccessPanel({ clusterId, clusterName, onClose, onBusy }: Re
                     </Box>
                   </Alert>
                 )}
-                <Box sx={ROW_SX}>
-                  <Typography variant='body2' sx={{ flex: 1 }}>{t('admin.ttl')}</Typography>
+                <SettingRow label={t('admin.ttl')} hint={r('admin.ttlHint')}>
                   <Select
-                    size='small' value={status.ttlHours} disabled={busy} sx={{ ...SMALL_SELECT_SX, minWidth: 120 }}
+                    size='small' value={status.ttlHours} disabled={busy} sx={{ ...SMALL_SELECT_SX, width: CONTROL_WIDTH }}
                     onChange={e => { void saveSettings({ ttlHours: Number(e.target.value) }) }} inputProps={{ 'aria-label': t('admin.ttl') }}
                   >
                     {[...new Set([...TTL_CHOICES, status.ttlHours])].sort((a, b) => a - b).map(h => <MenuItem key={h} value={h}>{t('admin.hours', { count: h })}</MenuItem>)}
                   </Select>
-                </Box>
-                <Box sx={ROW_SX}>
-                  <Typography variant='body2' sx={{ flex: 1 }}>{r('admin.retention')}</Typography>
+                </SettingRow>
+                <SettingRow label={r('admin.retention')} hint={r('admin.retentionHint')}>
                   <Select
-                    size='small' value={status.retentionDays} disabled={busy} sx={{ ...SMALL_SELECT_SX, minWidth: 120 }}
+                    size='small' value={status.retentionDays} disabled={busy} sx={{ ...SMALL_SELECT_SX, width: CONTROL_WIDTH }}
                     onChange={e => { void saveSettings({ retentionDays: Number(e.target.value) }) }} inputProps={{ 'aria-label': r('admin.retention') }}
                   >
                     {[...new Set([...RETENTION_CHOICES, status.retentionDays])].sort((a, b) => a - b).map(d => <MenuItem key={d} value={d}>{r('admin.days', { count: d })}</MenuItem>)}
                   </Select>
-                </Box>
-                <Typography variant='body2' color='text.secondary' sx={{ mt: 1.5, mb: 0.5 }}>{r('admin.tokens', { count: status.tokens?.length ?? 0 })}</Typography>
-                {(status.tokens ?? []).map(tok => {
-                  const detail = `${tok.lastUsedAt ? r('lastUsed', { date: when(tok.lastUsedAt), ip: tok.lastIp ?? '?' }) : r('neverUsed')} · ${t('admin.until', { date: when(tok.expiresAt) })}`
-                  return (
-                    <Box key={tok.id} sx={ROW_SX} data-testid='relay-token-row'>
-                      <i className='ri-user-line' style={{ fontSize: 16, opacity: 0.8 }} />
-                      <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 1 }}>
-                        <Typography variant='body2' noWrap sx={{ flexShrink: 0, maxWidth: '45%' }}>{tok.userEmail}</Typography>
-                        <Typography variant='caption' color='text.secondary' noWrap title={detail} sx={{ minWidth: 0 }}>{detail}</Typography>
-                      </Box>
-                      <Tooltip title={r('admin.revoke')}>
-                        <span>
-                          <IconButton size='small' aria-label={r('admin.revoke')} disabled={busy} onClick={() => { void revoke(tok.userId) }}>
-                            <i className='ri-forbid-line' style={{ fontSize: 17 }} />
-                          </IconButton>
-                        </span>
-                      </Tooltip>
-                    </Box>
-                  )
-                })}
+                </SettingRow>
+                <SettingRow label={r('admin.sessions', { count: status.tokens?.length ?? 0 })} testId='relay-sessions-count'>
+                  {onOpenSessions && (
+                    <Button size='small' variant='outlined' endIcon={<i className='ri-arrow-right-line' />} onClick={onOpenSessions} sx={{ width: CONTROL_WIDTH }}>
+                      {r('admin.openSessions')}
+                    </Button>
+                  )}
+                </SettingRow>
+              </Section>
+            )}
+
+            {status.canManage && (
+              <Section title={t('limits.title')} icon='ri-lock-line'>
                 <UserAccessLimits base={`/api/v1/k8s/clusters/${clusterId}/user-access`} onChanged={reload} />
-              </Box>
+              </Section>
             )}
           </Box>
         )}
@@ -238,15 +229,6 @@ export function RelayAccessPanel({ clusterId, clusterName, onClose, onBusy }: Re
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>{t('close')}</Button>
-        {canIssue && (
-          <Button
-            variant='contained' disabled={busy || !status.twoFactor || nothing}
-            startIcon={busy ? <K8sSpinner size={14} /> : <i className='ri-key-2-line' />}
-            onClick={() => setReauth(true)}
-          >
-            {status.token || issued ? t('renew') : t('create')}
-          </Button>
-        )}
       </DialogActions>
       <TwoFactorReauthDialog
         open={reauth} onClose={() => setReauth(false)} onConfirm={issue}

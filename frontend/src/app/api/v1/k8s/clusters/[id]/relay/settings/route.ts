@@ -16,7 +16,7 @@ const ENABLE_STATUS = { not_found: 404, impersonate_forbidden: 409, unreachable:
 
 /**
  * Turns the kubectl relay of a cluster on or off, sets how long a token
- * lives (1 to 24 hours) and how long the journal of its calls is kept (1 to
+ * lives (1 to 24 hours) and how long its ended sessions are kept (1 to
  * 365 days). Off by default: an administrator of the cluster decides.
  * Turning it on checks ProxCenter may impersonate in the cluster; turning it
  * off takes every token back and ends their open calls. A new lifetime
@@ -29,7 +29,7 @@ async function handlePatch(req: Request, ctx: Ctx) {
   const tenant = await resolveStrictTenant()
   if (!tenant.ok) return tenant.response
   const body = (await req.json().catch(() => null)) as { enabled?: unknown; ttlHours?: unknown; retentionDays?: unknown } | null
-  const data: { relayTtlHours?: number; relayLogRetentionDays?: number } = {}
+  const data: { relayTtlHours?: number; relayRetentionDays?: number } = {}
   if (body?.enabled !== undefined && typeof body.enabled !== 'boolean') return NextResponse.json({ error: 'invalid_settings' }, { status: 400 })
   if (body?.ttlHours !== undefined) {
     if (!validTtlHours(body.ttlHours)) return NextResponse.json({ error: 'invalid_ttl' }, { status: 400 })
@@ -37,14 +37,14 @@ async function handlePatch(req: Request, ctx: Ctx) {
   }
   if (body?.retentionDays !== undefined) {
     if (!validRetentionDays(body.retentionDays)) return NextResponse.json({ error: 'invalid_retention' }, { status: 400 })
-    data.relayLogRetentionDays = body.retentionDays
+    data.relayRetentionDays = body.retentionDays
   }
   const enabled = body?.enabled as boolean | undefined
   if (enabled === undefined && Object.keys(data).length === 0) return NextResponse.json({ error: 'invalid_settings' }, { status: 400 })
 
   const before = await prisma.kubernetesCluster.findFirst({
     where: { id, tenantId: tenant.tenantId },
-    select: { name: true, relayEnabled: true, relayTtlHours: true, relayLogRetentionDays: true },
+    select: { name: true, relayEnabled: true, relayTtlHours: true, relayRetentionDays: true },
   })
   if (!before) return NextResponse.json({ error: 'Cluster not found' }, { status: 404 })
   const auditBase = { action: 'update' as const, category: 'k8s' as const, resourceType: 'kubernetesRelaySettings', resourceId: id, resourceName: before.name }
@@ -62,12 +62,12 @@ async function handlePatch(req: Request, ctx: Ctx) {
   const after = {
     enabled: enabled ?? before.relayEnabled,
     ttlHours: data.relayTtlHours ?? before.relayTtlHours,
-    retentionDays: data.relayLogRetentionDays ?? before.relayLogRetentionDays,
+    retentionDays: data.relayRetentionDays ?? before.relayRetentionDays,
   }
   await audit({
     ...auditBase, status: 'success',
     details: {
-      from: { enabled: before.relayEnabled, ttlHours: before.relayTtlHours, retentionDays: before.relayLogRetentionDays },
+      from: { enabled: before.relayEnabled, ttlHours: before.relayTtlHours, retentionDays: before.relayRetentionDays },
       to: after,
       ...(off ? { revoked: off.revoked, bindingsRemoved: off.bindingsRemoved } : {}),
     },

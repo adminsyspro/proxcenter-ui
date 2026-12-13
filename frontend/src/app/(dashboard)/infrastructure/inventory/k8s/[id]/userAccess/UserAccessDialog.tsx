@@ -9,12 +9,14 @@ export type KubectlAccessMode = 'relay' | 'direct'
 
 /**
  * A user's kubectl access to a cluster, two ways: through ProxCenter's relay
- * (ProxCenter acts as the user, every call checked and journaled), or
+ * (ProxCenter acts as the user, every call checked, its session listed), or
  * straight to the cluster with an account of its own there. Each cluster
  * offers either, both or none.
  */
-export function UserAccessDialog({ clusterId, clusterName, onClose, initialMode = 'relay' }: Readonly<{
+export function UserAccessDialog({ clusterId, clusterName, onClose, initialMode = 'relay', onOpenSessions }: Readonly<{
   clusterId: string; clusterName: string; onClose: () => void; initialMode?: KubectlAccessMode
+  /** Opens the cluster's "kubectl sessions" view, for its administrators. */
+  onOpenSessions?: () => void
 }>) {
   const t = useTranslations('kubernetes.userAccess')
   const [mode, setMode] = useState<KubectlAccessMode>(initialMode)
@@ -33,7 +35,7 @@ export function UserAccessDialog({ clusterId, clusterName, onClose, initialMode 
         <Tab value='relay' label={t('mode.relay')} sx={{ minHeight: 40, textTransform: 'none' }} />
         <Tab value='direct' label={t('mode.direct')} sx={{ minHeight: 40, textTransform: 'none' }} />
       </Tabs>
-      {mode === 'relay' ? <RelayAccessPanel {...panel} /> : <DirectAccessPanel {...panel} />}
+      {mode === 'relay' ? <RelayAccessPanel {...panel} onOpenSessions={onOpenSessions} /> : <DirectAccessPanel {...panel} />}
     </Dialog>
   )
 }

@@ -6,6 +6,7 @@ import { SMALL_SELECT_SX } from '@/components/settings/VdcQuotaRow'
 import K8sLoading from '@/components/k8s/K8sLoading'
 import type { AccessLimit } from '@/lib/k8s/userAccess/plan'
 import type { LimitRecord } from '@/lib/k8s/userAccess/service'
+import { CONTROL_WIDTH } from './parts'
 
 interface Candidate { id: string; email: string; name: string | null }
 
@@ -66,14 +67,14 @@ export function UserAccessLimits({ base, onChanged }: { base: string; onChanged:
   const options = candidates.filter(c => !limited.has(c.id))
 
   return (
-    <Box data-testid='access-limits'>
-      <Typography variant='body2' color='text.secondary' sx={{ mt: 1.5, mb: 0.5 }}>{t('title')}</Typography>
+    <Box data-testid='access-limits' sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+      <Typography variant='caption' color='text.secondary' component='div'>{t('help')}</Typography>
       {limits === null ? <K8sLoading minHeight={60} /> : limits.map(l => (
         <Box key={l.userId} sx={ROW_SX} data-testid='limit-row'>
           <i className='ri-user-line' style={{ fontSize: 16, opacity: 0.8 }} />
           <Typography variant='body2' noWrap sx={{ flex: 1, minWidth: 0 }} title={label({ email: l.userEmail, name: l.userName })}>{l.userEmail}</Typography>
           <Select
-            size='small' value={l.limit} disabled={busy} sx={{ ...SMALL_SELECT_SX, minWidth: 140 }}
+            size='small' value={l.limit} disabled={busy} sx={{ ...SMALL_SELECT_SX, width: CONTROL_WIDTH }}
             onChange={e => { void save(l.userId, e.target.value as AccessLimit) }}
             inputProps={{ 'aria-label': t('limitOf', { user: l.userEmail }) }}
           >
@@ -89,30 +90,28 @@ export function UserAccessLimits({ base, onChanged }: { base: string; onChanged:
         </Box>
       ))}
       {adding ? (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }} data-testid='limit-form'>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }} data-testid='limit-form'>
           <Autocomplete
-            size='small' options={options} value={user} onChange={(_, v) => setUser(v)} disabled={busy}
+            size='small' options={options} value={user} onChange={(_, v) => setUser(v)} disabled={busy} sx={{ flex: 1, minWidth: 0 }}
             getOptionLabel={(u: Candidate) => label(u)} isOptionEqualToValue={(a: Candidate, b: Candidate) => a.id === b.id} noOptionsText={t('noCandidate')}
             renderInput={params => <TextField {...params} placeholder={t('user')} slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': t('user') } }} />}
           />
-          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-            <Select
-              size='small' value={limit} disabled={busy} sx={{ ...SMALL_SELECT_SX, minWidth: 140 }}
-              onChange={e => setLimit(e.target.value as AccessLimit)} inputProps={{ 'aria-label': t('limit') }}
-            >
-              {LIMITS.map(v => <MenuItem key={v} value={v}>{t(`value.${v}`)}</MenuItem>)}
-            </Select>
-            <Box sx={{ flex: 1 }} />
-            <Button size='small' onClick={() => { setAdding(false); setUser(null) }} disabled={busy}>{t('cancel')}</Button>
-            <Button size='small' variant='contained' onClick={() => { void add() }} disabled={busy || !user}>{t('apply')}</Button>
-          </Box>
+          <Select
+            size='small' value={limit} disabled={busy} sx={{ ...SMALL_SELECT_SX, width: 130 }}
+            onChange={e => setLimit(e.target.value as AccessLimit)} inputProps={{ 'aria-label': t('limit') }}
+          >
+            {LIMITS.map(v => <MenuItem key={v} value={v}>{t(`value.${v}`)}</MenuItem>)}
+          </Select>
+          <Button size='small' onClick={() => { setAdding(false); setUser(null) }} disabled={busy}>{t('cancel')}</Button>
+          <Button size='small' variant='contained' onClick={() => { void add() }} disabled={busy || !user}>{t('apply')}</Button>
         </Box>
       ) : (
-        <Button size='small' startIcon={<i className='ri-add-line' />} onClick={() => setAdding(true)} disabled={busy || limits === null} sx={{ mt: 0.5 }}>
-          {t('add')}
-        </Button>
+        <Box>
+          <Button size='small' startIcon={<i className='ri-add-line' />} onClick={() => setAdding(true)} disabled={busy || limits === null}>
+            {t('add')}
+          </Button>
+        </Box>
       )}
-      <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }}>{t('help')}</Typography>
       {error && <Alert severity='error' sx={{ mt: 1 }} onClose={() => setError(null)}>{error}</Alert>}
     </Box>
   )

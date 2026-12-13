@@ -38,7 +38,7 @@ async function handleGet(_req: Request, ctx: Ctx) {
   return NextResponse.json({
     enabled: !!gate.cluster.relayEnabled,
     ttlHours: gate.cluster.relayTtlHours,
-    retentionDays: gate.cluster.relayLogRetentionDays,
+    retentionDays: gate.cluster.relayRetentionDays,
     https: relayOrigin() !== null,
     twoFactor: user.totpEnabled,
     passwordRequired: !!user.password,
@@ -103,7 +103,7 @@ async function handleDelete(req: Request, ctx: Ctx) {
     const denied = await requireK8sClusterPermission(PERMISSIONS.K8S_MANAGE, id)
     if (denied) return denied
   }
-  const r = await revokeRelayTokens({ clusterId: id, tenantId: gate.tenantId, userId: target }, target === user.id ? 'revoked by its user' : 'revoked by an administrator')
+  const r = await revokeRelayTokens({ clusterId: id, tenantId: gate.tenantId, userId: target }, target === user.id ? 'revoked by its user' : 'revoked by an administrator', user.email)
   if (r.revoked === 0) return NextResponse.json({ error: 'no_token' }, { status: 404 })
   await audit({
     action: 'delete', category: 'k8s', resourceType: 'kubernetesRelayToken', resourceId: `${id}/${target}`, status: 'success',

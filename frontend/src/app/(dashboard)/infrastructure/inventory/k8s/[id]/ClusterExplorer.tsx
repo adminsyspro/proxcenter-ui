@@ -44,6 +44,7 @@ import { APPLICATIONS_ICON } from './applications/applicationsUi'
 import { K8sTopologyView } from './K8sTopologyView'
 import { HistoryView } from './HistoryView'
 import { AccessView, ACCESS_ICON } from './access/AccessView'
+import { RelaySessionsView, RELAY_SESSIONS_ICON } from './relay/RelaySessionsView'
 import { AddWorkersDialog, RemoveWorkerDialog, WorkerChangeBanner, useWorkerChange } from './WorkerChange'
 import { pendingRows, type ExpectedNode } from '@/lib/k8s/pendingNodes'
 import { UpgradeDialog } from './UpgradeCluster'
@@ -594,7 +595,10 @@ export function ClusterExplorer({
           </span>
         </Tooltip>
         {userAccessOpen && displayName && (
-          <UserAccessDialog clusterId={clusterId} clusterName={displayName} onClose={() => setUserAccessOpen(false)} />
+          <UserAccessDialog
+            clusterId={clusterId} clusterName={displayName} onClose={() => setUserAccessOpen(false)}
+            onOpenSessions={canManage ? () => { setUserAccessOpen(false); setView('kubectl') } : undefined}
+          />
         )}
         {(canManage || (memberMode && manageInProject)) && (
           <Tooltip title={t('importYaml')}>
@@ -656,6 +660,7 @@ export function ClusterExplorer({
             { id: 'applications', label: tApps('title'), icon: <i className={APPLICATIONS_ICON} style={{ fontSize: 17 }} /> },
             { id: 'topology', label: t('topology.title'), icon: <i className="ri-git-branch-line" style={{ fontSize: 17 }} /> },
             { id: 'access', label: tAccess('title'), icon: <i className={ACCESS_ICON} style={{ fontSize: 17 }} /> },
+            ...(canManage ? [{ id: 'kubectl', label: t('kubectlSessions'), icon: <i className={RELAY_SESSIONS_ICON} style={{ fontSize: 17 }} /> }] : []),
             { id: 'projects', label: tProjects('title'), icon: <i className={PROJECTS_ICON} style={{ fontSize: 17 }} /> },
             { id: 'history', label: tHistory('title'), icon: <i className="ri-time-line" style={{ fontSize: 17 }} /> },
             ...(canSeeBackups ? [{ id: 'backups', label: tBackups('nav'), icon: <i className={BACKUPS_ICON} style={{ fontSize: 17 }} /> }] : []),
@@ -716,6 +721,8 @@ export function ClusterExplorer({
               }}
             />
           )}
+
+          {view === 'kubectl' && canManage && <RelaySessionsView clusterId={clusterId} />}
 
           {view === 'history' && (
             <HistoryView

@@ -18045,7 +18045,8 @@
       },
       "importYaml": "Import YAML",
       "kubectlConsole": "kubectl console",
-      "userAccess": "My kubectl access"
+      "userAccess": "My kubectl access",
+      "kubectlSessions": "kubectl sessions"
     },
     "topology": {
       "title": "Topology",
@@ -20248,7 +20249,9 @@
         "accesses": "{count, plural, =0 {Nobody holds an access.} one {# user holds an access:} other {# users hold an access:}}",
         "namespaces": "Namespaces: {list}",
         "until": "until {date}",
-        "revoke": "Revoke this access"
+        "revoke": "Revoke this access",
+        "enableHint": "Each user gets an account of its own in the cluster.",
+        "ttlHint": "For the kubeconfigs created from now on."
       },
       "error": {
         "load": "The access could not be read.",
@@ -20307,14 +20310,17 @@
         "httpsRequired": "ProxCenter is not served over HTTPS (APP_URL): kubectl sends its token over HTTPS only. Turn HTTPS on in the settings first.",
         "lastUsed": "Last used {date} from {ip}",
         "neverUsed": "Not used yet",
-        "how": "Valid {hours} h, for kubectl, k9s or Lens. kubectl talks to ProxCenter, which acts as you in the cluster: your rights are checked at every call and every call is kept in ProxCenter's journal. Creating a new one stops the one before.",
+        "how": "Valid {hours} h, for kubectl, k9s or Lens. kubectl talks to ProxCenter, which acts as you in the cluster: your rights are checked at every call, and your session shows to the cluster's administrators. Creating a new one stops the one before.",
         "admin": {
           "enable": "Offer kubectl through ProxCenter on this cluster",
           "confirm": "ProxCenter checks that its credential may impersonate users in the cluster, then writes the bindings of its proxcenter: groups to the cluster's built-in roles. Each user acts under its own name, limited to its ProxCenter rights.",
-          "retention": "Keep the journal of calls",
+          "retention": "Keep ended sessions",
           "days": "{count, plural, one {# day} other {# days}}",
-          "tokens": "{count, plural, =0 {Nobody holds a token.} one {# user holds a token:} other {# users hold a token:}}",
-          "revoke": "Revoke this token"
+          "enableHint": "kubectl goes through ProxCenter, which acts as each user.",
+          "ttlHint": "For the kubeconfigs created from now on.",
+          "retentionHint": "Then they leave the sessions view.",
+          "sessions": "{count, plural, =0 {No session in use} one {# session in use} other {# sessions in use}}",
+          "openSessions": "See sessions"
         },
         "error": {
           "load": "The relay access could not be read.",
@@ -20330,7 +20336,8 @@
           "impersonate_forbidden": "The cluster refused: the credential ProxCenter holds may not impersonate users and groups.",
           "unreachable": "The cluster did not answer. Try again."
         }
-      }
+      },
+      "mine": "Your access"
     },
     "nodeBackups": {
       "title": "Proxmox backups of the nodes",
@@ -20710,6 +20717,52 @@
       "runNodesUnknown": "The nodes of this deployment cannot be read from its run, so the cluster is not registered yet: the Kubernetes add-on counts them. Try the registration again in a moment.",
       "nodesForbidden": "ProxCenter cannot read the node list of this cluster with this kubeconfig. The Kubernetes add-on is licensed per node, so ProxCenter needs to count them; the rest of the access can stay limited to a namespace. Apply this read-only role on the cluster, then import again:",
       "nodesForbiddenPlaceholder": "The cluster did not say which identity this kubeconfig uses: replace the subject with its user or service account."
+    },
+    "relaySessions": {
+      "title": "kubectl sessions",
+      "tab": {
+        "active": "In use",
+        "past": "Ended"
+      },
+      "off": "The kubectl relay is off for this cluster: no new session can start. Turn it on in \"My kubectl access\".",
+      "emptyActive": "Nobody uses kubectl through ProxCenter on this cluster right now.",
+      "emptyPast": "No ended session in the last {days} days.",
+      "col": {
+        "user": "User",
+        "client": "Client",
+        "issued": "Issued",
+        "lastActivity": "Last activity",
+        "ended": "Ended",
+        "calls": "Calls",
+        "open": "Open now",
+        "address": "Address"
+      },
+      "revokedBy": "revoked by {who}",
+      "revoked": "revoked",
+      "expired": "expired",
+      "noClient": "no call yet",
+      "validUntil": "valid until {date}",
+      "ago": "{age} ago",
+      "neverUsed": "not used yet",
+      "none": "none",
+      "since": "open for {age}",
+      "kind": {
+        "exec": "Terminal",
+        "attach": "Attach",
+        "portforward": "Port-forward",
+        "watch": "Watch",
+        "logs": "Logs",
+        "stream": "Stream"
+      },
+      "end": "End this session",
+      "endTitle": "End the session?",
+      "endText": "{user} loses this kubeconfig at once{count, plural, =0 {.} one {, and its open call ends.} other {, and its # open calls end.}}",
+      "cancel": "Cancel",
+      "refresh": "Refresh",
+      "error": {
+        "load": "The sessions could not be read.",
+        "end": "The session could not be ended."
+      }
     }
   },
   "demoMode": {

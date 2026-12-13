@@ -80,7 +80,9 @@ describe('revokeRelayTokens', () => {
     const where = m.findMany.mock.calls[0][0].where
     expect(where).toMatchObject({ clusterId: 'c1', revokedAt: null })
     expect(where.expiresAt.gt).toBeInstanceOf(Date)
-    expect(m.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: { in: ['t1', 't2'] }, revokedAt: null }, data: { revokedReason: 'relay off' } })
+    expect(m.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: { in: ['t1', 't2'] }, revokedAt: null }, data: { revokedReason: 'relay off', revokedBy: null } })
+    await revokeRelayTokens({ id: 't1' }, 'revoked by an administrator', 'admin@lab')
+    expect(m.updateMany.mock.calls[1][0].data.revokedBy).toBe('admin@lab')
     expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({ tokenIds: ['t1', 't2'] })
   })
 

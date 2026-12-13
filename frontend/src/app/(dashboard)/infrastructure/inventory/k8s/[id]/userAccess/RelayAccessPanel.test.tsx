@@ -86,14 +86,19 @@ describe('the relay tab of the kubectl access dialog', () => {
     expect(JSON.parse(String((patch[1] as RequestInit).body))).toEqual({ enabled: true })
   })
 
-  it('lists the tokens for an administrator, who sets the retention and revokes one', async () => {
-    const f = stub(status({ canManage: true, tokens: [token({ userId: 'u2', userEmail: 'bob@lab' })] }))
-    show()
-    const row = within(await screen.findByTestId('relay-token-row'))
-    expect(row.getByText('bob@lab')).toBeTruthy()
-    fireEvent.click(row.getByRole('button', { name: 'Revoke this token' }))
-    await waitFor(() => expect(f.mock.calls.some(([u, i]) => u === `${BASE}?user=u2` && (i as RequestInit | undefined)?.method === 'DELETE')).toBe(true))
-    expect(screen.getByRole('combobox', { name: 'Keep the journal of calls' })).toBeTruthy()
+  it('gives an administrator the settings on one line each, and a way to the sessions view', async () => {
+    const f = stub(status({ canManage: true, tokens: [token({ userId: 'u2', userEmail: 'bob@lab' }), token()] }))
+    const open = vi.fn()
+    renderWithProviders(<UserAccessDialog clusterId='c1' clusterName='prod' onClose={vi.fn()} onOpenSessions={open} />)
+    const admin = within(await screen.findByTestId('relay-admin'))
+    expect(admin.getByText('kubectl goes through ProxCenter, which acts as each user.')).toBeTruthy()
+    expect(admin.getByRole('combobox', { name: 'Keep ended sessions' })).toBeTruthy()
+    expect(within(admin.getByTestId('relay-sessions-count')).getByText('2 sessions in use')).toBeTruthy()
+    // The tokens are listed in the sessions view, not here.
+    expect(screen.queryByText('bob@lab')).toBeNull()
+    fireEvent.click(admin.getByRole('button', { name: 'See sessions' }))
+    expect(open).toHaveBeenCalled()
+    expect(f).toHaveBeenCalled()
   })
 
   it('keeps the direct access one tab away', async () => {

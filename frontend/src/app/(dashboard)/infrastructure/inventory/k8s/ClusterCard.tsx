@@ -142,13 +142,25 @@ function MiniMeter({ icon, value }: { icon: string; value: number }) {
  */
 const COL_WIDTH = { distro: 170, nodes: 44, problems: 40, pods: 44, cpu: 64, ram: 64, connection: 120, health: 112, checked: 30 } as const
 
+/**
+ * Card width, in pixels, below which a column is left out: the least useful go
+ * first, so a narrow panel keeps the name, the nodes, the problems and the
+ * health instead of pushing the columns under the action buttons. Every card
+ * of the list has the same width, so they still line up.
+ */
+const HIDE_BELOW: Partial<Record<keyof typeof COL_WIDTH, number>> = { connection: 1150, distro: 1000, cpu: 840, ram: 840, pods: 700, checked: 700 }
+
 /** One column of the row: a fixed width, its content cut rather than pushed. */
 function Col({ col, end, children }: { col: keyof typeof COL_WIDTH; end?: boolean; children?: ReactNode }) {
+  const hideBelow = HIDE_BELOW[col]
   return (
     <Box
       data-col={col}
       style={{ width: COL_WIDTH[col] }}
-      sx={{ flexShrink: 0, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: end ? 'flex-end' : 'flex-start' }}
+      sx={{
+        flexShrink: 0, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: end ? 'flex-end' : 'flex-start',
+        ...(hideBelow ? { [`@container k8s-cluster-card (max-width: ${hideBelow - 1}px)`]: { display: 'none' } } : {}),
+      }}
     >
       {children}
     </Box>
@@ -167,9 +179,9 @@ export default function ClusterCard({ cluster, onClick, util, pods, onDelete, on
   const nodesColor = nodesReadyColor(ready, total)
   const healthLabel = t(`kubernetes.health.${cluster.healthState ?? 'unknown'}`)
   return (
-    <Card variant="outlined">
+    <Card variant="outlined" sx={{ containerType: 'inline-size', containerName: 'k8s-cluster-card' }}>
       <Box sx={{ display: 'flex', alignItems: 'center' }}>
-      <CardActionArea onClick={onClick} sx={{ flex: 1, minWidth: 0 }}>
+      <CardActionArea onClick={onClick} sx={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
         <CardContent sx={{ py: 1.25, '&:last-child': { pb: 1.25 } }}>
           <Stack direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 0 }}>
             {/* While its first health check runs, the cluster's own logo turns. */}

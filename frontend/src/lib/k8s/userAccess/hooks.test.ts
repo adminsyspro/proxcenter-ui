@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const m = vi.hoisted(() => ({ count: vi.fn(), sync: vi.fn(), revoke: vi.fn() }))
+const m = vi.hoisted(() => ({ count: vi.fn(), sync: vi.fn(), revoke: vi.fn(), relay: vi.fn() }))
+vi.mock('../relay/tokens', () => ({ revokeRelayTokens: (...a: unknown[]) => m.relay(...a) }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: { kubernetesUserAccess: { count: (...a: unknown[]) => m.count(...a) } } }))
 vi.mock('./service', () => ({
   syncUser: (...a: unknown[]) => m.sync('user', ...a),
@@ -11,12 +12,13 @@ vi.mock('./service', () => ({
   revokeCluster: (...a: unknown[]) => m.revoke('cluster', ...a),
 }))
 
-import { clusterClosed, clusterProjectsChanged, everyoneOut, platformChanged, rolesChanged, userLocked, userRightsChanged } from './hooks'
+import { clusterClosed, clusterProjectsChanged, everyoneOut, platformChanged, relayClusterRemoved, rolesChanged, userLocked, userRightsChanged } from './hooks'
 
 beforeEach(() => {
   m.count.mockReset().mockResolvedValue(1)
   m.sync.mockReset().mockResolvedValue({ checked: 1, failed: 0 })
   m.revoke.mockReset().mockResolvedValue({ checked: 1, failed: 0 })
+  m.relay.mockReset().mockResolvedValue({ revoked: 1, callsEnded: 0 })
 })
 
 describe('the hooks of the personal kubectl accesses', () => {
@@ -56,6 +58,28 @@ describe('the hooks of the personal kubectl accesses', () => {
     m.sync.mockRejectedValue(new Error('boom'))
     expect(await userRightsChanged('u1')).toEqual({ checked: 0, failed: 0 })
     expect(quiet).toHaveBeenCalledTimes(2)
+    quiet.mockRestore()
+  })
+
+  it('take the kubectl relay tokens back with the account, everyone or the cluster, even when nobody holds a personal access', async () => {
+    m.count.mockResolvedValue(0)
+    await userLocked('u1', 'sessions revoked')
+    expect(m.relay).toHaveBeenLastCalledWith({ userId: 'u1' }, 'sessions revoked')
+    await everyoneOut()
+    expect(m.relay).toHaveBeenLastCalledWith({}, 'every session revoked')
+    await relayClusterRemoved('c1')
+    expect(m.relay).toHaveBeenLastCalledWith({ clusterId: 'c1' }, 'cluster removed')
+    // A change of rights is read again at the relay's next call: nothing to take back.
+    await userRightsChanged('u1')
+    expect(m.relay).toHaveBeenCalledTimes(3)
+  })
+
+  it('go on when the relay tokens could not be taken back', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.relay.mockRejectedValue(new Error('db down'))
+    await userLocked('u1', 'x')
+    expect(m.revoke).toHaveBeenLastCalledWith('user', 'u1', 'x')
+    expect(quiet).toHaveBeenCalledWith('[k8s-relay] revocation failed:', 'db down')
     quiet.mockRestore()
   })
 })

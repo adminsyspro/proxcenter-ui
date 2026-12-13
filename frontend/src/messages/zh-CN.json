@@ -20283,6 +20283,40 @@
           "save": "无法保存限制。",
           "pending": "集群未响应：更改待处理，将重试。"
         }
+      },
+      "mode": {
+        "relay": "通过 ProxCenter",
+        "direct": "直连"
+      },
+      "relay": {
+        "off": "此集群的 kubectl 中继已关闭。请联系集群管理员。",
+        "offAdmin": "此集群的 kubectl 中继已关闭。您可以在下方开启。",
+        "httpsRequired": "ProxCenter 未通过 HTTPS 提供服务 (APP_URL)：kubectl 只通过 HTTPS 发送令牌。请先在设置中开启 HTTPS。",
+        "lastUsed": "最后使用于 {date}，来自 {ip}",
+        "neverUsed": "尚未使用",
+        "how": "有效期 {hours} 小时，适用于 kubectl、k9s 或 Lens。kubectl 与 ProxCenter 通信，由 ProxCenter 在集群中以您的身份操作：每次调用都会检查您的权限，并记录在 ProxCenter 的日志中。创建新的会停用之前的。",
+        "admin": {
+          "enable": "在此集群上提供通过 ProxCenter 的 kubectl",
+          "confirm": "ProxCenter 会检查其凭据能否在集群中模拟用户，然后将其 proxcenter: 组绑定到集群的内置角色。每个用户以自己的名义操作，权限以其 ProxCenter 权限为限。",
+          "retention": "调用日志保留时间",
+          "days": "{count} 天",
+          "tokens": "{count, plural, =0 {没有用户持有令牌。} other {# 个用户持有令牌：}}",
+          "revoke": "撤销此令牌"
+        },
+        "error": {
+          "load": "无法读取中继访问信息。",
+          "disabled": "此集群的 kubectl 中继已关闭。",
+          "https_required": "ProxCenter 必须通过 HTTPS 提供服务，kubectl 才会发送令牌。",
+          "two_factor_required": "需要双因素认证。",
+          "reauth_failed": "密码或验证码错误。",
+          "no_rights": "您的权限不提供对此集群的 kubectl 访问。",
+          "limited": "管理员已关闭您对此集群的 kubectl 访问。",
+          "generic": "无法创建 kubeconfig。",
+          "revoke": "无法撤销令牌。",
+          "settings": "无法保存设置。",
+          "impersonate_forbidden": "集群拒绝：ProxCenter 的凭据无权模拟用户和组。",
+          "unreachable": "集群没有响应。请重试。"
+        }
       }
     },
     "nodeBackups": {

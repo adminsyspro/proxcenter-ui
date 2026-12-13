@@ -19867,6 +19867,40 @@
           "save": "Die Beschränkung konnte nicht gespeichert werden.",
           "pending": "Der Cluster hat nicht geantwortet: Die Änderung steht aus und wird erneut versucht."
         }
+      },
+      "mode": {
+        "relay": "Über ProxCenter",
+        "direct": "Direkt"
+      },
+      "relay": {
+        "off": "Das kubectl-Relay ist für diesen Cluster deaktiviert. Wenden Sie sich an einen Administrator des Clusters.",
+        "offAdmin": "Das kubectl-Relay ist für diesen Cluster deaktiviert. Sie können es unten aktivieren.",
+        "httpsRequired": "ProxCenter wird nicht über HTTPS bereitgestellt (APP_URL): kubectl sendet sein Token nur über HTTPS. Aktivieren Sie zuerst HTTPS in den Einstellungen.",
+        "lastUsed": "Zuletzt verwendet am {date} von {ip}",
+        "neverUsed": "Noch nicht verwendet",
+        "how": "Gültig {hours} h, für kubectl, k9s oder Lens. kubectl spricht mit ProxCenter, das in Ihrem Namen im Cluster handelt: Ihre Rechte werden bei jedem Aufruf geprüft und jeder Aufruf wird im Journal von ProxCenter gespeichert. Ein neues ersetzt das vorherige.",
+        "admin": {
+          "enable": "kubectl über ProxCenter für diesen Cluster anbieten",
+          "confirm": "ProxCenter prüft, ob seine Anmeldedaten im Cluster Benutzer imitieren dürfen, und bindet dann seine proxcenter:-Gruppen an die integrierten Rollen des Clusters. Jeder Benutzer handelt unter seinem eigenen Namen, begrenzt auf seine ProxCenter-Rechte.",
+          "retention": "Journal der Aufrufe aufbewahren",
+          "days": "{count, plural, one {# Tag} other {# Tage}}",
+          "tokens": "{count, plural, =0 {Niemand besitzt ein Token.} one {# Benutzer besitzt ein Token:} other {# Benutzer besitzen ein Token:}}",
+          "revoke": "Dieses Token widerrufen"
+        },
+        "error": {
+          "load": "Der Relay-Zugang konnte nicht gelesen werden.",
+          "disabled": "Das kubectl-Relay ist für diesen Cluster deaktiviert.",
+          "https_required": "ProxCenter muss über HTTPS bereitgestellt werden, damit kubectl sein Token sendet.",
+          "two_factor_required": "Zwei-Faktor-Authentifizierung ist erforderlich.",
+          "reauth_failed": "Falsches Passwort oder falscher Code.",
+          "no_rights": "Ihre Rechte gewähren keinen kubectl-Zugang zu diesem Cluster.",
+          "limited": "Ein Administrator hat Ihren kubectl-Zugang zu diesem Cluster deaktiviert.",
+          "generic": "Die kubeconfig konnte nicht erstellt werden.",
+          "revoke": "Das Token konnte nicht widerrufen werden.",
+          "settings": "Die Einstellung konnte nicht gespeichert werden.",
+          "impersonate_forbidden": "Der Cluster hat abgelehnt: Die Anmeldedaten von ProxCenter dürfen keine Benutzer und Gruppen imitieren.",
+          "unreachable": "Der Cluster hat nicht geantwortet. Versuchen Sie es erneut."
+        }
       }
     },
     "nodeBackups": {

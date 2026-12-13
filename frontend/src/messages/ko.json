@@ -20282,6 +20282,40 @@
           "save": "제한을 저장하지 못했습니다.",
           "pending": "클러스터가 응답하지 않았습니다. 변경이 대기 중이며 다시 시도됩니다."
         }
+      },
+      "mode": {
+        "relay": "ProxCenter 경유",
+        "direct": "직접"
+      },
+      "relay": {
+        "off": "이 클러스터에서 kubectl 릴레이가 꺼져 있습니다. 클러스터 관리자에게 문의하세요.",
+        "offAdmin": "이 클러스터에서 kubectl 릴레이가 꺼져 있습니다. 아래에서 켤 수 있습니다.",
+        "httpsRequired": "ProxCenter가 HTTPS로 제공되지 않습니다(APP_URL). kubectl은 HTTPS로만 토큰을 보냅니다. 먼저 설정에서 HTTPS를 켜세요.",
+        "lastUsed": "{date}에 {ip}에서 마지막 사용",
+        "neverUsed": "아직 사용되지 않음",
+        "how": "{hours}시간 유효, kubectl, k9s 또는 Lens용. kubectl은 ProxCenter와 통신하고 ProxCenter가 클러스터에서 사용자로 동작합니다. 모든 호출에서 권한을 확인하고 모든 호출을 ProxCenter 기록에 보관합니다. 새로 만들면 이전 것은 중지됩니다.",
+        "admin": {
+          "enable": "이 클러스터에서 ProxCenter를 통한 kubectl 제공",
+          "confirm": "ProxCenter는 자신의 자격 증명이 클러스터에서 사용자를 가장할 수 있는지 확인한 다음 proxcenter: 그룹을 클러스터의 기본 역할에 바인딩합니다. 각 사용자는 ProxCenter 권한 범위 내에서 자신의 이름으로 동작합니다.",
+          "retention": "호출 기록 보관 기간",
+          "days": "{count}일",
+          "tokens": "{count, plural, =0 {토큰을 가진 사용자가 없습니다.} other {#명의 사용자가 토큰을 가지고 있습니다:}}",
+          "revoke": "이 토큰 취소"
+        },
+        "error": {
+          "load": "릴레이 접근 정보를 읽을 수 없습니다.",
+          "disabled": "이 클러스터에서 kubectl 릴레이가 꺼져 있습니다.",
+          "https_required": "kubectl이 토큰을 보내려면 ProxCenter가 HTTPS로 제공되어야 합니다.",
+          "two_factor_required": "2단계 인증이 필요합니다.",
+          "reauth_failed": "비밀번호 또는 코드가 잘못되었습니다.",
+          "no_rights": "권한으로는 이 클러스터에 kubectl 접근을 할 수 없습니다.",
+          "limited": "관리자가 이 클러스터에 대한 kubectl 접근을 껐습니다.",
+          "generic": "kubeconfig를 만들 수 없습니다.",
+          "revoke": "토큰을 취소할 수 없습니다.",
+          "settings": "설정을 저장할 수 없습니다.",
+          "impersonate_forbidden": "클러스터가 거부했습니다: ProxCenter 자격 증명은 사용자와 그룹을 가장할 수 없습니다.",
+          "unreachable": "클러스터가 응답하지 않았습니다. 다시 시도하세요."
+        }
       }
     },
     "nodeBackups": {

@@ -20296,6 +20296,40 @@
           "save": "The limit could not be saved.",
           "pending": "The cluster did not answer: the change is pending and tried again."
         }
+      },
+      "mode": {
+        "relay": "Through ProxCenter",
+        "direct": "Direct"
+      },
+      "relay": {
+        "off": "The kubectl relay is off for this cluster. Ask an administrator of the cluster.",
+        "offAdmin": "The kubectl relay is off for this cluster. You can turn it on below.",
+        "httpsRequired": "ProxCenter is not served over HTTPS (APP_URL): kubectl sends its token over HTTPS only. Turn HTTPS on in the settings first.",
+        "lastUsed": "Last used {date} from {ip}",
+        "neverUsed": "Not used yet",
+        "how": "Valid {hours} h, for kubectl, k9s or Lens. kubectl talks to ProxCenter, which acts as you in the cluster: your rights are checked at every call and every call is kept in ProxCenter's journal. Creating a new one stops the one before.",
+        "admin": {
+          "enable": "Offer kubectl through ProxCenter on this cluster",
+          "confirm": "ProxCenter checks that its credential may impersonate users in the cluster, then writes the bindings of its proxcenter: groups to the cluster's built-in roles. Each user acts under its own name, limited to its ProxCenter rights.",
+          "retention": "Keep the journal of calls",
+          "days": "{count, plural, one {# day} other {# days}}",
+          "tokens": "{count, plural, =0 {Nobody holds a token.} one {# user holds a token:} other {# users hold a token:}}",
+          "revoke": "Revoke this token"
+        },
+        "error": {
+          "load": "The relay access could not be read.",
+          "disabled": "The kubectl relay is off for this cluster.",
+          "https_required": "ProxCenter must be served over HTTPS for kubectl to send its token.",
+          "two_factor_required": "Two-factor authentication is required.",
+          "reauth_failed": "Wrong password or code.",
+          "no_rights": "Your rights give no kubectl access to this cluster.",
+          "limited": "An administrator has turned off your kubectl access to this cluster.",
+          "generic": "The kubeconfig could not be created.",
+          "revoke": "The token could not be revoked.",
+          "settings": "The setting could not be saved.",
+          "impersonate_forbidden": "The cluster refused: the credential ProxCenter holds may not impersonate users and groups.",
+          "unreachable": "The cluster did not answer. Try again."
+        }
       }
     },
     "nodeBackups": {

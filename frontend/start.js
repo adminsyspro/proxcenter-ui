@@ -41,6 +41,7 @@ const { getRequestHandlers } = require('next/dist/server/lib/start-server')
 
 // Import ws-proxy handler and its frame size cap
 const { handleWsConnection, WS_MAX_PAYLOAD_BYTES } = require('./ws-proxy')
+const { createK8sRelay, isRelayPath, statusBody } = require('./k8s-relay')
 
 async function main() {
   // Get Next.js request & upgrade handlers
@@ -153,9 +154,34 @@ async function main() {
     })
   }
 
+  // The kubectl relay (/k8s-relay/<clusterId>/…): see k8s-relay.js. Served
+  // over HTTPS only, here or behind a reverse proxy that terminated it:
+  // kubectl would otherwise send its token in clear (and recent versions
+  // refuse to).
+  const k8sRelay = createK8sRelay({
+    internalApiUrl: `http://localhost:${PORT}`,
+    internalHeaders: {
+      'X-Internal-Caller': 'proxcenter-ws-proxy',
+      ...(process.env.APP_SECRET ? { 'X-Internal-Secret': process.env.APP_SECRET } : {}),
+    },
+    orchestratorUrl: process.env.ORCHESTRATOR_URL || '',
+    apiKey: process.env.ORCHESTRATOR_API_KEY || '',
+  })
+  const RELAY_HTTPS_ONLY = 'the ProxCenter kubectl relay is served over HTTPS only'
+
   const makeRequestListener = (secure) => async (req, res) => {
     try {
       const pathname = (req.url || '/').split('?')[0]
+
+      if (isRelayPath(pathname)) {
+        if (!secure && !forwardedFromHttps(req.headers['x-forwarded-proto'], req.headers['x-forwarded-ssl'])) {
+          res.writeHead(403, { 'Content-Type': 'application/json' })
+          res.end(statusBody(403, 'Forbidden', RELAY_HTTPS_ONLY))
+          return
+        }
+        await k8sRelay.handleRequest(req, res)
+        return
+      }
 
       const isExempt =
         pathname.startsWith(ACME_PREFIX) ||
@@ -211,6 +237,17 @@ async function main() {
   // Route upgrade requests
   const routeUpgrade = (req, socket, head) => {
     const pathname = req.url?.split('?')[0] || ''
+
+    // kubectl exec, attach and port-forward through the relay (WebSocket or SPDY).
+    if (isRelayPath(pathname)) {
+      if (!socket.encrypted && !forwardedFromHttps(req.headers['x-forwarded-proto'], req.headers['x-forwarded-ssl'])) {
+        const body = statusBody(403, 'Forbidden', RELAY_HTTPS_ONLY)
+        socket.end(`HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`)
+        return
+      }
+      k8sRelay.handleUpgrade(req, socket, head).catch(() => socket.destroy())
+      return
+    }
 
     // Route WebSocket paths to our ws-proxy
     if (

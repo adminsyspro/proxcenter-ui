@@ -20282,6 +20282,40 @@
           "save": "No se pudo guardar el límite.",
           "pending": "El clúster no respondió: el cambio está pendiente y se reintentará."
         }
+      },
+      "mode": {
+        "relay": "A través de ProxCenter",
+        "direct": "Directo"
+      },
+      "relay": {
+        "off": "El relé kubectl está desactivado para este clúster. Pregunte a un administrador del clúster.",
+        "offAdmin": "El relé kubectl está desactivado para este clúster. Puede activarlo abajo.",
+        "httpsRequired": "ProxCenter no se sirve por HTTPS (APP_URL): kubectl solo envía su token por HTTPS. Active primero HTTPS en la configuración.",
+        "lastUsed": "Último uso el {date} desde {ip}",
+        "neverUsed": "Aún no usado",
+        "how": "Válido {hours} h, para kubectl, k9s o Lens. kubectl habla con ProxCenter, que actúa en su nombre en el clúster: sus derechos se comprueban en cada llamada y cada llamada se guarda en el registro de ProxCenter. Crear uno nuevo detiene el anterior.",
+        "admin": {
+          "enable": "Ofrecer kubectl a través de ProxCenter en este clúster",
+          "confirm": "ProxCenter comprueba que su credencial puede suplantar usuarios en el clúster y luego vincula sus grupos proxcenter: a los roles integrados del clúster. Cada usuario actúa con su propio nombre, limitado a sus derechos de ProxCenter.",
+          "retention": "Conservar el registro de llamadas",
+          "days": "{count, plural, one {# día} other {# días}}",
+          "tokens": "{count, plural, =0 {Nadie tiene un token.} one {# usuario tiene un token:} other {# usuarios tienen un token:}}",
+          "revoke": "Revocar este token"
+        },
+        "error": {
+          "load": "No se pudo leer el acceso por el relé.",
+          "disabled": "El relé kubectl está desactivado para este clúster.",
+          "https_required": "ProxCenter debe servirse por HTTPS para que kubectl envíe su token.",
+          "two_factor_required": "Se requiere autenticación de dos factores.",
+          "reauth_failed": "Contraseña o código incorrectos.",
+          "no_rights": "Sus derechos no dan acceso kubectl a este clúster.",
+          "limited": "Un administrador ha desactivado su acceso kubectl a este clúster.",
+          "generic": "No se pudo crear el kubeconfig.",
+          "revoke": "No se pudo revocar el token.",
+          "settings": "No se pudo guardar el ajuste.",
+          "impersonate_forbidden": "El clúster se negó: la credencial de ProxCenter no puede suplantar usuarios y grupos.",
+          "unreachable": "El clúster no respondió. Inténtelo de nuevo."
+        }
       }
     },
     "nodeBackups": {

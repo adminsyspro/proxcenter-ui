@@ -20297,6 +20297,40 @@
           "save": "La limite n'a pas pu être enregistrée.",
           "pending": "Le cluster n'a pas répondu : le changement est en attente et sera retenté."
         }
+      },
+      "mode": {
+        "relay": "Via ProxCenter",
+        "direct": "Direct"
+      },
+      "relay": {
+        "off": "Le relais kubectl est désactivé pour ce cluster. Demandez à un administrateur du cluster.",
+        "offAdmin": "Le relais kubectl est désactivé pour ce cluster. Vous pouvez l'activer ci-dessous.",
+        "httpsRequired": "ProxCenter n'est pas servi en HTTPS (APP_URL) : kubectl n'envoie son jeton qu'en HTTPS. Activez d'abord HTTPS dans les paramètres.",
+        "lastUsed": "Dernière utilisation le {date} depuis {ip}",
+        "neverUsed": "Pas encore utilisé",
+        "how": "Valable {hours} h, pour kubectl, k9s ou Lens. kubectl parle à ProxCenter, qui agit en votre nom dans le cluster : vos droits sont vérifiés à chaque appel et chaque appel est conservé dans le journal de ProxCenter. En créer un nouveau arrête le précédent.",
+        "admin": {
+          "enable": "Proposer kubectl via ProxCenter sur ce cluster",
+          "confirm": "ProxCenter vérifie que son identifiant peut emprunter l'identité des utilisateurs dans le cluster, puis lie ses groupes proxcenter: aux rôles intégrés du cluster. Chaque utilisateur agit sous son propre nom, dans la limite de ses droits ProxCenter.",
+          "retention": "Conserver le journal des appels",
+          "days": "{count, plural, one {# jour} other {# jours}}",
+          "tokens": "{count, plural, =0 {Personne ne détient de jeton.} one {# utilisateur détient un jeton :} other {# utilisateurs détiennent un jeton :}}",
+          "revoke": "Révoquer ce jeton"
+        },
+        "error": {
+          "load": "L'accès via le relais n'a pas pu être lu.",
+          "disabled": "Le relais kubectl est désactivé pour ce cluster.",
+          "https_required": "ProxCenter doit être servi en HTTPS pour que kubectl envoie son jeton.",
+          "two_factor_required": "L'authentification à deux facteurs est requise.",
+          "reauth_failed": "Mot de passe ou code incorrect.",
+          "no_rights": "Vos droits ne donnent aucun accès kubectl à ce cluster.",
+          "limited": "Un administrateur a désactivé votre accès kubectl à ce cluster.",
+          "generic": "Le kubeconfig n'a pas pu être créé.",
+          "revoke": "Le jeton n'a pas pu être révoqué.",
+          "settings": "Le réglage n'a pas pu être enregistré.",
+          "impersonate_forbidden": "Le cluster a refusé : l'identifiant de ProxCenter ne peut pas emprunter l'identité d'utilisateurs et de groupes.",
+          "unreachable": "Le cluster n'a pas répondu. Réessayez."
+        }
       }
     },
     "nodeBackups": {

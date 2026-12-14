@@ -37,7 +37,16 @@ export function catalogHosts(catalog: Pick<CloudImageCatalog, 'images'>): Set<st
   return hosts
 }
 
+// The only shape accepted: after "https://", host characters up to the first
+// "/", ":" or the end, then a plain path and query. The node does not parse a
+// URL the way Node does: for "https://trusted.host\@evil.example/x", Node
+// reads the backslash as a path separator (host trusted.host) while wget
+// reads everything before "@" as credentials (host evil.example). With this
+// shape there is one reading of the authority, whatever the parser.
+const UNAMBIGUOUS_HTTPS_URL = /^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._~%!$&'()*+,;=:@/-]*)?(\?[A-Za-z0-9._~%!$&'()*+,;=:@/?-]*)?$/
+
 function isTrustedUrl(url: string, trusted: Set<string>): boolean {
+  if (!UNAMBIGUOUS_HTTPS_URL.test(url)) return false
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -69,9 +78,9 @@ export interface TrustedCatalog {
  * Bound a remote catalog to the hosts of the embedded one. A rejected entry
  * falls back to the embedded entry of the same slug, so a tampered URL cannot
  * make a shipped image disappear either; a rejected entry the build does not
- * know is dropped. A remote entry that removes the checksum manifest of a
- * shipped image is rejected the same way: the manifest is what lets Proxmox
- * verify the file.
+ * know is dropped. A remote entry without a checksum manifest is rejected the
+ * same way, unless the build ships that image without one too: the manifest
+ * is what lets Proxmox verify the file.
  */
 export function restrictToTrustedHosts(remote: CloudImageCatalog, embedded: CloudImageCatalog): TrustedCatalog {
   const trusted = catalogHosts(embedded)
@@ -81,7 +90,9 @@ export function restrictToTrustedHosts(remote: CloudImageCatalog, embedded: Clou
 
   for (const image of remote.images) {
     const fallback = shipped.get(image.slug)
-    const dropsManifest = !!fallback?.checksumUrl && !image.checksumUrl
+    // No manifest, no checksum for Proxmox to enforce: refused for an image
+    // the build ships with one, and for an image the build does not know.
+    const dropsManifest = !image.checksumUrl && (!fallback || !!fallback.checksumUrl)
     if (isTrustedImage(image, trusted) && !dropsManifest) {
       images.push(image)
       continue

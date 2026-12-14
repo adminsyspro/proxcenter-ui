@@ -46,6 +46,13 @@ describe('isTrustedImage', () => {
     ['a manifest on another host', 'https://cloud.debian.org/debian-13.qcow2', 'https://evil.example/SHA512SUMS'],
     ['a manifest over plain HTTP', 'https://cloud.debian.org/debian-13.qcow2', 'http://cloud.debian.org/SHA512SUMS'],
     ['an unparsable URL', 'https://', null],
+    // Node reads the backslash as a path separator (host cloud.debian.org);
+    // wget, which the node runs, reads "cloud.debian.org\\" as credentials.
+    ['a trusted host before a backslash and an @', 'https://cloud.debian.org\\@evil.example/debian-13.qcow2', null],
+    ['a backslash anywhere', 'https://cloud.debian.org/images\\debian-13.qcow2', null],
+    ['a manifest with the backslash trick', 'https://cloud.debian.org/debian-13.qcow2', 'https://cloud.debian.org\\@evil.example/SHA512SUMS'],
+    ['a space or a control character', 'https://cloud.debian.org/debian 13.qcow2', null],
+    ['a fragment', 'https://cloud.debian.org/debian-13.qcow2#@evil.example', null],
   ])('refuses %s', (_label, downloadUrl, checksumUrl) => {
     expect(isTrustedImage({ downloadUrl, checksumUrl }, TRUSTED)).toBe(false)
   })
@@ -75,6 +82,19 @@ describe('restrictToTrustedHosts', () => {
     expect(out.rejected).toEqual(['debian-13'])
     expect(out.catalog.images[0]).toEqual(SHIPPED.images[0])
     expect(out.catalog.images[1]).toEqual(SHIPPED.images[1])
+  })
+
+  it('drops a remote image the build does not know when it comes without a checksum manifest, even on a trusted host', () => {
+    const remote = catalog([...SHIPPED.images, image('debian-14', 'https://cloud.debian.org/images/cloud/forky/latest/debian-14-generic-amd64.qcow2', null)])
+    const out = restrictToTrustedHosts(remote, SHIPPED)
+    expect(out.rejected).toEqual(['debian-14'])
+    expect(out.catalog.images.map(i => i.slug)).toEqual(['debian-13', 'ubuntu-2404'])
+  })
+
+  it('keeps a shipped image that the build itself ships without a manifest', () => {
+    const noManifest = catalog([image('alpine-old', 'https://cloud.debian.org/alpine-old.qcow2', null)])
+    const out = restrictToTrustedHosts(noManifest, noManifest)
+    expect(out.rejected).toEqual([])
   })
 
   it('drops a remote image the build does not know when its host is not trusted', () => {

@@ -12,6 +12,7 @@ import type { NextRequest } from "next/server"
 
 import { getToken } from "next-auth/jwt"
 
+import { defaultLocale, locales } from "@/i18n/config"
 import { allowHeaderForPath, matchPublicApiPath } from "@/lib/api-tokens/allowlist"
 import { sessionCookieName } from "@/lib/auth/cookies"
 import { isPastAbsoluteCap } from "@/lib/auth/durations"
@@ -140,10 +141,6 @@ function crossOriginWriteRefusal(request: NextRequest, pathname: string): NextRe
   return NextResponse.json({ error: "Cross-origin request refused", code: "CROSS_ORIGIN_REQUEST" }, { status: 403 })
 }
 
-// i18n configuration
-const locales = ['fr', 'en', 'de', 'zh-CN', 'ko', 'es']
-const defaultLocale = 'en'
-
 // Routes publiques (pas besoin d'être connecté)
 const publicRoutes = [
   "/login",
@@ -240,7 +237,7 @@ function getLocale(request: NextRequest): string {
   // Check cookie first
   const localeCookie = request.cookies.get('NEXT_LOCALE')?.value
 
-  if (localeCookie && locales.includes(localeCookie)) {
+  if (localeCookie && (locales as readonly string[]).includes(localeCookie)) {
     return localeCookie
   }
 

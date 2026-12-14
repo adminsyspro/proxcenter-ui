@@ -19,6 +19,7 @@ const languageNames: Record<Locale, string> = {
   en: 'English',
   de: 'German',
   'zh-CN': 'Simplified Chinese',
+  'zh-TW': 'Traditional Chinese',
   ko: 'Korean',
   es: 'Spanish',
 }

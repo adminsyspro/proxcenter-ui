@@ -1,5 +1,5 @@
 // src/i18n/config.ts
-export const locales = ['fr', 'en', 'de', 'zh-CN', 'ko', 'es'] as const
+export const locales = ['fr', 'en', 'de', 'zh-CN', 'zh-TW', 'ko', 'es'] as const
 export type Locale = (typeof locales)[number]
 
 export const defaultLocale: Locale = 'en'
@@ -10,6 +10,7 @@ export const localeNames: Record<Locale, string> = {
   en: 'English',
   de: 'Deutsch',
   'zh-CN': '简体中文',
+  'zh-TW': '繁體中文',
   ko: '한국어',
   es: 'Español',
 }
@@ -22,6 +23,7 @@ export const localeFlags: Record<Locale, string> = {
   en: '🇬🇧',
   de: '🇩🇪',
   'zh-CN': '🇨🇳',
+  'zh-TW': '🇹🇼',
   ko: '🇰🇷',
   es: '🇪🇸',
 }
@@ -33,6 +35,7 @@ export const localeCountryCodes: Record<Locale, string> = {
   en: 'GB',
   de: 'DE',
   'zh-CN': 'CN',
+  'zh-TW': 'TW',
   ko: 'KR',
   es: 'ES',
 }

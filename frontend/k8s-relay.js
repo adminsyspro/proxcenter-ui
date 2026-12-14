@@ -42,6 +42,23 @@ const DROPPED = new Set([
   'x-actor-user-id', 'x-actor-email', 'x-actor-kind', 'x-actor-token-id', 'x-tenant-id',
 ])
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host'])
+// What reaches kubectl of the orchestrator's answer to a plain call, by name:
+// what a Kubernetes API server and kubectl use, nothing the cluster (or a
+// proxy in front of it) could set on ProxCenter's origin, like a cookie.
+const RELAYED_ANSWER_HEADERS = new Map([
+  'Content-Type', 'Content-Length', 'Content-Encoding', 'Content-Disposition', 'Cache-Control', 'Date', 'ETag',
+  'Last-Modified', 'Expires', 'Vary', 'Warning', 'Retry-After', 'Location', 'WWW-Authenticate', 'Audit-Id',
+  'X-Content-Type-Options', 'X-Kubernetes-PF-FlowSchema-UID', 'X-Kubernetes-PF-PriorityLevel-UID',
+].map((name) => [name.toLowerCase(), name]))
+const SET_COOKIE_LINE = /^set-cookie2?\s*:/i
+
+/** The head of an upgrade answer without the cookies it would set on ProxCenter's origin. */
+function upgradeAnswerHead(head) {
+  const text = head.toString('latin1')
+  const end = text.indexOf('\r\n\r\n')
+  const lines = text.slice(0, end).split('\r\n').filter((line, i) => i === 0 || !SET_COOKIE_LINE.test(line))
+  return Buffer.concat([Buffer.from(`${lines.join('\r\n')}\r\n\r\n`, 'latin1'), head.subarray(end + 4)])
+}
 
 /**
  * Whether the API path (after /k8s-relay/<cluster>/) may go on: a known
@@ -211,7 +228,8 @@ function createK8sRelay(opts) {
     out.on('response', (up) => {
       const headers = []
       for (let i = 0; i + 1 < up.rawHeaders.length; i += 2) {
-        if (!HOP_BY_HOP.has(up.rawHeaders[i].toLowerCase())) headers.push(up.rawHeaders[i], up.rawHeaders[i + 1])
+        const name = RELAYED_ANSWER_HEADERS.get(up.rawHeaders[i].toLowerCase())
+        if (name) headers.push(name, up.rawHeaders[i + 1])
       }
       res.writeHead(up.statusCode || 502, headers)
       // Streams (watch, logs -f) reach kubectl as they come.
@@ -267,7 +285,7 @@ function createK8sRelay(opts) {
         }
         up.off('data', onAnswer)
         socket.off('data', keep)
-        socket.write(answer)
+        socket.write(upgradeAnswerHead(answer))
         if (!answer.subarray(0, 13).toString('latin1').startsWith('HTTP/1.1 101 ')) {
           refused = true
           socket.on('data', () => {})
@@ -296,4 +314,4 @@ function createK8sRelay(opts) {
   return { handleRequest, handleUpgrade }
 }
 
-module.exports = { createK8sRelay, isRelayPath, parsePath, relayedPath, forwardHeaders, clientIp, statusBody, PATH_PREFIX }
+module.exports = { createK8sRelay, isRelayPath, parsePath, relayedPath, forwardHeaders, upgradeAnswerHead, clientIp, statusBody, PATH_PREFIX }

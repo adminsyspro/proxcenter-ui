@@ -43,7 +43,7 @@ beforeEach(async () => {
         res.write('{"type":"ADDED"}\n')
         return
       }
-      res.writeHead(200, { 'Content-Type': 'application/json', 'X-Upstream': 'yes' })
+      res.writeHead(200, { 'Content-Type': 'application/json', 'X-Upstream': 'yes', 'audit-id': 'a-1', Warning: '299 - "deprecated"', 'Set-Cookie': 'pc=1' })
       res.end('{"kind":"PodList"}')
     })
   })
@@ -55,7 +55,7 @@ beforeEach(async () => {
       socket.on('data', d => leaked.push(String(d)))
       return
     }
-    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: SPDY/3.1\r\nConnection: Upgrade\r\n\r\n')
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: SPDY/3.1\r\nSet-Cookie: pc=1\r\nConnection: Upgrade\r\n\r\n')
     socket.on('data', d => socket.write(`echo:${d}`))
   })
   orchestrator.on('connection', s => sockets.push(s))
@@ -111,7 +111,11 @@ describe('k8s-relay.js: plain calls', () => {
     })
     expect(r.status).toBe(200)
     expect(r.body).toBe('{"kind":"PodList"}')
-    expect(r.headers['x-upstream']).toBe('yes')
+    // Only what kubectl uses comes back: no cookie set on ProxCenter's origin, nothing unknown.
+    expect(r.headers['audit-id']).toBe('a-1')
+    expect(r.headers.warning).toBe('299 - "deprecated"')
+    expect(r.headers['set-cookie']).toBeUndefined()
+    expect(r.headers['x-upstream']).toBeUndefined()
     const [ask] = asks.mock.calls
     expect(ask[0]).toBe('http://app.invalid/api/internal/k8s-relay/authorize')
     expect(ask[1].headers['X-Internal-Secret']).toBe('s3cret')
@@ -199,6 +203,8 @@ describe('k8s-relay.js: upgrades', () => {
   it('tunnels an upgrade (SPDY) with its repeated headers kept apart, the identity added and the credential stripped', async () => {
     const { head, sock } = await upgrade(`Authorization: Bearer ${TOKEN}\r\nImpersonate-Group: system:masters\r\n`)
     expect(head.startsWith('HTTP/1.1 101')).toBe(true)
+    expect(head).toContain('Upgrade: SPDY/3.1\r\n')
+    expect(head).not.toMatch(/set-cookie/i)
     const got = seen[0]
     expect(got.url).toBe('/k8s-relay/c1/api/v1/namespaces/a/pods/p/exec?command=sh')
     expect(values(got.raw, 'X-Stream-Protocol-Version')).toEqual(['v4.channel.k8s.io', 'v3.channel.k8s.io'])
@@ -246,6 +252,11 @@ describe('k8s-relay.js: helpers', () => {
     expect(relayModule.clientIp(req('127.0.0.1', { 'x-real-ip': '1.2.3.4', 'x-forwarded-for': '6.6.6.6, 7.7.7.7' }))).toBe('1.2.3.4')
     expect(relayModule.clientIp(req('127.0.0.1', { 'x-forwarded-for': '6.6.6.6, 7.7.7.7' }))).toBe('7.7.7.7')
     expect(relayModule.clientIp(req('127.0.0.1', { 'x-forwarded-for': 'junk' }))).toBe('127.0.0.1')
+  })
+
+  it('drops the cookies of an upgrade answer, its status line, other headers and following bytes kept', () => {
+    const head = Buffer.from('HTTP/1.1 403 Forbidden\r\nset-cookie: a=1\r\nContent-Length: 2\r\nSet-Cookie2 : b=2\r\n\r\nok')
+    expect(relayModule.upgradeAnswerHead(head).toString()).toBe('HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\n\r\nok')
   })
 
   it('knows its paths', () => {

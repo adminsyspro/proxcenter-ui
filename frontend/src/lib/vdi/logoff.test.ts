@@ -36,6 +36,23 @@ describe('logoffWindowsSessions', () => {
     expect(e instanceof LogoffAgentUnavailable).toBe(true)
   })
 
+  it('rejects LogoffAgentUnavailable on the exec timeout agentExec throws', async () => {
+    m.exec.mockRejectedValue(new Error('Guest command timed out after 30 s'))
+    expect(await logoffWindowsSessions(target).catch(x => x)).toBeInstanceOf(LogoffAgentUnavailable)
+  })
+
+  it('rejects LogoffAgentUnavailable when no QEMU guest agent is configured', async () => {
+    m.exec.mockRejectedValue(new Error('No QEMU guest agent configured'))
+    expect(await logoffWindowsSessions(target).catch(x => x)).toBeInstanceOf(LogoffAgentUnavailable)
+  })
+
+  it('rejects a plain Error when the script exits 0 with an unparsable output', async () => {
+    m.exec.mockResolvedValue({ exitcode: 0, out: 'abc', err: '', truncated: false })
+    const e = await logoffWindowsSessions(target).catch(x => x)
+    expect(e).toBeInstanceOf(Error)
+    expect(e).not.toBeInstanceOf(LogoffAgentUnavailable)
+  })
+
   it('rejects a plain Error, with stderr, when the script fails', async () => {
     m.exec.mockResolvedValue({ exitcode: 1, out: '', err: 'boom', truncated: false })
     const e = await logoffWindowsSessions(target).catch(x => x)

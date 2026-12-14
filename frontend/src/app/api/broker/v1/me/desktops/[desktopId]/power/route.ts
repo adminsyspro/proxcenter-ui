@@ -24,6 +24,10 @@ import { templateOs } from '@/lib/vdi/templateOs'
 
 export const runtime = 'nodejs'
 
+// Whole logoff branch budget: 35 s, under the 40 s of the portal relay, so the
+// user never sees a failure while the broker still signs out and closes consoles.
+const LOGOFF_DEADLINE_MS = 35_000
+
 export async function POST(req: Request, ctx: { params: Promise<{ desktopId: string }> }) {
   const res = await requireBrokerCall(req, { user: true, limit: 'power' })
   if (!isUserGranted(res)) return res.denied ?? brokerError('internal_error', 500)
@@ -41,11 +45,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
   const conn = await getConnectionById(desktop.pool.connectionId)
 
   if (body.action === 'logoff') {
-    if ((await templateOs(desktop.pool)).type !== 'windows') return brokerError('logoff_unsupported', 409)
-    if (guest?.status === 'stopped') return brokerError('desktop_off', 409)
+    // The whole branch (OS lookup + agent call) is bounded: past the deadline the
+    // answer is agent_unavailable and the sessions stay open.
+    const deadline = AbortSignal.timeout(LOGOFF_DEADLINE_MS)
+    const overDeadline = new Promise<never>((_, reject) => {
+      const fire = () => reject(new LogoffAgentUnavailable(`logoff did not finish within ${LOGOFF_DEADLINE_MS / 1000} s`))
+      if (deadline.aborted) fire()
+      else deadline.addEventListener('abort', fire, { once: true })
+    })
+    overDeadline.catch(() => {})
     let loggedOff: number
     try {
-      loggedOff = await logoffWindowsSessions({ conn, node, vmid: desktop.vmid }, req.signal)
+      if ((await Promise.race([templateOs(desktop.pool), overDeadline])).type !== 'windows') return brokerError('logoff_unsupported', 409)
+      if (guest?.status === 'stopped') return brokerError('desktop_off', 409)
+      loggedOff = await Promise.race([
+        logoffWindowsSessions({ conn, node, vmid: desktop.vmid }, AbortSignal.any([req.signal, deadline])),
+        overDeadline,
+      ])
     } catch (e: unknown) {
       if (e instanceof LogoffAgentUnavailable) {
         logVdiFailure(`logoff of desktop ${desktop.id} (VMID ${desktop.vmid}): guest agent unavailable`, e)

@@ -223,4 +223,19 @@ describe('Kubernetes demo', () => {
     expect(one.subject.key).toBe('group:team-shop')
     expect(one.grants).toEqual([expect.objectContaining({ role: { kind: 'ClusterRole', name: 'edit' }, scope: { namespace: 'shop' } })])
   })
+
+  it('answers the kubectl relay dialog and its sessions view in the shapes they read', async () => {
+    const relay = await get(C(PROD, '/relay'))
+    expect(relay).toMatchObject({ enabled: true, ttlHours: 8, canManage: true, grants: { cluster: 'cluster-admin', namespaces: {} } })
+    expect(relay.token.userEmail).toBe('admin@demo.proxcenter.io')
+    expect(relay.tokens).toHaveLength(3)
+    const active = await get(C(PROD, '/relay/sessions?state=active'))
+    expect(active).toMatchObject({ enabled: true, state: 'active', page: 0, total: 3 })
+    expect(active.sessions[0].streams.map((s: any) => s.kind)).toEqual(['exec', 'watch'])
+    const past = await get(C(PROD, '/relay/sessions?state=past'))
+    expect(past.sessions.map((s: any) => s.state)).toEqual(['expired', 'revoked'])
+    // Off on the other clusters: nothing to list, the dialog offers to turn it on.
+    expect(await get(C(EDGE, '/relay'))).toMatchObject({ enabled: false, token: null, tokens: [] })
+    expect((await get(C(EDGE, '/relay/sessions'))).sessions).toEqual([])
+  })
 })

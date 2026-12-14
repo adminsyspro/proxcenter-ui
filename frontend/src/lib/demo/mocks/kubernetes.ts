@@ -20,6 +20,7 @@ import { suggestPolicy } from '@/lib/k8s/traffic/suggest'
 import type { TimelineEntry } from '@/lib/k8s/server/timeline'
 import { buildApplications } from '@/lib/k8s/applications/model'
 import { demoAccess } from '../k8s/access'
+import { demoRelay, demoRelaySessions } from '../k8s/relay'
 import { K8S_CHECK_IDS, runK8sAudit } from '@/lib/k8s/audit/checks'
 import { CHECK_REFERENCES } from '@/lib/k8s/audit/references'
 import type { AuditNamespace, AuditWorkload, ClusterInventory } from '@/lib/k8s/audit/inventory'
@@ -715,6 +716,8 @@ function clusterRoute(c: DemoK8sCluster, method: string, sub: string, url: URL):
       case '/upgrade': return c.source === 'deployed' ? { current: c.version, candidates: c.distro === 'rke2' ? ['v1.36.7+rke2r1', 'v1.37.2+rke2r1'] : ['v1.36.6+k3s1'], path: [] } : null
       case '/user-access': return { enabled: false, ttlHours: 8, twoFactor: true, passwordRequired: true, grants: { cluster: null, namespaces: {} }, limit: null, access: null, canManage: true, accesses: [] }
       case '/user-access/limits': return { limits: [], candidates: [] }
+      case '/relay': return demoRelay(c.id)
+      case '/relay/sessions': return demoRelaySessions(c.id, q)
       case '/custom-resources': return { crds: [] }
       case '/applications': return { applications: buildApplications(rawWorkloads(c)), truncated: [] }
       case '/gitops': return { argocd: c.id === 'demo-k8s-prod', flux: false, rows: gitopsRows(c), truncated: false, failed: [] }

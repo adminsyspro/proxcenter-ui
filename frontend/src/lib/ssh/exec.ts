@@ -8,7 +8,7 @@ import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { hostKeyAlgorithms, makeHostVerifier, type HostKeyRefusal } from "@/lib/ssh/host-key-store"
 import { resolveSshTargetPort, sshTargetHost, type SshTarget } from "@/lib/ssh/node-endpoint-core"
 import { hasSudoMark, resolveSudo } from "@/lib/ssh/sudo"
-import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
+import { hasOrchestrator, ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 // Dispatcher for /ssh/exec with undici's own headers/body timeouts turned off.
 // Their default is 300s, so any remote command running longer than five minutes
@@ -318,6 +318,8 @@ export async function executeSSH(
   // The orchestrator answers once at the end and takes no stdin, so a
   // streaming call or one feeding stdin cannot go through it.
   if (execOpts.onData !== undefined || execOpts.inactivityMs !== undefined || execOpts.stdin !== undefined) return direct()
+  // Community has no orchestrator: nobody to ask, the command goes over ssh2.
+  if (!hasOrchestrator()) return direct()
 
   // 1. Try orchestrator
   try {

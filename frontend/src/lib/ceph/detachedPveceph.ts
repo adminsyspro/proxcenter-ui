@@ -30,10 +30,17 @@ const logPathOf = (tag: string) => `${DETACHED_LOG_DIR}/${tag}.log`
  * Asks without running anything.
  */
 export async function sudoAllows(connId: string, target: SshTarget, argv: string[]): Promise<SudoVerdict> {
+  return (await sudoCheck(connId, target, argv)).verdict
+}
+
+/** sudoAllows, with the reason the node did not answer when it did not. */
+export async function sudoCheck(connId: string, target: SshTarget, argv: string[]): Promise<{ verdict: SudoVerdict; error?: string }> {
   const command = `if [ "$(id -u)" = 0 ]; then echo PXC_OK; elif command -v sudo >/dev/null 2>&1 && sudo -n -l ${argvLine(argv)} >/dev/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi`
   const result = await executeSSH(connId, target, command, 30_000, { readOnly: true, asAccount: true })
-  if (!result.success) return /SSH not enabled/i.test(result.error ?? '') ? 'ssh-disabled' : 'unreachable'
-  return (result.output ?? '').includes('PXC_OK') ? 'ok' : 'missing-rule'
+  if (!result.success) {
+    return /SSH not enabled/i.test(result.error ?? '') ? { verdict: 'ssh-disabled' } : { verdict: 'unreachable', error: result.error }
+  }
+  return { verdict: (result.output ?? '').includes('PXC_OK') ? 'ok' : 'missing-rule' }
 }
 
 /**

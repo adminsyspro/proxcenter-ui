@@ -7,7 +7,7 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: vi.fn<(...args: any[]) => Pro
 import { executeSSH } from '@/lib/ssh/exec'
 import { pveFetch } from '@/lib/proxmox/client'
 import { FRONTEND_SUDO_RULES, resolveSudo, sudoSegments, verifySudo } from '@/lib/ssh/sudo'
-import { followDetachedTask, installRunning, readDetachedLog, runDetached, sudoAllows } from './detachedPveceph'
+import { followDetachedTask, installRunning, readDetachedLog, runDetached, sudoAllows, sudoCheck } from './detachedPveceph'
 import { osdCreateArgv } from './pvecephCommands'
 
 /*
@@ -48,6 +48,14 @@ describe('sudoAllows', () => {
     expect(await sudoAllows('c1', 'pve1', ARGV)).toBe('ssh-disabled')
     sshMock.mockResolvedValue({ success: false, error: 'connect ECONNREFUSED' })
     expect(await sudoAllows('c1', 'pve1', ARGV)).toBe('unreachable')
+  })
+
+  // ui#1559: the route that refuses the operation says why the node did not answer.
+  it('keeps the reason a node did not answer', async () => {
+    sshMock.mockResolvedValue({ success: false, error: 'All configured authentication methods failed' })
+    expect(await sudoCheck('c1', 'pve1', ARGV)).toEqual({ verdict: 'unreachable', error: 'All configured authentication methods failed' })
+    sshMock.mockResolvedValue({ success: true, output: 'PXC_OK' })
+    expect(await sudoCheck('c1', 'pve1', ARGV)).toEqual({ verdict: 'ok' })
   })
 })
 

@@ -68,7 +68,7 @@ describe('POST upgrade — identity guard', () => {
 
   it('returns the actionable C error when the script SSH fails to a private IP', async () => {
     getNodeIpMock.mockResolvedValue('10.0.0.5')
-    executeSSHMock.mockResolvedValueOnce({ success: false, error: 'timeout' })
+    executeSSHMock.mockResolvedValueOnce({ success: false, error: 'connect ETIMEDOUT 10.0.0.5:22' })
     const POST = await importPOST()
     const res = await callRoute(POST, { params: { id: 'c1', node: 'pve1' }, body: {} })
     expect(res.status).toBe(500)
@@ -92,7 +92,7 @@ describe('POST upgrade — identity guard', () => {
 describe('GET upgrade poll — shared error', () => {
   it('returns the actionable C error when polling a private IP fails', async () => {
     getNodeIpMock.mockResolvedValue('10.0.0.5')
-    executeSSHMock.mockResolvedValueOnce({ success: false, error: 'timeout' })
+    executeSSHMock.mockResolvedValueOnce({ success: false, error: 'connect ETIMEDOUT 10.0.0.5:22' })
     const GET = await importGET()
     const res = await callRoute(GET, { params: { id: 'c1', node: 'pve1' } })
     expect(res.status).toBe(500)

@@ -63,8 +63,13 @@ vi.mock('@/lib/schemas', () => ({ deploySchema: { safeParse: (b: any) => ({ succ
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: getConnectionByIdMock }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: pveFetchMock }))
 const getImageBySlugMock = vi.fn<(...args: any[]) => any>()
-vi.mock('@/lib/templates/cloudImages', () => ({ customImageToCloudImage: vi.fn() }))
-vi.mock('@/lib/templates/catalogStore', () => ({ resolveBuiltInImage: getImageBySlugMock }))
+// The real module keeps the shipped catalog (the download integrity helper
+// reads its hosts); only the custom image mapping is a stand-in.
+vi.mock('@/lib/templates/cloudImages', async (io) => ({
+  ...(await io<typeof import('@/lib/templates/cloudImages')>()),
+  customImageToCloudImage: vi.fn(),
+}))
+vi.mock('@/lib/templates/catalogStore', () => ({ resolveBuiltInImage: getImageBySlugMock, getCatalogNodeTlsVerify: async () => true }))
 const isBuiltInCatalogHiddenMock = vi.fn<(tenantId: string) => Promise<boolean>>()
 vi.mock('@/lib/templates/builtInCatalogAccess', () => ({
   BUILT_IN_CATALOG_HIDDEN: 'The built-in image catalogue is not available to this tenant',

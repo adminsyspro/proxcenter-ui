@@ -8090,6 +8090,11 @@
       "vendorLabel": "Éditeur",
       "downloadUrl": "URL de téléchargement",
       "checksumUrl": "URL du checksum (optionnel)",
+      "insecureTls": "Ne pas vérifier le certificat du serveur",
+      "insecureTlsHelp": "Uniquement pour un serveur interne à certificat auto-signé. Le nœud télécharge alors l'image sans vérifier qui répond.",
+      "nodeTlsVerify": "Les nœuds vérifient les serveurs d'images",
+      "nodeTlsVerifyHelp": "Désactivé : les nœuds téléchargent les images du catalogue sans vérifier le certificat du serveur, pour un site dont le proxy re-signe le TLS. La somme de contrôle publiée par l'éditeur reste exigée.",
+      "nodeTlsVerifyFailed": "Impossible d'enregistrer le réglage : {error}",
       "volumeIdLabel": "ID du volume",
       "volumeIdHelp": "ID de volume PVE (ex: local:import/mon-image.qcow2)",
       "noVolumes": "Aucun fichier image trouvé sur ce stockage.",
@@ -20783,5 +20788,22 @@
   "demoMode": {
     "banner": "Mode démo : les données affichées sont simulées et les actions sont en lecture seule.",
     "actionDisabled": "Cette action est désactivée en mode démo"
+  },
+  "signInProtection": {
+    "button": "Protection des connexions",
+    "title": "Protection des connexions",
+    "intro": "Après trop de mots de passe faux, un compte est bloqué un moment. La personne voit le même message que pour un mot de passe faux.",
+    "maxAttempts": "Essais faux avant blocage",
+    "maxAttemptsHelp": "0 désactive le blocage",
+    "duration": "Durée du blocage (minutes)",
+    "durationHelp": "Le compte se débloque seul après ce délai",
+    "offWarning": "Le blocage est désactivé : les mots de passe peuvent être essayés sans limite.",
+    "saved": "Protection des connexions enregistrée",
+    "saveFailed": "Enregistrement impossible : {error}",
+    "loadFailed": "Lecture des réglages impossible : {error}",
+    "lockedUntil": "Bloqué jusqu'à {time}",
+    "unlock": "Débloquer",
+    "unlocked": "{account} peut de nouveau se connecter",
+    "unlockFailed": "Déblocage impossible : {error}"
   }
 }

@@ -1949,6 +1949,24 @@
           "filename": {
             "type": "string",
             "description": "Target file name on the storage"
+          },
+          "verifyCertificates": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether the node verifies the certificate of the server. Send false only for an internal server with a self-signed certificate"
+          },
+          "checksum": {
+            "type": "string",
+            "description": "Expected digest of the file, in hexadecimal. Proxmox refuses a file that does not match. Requires checksumAlgorithm"
+          },
+          "checksumAlgorithm": {
+            "type": "string",
+            "enum": [
+              "sha256",
+              "sha384",
+              "sha512"
+            ],
+            "description": "Algorithm of checksum"
           }
         }
       },
@@ -29734,6 +29752,24 @@
                   "filename": {
                     "type": "string",
                     "description": "Target file name on the storage"
+                  },
+                  "verifyCertificates": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Whether the node verifies the certificate of the server. Send false only for an internal server with a self-signed certificate"
+                  },
+                  "checksum": {
+                    "type": "string",
+                    "description": "Expected digest of the file, in hexadecimal. Proxmox refuses a file that does not match. Requires checksumAlgorithm"
+                  },
+                  "checksumAlgorithm": {
+                    "type": "string",
+                    "enum": [
+                      "sha256",
+                      "sha384",
+                      "sha512"
+                    ],
+                    "description": "Algorithm of checksum"
                   }
                 }
               }

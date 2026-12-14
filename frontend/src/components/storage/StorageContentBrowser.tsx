@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
@@ -15,6 +16,7 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
+  FormControlLabel,
   IconButton,
   LinearProgress,
   Stack,
@@ -328,6 +330,7 @@ export function UploadDialog({ open, onClose, onOpen, connId, node, storage, con
   // URL mode
   const [downloadUrl, setDownloadUrl] = useState('')
   const [urlFilename, setUrlFilename] = useState('')
+  const [verifyCertificates, setVerifyCertificates] = useState(true)
 
   const [minimized, setMinimized] = useState(false)
 
@@ -343,6 +346,7 @@ export function UploadDialog({ open, onClose, onOpen, connId, node, storage, con
       setError(null)
       setSuccess(false)
       setDownloadUrl('')
+      setVerifyCertificates(true)
       setUrlFilename('')
       setPhase('idle')
       setTransferProgress(0)
@@ -479,7 +483,7 @@ export function UploadDialog({ open, onClose, onOpen, connId, node, storage, con
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: downloadUrl, content: contentType, filename: urlFilename }),
+          body: JSON.stringify({ url: downloadUrl, content: contentType, filename: urlFilename, verifyCertificates }),
         }
       )
 
@@ -631,6 +635,19 @@ export function UploadDialog({ open, onClose, onOpen, connId, node, storage, con
                 helperText="Filename to save as on the storage"
                 slotProps={{ input: { sx: { fontFamily: 'JetBrains Mono, monospace', fontSize: 13 } } }}
               />
+              {/^https:/i.test(downloadUrl) && (
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={verifyCertificates}
+                      onChange={e => setVerifyCertificates(e.target.checked)}
+                      disabled={uploading}
+                    />
+                  }
+                  label="Verify the server certificate"
+                />
+              )}
             </Stack>
           )}
 

@@ -208,11 +208,44 @@ describe('StorageContentBrowser', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Download' }))
 
     await waitFor(() => expect(body).not.toBeNull())
-    expect(body).toEqual({ url: ISO_URL, content: 'iso', filename: 'debian-13.1.0-amd64-netinst.iso' })
+    // The certificate of the server is verified unless the operator unticks it.
+    expect(body).toEqual({ url: ISO_URL, content: 'iso', filename: 'debian-13.1.0-amd64-netinst.iso', verifyCertificates: true })
 
     // The dialog closes and the list is refreshed 1.5 s after the task is accepted.
     await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(1), { timeout: 3000 })
     expect(contentCalls).toBe(2)
+  })
+
+  it('sends verifyCertificates false only when the operator unticks the box, offered for an HTTPS URL alone', async () => {
+    let body: Record<string, unknown> | null = null
+
+    server.use(
+      http.post(`${BASE}/download-url`, async ({ request }) => {
+        body = await request.json() as Record<string, unknown>
+
+        return HttpResponse.json({ data: 'UPID:pve1:0001:download' })
+      }),
+    )
+    renderBrowser()
+
+    await waitFor(() => expect(screen.getByText('virtio-win-0.1.271.iso')).toBeInTheDocument())
+    fireEvent.click(screen.getByTitle('Upload'))
+
+    const dialog = await screen.findByRole('dialog')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Download from URL/ }))
+    fireEvent.change(within(dialog).getByLabelText('URL'), { target: { value: 'http://mirror.lan/x.iso' } })
+    expect(within(dialog).queryByLabelText('Verify the server certificate')).not.toBeInTheDocument()
+
+    fireEvent.change(within(dialog).getByLabelText('URL'), { target: { value: ISO_URL } })
+    const box = await within(dialog).findByLabelText('Verify the server certificate')
+
+    expect(box).toBeChecked()
+    await userEvent.click(box)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Download' }))
+
+    await waitFor(() => expect(body).not.toBeNull())
+    expect(body).toMatchObject({ url: ISO_URL, verifyCertificates: false })
   })
 
   it('a vDC tenant uploads a file but is never offered the download from a URL (the route refuses it)', async () => {

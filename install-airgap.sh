@@ -558,28 +558,28 @@ write_env_file() {
     chmod 600 "$INSTALL_DIR/.env"
 }
 
+# write_orchestrator_config: the file holds no secret. The compose file passes
+# APP_SECRET, LICENSE_KEY and the Postgres DSN to the orchestrator from .env,
+# which only root can read.
 write_orchestrator_config() {
-    local app_secret=$1
     mkdir -p "$INSTALL_DIR/config"
-    cat > "$INSTALL_DIR/config/orchestrator.yaml" <<YAML
+    cat > "$INSTALL_DIR/config/orchestrator.yaml" <<'YAML'
 # ProxCenter Orchestrator Configuration (air-gapped install)
+#
+# Every user of this host can read this file: never write a secret in it.
+# APP_SECRET, the licence key and the database DSN (with its password) live
+# in .env and reach the orchestrator through docker-compose.yml.
 api:
   address: ":8080"
   read_timeout: 30s
   write_timeout: 30s
 
 database:
-  # The compose file overrides these through PROXCENTER_DATABASE_* env vars.
   driver: postgres
-  dsn: "postgres://proxcenter:\${POSTGRES_PASSWORD}@postgres:5432/proxcenter?sslmode=disable"
 
 proxmox:
-  # Must match APP_SECRET from .env
-  app_secret: "$app_secret"
+  # Frontend volume mounted read-only for white-label branding logos.
   shared_data_path: /app/shared_data
-
-license:
-  key: ""
 
 logging:
   level: info
@@ -587,6 +587,31 @@ logging:
 YAML
     # The orchestrator runs as a non-root user: 600 makes it die on "permission denied".
     chmod 644 "$INSTALL_DIR/config/orchestrator.yaml"
+}
+
+# scrub_orchestrator_config FILE ENVFILE: an earlier installer wrote APP_SECRET
+# and the Postgres password into orchestrator.yaml, a file every user of the
+# host can read (the orchestrator runs as a non-root user, so it cannot be
+# 600). The compose file passes both from .env, so the copies are dropped.
+# An app_secret that differs from .env is left alone and reported: the
+# orchestrator is then running on it.
+scrub_orchestrator_config() {
+    local file=$1 envf=$2 yaml_secret env_secret
+    [ -f "$file" ] || return 0
+    yaml_secret=$(sed -n -E 's/^[[:space:]]*app_secret:[[:space:]]*"?([^"#[:space:]]*)"?.*$/\1/p' "$file" | head -1)
+    if [ -n "$yaml_secret" ]; then
+        env_secret=$(grep '^APP_SECRET=' "$envf" 2>/dev/null | head -1 | cut -d= -f2-)
+        if [ "$yaml_secret" = "$env_secret" ]; then
+            sed -i -E '/^[[:space:]]*app_secret:/d; /^[[:space:]]*# Must match APP_SECRET from \.env/d' "$file"
+            log_info "Removed APP_SECRET from config/orchestrator.yaml (it stays in .env)"
+        else
+            log_warning "config/orchestrator.yaml holds an app_secret that differs from APP_SECRET in .env: left as is. This file is readable by every user of this host, move the value to .env."
+        fi
+    fi
+    if grep -q -E '^[[:space:]]*dsn:.*://[^:/@]+:[^@]+@' "$file"; then
+        sed -i -E '/^[[:space:]]*dsn:/d' "$file"
+        log_info "Removed the database DSN from config/orchestrator.yaml (the compose file passes it from .env)"
+    fi
 }
 
 # create_volume NAME: creates NAME unless it already exists, and records it
@@ -796,7 +821,7 @@ cmd_install() {
     fi
     if [ "$edition" = "enterprise" ]; then
         if [ ! -e "$INSTALL_DIR/config/orchestrator.yaml" ]; then CREATED_FILES+=("$INSTALL_DIR/config/orchestrator.yaml"); fi
-        write_orchestrator_config "$(env_get APP_SECRET "$INSTALL_DIR/.env")"
+        write_orchestrator_config
     fi
     log_success "Compose, .env and configuration written to $INSTALL_DIR"
 
@@ -991,6 +1016,7 @@ cmd_upgrade() {
     cp "$SCRIPT_DIR/docker-compose.yml" "$INSTALL_DIR/docker-compose.yml"
     install_support_tool
     backfill_env "$edition"
+    scrub_orchestrator_config "$INSTALL_DIR/config/orchestrator.yaml" "$INSTALL_DIR/.env"
     env_set VERSION "$version" "$INSTALL_DIR/.env"
     set_host_ips "$INSTALL_DIR/.env"
     log_success "docker-compose.yml replaced (backup: docker-compose.yml.bak.$stamp), VERSION=$version"

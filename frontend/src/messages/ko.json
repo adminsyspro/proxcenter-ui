@@ -8077,6 +8077,11 @@
       "vendorLabel": "벤더",
       "downloadUrl": "다운로드 URL",
       "checksumUrl": "체크섬 URL (선택 사항)",
+      "insecureTls": "서버 인증서를 확인하지 않음",
+      "insecureTlsHelp": "자체 서명 인증서를 사용하는 내부 서버에만 사용하세요. 이 경우 노드는 응답하는 서버를 확인하지 않고 이미지를 내려받습니다.",
+      "nodeTlsVerify": "노드가 이미지 서버를 확인",
+      "nodeTlsVerifyHelp": "끔: TLS를 다시 서명하는 프록시가 있는 사이트를 위해, 노드가 서버 인증서를 확인하지 않고 카탈로그 이미지를 내려받습니다. 공급업체가 게시한 체크섬은 계속 요구됩니다.",
+      "nodeTlsVerifyFailed": "설정을 저장할 수 없습니다: {error}",
       "volumeIdLabel": "볼륨 ID",
       "volumeIdHelp": "PVE 볼륨 ID (예: local:import/my-image.qcow2)",
       "noVolumes": "이 스토리지에서 이미지 파일을 찾을 수 없습니다.",
@@ -20768,5 +20773,22 @@
   "demoMode": {
     "banner": "데모 모드: 표시된 데이터는 시뮬레이션이며 작업은 읽기 전용입니다.",
     "actionDisabled": "데모 모드에서는 이 작업을 사용할 수 없습니다"
+  },
+  "signInProtection": {
+    "button": "로그인 보호",
+    "title": "로그인 보호",
+    "intro": "잘못된 비밀번호를 너무 많이 입력하면 계정이 잠시 잠깁니다. 사용자에게는 잘못된 비밀번호와 같은 메시지가 표시됩니다.",
+    "maxAttempts": "잠금 전 실패 횟수",
+    "maxAttemptsHelp": "0이면 잠금을 사용하지 않습니다",
+    "duration": "잠금 시간(분)",
+    "durationHelp": "이 시간이 지나면 계정이 자동으로 풀립니다",
+    "offWarning": "잠금이 꺼져 있습니다. 비밀번호를 제한 없이 시도할 수 있습니다.",
+    "saved": "로그인 보호 설정이 저장되었습니다",
+    "saveFailed": "저장할 수 없습니다: {error}",
+    "loadFailed": "현재 설정을 읽을 수 없습니다: {error}",
+    "lockedUntil": "{time}까지 잠김",
+    "unlock": "잠금 해제",
+    "unlocked": "{account} 계정이 다시 로그인할 수 있습니다",
+    "unlockFailed": "잠금을 해제할 수 없습니다: {error}"
   }
 }

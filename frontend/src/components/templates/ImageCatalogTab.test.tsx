@@ -82,6 +82,55 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('ImageCatalogTab certificate check of the nodes', () => {
+  const LABEL = 'Nodes verify image servers'
+  const withSettings = (m: Record<string, unknown>, status = 200) => {
+    const base = stubFetch({ catalog: () => catalogBody(m) })
+    const calls: { url: string; body: unknown }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/templates/catalog/settings') && init?.method === 'PUT') {
+        calls.push({ url, body: JSON.parse(String(init.body)) })
+        return new Response(JSON.stringify(status === 200 ? { data: {} } : { error: 'nope' }), { status, headers: { 'content-type': 'application/json' } })
+      }
+      return base(input, init)
+    }))
+    return calls
+  }
+
+  it('is on unless the provider turned it off, and saves what the provider switches', async () => {
+    const calls = withSettings({ ...meta, nodeTlsVerify: true })
+    renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
+    const box = await screen.findByLabelText(LABEL)
+    expect(box).toBeChecked()
+    await userEvent.click(box)
+    await waitFor(() => expect(calls).toEqual([{ url: '/api/v1/templates/catalog/settings', body: { nodeTlsVerify: false } }]))
+    expect(screen.getByLabelText(LABEL)).not.toBeChecked()
+  })
+
+  it('shows the stored off state', async () => {
+    withSettings({ ...meta, nodeTlsVerify: false })
+    renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
+    expect(await screen.findByLabelText(LABEL)).not.toBeChecked()
+  })
+
+  it('rolls the switch back and says why when the save is refused', async () => {
+    withSettings({ ...meta, nodeTlsVerify: true }, 403)
+    renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
+    await userEvent.click(await screen.findByLabelText(LABEL))
+    await waitFor(() => expect(showToastMock).toHaveBeenCalledWith(expect.stringContaining('nope'), 'error'))
+    expect(screen.getByLabelText(LABEL)).toBeChecked()
+  })
+
+  it('is not offered to a tenant nor to a user without the settings right', async () => {
+    tenantState.id = 'acme'
+    withSettings({ ...meta, nodeTlsVerify: true })
+    renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
+    await screen.findByRole('heading', { name: 'Ubuntu' })
+    expect(screen.queryByLabelText(LABEL)).toBeNull()
+  })
+})
+
 describe('ImageCatalogTab catalog status', () => {
   it('shows the catalog date and the last check for a remote catalog', async () => {
     stubFetch({ catalog: () => catalogBody(meta) })

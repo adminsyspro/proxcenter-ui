@@ -111,6 +111,7 @@ async function handlePost(req: Request) {
         sourceType: body.sourceType,
         downloadUrl: body.downloadUrl || null,
         checksumUrl: body.checksumUrl || null,
+        insecureTls: body.sourceType === 'url' && body.insecureTls,
         volumeId: body.volumeId || null,
         sourceConnectionId: body.sourceType === 'volume' ? body.sourceConnectionId : null,
         sourceNode: body.sourceType === 'volume' ? body.sourceNode : null,

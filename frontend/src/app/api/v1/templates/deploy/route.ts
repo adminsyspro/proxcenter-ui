@@ -20,7 +20,8 @@ import { customImageToCloudImage } from "@/lib/templates/cloudImages"
 import { findCustomImageForTenant, isProviderImageSlug } from "@/lib/templates/customImageScope"
 import { findBlueprintForTenant, CATALOG_NOT_GRANTED_IMAGE, CATALOG_NOT_GRANTED_BLUEPRINT } from "@/lib/templates/catalogGrants"
 import { authorizeImageVolume, imageSourceForConnection, SourceVolumeError, type ImageVolumeSource } from '@/lib/templates/sourceVolume'
-import { resolveBuiltInImage } from "@/lib/templates/catalogStore"
+import { getCatalogNodeTlsVerify, resolveBuiltInImage } from "@/lib/templates/catalogStore"
+import { catalogImageDownloadParams, customImageDownloadParams } from "@/lib/templates/imageDownload"
 import { BUILT_IN_CATALOG_HIDDEN, isBuiltInCatalogHidden } from "@/lib/templates/builtInCatalogAccess"
 import { supportsVmDisks } from "@/lib/proxmox/storage"
 import { resolveVdcForTenant, checkAndReserveVdcQuota } from "@/lib/vdc/quota"
@@ -626,13 +627,18 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
           )
 
           if (!imageAlreadyExists) {
+            // Certificate verified, and for a catalog image the checksum its
+            // vendor publishes: Proxmox refuses a file that does not match.
+            const integrity = isCustom
+              ? customImageDownloadParams(image)
+              : await catalogImageDownloadParams(image, { nodeTlsVerify: await getCatalogNodeTlsVerify() })
             const downloadParams = new URLSearchParams({
               url: image.downloadUrl,
               content: "import",
               filename: urlFilename,
               node: body.node,
               storage: downloadStorage,
-              "verify-certificates": "0",
+              ...integrity,
             })
 
             const downloadResult = await downloadToStorage(conn, body.node, downloadStorage, downloadParams)
@@ -954,13 +960,16 @@ async function runIsoDeploy(args: {
     )
 
     if (!alreadyPresent) {
+      const integrity = isCustom
+              ? customImageDownloadParams(image)
+              : await catalogImageDownloadParams(image, { nodeTlsVerify: await getCatalogNodeTlsVerify() })
       const downloadParams = new URLSearchParams({
         url: image.downloadUrl,
         content: "iso",
         filename: isoFilename,
         node: body.node,
         storage: isoStorage,
-        "verify-certificates": "0",
+        ...integrity,
       })
       const downloadResult = await downloadToStorage(conn, body.node, isoStorage, downloadParams)
       if (downloadResult) {

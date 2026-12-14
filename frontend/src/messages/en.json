@@ -8090,6 +8090,11 @@
       "vendorLabel": "Vendor",
       "downloadUrl": "Download URL",
       "checksumUrl": "Checksum URL (optional)",
+      "insecureTls": "Do not verify the server certificate",
+      "insecureTlsHelp": "Only for an internal server with a self-signed certificate. The node then downloads the image without checking who answers.",
+      "nodeTlsVerify": "Nodes verify image servers",
+      "nodeTlsVerifyHelp": "Off: the nodes download catalog images without verifying the server certificate, for a site whose proxy re-signs TLS. The checksum published by the vendor is still enforced.",
+      "nodeTlsVerifyFailed": "Could not save the setting: {error}",
       "volumeIdLabel": "Volume ID",
       "volumeIdHelp": "PVE volume ID (e.g. local:import/my-image.qcow2)",
       "noVolumes": "No image files found on this storage.",
@@ -20782,5 +20787,22 @@
   "demoMode": {
     "banner": "Demo mode: the data shown is simulated and actions are read-only.",
     "actionDisabled": "This action is disabled in demo mode"
+  },
+  "signInProtection": {
+    "button": "Sign-in protection",
+    "title": "Sign-in protection",
+    "intro": "After too many wrong passwords, an account is locked for a while. The person sees the same message as for a wrong password.",
+    "maxAttempts": "Failed attempts before lockout",
+    "maxAttemptsHelp": "0 turns the lockout off",
+    "duration": "Lockout duration (minutes)",
+    "durationHelp": "The account unlocks by itself after this time",
+    "offWarning": "The lockout is off: passwords can be tried without limit.",
+    "saved": "Sign-in protection saved",
+    "saveFailed": "Could not save: {error}",
+    "loadFailed": "Could not read the current settings: {error}",
+    "lockedUntil": "Locked until {time}",
+    "unlock": "Unlock",
+    "unlocked": "{account} can sign in again",
+    "unlockFailed": "Could not unlock: {error}"
   }
 }

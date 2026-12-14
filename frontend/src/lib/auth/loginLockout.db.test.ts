@@ -7,7 +7,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { prismaTest, truncate } from "../../__tests__/setup/prisma-test"
+import { prismaTest, testSchema, truncate } from "../../__tests__/setup/prisma-test"
 
 const auditMock = vi.fn(async (_entry: Record<string, unknown>) => "id")
 
@@ -54,6 +54,52 @@ function at(base: Date, minutes: number) {
 beforeEach(async () => {
   vi.clearAllMocks()
   await truncate(["login_throttles", "security_policies"])
+})
+
+describe("account lockout is on by default", () => {
+  // What prisma/seed.ts creates on a new installation: no explicit threshold.
+  async function seedDefaults() {
+    await prismaTest.securityPolicy.create({ data: { id: "default", tenantId: "default", updatedAt: new Date() } })
+  }
+
+  it("a new installation locks an account after 5 wrong passwords, for 15 minutes", async () => {
+    await seedDefaults()
+    expect(await getLockoutPolicy()).toEqual({ maxAttempts: 5, ipMaxAttempts: 0, trustedProxies: 1, durationMs: 15 * 60_000 })
+
+    for (let i = 0; i < 5; i++) {
+      const attempt = await beginLoginAttempt("admin@lab.test", reqFrom("10.0.0.7"), "credentials")
+      expect(attempt.locked).toBe(false)
+      await attempt.fail(true)
+    }
+    expect((await beginLoginAttempt("admin@lab.test", reqFrom("10.0.0.7"), "credentials")).locked).toBe(true)
+    // Another account, same source address: untouched (the IP lockout stays opt-in).
+    expect((await beginLoginAttempt("other@lab.test", reqFrom("10.0.0.7"), "credentials")).locked).toBe(false)
+  })
+
+  it("the migration turns it on for an installation still at 0 and keeps a chosen threshold", async () => {
+    const { readFileSync } = await import("node:fs")
+    const { join } = await import("node:path")
+    const sql = readFileSync(
+      join(process.cwd(), "prisma/migrations/20261214120000_login_lockout_on_by_default/migration.sql"),
+      "utf8",
+    )
+    const update = sql.split(";").map((q) => q.trim()).find((q) => q.startsWith("UPDATE"))
+    expect(update).toBeDefined()
+
+    for (const [before, after] of [[0, 5], [3, 3], [20, 20]] as const) {
+      await truncate(["security_policies"])
+      await seedPolicy(before)
+      // Raw SQL bypasses the adapter's schema rewrite: qualify the table.
+      await prismaTest.$executeRawUnsafe(update!.replace('"security_policies"', `"${testSchema}"."security_policies"`))
+      const row = await prismaTest.securityPolicy.findFirstOrThrow({ where: { id: "default" } })
+      expect(row.loginMaxFailedAttempts).toBe(after)
+    }
+  })
+
+  it("0 still turns it off", async () => {
+    await seedPolicy(0)
+    expect(await getLockoutPolicy()).toBeNull()
+  })
 })
 
 describe("getLockoutPolicy", () => {

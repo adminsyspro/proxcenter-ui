@@ -74,6 +74,13 @@ export const STORAGE_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = 
       url: { type: "string", description: "Source URL, fetched by the node" },
       content: { type: "string", description: "Content type of the file, e.g. iso, vztmpl, import" },
       filename: { type: "string", description: "Target file name on the storage" },
+      verifyCertificates: {
+        type: "boolean",
+        default: true,
+        description: "Whether the node verifies the certificate of the server. Send false only for an internal server with a self-signed certificate",
+      },
+      checksum: { type: "string", description: "Expected digest of the file, in hexadecimal. Proxmox refuses a file that does not match. Requires checksumAlgorithm" },
+      checksumAlgorithm: { type: "string", enum: ["sha256", "sha384", "sha512"], description: "Algorithm of checksum" },
     },
   },
   AplinfoDownloadRequest: {

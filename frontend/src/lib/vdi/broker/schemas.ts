@@ -159,7 +159,7 @@ export const Preferences = z.strictObject({
   autoConnect: z.boolean().optional().meta({ description: 'Open the desktop on its own at sign-in when the user has a single one. Optional: absent means false.' }),
 }).meta({ description: 'The user\'s portal settings, stored by ProxCenter on the VdiUser so they follow the user across devices. favorites are pool ids. defaultProtocol null = automatic; locale null = browser language.' })
 
-export const PreferencesRequest = Preferences.meta({ description: 'PUT /broker/v1/me/preferences. Replaces everything (last writer wins). 400 invalid_input, 400 too_many_favorites (more than 50, tested first), 413 preferences_too_large (body over 4 KiB); pool ids the user is no longer entitled to are dropped. 30 writes per minute per VdiUser.' })
+export const PreferencesRequest = z.object(Preferences.shape).meta({ description: 'PUT /broker/v1/me/preferences. Replaces everything (last writer wins). Keys this broker does not know are ignored and not stored, so a newer portal can save its preferences here. 400 invalid_input, 400 too_many_favorites (more than 50, tested first), 413 preferences_too_large (body over 4 KiB); pool ids the user is no longer entitled to are dropped. 30 writes per minute per VdiUser.' })
 
 export const PreferencesResponse = z.strictObject({ data: Preferences }).meta({ description: 'GET /broker/v1/me/preferences (the defaults when nothing is stored) and PUT /broker/v1/me/preferences (the object actually stored, favorites filtered).' })
 

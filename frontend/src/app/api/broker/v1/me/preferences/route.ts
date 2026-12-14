@@ -6,7 +6,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError } from '@/lib/vdi/broker/http'
-import { MAX_FAVORITES, MAX_PREFERENCES_BYTES, Preferences } from '@/lib/vdi/broker/schemas'
+import { MAX_FAVORITES, MAX_PREFERENCES_BYTES, Preferences, PreferencesRequest } from '@/lib/vdi/broker/schemas'
 import { entitledPools } from '@/lib/vdi/entitlements'
 import type { VdiPrincipal } from '@/lib/vdi/principal'
 
@@ -48,7 +48,7 @@ export async function PUT(req: Request) {
   }
   const favorites = (raw as { favorites?: unknown } | null)?.favorites
   if (Array.isArray(favorites) && favorites.length > MAX_FAVORITES) return brokerError('too_many_favorites', 400)
-  const parsed = Preferences.safeParse(raw)
+  const parsed = PreferencesRequest.safeParse(raw)
   if (!parsed.success) return brokerError('invalid_input', 400)
 
   const stored: Prefs & { highResolution: boolean; autoConnect: boolean } = {

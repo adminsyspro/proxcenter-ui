@@ -828,7 +828,7 @@ describe('me/preferences', () => {
 
   it('PUT refuses a value out of the contract with 400 invalid_input, storing nothing', async () => {
     const bad: any[] = [
-      { ...good, view: 'list' }, { ...good, extra: 1 }, { ...good, version: 2 }, { ...good, theme: 'blue' }, { ...good, locale: 'it' },
+      { ...good, view: 'list' }, { ...good, version: 2 }, { ...good, theme: 'blue' }, { ...good, locale: 'it' },
       { ...good, defaultProtocol: 'rdp' }, { ...good, favorites: ['p1', 'p1'] }, { ...good, favorites: ['a/b'] },
       { ...good, highResolution: 'yes' }, { version: 1 }, [], null,
     ]
@@ -839,6 +839,20 @@ describe('me/preferences', () => {
     }
     expect((await brokerCall(prefs.PUT, { method: 'PUT', body: undefined })).status).toBe(400)
     expect(await stored()).toBeNull()
+  })
+
+  it('ignores and does not store a preference this broker does not know', async () => {
+    const res = await put({ version: 1, favorites: [], view: 'tiles', defaultProtocol: null, theme: 'dark', locale: null, autoConnect: true, futureSetting: 'x' })
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.data.autoConnect).toBe(true)
+    expect(body.data).not.toHaveProperty('futureSetting')
+    expectContract('PreferencesResponse', body)
+    expect(await stored()).not.toHaveProperty('futureSetting')
+  })
+
+  it('still refuses a known preference with a wrong value', async () => {
+    expect((await put({ version: 1, favorites: [], view: 'huge', defaultProtocol: null, theme: 'dark', locale: null, futureSetting: 'x' })).status).toBe(400)
   })
 
   it('stores defaultProtocol ssh as the contract enum says, and reads it back', async () => {

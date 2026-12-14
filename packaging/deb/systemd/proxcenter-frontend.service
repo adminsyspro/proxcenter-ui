@@ -2,7 +2,7 @@
 Description=ProxCenter web interface
 Documentation=https://docs.proxcenter.io
 After=network-online.target postgresql.service
-Wants=network-online.target postgresql.service
+Wants=network-online.target
 
 [Service]
 Type=simple

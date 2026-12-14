@@ -2,7 +2,7 @@
 Description=ProxCenter Enterprise orchestrator
 Documentation=https://docs.proxcenter.io
 After=network-online.target postgresql.service proxcenter-frontend.service proxcenter-reporting.service
-Wants=network-online.target postgresql.service proxcenter-frontend.service
+Wants=network-online.target proxcenter-frontend.service
 
 [Service]
 Type=simple
@@ -19,6 +19,8 @@ Environment=PROXCENTER_PROVISIONING_TALOSCTL_BIN=/usr/lib/proxcenter/orchestrato
 Environment=PROXCENTER_PROVISIONING_DATA_DIR=/var/lib/proxcenter/orchestrator/provisioning
 EnvironmentFile=/etc/proxcenter/proxcenter.env
 EnvironmentFile=/etc/proxcenter/orchestrator.env
+# A database on this host must be held by PostgreSQL (see database-guard).
+ExecStartPre=/usr/lib/proxcenter/frontend/bin/database-guard PROXCENTER_DATABASE_DSN
 ExecStart=/usr/lib/proxcenter/orchestrator/orchestrator -config /etc/proxcenter/orchestrator.yaml
 Restart=on-failure
 RestartSec=5

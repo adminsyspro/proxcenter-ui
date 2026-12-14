@@ -1,0 +1,219 @@
+#!/usr/lib/proxcenter/node/bin/node
+'use strict'
+// Runs before the web interface and the orchestrator: when their database is
+// on this host, the port must be held by PostgreSQL (or root), otherwise the
+// service does not start. Any account can listen on a TCP port of this host
+// while the local PostgreSQL is down: that listener would receive the
+// database password and serve ProxCenter a database of its own,
+// administrator account included.
+//
+// Takes the NAME of the variable that holds the connection string, never the
+// string itself: the arguments of a process are visible to every account.
+// The hosts checked are the union of what node-postgres and pgx read. A
+// database on another host is left to the TLS settings of the string.
+
+const fs = require('node:fs')
+const net = require('node:net')
+const os = require('node:os')
+const dns = require('node:dns').promises
+
+const fail = (message) => {
+  process.stderr.write(`proxcenter: ${message}\n`)
+  process.exit(1)
+}
+
+const name = process.argv[2] || ''
+if (!/^[A-Z][A-Z0-9_]*$/.test(name)) {
+  process.stderr.write('usage: database-guard VARIABLE_NAME\n')
+  process.exit(2)
+}
+const value = (process.env[name] || '').trim()
+if (!value) process.exit(0)
+
+// Host and port pairs of a connection string, URL or key=value form. A host
+// given in the query (or as a key) replaces the ones of the authority, in
+// both drivers; several hosts are separated by commas, and ports pair with
+// them by position (a single port applies to every host).
+function endpoints(dsn) {
+  let hosts = []
+  let ports = []
+  const split = (v) => String(v).split(',').map((s) => s.trim())
+
+  if (/^postgres(ql)?:\/\//i.test(dsn)) {
+    const rest = dsn.replace(/^[a-z]+:\/\//i, '')
+    const q = rest.indexOf('?')
+    const query = new URLSearchParams(q >= 0 ? rest.slice(q + 1) : '')
+    const authority = (q >= 0 ? rest.slice(0, q) : rest).split('/')[0]
+    const list = authority.slice(authority.lastIndexOf('@') + 1)
+    for (const item of list.split(',')) {
+      const m = /^\[([^\]]*)\](?::(\d*))?$/.exec(item) || /^([^:]*)(?::(\d*))?$/.exec(item)
+      hosts.push(m ? decodeURIComponent(m[1]) : item)
+      ports.push(m && m[2] ? m[2] : '')
+    }
+    const fromQuery = [...query.getAll('host'), ...query.getAll('hostaddr')].flatMap(split)
+    if (fromQuery.length) hosts = fromQuery
+    const portQuery = query.getAll('port').flatMap(split)
+    if (portQuery.length) ports = portQuery
+  } else {
+    const re = /([A-Za-z_]+)\s*=\s*(?:'((?:\\.|[^'\\])*)'|(\S*))/g
+    let m
+    while ((m = re.exec(dsn)) !== null) {
+      const v = m[2] !== undefined ? m[2].replace(/\\(.)/g, '$1') : m[3]
+      if (m[1] === 'host' || m[1] === 'hostaddr') hosts.push(...split(v))
+      if (m[1] === 'port') ports.push(...split(v))
+    }
+  }
+  if (!hosts.length) hosts = ['']
+  return hosts.map((host, i) => ({
+    // Without a host, node-postgres goes to localhost.
+    host: host || 'localhost',
+    port: (ports.length === 1 ? ports[0] : ports[i]) || '5432',
+  }))
+}
+
+// Uids trusted to serve the database: root and the postgres account.
+function trustedUids() {
+  const uids = new Set(['0'])
+  try {
+    for (const line of fs.readFileSync('/etc/passwd', 'utf8').split('\n')) {
+      const f = line.split(':')
+      if (f[0] === 'postgres') uids.add(f[2])
+    }
+  } catch {
+    // root alone
+  }
+  return uids
+}
+
+// Canonical forms: dotted IPv4, or 32 hex digits for IPv6 (an IPv4-mapped
+// address becomes its IPv4).
+function canonical(address) {
+  const a = address.replace(/%.*$/, '').toLowerCase()
+  if (net.isIPv4(a)) return a
+  if (!net.isIPv6(a)) return null
+  let head = a
+  let tail = []
+  const v4 = /(\d+\.\d+\.\d+\.\d+)$/.exec(a)
+  if (v4) {
+    const b = v4[1].split('.').map(Number)
+    head = a.slice(0, -v4[1].length) + ((b[0] << 8) | b[1]).toString(16) + ':' + ((b[2] << 8) | b[3]).toString(16)
+  }
+  const [l, r] = head.includes('::') ? head.split('::') : [head, null]
+  const left = l ? l.split(':') : []
+  const right = r ? r.split(':') : []
+  tail = r === null ? [] : Array(8 - left.length - right.length).fill('0')
+  const hex = [...left, ...tail, ...right].map((g) => g.padStart(4, '0')).join('')
+  if (hex.length !== 32) return null
+  if (hex.startsWith('00000000000000000000ffff')) {
+    return [0, 2, 4, 6].map((i) => parseInt(hex.slice(24 + i, 26 + i), 16)).join('.')
+  }
+  return hex
+}
+
+const ANY4 = '0.0.0.0'
+const ANY6 = '0'.repeat(32)
+const LOOP6 = '0'.repeat(31) + '1'
+
+function isLocal(address, own) {
+  return address === ANY4 || address === ANY6 || address === LOOP6 || /^127\./.test(address) || own.has(address)
+}
+
+// Listening TCP sockets: { address, port, uid } from /proc/net/tcp and tcp6.
+function listeners() {
+  const out = []
+  for (const file of ['/proc/net/tcp', '/proc/net/tcp6']) {
+    let text = ''
+    try {
+      text = fs.readFileSync(file, 'utf8')
+    } catch {
+      continue
+    }
+    for (const line of text.split('\n').slice(1)) {
+      const f = line.trim().split(/\s+/)
+      if (f.length < 8 || f[3] !== '0A') continue
+      const [hexAddr, hexPort] = f[1].split(':')
+      // Each 32-bit word is in host (little-endian) order.
+      const bytes = hexAddr.match(/../g).map((b) => parseInt(b, 16))
+      const ordered = []
+      for (let i = 0; i < bytes.length; i += 4) ordered.push(...bytes.slice(i, i + 4).reverse())
+      const address = ordered.length === 4
+        ? ordered.join('.')
+        : canonical(ordered.map((b) => b.toString(16).padStart(2, '0')).join('').match(/..../g).join(':'))
+      out.push({ address, port: parseInt(hexPort, 16), uid: f[7] })
+    }
+  }
+  return out
+}
+
+// Whether a listener receives the connections made to a target address.
+function serves(listener, target) {
+  if (listener.address === target) return true
+  if (net.isIPv4(target)) return listener.address === ANY4 || listener.address === ANY6
+  return listener.address === ANY6
+}
+
+async function main() {
+  const pairs = endpoints(value)
+  const trusted = trustedUids()
+  const own = new Set(
+    Object.values(os.networkInterfaces()).flat().map((i) => i && canonical(i.address)).filter(Boolean)
+  )
+  const socks = listeners()
+  let served = false
+  const where = []
+
+  for (const { host, port: p } of pairs) {
+    if (host.startsWith('/')) {
+      // A socket directory only its owner can write to.
+      let st = null
+      try {
+        st = fs.statSync(host)
+      } catch {
+        continue
+      }
+      if (!trusted.has(String(st.uid)) || (st.mode & 0o002) !== 0) {
+        fail(`the socket directory ${host} of ${name} can be written by other accounts than PostgreSQL: the service does not connect through it.`)
+      }
+      served = true
+      continue
+    }
+    if (host.startsWith('@')) {
+      fail(`${name} names an abstract socket (${host}), which any account can create: use a socket directory or a TCP address.`)
+    }
+    let addresses = []
+    if (net.isIP(host)) {
+      addresses = [host]
+    } else {
+      try {
+        addresses = (await dns.lookup(host, { all: true })).map((a) => a.address)
+      } catch {
+        continue
+      }
+    }
+    for (const raw of addresses) {
+      let address = canonical(raw)
+      if (!address || !isLocal(address, own)) continue
+      // A connection to the wildcard address reaches the loopback.
+      if (address === ANY4) address = '127.0.0.1'
+      if (address === ANY6) address = LOOP6
+      const port = Number(p)
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        fail(`the port of ${name} in /etc/proxcenter/proxcenter.env is not a valid port`)
+      }
+      where.push(`${host}:${port}`)
+      for (const l of socks) {
+        if (l.port !== port || !serves(l, address)) continue
+        if (!trusted.has(l.uid)) {
+          fail(`${host}:${port}, the database of ${name}, is held by the account with uid ${l.uid}, not by PostgreSQL: the service does not send it the database password.`)
+        }
+        served = true
+      }
+    }
+  }
+
+  if (where.length && !served) {
+    fail(`nothing listens on ${[...new Set(where)].join(', ')}, the database of ${name} in /etc/proxcenter/proxcenter.env. Start the local PostgreSQL (apt install postgresql if it is not installed), or point ${name} to your database server.`)
+  }
+}
+
+main().catch((error) => fail(`database-guard: ${error.message}`))

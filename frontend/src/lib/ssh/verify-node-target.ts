@@ -7,17 +7,35 @@ import { formatSshEndpoint, sshTargetHost, type SshTarget } from "@/lib/ssh/node
 // `if (!check.ok)` does not apply. `status`/`error` are set only when ok=false.
 export type TargetCheck = { ok: boolean; status?: number; error?: string }
 
+// The node did not answer at all: a connection that timed out, was refused or
+// had no route. Only then can a private address be the cause; a node that
+// answered and refused the login, the key or the command did not need a NAT
+// override, and its own reason is the message.
+const NO_ANSWER = [
+  'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN',
+  'timed out while waiting for handshake', 'ssh connection timeout', 'i/o timeout',
+  'no route to host', 'network is unreachable', 'connection refused',
+].map((marker) => marker.toLowerCase())
+
+const nodeDidNotAnswer = (reason: string) => {
+  const text = reason.toLowerCase()
+  return NO_ANSWER.some((marker) => text.includes(marker))
+}
+
 /**
- * Build a user-facing error for an unreachable SSH target. When the target is a
- * private IP, point the operator at the per-node SSH address override; otherwise
- * fall back to the caller's generic message.
+ * Build a user-facing error for a failed SSH call to a node. When the node did
+ * not answer and the target is a private IP, point the operator at the
+ * per-node SSH address override, with the reason; otherwise the reason itself
+ * (ui#1559: it was dropped, every failure on a private address read as NAT).
  */
-export function sshTargetError(node: string, target: SshTarget, fallback?: string): string {
+export function sshTargetError(node: string, target: SshTarget, reason?: string): string {
   const nodeIp = formatSshEndpoint(target)
-  if (isPrivateIp(sshTargetHost(target))) {
-    return `Could not reach node '${node}' at ${nodeIp} over SSH. That looks like a private address, not reachable from ProxCenter (e.g. the node is behind NAT). Set an SSH address override for this node to the address you reach it on.`
+  const cause = reason?.trim()
+  if ((!cause || nodeDidNotAnswer(cause)) && isPrivateIp(sshTargetHost(target))) {
+    const why = cause ? ` (${cause})` : ''
+    return `Could not reach node '${node}' at ${nodeIp} over SSH${why}. That looks like a private address, not reachable from ProxCenter (e.g. the node is behind NAT). Set an SSH address override for this node to the address you reach it on.`
   }
-  return fallback || `Failed to reach node '${node}' at ${nodeIp} over SSH.`
+  return cause || `Failed to reach node '${node}' at ${nodeIp} over SSH.`
 }
 
 /**
@@ -41,7 +59,7 @@ export async function verifyNodeTarget(
   // Only reads: the identity of a cluster outside the license can still be checked.
   const probe = await executeSSH(connId, target, "hostname -s", undefined, { readOnly: true, asAccount: true })
   if (!probe.success) {
-    return { ok: false, status: 502, error: sshTargetError(node, target, probe.error || "SSH unreachable") }
+    return { ok: false, status: 502, error: sshTargetError(node, target, probe.error) }
   }
   const nodeIp = formatSshEndpoint(target)
 

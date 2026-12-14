@@ -18,7 +18,16 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: vi.fn<(...args: any[]) => Pro
 vi.mock('@/lib/rbac', () => ({ checkPermission: vi.fn<(...args: any[]) => Promise<any>>(), PERMISSIONS: { STORAGE_ADMIN: 'storage.admin' } }))
 vi.mock('@/lib/ssh/node-endpoint', () => ({ resolveNodeSshEndpoint: vi.fn(async () => ({ host: '10.42.0.101', port: 22 })) }))
 vi.mock('@/lib/ssh/verify-node-target', () => ({ verifyNodeTarget: vi.fn(async () => ({ ok: true })), sshTargetError: (_n: string, _t: unknown, f?: string) => f ?? 'unreachable' }))
-vi.mock('@/lib/ceph/detachedPveceph', async (orig) => ({ ...(await orig<typeof import('@/lib/ceph/detachedPveceph')>()), sudoAllows: vi.fn(), runDetached: vi.fn(), followDetachedTask: vi.fn() }))
+// The route asks sudoCheck, which carries the verdict of the sudoAllows mock
+// (a verdict, or the verdict with the reason the node did not answer).
+vi.mock('@/lib/ceph/detachedPveceph', async (orig) => {
+  const sudoAllows = vi.fn()
+  const sudoCheck = async (...a: unknown[]) => {
+    const r = await sudoAllows(...a)
+    return typeof r === 'string' ? { verdict: r } : r
+  }
+  return { ...(await orig<typeof import('@/lib/ceph/detachedPveceph')>()), sudoAllows, sudoCheck, runDetached: vi.fn(), followDetachedTask: vi.fn() }
+})
 
 import { POST } from './route'
 import { checkPermission } from '@/lib/rbac'
@@ -71,6 +80,15 @@ describe('POST /api/v1/connections/[id]/nodes/[node]/ceph/osd', () => {
     const res = await post({ dev: '/dev/sdb' })
     expect(res.status).toBe(412)
     expect(await readJson(res)).toMatchObject({ code: 'SUDO_RULE_MISSING' })
+    expect(runMock).not.toHaveBeenCalled()
+  })
+
+  // ui#1559: the reason the node did not answer reaches the operator.
+  it('says why the node did not answer, and runs nothing', async () => {
+    sudoMock.mockResolvedValue({ verdict: 'unreachable', error: 'All configured authentication methods failed' })
+    const res = await post({ dev: '/dev/sdb' })
+    expect(res.status).toBe(502)
+    expect(await readJson(res)).toEqual({ error: 'All configured authentication methods failed', code: 'SSH_UNREACHABLE' })
     expect(runMock).not.toHaveBeenCalled()
   })
 

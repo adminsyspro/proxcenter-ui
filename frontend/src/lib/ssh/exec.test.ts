@@ -60,6 +60,13 @@ vi.mock("@/lib/crypto/secret", () => ({ decryptSecret: () => "pw" }))
 
 // The license guard asks whether the connection is outside the license
 // (roadmap#58). The answer is scripted here, the error class stays real.
+// Whether an orchestrator is configured: Community has none (ui#1559).
+const orch = vi.hoisted(() => ({ configured: true }))
+vi.mock("@/lib/orchestrator/url", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/orchestrator/url")>()),
+  hasOrchestrator: () => orch.configured,
+}))
+
 const lic = vi.hoisted(() => ({ excluded: vi.fn(async (_id: string) => false) }))
 vi.mock("@/lib/license/exclusions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/license/exclusions")>()),
@@ -332,6 +339,24 @@ describe("executeSSH (orchestrator first, ssh2 fallback)", () => {
     c._stream!.emit("data", Buffer.from("up 3 days"))
     c._stream!.emit("close", 0)
     await expect(p).resolves.toMatchObject({ success: true, output: "up 3 days" })
+  })
+
+  // ui#1559: without an orchestrator (Community) there is nobody to ask, so
+  // the command goes over ssh2 without a call that can only fail.
+  it("sends the command straight to ssh2 when no orchestrator is configured", async () => {
+    stub()
+    orch.configured = false
+    try {
+      const p = executeSSH("c1", "10.0.0.9", "hostname -s", 30_000, { readOnly: true, asAccount: true })
+      await flush(); await flush()
+      expect(fetchMock).not.toHaveBeenCalled()
+      const c = h.clients.at(-1)!
+      c._stream!.emit("data", Buffer.from("pve1"))
+      c._stream!.emit("close", 0)
+      await expect(p).resolves.toMatchObject({ success: true, output: "pve1" })
+    } finally {
+      orch.configured = true
+    }
   })
 
   it("sends a streaming call straight to ssh2, since the orchestrator answers only once at the end", async () => {

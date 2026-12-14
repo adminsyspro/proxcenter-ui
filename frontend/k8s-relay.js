@@ -230,7 +230,7 @@ function createK8sRelay(opts) {
       for (const [lower, name] of RELAYED_ANSWER_HEADERS) {
         if (up.headers[lower] !== undefined) res.setHeader(name, up.headers[lower])
       }
-      res.writeHead(up.statusCode || 502)
+      res.statusCode = up.statusCode || 502
       // Streams (watch, logs -f) reach kubectl as they come.
       res.flushHeaders()
       up.pipe(res)

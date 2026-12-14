@@ -15,7 +15,7 @@ import { z } from 'zod'
 export const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).meta({ description: 'Opaque identifier (UUID today). Safe as a single path segment.' })
 /** ssh is read (contract enum) but no pool of lot 1a offers it. */
 export const Protocol = z.enum(['novnc', 'spice', 'ssh'])
-export const PowerAction = z.enum(['start', 'reboot', 'reset'])
+export const PowerAction = z.enum(['start', 'reboot', 'reset', 'logoff'])
 export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant.' })
 export const ErrorBody = z.strictObject({ error: ErrorCode }).meta({ description: 'Body of every 4xx and 5xx response.' })
 
@@ -119,7 +119,7 @@ export const ConnectResponse = z.strictObject({ data: ConsoleTicketData }).meta(
 
 // ---- me/desktops/{desktopId}/power and screenshot ------------------------------------
 
-export const PowerRequest = z.strictObject({ action: PowerAction }).meta({ description: 'POST /broker/v1/me/desktops/{desktopId}/power. A reboot of a stopped desktop becomes a start. reset (hard reset) of a stopped desktop is 409 desktop_off.' })
+export const PowerRequest = z.strictObject({ action: PowerAction }).meta({ description: 'POST /broker/v1/me/desktops/{desktopId}/power. A reboot of a stopped desktop becomes a start. reset (hard reset) of a stopped desktop is 409 desktop_off. logoff signs the Windows user out (QEMU guest agent), the desktop stays on and assigned; its open sessions end (4409). 409 logoff_unsupported on a desktop that is not Windows, 409 desktop_off when it is off, 409 agent_unavailable when the guest agent does not answer.' })
 
 export const PowerResponse = z.strictObject({
   data: z.strictObject({ action: PowerAction, upid: z.string().max(256).nullable() }),

@@ -26,6 +26,8 @@ const m = vi.hoisted(() => ({
   fresh: vi.fn<(...a: any[]) => boolean>(() => false),
   closeStreams: vi.fn<(id: string, reason: string) => number>(() => 1),
   // The inventory cache layer: the stand-in moves the one guest the way the real patch does.
+  os: vi.fn<(...a: any[]) => Promise<any>>(async () => ({ type: 'windows', name: 'Windows' })),
+  logoff: vi.fn<(...a: any[]) => Promise<number>>(),
   setStatus: vi.fn<(conn: string, type: string, vmid: string | number, status: string) => void>(),
 }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
@@ -40,7 +42,8 @@ vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
 vi.mock('@/lib/proxmox/tasks', () => ({ waitForTask: m.waitForTask }))
 vi.mock('@/lib/console/open', () => ({ openVncSession: m.openVnc, openSpiceSession: m.openSpice }))
-vi.mock('@/lib/vdi/templateOs', () => ({ templateOs: async () => ({ type: 'windows', name: 'Windows' }) }))
+vi.mock('@/lib/vdi/templateOs', () => ({ templateOs: m.os }))
+vi.mock('@/lib/vdi/logoff', async (orig) => ({ ...(await orig<typeof import('@/lib/vdi/logoff')>()), logoffWindowsSessions: m.logoff }))
 vi.mock('@/lib/console/screenshot', () => ({ captureGuestScreenshot: m.capture, hasFreshScreenshot: m.fresh }))
 vi.mock('@/lib/cache/inventoryCache', () => ({ setCachedGuestStatus: m.setStatus }))
 vi.mock('@/lib/vdi/streams', () => ({ closeVdiStreams: m.closeStreams }))
@@ -104,6 +107,8 @@ beforeEach(async () => {
   vi.clearAllMocks()
   m.license.mockResolvedValue(true)
   m.closeStreams.mockReset().mockReturnValue(1)
+  m.os.mockReset().mockResolvedValue({ type: 'windows', name: 'Windows' })
+  m.logoff.mockReset().mockResolvedValue(1)
   m.pveFetch.mockReset().mockResolvedValue('UPID:pve1:start')
   m.openVnc.mockReset().mockResolvedValue({ sessionId: 'cs-1', wsUrl: '/ws/console/cs-1', password: 'pw', expiresAt: 1796292030000 })
   m.openSpice.mockReset().mockResolvedValue({ sessionId: 'sp-1', wsUrl: '/ws/spice/sp-1', password: 'spw' })
@@ -581,6 +586,94 @@ describe('POST /broker/v1/me/desktops/{desktopId}/power', () => {
     expect(log).toHaveBeenCalledWith('[vdi] start of desktop d1 (VMID 28601) failed: PVE 500 /nodes/pve1/qemu/28601/status/start: locked')
     expect(await auditRows('vdi.desktop.power')).toHaveLength(0)
     log.mockRestore()
+  })
+
+  describe('logoff', () => {
+    const openSession = (id: string, over: Record<string, unknown> = {}) =>
+      prismaTest.vdiSession.create({ data: { id, desktopId: 'd1', vdiUserId: 'alice', portalId: 'portal-a', protocol: 'spice', startedAt: new Date('2026-12-01T10:00:00Z'), clientIp: '198.51.100.24', ...over } as any })
+    beforeEach(async () => {
+      await desktop('d1', 28601, 'in_use', { assignedVdiUserId: 'alice' })
+      guests.set(28601, { node: 'pve1', status: 'running', template: false })
+    })
+
+    it('signs the Windows user out, ends every open session of the desktop, keeps it assigned, audited', async () => {
+      await openSession('s1')
+      await openSession('s2', { protocol: 'novnc', portalId: 'portal-b' })
+      await openSession('s-old', { endedAt: new Date(), closeReason: 'closed' })
+      m.logoff.mockResolvedValue(2)
+      const res = await act('d1', { action: 'logoff' })
+      expect(res.status).toBe(200)
+      const body = await res.json()
+      expectContract('PowerResponse', body)
+      expect(body.data).toEqual({ action: 'logoff', upid: null })
+      expect(m.logoff).toHaveBeenCalledTimes(1)
+      expect(m.logoff.mock.calls[0][0]).toMatchObject({ node: 'pve1', vmid: 28601 })
+      for (const id of ['s1', 's2']) expect(await prismaTest.vdiSession.findUnique({ where: { id } })).toMatchObject({ closeReason: 'disconnected', endedAt: expect.any(Date) })
+      expect((await prismaTest.vdiSession.findUnique({ where: { id: 's-old' } }))?.closeReason).toBe('closed')
+      expect(m.closeStreams).toHaveBeenCalledTimes(2)
+      expect(m.closeStreams).toHaveBeenCalledWith('s1', 'disconnected')
+      expect(m.closeStreams).toHaveBeenCalledWith('s2', 'disconnected')
+      expect((await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } }))).toMatchObject({ state: 'assigned', assignedVdiUserId: 'alice' })
+      expect(m.pveFetch).not.toHaveBeenCalled()
+      expect(m.setStatus).not.toHaveBeenCalled()
+      const rows = await auditRows('vdi.desktop.power')
+      expect(rows).toHaveLength(1)
+      expectActor(rows[0])
+      expect(rows[0].details).toMatchObject({ action: 'logoff', loggedOff: 2, vmid: 28601 })
+    })
+
+    it('succeeds with nobody signed in (count 0), no session to end', async () => {
+      m.logoff.mockResolvedValue(0)
+      const res = await act('d1', { action: 'logoff' })
+      expect(res.status).toBe(200)
+      expect(m.closeStreams).not.toHaveBeenCalled()
+      expect((await auditRows('vdi.desktop.power'))[0].details).toMatchObject({ action: 'logoff', loggedOff: 0 })
+    })
+
+    it('answers 409 logoff_unsupported on a desktop that is not Windows, without calling the agent', async () => {
+      m.os.mockResolvedValue({ type: 'linux', name: 'Linux' })
+      const res = await act('d1', { action: 'logoff' })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'logoff_unsupported' })
+      expect(m.logoff).not.toHaveBeenCalled()
+    })
+
+    it('answers 409 desktop_off on a stopped desktop, without calling the agent', async () => {
+      guests.set(28601, { node: 'pve1', status: 'stopped', template: false })
+      const res = await act('d1', { action: 'logoff' })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'desktop_off' })
+      expect(m.logoff).not.toHaveBeenCalled()
+    })
+
+    it('answers 409 agent_unavailable and leaves the sessions open when the guest agent does not answer', async () => {
+      const { LogoffAgentUnavailable } = await import('@/lib/vdi/logoff')
+      await openSession('s1')
+      m.logoff.mockRejectedValue(new LogoffAgentUnavailable('QEMU guest agent is not running'))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const res = await act('d1', { action: 'logoff' })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'agent_unavailable' })
+      expect((await prismaTest.vdiSession.findUnique({ where: { id: 's1' } }))?.endedAt).toBeNull()
+      expect(m.closeStreams).not.toHaveBeenCalled()
+      expect(await auditRows('vdi.desktop.power')).toHaveLength(0)
+    })
+
+    it('answers 502 power_failed and leaves the sessions open when the command fails', async () => {
+      await openSession('s1')
+      m.logoff.mockRejectedValue(new Error('logoff script exited 1: boom'))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const res = await act('d1', { action: 'logoff' })
+      expect(res.status).toBe(502)
+      expect(await res.json()).toEqual({ error: 'power_failed' })
+      expect((await prismaTest.vdiSession.findUnique({ where: { id: 's1' } }))?.endedAt).toBeNull()
+      expect(await auditRows('vdi.desktop.power')).toHaveLength(0)
+    })
+
+    it('goes through the power rate limit (7th action in a minute is 429)', async () => {
+      for (let i = 0; i < 6; i++) expect((await act('d1', { action: 'logoff' })).status).toBe(200)
+      expect((await act('d1', { action: 'logoff' })).status).toBe(429)
+    })
   })
 
   it('starts a stopped desktop asked to reboot', async () => {

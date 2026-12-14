@@ -1,8 +1,13 @@
 // POST /broker/v1/me/desktops/{desktopId}/power (roadmap#285): power on or
-// reboot or hard-reset the portal user's own desktop. A desktop PVE finds
-// stopped when asked to reboot is started; a stopped desktop asked to reset is
-// a 409 desktop_off (nothing to reset, PVE is not called). Any other desktop is a bare 404.
+// reboot or hard-reset the portal user's own desktop, or sign its Windows user
+// out (logoff, through the QEMU guest agent: the desktop stays on and assigned,
+// its open sessions end with 4409). A desktop PVE finds stopped when asked to
+// reboot is started; a stopped desktop asked to reset or to log off is a 409
+// desktop_off (nothing to act on, PVE is not called). Logoff on a desktop that
+// is not Windows is a 409 logoff_unsupported, and 409 agent_unavailable when the
+// guest agent does not answer. Any other desktop is a bare 404.
 import { setCachedGuestStatus } from '@/lib/cache/inventoryCache'
+import { prisma } from '@/lib/db/prisma'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { pveFetch } from '@/lib/proxmox/client'
 import { ensureDesktopAccess } from '@/lib/vdi/assign'
@@ -10,8 +15,12 @@ import { auditVdiPortal } from '@/lib/vdi/broker/audit'
 import { isUserGranted, requireBrokerCall } from '@/lib/vdi/broker/guard'
 import { brokerData, brokerError, readBody } from '@/lib/vdi/broker/http'
 import { PowerRequest } from '@/lib/vdi/broker/schemas'
+import { LogoffAgentUnavailable, logoffWindowsSessions } from '@/lib/vdi/logoff'
 import { logVdiFailure } from '@/lib/vdi/log'
 import { readGuests } from '@/lib/vdi/reconcilerRuntime'
+import { endVdiSession } from '@/lib/vdi/sessions'
+import { closeVdiStreams } from '@/lib/vdi/streams'
+import { templateOs } from '@/lib/vdi/templateOs'
 
 export const runtime = 'nodejs'
 
@@ -30,6 +39,33 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
   const guest = (await readGuests(desktop.pool.connectionId).catch(() => null))?.get(desktop.vmid)
   const node = guest?.node ?? desktop.node
   const conn = await getConnectionById(desktop.pool.connectionId)
+
+  if (body.action === 'logoff') {
+    if ((await templateOs(desktop.pool)).type !== 'windows') return brokerError('logoff_unsupported', 409)
+    if (guest?.status === 'stopped') return brokerError('desktop_off', 409)
+    let loggedOff: number
+    try {
+      loggedOff = await logoffWindowsSessions({ conn, node, vmid: desktop.vmid }, req.signal)
+    } catch (e: unknown) {
+      if (e instanceof LogoffAgentUnavailable) {
+        logVdiFailure(`logoff of desktop ${desktop.id} (VMID ${desktop.vmid}): guest agent unavailable`, e)
+        return brokerError('agent_unavailable', 409)
+      }
+      logVdiFailure(`logoff of desktop ${desktop.id} (VMID ${desktop.vmid}) failed`, e)
+      return brokerError('power_failed', 502)
+    }
+    // The user is signed out: their consoles on this desktop end like a disconnect.
+    const open = await prisma.vdiSession.findMany({ where: { desktopId: desktop.id, endedAt: null }, select: { id: true } })
+    for (const { id } of open) {
+      if (await endVdiSession(id, 'disconnected', { call, vdiUser })) closeVdiStreams(id, 'disconnected')
+    }
+    await auditVdiPortal({
+      action: 'vdi.desktop.power', resourceType: 'vdi_desktop', resourceId: desktop.id, resourceName: desktop.name,
+      details: { poolId: desktop.poolId, vmid: desktop.vmid, action: 'logoff', upid: null, loggedOff },
+    }, call, vdiUser).catch(e => logVdiFailure(`audit vdi.desktop.power of desktop ${desktop.id} not written`, e))
+    return brokerData({ action: 'logoff' as const, upid: null })
+  }
+
   const post = (verb: 'start' | 'reboot' | 'reset') => pveFetch<string>(conn, `/nodes/${encodeURIComponent(node)}/qemu/${desktop.vmid}/status/${verb}`, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '',
   })

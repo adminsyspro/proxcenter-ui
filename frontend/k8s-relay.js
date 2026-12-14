@@ -226,12 +226,11 @@ function createK8sRelay(opts) {
       headers: forwardHeaders(req.rawHeaders, upstreamHeaders(verdict.identity), { upgrade: false }),
     })
     out.on('response', (up) => {
-      const headers = []
-      for (let i = 0; i + 1 < up.rawHeaders.length; i += 2) {
-        const name = RELAYED_ANSWER_HEADERS.get(up.rawHeaders[i].toLowerCase())
-        if (name) headers.push(name, up.rawHeaders[i + 1])
+      // The names written are the list's own, never what the answer carried.
+      for (const [lower, name] of RELAYED_ANSWER_HEADERS) {
+        if (up.headers[lower] !== undefined) res.setHeader(name, up.headers[lower])
       }
-      res.writeHead(up.statusCode || 502, headers)
+      res.writeHead(up.statusCode || 502)
       // Streams (watch, logs -f) reach kubectl as they come.
       res.flushHeaders()
       up.pipe(res)

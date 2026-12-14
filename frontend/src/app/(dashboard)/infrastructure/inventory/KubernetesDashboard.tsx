@@ -77,7 +77,9 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
   const [enrichment, setEnrichment] = useState<Record<string, Enrichment>>({})
   const [importOpen, setImportOpen] = useState(false)
   const [deployOpen, setDeployOpen] = useState(false)
-  const [deleteId, setDeleteId] = useState<string | null>(null)
+  // The cluster being removed, kept as it was: once removed it leaves the list,
+  // and the dialog still shows what was left behind.
+  const [deleteTarget, setDeleteTarget] = useState<K8sClusterRow | null>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const [rechecking, setRechecking] = useState<Set<string>>(new Set())
   const [tab, setTab] = useState<'overview' | 'clusters' | 'problems' | 'registries'>('overview')
@@ -211,8 +213,6 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
       }
     })()
   }, [clusters, recheck])
-
-  const deleteTarget = deleteId ? clusters.find(c => c.id === deleteId) : undefined
 
   // Fetch the cluster's kubeconfig (rebuilt server-side from the stored
   // credential) and trigger a browser download. Available for any cluster the
@@ -409,7 +409,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
                   connectionName={c.proxmoxConnectionId ? (connectionNames[c.proxmoxConnectionId] ?? null) : null}
                   problems={fleet.summary ? (problemsOf.get(c.id) ?? { critical: 0, warning: 0 }) : null}
                   onClick={() => onClusterClick?.({ type: 'kubernetes-cluster', id: c.id })}
-                  onDelete={canManageCluster(c.id) ? () => setDeleteId(c.id) : undefined}
+                  onDelete={canManageCluster(c.id) ? () => setDeleteTarget(c) : undefined}
                   onRecheck={recheck}
                   rechecking={rechecking.has(c.id)}
                   onDownloadKubeconfig={canManageCluster(c.id) ? handleDownloadKubeconfig : undefined}
@@ -457,7 +457,7 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
             key={deleteTarget.id}
             cluster={deleteTarget}
             canProvision={canProvision}
-            onClose={() => setDeleteId(null)}
+            onClose={() => setDeleteTarget(null)}
             onDeleted={() => { void load(); reloadQuota(); notifyChanged(onClustersChanged) }}
           />
         )

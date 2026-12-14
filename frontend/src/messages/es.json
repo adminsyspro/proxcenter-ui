@@ -17707,7 +17707,9 @@
       "volumes": "{count, plural, one {# volumen del controlador CSI queda} other {# volúmenes del controlador CSI quedan}} en el almacenamiento:",
       "deleteVolumes": "Eliminar también estos volúmenes",
       "leftovers": "Queda en Proxmox, eliminar con:",
-      "volumesUnknown": "No se pudieron listar los volúmenes del controlador CSI: algunos pueden quedar en los almacenamientos."
+      "volumesUnknown": "No se pudieron listar los volúmenes del controlador CSI: algunos pueden quedar en los almacenamientos.",
+      "relayBindingsLeft": "No se pudieron eliminar del clúster los enlaces del relé kubectl.",
+      "clusterLeftovers": "Queda en el clúster, eliminar con el kubeconfig de un administrador:"
     },
     "explore": "Explorar el clúster",
     "explorer": {

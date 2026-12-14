@@ -17721,7 +17721,9 @@
       "volumes": "{count, plural, one {# volume of the CSI driver stays} other {# volumes of the CSI driver stay}} on the storage:",
       "deleteVolumes": "Delete these volumes too",
       "leftovers": "Left in Proxmox, remove with:",
-      "volumesUnknown": "The volumes of the CSI driver could not be listed: some may remain on the storages."
+      "volumesUnknown": "The volumes of the CSI driver could not be listed: some may remain on the storages.",
+      "relayBindingsLeft": "The kubectl relay's bindings could not be deleted from the cluster.",
+      "clusterLeftovers": "Left in the cluster, remove with an administrator's kubeconfig:"
     },
     "explore": "Explore cluster",
     "explorer": {

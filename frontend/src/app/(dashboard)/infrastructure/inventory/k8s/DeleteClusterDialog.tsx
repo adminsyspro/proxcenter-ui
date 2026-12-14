@@ -44,7 +44,7 @@ export default function DeleteClusterDialog({ cluster, canProvision, onClose, on
   const [volumes, setVolumes] = useState<Volume[] | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [leftovers, setLeftovers] = useState<{ items: string[]; commands: string[] } | null>(null)
+  const [leftovers, setLeftovers] = useState<{ items: string[]; commands: string[]; clusterCommands?: string[] } | null>(null)
   const deployed = cluster.source === 'deployed' && canProvision
 
   useEffect(() => {
@@ -90,6 +90,13 @@ export default function DeleteClusterDialog({ cluster, canProvision, onClose, on
               <>
                 <Typography variant="body2">{t('kubernetes.delete.leftovers')}</Typography>
                 <CommandsBlock commands={leftovers.commands} />
+              </>
+            )}
+            {leftovers.items.includes('relay_bindings') && <Alert severity="warning">{t('kubernetes.delete.relayBindingsLeft')}</Alert>}
+            {(leftovers.clusterCommands?.length ?? 0) > 0 && (
+              <>
+                <Typography variant="body2">{t('kubernetes.delete.clusterLeftovers')}</Typography>
+                <CommandsBlock commands={leftovers.clusterCommands!} />
               </>
             )}
           </Box>

@@ -50,7 +50,22 @@ export async function everyoneOut(): Promise<Summary> {
   await relay({}, 'every session revoked')
   return run({}, s => s.revokeEvery('every session revoked'))
 }
-/** The cluster leaves ProxCenter: its relay tokens go before their rows do, so their open calls can be ended. */
-export const relayClusterRemoved = (clusterId: string) => relay({ clusterId }, 'cluster removed')
+/**
+ * The cluster leaves ProxCenter: its relay tokens go before their rows do, so
+ * their open calls can be ended. A cluster that keeps running also loses the
+ * bindings the relay wrote there; what could not be deleted is returned, with
+ * the command that does it. Never throws.
+ */
+export async function relayClusterRemoved(tenantId: string, clusterId: string, keepsRunning: boolean): Promise<{ items: string[]; clusterCommands: string[] } | null> {
+  await relay({ clusterId }, 'cluster removed')
+  if (!keepsRunning) return null
+  const { removeBindingsOfLeavingCluster, RELAY_BINDINGS_LEFT } = await import('../relay/settings')
+  try {
+    return await removeBindingsOfLeavingCluster(tenantId, clusterId)
+  } catch (e) {
+    console.error('[k8s-relay] bindings of the removed cluster not deleted:', e instanceof Error ? e.message : 'unknown error')
+    return RELAY_BINDINGS_LEFT
+  }
+}
 /** The cluster leaves ProxCenter, or turned personal accesses off. */
 export const clusterClosed = (clusterId: string, reason: string) => run({ clusterId }, s => s.revokeCluster(clusterId, reason))

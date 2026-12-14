@@ -289,4 +289,47 @@ describe('k8s-relay.js: helpers', () => {
     expect(res.writeHead).toHaveBeenCalledWith(503, expect.anything())
     expect(asks).not.toHaveBeenCalled()
   })
+
+  it('checks at most 120 refused tokens a minute per client address (an IPv6 one by its /64), others untouched, the count starting again after the window', async () => {
+    let clock = 1_000_000
+    const good = `pxck_${'g'.repeat(43)}`
+    const answer = vi.fn(async (_u: string, init: { body: string }) => {
+      const ok = JSON.parse(init.body).token === good
+      return { ok: true, json: async () => (ok ? { ok: true, identity: 'v1.x.y', cacheMs: 30_000 } : { ok: false, status: 401, reason: 'Unauthorized', message: 'no' }) }
+    })
+    const relay = relayModule.createK8sRelay({
+      internalApiUrl: 'http://x', internalHeaders: {}, orchestratorUrl: 'http://127.0.0.1:9', apiKey: '', fetchImpl: answer, now: () => clock,
+    })
+    const call = async (token: string, ip: string) => {
+      const res = { writeHead: vi.fn(), end: vi.fn(), statusCode: 0, setHeader: vi.fn(), flushHeaders: vi.fn(), on: vi.fn() }
+      const req = { url: '/k8s-relay/c1/api', method: 'GET', headers: { authorization: `Bearer ${token}` }, rawHeaders: [], socket: { remoteAddress: ip }, resume: vi.fn(), pipe: vi.fn() }
+      await relay.handleRequest(req, res)
+      return res.writeHead.mock.calls[0]?.[0] ?? 'forwarded'
+    }
+    const bad = (n: number) => `pxck_${String(n).padStart(43, 'a')}`
+    // The token of a user of the address, accepted before anyone tries tokens from it.
+    expect(await call(good, '6.6.6.6')).toBe('forwarded')
+    for (let i = 0; i < 120; i++) expect(await call(bad(i), '6.6.6.6')).toBe(401)
+    expect(await call(bad(120), '6.6.6.6')).toBe(429)
+    expect(answer).toHaveBeenCalledTimes(121)
+    // Its verdict expired, the user's token is still checked: the cap is for unknown ones.
+    clock += 31_000
+    expect(await call(good, '6.6.6.6')).toBe('forwarded')
+    // Another address is not held back by the first one.
+    expect(await call(bad(121), '7.7.7.7')).toBe(401)
+    clock += 60_000
+    expect(await call(bad(122), '6.6.6.6')).toBe(401)
+    // An IPv6 client counts by its /64, whichever address of it it uses.
+    for (let i = 0; i < 120; i++) expect(await call(bad(200 + i), `2001:db8:0:1::${(i + 1).toString(16)}`)).toBe(401)
+    expect(await call(bad(400), '2001:db8:0:1:ffff::9')).toBe(429)
+    expect(await call(bad(401), '2001:db8:0:2::1')).toBe(401)
+  })
+
+  it('counts an IPv6 address by its /64, any other by itself', () => {
+    expect(relayModule.addressKey('6.6.6.6')).toBe('6.6.6.6')
+    expect(relayModule.addressKey('2001:DB8:0:1::5')).toBe('2001:db8:0:1::/64')
+    expect(relayModule.addressKey('2001:db8:0000:0001:1:2:3:4')).toBe('2001:db8:0:1::/64')
+    expect(relayModule.addressKey('::1')).toBe('0:0:0:0::/64')
+    expect(relayModule.addressKey('fe80::')).toBe('fe80:0:0:0::/64')
+  })
 })

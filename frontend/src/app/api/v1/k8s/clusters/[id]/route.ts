@@ -184,7 +184,11 @@ async function handleDelete(req: Request, ctx: Ctx) {
   // cascade from the cluster row, so skipping this orphans them.
   // A cluster that keeps running: the users' ServiceAccounts are taken out before it is forgotten.
   if (!destroyingVms) await clusterClosed(id, 'cluster removed')
-  await relayClusterRemoved(id)
+  const relayLeft = await relayClusterRemoved(tenant.tenantId, id, !destroyingVms)
+  if (relayLeft) {
+    leftovers.items.push(...relayLeft.items)
+    leftovers.clusterCommands = [...(leftovers.clusterCommands ?? []), ...relayLeft.clusterCommands]
+  }
   await deleteClusterNodes(id)
   // The assignments naming the cluster or one of its projects would name nothing.
   await deleteClusterAssignments(tenant.tenantId, id)

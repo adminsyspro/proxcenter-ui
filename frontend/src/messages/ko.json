@@ -17707,7 +17707,9 @@
       "volumes": "{count, plural, other {CSI 드라이버 볼륨 #개가}} 스토리지에 남습니다:",
       "deleteVolumes": "이 볼륨도 삭제",
       "leftovers": "Proxmox에 남은 항목, 다음으로 제거:",
-      "volumesUnknown": "CSI 드라이버의 볼륨을 나열할 수 없습니다. 일부가 스토리지에 남아 있을 수 있습니다."
+      "volumesUnknown": "CSI 드라이버의 볼륨을 나열할 수 없습니다. 일부가 스토리지에 남아 있을 수 있습니다.",
+      "relayBindingsLeft": "kubectl 릴레이의 바인딩을 클러스터에서 삭제하지 못했습니다.",
+      "clusterLeftovers": "클러스터에 남아 있습니다. 관리자 kubeconfig로 제거하세요:"
     },
     "explore": "클러스터 탐색",
     "explorer": {

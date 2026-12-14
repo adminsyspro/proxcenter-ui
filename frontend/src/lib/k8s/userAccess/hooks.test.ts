@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const m = vi.hoisted(() => ({ count: vi.fn(), sync: vi.fn(), revoke: vi.fn(), relay: vi.fn() }))
+const m = vi.hoisted(() => ({ count: vi.fn(), sync: vi.fn(), revoke: vi.fn(), relay: vi.fn(), unbind: vi.fn() }))
 vi.mock('../relay/tokens', () => ({ revokeRelayTokens: (...a: unknown[]) => m.relay(...a) }))
+vi.mock('../relay/settings', () => ({
+  removeBindingsOfLeavingCluster: (...a: unknown[]) => m.unbind(...a),
+  RELAY_BINDINGS_LEFT: { items: ['relay_bindings'], commands: [], clusterCommands: ['kubectl delete ...'] },
+}))
 vi.mock('@/lib/db/prisma', () => ({ prisma: { kubernetesUserAccess: { count: (...a: unknown[]) => m.count(...a) } } }))
 vi.mock('./service', () => ({
   syncUser: (...a: unknown[]) => m.sync('user', ...a),
@@ -19,6 +23,7 @@ beforeEach(() => {
   m.sync.mockReset().mockResolvedValue({ checked: 1, failed: 0 })
   m.revoke.mockReset().mockResolvedValue({ checked: 1, failed: 0 })
   m.relay.mockReset().mockResolvedValue({ revoked: 1, callsEnded: 0 })
+  m.unbind.mockReset().mockResolvedValue(null)
 })
 
 describe('the hooks of the personal kubectl accesses', () => {
@@ -67,7 +72,7 @@ describe('the hooks of the personal kubectl accesses', () => {
     expect(m.relay).toHaveBeenLastCalledWith({ userId: 'u1' }, 'sessions revoked')
     await everyoneOut()
     expect(m.relay).toHaveBeenLastCalledWith({}, 'every session revoked')
-    await relayClusterRemoved('c1')
+    await relayClusterRemoved('t1', 'c1', false)
     expect(m.relay).toHaveBeenLastCalledWith({ clusterId: 'c1' }, 'cluster removed')
     // A change of rights is read again at the relay's next call: nothing to take back.
     await userRightsChanged('u1')
@@ -80,6 +85,22 @@ describe('the hooks of the personal kubectl accesses', () => {
     await userLocked('u1', 'x')
     expect(m.revoke).toHaveBeenLastCalledWith('user', 'u1', 'x')
     expect(quiet).toHaveBeenCalledWith('[k8s-relay] revocation failed:', 'db down')
+    quiet.mockRestore()
+  })
+
+  it('delete the relay bindings of a removed cluster that keeps running, after its tokens, and say what is left', async () => {
+    // Its VMs destroyed: nothing to delete in a cluster that is gone.
+    expect(await relayClusterRemoved('t1', 'c1', false)).toBeNull()
+    expect(m.unbind).not.toHaveBeenCalled()
+    expect(await relayClusterRemoved('t1', 'c1', true)).toBeNull()
+    expect(m.unbind).toHaveBeenCalledWith('t1', 'c1')
+    expect(m.relay.mock.invocationCallOrder.at(-1)!).toBeLessThan(m.unbind.mock.invocationCallOrder[0])
+    m.unbind.mockResolvedValue({ items: ['relay_bindings'], commands: [], clusterCommands: ['kubectl delete x'] })
+    expect(await relayClusterRemoved('t1', 'c1', true)).toEqual({ items: ['relay_bindings'], commands: [], clusterCommands: ['kubectl delete x'] })
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.unbind.mockRejectedValue(new Error('db down'))
+    expect(await relayClusterRemoved('t1', 'c1', true)).toMatchObject({ items: ['relay_bindings'] })
+    expect(quiet).toHaveBeenCalledWith('[k8s-relay] bindings of the removed cluster not deleted:', 'db down')
     quiet.mockRestore()
   })
 })

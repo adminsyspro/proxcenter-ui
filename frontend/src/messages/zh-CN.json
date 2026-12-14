@@ -8347,7 +8347,13 @@
       "forbidden": "您无权管理此集群。",
       "failed": "命令无法运行。",
       "unreachable": "ProxCenter 无响应。",
-      "inputLabel": "{cluster} 上的 kubectl 命令"
+      "inputLabel": "{cluster} 上的 kubectl 命令",
+      "refused": {
+        "impersonation_off": "此集群不允许用户以自己的身份操作：管理员需在 kubectl 访问设置中开启 kubectl 中继。",
+        "bindings_failed": "ProxCenter 无法在集群中准备您的访问。请重试。",
+        "too_many_namespaces": "您的权限涵盖的命名空间过多，无法在此集群中以自己的身份操作。",
+        "no_rights": "您的 ProxCenter 权限不提供对此集群的访问。"
+      }
     }
   },
   "errors": {
@@ -18032,7 +18038,8 @@
       },
       "importYaml": "导入 YAML",
       "kubectlConsole": "kubectl 控制台",
-      "userAccess": "我的 kubectl 访问"
+      "userAccess": "我的 kubectl 访问",
+      "kubectlSessions": "kubectl 会话"
     },
     "topology": {
       "title": "拓扑",
@@ -18960,11 +18967,17 @@
           "invalid_values": "这些值不是有效的 YAML，或超过 1 MB。",
           "catalog_unreachable": "无法从 ProxCenter 访问 Artifact Hub。",
           "catalog_rate_limited": "Artifact Hub 目前限制请求。请一分钟后重试。",
-          "generic": "请求失败。"
+          "generic": "请求失败。",
+          "impersonation_off": "此集群不允许用户以自己的身份操作：管理员需在 kubectl 访问设置中开启 kubectl 中继。",
+          "member_read_only": "您在此命名空间中的角色为只读：写入需要项目中的管理和 Exec 权限，并开启 Pod 终端。",
+          "bindings_failed": "ProxCenter 无法在集群中准备您的访问。请重试。",
+          "too_many_namespaces": "您的权限涵盖的命名空间过多，无法在此集群中以自己的身份操作。"
         },
         "storageForeign": "默认存储 {class}（非 Proxmox）",
         "lbServiceLb": "地址由 ServiceLB（k3s）提供",
-        "lbOther": "地址由 {lb} 提供"
+        "lbOther": "地址由 {lb} 提供",
+        "namespaceNotWritable": "您无法在此命名空间中安装：请选择您有写入权限的项目命名空间。",
+        "namespaceHintProjects": "您有写入权限的项目命名空间。"
       },
       "release": {
         "update": "更新",
@@ -20235,7 +20248,9 @@
         "accesses": "{count, plural, =0 {无人持有访问。} other {# 位用户持有访问：}}",
         "namespaces": "命名空间：{list}",
         "until": "至 {date}",
-        "revoke": "撤销此访问"
+        "revoke": "撤销此访问",
+        "enableHint": "每个用户在集群中拥有自己的账户。",
+        "ttlHint": "适用于今后创建的 kubeconfig。"
       },
       "error": {
         "load": "无法读取访问。",
@@ -20283,7 +20298,45 @@
           "save": "无法保存限制。",
           "pending": "集群未响应：更改待处理，将重试。"
         }
-      }
+      },
+      "mode": {
+        "relay": "通过 ProxCenter",
+        "direct": "直连"
+      },
+      "relay": {
+        "off": "此集群的 kubectl 中继已关闭。请联系集群管理员。",
+        "offAdmin": "此集群的 kubectl 中继已关闭。您可以在下方开启。",
+        "httpsRequired": "ProxCenter 未通过 HTTPS 提供服务 (APP_URL)：kubectl 只通过 HTTPS 发送令牌。请先在设置中开启 HTTPS。",
+        "lastUsed": "最后使用于 {date}，来自 {ip}",
+        "neverUsed": "尚未使用",
+        "how": "有效期 {hours} 小时，适用于 kubectl、k9s 或 Lens。kubectl 与 ProxCenter 通信，由 ProxCenter 在集群中以您的身份操作：每次调用都会检查您的权限，您的会话对集群管理员可见。创建新的会停用之前的。",
+        "admin": {
+          "enable": "在此集群上提供通过 ProxCenter 的 kubectl",
+          "confirm": "ProxCenter 会检查其凭据能否在集群中模拟用户，然后将其 proxcenter: 组绑定到集群的内置角色。每个用户以自己的名义操作，权限以其 ProxCenter 权限为限。",
+          "retention": "已结束会话保留时间",
+          "days": "{count} 天",
+          "enableHint": "kubectl 经由 ProxCenter，由其以每个用户的身份操作。",
+          "ttlHint": "适用于今后创建的 kubeconfig。",
+          "retentionHint": "之后会从会话视图中移除。",
+          "sessions": "{count, plural, =0 {没有进行中的会话} other {# 个进行中的会话}}",
+          "openSessions": "查看会话"
+        },
+        "error": {
+          "load": "无法读取中继访问信息。",
+          "disabled": "此集群的 kubectl 中继已关闭。",
+          "https_required": "ProxCenter 必须通过 HTTPS 提供服务，kubectl 才会发送令牌。",
+          "two_factor_required": "需要双因素认证。",
+          "reauth_failed": "密码或验证码错误。",
+          "no_rights": "您的权限不提供对此集群的 kubectl 访问。",
+          "limited": "管理员已关闭您对此集群的 kubectl 访问。",
+          "generic": "无法创建 kubeconfig。",
+          "revoke": "无法撤销令牌。",
+          "settings": "无法保存设置。",
+          "impersonate_forbidden": "集群拒绝：ProxCenter 的凭据无权模拟用户和组。",
+          "unreachable": "集群没有响应。请重试。"
+        }
+      },
+      "mine": "您的访问"
     },
     "nodeBackups": {
       "title": "节点的 Proxmox 备份",
@@ -20663,6 +20716,52 @@
       "runNodesUnknown": "无法从此部署的运行记录中读取节点，因此集群尚未注册：Kubernetes 附加组件需要统计这些节点。请稍后重试注册。",
       "nodesForbidden": "ProxCenter 无法使用此 kubeconfig 读取该集群的节点列表。Kubernetes 附加组件按节点授权，因此 ProxCenter 需要统计节点；其余访问权限可以继续限制在某个命名空间内。请在集群上应用此只读角色，然后重新导入：",
       "nodesForbiddenPlaceholder": "集群未说明此 kubeconfig 使用的身份：请将主体替换为其用户或服务账户。"
+    },
+    "relaySessions": {
+      "title": "kubectl 会话",
+      "tab": {
+        "active": "进行中",
+        "past": "已结束"
+      },
+      "off": "此集群的 kubectl 中继已关闭：无法开始新会话。请在“我的 kubectl 访问”中开启。",
+      "emptyActive": "目前没有人通过 ProxCenter 在此集群上使用 kubectl。",
+      "emptyPast": "最近 {days} 天内没有已结束的会话。",
+      "col": {
+        "user": "用户",
+        "client": "客户端",
+        "issued": "签发",
+        "lastActivity": "最后活动",
+        "ended": "结束",
+        "calls": "调用",
+        "open": "当前打开",
+        "address": "地址"
+      },
+      "revokedBy": "由 {who} 撤销",
+      "revoked": "已撤销",
+      "expired": "已过期",
+      "noClient": "尚无调用",
+      "validUntil": "有效期至 {date}",
+      "ago": "{age}前",
+      "neverUsed": "尚未使用",
+      "none": "无",
+      "since": "已打开 {age}",
+      "kind": {
+        "exec": "终端",
+        "attach": "Attach",
+        "portforward": "端口转发",
+        "watch": "Watch",
+        "logs": "日志",
+        "stream": "流"
+      },
+      "end": "结束此会话",
+      "endTitle": "结束会话？",
+      "endText": "{user} 将立即失去此 kubeconfig{count, plural, =0 {。} other {，其 # 个打开的调用也会结束。}}",
+      "cancel": "取消",
+      "refresh": "刷新",
+      "error": {
+        "load": "无法读取会话。",
+        "end": "无法结束会话。"
+      }
     }
   },
   "demoMode": {

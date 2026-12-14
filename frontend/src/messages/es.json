@@ -8347,7 +8347,13 @@
       "forbidden": "No tiene permiso para gestionar este clúster.",
       "failed": "El comando no pudo ejecutarse.",
       "unreachable": "ProxCenter no responde.",
-      "inputLabel": "Comando kubectl en {cluster}"
+      "inputLabel": "Comando kubectl en {cluster}",
+      "refused": {
+        "impersonation_off": "Este clúster no permite a sus usuarios actuar en su propio nombre: un administrador activa el relé kubectl en los ajustes de acceso kubectl.",
+        "bindings_failed": "ProxCenter no pudo preparar su acceso en el clúster. Inténtelo de nuevo.",
+        "too_many_namespaces": "Sus derechos cubren demasiados namespaces para actuar en su propio nombre en este clúster.",
+        "no_rights": "Sus derechos de ProxCenter no dan acceso a este clúster."
+      }
     }
   },
   "errors": {
@@ -18031,7 +18037,8 @@
       },
       "importYaml": "Importar YAML",
       "kubectlConsole": "Consola kubectl",
-      "userAccess": "Mi acceso kubectl"
+      "userAccess": "Mi acceso kubectl",
+      "kubectlSessions": "Sesiones kubectl"
     },
     "topology": {
       "title": "Topología",
@@ -18959,11 +18966,17 @@
           "invalid_values": "Los valores no son un YAML válido, o superan 1 MB.",
           "catalog_unreachable": "Artifact Hub no es accesible desde ProxCenter.",
           "catalog_rate_limited": "Artifact Hub limita las solicitudes por el momento. Vuelva a intentarlo dentro de un minuto.",
-          "generic": "La solicitud ha fallado."
+          "generic": "La solicitud ha fallado.",
+          "impersonation_off": "Este clúster no permite a sus usuarios actuar en su propio nombre: un administrador activa el relé kubectl en los ajustes de acceso kubectl.",
+          "member_read_only": "Su rol en este namespace es de solo lectura: escribir requiere Gestionar y Exec en su proyecto, y el terminal de pods activado.",
+          "bindings_failed": "ProxCenter no pudo preparar su acceso en el clúster. Inténtelo de nuevo.",
+          "too_many_namespaces": "Sus derechos cubren demasiados namespaces para actuar en su propio nombre en este clúster."
         },
         "storageForeign": "Almacenamiento por defecto {class} (fuera de Proxmox)",
         "lbServiceLb": "Direcciones proporcionadas por ServiceLB (k3s)",
-        "lbOther": "Direcciones proporcionadas por {lb}"
+        "lbOther": "Direcciones proporcionadas por {lb}",
+        "namespaceNotWritable": "No puede instalar en este namespace: elija un namespace de sus proyectos donde escribe.",
+        "namespaceHintProjects": "Un namespace de sus proyectos donde escribe."
       },
       "release": {
         "update": "Actualizar",
@@ -20234,7 +20247,9 @@
         "accesses": "{count, plural, =0 {Nadie tiene un acceso.} one {# usuario tiene un acceso:} other {# usuarios tienen un acceso:}}",
         "namespaces": "Namespaces: {list}",
         "until": "hasta {date}",
-        "revoke": "Revocar este acceso"
+        "revoke": "Revocar este acceso",
+        "enableHint": "Cada usuario recibe su propia cuenta en el clúster.",
+        "ttlHint": "Para los kubeconfig creados a partir de ahora."
       },
       "error": {
         "load": "No se pudo leer el acceso.",
@@ -20282,7 +20297,45 @@
           "save": "No se pudo guardar el límite.",
           "pending": "El clúster no respondió: el cambio está pendiente y se reintentará."
         }
-      }
+      },
+      "mode": {
+        "relay": "A través de ProxCenter",
+        "direct": "Directo"
+      },
+      "relay": {
+        "off": "El relé kubectl está desactivado para este clúster. Pregunte a un administrador del clúster.",
+        "offAdmin": "El relé kubectl está desactivado para este clúster. Puede activarlo abajo.",
+        "httpsRequired": "ProxCenter no se sirve por HTTPS (APP_URL): kubectl solo envía su token por HTTPS. Active primero HTTPS en la configuración.",
+        "lastUsed": "Último uso el {date} desde {ip}",
+        "neverUsed": "Aún no usado",
+        "how": "Válido {hours} h, para kubectl, k9s o Lens. kubectl habla con ProxCenter, que actúa en su nombre en el clúster: sus derechos se comprueban en cada llamada y su sesión es visible para los administradores del clúster. Crear uno nuevo detiene el anterior.",
+        "admin": {
+          "enable": "Ofrecer kubectl a través de ProxCenter en este clúster",
+          "confirm": "ProxCenter comprueba que su credencial puede suplantar usuarios en el clúster y luego vincula sus grupos proxcenter: a los roles integrados del clúster. Cada usuario actúa con su propio nombre, limitado a sus derechos de ProxCenter.",
+          "retention": "Conservar las sesiones terminadas",
+          "days": "{count, plural, one {# día} other {# días}}",
+          "enableHint": "kubectl pasa por ProxCenter, que actúa en nombre de cada usuario.",
+          "ttlHint": "Para los kubeconfig creados a partir de ahora.",
+          "retentionHint": "Después salen de la vista de sesiones.",
+          "sessions": "{count, plural, =0 {Ninguna sesión en curso} one {# sesión en curso} other {# sesiones en curso}}",
+          "openSessions": "Ver las sesiones"
+        },
+        "error": {
+          "load": "No se pudo leer el acceso por el relé.",
+          "disabled": "El relé kubectl está desactivado para este clúster.",
+          "https_required": "ProxCenter debe servirse por HTTPS para que kubectl envíe su token.",
+          "two_factor_required": "Se requiere autenticación de dos factores.",
+          "reauth_failed": "Contraseña o código incorrectos.",
+          "no_rights": "Sus derechos no dan acceso kubectl a este clúster.",
+          "limited": "Un administrador ha desactivado su acceso kubectl a este clúster.",
+          "generic": "No se pudo crear el kubeconfig.",
+          "revoke": "No se pudo revocar el token.",
+          "settings": "No se pudo guardar el ajuste.",
+          "impersonate_forbidden": "El clúster se negó: la credencial de ProxCenter no puede suplantar usuarios y grupos.",
+          "unreachable": "El clúster no respondió. Inténtelo de nuevo."
+        }
+      },
+      "mine": "Su acceso"
     },
     "nodeBackups": {
       "title": "Copias Proxmox de los nodos",
@@ -20662,6 +20715,52 @@
       "runNodesUnknown": "Los nodos de este despliegue no se pueden leer de su ejecución, así que el clúster aún no está registrado: el complemento Kubernetes los cuenta. Vuelva a intentar el registro en un momento.",
       "nodesForbidden": "ProxCenter no puede leer la lista de nodos de este clúster con este kubeconfig. El complemento Kubernetes se licencia por nodo, así que ProxCenter necesita contarlos; el resto del acceso puede seguir limitado a un namespace. Aplique este rol de solo lectura en el clúster y vuelva a importar:",
       "nodesForbiddenPlaceholder": "El clúster no indicó qué identidad usa este kubeconfig: sustituya el sujeto por su usuario o cuenta de servicio."
+    },
+    "relaySessions": {
+      "title": "Sesiones kubectl",
+      "tab": {
+        "active": "En curso",
+        "past": "Terminadas"
+      },
+      "off": "El relé kubectl está desactivado para este clúster: no puede empezar ninguna sesión nueva. Actívelo en «Mi acceso kubectl».",
+      "emptyActive": "Nadie usa kubectl a través de ProxCenter en este clúster ahora mismo.",
+      "emptyPast": "Ninguna sesión terminada en los últimos {days} días.",
+      "col": {
+        "user": "Usuario",
+        "client": "Cliente",
+        "issued": "Emitido",
+        "lastActivity": "Última actividad",
+        "ended": "Fin",
+        "calls": "Llamadas",
+        "open": "Abierto ahora",
+        "address": "Dirección"
+      },
+      "revokedBy": "revocado por {who}",
+      "revoked": "revocado",
+      "expired": "caducado",
+      "noClient": "ninguna llamada",
+      "validUntil": "válido hasta {date}",
+      "ago": "hace {age}",
+      "neverUsed": "aún no usado",
+      "none": "ninguno",
+      "since": "abierto desde hace {age}",
+      "kind": {
+        "exec": "Terminal",
+        "attach": "Attach",
+        "portforward": "Port-forward",
+        "watch": "Watch",
+        "logs": "Logs",
+        "stream": "Flujo"
+      },
+      "end": "Terminar esta sesión",
+      "endTitle": "¿Terminar la sesión?",
+      "endText": "{user} pierde este kubeconfig de inmediato{count, plural, =0 {.} one {, y su llamada abierta termina.} other {, y sus # llamadas abiertas terminan.}}",
+      "cancel": "Cancelar",
+      "refresh": "Actualizar",
+      "error": {
+        "load": "No se pudieron leer las sesiones.",
+        "end": "No se pudo terminar la sesión."
+      }
     }
   },
   "demoMode": {

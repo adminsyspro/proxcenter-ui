@@ -11,6 +11,14 @@ interface FeatureGuardProps {
   children: ReactNode
   feature: string
   featureName?: string
+  /** The add-on's own mark in place of the puzzle (the Kubernetes logo). */
+  icon?: ReactNode
+  /**
+   * 'page' (default): the framed upsell of a settings page. 'panel': the
+   * sober upsell that fills a content panel (the inventory's Kubernetes
+   * entry), drawn with the theme's surfaces and divider.
+   */
+  variant?: 'page' | 'panel'
 }
 
 /**
@@ -23,8 +31,10 @@ interface FeatureGuardProps {
 export default function FeatureGuard({
   children,
   feature,
-  featureName
-}: FeatureGuardProps) {
+  featureName,
+  icon,
+  variant = 'page'
+}: Readonly<FeatureGuardProps>) {
   const { hasFeature, loading } = useLicense()
   const t = useTranslations()
 
@@ -53,6 +63,10 @@ export default function FeatureGuard({
   }
 
   const name = featureName || optionDisplayName(feature)
+
+  if (variant === 'panel') {
+    return <AddonPanelUpsell name={name} icon={icon} />
+  }
 
   // Add-on option not available - show add-on upsell prompt
   return (
@@ -84,13 +98,15 @@ export default function FeatureGuard({
             mx: 'auto',
             mb: 3
           }}>
-            <i
-              className='ri-puzzle-line'
-              style={{
-                fontSize: 40,
-                color: 'var(--mui-palette-primary-main)'
-              }}
-            />
+            {icon ?? (
+              <i
+                className='ri-puzzle-line'
+                style={{
+                  fontSize: 40,
+                  color: 'var(--mui-palette-primary-main)'
+                }}
+              />
+            )}
           </Box>
 
           <Chip
@@ -119,6 +135,62 @@ export default function FeatureGuard({
           </Box>
         </CardContent>
       </Card>
+    </Box>
+  )
+}
+
+/**
+ * The add-on upsell inside a content panel: centred both ways in the room it
+ * has, on the theme's paper with a divider border (no warning frame), the
+ * add-on's mark on top and the add-on chip kept neutral.
+ */
+function AddonPanelUpsell({ name, icon }: Readonly<{ name: string; icon?: ReactNode }>) {
+  const t = useTranslations()
+
+  return (
+    <Box
+      data-testid='addon-panel-upsell'
+      sx={{ flex: 1, width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 3 }}
+    >
+      <Box
+        sx={{
+          maxWidth: 520,
+          width: '100%',
+          textAlign: 'center',
+          bgcolor: 'background.paper',
+          border: '1px solid',
+          borderColor: 'divider',
+          borderRadius: 2,
+          px: 4,
+          py: 4.5
+        }}
+      >
+        <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2.5 }}>
+          {icon ?? <i className='ri-puzzle-line' style={{ fontSize: 48, opacity: 0.7 }} />}
+        </Box>
+
+        <Chip
+          label={t('license.addonChip')}
+          icon={<i className='ri-puzzle-line' style={{ fontSize: 14 }} />}
+          variant='outlined'
+          size='small'
+          sx={{ mb: 1.5, fontWeight: 600 }}
+        />
+
+        <Typography variant='h6' fontWeight={700} sx={{ mb: 0.75, fontSize: '1.125rem' }}>
+          {t('license.optionRestricted')}
+        </Typography>
+
+        <Typography variant='body2' color='text.secondary' sx={{ mb: 2.5 }}>
+          {t('license.featureRequiresOption', { feature: name })}
+        </Typography>
+
+        <Box sx={{ bgcolor: 'action.hover', borderRadius: 1.5, px: 2, py: 1.5 }}>
+          <Typography variant='body2' color='text.secondary'>
+            {t('license.optionUpgradeDescription')}
+          </Typography>
+        </Box>
+      </Box>
     </Box>
   )
 }

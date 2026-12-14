@@ -285,7 +285,9 @@ export default function KubernetesDashboard({ onClusterClick, onClustersChanged 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, borderBottom: 1, borderColor: 'divider' }}>
         <Tabs
           value={tab} onChange={(_e, v) => setTab(v)}
-          sx={{ flex: 1, minHeight: 38, '& .MuiTab-root': { minHeight: 38, py: 0.5, textTransform: 'none', gap: 0.75 }, '& .MuiTab-icon': { fontSize: 16, m: '0 !important' } }}
+          // A narrow panel scrolls the tabs rather than cutting the last ones off.
+          variant="scrollable" scrollButtons="auto"
+          sx={{ flex: 1, minWidth: 0, minHeight: 38, '& .MuiTabs-scrollButtons.Mui-disabled': { opacity: 0.3 }, '& .MuiTab-root': { minHeight: 38, py: 0.5, textTransform: 'none', gap: 0.75 }, '& .MuiTab-icon': { fontSize: 16, m: '0 !important' } }}
         >
           <Tab value="overview" iconPosition="start" icon={<i className="ri-dashboard-3-line" />} label={t('kubernetes.fleet.overview.tab')} />
           <Tab value="clusters" iconPosition="start" icon={<img src="/images/kubernetes-logo.svg" alt="" width={16} height={16} />} label={t('kubernetes.registries.tabs.clusters', { count: clusters.length })} />

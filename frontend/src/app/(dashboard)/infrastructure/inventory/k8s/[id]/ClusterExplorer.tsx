@@ -44,6 +44,7 @@ import { APPLICATIONS_ICON } from './applications/applicationsUi'
 import { K8sTopologyView } from './K8sTopologyView'
 import { HistoryView } from './HistoryView'
 import { AccessView, ACCESS_ICON } from './access/AccessView'
+import { RelaySessionsView, RELAY_SESSIONS_ICON } from './relay/RelaySessionsView'
 import { AddWorkersDialog, RemoveWorkerDialog, WorkerChangeBanner, useWorkerChange } from './WorkerChange'
 import { pendingRows, type ExpectedNode } from '@/lib/k8s/pendingNodes'
 import { UpgradeDialog } from './UpgradeCluster'
@@ -130,8 +131,9 @@ export function ClusterExplorer({
   const tExplorerAudit = useTranslations('compliance.kubernetes')
   const [podAccess, setPodAccess] = useState<{ mode: PodAccessMode; item: ResourceListItem } | null>(null)
   // A project member holds no right on the whole cluster, only in the
-  // namespaces of its projects: the explorer shows those, Helm read-only, and
-  // neither the cluster-wide views nor the kubectl console.
+  // namespaces of its projects: the explorer shows those, never the
+  // cluster-wide views. Its kubectl console and Helm writes act as itself in
+  // the cluster (asSelf, when the cluster's relay is on).
   const clusterWide = hasPermissionOn('k8s.view', 'k8sCluster', clusterId)
   // The backups view: the whole cluster and the backups right (its route checks both again).
   const canSeeBackups = clusterWide && hasPermission('backup.view')
@@ -140,6 +142,9 @@ export function ClusterExplorer({
   const memberMode = !rbacLoading && !clusterWide
   const projects = useProjects(clusterId)
   const memberAccess = memberMode ? projects.access : null
+  // Without k8s.manage on the whole cluster: what the user does acting as itself.
+  const asSelf = canManage ? null : projects.access?.asSelf ?? null
+  const helmWrite = asSelf?.helmWrite
   const manageInProject = (memberAccess?.manage?.length ?? 0) > 0
   const execInProject = (memberAccess?.exec?.length ?? 0) > 0
   const ownerProjects = projects.projects.filter(p => memberAccess?.namespaceProjects?.includes(p.id))
@@ -575,11 +580,12 @@ export function ClusterExplorer({
           </Select>
         )}
 
-        {canManage && (
+        {(canManage || asSelf?.console) && (
           <Tooltip title={t('kubectlConsole')}>
             {/* The window is titled with the cluster's name: offered once it is read. */}
             <span>
-              <IconButton size="small" disabled={!displayName} onClick={() => displayName && openConsole(kubectlTarget(clusterId, displayName, namespace || undefined))} aria-label={t('kubectlConsole')}>
+              {/* A project member's default namespace is one of its own: "default" is not. */}
+              <IconButton size="small" disabled={!displayName} onClick={() => displayName && openConsole(kubectlTarget(clusterId, displayName, namespace || memberAccess?.view?.[0] || undefined))} aria-label={t('kubectlConsole')}>
                 <i className="ri-terminal-box-line" style={{ fontSize: 18 }} />
               </IconButton>
             </span>
@@ -594,7 +600,10 @@ export function ClusterExplorer({
           </span>
         </Tooltip>
         {userAccessOpen && displayName && (
-          <UserAccessDialog clusterId={clusterId} clusterName={displayName} onClose={() => setUserAccessOpen(false)} />
+          <UserAccessDialog
+            clusterId={clusterId} clusterName={displayName} onClose={() => setUserAccessOpen(false)}
+            onOpenSessions={canManage ? () => { setUserAccessOpen(false); setView('kubectl') } : undefined}
+          />
         )}
         {(canManage || (memberMode && manageInProject)) && (
           <Tooltip title={t('importYaml')}>
@@ -656,6 +665,7 @@ export function ClusterExplorer({
             { id: 'applications', label: tApps('title'), icon: <i className={APPLICATIONS_ICON} style={{ fontSize: 17 }} /> },
             { id: 'topology', label: t('topology.title'), icon: <i className="ri-git-branch-line" style={{ fontSize: 17 }} /> },
             { id: 'access', label: tAccess('title'), icon: <i className={ACCESS_ICON} style={{ fontSize: 17 }} /> },
+            ...(canManage ? [{ id: 'kubectl', label: t('kubectlSessions'), icon: <i className={RELAY_SESSIONS_ICON} style={{ fontSize: 17 }} /> }] : []),
             { id: 'projects', label: tProjects('title'), icon: <i className={PROJECTS_ICON} style={{ fontSize: 17 }} /> },
             { id: 'history', label: tHistory('title'), icon: <i className="ri-time-line" style={{ fontSize: 17 }} /> },
             ...(canSeeBackups ? [{ id: 'backups', label: tBackups('nav'), icon: <i className={BACKUPS_ICON} style={{ fontSize: 17 }} /> }] : []),
@@ -717,6 +727,8 @@ export function ClusterExplorer({
             />
           )}
 
+          {view === 'kubectl' && canManage && <RelaySessionsView clusterId={clusterId} />}
+
           {view === 'history' && (
             <HistoryView
               clusterId={clusterId}
@@ -734,7 +746,8 @@ export function ClusterExplorer({
               namespace={namespace}
               refreshTick={overviewTick}
               canManage={canManage}
-              canBrowseCatalog={clusterWide}
+              writeNamespaces={helmWrite}
+              canBrowseCatalog={clusterWide || (helmWrite?.length ?? 0) > 0}
               onOpenInfra={() => { setView('overview'); setSelected(null) }}
             />
           )}

@@ -5,6 +5,7 @@
 import { orchestratorFetch, orchestratorPath, parseOrchestratorError } from '@/lib/orchestrator/client'
 import type { SanitizedCredential } from '../types'
 import type { ChartSource } from './sourceRepo'
+import type { Impersonation } from '../relay/actAs'
 
 export type HelmOperationStatus = 'running' | 'succeeded' | 'failed'
 
@@ -30,8 +31,11 @@ export interface HelmOperation {
 
 export type HelmCallResult = { ok: true; value: HelmOperation; status?: undefined; code?: undefined; error?: undefined } | { ok: false; status: number; code: string; error: string; value?: undefined }
 
-/** What the orchestrator needs to reach a cluster, sent with each call and never kept there. */
-export function accessOf(clusterId: string, cred: SanitizedCredential) {
+/**
+ * What the orchestrator needs to reach a cluster, sent with each call and never
+ * kept there; `as`, a project member the call acts as in the cluster.
+ */
+export function accessOf(clusterId: string, cred: SanitizedCredential, as?: Impersonation) {
   return {
     clusterId,
     server: cred.apiServerUrl,
@@ -40,6 +44,7 @@ export function accessOf(clusterId: string, cred: SanitizedCredential) {
     ...(cred.caDataPem ? { caData: cred.caDataPem } : {}),
     ...(cred.tlsServerName ? { serverName: cred.tlsServerName } : {}),
     ...(cred.insecureSkipTlsVerify ? { insecure: true } : {}),
+    ...(as ? { impersonate: { user: as.user, groups: as.groups } } : {}),
   }
 }
 
@@ -63,12 +68,12 @@ async function call(path: string, body?: unknown, timeout?: number): Promise<Hel
   }
 }
 
-export function startHelmRollback(clusterId: string, cred: SanitizedCredential, namespace: string, release: string, revision: number): Promise<HelmCallResult> {
-  return call('/k8s/helm/rollback', { cluster: accessOf(clusterId, cred), namespace, release, revision })
+export function startHelmRollback(clusterId: string, cred: SanitizedCredential, namespace: string, release: string, revision: number, as?: Impersonation): Promise<HelmCallResult> {
+  return call('/k8s/helm/rollback', { cluster: accessOf(clusterId, cred, as), namespace, release, revision })
 }
 
-export function startHelmUninstall(clusterId: string, cred: SanitizedCredential, namespace: string, release: string, keepHistory: boolean): Promise<HelmCallResult> {
-  return call('/k8s/helm/uninstall', { cluster: accessOf(clusterId, cred), namespace, release, keepHistory })
+export function startHelmUninstall(clusterId: string, cred: SanitizedCredential, namespace: string, release: string, keepHistory: boolean, as?: Impersonation): Promise<HelmCallResult> {
+  return call('/k8s/helm/uninstall', { cluster: accessOf(clusterId, cred, as), namespace, release, keepHistory })
 }
 
 /** Installs or upgrades an infrastructure brick from the orchestrator's embedded chart, then applies manifests. */
@@ -87,13 +92,13 @@ export interface ReleaseChartRequest { source: ChartSource; version: string; dig
 export const RELEASE_INSTALL_TIMEOUT_MS = 20_000
 
 /** Starts `helm install` of a catalog chart; the orchestrator fetches the archive and checks its digest. */
-export function startReleaseInstall(clusterId: string, cred: SanitizedCredential, req: ReleaseChartRequest): Promise<HelmCallResult> {
-  return call('/k8s/helm/release/install', { cluster: accessOf(clusterId, cred), ...req }, RELEASE_INSTALL_TIMEOUT_MS)
+export function startReleaseInstall(clusterId: string, cred: SanitizedCredential, req: ReleaseChartRequest, as?: Impersonation): Promise<HelmCallResult> {
+  return call('/k8s/helm/release/install', { cluster: accessOf(clusterId, cred, as), ...req }, RELEASE_INSTALL_TIMEOUT_MS)
 }
 
 /** Starts `helm upgrade` of an existing release to a catalog chart. */
-export function startReleaseUpgrade(clusterId: string, cred: SanitizedCredential, req: ReleaseChartRequest): Promise<HelmCallResult> {
-  return call('/k8s/helm/release/upgrade', { cluster: accessOf(clusterId, cred), ...req })
+export function startReleaseUpgrade(clusterId: string, cred: SanitizedCredential, req: ReleaseChartRequest, as?: Impersonation): Promise<HelmCallResult> {
+  return call('/k8s/helm/release/upgrade', { cluster: accessOf(clusterId, cred, as), ...req })
 }
 
 /** The bricks the orchestrator embeds and their chart versions; empty when it cannot say. */

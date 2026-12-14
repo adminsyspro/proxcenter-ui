@@ -145,6 +145,22 @@ describe('ChartSheet', () => {
     expect(calls(f, NAMESPACES)).toHaveLength(0)
   })
 
+  it('keeps a project member\'s install to the namespaces it writes in, without reading the cluster\'s list', async () => {
+    const f = stub(baseRoutes())
+    mount({ writeNamespaces: ['team-a', 'team-b'] })
+    await ready()
+    const ns = screen.getByRole('combobox', { name: 'Namespace' }) as HTMLInputElement
+    expect(ns.value).toBe('team-a')
+    expect(screen.getByText("One of your projects' namespaces where you write.")).toBeTruthy()
+    expect(installButton().disabled).toBe(false)
+    fireEvent.change(ns, { target: { value: 'kube-system' } })
+    expect(await screen.findByText('You cannot install in this namespace: pick one of your projects where you write.')).toBeTruthy()
+    expect(installButton().disabled).toBe(true)
+    fireEvent.change(ns, { target: { value: 'team-b' } })
+    await waitFor(() => expect(installButton().disabled).toBe(false))
+    expect(calls(f, NAMESPACES)).toHaveLength(0)
+  })
+
   it('posts the digest, version, namespace, release and values, then the deployment status replaces the sheet', async () => {
     const f = stub(baseRoutes({
       [`POST ${BASE}/helm/releases`]: { status: 202, body: { id: 'op1', status: 'queued' } },

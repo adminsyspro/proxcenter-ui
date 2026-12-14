@@ -2,22 +2,17 @@ import { aiTargetId, completeText, extractJsonObject, resolveAiTarget, type AiTa
 import { jsonLanguageInstruction } from '@/lib/ai/locale'
 import { createReadingCache } from '@/lib/ai/readingCache'
 import { safeLog } from '@/lib/log/sanitize'
-import { calculateImprovedPredictions } from '@/app/(dashboard)/infrastructure/resources/algorithms/improvedPrediction'
-import { calculateHealthScoreWithDetails } from '@/app/(dashboard)/infrastructure/resources/algorithms/healthScore'
-import { computeClusterRunway } from '@/app/(dashboard)/infrastructure/resources/algorithms/capacityPlanning'
-import { DEFAULT_HISTORY_WINDOW_DAYS } from '@/app/(dashboard)/infrastructure/resources/algorithms/historyWindow'
 
 import { getResourcesOverview } from './overviewBuilder'
 import type { ReadingRequest } from './readingRoute'
 import {
   basicForecastReading,
-  buildForecastDigest,
   buildForecastPrompt,
-  dataConfidence,
   FORECAST_SYSTEM_PROMPT,
   sanitizeForecastReply,
   type ForecastInsights,
 } from './forecastInsights'
+import { forecastBase, forecastDigestOf } from './ruleReadings'
 
 const MODEL_TIMEOUT_MS = 45_000
 const MAX_TOKENS = 1500
@@ -41,34 +36,8 @@ async function computeForecastInsights(request: ForecastInsightsRequest, target:
     : request.scopeAll
   if (!scope) return null
 
-  const windowDays = DEFAULT_HISTORY_WINDOW_DAYS
-  const trends = data.trends ?? []
-  const { alerts } = calculateImprovedPredictions(data.kpis, trends.slice(-windowDays), data.thresholds, undefined, request.dateLocale)
-  const healthScore = calculateHealthScoreWithDetails(data.kpis, alerts, data.thresholds).score
-  const clusters = (data.clusters ?? []).map((cluster: any) => ({
-    ...cluster,
-    alerts: computeClusterRunway(cluster, data.thresholds, windowDays).alerts,
-  }))
-
-  const digest = buildForecastDigest({
-    scope,
-    thresholds: data.thresholds,
-    windowDays,
-    trends,
-    kpis: data.kpis,
-    alerts,
-    healthScore,
-    healthHistory: data.healthScoreHistory ?? [],
-    clusters,
-    pools: data.storagePools ?? [],
-    stopped: data.stoppedAllocation ?? null,
-  })
-
-  const base = {
-    generatedAt: new Date().toISOString(),
-    dataConfidence: dataConfidence(digest.historyDays),
-    historyDays: digest.historyDays,
-  }
+  const digest = forecastDigestOf(data, scope, request.dateLocale)
+  const base = forecastBase(digest)
 
   if (target) {
     try {

@@ -39,6 +39,13 @@ vi.mock('@/lib/k8s/helm/actions', () => ({
 vi.mock('@/lib/k8s/helm/sourceRepo', () => ({ deleteReleaseSource: (...a: any[]) => deleteSourceMock(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: any) => h }))
+const principalMock = vi.fn()
+const actAsMock = vi.fn()
+vi.mock('@/lib/auth/principal', () => ({ getPrincipal: () => principalMock() }))
+vi.mock('@/lib/k8s/relay/actAs', async (orig) => ({
+  ...(await orig<typeof import('@/lib/k8s/relay/actAs')>()),
+  actAsUser: (...a: any[]) => actAsMock(...a),
+}))
 
 const cred = { apiServerUrl: 'https://k:6443', credential: 'tok' }
 const OP_ID = '11111111-2222-3333-4444-555555555555'
@@ -122,7 +129,7 @@ describe('POST rollback and uninstall', () => {
     expect(res.status).toBe(202)
     expect(await readJson(res)).toEqual(op)
     expect(permMock).toHaveBeenCalledWith('k8s.manage')
-    expect(rollbackMock).toHaveBeenCalledWith('c1', cred, 'web', 'shop', 2)
+    expect(rollbackMock).toHaveBeenCalledWith('c1', cred, 'web', 'shop', 2, undefined)
     const row = auditMock.mock.calls[0][0]
     expect(row).toMatchObject({ action: 'update', resourceType: 'kubernetesHelmRelease', resourceId: 'c1/web/shop', status: 'success', details: { cluster: 'prod', operation: 'rollback', revision: 2, operationId: OP_ID } })
     expect(JSON.stringify(row)).not.toContain('tok')
@@ -143,10 +150,10 @@ describe('POST rollback and uninstall', () => {
   it('starts the uninstall, keepHistory only when true', async () => {
     const { POST } = await import('./releases/[namespace]/[name]/uninstall/route')
     expect((await callRoute(POST, { params: target, body: { keepHistory: true } })).status).toBe(202)
-    expect(uninstallMock).toHaveBeenLastCalledWith('c1', cred, 'web', 'shop', true)
+    expect(uninstallMock).toHaveBeenLastCalledWith('c1', cred, 'web', 'shop', true, undefined)
     expect(auditMock.mock.calls[0][0]).toMatchObject({ action: 'delete', details: { operation: 'uninstall', keepHistory: true } })
     await callRoute(POST, { params: target, body: { keepHistory: 'yes' } })
-    expect(uninstallMock).toHaveBeenLastCalledWith('c1', cred, 'web', 'shop', false)
+    expect(uninstallMock).toHaveBeenLastCalledWith('c1', cred, 'web', 'shop', false, undefined)
     uninstallMock.mockResolvedValueOnce({ ok: false, status: 429, code: 'helm_busy', error: 'too many' })
     expect((await callRoute(POST, { params: target, body: {} })).status).toBe(429)
     expect((await callRoute(POST, { params: { ...target, namespace: 'Web' }, body: {} })).status).toBe(400)
@@ -228,10 +235,53 @@ describe('Helm for a project member', () => {
     expect((await callRoute(GET, { params: { id: 'c1', namespace: 'kube-system', name: 'ingress' } })).status).toBe(403)
   })
 
-  it('never installs, upgrades, rolls back or uninstalls: a chart writes cluster-wide objects with the cluster credential', async () => {
-    const install = await callRoute((await import('./releases/route')).POST, { params: { id: 'c1' }, body: { namespace: 'web', release: 'x', chart: 'nginx', repo: 'https://charts.example' } })
-    expect(install.status).toBe(403)
-    const rollback = await callRoute((await import('./releases/[namespace]/[name]/rollback/route')).POST, { params: { id: 'c1', namespace: 'web', name: 'shop' }, body: { revision: 1 } })
-    expect(rollback.status).toBe(403)
+  const AS = { user: 'proxcenter:user:ann@example.com', groups: ['proxcenter:ns:web:edit'] }
+  const rollback = async (namespace = 'web') => callRoute((await import('./releases/[namespace]/[name]/rollback/route')).POST, { params: { id: 'c1', namespace, name: 'shop' }, body: { revision: 2 } })
+  beforeEach(() => {
+    principalMock.mockReset().mockResolvedValue({ ok: true, principal: { kind: 'session', userId: 'u1', userEmail: 'ann@example.com', tenantId: 't1' } })
+    actAsMock.mockReset().mockResolvedValue({ ok: true, as: AS, grants: { cluster: null, namespaces: { web: 'edit' } } })
+  })
+
+  it('rolls back and uninstalls in its namespaces acting as itself, never with the cluster credential\'s rights', async () => {
+    const res = await rollback()
+    expect(res.status).toBe(202)
+    expect(scopeMock).toHaveBeenCalledWith('k8s.manage', 'c1')
+    expect(actAsMock).toHaveBeenCalledWith('t1', 'c1', { id: 'u1', email: 'ann@example.com' })
+    expect(rollbackMock).toHaveBeenCalledWith('c1', cred, 'web', 'shop', 2, AS)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'success', details: expect.objectContaining({ actingAs: AS.user }) }))
+    const un = await callRoute((await import('./releases/[namespace]/[name]/uninstall/route')).POST, { params: { id: 'c1', namespace: 'web', name: 'shop' }, body: {} })
+    expect(un.status).toBe(202)
+    expect(uninstallMock).toHaveBeenLastCalledWith('c1', cred, 'web', 'shop', false, AS)
+  })
+
+  it('never writes outside its projects\' namespaces', async () => {
+    expect((await rollback('kube-system')).status).toBe(403)
+    expect(actAsMock).not.toHaveBeenCalled()
+    expect(rollbackMock).not.toHaveBeenCalled()
+  })
+
+  it('never writes while the cluster does not let users act as themselves, nor where its role reads only', async () => {
+    actAsMock.mockResolvedValueOnce({ ok: false, status: 403, code: 'impersonation_off' })
+    let res = await rollback()
+    expect(res.status).toBe(403)
+    expect(await readJson(res)).toEqual({ error: 'impersonation_off' })
+    actAsMock.mockResolvedValueOnce({ ok: true, as: AS, grants: { cluster: null, namespaces: { web: 'view' } } })
+    res = await rollback()
+    expect(res.status).toBe(403)
+    expect(await readJson(res)).toEqual({ error: 'member_read_only' })
+    expect(rollbackMock).not.toHaveBeenCalled()
+  })
+
+  it('never acts as anyone for an API token', async () => {
+    principalMock.mockResolvedValue({ ok: true, principal: { kind: 'token', tenantId: 't1' } })
+    expect((await rollback()).status).toBe(403)
+    expect(actAsMock).not.toHaveBeenCalled()
+  })
+
+  it('follows the operations of its namespaces only', async () => {
+    const { GET } = await import('./operations/[opId]/route')
+    expect((await callRoute(GET, { params: { id: 'c1', opId: OP_ID } })).status).toBe(200)
+    operationMock.mockResolvedValueOnce({ ok: true, value: { ...op, namespace: 'kube-system' } })
+    expect((await callRoute(GET, { params: { id: 'c1', opId: OP_ID } })).status).toBe(404)
   })
 })

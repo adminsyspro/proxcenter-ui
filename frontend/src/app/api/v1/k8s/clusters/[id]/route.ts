@@ -23,7 +23,7 @@ import { audit } from '@/lib/audit'
 import { withAudit } from '@/lib/audit/withAudit'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
 import { cleanupClusterInfra, clusterCsiVolumes, type Leftovers } from '@/lib/k8s/infra/cleanup'
-import { clusterClosed } from '@/lib/k8s/userAccess/hooks'
+import { clusterClosed, relayClusterRemoved } from '@/lib/k8s/userAccess/hooks'
 import { clusterDisplayName, linkableConnection } from '@/lib/k8s/linkedConnection'
 import { trimEndChar } from '@/lib/trimChars'
 
@@ -184,13 +184,14 @@ async function handleDelete(req: Request, ctx: Ctx) {
   // cascade from the cluster row, so skipping this orphans them.
   // A cluster that keeps running: the users' ServiceAccounts are taken out before it is forgotten.
   if (!destroyingVms) await clusterClosed(id, 'cluster removed')
+  await relayClusterRemoved(id)
   await deleteClusterNodes(id)
   // The assignments naming the cluster or one of its projects would name nothing.
   await deleteClusterAssignments(tenant.tenantId, id)
   await deleteCluster(tenant.tenantId, id)
   // The DRS rules of a deployed cluster go with it.
   if (existing.row.source === 'deployed') {
-    await removeClusterRules(id).catch((e: unknown) => console.error(`[k8s-drs] the DRS rules of cluster ${id} were not removed:`, e instanceof Error ? e.message : 'unknown error'))
+    await removeClusterRules(id).catch((e: unknown) => console.error('[k8s-drs] the DRS rules of cluster %s were not removed:', id, e instanceof Error ? e.message : 'unknown error'))
   }
   await invalidateClient(id)
   // The VMs are gone: let the orchestrator tear down the run that deployed

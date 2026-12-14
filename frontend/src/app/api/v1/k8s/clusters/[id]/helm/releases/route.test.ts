@@ -4,6 +4,7 @@ import { callRoute, readJson } from '@/__tests__/setup/route-test'
 const m = vi.hoisted(() => ({
   perm: vi.fn(), tenant: vi.fn(), cluster: vi.fn(), list: vi.fn(), config: vi.fn(),
   inspect: vi.fn(), install: vi.fn(), upgrade: vi.fn(), setSource: vi.fn(), audit: vi.fn(),
+  scope: vi.fn(), principal: vi.fn(), actAs: vi.fn(),
 }))
 
 vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
@@ -19,6 +20,15 @@ vi.mock('@/lib/k8s/helm/sourceRepo', () => ({ setReleaseSource: (...a: any[]) =>
 vi.mock('@/lib/k8s/infra/actor', () => ({ actorName: async () => 'admin@lab' }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => m.audit(...a) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: any) => h }))
+vi.mock('@/lib/k8s/namespaceScope', () => ({
+  requireK8sNamespaceScope: (...a: any[]) => m.scope(...a),
+  namespaceInScope: (s: any, ns: string) => s.all || s.namespaces.has(ns),
+}))
+vi.mock('@/lib/auth/principal', () => ({ getPrincipal: () => m.principal() }))
+vi.mock('@/lib/k8s/relay/actAs', async (orig) => ({
+  ...(await orig<typeof import('@/lib/k8s/relay/actAs')>()),
+  actAsUser: (...a: any[]) => m.actAs(...a),
+}))
 
 import { POST } from './route'
 
@@ -40,6 +50,38 @@ beforeEach(() => {
   m.install.mockResolvedValue({ ok: true, value: OP })
   m.setSource.mockResolvedValue(undefined)
   m.audit.mockResolvedValue('a1')
+  // The namespace guard says what the cluster check says, unless a test makes a project member.
+  m.scope.mockImplementation(async (p: unknown) => {
+    const denied = await m.perm(p)
+    return denied ? { response: denied } : { scope: { all: true } }
+  })
+  m.principal.mockResolvedValue({ ok: true, principal: { kind: 'session', userId: 'u1', userEmail: 'ann@example.com', tenantId: 't1' } })
+})
+
+describe('POST helm releases (install) by a project member', () => {
+  const AS = { user: 'proxcenter:user:ann@example.com', groups: ['proxcenter:ns:cache:admin'] }
+  beforeEach(() => {
+    m.scope.mockResolvedValue({ scope: { all: false, namespaces: new Set(['cache']), projects: [{ id: 'p1', name: 'team' }] } })
+    m.actAs.mockResolvedValue({ ok: true, as: AS, grants: { cluster: null, namespaces: { cache: 'admin' } } })
+  })
+
+  it('installs in its namespace acting as itself, audited with who it acted as', async () => {
+    const res = await call(body())
+    expect(res.status).toBe(202)
+    expect(m.scope).toHaveBeenCalledWith('k8s.manage', 'c1')
+    expect(m.install).toHaveBeenCalledWith('c1', cred, expect.objectContaining({ namespace: 'cache', release: 'redis' }), AS)
+    expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ status: 'success', details: expect.objectContaining({ actingAs: AS.user }) }))
+  })
+
+  it('never installs outside its projects\' namespaces, nor where its role reads only', async () => {
+    expect((await call(body({ namespace: 'kube-system' }))).status).toBe(403)
+    m.actAs.mockResolvedValue({ ok: true, as: AS, grants: { cluster: null, namespaces: { cache: 'view' } } })
+    const res = await call(body())
+    expect(res.status).toBe(403)
+    expect(await readJson(res)).toEqual({ error: 'member_read_only' })
+    expect(m.install).not.toHaveBeenCalled()
+    expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ status: 'failure' }))
+  })
 })
 
 describe('POST helm releases (install)', () => {
@@ -73,7 +115,7 @@ describe('POST helm releases (install)', () => {
     const res = await call(body())
     expect(res.status).toBe(202)
     expect(await readJson(res)).toEqual(OP)
-    expect(m.install).toHaveBeenCalledWith('c1', cred, { source, version: '20.1.0', digest: DIGEST, namespace: 'cache', release: 'redis', values: '{"service":{"type":"LoadBalancer"}}' })
+    expect(m.install).toHaveBeenCalledWith('c1', cred, { source, version: '20.1.0', digest: DIGEST, namespace: 'cache', release: 'redis', values: '{"service":{"type":"LoadBalancer"}}' }, undefined)
   })
 
   it('values left at the defaults: "{}"', async () => {

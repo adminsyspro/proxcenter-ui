@@ -36,7 +36,7 @@ const sent = (f: ReturnType<typeof stub>, method: string) => {
   const call = f.mock.calls.find(([, i]) => (i as RequestInit | undefined)?.method === method)!
   return { url: call[0], body: JSON.parse(String((call[1] as RequestInit).body ?? 'null')) }
 }
-const show = () => renderWithProviders(<UserAccessDialog clusterId='c1' clusterName='prod' onClose={vi.fn()} />)
+const show = () => renderWithProviders(<UserAccessDialog clusterId='c1' clusterName='prod' onClose={vi.fn()} initialMode='direct' />)
 
 describe('UserAccessDialog', () => {
   it('says what the rights give, and creates the kubeconfig after both factors, shown once', async () => {

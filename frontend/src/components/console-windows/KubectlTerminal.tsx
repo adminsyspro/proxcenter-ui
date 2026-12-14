@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { Box } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
+/** The refusals of a user acting as itself, each with its own message. */
+const ACTING_AS_REFUSALS = new Set(['impersonation_off', 'bindings_failed', 'too_many_namespaces', 'no_rights'])
+
 /** As the orchestrator lists them (internal/kubeconsole Allowed). */
 export const KUBECTL_COMMANDS = [
   'get', 'describe', 'logs', 'top', 'explain', 'events', 'api-resources', 'api-versions', 'version',
@@ -59,6 +62,14 @@ export default function KubectlTerminal({ clusterId, clusterName, namespace, act
     end.current?.scrollIntoView?.({ block: 'end' })
   }, [entries])
 
+  // Why a line did not run: the orchestrator's message, or, acting as the user
+  // (relay/actAs), why the cluster does not let it.
+  const refusal = useCallback((status: number, body: { error?: unknown; message?: unknown } | null): string => {
+    if (typeof body?.message === 'string' && body.message) return body.message
+    if (typeof body?.error === 'string' && ACTING_AS_REFUSALS.has(body.error)) return t(`refused.${body.error}`)
+    return t(status === 403 ? 'forbidden' : 'failed')
+  }, [t])
+
   const run = useCallback(async (command: string) => {
     const id = nextId.current++
     setEntries(list => [...list, { id, command, running: true }])
@@ -73,12 +84,12 @@ export default function KubectlTerminal({ clusterId, clusterName, namespace, act
       if (res.ok && typeof body?.output === 'string') {
         done({ output: body.output, exitCode: body.exitCode, truncated: body.truncated, timedOut: body.timedOut })
       } else {
-        done({ refused: typeof body?.message === 'string' && body.message ? body.message : t(res.status === 403 ? 'forbidden' : 'failed') })
+        done({ refused: refusal(res.status, body) })
       }
     } catch {
       done({ refused: t('unreachable') })
     }
-  }, [clusterId, namespace, t])
+  }, [clusterId, namespace, t, refusal])
 
   const submit = () => {
     const command = line.trim()

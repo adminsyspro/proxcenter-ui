@@ -12,6 +12,7 @@ import { Agent, setGlobalDispatcher } from 'undici'
 import { startAuditRetentionSweeper } from '@/lib/audit/retentionSweeper'
 import { startSessionSweeper } from '@/lib/auth/sessionSweeper'
 import { startUserAccessSweeper } from '@/lib/k8s/userAccess/sweeper'
+import { startRelayRetentionSweeper } from '@/lib/k8s/relay/retention'
 import { startHostHistorySampler } from '@/lib/platform/history'
 import { backfillEmailLogos } from '@/lib/branding/emailLogo'
 import { importDiskAssets } from '@/lib/branding/importDiskAssets'
@@ -106,6 +107,14 @@ export async function registerNode(): Promise<void> {
     startUserAccessSweeper()
   } catch (err) {
     console.error('[startup] Kubernetes user access sweeper failed to start (non-fatal):', err)
+  }
+
+  try {
+    // The kubectl relay's ended sessions kept as long as each cluster says.
+    // One replica purges, under a lease.
+    startRelayRetentionSweeper()
+  } catch (err) {
+    console.error('[startup] kubectl relay retention sweeper failed to start (non-fatal):', err)
   }
 
   try {

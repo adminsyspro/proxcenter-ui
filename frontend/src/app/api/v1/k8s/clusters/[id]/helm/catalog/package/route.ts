@@ -12,7 +12,8 @@ type Ctx = { params: Promise<{ id: string }> }
 /** One catalog chart: readme, versions and images. */
 async function handleGet(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
-  const access = await requireHelmCluster(id, PERMISSIONS.K8S_VIEW)
+  // The catalog is public, no cluster data: a project member browses it to install in its namespaces.
+  const access = await requireHelmCluster(id, PERMISSIONS.K8S_VIEW, { projects: true })
   if (!access.ok) return access.response
   const params = new URL(req.url).searchParams
   const repo = params.get('repo')

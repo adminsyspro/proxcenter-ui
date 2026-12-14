@@ -7,6 +7,8 @@ import { getClusterWithCredential } from '@/lib/k8s/repository'
 import { credToInput } from '@/lib/k8s/orchestrator'
 import type { BuildKubeClientInput } from '@/lib/k8s/server/client'
 import type { SanitizedCredential } from '@/lib/k8s/types'
+import { getPrincipal } from '@/lib/auth/principal'
+import { actAsUser, writableNamespaces, type Impersonation } from '@/lib/k8s/relay/actAs'
 import { isNamespace, isReleaseName } from './release'
 
 type Permission = typeof PERMISSIONS.K8S_VIEW | typeof PERMISSIONS.K8S_MANAGE
@@ -47,9 +49,7 @@ export async function requireHelmCluster(id: string, permission: Permission, opt
 
 /**
  * Reading one release: k8s.view on the cluster, or in the project holding its
- * namespace. A project member only reads Helm: installing, upgrading, rolling
- * back or uninstalling a chart writes whatever objects it carries, cluster-wide
- * ones included, with the cluster credential ProxCenter holds.
+ * namespace.
  */
 export async function requireHelmRelease(id: string, namespace: string): Promise<HelmAccess> {
   const access = await requireHelmCluster(id, PERMISSIONS.K8S_VIEW, { projects: true })
@@ -58,6 +58,32 @@ export async function requireHelmRelease(id: string, namespace: string): Promise
     return { ok: false, response: NextResponse.json({ error: `Permission denied: ${PERMISSIONS.K8S_VIEW}` }, { status: 403 }) }
   }
   return access
+}
+
+type Granted = Extract<HelmAccess, { ok: true }>
+
+const denied = (code: string, status = 403) => ({ ok: false as const, response: NextResponse.json({ error: code }, { status }) })
+
+/**
+ * Who a Helm write in `namespace` runs as, after requireHelmCluster(k8s.manage,
+ * { projects: true }). With k8s.manage on the whole cluster: ProxCenter's
+ * credential, as always (`as` undefined). A project member writes only in a
+ * namespace of its projects, and only as itself: a chart writes whatever
+ * objects it carries, so Kubernetes, not ProxCenter, keeps it to what the
+ * member's role there allows (a cluster-wide object is refused). That needs
+ * the cluster's relay switch on, and the write role in that namespace
+ * (k8s.manage and k8s.exec, the pod terminal on); else the member reads only.
+ */
+export async function helmWriteAs(access: Granted, namespace: string): Promise<{ ok: true; as?: Impersonation; response?: undefined } | { ok: false; response: Response }> {
+  if (access.scope.all) return { ok: true }
+  if (!namespaceInScope(access.scope, namespace)) return denied(`Permission denied: ${PERMISSIONS.K8S_MANAGE}`)
+  const p = await getPrincipal()
+  const principal = p.ok ? p.principal : null
+  if (principal?.kind !== 'session' || !principal.userId || !principal.userEmail) return denied(`Permission denied: ${PERMISSIONS.K8S_MANAGE}`)
+  const r = await actAsUser(access.tenantId, access.clusterId, { id: principal.userId, email: principal.userEmail })
+  if (!r.ok) return denied(r.code, r.status)
+  if (!writableNamespaces(r.grants).includes(namespace)) return denied('member_read_only')
+  return { ok: true, as: r.as }
 }
 
 /** The namespace and release of the path, or the 400 answer. */

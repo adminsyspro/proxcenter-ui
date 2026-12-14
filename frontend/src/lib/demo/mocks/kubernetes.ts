@@ -19,6 +19,7 @@ import type { TrafficEdge, TrafficNode, TrafficReport } from '@/lib/k8s/traffic/
 import { suggestPolicy } from '@/lib/k8s/traffic/suggest'
 import type { TimelineEntry } from '@/lib/k8s/server/timeline'
 import { buildApplications } from '@/lib/k8s/applications/model'
+import { demoAccess } from '../k8s/access'
 import { K8S_CHECK_IDS, runK8sAudit } from '@/lib/k8s/audit/checks'
 import { CHECK_REFERENCES } from '@/lib/k8s/audit/references'
 import type { AuditNamespace, AuditWorkload, ClusterInventory } from '@/lib/k8s/audit/inventory'
@@ -612,6 +613,14 @@ export const K8S_MOCKS: DemoMockMap = {
   get 'GET:/api/v1/k8s/registries'() { return { registries: REGISTRIES } },
   'GET:/api/v1/k8s/backup-targets': { targets: TARGETS },
   get 'GET:/api/v1/k8s/projects'() { return { projects: [{ id: 'demo-proj-shop', name: 'Shop', clusterName: 'prod-rke2' }, { id: 'demo-proj-payments', name: 'Payments', clusterName: 'prod-rke2' }] } },
+  // Settings > Kubernetes: the orchestrator's defaults and bounds (provisioning tuning, fleet sweep).
+  'GET:/api/v1/k8s/settings': {
+    settings: { parallelism: 2, applyTimeoutMinutes: 60, destroyTimeoutMinutes: 30 },
+    defaults: { parallelism: 2, applyTimeoutMinutes: 60, destroyTimeoutMinutes: 30 },
+    min: { parallelism: 1, applyTimeoutMinutes: 15, destroyTimeoutMinutes: 10 },
+    max: { parallelism: 5, applyTimeoutMinutes: 240, destroyTimeoutMinutes: 120 },
+  },
+  'GET:/api/v1/k8s/settings/monitoring': { enabled: true, intervalMinutes: 2, alertsEnabled: true, minSeverity: 'warning', waitMinutes: 10, certWarnDays: 30, certCritDays: 7 },
   'GET:/api/v1/k8s/settings/pod-access': { enabled: true },
   'GET:/api/v1/k8s/settings/events': { retentionDays: 30 },
   'GET:/api/v1/k8s/settings/audit': { nodeRestrictionProbe: true },
@@ -689,7 +698,7 @@ function clusterRoute(c: DemoK8sCluster, method: string, sub: string, url: URL):
           { id: 'demo-proj-shop', name: 'Shop', description: 'The web shop and its data', quota: { cpu: '24', memory: '48Gi', pods: '120' }, namespaces: ['shop'], members: 6, createdAt: isoAgo(100 * DAY) },
           { id: 'demo-proj-payments', name: 'Payments', description: 'Payment API and ledger', quota: { cpu: '12', memory: '24Gi', pods: '60' }, namespaces: ['payments'], members: 3, createdAt: isoAgo(90 * DAY) },
         ] : [],
-        access: { all: true, view: null, manage: null, exec: null, namespaceProjects: null },
+        access: { all: true, view: null, manage: null, exec: null, namespaceProjects: null, asSelf: null },
       }
       // An imported cluster has no layout: the add-workers and upgrade buttons stay hidden, as for the real route's refusal.
       case '/workers': return workers(c) ?? { status: 'none', phase: '', progress: 0, error: null, layout: null, upgrade: null }
@@ -718,7 +727,7 @@ function clusterRoute(c: DemoK8sCluster, method: string, sub: string, url: URL):
       case '/metrics/series': return metricsSeries(c, url)
       case '/metrics/source': return { source: { mode: 'auto', url: null, hasToken: false, detected: 'kube-prometheus-stack', status: 'ok' }, candidates: [] }
       case '/revisions': return { revisions: [] }
-      case '/access': return { subjects: [], truncated: [], refused: [], failed: [] }
+      case '/access': return demoAccess(q.get('subject'))
       case '/topology': return topology(c, q.get('namespace') ?? 'all')
     }
     const ns = /^\/namespaces\/([^/]+)$/.exec(sub)

@@ -8341,7 +8341,13 @@
       "forbidden": "Sie dürfen diesen Cluster nicht verwalten.",
       "failed": "Der Befehl konnte nicht ausgeführt werden.",
       "unreachable": "ProxCenter antwortet nicht.",
-      "inputLabel": "kubectl-Befehl auf {cluster}"
+      "inputLabel": "kubectl-Befehl auf {cluster}",
+      "refused": {
+        "impersonation_off": "Dieser Cluster lässt seine Benutzer nicht in eigenem Namen handeln: Ein Administrator aktiviert das kubectl-Relay in den kubectl-Zugriffseinstellungen.",
+        "bindings_failed": "ProxCenter konnte Ihren Zugriff im Cluster nicht vorbereiten. Versuchen Sie es erneut.",
+        "too_many_namespaces": "Ihre Rechte umfassen zu viele Namespaces, um in diesem Cluster in eigenem Namen zu handeln.",
+        "no_rights": "Ihre ProxCenter-Rechte gewähren keinen Zugriff auf diesen Cluster."
+      }
     }
   },
   "errors": {
@@ -17616,7 +17622,8 @@
       },
       "importYaml": "YAML importieren",
       "kubectlConsole": "kubectl-Konsole",
-      "userAccess": "Mein kubectl-Zugang"
+      "userAccess": "Mein kubectl-Zugang",
+      "kubectlSessions": "kubectl-Sitzungen"
     },
     "topology": {
       "title": "Topologie",
@@ -18544,11 +18551,17 @@
           "invalid_values": "Die Werte sind kein gültiges YAML oder größer als 1 MB.",
           "catalog_unreachable": "Artifact Hub ist von ProxCenter aus nicht erreichbar.",
           "catalog_rate_limited": "Artifact Hub begrenzt derzeit die Anfragen. Versuchen Sie es in einer Minute erneut.",
-          "generic": "Die Anfrage ist fehlgeschlagen."
+          "generic": "Die Anfrage ist fehlgeschlagen.",
+          "impersonation_off": "Dieser Cluster lässt seine Benutzer nicht in eigenem Namen handeln: Ein Administrator aktiviert das kubectl-Relay in den kubectl-Zugriffseinstellungen.",
+          "member_read_only": "Ihre Rolle in diesem Namespace ist nur lesend: Schreiben erfordert Verwalten und Exec im Projekt sowie das aktivierte Pod-Terminal.",
+          "bindings_failed": "ProxCenter konnte Ihren Zugriff im Cluster nicht vorbereiten. Versuchen Sie es erneut.",
+          "too_many_namespaces": "Ihre Rechte umfassen zu viele Namespaces, um in diesem Cluster in eigenem Namen zu handeln."
         },
         "storageForeign": "Standardspeicher {class} (nicht Proxmox)",
         "lbServiceLb": "Adressen von ServiceLB (k3s) bereitgestellt",
-        "lbOther": "Adressen von {lb} bereitgestellt"
+        "lbOther": "Adressen von {lb} bereitgestellt",
+        "namespaceNotWritable": "Sie können in diesem Namespace nicht installieren: Wählen Sie einen Namespace Ihrer Projekte, in dem Sie schreiben.",
+        "namespaceHintProjects": "Ein Namespace Ihrer Projekte, in dem Sie schreiben."
       },
       "release": {
         "update": "Aktualisieren",
@@ -19819,7 +19832,9 @@
         "accesses": "{count, plural, =0 {Niemand hat einen Zugang.} one {# Benutzer hat einen Zugang:} other {# Benutzer haben einen Zugang:}}",
         "namespaces": "Namespaces: {list}",
         "until": "bis {date}",
-        "revoke": "Diesen Zugang widerrufen"
+        "revoke": "Diesen Zugang widerrufen",
+        "enableHint": "Jeder Benutzer erhält ein eigenes Konto im Cluster.",
+        "ttlHint": "Für die ab jetzt erstellten kubeconfigs."
       },
       "error": {
         "load": "Der Zugang konnte nicht gelesen werden.",
@@ -19867,7 +19882,45 @@
           "save": "Die Beschränkung konnte nicht gespeichert werden.",
           "pending": "Der Cluster hat nicht geantwortet: Die Änderung steht aus und wird erneut versucht."
         }
-      }
+      },
+      "mode": {
+        "relay": "Über ProxCenter",
+        "direct": "Direkt"
+      },
+      "relay": {
+        "off": "Das kubectl-Relay ist für diesen Cluster deaktiviert. Wenden Sie sich an einen Administrator des Clusters.",
+        "offAdmin": "Das kubectl-Relay ist für diesen Cluster deaktiviert. Sie können es unten aktivieren.",
+        "httpsRequired": "ProxCenter wird nicht über HTTPS bereitgestellt (APP_URL): kubectl sendet sein Token nur über HTTPS. Aktivieren Sie zuerst HTTPS in den Einstellungen.",
+        "lastUsed": "Zuletzt verwendet am {date} von {ip}",
+        "neverUsed": "Noch nicht verwendet",
+        "how": "Gültig {hours} h, für kubectl, k9s oder Lens. kubectl spricht mit ProxCenter, das in Ihrem Namen im Cluster handelt: Ihre Rechte werden bei jedem Aufruf geprüft, und Ihre Sitzung ist für die Administratoren des Clusters sichtbar. Ein neues ersetzt das vorherige.",
+        "admin": {
+          "enable": "kubectl über ProxCenter für diesen Cluster anbieten",
+          "confirm": "ProxCenter prüft, ob seine Anmeldedaten im Cluster Benutzer imitieren dürfen, und bindet dann seine proxcenter:-Gruppen an die integrierten Rollen des Clusters. Jeder Benutzer handelt unter seinem eigenen Namen, begrenzt auf seine ProxCenter-Rechte.",
+          "retention": "Beendete Sitzungen aufbewahren",
+          "days": "{count, plural, one {# Tag} other {# Tage}}",
+          "enableHint": "kubectl läuft über ProxCenter, das im Namen jedes Benutzers handelt.",
+          "ttlHint": "Für die ab jetzt erstellten kubeconfigs.",
+          "retentionHint": "Danach verschwinden sie aus der Sitzungsansicht.",
+          "sessions": "{count, plural, =0 {Keine aktive Sitzung} one {# aktive Sitzung} other {# aktive Sitzungen}}",
+          "openSessions": "Sitzungen ansehen"
+        },
+        "error": {
+          "load": "Der Relay-Zugang konnte nicht gelesen werden.",
+          "disabled": "Das kubectl-Relay ist für diesen Cluster deaktiviert.",
+          "https_required": "ProxCenter muss über HTTPS bereitgestellt werden, damit kubectl sein Token sendet.",
+          "two_factor_required": "Zwei-Faktor-Authentifizierung ist erforderlich.",
+          "reauth_failed": "Falsches Passwort oder falscher Code.",
+          "no_rights": "Ihre Rechte gewähren keinen kubectl-Zugang zu diesem Cluster.",
+          "limited": "Ein Administrator hat Ihren kubectl-Zugang zu diesem Cluster deaktiviert.",
+          "generic": "Die kubeconfig konnte nicht erstellt werden.",
+          "revoke": "Das Token konnte nicht widerrufen werden.",
+          "settings": "Die Einstellung konnte nicht gespeichert werden.",
+          "impersonate_forbidden": "Der Cluster hat abgelehnt: Die Anmeldedaten von ProxCenter dürfen keine Benutzer und Gruppen imitieren.",
+          "unreachable": "Der Cluster hat nicht geantwortet. Versuchen Sie es erneut."
+        }
+      },
+      "mine": "Ihr Zugang"
     },
     "nodeBackups": {
       "title": "Proxmox-Sicherung der Knoten",
@@ -20247,6 +20300,52 @@
       "runNodesUnknown": "Die Knoten dieser Bereitstellung können nicht aus ihrem Lauf gelesen werden, daher ist der Cluster noch nicht registriert: Das Kubernetes-Add-on zählt sie. Versuchen Sie die Registrierung gleich noch einmal.",
       "nodesForbidden": "ProxCenter kann die Knotenliste dieses Clusters mit dieser kubeconfig nicht lesen. Das Kubernetes-Add-on wird pro Knoten lizenziert, daher muss ProxCenter sie zählen; der übrige Zugriff kann auf einen Namespace beschränkt bleiben. Wenden Sie diese schreibgeschützte Rolle auf den Cluster an und importieren Sie dann erneut:",
       "nodesForbiddenPlaceholder": "Der Cluster hat nicht angegeben, welche Identität diese kubeconfig verwendet: Ersetzen Sie das Subjekt durch ihren Benutzer oder ihr Dienstkonto."
+    },
+    "relaySessions": {
+      "title": "kubectl-Sitzungen",
+      "tab": {
+        "active": "Aktiv",
+        "past": "Beendet"
+      },
+      "off": "Das kubectl-Relay ist für diesen Cluster deaktiviert: Es kann keine neue Sitzung beginnen. Aktivieren Sie es unter „Mein kubectl-Zugang“.",
+      "emptyActive": "Derzeit nutzt niemand kubectl über ProxCenter auf diesem Cluster.",
+      "emptyPast": "Keine beendete Sitzung in den letzten {days} Tagen.",
+      "col": {
+        "user": "Benutzer",
+        "client": "Client",
+        "issued": "Ausgestellt",
+        "lastActivity": "Letzte Aktivität",
+        "ended": "Beendet",
+        "calls": "Aufrufe",
+        "open": "Jetzt offen",
+        "address": "Adresse"
+      },
+      "revokedBy": "widerrufen von {who}",
+      "revoked": "widerrufen",
+      "expired": "abgelaufen",
+      "noClient": "noch kein Aufruf",
+      "validUntil": "gültig bis {date}",
+      "ago": "vor {age}",
+      "neverUsed": "noch nicht verwendet",
+      "none": "keine",
+      "since": "offen seit {age}",
+      "kind": {
+        "exec": "Terminal",
+        "attach": "Attach",
+        "portforward": "Port-forward",
+        "watch": "Watch",
+        "logs": "Logs",
+        "stream": "Stream"
+      },
+      "end": "Diese Sitzung beenden",
+      "endTitle": "Sitzung beenden?",
+      "endText": "{user} verliert diese kubeconfig sofort{count, plural, =0 {.} one {, und ihr offener Aufruf endet.} other {, und ihre # offenen Aufrufe enden.}}",
+      "cancel": "Abbrechen",
+      "refresh": "Aktualisieren",
+      "error": {
+        "load": "Die Sitzungen konnten nicht gelesen werden.",
+        "end": "Die Sitzung konnte nicht beendet werden."
+      }
     }
   },
   "demoMode": {

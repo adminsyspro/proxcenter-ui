@@ -57,6 +57,23 @@ describe('KubectlTerminal', () => {
     expect(await screen.findByText('Stopped after 30 seconds.')).toBeTruthy()
   })
 
+  it('says why a user acting as itself is refused, else the generic refusal', async () => {
+    stub([
+      { status: 403, body: { error: 'impersonation_off' } },
+      { status: 502, body: { error: 'bindings_failed' } },
+      { status: 403, body: { error: 'Permission denied: k8s.manage' } },
+    ])
+    const input = render()
+    type(input, 'get pods')
+    expect(await screen.findByText(/an administrator turns on the kubectl relay/)).toBeTruthy()
+    await waitFor(() => expect(input.disabled).toBe(false))
+    type(input, 'get pods')
+    expect(await screen.findByText('ProxCenter could not prepare your access in the cluster. Try again.')).toBeTruthy()
+    await waitFor(() => expect(input.disabled).toBe(false))
+    type(input, 'get pods')
+    expect(await screen.findByText('You do not have the right to manage this cluster.')).toBeTruthy()
+  })
+
   it('keeps help and clear to itself, and walks the lines typed with the arrows', async () => {
     const f = stub([{ status: 200, body: { output: 'ok\n', exitCode: 0, durationMs: 1 } }])
     const input = render()

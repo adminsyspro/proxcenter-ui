@@ -14,18 +14,23 @@ import { ChartSheet } from './ChartSheet'
 import K8sSpinner from '@/components/k8s/K8sSpinner'
 import K8sLoading from '@/components/k8s/K8sLoading'
 
+const NO_NAMESPACES: string[] = []
+
 /** The cluster's Helm releases, read from their release secrets. */
 export function HelmView({
-  clusterId, namespace, refreshTick = 0, canManage, canBrowseCatalog = true, onOpenInfra,
+  clusterId, namespace, refreshTick = 0, canManage, writeNamespaces = NO_NAMESPACES, canBrowseCatalog = true, onOpenInfra,
 }: {
   clusterId: string
   namespace: string
   refreshTick?: number
+  /** k8s.manage on the whole cluster: every release, with ProxCenter's credential. */
   canManage: boolean
   /**
-   * The catalog's routes need a right on the whole cluster: a project member,
-   * who installs nothing either, is not offered it.
+   * Without it, the namespaces where the user installs and changes releases
+   * acting as itself (a project member's write role, the cluster's relay on).
    */
+  writeNamespaces?: string[]
+  /** The catalog: for whoever reads the whole cluster or writes somewhere. */
   canBrowseCatalog?: boolean
   /** Shows the infrastructure bricks card (Proxmox CSI, MetalLB). */
   onOpenInfra?: () => void
@@ -41,6 +46,8 @@ export function HelmView({
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const [catalogOpen, setCatalogOpen] = useState(false)
+  const canWrite = canManage || writeNamespaces.length > 0
+  const canWriteIn = (ns: string) => canManage || writeNamespaces.includes(ns)
 
   useEffect(() => {
     const ac = new AbortController()
@@ -82,7 +89,7 @@ export function HelmView({
             htmlInput: { 'aria-label': t('search') },
           }}
         />
-        {canManage ? (
+        {canWrite ? (
           <Button size="small" variant="contained" startIcon={<i className="ri-add-line" />} onClick={() => setCatalogOpen(true)} sx={{ alignSelf: 'stretch' }}>
             {t('catalog.open')}
           </Button>
@@ -151,7 +158,7 @@ export function HelmView({
       <HelmReleaseDrawer
         clusterId={clusterId}
         release={open}
-        canManage={canManage}
+        canManage={!!open && canWriteIn(open.namespace)}
         onClose={() => setOpenKey(null)}
         onChanged={() => setReload(n => n + 1)}
         onOpenInfra={onOpenInfra ? () => { setOpenKey(null); onOpenInfra() } : undefined}
@@ -159,7 +166,7 @@ export function HelmView({
       <CatalogDialog
         clusterId={clusterId}
         open={catalogOpen}
-        canManage={canManage}
+        canManage={canWrite}
         onClose={() => {
           // A failed install leaves a release behind: the list shows it.
           setCatalogOpen(false)
@@ -175,6 +182,7 @@ export function HelmView({
             clusterId={clusterId}
             source={{ type: 'artifacthub', repo: pkg.repo.name, chart: pkg.name }}
             canManage={ctx.canManage}
+            writeNamespaces={canManage ? undefined : writeNamespaces}
             gitops={ctx.gitops}
             onOpenInfra={onOpenInfra ? () => { setCatalogOpen(false); onOpenInfra() } : undefined}
             onBack={back}

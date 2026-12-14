@@ -1,0 +1,316 @@
+// The kubectl relay: https://<proxcenter>/k8s-relay/<clusterId>/… is a
+// Kubernetes API server for kubectl, served by start.js on the same port as
+// the UI. Each call carries a `pxck_` token; the app checks it
+// (/api/internal/k8s-relay/authorize) and answers with the identity the
+// orchestrator acts under, cached here 30 seconds. The call then goes to the
+// orchestrator, which impersonates the user in the cluster.
+//
+// Plain calls (get, apply, logs -f, watch) are streamed both ways. Upgraded
+// ones (exec, attach, port-forward, over WebSocket or SPDY) become a raw
+// tunnel once the request is written: the orchestrator answers the upgrade.
+// The request goes out with its raw headers, repeated ones kept apart (SPDY
+// negotiates with several X-Stream-Protocol-Version headers).
+
+'use strict'
+
+const crypto = require('node:crypto')
+const http = require('node:http')
+const https = require('node:https')
+const net = require('node:net')
+const tls = require('node:tls')
+
+const PATH_PREFIX = '/k8s-relay/'
+const IDENTITY_HEADER = 'X-Pxc-Relay-Identity'
+const TOKEN_PREFIX = 'pxck_'
+const CLUSTER_ID = /^[A-Za-z0-9_-]{1,64}$/
+const MAX_CACHE = 10000
+const AUTHORIZE_TIMEOUT_MS = 15000
+const CONNECT_TIMEOUT_MS = 10000
+/** The orchestrator's answer to an upgrade, status line and headers, at most. */
+const MAX_UPGRADE_ANSWER = 16 * 1024
+// The first segments of what kubectl calls on an API server: nothing else is
+// relayed (behind a server URL with a path, another root would reach the
+// proxy's own API, where the impersonation does not apply).
+const API_ROOTS = new Set(['api', 'apis', 'version', 'openapi', 'healthz', 'livez', 'readyz'])
+
+// What the client sent that must never reach the orchestrator: its
+// credential, anything that names someone else, and what the orchestrator
+// reads as coming from ProxCenter. Hop-by-hop headers of a plain call too.
+const DROPPED = new Set([
+  'authorization', 'proxy-authorization', 'cookie', 'x-api-key', 'x-pxc-relay-identity',
+  'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port', 'x-forwarded-ssl', 'x-real-ip', 'forwarded',
+  'x-actor-user-id', 'x-actor-email', 'x-actor-kind', 'x-actor-token-id', 'x-tenant-id',
+])
+const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host'])
+// What reaches kubectl of the orchestrator's answer to a plain call, by name:
+// what a Kubernetes API server and kubectl use, nothing the cluster (or a
+// proxy in front of it) could set on ProxCenter's origin, like a cookie.
+const RELAYED_ANSWER_HEADERS = new Map([
+  'Content-Type', 'Content-Length', 'Content-Encoding', 'Content-Disposition', 'Cache-Control', 'Date', 'ETag',
+  'Last-Modified', 'Expires', 'Vary', 'Warning', 'Retry-After', 'Location', 'WWW-Authenticate', 'Audit-Id',
+  'X-Content-Type-Options', 'X-Kubernetes-PF-FlowSchema-UID', 'X-Kubernetes-PF-PriorityLevel-UID',
+].map((name) => [name.toLowerCase(), name]))
+const SET_COOKIE_LINE = /^set-cookie2?\s*:/i
+
+/** The head of an upgrade answer without the cookies it would set on ProxCenter's origin. */
+function upgradeAnswerHead(head) {
+  const text = head.toString('latin1')
+  const end = text.indexOf('\r\n\r\n')
+  const lines = text.slice(0, end).split('\r\n').filter((line, i) => i === 0 || !SET_COOKIE_LINE.test(line))
+  return Buffer.concat([Buffer.from(`${lines.join('\r\n')}\r\n\r\n`, 'latin1'), head.subarray(end + 4)])
+}
+
+/**
+ * Whether the API path (after /k8s-relay/<cluster>/) may go on: a known
+ * root, no dot segment (encoded or not), no encoded slash, no empty segment
+ * but a trailing slash.
+ */
+function relayedPath(apiPath) {
+  const segs = apiPath.split('/')
+  for (let i = 0; i < segs.length; i++) {
+    let s
+    try { s = decodeURIComponent(segs[i]) } catch { return false }
+    if (s.includes('/') || s === '.' || s === '..' || (s === '' && i !== segs.length - 1)) return false
+    if (i === 0 && !API_ROOTS.has(s)) return false
+  }
+  return true
+}
+
+/** The cluster id and whether the path is the relay's at all; refusedPath when it is not the Kubernetes API. */
+function parsePath(url) {
+  const pathname = String(url || '').split('?')[0]
+  if (!pathname.startsWith(PATH_PREFIX)) return null
+  const rest = pathname.slice(PATH_PREFIX.length)
+  const slash = rest.indexOf('/')
+  const id = slash < 0 ? rest : rest.slice(0, slash)
+  if (!CLUSTER_ID.test(id)) return { clusterId: null }
+  return relayedPath(slash < 0 ? '' : rest.slice(slash + 1)) ? { clusterId: id } : { clusterId: id, refusedPath: true }
+}
+
+const isRelayPath = (url) => String(url || '').split('?')[0].startsWith(PATH_PREFIX)
+
+function bearer(req) {
+  const h = req.headers.authorization
+  if (typeof h !== 'string' || !h.startsWith('Bearer ')) return null
+  const token = h.slice(7).trim()
+  return token.startsWith(TOKEN_PREFIX) ? token : null
+}
+
+/** A Kubernetes Status, which kubectl prints as the error. */
+function statusBody(code, reason, message) {
+  return JSON.stringify({ kind: 'Status', apiVersion: 'v1', metadata: {}, status: 'Failure', message, reason, code })
+}
+
+/** The headers of the call to the orchestrator, as a raw list, with ProxCenter's own added. */
+function forwardHeaders(rawHeaders, extra, { upgrade }) {
+  const out = []
+  for (let i = 0; i + 1 < rawHeaders.length; i += 2) {
+    const name = rawHeaders[i]
+    const lower = name.toLowerCase()
+    if (DROPPED.has(lower) || lower.startsWith('impersonate-')) continue
+    if (HOP_BY_HOP.has(lower) && !(upgrade && (lower === 'connection' || lower === 'upgrade'))) continue
+    out.push(name, rawHeaders[i + 1])
+  }
+  for (const [k, v] of Object.entries(extra)) out.push(k, v)
+  return out
+}
+
+function isLoopback(addr) {
+  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1'
+}
+
+/**
+ * The kubectl client's address: the socket's, or what a reverse proxy on the
+ * same host says (nginx in front of ProxCenter), never what a remote client
+ * claims: X-Real-IP, which the proxy sets, or else the LAST address of
+ * X-Forwarded-For, the one the proxy appended (the first ones come from the
+ * client).
+ */
+function clientIp(req) {
+  const addr = req.socket?.remoteAddress || ''
+  if (isLoopback(addr)) {
+    const real = req.headers['x-real-ip']
+    if (typeof real === 'string' && net.isIP(real.trim())) return real.trim()
+    const xff = req.headers['x-forwarded-for']
+    const last = typeof xff === 'string' ? xff.split(',').pop().trim() : ''
+    if (last && net.isIP(last)) return last
+  }
+  return addr.startsWith('::ffff:') ? addr.slice(7) : addr
+}
+
+/**
+ * @param {object} opts
+ * @param {string} opts.internalApiUrl  where the app answers (http://localhost:PORT)
+ * @param {Record<string,string>} opts.internalHeaders  the internal caller's headers (APP_SECRET)
+ * @param {string} opts.orchestratorUrl
+ * @param {string} opts.apiKey  the orchestrator's API key
+ * @param {(url: string, init: object) => Promise<Response>} [opts.fetchImpl]
+ * @param {() => number} [opts.now]
+ */
+function createK8sRelay(opts) {
+  const fetchImpl = opts.fetchImpl || fetch
+  const now = opts.now || Date.now
+  const upstream = opts.orchestratorUrl ? new URL(opts.orchestratorUrl) : null
+  /** sha256(token)|cluster|ip → { until, result } or { pending } */
+  const cache = new Map()
+
+  async function askApp(token, clusterId, ip) {
+    try {
+      const res = await fetchImpl(`${opts.internalApiUrl}/api/internal/k8s-relay/authorize`, {
+        method: 'POST',
+        headers: { ...opts.internalHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, clusterId, clientIp: ip }),
+        signal: AbortSignal.timeout(AUTHORIZE_TIMEOUT_MS),
+      })
+      const body = await res.json().catch(() => null)
+      if (res.ok && body && typeof body.ok === 'boolean') return body
+    } catch {
+      // The app did not answer: refused below, never let through.
+    }
+    return { ok: false, status: 502, reason: 'BadGateway', message: 'ProxCenter could not check the kubectl token, try again' }
+  }
+
+  /** The app's verdict on a token, from the cache when it is fresh. Refusals are not cached. */
+  async function authorize(token, clusterId, ip) {
+    const key = `${crypto.createHash('sha256').update(token).digest('hex')}|${clusterId}|${ip}`
+    const hit = cache.get(key)
+    if (hit?.pending) return hit.pending
+    if (hit && hit.until > now()) return hit.result
+    const pending = askApp(token, clusterId, ip)
+    cache.set(key, { pending })
+    const result = await pending
+    if (result.ok && result.cacheMs > 0) {
+      cache.delete(key)
+      if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value)
+      cache.set(key, { until: now() + result.cacheMs, result })
+    } else {
+      cache.delete(key)
+    }
+    return result
+  }
+
+  function upstreamHeaders(identity) {
+    const h = { [IDENTITY_HEADER]: identity, Host: upstream.host }
+    if (opts.apiKey) h['X-API-Key'] = opts.apiKey
+    return h
+  }
+
+  /** The verdict for a call, or the refusal to answer with: { identity } | { code, reason, message }. */
+  async function admit(req) {
+    const parsed = parsePath(req.url)
+    if (!parsed?.clusterId) return { code: 404, reason: 'NotFound', message: 'no such cluster on this ProxCenter kubectl relay' }
+    if (parsed.refusedPath) return { code: 404, reason: 'NotFound', message: 'only the Kubernetes API is served by the ProxCenter kubectl relay' }
+    if (!upstream) return { code: 503, reason: 'ServiceUnavailable', message: 'the kubectl relay needs the ProxCenter orchestrator' }
+    const token = bearer(req)
+    if (!token) return { code: 401, reason: 'Unauthorized', message: 'a ProxCenter kubectl token (pxck_) is required' }
+    const verdict = await authorize(token, parsed.clusterId, clientIp(req))
+    if (!verdict.ok) return { code: verdict.status || 502, reason: verdict.reason || 'BadGateway', message: verdict.message || 'refused' }
+    return { identity: verdict.identity }
+  }
+
+  async function handleRequest(req, res) {
+    const verdict = await admit(req)
+    if (!verdict.identity) {
+      res.writeHead(verdict.code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(statusBody(verdict.code, verdict.reason, verdict.message))
+      req.resume()
+      return
+    }
+    const client = upstream.protocol === 'https:' ? https : http
+    const out = client.request({
+      protocol: upstream.protocol,
+      hostname: upstream.hostname,
+      port: upstream.port || (upstream.protocol === 'https:' ? 443 : 80),
+      method: req.method,
+      path: req.url,
+      headers: forwardHeaders(req.rawHeaders, upstreamHeaders(verdict.identity), { upgrade: false }),
+    })
+    out.on('response', (up) => {
+      // The names written are the list's own, never what the answer carried.
+      for (const [lower, name] of RELAYED_ANSWER_HEADERS) {
+        if (up.headers[lower] !== undefined) res.setHeader(name, up.headers[lower])
+      }
+      res.statusCode = up.statusCode || 502
+      // Streams (watch, logs -f) reach kubectl as they come.
+      res.flushHeaders()
+      up.pipe(res)
+      up.on('error', () => res.destroy())
+    })
+    out.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(502, { 'Content-Type': 'application/json' })
+        res.end(statusBody(502, 'BadGateway', 'the ProxCenter orchestrator did not answer'))
+      } else {
+        res.destroy()
+      }
+    })
+    // kubectl going away ends the call upstream (a watch, a logs -f).
+    res.on('close', () => { if (!res.writableFinished) out.destroy() })
+    req.pipe(out)
+  }
+
+  function refuseUpgrade(socket, code, reason, message) {
+    const body = statusBody(code, reason, message)
+    socket.end(
+      `HTTP/1.1 ${code} ${http.STATUS_CODES[code] || 'Error'}\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
+    )
+  }
+
+  async function handleUpgrade(req, socket, head) {
+    socket.on('error', () => socket.destroy())
+    const verdict = await admit(req)
+    if (!verdict.identity) { refuseUpgrade(socket, verdict.code, verdict.reason, verdict.message); return }
+    const port = Number(upstream.port) || (upstream.protocol === 'https:' ? 443 : 80)
+    let refused = false
+    const onConnect = () => {
+      up.setTimeout(0)
+      const headers = forwardHeaders(req.rawHeaders, upstreamHeaders(verdict.identity), { upgrade: true })
+      let lines = `${req.method} ${req.url} HTTP/1.1\r\n`
+      for (let i = 0; i + 1 < headers.length; i += 2) lines += `${headers[i]}: ${String(headers[i + 1]).replace(/[\r\n]/g, '')}\r\n`
+      up.write(`${lines}\r\n`)
+      // What the client sends next waits for the orchestrator's 101: on any
+      // other answer the connection ends there, so a request pipelined behind
+      // a refused upgrade never reaches the orchestrator without its token.
+      const early = head && head.length ? [head] : []
+      const keep = (d) => { early.push(d) }
+      socket.on('data', keep)
+      let answer = Buffer.alloc(0)
+      const onAnswer = (d) => {
+        answer = Buffer.concat([answer, d])
+        const end = answer.indexOf('\r\n\r\n')
+        if (end < 0) {
+          if (answer.length > MAX_UPGRADE_ANSWER) { up.destroy(); socket.destroy() }
+          return
+        }
+        up.off('data', onAnswer)
+        socket.off('data', keep)
+        socket.write(upgradeAnswerHead(answer))
+        if (!answer.subarray(0, 13).toString('latin1').startsWith('HTTP/1.1 101 ')) {
+          refused = true
+          socket.on('data', () => {})
+          up.on('data', (b) => socket.write(b))
+          up.on('end', () => socket.end())
+          return
+        }
+        for (const b of early) up.write(b)
+        up.pipe(socket)
+        socket.pipe(up)
+      }
+      up.on('data', onAnswer)
+    }
+    const up = upstream.protocol === 'https:'
+      ? tls.connect({ host: upstream.hostname, port, servername: net.isIP(upstream.hostname) ? undefined : upstream.hostname }, onConnect)
+      : net.connect({ host: upstream.hostname, port }, onConnect)
+    up.setTimeout(CONNECT_TIMEOUT_MS, () => up.destroy())
+    up.on('error', () => {
+      if (!socket.destroyed && socket.bytesWritten === 0) refuseUpgrade(socket, 502, 'BadGateway', 'the ProxCenter orchestrator did not answer')
+      else socket.destroy()
+    })
+    up.on('close', () => { if (refused) socket.end(); else socket.destroy() })
+    socket.on('close', () => up.destroy())
+  }
+
+  return { handleRequest, handleUpgrade }
+}
+
+module.exports = { createK8sRelay, isRelayPath, parsePath, relayedPath, forwardHeaders, upgradeAnswerHead, clientIp, statusBody, PATH_PREFIX }

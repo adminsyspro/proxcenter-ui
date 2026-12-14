@@ -2,7 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { requireHelmCluster, releaseTarget, readFailure } from '@/lib/k8s/helm/routeAccess'
+import { helmWriteAs, requireHelmCluster, releaseTarget, readFailure } from '@/lib/k8s/helm/routeAccess'
 import { getHelmRevisionNumbers } from '@/lib/k8s/server/helm'
 import { startHelmUninstall } from '@/lib/k8s/helm/actions'
 import { deleteReleaseSource } from '@/lib/k8s/helm/sourceRepo'
@@ -19,13 +19,16 @@ async function handlePost(req: Request, ctx: Ctx) {
   if (!target.ok) return target.response
   const body = await req.json().catch(() => ({}))
   const keepHistory = body?.keepHistory === true
-  const access = await requireHelmCluster(id, PERMISSIONS.K8S_MANAGE)
+  // A project member too, in its projects' namespaces and acting as itself (helmWriteAs).
+  const access = await requireHelmCluster(id, PERMISSIONS.K8S_MANAGE, { projects: true })
   if (!access.ok) return access.response
+  const actor = await helmWriteAs(access, namespace)
+  if (!actor.ok) return actor.response
   const known = await getHelmRevisionNumbers(access.input, namespace, name)
   if (!known.ok || !known.value) return readFailure(known.errorCode)
   if (!known.value.length) return NextResponse.json({ error: 'not_found' }, { status: 404 })
 
-  const r = await startHelmUninstall(id, access.credential, namespace, name, keepHistory)
+  const r = await startHelmUninstall(id, access.credential, namespace, name, keepHistory, actor.as)
   const auditBase = {
     action: 'delete' as const,
     category: 'k8s' as const,
@@ -33,7 +36,7 @@ async function handlePost(req: Request, ctx: Ctx) {
     resourceId: `${id}/${namespace}/${name}`,
     resourceName: name,
   }
-  const details = { cluster: access.clusterName, namespace, operation: 'uninstall', keepHistory }
+  const details = { cluster: access.clusterName, namespace, operation: 'uninstall', keepHistory, ...(actor.as ? { actingAs: actor.as.user } : {}) }
   if (!r.ok) {
     await audit({ ...auditBase, status: 'failure', details: { ...details, error: r.code } })
     return NextResponse.json({ error: r.code, message: r.error }, { status: r.status })

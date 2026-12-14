@@ -502,6 +502,7 @@ model User {
   serviceDeskAssignments        RbacServiceDeskAssignment[] @relation("RbacServiceDeskAssignmentUser")
   serviceDeskAssignmentsGranted RbacServiceDeskAssignment[] @relation("RbacServiceDeskAssignmentGrantedBy")
   k8sUserAccessLimits KubernetesUserAccessLimit[]
+  k8sRelayTokens KubernetesRelayToken[]
 
   @@unique([oidcConnectionId, oidcSub])
   @@index([tenantId])
@@ -2208,6 +2209,14 @@ model KubernetesCluster {
   userAccessTtlHours    Int      @default(8) @map("user_access_ttl_hours")
   userAccesses          KubernetesUserAccess[]
   userAccessLimits      KubernetesUserAccessLimit[]
+  /// kubectl through ProxCenter (the relay): off until an administrator of
+  /// the cluster turns it on; its tokens' lifetime and how many days its
+  /// ended sessions stay listed.
+  relayEnabled          Boolean  @default(false) @map("relay_enabled")
+  relayTtlHours         Int      @default(8) @map("relay_ttl_hours")
+  relayRetentionDays    Int      @default(90) @map("relay_retention_days")
+  relayTokens           KubernetesRelayToken[]
+  relayStreams          KubernetesRelayStream[]
   etcdSettings          KubernetesEtcdSettings?
   veleroSettings        KubernetesVeleroSettings?
 
@@ -2507,6 +2516,68 @@ model KubernetesVeleroSettings {
   @@index([tenantId])
   @@index([targetId])
   @@map("k8s_velero_settings")
+}
+
+/// A kubectl token of the relay (`pxck_…`): ProxCenter checks it on each
+/// call, then talks to the cluster as its user. Only its HMAC is kept; one
+/// live token per user and cluster (issuing another revokes the previous).
+model KubernetesRelayToken {
+  id            String            @id @default(cuid())
+  tenantId      String            @map("tenant_id")
+  clusterId     String            @map("cluster_id")
+  cluster       KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  userId        String            @map("user_id")
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userEmail     String            @map("user_email")
+  tokenHash     String            @unique @map("token_hash")
+  prefix        String
+  issuedAt      DateTime          @default(now()) @map("issued_at")
+  expiresAt     DateTime          @map("expires_at")
+  revokedAt     DateTime?         @map("revoked_at")
+  revokedReason String?           @map("revoked_reason")
+  /// Email of who took the token back, when a person did.
+  revokedBy     String?           @map("revoked_by")
+  lastUsedAt    DateTime?         @map("last_used_at")
+  lastIp        String?           @map("last_ip")
+  /// Calls made with the token, counted by the orchestrator (the calls themselves are not kept).
+  calls         Int               @default(0)
+  lastCallAt    DateTime?         @map("last_call_at")
+  /// The kubectl client of the last call (its User-Agent).
+  client        String?
+
+  @@index([clusterId, userId])
+  @@index([tenantId])
+  @@index([userId])
+  @@map("k8s_relay_tokens")
+}
+
+/// The kubectl relay's calls that stay open (exec, attach, port-forward,
+/// watch, followed logs), published by the orchestrator that holds each of
+/// them and refreshed while it runs: the sessions view reads every
+/// orchestrator's here. A row whose heartbeat stopped is a stream of an
+/// orchestrator that went away.
+model KubernetesRelayStream {
+  id        String            @id
+  instance  String
+  tokenId   String            @map("token_id")
+  tenantId  String            @map("tenant_id")
+  clusterId String            @map("cluster_id")
+  cluster   KubernetesCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  userId    String            @map("user_id")
+  username  String
+  kind      String
+  resource  String            @default("")
+  namespace String            @default("")
+  name      String            @default("")
+  clientIp  String            @default("") @map("client_ip")
+  userAgent String            @default("") @map("user_agent")
+  startedAt DateTime          @default(now()) @map("started_at")
+  lastSeen  DateTime          @default(now()) @map("last_seen")
+
+  @@index([clusterId])
+  @@index([tokenId])
+  @@index([lastSeen])
+  @@map("k8s_relay_streams")
 }
 
 /// A ceiling an administrator of a cluster put on one user's personal kubectl

@@ -196,4 +196,31 @@ describe('Kubernetes demo', () => {
     expect(prod.summary.score).toBeGreaterThan(edge.summary.score)
     expect(Array.isArray((await get(`/api/v1/compliance/kubernetes/${PROD}/frameworks`)).data)).toBe(true)
   })
+
+  it('answers Settings > Kubernetes with valid provisioning and sweep settings', async () => {
+    const { validMonitoringSettings } = await import('@/lib/k8s/monitoringSettings')
+    const provision = await get('/api/v1/k8s/settings')
+
+    expect(provision.settings).toEqual(provision.defaults)
+    for (const k of ['parallelism', 'applyTimeoutMinutes', 'destroyTimeoutMinutes'] as const) {
+      expect(provision.settings[k]).toBeGreaterThanOrEqual(provision.min[k])
+      expect(provision.settings[k]).toBeLessThanOrEqual(provision.max[k])
+    }
+    expect(validMonitoringSettings(await get('/api/v1/k8s/settings/monitoring'))).toBe(true)
+  })
+
+  it('fills the Permissions view: cluster admins first, a sensitive namespaced role, and one subject\'s grants', async () => {
+    const { subjects } = await get(C(PROD, '/access'))
+    const keys = subjects.map((s: any) => s.key)
+
+    expect(subjects[0].clusterAdmin).toBe(true)
+    expect(keys).toEqual(expect.arrayContaining(['group:platform-team', 'sa:velero/velero', 'group:team-shop']))
+    expect(subjects.find((s: any) => s.key === 'sa:payments/ledger-worker')).toMatchObject({ sensitive: true, clusterAdmin: false })
+    expect(subjects.find((s: any) => s.key === 'sa:kube-system/coredns').system).toBe(true)
+
+    const one = await get(C(PROD, '/access?subject=group%3Ateam-shop'))
+
+    expect(one.subject.key).toBe('group:team-shop')
+    expect(one.grants).toEqual([expect.objectContaining({ role: { kind: 'ClusterRole', name: 'edit' }, scope: { namespace: 'shop' } })])
+  })
 })

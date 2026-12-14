@@ -2,8 +2,7 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { PERMISSIONS } from '@/lib/rbac'
-import { prisma } from '@/lib/db/prisma'
-import { getPrincipal } from '@/lib/auth/principal'
+import { kubectlSessionUser } from '@/lib/k8s/userAccess/sessionUser'
 import { verifyReauthCredentials } from '@/lib/auth/totp-admin'
 import { requireK8sClusterPermission } from '@/lib/k8s/requireK8sPermission'
 import { requireK8sViewCluster } from '@/lib/k8s/requireK8sViewCluster'
@@ -17,14 +16,7 @@ type Ctx = { params: Promise<{ id: string }> }
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
 /** The signed-in person behind the request: a personal access is never handed to an API token. */
-async function sessionUser(): Promise<{ id: string; email: string; password: string | null; totpEnabled: boolean } | null> {
-  const r = await getPrincipal()
-  const p = r.ok ? r.principal : null
-  if (!p || p.kind !== 'session' || !p.userId) return null
-  const u = await prisma.user.findUnique({ where: { id: p.userId }, select: { id: true, email: true, password: true, totpEnabled: true, enabled: true, serviceAccount: true } })
-  if (!u || !u.enabled || u.serviceAccount) return null
-  return { id: u.id, email: u.email, password: u.password, totpEnabled: u.totpEnabled }
-}
+const sessionUser = kubectlSessionUser
 
 /**
  * The caller's personal kubectl access to the cluster: whether the cluster

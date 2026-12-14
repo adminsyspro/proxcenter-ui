@@ -13,7 +13,13 @@ import { getBricks, getCsiIdentity, type CsiIdentity } from './repo'
 import { inOrder } from './inOrder'
 import { isDriverVolume, isPveVolume } from './pveWords'
 
-export interface Leftovers { items: string[]; commands: string[] }
+export interface Leftovers {
+  items: string[]
+  /** Run on a Proxmox node. */
+  commands: string[]
+  /** Run against the cluster, with an administrator's kubeconfig. */
+  clusterCommands?: string[]
+}
 
 /** The CSI volumes of a cluster before its VMs go: [] without the driver or when the VMs stay, null when the cluster cannot be read. */
 export async function clusterCsiVolumes(tenantId: string, clusterId: string, destroyingVms = true): Promise<CsiVolume[] | null> {

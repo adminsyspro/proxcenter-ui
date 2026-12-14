@@ -17,8 +17,12 @@ vi.mock('@/components/k8s/KubernetesDeployWizard', () => ({ default: () => null 
 vi.mock('./k8s/ImportClusterDialog', () => ({ default: () => null }))
 vi.mock('./k8s/ClusterCard', async importOriginal => ({
   ...(await importOriginal<typeof import('./k8s/ClusterCard')>()),
-  default: ({ cluster, problems }: { cluster: { name: string }; problems?: { critical: number; warning: number } | null }) =>
-    <div>card {cluster.name}{problems ? ` problems ${problems.critical}/${problems.warning}` : ''}</div>,
+  default: ({ cluster, problems, onDelete }: { cluster: { name: string }; problems?: { critical: number; warning: number } | null; onDelete?: () => void }) => (
+    <>
+      <div>card {cluster.name}{problems ? ` problems ${problems.critical}/${problems.warning}` : ''}</div>
+      {onDelete && <button onClick={onDelete}>remove {cluster.name}</button>}
+    </>
+  ),
 }))
 vi.mock('./k8s/registries/RegistriesPanel', () => ({
   default: (p: { registries: unknown[] | null; clusters: unknown[]; addOpen: boolean }) => (
@@ -185,3 +189,28 @@ describe('KubernetesDashboard and the K8S node quota', () => {
   })
 })
 
+describe('KubernetesDashboard cluster removal', () => {
+  it('keeps the dialog on what was left behind once the removed cluster has left the list', async () => {
+    let removed = false
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        removed = true
+        return { ok: true, status: 200, json: async () => ({ ok: true, leftovers: { items: ['relay_bindings'], commands: [], clusterCommands: ['kubectl delete x'] } }) }
+      }
+      const body = url === '/api/v1/k8s/clusters'
+        ? { clusters: removed ? [] : [{ id: 'c1', name: 'lab-k3s', healthState: 'healthy', lastHealthAt: new Date().toISOString() }] }
+        : {}
+      return { ok: true, status: 200, json: async () => body }
+    }))
+    renderWithProviders(<KubernetesDashboard />)
+    await openClusters()
+    fireEvent.click(screen.getByRole('button', { name: 'remove lab-k3s' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('kubectl delete x')).toBeTruthy()
+    // The list was read again without the cluster, and the dialog is still there.
+    await waitFor(() => expect(screen.queryByText(/^card lab-k3s/)).toBeNull())
+    expect(screen.getByText('kubectl delete x')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByText('kubectl delete x')).toBeNull())
+  })
+})

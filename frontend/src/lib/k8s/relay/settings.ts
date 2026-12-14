@@ -7,7 +7,7 @@
 import { prisma } from '@/lib/db/prisma'
 import { getClusterWithCredential } from '../repository'
 import { credToInput } from '../orchestrator'
-import { canImpersonate, ensureClusterBindings, removeRelayBindings } from '../server/relayBindings'
+import { canImpersonate, ensureClusterBindings, removeRelayBindings, RELAY_LABEL } from '../server/relayBindings'
 import { forgetClusterBindings } from './bindingCache'
 import { revokeRelayTokens } from './tokens'
 
@@ -49,7 +49,42 @@ export async function disableRelay(tenantId: string, clusterId: string): Promise
   await prisma.kubernetesCluster.updateMany({ where: { id: clusterId, tenantId }, data: { relayEnabled: false } })
   const { revoked } = await revokeRelayTokens({ clusterId }, 'kubectl relay turned off')
   forgetClusterBindings(clusterId)
+  if (await relayStillOnElsewhere(clusterId)) return { revoked, bindingsRemoved: 0 }
   const input = await clusterInput(tenantId, clusterId)
   const removed = input ? await removeRelayBindings(input) : null
   return { revoked, bindingsRemoved: removed?.ok ? (removed.value ?? 0) : null }
+}
+
+/**
+ * Whether another registration of the same cluster (its UID, or else its API
+ * server) has the relay on: the bindings carry fixed names and serve every
+ * registration, so they stay while one still uses them.
+ */
+async function relayStillOnElsewhere(clusterId: string): Promise<boolean> {
+  const me = await prisma.kubernetesCluster.findUnique({ where: { id: clusterId }, select: { clusterUid: true, apiServerUrl: true } })
+  if (!me) return false
+  const same = me.clusterUid ? [{ clusterUid: me.clusterUid }, { apiServerUrl: me.apiServerUrl }] : [{ apiServerUrl: me.apiServerUrl }]
+  return (await prisma.kubernetesCluster.count({ where: { id: { not: clusterId }, relayEnabled: true, OR: same } })) > 0
+}
+
+/** What a removed cluster keeps of the relay when it could not be told: the bindings, and the command that deletes them. */
+export const RELAY_BINDINGS_LEFT = {
+  items: ['relay_bindings'],
+  commands: [],
+  clusterCommands: [`kubectl delete clusterrolebinding,rolebinding --all-namespaces -l ${RELAY_LABEL}=true`],
+}
+
+/**
+ * The cluster leaves ProxCenter and keeps running: the bindings the relay
+ * wrote there (the cluster-wide ones and the projects' namespaces) would
+ * otherwise outlive it. Nothing is left when they are deleted, or when
+ * another registration of the cluster still uses them.
+ */
+export async function removeBindingsOfLeavingCluster(tenantId: string, clusterId: string): Promise<typeof RELAY_BINDINGS_LEFT | null> {
+  forgetClusterBindings(clusterId)
+  if (await relayStillOnElsewhere(clusterId)) return null
+  const input = await clusterInput(tenantId, clusterId)
+  if (!input) return null
+  const removed = await removeRelayBindings(input)
+  return removed.ok ? null : RELAY_BINDINGS_LEFT
 }

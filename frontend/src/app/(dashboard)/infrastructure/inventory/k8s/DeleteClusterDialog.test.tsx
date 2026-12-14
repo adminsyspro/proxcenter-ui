@@ -65,4 +65,14 @@ describe('DeleteClusterDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText(/could not be listed: some may remain/)).toBeTruthy()
   })
+
+  it('says when the relay bindings were left in the cluster, their command apart from Proxmox\'s', async () => {
+    stub(() => ({ status: 200, body: { ok: true, leftovers: { items: ['relay_bindings'], commands: [], clusterCommands: ['kubectl delete clusterrolebinding,rolebinding --all-namespaces -l proxcenter.io/kubectl-relay=true'] } } }))
+    renderWithProviders(<DeleteClusterDialog cluster={{ id: 'c2', name: 'imp', source: 'imported' } as any} canProvision onClose={vi.fn()} onDeleted={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText("The kubectl relay's bindings could not be deleted from the cluster.")).toBeTruthy()
+    expect(screen.getByText(/Left in the cluster, remove with/)).toBeTruthy()
+    expect(screen.getByText('kubectl delete clusterrolebinding,rolebinding --all-namespaces -l proxcenter.io/kubectl-relay=true')).toBeTruthy()
+    expect(screen.queryByText(/Left in Proxmox/)).toBeNull()
+  })
 })

@@ -17292,7 +17292,9 @@
       "volumes": "{count, plural, one {# Volume des CSI-Treibers bleibt} other {# Volumes des CSI-Treibers bleiben}} auf dem Speicher:",
       "deleteVolumes": "Diese Volumes ebenfalls löschen",
       "leftovers": "In Proxmox verblieben, entfernen mit:",
-      "volumesUnknown": "Die Volumes des CSI-Treibers konnten nicht aufgelistet werden: einige können auf den Speichern verbleiben."
+      "volumesUnknown": "Die Volumes des CSI-Treibers konnten nicht aufgelistet werden: einige können auf den Speichern verbleiben.",
+      "relayBindingsLeft": "Die Bindungen des kubectl-Relays konnten nicht aus dem Cluster gelöscht werden.",
+      "clusterLeftovers": "Im Cluster verblieben, mit der kubeconfig eines Administrators entfernen:"
     },
     "explore": "Cluster erkunden",
     "explorer": {

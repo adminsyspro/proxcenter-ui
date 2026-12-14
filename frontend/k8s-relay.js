@@ -28,6 +28,15 @@ const AUTHORIZE_TIMEOUT_MS = 15000
 const CONNECT_TIMEOUT_MS = 10000
 /** The orchestrator's answer to an upgrade, status line and headers, at most. */
 const MAX_UPGRADE_ANSWER = 16 * 1024
+// Refused tokens per client address and window: past it, the address has
+// no unknown token checked until the window ends. Only refusals count, and a
+// token the app accepted lately is always checked again, so the users of an
+// address several clients share (a NAT, a VPN, Docker's published port) keep
+// their kubectl while someone tries tokens from it.
+const REFUSALS_PER_ADDRESS = 120
+const REFUSAL_WINDOW_MS = 60_000
+/** How long a token the app accepted is checked again whatever its address did. */
+const ACCEPTED_MEMORY_MS = 24 * 3600_000
 // The first segments of what kubectl calls on an API server: nothing else is
 // relayed (behind a server URL with a path, another root would reach the
 // proxy's own API, where the impersonation does not apply).
@@ -119,6 +128,20 @@ function isLoopback(addr) {
   return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1'
 }
 
+/** What an address counts under: itself, or the /64 of an IPv6 one (a client holds a whole /64). */
+function addressKey(ip) {
+  if (!net.isIPv6(ip)) return ip
+  const split = (part) => (part ? part.split(':') : [])
+  let groups = split(ip)
+  if (ip.includes('::')) {
+    const [head, tail] = ip.split('::')
+    const h = split(head)
+    const t = split(tail)
+    groups = [...h, ...new Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t]
+  }
+  return `${groups.slice(0, 4).map(g => g.toLowerCase().replace(/^0+(?=.)/, '')).join(':')}::/64`
+}
+
 /**
  * The kubectl client's address: the socket's, or what a reverse proxy on the
  * same host says (nginx in front of ProxCenter), never what a remote client
@@ -153,6 +176,45 @@ function createK8sRelay(opts) {
   const upstream = opts.orchestratorUrl ? new URL(opts.orchestratorUrl) : null
   /** sha256(token)|cluster|ip → { until, result } or { pending } */
   const cache = new Map()
+  /** client address (an IPv6 one by its /64) → { from, refusals } of its current window */
+  const refusalsByAddress = new Map()
+  /** sha256(token)|cluster → until when an unknown-token cap does not apply to it */
+  const accepted = new Map()
+
+  const windowOf = (ip, t) => {
+    const w = refusalsByAddress.get(addressKey(ip))
+    return w && t - w.from < REFUSAL_WINDOW_MS ? w : null
+  }
+
+  /** Whether a token not accepted lately may be checked for this address. */
+  function mayAsk(ip, tokenKey) {
+    const t = now()
+    if ((accepted.get(tokenKey) ?? 0) > t) return true
+    const w = windowOf(ip, t)
+    return !w || w.refusals < REFUSALS_PER_ADDRESS
+  }
+
+  function countRefusal(ip) {
+    const t = now()
+    const k = addressKey(ip)
+    let w = windowOf(ip, t)
+    if (!w) {
+      refusalsByAddress.delete(k)
+      if (refusalsByAddress.size >= MAX_CACHE) {
+        for (const [key, old] of refusalsByAddress) if (t - old.from >= REFUSAL_WINDOW_MS) refusalsByAddress.delete(key)
+        if (refusalsByAddress.size >= MAX_CACHE) refusalsByAddress.delete(refusalsByAddress.keys().next().value)
+      }
+      w = { from: t, refusals: 0 }
+      refusalsByAddress.set(k, w)
+    }
+    w.refusals++
+  }
+
+  function remember(tokenKey) {
+    accepted.delete(tokenKey)
+    if (accepted.size >= MAX_CACHE) accepted.delete(accepted.keys().next().value)
+    accepted.set(tokenKey, now() + ACCEPTED_MEMORY_MS)
+  }
 
   async function askApp(token, clusterId, ip) {
     try {
@@ -172,13 +234,17 @@ function createK8sRelay(opts) {
 
   /** The app's verdict on a token, from the cache when it is fresh. Refusals are not cached. */
   async function authorize(token, clusterId, ip) {
-    const key = `${crypto.createHash('sha256').update(token).digest('hex')}|${clusterId}|${ip}`
+    const tokenKey = `${crypto.createHash('sha256').update(token).digest('hex')}|${clusterId}`
+    const key = `${tokenKey}|${ip}`
     const hit = cache.get(key)
     if (hit?.pending) return hit.pending
     if (hit && hit.until > now()) return hit.result
+    if (!mayAsk(ip, tokenKey)) return { ok: false, status: 429, reason: 'TooManyRequests', message: 'too many refused kubectl tokens from this address, try again in a minute' }
     const pending = askApp(token, clusterId, ip)
     cache.set(key, { pending })
     const result = await pending
+    if (result.ok) remember(tokenKey)
+    else if (result.status === 401 || result.status === 403) countRefusal(ip)
     if (result.ok && result.cacheMs > 0) {
       cache.delete(key)
       if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value)
@@ -313,4 +379,4 @@ function createK8sRelay(opts) {
   return { handleRequest, handleUpgrade }
 }
 
-module.exports = { createK8sRelay, isRelayPath, parsePath, relayedPath, forwardHeaders, upgradeAnswerHead, clientIp, statusBody, PATH_PREFIX }
+module.exports = { createK8sRelay, isRelayPath, parsePath, relayedPath, forwardHeaders, upgradeAnswerHead, clientIp, addressKey, statusBody, PATH_PREFIX }

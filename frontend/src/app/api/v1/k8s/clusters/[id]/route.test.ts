@@ -76,11 +76,14 @@ const csiVolumesMock = vi.fn()
 const cleanupMock = vi.fn()
 const deleteAssignmentsMock = vi.fn(async (..._a: unknown[]) => {})
 vi.mock('@/lib/k8s/projects/repository', () => ({ deleteClusterAssignments: (...a: any[]) => deleteAssignmentsMock(...a) }))
+const relayRemovedMock = vi.fn()
+vi.mock('@/lib/k8s/userAccess/hooks', () => ({ clusterClosed: async () => ({ checked: 0, failed: 0 }), relayClusterRemoved: (...a: any[]) => relayRemovedMock(...a) }))
 vi.mock('@/lib/k8s/infra/cleanup', () => ({ clusterCsiVolumes: (...a: any[]) => csiVolumesMock(...a), cleanupClusterInfra: (...a: any[]) => cleanupMock(...a) }))
 beforeEach(() => {
   removeRulesMock.mockReset().mockResolvedValue(undefined)
   csiVolumesMock.mockReset().mockResolvedValue([])
   cleanupMock.mockReset().mockResolvedValue({ items: [], commands: [] })
+  relayRemovedMock.mockReset().mockResolvedValue(null)
 })
 
 const cred = { apiServerUrl: 'https://10.0.0.1:6443', insecureSkipTlsVerify: false, credentialType: 'token', credential: 't', contextName: 'ctx' }
@@ -438,5 +441,21 @@ describe('DELETE and the bricks\' Proxmox leftovers', () => {
     // The reader is told the VMs stay, and reads nothing.
     expect(csiVolumesMock).toHaveBeenCalledWith(expect.anything(), expect.anything(), false)
     expect(cleanupMock).toHaveBeenCalledWith(expect.objectContaining({ destroyedVms: false }))
+  })
+
+  it('a cluster that keeps running loses the relay bindings; those it kept are answered with their command, apart from Proxmox\'s', async () => {
+    const ok = await callRoute((await import('./route')).DELETE, { params })
+    expect(relayRemovedMock).toHaveBeenCalledWith('t1', 'c1', true)
+    expect(await readJson(ok)).toEqual({ ok: true })
+    relayRemovedMock.mockResolvedValue({ items: ['relay_bindings'], commands: [], clusterCommands: ['kubectl delete x'] })
+    const left = await callRoute((await import('./route')).DELETE, { params })
+    expect(await readJson(left)).toEqual({ ok: true, leftovers: { items: ['relay_bindings'], commands: [], clusterCommands: ['kubectl delete x'] } })
+    expect(deleteClusterMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('a cluster whose VMs are destroyed: the relay is told the cluster does not keep running', async () => {
+    getWithCredMock.mockResolvedValue(deployed)
+    await callRoute((await import('./route')).DELETE, { params, searchParams: { destroyNodes: 'true' } })
+    expect(relayRemovedMock).toHaveBeenCalledWith('t1', 'c1', false)
   })
 })

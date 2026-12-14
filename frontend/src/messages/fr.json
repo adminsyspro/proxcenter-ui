@@ -17722,7 +17722,9 @@
       "volumes": "{count, plural, one {# volume du pilote CSI reste} other {# volumes du pilote CSI restent}} sur le stockage :",
       "deleteVolumes": "Supprimer aussi ces volumes",
       "leftovers": "Reste dans Proxmox, à retirer avec :",
-      "volumesUnknown": "Les volumes du pilote CSI n'ont pas pu être listés : certains peuvent rester sur les stockages."
+      "volumesUnknown": "Les volumes du pilote CSI n'ont pas pu être listés : certains peuvent rester sur les stockages.",
+      "relayBindingsLeft": "Les liaisons du relais kubectl n'ont pas pu être supprimées du cluster.",
+      "clusterLeftovers": "Reste dans le cluster, à retirer avec le kubeconfig d'un administrateur :"
     },
     "explore": "Explorer le cluster",
     "explorer": {

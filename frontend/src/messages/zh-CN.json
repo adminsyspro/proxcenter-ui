@@ -17708,7 +17708,9 @@
       "volumes": "{count, plural, other {CSI 驱动的 # 个卷}}保留在存储上：",
       "deleteVolumes": "同时删除这些卷",
       "leftovers": "Proxmox 中的残留，使用以下命令删除：",
-      "volumesUnknown": "无法列出 CSI 驱动的卷：部分卷可能仍留在存储上。"
+      "volumesUnknown": "无法列出 CSI 驱动的卷：部分卷可能仍留在存储上。",
+      "relayBindingsLeft": "未能从集群中删除 kubectl 中继的绑定。",
+      "clusterLeftovers": "留在集群中，请使用管理员的 kubeconfig 删除："
     },
     "explore": "探索集群",
     "explorer": {

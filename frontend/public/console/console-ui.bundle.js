@@ -20,6 +20,7 @@ var ConsoleUI = (() => {
   // src/lib/console/consoleUi.ts
   var consoleUi_exports = {};
   __export(consoleUi_exports, {
+    ACCESS_REVOKED_CODE: () => ACCESS_REVOKED_CODE,
     DEFAULT_SCALING_MODE: () => DEFAULT_SCALING_MODE,
     EMPTY_MEDIA: () => EMPTY_MEDIA,
     GUEST_SIZE_ALIGNMENT: () => GUEST_SIZE_ALIGNMENT,
@@ -30,6 +31,8 @@ var ConsoleUI = (() => {
     MIN_GUEST_WIDTH: () => MIN_GUEST_WIDTH,
     SCALING_MODES: () => SCALING_MODES,
     VM_ACTIONS: () => VM_ACTIONS,
+    accessRevokedDetail: () => accessRevokedDetail,
+    accessRevokedReason: () => accessRevokedReason,
     computeFitScale: () => computeFitScale,
     computeGuestResolution: () => computeGuestResolution,
     createEmbedBridge: () => createEmbedBridge,
@@ -49,7 +52,8 @@ var ConsoleUI = (() => {
     scalingStorageKey: () => scalingStorageKey,
     slotLabel: () => slotLabel,
     toggleFullscreen: () => toggleFullscreen,
-    vmActionsEnabled: () => vmActionsEnabled
+    vmActionsEnabled: () => vmActionsEnabled,
+    watchConsoleSockets: () => watchConsoleSockets
   });
 
   // src/lib/console/viewport.ts
@@ -618,6 +622,46 @@ var ConsoleUI = (() => {
       isVisible: () => visible,
       onVisibilityChange(cb) {
         listeners.push(cb);
+      }
+    };
+  }
+
+  // src/lib/console/accessRevoked.ts
+  var ACCESS_REVOKED_CODE = 4012;
+  function accessRevokedReason(event) {
+    if (!event || event.code !== ACCESS_REVOKED_CODE) return null;
+    return event.reason || "Access withdrawn";
+  }
+  function accessRevokedDetail(reason) {
+    const detail = (reason || "").replace(/^Access withdrawn:?\s*/, "");
+    return detail ? detail.charAt(0).toUpperCase() + detail.slice(1) : "";
+  }
+  function watchConsoleSockets(win) {
+    let reason = null;
+    const Native = win.WebSocket;
+    const Wrapped = function(url, protocols) {
+      const ws = protocols === void 0 ? new Native(url) : new Native(url, protocols);
+      if (String(url).includes("/api/internal/ws/")) {
+        ws.addEventListener("close", (e) => {
+          const revoked = accessRevokedReason(e);
+          if (revoked) reason = revoked;
+        });
+      }
+      return ws;
+    };
+    Object.defineProperties(Wrapped, {
+      prototype: { value: Native.prototype },
+      CONNECTING: { value: Native.CONNECTING },
+      OPEN: { value: Native.OPEN },
+      CLOSING: { value: Native.CLOSING },
+      CLOSED: { value: Native.CLOSED }
+    });
+    win.WebSocket = Wrapped;
+    return {
+      takeRevokedReason: () => {
+        const taken = reason;
+        reason = null;
+        return taken;
       }
     };
   }

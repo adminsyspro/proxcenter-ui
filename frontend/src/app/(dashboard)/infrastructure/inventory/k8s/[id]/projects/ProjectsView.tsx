@@ -11,6 +11,7 @@ import { isProtectedNamespace } from '@/lib/k8s/namespaces/spec'
 import type { ProjectSummary } from '@/lib/k8s/projects/spec'
 import { ProjectDialog } from './ProjectDialog'
 import { ProjectMembersDialog } from './ProjectMembersDialog'
+import { MemberExposureDialog } from './MemberExposureDialog'
 import type { ProjectsState } from './useProjects'
 
 /** The projects view's icon, in the explorer's navigation. */
@@ -43,6 +44,7 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
   const [members, setMembers] = useState<ProjectSummary | null>(null)
   const [deleting, setDeleting] = useState<ProjectSummary | null>(null)
   const [adding, setAdding] = useState<ProjectSummary | null>(null)
+  const [exposureOpen, setExposureOpen] = useState(false)
   const [pick, setPick] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -70,6 +72,12 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }} data-testid='projects-view'>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <Typography variant='body2' color='text.secondary' sx={{ flex: 1 }}>{canAdmin ? t('intro') : t('introMember')}</Typography>
+        {/* A setting changed once in a while: an icon with its tooltip, not one more labelled button in the bar. */}
+        {canAdmin && state.memberExposure && (
+          <Tooltip title={t('exposure.button')}>
+            <IconButton size='small' aria-label={t('exposure.button')} onClick={() => setExposureOpen(true)}><i className='ri-settings-3-line' style={{ fontSize: 18 }} /></IconButton>
+          </Tooltip>
+        )}
         {canAdmin && (
           <Button size='small' variant='outlined' startIcon={<i className='ri-add-line' />} onClick={() => setEditing('new')}>{t('create')}</Button>
         )}
@@ -131,6 +139,9 @@ export function ProjectsView({ clusterId, state, namespaces, canAdmin, canAssign
           clusterId={clusterId} initial={editing === 'new' ? undefined : editing}
           onClose={() => setEditing(null)} onSaved={() => { setEditing(null); state.reload() }}
         />
+      )}
+      {exposureOpen && state.memberExposure && (
+        <MemberExposureDialog clusterId={clusterId} value={state.memberExposure} onClose={() => setExposureOpen(false)} onSaved={() => { setExposureOpen(false); state.reload() }} />
       )}
       {members && <ProjectMembersDialog project={members} onClose={() => setMembers(null)} onChanged={state.reload} />}
       {adding && (

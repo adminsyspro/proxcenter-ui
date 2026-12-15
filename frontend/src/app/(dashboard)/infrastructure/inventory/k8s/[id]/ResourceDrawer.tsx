@@ -317,12 +317,23 @@ export function ResourceDrawer({
   onNamespaceDeleted,
   canDeleteNamespace,
   portForward,
+  canApply,
+  onEditForm,
 }: {
   clusterId: string
   kind: KindDef
   item: ResourceListItem | null
   /** hasPermission('k8s.manage') from the explorer; cosmetic gate (routes re-check). */
   canManage?: boolean
+  /**
+   * Whether the YAML and the deployment form may be applied here, when it
+   * differs from canManage: a project member applies as itself in the
+   * cluster, and only reads while the cluster's relay is off or its role
+   * there does not write. The buttons then show greyed, with the reason.
+   */
+  canApply?: boolean
+  /** Opens the deployment form on this Deployment (the explorer renders it). */
+  onEditForm?: (item: ResourceListItem) => void
   /** Deleting the namespace shown, when it differs from canManage (a project owner's). */
   canDeleteNamespace?: boolean
   /** Background drain progress for the selected node (from the explorer). */
@@ -474,6 +485,9 @@ export function ResourceDrawer({
   const forwardPorts = portForward && item && isForwardableTarget(item.namespace, item.name) && (forwardKind === 'service' || (forwardKind === 'pod' && podIsRunning({ ...item, summary })))
     ? forwardablePorts(kind.apiKind, { containers, sections: d?.sections, summary })
     : []
+  const mayApply = canApply ?? !!canManage
+  const applyOff = mayApply ? '' : tDrawer('memberApplyOff')
+  const editForm = canManage && kind.apiKind === 'deployment' && !!onEditForm
   const openRelated = (k: K8sResourceKind, name: string, namespace: string | undefined, uid = '', seed: Record<string, string> = {}) => {
     setTab(0)
     onOpenRelated?.(k, { kind: k, name, namespace: k === 'node' ? undefined : namespace, uid, createdAt: '', summary: seed })
@@ -563,6 +577,15 @@ export function ResourceDrawer({
                   <Box component="span" sx={{ flex: '1 1 0', minWidth: 'max-content', display: 'flex' }}>
                     <Button size="small" variant="outlined" color="inherit" fullWidth disabled={!portForward.relayEnabled} startIcon={<i className="ri-plug-line" />} onClick={() => setPortForwardOpen(true)}>
                       {tPort('action')}
+                    </Button>
+                  </Box>
+                </Tooltip>
+              )}
+              {editForm && (
+                <Tooltip title={applyOff}>
+                  <Box component="span" sx={{ flex: '1 1 0', minWidth: 'max-content', display: 'flex' }}>
+                    <Button size="small" variant="outlined" color="inherit" fullWidth disabled={!mayApply} startIcon={<i className="ri-edit-box-line" />} onClick={() => onEditForm!(item)}>
+                      {tDrawer('editForm')}
                     </Button>
                   </Box>
                 </Tooltip>
@@ -717,9 +740,13 @@ export function ResourceDrawer({
               {item && ((compareCandidates?.length ?? 0) > 1 || (canManage && kind.apiKind !== 'event')) && (
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1 }}>
                   {canManage && kind.apiKind !== 'event' && (
-                    <Button size="small" variant="outlined" startIcon={<i className="ri-edit-line" />} onClick={() => setYamlEditOpen(true)}>
-                      {tDrawer('editYaml')}
-                    </Button>
+                    <Tooltip title={applyOff}>
+                      <span>
+                        <Button size="small" variant="outlined" disabled={!mayApply} startIcon={<i className="ri-edit-line" />} onClick={() => setYamlEditOpen(true)}>
+                          {tDrawer('editYaml')}
+                        </Button>
+                      </span>
+                    </Tooltip>
                   )}
                   {(compareCandidates?.length ?? 0) > 1 && (
                     <Button size="small" variant="outlined" startIcon={<i className="ri-git-compare-line" />} onClick={() => setCompareOpen(true)}>

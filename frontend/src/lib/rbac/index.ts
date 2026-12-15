@@ -527,6 +527,25 @@ export async function kubernetesNamespaceScope(
 }
 
 /**
+ * The two passes of checkPermission's session path, for a user named by id
+ * rather than read from the request: a check made outside any browser request
+ * (the rights behind an open console, roadmap#298). Pass 1 the standard
+ * scopes, pass 2 the tag and pool scopes of a VM.
+ */
+export async function userHoldsPermission(
+  userId: string,
+  tenantId: string,
+  permission: string,
+  resourceType?: RbacResourceType,
+  resourceId?: string,
+): Promise<boolean> {
+  if (await hasPermission({ userId, permission, resourceType, resourceId, tenantId })) return true
+  if (resourceType !== "vm" || !resourceId || !(await hasTagOrPoolScopes(userId, tenantId))) return false
+  const meta = resolveVmMeta(resourceId, tenantId)
+  return !!meta && (await hasPermission({ userId, permission, resourceType, resourceId, resourceMeta: meta, tenantId }))
+}
+
+/**
  * Check if multiple permissions are granted
  */
 export async function hasAllPermissions(

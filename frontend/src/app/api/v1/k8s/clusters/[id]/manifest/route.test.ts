@@ -20,6 +20,8 @@ vi.mock('@/lib/k8s/strictTenant', () => ({ resolveStrictTenant: (...a: any[]) =>
 vi.mock('@/lib/k8s/repository', () => ({ getClusterWithCredential: (...a: any[]) => getWithCredMock(...a) }))
 vi.mock('@/lib/k8s/orchestrator', () => ({ credToInput: (a: any) => ({ clusterId: a.clusterId }) }))
 vi.mock('@/lib/k8s/server/manifest', () => ({ readManifest: (...a: any[]) => readMock(...a), applyManifest: (...a: any[]) => applyMock(...a) }))
+const memberMock = vi.fn()
+vi.mock('@/lib/k8s/projects/memberApply', () => ({ memberApplyOf: (...a: any[]) => memberMock(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => auditMock(...a) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_s: unknown, h: any) => h }))
 
@@ -38,6 +40,7 @@ beforeEach(() => {
   readMock.mockReset().mockResolvedValue({ ok: true, value: { yaml: 'kind: Deployment\n' } })
   applyMock.mockReset().mockResolvedValue({ ok: true, value: { results: [{ apiVersion: 'apps/v1', kind: 'Deployment', namespace: 'shop', name: 'web', action: 'update' }] } })
   auditMock.mockReset().mockResolvedValue('a1')
+  memberMock.mockReset()
 })
 
 describe('GET manifest', () => {
@@ -73,6 +76,19 @@ describe('POST manifest', () => {
     await post({ yaml: 'x', mode: 'import', dryRun: false, namespace: 'shop' })
     expect(applyMock).toHaveBeenCalledWith({ clusterId: 'c1' }, 'x', expect.objectContaining({ mode: 'import', dryRun: false, namespace: 'shop' }))
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'update', resourceType: 'kubernetesResource', resourceId: 'c1/shop/Deployment/web', status: 'success' }))
+    // With k8s.manage on the whole cluster ProxCenter's credential applies: no member, nobody acted as.
+    expect(applyMock.mock.calls[0][2].member).toBeUndefined()
+    expect(memberMock).not.toHaveBeenCalled()
+    expect(auditMock.mock.calls[0][0].details).toMatchObject({ source: 'yaml' })
+    expect(auditMock.mock.calls[0][0].details.actingAs).toBeUndefined()
+  })
+
+  it('records that the YAML came from the deployment form, and nothing else as a source', async () => {
+    await post({ yaml: 'x', mode: 'import', dryRun: false, source: 'form' })
+    expect(auditMock.mock.calls[0][0].details).toMatchObject({ source: 'form', mode: 'import' })
+    auditMock.mockClear()
+    await post({ yaml: 'x', mode: 'import', dryRun: false, source: 'anything else' })
+    expect(auditMock.mock.calls[0][0].details.source).toBe('yaml')
   })
 
   it('says why YAML is refused, and refuses a body that is not a request', async () => {
@@ -95,13 +111,52 @@ describe('YAML as a project member', () => {
     expect(readMock).toHaveBeenCalledTimes(1)
   })
 
-  it('applies with its namespaces as the limit', async () => {
-    applyMock.mockResolvedValue({ ok: true, value: { results: [] } })
-    await post({ yaml: 'x', mode: 'import' })
-    expect(applyMock).toHaveBeenCalledWith({ clusterId: 'c1' }, 'x', expect.objectContaining({ namespaces: new Set(['web-prod']) }))
+  const MEMBER = { as: { user: 'proxcenter:user:dev@lab.test', groups: ['proxcenter:ns:web-prod:edit'] }, namespaces: new Set(['web-prod']), readOnly: new Set<string>(), exposures: new Set(['LoadBalancer']) }
+
+  it('applies as the member, held to its namespaces: the dry run as the real apply', async () => {
+    memberMock.mockResolvedValue({ ok: true, member: MEMBER })
+    applyMock.mockResolvedValue({ ok: true, value: { results: [{ apiVersion: 'apps/v1', kind: 'Deployment', namespace: 'web-prod', name: 'web', action: 'create' }] } })
+    for (const dryRun of [true, false]) {
+      applyMock.mockClear()
+      await post({ yaml: 'x', mode: 'import', dryRun })
+      expect(applyMock).toHaveBeenCalledWith({ clusterId: 'c1' }, 'x', expect.objectContaining({ dryRun, member: MEMBER }))
+    }
+    expect(memberMock).toHaveBeenCalledWith('t1', 'c1', expect.objectContaining({ all: false }))
+    // The audit row says under which name the cluster saw the write.
+    expect(auditMock).toHaveBeenCalledTimes(1)
+    expect(auditMock.mock.calls[0][0]).toMatchObject({ action: 'create', details: { actingAs: 'proxcenter:user:dev@lab.test', source: 'yaml' } })
     applyMock.mockResolvedValue({ ok: false, errorCode: 'out_of_project', message: 'ClusterRoleBinding/x' })
     const refused = await post({ yaml: 'x', mode: 'import' })
     expect(refused.status).toBe(403)
     expect(await readJson(refused)).toEqual({ error: 'out_of_project', message: 'ClusterRoleBinding/x' })
+  })
+
+  it.each([
+    ['impersonation_off', 403], ['member_read_only', 403], ['no_rights', 403], ['too_many_namespaces', 403], ['bindings_failed', 502],
+  ])('applies nothing, not even a dry run, when the member cannot act as itself (%s)', async (code, status) => {
+    memberMock.mockResolvedValue({ ok: false, code, status })
+    for (const dryRun of [true, false]) {
+      const res = await post({ yaml: 'x', mode: 'import', dryRun })
+      expect(res.status).toBe(status)
+      expect(await readJson(res)).toEqual({ error: code })
+    }
+    expect(applyMock).not.toHaveBeenCalled()
+    expect(auditMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses a caller that is not a signed-in user', async () => {
+    memberMock.mockResolvedValue({ ok: false, code: 'not_a_session', status: 403 })
+    const res = await post({ yaml: 'x', mode: 'import' })
+    expect(res.status).toBe(403)
+    expect(await readJson(res)).toEqual({ error: 'Permission denied: k8s.manage' })
+    expect(applyMock).not.toHaveBeenCalled()
+  })
+
+  it.each(['read_only_namespace', 'service_type', 'pod_security'])('answers 403 with what the apply refused (%s)', async (errorCode) => {
+    memberMock.mockResolvedValue({ ok: true, member: MEMBER })
+    applyMock.mockResolvedValue({ ok: false, errorCode, message: 'Service/web: NodePort' })
+    const res = await post({ yaml: 'x', mode: 'import' })
+    expect(res.status).toBe(403)
+    expect(await readJson(res)).toEqual({ error: errorCode, message: 'Service/web: NodePort' })
   })
 })

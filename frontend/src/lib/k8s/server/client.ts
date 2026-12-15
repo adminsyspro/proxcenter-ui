@@ -23,7 +23,15 @@
 // CACHE: keyed "clusterId:credentialVersion", bounded to MAX_CACHE_SIZE entries,
 // TTL of CACHE_TTL_MS. invalidateClusterClients(clusterId) removes every key
 // whose prefix is "clusterId:".
+//
+// IMPERSONATION (buildImpersonatingKubeClient): a client that acts as someone
+// else in the cluster is its own KubeConfig with its own agent, never the
+// cached one, and that agent stamps the Impersonate-* headers on each request
+// it is handed. The library cannot do it: it keeps headers in a plain object
+// and node-fetch joins an array with commas, while Kubernetes reads one
+// Impersonate-Group line per group.
 
+import type { ClientRequest } from 'node:http'
 import { KubeConfig, CoreV1Api } from '@kubernetes/client-node'
 import { stringify as stringifyYaml } from 'yaml'
 import { validateServerUrl, buildGuardedTransport, type GuardedTransportOptions } from './ssrf'
@@ -174,6 +182,24 @@ export function buildKubeClient(
     }
   }
 
+  const built = guardedKubeConfig(input)
+  if (!built.ok || !built.makeApiClient || !built.api || !built.kc) return built
+
+  // 7. Store in cache (bounded). Skip when caller requested a one-off client.
+  if (!input.skipCache) {
+    if (_cache.size >= MAX_CACHE_SIZE) evictOldest()
+    _cache.set(cacheKey, { makeApiClient: built.makeApiClient, api: built.api, kc: built.kc, expiresAt: Date.now() + CACHE_TTL_MS })
+  }
+
+  return built
+}
+
+/**
+ * The guarded KubeConfig of a cluster and its API factory, built anew (steps 3
+ * to 6). `onAgent` gets the agent before anything uses it, and refuses the
+ * client by returning a reason.
+ */
+function guardedKubeConfig(input: BuildKubeClientInput, onAgent?: (agent: unknown) => string | null): BuildKubeClientResult {
   // 3. Build guarded transport (raw PEM, not base64).
   let certPem: string | undefined
   let keyPem: string | undefined
@@ -194,6 +220,8 @@ export function buildKubeClient(
     ...(pinOf(input.server) ? { pin: pinOf(input.server)! } : {}),
   }
   const { agent } = buildGuardedTransport(transportOpts)
+  const refused = onAgent?.(agent)
+  if (refused) return { ok: false, error: refused }
 
   // 4. Build KubeConfig with in-memory credentials.
   //    caData/certData/keyData inside KubeConfig objects must be BASE64-encoded
@@ -242,13 +270,45 @@ export function buildKubeClient(
     kc.makeApiClient(apiClass as unknown as Parameters<typeof kc.makeApiClient>[0]) as T
   const api = makeApiClient(CoreV1Api)
 
-  // 7. Store in cache (bounded). Skip when caller requested a one-off client.
-  if (!input.skipCache) {
-    if (_cache.size >= MAX_CACHE_SIZE) evictOldest()
-    _cache.set(cacheKey, { makeApiClient, api, kc, expiresAt: Date.now() + CACHE_TTL_MS })
-  }
-
   return { ok: true, makeApiClient, api, kc }
+}
+
+/** Who a client acts as in the cluster: Impersonate-User and one Impersonate-Group per group. */
+export interface ImpersonatedIdentity { user: string; groups: string[] }
+
+/** A header value Node sends as it is: printable ASCII, no line break to smuggle another header. */
+const plainHeaderValue = (v: unknown): v is string => typeof v === 'string' && /^[\x21-\x7e]+$/.test(v)
+
+/**
+ * A client that acts as `as` in the cluster: every request it sends carries
+ * the Impersonate-User and Impersonate-Group headers, so Kubernetes applies
+ * that user's rights and not those of ProxCenter's credential. Built anew for
+ * each caller and never cached: the shared client of the cluster never
+ * impersonates, and an impersonating one never serves somebody else.
+ *
+ * The headers are set where the request meets the agent (addRequest), the one
+ * place every request of this KubeConfig goes through. A request whose
+ * headers were already sent makes setHeader throw: it fails, it never leaves
+ * under ProxCenter's own name. Fails closed when the seam is absent.
+ */
+export function buildImpersonatingKubeClient(input: BuildKubeClientInput, as: ImpersonatedIdentity): BuildKubeClientResult {
+  const urlCheck = validateServerUrl(input.server)
+  if (!urlCheck.ok) return { ok: false, error: urlCheck.error }
+  if (!plainHeaderValue(as?.user) || !Array.isArray(as.groups) || as.groups.length === 0 || !as.groups.every(plainHeaderValue)) {
+    return { ok: false, error: 'k8s impersonation: invalid identity' }
+  }
+  const user = as.user
+  const groups = [...as.groups]
+  return guardedKubeConfig(input, agent => {
+    const addRequest = (agent as { addRequest?: unknown } | null)?.addRequest
+    if (typeof addRequest !== 'function') return 'k8s client impersonation seam unavailable'
+    ;(agent as { addRequest: unknown }).addRequest = function impersonatedAddRequest(this: unknown, req: ClientRequest, ...rest: unknown[]) {
+      req.setHeader('Impersonate-User', user)
+      req.setHeader('Impersonate-Group', groups)
+      return addRequest.call(this, req, ...rest)
+    }
+    return null
+  })
 }
 
 export function invalidateClusterClients(clusterId: string): void {

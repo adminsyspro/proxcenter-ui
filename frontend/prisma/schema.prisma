@@ -2222,6 +2222,11 @@ model KubernetesCluster {
   relayRetentionDays    Int      @default(90) @map("relay_retention_days")
   relayTokens           KubernetesRelayToken[]
   relayStreams          KubernetesRelayStream[]
+  /// How the members of the cluster's projects may expose a Service when they
+  /// deploy through ProxCenter (form, YAML import): a NodePort opens a port on
+  /// every node, a LoadBalancer takes an address of the cluster's pool.
+  memberNodePort        Boolean  @default(false) @map("member_node_port")
+  memberLoadBalancer    Boolean  @default(true) @map("member_load_balancer")
   etcdSettings          KubernetesEtcdSettings?
   veleroSettings        KubernetesVeleroSettings?
 

@@ -23,6 +23,8 @@ const MAX_DURATION_MS = 8 * 60 * 60 * 1000
 const MAX_INPUT_BYTES = 64 * 1024
 
 const CHANNEL = { stdin: 0, stdout: 1, stderr: 2, status: 3, resize: 4 }
+/** Close code of a terminal whose opener's rights were withdrawn (ws-console-rights.js). */
+const ACCESS_REVOKED_CODE = 4012
 
 /** Sessions open in this process, by opener. */
 const active = new Map()
@@ -116,10 +118,13 @@ function upstreamUrl(conn) {
 /**
  * Relays one browser socket to a pod's exec stream. `consume(sessionId)`
  * resolves the connection parameters, `report(auditKey, stats)` is told the
- * end once. `connect` and `now` are seams for the tests.
+ * end once. `watch(grant, close)` has the opener's rights checked again while
+ * the terminal stays open and calls `close(cause, reason)` when they are
+ * withdrawn (roadmap#298); it returns the function that stops watching.
+ * `connect` and `now` are seams for the tests.
  */
 async function handleK8sExec(clientWs, sessionId, deps) {
-  const { consume, report, log = console, connect = (url, protocols, opts) => new WebSocket(url, protocols, opts), now = Date.now } = deps
+  const { consume, report, watch = () => () => {}, log = console, connect = (url, protocols, opts) => new WebSocket(url, protocols, opts), now = Date.now } = deps
   // The browser may leave while the session is fetched (a tab closed, React's
   // double mount in dev): its close event would be missed, and the exec
   // stream opened for nobody would hold a slot until the idle timeout.
@@ -162,16 +167,18 @@ async function handleK8sExec(clientWs, sessionId, deps) {
   let idleTimer = null
   let maxTimer = null
   let upstream = null
+  let unwatch = () => {}
 
-  const end = (reason, code, message) => {
+  const end = (reason, code, message, extra = {}) => {
     if (ended) return
     ended = true
     clearTimeout(idleTimer)
     clearTimeout(maxTimer)
+    unwatch()
     release(conn.userKey || 'anonymous', token)
     if (clientWs.readyState === WebSocket.OPEN) clientWs.close(code, message)
     if (upstream && (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING)) upstream.terminate()
-    Promise.resolve(report(conn.auditKey, { reason, bytesIn, bytesOut, durationMs: now() - startedAt })).catch(err => {
+    Promise.resolve(report(conn.auditKey, { reason, ...extra, bytesIn, bytesOut, durationMs: now() - startedAt })).catch(err => {
       log.error('[WS] k8s exec report error:', err && err.message)
     })
   }
@@ -181,6 +188,7 @@ async function handleK8sExec(clientWs, sessionId, deps) {
   }
   maxTimer = setTimeout(() => end('max_duration', 4011, 'Closed after 8 hours'), MAX_DURATION_MS)
   touch()
+  unwatch = watch(conn.grant, (cause, message) => end('revoked', ACCESS_REVOKED_CODE, message, { cause }))
 
   upstream = connect(upstreamUrl(conn), [EXEC_PROTOCOL], upstreamOptions(conn))
 

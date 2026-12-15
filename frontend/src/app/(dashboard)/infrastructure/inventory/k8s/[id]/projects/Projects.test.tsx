@@ -17,7 +17,7 @@ const web: ProjectSummary = {
   id: 'p1', name: 'web', description: 'Shop team', quota: { cpu: '4', memory: '8Gi', pods: 50 },
   namespaces: ['web-prod'], members: 2, createdAt: '2026-12-09T10:00:00.000Z',
 }
-const state = (over: Partial<ProjectsState> = {}): ProjectsState => ({ projects: [web], access: null, loading: false, error: false, reload: vi.fn(), ...over })
+const state = (over: Partial<ProjectsState> = {}): ProjectsState => ({ projects: [web], access: null, memberExposure: { nodePort: false, loadBalancer: true }, loading: false, error: false, reload: vi.fn(), ...over })
 
 type Reply = { status: number; body: unknown }
 function stub(routes: Record<string, Reply | ((init?: RequestInit) => Reply)>) {
@@ -34,6 +34,55 @@ const bodyOf = (f: ReturnType<typeof stub>, method: string) => {
   const call = f.mock.calls.find(([, i]) => (i as RequestInit | undefined)?.method === method)!
   return { url: call[0], body: JSON.parse(String((call[1] as RequestInit).body ?? 'null')) }
 }
+
+describe('Service exposure allowed to project members', () => {
+  const view = (over: Partial<ProjectsState> = {}, canAdmin = true) => {
+    const s = state(over)
+    renderWithProviders(<ProjectsView clusterId='c1' state={s} namespaces={['web-prod']} canAdmin={canAdmin} canAssign={false} onOpenNamespace={vi.fn()} />)
+    return s
+  }
+
+  it('an administrator of the cluster opens the setting, changes it and saves: the projects are read again', async () => {
+    const f = stub({ 'PATCH /api/v1/k8s/clusters/c1/projects/exposure': { status: 200, body: { memberExposure: { nodePort: true, loadBalancer: true } } } })
+    const s = view()
+    fireEvent.click(screen.getByRole('button', { name: 'Service exposure allowed to members' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Service exposure allowed to project members')).toBeTruthy()
+    const nodePort = within(dialog).getByRole('checkbox', { name: 'NodePort' }) as HTMLInputElement
+    const loadBalancer = within(dialog).getByRole('checkbox', { name: 'LoadBalancer' }) as HTMLInputElement
+    expect([nodePort.checked, loadBalancer.checked]).toEqual([false, true])
+    // It says what it does not reach: the kubectl console and Helm act as the member.
+    expect(within(dialog).getByText(/The kubectl console and Helm act as the member in the cluster/)).toBeTruthy()
+    const save = within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    fireEvent.click(nodePort)
+    fireEvent.click(save)
+    await waitFor(() => expect(s.reload).toHaveBeenCalled())
+    expect(bodyOf(f, 'PATCH')).toEqual({ url: '/api/v1/k8s/clusters/c1/projects/exposure', body: { nodePort: true, loadBalancer: true } })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('says when it could not be saved, and stays open', async () => {
+    stub({ 'PATCH /api/v1/k8s/clusters/c1/projects/exposure': { status: 403, body: { error: 'Permission denied: k8s.manage' } } })
+    const s = view()
+    fireEvent.click(screen.getByRole('button', { name: 'Service exposure allowed to members' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'LoadBalancer' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await within(dialog).findByText('The setting could not be saved.')).toBeTruthy()
+    expect(s.reload).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('is not offered to a project member, nor before the setting is read', () => {
+    view({}, false)
+    expect(screen.queryByRole('button', { name: 'Service exposure allowed to members' })).toBeNull()
+    cleanup()
+    view({ memberExposure: null })
+    expect(screen.queryByRole('button', { name: 'Service exposure allowed to members' })).toBeNull()
+  })
+})
 
 describe('ProjectsView', () => {
   it('shows a project with its quota, members and namespaces, and opens a namespace', () => {

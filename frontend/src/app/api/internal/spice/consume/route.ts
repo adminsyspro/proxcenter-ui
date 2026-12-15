@@ -30,5 +30,6 @@ export async function POST(req: Request) {
     insecure: s.insecure,
     node: s.node,
     vmid: s.vmid,
+    grant: s.grant,
   })
 }

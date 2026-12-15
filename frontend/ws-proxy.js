@@ -13,6 +13,7 @@
  */
 
 const { handleK8sExec } = require('./ws-k8s-exec')
+const { ACCESS_REVOKED_CODE, createRightsWatcher, httpCheck, revokedReason } = require('./ws-console-rights')
 
 // Load .env files before reading APP_SECRET / PORT / etc. ws-proxy
 // runs under `node`, which (unlike `next dev`) does not auto-load .env,
@@ -45,6 +46,14 @@ const INTERNAL_HEADERS = {
   'X-Internal-Caller': 'proxcenter-ws-proxy',
   ...(INTERNAL_SECRET ? { 'X-Internal-Secret': INTERNAL_SECRET } : {}),
 }
+
+// The rights behind every open console are read again at a bounded interval
+// and a console whose rights were withdrawn is closed (roadmap#298). One
+// watcher for the process: one call per interval, whatever the number of
+// consoles. See ws-console-rights.js.
+const rightsWatcher = createRightsWatcher({
+  check: httpCheck(`${INTERNAL_API_URL}/api/internal/console-sessions/check`, INTERNAL_HEADERS),
+})
 
 /**
  * Largest frame a browser may send to the proxy (ws `maxPayload`; a bigger
@@ -155,7 +164,7 @@ function refuseForeignWsOrigin(req, socket, env = process.env) {
 // spiceproxy ticket) or bulky (CA bundle). Logged sessions go through
 // redactSession so a malformed consume answer never prints them.
 const SENSITIVE_SESSION_KEYS = new Set([
-  'apitoken', 'ticket', 'proxyticket', 'password', 'secret', 'token', 'authorization', 'ca',
+  'apitoken', 'ticket', 'proxyticket', 'password', 'secret', 'token', 'authorization', 'ca', 'sid',
 ])
 
 /**
@@ -227,6 +236,13 @@ async function handleWsConnection(clientWs, req) {
     console.error('[WS] Client socket error:', err && err.message ? err.message : err)
   })
 
+  // The browser may leave while its session is fetched below (a tab closed,
+  // React's double mount in dev): the routes' own close listeners come after
+  // that await and would miss it, leaving an upstream opened for nobody and a
+  // console watched forever. Checked after each fetch.
+  let clientGone = clientWs.readyState !== WebSocket.OPEN
+  clientWs.once('close', () => { clientGone = true })
+
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`)
 
   // Normalize path: strip /api/internal prefix if present (for direct access without nginx)
@@ -274,6 +290,10 @@ async function handleWsConnection(clientWs, req) {
       clientWs.close(4002, 'Invalid session data')
       return
     }
+    if (clientGone) {
+      console.log(`[WS] Shell client left before its session resolved: ${sessionId}`)
+      return
+    }
 
     // Mirror the connection's insecureTLS flag instead of accepting
     // every certificate unconditionally. Default missing/undefined to
@@ -303,6 +323,11 @@ async function handleWsConnection(clientWs, req) {
 
       // Proxmox termproxy handshake: send "user:ticket\n", wait for "OK"
       let authenticated = false
+
+      const unwatch = rightsWatcher.register(session.grant, (cause) => {
+        if (clientWs.readyState === WebSocket.OPEN) clientWs.close(ACCESS_REVOKED_CODE, revokedReason(cause))
+        if (pveWs.readyState === WebSocket.OPEN || pveWs.readyState === WebSocket.CONNECTING) pveWs.close()
+      })
 
       pveWs.on('open', () => {
         console.log('[WS] Connected to Proxmox shell, sending auth handshake...')
@@ -358,6 +383,7 @@ async function handleWsConnection(clientWs, req) {
 
       clientWs.on('close', () => {
         console.log('[WS] Shell client disconnected')
+        unwatch()
         if (pveWs.readyState === WebSocket.OPEN) {
           pveWs.close()
         }
@@ -444,6 +470,15 @@ async function handleWsConnection(clientWs, req) {
       clientWs.close(4002, 'Invalid session data')
       return
     }
+
+    if (clientGone) {
+      console.log(`[WS] SPICE client left before its session resolved: ${sessionId}`)
+      return
+    }
+
+    // Every channel of the console carries the same grant: one check, all closed together.
+    const unwatchSpice = rightsWatcher.register(session.grant, (cause) => closeAll(ACCESS_REVOKED_CODE, revokedReason(cause)))
+    clientWs.on('close', unwatchSpice)
 
     // 1) Plain TCP to the spiceproxy daemon, then HTTP CONNECT.
     tcp = net.connect({ host: proxyHost, port: proxyPort })
@@ -560,6 +595,10 @@ async function handleWsConnection(clientWs, req) {
         clientWs.close(4002, 'Invalid session data')
         return
       }
+      if (clientGone) {
+        console.log(`[WS] Console client left before its session resolved: ${sessionId}`)
+        return
+      }
 
       // Construire l'URL WebSocket vers Proxmox
       const pveUrl = new URL(baseUrl)
@@ -588,6 +627,11 @@ async function handleWsConnection(clientWs, req) {
       const pveWs = new WebSocket(pveWsUrl, ['binary'], {
         rejectUnauthorized,
         headers: wsHeaders
+      })
+
+      const unwatch = rightsWatcher.register(session.grant, (cause) => {
+        if (clientWs.readyState === WebSocket.OPEN) clientWs.close(ACCESS_REVOKED_CODE, revokedReason(cause))
+        if (pveWs.readyState === WebSocket.OPEN || pveWs.readyState === WebSocket.CONNECTING) pveWs.close()
       })
 
       // Gérer la connexion Proxmox
@@ -624,6 +668,7 @@ async function handleWsConnection(clientWs, req) {
 
       clientWs.on('close', () => {
         console.log(`[WS] Client disconnected: ${sessionId}`)
+        unwatch()
         if (pveWs.readyState === WebSocket.OPEN) {
           pveWs.close()
         }
@@ -660,6 +705,7 @@ async function handleWsConnection(clientWs, req) {
         headers: INTERNAL_HEADERS,
         body: JSON.stringify({ auditKey, ...stats }),
       }),
+      watch: (grant, close) => rightsWatcher.register(grant, (cause) => close(cause, revokedReason(cause))),
     })
     return
   }

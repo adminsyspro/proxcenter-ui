@@ -8,11 +8,12 @@ import { putSingleUse, takeSingleUse } from "@/lib/console/session"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
+import { createConsoleGrant } from "@/lib/console/rightsCheck"
 
 export const runtime = "nodejs"
 
 async function handlePost(
-  _req: Request,
+  req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
   const { id, type, node, vmid } = await ctx.params
@@ -53,6 +54,15 @@ async function handlePost(
     return scopeDenied
   }
 
+  // The rights are read again while the console stays open (roadmap#298): a
+  // caller with no server-side session to check them against gets no console.
+  const grant = await createConsoleGrant(req, { kind: "guest", connectionId: id, node, type: type as "qemu" | "lxc", vmid })
+  if (!grant) {
+    await auditConsole("failure", { connectionName: conn.name }, "Session not valid")
+
+    return NextResponse.json({ error: "Session not valid" }, { status: 401 })
+  }
+
   // Proxmox: POST .../vncproxy (option websocket=1)
   let responseBaseUrl = conn.baseUrl
   let data: any
@@ -89,6 +99,7 @@ async function handlePost(
     port: data.port,
     ticket: data.ticket,
     expiresAt,
+    grant,
   })
 
   const baseUrl = new URL(responseBaseUrl)

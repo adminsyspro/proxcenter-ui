@@ -59,6 +59,7 @@ import { useProjects } from './projects/useProjects'
 import { UserAccessDialog } from './userAccess/UserAccessDialog'
 import { CUSTOM_ICON, CustomResourcesView } from './CustomResourcesView'
 import { YamlApplyDialog } from './yaml/YamlApplyDialog'
+import { DeployAppDialog, type DeployTarget } from './deploy/DeployAppDialog'
 import { useOpenConsole } from '@/components/console-windows/ConsoleWindowsProvider'
 import { kubectlTarget } from '@/lib/console/windows'
 
@@ -151,6 +152,11 @@ export function ClusterExplorer({
   const ownerNamespaces = new Set(ownerProjects.flatMap(p => p.namespaces))
   // Managing a project's members writes role assignments.
   const canAssign = hasPermission('admin.rbac')
+  // Applying YAML and the deployment form: k8s.manage on the cluster, or in a
+  // project. A project member applies as itself in the cluster, where its
+  // role writes and while the cluster's relay is on; else it only reads, and
+  // the buttons say so.
+  const mayApply = canManage || (memberMode && manageInProject)
   const openPodAccess = podAccessOpener(canExec || (memberMode && execInProject), setPodAccess)
 
   const [pickedView, setView] = useState<string>(initialView ?? 'overview') // 'overview' | apiKind
@@ -173,6 +179,10 @@ export function ClusterExplorer({
   const [workloadNotice, setWorkloadNotice] = useState<string | null>(null)
   const [createNamespaceOpen, setCreateNamespaceOpen] = useState(false)
   const [importYamlOpen, setImportYamlOpen] = useState(false)
+  // The deployment form: a new application, or a Deployment to change.
+  const [deployForm, setDeployForm] = useState<{ edit?: DeployTarget } | null>(null)
+  // YAML the deployment form handed over to the YAML dialog (its way out).
+  const [formYaml, setFormYaml] = useState<{ text: string; loaded?: string; edit?: DeployTarget } | null>(null)
   const [userAccessOpen, setUserAccessOpen] = useState(false)
   const openConsole = useOpenConsole()
   const [namespaceNotice, setNamespaceNotice] = useState<{ severity: 'success' | 'warning'; text: string } | null>(null)
@@ -201,6 +211,11 @@ export function ClusterExplorer({
   // timer, and when a node joins or leaves (its first sample comes later).
   const [metricsTick, setMetricsTick] = useState(0)
   const [namespaces, setNamespaces] = useState<string[]>([])
+  const applyNamespaces = useMemo(
+    () => (canManage ? namespaces : (asSelf?.helmWrite ?? []).filter(ns => memberAccess?.manage?.includes(ns))),
+    [canManage, namespaces, asSelf, memberAccess],
+  )
+  const applyBlocked = !canManage && applyNamespaces.length === 0
   const [nodeMetrics, setNodeMetrics] = useState<Record<string, { cpuPct: number; memPct: number }>>({})
   // Per-pod CPU/RAM (% of the pod's node capacity), keyed `${namespace}/${name}`.
   const [podMetrics, setPodMetrics] = useState<Record<string, { cpuPct: number; memPct: number }>>({})
@@ -431,6 +446,8 @@ export function ClusterExplorer({
     void refresh()
     setOverviewTick(n => n + 1)
   }
+  // YAML or the deployment form wrote something: the list shown and the overview read again.
+  const applied = () => { void refresh(); setOverviewTick(n => n + 1) }
 
   // Cordon/uncordon from a table row: confirm first (the toggle is not otherwise
   // visible in the table), then a single call + refetch.
@@ -605,21 +622,62 @@ export function ClusterExplorer({
             onOpenSessions={canManage ? () => { setUserAccessOpen(false); setView('kubectl') } : undefined}
           />
         )}
-        {(canManage || (memberMode && manageInProject)) && (
-          <Tooltip title={t('importYaml')}>
-            <IconButton size="small" onClick={() => setImportYamlOpen(true)} aria-label={t('importYaml')}>
-              <i className="ri-file-upload-line" style={{ fontSize: 18 }} />
-            </IconButton>
+        {/* In the Deployments view the same action has its own labelled button, further right. */}
+        {mayApply && (applyBlocked || view !== 'deployment') && (
+          <Tooltip title={applyBlocked ? t('memberApplyOff') : t('deployApp')}>
+            {/* Shown greyed to a member who only reads, with the reason: the span carries the tooltip of a disabled button. */}
+            <span>
+              <IconButton size="small" disabled={applyBlocked} onClick={() => setDeployForm({})} aria-label={t('deployApp')}>
+                <i className="ri-rocket-2-line" style={{ fontSize: 18 }} />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
+        {mayApply && (
+          <Tooltip title={applyBlocked ? t('memberApplyOff') : t('importYaml')}>
+            <span>
+              <IconButton size="small" disabled={applyBlocked} onClick={() => setImportYamlOpen(true)} aria-label={t('importYaml')}>
+                <i className="ri-file-upload-line" style={{ fontSize: 18 }} />
+              </IconButton>
+            </span>
           </Tooltip>
         )}
         {importYamlOpen && (
           <YamlApplyDialog
             clusterId={clusterId}
-            // A project member imports into one of the namespaces it manages, never "default".
-            namespace={namespace || (memberMode ? memberAccess?.manage?.[0] ?? '' : '')}
+            // A project member imports into one of the namespaces it writes in, never "default".
+            namespace={namespace || (memberMode ? applyNamespaces[0] ?? '' : '')}
             onClose={() => setImportYamlOpen(false)}
-            onApplied={() => { void refresh(); setOverviewTick(n => n + 1) }}
+            onApplied={applied}
           />
+        )}
+        {deployForm && (
+          <DeployAppDialog
+            clusterId={clusterId}
+            namespaces={applyNamespaces}
+            namespace={namespace || undefined}
+            edit={deployForm.edit}
+            memberLimited={!canManage}
+            onClose={() => setDeployForm(null)}
+            onApplied={applied}
+            onOpenYaml={(text, loaded) => { setFormYaml({ text, loaded, edit: deployForm.edit }); setDeployForm(null) }}
+          />
+        )}
+        {formYaml && (
+          <YamlApplyDialog
+            clusterId={clusterId}
+            edit={formYaml.edit ? { kind: 'deployment', ...formYaml.edit } : undefined}
+            namespace={namespace || applyNamespaces[0] || ''}
+            initial={{ text: formYaml.text, loaded: formYaml.loaded }}
+            onClose={() => setFormYaml(null)}
+            onApplied={applied}
+          />
+        )}
+
+        {view === 'deployment' && mayApply && !applyBlocked && (
+          <Button size="small" variant="outlined" startIcon={<i className="ri-rocket-2-line" />} onClick={() => setDeployForm({})}>
+            {t('deployApp')}
+          </Button>
         )}
 
         {view === 'namespace' && (canManage || ownerProjects.length > 0) && (
@@ -907,6 +965,8 @@ export function ClusterExplorer({
                 kind={kind}
                 item={selected}
                 canManage={canManage || (manageInProject && kind.scope === 'namespaced')}
+                canApply={canManage || (!!selected?.namespace && applyNamespaces.includes(selected.namespace))}
+                onEditForm={it => { if (it.namespace) setDeployForm({ edit: { namespace: it.namespace, name: it.name } }) }}
                 canDeleteNamespace={canManage || (!!selected && ownerNamespaces.has(selected.name))}
                 drainState={selected ? drainStateOf(drainStates, selected) : undefined}
                 onNodeMutated={refresh}

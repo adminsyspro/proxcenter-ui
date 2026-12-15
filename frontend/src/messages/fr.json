@@ -18035,7 +18035,9 @@
           "Group": "Groupe",
           "ServiceAccount": "Compte de service"
         },
-        "editYaml": "Modifier le YAML"
+        "editYaml": "Modifier le YAML",
+        "editForm": "Modifier",
+        "memberApplyOff": "Lecture seule : modifier demande le relais kubectl du cluster activé, et un rôle d'écriture dans votre projet (Gérer et Exec, terminal des pods activé)."
       },
       "nav": {
         "collapse": "Replier le menu",
@@ -18061,7 +18063,9 @@
       "importYaml": "Importer du YAML",
       "kubectlConsole": "Console kubectl",
       "userAccess": "Mon accès kubectl",
-      "kubectlSessions": "Sessions kubectl"
+      "kubectlSessions": "Sessions kubectl",
+      "deployApp": "Déployer une application",
+      "memberApplyOff": "Lecture seule : déployer et appliquer du YAML demande le relais kubectl du cluster activé, et un rôle d'écriture dans votre projet (Gérer et Exec, terminal des pods activé)."
     },
     "topology": {
       "title": "Topologie",
@@ -20127,7 +20131,14 @@
         "invalid_request": "La requête n'est pas valide.",
         "generic": "L'opération a échoué.",
         "out_of_project": "Rien n'a été appliqué : chaque objet doit appartenir à un namespace de vos projets. Refusé :",
-        "pod_security": "Rien n'a été appliqué : un pod de ce YAML sort du niveau Pod Security baseline des namespaces de projet. Refusé :"
+        "pod_security": "Rien n'a été appliqué : un pod de ce YAML sort du niveau Pod Security baseline des namespaces de projet. Refusé :",
+        "impersonation_off": "Rien n'a été appliqué : ce cluster ne laisse pas ses utilisateurs agir en leur nom, votre accès y est donc en lecture seule. Un administrateur active le relais kubectl dans ses réglages d'accès kubectl.",
+        "member_read_only": "Rien n'a été appliqué : votre rôle sur ce cluster est en lecture seule. Écrire demande Gérer et Exec dans votre projet, et le terminal des pods activé.",
+        "read_only_namespace": "Rien n'a été appliqué : votre rôle ne fait que lire dans le namespace d'un de ces objets. Refusé :",
+        "service_type": "Rien n'a été appliqué : ce cluster ne laisse pas les membres de ses projets exposer un Service de cette façon. Refusé :",
+        "no_rights": "Rien n'a été appliqué : vous n'avez aucun droit sur ce cluster.",
+        "too_many_namespaces": "Rien n'a été appliqué : vos projets couvrent trop de namespaces pour agir en votre nom sur ce cluster.",
+        "bindings_failed": "Rien n'a été appliqué : ProxCenter n'a pas pu préparer votre accès dans le cluster. Réessayez."
       },
       "pendingNamespace": "Vérifié une fois créé le namespace {namespace} que ce YAML crée.",
       "showChanges": "Afficher les changements",
@@ -20223,6 +20234,23 @@
           "add": "Le membre n'a pas pu être ajouté.",
           "remove": "Le membre n'a pas pu être retiré."
         }
+      },
+      "exposure": {
+        "button": "Exposition des Services permise aux membres",
+        "title": "Exposition des Services permise aux membres de projet",
+        "intro": "Ce que les membres des projets de ce cluster peuvent demander quand ils déploient une application par le formulaire ou importent du YAML. Un Service ClusterIP, joignable depuis l'intérieur du cluster seulement, est toujours permis.",
+        "loadBalancer": {
+          "label": "LoadBalancer",
+          "help": "Chaque Service prend une adresse du pool du répartiteur de charge du cluster. NodePort fermé, il ne doit ouvrir aucun port sur les nœuds (allocateLoadBalancerNodePorts: false) : le formulaire l'écrit ainsi."
+        },
+        "nodePort": {
+          "label": "NodePort",
+          "help": "Chaque Service ouvre un port sur chaque nœud du cluster. Vaut aussi pour un Service qui réclame ses propres adresses (externalIPs)."
+        },
+        "scope": "Ce réglage borne ce qui passe par le formulaire et l'import YAML de ProxCenter. La console kubectl et Helm agissent dans le cluster au nom du membre, avec le rôle edit de Kubernetes : ils n'y sont pas soumis.",
+        "error": "Le réglage n'a pas pu être enregistré.",
+        "cancel": "Annuler",
+        "save": "Enregistrer"
       }
     },
     "userAccess": {
@@ -20783,6 +20811,206 @@
       "error": {
         "load": "Les sessions n'ont pas pu être lues.",
         "end": "La session n'a pas pu être terminée."
+      }
+    },
+    "deployForm": {
+      "title": "Déployer une application",
+      "editTitle": "Modifier {name}",
+      "viewYaml": "Voir le YAML",
+      "editYaml": "Modifier le YAML",
+      "check": "Vérifier",
+      "back": "Revenir au formulaire",
+      "optionsError": "Les listes du cluster (classes, ConfigMaps, Secrets, quota) n'ont pas pu être lues : les noms peuvent toujours être saisis.",
+      "optionsOutOfProject": "Ce namespace n'appartient pas à vos projets.",
+      "tab": {
+        "general": "Général",
+        "network": "Réseau",
+        "environment": "Environnement",
+        "storage": "Stockage",
+        "resources": "Ressources",
+        "health": "Santé"
+      },
+      "name": "Nom",
+      "nameHelp": "Minuscules, chiffres et tirets, une lettre d'abord. Le Service, le volume et le Secret portent ce nom.",
+      "namespace": "Namespace",
+      "image": "Image",
+      "imageHelp": "L'image du conteneur avec son tag : nginx:1.29, ghcr.io/org/app:2.1",
+      "pullSecret": "Pull secret",
+      "pullSecretNone": "Aucun (image publique)",
+      "pullSecretHelp": "Un identifiant de registre de ce namespace, pour une image privée.",
+      "replicas": "Réplicas",
+      "replicasHelp": "Copies de l'application en service en même temps, {max} au plus.",
+      "replicasOne": "Un seul réplica : un volume persistant lui est attaché (voir Stockage).",
+      "network": {
+        "ports": "Ports du conteneur",
+        "portsHelp": "Les ports sur lesquels l'application écoute.",
+        "portNumber": "Port",
+        "portNumberOf": "Port {n} : numéro",
+        "protocolOf": "Port {n} : protocole",
+        "portName": "Nom (facultatif)",
+        "portNameOf": "Port {n} : nom",
+        "servicePort": "Port du Service",
+        "servicePortOf": "Port {n} : port du Service",
+        "removePort": "Retirer le port {n}",
+        "addPort": "Ajouter un port",
+        "editNote": "Le Service et l'Ingress d'une application existante ne se modifient pas ici : modifiez leur propre YAML, ou ajoutez-les par un import YAML.",
+        "service": "Créer un Service devant ces ports",
+        "serviceType": "Type de Service",
+        "type": {
+          "ClusterIP": "ClusterIP (dans le cluster)",
+          "NodePort": "NodePort (un port sur chaque nœud)",
+          "LoadBalancer": "LoadBalancer (une adresse du pool)"
+        },
+        "typeHelp": {
+          "ClusterIP": "Joignable depuis l'intérieur du cluster seulement, par son nom.",
+          "NodePort": "Ouvre le même port sur chaque nœud du cluster.",
+          "LoadBalancer": "Prend une adresse du pool du répartiteur de charge du cluster."
+        },
+        "noLoadBalancer": "LoadBalancer n'est pas proposé : rien sur ce cluster n'attribue d'adresse (MetalLB ou un autre répartiteur de charge).",
+        "memberTypes": "Les types proposés sont ceux que ce cluster permet aux membres de ses projets.",
+        "ingress": "Créer un Ingress (accès HTTP par nom d'hôte)",
+        "ingressNeedsService": "Un Ingress a besoin du Service.",
+        "noIngressClass": "Ce cluster n'a aucune classe d'Ingress : sans contrôleur d'Ingress, l'Ingress ne fait rien.",
+        "ingressClass": "Classe d'Ingress",
+        "ingressClassDefault": "Défaut du cluster ({name})",
+        "ingressClassNone": "Défaut du cluster",
+        "host": "Hôte",
+        "hostHelp": "Le nom auquel l'application répond. Vide : tous les hôtes.",
+        "path": "Chemin",
+        "pathHelpFirstPort": "L'Ingress envoie vers le premier port du Service.",
+        "tlsSecret": "Secret TLS",
+        "tlsNone": "Aucun (HTTP)",
+        "tlsHelp": "Un Secret de certificat existant de ce namespace."
+      },
+      "env": {
+        "intro": "Les variables du conteneur. Une valeur lue dans un ConfigMap ou un Secret ne s'affiche jamais ici.",
+        "name": "Nom",
+        "nameOf": "Variable {n} : nom",
+        "sourceOf": "Variable {n} : source",
+        "source": {
+          "value": "Valeur",
+          "configMap": "Clé de ConfigMap",
+          "secret": "Clé de Secret",
+          "newSecret": "Nouveau Secret"
+        },
+        "value": "Valeur",
+        "valueOf": "Variable {n} : valeur",
+        "secretValue": "Valeur secrète",
+        "object": {
+          "configMap": "ConfigMap",
+          "secret": "Secret"
+        },
+        "objectOf": {
+          "configMap": "Variable {n} : ConfigMap",
+          "secret": "Variable {n} : Secret"
+        },
+        "key": "Clé",
+        "keyOf": "Variable {n} : clé",
+        "remove": "Retirer la variable {n}",
+        "add": "Ajouter une variable",
+        "newSecretNote": "Ces valeurs vont dans un nouveau Secret, {name}, créé avec l'application. La revue montre ses clés, jamais ses valeurs.",
+        "appName": "application"
+      },
+      "storage": {
+        "enable": "Ajouter un volume persistant",
+        "noClass": "Ce cluster n'a aucune StorageClass : installez un pilote de stockage (la brique CSI Proxmox) pour proposer des volumes.",
+        "class": "StorageClass",
+        "classProxmox": "{name} (stockage Proxmox)",
+        "classDefault": "Défaut du cluster ({name})",
+        "classClusterDefault": "Défaut du cluster",
+        "size": "Taille",
+        "sizeHelp": "Avec son unité : 500Mi, 1Gi, 20Gi.",
+        "mountPath": "Chemin de montage",
+        "singleProxmox": "Un volume Proxmox s'attache à un seul nœud à la fois : l'application tourne en un seul réplica, arrêté puis relancé à chaque changement (stratégie Recreate).",
+        "single": "Un volume ReadWriteOnce s'attache à un seul nœud à la fois : l'application tourne en un seul réplica, arrêté puis relancé à chaque changement (stratégie Recreate).",
+        "mounted": "Demande de volume {claim}, montée sur {path}.",
+        "none": "Aucun volume persistant.",
+        "editNote": "Les volumes d'une application existante ne se modifient pas ici."
+      },
+      "resources": {
+        "intro": "Ce qu'un conteneur demande à son nœud (requêtes) et peut prendre au plus (limites). Vide : ni requête ni limite.",
+        "introQuota": "Ce namespace a un quota sur les requêtes : un conteneur doit dire ce qu'il demande.",
+        "cpuRequest": "Requête CPU",
+        "memoryRequest": "Requête mémoire",
+        "cpuLimit": "Limite CPU",
+        "memoryLimit": "Limite mémoire"
+      },
+      "quota": {
+        "title": "Quota du namespace",
+        "used": "{used} utilisé sur {hard}",
+        "resource": {
+          "cpu": "CPU",
+          "memory": "Mémoire",
+          "pods": "Pods"
+        },
+        "shortfall": "Cette application demande plus que ce que le quota du namespace laisse encore ({list}) : réduisez les réplicas ou les requêtes. Rien n'est appliqué."
+      },
+      "health": {
+        "label": "{probe} : {field}",
+        "readiness": "Disponibilité (readiness)",
+        "readinessHelp": "Tant qu'elle échoue, l'application ne reçoit aucun trafic.",
+        "liveness": "Vitalité (liveness)",
+        "livenessHelp": "Quand elle échoue, Kubernetes redémarre le conteneur.",
+        "type": "Contrôle",
+        "path": "Chemin",
+        "port": "Port",
+        "command": "Commande",
+        "initialDelay": "Premier contrôle après (s)",
+        "period": "Intervalle (s)",
+        "kind": {
+          "none": "Aucune",
+          "http": "Requête HTTP",
+          "tcp": "Connexion TCP",
+          "exec": "Commande dans le conteneur"
+        },
+        "portHelp": "Un numéro de port, ou le nom d'un port du conteneur.",
+        "commandHelp": "Réussit quand la commande sort avec 0. Les guillemets gardent ensemble un argument avec des espaces.",
+        "initialDelayHelp": "Secondes après le démarrage du conteneur. Vide : tout de suite.",
+        "periodHelp": "Secondes entre deux contrôles. Vide : 10."
+      },
+      "lock": {
+        "containers": "Ce Deployment a plusieurs conteneurs ou des conteneurs d'initialisation : le formulaire modifie le premier conteneur. Les autres restent tels quels.",
+        "pullSecret": "Plusieurs pull secrets : ils se modifient dans le YAML.",
+        "network": "Ces ports ne peuvent pas s'afficher ici (un port d'hôte, ou un protocole autre que TCP et UDP) : ils se modifient dans le YAML.",
+        "env": "Certaines variables ne peuvent pas s'afficher ici (envFrom, référence à un champ ou à une ressource) : elles se modifient dans le YAML.",
+        "health": "Une sonde ne peut pas s'afficher ici (gRPC, ou plusieurs contrôles à la fois) : les sondes se modifient dans le YAML.",
+        "volumes": "Les volumes de ce Deployment ne sont pas l'unique demande que le formulaire écrit : ils se modifient dans le YAML."
+      },
+      "managed": {
+        "helm": "Ce Deployment est géré par une release Helm : la prochaine mise à niveau de la release remet ce qui est changé ici.",
+        "flux": "Ce Deployment est géré par Flux : sa prochaine réconciliation remet ce qui est changé ici. Changez-le dans Git.",
+        "argocd": "Ce Deployment est géré par Argo CD : sa prochaine synchronisation remet ce qui est changé ici. Changez-le dans Git."
+      },
+      "error": {
+        "required": "Obligatoire.",
+        "name": "Minuscules, chiffres et tirets, en commençant par une lettre et en finissant par une lettre ou un chiffre.",
+        "nameTooLong": "58 caractères au plus.",
+        "namespace": "Ce n'est pas un nom de namespace.",
+        "image": "Ce n'est pas une référence d'image.",
+        "replicas": "Un nombre entier de 0 à 100.",
+        "port": "Un port de 1 à 65535.",
+        "portDuplicate": "Ce port est déjà listé pour ce protocole.",
+        "portName": "15 caractères au plus : minuscules, chiffres et tirets, avec au moins une lettre.",
+        "portNameDuplicate": "Ce nom est déjà pris par un autre port.",
+        "serviceNeedsPort": "Un Service a besoin d'au moins un port du conteneur.",
+        "serviceType": "Ce type de Service n'est pas proposé sur ce cluster.",
+        "ingressNeedsService": "Un Ingress a besoin du Service.",
+        "host": "Ce n'est pas un nom d'hôte.",
+        "path": "Commence par /.",
+        "tlsNeedsHost": "Un certificat a besoin de l'hôte auquel il sert.",
+        "objectName": "Ce n'est pas un nom d'objet.",
+        "envName": "Lettres, chiffres, tirets bas, points et tirets.",
+        "envDuplicate": "Cette variable est déjà listée.",
+        "size": "Une taille avec son unité, par exemple 1Gi.",
+        "mountPath": "Un chemin absolu, autre que /.",
+        "cpu": "Une quantité de CPU, par exemple 250m ou 1.",
+        "memory": "Une quantité de mémoire, par exemple 128Mi ou 1Gi.",
+        "limitBelowRequest": "La limite est en dessous de la requête.",
+        "requestsRequired": "Obligatoire : ce namespace a un quota sur les requêtes.",
+        "probePort": "Un port de 1 à 65535, ou le nom d'un port du conteneur.",
+        "probeCommand": "Une commande, guillemets fermés.",
+        "seconds": "Des secondes entières.",
+        "tooMany": "50 lignes au plus."
       }
     }
   },

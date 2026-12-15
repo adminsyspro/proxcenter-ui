@@ -20,8 +20,9 @@ export interface ProjectAccess {
   namespaceProjects: string[] | null
   /**
    * What it does acting as itself in the cluster (see relay/actAs): the
-   * kubectl console, and Helm writes in these namespaces. Null with k8s.manage
-   * on the whole cluster, where ProxCenter's own credential acts.
+   * kubectl console, and its writes in these namespaces (`helmWrite`: Helm,
+   * and the YAML it applies, the deployment form included). Null with
+   * k8s.manage on the whole cluster, where ProxCenter's own credential acts.
    */
   asSelf: { console: boolean; helmWrite: string[] } | null
 }

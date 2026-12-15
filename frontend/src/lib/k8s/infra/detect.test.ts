@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const api = vi.hoisted(() => ({
   CoreV1Api: { listNode: vi.fn(), listPersistentVolume: vi.fn(), listServiceForAllNamespaces: vi.fn(), patchNode: vi.fn() },
   StorageV1Api: { listCSIDriver: vi.fn(), listStorageClass: vi.fn() },
-  ApiextensionsV1Api: { listCustomResourceDefinition: vi.fn() },
+  ApiextensionsV1Api: { listCustomResourceDefinition: vi.fn(), readCustomResourceDefinition: vi.fn() },
   AppsV1Api: { listNamespacedDaemonSet: vi.fn() },
   CustomObjectsApi: { listClusterCustomObject: vi.fn() },
 }))
@@ -11,7 +11,7 @@ const registry = vi.hoisted(() => new Map<unknown, unknown>())
 vi.mock('@/lib/k8s/server/client', () => ({ buildKubeClient: () => ({ ok: true, makeApiClient: (c: unknown) => registry.get(c) }) }))
 
 import { ApiextensionsV1Api, AppsV1Api, CoreV1Api, CustomObjectsApi, StorageV1Api } from '@kubernetes/client-node'
-import { detectInfra } from './detect'
+import { detectInfra, loadBalancerPresent } from './detect'
 import { syncTopologyLabels, topologyPatches } from './labels'
 
 const input = { clusterId: 'c1', credentialVersion: 1, server: 'https://k', cred: { type: 'token' as const, value: 't' } }
@@ -89,6 +89,45 @@ describe('detectInfra', () => {
     ] })
     const d = await detectInfra(input, [])
     expect(d.csiVolumes.map(v => v.pv)).toEqual(['ok'])
+  })
+})
+
+describe('loadBalancerPresent', () => {
+  const absent = () => Promise.reject(Object.assign(new Error('not found'), { code: 404 }))
+  beforeEach(() => { api.ApiextensionsV1Api.readCustomResourceDefinition.mockReset().mockImplementation(absent) })
+
+  it('is false on a cluster with nothing that hands out addresses', async () => {
+    expect(await loadBalancerPresent(input)).toBe(false)
+    // Without the volumes and the Services the full detection lists.
+    expect(api.CoreV1Api.listPersistentVolume).not.toHaveBeenCalled()
+    expect(api.CoreV1Api.listServiceForAllNamespaces).not.toHaveBeenCalled()
+    expect(api.ApiextensionsV1Api.listCustomResourceDefinition).not.toHaveBeenCalled()
+  })
+
+  it('sees MetalLB, k3s\'s ServiceLB unless disabled, kube-vip, and Cilium once it has a pool', async () => {
+    api.ApiextensionsV1Api.readCustomResourceDefinition.mockImplementation(({ name }: { name: string }) => (name === 'ipaddresspools.metallb.io' ? Promise.resolve({ metadata: { name } }) : absent()))
+    expect(await loadBalancerPresent(input)).toBe(true)
+
+    api.ApiextensionsV1Api.readCustomResourceDefinition.mockImplementation(absent)
+    api.CoreV1Api.listNode.mockResolvedValue({ items: [node('cp', '10.42.0.85', { version: 'v1.37.2+k3s1', annotations: { 'k3s.io/node-args': '["server"]' } })] })
+    expect(await loadBalancerPresent(input)).toBe(true)
+    api.CoreV1Api.listNode.mockResolvedValue({ items: [node('cp', '10.42.0.85', { version: 'v1.37.2+k3s1', annotations: { 'k3s.io/node-args': '["server","--disable=traefik,servicelb"]' } })] })
+    expect(await loadBalancerPresent(input)).toBe(false)
+
+    api.AppsV1Api.listNamespacedDaemonSet.mockResolvedValue({ items: [{ spec: { template: { spec: { containers: [{ env: [{ name: 'svc_enable', value: 'true' }] }] } } } }] })
+    expect(await loadBalancerPresent(input)).toBe(true)
+    api.AppsV1Api.listNamespacedDaemonSet.mockResolvedValue({ items: [] })
+
+    api.ApiextensionsV1Api.readCustomResourceDefinition.mockImplementation(({ name }: { name: string }) => (name === 'ciliumloadbalancerippools.cilium.io' ? Promise.resolve({ metadata: { name }, spec: { versions: [{ name: 'v2', served: true, storage: true }] } }) : absent()))
+    api.CustomObjectsApi.listClusterCustomObject.mockResolvedValue({ items: [] })
+    expect(await loadBalancerPresent(input)).toBe(false)
+    api.CustomObjectsApi.listClusterCustomObject.mockResolvedValue({ items: [{ metadata: { name: 'pool' } }] })
+    expect(await loadBalancerPresent(input)).toBe(true)
+  })
+
+  it('a cluster that does not answer is a failure, not "no load balancer"', async () => {
+    api.ApiextensionsV1Api.readCustomResourceDefinition.mockRejectedValue(Object.assign(new Error('forbidden'), { code: 403 }))
+    await expect(loadBalancerPresent(input)).rejects.toThrow('forbidden')
   })
 })
 

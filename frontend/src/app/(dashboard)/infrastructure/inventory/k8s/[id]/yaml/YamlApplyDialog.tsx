@@ -6,45 +6,52 @@ import K8sSpinner from '@/components/k8s/K8sSpinner'
 import K8sLoading from '@/components/k8s/K8sLoading'
 import { YamlEditor } from './YamlEditor'
 import { ApplyReview, type ApplyResult } from './ApplyReview'
+import { applyErrorKey } from './applyErrors'
 
 type Step = 'loading' | 'edit' | 'review' | 'done'
-const KNOWN = ['invalid_yaml', 'too_large', 'too_many', 'not_an_object', 'not_one_object', 'other_object', 'out_of_project', 'pod_security', 'forbidden', 'not_found', 'unreachable', 'invalid_request'] as const
 
 /**
  * Edits the YAML of a resource (`edit` given), or imports YAML (`namespace`
  * proposed for namespaced objects that have none). Review runs a dry run and
  * shows what would change; Apply writes it. k8s.manage.
  */
-export function YamlApplyDialog({ clusterId, edit, namespace, onClose, onApplied }: {
+export function YamlApplyDialog({ clusterId, edit, namespace, initial, onClose, onApplied }: {
   clusterId: string
   /** The resource edited; absent to import YAML. */
   edit?: { kind: string; namespace?: string; name: string }
   namespace?: string
+  /**
+   * YAML the dialog opens with, written elsewhere (the deployment form): the
+   * text to import, or, for an edit, the text changed and the resource as it
+   * was `loaded`, which is then not read again.
+   */
+  initial?: { text: string; loaded?: string }
   onClose: () => void
   onApplied: () => void
 }) {
   const t = useTranslations('kubernetes.yaml')
-  const [step, setStep] = useState<Step>(edit ? 'loading' : 'edit')
-  const [text, setText] = useState('')
-  const [loaded, setLoaded] = useState('')
+  const preloaded = !!edit && initial?.loaded !== undefined
+  const [step, setStep] = useState<Step>(edit && !preloaded ? 'loading' : 'edit')
+  const [text, setText] = useState(initial?.text ?? '')
+  const [loaded, setLoaded] = useState(initial?.loaded ?? '')
   const [ns, setNs] = useState(namespace || 'default')
   const [results, setResults] = useState<ApplyResult[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!edit) return
+    if (!edit || preloaded) return
     let live = true
     const q = new URLSearchParams({ kind: edit.kind, name: edit.name, ...(edit.namespace ? { namespace: edit.namespace } : {}) })
     fetch(`/api/v1/k8s/clusters/${clusterId}/manifest?${q}`, { cache: 'no-store' })
       .then(async res => ({ ok: res.ok, body: await res.json().catch(() => null) }))
       .then(({ ok, body }) => {
         if (!live) return
-        if (ok && typeof body?.yaml === 'string') { setText(body.yaml); setLoaded(body.yaml); setStep('edit') } else { setError(t(`error.${(KNOWN as readonly string[]).includes(body?.error) ? body.error : 'generic'}`)); setStep('edit') }
+        if (ok && typeof body?.yaml === 'string') { setText(body.yaml); setLoaded(body.yaml); setStep('edit') } else { setError(t(`error.${applyErrorKey(body?.error)}`)); setStep('edit') }
       })
       .catch(() => { if (live) { setError(t('error.unreachable')); setStep('edit') } })
     return () => { live = false }
-  }, [clusterId, edit, t])
+  }, [clusterId, edit, preloaded, t])
 
   const kindInYaml = /^kind:\s*(\S+)/m.exec(loaded)?.[1]
   const run = async (dryRun: boolean) => {
@@ -57,7 +64,7 @@ export function YamlApplyDialog({ clusterId, edit, namespace, onClose, onApplied
     const answer = await res?.json().catch(() => null)
     setBusy(false)
     if (!res?.ok || !Array.isArray(answer?.results)) {
-      const code = (KNOWN as readonly string[]).includes(answer?.error) ? answer.error : 'generic'
+      const code = applyErrorKey(answer?.error)
       setError(answer?.message ? `${t(`error.${code}`)} ${answer.message}` : t(`error.${code}`))
       return
     }

@@ -3,15 +3,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const api = { read: vi.fn(), replace: vi.fn(), patch: vi.fn(), resource: vi.fn() }
 vi.mock('@kubernetes/client-node', async (orig) => ({
   ...(await orig<typeof import('@kubernetes/client-node')>()),
-  KubernetesObjectApi: { makeApiClient: () => api },
+  KubernetesObjectApi: { makeApiClient: (kc: unknown) => { clients.made.push(kc); return api } },
 }))
-vi.mock('./client', () => ({ buildKubeClient: () => ({ ok: true, kc: {} }) }))
+// The two clients are told apart by their KubeConfig: `own` is ProxCenter's credential, `impersonated` acts as someone.
+const clients = vi.hoisted(() => ({
+  own: { who: 'proxcenter' }, impersonated: { who: 'member' },
+  buildKubeClient: vi.fn(), buildImpersonatingKubeClient: vi.fn(), made: [] as unknown[],
+}))
+vi.mock('./client', () => ({ buildKubeClient: clients.buildKubeClient, buildImpersonatingKubeClient: clients.buildImpersonatingKubeClient }))
 vi.mock('./customResources', () => ({
   parseCustomKind: (k: string) => (k.startsWith('cr:') ? { group: 'metallb.io', version: 'v1beta1', plural: 'ipaddresspools' } : null),
   listCrds: async () => ({ ok: true, value: { crds: [{ group: 'metallb.io', plural: 'ipaddresspools', kind: 'IPAddressPool' }] } }),
 }))
 
-import { applyManifest, editableObject, parseObjects, readManifest, refOfKind } from './manifest'
+import { applyManifest, claimsExternalIPs, editableObject, opensNodePorts, parseObjects, readManifest, refOfKind, serviceExposure, type MemberApply } from './manifest'
 
 const input: any = { clusterId: 'c1', credentialVersion: 1 }
 const apiError = (code: number, message = 'x') => Object.assign(new Error(message), { code, body: JSON.stringify({ message }) })
@@ -24,6 +29,9 @@ const deploy = (replicas: number, rv = '7') => ({
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset()
   api.resource.mockResolvedValue({ namespaced: true })
+  clients.made.length = 0
+  clients.buildKubeClient.mockReset().mockReturnValue({ ok: true, kc: clients.own })
+  clients.buildImpersonatingKubeClient.mockReset().mockReturnValue({ ok: true, kc: clients.impersonated })
 })
 
 describe('the YAML to edit', () => {
@@ -56,6 +64,27 @@ describe('parseObjects', () => {
     expect(parseObjects('a: [1, 2')).toMatchObject({ ok: false, error: 'invalid_yaml' })
     expect(parseObjects('kind: ConfigMap\nmetadata: {name: a}')).toEqual({ ok: false, error: 'not_an_object' })
     expect(parseObjects('x'.repeat(1024 * 1024 + 1))).toEqual({ ok: false, error: 'too_large' })
+  })
+
+  it('refuses YAML whose tags hide a list from the checks: a Set, a Map, bytes or a date is not applied', () => {
+    const pod = (spec: string) => `apiVersion: v1\nkind: Pod\nmetadata: {name: p, namespace: team}\nspec:\n${spec}`
+    for (const spec of [
+      // The containers and volumes of a privileged pod, written as sets: not arrays, so a list check sees nothing.
+      '  containers: !!set\n    ? {name: c, image: x, securityContext: {privileged: true}}\n',
+      '  containers: [{name: c, image: x}]\n  volumes: !!set {? {name: root, hostPath: {path: /}}}\n',
+      '  containers: [{name: c, image: x, ports: !!set {? {hostPort: 80}}}]\n',
+      '  containers: !!omap [a: 1]\n',
+      '  activeDeadlineSeconds: !!timestamp 2026-12-14\n  containers: []\n',
+      '  containers: [{name: c, image: !!binary aGVsbG8=}]\n',
+    ]) {
+      expect(parseObjects(pod(spec)), spec).toMatchObject({ ok: false, error: 'invalid_yaml', message: expect.stringContaining('!!set') })
+    }
+    // In a List too, and in any document of several.
+    expect(parseObjects(`apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: Service, metadata: {name: s}, spec: {externalIPs: !!set {? 10.0.0.53}}}\n`)).toMatchObject({ ok: false, error: 'invalid_yaml' })
+    expect(parseObjects(`${pod('  containers: []\n')}---\n${pod('  containers: !!set {? {name: c}}\n')}`)).toMatchObject({ ok: false, error: 'invalid_yaml' })
+    // Plain YAML with anchors and aliases is still read, an alias seen twice included.
+    const aliased = 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n  labels: &l {app: web}\n  annotations: *l\ndata: {x: "1", y: null}\n'
+    expect(parseObjects(aliased)).toMatchObject({ ok: true, value: [{ metadata: { labels: { app: 'web' }, annotations: { app: 'web' } } }] })
   })
 })
 
@@ -152,24 +181,143 @@ describe('applyManifest', () => {
 })
 
 describe('applyManifest for a project member', () => {
-  const ns = new Set(['web-prod'])
+  const AS = { user: 'proxcenter:user:dev@lab.test', groups: ['proxcenter:ns:web-prod:edit'] }
+  const member = (over: Partial<MemberApply> = {}): MemberApply => ({ as: AS, namespaces: new Set(['web-prod']), exposures: new Set(['LoadBalancer']), ...over })
   const deployment = (namespace?: string) => `apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n${namespace ? `  namespace: ${namespace}\n` : ''}spec:\n  replicas: 1\n`
 
   it('applies namespaced objects of its namespaces, the import namespace counting for those with none', async () => {
     api.read.mockRejectedValue(apiError(404))
     api.patch.mockResolvedValue({ apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name: 'web', namespace: 'web-prod' } })
-    const r = await applyManifest({} as any, deployment(), { mode: 'import', dryRun: true, namespace: 'web-prod', namespaces: ns })
+    const r = await applyManifest({} as any, deployment(), { mode: 'import', dryRun: true, namespace: 'web-prod', member: member() })
     expect(r.ok).toBe(true)
     expect(api.patch).toHaveBeenCalled()
+  })
+
+  it('applies as the member, dry run and real apply, import and edit: never with ProxCenter\'s own credential', async () => {
+    api.read.mockResolvedValue({ apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name: 'web', namespace: 'web-prod', resourceVersion: '7' }, spec: { replicas: 1 } })
+    api.patch.mockImplementation(async (o: any) => o)
+    api.replace.mockImplementation(async (o: any) => o)
+    for (const dryRun of [true, false]) {
+      for (const mode of ['import', 'edit'] as const) {
+        clients.made.length = 0
+        const r = await applyManifest(input, deployment('web-prod'), { mode, dryRun, member: member() })
+        expect(r.ok, `${mode} dryRun=${dryRun}`).toBe(true)
+        // One client made, the impersonating one: the checks, the read and the write all go through it.
+        expect(clients.made).toEqual([clients.impersonated])
+      }
+    }
+    expect(clients.buildImpersonatingKubeClient).toHaveBeenCalledWith(input, AS)
+    expect(clients.buildKubeClient).not.toHaveBeenCalled()
+  })
+
+  it('a manager of the whole cluster applies with ProxCenter\'s credential, as before', async () => {
+    api.read.mockRejectedValue(apiError(404))
+    api.patch.mockImplementation(async (o: any) => o)
+    expect((await applyManifest(input, deployment('web-prod'), { mode: 'import', dryRun: false })).ok).toBe(true)
+    expect(clients.made).toEqual([clients.own])
+    expect(clients.buildImpersonatingKubeClient).not.toHaveBeenCalled()
+  })
+
+  it('without a client that acts as the member, nothing is applied and nothing falls back to ProxCenter\'s credential', async () => {
+    clients.buildImpersonatingKubeClient.mockReturnValue({ ok: false, error: 'k8s client impersonation seam unavailable' })
+    const r = await applyManifest(input, deployment('web-prod'), { mode: 'import', dryRun: false, member: member() })
+    expect(r).toEqual({ ok: false, errorCode: 'impersonation_off' })
+    expect(clients.buildKubeClient).not.toHaveBeenCalled()
+    expect(clients.made).toEqual([])
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('refuses the whole YAML when one object goes in a namespace where the member only reads', async () => {
+    const readOnly = member({ readOnly: new Set(['web-staging']) })
+    const r = await applyManifest(input, `${deployment('web-prod')}---\n${deployment('web-staging').replace('name: web', 'name: api')}`, { mode: 'import', dryRun: false, member: readOnly })
+    expect(r).toEqual({ ok: false, errorCode: 'read_only_namespace', message: 'Deployment/api' })
+    // The import namespace counts for an object that names none.
+    expect(await applyManifest(input, deployment(), { mode: 'import', dryRun: true, namespace: 'web-staging', member: readOnly }))
+      .toEqual({ ok: false, errorCode: 'read_only_namespace', message: 'Deployment/web' })
+    // A namespace of no project of its own stays out_of_project.
+    expect((await applyManifest(input, deployment('kube-system'), { mode: 'import', dryRun: true, member: readOnly })).errorCode).toBe('out_of_project')
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('refuses a Service exposure the cluster keeps from its members, in an import as in an edit', async () => {
+    const service = (type?: string) => `apiVersion: v1\nkind: Service\nmetadata: {name: web, namespace: web-prod}\nspec:\n${type ? `  type: ${type}\n` : ''}  ports: [{port: 80}]\n`
+    api.read.mockRejectedValue(apiError(404))
+    api.patch.mockImplementation(async (o: any) => o)
+    api.replace.mockImplementation(async (o: any) => o)
+    expect(await applyManifest(input, service('NodePort'), { mode: 'import', dryRun: true, member: member() }))
+      .toEqual({ ok: false, errorCode: 'service_type', message: 'Service/web: NodePort' })
+    expect((await applyManifest(input, service('NodePort'), { mode: 'edit', dryRun: false, member: member(), expect: { kind: 'Service', namespace: 'web-prod', name: 'web' } })).errorCode).toBe('service_type')
+    expect((await applyManifest(input, `${deployment('web-prod')}---\n${service('LoadBalancer')}`, { mode: 'import', dryRun: false, member: member({ exposures: new Set() }) })).errorCode).toBe('service_type')
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(api.replace).not.toHaveBeenCalled()
+    // What the cluster allows goes through; a ClusterIP and an ExternalName expose nothing.
+    for (const [type, exposures] of [['LoadBalancer', ['LoadBalancer', 'NodePort']], ['NodePort', ['NodePort']], [undefined, []], ['ClusterIP', []], ['ExternalName', []]] as const) {
+      const r = await applyManifest(input, service(type), { mode: 'import', dryRun: true, member: member({ exposures: new Set(exposures) }) })
+      expect(r.ok, String(type)).toBe(true)
+    }
+    // A manager of the whole cluster is not held to the setting.
+    expect((await applyManifest(input, service('NodePort'), { mode: 'import', dryRun: true })).ok).toBe(true)
+  })
+
+  it('holds a Service that claims its own addresses (externalIPs) to the NodePort permission, whatever its type', async () => {
+    const service = (type: string, ips: string) => `apiVersion: v1\nkind: Service\nmetadata: {name: web, namespace: web-prod}\nspec:\n  type: ${type}\n  externalIPs: ${ips}\n  ports: [{port: 80}]\n`
+    api.read.mockRejectedValue(apiError(404))
+    api.patch.mockImplementation(async (o: any) => o)
+    // A ClusterIP that answers on a node's address: the way around a closed NodePort.
+    expect(await applyManifest(input, service('ClusterIP', '["10.42.0.211"]'), { mode: 'import', dryRun: false, member: member() }))
+      .toEqual({ ok: false, errorCode: 'service_type', message: 'Service/web: externalIPs' })
+    expect((await applyManifest(input, service('LoadBalancer', '["10.42.0.211"]'), { mode: 'import', dryRun: true, member: member() })).errorCode).toBe('service_type')
+    expect(api.patch).not.toHaveBeenCalled()
+    expect((await applyManifest(input, service('ClusterIP', '["10.42.0.211"]'), { mode: 'import', dryRun: true, member: member({ exposures: new Set(['NodePort']) }) })).ok).toBe(true)
+    expect((await applyManifest(input, service('ClusterIP', '[]'), { mode: 'import', dryRun: true, member: member() })).ok).toBe(true)
+    // A manager of the whole cluster is not held to it.
+    expect((await applyManifest(input, service('ClusterIP', '["10.42.0.211"]'), { mode: 'import', dryRun: true })).ok).toBe(true)
+    expect(claimsExternalIPs({ apiVersion: 'v1', kind: 'Service', spec: { externalIPs: ['1.2.3.4'] } } as any)).toBe(true)
+    // What is there and is not an empty list counts: a value this cannot read is not "none".
+    expect(claimsExternalIPs({ apiVersion: 'v1', kind: 'Service', spec: { externalIPs: 'x' } } as any)).toBe(true)
+    expect(claimsExternalIPs({ apiVersion: 'v1', kind: 'Service', spec: { externalIPs: new Set(['1.2.3.4']) } } as any)).toBe(true)
+    expect(claimsExternalIPs({ apiVersion: 'v1', kind: 'Service', spec: { externalIPs: [] } } as any)).toBe(false)
+    expect(claimsExternalIPs({ apiVersion: 'v1', kind: 'Service', spec: { externalIPs: null } } as any)).toBe(false)
+    expect(claimsExternalIPs({ apiVersion: 'v1', kind: 'Service' } as any)).toBe(false)
+    expect(claimsExternalIPs({ apiVersion: 'apps/v1', kind: 'Deployment', spec: { externalIPs: ['1.2.3.4'] } } as any)).toBe(false)
+  })
+
+  it('with NodePort closed, a LoadBalancer opens no port on the nodes either', async () => {
+    const lb = (extra: string) => `apiVersion: v1\nkind: Service\nmetadata: {name: web, namespace: web-prod}\nspec:\n  type: LoadBalancer\n${extra}`
+    api.read.mockRejectedValue(apiError(404))
+    api.patch.mockImplementation(async (o: any) => o)
+    const refused = { ok: false, errorCode: 'service_type', message: 'Service/web: LoadBalancer with node ports (allocateLoadBalancerNodePorts: false closes them)' }
+    // Kubernetes allocates a node port for each port unless told not to; a port may also name its own.
+    expect(await applyManifest(input, lb('  ports: [{port: 80}]\n'), { mode: 'import', dryRun: false, member: member() })).toEqual(refused)
+    expect(await applyManifest(input, lb('  allocateLoadBalancerNodePorts: true\n  ports: [{port: 80}]\n'), { mode: 'import', dryRun: true, member: member() })).toEqual(refused)
+    expect(await applyManifest(input, lb('  allocateLoadBalancerNodePorts: false\n  ports: [{port: 80, nodePort: 30080}]\n'), { mode: 'import', dryRun: true, member: member() })).toEqual(refused)
+    expect(await applyManifest(input, lb('  allocateLoadBalancerNodePorts: false\n  ports: {port: 80}\n'), { mode: 'import', dryRun: true, member: member() })).toEqual(refused)
+    expect(api.patch).not.toHaveBeenCalled()
+    expect((await applyManifest(input, lb('  allocateLoadBalancerNodePorts: false\n  ports: [{port: 80}]\n'), { mode: 'import', dryRun: true, member: member() })).ok).toBe(true)
+    expect((await applyManifest(input, lb('  allocateLoadBalancerNodePorts: false\n'), { mode: 'import', dryRun: true, member: member() })).ok).toBe(true)
+    // With NodePort open to members, or for a manager of the whole cluster, an ordinary LoadBalancer goes through.
+    expect((await applyManifest(input, lb('  ports: [{port: 80}]\n'), { mode: 'import', dryRun: true, member: member({ exposures: new Set(['NodePort', 'LoadBalancer']) }) })).ok).toBe(true)
+    expect((await applyManifest(input, lb('  ports: [{port: 80}]\n'), { mode: 'import', dryRun: true })).ok).toBe(true)
+    expect(opensNodePorts({ apiVersion: 'v1', kind: 'Service', spec: { type: 'ClusterIP' } } as any)).toBe(false)
+    expect(opensNodePorts({ apiVersion: 'v1', kind: 'Service', spec: { type: 'NodePort' } } as any)).toBe(false)
+  })
+
+  it('serviceExposure reads the type of a core Service only', () => {
+    expect(serviceExposure({ apiVersion: 'v1', kind: 'Service', spec: { type: 'NodePort' } } as any)).toBe('NodePort')
+    expect(serviceExposure({ apiVersion: 'v1', kind: 'Service', spec: { type: 'LoadBalancer' } } as any)).toBe('LoadBalancer')
+    expect(serviceExposure({ apiVersion: 'v1', kind: 'Service', spec: {} } as any)).toBeNull()
+    expect(serviceExposure({ apiVersion: 'v1', kind: 'Service' } as any)).toBeNull()
+    expect(serviceExposure({ apiVersion: 'serving.knative.dev/v1', kind: 'Service', spec: { type: 'NodePort' } } as any)).toBeNull()
+    expect(serviceExposure({ apiVersion: 'apps/v1', kind: 'Deployment', spec: { type: 'NodePort' } } as any)).toBeNull()
   })
 
   it('applies nothing whose pod breaks the baseline Pod Security level, and says what breaks it', async () => {
     api.resource.mockResolvedValue({ namespaced: true })
     const privileged = 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: pt-priv\n  namespace: web-prod\nspec:\n  hostPID: true\n  containers:\n  - name: pause\n    image: registry.k8s.io/pause:3.10\n'
-    expect(await applyManifest({} as any, privileged, { mode: 'import', dryRun: true, namespaces: ns }))
+    expect(await applyManifest({} as any, privileged, { mode: 'import', dryRun: true, member: member() }))
       .toEqual({ ok: false, errorCode: 'pod_security', message: 'Pod/pt-priv: hostPID' })
     const hostDisk = `${deployment('web-prod')}  template:\n    spec:\n      containers:\n      - name: web\n        image: nginx\n      volumes:\n      - name: root\n        hostPath: { path: / }\n`
-    expect((await applyManifest({} as any, hostDisk, { mode: 'import', dryRun: false, namespaces: ns })).errorCode).toBe('pod_security')
+    expect((await applyManifest({} as any, hostDisk, { mode: 'import', dryRun: false, member: member() })).errorCode).toBe('pod_security')
     expect(api.patch).not.toHaveBeenCalled()
     expect(api.replace).not.toHaveBeenCalled()
   })
@@ -185,19 +333,19 @@ describe('applyManifest for a project member', () => {
   it('applies nothing when one object leaves them: another namespace, none, or a cluster-wide kind', async () => {
     const binding = 'apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRoleBinding\nmetadata:\n  name: take-over\nroleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin }\n'
     api.resource.mockImplementation(async (_v: string, kind: string) => ({ namespaced: kind !== 'ClusterRoleBinding' }))
-    const mixed = await applyManifest({} as any, `${deployment('web-prod')}---\n${binding}`, { mode: 'import', dryRun: false, namespaces: ns })
+    const mixed = await applyManifest({} as any, `${deployment('web-prod')}---\n${binding}`, { mode: 'import', dryRun: false, member: member() })
     expect(mixed).toEqual({ ok: false, errorCode: 'out_of_project', message: 'ClusterRoleBinding/take-over' })
-    expect((await applyManifest({} as any, deployment('kube-system'), { mode: 'import', dryRun: true, namespaces: ns })).errorCode).toBe('out_of_project')
-    expect((await applyManifest({} as any, deployment(), { mode: 'edit', dryRun: true, namespaces: ns })).errorCode).toBe('out_of_project')
+    expect((await applyManifest({} as any, deployment('kube-system'), { mode: 'import', dryRun: true, member: member() })).errorCode).toBe('out_of_project')
+    expect((await applyManifest({} as any, deployment(), { mode: 'edit', dryRun: true, member: member() })).errorCode).toBe('out_of_project')
     api.resource.mockResolvedValue(null)
-    expect((await applyManifest({} as any, deployment('web-prod'), { mode: 'import', dryRun: true, namespaces: ns })).errorCode).toBe('out_of_project')
+    expect((await applyManifest({} as any, deployment('web-prod'), { mode: 'import', dryRun: true, member: member() })).errorCode).toBe('out_of_project')
     expect(api.patch).not.toHaveBeenCalled()
     expect(api.replace).not.toHaveBeenCalled()
   })
 
   it('applies only the kinds a project may write: no kind a cluster controller acts on with its own rights', async () => {
-    // Written with ProxCenter's cluster credential: a HelmChart (k3s, RKE2) or a
-    // Flux Kustomization in its namespace would be run by a cluster-admin controller.
+    // ProxCenter's own limit, whatever the cluster's RBAC gives the member: a HelmChart (k3s, RKE2)
+    // or a Flux Kustomization in its namespace would be run by a cluster-admin controller.
     const doc = (apiVersion: string, kind: string) => `apiVersion: ${apiVersion}\nkind: ${kind}\nmetadata: {name: x, namespace: web-prod}\n`
     for (const [apiVersion, kind] of [
       ['helm.cattle.io/v1', 'HelmChart'], ['helm.cattle.io/v1', 'HelmChartConfig'],
@@ -208,7 +356,7 @@ describe('applyManifest for a project member', () => {
       ['evil.example/v1', 'Deployment'],
     ]) {
       for (const mode of ['import', 'edit'] as const) {
-        const r = await applyManifest({} as any, doc(apiVersion, kind), { mode, dryRun: false, namespaces: ns, ...(mode === 'edit' ? { expect: { kind, namespace: 'web-prod', name: 'x' } } : {}) })
+        const r = await applyManifest({} as any, doc(apiVersion, kind), { mode, dryRun: false, member: member(), ...(mode === 'edit' ? { expect: { kind, namespace: 'web-prod', name: 'x' } } : {}) })
         expect(r, `${apiVersion} ${kind} ${mode}`).toEqual({ ok: false, errorCode: 'out_of_project', message: `${kind}/x` })
       }
     }
@@ -222,7 +370,7 @@ describe('applyManifest for a project member', () => {
     for (const [apiVersion, kind] of [['v1', 'Pod'], ['apps/v1', 'Deployment'], ['apps/v1', 'StatefulSet'], ['apps/v1', 'DaemonSet'], ['batch/v1', 'Job'], ['batch/v1', 'CronJob'],
       ['autoscaling/v2', 'HorizontalPodAutoscaler'], ['policy/v1', 'PodDisruptionBudget'], ['v1', 'Service'], ['networking.k8s.io/v1', 'Ingress'], ['networking.k8s.io/v1', 'NetworkPolicy'],
       ['v1', 'ConfigMap'], ['v1', 'Secret'], ['v1', 'PersistentVolumeClaim'], ['v1', 'ServiceAccount']]) {
-      const r = await applyManifest({} as any, doc(apiVersion, kind), { mode: 'import', dryRun: true, namespaces: ns })
+      const r = await applyManifest({} as any, doc(apiVersion, kind), { mode: 'import', dryRun: true, member: member() })
       expect(r.ok, `${apiVersion} ${kind}`).toBe(true)
     }
   })

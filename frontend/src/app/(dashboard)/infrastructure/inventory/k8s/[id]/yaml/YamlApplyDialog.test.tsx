@@ -78,4 +78,39 @@ describe('YamlApplyDialog', () => {
     renderWithProviders(<YamlApplyDialog clusterId='c1' edit={{ kind: 'secret', namespace: 'shop', name: 'db' }} onClose={vi.fn()} onApplied={vi.fn()} />)
     expect(await screen.findByText(/This Secret's values are shown as text/)).toBeTruthy()
   })
+
+  it('opens with YAML written by the deployment form: imported as it is, or reviewed against the object the form read', async () => {
+    const created = { apiVersion: 'apps/v1', kind: 'Deployment', namespace: 'shop', name: 'web', action: 'create', before: '', after: 'kind: Deployment\n' }
+    const f = stub({ status: 500, body: {} }, [{ status: 200, body: { results: [created] } }])
+    renderWithProviders(<YamlApplyDialog clusterId='c1' namespace='shop' initial={{ text: LOADED }} onClose={vi.fn()} onApplied={vi.fn()} />)
+    expect((screen.getByRole('textbox', { name: 'Import YAML' }) as HTMLTextAreaElement).value).toBe(LOADED)
+    fireEvent.click(screen.getByRole('button', { name: 'Review changes' }))
+    await screen.findByTestId('apply-result')
+    expect(posted(f)[0]).toEqual({ yaml: LOADED, mode: 'import', dryRun: true, namespace: 'shop' })
+
+    cleanup()
+    const changed = LOADED.replace('replicas: 2', 'replicas: 5')
+    const g = stub({ status: 500, body: {} }, [{ status: 200, body: { results: [{ ...created, action: 'update' }] } }])
+    renderWithProviders(<YamlApplyDialog clusterId='c1' edit={{ kind: 'deployment', namespace: 'shop', name: 'web' }} initial={{ text: changed, loaded: LOADED }} onClose={vi.fn()} onApplied={vi.fn()} />)
+    // Not read again: the form already read it, and its resourceVersion is the one a conflict is told by.
+    expect((screen.getByRole('textbox', { name: 'Edit web' }) as HTMLTextAreaElement).value).toBe(changed)
+    expect(g.mock.calls.filter(c => !(c[1] as RequestInit | undefined)?.method)).toEqual([])
+    const review = screen.getByRole('button', { name: 'Review changes' }) as HTMLButtonElement
+    expect(review.disabled).toBe(false)
+    fireEvent.click(review)
+    await screen.findByTestId('apply-result')
+    expect(posted(g)[0]).toEqual({ yaml: changed, mode: 'edit', dryRun: true, expect: { kind: 'Deployment', namespace: 'shop', name: 'web' } })
+  })
+
+  it.each([
+    ['impersonation_off', /does not let its users act as themselves/],
+    ['read_only_namespace', /your role only reads in the namespace of one of these objects/],
+    ['service_type', /does not let the members of its projects expose a Service this way/],
+  ])('says why a project member\'s YAML is refused (%s)', async (code, text) => {
+    stub({ status: 200, body: {} }, [{ status: 403, body: { error: code } }])
+    renderWithProviders(<YamlApplyDialog clusterId='c1' namespace='shop' onClose={vi.fn()} onApplied={vi.fn()} />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Import YAML' }), { target: { value: LOADED } })
+    fireEvent.click(screen.getByRole('button', { name: 'Review changes' }))
+    expect(await screen.findByText(text)).toBeTruthy()
+  })
 })

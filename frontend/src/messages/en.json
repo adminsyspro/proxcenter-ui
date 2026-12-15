@@ -18034,7 +18034,9 @@
           "Group": "Group",
           "ServiceAccount": "Service account"
         },
-        "editYaml": "Edit YAML"
+        "editYaml": "Edit YAML",
+        "editForm": "Edit",
+        "memberApplyOff": "Read only: changing this takes the cluster's kubectl relay on, and a write role in your project (Manage and Exec, with the pod terminal on)."
       },
       "nav": {
         "collapse": "Collapse menu",
@@ -18060,7 +18062,9 @@
       "importYaml": "Import YAML",
       "kubectlConsole": "kubectl console",
       "userAccess": "My kubectl access",
-      "kubectlSessions": "kubectl sessions"
+      "kubectlSessions": "kubectl sessions",
+      "deployApp": "Deploy an application",
+      "memberApplyOff": "Read only: deploying and applying YAML takes the cluster's kubectl relay on, and a write role in your project (Manage and Exec, with the pod terminal on)."
     },
     "topology": {
       "title": "Topology",
@@ -20126,7 +20130,14 @@
         "invalid_request": "The request is not valid.",
         "generic": "The operation failed.",
         "out_of_project": "Nothing was applied: every object must belong to a namespace of your projects. Refused:",
-        "pod_security": "Nothing was applied: a pod in this YAML leaves the baseline Pod Security level that project namespaces keep. Refused:"
+        "pod_security": "Nothing was applied: a pod in this YAML leaves the baseline Pod Security level that project namespaces keep. Refused:",
+        "impersonation_off": "Nothing was applied: this cluster does not let its users act as themselves, so your access here is read only. An administrator turns the kubectl relay on in its kubectl access settings.",
+        "member_read_only": "Nothing was applied: your role on this cluster is read only. Writing takes Manage and Exec in your project, and the pod terminal on.",
+        "read_only_namespace": "Nothing was applied: your role only reads in the namespace of one of these objects. Refused:",
+        "service_type": "Nothing was applied: this cluster does not let the members of its projects expose a Service this way. Refused:",
+        "no_rights": "Nothing was applied: you hold no right on this cluster.",
+        "too_many_namespaces": "Nothing was applied: your projects cover too many namespaces to act as yourself on this cluster.",
+        "bindings_failed": "Nothing was applied: ProxCenter could not prepare your access in the cluster. Try again."
       },
       "pendingNamespace": "Checked once the namespace {namespace} this YAML creates exists.",
       "showChanges": "Show the changes",
@@ -20222,6 +20233,23 @@
           "add": "The member could not be added.",
           "remove": "The member could not be removed."
         }
+      },
+      "exposure": {
+        "button": "Service exposure allowed to members",
+        "title": "Service exposure allowed to project members",
+        "intro": "What the members of this cluster's projects may ask for when they deploy an application with the form or import YAML. A ClusterIP Service, reached from inside the cluster only, is always allowed.",
+        "loadBalancer": {
+          "label": "LoadBalancer",
+          "help": "Each Service takes an address of the cluster's load balancer pool. With NodePort off, it must open no port on the nodes (allocateLoadBalancerNodePorts: false): the form writes it so."
+        },
+        "nodePort": {
+          "label": "NodePort",
+          "help": "Each Service opens a port on every node of the cluster. Also covers a Service that claims addresses of its own (externalIPs)."
+        },
+        "scope": "This setting bounds what goes through ProxCenter's form and YAML import. The kubectl console and Helm act as the member in the cluster, with Kubernetes' edit role: they are not held to it.",
+        "error": "The setting could not be saved.",
+        "cancel": "Cancel",
+        "save": "Save"
       }
     },
     "userAccess": {
@@ -20782,6 +20810,206 @@
       "error": {
         "load": "The sessions could not be read.",
         "end": "The session could not be ended."
+      }
+    },
+    "deployForm": {
+      "title": "Deploy an application",
+      "editTitle": "Edit {name}",
+      "viewYaml": "View the YAML",
+      "editYaml": "Edit the YAML",
+      "check": "Check",
+      "back": "Back to the form",
+      "optionsError": "The cluster's lists (classes, ConfigMaps, Secrets, quota) could not be read: names can still be typed.",
+      "optionsOutOfProject": "This namespace is not one of your projects.",
+      "tab": {
+        "general": "General",
+        "network": "Network",
+        "environment": "Environment",
+        "storage": "Storage",
+        "resources": "Resources",
+        "health": "Health"
+      },
+      "name": "Name",
+      "nameHelp": "Lower-case letters, digits and dashes, a letter first. The Service, the volume and the Secret are named after it.",
+      "namespace": "Namespace",
+      "image": "Image",
+      "imageHelp": "The container image with its tag: nginx:1.29, ghcr.io/org/app:2.1",
+      "pullSecret": "Pull secret",
+      "pullSecretNone": "None (public image)",
+      "pullSecretHelp": "A registry credential of this namespace, for a private image.",
+      "replicas": "Replicas",
+      "replicasHelp": "Copies of the application running at once, {max} at most.",
+      "replicasOne": "One replica: a persistent volume is attached to it (see Storage).",
+      "network": {
+        "ports": "Container ports",
+        "portsHelp": "The ports the application listens on.",
+        "portNumber": "Port",
+        "portNumberOf": "Port {n}: number",
+        "protocolOf": "Port {n}: protocol",
+        "portName": "Name (optional)",
+        "portNameOf": "Port {n}: name",
+        "servicePort": "Service port",
+        "servicePortOf": "Port {n}: Service port",
+        "removePort": "Remove port {n}",
+        "addPort": "Add a port",
+        "editNote": "The Service and the Ingress of an existing application are not changed here: edit their own YAML, or add them with a YAML import.",
+        "service": "Create a Service in front of these ports",
+        "serviceType": "Service type",
+        "type": {
+          "ClusterIP": "ClusterIP (inside the cluster)",
+          "NodePort": "NodePort (a port on every node)",
+          "LoadBalancer": "LoadBalancer (an address of the pool)"
+        },
+        "typeHelp": {
+          "ClusterIP": "Reached from inside the cluster only, by its name.",
+          "NodePort": "Opens the same port on every node of the cluster.",
+          "LoadBalancer": "Takes an address of the cluster's load balancer pool."
+        },
+        "noLoadBalancer": "LoadBalancer is not offered: nothing on this cluster hands out addresses (MetalLB or another load balancer).",
+        "memberTypes": "The types offered are the ones this cluster lets the members of its projects use.",
+        "ingress": "Create an Ingress (HTTP access by host name)",
+        "ingressNeedsService": "An Ingress needs the Service.",
+        "noIngressClass": "This cluster has no Ingress class: without an Ingress controller, the Ingress does nothing.",
+        "ingressClass": "Ingress class",
+        "ingressClassDefault": "Cluster default ({name})",
+        "ingressClassNone": "Cluster default",
+        "host": "Host",
+        "hostHelp": "The name the application answers to. Empty: every host.",
+        "path": "Path",
+        "pathHelpFirstPort": "The Ingress sends to the first port of the Service.",
+        "tlsSecret": "TLS Secret",
+        "tlsNone": "None (HTTP)",
+        "tlsHelp": "An existing certificate Secret of this namespace."
+      },
+      "env": {
+        "intro": "The variables of the container. A value read from a ConfigMap or a Secret never shows here.",
+        "name": "Name",
+        "nameOf": "Variable {n}: name",
+        "sourceOf": "Variable {n}: source",
+        "source": {
+          "value": "Value",
+          "configMap": "ConfigMap key",
+          "secret": "Secret key",
+          "newSecret": "New Secret"
+        },
+        "value": "Value",
+        "valueOf": "Variable {n}: value",
+        "secretValue": "Secret value",
+        "object": {
+          "configMap": "ConfigMap",
+          "secret": "Secret"
+        },
+        "objectOf": {
+          "configMap": "Variable {n}: ConfigMap",
+          "secret": "Variable {n}: Secret"
+        },
+        "key": "Key",
+        "keyOf": "Variable {n}: key",
+        "remove": "Remove variable {n}",
+        "add": "Add a variable",
+        "newSecretNote": "These values go in a new Secret, {name}, created with the application. The review shows its keys, never its values.",
+        "appName": "application"
+      },
+      "storage": {
+        "enable": "Add a persistent volume",
+        "noClass": "This cluster has no StorageClass: install a storage driver (the Proxmox CSI brick) to offer volumes.",
+        "class": "StorageClass",
+        "classProxmox": "{name} (Proxmox storage)",
+        "classDefault": "Cluster default ({name})",
+        "classClusterDefault": "Cluster default",
+        "size": "Size",
+        "sizeHelp": "With its unit: 500Mi, 1Gi, 20Gi.",
+        "mountPath": "Mount path",
+        "singleProxmox": "A Proxmox volume attaches to one node at a time: the application runs as a single replica, stopped then started again on each change (Recreate strategy).",
+        "single": "A ReadWriteOnce volume attaches to one node at a time: the application runs as a single replica, stopped then started again on each change (Recreate strategy).",
+        "mounted": "Volume claim {claim}, mounted on {path}.",
+        "none": "No persistent volume.",
+        "editNote": "The volumes of an existing application are not changed here."
+      },
+      "resources": {
+        "intro": "What a container asks of its node (requests) and may take at most (limits). Empty: no request, no limit.",
+        "introQuota": "This namespace has a quota on requests: a container must say what it asks for.",
+        "cpuRequest": "CPU request",
+        "memoryRequest": "Memory request",
+        "cpuLimit": "CPU limit",
+        "memoryLimit": "Memory limit"
+      },
+      "quota": {
+        "title": "Quota of the namespace",
+        "used": "{used} used of {hard}",
+        "resource": {
+          "cpu": "CPU",
+          "memory": "Memory",
+          "pods": "Pods"
+        },
+        "shortfall": "This application asks for more than the namespace's quota still leaves ({list}): lower the replicas or the requests. Nothing is applied."
+      },
+      "health": {
+        "label": "{probe}: {field}",
+        "readiness": "Readiness",
+        "readinessHelp": "While it fails, the application gets no traffic.",
+        "liveness": "Liveness",
+        "livenessHelp": "When it fails, Kubernetes restarts the container.",
+        "type": "Check",
+        "path": "Path",
+        "port": "Port",
+        "command": "Command",
+        "initialDelay": "First check after (s)",
+        "period": "Interval (s)",
+        "kind": {
+          "none": "None",
+          "http": "HTTP request",
+          "tcp": "TCP connection",
+          "exec": "Command in the container"
+        },
+        "portHelp": "A port number, or the name of a container port.",
+        "commandHelp": "Succeeds when the command exits with 0. Quotes keep an argument with spaces together.",
+        "initialDelayHelp": "Seconds after the container starts. Empty: at once.",
+        "periodHelp": "Seconds between two checks. Empty: 10."
+      },
+      "lock": {
+        "containers": "This Deployment has several containers or init containers: the form edits the first container. The others stay as they are.",
+        "pullSecret": "Several pull secrets: they are edited in the YAML.",
+        "network": "These ports cannot be shown here (a host port, or a protocol other than TCP and UDP): they are edited in the YAML.",
+        "env": "Some variables cannot be shown here (envFrom, a field or resource reference): they are edited in the YAML.",
+        "health": "A probe cannot be shown here (gRPC, or several checks at once): the probes are edited in the YAML.",
+        "volumes": "The volumes of this Deployment are not the single claim the form writes: they are edited in the YAML."
+      },
+      "managed": {
+        "helm": "This Deployment is managed by a Helm release: the next upgrade of the release puts back what is changed here.",
+        "flux": "This Deployment is managed by Flux: its next reconciliation puts back what is changed here. Change it in Git.",
+        "argocd": "This Deployment is managed by Argo CD: its next sync puts back what is changed here. Change it in Git."
+      },
+      "error": {
+        "required": "Required.",
+        "name": "Lower-case letters, digits and dashes, starting with a letter and ending with a letter or a digit.",
+        "nameTooLong": "58 characters at most.",
+        "namespace": "Not a namespace name.",
+        "image": "Not an image reference.",
+        "replicas": "A whole number from 0 to 100.",
+        "port": "A port from 1 to 65535.",
+        "portDuplicate": "This port is already listed for this protocol.",
+        "portName": "15 characters at most: lower-case letters, digits and dashes, with at least one letter.",
+        "portNameDuplicate": "This name is already used by another port.",
+        "serviceNeedsPort": "A Service needs at least one container port.",
+        "serviceType": "This Service type is not offered on this cluster.",
+        "ingressNeedsService": "An Ingress needs the Service.",
+        "host": "Not a host name.",
+        "path": "Starts with /.",
+        "tlsNeedsHost": "A certificate needs the host it is for.",
+        "objectName": "Not an object name.",
+        "envName": "Letters, digits, underscores, dots and dashes.",
+        "envDuplicate": "This variable is already listed.",
+        "size": "A size with its unit, such as 1Gi.",
+        "mountPath": "An absolute path, other than /.",
+        "cpu": "A CPU quantity, such as 250m or 1.",
+        "memory": "A memory quantity, such as 128Mi or 1Gi.",
+        "limitBelowRequest": "The limit is below the request.",
+        "requestsRequired": "Required: this namespace has a quota on requests.",
+        "probePort": "A port from 1 to 65535, or the name of a container port.",
+        "probeCommand": "A command, its quotes closed.",
+        "seconds": "Whole seconds.",
+        "tooMany": "50 lines at most."
       }
     }
   },

@@ -155,6 +155,25 @@ function topPods(c: DemoK8sCluster) {
   return { cpu: cpu.sort((a, b) => b.value - a.value), memory: memory.sort((a, b) => b.value - a.value) }
 }
 
+/** What the deployment form offers on a demo cluster: its classes and, for a namespace, objects to pick from. */
+function deployOptions(c: DemoK8sCluster, namespace: string | null) {
+  return {
+    storageClasses: [{ name: 'proxmox-ceph', isDefault: true, provisioner: 'csi.proxmox.sinextra.dev', proxmox: true }],
+    ingressClasses: [{ name: c.distro === 'rke2' ? 'nginx' : 'traefik', isDefault: true }],
+    loadBalancer: true,
+    serviceTypes: ['ClusterIP', 'NodePort', 'LoadBalancer'],
+    namespace: namespace ? {
+      name: namespace,
+      configMaps: [{ name: 'app-config', keys: ['LOG_LEVEL', 'REGION'] }],
+      secrets: [{ name: 'app-credentials', keys: ['password', 'username'] }],
+      pullSecrets: ['registry-credentials'],
+      tlsSecrets: ['wildcard-tls'],
+      quotas: [],
+      truncated: false,
+    } : null,
+  }
+}
+
 function infra(c: DemoK8sCluster) {
   const proxmox = c.connectionId !== null
   return {
@@ -700,7 +719,9 @@ function clusterRoute(c: DemoK8sCluster, method: string, sub: string, url: URL):
           { id: 'demo-proj-payments', name: 'Payments', description: 'Payment API and ledger', quota: { cpu: '12', memory: '24Gi', pods: '60' }, namespaces: ['payments'], members: 3, createdAt: isoAgo(90 * DAY) },
         ] : [],
         access: { all: true, view: null, manage: null, exec: null, namespaceProjects: null, asSelf: null },
+        memberExposure: { nodePort: false, loadBalancer: true },
       }
+      case '/deploy-options': return deployOptions(c, q.get('namespace'))
       // An imported cluster has no layout: the add-workers and upgrade buttons stay hidden, as for the real route's refusal.
       case '/workers': return workers(c) ?? { status: 'none', phase: '', progress: 0, error: null, layout: null, upgrade: null }
       case '/kubeconfig': return { kubeconfig: `apiVersion: v1\nkind: Config\nclusters:\n- name: ${c.name}\n  cluster:\n    server: ${c.apiServerUrl}\n# demo: credentials are not issued\n`, name: c.name }

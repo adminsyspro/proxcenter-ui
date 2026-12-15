@@ -106,9 +106,10 @@ export function certificateChangedMessage(expected: string, got: string): string
  * Agent, as https.Agent options, or spread into tls.connect / new WebSocket.
  */
 export function tlsOptionsFor(t: TlsTransport): TlsOptions {
-  if (t.insecureDev) return { rejectUnauthorized: false }
-  const trust = t.tls
-  if (!trust) return { rejectUnauthorized: true }
+  // Verification is off only for a connection left unverified by its operator.
+  const verify = !t.insecureDev
+  const trust = verify ? t.tls : null
+  if (!trust) return { rejectUnauthorized: verify }
   if (trust.kind === "cluster_ca") {
     // `ca` replaces the system authorities: only this cluster's authority
     // can vouch for a node, public CAs included.

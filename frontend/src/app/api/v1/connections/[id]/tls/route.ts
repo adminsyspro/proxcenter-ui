@@ -8,8 +8,6 @@
 // POST { fingerprint } the operator confirmed: the anchor is stored and
 //      verification turned on; without fingerprint, only when the system
 //      authorities already vouch for the server.
-import { X509Certificate } from "node:crypto"
-
 import { NextResponse } from "next/server"
 
 import { withAudit } from "@/lib/audit/withAudit"
@@ -26,8 +24,8 @@ import { prisma } from "@/lib/db/prisma"
 import { invalidateInventoryCache } from "@/lib/cache/inventoryCache"
 import { orchestratorFetch } from "@/lib/orchestrator/client"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
-import { authorityView, probeTls, TlsProbeError, type CertificateView } from "@/lib/proxmox/tlsCapture"
-import { TLS_TRUST_SELECT, normalizeFingerprint, tlsTrustColumns, tlsTrustFromRow, type TlsTrust } from "@/lib/proxmox/tlsTrust"
+import { authorityView, probeTls, TlsProbeError, trustVouchesFor, type CertificateView } from "@/lib/proxmox/tlsCapture"
+import { TLS_TRUST_SELECT, tlsTrustColumns, tlsTrustFromRow, type TlsTrust } from "@/lib/proxmox/tlsTrust"
 import { getCurrentTenantId, getSessionPrisma } from "@/lib/tenant"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
@@ -86,16 +84,6 @@ function currentOf(row: Row, trust: TlsTrust): CurrentTrust {
   }
 }
 
-/** Whether the anchor still vouches for what the server presents now. */
-function anchorStillVouches(trust: TlsTrust, presentedPem: string, nameMatches: boolean): boolean {
-  if (trust.kind === "certificate") {
-    return normalizeFingerprint(new X509Certificate(presentedPem).fingerprint256) === trust.fingerprint
-  }
-  const leaf = new X509Certificate(presentedPem)
-  const ca = new X509Certificate(trust.pem)
-  return leaf.checkIssued(ca) && leaf.verify(ca.publicKey) && (!trust.checkName || nameMatches)
-}
-
 type TlsStatus =
   | { status: "verified"; current: CurrentTrust }
   | { status: "system" }
@@ -110,7 +98,7 @@ async function statusOf(row: Row): Promise<TlsStatus> {
 
   if (!row.insecureTLS && trust) {
     const probe = await probeTls(row.baseUrl)
-    if (anchorStillVouches(trust, probe.presented.pem, probe.nameMatches)) {
+    if (trustVouchesFor(trust, probe.presented.pem, probe.nameMatches)) {
       return { status: "verified", current: currentOf(row, trust) }
     }
     // Changed: the token has never gone to this certificate, the window

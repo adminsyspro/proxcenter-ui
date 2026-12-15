@@ -16,7 +16,8 @@
 // certificate, is pinned as is.
 import { X509Certificate } from "node:crypto"
 import { isIP } from "node:net"
-import tls from "node:tls"
+
+import { readCertificate } from "@/lib/connections/check/transport"
 
 import { normalizeFingerprint, pemFingerprint, type TlsTrust } from "./tlsTrust"
 
@@ -98,46 +99,51 @@ export function connectionOrigin(baseUrl: string): string {
   }
 }
 
-export function probeTls(baseUrl: string, timeoutMs = PROBE_TIMEOUT_MS): Promise<TlsProbe> {
+/**
+ * Reads what the server presents, through the read-only probe of the
+ * connection check: the handshake completes whatever the chain, nothing is
+ * written on the socket, and the verdict of the system authorities comes
+ * back in `authorized`.
+ */
+export async function probeTls(baseUrl: string, timeoutMs = PROBE_TIMEOUT_MS): Promise<TlsProbe> {
   const { host, port } = parseEndpoint(baseUrl)
-  return new Promise((resolve, reject) => {
-    const socket = tls.connect({
-      host,
-      port,
-      servername: isIP(host) ? undefined : host,
-      // Read only: nothing is written on this socket, it is closed as soon as
-      // the certificate is in hand. The verdict of the system authorities is
-      // still computed (socket.authorized).
-      rejectUnauthorized: false,
-      timeout: timeoutMs,
-    })
-    const fail = (e: Error) => {
-      socket.destroy()
-      reject(new TlsProbeError(`Unable to reach ${host}:${port}: ${e.message}`))
-    }
-    socket.once("timeout", () => fail(new Error("timed out")))
-    socket.once("error", fail)
-    socket.once("secureConnect", () => {
-      try {
-        const peer = socket.getPeerCertificate(false)
-        if (!peer?.raw) throw new Error("the server presented no certificate")
-        const cert = new X509Certificate(peer.raw)
-        const nameMatches = certificateNamesHost(cert, host)
-        resolve({
-          host,
-          port,
-          trustedBySystem: socket.authorized && nameMatches,
-          nameMatches,
-          presented: describeCertificate(cert),
-        })
-      } catch (e: any) {
-        reject(new TlsProbeError(`Unable to read the certificate of ${host}:${port}: ${e?.message || e}`))
-      } finally {
-        socket.end()
-        socket.destroy()
-      }
-    })
-  })
+  const endpoint = `https://${isIP(host) === 6 ? `[${host}]` : host}:${port}`
+  let info: Awaited<ReturnType<typeof readCertificate>>
+  try {
+    info = await readCertificate(endpoint, timeoutMs)
+  } catch (e: any) {
+    throw new TlsProbeError(`Unable to reach ${host}:${port}: ${e?.message || e}`)
+  }
+  if (!info.pem) throw new TlsProbeError(`Unable to read the certificate of ${host}:${port}`)
+  const cert = new X509Certificate(info.pem)
+  const nameMatches = certificateNamesHost(cert, host)
+  return {
+    host,
+    port,
+    trustedBySystem: info.authorized && nameMatches,
+    nameMatches,
+    presented: describeCertificate(cert),
+  }
+}
+
+/** Whether a confirmed anchor vouches for a presented certificate (PEM). */
+export function trustVouchesFor(trust: TlsTrust, presentedPem: string, nameMatches: boolean): boolean {
+  const leaf = new X509Certificate(presentedPem)
+  if (trust.kind === "certificate") return normalizeFingerprint(leaf.fingerprint256) === trust.fingerprint
+  const now = Date.now()
+  if (Date.parse(leaf.validFrom) > now || Date.parse(leaf.validTo) < now) return false
+  const ca = new X509Certificate(trust.pem)
+  return leaf.checkIssued(ca) && leaf.verify(ca.publicKey) && (!trust.checkName || nameMatches)
+}
+
+/** trustVouchesFor, the name judged on `host`; false without a certificate. */
+export function trustVouchesForPem(trust: TlsTrust, presentedPem: string | undefined, host: string): boolean {
+  if (!presentedPem) return false
+  try {
+    return trustVouchesFor(trust, presentedPem, certificateNamesHost(new X509Certificate(presentedPem), host))
+  } catch {
+    return false
+  }
 }
 
 /** The anchor for an exact certificate. */

@@ -6,6 +6,8 @@ import { getNodeIps, setNodeIps, getFailoverLock, setFailoverLock, incrementFail
 import { isConnectionLicenseExcluded, licenseExcludedError, PveLicenseExcludedError } from "../license/exclusions"
 import { safeLog } from "../log/sanitize"
 import { undiciAgentFor, type TlsTrust } from "./tlsTrust"
+
+export { undiciAgentFor }
 import { readTimeoutEnv } from "../http/timeoutEnv"
 
 export { PveLicenseExcludedError }

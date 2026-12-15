@@ -10,6 +10,7 @@ import {
   probeTls,
   resolveTrust,
   TlsProbeError,
+  trustVouchesForPem,
 } from '@/lib/proxmox/tlsCapture'
 
 vi.mock('@/lib/rbac', () => ({
@@ -83,6 +84,24 @@ describe('tlsCapture helpers', () => {
   it('keeps only an authority that really signed the certificate', () => {
     expect(findIssuingAuthority(node.certPem, ['garbage', node.certPem, authority.pem])).toBe(authority.pem.trim() + '\n')
     expect(findIssuingAuthority(impostor.certPem, [authority.pem])).toBeNull()
+  })
+})
+
+describe('trustVouchesForPem', () => {
+  it('an authority vouches for the certificates it signed, by name unless confirmed otherwise', () => {
+    const t = { kind: 'cluster_ca' as const, pem: authority.pem, fingerprint: pemFingerprint(authority.pem), checkName: true }
+    expect(trustVouchesForPem(t, node.certPem, '127.0.0.1')).toBe(true)
+    expect(trustVouchesForPem(t, node.certPem, '10.9.9.9')).toBe(false)
+    expect(trustVouchesForPem({ ...t, checkName: false }, node.certPem, '10.9.9.9')).toBe(true)
+    expect(trustVouchesForPem(t, impostor.certPem, '127.0.0.1')).toBe(false)
+  })
+
+  it('an exact certificate vouches only for itself; nothing to judge, nothing vouched', () => {
+    const t = { kind: 'certificate' as const, pem: pbsCert.certPem, fingerprint: pemFingerprint(pbsCert.certPem), checkName: true }
+    expect(trustVouchesForPem(t, pbsCert.certPem, 'anything')).toBe(true)
+    expect(trustVouchesForPem(t, node.certPem, '127.0.0.1')).toBe(false)
+    expect(trustVouchesForPem(t, undefined, 'x')).toBe(false)
+    expect(trustVouchesForPem(t, 'not a pem', 'x')).toBe(false)
   })
 })
 

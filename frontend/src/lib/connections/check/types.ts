@@ -5,7 +5,7 @@
 // `hint` code into a sentence from `settings.connectionCheck.hints` with
 // `params` interpolated, so nothing here is user-facing text.
 
-import type { TlsTransport, TlsTrust } from '@/lib/proxmox/tlsTrust'
+import type { TlsTrust } from '@/lib/proxmox/tlsTrust'
 
 export type CheckStatus = 'ok' | 'warn' | 'fail' | 'skip'
 
@@ -83,6 +83,8 @@ export interface CertificateInfo {
   /** Whether Node's trust store accepted the chain. */
   authorized: boolean
   authorizationError?: string
+  /** The presented certificate, PEM: judged against the connection's confirmed anchor (roadmap#226). */
+  pem?: string
 }
 
 export interface DirectGetResult {
@@ -105,8 +107,7 @@ export interface CheckDeps {
   directGet: (baseUrl: string, path: string, timeoutMs: number) => Promise<DirectGetResult>
   /** GET through the regular client (failover included), returns `data`. */
   pveGet: <T>(path: string, timeoutMs?: number) => Promise<T>
-  /** `authorized` is judged against the connection's own trust (system authorities, or its confirmed anchor). */
-  readCertificate: (baseUrl: string, timeoutMs: number, transport?: TlsTransport) => Promise<CertificateInfo>
+  readCertificate: (baseUrl: string, timeoutMs: number) => Promise<CertificateInfo>
   resolveSshEndpoint: (node: string) => Promise<{ host: string; port: number }>
   sshExec: (opts: { host: string; port: number; command: string; timeoutMs: number }) => Promise<SshExecResult>
   now: () => number

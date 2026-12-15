@@ -540,7 +540,7 @@ async function runVirtV2vWithProgress(
   const mkdirResult = await executeSSH(
     config.targetConnectionId,
     nodeIp,
-    `mkdir -p ${shellEscape(outputDir)}`,
+    `mkdir -p ${shellEscape(outputDir)}`, undefined, { op: 'migration.v2v' },
   )
   if (!mkdirResult.success) {
     return { success: false, output: "", error: `Failed to create output dir: ${mkdirResult.error}` }
@@ -564,7 +564,7 @@ async function runVirtV2vWithProgress(
   //    otherwise depend on when the SSH channel's stdin happens to close.
   //    See ./v2v-root-select and the automatic retry in the caller.
   const innerCmd = `stdbuf -oL ${v2vCommand} < /dev/null > ${shellEscape(logFile)} 2>&1; echo $? > ${shellEscape(exitFile)}`
-  const launch = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(innerCmd))
+  const launch = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(innerCmd), undefined, { op: 'migration.v2v' })
   // The pid leads virt-v2v's process group and lands in the stop command below:
   // anything but digits is a failed launch.
   const pid = parseBackgroundPid(launch.output)
@@ -573,7 +573,7 @@ async function runVirtV2vWithProgress(
   }
   /** Stop virt-v2v and everything under it; the grace lets it remove its own temporary files. */
   const stopV2v = () =>
-    executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(pid), V2V_STOP_SSH_TIMEOUT_MS).catch(() => {})
+    executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(pid), V2V_STOP_SSH_TIMEOUT_MS, { op: 'migration.v2v' }).catch(() => {})
   await appendLog(jobId, `virt-v2v launched in background (PID ${pid}), streaming progress...`, "info")
 
   // 3. Poll loop: tail log for progress + check exit marker. We tail a small
@@ -618,7 +618,7 @@ async function runVirtV2vWithProgress(
     const exitCheck = await executeSSH(
       config.targetConnectionId,
       nodeIp,
-      `cat ${shellEscape(exitFile)} 2>/dev/null || echo RUNNING`,
+      `cat ${shellEscape(exitFile)} 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.v2v' },
     )
     const exitOut = exitCheck.output?.trim() || "RUNNING"
 
@@ -626,7 +626,7 @@ async function runVirtV2vWithProgress(
     const tailResult = await executeSSH(
       config.targetConnectionId,
       nodeIp,
-      `tail -c 4000 ${shellEscape(logFile)} 2>/dev/null`,
+      `tail -c 4000 ${shellEscape(logFile)} 2>/dev/null`, undefined, { op: 'migration.v2v' },
     )
     if (tailResult.success && tailResult.output) {
       // processV2vOutput parses each line and updates migrationJob.progress
@@ -643,7 +643,7 @@ async function runVirtV2vWithProgress(
       const fullLog = await executeSSH(
         config.targetConnectionId,
         nodeIp,
-        `cat ${shellEscape(logFile)} 2>/dev/null`,
+        `cat ${shellEscape(logFile)} 2>/dev/null`, undefined, { op: 'migration.v2v' },
       )
       const output = fullLog.output || ""
       // Clean up the control files. We leave the outputDir itself for the
@@ -651,7 +651,7 @@ async function runVirtV2vWithProgress(
       await executeSSH(
         config.targetConnectionId,
         nodeIp,
-        `rm -f ${shellEscape(logFile)} ${shellEscape(exitFile)}`,
+        `rm -f ${shellEscape(logFile)} ${shellEscape(exitFile)}`, undefined, { op: 'migration.v2v' },
       ).catch(() => {})
 
       const elapsed = (Date.now() - startedAt) / 1000
@@ -681,7 +681,7 @@ async function runVirtV2vWithProgress(
     const duResult = await executeSSH(
       config.targetConnectionId,
       nodeIp,
-      `du -sb ${shellEscape(outputDir)} 2>/dev/null | awk '{print $1}'`,
+      `du -sb ${shellEscape(outputDir)} 2>/dev/null | awk '{print $1}'`, undefined, { op: 'migration.v2v' },
     )
     const bytesRaw = (duResult.output || "").trim()
     const bytes = Number.parseInt(bytesRaw, 10)
@@ -706,7 +706,7 @@ async function runVirtV2vWithProgress(
       const dfRes = await executeSSH(
         config.targetConnectionId,
         nodeIp,
-        `df -h ${shellEscape(outputDir)} 2>/dev/null | tail -n 1`,
+        `df -h ${shellEscape(outputDir)} 2>/dev/null | tail -n 1`, undefined, { op: 'migration.v2v' },
       ).catch(() => ({ output: "" }))
       const dfLine = (dfRes.output || "").trim()
       return {
@@ -1013,7 +1013,7 @@ async function nutanixClientForConnection(prisma: ReturnType<typeof getTenantPri
  */
 async function checkV2vTools(jobId: string, config: V2vMigrationConfig, nodeIp: SshTarget): Promise<boolean> {
   // Verify virt-v2v is installed
-  const v2vCheck = await executeSSH(config.targetConnectionId, nodeIp, "which virt-v2v")
+  const v2vCheck = await executeSSH(config.targetConnectionId, nodeIp, "which virt-v2v", undefined, { op: 'migration.v2v' })
   if (!v2vCheck.success || !v2vCheck.output?.trim()) {
     throw new Error("virt-v2v is not installed on the target node. Install it with: apt-get install virt-v2v")
   }
@@ -1024,14 +1024,14 @@ async function checkV2vTools(jobId: string, config: V2vMigrationConfig, nodeIp: 
   // system-compression plugin, which Debian does not ship. Nodes prepared
   // before this check existed lack it, so make sure of it here rather than
   // fail half an hour later with "No root device found".
-  const ntfsPluginCheck = await executeSSH(config.targetConnectionId, nodeIp, ntfsCompressionPluginCheckCommand())
+  const ntfsPluginCheck = await executeSSH(config.targetConnectionId, nodeIp, ntfsCompressionPluginCheckCommand(), undefined, { op: 'migration.v2v' })
   if (!ntfsPluginCheck.output?.trim().endsWith("yes")) {
     await appendLog(jobId, "Installing the ntfs-3g system-compression plugin for libguestfs (Compact OS Windows guests)...")
     const pluginInstall = await executeSSH(
       config.targetConnectionId,
       nodeIp,
       `bash -c ${shellEscape(downloadProxyPrefix(await readNodeDownloadProxy(config.targetConnectionId)) + ntfsCompressionPluginInstallScript())}`,
-      10 * 60 * 1000,
+      10 * 60 * 1000, { op: 'migration.v2v' },
     )
     if (pluginInstall.success) {
       await appendLog(jobId, "ntfs-3g system-compression plugin installed", "success")
@@ -1050,7 +1050,7 @@ async function checkV2vTools(jobId: string, config: V2vMigrationConfig, nodeIp: 
   const blockDriverProbe = await executeSSH(
     config.targetConnectionId,
     nodeIp,
-    "virt-v2v --help 2>&1 | grep -q -- '--block-driver' && echo yes || echo no",
+    "virt-v2v --help 2>&1 | grep -q -- '--block-driver' && echo yes || echo no", undefined, { op: 'migration.v2v' },
   )
   const supportsBlockDriver = blockDriverProbe.output?.trim() === "yes"
   if (!supportsBlockDriver) {
@@ -1151,7 +1151,7 @@ export async function runV2vMigrationPipeline(
       if (pubFingerprint) {
         const esxiSshOpts = `${esxiStrictSshOptions(knownHostsFile)} -o LogLevel=ERROR -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PreferredAuthentications=keyboard-interactive,password`
         const revokeCmd = sshpassEsxiCommand(esxiSshOpts, eport, euser, ehost, authorizedKeysRevokeCommand(euser, pubFingerprint, "REVOKED"))
-        const revokeResult = await executeSSH(config.targetConnectionId, nodeIp, revokeCmd, timeoutMs, { stdin: esxiPasswordStdin(esxiPass) })
+        const revokeResult = await executeSSH(config.targetConnectionId, nodeIp, revokeCmd, timeoutMs, { op: 'migration.v2v', stdin: esxiPasswordStdin(esxiPass) })
         if (!revokeResult.output?.includes("REVOKED")) {
           failed.push(`esxi-authorized-keys revoke: ${revokeResult.error || revokeResult.output?.substring(0, 150) || "unknown"}`)
         }
@@ -1160,7 +1160,7 @@ export async function runV2vMigrationPipeline(
     // esxi-direct staged its SSH key under a per-job HOME; remove it whether we
     // took that branch or not — rm -rf on a non-existent path succeeds silently.
     const esxiHomeDir = `${tempBase}/v2v-home-${jobId}`
-    const rmHome = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(esxiHomeDir)}`, timeoutMs)
+    const rmHome = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(esxiHomeDir)}`, timeoutMs, { op: 'migration.v2v' })
     if (!rmHome.success) failed.push(`${esxiHomeDir}: ${rmHome.error || "unknown"}`)
     // Kill the per-job ssh-agent and remove its socket/pidfile. Each step is a
     // single-prefix executeSSH call (cat ', kill , rm -f 'v2v-agent-...') so it
@@ -1168,13 +1168,13 @@ export async function runV2vMigrationPipeline(
     if (esxiSshAgent) {
       const agent = esxiSshAgent
       esxiSshAgent = null
-      const readPid = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(agent.pidPath)}`, timeoutMs)
+      const readPid = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(agent.pidPath)}`, timeoutMs, { op: 'migration.v2v' })
       const rawPid = readPid.output?.trim() || ""
       if (/^\d+$/.test(rawPid)) {
-        const killRes = await executeSSH(config.targetConnectionId, nodeIp, `kill ${rawPid}`, timeoutMs)
+        const killRes = await executeSSH(config.targetConnectionId, nodeIp, `kill ${rawPid}`, timeoutMs, { op: 'migration.v2v' })
         if (!killRes.success) failed.push(`kill ssh-agent ${rawPid}: ${killRes.error || killRes.output?.substring(0, 150) || "unknown"}`)
       }
-      const rmSock = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(agent.sockPath)} ${shellEscape(agent.pidPath)}`, timeoutMs)
+      const rmSock = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(agent.sockPath)} ${shellEscape(agent.pidPath)}`, timeoutMs, { op: 'migration.v2v' })
       if (!rmSock.success) failed.push(`ssh-agent files: ${rmSock.error || rmSock.output?.substring(0, 150) || "unknown"}`)
     }
     // If we seeded /root/.ssh/known_hosts for libssh, strip the entries we added,
@@ -1185,7 +1185,7 @@ export async function runV2vMigrationPipeline(
       esxiKnownHostsSeeded = null
       for (const name of knownHostsNames(seeded.esxiHost, seeded.esxiPort)) {
         await executeSSH(config.targetConnectionId, nodeIp,
-          `ssh-keygen -R ${shellEscape(name)} -f /root/.ssh/known_hosts`, timeoutMs).catch(() => {})
+          `ssh-keygen -R ${shellEscape(name)} -f /root/.ssh/known_hosts`, timeoutMs, { op: 'migration.v2v' }).catch(() => {})
       }
     }
 
@@ -1395,20 +1395,20 @@ export async function runV2vMigrationPipeline(
         }
 
         // Check if already mounted
-        const mountCheck = await executeSSH(config.targetConnectionId, nodeIp, "mountpoint -q /mnt/hyperv && echo mounted || echo not_mounted")
+        const mountCheck = await executeSSH(config.targetConnectionId, nodeIp, "mountpoint -q /mnt/hyperv && echo mounted || echo not_mounted", undefined, { op: 'migration.v2v' })
         if (mountCheck.output?.trim() !== "mounted") {
           await appendLog(jobId, `Mounting Hyper-V SMB share //${smbHost}/${shareName}...`)
 
           // Ensure cifs-utils is installed
-          const cifsCheck = await executeSSH(config.targetConnectionId, nodeIp, "which mount.cifs")
+          const cifsCheck = await executeSSH(config.targetConnectionId, nodeIp, "which mount.cifs", undefined, { op: 'migration.v2v' })
           if (!cifsCheck.success || !cifsCheck.output?.trim()) {
             await appendLog(jobId, "Installing cifs-utils...")
-            await executeSSH(config.targetConnectionId, nodeIp, "apt-get update -qq || true; apt-get install -y cifs-utils")
+            await executeSSH(config.targetConnectionId, nodeIp, "apt-get update -qq || true; apt-get install -y cifs-utils", undefined, { op: 'migration.v2v' })
           }
 
           // Mount the share
           const mountCmd = `mkdir -p /mnt/hyperv && mount -t cifs //${shellEscape(smbHost)}/${shellEscape(shareName)} /mnt/hyperv -o username=${shellEscape(smbUser)},password=${shellEscape(smbPass)},file_mode=0777,dir_mode=0777`
-          const mountResult = await executeSSH(config.targetConnectionId, nodeIp, mountCmd)
+          const mountResult = await executeSSH(config.targetConnectionId, nodeIp, mountCmd, undefined, { op: 'migration.v2v' })
           if (!mountResult.success) {
             throw new Error(`Failed to mount Hyper-V share: ${mountResult.error || mountResult.output}`)
           }
@@ -1440,7 +1440,7 @@ export async function runV2vMigrationPipeline(
         // it is unambiguous.
         const resolution = await resolveHypervDiskPaths(
           requestedDisks,
-          (cmd) => executeSSH(config.targetConnectionId, nodeIp, cmd),
+          (cmd) => executeSSH(config.targetConnectionId, nodeIp, cmd, undefined, { op: 'migration.v2v' }),
         )
         // appendLog queues per job, so the notes land in order.
         await Promise.all(resolution.notes.map(note => appendLog(jobId, note, "warn")))
@@ -1490,7 +1490,7 @@ export async function runV2vMigrationPipeline(
 
       // Write password file on the target node
       const writeCmd = `printf '%s' ${shellEscape(password)} > ${shellEscape(pwFile)} && chmod 600 ${shellEscape(pwFile)}`
-      const writeResult = await executeSSH(config.targetConnectionId, nodeIp, writeCmd)
+      const writeResult = await executeSSH(config.targetConnectionId, nodeIp, writeCmd, undefined, { op: 'migration.v2v' })
       if (!writeResult.success) {
         throw new Error(`Failed to write password file: ${writeResult.error}`)
       }
@@ -1572,12 +1572,12 @@ export async function runV2vMigrationPipeline(
 
       // mkdir + chmod the per-job .ssh directory
       const mkResult = await executeSSH(config.targetConnectionId, nodeIp,
-        `mkdir -p ${shellEscape(sshDir)} && chmod 700 ${shellEscape(sshDir)}`)
+        `mkdir -p ${shellEscape(sshDir)} && chmod 700 ${shellEscape(sshDir)}`, undefined, { op: 'migration.v2v' })
       if (!mkResult.success) throw new Error(`Failed to create ssh dir: ${mkResult.error || mkResult.output}`)
       const khStage = stageEsxiKnownHosts(esxiTrust)
-      const khWrite = await executeSSH(config.targetConnectionId, nodeIp, khStage.command, 30_000, { stdin: khStage.stdin })
+      const khWrite = await executeSSH(config.targetConnectionId, nodeIp, khStage.command, 30_000, { op: 'migration.v2v', stdin: khStage.stdin })
       if (!khWrite.success) throw new Error(`Failed to write the ESXi host keys: ${khWrite.error || khWrite.output}`)
-      const khProbe = await executeSSH(config.targetConnectionId, nodeIp, esxiHostKeyProbeCommand(perJobKnownHosts, username, host, esxiSshPort))
+      const khProbe = await executeSSH(config.targetConnectionId, nodeIp, esxiHostKeyProbeCommand(perJobKnownHosts, username, host, esxiSshPort), undefined, { op: 'migration.v2v' })
       const khRefusal = esxiHostKeyFailure(esxiTrust.endpoint, khProbe.output, khProbe.error)
       if (khRefusal) throw new Error(khRefusal)
       await appendLog(jobId, `ESXi host key checked against ProxCenter: ${esxiTrust.keyTypes.join(", ")} of ${esxiTrust.endpoint}`, "info")
@@ -1587,7 +1587,7 @@ export async function runV2vMigrationPipeline(
         const esxiKey = decryptSecret(sourceConn.sshKeyEnc!)
         const keyEscaped = esxiKey.replaceAll("'", String.raw`'\''`)
         const keyWrite = await executeSSH(config.targetConnectionId, nodeIp,
-          `printf '%s' '${keyEscaped}' > ${shellEscape(keyPath)} && chmod 600 ${shellEscape(keyPath)}`)
+          `printf '%s' '${keyEscaped}' > ${shellEscape(keyPath)} && chmod 600 ${shellEscape(keyPath)}`, undefined, { op: 'migration.v2v' })
         if (!keyWrite.success) throw new Error(`Failed to write SSH key: ${keyWrite.error || keyWrite.output}`)
         await appendLog(jobId, "Using stored ESXi SSH key for virt-v2v", "info")
       } else {
@@ -1597,11 +1597,11 @@ export async function runV2vMigrationPipeline(
         // configured password SSH don't need to switch to key auth just for v2v.
         await appendLog(jobId, "No SSH key stored — generating a one-shot keypair and deploying to ESXi...", "info")
         const genResult = await executeSSH(config.targetConnectionId, nodeIp,
-          `ssh-keygen -t rsa -b 4096 -f ${shellEscape(keyPath)} -N '' -q -C ${shellEscape(`proxcenter-v2v-${jobId}`)} 2>&1 && echo KEYGEN_OK`)
+          `ssh-keygen -t rsa -b 4096 -f ${shellEscape(keyPath)} -N '' -q -C ${shellEscape(`proxcenter-v2v-${jobId}`)} 2>&1 && echo KEYGEN_OK`, undefined, { op: 'migration.v2v' })
         if (!genResult.success || !genResult.output?.includes("KEYGEN_OK")) {
           throw new Error(`Failed to generate temp SSH key: ${genResult.error || genResult.output}`)
         }
-        const pubKeyResult = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(keyPath + ".pub")}`)
+        const pubKeyResult = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(keyPath + ".pub")}`, undefined, { op: 'migration.v2v' })
         const pubKey = pubKeyResult.output?.trim()
         if (!pubKey) throw new Error("Failed to read generated public key")
 
@@ -1613,13 +1613,13 @@ export async function runV2vMigrationPipeline(
         // try both so we don't fail on non-default layouts. The login and the remote
         // command are escaped for both shells (the user and host come from the record).
         const deployCmd = sshpassEsxiCommand(esxiSshOpts, esxiSshPort, username, host, authorizedKeysDeployCommand(username, pubKey, "etc"))
-        const deployResult = await executeSSH(config.targetConnectionId, nodeIp, deployCmd, undefined, { stdin: esxiPasswordStdin(esxiPass) })
+        const deployResult = await executeSSH(config.targetConnectionId, nodeIp, deployCmd, undefined, { op: 'migration.v2v', stdin: esxiPasswordStdin(esxiPass) })
         let deployed = !!deployResult.output?.includes("DEPLOYED")
         const deployRefusal = esxiHostKeyFailure(esxiTrust.endpoint, deployResult.output, deployResult.error)
         if (deployRefusal) throw new Error(deployRefusal)
         if (!deployed) {
           const deployCmd2 = sshpassEsxiCommand(esxiSshOpts, esxiSshPort, username, host, authorizedKeysDeployCommand(username, pubKey, "home"))
-          const deployResult2 = await executeSSH(config.targetConnectionId, nodeIp, deployCmd2, undefined, { stdin: esxiPasswordStdin(esxiPass) })
+          const deployResult2 = await executeSSH(config.targetConnectionId, nodeIp, deployCmd2, undefined, { op: 'migration.v2v', stdin: esxiPasswordStdin(esxiPass) })
           deployed = !!deployResult2.output?.includes("DEPLOYED")
         }
         if (!deployed) {
@@ -1628,7 +1628,7 @@ export async function runV2vMigrationPipeline(
 
         // Verify the new key actually logs in before we hand off to virt-v2v.
         const verifyResult = await executeSSH(config.targetConnectionId, nodeIp,
-          esxiKeyLoginProbeCommand(keyPath, `${esxiStrictSshOptions(perJobKnownHosts)} -o BatchMode=yes -o ConnectTimeout=10 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-ed25519`, esxiSshPort, username, host))
+          esxiKeyLoginProbeCommand(keyPath, `${esxiStrictSshOptions(perJobKnownHosts)} -o BatchMode=yes -o ConnectTimeout=10 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-ed25519`, esxiSshPort, username, host), undefined, { op: 'migration.v2v' })
         if (!verifyResult.output?.includes("KEYOK")) {
           const probeRefusal = esxiHostKeyFailure(esxiTrust.endpoint, verifyResult.output, verifyResult.error)
           if (probeRefusal) throw new Error(probeRefusal)
@@ -1654,7 +1654,7 @@ export async function runV2vMigrationPipeline(
       ].join('\n')
       const configEscaped = sshConfig.replaceAll("'", String.raw`'\''`)
       const configWrite = await executeSSH(config.targetConnectionId, nodeIp,
-        `printf '%s' '${configEscaped}' > ${shellEscape(configPath)} && chmod 600 ${shellEscape(configPath)}`)
+        `printf '%s' '${configEscaped}' > ${shellEscape(configPath)} && chmod 600 ${shellEscape(configPath)}`, undefined, { op: 'migration.v2v' })
       if (!configWrite.success) throw new Error(`Failed to write ssh config: ${configWrite.error || configWrite.output}`)
 
       // virt-v2v reads the VMDK disks through `nbdkit ssh` which uses libssh, NOT the
@@ -1666,13 +1666,13 @@ export async function runV2vMigrationPipeline(
       // Each step below is kept as a single-prefix executeSSH call so each command
       // matches a prefix in the orchestrator SSH allowlist (ssh_allowlist.go). Long
       // `;`-chained one-liners get 403'd when the first non-matching prefix hits.
-      await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p /root/.ssh && chmod 700 /root/.ssh`)
+      await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p /root/.ssh && chmod 700 /root/.ssh`, undefined, { op: 'migration.v2v' })
       for (const name of knownHostsNames(host, esxiSshPort)) {
         await executeSSH(config.targetConnectionId, nodeIp,
-          `ssh-keygen -R ${shellEscape(name)} -f /root/.ssh/known_hosts`).catch(() => undefined)
+          `ssh-keygen -R ${shellEscape(name)} -f /root/.ssh/known_hosts`, undefined, { op: 'migration.v2v' }).catch(() => undefined)
       }
       const seedRoot = await executeSSH(config.targetConnectionId, nodeIp,
-        `umask 077; cat >> /root/.ssh/known_hosts`, 30_000, { stdin: khStage.stdin })
+        `umask 077; cat >> /root/.ssh/known_hosts`, 30_000, { op: 'migration.v2v', stdin: khStage.stdin })
       if (!seedRoot.success) {
         throw new Error(`Failed to seed /root/.ssh/known_hosts: ${seedRoot.error || seedRoot.output?.substring(0, 200)}. Required for nbdkit (virt-v2v's SSH disk transport) to verify the remote host.`)
       }
@@ -1688,7 +1688,7 @@ export async function runV2vMigrationPipeline(
       const agentSock = `${tempBase}/v2v-agent-${jobId}.sock`
       const agentPidFile = `${tempBase}/v2v-agent-${jobId}.pid`
       const agentStart = await executeSSH(config.targetConnectionId, nodeIp,
-        `ssh-agent -a ${shellEscape(agentSock)}`)
+        `ssh-agent -a ${shellEscape(agentSock)}`, undefined, { op: 'migration.v2v' })
       if (!agentStart.success) {
         throw new Error(`Failed to start ssh-agent: ${agentStart.error || agentStart.output?.substring(0, 200)}`)
       }
@@ -1698,10 +1698,10 @@ export async function runV2vMigrationPipeline(
       }
       const agentPid = agentPidMatch[1]
       await executeSSH(config.targetConnectionId, nodeIp,
-        `printf '%s' ${shellEscape(agentPid)} > ${shellEscape(agentPidFile)}`)
+        `printf '%s' ${shellEscape(agentPid)} > ${shellEscape(agentPidFile)}`, undefined, { op: 'migration.v2v' })
 
       const addKey = await executeSSH(config.targetConnectionId, nodeIp,
-        `SSH_AUTH_SOCK=${shellEscape(agentSock)} ssh-add ${shellEscape(keyPath)}`)
+        `SSH_AUTH_SOCK=${shellEscape(agentSock)} ssh-add ${shellEscape(keyPath)}`, undefined, { op: 'migration.v2v' })
       if (!addKey.success) {
         throw new Error(`Failed to load key into ssh-agent: ${addKey.error || addKey.output?.substring(0, 200)}`)
       }
@@ -1740,7 +1740,7 @@ export async function runV2vMigrationPipeline(
 
       // Prepare download directory on target node
       const downloadDir = `${tempBase}/nutanix-${jobId}`
-      await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p ${shellEscape(downloadDir)}`)
+      await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p ${shellEscape(downloadDir)}`, undefined, { op: 'migration.v2v' })
 
       const diskPaths: string[] = []
 
@@ -1782,7 +1782,7 @@ export async function runV2vMigrationPipeline(
         // Prism must not add a directive (an `output` elsewhere is a root file write).
         const cfgContent = `header = ${curlConfigQuoted(`Authorization: ${authHeader}`)}\noutput = ${curlConfigQuoted(diskPath)}\nurl = ${curlConfigQuoted(downloadUrl)}\nsilent\n${insecureTLS ? "insecure" : ""}`
         const writeCfg = await executeSSH(config.targetConnectionId, nodeIp,
-          `printf '%s' ${shellEscape(cfgContent)} > ${shellEscape(curlCfg)} && chmod 600 ${shellEscape(curlCfg)}`)
+          `printf '%s' ${shellEscape(cfgContent)} > ${shellEscape(curlCfg)} && chmod 600 ${shellEscape(curlCfg)}`, undefined, { op: 'migration.v2v' })
         if (!writeCfg.success) {
           throw new Error(`Failed to write curl config: ${writeCfg.error}`)
         }
@@ -1793,13 +1793,13 @@ export async function runV2vMigrationPipeline(
         const downloadInner = `curl -K ${shellEscape(curlCfg)} && rm -f ${shellEscape(curlCfg)} && echo done > ${shellEscape(`${diskPath}.complete`)}`
         // In a process group of its own, so a cancel or a stall stops curl
         // instead of leaving it downloading into a removed directory (roadmap#217).
-        const launchResult = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(downloadInner))
+        const launchResult = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(downloadInner), undefined, { op: 'migration.v2v' })
         const curlPid = parseBackgroundPid(launchResult.output)
         if (!launchResult.success || !curlPid) {
           throw new Error(`Failed to start disk ${i + 1} download: ${launchResult.error || launchResult.output}`)
         }
         const stopDownload = () =>
-          executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(curlPid, 5), V2V_STOP_SSH_TIMEOUT_MS).catch(() => {})
+          executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(curlPid, 5), V2V_STOP_SSH_TIMEOUT_MS, { op: 'migration.v2v' }).catch(() => {})
 
         // Poll download progress until complete
         const expectedSize = disk.sizeBytes
@@ -1816,12 +1816,12 @@ export async function runV2vMigrationPipeline(
 
           // Check if download completed
           const completeCheck = await executeSSH(config.targetConnectionId, nodeIp,
-            `test -f ${shellEscape(diskPath)}.complete && echo yes || echo no`)
+            `test -f ${shellEscape(diskPath)}.complete && echo yes || echo no`, undefined, { op: 'migration.v2v' })
           if (completeCheck.output?.trim() === "yes") break
 
           // Check file size progress
           const statResult = await executeSSH(config.targetConnectionId, nodeIp,
-            `stat -c '%s' ${shellEscape(diskPath)} 2>/dev/null || echo 0`)
+            `stat -c '%s' ${shellEscape(diskPath)} 2>/dev/null || echo 0`, undefined, { op: 'migration.v2v' })
           const currentSize = Number(statResult.output?.trim() || "0")
 
           // Detect stalled download
@@ -1852,7 +1852,7 @@ export async function runV2vMigrationPipeline(
         }
 
         // Verify file size
-        const statResult = await executeSSH(config.targetConnectionId, nodeIp, `stat -c '%s' ${shellEscape(diskPath)}`)
+        const statResult = await executeSSH(config.targetConnectionId, nodeIp, `stat -c '%s' ${shellEscape(diskPath)}`, undefined, { op: 'migration.v2v' })
         if (!statResult.success || !statResult.output?.trim() || statResult.output.trim() === "0") {
           throw new Error(`Downloaded disk file is empty or missing: ${diskPath}`)
         }
@@ -1928,7 +1928,7 @@ export async function runV2vMigrationPipeline(
       const depsCheck = await executeSSH(
         config.targetConnectionId,
         nodeIp,
-        "which nbdkit >/dev/null 2>&1 && which nbdcopy >/dev/null 2>&1 && echo ok || echo missing",
+        "which nbdkit >/dev/null 2>&1 && which nbdcopy >/dev/null 2>&1 && echo ok || echo missing", undefined, { op: 'migration.v2v' },
       )
       if (depsCheck.output?.trim() !== "ok") {
         await appendLog(
@@ -1941,7 +1941,7 @@ export async function runV2vMigrationPipeline(
           nodeIp,
           // `|| true`: the enterprise-repo 401 of an unsubscribed node must not
           // block a package that lives in Debian main.
-          "apt-get update -qq || true; apt-get install -y nbdkit libnbd-bin",
+          "apt-get update -qq || true; apt-get install -y nbdkit libnbd-bin", undefined, { op: 'migration.v2v' },
         )
         if (!install.success) {
           throw new Error(
@@ -2164,7 +2164,7 @@ export async function runV2vMigrationPipeline(
         downloadedDisks: nfcDownloadedDisks,
         outputDir,
         format: directWriteDir ? "qcow2" : "raw",
-        exec: (cmd, timeoutMs) => executeSSH(config.targetConnectionId, nodeIp, cmd, timeoutMs),
+        exec: (cmd, timeoutMs) => executeSSH(config.targetConnectionId, nodeIp, cmd, timeoutMs, { op: 'migration.v2v' }),
         log: (m, level) => appendLog(jobId, m, level),
       })
       if (isWindowsVm) {
@@ -2198,7 +2198,7 @@ export async function runV2vMigrationPipeline(
         const writeXml = await executeSSH(
           config.targetConnectionId,
           nodeIp,
-          `printf '%s' ${shellEscape(xml)} > ${shellEscape(libvirtXmlPath)}`,
+          `printf '%s' ${shellEscape(xml)} > ${shellEscape(libvirtXmlPath)}`, undefined, { op: 'migration.v2v' },
         )
         if (!writeXml.success) {
           throw new Error(`Failed to write synthesized libvirt XML on target node: ${writeXml.error || writeXml.output}`)
@@ -2306,7 +2306,7 @@ export async function runV2vMigrationPipeline(
           await executeSSH(
             config.targetConnectionId,
             nodeIp,
-            `find ${shellEscape(outputDir)} -maxdepth 1 -name '*-sd?' -type f -delete`,
+            `find ${shellEscape(outputDir)} -maxdepth 1 -name '*-sd?' -type f -delete`, undefined, { op: 'migration.v2v' },
           ).catch(() => {})
           const retryCommand = buildV2vCommand(
             jobId,
@@ -2349,7 +2349,7 @@ export async function runV2vMigrationPipeline(
 
       // Clean up password file regardless of result
       if (needsCredentials) {
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(pwFile)}`).catch(() => {})
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(pwFile)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
       }
 
       // EL10 on a CPU type below x86-64-v3 does not boot (#1000): the inspection
@@ -2401,7 +2401,7 @@ export async function runV2vMigrationPipeline(
       // mount as the temp output dir.
       if (nfcDownloadedDisks.length > 0) {
         for (const p of nfcDownloadedDisks) {
-          await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(p)}`).catch(() => {})
+          await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(p)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
         }
         await appendLog(jobId, `Cleaned up ${nfcDownloadedDisks.length} NFC source VMDK(s) from ${tempDir}`, "info")
         // Clear the array so the finally-block doesn't try to rm them again.
@@ -2413,7 +2413,7 @@ export async function runV2vMigrationPipeline(
       // and garbled VM metadata. Remove the input XML now that virt-v2v no longer
       // needs it.
       if (libvirtXmlPath) {
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(libvirtXmlPath)}`).catch(() => {})
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(libvirtXmlPath)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
       }
 
       if (isCancelled(jobId)) throw new Error("Migration cancelled")
@@ -2427,13 +2427,13 @@ export async function runV2vMigrationPipeline(
 
         // Find the converted disk (the main -sda file)
         const findDiskResult = await executeSSH(config.targetConnectionId, nodeIp,
-          `find ${shellEscape(outputDir)} -name "*-sda" -type f | head -1`)
+          `find ${shellEscape(outputDir)} -name "*-sda" -type f | head -1`, undefined, { op: 'migration.v2v' })
         const convertedDisk = findDiskResult.output?.trim()
 
         if (convertedDisk) {
           // Check virt-customize + virtio-win ISO availability
           const toolsCheck = await executeSSH(config.targetConnectionId, nodeIp,
-            `which virt-customize && test -f /usr/share/virtio-win/virtio-win.iso && echo ok`)
+            `which virt-customize && test -f /usr/share/virtio-win/virtio-win.iso && echo ok`, undefined, { op: 'migration.v2v' })
 
           if (toolsCheck.success && toolsCheck.output?.trim().endsWith("ok")) {
             await appendLog(jobId, "Injecting virtio-win-guest-tools.exe for firstboot installation...")
@@ -2453,12 +2453,12 @@ export async function runV2vMigrationPipeline(
               `rmdir ${shellEscape(mountDir)}`,
             ].join(" && ")
 
-            const injectResult = await executeSSH(config.targetConnectionId, nodeIp, injectCmd)
+            const injectResult = await executeSSH(config.targetConnectionId, nodeIp, injectCmd, undefined, { op: 'migration.v2v' })
             if (injectResult.success) {
               await appendLog(jobId, "Guest tools injected (will install silently on first boot)", "success")
             } else {
               // Non-blocking: clean up mount and continue
-              await executeSSH(config.targetConnectionId, nodeIp, `umount ${shellEscape(mountDir)} 2>/dev/null; rmdir ${shellEscape(mountDir)} 2>/dev/null`).catch(() => {})
+              await executeSSH(config.targetConnectionId, nodeIp, `umount ${shellEscape(mountDir)} 2>/dev/null; rmdir ${shellEscape(mountDir)} 2>/dev/null`, undefined, { op: 'migration.v2v' }).catch(() => {})
               await appendLog(jobId, `Guest tools injection failed (non-blocking): ${injectResult.error || injectResult.output?.substring(0, 200)}`, "warn")
             }
           } else {
@@ -2471,7 +2471,7 @@ export async function runV2vMigrationPipeline(
         // (windows-online-disks.ts). The script's files stay out of outputDir:
         // Phase 6 attaches whatever it finds there.
         const listed = await executeSSH(config.targetConnectionId, nodeIp,
-          `find ${shellEscape(outputDir)} -maxdepth 1 -type f -name "*-sd*" | sort`)
+          `find ${shellEscape(outputDir)} -maxdepth 1 -type f -name "*-sd*" | sort`, undefined, { op: 'migration.v2v' })
         const converted = (listed.output || "").split("\n").map(f => f.trim()).filter(Boolean)
         const bootDisk = converted.find(f => f.endsWith("-sda"))
         if (bootDisk && converted.length > 1) {
@@ -2480,7 +2480,7 @@ export async function runV2vMigrationPipeline(
           const r = await executeSSH(config.targetConnectionId, nodeIp,
             `${windowsOnlineDisksCommand({ disk: shellEscape(bootDisk), disks: converted.length, localPath: shellEscape(ps1), logPath: shellEscape(log) })}\n`
               + `RC=$?; tail -n 3 ${shellEscape(log)}; rm -f ${shellEscape(ps1)} ${shellEscape(log)}; exit $RC`,
-            V2V_CUSTOMIZE_TIMEOUT_MS)
+            V2V_CUSTOMIZE_TIMEOUT_MS, { op: 'migration.v2v' })
           if (r.success) await appendLog(jobId, windowsOnlineDisksScheduled(converted.length - 1), "success")
           else await appendLog(jobId, windowsOnlineDisksFailed((r.output || r.error || "").replaceAll(/\s+/g, " ").trim().substring(0, 200)), "warn")
         }
@@ -2500,7 +2500,7 @@ export async function runV2vMigrationPipeline(
 
     const xmlResult = unconvertedConfig ? null : await executeSSH(
       config.targetConnectionId, nodeIp,
-      `cat ${shellEscape(outputDir)}/*.xml 2>/dev/null`
+      `cat ${shellEscape(outputDir)}/*.xml 2>/dev/null`, undefined, { op: 'migration.v2v' }
     )
 
     if (xmlResult?.success && xmlResult.output?.trim() && xmlResult.output.includes("<domain")) {
@@ -2539,7 +2539,7 @@ export async function runV2vMigrationPipeline(
       const gfCheck = await executeSSH(
         config.targetConnectionId,
         nodeIp,
-        "which guestfish >/dev/null 2>&1 && which virt-filesystems >/dev/null 2>&1 && echo ok || echo missing",
+        "which guestfish >/dev/null 2>&1 && which virt-filesystems >/dev/null 2>&1 && echo ok || echo missing", undefined, { op: 'migration.v2v' },
       )
       if (gfCheck.output?.trim() !== "ok") {
         await appendLog(
@@ -2585,7 +2585,7 @@ export async function runV2vMigrationPipeline(
           `bash -c ${shellEscape(fixScript)}`,
           // guestfish spin-up + copy is fast but can take up to ~30s per
           // partition checked on slow storage; give it 3 min headroom.
-          180_000,
+          180_000, { op: 'migration.v2v' },
         )
         const fixOut = (fixResult.output || "").trim()
         if (fixOut.includes("EFI_FALLBACK_FIXED:")) {
@@ -2810,7 +2810,7 @@ export async function runV2vMigrationPipeline(
     //              same defensive reason, the helper removes them on both paths.
     const lsResult = await executeSSH(
       config.targetConnectionId, nodeIp,
-      `ls -1 ${shellEscape(outputDir)} | grep -vE '\\.(xml|vmdk|pid|exit|err|curlcfg)$' | sort`
+      `ls -1 ${shellEscape(outputDir)} | grep -vE '\\.(xml|vmdk|pid|exit|err|curlcfg)$' | sort`, undefined, { op: 'migration.v2v' }
     )
 
     const diskFiles = (lsResult.output || "")
@@ -2967,7 +2967,7 @@ export async function runV2vMigrationPipeline(
         // Block storage: stat size -> pvesm alloc -> pvesm path -> qemu-img convert
         const statResult = await executeSSH(
           config.targetConnectionId, nodeIp,
-          `stat -c %s ${shellEscape(diskPath)}`
+          `stat -c %s ${shellEscape(diskPath)}`, undefined, { op: 'migration.v2v' }
         )
         if (!statResult.success || !statResult.output?.trim()) {
           throw new Error(`Failed to get file size for ${diskFile}: ${statResult.error}`)
@@ -3027,7 +3027,7 @@ export async function runV2vMigrationPipeline(
         const importResult = await executeSSH(
           config.targetConnectionId, nodeIp,
           `qemu-img convert -n -p -S 4K -O raw ${shellEscape(diskPath)} ${shellEscape(devicePath)} 2>&1`,
-          FOUR_HOURS_MS,
+          FOUR_HOURS_MS, { op: 'migration.v2v' },
         )
         if (!importResult.success) {
           throw new Error(`Block write failed for ${diskFile}: ${importResult.error || importResult.output}`)
@@ -3045,7 +3045,7 @@ export async function runV2vMigrationPipeline(
 
         // Unmap RBD if we mapped it
         if (rbdMapped) {
-          await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap ${shellEscape(devicePath)}`).catch(() => {})
+          await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap ${shellEscape(devicePath)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
         }
 
         // Attach disk via PVE API
@@ -3076,7 +3076,7 @@ export async function runV2vMigrationPipeline(
 
     // ── PHASE 7: Finish ──
     await appendLog(jobId, "Cleaning up temporary files...")
-    await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(outputDir)}`).catch(() => {})
+    await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(outputDir)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
     if (config.sourceType === "esxi-direct") {
       const left = await cleanupEsxiDirectAccess(nodeIp, 120_000)
       if (left.length > 0) await appendLog(jobId, `ESXi access cleanup incomplete: ${left.join("; ")}`, "warn")
@@ -3085,13 +3085,13 @@ export async function runV2vMigrationPipeline(
       // Direct-write mode (#292): the rm above removed the staging dir on the
       // target storage; the temp dir (NFC downloads, synthesized XML) is a
       // separate path there and needs its own removal.
-      await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(tempDir)}`).catch(() => {})
+      await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(tempDir)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
     }
 
     // Unmount Hyper-V share if we mounted it
     if (hypervMounted) {
       await appendLog(jobId, "Unmounting Hyper-V SMB share...")
-      await executeSSH(config.targetConnectionId, nodeIp, "umount /mnt/hyperv").catch(() => {})
+      await executeSSH(config.targetConnectionId, nodeIp, "umount /mnt/hyperv", undefined, { op: 'migration.v2v' }).catch(() => {})
     }
 
     if (config.startAfterMigration) {
@@ -3163,7 +3163,7 @@ export async function runV2vMigrationPipeline(
       const pveConn = await getConnectionById(config.targetConnectionId)
       const nodeIp = await resolveNodeSshEndpoint(pveConn, config.targetNode)
       const nutanixDownloadDir = `${tempBase}/nutanix-${jobId}`
-      await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(nutanixDownloadDir)}`).catch(() => {})
+      await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(nutanixDownloadDir)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
     } catch { /* best effort */ }
   } catch (err: any) {
     const errorMsg = err?.message || String(err)
@@ -3208,24 +3208,24 @@ export async function runV2vMigrationPipeline(
     try {
       const pveConn = await getConnectionById(config.targetConnectionId)
       const nodeIp = await resolveNodeSshEndpoint(pveConn, config.targetNode)
-      const rmOutput = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(outputDir)}`, CLEANUP_TIMEOUT_MS)
+      const rmOutput = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(outputDir)}`, CLEANUP_TIMEOUT_MS, { op: 'migration.v2v' })
       if (!rmOutput.success) failedCleanups.push(`${outputDir}: ${rmOutput.error || "unknown"}`)
       if (directWriteDir) {
         // Direct-write mode (#292): the rm above covered the staging dir on the
         // PRODUCTION storage — leftovers there are worse than leftovers on /tmp,
         // so this path runs on every failure and cancellation. The temp dir is
         // a distinct path in this mode and needs its own removal.
-        const rmTemp = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(tempDir)}`, CLEANUP_TIMEOUT_MS)
+        const rmTemp = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(tempDir)}`, CLEANUP_TIMEOUT_MS, { op: 'migration.v2v' })
         if (!rmTemp.success) failedCleanups.push(`${tempDir}: ${rmTemp.error || "unknown"}`)
       }
-      const rmPw = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(pwFile)}`, CLEANUP_TIMEOUT_MS)
+      const rmPw = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(pwFile)}`, CLEANUP_TIMEOUT_MS, { op: 'migration.v2v' })
       if (!rmPw.success) failedCleanups.push(`${pwFile}: ${rmPw.error || "unknown"}`)
       failedCleanups.push(...await cleanupEsxiDirectAccess(nodeIp, CLEANUP_TIMEOUT_MS))
       const nutanixDownloadDir = `${tempBase}/nutanix-${jobId}`
-      const rmNut = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(nutanixDownloadDir)}`, CLEANUP_TIMEOUT_MS)
+      const rmNut = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(nutanixDownloadDir)}`, CLEANUP_TIMEOUT_MS, { op: 'migration.v2v' })
       if (!rmNut.success) failedCleanups.push(`${nutanixDownloadDir}: ${rmNut.error || "unknown"}`)
       if (hypervMounted) {
-        const umountRes = await executeSSH(config.targetConnectionId, nodeIp, "umount /mnt/hyperv", CLEANUP_TIMEOUT_MS)
+        const umountRes = await executeSSH(config.targetConnectionId, nodeIp, "umount /mnt/hyperv", CLEANUP_TIMEOUT_MS, { op: 'migration.v2v' })
         if (!umountRes.success) failedCleanups.push(`umount /mnt/hyperv: ${umountRes.error || "unknown"}`)
       }
     } catch (cleanupErr: any) {
@@ -3318,7 +3318,7 @@ export async function runV2vMigrationPipeline(
         const pveConn = await getConnectionById(config.targetConnectionId)
         const nodeIp = await resolveNodeSshEndpoint(pveConn, config.targetNode)
         for (const p of nfcDownloadedDisks) {
-          const rmRes = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(p)}`, 120_000)
+          const rmRes = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(p)}`, 120_000, { op: 'migration.v2v' })
           if (!rmRes.success) nfcFailed.push(`${p}: ${rmRes.error || "unknown"}`)
         }
       } catch (e: any) {

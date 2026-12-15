@@ -34,13 +34,13 @@ describe("runV2vPreflight: virt-v2v support (#1173)", () => {
     const r = await runV2vPreflight("c1", "pve3", 1)
     expect(r.virtV2v).toEqual({ version: "2.6.0", knows: [], backport: true })
     const call = ssh.mock.calls.find(c => c[2] === `${virtV2vSupportCommand()}; true`)
-    expect(call?.[4]).toEqual({ readOnly: true })
+    expect(call?.[4]).toEqual({ op: "migration.v2v", readOnly: true })
   })
 
   it("leaves it out when virt-v2v is missing: the checklist installs it first", async () => {
     stockNode()
     const base = ssh.getMockImplementation()!
-    ssh.mockImplementation(async (conn: string, ip: string, cmd: string, ...rest: any[]) => cmd === "which virt-v2v" ? { success: true, output: "" } : base(conn, ip, cmd, ...rest))
+    ssh.mockImplementation(async (conn: string, ip: string, cmd: string, ...rest: any[]) => cmd === "which virt-v2v" ? { success: true, output: "" } : base(conn, ip, cmd, rest[0], rest[1]))
     const r = await runV2vPreflight("c1", "pve3", 1)
     expect(r.virtV2vInstalled).toBe(false)
     expect(r).not.toHaveProperty("virtV2v")
@@ -74,7 +74,7 @@ describe("runV2vPreflight: Hyper-V disk suggestion (#1255)", () => {
     ssh.mockImplementation(async (conn: string, ip: any, cmd: string, ...rest: any[]) => {
       if (cmd.startsWith("find /mnt/hyperv -iname \"*TestVM01*\"")) return { success: true, output: named.join("\n") }
       if (cmd.startsWith("find /mnt/hyperv")) return { success: true, output: SHARE.join("\n") }
-      return base(conn, ip, cmd, ...rest)
+      return base(conn, ip, cmd, rest[0], rest[1])
     })
   }
 
@@ -109,7 +109,7 @@ describe("installing the backport", () => {
 
   it("runs on its own from the dialog, with a budget for the download", async () => {
     await installVirtV2vBackport("c1", "pve3")
-    expect(ssh).toHaveBeenCalledWith("c1", "10.42.0.103", `bash -c ${shellEscape(virtV2vBackportInstallCommand())}`, 10 * 60 * 1000)
+    expect(ssh).toHaveBeenCalledWith("c1", "10.42.0.103", `bash -c ${shellEscape(virtV2vBackportInstallCommand())}`, 10 * 60 * 1000, { op: "migration.v2v" })
   })
 })
 
@@ -153,7 +153,7 @@ describe("downloads of a node without direct Internet access (ui#1486)", () => {
   it("proxies the Windows Server 2025 package on its own as well", async () => {
     proxyRead.mockResolvedValue(PROXY)
     await installVirtV2vBackport("c1", "pve3")
-    expect(ssh).toHaveBeenCalledWith("c1", "10.42.0.103", `bash -c ${shellEscape(EXPORT + virtV2vBackportInstallCommand())}`, 10 * 60 * 1000)
+    expect(ssh).toHaveBeenCalledWith("c1", "10.42.0.103", `bash -c ${shellEscape(EXPORT + virtV2vBackportInstallCommand())}`, 10 * 60 * 1000, { op: "migration.v2v" })
   })
 
   it("proxies the virtio-win download inside its background shell, keeping the command the orchestrator relays", async () => {

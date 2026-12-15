@@ -94,7 +94,7 @@ export const NFC_PROBE_SCRIPT_NAME = "nfc-probe.pl"
  */
 export async function runVcenterNfcExport(p: NfcExportParams, io: NfcJobIo): Promise<string[]> {
   const { jobId, session, outputDir, band } = p
-  const ssh = (cmd: string) => executeSSH(p.targetConnectionId, p.nodeIp, cmd)
+  const ssh = (cmd: string) => executeSSH(p.targetConnectionId, p.nodeIp, cmd, undefined, { op: 'migration.common' })
 
   await io.appendLog(jobId, "Opening NFC export lease via vCenter (HttpNfcLease)...", "info")
   await ssh(`mkdir -p ${shellEscape(outputDir)}`)
@@ -269,7 +269,7 @@ interface Observation {
 async function downloadDiskViaNfc(d: DiskDownload): Promise<void> {
   const { jobId, io, tracker, diskIndex, session, device, localPath } = d
   const tag = `[NFC disk ${diskIndex + 1}/${d.totalDisks}]`
-  const ssh = (cmd: string) => executeSSH(d.targetConnectionId, d.nodeIp, cmd)
+  const ssh = (cmd: string) => executeSSH(d.targetConnectionId, d.nodeIp, cmd, undefined, { op: 'migration.common' })
 
   let capacity = d.capacityHint > 0 ? d.capacityHint : Math.max(0, device.fileSize)
   const diskLabel = () => (capacity > 0 ? `${gb(capacity)} GB` : "unknown size")
@@ -361,7 +361,7 @@ async function downloadDiskViaNfc(d: DiskDownload): Promise<void> {
     if (!stat.success) return null
     return { size: Number.parseInt(stat.output?.trim() || "0", 10), position: null, eos: false }
   }
-  const sshFinal = (cmd: string) => executeSSH(d.targetConnectionId, d.nodeIp, cmd, FINAL_CHECK_TIMEOUT_MS)
+  const sshFinal = (cmd: string) => executeSSH(d.targetConnectionId, d.nodeIp, cmd, FINAL_CHECK_TIMEOUT_MS, { op: 'migration.common' })
   const withRetries = async <T>(attempt: () => Promise<T | null>): Promise<T | null> => {
     for (let i = 0; i < FINAL_CHECK_ATTEMPTS; i++) {
       if (i > 0) await new Promise(r => setTimeout(r, FINAL_CHECK_RETRY_MS))

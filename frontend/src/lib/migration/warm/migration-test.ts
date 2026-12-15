@@ -123,7 +123,7 @@ export function buildTestVmBody(p: PveVmCreateParams, a: {
  */
 async function removeOverlayDirs(connectionId: string, nodeIp: SshTarget, overlays: string[]): Promise<void> {
   const dirs = [...new Set(overlays.map(p => p.slice(0, p.lastIndexOf("/"))).filter(Boolean))]
-  if (dirs.length > 0) await executeSSH(connectionId, nodeIp, `rmdir --ignore-fail-on-non-empty ${dirs.map(d => shellEscape(d)).join(" ")}`).catch(() => {})
+  if (dirs.length > 0) await executeSSH(connectionId, nodeIp, `rmdir --ignore-fail-on-non-empty ${dirs.map(d => shellEscape(d)).join(" ")}`, undefined, { op: 'migration.warm' }).catch(() => {})
 }
 
 /**
@@ -141,7 +141,7 @@ export async function removeTestVm(a: { pveConn: any; node: string; vmid: number
   const vm = `/nodes/${node}/qemu/${a.vmid}`
   const removeOverlays = async () => {
     if (a.nodeIp && a.overlays.length > 0) {
-      await executeSSH(a.connectionId, a.nodeIp, `rm -f ${a.overlays.map(p => shellEscape(p)).join(" ")}`).catch(() => {})
+      await executeSSH(a.connectionId, a.nodeIp, `rm -f ${a.overlays.map(p => shellEscape(p)).join(" ")}`, undefined, { op: 'migration.warm' }).catch(() => {})
       await removeOverlayDirs(a.connectionId, a.nodeIp, a.overlays)
     }
   }
@@ -206,7 +206,7 @@ export async function runMigrationTest(t: MigrationTestTarget): Promise<void> {
   const { jobId, node } = t
   const tickMs = t.timing?.tickMs ?? TICK_MS
   const pollMs = t.timing?.pollMs ?? TEST_POLL_MS
-  const ssh = (cmd: string, timeoutMs?: number) => executeSSH(t.targetConnectionId, t.nodeIp, cmd, timeoutMs)
+  const ssh = (cmd: string, timeoutMs?: number) => executeSSH(t.targetConnectionId, t.nodeIp, cmd, timeoutMs, { op: 'migration.warm' })
   const log = (msg: string, level: "info" | "success" | "warn" | "error" = "info") => appendLog(jobId, `Test: ${msg}`, level).catch(() => {})
   let state: MigrationTestState = { phase: "preparing" }
   const report = async (next: Partial<MigrationTestState>) => {

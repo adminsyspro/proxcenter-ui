@@ -450,13 +450,13 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       if (esxiTrust) return esxiTrust
       const trust = await loadEsxiHostTrust(esxiSshHost(esxiUrl), esxiConn!.sshPort || 22, esxiKnownHostsFile)
       const { command, stdin } = stageEsxiKnownHosts(trust)
-      const res = await executeSSH(config.targetConnectionId, nodeIp, command, 30_000, { stdin })
+      const res = await executeSSH(config.targetConnectionId, nodeIp, command, 30_000, { op: 'migration.vmware', stdin })
       if (!res.success) throw new Error(`Cannot write the ESXi host keys on the node: ${res.error || "unknown error"}`)
       removeEsxiKnownHosts = async () => {
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(esxiKnownHostsFile)}`).catch(() => undefined)
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(esxiKnownHostsFile)}`, undefined, { op: 'migration.vmware' }).catch(() => undefined)
       }
       const probe = await executeSSH(config.targetConnectionId, nodeIp,
-        esxiHostKeyProbeCommand(esxiKnownHostsFile, esxiConn!.sshUser || "root", esxiSshHost(esxiUrl), esxiConn!.sshPort || 22))
+        esxiHostKeyProbeCommand(esxiKnownHostsFile, esxiConn!.sshUser || "root", esxiSshHost(esxiUrl), esxiConn!.sshPort || 22), undefined, { op: 'migration.vmware' })
       const refusal = esxiHostKeyFailure(trust.endpoint, probe.output, probe.error)
       if (refusal) throw new Error(refusal)
       esxiTrust = trust
@@ -472,15 +472,15 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       const secret = isKey ? decryptSecret(esxiConn!.sshKeyEnc!) : (esxiConn!.sshPassEnc ? decryptSecret(esxiConn!.sshPassEnc) : "")
       if (!secret) return
       const content = isKey ? withTrailingNewline(secret) : secret
-      const res = await executeSSH(config.targetConnectionId, nodeIp, `umask 077; cat > ${shellEscape(esxiSecretFile)}`, 30_000, { stdin: content })
+      const res = await executeSSH(config.targetConnectionId, nodeIp, `umask 077; cat > ${shellEscape(esxiSecretFile)}`, 30_000, { op: 'migration.vmware', stdin: content })
       if (!res.success) throw new Error(`Cannot stage the ESXi SSH credentials on the node: ${res.error || "unknown error"}`)
       esxiSecretStaged = true
       removeEsxiSecret = async () => {
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(esxiSecretFile)}`).catch(() => undefined)
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(esxiSecretFile)}`, undefined, { op: 'migration.vmware' }).catch(() => undefined)
       }
     }
     await appendLog(jobId, `Testing SSH to Proxmox node ${config.targetNode} (${formatSshEndpoint(nodeIp)})...`)
-    const sshTest = await executeSSH(config.targetConnectionId, nodeIp, "echo ok")
+    const sshTest = await executeSSH(config.targetConnectionId, nodeIp, "echo ok", undefined, { op: 'migration.vmware' })
     if (!sshTest.success) {
       throw new Error(`SSH to Proxmox node failed: ${sshTest.error}`)
     }
@@ -491,7 +491,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
     // start the migration and start writing multi-GB files into it.
     if (tempBase !== '/tmp') {
       const mkdirResult = await executeSSH(config.targetConnectionId, nodeIp,
-        `mkdir -p "${tempBase}" && test -w "${tempBase}" && echo OK || echo FAIL`)
+        `mkdir -p "${tempBase}" && test -w "${tempBase}" && echo OK || echo FAIL`, undefined, { op: 'migration.vmware' })
       if (!mkdirResult.output?.includes("OK")) {
         throw new Error(`Temp storage "${tempBase}" is not writable on the target Proxmox node. Pick a different path or ensure the directory is writable by the SSH user.`)
       }
@@ -500,7 +500,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
     // Check sshpass on PVE node (needed when ESXi auth is password-based, for nested SSH)
     const esxiUsesPassword = esxiConn.sshAuthMethod !== "key" && esxiConn.sshPassEnc && !esxiConn.sshKeyEnc
     if (esxiSshAvailable && esxiUsesPassword) {
-      const sshpassCheck = await executeSSH(config.targetConnectionId, nodeIp, "which sshpass")
+      const sshpassCheck = await executeSSH(config.targetConnectionId, nodeIp, "which sshpass", undefined, { op: 'migration.vmware' })
       if (!sshpassCheck.success || !sshpassCheck.output?.trim()) {
         throw new Error("sshpass is not installed on the Proxmox node. Install it with: apt install sshpass")
       }
@@ -532,7 +532,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
     // Check sshfs binary on PVE node when SSHFS mode is active
     let sshfsMountPath = ''
     if (useSSHFS) {
-      const sshfsCheck = await executeSSH(config.targetConnectionId, nodeIp, "which sshfs")
+      const sshfsCheck = await executeSSH(config.targetConnectionId, nodeIp, "which sshfs", undefined, { op: 'migration.vmware' })
       if (!sshfsCheck.success || !sshfsCheck.output?.trim()) {
         throw new Error("sshfs is not installed on the Proxmox node. Install it with: apt install sshfs")
       }
@@ -638,7 +638,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       const target = coldStorageTarget(storage, storageConfig, targetVmid)
       storageTargets.set(storage, target)
       if (target.isFileBased) {
-        await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p ${shellEscape(target.imagesDir)}`)
+        await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p ${shellEscape(target.imagesDir)}`, undefined, { op: 'migration.vmware' })
         storageTempDirs.push(target.imagesDir)
         await appendLog(jobId, `Temp directory: ${target.imagesDir} (on target storage "${storage}")`)
       }
@@ -751,16 +751,16 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         capturePipelineStatus(),
         writePipelineExit(pidFile + ".exit"),
       ].join("\n")
-      await executeSSH(config.targetConnectionId, nodeIp, writeScriptCommand(dlScript, streamScript, "DLEOF"))
+      await executeSSH(config.targetConnectionId, nodeIp, writeScriptCommand(dlScript, streamScript, "DLEOF"), undefined, { op: 'migration.vmware' })
 
       const startDl = await executeSSH(config.targetConnectionId, nodeIp,
-        detachedScriptCommand(dlScript))
+        detachedScriptCommand(dlScript), undefined, { op: 'migration.vmware' })
       // The pid leads the copy\'s process group and lands in its stop command: anything but digits is a failed launch, not a pid.
       const pid = parseBackgroundPid(startDl.output)
       if (!startDl.success || !pid) {
         throw new Error(`Failed to start streaming: ${startDl.error || startDl.output}`)
       }
-      await executeSSH(config.targetConnectionId, nodeIp, `echo ${pid} > ${shellEscape(pidFile)}`)
+      await executeSSH(config.targetConnectionId, nodeIp, `echo ${pid} > ${shellEscape(pidFile)}`, undefined, { op: 'migration.vmware' })
 
       const totalBytes = disk.capacityBytes
       let transferredBytes = 0
@@ -770,17 +770,17 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       let pollFailures = 0
       while (true) {
         if (isCancelled(jobId)) {
-          await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${stderrFile}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${stderrFile}"`, undefined, { op: 'migration.vmware' })
           throw new Error("Migration cancelled")
         }
         await new Promise(r => setTimeout(r, 3000))
 
-        const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${pidFile}.exit" 2>/dev/null || echo RUNNING`)
+        const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${pidFile}.exit" 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.vmware' })
         const poll = interpretPollExit(exitCheck)
         if (poll.state === "unknown") {
           pollFailures++
           if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${stderrFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${stderrFile}"`, undefined, { op: 'migration.vmware' })
             throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
           }
           await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -791,7 +791,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
         // Parse dd progress output: "123456789 bytes (123 MB, ...) copied, ..."
         const progressResult = await executeSSH(config.targetConnectionId, nodeIp,
-          `tail -c 200 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -oP '^\\d+' | tail -1 || echo 0`)
+          `tail -c 200 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -oP '^\\d+' | tail -1 || echo 0`, undefined, { op: 'migration.vmware' })
         transferredBytes = Number.parseInt(progressResult.output?.trim() || "0", 10) || 0
 
         const elapsed = (Date.now() - startTime) / 1000
@@ -816,12 +816,12 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           let curlStderr = ""
           let ddTail = ""
           if (exitCode !== 0) {
-            const errCap = await executeSSH(config.targetConnectionId, nodeIp, `cat "${stderrFile}" 2>/dev/null | tr -d '\\000' | tail -c 500`).catch(() => ({ output: "" }))
+            const errCap = await executeSSH(config.targetConnectionId, nodeIp, `cat "${stderrFile}" 2>/dev/null | tr -d '\\000' | tail -c 500`, undefined, { op: 'migration.vmware' }).catch(() => ({ output: "" }))
             curlStderr = (errCap.output || "").trim()
-            const ddCap = await executeSSH(config.targetConnectionId, nodeIp, `tail -c 500 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | tail -n 3`).catch(() => ({ output: "" }))
+            const ddCap = await executeSSH(config.targetConnectionId, nodeIp, `tail -c 500 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | tail -n 3`, undefined, { op: 'migration.vmware' }).catch(() => ({ output: "" }))
             ddTail = (ddCap.output || "").trim()
           }
-          await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${stderrFile}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${stderrFile}"`, undefined, { op: 'migration.vmware' })
           if (exitCode !== 0) {
             const detail = [
               curlStderr ? `curl: ${curlStderr.replaceAll("\n", " ")}` : "",
@@ -846,7 +846,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       // Unmap RBD device if we mapped it
       const allocVol = allocatedVolumes.find(v => v.devicePath === devicePath)
       if (allocVol?.rbdMapped) {
-        await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap "${devicePath}" 2>/dev/null`).catch(() => {})
+        await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap "${devicePath}" 2>/dev/null`, undefined, { op: 'migration.vmware' }).catch(() => {})
       }
     }
 
@@ -879,18 +879,18 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         const cloneSshCmd = `${esxiSshCommand(clSshPrefix, clPort, clUser, clHost, vmkfstoolsCloneCommand(descriptorPath, cloneVmdkPath))} >${shellEscape(cloneOutFile)} 2>${shellEscape(cloneErrFile)}`
 
         await executeSSH(config.targetConnectionId, nodeIp,
-          `cat > "${cloneScript}" << 'CLEOF'\n${clSetup}\n${cloneSshCmd}\nEXIT_CODE=$?\n${clCleanup}\necho $EXIT_CODE > "${cloneExitFile}"\nCLEOF`
+          `cat > "${cloneScript}" << 'CLEOF'\n${clSetup}\n${cloneSshCmd}\nEXIT_CODE=$?\n${clCleanup}\necho $EXIT_CODE > "${cloneExitFile}"\nCLEOF`, undefined, { op: 'migration.vmware' }
         )
 
         const startClone = await executeSSH(config.targetConnectionId, nodeIp,
-          detachedScriptCommand(cloneScript))
+          detachedScriptCommand(cloneScript), undefined, { op: 'migration.vmware' })
         // The pid leads the clone's process group and lands in its stop command.
         const clonePid = parseBackgroundPid(startClone.output)
         if (!startClone.success || !clonePid) {
           throw new Error(`Failed to start vmkfstools: ${startClone.error || startClone.output}`)
         }
         stopClone = () => executeSSH(config.targetConnectionId, nodeIp,
-          `${stopTransferCommand(clonePid)}; ${removeCloneFiles}`).catch(() => {})
+          `${stopTransferCommand(clonePid)}; ${removeCloneFiles}`, undefined, { op: 'migration.vmware' }).catch(() => {})
 
         const cloneStartTime = Date.now()
         let pollFailures = 0
@@ -901,7 +901,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
           try {
             const sizeCheck = await executeSSH(config.targetConnectionId, nodeIp,
-              `${clSetup} && ${esxiSshCommand(clSshPrefix, clPort, clUser, clHost, fileSizeCommand(cloneFlatPath))} 2>/dev/null`)
+              `${clSetup} && ${esxiSshCommand(clSshPrefix, clPort, clUser, clHost, fileSizeCommand(cloneFlatPath))} 2>/dev/null`, undefined, { op: 'migration.vmware' })
             const clonedBytes = Number.parseInt(sizeCheck.output?.trim() || "0", 10) || 0
             if (clonedBytes > 0) {
               const cloneProgress = Math.min(Math.round((clonedBytes / disk.capacityBytes) * 100), 99)
@@ -918,12 +918,12 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             }
           } catch {}
 
-          const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${cloneExitFile}" 2>/dev/null || echo RUNNING`)
+          const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${cloneExitFile}" 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.vmware' })
           const poll = interpretPollExit(exitCheck)
           if (poll.state === "unknown") {
             pollFailures++
             if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-              await executeSSH(config.targetConnectionId, nodeIp, removeCloneFiles)
+              await executeSSH(config.targetConnectionId, nodeIp, removeCloneFiles, undefined, { op: 'migration.vmware' })
               throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
             }
             await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -934,13 +934,13 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
           const exitCode = poll.exitCode
           if (exitCode !== 0) {
-            const stderrContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${cloneErrFile}" 2>/dev/null | head -c 500`)
+            const stderrContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${cloneErrFile}" 2>/dev/null | head -c 500`, undefined, { op: 'migration.vmware' })
             const errMsg = stderrContent.output?.trim() || "(no output)"
-            await executeSSH(config.targetConnectionId, nodeIp, removeCloneFiles)
+            await executeSSH(config.targetConnectionId, nodeIp, removeCloneFiles, undefined, { op: 'migration.vmware' })
             throw new Error(`vmkfstools failed (exit ${exitCode}): ${errMsg}`)
           }
 
-          await executeSSH(config.targetConnectionId, nodeIp, removeCloneFiles)
+          await executeSSH(config.targetConnectionId, nodeIp, removeCloneFiles, undefined, { op: 'migration.vmware' })
           break
         }
 
@@ -1001,18 +1001,18 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       const sshCmd = `${esxiSshCommand(sshPrefix, esxiSshPort, esxiSshUser, esxiHost, ddReadCommand(downloadPath))} | dd of=${shellEscape(devicePath)} bs=4M status=progress 2>${shellEscape(progressFile)}`
 
       await executeSSH(config.targetConnectionId, nodeIp,
-        `cat > "${dlScript}" << 'DLEOF'\n${setupCmd}\n${sshCmd}\n${capturePipelineStatus()}\n${cleanupCmd}\n${writePipelineExit(pidFile + ".exit")}\nDLEOF`
+        `cat > "${dlScript}" << 'DLEOF'\n${setupCmd}\n${sshCmd}\n${capturePipelineStatus()}\n${cleanupCmd}\n${writePipelineExit(pidFile + ".exit")}\nDLEOF`, undefined, { op: 'migration.vmware' }
       )
 
       const startDl = await executeSSH(config.targetConnectionId, nodeIp,
-        detachedScriptCommand(dlScript))
+        detachedScriptCommand(dlScript), undefined, { op: 'migration.vmware' })
       // The pid leads the copy\'s process group and lands in its stop command: anything but digits is a failed launch, not a pid.
       const ddPid = parseBackgroundPid(startDl.output)
       if (!startDl.success || !ddPid) {
         if (cloneCreated) await removeEsxiClone(cloneVmdkPath, cloneFlatPath).catch(() => {})
         throw new Error(`Failed to start SSH streaming: ${startDl.error || startDl.output}`)
       }
-      await executeSSH(config.targetConnectionId, nodeIp, `echo ${ddPid} > "${pidFile}"`)
+      await executeSSH(config.targetConnectionId, nodeIp, `echo ${ddPid} > "${pidFile}"`, undefined, { op: 'migration.vmware' })
 
       const totalBytes = disk.capacityBytes
       let transferredBytes = 0
@@ -1023,17 +1023,17 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         let pollFailures = 0
         while (true) {
           if (isCancelled(jobId)) {
-            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(ddPid)}; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${ctrlPrefix}.esxi-key" "${errFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(ddPid)}; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${ctrlPrefix}.esxi-key" "${errFile}"`, undefined, { op: 'migration.vmware' })
             throw new Error("Migration cancelled")
           }
           await new Promise(r => setTimeout(r, 3000))
 
-          const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${pidFile}.exit" 2>/dev/null || echo RUNNING`)
+          const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${pidFile}.exit" 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.vmware' })
           const poll = interpretPollExit(exitCheck)
           if (poll.state === "unknown") {
             pollFailures++
             if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-              await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(ddPid)}; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${ctrlPrefix}.esxi-key" "${errFile}"`)
+              await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(ddPid)}; rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${ctrlPrefix}.esxi-key" "${errFile}"`, undefined, { op: 'migration.vmware' })
               throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
             }
             await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -1044,7 +1044,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
           // Parse dd progress output
           const progressResult = await executeSSH(config.targetConnectionId, nodeIp,
-            `tail -c 200 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -oP '^\\d+' | tail -1 || echo 0`)
+            `tail -c 200 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -oP '^\\d+' | tail -1 || echo 0`, undefined, { op: 'migration.vmware' })
           transferredBytes = Number.parseInt(progressResult.output?.trim() || "0", 10) || 0
 
           const elapsed = (Date.now() - startTime) / 1000
@@ -1069,12 +1069,12 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
               if (transferredBytes >= Math.floor(disk.capacityBytes * 0.9)) {
                 await appendLog(jobId, `SSH exited with code ${exitCode} but transfer looks complete (${(transferredBytes / 1073741824).toFixed(1)} GB) — continuing`, "warn")
               } else {
-                await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${ctrlPrefix}.esxi-key" "${errFile}"`)
+                await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${ctrlPrefix}.esxi-key" "${errFile}"`, undefined, { op: 'migration.vmware' })
                 throw new Error(`SSH streaming failed (exit ${exitCode})`)
               }
             }
 
-            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${ctrlPrefix}.esxi-key" "${errFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${progressFile}" "${ctrlPrefix}.esxi-key" "${errFile}"`, undefined, { op: 'migration.vmware' })
             break
           }
         }
@@ -1092,7 +1092,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       // Unmap RBD device if we mapped it
       const allocVol = allocatedVolumes.find(v => v.devicePath === devicePath)
       if (allocVol?.rbdMapped) {
-        await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap "${devicePath}" 2>/dev/null`).catch(() => {})
+        await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap "${devicePath}" 2>/dev/null`, undefined, { op: 'migration.vmware' }).catch(() => {})
       }
     }
 
@@ -1129,17 +1129,17 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         `curl -sk -b ${shellEscape(safeCookie)} -o ${shellEscape(`${tmpFile}.vmdk`)} -w ${shellEscape('{"speed":%{speed_download},"size":%{size_download},"time":%{time_total},"http_code":%{http_code}}')} ${shellEscape(vmdkUrl)} > ${shellEscape(statsFile)} 2>&1`,
         `echo $? > ${shellEscape(`${pidFile}.exit`)}`,
       ].join("\n")
-      await executeSSH(config.targetConnectionId, nodeIp, writeScriptCommand(dlScript, downloadScript, "DLEOF"))
+      await executeSSH(config.targetConnectionId, nodeIp, writeScriptCommand(dlScript, downloadScript, "DLEOF"), undefined, { op: 'migration.vmware' })
       const startDl = await executeSSH(
         config.targetConnectionId, nodeIp,
-        detachedScriptCommand(dlScript)
+        detachedScriptCommand(dlScript), undefined, { op: 'migration.vmware' }
       )
       // The pid leads the copy\'s process group and lands in its stop command: anything but digits is a failed launch, not a pid.
       const curlPid = parseBackgroundPid(startDl.output)
       if (!startDl.success || !curlPid) {
         throw new Error(`Failed to start download: ${startDl.error || startDl.output}`)
       }
-      await executeSSH(config.targetConnectionId, nodeIp, `echo ${curlPid} > ${shellEscape(pidFile)}`)
+      await executeSSH(config.targetConnectionId, nodeIp, `echo ${curlPid} > ${shellEscape(pidFile)}`, undefined, { op: 'migration.vmware' })
 
       const totalBytes = disk.capacityBytes
       let downloadedBytes = 0
@@ -1150,18 +1150,18 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       let pollFailures = 0
       while (true) {
         if (isCancelled(jobId)) {
-          await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(curlPid)}; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(curlPid)}; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`, undefined, { op: 'migration.vmware' })
           throw new Error("Migration cancelled")
         }
 
         await new Promise(r => setTimeout(r, 3000))
 
-        const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${pidFile}.exit" 2>/dev/null || echo RUNNING`)
+        const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${pidFile}.exit" 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.vmware' })
         const poll = interpretPollExit(exitCheck)
         if (poll.state === "unknown") {
           pollFailures++
           if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(curlPid)}; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(curlPid)}; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`, undefined, { op: 'migration.vmware' })
             throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
           }
           await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -1170,7 +1170,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         pollFailures = 0
         const isRunning = poll.state === "running"
 
-        const sizeResult = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s "${tmpFile}.vmdk" 2>/dev/null || echo 0`)
+        const sizeResult = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s "${tmpFile}.vmdk" 2>/dev/null || echo 0`, undefined, { op: 'migration.vmware' })
         const currentSize = Number.parseInt(sizeResult.output?.trim() || "0", 10) || 0
         downloadedBytes = currentSize
 
@@ -1190,11 +1190,11 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         if (!isRunning) {
           const exitCode = poll.state === "exited" ? poll.exitCode : 0
           if (exitCode !== 0) {
-            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`, undefined, { op: 'migration.vmware' })
             throw new Error(`Download failed: curl exit code ${exitCode}`)
           }
 
-          const statsContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${statsFile}" 2>/dev/null`)
+          const statsContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${statsFile}" 2>/dev/null`, undefined, { op: 'migration.vmware' })
           const curlStats = statsContent.output ? /\{[^{}]+\}/.exec(statsContent.output) : null
           let httpCode = 0
           if (curlStats) {
@@ -1212,22 +1212,22 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           // Validate HTTP status code
           if (httpCode >= 400 || httpCode === 0) {
             // Read first bytes of the downloaded file to see error content
-            const errorPreview = await executeSSH(config.targetConnectionId, nodeIp, `head -c 500 "${tmpFile}.vmdk" 2>/dev/null | tr '\\n' ' '`)
+            const errorPreview = await executeSSH(config.targetConnectionId, nodeIp, `head -c 500 "${tmpFile}.vmdk" 2>/dev/null | tr '\\n' ' '`, undefined, { op: 'migration.vmware' })
             const preview = errorPreview.output?.trim().substring(0, 200) || "(empty)"
-            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`, undefined, { op: 'migration.vmware' })
             throw new Error(`Download failed: HTTP ${httpCode} from ESXi. Response: ${preview}`)
           }
 
           // Validate downloaded file size (must be at least 1 MB for any real disk)
-          const fileSizeCheck = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s "${tmpFile}.vmdk" 2>/dev/null || echo 0`)
+          const fileSizeCheck = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s "${tmpFile}.vmdk" 2>/dev/null || echo 0`, undefined, { op: 'migration.vmware' })
           const actualSize = Number.parseInt(fileSizeCheck.output?.trim() || "0", 10)
           if (actualSize < 1048576) {
-            const errorPreview = await executeSSH(config.targetConnectionId, nodeIp, `head -c 500 "${tmpFile}.vmdk" 2>/dev/null | tr '\\n' ' '`)
-            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`)
+            const errorPreview = await executeSSH(config.targetConnectionId, nodeIp, `head -c 500 "${tmpFile}.vmdk" 2>/dev/null | tr '\\n' ' '`, undefined, { op: 'migration.vmware' })
+            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`, undefined, { op: 'migration.vmware' })
             throw new Error(`Download produced a ${actualSize}-byte file (expected ~${diskSizeGB} GB, HTTP ${httpCode}). Content: ${errorPreview.output?.trim().substring(0, 200)}`)
           }
 
-          await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${pidFile}" "${pidFile}.exit" "${statsFile}" "${dlScript}"`, undefined, { op: 'migration.vmware' })
           break
         }
       }
@@ -1294,20 +1294,20 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       const sshCmd = `${esxiSshCommand(sshPrefix, esxiSshPort, esxiSshUser, esxiHost, command)} >${shellEscape(outFile)} 2>${shellEscape(errFile)}`
 
       await executeSSH(config.targetConnectionId, nodeIp,
-        `cat > "${script}" << 'ESXIEOF'\n${setupCmd}\n${sshCmd}\nEXIT_CODE=$?\n${cleanupCmd}\necho $EXIT_CODE > "${exitFile}"\nESXIEOF`
+        `cat > "${script}" << 'ESXIEOF'\n${setupCmd}\n${sshCmd}\nEXIT_CODE=$?\n${cleanupCmd}\necho $EXIT_CODE > "${exitFile}"\nESXIEOF`, undefined, { op: 'migration.vmware' }
       )
 
       // Run in background
       const startResult = await executeSSH(config.targetConnectionId, nodeIp,
-        detachedScriptCommand(script)
+        detachedScriptCommand(script), undefined, { op: 'migration.vmware' }
       )
       const pid = startedPid(startResult, "ESXi command")
 
-      const stopAndRemove = () => executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; ${removeFiles}`)
+      const stopAndRemove = () => executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; ${removeFiles}`, undefined, { op: 'migration.vmware' })
       // The command failed on the ESXi host: its stderr, or its output.
       const commandFailure = async (exitCode: number, output: string) => {
-        const stderrContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${errFile}" 2>/dev/null | head -c 500`)
-        await executeSSH(config.targetConnectionId, nodeIp, removeFiles)
+        const stderrContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${errFile}" 2>/dev/null | head -c 500`, undefined, { op: 'migration.vmware' })
+        await executeSSH(config.targetConnectionId, nodeIp, removeFiles, undefined, { op: 'migration.vmware' })
         const hostKeyRefusal = esxiHostKeyFailure(`${esxiHost}:${esxiSshPort}`, stderrContent.output)
         return new Error(hostKeyRefusal || `ESXi command failed (exit ${exitCode}): ${stderrContent.output?.trim() || output}`)
       }
@@ -1327,7 +1327,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
         await new Promise(r => setTimeout(r, 3000))
 
-        const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${exitFile}" 2>/dev/null || echo RUNNING`)
+        const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${exitFile}" 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.vmware' })
         const poll = interpretPollExit(exitCheck)
         if (poll.state === "unknown") {
           pollFailures++
@@ -1342,12 +1342,12 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         if (poll.state === "running") continue
 
         const exitCode = poll.exitCode
-        const outputContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${outFile}" 2>/dev/null`)
+        const outputContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${outFile}" 2>/dev/null`, undefined, { op: 'migration.vmware' })
         const output = outputContent.output?.trim() || ""
 
         if (exitCode !== 0) throw await commandFailure(exitCode, output)
 
-        await executeSSH(config.targetConnectionId, nodeIp, removeFiles)
+        await executeSSH(config.targetConnectionId, nodeIp, removeFiles, undefined, { op: 'migration.vmware' })
         return output
       }
     }
@@ -1366,7 +1366,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       await executeSSH(config.targetConnectionId, nodeIp,
         `grep -q '^user_allow_other' /etc/fuse.conf 2>/dev/null || ` +
         `sed -i 's/^#user_allow_other/user_allow_other/' /etc/fuse.conf 2>/dev/null || ` +
-        `echo 'user_allow_other' >> /etc/fuse.conf`
+        `echo 'user_allow_other' >> /etc/fuse.conf`, undefined, { op: 'migration.vmware' }
       )
 
       // SSHFS options — FUSE3 compatible (sshfs 3.x on Debian Trixie/PVE 9)
@@ -1385,7 +1385,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       const { esxiHost: resolveHost, esxiSshPort: resolvePort, esxiSshUser: resolveUser, setupCmd: resolveSetup, sshPrefix: resolveSshPrefix, cleanupCmd: resolveCleanup } = buildEsxiSshPrefix(`/tmp/proxcenter-sshfs-resolve-${jobId}`)
       await stageEsxiSecret()
       const resolveCmd = `${resolveSetup ? resolveSetup + ' && ' : ''}${esxiSshCommand(resolveSshPrefix, resolvePort, resolveUser, resolveHost, readlinkCommand(remotePath))} 2>/dev/null${resolveCleanup ? ' ; ' + resolveCleanup : ''}`
-      const resolveResult = await executeSSH(config.targetConnectionId, nodeIp, resolveCmd)
+      const resolveResult = await executeSSH(config.targetConnectionId, nodeIp, resolveCmd, undefined, { op: 'migration.vmware' })
       if (resolveResult.success && resolveResult.output?.trim().startsWith("/vmfs/")) {
         remotePath = resolveResult.output.trim()
         await appendLog(jobId, `Resolved datastore path: ${datastoreName} -> ${remotePath}`, "info")
@@ -1393,7 +1393,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         // readlink failed — try fallback: ls -la to parse symlink target
         await appendLog(jobId, `readlink failed for ${datastoreName}, trying ls -la fallback...`, "warn")
         const fallbackCmd = `${resolveSetup ? resolveSetup + ' && ' : ''}${esxiSshCommand(resolveSshPrefix, resolvePort, resolveUser, resolveHost, listDirCommand(remotePath))} 2>/dev/null${resolveCleanup ? ' ; ' + resolveCleanup : ''}`
-        const fallbackResult = await executeSSH(config.targetConnectionId, nodeIp, fallbackCmd)
+        const fallbackResult = await executeSSH(config.targetConnectionId, nodeIp, fallbackCmd, undefined, { op: 'migration.vmware' })
         // ls -la on a symlink: lrwxrwxrwx ... 3Par_DMZ1 -> 6508540b-49183378-c5fe-bc97e1ab7c50
         const arrowMatch = fallbackResult.output ? /->\s*(\S+)/.exec(fallbackResult.output) : null
         if (arrowMatch?.[1]) {
@@ -1415,45 +1415,45 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         // Key-based auth
         const keyFile = `${mountPath}.esxi-key`
         await executeSSH(config.targetConnectionId, nodeIp,
-          `umask 077; cat > ${shellEscape(keyFile)}`, 30_000, { stdin: withTrailingNewline(esxiKey) }
+          `umask 077; cat > ${shellEscape(keyFile)}`, 30_000, { op: 'migration.vmware', stdin: withTrailingNewline(esxiKey) }
         )
         const sshWrapperKey = `#!/bin/sh\nexec ssh -p ${esxiSshPort} -i ${keyFile} -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 ${esxiStrictSshOptions(esxiKnownHostsFile)} -o Compression=no "$@"`
         await executeSSH(config.targetConnectionId, nodeIp,
-          `cat > "${sshWrapperPath}" << 'SSHEOF'\n${sshWrapperKey}\nSSHEOF\nchmod +x "${sshWrapperPath}"`
+          `cat > "${sshWrapperPath}" << 'SSHEOF'\n${sshWrapperKey}\nSSHEOF\nchmod +x "${sshWrapperPath}"`, undefined, { op: 'migration.vmware' }
         )
         // Try with perf options
         const mountCmd = sshfsMountCommand({ mountPath, options: `${sshfsBaseOpts},ssh_command=${sshWrapperPath}`, user: esxiSshUser, host: esxiHost, remotePath })
-        const rc = await executeSSH(config.targetConnectionId, nodeIp, mountCmd)
+        const rc = await executeSSH(config.targetConnectionId, nodeIp, mountCmd, undefined, { op: 'migration.vmware' })
         if (rc.success) mounted = true
         else { mountOutputs.push(String(rc.output ?? '')); mountErrors.push(`attempt 1 (key+perf): ${(rc.error || rc.output || '').toString().trim().slice(0, 300)}`) }
         if (!mounted) {
           // Fallback: minimal
           const mountCmd2 = sshfsMountCommand({ mountPath, options: `${esxiStrictSshfsOptions(esxiKnownHostsFile)},allow_other,reconnect,ssh_command=${sshWrapperPath}`, user: esxiSshUser, host: esxiHost, remotePath })
-          const rc2 = await executeSSH(config.targetConnectionId, nodeIp, mountCmd2)
+          const rc2 = await executeSSH(config.targetConnectionId, nodeIp, mountCmd2, undefined, { op: 'migration.vmware' })
           if (rc2.success) mounted = true
           else { mountOutputs.push(String(rc2.output ?? '')); mountErrors.push(`attempt 2 (key+minimal): ${(rc2.error || rc2.output || '').toString().trim().slice(0, 300)}`) }
         }
       } else if (esxiPass) {
         // Password-based auth via password_stdin + ssh wrapper script
         await executeSSH(config.targetConnectionId, nodeIp,
-          `cat > "${sshWrapperPath}" << 'SSHEOF'\n${sshWrapperContent}\nSSHEOF\nchmod +x "${sshWrapperPath}"`
+          `cat > "${sshWrapperPath}" << 'SSHEOF'\n${sshWrapperContent}\nSSHEOF\nchmod +x "${sshWrapperPath}"`, undefined, { op: 'migration.vmware' }
         )
         // Try with perf options + algo wrapper
         const mountCmd = sshfsMountCommand({ mountPath, options: `password_stdin,${sshfsBaseOpts},ssh_command=${sshWrapperPath}`, user: esxiSshUser, host: esxiHost, remotePath })
-        const rc = await executeSSH(config.targetConnectionId, nodeIp, mountCmd, undefined, { stdin: esxiPass })
+        const rc = await executeSSH(config.targetConnectionId, nodeIp, mountCmd, undefined, { op: 'migration.vmware', stdin: esxiPass })
         if (rc.success) mounted = true
         else { mountOutputs.push(String(rc.output ?? '')); mountErrors.push(`attempt 1 (perf+algo): ${(rc.error || rc.output || '').toString().trim().slice(0, 300)}`) }
         if (!mounted) {
           // Fallback: no algo wrapper (let ssh negotiate)
           const mountCmd2 = sshfsMountCommand({ mountPath, options: `password_stdin,${esxiStrictSshfsOptions(esxiKnownHostsFile)},allow_other,reconnect,ServerAliveInterval=15,cache=yes,entry_timeout=3600,attr_timeout=3600`, user: esxiSshUser, host: esxiHost, remotePath })
-          const rc2 = await executeSSH(config.targetConnectionId, nodeIp, mountCmd2, undefined, { stdin: esxiPass })
+          const rc2 = await executeSSH(config.targetConnectionId, nodeIp, mountCmd2, undefined, { op: 'migration.vmware', stdin: esxiPass })
           if (rc2.success) mounted = true
           else { mountOutputs.push(String(rc2.output ?? '')); mountErrors.push(`attempt 2 (negotiate): ${(rc2.error || rc2.output || '').toString().trim().slice(0, 300)}`) }
         }
         if (!mounted) {
           // Fallback: absolute minimal
           const mountCmd3 = sshfsMountCommand({ mountPath, options: `password_stdin,${esxiStrictSshfsOptions(esxiKnownHostsFile)},allow_other,reconnect,cache=yes`, user: esxiSshUser, host: esxiHost, remotePath })
-          const rc3 = await executeSSH(config.targetConnectionId, nodeIp, mountCmd3, undefined, { stdin: esxiPass })
+          const rc3 = await executeSSH(config.targetConnectionId, nodeIp, mountCmd3, undefined, { op: 'migration.vmware', stdin: esxiPass })
           if (rc3.success) mounted = true
           else { mountOutputs.push(String(rc3.output ?? '')); mountErrors.push(`attempt 3 (minimal): ${(rc3.error || rc3.output || '').toString().trim().slice(0, 300)}`) }
         }
@@ -1461,7 +1461,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
       if (!mounted) {
         // Cleanup wrapper script
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${sshWrapperPath}" "${mountPath}.esxi-key"`).catch(() => {})
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${sshWrapperPath}" "${mountPath}.esxi-key"`, undefined, { op: 'migration.vmware' }).catch(() => {})
         // Surface the actual SSH/sshfs error so the user can diagnose. Common causes:
         //   - "Connection refused": SSH not enabled on the ESXi (vSphere -> Configure -> Services -> SSH)
         //   - "Permission denied": wrong password, or root login disabled
@@ -1482,7 +1482,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       }
 
       // Verify mount by listing files
-      const verifyResult = await executeSSH(config.targetConnectionId, nodeIp, `ls "${mountPath}/" | head -5`)
+      const verifyResult = await executeSSH(config.targetConnectionId, nodeIp, `ls "${mountPath}/" | head -5`, undefined, { op: 'migration.vmware' })
       if (!verifyResult.success || !verifyResult.output?.trim()) {
         await unmountSshfs()
         throw new Error("SSHFS mount succeeded but datastore appears empty. Check ESXi SSH access and datastore name.")
@@ -1496,7 +1496,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
     async function unmountSshfs() {
       if (!sshfsMountPath) return
       try {
-        await executeSSH(config.targetConnectionId, nodeIp, `fusermount -uz "${sshfsMountPath}" 2>/dev/null; rmdir "${sshfsMountPath}" 2>/dev/null; rm -f "${sshfsMountPath}.esxi-key" "${sshfsMountPath}.ssh-wrapper.sh" 2>/dev/null`)
+        await executeSSH(config.targetConnectionId, nodeIp, `fusermount -uz "${sshfsMountPath}" 2>/dev/null; rmdir "${sshfsMountPath}" 2>/dev/null; rm -f "${sshfsMountPath}.esxi-key" "${sshfsMountPath}.ssh-wrapper.sh" 2>/dev/null`, undefined, { op: 'migration.vmware' })
       } catch {
         // Best effort cleanup
       }
@@ -1514,12 +1514,12 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       const tmpFile = diskTmpFile(i)
 
       // Verify the disk file is accessible via SSHFS
-      const checkFile = await executeSSH(config.targetConnectionId, nodeIp, fileExistsCommand(sshfsDiskPath))
+      const checkFile = await executeSSH(config.targetConnectionId, nodeIp, fileExistsCommand(sshfsDiskPath), undefined, { op: 'migration.vmware' })
       if (checkFile.output?.trim() !== "EXISTS") {
         // -flat.vmdk not found (common on vSAN where data is object-backed)
         // Fall back to VMDK descriptor - qemu-img -f vmdk can read it and follow references
         const altPath = `${sshfsMountPath}/${disk.relativePath}`
-        const checkAlt = await executeSSH(config.targetConnectionId, nodeIp, fileExistsCommand(altPath))
+        const checkAlt = await executeSSH(config.targetConnectionId, nodeIp, fileExistsCommand(altPath), undefined, { op: 'migration.vmware' })
         if (checkAlt.output?.trim() === "EXISTS") {
           await appendLog(jobId, `Using VMDK descriptor (vSAN/object storage): qemu-img will read via descriptor`, "info")
           return await sshfsConvertAndImport(i, disk, altPath, tmpFile, "vmdk")
@@ -1560,29 +1560,29 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       // inputFormat=vmdk: reads VMDK descriptor and follows references (required for vSAN)
       // inputFormat=raw: reads flat VMDK as raw data (standard VMFS)
       await executeSSH(config.targetConnectionId, nodeIp,
-        writeScriptCommand(convertScript, qemuImgConvertScript({ inputFormat, outputFormat: importFormat, sourcePath, outputPath: outputFile, progressFile, exitFile }), "CONVEOF")
+        writeScriptCommand(convertScript, qemuImgConvertScript({ inputFormat, outputFormat: importFormat, sourcePath, outputPath: outputFile, progressFile, exitFile }), "CONVEOF"), undefined, { op: 'migration.vmware' }
       )
 
       const startConvert = await executeSSH(config.targetConnectionId, nodeIp,
-        detachedScriptCommand(convertScript))
+        detachedScriptCommand(convertScript), undefined, { op: 'migration.vmware' })
       const pid = parseBackgroundPid(startConvert.output)
       if (!startConvert.success || !pid) {
         throw new Error(`Failed to start qemu-img convert: ${startConvert.error || startConvert.output}`)
       }
-      await executeSSH(config.targetConnectionId, nodeIp, `echo ${pid} > "${pidFile}"`)
+      await executeSSH(config.targetConnectionId, nodeIp, `echo ${pid} > "${pidFile}"`, undefined, { op: 'migration.vmware' })
 
       const startTime = Date.now()
       let pollFailures = 0
       while (true) {
         if (isCancelled(jobId)) {
-          await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${convertScript}" "${pidFile}" "${exitFile}" "${progressFile}" "${outputFile}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${convertScript}" "${pidFile}" "${exitFile}" "${progressFile}" "${outputFile}"`, undefined, { op: 'migration.vmware' })
           throw new Error("Migration cancelled")
         }
         await new Promise(r => setTimeout(r, 3000))
 
         // Parse qemu-img progress: outputs lines like "(12.34/100%)"
         const progressResult = await executeSSH(config.targetConnectionId, nodeIp,
-          `tail -c 100 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -oP '[\\d.]+(?=/100%)' | tail -1 || echo 0`)
+          `tail -c 100 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -oP '[\\d.]+(?=/100%)' | tail -1 || echo 0`, undefined, { op: 'migration.vmware' })
         const pct = Number.parseFloat(progressResult.output?.trim() || "0") || 0
         const estimatedBytes = Math.round((pct / 100) * disk.capacityBytes)
 
@@ -1599,12 +1599,12 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           progress: isLive ? Math.round(overallProgress * 0.7) : overallProgress,
         })
 
-        const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${exitFile}" 2>/dev/null || echo RUNNING`)
+        const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${exitFile}" 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.vmware' })
         const poll = interpretPollExit(exitCheck)
         if (poll.state === "unknown") {
           pollFailures++
           if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${convertScript}" "${pidFile}" "${exitFile}" "${progressFile}" "${outputFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${convertScript}" "${pidFile}" "${exitFile}" "${progressFile}" "${outputFile}"`, undefined, { op: 'migration.vmware' })
             throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
           }
           await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -1623,13 +1623,13 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             const stderrCapture = await executeSSH(
               config.targetConnectionId,
               nodeIp,
-              `tail -c 2000 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -v '/100%' | tail -10`,
+              `tail -c 2000 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -v '/100%' | tail -10`, undefined, { op: 'migration.vmware' },
             )
             stderrTail = (stderrCapture.output || "").trim()
           }
-          await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${convertScript}" "${pidFile}" "${exitFile}" "${progressFile}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${convertScript}" "${pidFile}" "${exitFile}" "${progressFile}"`, undefined, { op: 'migration.vmware' })
           if (exitCode !== 0) {
-            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${outputFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${outputFile}"`, undefined, { op: 'migration.vmware' })
             throw new Error(
               `qemu-img convert failed (exit ${exitCode}) on ${sourcePath}. ` +
               `Source format: ${inputFormat}, target format: ${importFormat}. ` +
@@ -1643,7 +1643,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       }
 
       const elapsed = (Date.now() - startTime) / 1000
-      const fileSizeResult = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s "${outputFile}" 2>/dev/null || echo 0`)
+      const fileSizeResult = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s "${outputFile}" 2>/dev/null || echo 0`, undefined, { op: 'migration.vmware' })
       const outputSize = Number.parseInt(fileSizeResult.output?.trim() || "0", 10)
       const speedBps = elapsed > 0 ? disk.capacityBytes / elapsed : 0
       const transferSpeed = speedBps > 1048576 ? `${(speedBps / 1048576).toFixed(1)} MB/s` : `${(speedBps / 1024).toFixed(0)} KB/s`
@@ -1692,12 +1692,12 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       let useVmdkDescriptor = false
 
       // Verify file exists
-      const checkFile = await executeSSH(config.targetConnectionId, nodeIp, fileExistsCommand(sshfsDiskPath))
+      const checkFile = await executeSSH(config.targetConnectionId, nodeIp, fileExistsCommand(sshfsDiskPath), undefined, { op: 'migration.vmware' })
       if (checkFile.output?.trim() !== "EXISTS") {
         // -flat.vmdk not found (common on vSAN where data is object-backed)
         // Fall back to VMDK descriptor - qemu-img can read it and follow references to actual data
         const altPath = `${sshfsMountPath}/${disk.relativePath}`
-        const checkAlt = await executeSSH(config.targetConnectionId, nodeIp, fileExistsCommand(altPath))
+        const checkAlt = await executeSSH(config.targetConnectionId, nodeIp, fileExistsCommand(altPath), undefined, { op: 'migration.vmware' })
         if (checkAlt.output?.trim() === "EXISTS") {
           sshfsDiskPath = altPath
           useVmdkDescriptor = true
@@ -1724,22 +1724,22 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         // vSAN / object storage: use qemu-img convert to read VMDK descriptor and write raw to block device
         // qemu-img understands VMDK format and follows descriptor references to the actual data objects
         await executeSSH(config.targetConnectionId, nodeIp,
-          writeScriptCommand(transferScript, qemuImgConvertScript({ inputFormat: "vmdk", outputFormat: "raw", sourcePath: sshfsDiskPath, outputPath: devicePath, progressFile, exitFile }), "XFEREOF")
+          writeScriptCommand(transferScript, qemuImgConvertScript({ inputFormat: "vmdk", outputFormat: "raw", sourcePath: sshfsDiskPath, outputPath: devicePath, progressFile, exitFile }), "XFEREOF"), undefined, { op: 'migration.vmware' }
         )
       } else {
         // VMFS / standard: flat VMDK is raw data, dd directly to block device (faster, no conversion overhead)
         await executeSSH(config.targetConnectionId, nodeIp,
-          writeScriptCommand(transferScript, ddCopyScript({ sourcePath: sshfsDiskPath, devicePath, progressFile, exitFile }), "XFEREOF")
+          writeScriptCommand(transferScript, ddCopyScript({ sourcePath: sshfsDiskPath, devicePath, progressFile, exitFile }), "XFEREOF"), undefined, { op: 'migration.vmware' }
         )
       }
 
       const startCmd = await executeSSH(config.targetConnectionId, nodeIp,
-        detachedScriptCommand(transferScript))
+        detachedScriptCommand(transferScript), undefined, { op: 'migration.vmware' })
       const pid = parseBackgroundPid(startCmd.output)
       if (!startCmd.success || !pid) {
         throw new Error(`Failed to start ${useVmdkDescriptor ? 'qemu-img convert' : 'dd'}: ${startCmd.error || startCmd.output}`)
       }
-      await executeSSH(config.targetConnectionId, nodeIp, `echo ${pid} > "${pidFile}"`)
+      await executeSSH(config.targetConnectionId, nodeIp, `echo ${pid} > "${pidFile}"`, undefined, { op: 'migration.vmware' })
 
       const totalBytes = disk.capacityBytes
       let transferredBytes = 0
@@ -1748,7 +1748,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       let pollFailures = 0
       while (true) {
         if (isCancelled(jobId)) {
-          await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${transferScript}" "${pidFile}" "${exitFile}" "${progressFile}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${transferScript}" "${pidFile}" "${exitFile}" "${progressFile}"`, undefined, { op: 'migration.vmware' })
           throw new Error("Migration cancelled")
         }
         await new Promise(r => setTimeout(r, 3000))
@@ -1756,13 +1756,13 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         if (useVmdkDescriptor) {
           // Parse qemu-img progress: outputs lines like "(12.34/100%)"
           const progressResult = await executeSSH(config.targetConnectionId, nodeIp,
-            `tail -c 100 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -oP '[\\d.]+(?=/100%)' | tail -1 || echo 0`)
+            `tail -c 100 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -oP '[\\d.]+(?=/100%)' | tail -1 || echo 0`, undefined, { op: 'migration.vmware' })
           const pct = Number.parseFloat(progressResult.output?.trim() || "0") || 0
           transferredBytes = Math.round((pct / 100) * totalBytes)
         } else {
           // Parse dd progress: "123456789 bytes ..."
           const progressResult = await executeSSH(config.targetConnectionId, nodeIp,
-            `tail -c 200 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -oP '^\\d+' | tail -1 || echo 0`)
+            `tail -c 200 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -oP '^\\d+' | tail -1 || echo 0`, undefined, { op: 'migration.vmware' })
           transferredBytes = Number.parseInt(progressResult.output?.trim() || "0", 10) || 0
         }
 
@@ -1779,12 +1779,12 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           progress: isLive ? Math.round(overallProgress * 0.7) : overallProgress,
         })
 
-        const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${exitFile}" 2>/dev/null || echo RUNNING`)
+        const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${exitFile}" 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.vmware' })
         const poll = interpretPollExit(exitCheck)
         if (poll.state === "unknown") {
           pollFailures++
           if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${transferScript}" "${pidFile}" "${exitFile}" "${progressFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(pid)}; rm -f "${transferScript}" "${pidFile}" "${exitFile}" "${progressFile}"`, undefined, { op: 'migration.vmware' })
             throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
           }
           await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -1799,11 +1799,11 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             const stderrCapture = await executeSSH(
               config.targetConnectionId,
               nodeIp,
-              `tail -c 2000 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -v '/100%' | tail -10`,
+              `tail -c 2000 "${progressFile}" 2>/dev/null | tr '\\r' '\\n' | grep -v '/100%' | tail -10`, undefined, { op: 'migration.vmware' },
             )
             stderrTail = (stderrCapture.output || "").trim()
           }
-          await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${transferScript}" "${pidFile}" "${exitFile}" "${progressFile}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${transferScript}" "${pidFile}" "${exitFile}" "${progressFile}"`, undefined, { op: 'migration.vmware' })
           if (exitCode !== 0) {
             const tool = useVmdkDescriptor ? 'qemu-img convert' : 'dd'
             throw new Error(
@@ -1832,7 +1832,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       // Unmap RBD device if we mapped it
       const allocVol = allocatedVolumes.find(v => v.devicePath === devicePath)
       if (allocVol?.rbdMapped) {
-        await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap "${devicePath}" 2>/dev/null`).catch(() => {})
+        await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap "${devicePath}" 2>/dev/null`, undefined, { op: 'migration.vmware' }).catch(() => {})
       }
     }
 
@@ -1880,19 +1880,19 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       const sshCmd = `${esxiSshCommand(sshPrefix, esxiSshPort, esxiSshUser, esxiHost, ddReadCommand(downloadPath))} > ${shellEscape(`${tmpFile}.vmdk`)} 2>${shellEscape(errFile)}`
 
       await executeSSH(config.targetConnectionId, nodeIp,
-        `cat > "${dlScript}" << 'DLEOF'\n${setupCmd}\n${sshCmd}\nEXIT_CODE=$?\n${cleanupCmd}\necho $EXIT_CODE > "${pidFile}.exit"\nDLEOF`
+        `cat > "${dlScript}" << 'DLEOF'\n${setupCmd}\n${sshCmd}\nEXIT_CODE=$?\n${cleanupCmd}\necho $EXIT_CODE > "${pidFile}.exit"\nDLEOF`, undefined, { op: 'migration.vmware' }
       )
 
       const startDl = await executeSSH(
         config.targetConnectionId, nodeIp,
-        detachedScriptCommand(dlScript)
+        detachedScriptCommand(dlScript), undefined, { op: 'migration.vmware' }
       )
       const ddPid = parseBackgroundPid(startDl.output)
       if (!startDl.success || !ddPid) {
         if (cloneCreated) await removeEsxiClone(cloneVmdkPath, cloneFlatPath).catch(() => {})
         throw new Error(`Failed to start SSH download: ${startDl.error || startDl.output}`)
       }
-      await executeSSH(config.targetConnectionId, nodeIp, `echo ${ddPid} > "${pidFile}"`)
+      await executeSSH(config.targetConnectionId, nodeIp, `echo ${ddPid} > "${pidFile}"`, undefined, { op: 'migration.vmware' })
 
       const totalBytes = disk.capacityBytes
       let downloadedBytes = 0
@@ -1904,18 +1904,18 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         let pollFailures = 0
         while (true) {
           if (isCancelled(jobId)) {
-            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(ddPid)}; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key" "${errFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(ddPid)}; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key" "${errFile}"`, undefined, { op: 'migration.vmware' })
             throw new Error("Migration cancelled")
           }
 
           await new Promise(r => setTimeout(r, 3000))
 
-          const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${pidFile}.exit" 2>/dev/null || echo RUNNING`)
+          const exitCheck = await executeSSH(config.targetConnectionId, nodeIp, `cat "${pidFile}.exit" 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.vmware' })
           const poll = interpretPollExit(exitCheck)
           if (poll.state === "unknown") {
             pollFailures++
             if (pollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-              await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(ddPid)}; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key" "${errFile}"`)
+              await executeSSH(config.targetConnectionId, nodeIp, `${stopTransferCommand(ddPid)}; rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key" "${errFile}"`, undefined, { op: 'migration.vmware' })
               throw new Error(`Lost contact with the Proxmox node while monitoring the transfer (${pollFailures} consecutive SSH failures, last: ${poll.reason})`)
             }
             await appendLog(jobId, `Progress poll failed (${poll.reason}); retrying (${pollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES})`, "warn")
@@ -1924,7 +1924,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           pollFailures = 0
           const isRunning = poll.state === "running"
 
-          const sizeResult = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s "${tmpFile}.vmdk" 2>/dev/null || echo 0`)
+          const sizeResult = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s "${tmpFile}.vmdk" 2>/dev/null || echo 0`, undefined, { op: 'migration.vmware' })
           const currentSize = Number.parseInt(sizeResult.output?.trim() || "0", 10) || 0
           downloadedBytes = currentSize
 
@@ -1947,7 +1947,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
             if (exitCode !== 0) {
               // Check if the file was actually downloaded despite non-zero exit (SSH warnings can cause exit 1)
-              const fileSizeOnError = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s "${tmpFile}.vmdk" 2>/dev/null || echo 0`)
+              const fileSizeOnError = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s "${tmpFile}.vmdk" 2>/dev/null || echo 0`, undefined, { op: 'migration.vmware' })
               const actualSizeOnError = Number.parseInt(fileSizeOnError.output?.trim() || "0", 10)
               const expectedMin = Math.floor(disk.capacityBytes * 0.9) // Allow 10% tolerance for thin disks
 
@@ -1955,21 +1955,21 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
                 // File looks complete despite non-zero exit — SSH warning, not a real error
                 await appendLog(jobId, `SSH exited with code ${exitCode} but file size looks correct (${(actualSizeOnError / 1073741824).toFixed(1)} GB) — continuing`, "warn")
               } else {
-                const stderrContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${errFile}" 2>/dev/null | head -c 500`)
+                const stderrContent = await executeSSH(config.targetConnectionId, nodeIp, `cat "${errFile}" 2>/dev/null | head -c 500`, undefined, { op: 'migration.vmware' })
                 const errMsg = stderrContent.output?.trim() || "(no stderr output)"
-                await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key" "${errFile}"`)
+                await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key" "${errFile}"`, undefined, { op: 'migration.vmware' })
                 throw new Error(`SSH dd download failed (exit ${exitCode}): ${errMsg}`)
               }
             }
 
-            const fileSizeCheck = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s "${tmpFile}.vmdk" 2>/dev/null || echo 0`)
+            const fileSizeCheck = await executeSSH(config.targetConnectionId, nodeIp, `stat -c %s "${tmpFile}.vmdk" 2>/dev/null || echo 0`, undefined, { op: 'migration.vmware' })
             const actualSize = Number.parseInt(fileSizeCheck.output?.trim() || "0", 10)
             if (actualSize < 1048576) {
-              await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key"`)
+              await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key"`, undefined, { op: 'migration.vmware' })
               throw new Error(`SSH dd produced a ${actualSize}-byte file (expected ~${diskSizeGB} GB)`)
             }
 
-            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key" "${errFile}"`)
+            await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${pidFile}" "${pidFile}.exit" "${dlScript}" "${tmpFile}.esxi-key" "${errFile}"`, undefined, { op: 'migration.vmware' })
             break
           }
         }
@@ -2008,14 +2008,14 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       const convertResult = await executeSSHWithTimeout(
         prisma, config.targetConnectionId, nodeIp,
         `qemu-img convert -f raw -O ${importFormat} "${tmpFile}.vmdk" "${tmpFile}.${importFormat}" 2>&1 && echo CONVERT_OK`,
-        14400000
+        14400000, 'migration.vmware'
       )
       if (!convertResult.success || !convertResult.output?.includes("CONVERT_OK")) {
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${tmpFile}.${importFormat}"`)
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk" "${tmpFile}.${importFormat}"`, undefined, { op: 'migration.vmware' })
         throw new Error(`Conversion failed: ${convertResult.error || convertResult.output}`)
       }
       await appendLog(jobId, `Conversion to ${importFormat} complete`, "success")
-      await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk"`)
+      await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpFile}.vmdk"`, undefined, { op: 'migration.vmware' })
 
       // The converted qcow2 is the future volume (adopted by rename): sample it
       // against the datastore file (range requests) and check its structure.
@@ -2094,7 +2094,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       if (esxiKeyRaw) {
         // Already have a key - just write it to PVE node
         await executeSSH(config.targetConnectionId, nodeIp,
-          `umask 077; cat > ${shellEscape(tmpKeyPath)}`, 30_000, { stdin: withTrailingNewline(esxiKeyRaw) })
+          `umask 077; cat > ${shellEscape(tmpKeyPath)}`, 30_000, { op: 'migration.vmware', stdin: withTrailingNewline(esxiKeyRaw) })
         qemuSshKeyPath = tmpKeyPath
         await appendLog(jobId, "Using existing SSH key for QEMU SSH driver", "info")
       } else if (esxiPass) {
@@ -2103,13 +2103,13 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
         // Generate RSA key on PVE node (best ESXi compatibility)
         const genResult = await executeSSH(config.targetConnectionId, nodeIp,
-          `ssh-keygen -t rsa -b 4096 -f "${tmpKeyPath}" -N '' -q -C 'proxcenter-sshfsboot-${jobId}' 2>&1 && echo KEYGEN_OK`)
+          `ssh-keygen -t rsa -b 4096 -f "${tmpKeyPath}" -N '' -q -C 'proxcenter-sshfsboot-${jobId}' 2>&1 && echo KEYGEN_OK`, undefined, { op: 'migration.vmware' })
         if (!genResult.success || !genResult.output?.includes("KEYGEN_OK")) {
           throw new Error(`Failed to generate SSH key: ${genResult.error || genResult.output}`)
         }
 
         // Read public key
-        const pubKeyResult = await executeSSH(config.targetConnectionId, nodeIp, `cat "${tmpKeyPath}.pub"`)
+        const pubKeyResult = await executeSSH(config.targetConnectionId, nodeIp, `cat "${tmpKeyPath}.pub"`, undefined, { op: 'migration.vmware' })
         const pubKey = pubKeyResult.output?.trim()
         if (!pubKey) throw new Error("Failed to read generated SSH public key")
 
@@ -2118,12 +2118,12 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         const esxiSshOpts = `${esxiStrictSshOptions(esxiKnownHostsFile)} -o LogLevel=ERROR -o ConnectTimeout=15 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PreferredAuthentications=keyboard-interactive,password`
 
         const deployCmd = sshpassEsxiCommand(esxiSshOpts, esxiSshPort, esxiSshUser, esxiHost, authorizedKeysDeployCommand(esxiSshUser, pubKey, "etc"))
-        const deployResult = await executeSSH(config.targetConnectionId, nodeIp, deployCmd, undefined, { stdin: esxiPasswordStdin(esxiPass) })
+        const deployResult = await executeSSH(config.targetConnectionId, nodeIp, deployCmd, undefined, { op: 'migration.vmware', stdin: esxiPasswordStdin(esxiPass) })
 
         if (!deployResult.output?.includes("DEPLOYED")) {
           // Fallback: try ~/.ssh/authorized_keys
           const deployCmd2 = sshpassEsxiCommand(esxiSshOpts, esxiSshPort, esxiSshUser, esxiHost, authorizedKeysDeployCommand(esxiSshUser, pubKey, "home"))
-          const deployResult2 = await executeSSH(config.targetConnectionId, nodeIp, deployCmd2, undefined, { stdin: esxiPasswordStdin(esxiPass) })
+          const deployResult2 = await executeSSH(config.targetConnectionId, nodeIp, deployCmd2, undefined, { op: 'migration.vmware', stdin: esxiPasswordStdin(esxiPass) })
 
           if (!deployResult2.output?.includes("DEPLOYED")) {
             await appendLog(jobId, "SSH key deployment to ESXi failed - will use SSHFS/FUSE fallback for boot", "warn")
@@ -2132,7 +2132,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
         // Verify key-based login works
         const verifyResult = await executeSSH(config.targetConnectionId, nodeIp,
-          esxiKeyLoginProbeCommand(tmpKeyPath, `${esxiStrictSshOptions(esxiKnownHostsFile)} -o BatchMode=yes -o ConnectTimeout=10 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-ed25519`, esxiSshPort, esxiSshUser, esxiHost))
+          esxiKeyLoginProbeCommand(tmpKeyPath, `${esxiStrictSshOptions(esxiKnownHostsFile)} -o BatchMode=yes -o ConnectTimeout=10 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-ed25519`, esxiSshPort, esxiSshUser, esxiHost), undefined, { op: 'migration.vmware' })
 
         if (verifyResult.output?.includes("KEYOK")) {
           qemuSshKeyPath = tmpKeyPath
@@ -2157,10 +2157,10 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       if (useSSHFS) {
         const firstMountPath = sshfsMountedDatastores.get(firstDisk.datastoreName) || sshfsMountPath
         const flatCheck = await executeSSH(config.targetConnectionId, nodeIp,
-          fileExistsCommand(`${firstMountPath}/${firstFlatPath}`))
+          fileExistsCommand(`${firstMountPath}/${firstFlatPath}`), undefined, { op: 'migration.vmware' })
         if (flatCheck.output?.trim() !== "EXISTS") {
           const descCheck = await executeSSH(config.targetConnectionId, nodeIp,
-            fileExistsCommand(`${firstMountPath}/${firstDescriptorPath}`))
+            fileExistsCommand(`${firstMountPath}/${firstDescriptorPath}`), undefined, { op: 'migration.vmware' })
           if (descCheck.output?.trim() === "EXISTS") {
             useVmdkFormat = true
             await appendLog(jobId, "vSAN detected: -flat.vmdk not found, using VMDK descriptor with format=vmdk", "info")
@@ -2176,7 +2176,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       if (qemuSshKeyPath) {
         await appendLog(jobId, "Testing QEMU SSH driver connectivity...", "info")
         const qemuTestResult = await executeSSH(config.targetConnectionId, nodeIp,
-          qemuImgSshProbeCommand({ host: esxiHost, port: esxiSshPort, path: firstEsxiPath, user: esxiSshUser, identityFile: qemuSshKeyPath, hostKeyCheck: qemuHostKeyCheck(bootTrust) }))
+          qemuImgSshProbeCommand({ host: esxiHost, port: esxiSshPort, path: firstEsxiPath, user: esxiSshUser, identityFile: qemuSshKeyPath, hostKeyCheck: qemuHostKeyCheck(bootTrust) }), undefined, { op: 'migration.vmware' })
 
         if (qemuTestResult.output?.includes("virtual size") || qemuTestResult.output?.includes("file format")) {
           bootMethod = "qemu-ssh"
@@ -2193,7 +2193,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         const firstFusePath = `${firstMountPath}/${bootDiskFile}`
 
         const fuseTestResult = await executeSSH(config.targetConnectionId, nodeIp,
-          qemuImgInfoCommand(firstFusePath, useVmdkFormat ? "vmdk" : undefined))
+          qemuImgInfoCommand(firstFusePath, useVmdkFormat ? "vmdk" : undefined), undefined, { op: 'migration.vmware' })
         if (fuseTestResult.output?.includes("virtual size") || fuseTestResult.output?.includes("file format")) {
 
           // AppArmor: QEMU on Proxmox is restricted - allow reading from FUSE mount
@@ -2203,7 +2203,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             `if [ -f /etc/apparmor.d/local/usr.bin.kvm ]; then ` +
             `echo '${firstMountPath}/** rk,' >> /etc/apparmor.d/local/usr.bin.kvm 2>/dev/null; ` +
             `echo '/tmp/proxcenter-sshfs-*/** rk,' >> /etc/apparmor.d/local/usr.bin.kvm 2>/dev/null; ` +
-            `apparmor_parser -r /etc/apparmor.d/usr.bin.kvm 2>/dev/null; fi`)
+            `apparmor_parser -r /etc/apparmor.d/usr.bin.kvm 2>/dev/null; fi`, undefined, { op: 'migration.vmware' })
 
           bootMethod = "sshfs"
           await appendLog(jobId, "SSHFS/FUSE boot: QEMU can read mounted VMDKs", "success")
@@ -2215,7 +2215,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       // Fallback: NBD bridge - qemu-nbd serves SSHFS file via Unix socket, QEMU connects to NBD
       if (!bootMethod) {
         await appendLog(jobId, "Trying NBD bridge (qemu-nbd serves SSHFS files via Unix socket)...", "info")
-        const nbdModResult = await executeSSH(config.targetConnectionId, nodeIp, "modprobe nbd max_part=0 2>/dev/null; which qemu-nbd 2>/dev/null")
+        const nbdModResult = await executeSSH(config.targetConnectionId, nodeIp, "modprobe nbd max_part=0 2>/dev/null; which qemu-nbd 2>/dev/null", undefined, { op: 'migration.vmware' })
         if (nbdModResult.success && nbdModResult.output?.trim()) {
           let nbdOk = true
           for (let di = 0; di < vmConfig.disks.length; di++) {
@@ -2226,13 +2226,13 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             const sockPath = `/tmp/proxcenter-nbd-${jobId}-${di}.sock`
 
             await executeSSH(config.targetConnectionId, nodeIp,
-              `fuser -k "${sockPath}" 2>/dev/null; rm -f "${sockPath}"`)
+              `fuser -k "${sockPath}" 2>/dev/null; rm -f "${sockPath}"`, undefined, { op: 'migration.vmware' })
 
             const nbdStart = await executeSSH(config.targetConnectionId, nodeIp,
-              qemuNbdServeCommand(sockPath, bootDiskFormat, fusePath))
+              qemuNbdServeCommand(sockPath, bootDiskFormat, fusePath), undefined, { op: 'migration.vmware' })
 
             await new Promise(r => setTimeout(r, 1000))
-            const sockCheck = await executeSSH(config.targetConnectionId, nodeIp, `test -S "${sockPath}" && echo EXISTS`)
+            const sockCheck = await executeSSH(config.targetConnectionId, nodeIp, `test -S "${sockPath}" && echo EXISTS`, undefined, { op: 'migration.vmware' })
             if (nbdStart.success && sockCheck.output?.includes("EXISTS")) {
               ndbSocketPaths.push(sockPath)
               await appendLog(jobId, `NBD disk ${di + 1}: ${sockPath} serving ${fusePath}`, "info")
@@ -2253,7 +2253,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         // All boot methods failed - fall back to regular SSHFS offline copy
         await appendLog(jobId, "All remote boot methods failed - falling back to offline SSHFS copy", "warn")
         // Clean up temp key
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpKeyPath}" "${tmpKeyPath}.pub"`)
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpKeyPath}" "${tmpKeyPath}.pub"`, undefined, { op: 'migration.vmware' })
         // Re-use the SSHFS offline transfer code path
         for (let i = 0; i < vmConfig.disks.length; i++) {
           await updateJob(jobId, "transferring", { currentDisk: i, progress: Math.round((i / vmConfig.disks.length) * 100) })
@@ -2297,7 +2297,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           if (target.isFileBased) {
             // File-based storage (dir, NFS, CIFS): create a raw image file for drive-mirror target
             const imgDir = target.imagesDir
-            await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p ${shellEscape(imgDir)}`)
+            await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p ${shellEscape(imgDir)}`, undefined, { op: 'migration.vmware' })
 
             // Pick next free disk number, skipping slots already taken (efidisk0, tpmstate0, ...).
             let diskNum = 0
@@ -2307,7 +2307,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             const imgPath = `${imgDir}/vm-${targetVmid}-disk-${diskNum}.raw`
             const sizeGB = Math.ceil(diskSizeBytes / 1073741824)
             const createResult = await executeSSH(config.targetConnectionId, nodeIp,
-              `qemu-img create -f raw ${shellEscape(imgPath)} ${sizeGB}G 2>&1`)
+              `qemu-img create -f raw ${shellEscape(imgPath)} ${sizeGB}G 2>&1`, undefined, { op: 'migration.vmware' })
             if (!createResult.success) {
               throw new Error(`Failed to create disk image: ${createResult.error || createResult.output}`)
             }
@@ -2331,7 +2331,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         if (diskBus === "scsi") {
           // Read scsihw from VM config
           const scsihwResult = await executeSSH(config.targetConnectionId, nodeIp,
-            `grep '^scsihw:' "${confPath}" 2>/dev/null`)
+            `grep '^scsihw:' "${confPath}" 2>/dev/null`, undefined, { op: 'migration.vmware' })
           const scsihwType = scsihwResult.output?.trim().split(":")[1]?.trim() || "virtio-scsi-pci"
           const scsiDeviceMap: Record<string, string> = {
             "pvscsi": "pvscsi",
@@ -2384,19 +2384,19 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         // Remove existing disk lines and add custom args
         for (let di = 0; di < vmConfig.disks.length; di++) {
           await executeSSH(config.targetConnectionId, nodeIp,
-            `sed -i '/^scsi${di}:/d; /^sata${di}:/d; /^ide${di}:/d; /^virtio${di}:/d' "${confPath}"`)
+            `sed -i '/^scsi${di}:/d; /^sata${di}:/d; /^ide${di}:/d; /^virtio${di}:/d' "${confPath}"`, undefined, { op: 'migration.vmware' })
         }
         await executeSSH(config.targetConnectionId, nodeIp,
-          `sed -i '/^args:/d; /^boot:/d' "${confPath}"`)
+          `sed -i '/^args:/d; /^boot:/d' "${confPath}"`, undefined, { op: 'migration.vmware' })
 
         // Write args line (escape single quotes)
         const escapedArgs = fullArgs.replaceAll("'", String.raw`'\''`)
         await executeSSH(config.targetConnectionId, nodeIp,
-          `echo 'args: ${escapedArgs}' >> "${confPath}"`)
+          `echo 'args: ${escapedArgs}' >> "${confPath}"`, undefined, { op: 'migration.vmware' })
 
         // Ensure key is readable by QEMU process
         if (qemuSshKeyPath) {
-          await executeSSH(config.targetConnectionId, nodeIp, `chmod 644 "${qemuSshKeyPath}" 2>/dev/null`)
+          await executeSSH(config.targetConnectionId, nodeIp, `chmod 644 "${qemuSshKeyPath}" 2>/dev/null`, undefined, { op: 'migration.vmware' })
         }
 
         await appendLog(jobId, `VM config written with ${bootMethod} drive args`, "success")
@@ -2421,7 +2421,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         if (vmStatus?.status !== "running") {
           // Check QEMU logs for error
           const logResult = await executeSSH(config.targetConnectionId, nodeIp,
-            `tail -20 /var/log/pve/qemu-server/${targetVmid}.log 2>/dev/null | grep -i 'error\\|failed\\|abort' | tail -3`)
+            `tail -20 /var/log/pve/qemu-server/${targetVmid}.log 2>/dev/null | grep -i 'error\\|failed\\|abort' | tail -3`, undefined, { op: 'migration.vmware' })
           const qemuLog = logResult.output?.trim() || "(no error in logs)"
           await appendLog(jobId, `VM failed to start (status: ${vmStatus?.status}). QEMU log: ${qemuLog}`, "error")
 
@@ -2429,7 +2429,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           if (bootMethod === "sshfs" && ndbSocketPaths.length === 0) {
             await appendLog(jobId, "Retrying with NBD bridge fallback...", "warn")
             // Set up NBD
-            await executeSSH(config.targetConnectionId, nodeIp, "modprobe nbd max_part=0 2>/dev/null")
+            await executeSSH(config.targetConnectionId, nodeIp, "modprobe nbd max_part=0 2>/dev/null", undefined, { op: 'migration.vmware' })
             let nbdFallbackOk = true
             const nbdFallbackParts: string[] = []
             for (let di = 0; di < vmConfig.disks.length; di++) {
@@ -2439,11 +2439,11 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
               const fusePath = `${mp}/${diskP}`
               const sockPath = `/tmp/proxcenter-nbd-${jobId}-${di}.sock`
 
-              await executeSSH(config.targetConnectionId, nodeIp, `fuser -k "${sockPath}" 2>/dev/null; rm -f "${sockPath}"`)
+              await executeSSH(config.targetConnectionId, nodeIp, `fuser -k "${sockPath}" 2>/dev/null; rm -f "${sockPath}"`, undefined, { op: 'migration.vmware' })
               const nbdStartResult = await executeSSH(config.targetConnectionId, nodeIp,
-                qemuNbdServeCommand(sockPath, bootDiskFormat, fusePath))
+                qemuNbdServeCommand(sockPath, bootDiskFormat, fusePath), undefined, { op: 'migration.vmware' })
               await new Promise(r => setTimeout(r, 1000))
-              const sockExists = await executeSSH(config.targetConnectionId, nodeIp, `test -S "${sockPath}" && echo EXISTS`)
+              const sockExists = await executeSSH(config.targetConnectionId, nodeIp, `test -S "${sockPath}" && echo EXISTS`, undefined, { op: 'migration.vmware' })
               if (nbdStartResult.success && sockExists.output?.includes("EXISTS")) {
                 ndbSocketPaths.push(sockPath)
                 const driveId = `nbd-disk${di}`
@@ -2465,7 +2465,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
               const nbdArgs = scsiControllerArgs + nbdFallbackParts.join(" ")
               const nbdEscaped = nbdArgs.replaceAll("'", String.raw`'\''`)
               await executeSSH(config.targetConnectionId, nodeIp,
-                `sed -i '/^args:/d' "${confPath}" && echo 'args: ${nbdEscaped}' >> "${confPath}"`)
+                `sed -i '/^args:/d' "${confPath}" && echo 'args: ${nbdEscaped}' >> "${confPath}"`, undefined, { op: 'migration.vmware' })
               bootMethod = "nbd"
               await pveFetch<any>(pveConn,
                 `/nodes/${encodeURIComponent(config.targetNode)}/qemu/${targetVmid}/status/start`,
@@ -2499,7 +2499,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         async function qmMonitorCmd(command: string): Promise<{ success: boolean, output: string }> {
           const safeCmd = command.replaceAll("'", String.raw`'\''`)
           const result = await executeSSH(config.targetConnectionId, nodeIp,
-            `echo '${safeCmd}' | qm monitor ${targetVmid} 2>&1`)
+            `echo '${safeCmd}' | qm monitor ${targetVmid} 2>&1`, undefined, { op: 'migration.vmware' })
           if (!result.success) {
             return { success: false, output: result.error || "" }
           }
@@ -2777,7 +2777,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           await appendLog(jobId, "Ensuring UEFI fallback bootloader is present on EFI partition...", "info")
           const bootDiskPath = localVolumes[0].devicePath
           const injectScript = buildUefiInjectScript(bootDiskPath)
-          const injectResult = await executeSSH(config.targetConnectionId, nodeIp, injectScript)
+          const injectResult = await executeSSH(config.targetConnectionId, nodeIp, injectScript, undefined, { op: 'migration.vmware' })
           const out = injectResult.output || ""
           if (out.includes("INJECT_RESULT=WINDOWS_INJECTED")) {
             await appendLog(jobId, String.raw`Windows UEFI fallback bootloader installed (\EFI\Boot\bootx64.efi)`, "success")
@@ -2794,7 +2794,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
 
         // Remove args: via direct config edit — PVE API forbids non-root tokens from setting/deleting 'args'.
         await executeSSH(config.targetConnectionId, nodeIp,
-          `sed -i '/^args:/d' "${confPath}"`)
+          `sed -i '/^args:/d' "${confPath}"`, undefined, { op: 'migration.vmware' })
 
         // When the source controller is SCSI but the guest cannot boot from it,
         // attach the boot disk as SATA instead. The sata0 decision now comes from
@@ -2844,7 +2844,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
         // ── Phase 9: Cleanup ──
         // Remove deployed SSH key from ESXi
         if (qemuSshKeyPath && !esxiKeyRaw && esxiPass) {
-          const pubKeyResult = await executeSSH(config.targetConnectionId, nodeIp, `cat "${tmpKeyPath}.pub" 2>/dev/null`)
+          const pubKeyResult = await executeSSH(config.targetConnectionId, nodeIp, `cat "${tmpKeyPath}.pub" 2>/dev/null`, undefined, { op: 'migration.vmware' })
           const pubKey = pubKeyResult.output?.trim()
           if (pubKey) {
             // The first 40 characters of the key body: unique enough to match only this key.
@@ -2852,25 +2852,25 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
             const esxiSshOpts2 = `${esxiStrictSshOptions(esxiKnownHostsFile)} -o LogLevel=ERROR -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PreferredAuthentications=keyboard-interactive,password`
             if (keyMaterial) await executeSSH(config.targetConnectionId, nodeIp,
               sshpassEsxiCommand(esxiSshOpts2, esxiSshPort, esxiSshUser, esxiHost, authorizedKeysRevokeCommand(esxiSshUser, keyMaterial, "CLEANED")),
-              undefined, { stdin: esxiPasswordStdin(esxiPass) })
+              undefined, { op: 'migration.vmware', stdin: esxiPasswordStdin(esxiPass) })
           }
         }
         // Remove temp key from PVE node
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpKeyPath}" "${tmpKeyPath}.pub"`)
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f "${tmpKeyPath}" "${tmpKeyPath}.pub"`, undefined, { op: 'migration.vmware' })
         // Kill NBD servers
         for (const sockPath of ndbSocketPaths) {
-          await executeSSH(config.targetConnectionId, nodeIp, `fuser -k "${sockPath}" 2>/dev/null; rm -f "${sockPath}"`)
+          await executeSSH(config.targetConnectionId, nodeIp, `fuser -k "${sockPath}" 2>/dev/null; rm -f "${sockPath}"`, undefined, { op: 'migration.vmware' })
         }
         // Restore AppArmor
         if (bootMethod === "sshfs") {
           await executeSSH(config.targetConnectionId, nodeIp,
-            `aa-enforce /etc/apparmor.d/usr.bin.kvm 2>/dev/null`)
+            `aa-enforce /etc/apparmor.d/usr.bin.kvm 2>/dev/null`, undefined, { op: 'migration.vmware' })
         }
 
         // Unmap RBD devices
         for (const vol of allocatedVolumes) {
           if (vol.rbdMapped) {
-            await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap "${vol.devicePath}" 2>/dev/null`).catch(() => {})
+            await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap "${vol.devicePath}" 2>/dev/null`, undefined, { op: 'migration.vmware' }).catch(() => {})
           }
         }
 
@@ -3112,14 +3112,14 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
       // Clean temp files on the storage paths (one per file-based target storage)
       for (const storageTempDir of storageTempDirs) {
         await executeSSH(config.targetConnectionId, nodeIp,
-          `rm -f ${shellEscape(storageTempDir)}/proxcenter-mig-${jobId}-disk*.vmdk ${shellEscape(storageTempDir)}/proxcenter-mig-${jobId}-disk*.qcow2 ${shellEscape(storageTempDir)}/proxcenter-mig-${jobId}-disk*.raw`)
+          `rm -f ${shellEscape(storageTempDir)}/proxcenter-mig-${jobId}-disk*.vmdk ${shellEscape(storageTempDir)}/proxcenter-mig-${jobId}-disk*.qcow2 ${shellEscape(storageTempDir)}/proxcenter-mig-${jobId}-disk*.raw`, undefined, { op: 'migration.vmware' })
       }
       // Clean control files (always in /tmp)
       await executeSSH(config.targetConnectionId, nodeIp,
-        `rm -f /tmp/proxcenter-mig-${jobId}-disk*.pid* /tmp/proxcenter-mig-${jobId}-disk*.stats /tmp/proxcenter-mig-${jobId}-disk*.dl.sh /tmp/proxcenter-mig-${jobId}-ctrl*.pid* /tmp/proxcenter-mig-${jobId}-ctrl*.dl.sh /tmp/proxcenter-mig-${jobId}-ctrl*.progress /tmp/proxcenter-mig-${jobId}-ctrl*.stderr /tmp/proxcenter-mig-${jobId}-sshfs*.pid* /tmp/proxcenter-mig-${jobId}-sshfs*.exit /tmp/proxcenter-mig-${jobId}-sshfs*.progress /tmp/proxcenter-mig-${jobId}-sshfs*.sh /tmp/proxcenter-mig-${jobId}-sshfsblk*.pid* /tmp/proxcenter-mig-${jobId}-sshfsblk*.exit /tmp/proxcenter-mig-${jobId}-sshfsblk*.progress /tmp/proxcenter-mig-${jobId}-sshfsblk*.sh`)
+        `rm -f /tmp/proxcenter-mig-${jobId}-disk*.pid* /tmp/proxcenter-mig-${jobId}-disk*.stats /tmp/proxcenter-mig-${jobId}-disk*.dl.sh /tmp/proxcenter-mig-${jobId}-ctrl*.pid* /tmp/proxcenter-mig-${jobId}-ctrl*.dl.sh /tmp/proxcenter-mig-${jobId}-ctrl*.progress /tmp/proxcenter-mig-${jobId}-ctrl*.stderr /tmp/proxcenter-mig-${jobId}-sshfs*.pid* /tmp/proxcenter-mig-${jobId}-sshfs*.exit /tmp/proxcenter-mig-${jobId}-sshfs*.progress /tmp/proxcenter-mig-${jobId}-sshfs*.sh /tmp/proxcenter-mig-${jobId}-sshfsblk*.pid* /tmp/proxcenter-mig-${jobId}-sshfsblk*.exit /tmp/proxcenter-mig-${jobId}-sshfsblk*.progress /tmp/proxcenter-mig-${jobId}-sshfsblk*.sh`, undefined, { op: 'migration.vmware' })
       // Unmount SSHFS if still mounted (error path)
       await executeSSH(config.targetConnectionId, nodeIp,
-        `fusermount -uz /tmp/proxcenter-sshfs-${jobId} 2>/dev/null; fusermount -uz /tmp/proxcenter-sshfs-${jobId}-* 2>/dev/null; rmdir /tmp/proxcenter-sshfs-${jobId}* 2>/dev/null; rm -f /tmp/proxcenter-sshfs-${jobId}.esxi-key 2>/dev/null`)
+        `fusermount -uz /tmp/proxcenter-sshfs-${jobId} 2>/dev/null; fusermount -uz /tmp/proxcenter-sshfs-${jobId}-* 2>/dev/null; rmdir /tmp/proxcenter-sshfs-${jobId}* 2>/dev/null; rm -f /tmp/proxcenter-sshfs-${jobId}.esxi-key 2>/dev/null`, undefined, { op: 'migration.vmware' })
     } catch {
       // Best effort cleanup
     }
@@ -3145,7 +3145,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           (await getConnectionById(config.targetConnectionId)).baseUrl)
         for (const vol of orphans) {
           if (vol.rbdMapped && vol.devicePath) {
-            await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap "${vol.devicePath}" 2>/dev/null`).catch(() => {})
+            await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap "${vol.devicePath}" 2>/dev/null`, undefined, { op: 'migration.vmware' }).catch(() => {})
           }
           // A `saferemove` LVM storage zeroes the volume before removing it, which
           // takes far longer than the 30 s executeSSH default. `pvesm free`
@@ -3153,7 +3153,7 @@ export async function runMigrationPipeline(jobId: string, config: MigrationConfi
           // so the volume is looked up again before the log says it is gone
           // (roadmap#217).
           const freed = await executeSSH(config.targetConnectionId, nodeIp,
-            pvesmFreeVerifiedCommand(vol.volumeId, targetVmid!), PVESM_FREE_TIMEOUT_MS).catch((e: any) => ({ success: false, output: "", error: e?.message }))
+            pvesmFreeVerifiedCommand(vol.volumeId, targetVmid!), PVESM_FREE_TIMEOUT_MS, { op: 'migration.vmware' }).catch((e: any) => ({ success: false, output: "", error: e?.message }))
           await appendLog(jobId, orphanFreeOutcome(vol.volumeId, freed), "warn")
         }
       } catch {

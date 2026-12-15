@@ -130,7 +130,7 @@ export async function sweepOrphanReaders(a: {
 }): Promise<OrphanReaderSweepResult> {
   const prisma = a.prisma ?? (globalPrisma as any)
   const result: OrphanReaderSweepResult = { killed: [], kept: [] }
-  const listed = await executeSSH(a.connectionId, a.nodeIp, buildOrphanReaderListCmd())
+  const listed = await executeSSH(a.connectionId, a.nodeIp, buildOrphanReaderListCmd(), undefined, { op: 'migration.warm' })
   if (!listed.success) {
     await a.log(`Could not list leftover nbdkit readers on ${a.nodeName} (${listed.error || listed.output || "no output"}); continuing`, "warn")
     return result
@@ -157,7 +157,7 @@ export async function sweepOrphanReaders(a: {
 
   const kill = buildOrphanReaderKillCmd(verdict.orphans)
   if (!kill) return result
-  const killed = await executeSSH(a.connectionId, a.nodeIp, kill, 60_000)
+  const killed = await executeSSH(a.connectionId, a.nodeIp, kill, 60_000, { op: 'migration.warm' })
   if (!killed.success) {
     await a.log(`Could not stop the leftover nbdkit readers on ${a.nodeName} (${killed.error || killed.output || "no output"}); continuing`, "warn")
     result.kept.push(...verdict.orphans)

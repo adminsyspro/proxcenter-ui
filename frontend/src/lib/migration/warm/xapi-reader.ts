@@ -89,7 +89,7 @@ export async function startXapiReader(connectionId: string, nodeIp: SshTarget, t
     `(umask 077; mkdir -p ${shellEscape(caDir)}; printf '%s\\n' ${shellEscape(t.cert)} > ${shellEscape(`${caDir}/ca-cert.pem`)}; rm -f ${shellEscape(logFile)}; : > ${shellEscape(logFile)}); ` +
     `fuser -k ${shellEscape(t.sock)} 2>/dev/null; rm -f ${shellEscape(t.sock)} ${shellEscape(rateFileOf(t.sock))}; ` +
     `nohup ${buildNbdkitXapiCmd(t, caDir)} >> ${shellEscape(logFile)} 2>&1 & echo $!`
-  const launchRes = await executeSSH(connectionId, nodeIp, launch)
+  const launchRes = await executeSSH(connectionId, nodeIp, launch, undefined, { op: 'migration.warm' })
   if (!launchRes.success) {
     // The same command may already have created the CA directory and the log:
     // remove them like the two later failure paths do (nbdDev:"" for the same reason).
@@ -98,23 +98,23 @@ export async function startXapiReader(connectionId: string, nodeIp: SshTarget, t
   }
   let ready = false
   for (let i = 0; i < maxAttempts; i++) {
-    const check = await executeSSH(connectionId, nodeIp, `test -S ${shellEscape(t.sock)} && echo EXISTS`)
+    const check = await executeSSH(connectionId, nodeIp, `test -S ${shellEscape(t.sock)} && echo EXISTS`, undefined, { op: 'migration.warm' })
     if (check.output?.includes("EXISTS")) { ready = true; break }
     if (intervalMs > 0) await new Promise(r => setTimeout(r, intervalMs))
   }
   if (!ready) {
-    const log = await executeSSH(connectionId, nodeIp, `cat ${shellEscape(logFile)} 2>/dev/null | tail -n 20`)
+    const log = await executeSSH(connectionId, nodeIp, `cat ${shellEscape(logFile)} 2>/dev/null | tail -n 20`, undefined, { op: 'migration.warm' })
     // No device was attached yet, so pass nbdDev:"" - teardown must not
     // `nbd-client -d` a device this reader never owned.
     await stopXapiReader(connectionId, nodeIp, { nbdDev: "", sock: t.sock, logFile, caDir }).catch(() => {})
     throw new Error(`nbdkit nbd socket never appeared. nbdkit log: ${redactLogTail(log.output)}`)
   }
-  const connect = await executeSSH(connectionId, nodeIp, buildNbdConnectCmd(t.sock))
+  const connect = await executeSSH(connectionId, nodeIp, buildNbdConnectCmd(t.sock), undefined, { op: 'migration.warm' })
   const reported = (connect.output ?? "").split("\n").map(l => l.trim()).find(l => l.startsWith("NBD_DEV="))?.slice("NBD_DEV=".length).trim() ?? ""
   // Remote output: only a real /dev/nbdN may reach the dd and teardown commands.
   const nbdDev = NBD_DEVICE_RE.test(reported) ? reported : ""
   if (!connect.success || !nbdDev) {
-    const log = await executeSSH(connectionId, nodeIp, `cat ${shellEscape(logFile)} 2>/dev/null | tail -n 40`)
+    const log = await executeSSH(connectionId, nodeIp, `cat ${shellEscape(logFile)} 2>/dev/null | tail -n 40`, undefined, { op: 'migration.warm' })
     await stopXapiReader(connectionId, nodeIp, { nbdDev, sock: t.sock, logFile, caDir }).catch(() => {})
     throw new Error(nbdAttachError(redactLogTail(connect.output || connect.error), redactLogTail(log.output)))
   }
@@ -130,7 +130,7 @@ export async function startXapiReader(connectionId: string, nodeIp: SshTarget, t
  */
 export async function stopXapiReader(connectionId: string, nodeIp: SshTarget, h: XapiReaderHandle): Promise<void> {
   const teardown = buildReaderTeardownCmd({ nbdDev: h.nbdDev, sock: h.sock, pwFile: "", logFile: h.logFile })
-  await executeSSH(connectionId, nodeIp, `${teardown}; rm -rf ${shellEscape(h.caDir)}`)
+  await executeSSH(connectionId, nodeIp, `${teardown}; rm -rf ${shellEscape(h.caDir)}`, undefined, { op: 'migration.warm' })
 }
 
 /** nbdinfo --map --json entry; `type` bit 1 (value 2) is NBD_STATE_ZERO. */
@@ -151,7 +151,7 @@ export function parseAllocatedExtents(json: string, diskBytes: number): Extent[]
 
 /** Allocated map of the export behind `sock`; falls back to the whole disk when the map is unavailable. */
 export async function readAllocatedExtents(connectionId: string, nodeIp: SshTarget, sock: string, diskBytes: number): Promise<Extent[]> {
-  const res = await executeSSH(connectionId, nodeIp, `nbdinfo --map --json ${shellEscape(`nbd+unix:///?socket=${sock}`)}`, 120_000)
+  const res = await executeSSH(connectionId, nodeIp, `nbdinfo --map --json ${shellEscape(`nbd+unix:///?socket=${sock}`)}`, 120_000, { op: 'migration.warm' })
   try { if (!res.success) throw new Error(res.error || "nbdinfo failed"); return parseAllocatedExtents(res.output || "", diskBytes) }
   catch { return [{ offset: 0, length: diskBytes }] }
 }

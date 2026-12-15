@@ -24,6 +24,39 @@ const TAG_RE = /^[a-z0-9-]{1,64}$/
 const argvLine = (argv: string[]) => argv.map(shellEscape).join(' ')
 const logPathOf = (tag: string) => `${DETACHED_LOG_DIR}/${tag}.log`
 
+/** Asks `sudo -n -l` whether the account may run `argv`, without running it. */
+export function sudoCheckCommand(argv: string[]): string {
+  return `if [ "$(id -u)" = 0 ]; then echo PXC_OK; elif command -v sudo >/dev/null 2>&1 && sudo -n -l ${argvLine(argv)} >/dev/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi`
+}
+
+/**
+ * Starts `argv` as root under nohup, its output and exit code in the account's
+ * log for `tag`. A directory or log the account cannot write stops here: no
+ * start is reported for a run that never logs.
+ */
+export function detachedRunCommand(argv: string[], tag: string, opts: { answerYes?: boolean } = {}): string {
+  const inner = `${opts.answerYes ? 'yes | ' : ''}${asRoot(argvLine(argv))} > "$1" 2>&1; echo "PXC_EXIT:$?" >> "$1"`
+
+  return [
+    `D="${DETACHED_LOG_DIR}"`,
+    'mkdir -p "$D" && chmod 700 "$D" || { echo PXC_NO_LOGDIR; exit 1; }',
+    `L="$D/${tag}.log"`,
+    'rm -f "$L" && : > "$L" || { echo PXC_NO_LOGDIR; exit 1; }',
+    `nohup sh -c ${shellEscape(inner)} pxc "$L" > /dev/null 2>&1 &`,
+    'echo PXC_STARTED',
+  ].join('\n')
+}
+
+/** Whether a `pveceph install` runs: the bracket keeps pgrep from matching the probe itself. */
+export const INSTALL_RUNNING_COMMAND = 'if pgrep -f "pveceph [i]nstall" >/dev/null 2>&1; then echo PXC_RUNNING; else echo PXC_IDLE; fi'
+
+/** The last lines of the account's log for `tag`. */
+export function detachedLogCommand(tag: string): string {
+  const path = logPathOf(tag)
+
+  return `if [ -f "${path}" ]; then tail -n 200 "${path}"; else echo PXC_NO_LOG; fi`
+}
+
 /**
  * Whether the SSH account may run `argv` as root on the node: root itself, or
  * `sudo -n -l` allowing that exact command (the ceph-provisioning profile).
@@ -35,8 +68,7 @@ export async function sudoAllows(connId: string, target: SshTarget, argv: string
 
 /** sudoAllows, with the reason the node did not answer when it did not. */
 export async function sudoCheck(connId: string, target: SshTarget, argv: string[]): Promise<{ verdict: SudoVerdict; error?: string }> {
-  const command = `if [ "$(id -u)" = 0 ]; then echo PXC_OK; elif command -v sudo >/dev/null 2>&1 && sudo -n -l ${argvLine(argv)} >/dev/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi`
-  const result = await executeSSH(connId, target, command, 30_000, { readOnly: true, asAccount: true })
+  const result = await executeSSH(connId, target, sudoCheckCommand(argv), 30_000, { op: 'ceph.provision', readOnly: true, asAccount: true })
   if (!result.success) {
     return /SSH not enabled/i.test(result.error ?? '') ? { verdict: 'ssh-disabled' } : { verdict: 'unreachable', error: result.error }
   }
@@ -51,17 +83,7 @@ export async function sudoCheck(connId: string, target: SshTarget, argv: string[
  */
 export async function runDetached(connId: string, target: SshTarget, argv: string[], tag: string, opts: { answerYes?: boolean } = {}): Promise<{ started: true; logPath: string } | { started: false; error: string }> {
   if (!TAG_RE.test(tag)) return { started: false, error: 'Invalid log tag' }
-  const inner = `${opts.answerYes ? 'yes | ' : ''}${asRoot(argvLine(argv))} > "$1" 2>&1; echo "PXC_EXIT:$?" >> "$1"`
-  // A directory or log the account cannot write stops here: no start is reported for a run that never logs.
-  const command = [
-    `D="${DETACHED_LOG_DIR}"`,
-    'mkdir -p "$D" && chmod 700 "$D" || { echo PXC_NO_LOGDIR; exit 1; }',
-    `L="$D/${tag}.log"`,
-    'rm -f "$L" && : > "$L" || { echo PXC_NO_LOGDIR; exit 1; }',
-    `nohup sh -c ${shellEscape(inner)} pxc "$L" > /dev/null 2>&1 &`,
-    'echo PXC_STARTED',
-  ].join('\n')
-  const result = await executeSSH(connId, target, command, 30_000, { asAccount: true })
+  const result = await executeSSH(connId, target, detachedRunCommand(argv, tag, opts), 30_000, { op: 'ceph.provision', asAccount: true })
   if (!result.success) return { started: false, error: result.error || 'Failed to start pveceph' }
   const output = result.output ?? ''
   if (output.includes('PXC_NO_LOGDIR')) return { started: false, error: `The SSH account cannot write its log directory ${DETACHED_LOG_DIR} on the node` }
@@ -75,15 +97,14 @@ export async function runDetached(connId: string, target: SshTarget, argv: strin
  * matching the probe's own command line. Reads only.
  */
 export async function installRunning(connId: string, target: SshTarget): Promise<boolean> {
-  const result = await executeSSH(connId, target, 'if pgrep -f "pveceph [i]nstall" >/dev/null 2>&1; then echo PXC_RUNNING; else echo PXC_IDLE; fi', 30_000, { readOnly: true, asAccount: true })
+  const result = await executeSSH(connId, target, INSTALL_RUNNING_COMMAND, 30_000, { op: 'ceph.provision', readOnly: true, asAccount: true })
   return result.success && (result.output ?? '').includes('PXC_RUNNING')
 }
 
 /** The account's log for `tag`; null when there is none or it cannot be read. */
 export async function readDetachedLog(connId: string, target: SshTarget, tag: string): Promise<string | null> {
   if (!TAG_RE.test(tag)) return null
-  const path = logPathOf(tag)
-  const result = await executeSSH(connId, target, `if [ -f "${path}" ]; then tail -n 200 "${path}"; else echo PXC_NO_LOG; fi`, 30_000, { readOnly: true, asAccount: true })
+  const result = await executeSSH(connId, target, detachedLogCommand(tag), 30_000, { op: 'ceph.provision', readOnly: true, asAccount: true })
   if (!result.success) return null
   const output = result.output ?? ''
   return output.trim() === 'PXC_NO_LOG' ? null : output

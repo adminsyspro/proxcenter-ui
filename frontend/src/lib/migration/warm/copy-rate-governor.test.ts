@@ -245,7 +245,7 @@ describe("openCopyRateGovernor", () => {
     g!.start()
     f.batches.b1 = { mbps: 10 }
     await vi.advanceTimersByTimeAsync(10_000)
-    expect(vi.mocked(executeSSH)).toHaveBeenCalledWith("pve", "10.0.0.1", expect.stringContaining("80M"))
+    expect(vi.mocked(executeSSH)).toHaveBeenCalledWith("pve", "10.0.0.1", expect.stringContaining("80M"), undefined, { op: "migration.warm" })
     await g!.stop()
   })
 })

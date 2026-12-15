@@ -1,5 +1,5 @@
 {
-  "about": "Every SSH call site of the frontend, by file. ssh-call-sites.test.ts fails when a file gains or loses one: classify the new command first. Outside the migrations a privileged program is marked with asRoot() and allowed by a rule of FRONTEND_SUDO_RULES (lib/ssh/sudo.ts); a read runs with asAccount. Then update the count here.",
+  "about": "Every SSH call site of the frontend, by file. ssh-call-sites.test.ts fails when a file gains or loses one: classify the new command first. Each call names its operation (SSHExecOpts.op, lib/ssh/catalog/ops): outside the migrations, an exact operation whose shapes ssh-catalog.json generates from the builder (lib/ssh/catalog/specs); a privileged program is marked with asRoot() and allowed by a rule of FRONTEND_SUDO_RULES (lib/ssh/sudo); a read runs with asAccount. Then update the count here.",
   "files": {
     "app/api/v1/connections/[id]/ceph/flags/route.ts": 1,
     "app/api/v1/connections/[id]/guests/[type]/[node]/[vmid]/screenshot/route.ts": 2,

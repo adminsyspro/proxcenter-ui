@@ -79,7 +79,7 @@ async function setHostFlag(id: string, conn: any, flag: string, host: unknown, v
   const endpoint = await resolveNodeSshEndpoint(conn, viaNode)
   const command = groupFlagCommand(flag, safeHost, value)
   console.log(`[ceph/flags] executing via SSH on ${safeLog(formatSshEndpoint(endpoint))}: ${safeLog(command)}`)
-  const result = await executeSSH(id, endpoint, asRoot(command))
+  const result = await executeSSH(id, endpoint, asRoot(command), undefined, { op: "ceph.group-flag" })
   if (!result.success) {
     return NextResponse.json({ error: result.error, hint: `Run manually on a PVE node: ${command}` }, { status: 500 })
   }

@@ -89,12 +89,12 @@ export function mappedTargetVolumesFromLog(logs: unknown): AllocatedVolume[] {
 async function unmapTargetRbd(a: { connectionId: string; nodeIp: SshTarget; node: string; vmid: number; logs: unknown }, lines: Lines): Promise<void> {
   const logged = mappedTargetVolumesFromLog(a.logs)
   if (logged.length === 0) return
-  const status = await executeSSH(a.connectionId, a.nodeIp, `qm status ${Number(a.vmid)} 2>&1`)
+  const status = await executeSSH(a.connectionId, a.nodeIp, `qm status ${Number(a.vmid)} 2>&1`, undefined, { op: 'migration.warm' })
   if (/status:\s*running/.test(status.output || "")) {
     lines.push({ msg: `Target VM ${a.vmid} is running: its RBD mappings on ${a.node} are left alone`, level: "info" })
     return
   }
-  const shown = await executeSSH(a.connectionId, a.nodeIp, "rbd showmapped --format json 2>/dev/null")
+  const shown = await executeSSH(a.connectionId, a.nodeIp, "rbd showmapped --format json 2>/dev/null", undefined, { op: 'migration.warm' })
   let mapped: Array<{ name?: string; device?: string }> = []
   try { mapped = JSON.parse(shown.output || "[]") } catch { mapped = [] }
   const ownImage = new RegExp(`^vm-${Number(a.vmid)}-disk-\\d+$`)

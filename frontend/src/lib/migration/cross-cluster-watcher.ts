@@ -1,20 +1,18 @@
 import { applyRestorePlan, rollbackPrereqsOnSource, type CcmRestorePlan } from '@/lib/migration/ccm-prereqs'
-import { asRoot, hasSudoMark, resolveSudo } from '@/lib/ssh/sudo'
+import { guestUnlockCommand } from '@/lib/ssh/nodeCommands'
 import { pveFetch } from '@/lib/proxmox/client'
 import { decideUnreferencedDiskPurge, keptVolumesNote } from '@/lib/proxmox/unreferencedDisks'
 import { decryptSecret } from '@/lib/crypto/secret'
 import { getTenantPrisma } from '@/lib/tenant'
 import { resolveNodeSshEndpoint } from '@/lib/ssh/node-endpoint'
 import { resolveSshTargetPort, sshTargetHost, type SshTarget } from '@/lib/ssh/node-endpoint-core'
-import { executeSSHDirect, shellEscape, type SSHResult } from '@/lib/ssh/exec'
+import { executeSSHWithCredentials, type SshOp, type SSHResult } from '@/lib/ssh/exec'
 import { assertVmid } from '@/lib/ssh/validate'
 import type { PveConn } from '@/lib/connections/getConnection'
 import { safeLog } from '@/lib/log/sanitize'
 import { forgetCachedGuest } from '@/lib/cache/inventoryCache'
 import { refreshCachedGuests } from '@/lib/cache/guestSetRefresh'
 import { cleanSourceLeftovers } from '@/lib/migration/sourceLeftovers'
-import { orchestratorHeaders } from '@/lib/orchestrator/headers'
-import { ORCHESTRATOR_URL } from '@/lib/orchestrator/url'
 
 const POLL_INTERVAL_MS = 2_000
 const MAX_POLL_ATTEMPTS = 10_800 // ~6h, enough for multi-TB cross-cluster transfers
@@ -65,13 +63,14 @@ export type WatcherOutcome =
  * getSessionPrisma(), which depends on cookies — those are gone once the
  * POST /remote-migrate response has returned and this watcher is running
  * detached. We resolve SSH creds using the tenantId captured at request
- * time, then reuse orchestrator-first + ssh2-direct fallback.
+ * time, then go through executeSSHWithCredentials like any other command.
  */
 async function runSshForWatcher(
   connectionId: string,
   tenantId: string,
   target: SshTarget,
   command: string,
+  op: SshOp,
   timeoutMs = 30_000,
 ): Promise<SSHResult> {
   const prisma = getTenantPrisma(tenantId)
@@ -116,35 +115,13 @@ async function runSshForWatcher(
     }
   }
 
-  // Same rule as executeSSH: a marked command escalates per program, an
-  // unmarked one keeps the `sudo sh -c` wrapping; never sudo for root.
-  const needsSudo = !!connection.sshUseSudo && user !== 'root'
-  const finalCommand = hasSudoMark(command)
-    ? resolveSudo(command, needsSudo)
-    : needsSudo ? `sudo sh -c ${shellEscape(command)}` : command
-
-  try {
-    const body: Record<string, unknown> = { host: nodeIp, port, user, command: finalCommand }
-    if (key) body.key = key
-    if (password) body.password = password
-    if (passphrase) body.passphrase = passphrase
-
-    const res = await fetch(`${ORCHESTRATOR_URL}/api/v1/ssh/exec`, {
-      method: 'POST',
-      headers: await orchestratorHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    })
-
-    if (res.ok) {
-      const data = await res.json()
-      return { success: data.success !== false, output: data.output, error: data.error }
-    }
-  } catch {
-    // orchestrator unreachable, fall through to direct ssh2
-  }
-
-  return executeSSHDirect({ host: nodeIp, port, user, key, password, passphrase, command: finalCommand, timeoutMs })
+  // The same path as executeSSH, barrier included: only the credentials are
+  // read here, with the tenant captured at request time.
+  return executeSSHWithCredentials(
+    connectionId,
+    { host: nodeIp, port, user, key, password, passphrase, useSudo: !!connection.sshUseSudo },
+    command, timeoutMs, { op },
+  )
 }
 
 /** True when the guest's configuration reads without a lock (false when it cannot be read). */
@@ -259,7 +236,7 @@ export async function watchMigrationAndCleanup(opts: WatcherOpts): Promise<Watch
     )
     if (vmConfig?.lock) {
       const endpoint = await resolveNodeSshEndpoint(sourceConn, sourceNode)
-      const result = await runSshForWatcher(connectionId, tenantId, endpoint, asRoot(`${kind === 'lxc' ? 'pct' : 'qm'} unlock ${safeVmid}`))
+      const result = await runSshForWatcher(connectionId, tenantId, endpoint, guestUnlockCommand(kind === 'lxc' ? 'lxc' : 'qemu', safeVmid), 'guest.unlock')
       if (result.success) {
         console.log(`${tag} auto-unlocked ${kind === 'lxc' ? 'container' : 'VM'} on ${sourceNode}`)
         unlocked = true

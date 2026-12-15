@@ -214,7 +214,7 @@ async function build() {
   add("copy-rate-unlimited", `${WARM}copy-rate-governor.ts`, buildRateFileWriteCmd(SOCK, 0))
 
   // ── Copy ──
-  inline("apply", `${WARM}apply.ts`, "executeSSH(connectionId, nodeIp, script, applyTimeoutMs(bytes), { inactivityMs: APPLY_INACTIVITY_MS, onData })",
+  inline("apply", `${WARM}apply.ts`, "executeSSH(connectionId, nodeIp, script, applyTimeoutMs(bytes), { op: 'migration.warm', inactivityMs: APPLY_INACTIVITY_MS, onData })",
     buildApplyScripts(NBD, VOL, [{ offset: 0, length: 4194304 }, { offset: 1073741824, length: 1048576 }], 10737418240)[0], true)
   inline("apply-stop", `${WARM}apply.ts`, "buildStopCopyCmd([nbdDev])", buildStopCopyCmd([NBD]))
   await record("checksum-scan", `${WARM}checksum-detector.ts`, () => detectChangedExtentsByChecksum("c1", NODE, NBD, VOL, 4194304, 8388608, { inactivityMs: 60_000 }))

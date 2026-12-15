@@ -189,7 +189,7 @@ describe("checkVddkPreflight", () => {
     const r = await checkVddkPreflight("conn", "10.99.99.201", "/opt/vddk")
     expect(r.ok).toBe(true)
     // The probe only reads, so it may run on a cluster outside the license (roadmap#58).
-    expect(mockSSH.mock.calls[0][4]).toEqual({ readOnly: true })
+    expect(mockSSH.mock.calls[0][4]).toEqual({ op: "migration.warm", readOnly: true })
   })
   it("surfaces a clear error when the SSH probe itself fails", async () => {
     mockSSH.mockResolvedValue({ success: false, error: "connection refused" })
@@ -214,14 +214,14 @@ describe("runWarmNodePreflight", () => {
     // Engine parity: getNodeSshEndpointForMigration(prisma, connId, node, baseUrl)
     expect(mockNodeIp).toHaveBeenCalledWith(expect.anything(), "conn", "pve1", "https://pve.local:8006")
     // Probe ran against the resolved host and per-node port, with the default library's directory.
-    expect(mockSSH).toHaveBeenCalledWith("conn", { host: "10.0.0.7", port: 2201, source: "override" }, expect.stringContaining("'/usr/lib/openvddk'/lib64/libvixDiskLib.so"), undefined, { readOnly: true })
+    expect(mockSSH).toHaveBeenCalledWith("conn", { host: "10.0.0.7", port: 2201, source: "override" }, expect.stringContaining("'/usr/lib/openvddk'/lib64/libvixDiskLib.so"), undefined, { op: "migration.warm", readOnly: true })
   })
 
   it("honours a custom vddkLibdir so the verdict matches the migration's libdir", async () => {
     mockSSH.mockResolvedValue({ success: true, output: ALL_PRESENT })
     const r = await runWarmNodePreflight("conn", "pve1", "/opt/vddk")
     expect(r.libdir).toBe("/opt/vddk")
-    expect(mockSSH).toHaveBeenCalledWith("conn", { host: "10.0.0.7", port: 2201, source: "override" }, expect.stringContaining("'/opt/vddk'/lib64/libvixDiskLib.so"), undefined, { readOnly: true })
+    expect(mockSSH).toHaveBeenCalledWith("conn", { host: "10.0.0.7", port: 2201, source: "override" }, expect.stringContaining("'/opt/vddk'/lib64/libvixDiskLib.so"), undefined, { op: "migration.warm", readOnly: true })
   })
 
   it("returns no-go with the missing deps when the node is not prepared", async () => {

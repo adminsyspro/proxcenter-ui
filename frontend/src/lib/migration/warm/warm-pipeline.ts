@@ -425,7 +425,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     // adapter, in which case the certificate's name never matches and the
     // thumbprint is the only thing the VDDK trusts. A failure names its cause
     // from the node's own OpenSSL (roadmap#175) rather than an empty output.
-    const tp = await executeSSH(config.targetConnectionId, nodeIp, buildThumbprintCmd(copy.server), (THUMBPRINT_TIMEOUT_SEC + 15) * 1000)
+    const tp = await executeSSH(config.targetConnectionId, nodeIp, buildThumbprintCmd(copy.server), (THUMBPRINT_TIMEOUT_SEC + 15) * 1000, { op: 'migration.warm' })
     if (!tp.success && !tp.output) throw new Error(`Could not read the TLS certificate of ${copy.server} from the Proxmox node ${config.targetNode}: ${tp.error || "SSH command failed"}`)
     const thumbprint = parseThumbprintProbe(tp.output, copy.server, config.targetNode)
 
@@ -1131,7 +1131,7 @@ async function cleanupOnFailure(
   // A launch that timed out can still have started nbdkit on the node, with the
   // ESXi password file next to it; no handle tracks it (#1028).
   const sweep = buildJobReaderSweepCmd(jobId)
-  if (nodeIp && sweep) await executeSSH(config.targetConnectionId, nodeIp, sweep).catch(() => {})
+  if (nodeIp && sweep) await executeSSH(config.targetConnectionId, nodeIp, sweep, undefined, { op: 'migration.warm' }).catch(() => {})
   if (session) {
     for (const mor of [...ourSnapshots]) {
       await soapRemoveSnapshot(session, mor, false, { timeoutMs: TERMINAL_SNAPSHOT_REMOVE_TIMEOUT_MS }).catch(() => {})

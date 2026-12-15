@@ -2,7 +2,7 @@
 // ssh-call-sites.json. A call site is a call to one of the executors below
 // outside a test; their own definitions do not count.
 
-export const SSH_EXECUTORS = ['executeSSH', 'executeSSHDirect', 'executeSSHWithTimeout', 'runSshForWatcher'] as const
+export const SSH_EXECUTORS = ['executeSSH', 'executeSSHDirect', 'executeSSHWithTimeout', 'executeSSHWithCredentials', 'runSshForWatcher'] as const
 
 const CALL = new RegExp(`\\b(${SSH_EXECUTORS.join('|')})\\s*\\(`, 'g')
 

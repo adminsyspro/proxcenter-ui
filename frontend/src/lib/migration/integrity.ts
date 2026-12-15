@@ -291,7 +291,7 @@ export async function verifyDiskIntegrity(a: VerifyDiskIntegrityArgs): Promise<I
     const region = regions[Math.min(a.fault.regionIndex, regions.length - 1)]
     const cmd = buildFaultInjectCmd(a.target, region)
     if (cmd) {
-      await exec(a.connectionId, a.nodeIp, cmd, 120_000)
+      await exec(a.connectionId, a.nodeIp, cmd, 120_000, { op: 'migration.common' })
       await a.log(`TEST HOOK (PROXCENTER_MIGRATION_FAULT): overwrote ${formatBytesShort(region.length)} of the target at offset ${formatBytesShort(region.offset)} before the check`, "warn")
     }
   }
@@ -299,8 +299,8 @@ export async function verifyDiskIntegrity(a: VerifyDiskIntegrityArgs): Promise<I
   if (a.source) {
     await a.log(`Integrity check, ${a.diskLabel}: hashing ${describeSamplePlan(regions)} on the source and on the target (sha256)...`)
     const [src, dst] = await Promise.all([
-      exec(a.connectionId, a.nodeIp, buildRegionHashScript(a.source, regions), INTEGRITY_HASH_TIMEOUT_MS),
-      exec(a.connectionId, a.nodeIp, buildRegionHashScript(a.target, regions), INTEGRITY_HASH_TIMEOUT_MS),
+      exec(a.connectionId, a.nodeIp, buildRegionHashScript(a.source, regions), INTEGRITY_HASH_TIMEOUT_MS, { op: 'migration.common' }),
+      exec(a.connectionId, a.nodeIp, buildRegionHashScript(a.target, regions), INTEGRITY_HASH_TIMEOUT_MS, { op: 'migration.common' }),
     ])
     const verdict = compareRegionHashes(regions, parseRegionHashes(src.output || ""), parseRegionHashes(dst.output || ""))
     result.regions = regions.length
@@ -329,7 +329,7 @@ export async function verifyDiskIntegrity(a: VerifyDiskIntegrityArgs): Promise<I
   }
 
   if (a.checkImage) {
-    const check = await exec(a.connectionId, a.nodeIp, buildQemuImgCheckCmd(a.checkImage.path, a.checkImage.format), QEMU_IMG_CHECK_TIMEOUT_MS)
+    const check = await exec(a.connectionId, a.nodeIp, buildQemuImgCheckCmd(a.checkImage.path, a.checkImage.format), QEMU_IMG_CHECK_TIMEOUT_MS, { op: 'migration.common' })
     const report = parseQemuImgCheck(check.output || "")
     if (report.rc === 2 || report.corruptions > 0) {
       throw new IntegrityError(`qemu-img check found ${report.corruptions} corruption(s) in ${a.diskLabel} (${a.checkImage.path}). The image is not trusted and the VM was not handed over.`)
@@ -345,7 +345,7 @@ export async function verifyDiskIntegrity(a: VerifyDiskIntegrityArgs): Promise<I
       await a.log(`qemu-img check passed, ${a.diskLabel}: qcow2 structure intact, no corruption`, "success")
     }
     if (a.expectedVirtualSize && a.expectedVirtualSize > 0) {
-      const info = parseQemuImgInfo((await exec(a.connectionId, a.nodeIp, buildQemuImgInfoCmd(a.checkImage.path), 120_000)).output || "")
+      const info = parseQemuImgInfo((await exec(a.connectionId, a.nodeIp, buildQemuImgInfoCmd(a.checkImage.path), 120_000, { op: 'migration.common' })).output || "")
       if (!info) throw new IntegrityError(`qemu-img info could not read ${a.checkImage.path}; the virtual size of ${a.diskLabel} could not be verified and the VM was not handed over.`)
       if (info.virtualSize !== a.expectedVirtualSize) {
         throw new IntegrityError(`${a.diskLabel}: the converted image is ${formatBytesShort(info.virtualSize)} but the source disk is ${formatBytesShort(a.expectedVirtualSize)}. The VM was not handed over.`)
@@ -386,7 +386,7 @@ export async function verifyConvertedImage(a: {
 }): Promise<void> {
   const exec = a.exec ?? executeSSH
   const label = `Disk ${a.diskIndex + 1}`
-  const info = parseQemuImgInfo((await exec(a.connectionId, a.nodeIp, buildQemuImgInfoCmd(a.imagePath), 120_000)).output || "")
+  const info = parseQemuImgInfo((await exec(a.connectionId, a.nodeIp, buildQemuImgInfoCmd(a.imagePath), 120_000, { op: 'migration.common' })).output || "")
   const format = info?.format === "qcow2" || info?.format === "vmdk" ? info.format : "raw"
   const source: RegionSource = format === "raw" ? { kind: "raw", path: a.imagePath } : { kind: "image", path: a.imagePath, format }
   await verifyDiskIntegrity({

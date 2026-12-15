@@ -20,7 +20,7 @@ describe("checkGuestConversionNode (#1000)", () => {
       virtV2v: { version: "2.6.0", knows: [] },
     })
     expect(vi.mocked(executeSSH).mock.calls[0][1]).toBe("10.0.0.9")
-    expect(vi.mocked(executeSSH).mock.calls[0][4]).toEqual({ readOnly: true })
+    expect(vi.mocked(executeSSH).mock.calls[0][4]).toEqual({ op: "migration.warm", readOnly: true })
   })
 
   it("reports a probe that could not run instead of throwing", async () => {

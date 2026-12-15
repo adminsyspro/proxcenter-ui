@@ -169,7 +169,7 @@ describe("reconcileSFlow", () => {
     await expect(reconcileSFlow()).resolves.toEqual({ checked: 1, reapplied: 0, failed: 0 })
     expect(executeSSHMock).toHaveBeenCalledTimes(1)
     // The probe only reads, so it may run on a cluster outside the license (roadmap#58).
-    expect(executeSSHMock).toHaveBeenCalledWith("right-tenant", expect.objectContaining({ host: "10.0.0.1", port: 22 }), "sflow-probe-command", undefined, { readOnly: true })
+    expect(executeSSHMock).toHaveBeenCalledWith("right-tenant", expect.objectContaining({ host: "10.0.0.1", port: 22 }), "sflow-probe-command", undefined, { op: "sflow.probe", readOnly: true })
   })
 
   it("leaves a cluster outside the license alone: neither probed nor re-applied (roadmap#58)", async () => {
